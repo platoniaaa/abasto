@@ -14,7 +14,7 @@
 | Permisos detallados por rol (aquí se aplica la vista de 00 §9 a cada ruta) | 01 |
 | Técnica de autenticación, validación de la sesión entre la web y la API, 2FA de quien entra con Google | 06 |
 | Tiempos, volúmenes, capacidad, esperas entre reintentos, frecuencia de las tareas periódicas, vigencia de las URL firmadas, límites de solicitudes por minuto | 06 |
-| Exigencias legales del borrado y de los respaldos | 06 (los plazos de conservación quedan en una sola tabla en este capítulo, §3.7.1, que 06 copia en RF-SEG-031) |
+| Exigencias legales del borrado y de los respaldos | 06 (la tabla única de plazos de conservación es 06 RF-SEG-031; §3.7.1 de este capítulo solo indica dónde aplica cada clave en el modelo físico, sin valores) |
 | Ejecución de las pruebas de aislamiento y puertas de publicación (este capítulo define las comprobaciones de catálogo que esas pruebas usan) | 06 |
 | Orden de construcción y bloques | 08 |
 
@@ -123,7 +123,7 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
   4. **CA4 (ubicuo).** Una prueba automática debe recorrer, para cada entidad con máquina de estados, todos los pares (desde, hacia) posibles de su enumeración, y comprobar que la base acepta exactamente los listados y rechaza el resto.
   5. **CA5 (ubicuo).** Un `UPDATE` que deja `estado` igual no debe pasar por la validación de transición.
 - **Fuentes:** [00 §6] ("una transición no listada está prohibida, y la API debe rechazarla").
-- **Relacionados:** tabla `transicion_permitida` (§3.4.8; aceptada como tabla técnica en 00 §5); tablas con estado: `empresa`, `membresia`, `invitacion`, `solicitud_plan_pago`, `acceso_soporte`, `alerta_plataforma`, `carga_archivo` (incluidas `recibida → rechazada` y el descarte desde `esperando_mapeo` por un Comprador, 00 §6.3), `orden_compra`, `traslado`, `corrida_motor`, `ajuste_manual`, `propuesta`, `conversacion`, `linea_base` (incluida `en_sombra → descartada`), `onboarding` (con `no_aplica → en_curso` solo desde el formulario común: la fila de `transicion_permitida` lleva `canal = 'formulario'`), `pregunta_caso`, `episodio_sugerencia`, `cambio_correo`, y `alerta_plataforma` también por el sistema. `envio_correo` y `exportacion` siguen las máquinas de 00 §6.8 y se siembran igual; `respaldo_ejecucion` tiene estado técnico y no pasa por este trigger. `envio_correo`, `exportacion` y `respaldo_ejecucion` tienen estado técnico sin máquina de 00 y no pasan por este trigger.
+- **Relacionados:** tabla `transicion_permitida` (§3.4.8; aceptada como tabla técnica en 00 §5); tablas con estado: `empresa`, `membresia`, `invitacion`, `solicitud_plan_pago`, `acceso_soporte`, `alerta_plataforma`, `carga_archivo` (incluidas `recibida → rechazada` y el descarte desde `esperando_mapeo` por un Comprador, 00 §6.3), `orden_compra`, `traslado`, `corrida_motor`, `ajuste_manual`, `propuesta`, `conversacion`, `linea_base` (incluida `en_sombra → descartada`), `onboarding` (con `no_aplica → en_curso` solo desde el formulario común: la fila de `transicion_permitida` lleva `canal = 'formulario'`), `pregunta_caso`, `episodio_sugerencia`, `cambio_correo`, y `alerta_plataforma` también por el sistema. `envio_correo` y `exportacion` siguen las máquinas de 00 §6.8 y se siembran igual; `respaldo_ejecucion` tiene estado técnico y no pasa por este trigger.
 
 ### 3.2 Esquemas, roles y contexto
 
@@ -924,7 +924,7 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `carga_id` | `uuid` | no | FK `carga_archivo` |
 | `fila` | `integer` | sí | Fila del archivo (la primera de datos es la siguiente al encabezado). Nulo = error del archivo completo |
 | `columna` | `text` | sí | Encabezado del archivo |
-| `valor` | `text` | sí | Truncado a 200 caracteres |
+| `valor` | `text` | sí | Truncado a 200 caracteres; se vacía al purgar el archivo original (RF-BD-025.CA1) |
 | `codigo` | `text` | no | Catálogo de 02 (MAYÚSCULAS_CON_GUION_BAJO). Incluye `ERROR_PROCESAMIENTO` para una falla técnica agotada (RF-API-019.CA7) |
 | `es_bloqueante` | `boolean` | no | `true` = error; `false` = advertencia |
 | `mensaje` | `text` | no | Texto para el usuario (00 §3.7) |
@@ -1075,7 +1075,7 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `motivo_rechazo`, `motivo_anulacion` | `text` | sí | |
 | `motivo_cierre` | `text` | sí | Catálogo de motivos de cierre de 04 §3.0 |
 | `motivo_cierre_texto` | `text` | sí | CHECK: no nulo si `motivo_cierre = 'OTRO'` |
-| `notas` | `text` | sí | Texto plano para el proveedor, hasta `oc_observaciones_max_caracteres` (500). Nombre canónico de 00 §5.3 (04 deja de usar `observaciones`) |
+| `notas` | `text` | sí | Texto plano para el proveedor, hasta `oc_notas_max_caracteres` (500). Nombre canónico de 00 §5.3 (04 deja de usar `observaciones`) |
 | `correo_para` | `correo[]` | sí | Destinatarios del envío por correo (04 deja de usar `correo_envio`) |
 | `correo_estado` | `text` | sí | Enum 00 §5.3: `pendiente`, `enviado`, `fallido`, `rebotado`. `rebotado` reemplaza a `tiene_rebote_correo` de 04 (RF-COM-011.CA6) |
 | `correo_enviado_en` | `timestamptz` | sí | |
@@ -1706,6 +1706,8 @@ La escribe el comando de evaluación en contexto de plataforma; solo la lee el s
 | `compradores_activos`, `encargados_activos` | `integer` | no | Membresías activas por rol (01 RF-ADM-003.CA1) |
 | `cargas_cuarentena_30_dias_corridos` | `integer` | no | Cargas en cuarentena de los últimos 30 días corridos |
 | `ultima_corrida_estado`, `ultima_corrida_fecha_datos` | `text`, `date` | sí | Estado y fecha de datos de la última corrida diaria o manual |
+| `salud_datos_color` | `text` | sí | `verde`, `amarillo` o `rojo`: color de la insignia de salud de datos de la empresa (04 RF-IND-009.CA2, RF-IND-016) [PROPUESTA] |
+| `linea_base_estado`, `linea_base_semana`, `linea_base_congelada_en` | `text`, `integer`, `date` | sí | `sin_linea_base`, `midiendo` (con la semana) o `congelada` (con la fecha) (04 RF-IND-016) [PROPUESTA] |
 | `actualizado_en` | `timestamptz` | no | |
 
 Tablas hijas de solo lectura en el contexto de plataforma (Ref; RLS: E, Sp, Pl-L; las escribe solo `abasto_worker` con `mantencion.resumen_empresas`), para las métricas de 01 §6.2 y 06 RF-SEG-006.CA3: `resumen_empresa_carga` (`empresa_id`, `mes`, `tipo`, `estado`, `cantidad`: cargas por tipo y estado del mes en curso y del anterior); `resumen_empresa_ultima_carga` (`empresa_id`, `tipo`, `sucursal_codigo`, `sucursal_nombre`, `fecha_datos`, `aceptada_en`: última carga aceptada por tipo y por sucursal); `resumen_empresa_corrida` (`empresa_id`, `corrida_id`, `tipo`, `estado`, `fecha_datos`, `iniciada_en`, `terminada_en`, `intento`, `error_codigo`: las últimas 10 corridas); y `resumen_empresa_ia` (`empresa_id`, `mes`, `funcion`, `modelo`, `costo_usd`, `tokens_entrada`, `tokens_salida`, `tokens_cache_lectura`, `tokens_cache_escritura`, `llamadas`, `conversaciones`, `propuestas_creadas`, `propuestas_aplicadas`: 7 meses, 05 RF-ABA-112). Ninguna lleva códigos o nombres de productos o proveedores, montos en CLP ni datos personales.
@@ -1716,7 +1718,7 @@ Tablas hijas de solo lectura en el contexto de plataforma (Ref; RLS: E, Sp, Pl-L
 |---|---|---|---|
 | `pantalla` | `text` | no | Enum: `sugerencias`, `ajustes`, `reglas`, `ordenes_compra`, `auditoria`, `indicadores` |
 | `filtros` | `jsonb` | no | Los filtros de la ruta de lista de esa pantalla, validados con su esquema |
-| `estado` | `text` | no | Enum: `en_cola`, `lista`, `fallida`. Defecto `en_cola` |
+| `estado` | `text` | no | Enum: `en_cola`, `lista`, `fallida`, `vencida` (00 §6.8). Defecto `en_cola` |
 | `ruta_almacenamiento` | `text` | sí | `empresas/{empresa_id}/exportaciones/{id}.xlsx` (RF-BD-024) |
 | `filas` | `integer` | sí | CHECK ≥ 0 |
 | `error_codigo` | `text` | sí | |
@@ -1876,14 +1878,14 @@ Cada cambio de `solicitud_privacidad` escribe `privacidad.solicitud_atendida` en
 #### RF-BD-023 · Conservación de corridas, resultados y hechos
 
 - **Etapa:** 1 · **Plan:** Ambos
-- **Descripción:** define cuánto se guarda el detalle de cada cálculo y de los hechos cargados, con los plazos de la tabla única de §3.7.1. La fila de la corrida (fecha, estado, resumen) se guarda siempre; el detalle por producto se purga según su uso, salvo la foto mensual que pide 03 para medir el pronóstico. Los plazos se leen de `configuracion_plataforma` y se cambian sin tocar código.
+- **Descripción:** define cuánto se guarda el detalle de cada cálculo y de los hechos cargados, con los plazos de la tabla única de 06 RF-SEG-031 (correspondencia física en §3.7.1). La fila de la corrida (fecha, estado, resumen) se guarda siempre; el detalle por producto se purga según su uso, salvo la foto mensual que pide 03 para medir el pronóstico. Los plazos se leen de `configuracion_plataforma` y se cambian sin tocar código.
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Abasto debe considerar "corrida del día" de una empresa y una `fecha_datos` a la última corrida `exitosa` de tipo `diaria` o `manual` por `terminada_en`.
   2. **CA2 (por evento).** Cuando corre la mantención diaria de la empresa, el trabajador debe borrar las filas de `resultado_motor`, `resultado_traslado` y `plazo_medido` de las corridas `vista_previa`, `fallida`, `cancelada` o `exitosa` que no son corrida del día, terminadas hace más de `retencion_corrida_auxiliar_dias_corridos` (7 [PROPUESTA]).
   3. **CA3 (por evento).** Cuando corre la mantención diaria, el trabajador debe borrar las filas de `resultado_motor`, `resultado_traslado` y `plazo_medido` de las corridas del día con `fecha_datos` anterior a hoy menos `retencion_resultado_dias_corridos` (90 [PROPUESTA], mayor que `modo_sombra_semanas_max` = 8 semanas), y las de `resultado_motor_explicacion` con `fecha_datos` anterior a hoy menos `retencion_explicacion_dias_corridos` (35 [PROPUESTA]).
   4. **CA4 (si no deseado).** Si una fila de `resultado_motor` está referenciada por una `orden_compra_linea` o un `ajuste_manual`, si una fila de `resultado_traslado` está referenciada por una `traslado_linea`, si la fila pertenece a `empresa.corrida_vigente_id`, o si la fila de `resultado_motor` es de la primera corrida exitosa (`diaria` o `manual`) con `fecha_datos` en el mes siguiente a cada mes cerrado y tiene menos de `retencion_foto_mensual_meses` (25) meses (foto mensual de 03 RF-MOT-003.CA5), entonces la purga no debe borrarla y, salvo en la foto mensual, tampoco debe borrar su explicación.
   5. **CA5 (ubicuo).** La purga debe conservar la fila de `corrida_motor` y fijar `resultados_purgados_en` o `explicaciones_purgadas_en`; si alguien pide después los resultados o la explicación purgados, la API debe responder 410 `RESULTADOS_PURGADOS` con la fecha de la purga.
-  6. **CA6 (por evento).** Cuando corre la primera mantención diaria de cada mes, el trabajador debe borrar las filas de `venta`, `foto_stock` y `comprometido` con fecha anterior al primer día del mes que está `retencion_hechos_meses` (36) meses antes del mes actual y recortar `carga_cobertura` a esa fecha; y cuando corre cualquier mantención diaria, debe borrar las filas de hechos de las cargas que llevan `retencion_archivo_original_dias_corridos` (90) días corridos en `reemplazada` (desde `reemplazada_en`), conservando la fila de `carga_archivo` (02 RF-DAT-130.CA1 y CA3).
+  6. **CA6 (por evento).** Cuando corre la primera mantención diaria de cada mes, el trabajador debe borrar las filas de `venta`, `foto_stock` y `comprometido` con fecha anterior al primer día del mes que está `retencion_hechos_meses` (36) meses antes del mes actual y recortar `carga_cobertura` a esa fecha; y cuando corre cualquier mantención diaria, debe borrar las filas de hechos de las cargas que llevan `retencion_hechos_reemplazados_dias_corridos` días corridos en `reemplazada` (desde `reemplazada_en`), conservando la fila de `carga_archivo` (02 RF-DAT-130.CA1 y CA3).
   7. **CA7 (por evento).** Cuando corre la mantención diaria, el trabajador debe borrar las filas de `clasificacion` con `mes` anterior a hoy menos `retencion_clasificacion_meses` (24 [PROPUESTA]); `indicador`, `linea_base`, `linea_base_panel` y `episodio_sugerencia` no se purgan.
   8. **CA8 (ubicuo).** La purga debe borrar por lotes cuyo tamaño fija 06, sin bloquear las corridas ni la lectura de sugerencias, y no debe dejar una carga con sus filas borradas a medias (02 RF-DAT-130.CA6).
 - **Fuentes:** 02 RF-DAT-130 (hechos 36 meses; filas de cargas reemplazadas a los 90 días); 03 RF-MOT-003.CA5 (foto mensual); 06 RF-SEG-031 (25 meses de la foto mensual); [PMD §2 punto 10]; [PMD §6.4]; [ESP Motor] (modo sombra de 4 a 8 semanas); [EXP §8.12]; A:config.py:94-100 (el prototipo guardaba 60 días de una foto reducida).
@@ -1921,14 +1923,14 @@ Las plantillas de carga descargables (02) son archivos del repositorio en `apps/
 #### RF-BD-025 · Conservación de archivos
 
 - **Etapa:** 1 · **Plan:** Ambos
-- **Descripción:** los archivos originales se guardan un tiempo como evidencia y después se borran junto con sus errores por fila; los hechos ya cargados quedan en la base hasta su propia retención (RF-BD-023.CA6). Los documentos enviados de una OC se guardan mientras exista la OC.
+- **Descripción:** los archivos originales se guardan un tiempo como evidencia y después se borran; sus errores por fila quedan sin el valor; los hechos ya cargados quedan en la base hasta su propia retención (RF-BD-023.CA6). Los documentos enviados de una OC se guardan mientras exista la OC.
 - **Criterios de aceptación:**
-  1. **CA1 (por evento).** Cuando corre la mantención diaria, el trabajador debe borrar el original, el reporte de errores y las filas de `carga_error` de las cargas `aceptada` o `reemplazada` con `creado_en` (subida) anterior a hoy menos `retencion_archivo_original_dias_corridos` (90 [PROPUESTA], 02 RF-DAT-130.CA2) y fijar `archivo_purgado_en`, conservando `carga_archivo` con sus conteos y `errores_por_codigo`.
-  2. **CA2 (por evento).** Cuando corre la mantención diaria, el trabajador debe hacer lo mismo con las cargas `rechazada` o `descartada` con más de `retencion_archivo_rechazado_dias_corridos` (30 [PROPUESTA]).
-  3. **CA3 (si no deseado).** Si alguien pide el archivo, el reporte o los errores por fila de una carga purgada, entonces la API debe responder 410 `ARCHIVO_PURGADO` con `detalle.purgado_en` y seguir mostrando la carga, sus conteos y `errores_por_codigo`.
-  4. **CA4 (ubicuo).** Los documentos de OC no se purgan; se borran solo con la empresa (RF-BD-030). Las exportaciones se borran al cumplir `retencion_exportacion_dias_corridos` (7).
-  5. **CA5 (si no deseado).** Si el borrado de un objeto falla, entonces el trabajador no debe fijar `archivo_purgado_en` ni borrar las filas de `carga_error`, y debe reintentarlo en la mantención siguiente.
-- **Fuentes:** 02 RF-DAT-130.CA2 (archivo original a los 90 días, junto con sus errores por fila); [LEY 21.719] (datos mínimos); [EXP §9.2] (detectar un archivo idéntico al de ayer: basta el `hash`, que se conserva).
+  1. **CA1 (por evento).** Cuando corre la mantención diaria, el trabajador debe borrar el original y el reporte de errores, vaciar `carga_error.valor` (las filas quedan con fila, columna, código y mensaje) de las cargas `aceptada` o `reemplazada` con `creado_en` (subida) anterior a hoy menos `retencion_archivo_original_dias_corridos` (90 [PROPUESTA], 02 RF-DAT-130.CA2) y fijar `archivo_purgado_en`, conservando `carga_archivo` con sus conteos y `errores_por_codigo`.
+  2. **CA2 (por evento).** Cuando corre la mantención diaria, el trabajador debe hacer lo mismo con las cargas `rechazada` o `descartada` que llevan más de `retencion_archivo_rechazado_dias_corridos` (30 [PROPUESTA]) días corridos desde el rechazo o el descarte (06 RF-SEG-031).
+  3. **CA3 (si no deseado).** Si alguien pide el archivo o el reporte de una carga purgada, entonces la API debe responder 410 `ARCHIVO_PURGADO` con `detalle.purgado_en` y seguir mostrando la carga, sus conteos, `errores_por_codigo` y sus errores por fila sin el valor.
+  4. **CA4 (ubicuo).** Los documentos de OC no se purgan; se borran solo con la empresa (RF-BD-030). Al cumplir `retencion_exportacion_dias_corridos`, se borra el archivo de la exportación y la fila pasa a `vencida`.
+  5. **CA5 (si no deseado).** Si el borrado de un objeto falla, entonces el trabajador no debe fijar `archivo_purgado_en` ni vaciar `carga_error.valor`, y debe reintentarlo en la mantención siguiente.
+- **Fuentes:** 02 RF-DAT-130.CA2 (archivo original a los 90 días, conservando `carga_error` con `valor` vaciado); [LEY 21.719] (datos mínimos); [EXP §9.2] (detectar un archivo idéntico al de ayer: basta el `hash`, que se conserva).
 - **Relacionados:** tabla única de conservación de 06 RF-SEG-031 (correspondencia física en §3.7.1); 06 §11 pregunta 10.
 
 #### 3.7.1 Correspondencia física de la conservación
@@ -1937,8 +1939,8 @@ La única tabla de plazos de conservación es la de 06 RF-SEG-031 (00 §8.7), y 
 
 | Dato | Clave | Desde | Después | Requisito |
 |---|---|---|---|---|
-| Archivo original de una carga aceptada o reemplazada, su reporte de errores y sus filas de `carga_error` | `retencion_archivo_original_dias_corridos` | Subida (`creado_en`) | Se borran; quedan `carga_archivo`, sus conteos y `errores_por_codigo` | RF-BD-025.CA1; 02 RF-DAT-130.CA2 |
-| Lo mismo, de una carga rechazada o descartada | `retencion_archivo_rechazado_dias_corridos` | Subida | Igual | RF-BD-025.CA2 |
+| Archivo original de una carga aceptada o reemplazada, su reporte de errores y el `valor` de sus filas de `carga_error` | `retencion_archivo_original_dias_corridos` | Subida (`creado_en`) | Se borran el archivo y el reporte; `carga_error` queda con `valor` vaciado; quedan `carga_archivo`, sus conteos y `errores_por_codigo` | RF-BD-025.CA1; 02 RF-DAT-130.CA2; 06 RF-SEG-031 |
+| Lo mismo, de una carga rechazada o descartada | `retencion_archivo_rechazado_dias_corridos` | Rechazo o descarte | Igual | RF-BD-025.CA2 |
 | Filas de hechos de una carga `reemplazada` | `retencion_hechos_reemplazados_dias_corridos` | `reemplazada_en` | Se borran las filas; queda `carga_archivo` | RF-BD-023.CA6; 02 RF-DAT-130.CA3 |
 | `venta`, `foto_stock`, `comprometido` y `carga_cobertura` vigentes | `retencion_hechos_meses` | Primer día del mes | Se borran los meses más antiguos | RF-BD-023.CA6; 02 RF-DAT-130.CA1 |
 | Campos numéricos de `resultado_motor`, `resultado_traslado` y `plazo_medido` de las corridas del día | `retencion_resultado_dias_corridos` | `fecha_datos` | Se borran, salvo las excepciones de RF-BD-023.CA4 | RF-BD-023.CA3 |
@@ -1948,7 +1950,9 @@ La única tabla de plazos de conservación es la de 06 RF-SEG-031 (00 §8.7), y 
 | `clasificacion` | `retencion_clasificacion_meses` | `mes` | Se borra | RF-BD-023.CA7 |
 | `auditoria` | `retencion_auditoria_meses` | `instante` | Se borra, salvo el registro mínimo de una empresa eliminada (`empresa.eliminada`) | RF-BD-020.CA5; 06 RF-SEG-023.CA7 |
 | Contenido de `mensaje` (Abastin) | `retencion_conversacion_dias_corridos` | Último mensaje de la conversación | Se borra el contenido; quedan la conversación, sus fechas, `consumo_ia` y las propuestas | 05 RF-ABA-101.CA1 |
-| `exportacion` y su archivo | `retencion_exportacion_dias_corridos` | `creado_en` | Se borran | RF-BD-025.CA4; 06 RF-SEG-016 |
+| `exportacion` y su archivo | `retencion_exportacion_dias_corridos` | `creado_en` | Se borra el archivo; la `exportacion` pasa a `vencida` | RF-BD-025.CA4; 06 RF-SEG-016 |
+| `invitacion` (correo de las terminadas) | `retencion_invitacion_dias_corridos` | Paso a `aceptada`, `vencida` o `revocada` | Se reemplaza el correo por un valor anónimo | 06 RF-SEG-031 |
+| `solicitud_plan_pago` (datos de contacto de las terminadas) | `retencion_solicitud_plan_pago_meses` | Paso a `activo` o `descartada` | Se borran los datos de contacto; la solicitud queda | 06 RF-SEG-031 |
 | `envio_correo` | `retencion_envio_correo_meses` | `creado_en` | Se borra | 06 RF-SEG-031 |
 | `clave_idempotencia` | `idempotencia_vigencia_horas` | `creado_en` | Se borra | RF-API-005.CA5 |
 | Sesiones vencidas de Better Auth | `retencion_sesion_vencida_dias_corridos` | Vencimiento | Se borran | 06 RF-SEG-010.CA6 |
@@ -2062,7 +2066,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** antes de leer cualquier dato, la API comprueba el token firmado que manda el servidor de la web (06 RF-ARQ-005), resuelve quién llama y en qué empresa trabaja, arma C7 y fija el contexto en la base. El super-admin trabaja en una empresa solo con un acceso de soporte vigente que indica en un encabezado; la empresa sale de ese acceso, nunca de lo que mande el cliente. Quien debe tener 2FA no pasa sin haber dado el segundo factor en esa sesión, aunque haya entrado con Google.
 - **Criterios de aceptación:**
-  1. **CA1 (si no deseado).** Si una solicitud a cualquier ruta distinta de `GET /api/v1/salud` no trae el token EdDSA de 06 RF-ARQ-005, entonces la API debe responder 401 `NO_AUTENTICADO`; y si lo trae pero falla su firma, `iss`, `aud` o `exp`, o `app.sesion_vigente(sid)` no devuelve fila o devuelve otra empresa activa que la de `emp`, debe responder 401 `SESION_INVALIDA`. La web nunca debe enviar a la API el token de sesión de Better Auth ni su cookie.
+  1. **CA1 (si no deseado).** Si una solicitud a cualquier ruta distinta de `GET /api/v1/salud`, `/salud/lista`, `/salud/trabajador` y de las rutas Público (token) no trae el token EdDSA de 06 RF-ARQ-005, entonces la API debe responder 401 `NO_AUTENTICADO`; y si lo trae pero falla su firma, `iss`, `aud` o `exp`, o `app.sesion_vigente(sid)` no devuelve fila o devuelve otra empresa activa que la de `emp`, debe responder 401 `SESION_INVALIDA`. La web nunca debe enviar a la API el token de sesión de Better Auth ni su cookie.
   2. **CA2 (por evento).** Cuando llega una solicitud a una ruta de empresa, la API debe resolver el usuario (`usuario.auth_user_id` = `sub`), la empresa activa (`emp`), la membresía `activa`, el rol y las sucursales permitidas, y llamar a `app.fijar_contexto` (RF-BD-004) antes de la primera consulta; si no hay membresía activa en esa empresa, debe responder 403 `SIN_EMPRESA_ACTIVA` (o `MEMBRESIA_DESACTIVADA` si la membresía existe desactivada).
   3. **CA3 (opcional).** Donde la solicitud de un super-admin con `mfa` verdadero traiga el encabezado `X-Abasto-Acceso-Soporte: <acceso_soporte_id>`, la API debe resolverlo con `app.resolver_acceso_soporte`, tomar de ahí la empresa y el alcance, y fijar el contexto con rol `soporte_lectura` o `soporte_escritura`; si la función no devuelve fila, o el usuario no es super-admin, debe responder 403 `ACCESO_SOPORTE_INVALIDO` (o `ACCESO_SOPORTE_TERMINADO` si el acceso venció o fue revocado, 01 RF-ADM-041.CA6). En contexto de soporte, toda ruta que llama al modelo (`POST /api/v1/conversaciones`, `POST /api/v1/conversaciones/{id}/mensajes`, `POST /api/v1/cargas/{id}/proponer_mapeo_abastin`) y la confirmación de propuestas deben responder 403 `SIN_PERMISO` (00 §9; 05 RF-ABA-003.CA2).
   4. **CA4 (si no deseado).** Si una ruta de `/api/v1/plataforma/` la llama un usuario que no es super-admin, entonces la API debe responder 403 `SIN_PERMISO`; si lo es pero su token trae `mfa` falso, 403 `SEGUNDO_FACTOR_REQUERIDO`; si no, debe fijar el contexto de plataforma (`es_plataforma`, rol `plataforma`, sin empresa).
@@ -2247,6 +2251,8 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | Método y ruta | Roles | Plan / límite | Entrada principal | Salida principal | Control |
 |---|---|---|---|---|---|
 | `GET /api/v1/salud` | Público | — | — | `{estado, version, esquema}` (`esquema` = revisión de Alembic) | — |
+| `GET /api/v1/salud/lista` | Público | — | — | 200 si la base responde y la revisión de Alembic es la esperada; 503 si no (chequeo de salud de Render, 06 RF-OPS-005.CA2) | — |
+| `GET /api/v1/salud/trabajador` | Público | — | — | 200 si el latido del trabajador tiene ≤ 10 min; 503 si no (06 RF-OPS-005.CA3) | — |
 | `GET /api/v1/sesion` | U | — | — | `usuario {id, correo, nombre, es_super_admin, tiene_2fa}`; `empresa_activa {id, nombre_fantasia, estado, rol, sucursal_ids, plan_codigo, funciones, limites, uso}` o nulo (es lo único de la empresa que ve el Encargado); `empresas [{empresa_id, nombre_fantasia, estado, rol}]`; `acceso_soporte` o nulo; `requiere_2fa`; `terminos_pendientes` | — |
 | `POST /api/v1/usuarios/yo/aceptar_terminos` | U | — | `terminos_version` (igual a `terminos_version_vigente`) | `usuario` | Idem |
 | `PATCH /api/v1/usuarios/yo` | U | — | `nombre` (2 a 80 caracteres) | `usuario`; lo aplica `app.cambiar_nombre_usuario` (01 RF-PLAT-006.CA2) | Rev |
@@ -2355,12 +2361,12 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/cargas` | A, C, E, S-E | — | `carga_id`, `tipo`, `nombre_archivo`, `formato`, `sucursal_id`, `fecha_datos` | 202 `carga` (`recibida`) | Idem |
 | `GET /api/v1/cargas` | A, C, E, S-L | — | Filtros `tipo`, `estado`, `sucursal_id`, `creado_desde`, `creado_hasta`; orden `-creado_en` | Lista | — |
 | `GET /api/v1/cargas/{id}` | A, C, E, S-L | — | — | `carga` (CA7) | — |
-| `GET /api/v1/cargas/{id}/errores` | A, C, E, S-L | — | Filtros `es_bloqueante`, `codigo`; orden `fila` | Lista de `{fila, columna, valor, codigo, es_bloqueante, mensaje}` (410 `ARCHIVO_PURGADO` después de la purga; quedan `errores_por_codigo` en la carga) | — |
+| `GET /api/v1/cargas/{id}/errores` | A, C, E, S-L | — | Filtros `es_bloqueante`, `codigo`; orden `fila` | Lista de `{fila, columna, valor, codigo, es_bloqueante, mensaje}` (después de la purga, `valor` vacío; quedan `errores_por_codigo` en la carga) | — |
 | `GET /api/v1/cargas/{id}/mapeo` | A, C, E (quien subió), S-L | — | — | `{encabezados, campos_canonicos, propuesta, origen_propuesta}` | — |
 | `POST /api/v1/cargas/{id}/proponer_mapeo_abastin` | A, C, E (quien subió). Nunca el soporte: llama al modelo (RF-API-002.CA3) | `ia_tope_mensual_usd` | — | `{propuesta, origen_propuesta: "abastin"}` | Idem |
 | `POST /api/v1/cargas/{id}/confirmar_mapeo` | A, C, quien subió, S-E | — | `correspondencia`, `guardar_para_reusar` | 202 `carga` (`validando`) | Idem, Rev |
 | `POST /api/v1/cargas/{id}/liberar` | A, C | — | `motivo` | 202 `carga` | Idem, Rev |
-| `POST /api/v1/cargas/{id}/descartar` | Según 00 §6.3 (quien subió, A; C en cuarentena) | — | — | `carga` (`descartada`) | Idem, Rev |
+| `POST /api/v1/cargas/{id}/descartar` | Según 00 §6.3: quien subió, A y C, desde `esperando_mapeo` o `en_cuarentena` | — | — | `carga` (`descartada`) | Idem, Rev |
 | `GET /api/v1/cargas/{id}/archivo` | A, C, E (quien subió), S-L | — | — | `{url, vence_en}` (410 si purgado) | — |
 | `GET /api/v1/cargas/{id}/reporte_errores` | A, C, E, S-L | — | — | `{url, vence_en}` (410 si purgado) | — |
 | `GET /api/v1/plantillas_carga/{tipo}` | A, C, E, S-L | — | `formato` (`xlsx` o `csv`) | Archivo de plantilla (contenido: 02) | — |
@@ -2815,7 +2821,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `indicador` | `periodo_tipo`, `unidad`, `linea_base_id`, `calculado_en` | 04 |
 | `auditoria` | `detalle`, `traza_id`, `canal` | 06 |
 
-**Claves nuevas de configuración** (nivel P; alta pedida en 00 §8.6): las de la tabla única de conservación de §3.7.1 (`retencion_archivo_original_dias_corridos`, `retencion_archivo_rechazado_dias_corridos`, `retencion_hechos_meses`, `retencion_resultado_dias_corridos`, `retencion_foto_mensual_meses`, `retencion_explicacion_dias_corridos`, `retencion_corrida_auxiliar_dias_corridos`, `retencion_clasificacion_meses`, `retencion_auditoria_meses`, `retencion_envio_correo_meses`, `retencion_trabajo_cola_dias_corridos`), más `api_pagina_defecto`, `api_pagina_max`, `idempotencia_vigencia_horas` y `actividad_resolucion_minutos`.
+**Claves nuevas de configuración** (nivel P): las de la tabla única de 06 RF-SEG-031 (00 §8.7), que §3.7.1 aplica al modelo físico, más `api_pagina_defecto`, `api_pagina_max`, `idempotencia_vigencia_horas` y `actividad_resolucion_minutos` (alta pedida en 00 §8.6).
 
 ## 6. Interfaces
 
@@ -2827,7 +2833,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | 03 | Vistas del contrato C1 (`v_venta_vigente`, `v_foto_stock_vigente`, `v_comprometido_vigente`, `v_cobertura_vigente`) y C5 (`v_oc_linea_en_transito`, `v_traslado_en_transito`, `v_producto_ya_en_borrador`); tablas de salida de C2 y C3 | RF-BD-013, RF-BD-015, RF-BD-016 |
 | 01, 02, 03, 04, 05 | Contrato de la API (rutas, roles, límites, errores, paginación, idempotencia, revisión) | RF-API-001 a RF-API-017 |
 | 02, 03, 04, 06 | Contrato de los trabajos en cola, con los nombres que 06 RF-ARQ-007 cita | RF-API-018 a RF-API-023 |
-| 06 | Comprobaciones de catálogo para las pruebas de aislamiento; tabla única de conservación que copia RF-SEG-031 | RNF-BD-002; §3.7.1 |
+| 06 | Comprobaciones de catálogo para las pruebas de aislamiento; correspondencia física de las claves de la tabla única de RF-SEG-031 | RNF-BD-002; §3.7.1 |
 | 08 | Reglas de migración para el trabajo en paralelo (una cabeza, reversible, contrato OpenAPI) | RF-BD-027, RF-BD-028, RNF-API-001 |
 
 **Consume** (y lo que queda por reconciliar con cada dueño):
@@ -2856,7 +2862,7 @@ Cada requisito ya está escrito con el valor recomendado; si eliges otro, se cam
 | # | Pregunta | Recomendación (valor que usa el capítulo) | Por qué | Dónde |
 |---|---|---|---|---|
 | 3 | ¿Guardamos quién es el cliente final de cada venta? | No: solo un seudónimo que no se puede leer (permite ver si un cliente concentra la venta, pero no saber quién es) | Ley 21.719: datos personales mínimos. Para reconocer una venta especial basta el número de documento | RF-BD-012.CA5 |
-| 4 | (Resuelta) ¿Pueden existir dos empresas con el mismo RUT en Abasto? | Sí, no se bloquea; el panel marca el RUT repetido | Lo fijó 01 RF-PLAT-011.CA7 y RF-ADM-002.CA1 | `empresa.rut` |
+| 4 | Pendiente del fundador (01 §11 pregunta 14) ¿Pueden existir dos empresas con el mismo RUT en Abasto? | Sí, no se bloquea; el panel marca el RUT repetido | Lo recomienda 01 en RF-PLAT-011.CA7 y RF-ADM-002.CA1; lo decide el fundador | `empresa.rut` |
 
 ### 8.2 Propuestas técnicas (estado de la conciliación)
 

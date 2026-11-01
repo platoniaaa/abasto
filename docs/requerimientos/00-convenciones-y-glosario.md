@@ -761,7 +761,7 @@ Se agrega `por_eliminar` [PROPUESTA] como plazo de arrepentimiento antes de un b
 | `pregunta_caso` | `pendiente → respondida \| descartada` | La responde quien puede aplicar el destino, o el sistema si el destino ya recibió un valor por otra vía; la descarta quien la recibe ("No sé" o "Descartar") (05 RF-ABA-016) |
 | `envio_correo` | `en_cola → enviado \| fallido \| suprimido_en_pruebas`; `enviado → rebotado` | Las hace el sistema. `suprimido_en_pruebas` es el correo que el ambiente de pruebas no envía (06) |
 | `alerta_plataforma` | `abierta → atendida` | La atiende el super-admin, o el sistema cuando su condición desaparece (01 RF-ADM-030.CA4) |
-| `cambio_correo` | `pendiente → aplicado \| cancelado` | Lo pide el super-admin; lo aplica el sistema al cumplirse la confirmación de la dirección nueva, la espera de `correo_cambio_espera_horas` y la confirmación de otro Administrador; lo cancelan el titular ("No fui yo"), un Administrador (rechaza), el super-admin o el vencimiento del enlace (01 RF-ADM-044) |
+| `cambio_correo` | `pendiente → aplicado \| cancelado` | Lo pide el super-admin; lo aplica el sistema al cumplirse la confirmación de la dirección nueva, la espera de `correo_cambio_espera_horas` y, si la persona es Administrador, la confirmación de otro Administrador de su empresa (si es el único, bastan la espera y el aviso); lo cancelan el titular ("No fui yo"), un Administrador (rechaza), el super-admin o el vencimiento del enlace (01 RF-ADM-044) |
 | `exportacion` | `en_cola → lista \| fallida`; `lista → vencida` | Las hace el sistema; vence a los `retencion_exportacion_dias_corridos` (06 RF-SEG-016) |
 
 Estas transiciones, igual que las de §6.1 a §6.7, son las que 07 siembra en `transicion_permitida`.
@@ -884,7 +884,7 @@ Cada umbral tiene un solo valor, igual en todos los módulos. Los capítulos los
 | `semaforo_verde_historia_meses`, `semaforo_verde_quiebre_max_fraccion` | Verde: ≥ 12 meses, < 30% de días en quiebre, plazo con ≥ `plazo_min_recepciones` y unidad validada | 12; 0,30 | meses; fracción | E | [EXP §9.1] |
 | `semaforo_rojo_historia_meses`, `semaforo_rojo_negativo_dias_habiles` | Rojo: < 3 meses de historia sin ser nuevo, unidad dudosa o stock negativo más de 7 días seguidos | 3; 7 | meses; días hábiles | E | [EXP §9.1] |
 | `motor_reintentos_max` | Reintentos automáticos de una corrida fallida | 3 [PROPUESTA] | intentos | P | [ESP Arquitectura] |
-| `motor_error_filas_max_fraccion` | Fracción de filas con error desde la que una corrida se da por fallida | 0,01 [PROPUESTA] | fracción | P | 03 RF-MOT-001 |
+| `motor_error_filas_max_fraccion` | Fracción de filas con error sobre la cual (si se supera) una corrida se da por fallida | 0,01 [PROPUESTA] | fracción | P | 03 RF-MOT-001 |
 | `censura_ventana_max_dias_habiles` | Ventana ampliada para reconstruir la demanda censurada (≥ `censura_ventana_dias_habiles`) | 240 [PROPUESTA] | días hábiles | E | [EXP §3.2]; 03 §3.16 |
 | `estacional_meses_temporada` | Largo de la ventana de meses consecutivos con que se mide el IC de un estacional | 4 [PROPUESTA] | meses | E | [EXP §2.10 Paso 3]; 03 RF-MOT-045 |
 | `estacional_venta_min_dias_habiles` | Días hábiles de venta que deben quedar en la temporada para que convenga recibir | 10 [PROPUESTA] | días hábiles | E | 03 RF-MOT-084 |
@@ -1027,27 +1027,27 @@ Toda clave de retención sigue el patrón `retencion_<dato>_<unidad>`. El mecani
 
 | Clave | Qué se conserva | Valor por defecto | Unidad | Dueño del valor |
 |---|---|---|---|---|
-| `retencion_archivo_original_dias_corridos` | Archivo original de una carga aceptada o reemplazada y su reporte de errores, desde la subida. Al purgarlo se conservan las filas de `carga_error` con `valor` vaciado (antes `archivo_retencion_dias_corridos` en 06 y `retencion_archivo_carga_dias_corridos` en 07) | 90 [PROPUESTA] | días corridos | 02 y 06 |
-| `retencion_archivo_rechazado_dias_corridos` | Archivo original de una carga rechazada o descartada | 30 [PROPUESTA] | días corridos | 02 y 06 |
-| `retencion_hechos_reemplazados_dias_corridos` | Filas de hechos de una carga `reemplazada`, desde `reemplazada_en` | 90 [PROPUESTA] | días corridos | 06 |
-| `retencion_exportacion_dias_corridos` | Exportaciones (antes `exportacion_retencion_dias_corridos`) | 7 [PROPUESTA] | días corridos | 06 |
-| `retencion_hechos_meses` | `venta`, `foto_stock` y `comprometido` (antes `hechos_retencion_meses` en 06) | 36 [PROPUESTA] | meses | 02 y 06 |
-| `retencion_resultado_dias_corridos` | Campos numéricos de `resultado_motor`, `resultado_traslado` y `plazo_medido`, salvo la foto mensual (primera corrida exitosa con `fecha_datos` en el mes siguiente a cada mes cerrado, 03 RF-MOT-003.CA5) y lo que respalda una OC o un ajuste (antes `resultado_retencion_dias_corridos` en 06) | 90 [PROPUESTA] (cubre `modo_sombra_semanas_max` con margen) | días corridos | 06 |
-| `retencion_foto_mensual_meses` | Foto mensual de `resultado_motor` (03 RF-MOT-003.CA5), base del error del pronóstico [E4] | 25 [PROPUESTA] | meses | 06 y 07 |
-| `retencion_explicacion_dias_corridos` | `resultado_motor_explicacion` (antes `resultado_explicacion_retencion_dias_corridos` en 06) | 35 [PROPUESTA] | días corridos | 06 |
-| `retencion_corrida_auxiliar_dias_corridos` | Corridas de vista previa y cálculos intermedios | 7 [PROPUESTA] | días corridos | 06 y 07 |
-| `retencion_clasificacion_meses` | `clasificacion` mensual | 24 [PROPUESTA] | meses | 07 |
-| `retencion_conversacion_dias_corridos` | Contenido de las conversaciones de Abastin (antes `conversacion_retencion_dias_corridos` en 05; 06 proponía 12 meses) | 180 [PROPUESTA] | días corridos | 05 (RF-ABA-101) |
-| `retencion_auditoria_meses` | `auditoria` (antes `auditoria_retencion_meses`), salvo el registro mínimo de una empresa eliminada | 24 [PROPUESTA] | meses | 06 |
-| `retencion_invitacion_dias_corridos` | Invitaciones vencidas, revocadas o aceptadas | 30 [PROPUESTA] | días corridos | 06 |
-| `retencion_solicitud_plan_pago_meses` | Solicitudes de plan de pago terminadas (datos de contacto) | 24 [PROPUESTA] | meses | 06 |
-| `retencion_sesion_vencida_dias_corridos` | Sesiones vencidas (antes `sesion_purga_dias_corridos`) | 30 [PROPUESTA] | días corridos | 06 |
-| `retencion_trabajo_cola_dias_corridos` | Trabajos terminados de la cola | 30 [PROPUESTA] | días corridos | 06 |
-| `retencion_envio_correo_meses` | `envio_correo` | 12 [PROPUESTA] | meses | 06 |
-| `retencion_respaldo_dias_corridos` | Respaldo externo (antes `respaldo_retencion_dias_corridos`) | 30 [PROPUESTA] | días corridos | 06 |
-| `retencion_incidente_anios` | `incidente_seguridad` (antes `incidente_retencion_anios`) | 5 [PROPUESTA] | años | 06 |
+| `retencion_archivo_original_dias_corridos` | Archivo original de una carga aceptada o reemplazada y su reporte de errores, desde la subida. Al purgarlo se conservan las filas de `carga_error` con `valor` vaciado (antes `archivo_retencion_dias_corridos` en 06 y `retencion_archivo_carga_dias_corridos` en 07) | 90 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_archivo_rechazado_dias_corridos` | Archivo original de una carga rechazada o descartada | 30 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_hechos_reemplazados_dias_corridos` | Filas de hechos de una carga `reemplazada`, desde `reemplazada_en` | 90 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_exportacion_dias_corridos` | Exportaciones (antes `exportacion_retencion_dias_corridos`) | 7 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_hechos_meses` | `venta`, `foto_stock` y `comprometido` (antes `hechos_retencion_meses` en 06) | 36 [PROPUESTA] | meses | 06 (RF-SEG-031) |
+| `retencion_resultado_dias_corridos` | Campos numéricos de `resultado_motor`, `resultado_traslado` y `plazo_medido`, salvo la foto mensual (primera corrida exitosa con `fecha_datos` en el mes siguiente a cada mes cerrado, 03 RF-MOT-003.CA5) y lo que respalda una OC o un ajuste (antes `resultado_retencion_dias_corridos` en 06) | 90 [PROPUESTA] (cubre `modo_sombra_semanas_max` con margen) | días corridos | 06 (RF-SEG-031) |
+| `retencion_foto_mensual_meses` | Foto mensual de `resultado_motor` (03 RF-MOT-003.CA5), base del error del pronóstico [E4] | 25 [PROPUESTA] | meses | 06 (RF-SEG-031) |
+| `retencion_explicacion_dias_corridos` | `resultado_motor_explicacion` (antes `resultado_explicacion_retencion_dias_corridos` en 06) | 35 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_corrida_auxiliar_dias_corridos` | Corridas de vista previa y cálculos intermedios | 7 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_clasificacion_meses` | `clasificacion` mensual | 24 [PROPUESTA] | meses | 06 (RF-SEG-031) |
+| `retencion_conversacion_dias_corridos` | Contenido de las conversaciones de Abastin (antes `conversacion_retencion_dias_corridos` en 05; 06 proponía 12 meses) | 180 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_auditoria_meses` | `auditoria` (antes `auditoria_retencion_meses`), salvo el registro mínimo de una empresa eliminada | 24 [PROPUESTA] | meses | 06 (RF-SEG-031) |
+| `retencion_invitacion_dias_corridos` | Invitaciones vencidas, revocadas o aceptadas | 30 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_solicitud_plan_pago_meses` | Solicitudes de plan de pago terminadas (datos de contacto) | 24 [PROPUESTA] | meses | 06 (RF-SEG-031) |
+| `retencion_sesion_vencida_dias_corridos` | Sesiones vencidas (antes `sesion_purga_dias_corridos`) | 30 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_trabajo_cola_dias_corridos` | Trabajos terminados de la cola | 30 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_envio_correo_meses` | `envio_correo` | 12 [PROPUESTA] | meses | 06 (RF-SEG-031) |
+| `retencion_respaldo_dias_corridos` | Respaldo externo (antes `respaldo_retencion_dias_corridos`) | 30 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
+| `retencion_incidente_anios` | `incidente_seguridad` (antes `incidente_retencion_anios`) | 5 [PROPUESTA] | años | 06 (RF-SEG-031) |
 
-`indicador`, `linea_base`, `linea_base_panel` y `episodio_sugerencia` no se purgan. Esta tabla, 06 RF-SEG-031 y 07 §3.7.1 usan las mismas claves y valores; la confirmación de los plazos es la pregunta 10 de 06 §11.
+`indicador`, `linea_base`, `linea_base_panel` y `episodio_sugerencia` no se purgan. Esta tabla y 06 RF-SEG-031 usan las mismas claves y valores; 07 §3.7.1 solo indica dónde aplica cada clave, sin valores. La aplican 02 (archivos y hechos), 05 (conversaciones) y 07 (modelo físico). La confirmación de los plazos es la pregunta 10 de 06 §11.
 
 ---
 
@@ -1069,17 +1069,17 @@ Vista de alto nivel; el detalle es de 01. "Sus sucursales" = las asignadas al En
 | Editar datos de productos (descripción, familia, marca, unidad, fraccionable, importado, vida útil, costo, precio, proveedor principal) y condiciones de compra producto × proveedor; confirmar la unidad | Con acceso de lectura y escritura | Sí | Sí [PROPUESTA] | Ver |
 | Editar marcas del dueño (crítico, estado del ciclo de vida, temporada, kit), corte de historia y equivalencias | Con acceso de lectura y escritura | Sí | Ver y proponer (02 RF-DAT-011.CA7) | Ver |
 | Subir cargas y confirmar su mapeo | Con acceso de lectura y escritura | Sí | Sí | Sus sucursales (el mapeo, solo de las cargas que subió) |
-| Liberar una carga en cuarentena | No | Sí | Sí, salvo `REMITENTE_NUEVO` [E2] | No |
-| Descartar una carga (en espera de mapeo o en cuarentena) | No | Sí | Sí | Solo las que subió; no liberar |
+| Liberar una carga en cuarentena | No | Sí | Sí, salvo `REMITENTE_NUEVO` [E2] [PROPUESTA] | No |
+| Descartar una carga (en espera de mapeo o en cuarentena) | No | Sí | Sí [PROPUESTA] | Solo las que subió; no liberar |
 | Ver sugerencias y explicaciones | Con acceso | Sí | Sí | Sus sucursales (solo ver) |
 | Ajuste manual y reglas recurrentes | No | Sí | Sí | No |
 | Crear y editar OC, pedir aprobación | No | Sí | Sí | No |
 | Aprobar OC | No | Sí | No | No |
-| Enviar OC aprobada (PDF, Excel, correo) | No | Sí | Sí | No |
-| Registrar recepciones y confirmar recepciones inferidas | No | Sí | Sí | Sus sucursales (destino) |
-| Cerrar saldo o anular OC | No | Sí | Cerrar saldo; anular sus OC no enviadas | No |
-| Crear traslados | No | Sí | Sí | No |
-| Marcar traslado enviado / recibido | No | Sí | Sí | Sus sucursales (origen / destino) |
+| Enviar OC aprobada (PDF, Excel, correo) | No | Sí | Sí [PROPUESTA] | No |
+| Registrar recepciones y confirmar recepciones inferidas | No | Sí | Sí [PROPUESTA] | Sus sucursales (destino) |
+| Cerrar saldo o anular OC | No | Sí | Cerrar saldo; anular sus OC no enviadas [PROPUESTA] | No |
+| Crear traslados | No | Sí | Sí [PROPUESTA] | No |
+| Marcar traslado enviado / recibido | No | Sí | Sí [PROPUESTA] | Sus sucursales (origen / destino) |
 | Ver indicadores | Resúmenes | Sí | Sí | Sus sucursales |
 | Congelar línea base, iniciar modo sombra | No | Sí | No | No |
 | Usar Abastin | No | Sí | Sí | Sí (sus sucursales) |
@@ -1159,7 +1159,7 @@ Vista de alto nivel; el detalle es de 01. "Sus sucursales" = las asignadas al En
 | `dia_especial.crear` | `dia_especial` (02) | Administrador | abastin | `calendario` (05) |
 | `producto.marcas` | `producto` (02): ciclo de vida, crítico, temporada, kit virtual | Administrador | abastin, motor, usuario | `marca_producto` (05); `producto_estacional` (03) |
 | `producto.unidad` | `producto` (02): unidad base, factor, fraccionable | Administrador, Comprador | abastin | — |
-| `producto.historia_desde` | `producto` (02) | Administrador | motor, usuario | — |
+| `producto.historia_desde` | `producto` (02) | Administrador | usuario | — |
 | `producto_equivalencia.crear` | `producto_equivalencia` (02) | Administrador | motor, usuario | `reemplazo_codigo` (03) |
 | `producto_proveedor.condiciones` | `producto_proveedor` (02) | Administrador, Comprador | abastin | — |
 | `mapeo_documento.guardar` | `mapeo_documento` (02) | Administrador | abastin | — |
@@ -1240,13 +1240,14 @@ Los capítulos usan estos valores, marcados [PROPUESTA], hasta que el fundador l
 | 7 | A lo más una bodega central por empresa en la etapa 1 | §4.1, §5.1 | Fundador |
 | 8 | El Encargado registra recepciones y marca traslados de sus sucursales (se lee como "cargar datos de sus sucursales") | §9 | Fundador |
 | 9 | Plazo por defecto 10 días hábiles; calendario por defecto de lunes a viernes | §8.2 | Fundador; 03 |
-| 10 | Ventana de censura de 120 días hábiles; umbral de redondeo de la clase B de 0,25; 3 reintentos de corrida; las claves nuevas del motor marcadas [PROPUESTA] (03 §10, pregunta F-10) | §8.2 | 03 |
+| 10 | Ventana de censura de 120 días hábiles; umbral de redondeo de la clase B de 0,25; 3 reintentos de corrida; las claves nuevas del motor marcadas [PROPUESTA] (03 §3.16, pregunta F-10 de 03 §8) | §8.2 | 03 |
 | 11 | Aviso de datos antiguos a 1 día hábil; alerta al fundador a 5 días hábiles sin carga aceptada | §8.3, §8.6 | Fundador |
 | 12 | Tamaño máximo de archivo de 100 MB y demás claves nuevas de §8.3, §8.4, §8.5 y §8.6 marcadas [PROPUESTA] (cada capítulo dueño las lista en sus decisiones abiertas) | §8.3 a §8.6 | Dueño de cada clave; fundador |
-| 13 | Rango del factor de pérdida f_p: 0,2 a 0,6 mientras la pyme no responda la pregunta 33 del onboarding | §8.5 | 04 con el fundador |
+| 13 | Rango del factor de pérdida f_p: 0,2 a 0,6 mientras la pyme no responda la pregunta OB14 del onboarding (05 RF-ABA-010; [EXP §11 pregunta 33]) | §8.5 | 04 con el fundador |
 | 14 | Qué pasa al bajar de Pago a Gratis (sucursales y usuarios sobre el límite, datos de red) | §7 | 01 con el fundador |
 | 15 | Cómo se exige la 2FA a un Administrador que entra con Google. Resuelto por 06 RF-SEG-011: se exige también al entrar con Google, y no hay dispositivo confiable (la 2FA se pide en cada inicio de sesión). El super-admin no puede entrar con Google (06 RF-SEG-011.CA6) | §9 | 06 (cerrado) |
 | 16 | Precios de los modelos de IA para estimar el costo (tabla de 05 RF-ABA-110, sin verificar contra la página vigente), y costo de partida (60 a 100 USD al mes más la IA) con precios vigentes | §8.6 | 05 y 06 |
-| 17 | Plazos de retención de §8.7. Cerrado en los documentos: 00, 06 y 07 usan las mismas claves y valores (90 días los resultados, 35 la explicación, 90 los archivos aceptados, 25 meses la foto mensual, 180 días las conversaciones). La confirmación del fundador es la pregunta 10 de 06 §11 | §8.7 | Fundador, con 06 (Ley 21.719) |
+| 17 | Plazos de retención de §8.7. Cerrado en los documentos: 00 y 06 usan las mismas claves y valores, y 07 §3.7.1 solo dice dónde aplica cada clave (90 días los resultados, 35 la explicación, 90 los archivos aceptados, 25 meses la foto mensual, 180 días las conversaciones). La confirmación del fundador es la pregunta 10 de 06 §11 | §8.7 | Fundador, con 06 (Ley 21.719) |
 | 18 | Pedir que la IA procese en EE.UU. (`ia_inferencia_geo` = `us`), con un recargo sin verificar. 05 recomendaba no fijarlo y dejó la evaluación a 06, que lo fija por la Ley 21.719 | §8.6 | Fundador, con 06 |
 | 19 | Spec maestro. Cerrado: el editor jefe lo creó el 01-11-2026 en la ruta de §1.2 | §1.2 | Editor jefe (cerrado) |
+| 20 | Además de ver sugerencias y armar OC (decisión 10), el Comprador puede enviar al proveedor una OC ya aprobada, registrar recepciones y confirmar las inferidas, cerrar saldos y anular sus OC no enviadas, liberar o descartar cargas en cuarentena, y crear y mover traslados. Solo aprobar la OC queda para el Administrador | §9; 02 RF-DAT-140; 04 §3.6 a §3.8 | Fundador |

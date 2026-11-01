@@ -1087,9 +1087,9 @@ Ruta web: `/indicadores/linea-base`. La línea base es la foto de cómo compraba
 #### RF-IND-016 · Resumen de indicadores para el panel de plataforma
 
 - **Etapa:** 1 · **Plan:** Ambos
-- **Descripción:** el fundador ve por empresa si los datos están sanos, si la empresa está midiendo su línea base y si está usando las órdenes de compra, sin ver datos comerciales.
+- **Descripción:** el fundador ve por empresa si los datos están sanos y si la empresa está midiendo su línea base, sin ver datos comerciales. Las OC enviadas y la adherencia son actividad comercial: se ven solo con un acceso de soporte vigente (§11 pregunta 14).
 - **Criterios de aceptación:**
-  1. **CA1 (ubicuo).** La API debe entregar al panel de plataforma (01), por empresa: el color de la insignia de salud de la empresa, la fecha de los últimos datos aceptados, el estado de la línea base ("sin línea base", "midiendo, semana {n}" o "congelada el {fecha}"), el número de OC enviadas en el mes en curso y la adherencia por línea del último mes cerrado (%).
+  1. **CA1 (ubicuo).** La API debe entregar al panel de plataforma (01), por empresa y por medio de `resumen_empresa` (06 RF-SEG-006.CA3; 07 RF-BD-019): el color de la insignia de salud de la empresa (RF-IND-009.CA2), la fecha de los últimos datos aceptados y el estado de la línea base ("sin línea base", "midiendo, semana {n}" o "congelada el {fecha}") [PROPUESTA].
   2. **CA2 (ubicuo).** La API no debe entregar al super-admin, sin un acceso de soporte vigente, ningún monto, cantidad, producto, proveedor ni otro indicador de la empresa.
 - **Fuentes:** [ESP Roles] ("por defecto no ve datos comerciales, solo resúmenes"); 00 §9 ("Ver indicadores: super-admin, resúmenes").
 - **Relacionados:** panel de plataforma (01).
@@ -1232,7 +1232,7 @@ Cuando 03 los agregue a RF-MOT-132, rige el texto de su catálogo. Ninguna otra 
 | C5 Estado de compras | 03 | Líneas de OC con saldo, fecha esperada y atraso; recepciones; traslados enviados; pares "ya en borrador" | RF-COM-023 |
 | Tipos de propuesta sobre entidades de 04 (C4) | 05 | Tabla 6.2 | — |
 | Datos para las herramientas de lectura de Abastin | 05 | Resumen y filas de sugerencias con su explicación, ajustes y reglas, OC (lista, detalle, atrasos), traslados, indicadores y estado de la línea base, siempre filtrados por el contexto C7 | RF-SUG-002, RF-SUG-003, RF-COM-021, RF-TRA-007, RF-IND-010 |
-| Resumen para el panel de plataforma | 01 | Insignia, últimos datos, línea base, OC del mes, adherencia | RF-IND-016 |
+| Resumen para el panel de plataforma | 01 | Insignia, últimos datos y línea base, por medio de `resumen_empresa` (06 RF-SEG-006.CA3) | RF-IND-016 |
 | Eventos de dominio | 01 (avisos), 06 (monitoreo) | §7.2 | — |
 | Contenido del correo al proveedor | 06 | Asunto, cuerpo, adjuntos, respuesta-a | RF-COM-011 |
 
@@ -1341,7 +1341,7 @@ Los puntos 1 a 6 quedaron cerrados por el editor jefe el 01-11-2026 en 00 versi�
 | # | Propuesta o pendiente | Dónde | Decide |
 |---|---|---|---|
 | 1 | Claves nuevas para 00 §8 (valores [PROPUESTA] salvo la primera): `ajuste_vigencia_defecto_dias_corridos` = 7 (E) [PIF §2.2.1]; `regla_recurrente_fin_defecto_dias_corridos` = 90 (E); `venta_perdida_ventana_semanas` = 12 (E, dentro de 8 a 12 de [EXP §8.3]); `adherencia_min_episodios` = 30 (E); `linea_base_dias_con_foto_min_fraccion` = 0,8 (E); `salud_dias_sin_carga_rojo_dias_habiles` = 3 (E); `salud_negativo_amarillo_fraccion` = 0,01 y `salud_negativo_rojo_fraccion` = 0,05 (E) | RF-SUG-010, RF-SUG-013, RF-IND-003, RF-IND-008, RF-IND-009, RF-IND-011 | Editor jefe; fundador (pregunta 9) |
-| 2 | Valores de `factor_perdida_bajo` = 0,2 y `factor_perdida_alto` = 0,6 hasta que la pyme responda la pregunta 33 del onboarding | RF-IND-003 | Fundador (pregunta 3) |
+| 2 | Valores de `factor_perdida_bajo` = 0,2 y `factor_perdida_alto` = 0,6 hasta que la pyme responda la pregunta OB14 del onboarding (05 RF-ABA-010; [EXP §11 pregunta 33]) | RF-IND-003 | Fundador (pregunta 3) |
 | 3 | Entidad nueva `episodio_sugerencia` para medir la adherencia de forma determinista | §5.4, RF-IND-008 | Editor jefe y 07 |
 | 4 | Estado nuevo `descartada` en `linea_base` | §5.5, RF-IND-011 | Editor jefe |
 | 5 | Campos nuevos de §5.3 y eventos nuevos de §7.2 | §5.3, §7.2 | Editor jefe, 01, 03 y 07 |
@@ -1448,7 +1448,7 @@ La priorización cuando no alcanza la caja (RF-SUG-016 y RF-SUG-017) es una vist
 
 #### RF-SUG-031 · Tope de presupuesto automático
 
-- **Etapa:** 4 · **Plan:** Pago
+- **Etapa:** 4 · **Plan:** Ambos [PROPUESTA: §11 pregunta 13]
 - **Descripción:** un tope de compra por período que baja todas las cantidades por un mismo factor, explicable como "este mes pedimos un X% menos de cada producto". El factor lo calcula el motor (RF-MOT-203); este requisito define cómo se muestra.
 - **Criterios de aceptación:**
   1. **CA1 (opcional).** Donde la empresa defina un tope W [CLP] por período, Abasto debe mostrar en la pantalla de sugerencias el factor común f que aplicó el motor con RF-MOT-203 y el texto "Como tu tope es ${W}, este mes pedimos un {(1 − f) × 100}% menos de cada producto."
@@ -1456,7 +1456,7 @@ La priorización cuando no alcanza la caja (RF-SUG-016 y RF-SUG-017) es una vist
 
 #### RF-COM-032 · Descuentos por volumen y compra anticipada
 
-- **Etapa:** 4 · **Plan:** Pago
+- **Etapa:** 4 · **Plan:** Ambos [PROPUESTA: §11 pregunta 13]
 - **Descripción:** al armar la OC, Abasto dice si conviene llevar más por un descuento o por un alza anunciada.
 - **Criterios de aceptación:**
   1. **CA1 (opcional).** Donde el proveedor tenga tramos de descuento o un alza anunciada cargados, Abasto debe mostrar en la OC la evaluación de 03 con la regla d × v × D + A × (D/Q1 − D/Q2) > h × v × (Q2 − Q1)/2 y la cobertura extra k/(p × h).
@@ -1464,7 +1464,7 @@ La priorización cuando no alcanza la caja (RF-SUG-016 y RF-SUG-017) es una vist
 
 #### RF-COM-033 · Pedido conjunto por proveedor (Paso 16)
 
-- **Etapa:** 4 · **Plan:** Pago
+- **Etapa:** 4 · **Plan:** Ambos [PROPUESTA: §11 pregunta 13]
 - **Descripción:** los productos baratos y parejos de un proveedor de días fijos se piden cada 2 o 4 visitas, y la OC lo refleja.
 - **Criterios de aceptación:**
   1. **CA1 (opcional).** Donde 03 asigne a un par un ciclo de m visitas (Paso 16), Abasto debe incluirlo en las OC de ese proveedor solo en las visitas que le corresponden y mostrar "Se pide cada {m} visitas".
@@ -1472,7 +1472,7 @@ La priorización cuando no alcanza la caja (RF-SUG-016 y RF-SUG-017) es una vist
 
 #### RF-COM-034 · Desempeño de proveedores
 
-- **Etapa:** 4 · **Plan:** Pago
+- **Etapa:** 4 · **Plan:** Ambos [PROPUESTA: §11 pregunta 13]
 - **Descripción:** ranking mensual de proveedores con datos que se guardan desde la etapa 1 (fecha confirmada, recepciones, cancelaciones).
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Abasto debe mostrar por proveedor OTIF por línea contra la fecha confirmada, fill rate del proveedor (sin lo que canceló la pyme), atraso medio [días hábiles] y CV_L, con las fórmulas de [EXP §7.14].
@@ -1480,7 +1480,7 @@ La priorización cuando no alcanza la caja (RF-SUG-016 y RF-SUG-017) es una vist
 
 #### RF-SUG-032 · Exportar mínimos y máximos al sistema de la pyme
 
-- **Etapa:** 4 · **Plan:** Pago
+- **Etapa:** 4 · **Plan:** Ambos [PROPUESTA: §11 pregunta 13]
 - **Descripción:** un archivo con mínimo = s y máximo = S por par, en el formato de cada sistema, para que la pyme los cargue en su ERP.
 - **Criterios de aceptación:**
   1. **CA1 (por evento).** Cuando un Administrador pide "Exportar mínimos y máximos", Abasto debe generar un archivo con código, sucursal, mínimo = s y máximo = S de la corrida vigente en el formato del sistema de ventas de la empresa.
@@ -1528,3 +1528,5 @@ Cada requisito ya está escrito con el valor recomendado; si el fundador decide 
 | 10 | ¿Entra en la etapa 1 un grupo de comparación para medir el ahorro? | No: queda para la etapa 4 con el valor agregado de los ajustes y el GMROI | RF-IND-030 a RF-IND-032 |
 | 11 | La priorización cuando no alcanza la caja (lista ordenada con total acumulado), ¿va en la etapa 1 o con el tope de presupuesto en la 4? Es la misma pregunta F-13 de 03 y se responde una sola vez para los dos capítulos | Etapa 4, junto con el tope de presupuesto que el fundador puso en esa etapa. Si se elige la etapa 1, cambian a la vez RF-SUG-016, RF-SUG-017 y RF-MOT-203 | RF-SUG-016, RF-SUG-017; 03 F-13 y RF-MOT-203 |
 | 12 | Valores para proteger el correo de la OC (3 copias como máximo, 500 caracteres de notas, 10 correos al día para una empresa con menos de 14 días o sin ventas cargadas, pausa con más de 5% de rebotes y quejas en 7 días) | Los indicados, configurables por plataforma | RF-COM-024, §8 punto 18 |
+| 13 | Las mejoras del motor de la etapa 4 (tope de presupuesto, descuentos, pedido conjunto, desempeño de proveedores, exportar mínimos y máximos), ¿son para los dos planes o solo para Pago? | Para los dos planes, como ya las calcula 03 (§10, plan Ambos) y como dice la tabla de etapas del spec maestro. Si las quieres solo para Pago, cambian a la vez 03 §10, 02 RF-DAT-212, 00 §7.1 y 05 RF-ABA-133 | RF-SUG-031, RF-COM-032 a RF-COM-034, RF-SUG-032; 03 RF-MOT-203 a 208; 05 RF-ABA-133 |
+| 14 | ¿Quieres ver en tu panel, por empresa, el color de salud de sus datos y si está midiendo su línea base? ¿También cuántas OC envió en el mes y cuánto sigue las sugerencias? | Sí a la salud y a la línea base, que son estados; no a las OC enviadas ni a la adherencia, que son actividad comercial y se ven solo con acceso de soporte | RF-IND-016; 06 RF-SEG-006.CA3; 07 RF-BD-019; 01 RF-ADM-003.CA3 |

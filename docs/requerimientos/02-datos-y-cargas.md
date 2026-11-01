@@ -1262,8 +1262,8 @@ Los controles corren solo sobre cargas sin errores bloqueantes. Abasto evalúa t
      | Confirmar el mapeo de columnas | Soporte LE | Sí | Sí | Solo de cargas que subió |
      | Asignar alias de sucursal al confirmar | Soporte LE | Sí | Sí | Solo hacia sus sucursales o "ignorar" |
      | Clasificar tipos de documento y estados de OC al confirmar | Soporte LE | Sí | Sí | No |
-     | Liberar una carga en cuarentena | No | Sí | Sí, salvo `REMITENTE_NUEVO` [E2] | No |
-     | Descartar una carga | No | Sí | Sí | Solo las que subió |
+     | Liberar una carga en cuarentena | No | Sí | Sí, salvo `REMITENTE_NUEVO` [E2] [PROPUESTA: 00 §11 punto 20] | No |
+     | Descartar una carga | No | Sí | Sí [PROPUESTA: 00 §11 punto 20] | Solo las que subió |
      | Ver cargas, errores y descargar el original (RF-DAT-131) | Soporte | Todas | Todas | Las que subió y las que cubren solo sus sucursales |
      | Editar datos de productos (descripción, familia, marca, unidad, fraccionable, importado, vida útil, costo, precio, proveedor principal); confirmar unidad | Soporte LE | Sí | Sí [PROPUESTA] | No (ve) |
      | Editar marcas del dueño (crítico, estado del ciclo de vida, temporada, kit), corte de historia y equivalencias | Soporte LE | Sí | Ve y propone (RF-DAT-011.CA7) | No (ve) |
@@ -1416,7 +1416,7 @@ Las rutas son las que ve el usuario [PROPUESTA]; todas viven bajo la sección "D
 | `documento_palabras_efecto` | Palabras que proponen el efecto de un tipo de documento | RF-DAT-045.CA2 [PROPUESTA] | — | P | — |
 | `comprometido_fuente` | Cómo llega el comprometido | `sin_declarar` | — | E | [EXP §9.4]; [EXP §11 pregunta 10] |
 | `oc_duplicada_ventana_dias_habiles` | Ventana para sospechar una OC externa duplicada | 3 [PROPUESTA] | días hábiles | E | — |
-| `retencion_hechos_meses` | Meses de ventas, stock y comprometido que se guardan | 36 [PROPUESTA] | meses | P | [EXP §2.10 Paso 3]; [EXP §8.12] |
+| `retencion_hechos_meses` | Meses de ventas, stock y comprometido que se guardan. El valor es el de 06 RF-SEG-031 y 00 §8.7; este capítulo no lo repite | 06 RF-SEG-031 | meses | P | 06 RF-SEG-031 |
 | `retencion_archivo_original_dias_corridos`, `retencion_archivo_rechazado_dias_corridos`, `retencion_hechos_reemplazados_dias_corridos` | Conservación del archivo original (aceptado o rechazado) y de los hechos de una carga reemplazada. Los valores son los de 06 RF-SEG-031 y 00 §8.7; este capítulo no los repite | 06 RF-SEG-031 | días corridos | P | [LEY 21.719] |
 | `feriados_anticipacion_dias_corridos` | Anticipación de la alerta de feriados del año siguiente | 60 [PROPUESTA] | días corridos | P | — |
 | `aviso_datos_antiguos_hora` | Hora del aviso diario de datos antiguos | 11:00 [PROPUESTA] | hora America/Santiago | P | — |
@@ -1431,7 +1431,7 @@ Aplicar una propuesta llama a la misma operación que haría la persona, con su 
 |---|---|---|---|
 | `producto.marcas` | Estado del ciclo de vida, crítico, de temporada, kit virtual | Administrador | Abastin (preguntas 16 a 19 de [EXP §11]); motor (estacional detectado); Comprador ("Proponer cambio", RF-DAT-011.CA7) |
 | `producto.unidad` | Confirma la unidad o corrige unidad base, factor o fraccionable | Administrador, Comprador | Abastin, ante una unidad dudosa |
-| `producto.historia_desde` | Corte de historia | Administrador | Motor (código reutilizado); Comprador (RF-DAT-011.CA7) |
+| `producto.historia_desde` | Corte de historia | Administrador | Comprador (RF-DAT-011.CA7) |
 | `producto_equivalencia.crear` | Nueva equivalencia | Administrador | Motor (candidato de reemplazo); Comprador (RF-DAT-011.CA7) |
 | `producto_proveedor.condiciones` | Unidad de compra, factor, MOQ, múltiplo | Administrador, Comprador | Abastin (pregunta 26) |
 | `proveedor.condiciones` | Monto mínimo, flete, plazo declarado, forma de tomar pedidos, `es_pedido_agrupado`, `entrega_solo_en_central` | Administrador | Abastin (preguntas 24 y 25; OB10; aviso `proveedor.plazo_mayor`) |
