@@ -1,6 +1,6 @@
 # B0 · Cimientos Implementation Plan
 
-**Versión 1 · aprobada por el fundador el __-__-2026.** Ninguna tarea, ni siquiera la Tarea 0, empieza antes de que esa fecha quede escrita aquí y en `docs/plan/README.md` (08 RF-MET-001.CA2). Desde la Tarea 1, el plan vive en `docs/plan/2026-11-01-b0-cimientos.md` (RF-MET-001.CA1).
+**Versión 1 · aprobada por el fundador el 01-11-2026.** Ninguna tarea, ni siquiera la Tarea 0, empieza antes de que esa fecha quede escrita aquí y en `docs/plan/README.md` (08 RF-MET-001.CA2). Desde la Tarea 1, el plan vive en `docs/plan/2026-11-01-b0-cimientos.md` (RF-MET-001.CA1).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
