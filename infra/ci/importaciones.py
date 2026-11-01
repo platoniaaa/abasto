@@ -24,7 +24,11 @@ def importaciones_prohibidas(raiz: Path, prohibidos: Sequence[str], excluir: Seq
 
     Devuelve pares (ruta relativa a `raiz`, en POSIX; módulo de primer nivel), sin repetir y ordenados.
     Se ignoran las importaciones relativas y las rutas que contienen alguno de los textos de `excluir`.
+    Lanza `FileNotFoundError` si `raiz` no es un directorio existente: una ruta mal escrita o un paquete movido
+    no debe contar como "sin importaciones prohibidas".
     """
+    if not raiz.is_dir():
+        raise FileNotFoundError(f"La raíz a revisar no existe o no es un directorio: {raiz}")
     encontradas: set[tuple[str, str]] = set()
     for archivo in raiz.rglob("*.py"):
         ruta = archivo.relative_to(raiz).as_posix()

@@ -31,3 +31,9 @@ def test_motor_no_importa_paquetes_prohibidos() -> None:
 def test_detecta_importacion_prohibida(tmp_path: Path) -> None:
     (tmp_path / "m.py").write_text("from sqlalchemy import select\nimport abasto_api.config\nimport polars\n")
     assert importaciones_prohibidas(tmp_path, MODULOS_PROHIBIDOS_EN_MOTOR) == [("m.py", "abasto_api"), ("m.py", "sqlalchemy")]
+
+
+@pytest.mark.criterio("RF-ARQ-002.CA2")
+def test_falla_si_la_raiz_no_existe(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="no_existe"):
+        importaciones_prohibidas(tmp_path / "no_existe", MODULOS_PROHIBIDOS_EN_MOTOR)
