@@ -165,7 +165,7 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
 | `app.empresa_actual()` | `nullif(current_setting('app.empresa_id', true), '')::uuid` |
 | `app.usuario_actual()` | `nullif(current_setting('app.usuario_id', true), '')::uuid` |
 | `app.rol_actual()` | `coalesce(nullif(current_setting('app.rol', true), ''), 'ninguno')` |
-| `app.es_plataforma()` | `coalesce(current_setting('app.es_plataforma', true) = 'si', false)` (sin el `coalesce`, una sesión que nunca fijó la variable daría nulo y no `false`) |
+| `app.es_plataforma()` | `coalesce(current_setting('app.es_plataforma', true) = 'si', false)`. Cambio de la Tarea 3 del plan B0 (`docs/plan/2026-11-01-b0-cimientos.md`), aprobado por el controlador del plan: el cuerpo anterior, `current_setting('app.es_plataforma', true) = 'si'`, devuelve nulo en una sesión que nunca fijó la variable (`current_setting(..., true)` da nulo), y la prueba de la Tarea 3 exige `false`. Úsala solo en positivo (`USING (app.es_plataforma())`): con `NOT app.es_plataforma()` o `app.es_plataforma() = false`, una sesión sin contexto pasa de nulo (que niega el acceso) a `true` (que lo permite); hoy ningún capítulo la usa así |
 | `app.acceso_soporte_actual()` | `nullif(current_setting('app.acceso_soporte_id', true), '')::uuid` |
 | `app.sucursal_permitida(p uuid)` | `true` si `app.sucursal_ids = 'todas'`; `false` si `p` es nulo y no es `todas`; si no, `p = ANY(app.sucursal_ids::uuid[])` |
 | `app.puede_escribir()` | `app.rol_actual() <> 'soporte_lectura'` |

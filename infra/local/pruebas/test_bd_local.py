@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from abasto_api.ubicaciones import RUTA_ALEMBIC_INI, RUTA_MIGRACIONES
+from abasto_api.url_conexion import url_sqlalchemy as url_sqlalchemy_de_abasto_api
 from infra.local.bd_local import (
     ErrorRoles,
     aplicar_roles,
@@ -137,21 +138,9 @@ def test_url_con_puerto_solo_cambia_el_puerto() -> None:
     assert url_con_puerto("postgresql://postgres@[::1]:5432/postgres", 20777) == "postgresql://postgres@[::1]:20777/postgres"
 
 
-@pytest.mark.parametrize(
-    ("entrada", "salida"),
-    [
-        ("postgresql://u:p%40x@127.0.0.1:5432/abasto", "postgresql+psycopg://u:p%40x@127.0.0.1:5432/abasto"),
-        ("postgres://u:p@h/b", "postgresql+psycopg://u:p@h/b"),
-        ("postgresql+psycopg://u:p@h/b", "postgresql+psycopg://u:p@h/b"),
-    ],
-)
-def test_url_sqlalchemy_cambia_el_prefijo_y_deja_el_resto(entrada: str, salida: str) -> None:
-    assert url_sqlalchemy(entrada) == salida
-
-
-def test_url_sqlalchemy_rechaza_otros_motores() -> None:
-    with pytest.raises(ValueError, match="postgresql://"):
-        url_sqlalchemy("sqlite:///x.db")
+def test_url_sqlalchemy_es_la_de_abasto_api() -> None:
+    """`bd_local` reexporta la conversión de `abasto_api`; su lógica se prueba en `unitarias/test_url_conexion.py`."""
+    assert url_sqlalchemy is url_sqlalchemy_de_abasto_api
 
 
 @pytest.mark.criterio("RF-BD-027.CA1")

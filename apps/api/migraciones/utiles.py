@@ -9,21 +9,6 @@ empiezan con dígitos y no se pueden importar; lo que una revisión comparte con
 from sqlalchemy.engine import Connection
 
 ROL_DUENO = "abasto_owner"
-_PREFIJOS_LIBPQ = ("postgresql://", "postgres://")
-
-
-def url_con_controlador(url: str) -> str:
-    """URL libpq (`postgresql://...`) como URL de SQLAlchemy con psycopg 3 (`postgresql+psycopg://...`).
-
-    Es la misma conversión de `infra.local.bd_local.url_sqlalchemy`; `infra` no viaja con el despliegue de la API, así que
-    `env.py` no puede importarla. La Tarea 9 deja una sola copia en el adaptador de base.
-    """
-    for prefijo in _PREFIJOS_LIBPQ:
-        if url.startswith(prefijo):
-            return "postgresql+psycopg://" + url.removeprefix(prefijo)
-    if url.startswith("postgresql+psycopg://"):
-        return url
-    raise ValueError("La URL de migraciones debe empezar por postgresql://")
 
 
 def preparar_conexion(conexion: Connection, lock_timeout_segundos: int) -> None:

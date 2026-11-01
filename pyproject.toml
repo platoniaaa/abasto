@@ -65,6 +65,20 @@ module = [
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 
+[[tool.mypy.overrides]]
+# `migraciones` es un paquete de espacios de nombres que comparten `apps/api/migraciones` (código de producción) y
+# `apps/api/pruebas/migraciones` (pruebas). Con `apps/api` en `mypy_path`, `migraciones.env`, `migraciones.utiles` y las revisiones
+# (`migraciones.versions.<revisión>`) también calzan con `migraciones.*` de arriba, escrita para las pruebas, y quedarían sin el
+# modo estricto. Esta regla, más específica, se lo devuelve a ese código de producción. Cada archivo nuevo de `apps/api/migraciones`
+# que no sea una revisión se agrega aquí.
+module = [
+    "migraciones.env",
+    "migraciones.utiles",
+    "migraciones.versions.*",
+]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+
 [tool.pytest.ini_options]
 pythonpath = [".", "apps/api", "apps/api/pruebas"]
 addopts = ["--import-mode=importlib", "--strict-markers"]

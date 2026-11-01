@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, quote, unquote, urlsplit, urlunsplit
 
 from abasto_api.ubicaciones import RUTA_ALEMBIC_INI, RUTA_MIGRACIONES
+from abasto_api.url_conexion import url_sqlalchemy as url_sqlalchemy  # una sola copia, en abasto_api; se reexporta tal cual
 from infra.local.binarios import destino_postgres_windows
 from infra.local.scram import verificador_scram
 from infra.rutas import RAIZ_REPO
@@ -231,19 +232,6 @@ def crear_base(url_admin: str, nombre: str, plantilla: str | None = None) -> Non
 def borrar_base(url_admin: str, nombre: str) -> None:
     """Borra la base aunque tenga conexiones abiertas (`WITH (FORCE)`); no falla si no existe."""
     ejecutar_psql(url_admin, ["-c", f'DROP DATABASE IF EXISTS "{validar_nombre_de_base(nombre)}" WITH (FORCE)'])
-
-
-def url_sqlalchemy(url: str) -> str:
-    """URL libpq (`postgresql://...`) como URL de SQLAlchemy con psycopg 3 (`postgresql+psycopg://...`).
-
-    La Tarea 9 la mueve al adaptador de base de `abasto_api` sin cambiar su firma.
-    """
-    for prefijo in ("postgresql://", "postgres://"):
-        if url.startswith(prefijo):
-            return "postgresql+psycopg://" + url.removeprefix(prefijo)
-    if url.startswith("postgresql+psycopg://"):
-        return url
-    raise ValueError("La URL de la base debe empezar por postgresql://")
 
 
 def config_de_alembic(url_migraciones: str, ubicacion: Path = RUTA_MIGRACIONES) -> Config:

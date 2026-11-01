@@ -9,13 +9,14 @@ import os
 from logging.config import fileConfig
 
 from alembic import context
-from migraciones.utiles import ROL_DUENO, preparar_conexion, url_con_controlador
+from migraciones.utiles import ROL_DUENO, preparar_conexion
 from sqlalchemy import create_engine, pool
 from sqlalchemy.schema import SchemaItem
 
 from abasto_api.modelos import Base
 from abasto_api.modelos.base import ESQUEMA
 from abasto_api.semilla import valores_configuracion_semilla
+from abasto_api.url_conexion import url_sqlalchemy
 
 config = context.config
 target_metadata = Base.metadata
@@ -25,7 +26,7 @@ def _url() -> str:
     url = config.attributes.get("url") or os.environ.get("BD_MIGRACIONES_URL")
     if not url:
         raise RuntimeError("Falta la URL de migraciones: pásala en config.attributes['url'] o define BD_MIGRACIONES_URL.")
-    return url_con_controlador(str(url))
+    return url_sqlalchemy(str(url))
 
 
 def _incluir_nombre(nombre: str | None, tipo: str, nombres_padre: object) -> bool:

@@ -78,24 +78,35 @@ def test_gen_random_uuid_sin_extensiones(conexion_migrada) -> None:
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-001.CA5")
-def test_marcar_actualizacion_fija_auditoria_y_revision(conexion_desechable) -> None:
-    conexion_desechable.execute(
-        "CREATE TABLE abasto.demo (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), x int, "
-        "creado_en timestamptz NOT NULL DEFAULT now(), "
-        "actualizado_en timestamptz NOT NULL DEFAULT now(), actualizado_por uuid, revision integer NOT NULL DEFAULT 1); "
-        "CREATE TRIGGER demo_marcar BEFORE UPDATE ON abasto.demo FOR EACH ROW EXECUTE FUNCTION app.marcar_actualizacion(); "
-        "INSERT INTO abasto.demo (x) VALUES (1)"
-    )
-    with conexion_desechable.transaction():
-        conexion_desechable.execute("SELECT set_config('app.usuario_id', %s, true)", (str(USUARIO),))
-        conexion_desechable.execute("UPDATE abasto.demo SET x = 2")
-    assert conexion_desechable.execute(
-        "SELECT revision, actualizado_por, actualizado_en >= creado_en FROM abasto.demo"
-    ).fetchone() == (
-        2,
-        USUARIO,
-        True,
-    )
+def test_marcar_actualizacion_fija_auditoria_y_revision(base_desechable, conexion_desechable) -> None:
+    """El caso real de B1: la tabla y el disparador son de `abasto_owner` y quien actualiza es `abasto_api`.
+
+    `abasto_api` no tiene EXECUTE sobre `app.marcar_actualizacion()` (PostgreSQL lo pide al crear el disparador, que crea el
+    dueño, y no al dispararlo) y la función lee `app.usuario_actual()` con los permisos de quien actualiza. `conexion_desechable`,
+    que es superusuario, solo prepara la tabla. La fila nace con `actualizado_en` en el año 2000: si el disparador no lo moviera
+    a `now()`, seguiría ahí.
+    """
+    conexion_desechable.execute("SET ROLE abasto_owner")
+    try:
+        conexion_desechable.execute(
+            "CREATE TABLE abasto.demo (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), x int, "
+            "creado_en timestamptz NOT NULL DEFAULT now(), "
+            "actualizado_en timestamptz NOT NULL DEFAULT now(), actualizado_por uuid, revision integer NOT NULL DEFAULT 1); "
+            "CREATE TRIGGER demo_marcar BEFORE UPDATE ON abasto.demo FOR EACH ROW EXECUTE FUNCTION app.marcar_actualizacion(); "
+            "INSERT INTO abasto.demo (x, actualizado_en) VALUES (1, '2000-01-01T00:00:00Z'); "
+            "GRANT SELECT, UPDATE ON abasto.demo TO abasto_api"
+        )
+    finally:
+        conexion_desechable.execute("RESET ROLE")
+    with psycopg.connect(base_desechable.api, autocommit=True) as conexion_api:
+        assert conexion_api.execute(
+            "SELECT current_user, has_function_privilege('app.marcar_actualizacion()', 'EXECUTE')"
+        ).fetchone() == ("abasto_api", False)
+        with conexion_api.transaction():
+            conexion_api.execute("SELECT set_config('app.usuario_id', %s, true)", (str(USUARIO),))
+            conexion_api.execute("UPDATE abasto.demo SET x = 2")
+            fila = conexion_api.execute("SELECT x, revision, actualizado_por, actualizado_en = now() FROM abasto.demo").fetchone()
+    assert fila == (2, 2, USUARIO, True)
 
 
 @pytest.mark.bd
@@ -123,9 +134,17 @@ def test_ida_y_vuelta_completa(base_vacia) -> None:
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-028.CA4")
 def test_conexion_de_migraciones_fija_lock_timeout(base_vacia) -> None:
+    segundos = valores_configuracion_semilla()["migracion_lock_timeout_segundos"]
+    assert isinstance(segundos, int)
     with create_engine(url_sqlalchemy(base_vacia.migraciones)).connect() as conexion:
-        preparar_conexion(conexion, int(str(valores_configuracion_semilla()["migracion_lock_timeout_segundos"])))
-        assert conexion.exec_driver_sql("SELECT current_user, current_setting('lock_timeout')").one() == ("abasto_owner", "5s")
+        preparar_conexion(conexion, segundos)
+        # `pg_settings` da el plazo en milisegundos; `current_setting` lo reescribe en la unidad más grande ('60s' se lee '1min').
+        assert conexion.exec_driver_sql(
+            "SELECT current_user, setting::int FROM pg_settings WHERE name = 'lock_timeout'"
+        ).one() == (
+            "abasto_owner",
+            segundos * 1000,
+        )
 
 
 @pytest.mark.bd
