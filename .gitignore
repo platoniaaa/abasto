@@ -20,3 +20,7 @@ next-env.d.ts
 *.tsbuildinfo
 # Carpeta que crea la CLI de Vercel al vincular el proyecto
 .vercel/
+
+# Ambiente local por worktree (infra/local)
+.env
+.local/

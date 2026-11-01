@@ -15,6 +15,7 @@ dev = [
     "httpx",
     "mypy",
     "pip-audit",
+    "psycopg[binary]>=3.3.6",
     "pytest",
     "pyyaml",
     "ruff",

@@ -155,8 +155,8 @@ Comprobados en el código del prototipo (repo A, bajo `apps/api/src/`). Fuente d
 │     ├─ src/abasto_motor/  motor puro con Polars
 │     └─ pruebas/           casos dorados y de equivalencia (03)
 ├─ pruebas_e2e/           recorridos completos con Playwright
-├─ infra/                 docker compose local, SQL de roles, render.yaml, runbooks
-├─ docs/                  requerimientos y referencia
+├─ infra/                 PostgreSQL 17 portátil (`infra/local/`), SQL de roles, render.yaml
+├─ docs/                  requerimientos, referencia y runbooks (`docs/runbooks/`)
 ├─ .github/workflows/     CI y despliegue
 ├─ pyproject.toml         workspace de uv: apps/api y packages/engine
 └─ uv.lock
@@ -168,7 +168,7 @@ Comprobados en el código del prototipo (repo A, bajo `apps/api/src/`). Fuente d
   3. **CA3 (ubicuo).** El trabajador debe arrancar desde el mismo paquete `abasto_api` con un punto de entrada distinto al de la API, y ambos deben compartir los modelos de datos y el adaptador de base.
   4. **CA4 (ubicuo).** El repositorio no debe contener secretos, datos de clientes ni el nombre de la empresa ficticia del prototipo; solo `.env.example` con los nombres de las variables y valores vacíos o falsos de desarrollo (RF-PRU-009).
   5. **CA5 (ubicuo).** El código Python debe pasar ruff (formato y reglas) y mypy en modo estricto en `packages/engine` y `apps/api`; el de TypeScript debe pasar `tsc --noEmit` y ESLint. CI debe rechazar un cambio que no pase.
-- **Fuentes:** [ESP Arquitectura]; 00 §3.1 (nombres en español).
+- **Fuentes:** [ESP Arquitectura]; 00 §3.1 (nombres en español); plan B0, D1 (`docs/plan/2026-11-01-b0-cimientos.md`: el ambiente local no usa docker compose, así que `infra/` trae el PostgreSQL portátil, y los runbooks pasan a `docs/runbooks/`).
 - **Relacionados:** RF-ARQ-008, RF-PRU-006.
 
 #### RF-ARQ-003 · Versiones fijadas y política de actualización
@@ -342,18 +342,18 @@ Las corridas del motor se encolan solo según la tabla de disparos de 03 RF-MOT-
 
 | Ambiente | Para qué | Base y archivos | Web, API y trabajador | IA y correo | Datos |
 |---|---|---|---|---|---|
-| Local | Desarrollo y pruebas automáticas (incluido CI) | Postgres 17 en Docker con los mismos roles y migraciones; almacenamiento local compatible | Procesos locales (docker compose) | Claude simulado con respuestas grabadas; correo a un buzón local | Sintéticos de `infra/seeds` |
+| Local | Desarrollo y pruebas automáticas (incluido CI) | PostgreSQL 17 portátil (zip verificado, un clúster por worktree) en el equipo y `postgres:17.N` en CI, con los mismos roles y migraciones (D1); almacenamiento local compatible | Procesos locales (`uv run`) | Claude simulado con respuestas grabadas; correo a un buzón local | Sintéticos de `infra/seeds` |
 | Pruebas (*staging*) | Demo al cierre de cada bloque y pruebas de rendimiento | Proyecto Supabase propio (Micro) | Servicios propios en Vercel y Render | Clave de Claude propia con límite de gasto de `ia_limite_gasto_pruebas_usd` (60) al mes; correo solo a la lista permitida | Sintéticos, incluidos los conjuntos de referencia G1 y P15 (RF-PRU-005) |
 | Producción | Clientes | Proyecto Supabase propio | Servicios propios | Claves de producción | Reales |
 
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Cada ambiente debe tener su propio proyecto de base, bucket, servicios, dominio o subdominio, claves de Better Auth y de firma, y secretos; ningún secreto debe repetirse entre ambientes.
   2. **CA2 (ubicuo).** El ambiente de pruebas y el local no deben contener datos de producción, ni copias, ni extractos; los datos deben generarse con los scripts de `infra/seeds`.
-  3. **CA3 (ubicuo).** El entorno local debe levantarse con un solo comando (`docker compose up`) y dejar la base con los roles, las migraciones y los datos sintéticos aplicados.
+  3. **CA3 (ubicuo).** El entorno local debe levantarse con un solo comando (`uv run python -m infra.local.levantar`, D1) y dejar la base con los roles, las migraciones y los datos sintéticos aplicados.
   4. **CA4 (ubicuo).** En local y en CI, la API debe usar un adaptador de Claude que reproduce respuestas grabadas; ninguna prueba automática debe llamar a la API real de Claude.
   5. **CA5 (ubicuo).** Cada pantalla de la web debe mostrar en el pie la versión publicada (identificador del commit) y, fuera de producción, una franja con el nombre del ambiente.
   6. **CA6 (ubicuo).** Las vistas previas por rama de Vercel deben estar desactivadas en la etapa 1 [PROPUESTA]: los recorridos se prueban en el entorno efímero de CI (RF-PRU-004).
-- **Fuentes:** [ESP Método]; 00 §1.2 (ambientes: 06 define, 08 promueve).
+- **Fuentes:** [ESP Método]; 00 §1.2 (ambientes: 06 define, 08 promueve); plan B0, D1 (`docs/plan/2026-11-01-b0-cimientos.md`: en local, PostgreSQL 17 desde un zip verificado en lugar de Docker, porque el equipo no tiene Docker; vuelve a lo escrito si el fundador lo instala).
 - **Relacionados:** RF-ARQ-012, RF-PRU-005, RF-PRU-010.
 
 #### RF-ARQ-012 · Despliegue, migraciones y vuelta atrás
