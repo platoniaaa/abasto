@@ -1,8 +1,9 @@
 """Levanta el PostgreSQL 17 portátil de un worktree con un solo comando (06 RF-ARQ-011.CA3, D1).
 
 Uso: `uv run python -m infra.local.levantar` (y `--detener` para pararlo). Es repetible: si el clúster de `raiz/.local/pg/` ya
-existe lo reusa sin tocar sus datos; si no, lo inicializa. Siempre deja la base `abasto` con los roles aplicados. El comando
-(no la función `levantar`) termina cargando los datos sintéticos del conjunto `local` de `infra/seeds` (06 RF-ARQ-011.CA3).
+existe lo reusa sin tocar sus datos; si no, lo inicializa. Siempre deja la base `abasto` con los roles aplicados y las migraciones
+al día (`alembic upgrade head`). El comando (no la función `levantar`) termina cargando los datos sintéticos del conjunto `local`
+de `infra/seeds` (06 RF-ARQ-011.CA3).
 
 El puerto de `.env` se elige al crearlo y solo es una propuesta: dos worktrees con el clúster apagado pueden haber elegido
 el mismo. Al arrancar un clúster apagado, si ese puerto está ocupado, `levantar` toma otro libre y reescribe `BD_PUERTO` y las
@@ -22,6 +23,7 @@ import psycopg
 
 from infra.local.bd_local import (
     ErrorBdLocal,
+    aplicar_migraciones,
     aplicar_roles,
     binario_pg,
     ejecutar_psql,
@@ -179,7 +181,7 @@ def bases_del_cluster(raiz: Path) -> set[str]:
 
 
 def levantar(raiz: Path) -> EstadoLocal:
-    """Deja corriendo el PostgreSQL de `raiz` con la base `abasto` y los roles aplicados; reusa el clúster si ya existe."""
+    """Deja corriendo el PostgreSQL de `raiz` con la base `abasto`, sus roles y sus migraciones al día; reusa el clúster."""
     preparar_env(raiz)
     entorno = _entorno(raiz)
     base = validar_nombre_de_base(entorno["BD_NOMBRE"])
@@ -199,6 +201,8 @@ def levantar(raiz: Path) -> EstadoLocal:
         # Sin GRANT: los roles se crean después y `roles.sql` les da CREATE sobre la base actual.
         ejecutar_psql(url_con_base(entorno["BD_ADMIN_URL"], "postgres"), ["-c", f'CREATE DATABASE "{base}"'], entorno)
     aplicar_roles(entorno["BD_ADMIN_URL"], entorno, simular_supabase=True)
+    # Las migraciones corren con abasto_migraciones, no con el superusuario (07 RF-BD-027.CA1), como en el despliegue.
+    aplicar_migraciones(entorno["BD_MIGRACIONES_URL"])
     return EstadoLocal(puerto=puerto, inicializado=inicializado, revision=_revision(entorno["BD_ADMIN_URL"], entorno))
 
 

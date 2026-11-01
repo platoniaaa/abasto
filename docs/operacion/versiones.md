@@ -47,6 +47,18 @@ Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Pro
 
 **TypeScript 7.0.2 con Next 16 y typescript-eslint (RF-ARQ-003).** Probado el 01-11-2026 en Windows 11 con Node 24.22.2: `next build` (Turbopack) termina con "Compiled successfully" y "Finished TypeScript"; `tsc --noEmit` y `eslint .` pasan, y `vitest run --typecheck` también. No hubo falla, así que no se baja a 6.0.3 (`6.0.3` queda como respaldo, publicado el 16-04-2026). Fuente: las salidas de esas cuatro órdenes, en el informe de la Tarea 15. Una salvedad: typescript-eslint 8.71.2 declara `typescript >=4.8.4 <6.1.0`, así que npm le resuelve una copia de TypeScript 5.9.3, en la raíz de `node_modules`, mientras `apps/web` usa la 7.0.2: ESLint no usa TypeScript 7. La configuración de la web no usa reglas con información de tipos; si una tarea posterior las agrega, hay que volver a probar esta combinación.
 
+## Base de datos y migraciones (Tarea 3) · fijado el 01-11-2026
+
+| Pieza | Versión fijada | Publicada | Días al fijar | Nota |
+|---|---|---|---|---|
+| sqlalchemy | 2.1.5 | 16-10-2026 | 16 | Serie 2.x. 06 trae 2.1.6 (21-10-2026, con 11 días): la regla manda sobre el techo |
+| alembic | 1.20.0 | 11-09-2026 | 51 | 06 trae 1.20.1 (22-10-2026, con 10 días). Usa `%(here)s`, `path_separator` y `prepend_sys_path` de `alembic.ini` |
+| mako | 1.4.3 | 22-09-2026 | 40 | Dependencia de alembic (plantilla `script.py.mako`) |
+| markupsafe | 3.0.4 | 02-10-2026 | 30 | Dependencia de mako |
+| psycopg, psycopg-binary | 3.3.6 | 18-09-2026 | 44 | Igual a 06. Ya estaba en el grupo `dev`; ahora también es dependencia de `apps/api` (SQLAlchemy usa `postgresql+psycopg://`) |
+
+Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 01-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026).
+
 ## Segunda fijación
 
 Segunda fijación al comenzar B1 (RF-ARQ-003.CA2): cada pieza de la tabla de 06 pasa a la versión más nueva con 14 o más días de publicada a esa fecha, y la lista nueva con su fecha reemplaza a esta. Si B1 fija una versión de `better-auth` distinta de 1.7.10, vuelve a correr `infra/verificaciones/rutas_better_auth.mjs` (decisión 8).

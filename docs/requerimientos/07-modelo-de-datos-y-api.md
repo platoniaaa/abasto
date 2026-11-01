@@ -165,7 +165,7 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
 | `app.empresa_actual()` | `nullif(current_setting('app.empresa_id', true), '')::uuid` |
 | `app.usuario_actual()` | `nullif(current_setting('app.usuario_id', true), '')::uuid` |
 | `app.rol_actual()` | `coalesce(nullif(current_setting('app.rol', true), ''), 'ninguno')` |
-| `app.es_plataforma()` | `current_setting('app.es_plataforma', true) = 'si'` |
+| `app.es_plataforma()` | `coalesce(current_setting('app.es_plataforma', true) = 'si', false)` (sin el `coalesce`, una sesión que nunca fijó la variable daría nulo y no `false`) |
 | `app.acceso_soporte_actual()` | `nullif(current_setting('app.acceso_soporte_id', true), '')::uuid` |
 | `app.sucursal_permitida(p uuid)` | `true` si `app.sucursal_ids = 'todas'`; `false` si `p` es nulo y no es `todas`; si no, `p = ANY(app.sucursal_ids::uuid[])` |
 | `app.puede_escribir()` | `app.rol_actual() <> 'soporte_lectura'` |
@@ -2009,7 +2009,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
   1. **CA1 (ubicuo).** Toda revisión debe tener `downgrade`, y CI debe ejecutar sobre una base vacía `upgrade head`, `downgrade base` y otra vez `upgrade head` sin errores.
   2. **CA2 (ubicuo).** Quitar o renombrar una columna o tabla, angostar un tipo o agregar `NOT NULL` a una columna con datos debe hacerse en dos publicaciones: en la primera se agrega lo nuevo, se copian los datos y el código usa ambos; en la segunda, después de comprobarlo en producción, se quita lo antiguo.
   3. **CA3 (ubicuo).** Una migración de datos debe ser una revisión aparte, idempotente, por lotes, y debe escribir una fila de auditoría con `accion = 'mantencion.migracion_datos'`.
-  4. **CA4 (ubicuo).** Cada migración debe fijar `lock_timeout` (valor de 06) y crear los índices de tablas con datos de producción con `CREATE INDEX CONCURRENTLY` dentro de un bloque de autocommit.
+  4. **CA4 (ubicuo).** Cada migración debe fijar `lock_timeout` (`migracion_lock_timeout_segundos`, 00 §8.6) y crear los índices de tablas con datos de producción con `CREATE INDEX CONCURRENTLY` dentro de un bloque de autocommit.
   5. **CA5 (si no deseado).** Si una migración falla en producción, entonces su transacción debe revertirse, el despliegue debe detenerse y la API y el trabajador deben seguir en la versión anterior.
   6. **CA6 (ubicuo).** Agregar un valor a una enumeración debe reemplazar el CHECK agregando el nuevo como `NOT VALID` y validándolo después, sin reescribir la tabla.
   7. **CA7 (ubicuo).** Toda revisión debe aplicarse primero en el ambiente de pruebas y solo después en producción.

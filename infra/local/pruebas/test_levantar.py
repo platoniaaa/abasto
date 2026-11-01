@@ -18,6 +18,8 @@ def test_levantar_dos_veces_reusa_el_cluster(cluster_temporal) -> None:
     segundo = levantar(raiz)
     assert primero.inicializado and not segundo.inicializado and primero.puerto == segundo.puerto
     assert "marca" in bases_del_cluster(raiz)
+    # `levantar` deja las migraciones al día (Tarea 3): la revisión de Alembic es la misma en las dos corridas y no queda vacía.
+    assert primero.revision is not None and primero.revision == segundo.revision
 
 
 @pytest.mark.criterio("RF-ARQ-011.CA3")

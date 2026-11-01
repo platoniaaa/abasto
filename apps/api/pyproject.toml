@@ -3,7 +3,12 @@ name = "abasto-api"
 version = "0.1.0"
 description = "API de Abasto y su trabajador."
 requires-python = ">=3.14,<3.15"
-dependencies = ["abasto-motor"]
+dependencies = [
+    "abasto-motor",
+    "alembic",
+    "psycopg[binary]>=3.3.6",
+    "sqlalchemy>=2,<3",
+]
 
 [tool.uv.sources]
 abasto-motor = { workspace = true }

@@ -1,0 +1,224 @@
+"""Lo que la primera revisión deja en la base, más allá de lo mínimo: privilegios, dueños, RLS de `alembic_version` y bajada.
+
+Complementa a `test_primera_revision.py`. La lista de GRANT de la revisión es la fuente de la matriz inicial de la Tarea 6.
+"""
+
+import psycopg
+import pytest
+from utiles_bd import revision_de
+
+from infra.local.bd_local import aplicar_migraciones, bajar_migraciones
+
+ESQUEMAS = ("abasto", "app", "better_auth", "procrastinate")
+FUNCIONES_DE_CONTEXTO = (
+    "app.empresa_actual()",
+    "app.usuario_actual()",
+    "app.rol_actual()",
+    "app.es_plataforma()",
+    "app.acceso_soporte_actual()",
+)
+# (rol, esquema, tiene USAGE): la API y el trabajador no tocan better_auth; abasto_auth solo better_auth; el respaldo, los cuatro.
+USO_DE_ESQUEMAS = [
+    *[(rol, esquema, esquema in ("abasto", "app")) for rol in ("abasto_api", "abasto_worker") for esquema in ESQUEMAS],
+    *[("abasto_auth", esquema, esquema == "better_auth") for esquema in ESQUEMAS],
+    *[("abasto_respaldo", esquema, True) for esquema in ESQUEMAS],
+    *[(rol, esquema, False) for rol in ("anon", "authenticated", "service_role") for esquema in ESQUEMAS],
+]
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize(("rol", "esquema", "esperado"), USO_DE_ESQUEMAS)
+def test_uso_de_los_esquemas_por_rol(conexion_migrada, rol: str, esquema: str, esperado: bool) -> None:
+    assert conexion_migrada.execute("SELECT has_schema_privilege(%s, %s, 'USAGE')", (rol, esquema)).fetchone() == (esperado,)
+
+
+@pytest.mark.bd
+def test_ningun_esquema_da_privilegios_a_public(conexion_migrada) -> None:
+    consulta = (
+        "SELECT n.nspname FROM pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a "
+        "WHERE n.nspname = ANY(%s) AND a.grantee = 0"
+    )
+    assert conexion_migrada.execute(consulta, (list(ESQUEMAS),)).fetchall() == []
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("funcion", FUNCIONES_DE_CONTEXTO)
+@pytest.mark.parametrize(
+    ("rol", "esperado"),
+    [("abasto_api", True), ("abasto_worker", True), ("abasto_auth", False), ("abasto_respaldo", False), ("anon", False)],
+)
+def test_ejecutan_las_funciones_de_contexto_solo_la_api_y_el_trabajador(
+    conexion_migrada, funcion: str, rol: str, esperado: bool
+) -> None:
+    assert conexion_migrada.execute("SELECT has_function_privilege(%s, %s, 'EXECUTE')", (rol, funcion)).fetchone() == (esperado,)
+
+
+@pytest.mark.bd
+def test_ninguna_funcion_de_app_tiene_execute_para_public(conexion_migrada) -> None:
+    consulta = (
+        "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace, "
+        "aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE n.nspname = 'app' AND a.grantee = 0"
+    )
+    assert conexion_migrada.execute(consulta).fetchall() == []
+
+
+@pytest.mark.bd
+def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migrada) -> None:
+    consulta = (
+        "SELECT p.proname, pg_get_userbyid(p.proowner), p.prosecdef, p.provolatile, l.lanname, p.proconfig "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang "
+        "WHERE n.nspname = 'app' ORDER BY p.proname"
+    )
+    filas = {fila[0]: fila[1:] for fila in conexion_migrada.execute(consulta).fetchall()}
+    vacio = ['search_path=""']
+    contexto = ("abasto_owner", False, "s", "sql", vacio)  # dueño, SECURITY INVOKER, STABLE, LANGUAGE sql, SET search_path = ''
+    assert filas == {
+        "acceso_soporte_actual": contexto,
+        "empresa_actual": contexto,
+        "es_plataforma": contexto,
+        "marcar_actualizacion": ("abasto_owner", False, "v", "plpgsql", vacio),
+        "rol_actual": contexto,
+        "usuario_actual": contexto,
+    }
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize(
+    ("dominio", "tipo_base"),
+    [
+        ("cantidad", "numeric(14,4)"),
+        ("monto_clp", "numeric(16,4)"),
+        ("fraccion", "numeric(7,6)"),
+        ("dias_habiles", "numeric(8,2)"),
+        ("dias_semana", "smallint[]"),
+        ("rut", "text"),
+        ("correo", "text"),
+    ],
+)
+def test_dominios_con_su_tipo_base_y_dueno(conexion_migrada, dominio: str, tipo_base: str) -> None:
+    consulta = (
+        "SELECT format_type(t.typbasetype, t.typtypmod), pg_get_userbyid(t.typowner) FROM pg_type t "
+        "JOIN pg_namespace n ON n.oid = t.typnamespace WHERE n.nspname = 'abasto' AND t.typname = %s AND t.typtype = 'd'"
+    )
+    assert conexion_migrada.execute(consulta, (dominio,)).fetchone() == (tipo_base, "abasto_owner")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-001.CA4")
+@pytest.mark.parametrize(
+    "expresion",
+    [
+        "1::abasto.fraccion",
+        "0::abasto.fraccion",
+        "0::abasto.dias_habiles",
+        "12.5::abasto.dias_habiles",
+        "ARRAY[]::smallint[]::abasto.dias_semana",
+        "ARRAY[1,2,3,4,5,6,7]::smallint[]::abasto.dias_semana",
+        "'1234567-K'::abasto.rut",
+        "'12345678-0'::abasto.rut",
+        "'a@b'::abasto.correo",
+        "-5::abasto.cantidad",
+        "123.45678::abasto.cantidad",
+    ],
+)
+def test_dominios_aceptan_los_bordes_validos(conexion_migrada, expresion: str) -> None:
+    assert conexion_migrada.execute(f"SELECT {expresion}").fetchone() is not None
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-001.CA4")
+@pytest.mark.parametrize(
+    "expresion",
+    [
+        "1.000001::abasto.fraccion",
+        "(-0.000001)::abasto.fraccion",
+        "(-0.01)::abasto.dias_habiles",
+        "ARRAY[0]::smallint[]::abasto.dias_semana",
+        "ARRAY[1,8]::smallint[]::abasto.dias_semana",
+        "'123456-5'::abasto.rut",
+        "'123456789-5'::abasto.rut",
+        "'1234567-k'::abasto.rut",
+        "'12345678'::abasto.rut",
+        "'ana @abasto.test'::abasto.correo",
+        "'ana@@abasto.test'::abasto.correo",
+        "'abasto.test'::abasto.correo",
+    ],
+)
+def test_dominios_rechazan_los_bordes_invalidos(conexion_migrada, expresion: str) -> None:
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conexion_migrada.execute(f"SELECT {expresion}")
+
+
+@pytest.mark.bd
+def test_lo_que_crea_el_dueno_nace_sin_execute_para_public_y_con_lectura_para_el_respaldo(conexion_desechable) -> None:
+    conexion_desechable.execute("SET ROLE abasto_owner")
+    conexion_desechable.execute("CREATE TABLE abasto.prueba_privilegios (id integer PRIMARY KEY)")
+    conexion_desechable.execute("CREATE SEQUENCE abasto.prueba_secuencia")
+    conexion_desechable.execute("CREATE FUNCTION app.prueba_funcion() RETURNS integer LANGUAGE sql AS 'SELECT 1'")
+    conexion_desechable.execute("RESET ROLE")
+    consulta = (
+        "SELECT has_table_privilege('abasto_respaldo', 'abasto.prueba_privilegios', 'SELECT'), "
+        "has_table_privilege('abasto_respaldo', 'abasto.prueba_privilegios', 'INSERT'), "
+        "has_sequence_privilege('abasto_respaldo', 'abasto.prueba_secuencia', 'SELECT'), "
+        "has_table_privilege('abasto_api', 'abasto.prueba_privilegios', 'SELECT'), "
+        "has_function_privilege('anon', 'app.prueba_funcion()', 'EXECUTE')"
+    )
+    assert conexion_desechable.execute(consulta).fetchone() == (True, False, True, False, False)
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-027.CA1")
+def test_alembic_version_tiene_rls_forzada_y_dos_politicas(conexion_migrada) -> None:
+    banderas = conexion_migrada.execute(
+        "SELECT relrowsecurity, relforcerowsecurity, pg_get_userbyid(relowner) "
+        "FROM pg_class WHERE oid = 'abasto.alembic_version'::regclass"
+    ).fetchone()
+    assert banderas == (True, True, "abasto_owner")
+    politicas = conexion_migrada.execute(
+        "SELECT policyname, cmd, roles FROM pg_policies WHERE schemaname = 'abasto' AND tablename = 'alembic_version'"
+    ).fetchall()
+    assert {(nombre, orden, frozenset(roles)) for nombre, orden, roles in politicas} == {
+        ("alembic_version_migraciones", "ALL", frozenset({"abasto_owner"})),
+        ("alembic_version_lectura", "SELECT", frozenset({"abasto_api", "abasto_worker"})),
+    }
+
+
+@pytest.mark.bd
+def test_la_api_y_el_trabajador_leen_la_revision_y_abasto_auth_no(base_desechable) -> None:
+    revision = revision_de(base_desechable.migraciones)
+    assert revision is not None
+    assert revision_de(base_desechable.api) == revision
+    assert revision_de(base_desechable.trabajador) == revision
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        revision_de(base_desechable.auth)
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-028.CA1")
+def test_bajar_a_base_deja_solo_el_esquema_abasto_con_su_tabla_de_version(base_vacia) -> None:
+    aplicar_migraciones(base_vacia.migraciones)
+    bajar_migraciones(base_vacia.migraciones, "base")
+    assert revision_de(base_vacia.migraciones) is None
+    with psycopg.connect(base_vacia.admin, autocommit=True) as conexion:
+        esquemas = {
+            fila[0]
+            for fila in conexion.execute(
+                "SELECT nspname FROM pg_namespace WHERE nspname = ANY(%s)", (["abasto", "app", "better_auth", "procrastinate"],)
+            )
+        }
+        assert esquemas == {"abasto"}
+        assert conexion.execute(
+            "SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace "
+            "WHERE n.nspname = 'abasto' AND t.typtype = 'd'"
+        ).fetchone() == (0,)
+        assert conexion.execute("SELECT count(*) FROM pg_policies WHERE schemaname = 'abasto'").fetchone() == (0,)
+        assert conexion.execute(
+            "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = 'abasto.alembic_version'::regclass"
+        ).fetchone() == (False, False)
+        assert conexion.execute("SELECT count(*) FROM pg_default_acl WHERE defaclrole = 'abasto_owner'::regrole").fetchone() == (
+            0,
+        )
+        assert conexion.execute(
+            "SELECT has_schema_privilege('abasto_api', 'abasto', 'USAGE'), "
+            "has_schema_privilege('abasto_respaldo', 'abasto', 'USAGE')"
+        ).fetchone() == (False, False)

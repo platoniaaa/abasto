@@ -42,7 +42,7 @@ known-first-party = ["abasto_api", "abasto_motor", "infra"]
 strict = true
 files = ["apps/api", "packages/engine", "infra"]
 explicit_package_bases = true
-mypy_path = ["apps/api/src", "packages/engine/src", "apps/api/pruebas", "."]
+mypy_path = ["apps/api/src", "packages/engine/src", "apps/api", "apps/api/pruebas", "."]
 
 [[tool.mypy.overrides]]
 # Las fixtures van sin anotar en las firmas de prueba. mypy solo acepta `*` como componente completo del
@@ -66,7 +66,7 @@ disallow_untyped_defs = false
 disallow_incomplete_defs = false
 
 [tool.pytest.ini_options]
-pythonpath = [".", "apps/api/pruebas"]
+pythonpath = [".", "apps/api", "apps/api/pruebas"]
 addopts = ["--import-mode=importlib", "--strict-markers"]
 markers = [
     "criterio(*ids): ID de cada criterio de aceptación que la prueba cubre, por ejemplo criterio(\"RF-ARQ-002.CA2\")",

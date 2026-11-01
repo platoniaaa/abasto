@@ -4,10 +4,12 @@ from pathlib import Path
 
 import pytest
 
+from abasto_api.ubicaciones import RUTA_ALEMBIC_INI, RUTA_MIGRACIONES
 from infra.local.bd_local import (
     ErrorRoles,
     aplicar_roles,
     borrar_base,
+    config_de_alembic,
     crear_base,
     entorno_del_hijo,
     leer_env,
@@ -15,6 +17,7 @@ from infra.local.bd_local import (
     url_con_base,
     url_con_puerto,
     url_de_rol,
+    url_sqlalchemy,
     variables_de_conexion,
 )
 
@@ -132,3 +135,30 @@ def test_url_con_puerto_solo_cambia_el_puerto() -> None:
     url = "postgresql://abasto_api:a%2Fb%2Bc%40d@127.0.0.1:20001/abasto?sslmode=disable"
     assert url_con_puerto(url, 20777) == "postgresql://abasto_api:a%2Fb%2Bc%40d@127.0.0.1:20777/abasto?sslmode=disable"
     assert url_con_puerto("postgresql://postgres@[::1]:5432/postgres", 20777) == "postgresql://postgres@[::1]:20777/postgres"
+
+
+@pytest.mark.parametrize(
+    ("entrada", "salida"),
+    [
+        ("postgresql://u:p%40x@127.0.0.1:5432/abasto", "postgresql+psycopg://u:p%40x@127.0.0.1:5432/abasto"),
+        ("postgres://u:p@h/b", "postgresql+psycopg://u:p@h/b"),
+        ("postgresql+psycopg://u:p@h/b", "postgresql+psycopg://u:p@h/b"),
+    ],
+)
+def test_url_sqlalchemy_cambia_el_prefijo_y_deja_el_resto(entrada: str, salida: str) -> None:
+    assert url_sqlalchemy(entrada) == salida
+
+
+def test_url_sqlalchemy_rechaza_otros_motores() -> None:
+    with pytest.raises(ValueError, match="postgresql://"):
+        url_sqlalchemy("sqlite:///x.db")
+
+
+@pytest.mark.criterio("RF-BD-027.CA1")
+def test_config_de_alembic_lleva_la_url_de_migraciones_y_la_ubicacion(tmp_path: Path) -> None:
+    config = config_de_alembic("postgresql://abasto_migraciones:x@127.0.0.1:5432/abasto")
+    assert config.attributes["url"] == "postgresql+psycopg://abasto_migraciones:x@127.0.0.1:5432/abasto"
+    assert config.config_file_name == str(RUTA_ALEMBIC_INI)
+    assert Path(config.get_main_option("script_location") or "") == RUTA_MIGRACIONES
+    copia = tmp_path / "con%porcentaje"
+    assert Path(config_de_alembic("postgresql://u:x@h/b", copia).get_main_option("script_location") or "") == copia

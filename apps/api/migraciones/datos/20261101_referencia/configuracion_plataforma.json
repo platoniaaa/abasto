@@ -1,0 +1,6 @@
+{
+  "migracion_lock_timeout_segundos": {
+    "valor": 5,
+    "motivo": "Espera máxima de un bloqueo en cada conexión de migraciones (07 RF-BD-028.CA4); propuesta de la decisión 9 del plan B0, pendiente de aprobación del fundador"
+  }
+}

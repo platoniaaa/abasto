@@ -1,4 +1,4 @@
-"""Base de datos local: lectura del `.env`, psql sin claves en la línea de comandos, roles y bases.
+"""Base de datos local: lectura del `.env`, psql sin claves en la línea de comandos, roles, bases y migraciones.
 
 Todo `subprocess` de `infra/local` usa `env={**os.environ, **entorno}` (psql necesita `SYSTEMROOT` y `PATH` en Windows) y
 `stdin=subprocess.DEVNULL`. Del entorno del hijo se sacan las claves (`BD_CLAVE_*`) y las URL con clave (`BD_*_URL`): a psql
@@ -13,11 +13,16 @@ import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, quote, unquote, urlsplit, urlunsplit
 
+from abasto_api.ubicaciones import RUTA_ALEMBIC_INI, RUTA_MIGRACIONES
 from infra.local.binarios import destino_postgres_windows
 from infra.local.scram import verificador_scram
 from infra.rutas import RAIZ_REPO
+
+if TYPE_CHECKING:
+    from alembic.config import Config
 
 RUTA_ROLES_SQL: Path = RAIZ_REPO / "infra" / "sql" / "roles.sql"
 RUTA_ROLES_SUPABASE_SQL: Path = RAIZ_REPO / "infra" / "sql" / "roles_supabase_simulados.sql"
@@ -226,3 +231,44 @@ def crear_base(url_admin: str, nombre: str, plantilla: str | None = None) -> Non
 def borrar_base(url_admin: str, nombre: str) -> None:
     """Borra la base aunque tenga conexiones abiertas (`WITH (FORCE)`); no falla si no existe."""
     ejecutar_psql(url_admin, ["-c", f'DROP DATABASE IF EXISTS "{validar_nombre_de_base(nombre)}" WITH (FORCE)'])
+
+
+def url_sqlalchemy(url: str) -> str:
+    """URL libpq (`postgresql://...`) como URL de SQLAlchemy con psycopg 3 (`postgresql+psycopg://...`).
+
+    La Tarea 9 la mueve al adaptador de base de `abasto_api` sin cambiar su firma.
+    """
+    for prefijo in ("postgresql://", "postgres://"):
+        if url.startswith(prefijo):
+            return "postgresql+psycopg://" + url.removeprefix(prefijo)
+    if url.startswith("postgresql+psycopg://"):
+        return url
+    raise ValueError("La URL de la base debe empezar por postgresql://")
+
+
+def config_de_alembic(url_migraciones: str, ubicacion: Path = RUTA_MIGRACIONES) -> Config:
+    """`Config` de Alembic sobre `apps/api/alembic.ini`, con la URL de `abasto_migraciones` en `attributes` (la lee env.py).
+
+    `ubicacion` cambia la carpeta de migraciones: las pruebas apuntan a una copia con una revisión que falla a propósito.
+    Alembic se importa dentro de las funciones que lo usan: tarda más de un segundo en cargar y casi ninguna prueba migra.
+    """
+    from alembic.config import Config
+
+    config = Config(str(RUTA_ALEMBIC_INI))
+    config.set_main_option("script_location", str(ubicacion).replace("%", "%%"))
+    config.attributes["url"] = url_sqlalchemy(url_migraciones)
+    return config
+
+
+def aplicar_migraciones(url_migraciones: str, objetivo: str = "head") -> None:
+    """`alembic upgrade <objetivo>` con el rol de migraciones; cada migración corre en su propia transacción."""
+    from alembic import command
+
+    command.upgrade(config_de_alembic(url_migraciones), objetivo)
+
+
+def bajar_migraciones(url_migraciones: str, objetivo: str) -> None:
+    """`alembic downgrade <objetivo>` (`base` las baja todas)."""
+    from alembic import command
+
+    command.downgrade(config_de_alembic(url_migraciones), objetivo)

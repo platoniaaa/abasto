@@ -1,0 +1,137 @@
+"""Primera revisión de Alembic: esquemas, dominios, funciones de contexto e historia de migraciones (07 RF-BD-001, 003, 027)."""
+
+import re
+
+import psycopg
+import pytest
+import sqlalchemy.exc
+from migraciones.utiles import preparar_conexion
+from sqlalchemy import create_engine
+from utiles_bd import USUARIO, aplicar_migraciones_desde, revision_de
+
+from abasto_api.semilla import valores_configuracion_semilla
+from abasto_api.ubicaciones import RUTA_MIGRACIONES
+from infra.local.bd_local import aplicar_migraciones, bajar_migraciones, url_sqlalchemy
+
+ESQUEMAS = {"abasto", "app", "better_auth", "procrastinate"}
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-003.CA1", "RF-BD-003.CA2")
+def test_existen_los_cuatro_esquemas_de_abasto_owner(conexion_migrada) -> None:
+    filas = dict(conexion_migrada.execute("SELECT nspname, pg_get_userbyid(nspowner) FROM pg_namespace").fetchall())
+    assert {e: filas[e] for e in ESQUEMAS} == dict.fromkeys(ESQUEMAS, "abasto_owner")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-027.CA1")
+def test_alembic_version_vive_en_abasto(conexion_migrada) -> None:
+    assert conexion_migrada.execute(
+        "SELECT to_regclass('abasto.alembic_version'), to_regclass('public.alembic_version')"
+    ).fetchone() == (
+        "abasto.alembic_version",
+        None,
+    )
+
+
+@pytest.mark.criterio("RF-BD-027.CA1")
+def test_nombres_de_archivo_de_revisiones() -> None:
+    for archivo in (RUTA_MIGRACIONES / "versions").glob("*.py"):
+        assert re.fullmatch(r"\d{8}_\d{4}_[0-9a-z]+_[a-z0-9_]+\.py", archivo.name), archivo.name
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-001.CA4")
+@pytest.mark.parametrize(
+    "expresion",
+    [
+        "1.5::abasto.fraccion",
+        "(-1)::abasto.dias_habiles",
+        "'12.345.678-5'::abasto.rut",
+        "'Ana@abasto.test'::abasto.correo",
+        "ARRAY[8]::smallint[]::abasto.dias_semana",
+    ],
+)
+def test_dominio_fuera_de_rango_da_23514(conexion_migrada, expresion: str) -> None:
+    with pytest.raises(psycopg.errors.CheckViolation) as error:
+        conexion_migrada.execute(f"SELECT {expresion}")
+    assert error.value.sqlstate == "23514"
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-001.CA4")
+def test_dominios_aceptan_valores_validos(conexion_migrada) -> None:
+    assert (
+        conexion_migrada.execute(
+            "SELECT '12345678-5'::abasto.rut, 'ana@abasto.test'::abasto.correo, 0.25::abasto.fraccion, "
+            "ARRAY[1,7]::smallint[]::abasto.dias_semana"
+        ).fetchone()
+        is not None
+    )
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-001.CA2")
+def test_gen_random_uuid_sin_extensiones(conexion_migrada) -> None:
+    assert conexion_migrada.execute("SELECT gen_random_uuid()").fetchone()[0] is not None
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-001.CA5")
+def test_marcar_actualizacion_fija_auditoria_y_revision(conexion_desechable) -> None:
+    conexion_desechable.execute(
+        "CREATE TABLE abasto.demo (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), x int, "
+        "creado_en timestamptz NOT NULL DEFAULT now(), "
+        "actualizado_en timestamptz NOT NULL DEFAULT now(), actualizado_por uuid, revision integer NOT NULL DEFAULT 1); "
+        "CREATE TRIGGER demo_marcar BEFORE UPDATE ON abasto.demo FOR EACH ROW EXECUTE FUNCTION app.marcar_actualizacion(); "
+        "INSERT INTO abasto.demo (x) VALUES (1)"
+    )
+    with conexion_desechable.transaction():
+        conexion_desechable.execute("SELECT set_config('app.usuario_id', %s, true)", (str(USUARIO),))
+        conexion_desechable.execute("UPDATE abasto.demo SET x = 2")
+    assert conexion_desechable.execute(
+        "SELECT revision, actualizado_por, actualizado_en >= creado_en FROM abasto.demo"
+    ).fetchone() == (
+        2,
+        USUARIO,
+        True,
+    )
+
+
+@pytest.mark.bd
+def test_funciones_de_contexto_sin_contexto(conexion_migrada) -> None:
+    assert conexion_migrada.execute(
+        "SELECT app.empresa_actual(), app.usuario_actual(), app.rol_actual(), app.es_plataforma(), app.acceso_soporte_actual()"
+    ).fetchone() == (None, None, "ninguno", False, None)
+
+
+@pytest.mark.bd
+def test_marcar_actualizacion_sin_execute_publico(conexion_migrada) -> None:
+    assert conexion_migrada.execute(
+        "SELECT has_function_privilege('anon', 'app.marcar_actualizacion()', 'EXECUTE')"
+    ).fetchone() == (False,)
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-028.CA1")
+def test_ida_y_vuelta_completa(base_vacia) -> None:
+    aplicar_migraciones(base_vacia.migraciones)
+    bajar_migraciones(base_vacia.migraciones, "base")
+    aplicar_migraciones(base_vacia.migraciones)
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-028.CA4")
+def test_conexion_de_migraciones_fija_lock_timeout(base_vacia) -> None:
+    with create_engine(url_sqlalchemy(base_vacia.migraciones)).connect() as conexion:
+        preparar_conexion(conexion, int(str(valores_configuracion_semilla()["migracion_lock_timeout_segundos"])))
+        assert conexion.exec_driver_sql("SELECT current_user, current_setting('lock_timeout')").one() == ("abasto_owner", "5s")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-ARQ-012.CA6")
+def test_migracion_que_falla_deja_la_revision_anterior(base_vacia, migraciones_con_revision_que_falla) -> None:
+    ubicacion, cabeza_original = migraciones_con_revision_que_falla
+    with pytest.raises(sqlalchemy.exc.DataError):
+        aplicar_migraciones_desde(ubicacion, base_vacia.migraciones)
+    assert revision_de(base_vacia.migraciones) == cabeza_original
