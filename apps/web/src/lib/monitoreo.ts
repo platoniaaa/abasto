@@ -2,7 +2,7 @@
 //
 // Este módulo solo importa tipos de Sentry: lo cargan el proxy y las pruebas, que no deben arrastrar el SDK.
 
-import type { ErrorEvent } from "@sentry/nextjs";
+import type { ErrorEvent, init } from "@sentry/nextjs";
 
 import type { Ambiente } from "./ambiente";
 
@@ -61,6 +61,194 @@ export function etiquetarSolicitud(evento: ErrorEvent, documento?: unknown): Err
   return evento;
 }
 
+// --- Filtro de datos personales (06 RF-OPS-003.CA2; RF-SEG-025.CA4 prohíbe datos personales en el monitoreo) ---
+//
+// Sentry llama a `beforeSend` con el evento ya armado, así que este es el último punto donde se puede quitar lo que
+// no debe salir. `dataCollection` ya apaga cookies, cabeceras, cuerpos y consultas en el origen; esto cubre lo que
+// el SDK no sabe: el texto de las excepciones y de los mensajes, que puede traer un correo, un RUT o un teléfono.
+
+type Objeto = Record<string, unknown>;
+type Vistos = WeakMap<object, unknown>;
+
+/** Etiquetas que un evento puede llevar (06 RF-OPS-003.CA2); `trabajo` no aplica a la web. */
+const ETIQUETAS_PERMITIDAS: ReadonlySet<string> = new Set(["empresa_id", "usuario_id", "solicitud_id", "ruta"]);
+
+/** Campos de la solicitud que un evento puede llevar: sin cookies, cabeceras, consulta ni cuerpo. */
+const CAMPOS_DE_SOLICITUD: ReadonlySet<string> = new Set(["url", "method"]);
+
+/** Campos que el SDK arma por su cuenta y que no llevan texto de la persona: pasan sin tocarse, con su referencia. */
+const CLAVES_SIN_TOCAR: ReadonlySet<string> = new Set(["type", "sdk", "sdkProcessingMetadata", "modules", "debug_meta"]);
+
+/** Claves que no deben salir en ningún lugar del evento (también dentro de migas de pan y de contextos de trazas). */
+const CLAVES_PROHIBIDAS: ReadonlySet<string> = new Set([
+  "authorization",
+  "cookie",
+  "cookies",
+  "set-cookie",
+  "query_string",
+  "http.query",
+  "url.query",
+]);
+
+const FORMA_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Un código de error: mayúsculas, dígitos y `_ . -` (`ECONNREFUSED`, `ACCESO_DENEGADO`). */
+const FORMA_CODIGO = /^[A-Z][A-Z0-9_.-]{1,63}$/;
+
+// Los límites impiden que un identificador, un UUID o una marca de tiempo se lea como dato personal, y mantienen
+// lineal el costo de recorrer textos largos.
+const SIN_LETRA_NI_DIGITO_ANTES = String.raw`(?<![\p{L}\p{N}_])`;
+const SIN_LETRA_NI_DIGITO_DESPUES = String.raw`(?![\p{L}\p{N}_])`;
+
+const CORREO = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+
+/** RUT chileno con guion y dígito verificador, con o sin puntos: `12.345.678-5`, `12345678-K`. */
+const RUT = new RegExp(
+  `${SIN_LETRA_NI_DIGITO_ANTES}\\d{1,2}\\.?\\d{3}\\.?\\d{3}-[\\dkK]${SIN_LETRA_NI_DIGITO_DESPUES}`,
+  "gu",
+);
+
+/**
+ * Teléfono internacional (`+56 9 1234 5678`) o chileno de 9 dígitos: móvil (`912345678`, `9 1234 5678`), fijo con
+ * código de área (`22 123 4567`, `(22) 123 4567`) y fijo de Santiago (`2 2123 4567`).
+ */
+const TELEFONO = new RegExp(
+  SIN_LETRA_NI_DIGITO_ANTES +
+    "(?:" +
+    [
+      String.raw`\+\d{1,3}(?:[\s.-]?\d){7,12}`,
+      String.raw`9[\s.-]?\d{4}[\s.-]?\d{4}`,
+      String.raw`\(?[2-7]\d\)?[\s.-]?\d{3}[\s.-]?\d{4}`,
+      String.raw`2[\s.-]?\d{4}[\s.-]?\d{4}`,
+    ].join("|") +
+    ")" +
+    SIN_LETRA_NI_DIGITO_DESPUES,
+  "gu",
+);
+
+/** Dirección con esquema dentro de un texto: se conserva hasta antes de la consulta o el fragmento. */
+const DIRECCION_EN_TEXTO = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s?#]*)[?#]\S*/gi;
+
+/** Ruta que ocupa todo el texto (`/clientes?q=Ana`): se conserva hasta antes de la consulta o el fragmento. */
+const RUTA_CON_CONSULTA = /^(\/[^\s?#]*)[?#]\S*$/;
+
+/**
+ * Texto sin datos personales: corta la consulta y el fragmento de las direcciones y reemplaza por `[correo]`,
+ * `[rut]` o `[telefono]` todo valor con esa forma. Los números no se tocan (marcas de tiempo, contadores).
+ */
+export function enmascararTexto(texto: string): string {
+  return texto
+    .replace(DIRECCION_EN_TEXTO, "$1")
+    .replace(RUTA_CON_CONSULTA, "$1")
+    .replace(CORREO, "[correo]")
+    .replace(RUT, "[rut]")
+    .replace(TELEFONO, "[telefono]");
+}
+
+function esObjeto(valor: unknown): valor is Objeto {
+  return typeof valor === "object" && valor !== null && !Array.isArray(valor);
+}
+
+/** Copia de `valor` con todo texto enmascarado y sin las claves prohibidas; respeta las referencias circulares. */
+function limpiarValor(valor: unknown, vistos: Vistos): unknown {
+  if (typeof valor === "string") return enmascararTexto(valor);
+  if (typeof valor !== "object" || valor === null) return valor;
+  const yaLimpio = vistos.get(valor);
+  if (yaLimpio !== undefined) return yaLimpio;
+  if (Array.isArray(valor)) {
+    const lista: unknown[] = [];
+    vistos.set(valor, lista);
+    for (const elemento of valor) lista.push(limpiarValor(elemento, vistos));
+    return lista;
+  }
+  const copia: Objeto = {};
+  vistos.set(valor, copia);
+  for (const [clave, contenido] of Object.entries(valor)) {
+    if (!CLAVES_PROHIBIDAS.has(clave.toLowerCase())) copia[clave] = limpiarValor(contenido, vistos);
+  }
+  return copia;
+}
+
+function soloCampos(objeto: Objeto, permitidos: ReadonlySet<string>): Objeto {
+  return Object.fromEntries(Object.entries(objeto).filter(([campo]) => permitidos.has(campo)));
+}
+
+/** De la solicitud quedan `url` y `method`, sin consulta ni fragmento: las cookies, las cabeceras y el cuerpo salen. */
+function limpiarSolicitud(solicitud: unknown, vistos: Vistos): unknown {
+  return limpiarValor(esObjeto(solicitud) ? soloCampos(solicitud, CAMPOS_DE_SOLICITUD) : solicitud, vistos);
+}
+
+/** Del usuario solo queda su id, y solo si es un UUID: el correo, el nombre y la IP salen. */
+function limpiarUsuario(usuario: unknown): unknown {
+  const id = esObjeto(usuario) ? usuario.id : undefined;
+  return typeof id === "string" && FORMA_UUID.test(id) ? { id } : undefined;
+}
+
+/** De las etiquetas quedan las permitidas; `usuario_id` solo si es un UUID. */
+function limpiarEtiquetas(etiquetas: unknown, vistos: Vistos): unknown {
+  if (!esObjeto(etiquetas)) return undefined;
+  const permitidas = soloCampos(etiquetas, ETIQUETAS_PERMITIDAS);
+  const usuario = permitidas.usuario_id;
+  if (usuario !== undefined && !(typeof usuario === "string" && FORMA_UUID.test(usuario))) delete permitidas.usuario_id;
+  return Object.keys(permitidas).length > 0 ? limpiarValor(permitidas, vistos) : undefined;
+}
+
+/** Código de la excepción: `codigo` o `code` en `mechanism.data`, si tiene la forma de un código. */
+function codigoDeExcepcion(excepcion: Objeto): string | null {
+  const datos = esObjeto(excepcion.mechanism) && esObjeto(excepcion.mechanism.data) ? excepcion.mechanism.data : {};
+  const codigo = [datos.codigo, datos.code].find((candidato) => typeof candidato === "string" && FORMA_CODIGO.test(candidato));
+  return typeof codigo === "string" ? codigo : null;
+}
+
+/** Una excepción con el texto reemplazado por su tipo y su código (`TypeError`, `Error [ACCESO_DENEGADO]`); la traza no cambia. */
+function limpiarExcepcion(excepcion: unknown, vistos: Vistos): unknown {
+  if (!esObjeto(excepcion)) return limpiarValor(excepcion, vistos);
+  const { stacktrace, ...resto } = excepcion;
+  const tipo = typeof resto.type === "string" && resto.type !== "" ? enmascararTexto(resto.type) : "Error";
+  const codigo = codigoDeExcepcion(resto);
+  const texto = typeof resto.value === "string" ? { value: codigo ? `${tipo} [${codigo}]` : tipo } : {};
+  return { ...(limpiarValor({ ...resto, ...texto }, vistos) as Objeto), ...(stacktrace !== undefined && { stacktrace }) };
+}
+
+function limpiarExcepciones(excepciones: unknown, vistos: Vistos): unknown {
+  if (!esObjeto(excepciones) || !Array.isArray(excepciones.values)) return limpiarValor(excepciones, vistos);
+  const { values, ...resto } = excepciones;
+  return { ...(limpiarValor(resto, vistos) as Objeto), values: values.map((excepcion: unknown) => limpiarExcepcion(excepcion, vistos)) };
+}
+
+const LIMPIEZA_POR_CLAVE: ReadonlyMap<string, (valor: unknown, vistos: Vistos) => unknown> = new Map([
+  ["request", limpiarSolicitud],
+  ["user", limpiarUsuario],
+  ["tags", limpiarEtiquetas],
+  ["exception", limpiarExcepciones],
+]);
+
+/**
+ * Filtro de datos personales del monitoreo de la web (06 RF-OPS-003.CA2): devuelve una copia del evento en que
+ *
+ * - la solicitud conserva solo `url` y `method`, y la consulta y el fragmento de toda dirección salen (también las
+ *   claves de cookies y de autorización);
+ * - todo texto (mensaje, migas de pan, extra, contextos, etiquetas) sale con los correos, RUT y teléfonos enmascarados;
+ * - el texto de cada excepción es su tipo y, si existe, su código; la traza de pila se conserva;
+ * - `user` solo lleva `id` (UUID) y las etiquetas solo `empresa_id`, `usuario_id`, `solicitud_id` y `ruta`.
+ *
+ * No modifica el evento recibido.
+ */
+export function limpiarEventoWeb(evento: ErrorEvent): ErrorEvent {
+  const vistos: Vistos = new WeakMap();
+  const limpio: Objeto = {};
+  for (const [clave, contenido] of Object.entries(evento)) {
+    const valor = CLAVES_SIN_TOCAR.has(clave) ? contenido : (LIMPIEZA_POR_CLAVE.get(clave) ?? limpiarValor)(contenido, vistos);
+    if (valor !== undefined) limpio[clave] = valor;
+  }
+  return limpio as unknown as ErrorEvent;
+}
+
+/** `beforeSend` de la web: etiqueta el evento con el código de la solicitud y, al final, le quita los datos personales. */
+export function antesDeEnviarWeb(evento: ErrorEvent, pista?: unknown): ErrorEvent {
+  return limpiarEventoWeb(etiquetarSolicitud(evento, pista));
+}
+
 /** Origen al que el SDK envía los eventos de un DSN, que `connect-src` debe permitir. `null` si el DSN falta o no es válido. */
 export function origenDeEnvio(dsn: string | null | undefined): string | null {
   if (!dsn) return null;
@@ -73,6 +261,13 @@ export function origenDeEnvio(dsn: string | null | undefined): string | null {
 }
 
 /**
+ * Opciones de `Sentry.init` para la web: las del SDK, de modo que `tsc` revisa cada clave (también las de
+ * `dataCollection`) y quien llama a `init` no necesita convertirlas. `sendDefaultPii` ya no es una opción de la
+ * versión 11 del SDK, pero se declara porque la ficha lo exige y las versiones anteriores sí lo leen.
+ */
+export type OpcionesSentryWeb = Parameters<typeof init>[0] & { sendDefaultPii: false };
+
+/**
  * Opciones de `Sentry.init` para la web, o `null` si no hay DSN (en local y en CI no se envía nada).
  *
  * Sin datos personales ni comerciales (06 RF-OPS-003.CA2): `sendDefaultPii` apaga el envío en las versiones del SDK
@@ -80,7 +275,7 @@ export function origenDeEnvio(dsn: string | null | undefined): string | null {
  * cookies, cabeceras, cuerpos y variables locales si no se le dice lo contrario. Sin grabación de sesiones
  * (RF-OPS-003.CA3): las tasas de `replays*` van en 0 y la web no incluye la integración de grabación.
  */
-export function opcionesSentryWeb(ambiente: Ambiente, dsn: string | null, version: string): Record<string, unknown> | null {
+export function opcionesSentryWeb(ambiente: Ambiente, dsn: string | null, version: string): OpcionesSentryWeb | null {
   if (dsn === null) return null;
   return {
     dsn,
@@ -102,6 +297,6 @@ export function opcionesSentryWeb(ambiente: Ambiente, dsn: string | null, versio
     tracesSampleRate: ambiente === "produccion" ? TASA_TRAZAS_PRODUCCION : TASA_TRAZAS_OTROS_AMBIENTES,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
-    beforeSend: etiquetarSolicitud,
+    beforeSend: antesDeEnviarWeb,
   };
 }

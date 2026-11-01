@@ -10,7 +10,7 @@ export function register(): void {
   // Sin configuración, la web no arranca (06 RF-SEG-014.CA4).
   const configuracion = leerConfiguracionWeb(process.env);
   const opciones = opcionesSentryWeb(configuracion.ambiente, configuracion.sentryDsn, configuracion.version);
-  if (opciones) Sentry.init(opciones as Parameters<typeof Sentry.init>[0]);
+  if (opciones) Sentry.init(opciones);
 }
 
 // Los errores de los componentes de servidor llegan aquí y no pasan por el documento, así que el código de la

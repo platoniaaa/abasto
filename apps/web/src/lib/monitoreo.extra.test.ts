@@ -1,7 +1,7 @@
 import type { ErrorEvent } from "@sentry/nextjs";
 import { expect, test } from "vitest";
 
-import { etiquetarSolicitud, opcionesSentryWeb, origenDeEnvio, solicitudDeCabeceras } from "./monitoreo";
+import { antesDeEnviarWeb, etiquetarSolicitud, opcionesSentryWeb, origenDeEnvio, solicitudDeCabeceras } from "./monitoreo";
 
 const DSN = "https://k@o1.ingest.us.sentry.io/1";
 const SOLICITUD = "3f2a9c4e-1b7d-4e55-8a60-0d9c2f1b7a34";
@@ -18,7 +18,7 @@ test("RF-OPS-003.CA2 · el SDK no recoge cookies, cabeceras, cuerpos, consultas 
       databaseQueryData: false,
       stackFrameVariables: false,
     },
-    beforeSend: etiquetarSolicitud,
+    beforeSend: antesDeEnviarWeb,
   });
 });
 

@@ -10,7 +10,7 @@ function iniciarMonitoreo(): boolean {
   const configuracion = leerConfiguracionDocumento(document);
   if (configuracion === null) return false;
   const opciones = opcionesSentryWeb(configuracion.ambiente, configuracion.sentryDsn, configuracion.version);
-  if (opciones) Sentry.init(opciones as Parameters<typeof Sentry.init>[0]);
+  if (opciones) Sentry.init(opciones);
   return true;
 }
 
