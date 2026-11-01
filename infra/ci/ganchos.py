@@ -6,11 +6,21 @@ Los envoltorios de sh de `.githooks/` solo llaman a esta CLI: `python -m infra.c
 - `previo-empuje`: lee de la entrada estándar las líneas `<ref local> <sha local> <ref remota> <sha remoto>` que git entrega al
   gancho `pre-push`. Rechaza empujar a `main` (la unión pasa por `infra/ci/unir.py`), los empujes forzados y los flujos de GitHub
   Actions que reciben los secretos del repositorio desde otra rama. Sin reglas de rama en GitHub Free (D4), esto es disciplina
-  local, no una imposición del sistema.
+  local, no una imposición del sistema. Si git no puede decir qué flujos cambian, el gancho rechaza: nunca deja pasar sin revisar.
+
+Cómo llegan los secretos del repositorio a una rama (D5). Hay dos vectores y el gancho cierra los dos:
+
+- `push` (o `tags`) en una rama que no es `main`, y `pull_request_target`: GitHub corre el flujo de esa rama con los secretos.
+- `pull_request` desde una rama del mismo repositorio (no desde un fork): GitHub también entrega los secretos del repositorio y
+  usa el archivo de flujo de la rama, así que un flujo nuevo con `on: pull_request` que cite `secrets.VERCEL_TOKEN` los lee en el
+  PR, antes de que `test_flujos.py` (Tarea 21) lo vea. Por eso solo `principal.yml` (que corre con `push` a `main`) puede citar
+  secretos; en cualquier otro flujo solo se admiten `HASHES_PROHIBIDOS` (la Tarea 21 lo usa en `verificaciones.yml`; son huellas,
+  no credenciales) y `GITHUB_TOKEN` (lo emite GitHub por ejecución y no es un secreto del repositorio).
 """
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -35,6 +45,22 @@ MENSAJE_EMPUJE_FORZADO = "No se permiten empujes forzados"
 # Con alguno de estos filtros, un `push` también se dispara fuera de `main`: `tags` y `tags-ignore` en cualquier etiqueta, que un
 # agente puede poner sobre un commit de su rama (GitHub usa el flujo de ese commit), y `branches-ignore` en casi todas las ramas.
 FILTROS_DE_PUSH_QUE_SALEN_DE_MAIN = frozenset({"branches-ignore", "tags", "tags-ignore"})
+
+# Único flujo que puede citar los secretos de despliegue: corre solo con `push` a `main`.
+FLUJO_CON_SECRETOS_DE_DESPLIEGUE = ".github/workflows/principal.yml"
+# Los demás flujos solo pueden citar estos (en mayúsculas: GitHub no distingue mayúsculas en los nombres de secretos).
+SECRETOS_PERMITIDOS_EN_CUALQUIER_FLUJO = frozenset({"HASHES_PROHIBIDOS", "GITHUB_TOKEN"})
+SECRETOS_SIN_NOMBRE = "secrets sin nombre"
+_EXPRESION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
+_SECRETO_POR_PUNTO = re.compile(r"(?<![\w.-])secrets\s*\.\s*([A-Za-z_]\w*)", re.IGNORECASE)
+_SECRETO_POR_CORCHETES = re.compile(r"""(?<![\w.-])secrets\s*\[\s*(?:'([^']*)'|"([^"]*)")\s*\]""", re.IGNORECASE)
+_CADENA_ENTRE_COMILLAS = re.compile(r"'(?:[^']|'')*'")
+_SECRETO_SIN_NOMBRE = re.compile(r"(?<![\w.-])secrets(?![\w-])", re.IGNORECASE)
+_SECRETS_INHERIT = re.compile(r"^[ \t]*secrets[ \t]*:[ \t]*inherit\b", re.IGNORECASE | re.MULTILINE)
+
+
+class ErrorAlRevisarFlujos(Exception):  # noqa: N818 -- los errores del proyecto llevan el prefijo `Error`, como `ErrorGh`
+    """git no pudo decir qué flujos cambia el empuje: el gancho rechaza en vez de dejar pasar sin revisar."""
 
 
 def _nombres_de_disparadores(disparadores: Any) -> set[str]:
@@ -62,6 +88,24 @@ def _push_fuera_de_main(disparadores: Any) -> bool:
     return bool(ramas != ["main"])
 
 
+def secretos_citados(texto: str) -> set[str]:
+    """Los secretos del repositorio que cita un flujo, en mayúsculas; `SECRETOS_SIN_NOMBRE` si cita `secrets` sin nombrar uno.
+
+    Cuentan `secrets.NOMBRE` y `secrets['NOMBRE']` en cualquier parte del texto, y `secrets` suelto dentro de una expresión
+    `${{ ... }}` (`toJSON(secrets)`, `secrets[format(...)]`) o como `secrets: inherit`, que pasan todos a la vez. Un texto entre
+    comillas dentro de una expresión (`contains(titulo, 'secrets')`) no cuenta.
+    """
+    citados = {nombre.upper() for nombre in _SECRETO_POR_PUNTO.findall(texto)}
+    citados.update((simples or dobles).upper() for simples, dobles in _SECRETO_POR_CORCHETES.findall(texto))
+    for expresion in _EXPRESION.findall(texto):
+        sin_nombrar = _SECRETO_POR_CORCHETES.sub("", _SECRETO_POR_PUNTO.sub("", expresion))
+        if _SECRETO_SIN_NOMBRE.search(_CADENA_ENTRE_COMILLAS.sub("''", sin_nombrar)):
+            citados.add(SECRETOS_SIN_NOMBRE)
+    if _SECRETS_INHERIT.search(texto):
+        citados.add(SECRETOS_SIN_NOMBRE)
+    return citados
+
+
 def _problemas_de_flujos(flujos: Mapping[str, str]) -> list[str]:
     problemas: list[str] = []
     for ruta in sorted(flujos):
@@ -76,6 +120,15 @@ def _problemas_de_flujos(flujos: Mapping[str, str]) -> list[str]:
             problemas.append(f"El flujo {ruta} se dispara con push fuera de main")
         if "pull_request_target" in _nombres_de_disparadores(disparadores):
             problemas.append(f"El flujo {ruta} usa pull_request_target")
+        # Solo `principal.yml` (que corre con `push` a `main`) puede citar secretos; ver el vector de `pull_request` en el módulo.
+        prohibidos = (
+            set()
+            if ruta == FLUJO_CON_SECRETOS_DE_DESPLIEGUE
+            else secretos_citados(flujos[ruta]) - SECRETOS_PERMITIDOS_EN_CUALQUIER_FLUJO
+        )
+        if prohibidos:
+            lista = ", ".join(sorted(prohibidos))
+            problemas.append(f"El flujo {ruta} usa secretos del repositorio ({lista}): solo principal.yml puede citarlos")
     return problemas
 
 
@@ -87,9 +140,9 @@ def previo_al_empuje(
     """Devuelve `(0, "")` si se puede empujar, o `(1, motivos)` con un motivo por línea de texto.
 
     `es_ancestro(remoto, local)` dice si el sha remoto es ancestro del local (un avance normal). `flujos_de(remoto, local)`
-    devuelve el
-    contenido de cada `.github/workflows/*.yml` que cambia entre los dos commits; con un remoto en cero (rama nueva), el que
-    comparte el empuje respecto de lo que ya hay en `main`.
+    devuelve el contenido de cada `.github/workflows/*.yml` que cambia entre los dos commits; con un remoto en cero (rama nueva),
+    el que comparte el empuje respecto de lo que ya hay en `main`. Si no puede decirlo, lanza `ErrorAlRevisarFlujos` y el empuje
+    se rechaza con "No se pudieron revisar los flujos: ...".
     """
     problemas: list[str] = []
     for linea in lineas:
@@ -107,7 +160,12 @@ def previo_al_empuje(
             continue  # borrar una rama: no hay nada que revisar
         if sha_remoto != CERO and not es_ancestro(sha_remoto, sha_local):
             problemas.append(MENSAJE_EMPUJE_FORZADO)
-        problemas.extend(_problemas_de_flujos(flujos_de(sha_remoto, sha_local)))
+        try:
+            flujos = flujos_de(sha_remoto, sha_local)
+        except ErrorAlRevisarFlujos as error:
+            problemas.append(f"No se pudieron revisar los flujos: {error}")  # sin revisar no se deja pasar
+            continue
+        problemas.extend(_problemas_de_flujos(flujos))
     sin_repetir = list(dict.fromkeys(problemas))
     return (1, "\n".join(sin_repetir)) if sin_repetir else (0, "")
 
@@ -121,32 +179,55 @@ def es_ancestro_git(base: str, cabeza: str, raiz: Path | None = None) -> bool:
     return _git(["merge-base", "--is-ancestor", base, cabeza], raiz).returncode == 0
 
 
+def _git_para_flujos(args: Sequence[str], raiz: Path | None) -> subprocess.CompletedProcess[bytes]:
+    """`_git`, pero un git que no arranca o no responde es un error de la revisión y no una respuesta vacía."""
+    try:
+        return _git(args, raiz)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ErrorAlRevisarFlujos(f"git {args[0]} no se pudo correr: {error}") from error
+
+
+def _salida_de_git(args: Sequence[str], raiz: Path | None) -> bytes:
+    """La salida estándar de `git <args>`; con un código distinto de 0 lanza `ErrorAlRevisarFlujos` con lo que dijo git."""
+    proceso = _git_para_flujos(args, raiz)
+    if proceso.returncode != 0:
+        detalle = " ".join(proceso.stderr.decode("utf-8", errors="replace").split())
+        raise ErrorAlRevisarFlujos(f"git {args[0]} falló ({proceso.returncode})" + (f": {detalle}" if detalle else ""))
+    return proceso.stdout
+
+
 def _base_de_comparacion(remoto: str, local: str, raiz: Path | None) -> str:
-    if remoto != CERO and _git(["cat-file", "-e", f"{remoto}^{{commit}}"], raiz).returncode == 0:
+    if remoto != CERO and _git_para_flujos(["cat-file", "-e", f"{remoto}^{{commit}}"], raiz).returncode == 0:
         return remoto
     # Rama nueva (o remoto que no se conoce): se compara con lo que ya está en main; sin `origin/main`, todo es nuevo.
-    base = _git(["merge-base", local, "origin/main"], raiz)
+    base = _git_para_flujos(["merge-base", local, "origin/main"], raiz)
     if base.returncode == 0 and base.stdout.strip():
         return base.stdout.decode("utf-8").strip()
-    return _git(["hash-object", "-t", "tree", "--stdin"], raiz).stdout.decode("utf-8").strip()
+    arbol_vacio = _salida_de_git(["hash-object", "-t", "tree", "--stdin"], raiz).decode("utf-8").strip()
+    if not arbol_vacio:
+        raise ErrorAlRevisarFlujos("git hash-object no entregó el árbol vacío")
+    return arbol_vacio
 
 
 def flujos_de_git(remoto: str, local: str, raiz: Path | None = None) -> dict[str, str]:
-    """Contenido, en `local`, de cada `.github/workflows/*.yml|yaml` que cambia entre `remoto` y `local` (sin los borrados)."""
+    """Contenido, en `local`, de cada `.github/workflows/*.yml|yaml` que cambia entre `remoto` y `local` (sin los borrados).
+
+    Si git no puede decirlo (un sha que no existe, un blob que no se lee, git que no responde), lanza `ErrorAlRevisarFlujos`:
+    esta revisión es la única barrera previa de D5, así que nunca devuelve un `{}` que parezca "no cambió ningún flujo".
+    """
     base = _base_de_comparacion(remoto, local, raiz)
-    cambiados = _git(
+    cambiados = _salida_de_git(
         ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", base, local, "--", CARPETA_DE_FLUJOS.as_posix()], raiz
     )
     flujos: dict[str, str] = {}
-    for crudo in cambiados.stdout.split(b"\0"):
+    for crudo in cambiados.split(b"\0"):
         if not crudo:
             continue
         ruta = PurePosixPath(crudo.decode("utf-8"))
         if ruta.parent != CARPETA_DE_FLUJOS or ruta.suffix not in EXTENSIONES_DE_FLUJO:
             continue
-        contenido = _git(["cat-file", "blob", f"{local}:{ruta.as_posix()}"], raiz)
-        if contenido.returncode == 0:
-            flujos[ruta.as_posix()] = contenido.stdout.decode("utf-8", errors="replace")
+        contenido = _salida_de_git(["cat-file", "blob", f"{local}:{ruta.as_posix()}"], raiz)
+        flujos[ruta.as_posix()] = contenido.decode("utf-8", errors="replace")
     return flujos
 
 
@@ -158,7 +239,8 @@ def ruta_gitleaks(entorno: Mapping[str, str], sistema: str) -> Path:
 
 def ordenes_previas_al_commit(gitleaks: Path) -> list[list[str]]:
     return [
-        [str(gitleaks), "git", "--pre-commit", "--staged", "--redact", "--no-banner"],
+        # `-v` hace que al bloquear diga archivo y línea del hallazgo; con `--redact` no repite el valor.
+        [str(gitleaks), "git", "--pre-commit", "--staged", "--redact", "--no-banner", "-v"],
         [sys.executable, "-m", "ruff", "format", "--check", "."],
         [sys.executable, "-m", "ruff", "check", "."],
     ]

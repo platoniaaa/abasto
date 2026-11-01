@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from infra.ci.cuarentena import avisos_citados, main, revisar_cuarentenas
+from infra.ci.cuarentena import DatosCuarentena, avisos_citados, esta_vigente, main, revisar_cuarentenas
 
 HOY = date(2026, 11, 2)
 
@@ -17,14 +17,36 @@ def escribir(ruta: Path, texto: str) -> None:
     ruta.write_text(texto, encoding="utf-8")
 
 
-def marca(aviso: str = "5", desde: str = "2026-11-01", vence: str = "2026-11-08") -> str:
+def marca(aviso: str = "5", desde: str = "2026-11-01", vence: str = "2026-11-05") -> str:
     return f'@pytest.mark.cuarentena(aviso={aviso}, desde="{desde}", vence="{vence}")\ndef test_x(): ...\n'
 
 
 @pytest.mark.criterio("RF-PRU-006.CA5")
 def test_una_cuarentena_en_regla_no_da_problemas(tmp_path: Path) -> None:
-    escribir(tmp_path / "apps/api/pruebas/api/test_a.py", marca(vence="2026-11-08"))  # 7 días justos
+    escribir(tmp_path / "apps/api/pruebas/api/test_a.py", marca(vence="2026-11-07"))  # del 1 al 7: 7 días corridos justos
     assert revisar_cuarentenas(tmp_path, HOY, {5}) == []
+
+
+@pytest.mark.criterio("RF-PRU-006.CA5")
+@pytest.mark.parametrize(
+    ("vence", "dias"),
+    [("2026-11-01", 1), ("2026-11-06", 6), ("2026-11-07", 7), ("2026-11-08", 8), ("2026-11-09", 9), ("2026-12-01", 31)],
+)
+def test_la_cuarentena_dura_siete_dias_corridos_contando_el_primero_y_el_ultimo(tmp_path: Path, vence: str, dias: int) -> None:
+    # `desde` y `vence` están incluidos: del 2026-11-01 al 2026-11-07 hay 7 días; hasta el 2026-11-08, 8.
+    escribir(tmp_path / "apps/api/pruebas/api/test_a.py", marca(desde="2026-11-01", vence=vence))
+    esperado = [] if dias <= 7 else ["apps/api/pruebas/api/test_a.py: la cuarentena dura más de 7 días"]
+    assert revisar_cuarentenas(tmp_path, date(2026, 11, 1), {5}) == esperado
+
+
+@pytest.mark.criterio("RF-PRU-006.CA5")
+@pytest.mark.parametrize("vence", ["2026-11-07", "2026-11-08"])
+def test_se_rechaza_justo_lo_que_correria_como_xfail_mas_de_siete_dias(tmp_path: Path, vence: str) -> None:
+    datos = DatosCuarentena(5, date(2026, 11, 1), date.fromisoformat(vence))
+    dias_en_xfail = [dia for dia in range(1, 31) if esta_vigente(datos, date(2026, 11, dia))]
+    escribir(tmp_path / "apps/api/pruebas/api/test_a.py", marca(desde="2026-11-01", vence=vence))
+    rechazada = revisar_cuarentenas(tmp_path, date(2026, 11, 1), {5}) != []
+    assert rechazada == (len(dias_en_xfail) > 7)
 
 
 @pytest.mark.criterio("RF-PRU-006.CA5")

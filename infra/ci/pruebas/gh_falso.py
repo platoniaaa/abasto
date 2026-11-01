@@ -8,22 +8,30 @@ from collections.abc import Mapping, Sequence
 
 from infra.ci.verificaciones import VERIFICACIONES
 
-REVISION = ("## Revisión independiente\nSin observaciones", "2026-11-02T10:00:00Z")
+SHA_POR_OMISION = "a" * 40
+
+
+def revision_de(cabeza: str, creada_en: str = "2026-11-02T10:00:00Z", cuerpo: str = "Sin observaciones") -> tuple[str, str]:
+    """Un comentario de revisión independiente que nombra la cabeza que revisó, como lo deja la sesión revisora (D4)."""
+    return (f"## Revisión independiente\n{cuerpo}\nCabeza: {cabeza}", creada_en)
+
+
+REVISION = revision_de(SHA_POR_OMISION)
 
 
 class GhFalso:
-    """Un PR con las 9 verificaciones en `SUCCESS`, la etiqueta `revision-aprobada`, una revisión posterior al último commit,
-    la rama al día y ningún aviso `main-en-rojo`, salvo lo que se le pase."""
+    """Un PR con las 9 verificaciones en `SUCCESS`, la etiqueta `revision-aprobada`, una revisión de su cabeza, la rama al día y
+    ningún aviso `main-en-rojo`, salvo lo que se le pase. `commits` lleva `committedDate` como GitHub, aunque `unir` no lo lee."""
 
     def __init__(
         self,
         *,
-        sha: str = "a" * 40,
+        sha: str = SHA_POR_OMISION,
         es_borrador: bool = False,
         merge_state: str = "CLEAN",
         behind_by: int = 0,
         ultimo_commit_en: str = "2026-11-02T09:00:00Z",
-        comentarios: Sequence[tuple[str, str]] = (REVISION,),
+        comentarios: Sequence[tuple[str, str]] | None = None,
         etiquetas: Sequence[str] = ("revision-aprobada",),
         verificaciones: Mapping[str, str] | None = None,
         avisos_main_en_rojo: Sequence[int] = (),
@@ -33,7 +41,7 @@ class GhFalso:
         self.merge_state = merge_state
         self.behind_by = behind_by
         self.ultimo_commit_en = ultimo_commit_en
-        self.comentarios = list(comentarios)
+        self.comentarios = [revision_de(sha)] if comentarios is None else list(comentarios)
         self.etiquetas = list(etiquetas)
         self.verificaciones = dict(verificaciones) if verificaciones is not None else dict.fromkeys(VERIFICACIONES, "SUCCESS")
         self.avisos_main_en_rojo = list(avisos_main_en_rojo)

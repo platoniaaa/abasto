@@ -1,13 +1,11 @@
 """Estado de un PR y CLI de unión (`python -m infra.ci.unir <pr>`): comandos de `gh` y qué cuenta como revisión posterior."""
 
-import json
 import subprocess
 from collections.abc import Sequence
-from typing import Any
 
 import pytest
 
-from infra.ci.pruebas.gh_falso import REVISION, GhFalso
+from infra.ci.pruebas.gh_falso import REVISION, GhFalso, revision_de
 from infra.ci.unir import ErrorGh, correr_gh, leer_estado_pr, main, motivos_para_no_unir
 from infra.ci.verificaciones import VERIFICACIONES
 
@@ -65,38 +63,87 @@ def test_leer_estado_pr_con_una_verificacion_repetida_cuenta_la_peor() -> None:
     assert estado.verificaciones["calidad"] == "FAILURE"
 
 
+ENCABEZADO = "## Revisión independiente"
+
+
 @pytest.mark.criterio("RF-MET-004.CA1", "RF-MET-005.CA3")
 @pytest.mark.parametrize(
     ("comentarios", "esperado"),
     [
         ([REVISION], True),
-        ([("## Revisión independiente\nAnterior", "2026-11-02T08:59:59Z")], False),  # antes del último commit
-        ([("## Revisión independiente\nJusto al mismo tiempo", "2026-11-02T09:00:00Z")], False),  # no es posterior
-        ([("Me parece bien", "2026-11-02T10:00:00Z")], False),  # no empieza con el encabezado
-        ([("Mira el ## Revisión independiente de ayer", "2026-11-02T10:00:00Z")], False),
-        ([("  \n## Revisión independiente\nCon espacios antes", "2026-11-02T10:00:00Z")], True),
-        ([("## Revisión independiente\nAnterior", "2026-11-02T08:00:00Z"), REVISION], True),
+        ([revision_de(SHA[:7])], True),  # el prefijo más corto que se acepta
+        ([revision_de(SHA[:12])], True),
+        ([revision_de(SHA.upper())], True),  # los sha se comparan sin distinguir mayúsculas
+        ([revision_de(SHA[:6])], False),  # menos de 7 caracteres nunca basta
+        ([revision_de("b" * 40)], False),  # la revisión es de otra cabeza
+        ([revision_de("b" * 7)], False),
+        ([revision_de(SHA + "a")], False),  # más largo que un sha
+        ([revision_de("zzzzzzz")], False),  # no es hexadecimal
+        ([(f"{ENCABEZADO}\nSin observaciones", "2026-11-02T10:00:00Z")], False),  # no nombra la cabeza
+        ([(f"{ENCABEZADO}\nMira la Cabeza: {SHA} de ayer", "2026-11-02T10:00:00Z")], False),  # no es una línea propia
+        ([(f"{ENCABEZADO}\n> Cabeza: {SHA}", "2026-11-02T10:00:00Z")], False),  # una cita no cuenta
+        ([(f"{ENCABEZADO}\nCabeza: {'b' * 40}\nCabeza: {SHA}", "2026-11-02T10:00:00Z")], False),  # dos cabezas: ambiguo
+        ([(f"Me parece bien\nCabeza: {SHA}", "2026-11-02T10:00:00Z")], False),  # no empieza con el encabezado
+        ([(f"Mira el {ENCABEZADO} de ayer\nCabeza: {SHA}", "2026-11-02T10:00:00Z")], False),
+        ([(f"  \n{ENCABEZADO}\nCon espacios antes\nCabeza: {SHA}", "2026-11-02T10:00:00Z")], True),
+        ([(f"{ENCABEZADO}\r\nCon fin de línea de Windows\r\nCabeza: {SHA}\r\n", "2026-11-02T10:00:00Z")], True),
+        ([(f"{ENCABEZADO}\nCabeza:{SHA}", "2026-11-02T10:00:00Z")], True),  # sin espacio tras los dos puntos
+        ([(chr(0xFEFF) + f"{ENCABEZADO}\nCabeza: {SHA}", "2026-11-02T10:00:00Z")], True),  # con marca de orden de bytes
+        ([revision_de("b" * 40), REVISION], True),  # una revisión anterior de otra cabeza y la de la cabeza actual
+        ([REVISION, revision_de("b" * 40)], True),  # basta con que alguna revisión sea de la cabeza actual
         ([], False),
     ],
 )
-def test_revision_posterior_al_ultimo_commit(comentarios: list[tuple[str, str]], esperado: bool) -> None:
-    estado = leer_estado_pr(7, GhFalso(ultimo_commit_en="2026-11-02T09:00:00Z", comentarios=comentarios))
+def test_revision_de_la_cabeza_actual(comentarios: list[tuple[str, str]], esperado: bool) -> None:
+    estado = leer_estado_pr(7, GhFalso(sha=SHA, comentarios=comentarios))
     assert estado.revision_posterior is esperado
 
 
+@pytest.mark.criterio("RF-MET-004.CA1", "RF-MET-005.CA3")
+def test_la_hora_de_la_revision_y_la_de_los_commits_no_deciden() -> None:
+    # La revisión de la cabeza actual vale aunque se haya publicado antes que los commits de la rama...
+    antes_de_los_commits = revision_de(SHA, creada_en="2026-11-01T00:00:00Z")
+    assert leer_estado_pr(7, GhFalso(sha=SHA, comentarios=[antes_de_los_commits])).revision_posterior is True
+    # ...y una de otra cabeza no vale por ser más nueva que todos los commits.
+    de_otra_cabeza = revision_de("b" * 40, creada_en="2026-11-03T00:00:00Z")
+    assert leer_estado_pr(7, GhFalso(sha=SHA, comentarios=[de_otra_cabeza])).revision_posterior is False
+
+
+@pytest.mark.criterio("RF-MET-004.CA1", "RF-MET-005.CA3")
+def test_un_commit_hecho_antes_de_la_revision_y_empujado_despues_no_se_une(capsys: pytest.CaptureFixture[str]) -> None:
+    # C2 se hizo a las 09:00 sin empujarlo; la sesión revisora comentó sobre C1 a las 10:00; C2 se empujó a las 11:00.
+    c1, c2 = "b" * 40, "c" * 40
+    gh = GhFalso(sha=c2, ultimo_commit_en="2026-11-02T09:00:00Z", comentarios=[revision_de(c1, creada_en="2026-11-02T10:00:00Z")])
+    estado = leer_estado_pr(7, gh)
+    assert (estado.revision_posterior, estado.cabeza_revisada) == (False, c1)
+    assert motivos_para_no_unir(estado) == [f"La revisión es de otra cabeza: {c1} y el PR está en {c2}"]
+    assert main(["7"], gh) == 1
+    assert not any(llamada[:2] == ("pr", "merge") for llamada in gh.llamadas)
+    assert capsys.readouterr().err.splitlines() == [f"La revisión es de otra cabeza: {c1} y el PR está en {c2}"]
+
+
 @pytest.mark.criterio("RF-MET-005.CA3")
-def test_revision_posterior_cuenta_desde_el_commit_mas_reciente() -> None:
-    gh = GhFalso(comentarios=[("## Revisión independiente\nOk", "2026-11-02T10:00:00Z")])
-    original = gh.__call__
+def test_la_cabeza_revisada_es_la_de_la_revision_mas_reciente() -> None:
+    gh = GhFalso(sha="c" * 40, comentarios=[revision_de("a" * 40), revision_de("b" * 40)])
+    assert leer_estado_pr(7, gh).cabeza_revisada == "b" * 40
 
-    def con_commit_posterior(args: Sequence[str]) -> str:
-        if tuple(args[:2]) == ("pr", "view"):
-            vista: dict[str, Any] = json.loads(original(args))
-            vista["commits"].append({"oid": "c" * 40, "committedDate": "2026-11-02T11:00:00Z"})
-            return json.dumps(vista)
-        return original(args)
 
-    assert leer_estado_pr(7, con_commit_posterior).revision_posterior is False
+@pytest.mark.criterio("RF-MET-005.CA3")
+def test_sin_revision_valida_no_hay_cabeza_revisada() -> None:
+    gh = GhFalso(sha=SHA, comentarios=[(f"{ENCABEZADO}\nSin la línea de cabeza", "2026-11-02T10:00:00Z")])
+    estado = leer_estado_pr(7, gh)
+    assert estado.cabeza_revisada is None
+    assert motivos_para_no_unir(estado) == [
+        "Falta el comentario de revisión independiente de la cabeza actual (línea Cabeza: <sha>)"
+    ]
+
+
+@pytest.mark.criterio("RF-MET-005.CA1")
+def test_main_une_si_la_revision_nombra_un_prefijo_de_la_cabeza(capsys: pytest.CaptureFixture[str]) -> None:
+    gh = GhFalso(sha=SHA, comentarios=[revision_de(SHA[:7])])
+    assert main(["7"], gh) == 0
+    assert gh.llamadas[-1] == ("pr", "merge", "7", "--squash", "--match-head-commit", SHA, "--delete-branch")
+    assert f"PR #7 unido en {SHA}" in capsys.readouterr().out
 
 
 @pytest.mark.criterio("RF-MET-005.CA1")

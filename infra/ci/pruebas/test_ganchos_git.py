@@ -2,12 +2,13 @@
 
 import io
 import subprocess
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
 from infra.ci import ganchos
-from infra.ci.ganchos import es_ancestro_git, flujos_de_git, main
+from infra.ci.ganchos import ErrorAlRevisarFlujos, es_ancestro_git, flujos_de_git, main
 
 CERO = "0" * 40
 FLUJO_A = "on:\n  push:\n    branches: [main]\n"
@@ -122,3 +123,73 @@ def test_main_previo_empuje_rechaza_un_empuje_forzado(
 def test_main_previo_commit_devuelve_el_codigo_del_gancho(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ganchos, "previo_al_commit", lambda: 7)
     assert main(["previo-commit"]) == 7
+
+
+def git_que_falla(
+    contra: str, codigo: int = 128, salida: bytes = b"", error: bytes = b"fatal: simulado"
+) -> Callable[..., subprocess.CompletedProcess[bytes]]:
+    """Un `_git` que falla (o devuelve `salida` vacía) solo para la subórden `contra`, y que en lo demás es el de verdad."""
+    real = ganchos._git
+
+    def falso(args: Sequence[str], raiz: Path | None = None) -> subprocess.CompletedProcess[bytes]:
+        if args[0] == contra:
+            return subprocess.CompletedProcess(["git", *args], codigo, salida, error)
+        return real(args, raiz)
+
+    return falso
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_flujos_de_git_con_un_sha_local_inexistente_falla_en_vez_de_no_ver_nada(repo: Path) -> None:
+    primero = confirmar(repo, "primero", LEEME="uno\n")
+    with pytest.raises(ErrorAlRevisarFlujos, match=r"git diff falló \(128\)"):
+        flujos_de_git(primero, "f" * 40, repo)
+    with pytest.raises(ErrorAlRevisarFlujos, match=r"git diff falló"):
+        flujos_de_git(CERO, "f" * 40, repo)  # rama nueva: tampoco hay con qué comparar
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_main_previo_empuje_rechaza_si_git_no_puede_revisar_los_flujos(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    confirmar(repo, "primero", LEEME="uno\n")
+    monkeypatch.chdir(repo)
+    assert main(["previo-empuje"], io.StringIO(f"refs/heads/b0/t01 {'f' * 40} refs/heads/b0/t01 {CERO}\n")) == 1
+    assert capsys.readouterr().err.startswith("No se pudieron revisar los flujos: ")
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_flujos_de_git_falla_si_no_puede_calcular_el_arbol_vacio(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cabeza = confirmar(repo, "primero", LEEME="uno\n")  # sin origin/main: la base es el árbol vacío
+    monkeypatch.setattr(ganchos, "_git", git_que_falla("hash-object"))
+    with pytest.raises(ErrorAlRevisarFlujos, match=r"git hash-object falló \(128\): fatal: simulado"):
+        flujos_de_git(CERO, cabeza, repo)
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_flujos_de_git_falla_si_el_arbol_vacio_viene_vacio(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cabeza = confirmar(repo, "primero", LEEME="uno\n")
+    monkeypatch.setattr(ganchos, "_git", git_que_falla("hash-object", codigo=0, error=b""))
+    with pytest.raises(ErrorAlRevisarFlujos, match=r"git hash-object no entregó el árbol vacío"):
+        flujos_de_git(CERO, cabeza, repo)
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_flujos_de_git_falla_si_no_puede_leer_un_flujo(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    primero = confirmar(repo, "primero", LEEME="uno\n")
+    segundo = confirmar(repo, "flujo", **{".github__workflows__a.yml": FLUJO_B})
+    monkeypatch.setattr(ganchos, "_git", git_que_falla("cat-file", error=b"fatal: no se puede leer\nel blob"))
+    with pytest.raises(ErrorAlRevisarFlujos, match=r"git cat-file falló \(128\): fatal: no se puede leer el blob"):
+        flujos_de_git(primero, segundo, repo)
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_flujos_de_git_falla_si_git_no_responde(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cabeza = confirmar(repo, "primero", LEEME="uno\n")
+
+    def sin_respuesta(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        raise subprocess.TimeoutExpired("git", 60)
+
+    monkeypatch.setattr("infra.ci.ganchos.subprocess.run", sin_respuesta)
+    with pytest.raises(ErrorAlRevisarFlujos, match=r"git merge-base no se pudo correr"):
+        flujos_de_git(CERO, cabeza, repo)

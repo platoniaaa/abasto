@@ -2,7 +2,8 @@
 
 Una prueba inestable puede ir en cuarentena solo con un aviso abierto (un issue de GitHub visible para el fundador), por 7 días
 corridos como máximo y nunca si está en `aislamiento`. En Python se marca con
-`@pytest.mark.cuarentena(aviso=N, desde="AAAA-MM-DD", vence="AAAA-MM-DD")`, y mientras está vigente corre como
+`@pytest.mark.cuarentena(aviso=N, desde="AAAA-MM-DD", vence="AAAA-MM-DD")`; `desde` y `vence` son días incluidos (del 2026-11-01
+al 2026-11-07 hay 7 días; hasta el 2026-11-08, 8, y se rechaza). Mientras está vigente corre como
 `xfail(strict=False)` (`marcar_cuarentenas_vigentes`, desde el `conftest.py` de la API). En B0 las pruebas de TypeScript no
 admiten `.skip` ni `.fixme`.
 
@@ -27,7 +28,7 @@ from infra.ci.unir import ErrorGh, correr_gh
 from infra.local.bd_local import salida_en_utf8
 from infra.rutas import RAIZ_REPO
 
-# 06 RF-PRU-006.CA5: "por ≤ 7 días". 00 §8 no tiene una clave para este límite de CI.
+# 06 RF-PRU-006.CA5: "por ≤ 7 días", contados con `desde` y `vence` incluidos. 00 §8 no tiene una clave para este límite de CI.
 CUARENTENA_MAX_DIAS_CORRIDOS = 7
 # Avisos abiertos que se leen de GitHub: con el valor por defecto de `gh` (30) un aviso abierto podría quedar fuera de la lista.
 LIMITE_DE_AVISOS_LEIDOS = 1000
@@ -94,6 +95,11 @@ def datos_de_marca(args: Sequence[Any], kwargs: Mapping[str, Any]) -> DatosCuare
         return DatosCuarentena(aviso, _fecha(valores["desde"]), _fecha(valores["vence"]))
     except ValueError:
         return None
+
+
+def dias_de_cuarentena(datos: DatosCuarentena) -> int:
+    """Días corridos en que corre como `xfail`: `desde` y `vence` están incluidos (del 1 al 7 son 7 días, no 6)."""
+    return (datos.vence - datos.desde).days + 1
 
 
 def esta_vigente(datos: DatosCuarentena, hoy: date) -> bool:
@@ -178,7 +184,7 @@ def _revisar_marcas(ruta: str, marcas: list[tuple[int, int, DatosCuarentena | No
             continue
         if datos.vence < datos.desde:
             mensajes.append("la cuarentena vence antes de empezar")
-        elif (datos.vence - datos.desde).days > CUARENTENA_MAX_DIAS_CORRIDOS:
+        elif dias_de_cuarentena(datos) > CUARENTENA_MAX_DIAS_CORRIDOS:
             mensajes.append(f"la cuarentena dura más de {CUARENTENA_MAX_DIAS_CORRIDOS} días")
         if hoy > datos.vence:
             mensajes.append(f"la cuarentena venció el {datos.vence.isoformat()}")

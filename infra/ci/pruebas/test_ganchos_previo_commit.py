@@ -1,5 +1,6 @@
 """Gancho previo al commit (06 RF-PRU-009.CA1): gitleaks sobre lo preparado, más ruff format y ruff check."""
 
+import re
 import secrets
 import subprocess
 import sys
@@ -18,7 +19,7 @@ GITLEAKS_DEL_EQUIPO = destino_gitleaks(sys.platform)
 def test_ordenes_previas_al_commit() -> None:
     gitleaks = Path("gitleaks")
     assert ordenes_previas_al_commit(gitleaks) == [
-        [str(gitleaks), "git", "--pre-commit", "--staged", "--redact", "--no-banner"],
+        [str(gitleaks), "git", "--pre-commit", "--staged", "--redact", "--no-banner", "-v"],
         [sys.executable, "-m", "ruff", "format", "--check", "."],
         [sys.executable, "-m", "ruff", "check", "."],
     ]
@@ -81,11 +82,16 @@ def repositorio(raiz: Path) -> None:
 def test_gitleaks_real_bloquea_un_secreto_preparado(tmp_path: Path, hay_secreto: bool, esperado: int) -> None:
     repositorio(tmp_path)
     # Un token con la forma de uno de GitHub, generado al vuelo: ningún valor parecido a un secreto queda en el repositorio.
-    contenido = f"token = ghp_{secrets.token_hex(18)}\n" if hay_secreto else "token = vacio\n"
+    valor = f"ghp_{secrets.token_hex(18)}"
+    contenido = f"token = {valor}\n" if hay_secreto else "token = vacio\n"
     (tmp_path / "ajustes.txt").write_text(contenido, encoding="utf-8")
     subprocess.run(["git", "-C", str(tmp_path), "add", "ajustes.txt"], check=True, capture_output=True)
     orden = ordenes_previas_al_commit(GITLEAKS_DEL_EQUIPO)[0]
     resultado = subprocess.run(orden, cwd=tmp_path, capture_output=True, text=True, check=False)
     assert resultado.returncode == esperado, resultado.stderr
+    salida = resultado.stdout + resultado.stderr
     if hay_secreto:
-        assert "leaks found: 1" in resultado.stdout + resultado.stderr
+        assert "leaks found: 1" in salida
+        # Con `-v` el bloqueo dice dónde está el hallazgo (archivo y línea) y, por `--redact`, no repite el valor.
+        assert re.search(r"File:\s+ajustes\.txt", salida) and re.search(r"Line:\s+1\b", salida)
+        assert valor not in salida

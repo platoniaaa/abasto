@@ -2,7 +2,7 @@
 
 import pytest
 
-from infra.ci.ganchos import previo_al_empuje
+from infra.ci.ganchos import ErrorAlRevisarFlujos, previo_al_empuje
 
 CERO = "0" * 40
 RUTA = ".github/workflows/x.yml"
@@ -133,3 +133,128 @@ def test_rama_nueva_revisa_los_flujos_contra_el_sha_cero() -> None:
     linea = f"refs/heads/b0/t01 {'a' * 40} refs/heads/b0/t01 {CERO}"
     assert previo_al_empuje([linea], no_consulta_ancestros, flujos_de) == (0, "")
     assert llamadas == [(CERO, "a" * 40)]
+
+
+def flujo_con_secretos(*expresiones: str, disparador: str = "pull_request") -> str:
+    pasos = "".join(f"      - run: echo 1\n        env:\n          X: {expresion}\n" for expresion in expresiones)
+    return f"on: {disparador}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n{pasos}"
+
+
+def usa_secretos(ruta: str, nombres: str) -> str:
+    return f"El flujo {ruta} usa secretos del repositorio ({nombres}): solo principal.yml puede citarlos"
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_no_poder_revisar_los_flujos_rechaza_el_empuje() -> None:
+    def flujos_de(base: str, cabeza: str) -> dict[str, str]:
+        raise ErrorAlRevisarFlujos("git diff falló (128): fatal: bad object")
+
+    assert previo_al_empuje([LINEA], lambda base, cabeza: True, flujos_de) == (
+        1,
+        "No se pudieron revisar los flujos: git diff falló (128): fatal: bad object",
+    )
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_no_poder_revisar_una_linea_no_impide_informar_las_demas() -> None:
+    otra = f"refs/heads/b0/t02 {'a' * 40} refs/heads/b0/t02 {'c' * 40}"
+
+    def flujos_de(base: str, cabeza: str) -> dict[str, str]:
+        if base == "b" * 40:
+            raise ErrorAlRevisarFlujos("git diff falló (128): fatal: bad object")
+        return {RUTA: "on: pull_request_target\n"}
+
+    assert previo_al_empuje([LINEA, otra], lambda base, cabeza: True, flujos_de) == (
+        1,
+        f"No se pudieron revisar los flujos: git diff falló (128): fatal: bad object\n{PULL_REQUEST_TARGET}",
+    )
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize(
+    "texto",
+    [
+        flujo_con_secretos("${{ secrets.HASHES_PROHIBIDOS }}"),
+        flujo_con_secretos("${{ secrets.hashes_prohibidos }}"),  # los nombres de secretos no distinguen mayúsculas
+        flujo_con_secretos("${{ secrets.GITHUB_TOKEN }}"),  # no es un secreto del repositorio
+        flujo_con_secretos("${{ secrets.HASHES_PROHIBIDOS }}", "${{ secrets.GITHUB_TOKEN }}"),
+        flujo_con_secretos("${{ secrets['HASHES_PROHIBIDOS'] }}"),
+        flujo_con_secretos("${{ github.token }}", "${{ vars.VERCEL_ORG_ID }}"),
+        flujo_con_secretos("${{ steps.secrets.outputs.valor }}", "${{ needs.secrets.result }}"),  # un paso o job llamado así
+        flujo_con_secretos("${{ contains(github.event.pull_request.title, 'secrets') }}"),  # la palabra, entre comillas
+        "on: pull_request\n# no usa ningún secreto\nname: Revisar que no haya secretos\n",
+    ],
+)
+def test_flujo_que_solo_cita_los_secretos_permitidos_se_acepta(texto: str) -> None:
+    assert empujar_con(texto) == (0, "")
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize(
+    ("texto", "nombres"),
+    [
+        (flujo_con_secretos("${{ secrets.VERCEL_TOKEN }}"), "VERCEL_TOKEN"),  # el vector de un PR desde una rama propia
+        (flujo_con_secretos("${{ secrets.vercel_token }}"), "VERCEL_TOKEN"),
+        (flujo_con_secretos("${{ secrets . VERCEL_TOKEN }}"), "VERCEL_TOKEN"),
+        (flujo_con_secretos("${{ secrets['VERCEL_TOKEN'] }}"), "VERCEL_TOKEN"),
+        (flujo_con_secretos('${{ secrets["VERCEL_TOKEN"] }}'), "VERCEL_TOKEN"),
+        (flujo_con_secretos("${{ secrets.HASHES_PROHIBIDOS_OTRO }}"), "HASHES_PROHIBIDOS_OTRO"),  # el nombre entero cuenta
+        (
+            flujo_con_secretos("${{ secrets.BD_RESPALDO_PRUEBAS_URL }}", "${{ secrets.RENDER_GANCHO_PRUEBAS }}"),
+            "BD_RESPALDO_PRUEBAS_URL, RENDER_GANCHO_PRUEBAS",
+        ),
+        (flujo_con_secretos("${{ secrets.HASHES_PROHIBIDOS }}", "${{ secrets.VERCEL_TOKEN }}"), "VERCEL_TOKEN"),
+        (flujo_con_secretos("${{ toJSON(secrets) }}"), "secrets sin nombre"),  # vuelca todos los secretos
+        (flujo_con_secretos("${{ secrets[format('{0}_TOKEN', 'VERCEL')] }}"), "secrets sin nombre"),
+        (
+            "on: pull_request\njobs:\n  a:\n    uses: ./.github/workflows/principal.yml\n    secrets: inherit\n",
+            "secrets sin nombre",
+        ),
+        (flujo_con_secretos("${{ secrets.VERCEL_TOKEN }}", disparador="pull_request_review"), "VERCEL_TOKEN"),
+        (flujo_con_secretos("${{ secrets.VERCEL_TOKEN }}", disparador="workflow_dispatch"), "VERCEL_TOKEN"),
+    ],
+)
+def test_flujo_que_cita_otros_secretos_fuera_de_principal_se_rechaza(texto: str, nombres: str) -> None:
+    assert empujar_con(texto) == (1, usa_secretos(RUTA, nombres))
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_los_secretos_de_despliegue_solo_se_aceptan_en_principal_yml() -> None:
+    texto = (
+        "on:\n  push:\n    branches: [main]\njobs:\n  a:\n    steps:\n"
+        "      - run: desplegar\n        env:\n"
+        "          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}\n"
+        "          RENDER: ${{ secrets.RENDER_GANCHO_PRUEBAS }}\n"
+        "          BD: ${{ secrets.BD_MIGRACIONES_PRUEBAS_URL }}\n"
+        "          HASHES: ${{ secrets.HASHES_PROHIBIDOS }}\n"
+    )
+    principal = ".github/workflows/principal.yml"
+    assert previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: {principal: texto}) == (0, "")
+    assert previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: {RUTA: texto}) == (
+        1,
+        usa_secretos(RUTA, "BD_MIGRACIONES_PRUEBAS_URL, RENDER_GANCHO_PRUEBAS, VERCEL_TOKEN"),
+    )
+    otro = ".github/workflows/principal.yaml"  # solo el archivo principal.yml es la excepción
+    assert previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: {otro: texto}) == (
+        1,
+        usa_secretos(otro, "BD_MIGRACIONES_PRUEBAS_URL, RENDER_GANCHO_PRUEBAS, VERCEL_TOKEN"),
+    )
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize(
+    ("texto", "problema"),
+    [
+        ("on: push\n", PUSH_FUERA_DE_MAIN.replace(RUTA, ".github/workflows/principal.yml")),
+        ("on: pull_request_target\n", PULL_REQUEST_TARGET.replace(RUTA, ".github/workflows/principal.yml")),
+    ],
+)
+def test_principal_yml_tampoco_puede_dispararse_fuera_de_main(texto: str, problema: str) -> None:
+    flujos = {".github/workflows/principal.yml": texto}
+    assert previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: flujos) == (1, problema)
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_un_flujo_con_secretos_y_push_fuera_de_main_informa_los_dos() -> None:
+    texto = flujo_con_secretos("${{ secrets.VERCEL_TOKEN }}", disparador="push")
+    assert empujar_con(texto) == (1, f"{PUSH_FUERA_DE_MAIN}\n{usa_secretos(RUTA, 'VERCEL_TOKEN')}")
