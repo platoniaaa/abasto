@@ -7,6 +7,7 @@ Registro de las versiones que usa Abasto, con su fecha de fijación y la regla q
 - Una dependencia se adopta con 14 o más días corridos de publicada (`dependencia_antiguedad_min_dias_corridos` = 14, 00 §8), salvo un parche de seguridad con la etiqueta `parche-seguridad` que cite el aviso (RF-ARQ-003.CA3).
 - Decisión 8 del plan: la regla rige desde B0. `exclude-newer` de uv vale la fecha de fijación menos 14 días. Fijación del 01-11-2026, entonces `exclude-newer = "2026-10-18T00:00:00Z"` en el `pyproject.toml` de la raíz.
 - `uv.lock` deja cada versión exacta (RF-ARQ-003.CA1). Ningún paquete del bloqueo, directo o indirecto, se publicó después del 17-10-2026.
+- En npm, el `.npmrc` de la raíz fija `before=2026-10-18` (la misma fecha) y `engine-strict=true`, y los `package.json` llevan versiones exactas, sin `^` ni `~`. `before` rige `npm install`, no `npm ci`. `package-lock.json` deja cada versión exacta: los 917 paquetes del bloqueo, directos e indirectos, se publicaron antes del 18-10-2026 (el más nuevo, el 17-10-2026 a las 18:36 UTC).
 
 ## Python (Tarea 1) · fijado el 01-11-2026
 
@@ -24,7 +25,27 @@ Registro de las versiones que usa Abasto, con su fecha de fijación y la regla q
 | httpx | 0.28.1 | 06-12-2024 | 695 | Cliente HTTP de las pruebas y de la comprobación del despliegue. No está en la tabla de 06 |
 | pyyaml | 6.0.3 | 25-09-2025 | 402 | Lectura de los archivos YAML de configuración (flujos de CI, Dependabot, Render) en las pruebas. No está en la tabla de 06 |
 
-Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Procrastinate, psycopg, Node, Next.js y el resto) las fija la tarea que las usa por primera vez, con la misma regla.
+Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Procrastinate, psycopg y el resto) las fija la tarea que las usa por primera vez, con la misma regla.
+
+## Node y la web (Tarea 15) · fijado el 01-11-2026
+
+| Pieza | Versión fijada | Publicada | Días al fijar | Nota |
+|---|---|---|---|---|
+| Node.js | 24.22.2 | 27-10-2026 | 5 | Runtime: `.nvmrc` y `"engines": {"node": "24.x"}` en la raíz. Igual a 06. Por decisión 8 se mantiene el valor de la tabla de 06; cumple los 14 días el 10-11-2026, antes de B1 |
+| npm | 11.19.1 | 26-08-2026 | 66 | Viene en el zip de Node. Desde esta versión npm no ejecuta los scripts de instalación de las dependencias sin una aprobación en `allowScripts`: la raíz deniega `esbuild` y `unrs-resolver`, que no los necesitan (traen su binario por dependencias opcionales) |
+| next | 16.4.2 | 15-10-2026 | 16 | 06 trae 16.4.3 (23-10-2026, con menos de 14 días): la regla manda sobre el techo. El `proxy.ts` de Next 16 reemplaza a `middleware.ts` y lo reconoce esta versión |
+| react, react-dom | 19.3.1 | 14-10-2026 | 17 | Igual a 06 |
+| @sentry/nextjs | 11.8.0 | 15-10-2026 | 16 | 06 trae 11.10.0. La serie 11 ya no lee `sendDefaultPii` y recoge cookies, cabeceras, cuerpos y variables locales si no se le dice lo contrario: la web lo apaga con `dataCollection` (`opcionesSentryWeb`) |
+| typescript | 7.0.2 | 08-07-2026 | 115 | Igual a 06. Resultado con Next 16.4.2 y typescript-eslint: ver abajo |
+| vitest | 5.0.5 | 15-10-2026 | 16 | Igual a 06 |
+| jsdom | 30.1.3 | 15-10-2026 | 16 | Ambiente DOM de las pruebas de Vitest. No está en la tabla de 06 |
+| eslint | 10.13.0 | 16-10-2026 | 15 | No está en la tabla de 06. Los complementos de eslint-config-next declaran compatibilidad hasta ESLint 9, y npm les resuelve la 9.39.5 (marcada como sin soporte) en la raíz; `eslint .` de la web corre con la 10.13.0, carga la configuración y detecta errores (comprobado con un error a propósito el 01-11-2026) |
+| eslint-config-next | 16.4.2 | 15-10-2026 | 16 | Misma versión que `next`. Trae typescript-eslint 8.71.2 (12-10-2026) y los complementos de React |
+| @types/node | 24.19.2 | 09-10-2026 | 22 | De la rama 24, como el runtime |
+| @types/react, @types/react-dom | 19.3.0 | 09-09-2026 | 52 | |
+| vercel | 64.5.0 | 16-10-2026 | 15 | CLI de despliegue, `devDependency` de la raíz. Se usa con `npx --no-install` (Tarea 22). No está en la tabla de 06 |
+
+**TypeScript 7.0.2 con Next 16 y typescript-eslint (RF-ARQ-003).** Probado el 01-11-2026 en Windows 11 con Node 24.22.2: `next build` (Turbopack) termina con "Compiled successfully" y "Finished TypeScript"; `tsc --noEmit` y `eslint .` pasan, y `vitest run --typecheck` también. No hubo falla, así que no se baja a 6.0.3 (`6.0.3` queda como respaldo, publicado el 16-04-2026). Fuente: las salidas de esas cuatro órdenes, en el informe de la Tarea 15. Una salvedad: typescript-eslint 8.71.2 declara `typescript >=4.8.4 <6.1.0`, así que npm le resuelve una copia de TypeScript 5.9.3, en la raíz de `node_modules`, mientras `apps/web` usa la 7.0.2: ESLint no usa TypeScript 7. La configuración de la web no usa reglas con información de tipos; si una tarea posterior las agrega, hay que volver a probar esta combinación.
 
 ## Segunda fijación
 

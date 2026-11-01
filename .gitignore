@@ -12,3 +12,11 @@ coverage.xml
 htmlcov/
 build/
 dist/
+
+# Node, npm y Next.js (apps/web)
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+# Carpeta que crea la CLI de Vercel al vincular el proyecto
+.vercel/

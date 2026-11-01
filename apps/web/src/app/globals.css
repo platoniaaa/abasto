@@ -1,0 +1,103 @@
+/* Estilos base de la web. Van en un archivo propio (no en atributos `style`) porque la política de seguridad
+   solo admite estilos de la propia web (06 RF-SEG-018.CA1). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --fondo: #ffffff;
+  --texto: #1b1f24;
+  --texto-suave: #4a525c;
+  --borde: #d5dae0;
+  --franja-fondo: #fff3c4;
+  --franja-texto: #4a3b00;
+  --enlace: #0b57d0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #14181d;
+    --texto: #e8ecf0;
+    --texto-suave: #aab3bd;
+    --borde: #2f3640;
+    --franja-fondo: #4a3b00;
+    --franja-texto: #fff3c4;
+    --enlace: #8ab4f8;
+  }
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--fondo);
+  color: var(--texto);
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.franja {
+  padding: 0.375rem 1rem;
+  background: var(--franja-fondo);
+  color: var(--franja-texto);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+h1 {
+  margin: 0 0 0.75rem;
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+p {
+  margin: 0 0 1rem;
+}
+
+button {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--borde);
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--enlace);
+  outline-offset: 2px;
+}
+
+footer {
+  padding: 1rem;
+  border-top: 1px solid var(--borde);
+  color: var(--texto-suave);
+  font-size: 0.875rem;
+  text-align: center;
+}
