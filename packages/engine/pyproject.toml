@@ -1,0 +1,10 @@
+[project]
+name = "abasto-motor"
+version = "0.1.0"
+description = "Motor de cálculo de Abasto: puro, sin dependencias propias."
+requires-python = ">=3.14,<3.15"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14"]
+build-backend = "uv_build"

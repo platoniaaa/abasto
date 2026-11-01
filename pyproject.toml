@@ -1,0 +1,77 @@
+# Raíz virtual del workspace de uv: no es un paquete, solo une apps/api y packages/engine
+# con un único uv.lock (06 RF-ARQ-002.CA1).
+
+[tool.uv]
+# Regla de 14 días (06 RF-ARQ-003, decisión 8 del plan): la fecha de fijación (01-11-2026) menos 14 días.
+exclude-newer = "2026-10-18T00:00:00Z"
+
+[tool.uv.workspace]
+members = ["apps/api", "packages/engine"]
+
+[dependency-groups]
+dev = [
+    "anyio",
+    "hypothesis",
+    "httpx",
+    "mypy",
+    "pip-audit",
+    "pytest",
+    "pyyaml",
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 130
+target-version = "py314"
+src = ["apps/api/src", "packages/engine/src", "."]
+
+[tool.ruff.format]
+# ruff 0.17 también formatea los bloques de Python dentro de Markdown; los de docs/ son ilustrativos y no se reformatean.
+exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "C4", "ASYNC", "PLC2401"]
+# Los textos van en español de Chile, con tildes y signos tipográficos que RUF001 a RUF003 confunden con ASCII.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["abasto_api", "abasto_motor", "infra"]
+
+[tool.mypy]
+strict = true
+files = ["apps/api", "packages/engine", "infra"]
+explicit_package_bases = true
+mypy_path = ["apps/api/src", "packages/engine/src", "apps/api/pruebas", "."]
+
+[[tool.mypy.overrides]]
+# Las fixtures van sin anotar en las firmas de prueba. mypy solo acepta `*` como componente completo del
+# nombre del módulo (no `test_*`), así que se nombran las carpetas de prueba. Una carpeta nueva de
+# `apps/api/pruebas` se agrega aquí; las de `packages/` e `infra/` ya calzan con `*.pruebas.*`.
+module = [
+    "conftest",
+    "*.conftest",
+    "*.pruebas.*",
+    "aislamiento.*",
+    "api.*",
+    "bd.*",
+    "calidad.*",
+    "datos_referencia.*",
+    "migraciones.*",
+    "seguridad.*",
+    "trabajos.*",
+    "unitarias.*",
+]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pytest.ini_options]
+pythonpath = [".", "apps/api/pruebas"]
+addopts = ["--import-mode=importlib", "--strict-markers"]
+markers = [
+    "criterio(*ids): ID de cada criterio de aceptación que la prueba cubre, por ejemplo criterio(\"RF-ARQ-002.CA2\")",
+    "bd: prueba que necesita la base PostgreSQL del ambiente",
+    "esquema_vigente: comprueba el esquema migrado a la cabeza vigente",
+    "objetos_rotos: crea a propósito un objeto roto para ver que la regla lo detecta",
+    "cabeza_propia: prueba atada a la cabeza o a los archivos de la propia rama; compatibilidad_anterior la deja fuera",
+    "cuarentena(aviso, desde, vence): prueba en cuarentena, con el aviso que la explica, la fecha desde la que está y la fecha en que vence",
+]

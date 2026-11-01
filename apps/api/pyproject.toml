@@ -1,0 +1,13 @@
+[project]
+name = "abasto-api"
+version = "0.1.0"
+description = "API de Abasto y su trabajador."
+requires-python = ">=3.14,<3.15"
+dependencies = ["abasto-motor"]
+
+[tool.uv.sources]
+abasto-motor = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14"]
+build-backend = "uv_build"
