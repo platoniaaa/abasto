@@ -1,6 +1,7 @@
 """Crea el `.env` de un worktree: copia `.env.example`, le pone valores locales, claves propias y un puerto libre.
 
 Uso: `uv run python -m infra.local.preparar_env`. No sobrescribe un `.env` que ya existe (06 RF-ARQ-011.CA3, 08 RF-MET-010.CA1).
+También activa los ganchos de git de `.githooks` (`git config core.hooksPath .githooks`, Tarea 20).
 
 `BD_ADMIN_URL` conecta como `postgres`, el superusuario del clúster local, y salta toda RLS. Existe solo para las
 herramientas locales (`infra/local`), CI y la preparación de fixtures y de catálogo (crear roles y bases, leer `pg_authid`).
@@ -12,6 +13,7 @@ import os
 import re
 import secrets
 import socket
+import subprocess
 import sys
 import zlib
 from collections.abc import Callable
@@ -28,6 +30,8 @@ PUERTOS_POR_WORKTREE = 1000
 PRIMER_PUERTO_DINAMICO = 49152
 BASE_LOCAL = "abasto"
 PUERTO_DE_LA_API = "8000"
+CARPETA_DE_GANCHOS = ".githooks"
+PLAZO_GIT_SEGUNDOS = 60
 
 # Variable de `.env` con la URL de cada rol de la base local. `BD_ADMIN_URL` es de preparación y catálogo, no de la aplicación.
 URL_DE_ROL: dict[str, str] = {
@@ -138,12 +142,38 @@ def reescribir_puerto(raiz: Path, puerto: int) -> None:
         temporal.unlink(missing_ok=True)
 
 
+def activar_ganchos(raiz: Path) -> bool:
+    """Apunta `core.hooksPath` de git a `.githooks` (06 RF-PRU-009.CA1, RF-PRU-006.CA3). Es repetible.
+
+    La configuración queda en el repositorio y vale para todos sus worktrees: cada uno usa los ganchos de su propia carpeta
+    `.githooks`, así que un worktree que aún no los tiene (porque no ha puesto su rama al día con `main`) no corre ninguno.
+    Devuelve `False` si git no está o `raiz` no es un repositorio.
+    """
+    try:
+        resultado = subprocess.run(
+            ["git", "-C", str(raiz), "config", "core.hooksPath", CARPETA_DE_GANCHOS],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=PLAZO_GIT_SEGUNDOS,
+            check=False,
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return False
+    return resultado.returncode == 0
+
+
 def main() -> int:
     salida_en_utf8()
     if preparar_env(RAIZ_REPO):
         print(f".env creado en {RAIZ_REPO} con el puerto {leer_env(RAIZ_REPO / '.env')['BD_PUERTO']} para PostgreSQL.")
     else:
         print(f".env ya existe en {RAIZ_REPO}; no se cambió.")
+    if activar_ganchos(RAIZ_REPO):
+        print(f"Ganchos de git activados ({CARPETA_DE_GANCHOS}).")
+    else:
+        print(
+            f"No se pudieron activar los ganchos de git. Corre: git config core.hooksPath {CARPETA_DE_GANCHOS}", file=sys.stderr
+        )
     return 0
 
 

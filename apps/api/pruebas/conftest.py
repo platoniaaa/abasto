@@ -1,19 +1,29 @@
-"""Fixtures de base de datos de las pruebas de la API (06 RF-ARQ-011: el ambiente local trae su propio PostgreSQL)."""
+"""Fixtures de base de datos de las pruebas de la API (06 RF-ARQ-011: el ambiente local trae su propio PostgreSQL).
+
+También corre como `xfail` las pruebas en cuarentena vigente (06 RF-PRU-006.CA5).
+"""
 
 import os
 import uuid
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
 import psycopg
 import pytest
 from utiles_bd import UrlsBase, urls_base
 
+from infra.ci.cuarentena import marcar_cuarentenas_vigentes
 from infra.local.bd_local import borrar_base, crear_base
 from infra.local.levantar import detener, levantar
 from infra.local.preparar_env import VARIABLES_DE_PUERTO
 from infra.pruebas_comunes import cargar_env
 from infra.rutas import RAIZ_REPO
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Una prueba en `cuarentena` vigente se corre como `xfail(strict=False)`; vencida, corre y falla de verdad."""
+    marcar_cuarentenas_vigentes(items, date.today())
 
 
 def _conectar_admin() -> psycopg.Connection[Any] | None:

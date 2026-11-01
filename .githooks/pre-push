@@ -1,0 +1,7 @@
+#!/bin/sh
+# Gancho previo al empuje (06 RF-PRU-006.CA3, RF-SEG-014.CA3; D4 y D5): sin empujes a main, sin empujes forzados y sin flujos que
+# se disparen con push fuera de main. Git entrega por la entrada estándar una línea por referencia.
+# Solo llama a infra/ci/ganchos.py. Lo activa `git config core.hooksPath .githooks` (lo hace infra.local.preparar_env).
+command -v uv >/dev/null 2>&1 || PATH="${LOCALAPPDATA:+$LOCALAPPDATA/Programs/uv:}$HOME/.local/bin:$PATH"
+command -v uv >/dev/null 2>&1 || { echo "No se encontró uv: sin él no corre el gancho previo al empuje." >&2; exit 1; }
+exec uv run --frozen python -m infra.ci.ganchos previo-empuje
