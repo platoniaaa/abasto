@@ -54,9 +54,12 @@ def test_ngramas_con_maximo_menor_que_uno_falla_en_vez_de_no_detectar_nada() -> 
 def test_coincidencias_informa_cada_linea_una_vez_con_ruta_relativa_en_posix(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "nota.md").write_text("nada\nAlfa Beta y alfa beta otra vez\nsigue\nBETA", encoding="utf-8")
-    (tmp_path / "b.txt").write_text("alfa\r\nbeta", encoding="utf-8")
+    (tmp_path / "b.txt").write_bytes(b"alfa\r\nbeta")  # en bytes: `write_text` en Windows convertiría el `\n` en otro `\r\n`
     huellas = {huella("alfa beta")}
-    assert coincidencias(tmp_path, huellas, [tmp_path / "docs" / "nota.md", tmp_path / "b.txt"]) == [("docs/nota.md", 2)]
+    assert coincidencias(tmp_path, huellas, [tmp_path / "docs" / "nota.md", tmp_path / "b.txt"]) == [
+        ("b.txt", 1),  # "alfa" y "beta" están en líneas distintas, pero siguen siendo "alfa beta"
+        ("docs/nota.md", 2),
+    ]
     huellas = {huella("alfa"), huella("beta")}
     assert coincidencias(tmp_path, huellas, [tmp_path / "docs" / "nota.md", tmp_path / "b.txt"]) == [
         ("b.txt", 1),
@@ -70,6 +73,71 @@ def test_coincidencias_informa_cada_linea_una_vez_con_ruta_relativa_en_posix(tmp
 def test_coincidencias_no_encuentra_un_nombre_cortado_por_otra_palabra(tmp_path: Path) -> None:
     (tmp_path / "a.txt").write_text("ferreteria del ejemplo\nferreteriaejemplo\n", encoding="utf-8")
     assert coincidencias(tmp_path, {huella("ferreteria ejemplo")}, [tmp_path / "a.txt"]) == []
+
+
+@pytest.mark.criterio("RF-PRU-010.CA2", "RF-ARQ-002.CA4")
+def test_coincidencias_encuentra_un_nombre_partido_en_dos_lineas_e_informa_la_linea_de_su_primera_palabra(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "a.txt").write_text("uno\nmenciona a Ferreteria\nEjemplo en la tercera linea\n", encoding="utf-8")
+    assert coincidencias(tmp_path, {huella("ferreteria ejemplo")}, [tmp_path / "a.txt"]) == [("a.txt", 2)]
+
+
+@pytest.mark.criterio("RF-PRU-010.CA2", "RF-ARQ-002.CA4")
+@pytest.mark.parametrize("salto", ["\r\n", "\r", "\n"], ids=["crlf", "cr_solo", "lf"])
+def test_coincidencias_encuentra_un_nombre_partido_con_cualquier_salto_de_linea_y_cuenta_bien_las_lineas(
+    tmp_path: Path, salto: str
+) -> None:
+    archivo = tmp_path / "a.txt"
+    lineas = ["uno", "dos Ferreteria", "Ejemplo tres", "cuatro Ferreteria", "x", "Ejemplo", "siete Ferreteria", "Ejemplo"]
+    archivo.write_bytes(salto.join(lineas).encode("utf-8"))
+    assert coincidencias(tmp_path, {huella("ferreteria ejemplo")}, [archivo]) == [("a.txt", 2), ("a.txt", 7)]
+    archivo.write_bytes(salto.join(["uno", "dos", "Ferreteria", "Ejemplo"]).encode("utf-8"))
+    assert coincidencias(tmp_path, {huella("ferreteria ejemplo")}, [archivo]) == [("a.txt", 3)]
+
+
+@pytest.mark.criterio("RF-PRU-010.CA2", "RF-ARQ-002.CA4")
+def test_coincidencias_encuentra_un_nombre_de_cuatro_palabras_repartido_en_lineas_con_sangria_comentarios_y_vacias(
+    tmp_path: Path,
+) -> None:
+    codigo = (
+        "def f() -> None:\n"
+        '    """Aviso que cita a la\n'
+        "    Ferreteria Ejemplo\n"
+        "\n"
+        "        del Sur ya no existe.\n"
+        '    """\n'
+        "    # Gran Ferreteria\n"
+        "    # Ejemplo del\n"
+        "    # Sur\n"
+    )
+    archivo = tmp_path / "m.py"
+    archivo.write_text(codigo, encoding="utf-8")
+    assert coincidencias(tmp_path, {huella("ferreteria ejemplo del sur")}, [archivo]) == [("m.py", 3), ("m.py", 7)]
+    assert coincidencias(tmp_path, {huella("gran ferreteria ejemplo del")}, [archivo]) == [("m.py", 7)]
+
+
+@pytest.mark.criterio("RF-PRU-010.CA2", "RF-ARQ-002.CA4")
+def test_coincidencias_informa_cada_linea_de_inicio_una_sola_vez_aunque_el_nombre_aparezca_junto_y_partido(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "a.txt").write_text("Ferreteria Ejemplo y Ferreteria\nEjemplo\nFerreteria\nEjemplo\n", encoding="utf-8")
+    assert coincidencias(tmp_path, {huella("ferreteria ejemplo")}, [tmp_path / "a.txt"]) == [("a.txt", 1), ("a.txt", 3)]
+
+
+@pytest.mark.criterio("RF-PRU-010.CA2", "RF-ARQ-002.CA4")
+def test_coincidencias_no_junta_la_ultima_palabra_de_un_archivo_con_la_primera_del_siguiente(tmp_path: Path) -> None:
+    (tmp_path / "a.txt").write_text("hola Ferreteria", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("Ejemplo adios", encoding="utf-8")
+    assert coincidencias(tmp_path, {huella("ferreteria ejemplo")}, [tmp_path / "a.txt", tmp_path / "b.txt"]) == []
+
+
+@pytest.mark.criterio("RF-PRU-010.CA2", "RF-ARQ-002.CA4")
+def test_coincidencias_con_git_encuentra_un_nombre_partido_en_dos_lineas(tmp_path: Path) -> None:
+    repositorio_git(
+        tmp_path, {"src/a.md": b"un texto largo que cita a Ferreteria\nEjemplo al cortar la linea\n", "b.md": b"limpio"}
+    )
+    assert coincidencias(tmp_path, {huella("ferreteria ejemplo")}) == [("src/a.md", 1)]
 
 
 @pytest.mark.criterio("RF-PRU-010.CA2")
@@ -172,6 +240,18 @@ def test_cli_sin_argumentos_sale_con_1_si_hay_coincidencias_y_no_muestra_el_text
     assert modulo.main([], raiz=tmp_path) == 1
     salida = capsys.readouterr()
     assert "docs/a.md:2" in salida.err and "Ferreteria" not in salida.out + salida.err
+
+
+@pytest.mark.criterio("RF-PRU-010.CA2", "RF-ARQ-002.CA4")
+def test_cli_sin_argumentos_sale_con_1_si_el_nombre_esta_partido_en_dos_lineas(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    repositorio_git(tmp_path, {"docs/a.md": b"x\nvisita a Ferreteria\nEjemplo\n", "b.md": b"limpio"})
+    monkeypatch.setenv("HASHES_PROHIBIDOS", huella("ferreteria ejemplo"))
+    assert modulo.main([], raiz=tmp_path) == 1
+    salida = capsys.readouterr()
+    assert "docs/a.md:2" in salida.err
+    assert "Ferreteria" not in salida.out + salida.err and "Ejemplo" not in salida.out + salida.err
 
 
 @pytest.mark.criterio("RF-PRU-010.CA2", "RF-ARQ-002.CA4")

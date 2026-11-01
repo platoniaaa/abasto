@@ -2,9 +2,14 @@
 
 Los nombres de la empresa ficticia del prototipo y sus marcas no pueden estar en ningún archivo, pero el detector tampoco
 puede contenerlos: guarda solo sus huellas. La huella de un nombre es el SHA-256 del nombre normalizado (`normalizar`).
-Para revisar un texto se normaliza cada línea, se toman todas las secuencias de 1 a `MAXIMO_PALABRAS` palabras seguidas y se
-comparan sus huellas con las prohibidas, así que un nombre se encuentra aunque cambien las mayúsculas, las tildes o la
-puntuación, y sin que el texto prohibido aparezca en ningún lado.
+Para revisar un archivo se normaliza cada línea, se juntan las palabras de todo el archivo (cada una con su número de línea),
+se toman todas las secuencias de 1 a `MAXIMO_PALABRAS` palabras seguidas y se comparan sus huellas con las prohibidas. Así un
+nombre se encuentra aunque cambien las mayúsculas, las tildes o la puntuación, aunque lo parta un salto de línea (LF, CRLF o
+CR solo: los docstrings, los comentarios y la prosa se cortan a ~120 columnas) y sin que el texto prohibido aparezca en
+ningún lado. Un nombre partido se informa en la línea de su primera palabra. Las líneas vacías, la sangría y los signos como
+`#` no separan un nombre: son los mismos espacios de `normalizar`. Por lo mismo, la última palabra de una línea y la primera
+de la que sigue cuentan como seguidas, y pueden formar un nombre que nadie escribió (un falso positivo posible, que se
+resuelve cambiando el texto). Cada archivo se revisa por separado: el final de uno no se junta con el comienzo de otro.
 
 Uso:
 - `uv run python -m infra.ci.sin_datos_prototipo --huella`, en una terminal de PowerShell (en la mintty de Git Bash,
@@ -20,10 +25,11 @@ import argparse
 import getpass
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
 from infra.local.bd_local import salida_en_utf8
@@ -31,6 +37,7 @@ from infra.rutas import RAIZ_REPO
 
 MAXIMO_PALABRAS = 4  # un nombre de más palabras no se encontraría entero: `huellas_de` lo rechaza
 _STD_INPUT_HANDLE = 0xFFFFFFF6  # STD_INPUT_HANDLE de Win32, (DWORD)-10
+_SALTO_DE_LINEA = re.compile(r"\r\n|\r|\n")  # el `\r` solo (Mac antiguo) también termina una línea, como en un editor
 
 
 class ErrorSinDatosPrototipo(Exception):  # noqa: N818 -- los errores del proyecto llevan el prefijo `Error`
@@ -48,12 +55,25 @@ def ngramas(texto: str, maximo: int = MAXIMO_PALABRAS) -> set[str]:
     """Todas las secuencias de 1 a `maximo` palabras seguidas del texto normalizado, separadas por un espacio."""
     if maximo < 1:
         raise ValueError(f"maximo debe ser al menos 1: {maximo}")
-    palabras = normalizar(texto).split()
-    return {
-        " ".join(palabras[inicio : inicio + largo])
-        for largo in range(1, maximo + 1)
-        for inicio in range(len(palabras) - largo + 1)
-    }
+    return {secuencia for _, secuencia in _secuencias(normalizar(texto).split(), maximo)}
+
+
+def _secuencias(palabras: Sequence[str], maximo: int) -> Iterator[tuple[int, str]]:
+    """Cada secuencia de 1 a `maximo` palabras seguidas, con la posición de su primera palabra en `palabras`."""
+    for inicio in range(len(palabras)):
+        for largo in range(1, min(maximo, len(palabras) - inicio) + 1):
+            yield inicio, " ".join(palabras[inicio : inicio + largo])
+
+
+def _palabras_con_linea(texto: str) -> tuple[list[str], list[int]]:
+    """Las palabras normalizadas de todo el texto y, en la misma posición, el número de línea (desde 1) de cada una."""
+    palabras: list[str] = []
+    lineas: list[int] = []
+    for numero, linea in enumerate(_SALTO_DE_LINEA.split(texto), start=1):
+        de_la_linea = normalizar(linea).split()
+        palabras.extend(de_la_linea)
+        lineas.extend([numero] * len(de_la_linea))
+    return palabras, lineas
 
 
 def _huella(texto_normalizado: str) -> str:
@@ -106,23 +126,25 @@ def _leer_texto(ruta: Path) -> str | None:
 
 
 def coincidencias(raiz: Path, huellas: set[str], archivos: Iterable[Path] | None = None) -> list[tuple[str, int]]:
-    """Pares (archivo relativo a `raiz`, en POSIX; número de línea desde 1) cuya línea contiene un nombre de `huellas`.
+    """Pares (archivo relativo a `raiz`, en POSIX; número de línea desde 1) donde empieza un nombre de `huellas`.
 
+    Un nombre puede seguir en las líneas siguientes: se informa la línea de su primera palabra (ver el docstring del módulo).
     Con `archivos=None` revisa los que sigue git (`git ls-files`); un archivo que git sigue pero ya no existe se salta, y
     también los binarios. Una ruta relativa de `archivos` se entiende desde `raiz`. Cada línea se informa una sola vez.
     """
     buscadas = {huella.strip().lower() for huella in huellas if huella.strip()}
     candidatos = _archivos_de_git(raiz) if archivos is None else list(archivos)
-    encontradas: list[tuple[str, int]] = []
+    encontradas: set[tuple[str, int]] = set()
     for archivo in candidatos:
         ruta = archivo if archivo.is_absolute() else raiz / archivo
         texto = _leer_texto(ruta)
         if texto is None:
             continue
         relativa = ruta.relative_to(raiz).as_posix()
-        for numero, linea in enumerate(texto.split("\n"), start=1):
-            if any(_huella(secuencia) in buscadas for secuencia in ngramas(linea)):
-                encontradas.append((relativa, numero))
+        palabras, lineas = _palabras_con_linea(texto)
+        for inicio, secuencia in _secuencias(palabras, MAXIMO_PALABRAS):
+            if _huella(secuencia) in buscadas:
+                encontradas.add((relativa, lineas[inicio]))
     return sorted(encontradas)
 
 
