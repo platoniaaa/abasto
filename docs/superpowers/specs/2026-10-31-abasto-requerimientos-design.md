@@ -1,7 +1,18 @@
 # Abasto · Spec maestro de requerimientos
 
-> Versión 1 · 01-11-2026 · Dueño: editor jefe · Estado: para lectura y decisión del fundador.
+> Versión 2 · 01-11-2026 · Dueño: editor jefe · Estado: aprobado por el fundador el 01-11-2026, con los cambios de la sección siguiente.
 > Este documento reúne las decisiones aprobadas del fundador, la visión de conjunto y el índice de los capítulos. No tiene requisitos con ID: el detalle está en `docs/requerimientos/` (00 a 08). Es la fuente de orden 1 (00 §1.1): si un capítulo lo contradice, se corrige el capítulo. Las citas [ESP …] de los capítulos apuntan a las secciones de este documento.
+
+## Cambios del fundador del 01-11-2026
+
+Al aprobar el documento, el fundador pidió estos cambios. Mandan sobre lo que digan los capítulos. 08 §3.2 ya está ajustado. Cada otro capítulo se ajusta en la tarea del plan de trabajo que toque el requisito afectado (08 RF-MET-001.CA3), y esa tarea debe citar este cambio por su número (C1 a C6).
+
+1. **C1 · Versión 1 de prueba.** Los bloques B0 a B9 de la etapa 1 forman la versión 1. La prueba solo el fundador, con datos sintéticos, en local y en el ambiente de pruebas. Ninguna pyme real entra antes de cerrar B10.
+2. **C2 · Costo base cero en la versión 1.** Se usa el plan gratis de cada servicio: Supabase Free, Vercel Hobby, el plan gratis de Render, Resend Free, Sentry Developer y GitHub Free. No se crea el ambiente de producción hasta B10. Si algo no tiene opción gratis viable, se paga con la aprobación del fundador anotada en `docs/operacion/costos.md`. Los planes pagados de 06 RNF-OPS-008 (≈ 109 USD al mes), la cuenta de AWS para el respaldo externo, GitHub Team y el dominio se contratan en B10. El plan de trabajo de B0 fija, con los límites vigentes de cada plan gratis, cómo se acomoda la arquitectura (por ejemplo, el trabajador corriendo dentro del mismo servicio que la API).
+3. **C3 · Sin 2FA en la versión 1.** La 2FA de Abasto pasa al bloque B10: 01 RF-PLAT-050, RF-PLAT-051 y RF-ADM-043, y 06 RF-SEG-011. En la versión 1, las acciones sensibles de 06 RF-SEG-012 piden volver a escribir la contraseña (o volver a entrar con Google si la cuenta no tiene contraseña) dentro de `reautenticacion_vigencia_minutos` (10). Los campos, eventos y códigos de error que existen solo para la 2FA se crean en B10. La aprobación de OC por WhatsApp de la etapa 3 sigue pidiendo la 2FA. La 2FA de las cuentas propias del fundador en los proveedores no es la de Abasto, y GitHub la exige igual.
+4. **C4 · B10 pasa a llamarse "Paso a clientes reales".** Conserva lo que tenía (operación, respaldos, control de gasto, rendimiento, puerta de producción y primer piloto). Suma la 2FA (C3), la contratación de los planes pagados (C2) y la creación del ambiente de producción. Nada de B10 se contrata sin la aprobación escrita del fundador de los costos de ese momento. Las metas de rendimiento de 06 se miden en B10, sobre la infraestructura pagada. En la versión 1 se miden en local con los mismos volúmenes.
+5. **C5 · IA.** Abastin sigue con Claude, como dice la decisión 27. Queda abierto cómo se paga la IA durante la versión 1 (pregunta 73). Se decide antes de la primera tarea que llame al modelo, que es el mapeo con IA de B3. Mientras tanto, local y CI usan el adaptador con respuestas grabadas (06 RF-ARQ-011.CA4).
+6. **C6 · Preguntas.** Las 72 preguntas quedan respondidas con su recomendación, con estos ajustes. La 17 y la 46 rigen desde B10 (2FA). La 47 queda en Resend, Sentry y GitHub Free durante la versión 1, y GitHub Team pasa a B10. La 48 (AWS) y la 49 (costo base) rigen desde B10. La 71 (Google Cloud) sigue antes de B1, en su plan sin costo.
 
 ## Producto
 
@@ -114,7 +125,7 @@ Referencias de investigación: `docs/referencia/reposicion-experto.md` [EXP] y `
 | Motor | Determinista y reproducible; suite dorada GD-01 a GD-70 (sin GD-49); igual al prototipo donde no hay cambio intencional | 03 RNF-MOT-001 a 005, RF-MOT-155, 156, 160 |
 | Abastin | Abasto funciona completo sin Abastin; ningún número sale de la IA; evaluación antes de publicar cualquier cambio de modelo o de instrucciones | 05 RNF-ABA-001 a 003, RF-ABA-002, RF-ABA-121 |
 | Privacidad | Datos personales mínimos, seudónimo para los clientes de la pyme, retención con una tabla única, borrado a pedido, derechos de los titulares | 06 RF-SEG-025 a 032 |
-| Costo | ≤ 115 USD al mes sin IA mientras no se active nada "con crecimiento"; IA con tope por plan y límite de gasto por ambiente | 06 RNF-OPS-008, RF-SEG-022 |
+| Costo | Versión 1 (B0 a B9): 0 USD al mes de base, con planes gratis (cambio C2). Desde B10: ≤ 115 USD al mes sin IA mientras no se active nada "con crecimiento". IA con tope por plan y límite de gasto por ambiente | 06 RNF-OPS-008, RF-SEG-022; cambio C2 |
 | Configuración | Umbrales, límites, precios y modelo de IA se cambian sin desplegar código | 00 §8; 01 RNF-PLAT-001 |
 
 ## Preguntas abiertas para el fundador
@@ -195,6 +206,7 @@ Cada capítulo ya está escrito con la recomendación; si decides otra cosa, se 
 | 70 | En el plan Pago, ¿Abastin puede preparar borradores de OC por ti? | No en la etapa 1: Abastin te lleva al armado de OC, que ya agrupa por proveedor y respeta mínimos y múltiplos | 05 pregunta 13 |
 | 71 | ¿Creas también una cuenta de Google Cloud para que las pymes entren con Google? No está en tu lista de cuentas | Sí, antes de B1, con el correo exclusivo y la segunda clave activa | 08 §8 punto 7 y §3.6 |
 | 72 | ¿Creas también, al planificar las etapas 2 y 3, las cuentas de desarrollador de Bsale y Defontana y la cuenta de Microsoft para Teams, que no están en tu lista? | Sí, al planificar cada etapa, con el correo exclusivo y la segunda clave activa | 08 §8 punto 6 |
+| 73 | ¿Cómo se paga Claude durante la versión 1? Tu plan Max cubre claude.ai y Claude Code; si cubre o no las llamadas de Abasto a la API está por verificar | Pendiente: se decide antes del mapeo con IA de B3, con la política y los precios vigentes de Anthropic verificados | Cambio C5 |
 
 ## Riesgos
 
