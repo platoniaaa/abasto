@@ -1,12 +1,21 @@
 """`preparar_env` crea el `.env` de un worktree: valores locales, claves propias y un puerto libre."""
 
+import os
 import socket
 from pathlib import Path
 
 import pytest
 
 from infra.local.bd_local import leer_env
-from infra.local.preparar_env import preparar_env, puerto_de_worktree, puerto_libre
+from infra.local.preparar_env import (
+    URL_DE_ROL,
+    VARIABLES_DE_PUERTO,
+    preparar_env,
+    puerto_de_worktree,
+    puerto_libre,
+    reescribir_puerto,
+)
+from infra.pruebas_comunes import cargar_env
 from infra.rutas import RAIZ_REPO
 
 VARIABLES = {
@@ -100,3 +109,43 @@ def test_puerto_libre_detecta_un_puerto_ocupado() -> None:
         puerto = ocupante.getsockname()[1]
         assert puerto_libre(puerto) is False
     assert puerto_libre(puerto) is True
+
+
+@pytest.mark.criterio("RF-ARQ-011.CA3")
+def test_reescribir_puerto_cambia_solo_el_puerto_y_las_cuatro_url(tmp_path: Path) -> None:
+    preparar_env(tmp_path)
+    antes = leer_env(tmp_path / ".env")
+    lineas_antes = (tmp_path / ".env").read_text(encoding="utf-8").splitlines()
+    nuevo = int(antes["BD_PUERTO"]) + 1
+    reescribir_puerto(tmp_path, nuevo)
+    despues = leer_env(tmp_path / ".env")
+    assert {k for k in antes if antes[k] != despues[k]} == set(VARIABLES_DE_PUERTO) == {"BD_PUERTO", *URL_DE_ROL}
+    assert despues["BD_PUERTO"] == str(nuevo)
+    for variable in URL_DE_ROL:
+        assert (
+            despues[variable]
+            == antes[variable].replace(f"@127.0.0.1:{antes['BD_PUERTO']}/", f"@127.0.0.1:{nuevo}/")
+            != antes[variable]
+        )
+    # Los comentarios, el orden y las claves quedan donde estaban: solo cambian esas cinco líneas.
+    lineas_despues = (tmp_path / ".env").read_text(encoding="utf-8").splitlines()
+    assert len(lineas_despues) == len(lineas_antes)
+    assert sum(a != d for a, d in zip(lineas_antes, lineas_despues, strict=True)) == 5
+    assert not (tmp_path / ".env.nuevo").exists()
+
+
+@pytest.mark.criterio("RF-ARQ-011.CA3")
+def test_cargar_env_no_pisa_el_entorno_salvo_las_variables_con_prioridad(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / ".env").write_text("BD_PUERTO=20111\nBD_CLAVE_POSTGRES=del-archivo\nSOLO_EN_EL_ARCHIVO=si\n", encoding="utf-8")
+    monkeypatch.setenv("BD_PUERTO", "20999")
+    monkeypatch.setenv("BD_CLAVE_POSTGRES", "del-entorno")
+    monkeypatch.setenv("SOLO_EN_EL_ARCHIVO", "marca")  # así monkeypatch la quita al terminar aunque la cargue cargar_env
+    monkeypatch.delenv("SOLO_EN_EL_ARCHIVO")
+    cargar_env(tmp_path)
+    assert (os.environ["BD_PUERTO"], os.environ["BD_CLAVE_POSTGRES"], os.environ["SOLO_EN_EL_ARCHIVO"]) == (
+        "20999",
+        "del-entorno",
+        "si",
+    )
+    cargar_env(tmp_path, con_prioridad=("BD_PUERTO",))
+    assert (os.environ["BD_PUERTO"], os.environ["BD_CLAVE_POSTGRES"]) == ("20111", "del-entorno")

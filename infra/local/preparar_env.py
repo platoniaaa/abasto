@@ -1,8 +1,14 @@
 """Crea el `.env` de un worktree: copia `.env.example`, le pone valores locales, claves propias y un puerto libre.
 
 Uso: `uv run python -m infra.local.preparar_env`. No sobrescribe un `.env` que ya existe (06 RF-ARQ-011.CA3, 08 RF-MET-010.CA1).
+
+`BD_ADMIN_URL` conecta como `postgres`, el superusuario del clúster local, y salta toda RLS. Existe solo para las
+herramientas locales (`infra/local`), CI y la preparación de fixtures y de catálogo (crear roles y bases, leer `pg_authid`).
+Nunca se usa para comprobar lo que ve una empresa ni la lee código de `apps/api/src` o `apps/web`; lo vigila
+`calidad/test_bd_admin_fuera_de_la_app.py`.
 """
 
+import os
 import re
 import secrets
 import socket
@@ -11,7 +17,7 @@ import zlib
 from collections.abc import Callable
 from pathlib import Path
 
-from infra.local.bd_local import ROLES_CON_SESION, leer_env, salida_en_utf8, url_de_rol
+from infra.local.bd_local import ROLES_CON_SESION, leer_env, salida_en_utf8, url_con_puerto, url_de_rol
 from infra.local.binarios import destino_gitleaks, destino_postgres_windows
 from infra.rutas import RAIZ_REPO
 
@@ -22,6 +28,16 @@ PUERTOS_POR_WORKTREE = 1000
 PRIMER_PUERTO_DINAMICO = 49152
 BASE_LOCAL = "abasto"
 PUERTO_DE_LA_API = "8000"
+
+# Variable de `.env` con la URL de cada rol de la base local. `BD_ADMIN_URL` es de preparación y catálogo, no de la aplicación.
+URL_DE_ROL: dict[str, str] = {
+    "BD_ADMIN_URL": "postgres",
+    "BD_MIGRACIONES_URL": "abasto_migraciones",
+    "BD_API_URL": "abasto_api",
+    "BD_TRABAJADOR_URL": "abasto_worker",
+}
+# Valores de `.env` que dependen del puerto: `levantar` los reescribe si tiene que cambiarlo.
+VARIABLES_DE_PUERTO: tuple[str, ...] = ("BD_PUERTO", *URL_DE_ROL)
 
 
 def puerto_libre(puerto: int) -> bool:
@@ -61,8 +77,8 @@ def preparar_env(raiz: Path) -> bool:
     puerto = puerto_de_worktree(raiz)
     claves = {f"BD_CLAVE_{rol.upper()}": _clave() for rol in ("postgres", *ROLES_CON_SESION)}
     url = {
-        rol: url_de_rol(rol, claves[f"BD_CLAVE_{rol.upper()}"], "127.0.0.1", puerto, BASE_LOCAL)
-        for rol in ("postgres", *ROLES_CON_SESION)
+        variable: url_de_rol(rol, claves[f"BD_CLAVE_{rol.upper()}"], "127.0.0.1", puerto, BASE_LOCAL)
+        for variable, rol in URL_DE_ROL.items()
     }
     en_windows = sys.platform == "win32"
     valores = {
@@ -73,10 +89,7 @@ def preparar_env(raiz: Path) -> bool:
         "BD_PUERTO": str(puerto),
         "BD_NOMBRE": BASE_LOCAL,
         **claves,
-        "BD_ADMIN_URL": url["postgres"],
-        "BD_MIGRACIONES_URL": url["abasto_migraciones"],
-        "BD_API_URL": url["abasto_api"],
-        "BD_TRABAJADOR_URL": url["abasto_worker"],
+        **url,
         "ABASTO_PG_BIN": destino_postgres_windows().as_posix() if en_windows else "",
         "ABASTO_GITLEAKS": destino_gitleaks(sys.platform).as_posix(),
         "PLAYWRIGHT_BROWSERS_PATH": (Path.home() / ".cache" / "ms-playwright").as_posix(),
@@ -99,6 +112,30 @@ def preparar_env(raiz: Path) -> bool:
     except FileExistsError:
         return False
     return True
+
+
+def reescribir_puerto(raiz: Path, puerto: int) -> None:
+    """Cambia `BD_PUERTO` y el puerto de las cuatro URL de `raiz/.env`; todo lo demás (claves, comentarios, orden) queda igual.
+
+    Son valores derivados y solo locales: `levantar` los reescribe cuando el puerto elegido al crear el `.env` ya está ocupado.
+    """
+    ruta = raiz / ".env"
+    actuales = leer_env(ruta)
+    nuevos = {"BD_PUERTO": str(puerto)} | {v: url_con_puerto(actuales[v], puerto) for v in URL_DE_ROL if actuales.get(v)}
+    lineas = []
+    for linea in ruta.read_text(encoding="utf-8").splitlines():
+        nombre, igual, _ = linea.partition("=")
+        clave = nombre.strip().removeprefix("export ").strip()
+        if igual and not clave.startswith("#") and clave in nuevos:
+            linea = f"{clave}={_en_env(nuevos[clave])}"
+        lineas.append(linea)
+    temporal = ruta.with_name(".env.nuevo")
+    try:
+        with temporal.open("w", encoding="utf-8", newline="\n") as archivo:
+            archivo.write("\n".join(lineas) + "\n")
+        os.replace(temporal, ruta)  # atómico: nadie lee un .env a medias
+    finally:
+        temporal.unlink(missing_ok=True)
 
 
 def main() -> int:

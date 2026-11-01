@@ -2,6 +2,10 @@
 
 Uso: `uv run python -m infra.local.levantar` (y `--detener` para pararlo). Es repetible: si el clúster de `raiz/.local/pg/` ya
 existe lo reusa sin tocar sus datos; si no, lo inicializa. Siempre deja la base `abasto` con los roles aplicados.
+
+El puerto de `.env` se elige al crearlo y solo es una propuesta: dos worktrees con el clúster apagado pueden haber elegido
+el mismo. Al arrancar un clúster apagado, si ese puerto está ocupado, `levantar` toma otro libre y reescribe `BD_PUERTO` y las
+URL de `.env`.
 """
 
 import argparse
@@ -24,7 +28,7 @@ from infra.local.bd_local import (
     url_con_base,
     validar_nombre_de_base,
 )
-from infra.local.preparar_env import preparar_env, puerto_libre
+from infra.local.preparar_env import preparar_env, puerto_de_worktree, puerto_libre, reescribir_puerto
 from infra.rutas import RAIZ_REPO
 
 PLAZO_ARRANQUE_SEGUNDOS = 60
@@ -146,7 +150,7 @@ def _arrancar(raiz: Path, puerto: int, entorno: Mapping[str, str]) -> None:
         ocupado = (
             ""
             if puerto_libre(puerto)
-            else f" El puerto {puerto} está ocupado por otro proceso: cambia BD_PUERTO y las URL del .env."
+            else f" El puerto {puerto} lo ocupó otro proceso mientras arrancaba: vuelve a correr el comando para que elija otro."
         )
         raise ErrorBdLocal(f"PostgreSQL no arrancó.{ocupado} Final de {_registro(raiz)}:\n{_cola_del_registro(raiz)}")
 
@@ -173,13 +177,18 @@ def levantar(raiz: Path) -> EstadoLocal:
     """Deja corriendo el PostgreSQL de `raiz` con la base `abasto` y los roles aplicados; reusa el clúster si ya existe."""
     preparar_env(raiz)
     entorno = _entorno(raiz)
-    puerto = int(entorno["BD_PUERTO"])
     base = validar_nombre_de_base(entorno["BD_NOMBRE"])
     datos = _datos(raiz)
     inicializado = not (datos / "PG_VERSION").is_file()
     if inicializado:
         _inicializar(raiz, entorno)
-    if not (_en_ejecucion(datos, entorno) and _acepta_conexiones(puerto, entorno, PLAZO_ESPERA_SEGUNDOS)):
+    corriendo = _en_ejecucion(datos, entorno)
+    if not corriendo and not puerto_libre(int(entorno["BD_PUERTO"])):
+        # Otro clúster (u otro proceso) tiene el puerto del .env: típico de dos worktrees que lo eligieron con ambos apagados.
+        reescribir_puerto(raiz, puerto_de_worktree(raiz))
+        entorno = _entorno(raiz)
+    puerto = int(entorno["BD_PUERTO"])
+    if not (corriendo and _acepta_conexiones(puerto, entorno, PLAZO_ESPERA_SEGUNDOS)):
         _arrancar(raiz, puerto, entorno)
     if base not in bases_del_cluster(raiz):
         # Sin GRANT: los roles se crean después y `roles.sql` les da CREATE sobre la base actual.

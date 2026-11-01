@@ -13,6 +13,7 @@ from infra.local.bd_local import (
     leer_env,
     sin_verificadores,
     url_con_base,
+    url_con_puerto,
     url_de_rol,
     variables_de_conexion,
 )
@@ -124,3 +125,10 @@ def test_url_con_base_cambia_solo_la_base() -> None:
 def test_sin_verificadores_oculta_el_verificador_en_los_mensajes() -> None:
     mensaje = "ERROR en ALTER ROLE x PASSWORD 'SCRAM-SHA-256$4096:c2Fs$a2V5:a2V5' y más"
     assert sin_verificadores(mensaje) == "ERROR en ALTER ROLE x PASSWORD 'SCRAM-SHA-256$***' y más"
+
+
+@pytest.mark.criterio("RF-ARQ-011.CA3")
+def test_url_con_puerto_solo_cambia_el_puerto() -> None:
+    url = "postgresql://abasto_api:a%2Fb%2Bc%40d@127.0.0.1:20001/abasto?sslmode=disable"
+    assert url_con_puerto(url, 20777) == "postgresql://abasto_api:a%2Fb%2Bc%40d@127.0.0.1:20777/abasto?sslmode=disable"
+    assert url_con_puerto("postgresql://postgres@[::1]:5432/postgres", 20777) == "postgresql://postgres@[::1]:20777/postgres"

@@ -12,6 +12,8 @@ import asyncio
 import inspect
 import os
 import sys
+from collections.abc import Collection
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,12 +22,19 @@ from infra.local.bd_local import leer_env
 from infra.rutas import RAIZ_REPO
 
 
-def cargar_env() -> None:
-    """Aplica cada valor de `RAIZ_REPO/.env` sin pisar las variables que ya existan; no hace nada si el archivo no existe."""
-    ruta = RAIZ_REPO / ".env"
+def cargar_env(raiz: Path = RAIZ_REPO, *, con_prioridad: Collection[str] = ()) -> None:
+    """Aplica cada valor de `raiz/.env` sin pisar las variables que ya existan; no hace nada si el archivo no existe.
+
+    Las variables de `con_prioridad` sí se pisan: sirve cuando `levantar` acaba de reescribirlas en `.env` (el puerto) y el
+    entorno del proceso conserva el valor viejo que cargó al importar este módulo.
+    """
+    ruta = raiz / ".env"
     if ruta.is_file():
         for nombre, valor in leer_env(ruta).items():
-            os.environ.setdefault(nombre, valor)
+            if nombre in con_prioridad:
+                os.environ[nombre] = valor
+            else:
+                os.environ.setdefault(nombre, valor)
 
 
 cargar_env()

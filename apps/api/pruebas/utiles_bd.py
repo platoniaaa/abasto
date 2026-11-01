@@ -9,6 +9,13 @@ from infra.local.bd_local import url_de_rol
 
 @dataclass(frozen=True)
 class UrlsBase:
+    """Una URL libpq por rol contra la base `nombre`.
+
+    `admin` conecta como `postgres`, el superusuario del clúster, y salta toda RLS: es solo para preparar fixtures y leer el
+    catálogo (crear bases y roles, `pg_authid`). Nunca sirve para comprobar lo que ve la aplicación ni una prueba de aislamiento
+    entre empresas: esas usan `api`, `trabajador` o `auth`, que no saltan RLS.
+    """
+
     nombre: str
     admin: str
     migraciones: str
@@ -18,7 +25,10 @@ class UrlsBase:
 
 
 def urls_base(nombre: str, entorno: Mapping[str, str] = os.environ) -> UrlsBase:
-    """Una URL libpq por rol contra la base `nombre`. Lanza `KeyError` con el nombre de la variable que falte en `entorno`."""
+    """Una URL libpq por rol contra la base `nombre`. Lanza `KeyError` con el nombre de la variable que falte en `entorno`.
+
+    Ver `UrlsBase.admin` para el alcance de la URL de administración.
+    """
     host, puerto = entorno["BD_HOST"], entorno["BD_PUERTO"]
 
     def url(usuario: str, variable: str) -> str:

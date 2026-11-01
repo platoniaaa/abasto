@@ -11,6 +11,7 @@ from utiles_bd import UrlsBase, urls_base
 
 from infra.local.bd_local import borrar_base, crear_base
 from infra.local.levantar import detener, levantar
+from infra.local.preparar_env import VARIABLES_DE_PUERTO
 from infra.pruebas_comunes import cargar_env
 from infra.rutas import RAIZ_REPO
 
@@ -27,12 +28,19 @@ def _conectar_admin() -> psycopg.Connection[Any] | None:
 
 @pytest.fixture(scope="session")
 def conexion_admin() -> Iterator[psycopg.Connection[Any]]:
-    """Conexión de administración a la base del ambiente. Si no responde, levanta el clúster local y lo detiene al terminar."""
+    """Conexión de administración (`postgres`, superusuario) a la base del ambiente. Si no responde, levanta el clúster local y lo
+    detiene al terminar.
+
+    Es solo para preparar fixtures y leer el catálogo (crear roles y bases, `pg_authid`, el registro del servidor): como
+    superusuario salta la RLS, así que una prueba que compruebe datos de empresas con ella esconde una fuga. Eso se comprueba
+    con `UrlsBase.api`, `trabajador` o `auth`, que no saltan RLS.
+    """
     conexion = _conectar_admin()
     arrancado_aqui = conexion is None
     if conexion is None:
         levantar(RAIZ_REPO)
-        cargar_env()
+        # `levantar` puede haber cambiado el puerto del .env (estaba ocupado): lo del .env manda sobre lo cargado al importar.
+        cargar_env(con_prioridad=VARIABLES_DE_PUERTO)
         conexion = _conectar_admin()
         if conexion is None:
             raise RuntimeError("La base local no responde después de levantarla (revisa .local/pg/postgres.log).")

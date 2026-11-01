@@ -1,6 +1,7 @@
 """Roles de base de datos de Abasto (06 RF-SEG-002). B0 adelanta RF-SEG-002.CA1; los demás CA se cierran en B1."""
 
 import os
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -64,16 +65,52 @@ def test_roles_sql_falla_sin_clave_y_sin_cambiar_nada(conexion_admin) -> None:
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-SEG-002.CA1")
-def test_roles_sql_no_envia_claves_en_claro(conexion_admin) -> None:
+def test_los_roles_con_sesion_guardan_un_verificador_scram_y_no_la_clave(conexion_admin) -> None:
+    # Corre en CI también: no depende del registro del servidor, solo de lo que quedó guardado en pg_authid.
+    guardado = dict(
+        conexion_admin.execute(
+            "SELECT rolname, rolpassword FROM pg_authid WHERE rolcanlogin AND rolname LIKE 'abasto\\_%'"
+        ).fetchall()
+    )
+    assert set(guardado) == set(ROLES_CON_SESION)
+    assert all(p.startswith("SCRAM-SHA-256$4096:") for p in guardado.values())
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-SEG-002.CA1")
+def test_psql_no_recibe_ninguna_clave_en_su_entorno() -> None:
+    # Corre en CI también. Se le pregunta al propio psql (`\getenv`) qué variables le llegaron al aplicar los roles con las claves
+    # y las URL con clave presentes en el entorno del proceso: ninguna de ellas debe llegar.
+    secretas = sorted(k for k in os.environ if k.startswith("BD_CLAVE_") or (k.startswith("BD_") and k.endswith("_URL")))
+    assert "BD_CLAVE_POSTGRES" in secretas and "BD_ADMIN_URL" in secretas
+    # PGUSER sí llega (psql necesita los datos de conexión): sin este control, un `\getenv` roto daría siempre FALSE.
+    nombres = ["PGUSER", *secretas]
+    argumentos = ["-tA"]
+    for i, nombre in enumerate(nombres):
+        argumentos += ["-c", f"\\getenv v{i} {nombre}", "-c", f"\\echo {nombre}=:{{?v{i}}}"]
+    salida = ejecutar_psql(os.environ["BD_ADMIN_URL"], argumentos, os.environ)
+    assert dict(linea.split("=", 1) for linea in salida.split()) == {"PGUSER": "TRUE"} | dict.fromkeys(secretas, "FALSE")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-SEG-002.CA1")
+def test_roles_sql_no_envia_claves_en_claro_al_registro_del_servidor(conexion_admin) -> None:
+    # Solo local: lee el registro del PostgreSQL que arrancó `levantar`. Con el servicio de CI no hay registro y se salta.
     registro = RAIZ_REPO / ".local/pg/postgres.log"
+    if not registro.is_file():
+        pytest.skip(
+            f"No existe {registro}: el servidor de esta sesión no lo arrancó `levantar` (por ejemplo, el servicio de CI)."
+        )
+    (datos,) = conexion_admin.execute("SHOW data_directory").fetchone()
+    if Path(datos).resolve() != (RAIZ_REPO / ".local/pg/datos").resolve():
+        pytest.skip(
+            f"El servidor al que apunta BD_ADMIN_URL guarda sus datos en {datos}, no en el clúster local de este worktree."
+        )
     inicio = registro.stat().st_size
     aplicar_roles(os.environ["BD_ADMIN_URL"], os.environ | {"PGOPTIONS": "-c log_statement=all"}, simular_supabase=True)
     nuevo = registro.read_bytes()[inicio:].decode(errors="replace")
-    assert "ALTER ROLE" in nuevo and not any(v in nuevo for k, v in os.environ.items() if k.startswith("BD_CLAVE_"))
-    assert all(
-        p.startswith("SCRAM-SHA-256$4096:")
-        for (p,) in conexion_admin.execute("SELECT rolpassword FROM pg_authid WHERE rolcanlogin AND rolname LIKE 'abasto_%'")
-    )
+    assert "ALTER ROLE" in nuevo
+    assert not any(v in nuevo for k, v in os.environ.items() if k.startswith("BD_CLAVE_"))
 
 
 @pytest.mark.bd

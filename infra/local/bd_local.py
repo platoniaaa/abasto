@@ -80,6 +80,16 @@ def url_con_base(url: str, base: str) -> str:
     return urlunsplit(partes._replace(path="/" + quote(base, safe="")))
 
 
+def url_con_puerto(url: str, puerto: int) -> str:
+    """La misma URL con otro puerto; usuario, clave, host, base y parámetros quedan como estaban."""
+    partes = urlsplit(url)
+    credenciales, arroba, _ = partes.netloc.rpartition("@")
+    host = partes.hostname or ""
+    if ":" in host:  # IPv6
+        host = f"[{host}]"
+    return urlunsplit(partes._replace(netloc=f"{credenciales}{arroba}{host}:{puerto}"))
+
+
 def validar_nombre_de_base(nombre: str) -> str:
     if not _NOMBRE_DE_BASE.fullmatch(nombre):
         raise ValueError(
