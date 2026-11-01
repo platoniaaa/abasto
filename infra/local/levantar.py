@@ -1,7 +1,8 @@
 """Levanta el PostgreSQL 17 portátil de un worktree con un solo comando (06 RF-ARQ-011.CA3, D1).
 
 Uso: `uv run python -m infra.local.levantar` (y `--detener` para pararlo). Es repetible: si el clúster de `raiz/.local/pg/` ya
-existe lo reusa sin tocar sus datos; si no, lo inicializa. Siempre deja la base `abasto` con los roles aplicados.
+existe lo reusa sin tocar sus datos; si no, lo inicializa. Siempre deja la base `abasto` con los roles aplicados. El comando
+(no la función `levantar`) termina cargando los datos sintéticos del conjunto `local` de `infra/seeds` (06 RF-ARQ-011.CA3).
 
 El puerto de `.env` se elige al crearlo y solo es una propuesta: dos worktrees con el clúster apagado pueden haber elegido
 el mismo. Al arrancar un clúster apagado, si ese puerto está ocupado, `levantar` toma otro libre y reescribe `BD_PUERTO` y las
@@ -17,6 +18,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+import psycopg
+
 from infra.local.bd_local import (
     ErrorBdLocal,
     aplicar_roles,
@@ -30,7 +33,9 @@ from infra.local.bd_local import (
 )
 from infra.local.preparar_env import preparar_env, puerto_de_worktree, puerto_libre, reescribir_puerto
 from infra.rutas import RAIZ_REPO
+from infra.seeds.cargar import CONJUNTOS, cargar
 
+SEMILLA_DATOS_LOCALES = 20261101  # fecha del plan de B0 (01-11-2026): el mismo conjunto sintético en cada worktree
 PLAZO_ARRANQUE_SEGUNDOS = 60
 PLAZO_ESPERA_SEGUNDOS = 10
 PLAZO_PROCESO_SEGUNDOS = 120
@@ -197,6 +202,21 @@ def levantar(raiz: Path) -> EstadoLocal:
     return EstadoLocal(puerto=puerto, inicializado=inicializado, revision=_revision(entorno["BD_ADMIN_URL"], entorno))
 
 
+def cargar_datos_sinteticos(raiz: Path) -> int:
+    """Carga el conjunto sintético `local` en la base de `raiz` con la URL de migraciones; devuelve las filas escritas.
+
+    Corre después de `levantar` (roles y migraciones aplicados). Es un paso aparte de `levantar` a propósito: las fixtures de
+    pruebas llaman a `levantar` en cada sesión y no deben escribir datos en la base `abasto`.
+    """
+    url = _entorno(raiz).get("BD_MIGRACIONES_URL", "")
+    if not url:
+        raise ErrorBdLocal("Falta BD_MIGRACIONES_URL en .env: corre `uv run python -m infra.local.preparar_env`.")
+    try:
+        return cargar(url, "local", SEMILLA_DATOS_LOCALES)
+    except psycopg.Error as error:
+        raise ErrorBdLocal(f"No se pudieron cargar los datos sintéticos: {error}") from error
+
+
 def detener(raiz: Path) -> None:
     """Detiene el PostgreSQL de `raiz` si está corriendo; no hace nada si no hay clúster."""
     datos = _datos(raiz)
@@ -231,6 +251,8 @@ def main() -> int:
             print("Abasto local detenido.")
         else:
             estado = levantar(RAIZ_REPO)
+            cargar_datos_sinteticos(RAIZ_REPO)
+            print(f"Datos sintéticos: {len(CONJUNTOS)} conjuntos registrados en B0")
             print(f"Abasto local listo en 127.0.0.1:{estado.puerto} (base abasto, revisión {estado.revision or 'ninguna'})")
     except ErrorBdLocal as error:
         print(f"No se pudo dejar listo el ambiente local: {error}", file=sys.stderr)
