@@ -16,6 +16,7 @@ from infra.ci.desplegar_pruebas import (
     ejecutar,
     esperar_version,
     esperar_web,
+    estado_de_la_base,
     intervalo_de_comprobacion,
     leer_argumentos,
     main,
@@ -68,6 +69,16 @@ async def test_lista_en_503_hasta_el_plazo() -> None:
 @pytest.mark.criterio("RF-ARQ-012.CA5", "RF-ARQ-012.CA6")
 def test_piezas_a_revertir() -> None:
     assert (piezas_a_revertir("migraciones"), piezas_a_revertir("api"), piezas_a_revertir("web")) == ([], ["api"], ["api", "web"])
+    assert piezas_a_revertir("preparacion") == [] and piezas_a_revertir("esquema") == []
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA5", "RF-ARQ-012.CA6")
+def test_el_aviso_no_miente_sobre_la_base() -> None:
+    assert "no se tocó" in estado_de_la_base("preparacion")
+    assert "última revisión que migró bien" in estado_de_la_base("migraciones")
+    esquema = estado_de_la_base("esquema")
+    assert "revisión nueva" in esquema and "revisión anterior" not in esquema and "ya corrieron" in esquema
+    assert "revisión anterior" not in estado_de_la_base("api") and "revisión nueva" in estado_de_la_base("web")
 
 
 @pytest.mark.criterio("RF-ARQ-012.CA7")
@@ -168,12 +179,12 @@ class Registro:
 @pytest.mark.criterio("RF-ARQ-012.CA2", "RF-PRU-006.CA3")
 def test_publicar_web_usa_la_cli_fijada_sobre_el_checkout(tmp_path: Path) -> None:
     registro = Registro({"deploy": "Inspect: https://vercel.com/x\nhttps://web-abc.vercel.app\n"})
-    url = publicar_web(tmp_path, registro)
+    url = publicar_web(tmp_path, registro, "c" * 40)
     assert url == "https://web-abc.vercel.app"
     assert registro.ordenes == [
         ("npx", "--no-install", "vercel", "pull", "--yes", "--environment=production"),
         ("npx", "--no-install", "vercel", "build", "--prod"),
-        ("npx", "--no-install", "vercel", "deploy", "--prebuilt", "--prod"),
+        ("npx", "--no-install", "vercel", "deploy", "--prebuilt", "--prod", "--env", f"ABASTO_VERSION={'c' * 40}"),
     ]
     assert not any("token" in " ".join(o).lower() for o in registro.ordenes)
 
@@ -228,6 +239,7 @@ async def test_revertir_api_y_web_publica_el_checkout_anterior(tmp_path: Path) -
     assert await ejecutar(argumentos, api.cliente, ENTORNO, registro) == 0
     assert api.pedidas == [f"{GANCHO}&ref={ANTERIOR}"] and [o[3] for o in registro.ordenes] == ["pull", "build", "deploy"]
     assert not any("migr" in " ".join(o) for o in registro.ordenes)
+    assert registro.ordenes[-1][-2:] == ("--env", f"ABASTO_VERSION={ANTERIOR}")
 
 
 @pytest.mark.criterio("RF-ARQ-012.CA5", "RF-ARQ-012.CA6")
@@ -237,6 +249,7 @@ async def test_publicar_y_comprobar_de_una_vez(tmp_path: Path) -> None:
     argumentos = _argumentos("--version", NUEVA, "--anterior", ANTERIOR, "--directorio", str(tmp_path))
     assert await ejecutar(argumentos, api.cliente, ENTORNO, registro, reloj=api.reloj, dormir=api.dormir) == 0
     assert api.pedidas[0] == f"{GANCHO}&ref={NUEVA}" and api.pedidas[-1] == "https://web/"
+    assert registro.ordenes[-1][-2:] == ("--env", f"ABASTO_VERSION={NUEVA}")
 
 
 @pytest.mark.criterio("RF-ARQ-012.CA5", "RF-ARQ-012.CA6")
@@ -274,3 +287,5 @@ def test_piezas_de_un_fallo_por_la_cli(capsys: pytest.CaptureFixture[str]) -> No
     assert capsys.readouterr().out.strip() == "api,web"
     assert main(["--piezas-de-fallo", "migraciones"]) == 0
     assert capsys.readouterr().out.strip() == ""
+    assert main(["--estado-de-la-base", "esquema"]) == 0
+    assert "revisión nueva" in capsys.readouterr().out

@@ -2691,6 +2691,8 @@ Expected: el job `republicar` en verde.
 Run: `API=$(gh variable get API_PRUEBAS_URL); WEB=$(gh variable get WEB_PRUEBAS_URL); curl -s "$API/api/v1/salud"; curl -s "$WEB" | grep -o "Versión [0-9a-f]\{7\}"; curl -sI "${WEB/https:/http:}" | head -1; curl -sI "${API/https:/http:}/api/v1/salud" | head -1`
 Expected: la `version` y el pie con el sha de `origin/main`, y una redirección `308` o `301` a `https://` en los dos casos (RNF-SEG-001.CA1).
 
+Además, tras `deploy --prebuilt` (el paso 2 publica con `--env ABASTO_VERSION=<sha>`): `curl -s "$WEB" | grep -o "Versión [0-9a-f]\{7\}"` muestra los 7 primeros caracteres del sha desplegado y no uno fijo; si no, `esperar_web` agotaría el plazo y dispararía una vuelta atrás falsa. Se confirma también que `ABASTO_VERSION` no existe en las variables del proyecto de Vercel (`docs/operacion/secretos.md`). Y con `actionlint` (Tarea 24) sobre `principal.yml`.
+
 Cada resultado se anota en el informe con su fuente: (a) el gancho de Render con `&ref=<sha>` despliega ese commit (V-RENDER-GANCHO-REF); (b) `vercel deploy --prebuilt --prod` publica el checkout exacto (V-VERCEL-CLI); (c) `vercel build` instala el workspace de npm desde el `package-lock.json` de la raíz (V-VERCEL-MONOREPO); (d) Render lee `infra/render.yaml` fuera de la raíz, y en el registro del build `echo $VIRTUAL_ENV` da `/opt/render/project/src/.venv` y existe `.venv/bin/abasto-api` (V-RENDER-BLUEPRINT). Si (d) falla, el archivo pasa a la raíz y se corrige 06 RF-ARQ-004.CA2 en esta misma tarea.
 
 - [ ] **Step 4: Ver que pasa**

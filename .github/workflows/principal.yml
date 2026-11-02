@@ -31,7 +31,11 @@ permissions:
 
 concurrency:
   # Un despliegue nunca se corta a la mitad: el siguiente empuje espera. La vuelta atrás va en otro grupo: si compartiera el de
-  # `main`, al quedar pendiente cancelaría el despliegue de un empuje que también espera.
+  # `main`, al quedar pendiente cancelaría el despliegue de un empuje que también espera (y al revés). Para que no se pisen al
+  # publicar, `desplegar_pruebas` espera al empezar a que no haya ninguna corrida `workflow_dispatch` abierta: la vuelta atrás
+  # automática la pide el despliegue N, y el empuje N+1 solo llega a ese paso cuando N ya terminó, así que siempre la ve. Riesgo
+  # aceptado: una `republicar` lanzada a mano mientras un despliegue ya está publicando no espera; hay que lanzarla con ninguno
+  # en curso (`gh run list --workflow principal.yml --status in_progress`).
   group: principal-${{ github.event_name == 'push' && 'main' || 'republicar' }}
   cancel-in-progress: false
 
@@ -93,8 +97,8 @@ jobs:
 
   desplegar_pruebas:
     # Orden (06 RF-ARQ-012.CA2 con D2): volcado, migraciones, comprobación de esquema, servicio de Render y web. Si migrar falla,
-    # el job se detiene antes de publicar y la base queda en la revisión anterior, porque cada migración corre en su propia
-    # transacción (CA6). La vuelta atrás vuelve a publicar el commit anterior y no baja migraciones (CA7).
+    # el job se detiene antes de publicar y la base queda en la última revisión que migró bien, porque cada migración corre en
+    # su propia transacción (CA6); si falla la comprobación del esquema, la base ya está en la revisión nueva. La vuelta atrás vuelve a publicar el commit anterior y no baja migraciones (CA7).
     needs: [origen, ya_verificado, verificaciones]
     if: ${{ always() && vars.DESPLIEGUE_PRUEBAS_ACTIVO == 'si' && needs.origen.result == 'success' && (needs.verificaciones.result == 'success' || needs.ya_verificado.outputs.resultado == 'si') }}
     runs-on: ubuntu-24.04
@@ -112,6 +116,20 @@ jobs:
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
+      - name: Esperar a que no haya una vuelta atrás en curso
+        # Una `republicar` abierta (en cola o corriendo) publica el estado que debe quedar: este despliegue va después.
+        run: |
+          for _ in $(seq 1 100); do
+            abiertas="$(gh run list --workflow principal.yml --event workflow_dispatch --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length')"
+            [ "$abiertas" = 0 ] && exit 0
+            echo "Hay ${abiertas} vuelta(s) atrás en curso; se espera 15 s."
+            sleep 15
+          done
+          echo "Una vuelta atrás sigue abierta después de 25 minutos; no se publica encima de ella."
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -138,9 +156,16 @@ jobs:
       - run: npm ci
       - id: anterior
         name: Buscar el último despliegue en verde
-        # El `headSha` de la última corrida exitosa de este flujo en `main`; vacío si es el primer despliegue.
+        # El `headSha` de la última corrida de `push` en `main` cuyo job `desplegar_pruebas` terminó en `success` (no `skipped`);
+        # vacío si es el primer despliegue. Sin `--event push` una `republicar` verde pondría de "último verde" al commit roto.
         run: |
-          anterior="$(gh run list --workflow principal.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
+          anterior=""
+          corridas="$(gh run list --workflow principal.yml --branch main --event push --status success --limit 50 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"')"
+          while read -r id sha; do
+            [ -n "$id" ] || continue
+            desplegado="$(gh api "repos/${GH_REPO}/actions/runs/${id}/jobs" --jq '[.jobs[] | select(.name == "desplegar_pruebas") | .conclusion][0] // empty')"
+            if [ "$desplegado" = success ]; then anterior="$sha"; break; fi
+          done <<< "$corridas"
           echo "sha=${anterior}" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -200,17 +225,22 @@ jobs:
             fallo=web
           elif [ "$RES_PUBLICAR_API" = failure ] || [ "$RES_ESPERAR_VERSION" = failure ]; then
             fallo=api
-          else
+          elif [ "$RES_ESQUEMA" = failure ]; then
+            fallo=esquema
+          elif [ "$RES_MIGRAR" = failure ]; then
             fallo=migraciones
+          else
+            fallo=preparacion
           fi
-          piezas="$(uv run python -m infra.ci.desplegar_pruebas --piezas-de-fallo "$fallo")"
+          piezas="$(uv run python -m infra.ci.desplegar_pruebas --piezas-de-fallo "$fallo")" || piezas=""
+          estado="$(uv run python -m infra.ci.desplegar_pruebas --estado-de-la-base "$fallo")" || estado="No se pudo leer el estado de la base; revisar la corrida."
           if [ -z "$piezas" ]; then
-            accion="No se publicó nada: la base quedó en la revisión anterior, porque cada migración corre en su propia transacción."
+            accion="$estado"
           elif [ -z "$ANTERIOR" ]; then
-            accion="No hay un despliegue anterior en verde, así que no hay a qué volver."
+            accion="No hay un despliegue anterior en verde, así que no hay a qué volver. ${estado}"
           else
             gh workflow run principal.yml --ref main -f ref="$ANTERIOR" -f piezas="$piezas"
-            accion="Se pidió volver a publicar ${ANTERIOR} (piezas: ${piezas}). Las migraciones no se bajan."
+            accion="Se pidió volver a publicar ${ANTERIOR} (piezas: ${piezas}). ${estado}"
           fi
           gh issue create --label despliegue-fallido \
             --title "Despliegue a pruebas fallido: ${GITHUB_SHA::7}" \
@@ -219,6 +249,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           ANTERIOR: ${{ steps.anterior.outputs.sha }}
+          RES_MIGRAR: ${{ steps.migrar.outcome }}
+          RES_ESQUEMA: ${{ steps.esquema.outcome }}
           RES_PUBLICAR_API: ${{ steps.publicar_api.outcome }}
           RES_ESPERAR_VERSION: ${{ steps.esperar_version.outcome }}
           RES_PUBLICAR_WEB: ${{ steps.publicar_web.outcome }}
@@ -244,12 +276,20 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
       - name: Comprobar que ref es una corrida verde de principal.yml
-        # Falla (y no publica nada) si `ref` no es el `headSha` de una corrida exitosa de este flujo en `main`.
+        # Falla (y no publica nada) si `ref` no es el `headSha` de una corrida de `push` de este flujo en `main` con el job
+        # `desplegar_pruebas` en `success`. Una `republicar` (también sobre `main`, con `headSha` = la punta de `main`) o un
+        # despliegue omitido no hacen "verde" a un commit.
         run: |
           [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "ref debe ser un SHA completo de 40 caracteres."; exit 1; }
           [[ "$PIEZAS" =~ ^(api|web|api,web)$ ]] || { echo "piezas debe ser api, web o api,web."; exit 1; }
-          gh run list --workflow principal.yml --branch main --status success --limit 100 --json headSha --jq '.[].headSha' \
-            | grep -Fxq "$REF" || { echo "${REF} no tiene una corrida verde de principal.yml en main."; exit 1; }
+          corridas="$(gh run list --workflow principal.yml --branch main --event push --status success --limit 100 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"')"
+          while read -r id sha; do
+            [ "$sha" = "$REF" ] || continue
+            desplegado="$(gh api "repos/${GH_REPO}/actions/runs/${id}/jobs" --jq '[.jobs[] | select(.name == "desplegar_pruebas") | .conclusion][0] // empty')"
+            [ "$desplegado" = success ] && exit 0
+          done <<< "$corridas"
+          echo "${REF} no tiene un despliegue a pruebas en verde de principal.yml en main."
+          exit 1
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -11,7 +11,8 @@ Uso en los flujos (con `uv run`):
     python -m infra.ci.desplegar_pruebas --version <sha> --anterior <sha>               # publica y comprueba, de una vez
     python -m infra.ci.desplegar_pruebas --version <sha> --etapa publicar_api   # o esperar_version, publicar_web, esperar_web
     python -m infra.ci.desplegar_pruebas --revertir --anterior <sha> --piezas api[,web] [--directorio <checkout>]
-    python -m infra.ci.desplegar_pruebas --piezas-de-fallo migraciones|api|web          # imprime las piezas a revertir
+    python -m infra.ci.desplegar_pruebas --piezas-de-fallo preparacion|migraciones|esquema|api|web   # piezas a revertir
+    python -m infra.ci.desplegar_pruebas --estado-de-la-base preparacion|migraciones|esquema|api|web # texto para el aviso
 
 Lee del entorno `RENDER_GANCHO_PRUEBAS`, `API_PRUEBAS_URL`, `WEB_PRUEBAS_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID` y
 `VERCEL_PROJECT_ID`. Ninguno se imprime: los mensajes de error nombran la variable o el estado HTTP, nunca el valor.
@@ -67,13 +68,40 @@ def intervalo_de_comprobacion() -> float:
     return float(str(valores_configuracion_semilla()["api_reintento_despues_segundos"]))
 
 
-def piezas_a_revertir(fallo_en: Literal["migraciones", "api", "web"]) -> list[str]:
-    """Qué volver a publicar según dónde falló. Si fallan las migraciones no se publicó nada y la base quedó en la revisión
-    anterior (cada migración corre en su transacción, CA6); si falla la web, la API también vuelve, porque la web nueva y la
-    anterior hablan con la misma API (CA5)."""
-    if fallo_en == "migraciones":
+Fallo = Literal["preparacion", "migraciones", "esquema", "api", "web"]
+FALLOS = ("preparacion", "migraciones", "esquema", "api", "web")
+
+
+def piezas_a_revertir(fallo_en: Fallo) -> list[str]:
+    """Qué volver a publicar según dónde falló. Si falla algo antes de publicar (preparación o volcado, migraciones o
+    comprobación de esquema) no se publicó nada y no hay código que revertir; si falla la web, la API también vuelve, porque la
+    web nueva y la anterior hablan con la misma API (CA5)."""
+    if fallo_en in ("preparacion", "migraciones", "esquema"):
         return []
     return ["api"] if fallo_en == "api" else ["api", "web"]
+
+
+def estado_de_la_base(fallo_en: Fallo) -> str:
+    """Lo que el aviso al fundador (CA5) dice de la base según dónde falló, sin afirmar de más:
+
+    - `preparacion` (checkout, instalación, volcado): la base no se tocó.
+    - `migraciones`: cada migración corre en su transacción (CA6), así que la base quedó en la última revisión que migró bien.
+    - `esquema`: las migraciones ya corrieron, la base está en la revisión nueva y no se baja (CA7).
+    - `api` y `web`: la base está en la revisión nueva; el código anterior arranca igual con ella (Tarea 12).
+    """
+    if fallo_en == "preparacion":
+        return "No se publicó nada y la base no se tocó: el fallo fue antes de migrar."
+    if fallo_en == "migraciones":
+        return (
+            "No se publicó nada. La migración que falló no dejó cambios (cada migración corre en su propia transacción): "
+            "la base quedó en la última revisión que migró bien."
+        )
+    if fallo_en == "esquema":
+        return (
+            "No se publicó nada, pero las migraciones ya corrieron: la base está en la revisión nueva y no se baja. "
+            "La comprobación del esquema falló; se corrige con una migración nueva."
+        )
+    return "La base está en la revisión nueva; las migraciones no se bajan y el código anterior arranca igual con ella."
 
 
 def _segundos(valor: float) -> str:
@@ -212,12 +240,15 @@ def correr_npx(args: Sequence[str], directorio: Path, entorno: Mapping[str, str]
     return resultado.stdout
 
 
-def publicar_web(directorio: Path, correr: Correr | None = None) -> str:
+def publicar_web(directorio: Path, correr: Correr | None = None, version: str | None = None) -> str:
     """Publica exactamente el checkout de `directorio` con la CLI de Vercel fijada en `package-lock.json`.
 
     `vercel pull`, `vercel build --prod` y `vercel deploy --prebuilt --prod`, con `VERCEL_TOKEN`, `VERCEL_ORG_ID` y
     `VERCEL_PROJECT_ID` del entorno (la CLI los lee sola; no van en la línea de órdenes). Devuelve la URL del despliegue. Un
     gancho de Vercel construiría la punta de `main` y no este commit. Sin `correr`, las órdenes salen con `correr_npx`.
+
+    La web lee `ABASTO_VERSION` en cada petición (no se incrusta al construir), y `deploy --prebuilt` corre con las variables del
+    proyecto de Vercel: por eso `version` se pasa al despliegue con `--env ABASTO_VERSION=<sha>`, que manda sobre el proyecto.
     """
     if correr is None:
 
@@ -227,7 +258,8 @@ def publicar_web(directorio: Path, correr: Correr | None = None) -> str:
     base = ("npx", "--no-install", "vercel")
     correr([*base, "pull", "--yes", "--environment=production"])
     correr([*base, "build", "--prod"])
-    salida = correr([*base, "deploy", "--prebuilt", "--prod"])
+    con_version = ["--env", f"ABASTO_VERSION={version}"] if version else []
+    salida = correr([*base, "deploy", "--prebuilt", "--prod", *con_version])
     lineas = [linea.strip() for linea in salida.splitlines() if linea.strip()]
     if not lineas:
         raise ErrorDespliegue("vercel deploy no devolvió la URL del despliegue.")
@@ -265,9 +297,10 @@ def leer_argumentos(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--piezas", type=_piezas, help="con --revertir: api, web o api,web")
     parser.add_argument("--etapa", choices=ETAPAS, default="todo")
     parser.add_argument("--directorio", type=Path, default=Path("."), help="checkout que se publica en la web")
-    parser.add_argument("--piezas-de-fallo", choices=("migraciones", "api", "web"), help="imprime las piezas a revertir")
+    parser.add_argument("--piezas-de-fallo", choices=FALLOS, help="imprime las piezas a revertir")
+    parser.add_argument("--estado-de-la-base", choices=FALLOS, help="imprime lo que el aviso dice de la base")
     argumentos = parser.parse_args(argv)
-    if argumentos.piezas_de_fallo:
+    if argumentos.piezas_de_fallo or argumentos.estado_de_la_base:
         return argumentos
     if argumentos.revertir:
         if argumentos.anterior is None or argumentos.piezas is None:
@@ -329,7 +362,7 @@ async def ejecutar(
                 return correr_npx(args, directorio, entorno_web)
 
             correr = correr_vercel
-        url = publicar_web(directorio, correr)
+        url = publicar_web(directorio, correr, sha)
         print(f"Web publicada en Vercel: {url}")
     if "esperar_web" in etapas and not argumentos.revertir:
         url_web = _requerir(entorno, "WEB_PRUEBAS_URL")["WEB_PRUEBAS_URL"]
@@ -351,6 +384,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     argumentos = leer_argumentos(argv)
     if argumentos.piezas_de_fallo:
         print(",".join(piezas_a_revertir(argumentos.piezas_de_fallo)))
+        return 0
+    if argumentos.estado_de_la_base:
+        print(estado_de_la_base(argumentos.estado_de_la_base))
         return 0
     try:
         return asyncio.run(_correr(argumentos), loop_factory=fabrica_de_bucle)

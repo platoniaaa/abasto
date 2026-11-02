@@ -27,6 +27,7 @@ La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_mese
 Notas:
 
 - `BD_API_URL` y `BD_TRABAJADOR_URL` llevan la clave de su rol dentro de la URL, así que se rotan junto con `BD_CLAVE_ABASTO_API` y `BD_CLAVE_ABASTO_WORKER`.
+- `ABASTO_VERSION` no se define en el proyecto de Vercel: una variable del proyecto mandaría sobre la versión del despliegue y la dejaría fija y vieja. `desplegar_pruebas` la pasa en cada despliegue con `vercel deploy --prebuilt --prod --env ABASTO_VERSION=<sha>` (la web la lee en cada petición, no al construir). `VERCEL_GIT_COMMIT_SHA` queda solo como respaldo.
 - `CLIENTE_REF_CLAVE_HMAC` queda fuera de la rotación anual: se rota solo ante sospecha (06 RF-SEG-014.CA6).
 - Las claves de Claude, del almacenamiento y del correo, el secreto de Better Auth y las credenciales de Google se agregan a esta tabla en el bloque que las introduce (B1, B3 y B7).
 

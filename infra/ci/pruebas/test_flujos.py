@@ -1,7 +1,11 @@
 """Los flujos de GitHub Actions (Tarea 21): las 9 verificaciones, la publicación de `main` y sus reglas de secretos y de caché."""
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -213,3 +217,137 @@ def test_la_vuelta_atras_avisa_y_pide_republicar() -> None:
     assert paso["if"] == "${{ failure() }}" and "gh workflow run principal.yml" in paso["run"]
     assert "gh issue create --label despliegue-fallido" in paso["run"]
     assert job["permissions"] == {"contents": "read", "issues": "write", "actions": "write"}
+
+
+def _paso(job: str, nombre: str) -> dict[str, Any]:
+    return next(p for p in cargar_flujo("principal.yml")["jobs"][job]["steps"] if p.get("name") == nombre)
+
+
+def _bash() -> str | None:
+    """Un `bash` de verdad: en Windows el de Git (no el `bash.exe` de WSL que está en `System32`)."""
+    for candidato in (Path(r"C:\Program Files\Git\bin\bash.exe"), Path("/usr/bin/bash"), Path("/bin/bash")):
+        if candidato.exists():
+            return str(candidato)
+    return shutil.which("bash") if sys.platform != "win32" else None
+
+
+GH_DE_BASH = """#!/usr/bin/env bash
+# Doble de `gh`: `run list` imprime las corridas de FALSO_CORRIDAS ("id sha evento") que pasan el filtro `--event`, y
+# `api .../runs/<id>/jobs` imprime la conclusión de FALSO_JOBS ("id conclusión"). Cada llamada queda en FALSO_LOG.
+echo "$*" >> "$FALSO_LOG"
+if [ "$1 $2" = "run list" ]; then
+  evento=""
+  for ((i = 1; i <= $#; i++)); do [ "${!i}" = "--event" ] && j=$((i + 1)) && evento="${!j}"; done
+  while read -r id sha ev; do
+    { [ -z "$evento" ] || [ "$evento" = "$ev" ]; } && echo "$id $sha"
+  done < "$FALSO_CORRIDAS"
+elif [ "$1" = api ]; then
+  id="$(basename "$(dirname "$2")")"
+  while read -r otro conclusion; do [ "$otro" = "$id" ] && echo "$conclusion"; done < "$FALSO_JOBS"
+fi
+exit 0
+"""
+SHA_ROTO, SHA_VERDE = "1" * 40, "2" * 40
+
+
+def _correr_paso(
+    tmp_path: Path, run: str, corridas: str, jobs: str, entorno: dict[str, str]
+) -> tuple[subprocess.CompletedProcess[str], str, str]:
+    bash = _bash()
+    if bash is None:
+        pytest.skip("hace falta bash")
+    (tmp_path / "bin").mkdir()
+    gh = tmp_path / "bin" / "gh"
+    gh.write_text(GH_DE_BASH, encoding="utf-8", newline="\n")
+    gh.chmod(0o755)
+    (tmp_path / "corridas").write_text(corridas, encoding="utf-8", newline="\n")
+    (tmp_path / "jobs").write_text(jobs, encoding="utf-8", newline="\n")
+    salida = tmp_path / "salida"
+    salida.write_text("", encoding="utf-8")
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
+        "FALSO_CORRIDAS": str(tmp_path / "corridas"),
+        "FALSO_JOBS": str(tmp_path / "jobs"),
+        "FALSO_LOG": str(tmp_path / "log"),
+        "GITHUB_OUTPUT": str(salida),
+        "GH_REPO": "o/r",
+        **entorno,
+    }
+    resultado = subprocess.run(
+        [bash, "-e", "-c", run], env=env, capture_output=True, text=True, encoding="utf-8", check=False, stdin=subprocess.DEVNULL
+    )
+    log = (tmp_path / "log").read_text(encoding="utf-8") if (tmp_path / "log").exists() else ""
+    return resultado, salida.read_text(encoding="utf-8"), log
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA7")
+def test_el_ultimo_verde_solo_cuenta_empujes_con_el_despliegue_en_verde() -> None:
+    anterior = _paso("desplegar_pruebas", "Buscar el último despliegue en verde")["run"]
+    validacion = _paso("republicar", "Comprobar que ref es una corrida verde de principal.yml")["run"]
+    for corre in (anterior, validacion):
+        assert "--event push" in corre and "--branch main" in corre and "desplegar_pruebas" in corre and "= success" in corre
+
+
+# La corrida 30 es una `republicar` verde sobre `main` con la punta rota (SHA_ROTO); la 20 es un empuje cuyo despliegue se omitió.
+CORRIDAS = f"30 {SHA_ROTO} workflow_dispatch\n20 {'3' * 40} push\n10 {SHA_VERDE} push\n"
+JOBS = "30 success\n20 skipped\n10 success\n"
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA7")
+def test_una_republicar_verde_no_vuelve_al_commit_roto(tmp_path: Path) -> None:
+    paso = _paso("desplegar_pruebas", "Buscar el último despliegue en verde")
+    resultado, salida, log = _correr_paso(tmp_path, paso["run"], CORRIDAS, JOBS, {})
+    assert resultado.returncode == 0, resultado.stderr
+    assert salida.strip() == f"sha={SHA_VERDE}" and "--event push" in log
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA7")
+def test_el_primer_despliegue_no_tiene_anterior(tmp_path: Path) -> None:
+    paso = _paso("desplegar_pruebas", "Buscar el último despliegue en verde")
+    resultado, salida, _ = _correr_paso(tmp_path, paso["run"], f"30 {SHA_ROTO} workflow_dispatch\n", "30 success\n", {})
+    assert resultado.returncode == 0 and salida.strip() == "sha="
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA7")
+@pytest.mark.parametrize(("ref", "acepta"), [(SHA_VERDE, True), (SHA_ROTO, False), ("3" * 40, False), ("4" * 40, False)])
+def test_republicar_solo_acepta_un_empuje_con_el_despliegue_en_verde(tmp_path: Path, ref: str, acepta: bool) -> None:
+    paso = _paso("republicar", "Comprobar que ref es una corrida verde de principal.yml")
+    resultado, _, _ = _correr_paso(tmp_path, paso["run"], CORRIDAS, JOBS, {"REF": ref, "PIEZAS": "api"})
+    assert (resultado.returncode == 0) is acepta, resultado.stdout + resultado.stderr
+
+
+@pytest.mark.criterio("RNF-BD-001.CA3", "RF-SEG-008.CA3")
+def test_el_esquema_se_comprueba_contra_pruebas_entre_migrar_y_publicar() -> None:
+    pasos = cargar_flujo("principal.yml")["jobs"]["desplegar_pruebas"]["steps"]
+    nombres = [p.get("name") for p in pasos]
+    assert nombres.index("Migrar pruebas") + 1 == nombres.index("Comprobar el esquema de pruebas")
+    assert nombres.index("Comprobar el esquema de pruebas") + 1 == nombres.index("Publicar API")
+    paso = pasos[nombres.index("Comprobar el esquema de pruebas")]
+    corre = " ".join(paso["run"].split())
+    assert paso["id"] == "esquema" and "continue-on-error" not in paso
+    assert corre.startswith("uv run pytest -m esquema_vigente ")
+    assert "apps/api/pruebas/aislamiento" in corre
+    assert "apps/api/pruebas/migraciones/test_deriva.py::test_alembic_check_sin_diferencias" in corre
+    assert paso["env"] == {"BD_OBJETIVO_URL": "${{ secrets.BD_MIGRACIONES_PRUEBAS_URL }}"}
+    migrar = pasos[nombres.index("Migrar pruebas")]
+    assert migrar["id"] == "migrar" and migrar["env"] == {"BD_MIGRACIONES_URL": "${{ secrets.BD_MIGRACIONES_PRUEBAS_URL }}"}
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA5", "RF-ARQ-012.CA6")
+def test_el_aviso_distingue_donde_fallo() -> None:
+    paso = _paso("desplegar_pruebas", "Volver atrás")
+    assert paso["env"]["RES_MIGRAR"] == "${{ steps.migrar.outcome }}"
+    assert paso["env"]["RES_ESQUEMA"] == "${{ steps.esquema.outcome }}"
+    corre = paso["run"]
+    assert corre.index('"$RES_ESQUEMA" = failure') < corre.index('"$RES_MIGRAR" = failure') < corre.index("fallo=preparacion")
+    assert "--estado-de-la-base" in corre and "revisión anterior" not in corre
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA5")
+def test_el_despliegue_espera_una_vuelta_atras_en_curso() -> None:
+    flujo = cargar_flujo("principal.yml")
+    primero = flujo["jobs"]["desplegar_pruebas"]["steps"][0]
+    assert primero["name"] == "Esperar a que no haya una vuelta atrás en curso"
+    assert "--event workflow_dispatch" in primero["run"] and 'select(.status != "completed")' in primero["run"]
+    assert "exit 1" in primero["run"]
