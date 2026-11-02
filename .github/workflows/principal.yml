@@ -3,24 +3,41 @@
 # GitHub Free con repositorio privado no aplica reglas de rama (D4): `main` solo recibe commits por `infra/ci/unir.py`, y este
 # flujo lo vigila. Un empuje directo o forzado abre el aviso `empuje-directo` y deja el flujo en rojo sin publicar.
 #
-# Solo este flujo cita secretos de despliegue (D5); `desplegar_pruebas` los usa desde la Tarea 22. Ningún otro flujo se
+# Solo este flujo cita secretos de despliegue (D5); `desplegar_pruebas` y `republicar` los usan (Tarea 22). Ningún otro flujo se
 # dispara con `push` fuera de `main`, y ninguno usa `pull_request_target` (lo prueba infra/ci/pruebas/test_flujos.py).
+#
+# `desplegar_pruebas` (con `push` a `main`): volcado de pruebas, migraciones, comprobación de esquema, API y web, cada pieza
+# fijada al commit y comprobada. Si algo falla pide la vuelta atrás con `workflow_dispatch`, porque los secretos no salen de
+# GitHub: `republicar` vuelve a publicar un commit ya verde, sin migrar ni bajar migraciones (06 RF-ARQ-012.CA7).
 name: Principal
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: SHA completo de un commit con una corrida verde de este flujo
+        required: true
+        type: string
+      piezas:
+        description: Piezas que se vuelven a publicar (api, web o api,web)
+        required: true
+        type: string
+        default: api
 
 permissions:
   contents: read
 
 concurrency:
-  # Un despliegue nunca se corta a la mitad: el siguiente empuje espera.
-  group: principal-main
+  # Un despliegue nunca se corta a la mitad: el siguiente empuje espera. La vuelta atrás va en otro grupo: si compartiera el de
+  # `main`, al quedar pendiente cancelaría el despliegue de un empuje que también espera.
+  group: principal-${{ github.event_name == 'push' && 'main' || 'republicar' }}
   cancel-in-progress: false
 
 jobs:
   origen:
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -75,16 +92,209 @@ jobs:
       issues: write
 
   desplegar_pruebas:
-    # Marcador: la publicación a pruebas (volcado, migración, API, web y comprobación) se escribe en la Tarea 22.
+    # Orden (06 RF-ARQ-012.CA2 con D2): volcado, migraciones, comprobación de esquema, servicio de Render y web. Si migrar falla,
+    # el job se detiene antes de publicar y la base queda en la revisión anterior, porque cada migración corre en su propia
+    # transacción (CA6). La vuelta atrás vuelve a publicar el commit anterior y no baja migraciones (CA7).
     needs: [origen, ya_verificado, verificaciones]
     if: ${{ always() && vars.DESPLIEGUE_PRUEBAS_ACTIVO == 'si' && needs.origen.result == 'success' && (needs.verificaciones.result == 'success' || needs.ya_verificado.outputs.resultado == 'si') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    env:
+      UV_PYTHON_DOWNLOADS: never
+      UV_FROZEN: "1"
+      UV_LINK_MODE: copy
+      API_PRUEBAS_URL: ${{ vars.API_PRUEBAS_URL }}
+      WEB_PRUEBAS_URL: ${{ vars.WEB_PRUEBAS_URL }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      # La CLI de Vercel sale de este `npm ci`, fijada en package-lock.json; `npx --no-install` nunca baja otra.
+      - run: npm ci
+      - id: anterior
+        name: Buscar el último despliegue en verde
+        # El `headSha` de la última corrida exitosa de este flujo en `main`; vacío si es el primer despliegue.
+        run: |
+          anterior="$(gh run list --workflow principal.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
+          echo "sha=${anterior}" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - id: volcar
+        name: Volcar pruebas
+        # Supabase Free no tiene respaldos (D7). Sin `-n`, pg_dump aborta en los esquemas de Supabase. El volumen lleva el
+        # certificado raíz que cita la URL (`sslrootcert=/w/...`); el volcado es el único respaldo y dura 7 días.
+        run: >-
+          docker run --rm -v "$PWD:/w" -w /w
+          postgres:17.11@sha256:0b81cec82228160abfa753aeaad0609b709eb26eeb950f2e404ad2326e1cc370
+          pg_dump "$BD_RESPALDO_PRUEBAS_URL" -n abasto -n app -n better_auth -n procrastinate -Fc -f volcado.dump
+        env:
+          BD_RESPALDO_PRUEBAS_URL: ${{ secrets.BD_RESPALDO_PRUEBAS_URL }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: volcado-pruebas-${{ github.sha }}
+          path: volcado.dump
+          if-no-files-found: error
+          retention-days: 7
+      - id: migrar
+        name: Migrar pruebas
+        run: uv run alembic -c apps/api/alembic.ini upgrade head
+        env:
+          BD_MIGRACIONES_URL: ${{ secrets.BD_MIGRACIONES_PRUEBAS_URL }}
+      - id: esquema
+        name: Comprobar el esquema de pruebas
+        # RNF-BD-001.CA3 y RF-SEG-008.CA3 contra pruebas (D6): solo las pruebas que únicamente leen (`esquema_vigente`).
+        run: >-
+          uv run pytest -m esquema_vigente
+          apps/api/pruebas/aislamiento
+          apps/api/pruebas/migraciones/test_deriva.py::test_alembic_check_sin_diferencias
+        env:
+          BD_OBJETIVO_URL: ${{ secrets.BD_MIGRACIONES_PRUEBAS_URL }}
+      - id: publicar_api
+        name: Publicar API
+        run: uv run python -m infra.ci.desplegar_pruebas --version "${{ github.sha }}" --etapa publicar_api
+        env:
+          RENDER_GANCHO_PRUEBAS: ${{ secrets.RENDER_GANCHO_PRUEBAS }}
+      - id: esperar_version
+        name: Esperar la versión nueva de la API
+        run: uv run python -m infra.ci.desplegar_pruebas --version "${{ github.sha }}" --etapa esperar_version
+      - id: publicar_web
+        name: Publicar web
+        # Publica el checkout de este job con la CLI fijada (`publicar_web`), no la punta de `main` como haría un gancho.
+        run: uv run python -m infra.ci.desplegar_pruebas --version "${{ github.sha }}" --etapa publicar_web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - id: esperar_web
+        name: Esperar la versión nueva de la web
+        run: uv run python -m infra.ci.desplegar_pruebas --version "${{ github.sha }}" --etapa esperar_web
+      - name: Volver atrás
+        # Si algo falló: vuelve a publicar el commit anterior con `republicar` y abre el aviso `despliegue-fallido`.
+        if: ${{ failure() }}
+        run: |
+          if [ "$RES_PUBLICAR_WEB" = failure ] || [ "$RES_ESPERAR_WEB" = failure ]; then
+            fallo=web
+          elif [ "$RES_PUBLICAR_API" = failure ] || [ "$RES_ESPERAR_VERSION" = failure ]; then
+            fallo=api
+          else
+            fallo=migraciones
+          fi
+          piezas="$(uv run python -m infra.ci.desplegar_pruebas --piezas-de-fallo "$fallo")"
+          if [ -z "$piezas" ]; then
+            accion="No se publicó nada: la base quedó en la revisión anterior, porque cada migración corre en su propia transacción."
+          elif [ -z "$ANTERIOR" ]; then
+            accion="No hay un despliegue anterior en verde, así que no hay a qué volver."
+          else
+            gh workflow run principal.yml --ref main -f ref="$ANTERIOR" -f piezas="$piezas"
+            accion="Se pidió volver a publicar ${ANTERIOR} (piezas: ${piezas}). Las migraciones no se bajan."
+          fi
+          gh issue create --label despliegue-fallido \
+            --title "Despliegue a pruebas fallido: ${GITHUB_SHA::7}" \
+            --body "El despliegue del commit ${GITHUB_SHA} falló en: ${fallo}. ${accion} Corrida: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ANTERIOR: ${{ steps.anterior.outputs.sha }}
+          RES_PUBLICAR_API: ${{ steps.publicar_api.outcome }}
+          RES_ESPERAR_VERSION: ${{ steps.esperar_version.outcome }}
+          RES_PUBLICAR_WEB: ${{ steps.publicar_web.outcome }}
+          RES_ESPERAR_WEB: ${{ steps.esperar_web.outcome }}
+
+  republicar:
+    # Vuelta atrás (también la usan las Tareas 26 y 27): vuelve a publicar un commit que ya tuvo una corrida verde de este flujo,
+    # sin migrar ni bajar migraciones (06 RF-ARQ-012.CA7). Las herramientas salen del commit del flujo (`main`) y el web que se
+    # publica sale del checkout de `ref`, así que `ref` puede ser anterior a esta tarea.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
+    env:
+      UV_PYTHON_DOWNLOADS: never
+      UV_FROZEN: "1"
+      UV_LINK_MODE: copy
+      API_PRUEBAS_URL: ${{ vars.API_PRUEBAS_URL }}
+      WEB_PRUEBAS_URL: ${{ vars.WEB_PRUEBAS_URL }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
-      - name: Publicación pendiente
-        run: echo "La publicación a pruebas se completa en la Tarea 22."
+      - name: Comprobar que ref es una corrida verde de principal.yml
+        # Falla (y no publica nada) si `ref` no es el `headSha` de una corrida exitosa de este flujo en `main`.
+        run: |
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "ref debe ser un SHA completo de 40 caracteres."; exit 1; }
+          [[ "$PIEZAS" =~ ^(api|web|api,web)$ ]] || { echo "piezas debe ser api, web o api,web."; exit 1; }
+          gh run list --workflow principal.yml --branch main --status success --limit 100 --json headSha --jq '.[].headSha' \
+            | grep -Fxq "$REF" || { echo "${REF} no tiene una corrida verde de principal.yml en main."; exit 1; }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ inputs.ref }}
+          PIEZAS: ${{ inputs.piezas }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          path: anterior
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: ${{ contains(inputs.piezas, 'web') }}
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ contains(inputs.piezas, 'web') }}
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('anterior/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - run: npm ci
+        if: ${{ contains(inputs.piezas, 'web') }}
+        working-directory: anterior
+      - name: Volver a publicar
+        run: >-
+          uv run python -m infra.ci.desplegar_pruebas --revertir --anterior "$REF" --piezas "$PIEZAS" --directorio anterior
+        env:
+          REF: ${{ inputs.ref }}
+          PIEZAS: ${{ inputs.piezas }}
+          RENDER_GANCHO_PRUEBAS: ${{ secrets.RENDER_GANCHO_PRUEBAS }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
   avisar_rojo:
     needs: [origen, ya_verificado, verificaciones, desplegar_pruebas]

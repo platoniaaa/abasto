@@ -1,5 +1,6 @@
 """Los flujos de GitHub Actions (Tarea 21): las 9 verificaciones, la publicación de `main` y sus reglas de secretos y de caché."""
 
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -168,3 +169,47 @@ def test_cache_de_uv_npm_y_navegadores() -> None:
 @pytest.mark.criterio("RF-ETP-020.CA3")
 def test_cada_carpeta_de_pruebas_corre_en_algun_job() -> None:
     assert carpetas_de_prueba(RAIZ_REPO) <= carpetas_en_jobs(cargar_flujo("verificaciones.yml"))
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA2", "RF-ARQ-012.CA4", "RF-BD-028.CA7", "RF-MET-010.CA2")
+def test_despliegue_espera_las_verificaciones() -> None:
+    job = cargar_flujo("principal.yml")["jobs"]["desplegar_pruebas"]
+    assert set(job["needs"]) == {"origen", "ya_verificado", "verificaciones"}
+    assert "vars.DESPLIEGUE_PRUEBAS_ACTIVO == 'si'" in job["if"] and "needs.origen.result == 'success'" in job["if"]
+    nombres = [p["name"] for p in job["steps"] if "name" in p]
+    assert nombres.index("Volcar pruebas") < nombres.index("Migrar pruebas") < nombres.index("Publicar API")
+    assert nombres.index("Publicar API") < nombres.index("Publicar web")
+    volcado = next(p for p in job["steps"] if p.get("name") == "Volcar pruebas")["run"]
+    assert "-n abasto" in volcado and "BD_RESPALDO_PRUEBAS_URL" in volcado
+    assert "produccion" not in json.dumps(cargar_flujo("principal.yml"))
+
+
+def test_despliegue_fija_el_commit() -> None:
+    pasos = {p.get("name"): p for p in cargar_flujo("principal.yml")["jobs"]["desplegar_pruebas"]["steps"]}
+    assert "${{ github.sha }}" in pasos["Publicar API"]["run"] and "publicar_web" in pasos["Publicar web"]["run"]
+    assert "GANCHO" not in pasos["Publicar web"]["run"]
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA7")
+def test_republicar_sin_migrar() -> None:
+    flujo = cargar_flujo("principal.yml")
+    assert set(flujo["on"]["workflow_dispatch"]["inputs"]) == {"ref", "piezas"}
+    job = flujo["jobs"]["republicar"]
+    assert "workflow_dispatch" in job["if"] and not any(p.get("name") == "Migrar pruebas" for p in job["steps"])
+
+
+@pytest.mark.criterio("RF-BD-028.CA7")
+def test_volcado_usa_la_imagen_de_postgres_de_ci_y_dura_7_dias() -> None:
+    imagen = tomllib.loads((RAIZ_REPO / "infra/local/binarios.toml").read_text(encoding="utf-8"))["postgres"]["ci"]["imagen"]
+    pasos = cargar_flujo("principal.yml")["jobs"]["desplegar_pruebas"]["steps"]
+    assert imagen in next(p for p in pasos if p.get("name") == "Volcar pruebas")["run"]
+    assert [p["with"]["retention-days"] for p in pasos if p.get("uses", "").startswith("actions/upload-artifact")] == [7]
+
+
+@pytest.mark.criterio("RF-ARQ-012.CA6", "RF-ARQ-012.CA7")
+def test_la_vuelta_atras_avisa_y_pide_republicar() -> None:
+    job = cargar_flujo("principal.yml")["jobs"]["desplegar_pruebas"]
+    paso = next(p for p in job["steps"] if p.get("name") == "Volver atrás")
+    assert paso["if"] == "${{ failure() }}" and "gh workflow run principal.yml" in paso["run"]
+    assert "gh issue create --label despliegue-fallido" in paso["run"]
+    assert job["permissions"] == {"contents": "read", "issues": "write", "actions": "write"}
