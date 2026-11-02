@@ -2769,7 +2769,7 @@ Cumple 08 RF-ETP-011.CA1 a CA4, RF-ETP-021.CA1 y CA4, y la demo de la fila B0 de
 
 **Interfaces:**
 - Consumes: `RUTA_08`, `RUTA_PLAN`, `RUTAS_CAPITULOS` (Tarea 1) y `criterio_de` (Tarea 21).
-- Produces, en `utiles_especificacion.py`: `criterios_de_bloque(ruta_08: Path, bloque: str, capitulos: Mapping[str, Path]) -> set[str]` (lee la fila del bloque en 08 §3.2, expande los rangos como `RF-ARQ-001 a 003` y, para cada ID, sus CA desde 06 o 07, como `RF-ARQ-001.CA1`); `criterios_citados(raiz: Path) -> set[str]` (los de los `criterio(...)` de pytest, los títulos de Vitest y Playwright que empiezan con un ID, y la columna "CA" de `docs/demos/*-b0-*.md`); y `criterios_diferidos(ruta_plan: Path) -> set[str]` (los que nombra la sección "Desviaciones de la versión 1" del plan, con los rangos `CAn a CAm` expandidos).
+- Produces, en `utiles_especificacion.py`: `criterios_de_bloque(ruta_08: Path, bloque: str, capitulos: Mapping[str, Path]) -> set[str]` (lee la fila del bloque en 08 §3.2, expande los rangos como `RF-ARQ-001 a 003` y, para cada ID, sus CA desde 06 o 07, como `RF-ARQ-001.CA1`); `criterios_citados(raiz: Path) -> set[str]` (los de los `criterio(...)` de pytest, los títulos de Vitest y Playwright que empiezan con un ID, y la columna "CA" de `docs/demos/*-b0-*.md`); y `criterios_diferidos(ruta_plan: Path) -> set[str]` (solo los CA de las filas de la tabla "CA de IDs de B0 que se cierran en otro bloque (D14)", es decir, las filas que siguen a ese encabezado, con los rangos `CAn a CAm` expandidos; no lee las filas D1 a D13, porque nombran también CA que B0 sí cumple, como los que D6 ajusta a pruebas).
 
 En el guion se usan solo los datos sintéticos de B0: los planes, las claves y los feriados sembrados, y un RUT y un correo de ejemplo de `infra/seeds` (`12345678-5`, `usuario0001@abasto.test`). No se usan datos del prototipo (CA4). Los `curl` usan antes `API=$(gh variable get API_PRUEBAS_URL); WEB=$(gh variable get WEB_PRUEBAS_URL)`.
 
@@ -2797,6 +2797,16 @@ En el guion se usan solo los datos sintéticos de B0: los planes, las claves y l
 def test_cada_criterio_de_b0_tiene_prueba_o_paso() -> None:
     faltan = criterios_de_bloque(RUTA_08, "B0", RUTAS_CAPITULOS) - criterios_citados(RAIZ_REPO) - criterios_diferidos(RUTA_PLAN)
     assert faltan == set()
+```
+
+Se agrega en el mismo archivo una prueba con un plan de juguete (`tmp_path`) que tiene una fila D6 que nombra `RF-BD-028.CA2` y una tabla D14 con una sola fila, `RF-ARQ-001.CA1`:
+
+```python
+@pytest.mark.criterio("RF-ETP-020.CA1")
+def test_un_ca_citado_en_una_fila_d_no_cuenta_como_diferido(tmp_path: Path) -> None:
+    plan = tmp_path / "plan.md"
+    plan.write_text(PLAN_DE_JUGUETE, encoding="utf-8")  # D6 cita RF-BD-028.CA2; la tabla D14 solo tiene RF-ARQ-001.CA1
+    assert criterios_diferidos(plan) == {"RF-ARQ-001.CA1"}
 ```
 
 Run: `uv run pytest apps/api/pruebas/calidad/test_cobertura_b0.py -v`
@@ -2827,7 +2837,7 @@ git commit -m "docs(demos): demo de cierre de B0 aprobada por el fundador"
 
 ## Autorrevisión
 
-**Cobertura de los IDs de B0 (08 §3.2).** La comprueba `test_cada_criterio_de_b0_tiene_prueba_o_paso` (Tarea 28): todo CA de la fila B0 está en un `criterio(...)`, en un título de Vitest o Playwright, en la columna "CA" del guion de la demo o en las desviaciones (D1 a D14).
+**Cobertura de los IDs de B0 (08 §3.2).** La comprueba `test_cada_criterio_de_b0_tiene_prueba_o_paso` (Tarea 28): todo CA de la fila B0 está en un `criterio(...)`, en un título de Vitest o Playwright, en la columna "CA" del guion de la demo o en la tabla D14 de CA que se cierran en otro bloque. Las filas D1 a D13 no cuentan como diferidos: los CA que D6 ajusta a pruebas (por ejemplo RF-BD-028.CA2 y CA5) tienen que tener su prueba o su paso.
 
 | ID | Tareas |
 |---|---|
@@ -2850,7 +2860,7 @@ git commit -m "docs(demos): demo de cierre de B0 aprobada por el fundador"
 | RF-BD-001 | 3, 4 y 5; CA6 en D14 |
 | RF-BD-003 | 3, 6 (CA8 con los siete roles), 9, 12 y 13 (CA4); CA7 en D14 |
 | RF-BD-027 | 3, 7 (CA2 a CA4, CA6 y CA7), 9 y 12 (CA5) y 14 (CA8 Procrastinate); parte de CA8 en D14 |
-| RF-BD-028 | 3 (CA1 y CA4), 7 (CA6) y 22 (CA7); CA3 en D14 |
+| RF-BD-028 | 3 (CA1 y CA4), 7 (CA2, CA5 y CA6) y 22 (CA7); CA3 en D14 |
 | RF-BD-029 | 4; CA2 en D14 |
 | RF-API-001 | 11, 12 y 16 |
 | RF-API-003 | 10; CA6 en D14 |

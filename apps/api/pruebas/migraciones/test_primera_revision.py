@@ -148,7 +148,7 @@ def test_conexion_de_migraciones_fija_lock_timeout(base_vacia) -> None:
 
 
 @pytest.mark.bd
-@pytest.mark.criterio("RF-ARQ-012.CA6")
+@pytest.mark.criterio("RF-ARQ-012.CA6", "RF-BD-028.CA5")
 def test_migracion_que_falla_deja_la_revision_anterior(base_vacia, migraciones_con_revision_que_falla) -> None:
     ubicacion, cabeza_original = migraciones_con_revision_que_falla
     with pytest.raises(sqlalchemy.exc.DataError):

@@ -26,7 +26,7 @@ def test_referencia_anterior() -> None:
 
 
 @pytest.mark.bd
-@pytest.mark.criterio("RF-PRU-008.CA3", "RF-ARQ-012.CA3")
+@pytest.mark.criterio("RF-PRU-008.CA3", "RF-ARQ-012.CA3", "RF-BD-028.CA2")
 def test_compatibilidad_usa_el_esquema_nuevo(tmp_path: Path, conexion_admin) -> None:
     urls = preparar_base_objetivo(os.environ["BD_ADMIN_URL"])
     try:

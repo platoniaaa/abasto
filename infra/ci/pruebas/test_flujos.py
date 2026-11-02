@@ -210,7 +210,7 @@ def test_volcado_usa_la_imagen_de_postgres_de_ci_y_dura_7_dias() -> None:
     assert [p["with"]["retention-days"] for p in pasos if p.get("uses", "").startswith("actions/upload-artifact")] == [7]
 
 
-@pytest.mark.criterio("RF-ARQ-012.CA6", "RF-ARQ-012.CA7")
+@pytest.mark.criterio("RF-ARQ-012.CA6", "RF-ARQ-012.CA7", "RF-BD-028.CA5")
 def test_la_vuelta_atras_avisa_y_pide_republicar() -> None:
     job = cargar_flujo("principal.yml")["jobs"]["desplegar_pruebas"]
     paso = next(p for p in job["steps"] if p.get("name") == "Volver atrás")
@@ -317,7 +317,7 @@ def test_republicar_solo_acepta_un_empuje_con_el_despliegue_en_verde(tmp_path: P
     assert (resultado.returncode == 0) is acepta, resultado.stdout + resultado.stderr
 
 
-@pytest.mark.criterio("RNF-BD-001.CA3", "RF-SEG-008.CA3")
+@pytest.mark.criterio("RNF-BD-001.CA3", "RF-SEG-008.CA3", "RF-BD-028.CA5")
 def test_el_esquema_se_comprueba_contra_pruebas_entre_migrar_y_publicar() -> None:
     pasos = cargar_flujo("principal.yml")["jobs"]["desplegar_pruebas"]["steps"]
     nombres = [p.get("name") for p in pasos]
@@ -332,9 +332,17 @@ def test_el_esquema_se_comprueba_contra_pruebas_entre_migrar_y_publicar() -> Non
     assert paso["env"] == {"BD_OBJETIVO_URL": "${{ secrets.BD_MIGRACIONES_PRUEBAS_URL }}"}
     migrar = pasos[nombres.index("Migrar pruebas")]
     assert migrar["id"] == "migrar" and migrar["env"] == {"BD_MIGRACIONES_URL": "${{ secrets.BD_MIGRACIONES_PRUEBAS_URL }}"}
+    # RF-BD-028.CA5: si migrar falla, ningún paso de publicación corre (sin `continue-on-error` ni `if` que los fuerce).
+    publicacion = pasos[nombres.index("Publicar API") :]
+    assert "continue-on-error" not in migrar and "if" not in migrar
+    assert all(
+        "if" not in p and "continue-on-error" not in p
+        for p in publicacion
+        if p.get("id") in {"publicar_api", "esperar_version", "publicar_web"}
+    )
 
 
-@pytest.mark.criterio("RF-ARQ-012.CA5", "RF-ARQ-012.CA6")
+@pytest.mark.criterio("RF-ARQ-012.CA5", "RF-ARQ-012.CA6", "RF-BD-028.CA5")
 def test_el_aviso_distingue_donde_fallo() -> None:
     paso = _paso("desplegar_pruebas", "Volver atrás")
     assert paso["env"]["RES_MIGRAR"] == "${{ steps.migrar.outcome }}"

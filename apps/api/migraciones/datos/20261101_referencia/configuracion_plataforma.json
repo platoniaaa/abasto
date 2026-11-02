@@ -233,7 +233,7 @@
   },
   "api_reintento_despues_segundos": {
     "valor": 30,
-    "motivo": "Segundos de Retry-After de un 503, de reintento de las comprobaciones de arranque y de intervalo de la comprobación de despliegue (07 RF-API-003.CA7); propuesta de la decisión 9 del plan B0, pendiente de aprobación del fundador"
+    "motivo": "Segundos de Retry-After de un 503, de reintento de las comprobaciones de arranque y de intervalo de la comprobación de despliegue (07 RF-API-003.CA7); valor provisional de la decisión 9 del plan B0, aprobado por el controlador el 02-11-2026; el fundador lo confirma al cerrar la fase A"
   },
   "aviso_datos_antiguos_hora": {
     "valor": "11:00",
@@ -488,7 +488,7 @@
   },
   "migracion_lock_timeout_segundos": {
     "valor": 5,
-    "motivo": "Espera máxima de un bloqueo en cada conexión de migraciones (07 RF-BD-028.CA4); propuesta de la decisión 9 del plan B0, pendiente de aprobación del fundador"
+    "motivo": "Espera máxima de un bloqueo en cada conexión de migraciones (07 RF-BD-028.CA4); decisión 9 del plan B0, aprobada por el fundador el 01-11-2026"
   },
   "motor_concurrencia_por_instancia": {
     "valor": 1,
