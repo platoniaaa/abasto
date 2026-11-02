@@ -29,9 +29,9 @@ def test_el_envoltorio_es_ejecutable_en_git(archivo: str) -> None:
         text=True,
         check=False,
     )
-    if resultado.returncode != 0 or not resultado.stdout.strip():
-        pytest.skip("El gancho aún no está en el índice de git")
-    assert resultado.stdout.startswith("100755"), resultado.stdout
+    # Un gancho que sale del índice de git es una falla, no un salto: sin él, el clon nuevo no tiene la barrera.
+    assert resultado.returncode == 0, resultado.stderr
+    assert resultado.stdout.startswith("100755"), f"El gancho no está en el índice como ejecutable: {resultado.stdout!r}"
 
 
 @pytest.mark.criterio("RF-PRU-006.CA3")

@@ -8,9 +8,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
+import yaml  # type: ignore[import-untyped]
 
 from infra.ci.ganchos import ordenes_previas_al_commit, previo_al_commit, ruta_gitleaks
 from infra.local.binarios import destino_gitleaks
+from infra.pruebas_comunes import saltar_salvo_en_ci
+from infra.rutas import RAIZ_REPO
 
 GITLEAKS_DEL_EQUIPO = destino_gitleaks(sys.platform)
 
@@ -77,9 +80,11 @@ def repositorio(raiz: Path) -> None:
 
 
 @pytest.mark.criterio("RF-PRU-009.CA1")
-@pytest.mark.skipif(not GITLEAKS_DEL_EQUIPO.is_file(), reason="No hay gitleaks en [gitleaks.<sistema>].destino de binarios.toml")
 @pytest.mark.parametrize(("hay_secreto", "esperado"), [(True, 1), (False, 0)])
 def test_gitleaks_real_bloquea_un_secreto_preparado(tmp_path: Path, hay_secreto: bool, esperado: int) -> None:
+    if not GITLEAKS_DEL_EQUIPO.is_file():
+        # El job `calidad` instala gitleaks (`infra/ci/instalar_gitleaks.sh`): en CI que falte es un error, no un salto.
+        saltar_salvo_en_ci(f"No hay gitleaks en {GITLEAKS_DEL_EQUIPO} ([gitleaks.<sistema>].destino de binarios.toml)")
     repositorio(tmp_path)
     # Un token con la forma de uno de GitHub, generado al vuelo: ningún valor parecido a un secreto queda en el repositorio.
     valor = f"ghp_{secrets.token_hex(18)}"
@@ -95,3 +100,23 @@ def test_gitleaks_real_bloquea_un_secreto_preparado(tmp_path: Path, hay_secreto:
         # Con `-v` el bloqueo dice dónde está el hallazgo (archivo y línea) y, por `--redact`, no repite el valor.
         assert re.search(r"File:\s+ajustes\.txt", salida) and re.search(r"Line:\s+1\b", salida)
         assert valor not in salida
+
+
+@pytest.mark.criterio("RF-PRU-009.CA1")
+def test_sin_gitleaks_la_prueba_salta_en_el_equipo_y_falla_en_ci() -> None:
+    with pytest.raises(pytest.skip.Exception, match="No hay gitleaks"):
+        saltar_salvo_en_ci("No hay gitleaks", {})
+    with pytest.raises(pytest.skip.Exception):
+        saltar_salvo_en_ci("No hay gitleaks", {"CI": "false"})
+    for valor in ("true", "TRUE", "1"):
+        with pytest.raises(pytest.fail.Exception, match="No hay gitleaks"):
+            saltar_salvo_en_ci("No hay gitleaks", {"CI": valor})
+
+
+@pytest.mark.criterio("RF-PRU-009.CA1")
+def test_calidad_instala_gitleaks_antes_de_las_pruebas() -> None:
+    flujo = yaml.safe_load((RAIZ_REPO / ".github/workflows/verificaciones.yml").read_text(encoding="utf-8"))
+    ordenes = [paso.get("run", "") for paso in flujo["jobs"]["calidad"]["steps"]]
+    instala = next(i for i, orden in enumerate(ordenes) if orden.strip() == "bash infra/ci/instalar_gitleaks.sh")
+    pruebas = next(i for i, orden in enumerate(ordenes) if "infra/ci/pruebas" in orden and "pytest" in orden)
+    assert instala < pruebas

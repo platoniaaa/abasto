@@ -12,9 +12,9 @@ import asyncio
 import inspect
 import os
 import sys
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import psycopg
 import pytest
@@ -38,6 +38,17 @@ def cargar_env(raiz: Path = RAIZ_REPO, *, con_prioridad: Collection[str] = ()) -
                 os.environ[nombre] = valor
             else:
                 os.environ.setdefault(nombre, valor)
+
+
+def saltar_salvo_en_ci(motivo: str, entorno: Mapping[str, str] = os.environ) -> NoReturn:
+    """Salta la prueba en el equipo, pero la hace fallar en CI (`CI=true`, que GitHub Actions define en todo job).
+
+    Es para lo que CI siempre debe tener (una herramienta que el job instala): ahí, que falte es un error del job, y un salto
+    lo dejaría en verde sin haber corrido la prueba.
+    """
+    if entorno.get("CI", "").strip().lower() in {"true", "1"}:
+        pytest.fail(f"{motivo}. En CI (CI=true) esto no se salta: el job debe tenerlo.")
+    pytest.skip(motivo)
 
 
 def _conectar_admin() -> psycopg.Connection[Any] | None:

@@ -88,6 +88,9 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy
+      - name: Instalar gitleaks (verifica el SHA256 de binarios.toml)
+        # Lo usa la prueba del gancho previo al commit con gitleaks real (RF-PRU-009.CA1); con CI=true, que falte la hace fallar.
+        run: bash infra/ci/instalar_gitleaks.sh
       - name: Pruebas de calidad
         run: >-
           uv run pytest -m "not bd"
