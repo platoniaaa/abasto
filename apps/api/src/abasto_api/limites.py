@@ -4,6 +4,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from abasto_api.errores import CodigoError, ErrorAbasto, cuerpo_de_error
+from abasto_api.errores.catalogo import ESTADO_HTTP
 from abasto_api.errores.manejadores import CUERPO_MAX_MB
 from abasto_api.solicitud import CABECERA_SOLICITUD, solicitud_o_nueva
 
@@ -18,7 +19,9 @@ class CuerpoDemasiadoGrande(Exception):  # noqa: N818 -- el nombre dice lo que p
 def _respuesta_413() -> JSONResponse:
     traza_id = solicitud_o_nueva()
     error = ErrorAbasto(CodigoError.ARCHIVO_DEMASIADO_GRANDE, detalle={"maximo_mb": CUERPO_MAX_MB})
-    return JSONResponse(cuerpo_de_error(error, traza_id), status_code=413, headers={CABECERA_SOLICITUD: traza_id})
+    return JSONResponse(
+        cuerpo_de_error(error, traza_id), status_code=ESTADO_HTTP[error.codigo], headers={CABECERA_SOLICITUD: traza_id}
+    )
 
 
 def _cabecera(scope: Scope, nombre: bytes) -> bytes | None:
