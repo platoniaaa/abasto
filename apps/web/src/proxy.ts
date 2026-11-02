@@ -30,7 +30,7 @@ export function proxy(peticion: NextRequest): NextResponse {
 export const config = {
   matcher: [
     {
-      // Todo salvo los archivos estáticos, y sin las precargas de `next/link`, que no llevan nonce (guía de CSP de Next.js).
+      // Todo salvo los archivos estáticos (sus cabeceras de seguridad salen de `headers()` en next.config.ts), y sin las precargas de `next/link`, que no llevan nonce (guía de CSP de Next.js).
       source: "/((?!_next/static|_next/image|favicon.ico).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },

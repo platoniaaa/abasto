@@ -35,3 +35,13 @@ export function cabecerasSeguridad(opciones: { nonce: string; origenesConexion: 
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   };
 }
+
+/**
+ * Las cabeceras de seguridad que no dependen de la petición (todas menos la política de contenido, que lleva el
+ * nonce y solo el proxy puede ponerla). Las usa `next.config.ts` para lo que el proxy no cubre: `_next/static`,
+ * `_next/image` y `favicon.ico`.
+ */
+export function cabecerasEstaticas(): Record<string, string> {
+  const todas = cabecerasSeguridad({ nonce: "estatica", origenesConexion: [] });
+  return Object.fromEntries(Object.entries(todas).filter(([nombre]) => nombre !== "Content-Security-Policy"));
+}

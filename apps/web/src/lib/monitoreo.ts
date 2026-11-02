@@ -68,6 +68,8 @@ export function etiquetarSolicitud(evento: ErrorEvent, documento?: unknown): Err
 // el SDK no sabe: el texto de las excepciones y de los mensajes, que puede traer un correo, un RUT o un teléfono.
 
 type Objeto = Record<string, unknown>;
+/** Evento de una transacción: el SDK no exporta su tipo, así que se toma de `beforeSendTransaction`. */
+type TransactionEvent = Parameters<NonNullable<NonNullable<Parameters<typeof init>[0]>["beforeSendTransaction"]>>[0];
 type Vistos = WeakMap<object, unknown>;
 
 /** Etiquetas que un evento puede llevar (06 RF-OPS-003.CA2); `trabajo` no aplica a la web. */
@@ -127,7 +129,8 @@ const TELEFONO = new RegExp(
 );
 
 /** Dirección con esquema dentro de un texto: se conserva hasta antes de la consulta o el fragmento. */
-const DIRECCION_EN_TEXTO = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s?#]*)[?#]\S*/gi;
+// La consulta es opcional para que el recorrido no vuelva a empezar en cada dirección sin consulta (costo cuadrático).
+const DIRECCION_EN_TEXTO = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s?#]*)(?:[?#]\S*)?/gi;
 
 /** Ruta que ocupa todo el texto (`/clientes?q=Ana`): se conserva hasta antes de la consulta o el fragmento. */
 const RUTA_CON_CONSULTA = /^(\/[^\s?#]*)[?#]\S*$/;
@@ -234,14 +237,38 @@ const LIMPIEZA_POR_CLAVE: ReadonlyMap<string, (valor: unknown, vistos: Vistos) =
  *
  * No modifica el evento recibido.
  */
-export function limpiarEventoWeb(evento: ErrorEvent): ErrorEvent {
+export function limpiarEventoWeb<T extends ErrorEvent | TransactionEvent>(evento: T): T {
   const vistos: Vistos = new WeakMap();
   const limpio: Objeto = {};
   for (const [clave, contenido] of Object.entries(evento)) {
     const valor = CLAVES_SIN_TOCAR.has(clave) ? contenido : (LIMPIEZA_POR_CLAVE.get(clave) ?? limpiarValor)(contenido, vistos);
     if (valor !== undefined) limpio[clave] = valor;
   }
-  return limpio as unknown as ErrorEvent;
+  return limpio as unknown as T;
+}
+
+/** Claves de un tramo que identifican la traza y el tiempo, no a una persona: pasan sin tocarse. */
+const CLAVES_DE_TRAMO_SIN_TOCAR: ReadonlySet<string> = new Set([
+  "trace_id",
+  "span_id",
+  "parent_span_id",
+  "start_timestamp",
+  "end_timestamp",
+  "status",
+  "is_segment",
+]);
+
+/**
+ * `beforeSendSpan` de la web (tramos sueltos del SDK 11): enmascara el nombre y los atributos, que pueden traer
+ * rutas, direcciones y textos con datos personales, y quita las claves prohibidas. No modifica el tramo recibido.
+ */
+export function limpiarTramoWeb<T extends object>(tramo: T): T {
+  const vistos: Vistos = new WeakMap();
+  const limpio: Objeto = {};
+  for (const [clave, contenido] of Object.entries(tramo)) {
+    limpio[clave] = CLAVES_DE_TRAMO_SIN_TOCAR.has(clave) ? contenido : limpiarValor(contenido, vistos);
+  }
+  return limpio as T;
 }
 
 /** `beforeSend` de la web: etiqueta el evento con el código de la solicitud y, al final, le quita los datos personales. */
@@ -298,5 +325,10 @@ export function opcionesSentryWeb(ambiente: Ambiente, dsn: string | null, versio
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
     beforeSend: antesDeEnviarWeb,
+    // Las trazas salen por otro camino que los errores: sin esto, la transacción y sus tramos llevarían rutas y
+    // textos sin limpiar. `beforeSendSpan` cubre el modo por defecto del SDK 11 (tramos sueltos) y
+    // `beforeSendTransaction` el modo estático, que arma la transacción con sus tramos adentro.
+    beforeSendSpan: limpiarTramoWeb,
+    beforeSendTransaction: limpiarEventoWeb,
   };
 }
