@@ -277,11 +277,13 @@ La etapa 1 se arma en bloques verticales: cada bloque entrega algo que el fundad
 
 El asistente no crea cuentas ni escribe contraseñas: el fundador crea cada cuenta, activa su segunda clave y entrega al equipo solo lo necesario (por ejemplo, una clave de API de pruebas guardada como secreto del pipeline, 06 RF-SEG-014).
 
+En la versión 1, las Tareas 0 a 23 de B0 (Fase A) corrieron en el equipo del fundador sin cuentas, y las cuentas base se piden antes de la Tarea 24 (desviación D13 del plan de B0, confirmada por el fundador el 02-11-2026). El repositorio vive en la cuenta personal del fundador y no en una organización (D3, por C2 y C6) hasta B10.
+
 | Momento | Cuenta | Para qué | Bloque que la necesita |
 |---|---|---|---|
 | Antes de programar | Correo exclusivo de Abasto | Dueño de todas las demás cuentas; `correo_contacto_plataforma` | B0 |
 | Antes de programar | Gestor de contraseñas con 2FA (sirve uno gratis, por ejemplo Bitwarden) | Guardar claves y códigos de respaldo | B0 |
-| Antes de programar | Organización en GitHub (plan Free en la versión 1; Team en B10, 06 §11 pregunta 13 y cambio C2 del maestro) | Repositorio privado, reglas de rama, pipeline | B0 |
+| Antes de la Tarea 24 de B0 | Cuenta personal de GitHub del fundador con GitHub Free y el repositorio privado `abasto` en la versión 1 (desviación D3 del plan de B0, por los cambios C2 y C6 del maestro: Vercel Hobby no se conecta a repositorios de una organización); organización con Team en B10 (06 §11 pregunta 13) | Repositorio privado y pipeline; las reglas de rama las reemplazan los ganchos locales y `infra/ci/unir.py` hasta B10 (D4) | B0 |
 | B10 | Dominio | Web, correo transaccional y SPF, DKIM y DMARC (06 RF-ARQ-010); en la versión 1 se usan las direcciones gratis de Vercel y Render (cambio C2) | B10 |
 | Etapa 1 | Supabase en EE.UU. costa este: plan Free con el proyecto de pruebas en la versión 1; plan Pro y proyecto de producción en B10 (cambio C2) | Base de datos y almacenamiento privado | B0 |
 | Etapa 1 | Vercel (Hobby en la versión 1; Pro en B10, cambio C2) | Web Next.js | B0 |
@@ -300,7 +302,7 @@ El asistente no crea cuentas ni escribe contraseñas: el fundador crea cada cuen
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** sin el correo exclusivo, el gestor de contraseñas y la organización de GitHub no empieza ninguna tarea, porque de ellas cuelgan todas las demás cuentas y el repositorio.
 - **Criterios de aceptación:**
-  1. **CA1 (por estado).** Mientras no existan el correo exclusivo, el gestor de contraseñas con 2FA y la organización de GitHub, el plan no debe empezar B0.
+  1. **CA1 (por estado).** Mientras no existan el correo exclusivo, el gestor de contraseñas con 2FA y la organización de GitHub, el plan no debe empezar B0. En la versión 1 rige ajustado: la Fase A de B0 (Tareas 0 a 23) corre sin cuentas y las cuentas base se piden antes de la Tarea 24 (D13, confirmada por el fundador el 02-11-2026), y en lugar de la organización basta el repositorio privado en la cuenta personal del fundador con GitHub Free (D3, por los cambios C2 y C6 del maestro); la organización con Team llega en B10.
   2. **CA2 (ubicuo).** Cada cuenta debe crearla el fundador con el correo exclusivo, con su segunda clave activa y sus códigos de respaldo en el gestor de contraseñas.
   3. **CA3 (ubicuo).** Ningún agente debe crear una cuenta, aceptar términos de un proveedor ni escribir una contraseña; cuando una tarea necesita una cuenta, debe pedírsela al fundador por escrito con el nombre del servicio y para qué.
 - **Fuentes:** [ESP Método] ("antes de programar, correo exclusivo, gestor de contrasenas con 2FA y organizacion en GitHub").

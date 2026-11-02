@@ -295,6 +295,10 @@
     "valor": 1,
     "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
   },
+  "ci_minutos_mes_max": {
+    "valor": 2000,
+    "motivo": "Tope de minutos de GitHub Actions al mes contra el que se compara la proyección de CI (06 RF-PRU-006.CA4); decisión 9 del plan B0, aprobada por el fundador el 02-11-2026"
+  },
   "clave_firma_rotacion_meses": {
     "valor": 12,
     "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"

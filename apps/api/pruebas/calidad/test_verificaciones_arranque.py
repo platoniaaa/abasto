@@ -43,7 +43,6 @@ TECNICAS: frozenset[str] = frozenset(
 PENDIENTES_CON_CUENTAS: set[str] = {
     "1",
     "3-DOC-SUPA-PGAUDIT",
-    "V-PW-EDGE",
     "V-RENDER-VIRGINIA",
     "V-RENDER-BLUEPRINT",
     "V-RENDER-GANCHO-REF",
@@ -53,7 +52,7 @@ PENDIENTES_CON_CUENTAS: set[str] = {
     "V-SUPA-VERIFY-FULL",
     "V-SUPA-DATA-API-SSL",
 }
-"""Las filas que solo se pueden comprobar con cuentas. Las Tareas 24 a 26 las resuelven y vacían este conjunto."""
+"""Las filas que solo se pueden comprobar con cuentas. Las Tareas 25 y 26 las resuelven y vacían este conjunto."""
 
 COLUMNAS = ["ID", "verificación", "resultado", "fuente", "consecuencia", "dueño"]
 
