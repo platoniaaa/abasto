@@ -1,0 +1,4 @@
+# Columnas `<tabla>.<columna>` con sufijo `_id` que nombran una entidad de 00 §5 y no llevan clave foránea,
+# porque guardan el id de un sistema externo (por ejemplo, el id de mensaje del proveedor de correo).
+# Formato: `<tabla>.<columna>` + TAB + justificación. Las líneas que parten con `#` y las vacías se ignoran.
+# 06 RF-PRU-001.CA7. Sin filas en B0.
