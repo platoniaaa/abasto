@@ -132,3 +132,15 @@ Las acciones de terceros se fijan por el SHA del commit de su etiqueta (`git ls-
 | gitleaks (Linux) | 8.30.1 | | | `infra/ci/instalar_gitleaks.sh`: baja el tar.gz de `binarios.toml` y verifica su SHA256 antes de abrirlo |
 
 Campo de Render para apagar el despliegue automático: `autoDeployTrigger: off` (confirmado en la especificación de Blueprint de Render; `autoDeploy` está obsoleto).
+
+## Duración del CI en GitHub (Tarea 24) · medido el 02-11-2026
+
+06 RF-PRU-006.CA4 pide que el pipeline completo tarde ≤ 20 min p95. Duración de la corrida, de `gh run view <id> --json createdAt,updatedAt,jobs`; los minutos cobrados (cada job redondeado al minuto) y la proyección del mes están en `docs/operacion/costos.md`.
+
+| Corrida | Evento | Duración | Job más lento | Minutos cobrados |
+|---|---|---|---|---|
+| [41537989034](https://github.com/platoniaaa/abasto/actions/runs/41537989034) | `push` a `main` (primer empuje, `principal.yml`) | 4 min 12 s | `recorridos`, 3 min 42 s | 22 |
+| [41538238073](https://github.com/platoniaaa/abasto/actions/runs/41538238073) | `pull_request` (Dependabot, `verificaciones.yml`) | 4 min 15 s | `recorridos`, 2 min 39 s | 18 |
+| [41541518742](https://github.com/platoniaaa/abasto/actions/runs/41541518742) | `workflow_dispatch` (`verificar_edge.yml`, V-PW-EDGE) | 2 min 12 s | `verificar_edge`, unos 2 min 5 s según su registro (la API no informa el fin del job) | 3 |
+
+Con la caché vacía, la corrida más lenta tarda unos 4 min, muy por debajo de los 20 min de CA4. El p95 se recalcula con más corridas en la Tarea 25.
