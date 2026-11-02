@@ -26,10 +26,7 @@ from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_qu
 
 from infra.ci.cuarentena import marcar_cuarentenas_vigentes
 from infra.local.bd_local import aplicar_migraciones, borrar_base, crear_base
-from infra.local.levantar import detener, levantar
-from infra.local.preparar_env import VARIABLES_DE_PUERTO
-from infra.pruebas_comunes import cargar_env
-from infra.rutas import RAIZ_REPO
+from infra.pruebas_comunes import conexion_admin_de_sesion
 
 
 def _url_objetivo() -> str | None:
@@ -63,16 +60,6 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         )
 
 
-def _conectar_admin() -> psycopg.Connection[Any] | None:
-    url = os.environ.get("BD_ADMIN_URL")
-    if not url:
-        return None
-    try:
-        return psycopg.connect(url, autocommit=True, connect_timeout=3)
-    except psycopg.OperationalError:
-        return None
-
-
 @pytest.fixture(scope="session")
 def conexion_admin() -> Iterator[psycopg.Connection[Any]]:
     """Conexión de administración (`postgres`, superusuario) a la base del ambiente. Si no responde, levanta el clúster local y lo
@@ -82,21 +69,7 @@ def conexion_admin() -> Iterator[psycopg.Connection[Any]]:
     superusuario salta la RLS, así que una prueba que compruebe datos de empresas con ella esconde una fuga. Eso se comprueba
     con `UrlsBase.api`, `trabajador` o `auth`, que no saltan RLS.
     """
-    conexion = _conectar_admin()
-    arrancado_aqui = conexion is None
-    if conexion is None:
-        levantar(RAIZ_REPO)
-        # `levantar` puede haber cambiado el puerto del .env (estaba ocupado): lo del .env manda sobre lo cargado al importar.
-        cargar_env(con_prioridad=VARIABLES_DE_PUERTO)
-        conexion = _conectar_admin()
-        if conexion is None:
-            raise RuntimeError("La base local no responde después de levantarla (revisa .local/pg/postgres.log).")
-    try:
-        yield conexion
-    finally:
-        conexion.close()
-        if arrancado_aqui:
-            detener(RAIZ_REPO)
+    yield from conexion_admin_de_sesion()
 
 
 @pytest.fixture

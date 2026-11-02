@@ -12,13 +12,16 @@ import asyncio
 import inspect
 import os
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 
 from infra.local.bd_local import leer_env
+from infra.local.levantar import detener, levantar
+from infra.local.preparar_env import VARIABLES_DE_PUERTO
 from infra.rutas import RAIZ_REPO
 
 
@@ -35,6 +38,39 @@ def cargar_env(raiz: Path = RAIZ_REPO, *, con_prioridad: Collection[str] = ()) -
                 os.environ[nombre] = valor
             else:
                 os.environ.setdefault(nombre, valor)
+
+
+def _conectar_admin() -> psycopg.Connection[Any] | None:
+    url = os.environ.get("BD_ADMIN_URL")
+    if not url:
+        return None
+    try:
+        return psycopg.connect(url, autocommit=True, connect_timeout=3)
+    except psycopg.OperationalError:
+        return None
+
+
+def conexion_admin_de_sesion() -> Iterator[psycopg.Connection[Any]]:
+    """Cuerpo de la fixture `conexion_admin` (de sesión) de las `conftest` de `apps/api` e `infra/ci`: una sola regla.
+
+    Conecta como `postgres` a la base del ambiente; si no responde, levanta el clúster local, recarga el puerto del `.env` y
+    reconecta. Al terminar cierra la conexión y, si lo levantó aquí, detiene el clúster.
+    """
+    conexion = _conectar_admin()
+    arrancado_aqui = conexion is None
+    if conexion is None:
+        levantar(RAIZ_REPO)
+        # `levantar` puede haber cambiado el puerto del .env (estaba ocupado): lo del .env manda sobre lo cargado al importar.
+        cargar_env(con_prioridad=VARIABLES_DE_PUERTO)
+        conexion = _conectar_admin()
+        if conexion is None:
+            raise RuntimeError("La base local no responde después de levantarla (revisa .local/pg/postgres.log).")
+    try:
+        yield conexion
+    finally:
+        conexion.close()
+        if arrancado_aqui:
+            detener(RAIZ_REPO)
 
 
 cargar_env()

@@ -5,11 +5,13 @@ Cumple 06 RF-PRU-008.CA1 y CA2, RF-ARQ-012.CA1; 07 RNF-BD-001.CA1, CA2 y CA4, RF
 
 from pathlib import Path
 
+import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from utiles_bd import campos_requeridos, columnas_de_abasto, config_alembic, ultima_revision
+from psycopg import sql
+from utiles_bd import campos_requeridos, columnas_de_abasto, config_alembic, revision_de, ultima_revision
 from utiles_especificacion import secciones_de_tablas_07
 
 from abasto_api.modelos import Base
@@ -41,13 +43,48 @@ def test_create_all_y_upgrade_solo_fuera_del_codigo() -> None:
     assert llamadas_a(RAIZ_REPO / "packages/engine/src", ("create_all",)) == []
 
 
+def _huella_del_esquema(url: str) -> tuple[set[str], set[str], dict[str, int]]:
+    """Columnas, restricciones/índices (por nombre) y filas por tabla del esquema `abasto`, sin la tabla de versión."""
+    with psycopg.connect(url, autocommit=True) as con:
+        columnas = {c for c in columnas_de_abasto(con) if not c.startswith("alembic_version.")}
+        objetos = {
+            str(f[0])
+            for f in con.execute(
+                "SELECT 'c:' || conname FROM pg_constraint WHERE connamespace = 'abasto'::regnamespace "
+                "UNION ALL SELECT 'i:' || indexname FROM pg_indexes WHERE schemaname = 'abasto'"
+            ).fetchall()
+        }
+        tablas = sorted({c.split(".")[0] for c in columnas})
+        filas = {}
+        for tabla in tablas:
+            consulta = sql.SQL("SELECT count(*) FROM abasto.{}").format(sql.Identifier(tabla))
+            fila = con.execute(consulta).fetchone()
+            assert fila is not None
+            filas[tabla] = int(fila[0])
+    return columnas, objetos, filas
+
+
 @pytest.mark.bd
 @pytest.mark.criterio("RF-PRU-008.CA2")
 def test_baja_y_sube_la_ultima(base_vacia) -> None:
-    aplicar_migraciones(base_vacia.migraciones)
-    if not getattr(ultima_revision(), "IRREVERSIBLE", None):
-        bajar_migraciones(base_vacia.migraciones, "-1")
-        aplicar_migraciones(base_vacia.migraciones)
+    url = base_vacia.migraciones
+    ultima = ultima_revision()
+    cabeza = ultima.revision
+    irreversible = getattr(ultima, "IRREVERSIBLE", None)
+    if irreversible:
+        assert isinstance(irreversible, str) and irreversible.strip(), "IRREVERSIBLE debe ser la justificación (un str no vacío)"
+        pytest.skip(f"la revisión {cabeza} es irreversible: {irreversible}")
+    anterior = ultima.down_revision
+    assert isinstance(anterior, str), "la cabeza debe tener una sola revisión anterior"
+    aplicar_migraciones(url, anterior)
+    antes = _huella_del_esquema(url)
+    aplicar_migraciones(url)
+    assert revision_de(url) == cabeza
+    bajar_migraciones(url, "-1")
+    assert revision_de(url) == anterior
+    assert _huella_del_esquema(url) == antes, "el downgrade de la cabeza no deja el esquema como estaba antes de su upgrade"
+    aplicar_migraciones(url)
+    assert revision_de(url) == cabeza
 
 
 @pytest.mark.bd
