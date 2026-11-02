@@ -1,6 +1,728 @@
 {
+  "abastin_esfuerzo_por_funcion": {
+    "valor": {
+      "onboarding": "medium",
+      "asesor": "medium",
+      "carga": "medium",
+      "mapeo": "low"
+    },
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "abastin_herramienta_filas_max": {
+    "valor": 50,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "abastin_iteraciones_max": {
+    "valor": 8,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "abastin_max_tokens_respuesta": {
+    "valor": 16000,
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "abastin_mensaje_max_caracteres": {
+    "valor": 2000,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "abastin_modelo_evaluador": {
+    "valor": "claude-opus-5-5",
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "abastin_modelo_por_funcion": {
+    "valor": {
+      "onboarding": "claude-opus-5-5",
+      "asesor": "claude-opus-5-5",
+      "carga": "claude-opus-5-5",
+      "mapeo": "claude-opus-5-5"
+    },
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "abastin_propuestas_pendientes_max": {
+    "valor": 20,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "abastin_respuesta_palabras_max": {
+    "valor": 150,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "abastin_texto_dato_max_caracteres": {
+    "valor": 200,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "actividad_resolucion_minutos": {
+    "valor": 15,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "alerta_sin_carga_dias_habiles": {
+    "valor": 5,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "alias_columnas": {
+    "valor": {
+      "ventas": {
+        "codigo_producto": [
+          "producto",
+          "codigo",
+          "codigo producto"
+        ],
+        "sucursal": [
+          "sucursal",
+          "sucursal id",
+          "sucursalid",
+          "nombre sucursal"
+        ],
+        "periodo": [
+          "periodo",
+          "mes",
+          "anio mes"
+        ],
+        "cantidad": [
+          "cantidad",
+          "cantidad vendida",
+          "venta",
+          "ventas",
+          "unidades"
+        ],
+        "tipo_documento_origen": [
+          "tipo documento",
+          "tipodocto"
+        ],
+        "monto_neto_clp": [
+          "neto",
+          "total neta",
+          "monto neto"
+        ],
+        "descripcion": [
+          "descripcion",
+          "glosa"
+        ],
+        "numero_documento": [
+          "n documento",
+          "no documento",
+          "numero documento",
+          "folio"
+        ],
+        "fecha": [
+          "fecha",
+          "fecha documento",
+          "fecha emision"
+        ]
+      },
+      "stock": {
+        "codigo_producto": [
+          "producto",
+          "codigo",
+          "codigo producto"
+        ],
+        "sucursal": [
+          "sucursal",
+          "sucursal id",
+          "sucursalid",
+          "nombre sucursal"
+        ],
+        "stock_fisico": [
+          "stock",
+          "cantidad"
+        ],
+        "descripcion": [
+          "descripcion",
+          "glosa"
+        ],
+        "costo_unitario_clp": [
+          "costo",
+          "costo unitario"
+        ],
+        "fecha": [
+          "fecha",
+          "fecha documento",
+          "fecha emision"
+        ]
+      },
+      "productos": {
+        "codigo_producto": [
+          "producto",
+          "codigo",
+          "codigo producto"
+        ],
+        "descripcion": [
+          "descripcion",
+          "glosa"
+        ],
+        "costo_unitario_clp": [
+          "costo",
+          "costo unitario"
+        ]
+      },
+      "producto_proveedor": {
+        "codigo_producto": [
+          "producto",
+          "codigo",
+          "codigo producto"
+        ]
+      },
+      "ordenes_compra": {
+        "codigo_producto": [
+          "producto",
+          "codigo",
+          "codigo producto"
+        ],
+        "sucursal": [
+          "sucursal",
+          "sucursal id",
+          "sucursalid",
+          "nombre sucursal"
+        ],
+        "costo_unitario_clp": [
+          "costo",
+          "costo unitario"
+        ]
+      },
+      "recepciones": {
+        "codigo_producto": [
+          "producto",
+          "codigo",
+          "codigo producto"
+        ],
+        "sucursal": [
+          "sucursal",
+          "sucursal id",
+          "sucursalid",
+          "nombre sucursal"
+        ],
+        "numero_documento": [
+          "n documento",
+          "no documento",
+          "numero documento",
+          "folio"
+        ]
+      },
+      "comprometido": {
+        "codigo_producto": [
+          "producto",
+          "codigo",
+          "codigo producto"
+        ],
+        "sucursal": [
+          "sucursal",
+          "sucursal id",
+          "sucursalid",
+          "nombre sucursal"
+        ],
+        "numero_documento": [
+          "n documento",
+          "no documento",
+          "numero documento",
+          "folio"
+        ],
+        "fecha": [
+          "fecha",
+          "fecha documento",
+          "fecha emision"
+        ]
+      }
+    },
+    "motivo": "Valor inicial de 00 §8.3 (definido); RF-BD-029.CA1"
+  },
+  "api_pagina_defecto": {
+    "valor": 50,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "api_pagina_max": {
+    "valor": 500,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "aviso_datos_antiguos_hora": {
+    "valor": "11:00",
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "bd_pool_api_max": {
+    "valor": 10,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "bd_pool_trabajador_max": {
+    "valor": 5,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "bd_timeout_api_segundos": {
+    "valor": 15,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "carga_bloque_filas": {
+    "valor": 100000,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "carga_celdas_max": {
+    "valor": 20000000,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "carga_columnas_max": {
+    "valor": 200,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "carga_descompresion_max_mb": {
+    "valor": 500,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "carga_errores_ejemplos_por_codigo": {
+    "valor": 20,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "carga_errores_max_guardados": {
+    "valor": 10000,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "carga_filas_escaneo_encabezado": {
+    "valor": 40,
+    "motivo": "Valor inicial de 00 §8.3 (definido); RF-BD-029.CA1"
+  },
+  "carga_filas_max": {
+    "valor": 2000000,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "carga_memoria_max_mb": {
+    "valor": 1024,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "carga_tamano_max_mb": {
+    "valor": 100,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "cargas_concurrencia_por_instancia": {
+    "valor": 1,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "clave_firma_rotacion_meses": {
+    "valor": 12,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "codigo_largo_max": {
+    "valor": 64,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "cola_espera_alerta_minutos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "conector_fallas_seguidas_alerta": {
+    "valor": 2,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "contrasena_largo_min": {
+    "valor": 10,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "conversacion_contexto_max_tokens": {
+    "valor": 100000,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "conversacion_inactividad_cierre_dias_corridos": {
+    "valor": 7,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "correo_cambio_espera_horas": {
+    "valor": 72,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "correo_contacto_plataforma": {
+    "valor": null,
+    "motivo": "Pendiente del fundador: se carga con el panel de plataforma (00 §8.6)"
+  },
+  "correo_oc_antiguedad_min_dias_corridos": {
+    "valor": 14,
+    "motivo": "Valor inicial de 00 §8.4 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "correo_oc_quejas_max_fraccion": {
+    "valor": 0.05,
+    "motivo": "Valor inicial de 00 §8.4 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "correo_oc_quejas_ventana_dias_corridos": {
+    "valor": 7,
+    "motivo": "Valor inicial de 00 §8.4 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "correo_reintentos_max": {
+    "valor": 5,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "dependencia_antiguedad_min_dias_corridos": {
+    "valor": 14,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "derechos_respuesta_dias_corridos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "dias_habiles_mes_aprox": {
+    "valor": 22,
+    "motivo": "Valor inicial de 00 §8.2 (definido); RF-BD-029.CA1"
+  },
+  "documento_palabras_efecto": {
+    "valor": {
+      "venta": [
+        "factura",
+        "boleta"
+      ],
+      "devolucion": [
+        "nota de credito",
+        "nc"
+      ],
+      "traslado": [
+        "traslado"
+      ],
+      "consignacion": [
+        "consignacion"
+      ]
+    },
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "eliminacion_gracia_dias_corridos": {
+    "valor": 14,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "enlace_agenda_externa": {
+    "valor": null,
+    "motivo": "Pendiente del fundador: se carga con el panel de plataforma (00 §8.6)"
+  },
+  "eval_cache_lectura_min_fraccion": {
+    "valor": 0.95,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "eval_costo_onboarding_max_fraccion": {
+    "valor": 0.75,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "eval_repeticiones": {
+    "valor": 3,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "eval_umbral_extraccion_fraccion": {
+    "valor": 0.95,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "eval_umbral_tono_fraccion": {
+    "valor": 0.9,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "feriados_anticipacion_dias_corridos": {
+    "valor": 60,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "funcion_abastin_activa": {
+    "valor": true,
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "funcion_cargas_activa": {
+    "valor": true,
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "funcion_correo_activa": {
+    "valor": true,
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "ia_inferencia_geo": {
+    "valor": "us",
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "ia_inferencia_geo_recargo": {
+    "valor": 1.1,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "ia_limite_gasto_produccion_usd": {
+    "valor": 300,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "ia_limite_gasto_pruebas_usd": {
+    "valor": 60,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "ia_resultado_herramienta_max_kb": {
+    "valor": 20,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "ia_timeout_segundos": {
+    "valor": 90,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "ia_tope_aviso_fraccion": {
+    "valor": 0.8,
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "idempotencia_vigencia_horas": {
+    "valor": 24,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "incidente_aviso_empresas_horas": {
+    "valor": 24,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "invitacion_vigencia_dias_corridos": {
+    "valor": 7,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "iva_tasa": {
+    "valor": 0.19,
+    "motivo": "Valor inicial de 00 §8.4 (definido); RF-BD-029.CA1"
+  },
+  "jwt_api_vigencia_minutos": {
+    "valor": 5,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "login_bloqueo_intentos": {
+    "valor": 10,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "login_bloqueo_minutos": {
+    "valor": 15,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "mapeo_muestra_valores": {
+    "valor": 5,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "mapeo_vista_previa_filas": {
+    "valor": 20,
+    "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
   "migracion_lock_timeout_segundos": {
     "valor": 5,
     "motivo": "Espera máxima de un bloqueo en cada conexión de migraciones (07 RF-BD-028.CA4); propuesta de la decisión 9 del plan B0, pendiente de aprobación del fundador"
+  },
+  "motor_concurrencia_por_instancia": {
+    "valor": 1,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "motor_error_filas_max_fraccion": {
+    "valor": 0.01,
+    "motivo": "Valor inicial de 00 §8.2 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "motor_lectura_timeout_minutos": {
+    "valor": 5,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "motor_reintentos_max": {
+    "valor": 3,
+    "motivo": "Valor inicial de 00 §8.2 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "motor_timeout_minutos": {
+    "valor": 75,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "oc_correo_copias_max": {
+    "valor": 3,
+    "motivo": "Valor inicial de 00 §8.4 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "oc_notas_max_caracteres": {
+    "valor": 500,
+    "motivo": "Valor inicial de 00 §8.4 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "onboarding_preguntas_max": {
+    "valor": 15,
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "onboarding_proveedores_max": {
+    "valor": 10,
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "precio_modelo_ia": {
+    "valor": {
+      "claude-opus-5-5": {
+        "entrada": 4.0,
+        "salida": 20.0,
+        "escritura_cache_5min": 5.0,
+        "lectura_cache": 0.2
+      },
+      "claude-opus-5": {
+        "entrada": 5.0,
+        "salida": 25.0,
+        "escritura_cache_5min": 6.25,
+        "lectura_cache": 0.5
+      },
+      "claude-opus-4-8": {
+        "entrada": 5.0,
+        "salida": 25.0,
+        "escritura_cache_5min": 6.25,
+        "lectura_cache": 0.5
+      }
+    },
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "propuesta_vigencia_dias_corridos": {
+    "valor": 7,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "purga_lote_filas": {
+    "valor": 10000,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "reautenticacion_vigencia_minutos": {
+    "valor": 10,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "reconciliacion_frecuencia_minutos": {
+    "valor": 5,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "recuperacion_contrasena_vigencia_minutos": {
+    "valor": 60,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "recuperacion_reciente_dias_corridos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "resumen_frecuencia_minutos": {
+    "valor": 15,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_archivo_original_dias_corridos": {
+    "valor": 90,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_archivo_rechazado_dias_corridos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_auditoria_meses": {
+    "valor": 24,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_clasificacion_meses": {
+    "valor": 24,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_conversacion_dias_corridos": {
+    "valor": 180,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_corrida_auxiliar_dias_corridos": {
+    "valor": 7,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_envio_correo_meses": {
+    "valor": 12,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_explicacion_dias_corridos": {
+    "valor": 35,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_exportacion_dias_corridos": {
+    "valor": 7,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_foto_mensual_meses": {
+    "valor": 25,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_hechos_meses": {
+    "valor": 36,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_hechos_reemplazados_dias_corridos": {
+    "valor": 90,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_incidente_anios": {
+    "valor": 5,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_invitacion_dias_corridos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_respaldo_dias_corridos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_resultado_dias_corridos": {
+    "valor": 90,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_sesion_vencida_dias_corridos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_solicitud_plan_pago_meses": {
+    "valor": 24,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "retencion_trabajo_cola_dias_corridos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.7 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "secreto_rotacion_meses": {
+    "valor": 12,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "sesion_super_admin_vigencia_horas": {
+    "valor": 12,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "sesion_vigencia_dias_corridos": {
+    "valor": 7,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "simulacro_frecuencia_meses": {
+    "valor": 3,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "soporte_duracion_defecto_horas": {
+    "valor": 72,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "soporte_duracion_max_dias_corridos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "soporte_solicitud_vigencia_horas": {
+    "valor": 72,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "subencargado_aviso_dias_corridos": {
+    "valor": 30,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "subida_boleto_vigencia_minutos": {
+    "valor": 15,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "super_admin_max": {
+    "valor": 2,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_correos_oc_nueva_por_dia": {
+    "valor": 10,
+    "motivo": "Valor inicial de 00 §8.4 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "terminos_version_vigente": {
+    "valor": "1",
+    "motivo": "Valor inicial de 00 §8.6 (definido); RF-BD-029.CA1"
+  },
+  "trabajo_atascado_minutos": {
+    "valor": 10,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "trabajo_reintentos_max": {
+    "valor": 3,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "unidad_textos_sospechosos": {
+    "valor": {
+      "x_seguida_de_numero": true,
+      "palabras": [
+        "CJ",
+        "PACK",
+        "ROLLO",
+        "SACO"
+      ]
+    },
+    "motivo": "Valor inicial de 00 §8.3 (definido); RF-BD-029.CA1"
+  },
+  "url_firmada_vigencia_minutos": {
+    "valor": 5,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "verificacion_correo_vigencia_horas": {
+    "valor": 24,
+    "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
   }
 }

@@ -1,0 +1,5 @@
+alembic_version	Tabla de versión de Alembic: guarda la revisión aplicada y no pertenece a ninguna empresa (decisión 11 del plan B0)
+plan	Catálogo de planes y sus versiones: es de la plataforma, no de una empresa (07 §3.4.1)
+configuracion_plataforma	Valores de las claves de nivel P de 00 §8: son de la plataforma, no de una empresa (07 §3.4.1)
+feriado	Feriados de Chile, iguales para todas las empresas (07 §3.4.2)
+transicion_permitida	Máquinas de estado de 00 §6 como datos; las cambian solo las migraciones (07 §3.4.8)

@@ -978,7 +978,7 @@ Cada umbral tiene un solo valor, igual en todos los módulos. Los capítulos los
 | `contrasena_largo_min` | Largo mínimo de una contraseña | 10 [PROPUESTA] | caracteres | P | 01 §5.3; 06 RF-SEG-013 |
 | `verificacion_correo_vigencia_horas` | Vigencia del enlace de verificación de correo | 24 [PROPUESTA] | horas | P | 01 §5.3 |
 | `recuperacion_contrasena_vigencia_minutos` | Vigencia del enlace de recuperación de contraseña | 60 [PROPUESTA] | minutos | P | 01 §5.3 |
-| `codigos_respaldo_2fa_cantidad` | Códigos de respaldo de la 2FA | 10 [PROPUESTA] | códigos | P | 01 §5.3 |
+| `codigos_respaldo_2fa_cantidad` | Códigos de respaldo de la 2FA | 10 [PROPUESTA]; se siembra en B10 (C3) | códigos | P | 01 §5.3 |
 | `login_bloqueo_intentos`, `login_bloqueo_minutos` | Bloqueo de inicio de sesión por intentos fallidos | 10; 15 [PROPUESTA] | intentos; minutos | P | 06 RF-SEG-013 |
 | `sesion_vigencia_dias_corridos`, `sesion_super_admin_vigencia_horas` | Vigencia de una sesión | 7; 12 [PROPUESTA] | días corridos; horas | P | 06 RF-SEG-010 |
 | `reautenticacion_vigencia_minutos` | Vigencia de una reautenticación. No hay dispositivo confiable: la 2FA se pide en cada inicio de sesión (se dio de baja `dispositivo_confiable_dias_corridos`) | 10 [PROPUESTA] | minutos | P | 06 RF-SEG-011, RF-SEG-012 |

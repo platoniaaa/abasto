@@ -1,11 +1,14 @@
 """Utilidades de las pruebas con base de datos: las URL de cada rol contra una base del clúster y las migraciones."""
 
 import os
+import re
 import shutil
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 from uuid import UUID
 
 import psycopg
@@ -110,3 +113,35 @@ def downgrade() -> None:
         encoding="utf-8",
     )
     return ubicacion, cabeza
+
+
+def plan_vigente(con: psycopg.Connection[Any], codigo: str) -> SimpleNamespace:
+    """La fila de `plan` de mayor `vigente_desde` para `codigo`, con las columnas como atributos."""
+    cursor = con.execute("SELECT * FROM abasto.plan WHERE codigo = %s ORDER BY vigente_desde DESC LIMIT 1", (codigo,))
+    fila = cursor.fetchone()
+    assert fila is not None, f"No hay ninguna versión del plan {codigo!r}"
+    assert cursor.description is not None
+    return SimpleNamespace(**{columna.name: valor for columna, valor in zip(cursor.description, fila, strict=True)})
+
+
+def valores_vigentes(con: psycopg.Connection[Any]) -> dict[str, object]:
+    """Clave → valor vigente de `configuracion_plataforma` (el de mayor `vigente_desde` que no sea futuro)."""
+    filas = con.execute(
+        "SELECT DISTINCT ON (clave) clave, valor FROM abasto.configuracion_plataforma WHERE vigente_desde <= now() "
+        "ORDER BY clave, vigente_desde DESC"
+    ).fetchall()
+    return dict(filas)
+
+
+_INSERTAR_EN = re.compile(r"""insertar_si_no_existe\(\s*[A-Za-z_][A-Za-z0-9_.]*\s*,\s*["']([a-z][a-z0-9_]*)["']""")
+_INSERT_INTO = re.compile(r"INSERT\s+INTO\s+abasto\.([a-z][a-z0-9_]*)", re.IGNORECASE)
+
+
+def tablas_insertadas_por_revisiones(ruta: Path) -> set[str]:
+    """Las tablas que nombran los `insertar_si_no_existe` y los `INSERT INTO abasto.<t>` de las revisiones de `ruta/versions`."""
+    tablas: set[str] = set()
+    for archivo in (ruta / "versions").glob("*.py"):
+        codigo = archivo.read_text(encoding="utf-8")
+        tablas.update(_INSERTAR_EN.findall(codigo))
+        tablas.update(t.lower() for t in _INSERT_INTO.findall(codigo))
+    return tablas

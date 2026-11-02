@@ -6,6 +6,13 @@ en el `pythonpath` de pytest. `migraciones` es un paquete de espacios de nombres
 empiezan con dígitos y no se pueden importar; lo que una revisión comparte con otra o con las pruebas va aquí.
 """
 
+import csv
+import json
+import re
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 ROL_DUENO = "abasto_owner"
@@ -23,3 +30,95 @@ def preparar_conexion(conexion: Connection, lock_timeout_segundos: int) -> None:
     conexion.exec_driver_sql(f"SET ROLE {ROL_DUENO}")
     conexion.exec_driver_sql(f"SET lock_timeout = '{segundos}s'")
     conexion.commit()
+
+
+# --- Siembra de los datos de referencia (07 RF-BD-029) ---------------------------------------------------------------------
+
+CARPETA_REFERENCIA = Path(__file__).resolve().parent / "datos" / "20261101_referencia"
+VIGENTE_DESDE_INICIAL = "2026-11-01T00:00:00-03:00"
+TABLAS_DE_REFERENCIA = ("transicion_permitida", "plan", "configuracion_plataforma", "feriado")
+_NOMBRE_SQL = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def insertar_si_no_existe(conexion: Connection, tabla: str, filas: Sequence[Mapping[str, object]]) -> int:
+    """`INSERT ... ON CONFLICT DO NOTHING` de `filas` en `abasto.<tabla>`; devuelve cuántas filas insertó.
+
+    Cada fila trae las mismas columnas. Un valor de una columna `jsonb` se guarda como JSON (`None` es el JSON `null`, no NULL de
+    SQL); en las demás columnas, `None` es NULL. Los nombres de tabla y de columna se validan antes de armar la sentencia.
+    """
+    if not filas:
+        return 0
+    if not _NOMBRE_SQL.fullmatch(tabla):
+        raise ValueError(f"Nombre de tabla no válido: {tabla!r}")
+    columnas = list(filas[0])
+    for columna in columnas:
+        if not _NOMBRE_SQL.fullmatch(columna):
+            raise ValueError(f"Nombre de columna no válido: {columna!r}")
+    filas_de_tipos = conexion.execute(
+        text("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'abasto' AND table_name = :t"),
+        {"t": tabla},
+    ).all()
+    tipos = {str(nombre): str(tipo) for nombre, tipo in filas_de_tipos}
+    desconocidas = [c for c in columnas if c not in tipos]
+    if desconocidas:
+        raise ValueError(f"abasto.{tabla} no tiene las columnas {desconocidas}")
+    marcas = ", ".join(f"CAST(:{c} AS jsonb)" if tipos[c] == "jsonb" else f":{c}" for c in columnas)
+    sentencia = text(f"INSERT INTO abasto.{tabla} ({', '.join(columnas)}) VALUES ({marcas}) ON CONFLICT DO NOTHING")
+    insertadas = 0
+    for fila in filas:
+        parametros = {c: json.dumps(fila[c]) if tipos[c] == "jsonb" else fila[c] for c in columnas}
+        insertadas += max(conexion.execute(sentencia, parametros).rowcount, 0)
+    return insertadas
+
+
+def _leer_csv(archivo: Path, nulos: Sequence[str] = ()) -> list[dict[str, object]]:
+    with archivo.open(encoding="utf-8", newline="") as f:
+        return [{c: (None if v == "" and c in nulos else v) for c, v in fila.items()} for fila in csv.DictReader(f)]
+
+
+def _filas_de_referencia(carpeta: Path) -> dict[str, list[dict[str, object]]]:
+    planes: list[dict[str, object]] = json.loads((carpeta / "planes.json").read_text(encoding="utf-8"))
+    entradas: dict[str, dict[str, object]] = json.loads((carpeta / "configuracion_plataforma.json").read_text(encoding="utf-8"))
+    return {
+        "transicion_permitida": _leer_csv(carpeta / "transiciones.csv"),
+        "plan": planes,
+        "configuracion_plataforma": [
+            {"clave": clave, "valor": e["valor"], "vigente_desde": VIGENTE_DESDE_INICIAL, "motivo": e["motivo"]}
+            for clave, e in entradas.items()
+        ],
+        "feriado": _leer_csv(carpeta / "feriados_cl.csv", nulos=("region_codigo", "comuna")),
+    }
+
+
+def sembrar_referencia(conexion: Connection, carpeta: Path = CARPETA_REFERENCIA) -> int:
+    """Siembra los planes, la configuración de plataforma, las transiciones y los feriados; devuelve cuántas filas insertó.
+
+    Es idempotente: una fila que ya existe (por su clave natural) no se toca, así que una segunda corrida devuelve 0. Escribe con
+    el rol de la conexión: la revisión de datos la llama con `abasto_migraciones` (BYPASSRLS), porque con `SET ROLE abasto_owner`
+    la RLS forzada de estas tablas, que solo permite leer, rechazaría la inserción.
+    """
+    filas = _filas_de_referencia(carpeta)
+    return sum(insertar_si_no_existe(conexion, tabla, filas[tabla]) for tabla in TABLAS_DE_REFERENCIA)
+
+
+def huella_de_referencia(conexion: Connection) -> str:
+    """Un `md5` de las cuatro tablas de referencia, ordenado, sin `id` ni las columnas de autoría ni de versión de fila.
+
+    Dos bases con la misma referencia dan la misma huella. Hay que leerla con un rol que vea las filas (RLS forzada).
+    """
+    consulta = """
+        SELECT md5(coalesce(string_agg(f, E'\n' ORDER BY f), '')) FROM (
+            SELECT 'transicion|' || row(entidad, desde, hacia)::text AS f FROM abasto.transicion_permitida
+            UNION ALL
+            SELECT 'plan|' || row(codigo, nombre, limite_sucursales, limite_usuarios, limite_productos, ia_tope_mensual_usd,
+                   red_multisucursal, abastin_permanente, conectores, canales_mensajeria, cobro_en_linea,
+                   onboarding_conversacional, precio_mensual_clp, extract(epoch FROM vigente_desde), motivo)::text
+              FROM abasto.plan
+            UNION ALL
+            SELECT 'configuracion|' || row(clave, valor, extract(epoch FROM vigente_desde), motivo)::text
+              FROM abasto.configuracion_plataforma
+            UNION ALL
+            SELECT 'feriado|' || row(fecha, nombre, tipo, region_codigo, comuna)::text FROM abasto.feriado
+        ) filas
+    """
+    return str(conexion.execute(text(consulta)).scalar_one())
