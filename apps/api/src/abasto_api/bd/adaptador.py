@@ -155,18 +155,38 @@ def crear_conector_procrastinate(config: Configuracion, claves: ClavesPlataforma
     )
 
 
-async def verificar_rol(motor: AsyncEngine, rol_esperado: str) -> None:
-    """Comprueba que la conexión usa `rol_esperado`, que ese rol no salta la RLS y que no es dueño de tablas de `abasto`.
+ROLES_PRIVILEGIADOS = ("abasto_owner", "abasto_migraciones", "abasto_puerta", "abasto_respaldo")
+"""Roles de los que la API y el trabajador no pueden ser miembros: con `SET ROLE` tendrían su propiedad, bypass o lectura."""
 
-    Lanza `ErrorRolIndebido` si no, `ErrorConfiguracionBase` si la base rechaza la conexión por configuración y
-    `ErrorBaseInalcanzable` si la base no responde.
+_MEMBRESIAS_INDEBIDAS = text(
+    """
+    WITH RECURSIVE grupos (oid) AS (
+        SELECT m.roleid FROM pg_auth_members m JOIN pg_roles yo ON yo.oid = m.member WHERE yo.rolname = current_user
+        UNION
+        SELECT m.roleid FROM pg_auth_members m JOIN grupos g ON g.oid = m.member
+    )
+    SELECT r.rolname FROM grupos g JOIN pg_roles r ON r.oid = g.oid
+     WHERE r.rolname = ANY(:privilegiados) OR r.rolsuper OR r.rolbypassrls
+     ORDER BY 1
+    """
+)
+
+
+async def verificar_rol(motor: AsyncEngine, rol_esperado: str) -> None:
+    """Comprueba que la conexión usa `rol_esperado`, que ese rol no salta la RLS, que no es dueño de tablas de `abasto` y que no
+    es miembro, directo o indirecto, de un rol privilegiado (`ROLES_PRIVILEGIADOS`) ni de uno que salte la RLS.
+
+    Salta la RLS un rol con `BYPASSRLS` y también un superusuario, aunque su `rolbypassrls` sea falso. Lanza `ErrorRolIndebido`
+    si no, `ErrorConfiguracionBase` si la base rechaza la conexión por configuración y `ErrorBaseInalcanzable` si la base no
+    responde.
     """
     try:
         async with motor.connect() as conexion:
-            usuario = (await conexion.execute(text("SELECT current_user"))).scalar_one()
-            salta_rls = (
-                await conexion.execute(text("SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user"))
-            ).scalar_one()
+            usuario, salta_rls = (
+                await conexion.execute(
+                    text("SELECT rolname, rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
+                )
+            ).one()
             tablas = (
                 (
                     await conexion.execute(
@@ -178,14 +198,17 @@ async def verificar_rol(motor: AsyncEngine, rol_esperado: str) -> None:
                 .scalars()
                 .all()
             )
+            grupos = (await conexion.execute(_MEMBRESIAS_INDEBIDAS, {"privilegiados": list(ROLES_PRIVILEGIADOS)})).scalars().all()
     except _FALLAS_DE_CONEXION as error:
         raise _traducir_falla(error) from error
     if usuario != rol_esperado:
         raise ErrorRolIndebido(f"se esperaba {rol_esperado} y la conexión es {usuario}")
     if salta_rls:
-        raise ErrorRolIndebido(f"el rol {usuario} salta la seguridad por filas (BYPASSRLS)")
+        raise ErrorRolIndebido(f"el rol {usuario} salta la seguridad por filas (BYPASSRLS o superusuario)")
     if tablas:
         raise ErrorRolIndebido(f"el rol {usuario} es dueño de abasto.{tablas[0]}")
+    if grupos:
+        raise ErrorRolIndebido(f"el rol {usuario} es miembro de {grupos[0]}, que es privilegiado o salta la seguridad por filas")
 
 
 async def revision_actual(motor: AsyncEngine) -> str | None:

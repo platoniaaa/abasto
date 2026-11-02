@@ -9,7 +9,7 @@ import psycopg.errors
 import pytest
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import create_async_engine
-from utiles_bd import motor_de
+from utiles_bd import RolTemporal, motor_de
 
 from abasto_api.bd.adaptador import (
     ErrorBaseInalcanzable,
@@ -51,6 +51,54 @@ async def test_verificar_rol_rechaza_rol_dueno(base_desechable, rol_temporal_due
     try:
         with pytest.raises(ErrorRolIndebido, match="es dueño de abasto.demo"):
             await verificar_rol(motor, rol_temporal_dueno.nombre)
+    finally:
+        await motor.dispose()
+
+
+async def _rechaza(rol: RolTemporal, esperado: str) -> None:
+    motor = motor_de(rol)
+    try:
+        with pytest.raises(ErrorRolIndebido, match=esperado):
+            await verificar_rol(motor, rol.nombre)
+    finally:
+        await motor.dispose()
+
+
+# Las pruebas `async` no se parametrizan aquí: el marcador `anyio` se agrega al colectar y choca con `parametrize`.
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-003.CA4")
+async def test_verificar_rol_rechaza_rol_que_salta_la_rls(rol_con_sesion) -> None:
+    await _rechaza(rol_con_sesion("LOGIN BYPASSRLS"), "salta la seguridad por filas")
+    # un superusuario salta la RLS aunque su rolbypassrls sea falso
+    await _rechaza(rol_con_sesion("LOGIN SUPERUSER NOBYPASSRLS"), "salta la seguridad por filas")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-003.CA4")
+async def test_verificar_rol_rechaza_miembro_de_rol_privilegiado(rol_con_sesion) -> None:
+    for grupo in ("abasto_owner", "abasto_migraciones", "abasto_puerta", "abasto_respaldo"):
+        await _rechaza(rol_con_sesion(miembro_de=(grupo,)), f"es miembro de {grupo}")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-003.CA4")
+async def test_verificar_rol_rechaza_miembro_indirecto_de_rol_que_salta_la_rls(rol_con_sesion) -> None:
+    for opciones in ("NOLOGIN BYPASSRLS", "NOLOGIN SUPERUSER NOBYPASSRLS"):
+        salta = rol_con_sesion(opciones)
+        intermedio = rol_con_sesion("NOLOGIN", miembro_de=(salta.nombre,))
+        # la membresía es transitiva: rol → intermedio → salta
+        await _rechaza(rol_con_sesion(miembro_de=(intermedio.nombre,)), f"es miembro de {salta.nombre}")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-003.CA4")
+async def test_verificar_rol_acepta_rol_sin_privilegios(rol_con_sesion) -> None:
+    rol = rol_con_sesion(miembro_de=(rol_con_sesion("NOLOGIN").nombre,))  # una membresía inocua no basta para rechazarlo
+    motor = motor_de(rol)
+    try:
+        await verificar_rol(motor, rol.nombre)
     finally:
         await motor.dispose()
 

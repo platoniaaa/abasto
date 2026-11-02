@@ -14,7 +14,7 @@ import secrets
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import date
-from typing import Any
+from typing import Any, LiteralString
 
 import psycopg
 import psycopg.sql
@@ -239,6 +239,41 @@ def rol_temporal_dueno(base_desechable: UrlsBase, conexion_admin: psycopg.Connec
         with psycopg.connect(base_desechable.admin, autocommit=True) as conexion:
             conexion.execute(psycopg.sql.SQL("DROP OWNED BY {}").format(psycopg.sql.Identifier(nombre)))
         conexion_admin.execute(psycopg.sql.SQL("DROP ROLE {}").format(psycopg.sql.Identifier(nombre)))
+
+
+@pytest.fixture
+def rol_con_sesion(base_desechable: UrlsBase, conexion_admin: psycopg.Connection[Any]) -> Iterator[Callable[..., RolTemporal]]:
+    """Fábrica de roles temporales: `crear("LOGIN SUPERUSER", miembro_de=("abasto_owner",))`.
+
+    Cada rol nace con las `opciones` (atributos de `CREATE ROLE`, fijos en la prueba) y con membresía en los roles de
+    `miembro_de`; su URL apunta a `base_desechable`. Al terminar la prueba se borran todos, con lo que posean.
+    """
+    creados: list[str] = []
+
+    def crear(opciones: LiteralString = "LOGIN", *, miembro_de: tuple[str, ...] = ()) -> RolTemporal:
+        nombre = _nombre_nuevo("abasto_rol_prueba")
+        clave = secrets.token_urlsafe(24)
+        rol = psycopg.sql.Identifier(nombre)
+        creados.append(nombre)
+        conexion_admin.execute(
+            psycopg.sql.SQL("CREATE ROLE {} " + opciones + " PASSWORD {}").format(
+                rol, psycopg.sql.Literal(verificador_scram(clave))
+            )
+        )
+        for grupo in miembro_de:
+            conexion_admin.execute(psycopg.sql.SQL("GRANT {} TO {}").format(psycopg.sql.Identifier(grupo), rol))
+        return RolTemporal(
+            nombre=nombre, url=url_de_rol(nombre, clave, os.environ["BD_HOST"], os.environ["BD_PUERTO"], base_desechable.nombre)
+        )
+
+    try:
+        yield crear
+    finally:
+        for nombre in reversed(creados):
+            rol = psycopg.sql.Identifier(nombre)
+            with psycopg.connect(base_desechable.admin, autocommit=True) as conexion:
+                conexion.execute(psycopg.sql.SQL("DROP OWNED BY {}").format(rol))
+            conexion_admin.execute(psycopg.sql.SQL("DROP ROLE {}").format(rol))
 
 
 @pytest.fixture
