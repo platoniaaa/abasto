@@ -646,6 +646,7 @@ El flujo que ve el usuario (registro, inicio de sesión, invitaciones, cuándo s
 | Conexión de `abasto_migraciones`, ganchos de despliegue de Render, token de Vercel | Ambientes `pruebas` y `produccion` de GitHub | Pruebas, producción |
 | Clave de Claude, credenciales del almacenamiento, clave de correo del trabajador, secreto del webhook de correo | API, trabajador | Pruebas, producción |
 | `CLIENTE_REF_CLAVE_HMAC`: clave del seudónimo `cliente_ref` = HMAC-SHA-256(clave del ambiente, `empresa_id` ‖ ':' ‖ valor normalizado), distinto por empresa sin guardar claves en la base (02 RF-DAT-104, 07 RF-BD-012.CA5) | Trabajador (lo calcula `cargas.procesar`) | Pruebas, producción |
+| `CURSOR_CLAVE_HMAC`: firma del cursor de 07 RF-API-004.CA4 (mínimo 32 caracteres; rota cada `secreto_rotacion_meses`; decisión 12 del plan de B0) | API | Pruebas, producción |
 | Credencial de solo escritura sobre el prefijo `borrados/` del bucket de respaldo (RF-SEG-028.CA5) | Trabajador | Producción |
 | Conexión de `abasto_respaldo`, clave pública de cifrado y credencial de solo escritura del bucket de respaldo | Cron de respaldo | Producción |
 | Clave privada de cifrado de respaldos; credencial de lectura del bucket de respaldo (simulacro y restauración) | Solo el gestor de contraseñas del fundador | — |

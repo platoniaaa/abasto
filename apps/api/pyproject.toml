@@ -7,6 +7,7 @@ dependencies = [
     "abasto-motor",
     "alembic",
     "psycopg[binary]>=3.3.6",
+    "pydantic-settings>=2.16.0",
     "sqlalchemy>=2,<3",
 ]
 

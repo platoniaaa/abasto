@@ -1,0 +1,57 @@
+# Secretos y cuentas del fundador
+
+Registro de cada secreto de Abasto y de las cuentas del fundador (06 RF-SEG-014.CA2 y RF-SEG-008.CA7). Este archivo no lleva ningún valor: solo nombres, piezas, ambientes, dueños y fechas. Los valores los escribe el fundador directamente en el panel del servicio, en `gh secret set` desde su propia terminal o en su gestor de contraseñas; los agentes no los ven ni los escriben (08 RF-MET-020.CA3).
+
+La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_meses` (12) sin sospecha y en 24 h ante una sospecha de exposición. «Sin rotar» significa que el secreto aún no existe fuera del equipo del fundador: en B0 solo hay valores falsos de desarrollo.
+
+## Secretos
+
+| Nombre | Pieza | Ambiente | Dueño | Última rotación |
+|---|---|---|---|---|
+| `BD_API_URL` | API | Pruebas, producción | Fundador | Sin rotar |
+| `BD_TRABAJADOR_URL` | Trabajador | Pruebas, producción | Fundador | Sin rotar |
+| `CURSOR_CLAVE_HMAC` | API | Pruebas, producción | Fundador | Sin rotar |
+| `SENTRY_DSN_API` | API | Pruebas, producción | Fundador | Sin rotar |
+| `CLIENTE_REF_CLAVE_HMAC` | Trabajador | Pruebas, producción | Fundador | Sin rotar |
+| `BD_MIGRACIONES_PRUEBAS_URL` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
+| `BD_RESPALDO_PRUEBAS_URL` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
+| `RENDER_GANCHO_PRUEBAS` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
+| `VERCEL_TOKEN` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
+| `HASHES_PROHIBIDOS` | GitHub (secreto del repositorio) | CI | Fundador | Sin rotar |
+| `BD_CLAVE_ABASTO_MIGRACIONES` | Clave del rol abasto_migraciones | Local, pruebas | Fundador | Sin rotar |
+| `BD_CLAVE_ABASTO_API` | Clave del rol abasto_api | Local, pruebas | Fundador | Sin rotar |
+| `BD_CLAVE_ABASTO_WORKER` | Clave del rol abasto_worker | Local, pruebas | Fundador | Sin rotar |
+| `BD_CLAVE_ABASTO_AUTH` | Clave del rol abasto_auth | Local, pruebas | Fundador | Sin rotar |
+| `BD_CLAVE_ABASTO_RESPALDO` | Clave del rol abasto_respaldo | Local, pruebas | Fundador | Sin rotar |
+
+Notas:
+
+- `BD_API_URL` y `BD_TRABAJADOR_URL` llevan la clave de su rol dentro de la URL, así que se rotan junto con `BD_CLAVE_ABASTO_API` y `BD_CLAVE_ABASTO_WORKER`.
+- `CLIENTE_REF_CLAVE_HMAC` queda fuera de la rotación anual: se rota solo ante sospecha (06 RF-SEG-014.CA6).
+- Las claves de Claude, del almacenamiento y del correo, el secreto de Better Auth y las credenciales de Google se agregan a esta tabla en el bloque que las introduce (B1, B3 y B7).
+
+## Cuentas del fundador
+
+Cada cuenta debe tener 2FA activada y la fecha de la última comprobación anotada aquí (06 RF-SEG-008.CA7). Según C3, la 2FA de los usuarios de Abasto llega en B10; esto se refiere a las cuentas del fundador en los proveedores. Se llena en la Fase B, cuando el fundador crea las cuentas.
+
+| Servicio | 2FA | Fecha de comprobación |
+|---|---|---|
+| Supabase | Pendiente | Pendiente |
+| Vercel | Pendiente | Pendiente |
+| Render | Pendiente | Pendiente |
+| GitHub | Pendiente | Pendiente |
+| AWS | Pendiente | Pendiente |
+| Anthropic | Pendiente | Pendiente |
+| Resend | Pendiente | Pendiente |
+| Sentry | Pendiente | Pendiente |
+| Google Cloud | Pendiente | Pendiente |
+
+## Riesgo aceptado (D5)
+
+Cualquier flujo de cualquier rama puede leer los secretos de repositorio. Con GitHub Free en un repositorio privado no existen los ambientes de GitHub, así que los secretos de despliegue a pruebas son secretos del repositorio, y GitHub se los entrega a cualquier flujo que dispare un `push` en cualquier rama, con el archivo de flujo de esa rama.
+
+Para acotarlo: solo `principal.yml` los cita, ningún flujo se dispara con `push` fuera de `main`, nunca se usa `pull_request_target` (lo prueba `test_flujos.py`), y el gancho `pre-push` rechaza empujar una rama que agregue o cambie un flujo con `push` en otra rama. El riesgo que queda es un agente que se salte el gancho. Se acepta porque en pruebas solo hay datos sintéticos (C1).
+
+- Estado de la aceptación: pendiente de la firma del fundador.
+- Fecha de aceptación: pendiente.
+- Se vuelve a lo escrito en B10, con los ambientes `pruebas` y `produccion` de GitHub.

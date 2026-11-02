@@ -1,0 +1,111 @@
+"""`cargar_configuracion`: secretos obligatorios, roles por pieza y documentos de secretos (06 RF-SEG-014)."""
+
+import re
+from pathlib import Path
+
+import pytest
+from utiles_especificacion import tabla_markdown
+
+from abasto_api.config import SECRETOS, Configuracion, ErrorConfiguracion, cargar_configuracion
+from abasto_api.ubicaciones import RUTA_ENV_EJEMPLO
+from infra.local.bd_local import leer_env
+from infra.rutas import RAIZ_REPO
+
+BASE = {
+    "ABASTO_AMBIENTE": "local",
+    "ABASTO_VERSION": "abc1234",
+    "BD_API_URL": "postgresql://abasto_api:x@127.0.0.1:5432/abasto",
+    "BD_TRABAJADOR_URL": "postgresql://abasto_worker:y@127.0.0.1:5432/abasto",
+    "CURSOR_CLAVE_HMAC": "k" * 40,
+    "TRABAJADOR_EN_PROCESO": "no",
+}
+
+NOMBRES_DE_DESPLIEGUE = {
+    "BD_MIGRACIONES_PRUEBAS_URL",
+    "BD_RESPALDO_PRUEBAS_URL",
+    "RENDER_GANCHO_PRUEBAS",
+    "VERCEL_TOKEN",
+    "HASHES_PROHIBIDOS",
+    "BD_CLAVE_ABASTO_MIGRACIONES",
+    "BD_CLAVE_ABASTO_API",
+    "BD_CLAVE_ABASTO_WORKER",
+    "BD_CLAVE_ABASTO_AUTH",
+    "BD_CLAVE_ABASTO_RESPALDO",
+}
+
+
+def ejemplo_vacio(tmp_path: Path) -> Path:
+    """Un `.env.example` con los mismos nombres que el real y todos los valores vacíos."""
+    ruta = tmp_path / ".env.example"
+    ruta.write_text("".join(f"{nombre}=\n" for nombre in leer_env(RUTA_ENV_EJEMPLO)), encoding="utf-8")
+    return ruta
+
+
+@pytest.mark.criterio("RF-SEG-014.CA4")
+def test_falta_un_secreto(tmp_path: Path) -> None:
+    with pytest.raises(ErrorConfiguracion, match="Falta la variable de entorno CURSOR_CLAVE_HMAC"):
+        cargar_configuracion({k: v for k, v in BASE.items() if k != "CURSOR_CLAVE_HMAC"}, ejemplo_vacio(tmp_path))
+
+
+@pytest.mark.criterio("RF-SEG-014.CA4")
+def test_secreto_igual_al_ejemplo(tmp_path: Path) -> None:
+    ejemplo = tmp_path / ".env.example"
+    ejemplo.write_text("CURSOR_CLAVE_HMAC=" + "k" * 40 + "\n")
+    with pytest.raises(ErrorConfiguracion, match="CURSOR_CLAVE_HMAC tiene el valor de ejemplo de .env.example"):
+        cargar_configuracion(BASE, ejemplo)
+
+
+@pytest.mark.criterio("RF-SEG-014.CA4")
+def test_secretos_sin_valor_por_defecto() -> None:
+    assert all(Configuracion.model_fields[c].is_required() for c in ("bd_api_url", "bd_trabajador_url", "cursor_clave_hmac"))
+
+
+@pytest.mark.criterio("RNF-SEG-001.CA2", "RF-ARQ-006.CA4")
+def test_pruebas_exige_verify_full(tmp_path: Path) -> None:
+    entorno = BASE | {"ABASTO_AMBIENTE": "pruebas", "SENTRY_DSN_API": "https://k@o1.ingest.us.sentry.io/1"}
+    with pytest.raises(ErrorConfiguracion, match="BD_API_URL debe usar sslmode=verify-full en el ambiente pruebas"):
+        cargar_configuracion(entorno, ejemplo_vacio(tmp_path))
+    seguras = {
+        k: entorno[k] + "?sslmode=verify-full&sslrootcert=infra/certificados/supabase-pruebas.crt"
+        for k in ("BD_API_URL", "BD_TRABAJADOR_URL")
+    }
+    assert cargar_configuracion(entorno | seguras, ejemplo_vacio(tmp_path)).ambiente == "pruebas"
+
+
+@pytest.mark.criterio("RF-SEG-014.CA5", "RF-SEG-002.CA5")
+def test_cada_pieza_con_su_rol(tmp_path: Path) -> None:
+    with pytest.raises(ErrorConfiguracion, match="BD_TRABAJADOR_URL debe conectarse con abasto_worker"):
+        cargar_configuracion(BASE | {"BD_TRABAJADOR_URL": BASE["BD_API_URL"]}, ejemplo_vacio(tmp_path))
+    for usuario in ("postgres", "service_role", "anon", "authenticated"):
+        with pytest.raises(ErrorConfiguracion, match="BD_API_URL debe conectarse con abasto_api"):
+            cargar_configuracion(
+                BASE | {"BD_API_URL": f"postgresql://{usuario}:x@127.0.0.1:5432/abasto"}, ejemplo_vacio(tmp_path)
+            )
+    pooler = BASE | {
+        "BD_API_URL": "postgresql://abasto_api.ref123:x@h:5432/postgres",
+        "BD_TRABAJADOR_URL": "postgresql://abasto_worker.ref123:y@h:5432/postgres",
+    }
+    assert cargar_configuracion(pooler, ejemplo_vacio(tmp_path))
+
+
+@pytest.mark.criterio("RF-ARQ-002.CA4")
+def test_env_ejemplo_sin_valores() -> None:
+    assert {k: v for k, v in leer_env(RUTA_ENV_EJEMPLO).items() if v} == {}
+
+
+@pytest.mark.criterio("RF-SEG-014.CA2")
+def test_secretos_md_lista_todo_sin_valores() -> None:
+    filas = tabla_markdown(RAIZ_REPO / "docs/operacion/secretos.md", "Secretos")
+    nombres = {f["Nombre"].strip("`") for f in filas}
+    assert SECRETOS | NOMBRES_DE_DESPLIEGUE <= nombres
+    # Una celda de «Nombre» es un nombre de variable (hasta 27 letras); en las demás columnas no puede haber un valor.
+    assert not any(re.search(r"://|[A-Za-z0-9_\-]{24,}", c) for f in filas for k, c in f.items() if k != "Nombre")
+    assert not any("://" in f["Nombre"] for f in filas)
+
+
+@pytest.mark.criterio("RF-SEG-014.CA6")
+def test_runbook_cubre_cada_secreto() -> None:
+    runbook = (RAIZ_REPO / "docs/runbooks/rotar-secreto.md").read_text(encoding="utf-8")
+    assert all(
+        n in runbook for n in SECRETOS | NOMBRES_DE_DESPLIEGUE | {"CLIENTE_REF_CLAVE_HMAC", "secreto_rotacion_meses", "24 h"}
+    )
