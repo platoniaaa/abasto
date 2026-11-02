@@ -1,0 +1,23 @@
+# Dependabot semanal con espera de 14 días (06 RF-PRU-009.CA4): `dependencia_antiguedad_min_dias_corridos` de 00 §8.
+# Una versión nueva solo se propone cuando cumple esa antigüedad; los parches de seguridad no dependen de esta espera,
+# sino de la etiqueta `parche-seguridad` con el aviso citado (infra/ci/antiguedad.py).
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14

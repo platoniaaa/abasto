@@ -1,0 +1,12 @@
+# Reglas de gitleaks de Abasto (06 RF-PRU-009.CA1 y RF-SEG-014.CA1): extienden las reglas por defecto, no las reemplazan.
+title = "Abasto"
+
+[extend]
+useDefault = true
+
+# Los IDs de requisitos (`RF-SEG-018.CA5`) y de criterios que se citan en `criterio("...")` parecen claves de API a la regla genérica.
+[[allowlists]]
+description = "IDs de requisitos y criterios de aceptación"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = ['''R[FN]-[A-Z]{2,4}-\d{3}(\.CA\d+)?''']

@@ -62,3 +62,15 @@ Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de f
 ## Segunda fijación
 
 Segunda fijación al comenzar B1 (RF-ARQ-003.CA2): cada pieza de la tabla de 06 pasa a la versión más nueva con 14 o más días de publicada a esa fecha, y la lista nueva con su fecha reemplaza a esta. Si B1 fija una versión de `better-auth` distinta de 1.7.10, vuelve a correr `infra/verificaciones/rutas_better_auth.mjs` (decisión 8).
+
+## Auditoría de dependencias (Tarea 19) · confirmada el 01-11-2026
+
+Las opciones salen de `--help` de cada herramienta y se probaron contra el repositorio (0 bloquean, 0 avisos); la decisión la toma `uv run python -m infra.ci.auditar` (decisión 15 del plan).
+
+| Herramienta | Orden | Nota |
+|---|---|---|
+| uv | `uv export --frozen --no-dev --no-emit-workspace --no-hashes --format requirements.txt -o requisitos.txt` | La exportación de `uv.lock` sin el grupo `dev` ni los miembros del workspace |
+| pip-audit 2.10.1 | `uv run pip-audit -r requisitos.txt --no-deps --disable-pip --format json > pip.json` | Sin resolver nada ni usar `pip`. Avisa que los requisitos no llevan hash: es esperado, porque `uv.lock` ya fija los hashes |
+| npm 11.19.1 | `npm audit --omit=dev --json > npm.json` | Sale con 1 si encuentra algo; el paso no debe cortarse (`\|\| true`), porque decide `auditar` |
+| auditar | `uv run python -m infra.ci.auditar --npm npm.json --pip pip.json --avisos avisos.md` | Sale con 1 si algo bloquea; escribe `avisos.md` solo si hay avisos, para `gh issue create --label aviso-seguridad` |
+| antigüedad | `uv run python -m infra.ci.antiguedad --base <ref>` | Lee `ETIQUETAS_PR` (separadas por comas) y `CUERPO_PR` del entorno |
