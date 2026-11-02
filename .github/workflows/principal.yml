@@ -1,0 +1,105 @@
+# Lo que pasa con cada commit que llega a `main` (06 RF-PRU-006.CA3; desviaciones D4 y D5 del plan de B0).
+#
+# GitHub Free con repositorio privado no aplica reglas de rama (D4): `main` solo recibe commits por `infra/ci/unir.py`, y este
+# flujo lo vigila. Un empuje directo o forzado abre el aviso `empuje-directo` y deja el flujo en rojo sin publicar.
+#
+# Solo este flujo cita secretos de despliegue (D5); `desplegar_pruebas` los usa desde la Tarea 22. Ningún otro flujo se
+# dispara con `push` fuera de `main`, y ninguno usa `pull_request_target` (lo prueba infra/ci/pruebas/test_flujos.py).
+name: Principal
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Un despliegue nunca se corta a la mitad: el siguiente empuje espera.
+  group: principal-main
+  cancel-in-progress: false
+
+jobs:
+  origen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Comprobar que el commit viene de un PR unido
+        # Termina con `exit 1` si no (y abre el aviso `empuje-directo`): así no se publica. El primer empuje pasa.
+        run: python3 -m infra.ci.principal origen --sha "$GITHUB_SHA" --antes "$ANTES" --forzado "$FORZADO"
+        env:
+          ANTES: ${{ github.event.before }}
+          FORZADO: ${{ github.event.forced }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  ya_verificado:
+    needs: [origen]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      resultado: ${{ steps.comprobar.outputs.resultado }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: comprobar
+        name: Mismo árbol que la cabeza del PR, con sus 9 verificaciones en verde
+        run: python3 -m infra.ci.principal ya_verificado --sha "$GITHUB_SHA" --salida "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  verificaciones:
+    needs: [origen, ya_verificado]
+    if: ${{ needs.ya_verificado.outputs.resultado != 'si' }}
+    uses: ./.github/workflows/verificaciones.yml
+    with:
+      # La base es el commit anterior de `main`, o el propio commit en el primer empuje.
+      base: ${{ github.event.before == '0000000000000000000000000000000000000000' && github.sha || github.event.before }}
+    secrets:
+      HASHES_PROHIBIDOS: ${{ secrets.HASHES_PROHIBIDOS }}
+    permissions:
+      contents: read
+      issues: write
+
+  desplegar_pruebas:
+    # Marcador: la publicación a pruebas (volcado, migración, API, web y comprobación) se escribe en la Tarea 22.
+    needs: [origen, ya_verificado, verificaciones]
+    if: ${{ always() && vars.DESPLIEGUE_PRUEBAS_ACTIVO == 'si' && needs.origen.result == 'success' && (needs.verificaciones.result == 'success' || needs.ya_verificado.outputs.resultado == 'si') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Publicación pendiente
+        run: echo "La publicación a pruebas se completa en la Tarea 22."
+
+  avisar_rojo:
+    needs: [origen, ya_verificado, verificaciones, desplegar_pruebas]
+    if: ${{ failure() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Abrir el aviso main-en-rojo
+        run: |
+          gh issue create --label main-en-rojo \
+            --title "main en rojo: ${GITHUB_SHA::7}" \
+            --body "El commit ${GITHUB_SHA} dejó main en rojo. Corrida: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Se corrige o se revierte antes de unir otro PR."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

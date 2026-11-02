@@ -107,3 +107,20 @@ Las opciones salen de `--help` de cada herramienta y se probaron contra el repos
 | python-dateutil, six | 2.9.0.post0, 1.17.0 | 01-03-2024, 04-12-2024 | más de 700 | Dependencias de croniter |
 
 Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 02-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026).
+
+## Flujos de CI (Tarea 21) · fijado el 02-11-2026
+
+Las acciones de terceros se fijan por el SHA del commit de su etiqueta (`git ls-remote`), con la etiqueta en el comentario del flujo; Dependabot (`github-actions`) propone los cambios. Se tomó la versión más nueva con 14 o más días de publicada (fechas de la API de releases de GitHub).
+
+| Pieza | Versión fijada | Publicada | Días al fijar | Nota |
+|---|---|---|---|---|
+| actions/checkout | v7.0.1 | 20-07-2026 | 105 | `persist-credentials: false` en todos los jobs |
+| actions/cache | v6.1.0 | 26-06-2026 | 129 | Caché de `~/.cache/uv`, `~/.npm` y `~/.cache/ms-playwright`, con la llave del archivo de bloqueo |
+| actions/setup-python | v7.0.0 | 20-07-2026 | 105 | `python-version-file: .python-version`; la v7.1.0 (22-10-2026) tiene menos de 14 días |
+| actions/setup-node | v7.0.0 | 14-07-2026 | 111 | `node-version-file: .nvmrc`; la v7.1.0 (08-10-2026) tiene 25 días, pero no es necesaria |
+| actions/upload-artifact | v7.0.2 | 07-10-2026 | 26 | Resultados de los recorridos, 7 días |
+| uv (en CI y en Render) | 0.13.6 | 27-10-2026 | 6 | `infra/render/requisitos-uv.txt`, con los SHA256 de los 19 archivos de PyPI; se instala con `pip install --require-hashes`. Cumple los 14 días el 10-11-2026 (decisión 8) |
+| postgres (servicio de CI) | 17.11 | 28-10-2026 | 5 | Imagen fijada por digest en `binarios.toml`; en CI se crea con la intercalación `C.UTF-8` propia de PostgreSQL, igual que el clúster local |
+| gitleaks (Linux) | 8.30.1 | | | `infra/ci/instalar_gitleaks.sh`: baja el tar.gz de `binarios.toml` y verifica su SHA256 antes de abrirlo |
+
+Campo de Render para apagar el despliegue automático: `autoDeployTrigger: off` (confirmado en la especificación de Blueprint de Render; `autoDeploy` está obsoleto).

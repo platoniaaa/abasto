@@ -1,0 +1,170 @@
+"""Los flujos de GitHub Actions (Tarea 21): las 9 verificaciones, la publicación de `main` y sus reglas de secretos y de caché."""
+
+import re
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml  # type: ignore[import-untyped]
+
+from infra.ci.verificaciones import VERIFICACIONES
+from infra.rutas import RAIZ_REPO
+
+CARPETA_DE_FLUJOS = RAIZ_REPO / ".github" / "workflows"
+SECRETOS_DE_DESPLIEGUE = {"BD_MIGRACIONES_PRUEBAS_URL", "BD_RESPALDO_PRUEBAS_URL", "RENDER_GANCHO_PRUEBAS", "VERCEL_TOKEN"}
+CARPETAS_IGNORADAS = {"node_modules", ".venv"}
+MODULOS_QUE_LLAMAN_A_GH = ("infra.ci.cuarentena", "infra.ci.principal")
+_GH_EN_UNA_ORDEN = re.compile(r"(?<![\w./-])gh\s+[a-z]")
+_RUTA = re.compile(r"[\w.\-]+(?:/[\w.\-]+)+/?")
+_IGNORAR = re.compile(r"--ignore(?:=|\s+)(\S+)")
+
+
+def cargar_flujo(nombre: str) -> dict[str, Any]:
+    """Lee `.github/workflows/<nombre>`; PyYAML lee `on:` como la clave booleana `True`, y aquí vuelve a ser `"on"`."""
+    flujo: dict[Any, Any] = yaml.safe_load((CARPETA_DE_FLUJOS / nombre).read_text(encoding="utf-8"))
+    return {("on" if clave is True else clave): valor for clave, valor in flujo.items()}
+
+
+def pasos_con_gh(flujo: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Los pasos `(job, paso)` cuyo `run` llama a `gh` o a un módulo de Abasto que lo usa por dentro."""
+    pasos: list[tuple[str, dict[str, Any]]] = []
+    for job, definicion in flujo["jobs"].items():
+        for paso in definicion.get("steps", []):
+            corre = paso.get("run", "")
+            if _GH_EN_UNA_ORDEN.search(corre) or any(modulo in corre for modulo in MODULOS_QUE_LLAMAN_A_GH):
+                pasos.append((job, paso))
+    return pasos
+
+
+def _es_ignorada(relativo: Path) -> bool:
+    return any(parte in CARPETAS_IGNORADAS or parte.startswith(".") for parte in relativo.parts)
+
+
+def carpetas_de_prueba(raiz: Path) -> set[str]:
+    """Las carpetas (relativas a `raiz`, con `/`) con algún `test_*.py`, sin `node_modules`, `.venv` ni carpetas ocultas."""
+    carpetas: set[str] = set()
+    for archivo in raiz.rglob("test_*.py"):
+        relativo = archivo.relative_to(raiz)
+        if not _es_ignorada(relativo.parent):
+            carpetas.add(relativo.parent.as_posix())
+    return carpetas
+
+
+def _ordenes_de(corre: str) -> list[str]:
+    """Las órdenes de un `run`: una por línea, con las continuaciones con barra invertida unidas."""
+    return [orden for orden in corre.replace("\\\n", " ").splitlines() if orden.strip()]
+
+
+def _con_subcarpetas(carpeta: str) -> set[str]:
+    base = RAIZ_REPO / carpeta
+    resultado = {carpeta}
+    for hija in base.rglob("*"):
+        if hija.is_dir() and not _es_ignorada(hija.relative_to(base)):
+            resultado.add(hija.relative_to(RAIZ_REPO).as_posix())
+    return resultado
+
+
+def carpetas_en_jobs(flujo: dict[str, Any]) -> set[str]:
+    """Las carpetas que nombra algún `run`, con sus subcarpetas, menos las que esa misma orden deja fuera con `--ignore`."""
+    cubiertas: set[str] = set()
+    for definicion in flujo["jobs"].values():
+        for paso in definicion.get("steps", []):
+            for orden in _ordenes_de(paso.get("run", "")):
+                fuera = {ruta.strip("/") for ruta in _IGNORAR.findall(orden)}
+                nombradas = {ruta.strip("/") for ruta in _RUTA.findall(orden)} - fuera
+                de_la_orden: set[str] = set()
+                for nombre in nombradas:
+                    if (RAIZ_REPO / nombre).is_dir():
+                        de_la_orden |= _con_subcarpetas(nombre)
+                for nombre in fuera:
+                    de_la_orden = {c for c in de_la_orden if c != nombre and not c.startswith(f"{nombre}/")}
+                cubiertas |= de_la_orden
+    return cubiertas
+
+
+@pytest.mark.criterio("RF-PRU-006.CA1")
+def test_nueve_verificaciones_en_linux() -> None:
+    flujo = cargar_flujo("verificaciones.yml")
+    assert tuple(flujo["jobs"]) == VERIFICACIONES
+    assert all(j["runs-on"] == "ubuntu-24.04" and "draft == false" in j["if"] for j in flujo["jobs"].values())
+    assert flujo["concurrency"]["cancel-in-progress"] is True
+
+
+@pytest.mark.criterio("RF-PRU-006.CA5", "RF-PRU-003.CA7")
+def test_aislamiento_sin_tolerancia() -> None:
+    job = cargar_flujo("verificaciones.yml")["jobs"]["aislamiento"]
+    assert "continue-on-error" not in job and any("apps/api/pruebas/aislamiento" in p.get("run", "") for p in job["steps"])
+
+
+def test_misma_version_menor_de_postgres() -> None:
+    imagen = tomllib.loads((RAIZ_REPO / "infra/local/binarios.toml").read_text(encoding="utf-8"))["postgres"]["ci"]["imagen"]
+    assert "@sha256:" in imagen
+    imagenes = {
+        j["services"]["postgres"]["image"] for j in cargar_flujo("verificaciones.yml")["jobs"].values() if "services" in j
+    }
+    assert imagenes == {imagen}
+
+
+@pytest.mark.criterio("RF-PRU-004.CA3")
+def test_artefactos_de_recorridos_por_7_dias() -> None:
+    pasos = cargar_flujo("verificaciones.yml")["jobs"]["recorridos"]["steps"]
+    assert [p["with"]["retention-days"] for p in pasos if p.get("uses", "").startswith("actions/upload-artifact")] == [7]
+
+
+@pytest.mark.criterio("RF-PRU-006.CA6", "RF-SEG-014.CA3")
+def test_secretos_de_despliegue_solo_en_principal() -> None:
+    for ruta in CARPETA_DE_FLUJOS.glob("*.yml"):
+        texto, flujo = ruta.read_text(encoding="utf-8"), cargar_flujo(ruta.name)
+        usados = set(re.findall(r"secrets\.([A-Z_]+)", texto))
+        assert usados <= ({"HASHES_PROHIBIDOS"} | (SECRETOS_DE_DESPLIEGUE if ruta.name == "principal.yml" else set())), ruta.name
+        assert "pull_request_target" not in flujo["on"], ruta.name
+        assert not isinstance(flujo["on"], dict) or flujo["on"].get("push", {}).get("branches", ["main"]) == ["main"], ruta.name
+
+
+def test_principal_reverifica_y_detecta_empujes() -> None:
+    jobs = cargar_flujo("principal.yml")["jobs"]
+    assert jobs["verificaciones"]["uses"] == "./.github/workflows/verificaciones.yml"
+    assert {"origen", "ya_verificado", "avisar_rojo"} <= set(jobs)
+    assert any("exit 1" in p.get("run", "") or "infra.ci.principal origen" in p.get("run", "") for p in jobs["origen"]["steps"])
+    assert cargar_flujo("principal.yml")["concurrency"]["cancel-in-progress"] is False
+
+
+@pytest.mark.criterio("RF-ARQ-002.CA5")
+def test_calidad_corre_ruff_mypy_eslint_tsc() -> None:
+    corre = " ; ".join(p.get("run", "") for p in cargar_flujo("verificaciones.yml")["jobs"]["calidad"]["steps"])
+    assert all(
+        c in corre for c in ("ruff format --check", "ruff check", "mypy", "npm run lint -w apps/web", "npm run tipos -w apps/web")
+    )
+
+
+def test_gh_con_token_y_permisos() -> None:
+    for nombre in ("verificaciones.yml", "principal.yml"):
+        flujo = cargar_flujo(nombre)
+        assert flujo["permissions"] == {"contents": "read"}
+        for job, paso in pasos_con_gh(flujo):
+            assert paso["env"]["GH_TOKEN"] == "${{ github.token }}" and "permissions" in flujo["jobs"][job], (nombre, job)
+
+
+def test_base_con_historia_completa() -> None:
+    for nombre, job in cargar_flujo("verificaciones.yml")["jobs"].items():
+        if any(t in p.get("run", "") for p in job["steps"] for t in ("origin/main", "inputs.base", "<base>", "$BASE")):
+            assert any(
+                p.get("uses", "").startswith("actions/checkout") and p["with"]["fetch-depth"] == 0 for p in job["steps"]
+            ), nombre
+
+
+def test_cache_de_uv_npm_y_navegadores() -> None:
+    jobs = cargar_flujo("verificaciones.yml")["jobs"]
+    rutas = {
+        n: " ".join(str(p["with"]["path"]) for p in j["steps"] if p.get("uses", "").startswith("actions/cache"))
+        for n, j in jobs.items()
+    }
+    assert all("~/.cache/uv" in rutas[n] for n, j in jobs.items() if any("uv sync" in p.get("run", "") for p in j["steps"]))
+    assert all("~/.npm" in rutas[n] for n, j in jobs.items() if any("npm ci" in p.get("run", "") for p in j["steps"]))
+    assert "~/.cache/ms-playwright" in rutas["recorridos"]
+
+
+@pytest.mark.criterio("RF-ETP-020.CA3")
+def test_cada_carpeta_de_pruebas_corre_en_algun_job() -> None:
+    assert carpetas_de_prueba(RAIZ_REPO) <= carpetas_en_jobs(cargar_flujo("verificaciones.yml"))

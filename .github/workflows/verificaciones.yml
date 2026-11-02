@@ -1,0 +1,460 @@
+# Las 9 verificaciones de cada cambio propuesto (06 RF-PRU-006). El nombre de cada job es el de su verificación
+# (infra/ci/verificaciones.py): `infra/ci/unir.py` y `principal.yml` los buscan por ese nombre.
+#
+# Solo datos sintéticos y claves falsas de CI (RF-PRU-006.CA6). Las acciones de terceros van fijadas por el SHA de su
+# commit, con la versión en el comentario; Dependabot (github-actions) propone los cambios.
+name: Verificaciones
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
+    inputs:
+      base:
+        description: Referencia con la que se comparan los cambios; vacía vale origin/main
+        type: string
+        required: false
+        default: ""
+    secrets:
+      HASHES_PROHIBIDOS:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BASE: ${{ inputs.base || 'origin/main' }}
+  # Python y uv: el intérprete lo pone setup-python y uv nunca baja otro.
+  UV_PYTHON_DOWNLOADS: never
+  # Todo `uv run` usa uv.lock tal cual, sin resolver ni tocar nada (como los envoltorios de los ganchos).
+  UV_FROZEN: "1"
+  UV_LINK_MODE: copy
+  # Ambiente de CI: claves falsas y una base PostgreSQL desechable (servicio `postgres` de cada job que la usa).
+  ABASTO_AMBIENTE: ci
+  ABASTO_VERSION: ${{ github.sha }}
+  TRABAJADOR_EN_PROCESO: "no"
+  CURSOR_CLAVE_HMAC: clave-falsa-de-ci-para-firmar-cursores-0001
+  BD_HOST: 127.0.0.1
+  BD_PUERTO: "5432"
+  BD_NOMBRE: abasto
+  BD_CLAVE_POSTGRES: clave-falsa-ci-postgres
+  BD_CLAVE_ABASTO_MIGRACIONES: clave-falsa-ci-migraciones
+  BD_CLAVE_ABASTO_API: clave-falsa-ci-api
+  BD_CLAVE_ABASTO_WORKER: clave-falsa-ci-worker
+  BD_CLAVE_ABASTO_AUTH: clave-falsa-ci-auth
+  BD_CLAVE_ABASTO_RESPALDO: clave-falsa-ci-respaldo
+  BD_ADMIN_URL: postgresql://postgres:clave-falsa-ci-postgres@127.0.0.1:5432/abasto
+  BD_MIGRACIONES_URL: postgresql://abasto_migraciones:clave-falsa-ci-migraciones@127.0.0.1:5432/abasto
+  BD_API_URL: postgresql://abasto_api:clave-falsa-ci-api@127.0.0.1:5432/abasto
+  BD_TRABAJADOR_URL: postgresql://abasto_worker:clave-falsa-ci-worker@127.0.0.1:5432/abasto
+
+jobs:
+  calidad:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - run: npm ci
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - name: Pruebas de calidad
+        run: >-
+          uv run pytest -m "not bd"
+          packages/engine/pruebas/test_pureza.py
+          apps/api/pruebas/calidad
+          infra/ci/pruebas
+          infra/seeds/pruebas
+          infra/local/pruebas
+          --ignore=infra/ci/pruebas/seguridad
+      - run: npm run lint -w apps/web
+      - run: npm run tipos -w apps/web
+      - name: Contrato OpenAPI al día
+        run: uv run python -m abasto_api.contrato verificar
+      - name: Contrato compatible con la base
+        run: |
+          if git cat-file -e "$BASE:apps/api/openapi.json" 2>/dev/null; then
+            git show "$BASE:apps/api/openapi.json" > "$RUNNER_TEMP/openapi_base.json"
+            uv run python -m infra.ci.contrato_compatible "$RUNNER_TEMP/openapi_base.json" apps/api/openapi.json
+          else
+            echo "La base no tiene contrato OpenAPI: no hay con qué comparar."
+          fi
+      - name: Cuarentenas en regla
+        run: uv run python -m infra.ci.cuarentena
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  motor:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - run: uv run pytest packages/engine/pruebas
+
+  api:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.11@sha256:0b81cec82228160abfa753aeaad0609b709eb26eeb950f2e404ad2326e1cc370
+        env:
+          POSTGRES_PASSWORD: clave-falsa-ci-postgres
+          POSTGRES_DB: abasto
+          # La misma intercalación que el PostgreSQL local (C.UTF-8 propia de PostgreSQL), no la en_US.utf8 de la imagen.
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C --locale-provider=builtin --builtin-locale=C.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d abasto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - name: Roles de la base (psql 15 o más nuevo, ya viene en el runner)
+        run: |
+          psql --version
+          uv run python -m infra.ci.preparar_bd
+      - name: Pruebas de la API y del trabajador
+        run: >-
+          uv run pytest apps/api/pruebas -m "not objetos_rotos"
+          --ignore=apps/api/pruebas/aislamiento
+          --ignore=apps/api/pruebas/migraciones
+          --ignore=apps/api/pruebas/calidad
+          --ignore=apps/api/pruebas/seguridad
+
+  migraciones:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.11@sha256:0b81cec82228160abfa753aeaad0609b709eb26eeb950f2e404ad2326e1cc370
+        env:
+          POSTGRES_PASSWORD: clave-falsa-ci-postgres
+          POSTGRES_DB: abasto
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C --locale-provider=builtin --builtin-locale=C.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d abasto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - name: Roles de la base
+        run: uv run python -m infra.ci.preparar_bd
+      - name: Pruebas de migraciones
+        run: uv run pytest apps/api/pruebas/migraciones infra/ci/pruebas/test_compatibilidad_anterior.py
+      - name: Compatibilidad con la versión anterior
+        run: uv run python -m infra.ci.compatibilidad_anterior --base "$BASE"
+
+  aislamiento:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.11@sha256:0b81cec82228160abfa753aeaad0609b709eb26eeb950f2e404ad2326e1cc370
+        env:
+          POSTGRES_PASSWORD: clave-falsa-ci-postgres
+          POSTGRES_DB: abasto
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C --locale-provider=builtin --builtin-locale=C.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d abasto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - name: Roles de la base
+        run: uv run python -m infra.ci.preparar_bd
+      - name: Pruebas de aislamiento (sin tolerancia a fallas)
+        run: uv run pytest apps/api/pruebas/aislamiento
+
+  web:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - run: npm ci
+      - run: npm run prueba -w apps/web
+      - name: Tipos de la API al día
+        run: npm run tipos:api -w apps/web && git diff --exit-code apps/web/src/api/esquema.d.ts
+
+  recorridos:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.11@sha256:0b81cec82228160abfa753aeaad0609b709eb26eeb950f2e404ad2326e1cc370
+        env:
+          POSTGRES_PASSWORD: clave-falsa-ci-postgres
+          POSTGRES_DB: abasto
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C --locale-provider=builtin --builtin-locale=C.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d abasto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: playwright-${{ runner.os }}-
+      - run: npm ci
+      - name: Migrar la base
+        run: uv run python -m infra.ci.preparar_bd --migrar
+      - run: npm run build -w apps/web
+      - run: npx --no-install playwright install --with-deps chromium firefox webkit
+      - name: Recorridos en tres navegadores
+        # `uv run --env-file .env` de la configuración de Playwright pide el archivo: en CI va vacío y manda el entorno del job.
+        run: |
+          touch .env
+          export ABASTO_ESQUEMA_ESPERADO="$(uv run python -c 'from abasto_api.bd.revision import cabeza_esperada; print(cabeza_esperada())')"
+          npx --no-install playwright test -c pruebas_e2e
+        env:
+          API_URL: http://127.0.0.1:8000
+      - name: Resultados de los recorridos
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: pruebas_e2e/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  seguridad:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    services:
+      postgres:
+        image: postgres:17.11@sha256:0b81cec82228160abfa753aeaad0609b709eb26eeb950f2e404ad2326e1cc370
+        env:
+          POSTGRES_PASSWORD: clave-falsa-ci-postgres
+          POSTGRES_DB: abasto
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C --locale-provider=builtin --builtin-locale=C.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d abasto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - name: Roles de la base
+        run: uv run python -m infra.ci.preparar_bd
+      - name: Instalar gitleaks (verifica el SHA256 de binarios.toml)
+        run: bash infra/ci/instalar_gitleaks.sh
+      - name: Secretos en los commits del cambio
+        # Sin diferencia (primer empuje: la base es el propio commit) se revisa toda la historia.
+        run: |
+          if [ "$(git rev-parse "$BASE")" = "$(git rev-parse HEAD)" ]; then rango="HEAD"; else rango="$BASE..HEAD"; fi
+          gitleaks git --log-opts="$rango" --redact --no-banner -v
+      - name: Auditar dependencias
+        run: |
+          uv export --frozen --no-dev --no-emit-workspace --no-hashes --format requirements.txt -o "$RUNNER_TEMP/requisitos.txt"
+          uv run pip-audit -r "$RUNNER_TEMP/requisitos.txt" --no-deps --disable-pip --format json > "$RUNNER_TEMP/pip.json" || true
+          npm audit --omit=dev --json > "$RUNNER_TEMP/npm.json" || true
+          codigo=0
+          uv run python -m infra.ci.auditar --npm "$RUNNER_TEMP/npm.json" --pip "$RUNNER_TEMP/pip.json" --avisos "$RUNNER_TEMP/avisos.md" || codigo=$?
+          if [ -f "$RUNNER_TEMP/avisos.md" ]; then
+            gh issue create --label aviso-seguridad --title "Aviso de seguridad en dependencias (${GITHUB_SHA::7})" --body-file "$RUNNER_TEMP/avisos.md"
+          fi
+          exit "$codigo"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - name: Antigüedad de las dependencias nuevas
+        run: uv run python -m infra.ci.antiguedad --base "$BASE"
+        env:
+          ETIQUETAS_PR: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          CUERPO_PR: ${{ github.event.pull_request.body }}
+      - name: Pruebas de seguridad y de datos personales
+        run: uv run pytest apps/api/pruebas/seguridad infra/ci/pruebas/seguridad infra/ci/pruebas/test_sin_datos_prototipo.py
+        env:
+          ABASTO_EXIGIR_HASHES: "si"
+          HASHES_PROHIBIDOS: ${{ secrets.HASHES_PROHIBIDOS }}
+
+  construccion:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - run: npm ci
+      - run: npm run build -w apps/web
+      - name: Construir la API como Render (sin dependencias de desarrollo)
+        run: uv sync --frozen --no-dev --package abasto-api
+      - name: Cargar los dos puntos de entrada
+        run: |
+          .venv/bin/python -c "from abasto_api.principal import iniciar_api, iniciar_trabajador"
+          test -x .venv/bin/abasto-api

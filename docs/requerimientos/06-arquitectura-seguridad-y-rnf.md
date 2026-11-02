@@ -1247,9 +1247,9 @@ Los casos dorados del motor y la equivalencia con el prototipo son de 03. El mé
 | `migraciones` | RF-PRU-008 |
 | `aislamiento` | RF-PRU-001 a RF-PRU-003 |
 | `web` | Pruebas de la web (vitest) |
-| `recorridos` | RF-PRU-004 |
+| `recorridos` | RF-PRU-004. En B0 corre solo el recorrido mínimo en tres navegadores (decisión 14 del plan de B0) |
 | `seguridad` | RF-PRU-009 y la prueba de datos personales de RF-SEG-025.CA3 |
-| `construccion` | Construcción de la web y de la imagen de la API y el trabajador |
+| `construccion` | Construcción de la web (`next build`), instalación de la API sin dependencias de desarrollo (`uv sync --frozen --no-dev`) y carga de los puntos de entrada de la API y del trabajador. Hasta B10 no hay imagen que construir, porque Render gratis usa el runtime nativo de Python (C2, D8 del plan de B0) |
 
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Cada cambio propuesto a la rama principal debe correr las 9 verificaciones de la tabla, y las reglas de la rama deben exigirlas todas como obligatorias.

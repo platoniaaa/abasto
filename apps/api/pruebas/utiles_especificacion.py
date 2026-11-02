@@ -236,6 +236,25 @@ def funciones_puerta(ruta_07: Path) -> set[str]:
     return funciones
 
 
+def criterio_de(ruta: Path, id_: str, ca: str) -> str:
+    """El texto del criterio `ca` (por ejemplo `CA2`) del requisito `id_` (por ejemplo `RF-ARQ-004`), sin numeración ni etiqueta.
+
+    El requisito empieza en su encabezado `#### <id_> ·` y termina en el siguiente `#### `. Lanza `ValueError` si no está.
+    """
+    lineas = _lineas_de(ruta)
+    inicio = next((i for i, linea in enumerate(lineas) if linea.startswith(f"#### {id_} ")), None)
+    if inicio is None:
+        raise ValueError(f"No hay un requisito {id_} en {ruta.name}")
+    patron = re.compile(rf"\s*\d+\.\s+\*\*{re.escape(ca)} \([^)]*\)\.\*\*\s*(.*)")
+    for linea in lineas[inicio + 1 :]:
+        if linea.startswith("#### "):
+            break
+        coincidencia = patron.fullmatch(linea)
+        if coincidencia:
+            return coincidencia.group(1)
+    raise ValueError(f"El requisito {id_} de {ruta.name} no tiene el criterio {ca}")
+
+
 _CODIGO_DE_ERROR = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*")
 _LARGO_MINIMO_DE_CODIGO = 4
 

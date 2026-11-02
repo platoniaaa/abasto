@@ -1,0 +1,36 @@
+# Blueprint de Render para el ambiente de pruebas (06 RF-ARQ-004.CA2, RF-ARQ-003.CA1; desviaciones D2 y D7 del plan de B0).
+#
+# Un solo servicio web gratis: la API y el trabajador de Procrastinate corren en el mismo proceso (TRABAJADOR_EN_PROCESO=si, C2 y D2).
+# La región es Virginia (RF-ARQ-004.CA1) y no se cambia sin la aprobación del fundador (CA5): una prueba de calidad falla si cambia.
+# Los valores con `sync: false` los escribe el fundador en el panel de Render (RF-MET-020.CA3); aquí no hay ningún secreto.
+services:
+  - type: web
+    name: abasto-api-pruebas
+    runtime: python
+    plan: free
+    region: virginia
+    # El despliegue lo dispara `principal.yml` con el gancho de Render y un commit exacto, no cada empuje a la rama
+    # (campo confirmado en https://render.com/docs/blueprint-spec: `autoDeployTrigger` reemplaza al obsoleto `autoDeploy`).
+    autoDeployTrigger: "off"
+    # uv se instala con su hash (`requisitos-uv.txt`) y `uv sync --frozen` deja las dependencias exactas de uv.lock, sin las de desarrollo.
+    buildCommand: pip install --require-hashes -r infra/render/requisitos-uv.txt && uv sync --frozen --no-dev --package abasto-api
+    # El arranque no usa uv: `uv sync --frozen` desinstala del mismo .venv el `uv` que puso pip.
+    startCommand: .venv/bin/abasto-api
+    # El chequeo de salud no toca la base: con Supabase pausado, Render reiniciaría la API en bucle. La condición de lista
+    # (/api/v1/salud/lista) la vigila `esperar_version` en el despliegue (Tarea 22).
+    healthCheckPath: /api/v1/salud
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.10
+      - key: ABASTO_AMBIENTE
+        value: pruebas
+      - key: TRABAJADOR_EN_PROCESO
+        value: "si"
+      - key: BD_API_URL
+        sync: false
+      - key: BD_TRABAJADOR_URL
+        sync: false
+      - key: CURSOR_CLAVE_HMAC
+        sync: false
+      - key: SENTRY_DSN_API
+        sync: false
