@@ -21,7 +21,7 @@ Supabase, Vercel, Render y Sentry se agregan en las Tareas 25 y 26, cuando el fu
 
 ## Minutos de CI
 
-GitHub cobra cada job redondeado hacia arriba al minuto, y los jobs saltados no cuentan. Las cifras salen de `gh run view <id> --json jobs` (`completedAt` menos `startedAt` de cada job). Las corridas medidas son las primeras del repositorio, con la caché de uv, npm y Playwright vacía.
+GitHub cobra cada job redondeado hacia arriba al minuto, y los jobs saltados no cuentan. Las cifras salen de `gh run view <id> --json jobs` (`completedAt` menos `startedAt` de cada job). Las dos primeras corridas son las primeras del repositorio, con la caché de uv, npm y Playwright vacía; la tercera ya usa esa caché.
 
 | Corrida | Qué es | Duración | Minutos cobrados |
 |---|---|---|---|
