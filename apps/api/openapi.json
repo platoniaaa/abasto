@@ -1,0 +1,102 @@
+{
+  "components": {
+    "schemas": {
+      "RespuestaSalud": {
+        "description": "La API está viva: su versión y la revisión de esquema que espera.",
+        "properties": {
+          "esquema": {
+            "title": "Esquema",
+            "type": "string"
+          },
+          "estado": {
+            "const": "ok",
+            "title": "Estado",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estado",
+          "version",
+          "esquema"
+        ],
+        "title": "RespuestaSalud",
+        "type": "object"
+      },
+      "RespuestaSaludLista": {
+        "description": "La API está lista para atender: la revisión de esquema que tiene la base.",
+        "properties": {
+          "esquema": {
+            "title": "Esquema",
+            "type": "string"
+          },
+          "estado": {
+            "const": "lista",
+            "title": "Estado",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estado",
+          "esquema"
+        ],
+        "title": "RespuestaSaludLista",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Abasto",
+    "version": "contrato"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/salud": {
+      "get": {
+        "description": "La API responde. No consulta la base.",
+        "operationId": "salud_api_v1_salud_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSalud"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Salud",
+        "tags": [
+          "salud"
+        ]
+      }
+    },
+    "/api/v1/salud/lista": {
+      "get": {
+        "description": "La API puede atender: la base responde y no está atrasada. 503 `SERVICIO_NO_DISPONIBLE` (base) si no.",
+        "operationId": "salud_lista_api_v1_salud_lista_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSaludLista"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Salud Lista",
+        "tags": [
+          "salud"
+        ]
+      }
+    }
+  }
+}

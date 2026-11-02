@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "tipos": "tsc --noEmit",
+    "tipos:api": "openapi-typescript ../api/openapi.json -o src/api/esquema.d.ts",
     "prueba": "vitest run --typecheck"
   },
   "browserslist": [
