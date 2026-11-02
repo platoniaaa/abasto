@@ -401,6 +401,7 @@ def test_aislamiento_convierte_en_falla_skip_xfail_y_cuarentena(pytester, cuerpo
 def test_aislamiento_deja_pasar_una_prueba_normal(pytester) -> None:
     pytester.makeconftest(CONFTEST_AISLAMIENTO.read_text(encoding="utf-8"))
     pytester.makepyfile("def test_x(): assert True\n")
+    pytester.runpytest().assert_outcomes(passed=1)
 
 
 @pytest.mark.criterio("RF-PRU-003.CA7")
