@@ -9,14 +9,17 @@ Si la URL no es del clúster local (`127.0.0.1`), `conexion_migrada` se conecta 
 """
 
 import os
+import secrets
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import date
 from typing import Any
 
 import psycopg
+import psycopg.sql
 import pytest
 from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_que_falla` se registra al importarla
+    RolTemporal,
     UrlsBase,
     es_url_local,
     migraciones_con_revision_que_falla,
@@ -24,8 +27,12 @@ from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_qu
     urls_de_base_objetivo,
 )
 
+from abasto_api.bd.adaptador import Motores, crear_motores
+from abasto_api.claves import ClavesPlataforma
+from abasto_api.config import Configuracion, cargar_configuracion
 from infra.ci.cuarentena import marcar_cuarentenas_vigentes
-from infra.local.bd_local import aplicar_migraciones, borrar_base, crear_base
+from infra.local.bd_local import aplicar_migraciones, borrar_base, crear_base, url_de_rol
+from infra.local.scram import verificador_scram
 from infra.pruebas_comunes import conexion_admin_de_sesion
 
 
@@ -126,35 +133,90 @@ def base_desechable(base_migrada: UrlsBase, conexion_admin: psycopg.Connection[A
 
 
 @pytest.fixture(scope="session")
-def conexion_migrada(base_migrada: UrlsBase, request: pytest.FixtureRequest) -> Iterator[psycopg.Connection[Any]]:
-    """Conexión de lectura al esquema migrado: `abasto_migraciones`, en autocommit y con `default_transaction_read_only = on`.
+def base_de_lectura(base_migrada: UrlsBase, request: pytest.FixtureRequest) -> Iterator[UrlsBase]:
+    """Una copia `abasto_lectura_<hex8>` de la plantilla migrada, compartida por toda la sesión, para conectarse a ella.
 
-    Es una copia `abasto_lectura_<hex8>` de la plantilla, compartida por toda la sesión. En autocommit, un error esperado (una
-    violación de CHECK, por ejemplo) no deja abortada la transacción de las pruebas que vienen después; y en solo lectura, una
-    prueba que escriba falla en vez de contaminar a las demás. Las pruebas que escriben usan `conexion_desechable`.
+    Las conexiones a la plantilla impedirían copiarla, así que `conexion_migrada` y `motores_migrados` usan esta copia.
 
-    Con `BD_OBJETIVO_URL` de un ambiente remoto, no hay clúster local ni copia: se conecta directo a esa base, también en solo
-    lectura.
+    Con `BD_OBJETIVO_URL` de un ambiente remoto, no hay clúster local ni copia: es esa misma base, que solo se lee.
     """
     objetivo = _url_objetivo()
     if objetivo is not None and not es_url_local(objetivo):
-        with psycopg.connect(base_migrada.migraciones, autocommit=True) as directa:
-            directa.execute("SET default_transaction_read_only = on")
-            yield directa
+        yield base_migrada
         return
     request.getfixturevalue("conexion_admin")
     nombre = _nombre_nuevo("abasto_lectura")
     url_admin = os.environ["BD_ADMIN_URL"]
     crear_base(url_admin, nombre, plantilla=base_migrada.nombre)
-    conexion: psycopg.Connection[Any] | None = None
     try:
-        conexion = psycopg.connect(urls_base(nombre).migraciones, autocommit=True)
+        yield urls_base(nombre)
+    finally:
+        borrar_base(url_admin, nombre)
+
+
+@pytest.fixture(scope="session")
+def conexion_migrada(base_de_lectura: UrlsBase) -> Iterator[psycopg.Connection[Any]]:
+    """Conexión de lectura al esquema migrado: `abasto_migraciones`, en autocommit y con `default_transaction_read_only = on`.
+
+    Es la base `base_de_lectura`. En autocommit, un error esperado (una violación de CHECK, por ejemplo) no deja abortada la
+    transacción de las pruebas que vienen después; y en solo lectura, una prueba que escriba falla en vez de contaminar a las
+    demás. Las pruebas que escriben usan `conexion_desechable`. Con `BD_OBJETIVO_URL` remota se conecta directo a esa base,
+    también en solo lectura.
+    """
+    with psycopg.connect(base_de_lectura.migraciones, autocommit=True) as conexion:
         conexion.execute("SET default_transaction_read_only = on")
         yield conexion
+
+
+@pytest.fixture(scope="session")
+def config_migrada(base_de_lectura: UrlsBase) -> Configuracion:
+    """Una `Configuracion` local cuyas URL de la API y del trabajador apuntan a la base migrada de lectura."""
+    return cargar_configuracion(
+        {
+            "ABASTO_AMBIENTE": "local",
+            "ABASTO_VERSION": "prueba",
+            "BD_API_URL": base_de_lectura.api,
+            "BD_TRABAJADOR_URL": base_de_lectura.trabajador,
+            "CURSOR_CLAVE_HMAC": secrets.token_urlsafe(32),
+        }
+    )
+
+
+@pytest.fixture(scope="session")
+async def motores_migrados(config_migrada: Configuracion) -> AsyncIterator[Motores]:
+    """Los motores de la API y del trabajador hacia la base migrada; al terminar se cierran los dos pools."""
+    motores = crear_motores(config_migrada, ClavesPlataforma.por_defecto())
+    try:
+        yield motores
     finally:
-        if conexion is not None:
-            conexion.close()
-        borrar_base(url_admin, nombre)
+        await motores.api.dispose()
+        await motores.trabajador.dispose()
+
+
+@pytest.fixture
+def rol_temporal_dueno(base_desechable: UrlsBase, conexion_admin: psycopg.Connection[Any]) -> Iterator[RolTemporal]:
+    """Un rol de inicio de sesión temporal, dueño de `abasto.demo` en `base_desechable`; se borra al terminar la prueba."""
+    nombre = _nombre_nuevo("abasto_dueno_prueba")
+    clave = secrets.token_urlsafe(24)
+    # A PostgreSQL solo llega el verificador SCRAM, nunca la clave en claro.
+    conexion_admin.execute(
+        psycopg.sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+            psycopg.sql.Identifier(nombre), psycopg.sql.Literal(verificador_scram(clave))
+        )
+    )
+    try:
+        with psycopg.connect(base_desechable.admin, autocommit=True) as conexion:
+            rol = psycopg.sql.Identifier(nombre)
+            conexion.execute(psycopg.sql.SQL("GRANT USAGE, CREATE ON SCHEMA abasto TO {}").format(rol))
+            conexion.execute("CREATE TABLE abasto.demo (id integer)")
+            conexion.execute(psycopg.sql.SQL("ALTER TABLE abasto.demo OWNER TO {}").format(rol))
+        yield RolTemporal(
+            nombre=nombre, url=url_de_rol(nombre, clave, os.environ["BD_HOST"], os.environ["BD_PUERTO"], base_desechable.nombre)
+        )
+    finally:
+        with psycopg.connect(base_desechable.admin, autocommit=True) as conexion:
+            conexion.execute(psycopg.sql.SQL("DROP OWNED BY {}").format(psycopg.sql.Identifier(nombre)))
+        conexion_admin.execute(psycopg.sql.SQL("DROP ROLE {}").format(psycopg.sql.Identifier(nombre)))
 
 
 @pytest.fixture

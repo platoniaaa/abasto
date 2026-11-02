@@ -1,10 +1,12 @@
 """Regla de importación de CI: qué paquetes no puede importar cada parte del código.
 
-Cubre la pureza del motor (06 RF-ARQ-002.CA2), el aislamiento de `anthropic` en su adaptador (06 RF-ARQ-011.CA4) y las llamadas
-que el código de producción no puede hacer (`create_all`, `upgrade`; 07 RF-BD-027.CA4 y CA6).
+Cubre la pureza del motor (06 RF-ARQ-002.CA2), el aislamiento de `anthropic` en su adaptador (06 RF-ARQ-011.CA4), las llamadas
+que el código de producción no puede hacer (`create_all`, `upgrade`; 07 RF-BD-027.CA4 y CA6) y la regla de sesiones: solo el
+adaptador de base crea conexiones (06 RF-SEG-003.CA4) y nadie fija el contexto en la sesión (RF-ARQ-006.CA3).
 """
 
 import ast
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -65,3 +67,80 @@ def llamadas_a(raiz: Path, nombres: Sequence[str]) -> list[tuple[str, str]]:
             if isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute) and nodo.func.attr in nombres:
                 encontradas.add((ruta, nodo.func.attr))
     return sorted(encontradas)
+
+
+ADAPTADOR_DE_BASE = "bd/adaptador.py"
+"""Único módulo de `abasto_api` que puede crear motores, sesiones y conexiones."""
+
+NOMBRES_DE_CONEXION: frozenset[str] = frozenset(
+    {"create_async_engine", "create_engine", "async_sessionmaker", "sessionmaker", "PsycopgConnector"}
+)
+LLAMADAS_DE_SESION: frozenset[str] = frozenset({"AsyncSession", "Session"})
+CONSTRUCTORES_DE_CONEXION: frozenset[tuple[str, str]] = frozenset({("psycopg", "connect"), ("AsyncConnection", "connect")})
+
+
+def _archivos_python(raiz: Path) -> list[Path]:
+    if not raiz.is_dir():
+        raise FileNotFoundError(f"La raíz a revisar no existe o no es un directorio: {raiz}")
+    return sorted(raiz.rglob("*.py"))
+
+
+def _nombre_de_conexion(nodo: ast.AST) -> str | None:
+    """El nombre prohibido que `nodo` usa para abrir una conexión, o `None`."""
+    if isinstance(nodo, ast.Name) and nodo.id in NOMBRES_DE_CONEXION:
+        return nodo.id
+    if isinstance(nodo, ast.ImportFrom):
+        for alias in nodo.names:
+            if alias.name in NOMBRES_DE_CONEXION:
+                return alias.name
+            if nodo.module == "psycopg" and alias.name == "connect":
+                return "psycopg.connect"
+    if isinstance(nodo, ast.Attribute):
+        if nodo.attr in NOMBRES_DE_CONEXION:
+            return nodo.attr
+        base = nodo.value
+        propietario = base.id if isinstance(base, ast.Name) else base.attr if isinstance(base, ast.Attribute) else None
+        if propietario is not None and (propietario, nodo.attr) in CONSTRUCTORES_DE_CONEXION:
+            return f"{propietario}.{nodo.attr}"
+    if isinstance(nodo, ast.Call):
+        funcion = nodo.func
+        llamada = funcion.id if isinstance(funcion, ast.Name) else funcion.attr if isinstance(funcion, ast.Attribute) else None
+        if llamada in LLAMADAS_DE_SESION:
+            return f"{llamada}("
+    return None
+
+
+def usos_de_conexion_fuera_del_adaptador(raiz: Path) -> list[tuple[str, str]]:
+    """Pares (ruta relativa a `raiz`, nombre) de cada creación de motor, sesión o conexión fuera de `bd/adaptador.py`.
+
+    Los nombres vigilados son `create_async_engine`, `create_engine`, `async_sessionmaker`, `sessionmaker`, `AsyncSession(`,
+    `Session(`, `psycopg.connect`, `AsyncConnection.connect` y `PsycopgConnector`. Sin repetir y ordenados.
+    """
+    encontrados: set[tuple[str, str]] = set()
+    for archivo in _archivos_python(raiz):
+        ruta = archivo.relative_to(raiz).as_posix()
+        if ruta == ADAPTADOR_DE_BASE:
+            continue
+        for nodo in ast.walk(ast.parse(archivo.read_bytes(), filename=ruta)):
+            if (nombre := _nombre_de_conexion(nodo)) is not None:
+                encontrados.add((ruta, nombre))
+    return sorted(encontrados)
+
+
+_SET_DE_CONTEXTO = re.compile(r"\bSET\s+(?:SESSION\s+)?app\.", re.IGNORECASE)
+_SET_CONFIG_DE_SESION = re.compile(r"set_config\s*\([^)]*,\s*(?:'false'|false)\s*\)", re.IGNORECASE)
+
+
+def contexto_de_sesion(raiz: Path) -> list[tuple[str, int]]:
+    """Pares (ruta relativa a `raiz`, línea) donde el código fija un `app.*` para toda la sesión.
+
+    Es un `SET app.` (o `SET SESSION app.`) o un `set_config(..., false)`. El contexto de empresa va solo dentro de la transacción
+    (`SET LOCAL` o `set_config(..., true)`), para que un pooler en modo sesión no lo filtre entre solicitudes.
+    """
+    encontrados: list[tuple[str, int]] = []
+    for archivo in _archivos_python(raiz):
+        ruta = archivo.relative_to(raiz).as_posix()
+        for numero, linea in enumerate(archivo.read_text(encoding="utf-8").splitlines(), start=1):
+            if _SET_DE_CONTEXTO.search(linea) or _SET_CONFIG_DE_SESION.search(linea):
+                encontrados.append((ruta, numero))
+    return sorted(encontrados)

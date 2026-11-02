@@ -17,8 +17,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from abasto_api.ubicaciones import RUTA_ALEMBIC_INI, RUTA_MIGRACIONES
+from abasto_api.url_conexion import url_sqlalchemy
 from infra.local.bd_local import config_de_alembic, url_de_rol
 
 # Usuario sintético fijo de las pruebas (por ejemplo, el de `app.usuario_id` en las pruebas de `app.marcar_actualizacion`).
@@ -40,6 +42,19 @@ class UrlsBase:
     api: str
     trabajador: str
     auth: str
+
+
+@dataclass(frozen=True)
+class RolTemporal:
+    """Un rol de inicio de sesión creado solo para una prueba: su nombre y su URL libpq contra la base de la prueba."""
+
+    nombre: str
+    url: str
+
+
+def motor_de(rol: RolTemporal) -> AsyncEngine:
+    """Un motor asíncrono con el rol temporal. Quien lo pide lo cierra con `await motor.dispose()`."""
+    return create_async_engine(url_sqlalchemy(rol.url))
 
 
 def urls_base(nombre: str, entorno: Mapping[str, str] = os.environ) -> UrlsBase:

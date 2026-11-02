@@ -1,0 +1,161 @@
+"""Adaptador único de base de datos (06 RF-ARQ-002.CA3, RF-ARQ-006, RF-SEG-003.CA4).
+
+Es el único módulo de `abasto_api` que crea motores, sesiones o conexiones (`infra.ci.importaciones` lo vigila). Aquí viven la
+fábrica de bucle de asyncio, los motores de la API y del trabajador con sus pools y tiempos de espera, la comprobación de rol,
+la lectura de la revisión y la lectura de las claves de plataforma. El contexto de empresa no se fija en la sesión: los tiempos de
+espera no son datos de contexto (RF-ARQ-006.CA3).
+"""
+
+import asyncio
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import psycopg
+from sqlalchemy import event, text
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+
+from abasto_api.claves import ClavesPlataforma
+from abasto_api.config import Configuracion
+from abasto_api.url_conexion import url_sqlalchemy as url_sqlalchemy  # una sola copia, en url_conexion; se reexporta tal cual
+
+ESPERA_EN_TRANSACCION = "60s"
+"""`idle_in_transaction_session_timeout` de ambos motores: un tiempo de espera, no un umbral de negocio."""
+
+_FALLAS_DE_CONEXION = (OSError, OperationalError, InterfaceError, psycopg.OperationalError)
+
+
+def fabrica_de_bucle() -> asyncio.AbstractEventLoop:
+    """`SelectorEventLoop` en Windows (psycopg async no funciona con el `ProactorEventLoop`) y el bucle normal en el resto.
+
+    Todo `asyncio.run` del proyecto usa `loop_factory=fabrica_de_bucle`, y todo `TestClient` se crea con
+    `backend_options={"loop_factory": fabrica_de_bucle}`.
+    """
+    if sys.platform == "win32":
+        return asyncio.SelectorEventLoop()
+    return asyncio.new_event_loop()
+
+
+class ErrorRolIndebido(Exception):  # noqa: N818 -- el nombre lo fija la interfaz de la Tarea 9
+    """La conexión no usa el rol esperado, o el rol salta la RLS o es dueño de tablas."""
+
+
+class ErrorBaseInalcanzable(Exception):  # noqa: N818 -- el nombre lo fija la interfaz de la Tarea 9
+    """No se pudo hablar con la base (pausada, red caída, pooler frío). No es un error de configuración: se reintenta."""
+
+
+@dataclass(frozen=True)
+class Motores:
+    """Un motor por pieza: cada una con su rol, su pool y su cadena de conexión."""
+
+    api: AsyncEngine
+    trabajador: AsyncEngine
+
+
+def _con_tiempos(motor: AsyncEngine, sentencias: Sequence[str]) -> AsyncEngine:
+    @event.listens_for(motor.sync_engine, "connect")
+    def _al_conectar(conexion: Any, _registro: Any) -> None:
+        cursor = conexion.cursor()
+        try:
+            for sentencia in sentencias:
+                cursor.execute(sentencia)
+        finally:
+            cursor.close()
+        conexion.commit()  # un SET dentro de una transacción abierta se perdería con el primer rollback del pool
+
+    return motor
+
+
+def crear_motores(config: Configuracion, claves: ClavesPlataforma) -> Motores:
+    """Los motores de la API y del trabajador, con `pool_size` por pieza, sin sobrecupo y con sus tiempos de espera."""
+    espera_api = f"SET statement_timeout = '{claves.bd_timeout_api_segundos}s'"
+    espera_transaccion = f"SET idle_in_transaction_session_timeout = '{ESPERA_EN_TRANSACCION}'"
+    api = create_async_engine(
+        url_sqlalchemy(config.bd_api_url.get_secret_value()),
+        pool_size=claves.bd_pool_api_max,
+        max_overflow=0,
+        pool_pre_ping=True,
+    )
+    trabajador = create_async_engine(
+        url_sqlalchemy(config.bd_trabajador_url.get_secret_value()),
+        pool_size=claves.bd_pool_trabajador_max,
+        max_overflow=0,
+        pool_pre_ping=True,
+    )
+    return Motores(
+        api=_con_tiempos(api, [espera_api, espera_transaccion]),
+        trabajador=_con_tiempos(trabajador, [espera_transaccion]),
+    )
+
+
+async def verificar_rol(motor: AsyncEngine, rol_esperado: str) -> None:
+    """Comprueba que la conexión usa `rol_esperado`, que ese rol no salta la RLS y que no es dueño de tablas de `abasto`.
+
+    Lanza `ErrorRolIndebido` si no, y `ErrorBaseInalcanzable` si la base no responde.
+    """
+    try:
+        async with motor.connect() as conexion:
+            usuario = (await conexion.execute(text("SELECT current_user"))).scalar_one()
+            salta_rls = (
+                await conexion.execute(text("SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user"))
+            ).scalar_one()
+            tablas = (
+                (
+                    await conexion.execute(
+                        text(
+                            "SELECT tablename FROM pg_tables WHERE schemaname = 'abasto' AND tableowner = current_user ORDER BY 1"
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+    except _FALLAS_DE_CONEXION as error:
+        raise ErrorBaseInalcanzable("La base no responde.") from error
+    if usuario != rol_esperado:
+        raise ErrorRolIndebido(f"se esperaba {rol_esperado} y la conexión es {usuario}")
+    if salta_rls:
+        raise ErrorRolIndebido(f"el rol {usuario} salta la seguridad por filas (BYPASSRLS)")
+    if tablas:
+        raise ErrorRolIndebido(f"el rol {usuario} es dueño de abasto.{tablas[0]}")
+
+
+async def revision_actual(motor: AsyncEngine) -> str | None:
+    """La revisión de Alembic que tiene la base, o `None` si no hay tabla de versión o está vacía."""
+    try:
+        async with motor.connect() as conexion:
+            existe = (await conexion.execute(text("SELECT to_regclass('abasto.alembic_version') IS NOT NULL"))).scalar_one()
+            if not existe:
+                return None
+            fila = (await conexion.execute(text("SELECT version_num FROM abasto.alembic_version"))).first()
+    except _FALLAS_DE_CONEXION as error:
+        raise ErrorBaseInalcanzable("La base no responde.") from error
+    return None if fila is None else str(fila[0])
+
+
+async def base_responde(motor: AsyncEngine) -> bool:
+    """`True` si la base contesta un `SELECT 1`; cualquier falla de conexión o de consulta es `False`."""
+    try:
+        async with motor.connect() as conexion:
+            await conexion.execute(text("SELECT 1"))
+    except (*_FALLAS_DE_CONEXION, DBAPIError):
+        return False
+    return True
+
+
+async def leer_claves_plataforma(motor: AsyncEngine, nombres: Sequence[str]) -> dict[str, object]:
+    """Clave → valor vigente (la fila de mayor `vigente_desde` que no sea futura) de las `nombres` que existan."""
+    try:
+        async with motor.connect() as conexion:
+            filas = await conexion.execute(
+                text(
+                    "SELECT DISTINCT ON (clave) clave, valor FROM abasto.configuracion_plataforma "
+                    "WHERE clave = ANY(:nombres) AND vigente_desde <= now() ORDER BY clave, vigente_desde DESC"
+                ),
+                {"nombres": list(nombres)},
+            )
+            return dict(filas.tuples().all())
+    except _FALLAS_DE_CONEXION as error:
+        raise ErrorBaseInalcanzable("La base no responde.") from error
