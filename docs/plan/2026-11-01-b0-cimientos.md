@@ -53,8 +53,8 @@
 | D1 | 06 RF-ARQ-011, fila Local: "Postgres 17 en Docker"; CA3: "`docker compose up`". El árbol de RF-ARQ-002 incluye "docker compose local" | En local, PostgreSQL 17 desde un zip verificado y un clúster por worktree con `uv run python -m infra.local.levantar`. En CI se usa `postgres:17.N`, que cumple el texto. El almacenamiento local (B3) y el buzón local (B1, Mailpit en zip) llegan con su bloque. La corrección de 06 va en la Tarea 2 | El equipo no tiene Docker, y los instaladores MSI y EXE se cuelgan esperando UAC | Cuando el fundador instale Docker, si lo decide |
 | D2 | 06 RF-ARQ-001.CA1 ("cada una con su propio servicio") y la fila Trabajador ("Render, servicio de fondo"); RF-ARQ-012.CA2 (orden API → trabajador → web) | La API y el trabajador corren en un solo servicio web gratis, con el trabajador en el lifespan de FastAPI. Cada uno conserva su rol, su pool y su cadena de conexión, y el trabajador mantiene un punto de entrada propio para local. El orden queda migraciones → servicio de Render → web. Las correcciones van en la Tarea 14 | C2: Render gratis no tiene trabajadores de fondo, y sus 750 h al mes alcanzan para un solo servicio | B10 |
 | D3 | 08 RF-MET-020.CA1 y §3.6 ("Organización en GitHub"); 06 RF-PRU-006.CA7 (organización con Team) | El repositorio es privado, en la cuenta personal del fundador, con GitHub Free. Las correcciones van en la Tarea 24 | C2 y C6, y Vercel Hobby no se conecta a repositorios de una organización | B10: se transfiere a una organización con Team y Vercel pasa a Pro |
-| D4 | 06 RF-PRU-006.CA1 a CA3 (reglas de rama obligatorias, sin empujes directos); 08 RF-MET-005.CA1; demo: "queda bloqueado" | Se usan ganchos locales, un único camino de unión (`infra/ci/unir.py`, que exige la rama al día según la API de comparación y un comentario de revisión posterior al último commit, además de la etiqueta), la publicación condicionada a las 9 verificaciones del mismo árbol y la detección de empujes directos o forzados, que abre un aviso y deja `principal.yml` en rojo sin publicar. La demo muestra que no se une ni se publica. Se cumple por disciplina, no por el sistema | C2: GitHub Free con repositorio privado no aplica reglas de rama ni rulesets | B10 (Team). Antes, si el fundador aprueba GitHub Pro (unos 4 USD al mes, sin verificar) o un repositorio público |
-| D5 | 06 RF-SEG-014.CA1 y CA3 ("ambientes de GitHub"; una rama no accede a secretos); RF-SEG-002.CA4 | Los secretos de despliegue a pruebas son secretos del repositorio. GitHub se los entrega a cualquier flujo que dispare un `push` en cualquier rama, con el archivo de flujo de esa rama. Para acotarlo: solo `principal.yml` los cita, ningún flujo se dispara con `push` fuera de `main`, nunca se usa `pull_request_target` (lo prueba `test_flujos.py`), y el gancho `pre-push` rechaza empujar una rama que agregue o cambie un flujo con `push` en otra rama. El riesgo que queda (un agente que se salte el gancho) se acepta por escrito en `docs/operacion/secretos.md` | C2: los ambientes y sus secretos exigen Pro, Team o Enterprise en un repositorio privado. Solo hay datos sintéticos (C1) | B10: ambientes `pruebas` y `produccion` |
+| D4 | 06 RF-PRU-006.CA1 a CA3 (reglas de rama obligatorias, sin empujes directos); 08 RF-MET-005.CA1; demo: "queda bloqueado" | Se usan ganchos locales, un único camino de unión (`infra/ci/unir.py`, que exige la rama al día según la API de comparación y un comentario de revisión que nombra la cabeza actual del PR con `Cabeza: <sha>`, además de la etiqueta), el comentario de revisión con una línea propia `Cabeza: <sha>`, igual al `headRefOid` del PR (el sha completo o un prefijo de 7 o más caracteres), porque la hora de un commit la fija quien lo hace, la publicación condicionada a las 9 verificaciones del mismo árbol y la detección de empujes directos o forzados, que abre un aviso y deja `principal.yml` en rojo sin publicar. La demo muestra que no se une ni se publica. Se cumple por disciplina, no por el sistema | C2: GitHub Free con repositorio privado no aplica reglas de rama ni rulesets | B10 (Team). Antes, si el fundador aprueba GitHub Pro (unos 4 USD al mes, sin verificar) o un repositorio público |
+| D5 | 06 RF-SEG-014.CA1 y CA3 ("ambientes de GitHub"; una rama no accede a secretos); RF-SEG-002.CA4 | Los secretos de despliegue a pruebas son secretos del repositorio. GitHub se los entrega a cualquier flujo que dispare un `push` en cualquier rama, con el archivo de flujo de esa rama. Para acotarlo: solo `principal.yml` los cita, ningún flujo se dispara con `push` fuera de `main`, nunca se usa `pull_request_target` (lo prueba `test_flujos.py`), y el gancho `pre-push` rechaza empujar una rama que agregue o cambie un flujo con `push` en otra rama. Hay un segundo vector: un flujo que cambia en una rama de este mismo repositorio y se dispara con `pull_request` recibe los secretos del repositorio y usa el archivo de flujo de la rama. Por eso, fuera de `principal.yml`, ningún flujo puede citar secretos salvo `HASHES_PROHIBIDOS` (y `GITHUB_TOKEN`, que emite GitHub por ejecución): lo rechaza el gancho de la Tarea 20 y lo prueba `test_flujos.py` de la Tarea 21. El riesgo que queda (un agente que se salte el gancho) se acepta por escrito en `docs/operacion/secretos.md` | C2: los ambientes y sus secretos exigen Pro, Team o Enterprise en un repositorio privado. Solo hay datos sintéticos (C1) | B10: ambientes `pruebas` y `produccion` |
 | D6 | Lo que cita producción: 06 RF-ARQ-012.CA4 y CA7, RF-ARQ-003.CA4, RF-PRU-008.CA3, RNF-BD-001.CA3 y RF-SEG-008.CA1; 07 RF-BD-028.CA2, CA5 y CA7 | Se aplica a pruebas o queda inactivo: los plazos de corrección valen para `main` y pruebas; la compatibilidad se prueba contra `origin/main` mientras no haya una etiqueta `v*`; la vuelta atrás va al último commit desplegado en verde; la comprobación de esquema corre contra pruebas en cada despliegue | C2 y C4: no hay producción hasta B10 | B10 |
 | D7 | 06 RF-ARQ-011, fila Pruebas ("Micro", G1 y P15); RF-ARQ-001, fila Base ("Supabase Pro"); RF-ARQ-006.CA1 (IPv4 dedicada); RF-SEG-008.CA6 (revisión mensual del registro) | Supabase Free en `us-east-1`, siempre por el pooler en modo sesión (5432). P15 se usa solo en local. El registro de pgaudit dura 1 día, así que la revisión mensual se anota como imposible en Free. Antes de migrar pruebas se hace un volcado, porque Free no tiene respaldos | C2 y C4 | B10 |
 | D8 | 06 RF-PRU-006, fila `construccion`: "imagen de la API y el trabajador" | `construccion` corre `next build`, `uv sync --frozen --no-dev` y la carga de los dos puntos de entrada | C2: Render gratis usa el runtime nativo de Python, y no hay imagen que construir | B10, si el servicio pagado usa una imagen |
@@ -105,7 +105,7 @@ Cada decisión indica quién la aprueba. Si el dueño rechaza una, se corrige la
 6. Para las funciones SECURITY DEFINER, B0 comprueba que no haya ninguna fuera de 07 §3.3.4; la igualdad exacta (RF-PRU-001.CA5, RF-BD-007.CA1) se exige desde B1. La comparación del texto de las políticas (RF-PRU-001.CA1) también rige desde B1, con RF-BD-005.
 7. `campos_requeridos.txt` crece por bloque: cada revisión que crea una tabla agrega sus campos de 00 §5 y de la §5 del capítulo dueño. Aprueba 07.
 8. La regla de 14 días rige desde B0: `exclude-newer` de uv y `before` de npm valen la fecha de fijación menos 14 días. Los runtimes quedan en Python 3.14.10, Node 24.22.2 y uv 0.13.6, de la tabla; tienen menos de 14 días hoy, pero los cumplen el 08-11 y el 10-11, antes de B1. Todo se vuelve a fijar al comenzar B1 (RF-ARQ-003.CA2). Si B1 fija una versión de `better-auth` distinta de 1.7.10, vuelve a correr `infra/verificaciones/rutas_better_auth.mjs` con esa versión antes de la tarea de RF-SEG-033. Aprueba 06.
-9. Hay tres claves nuevas [PROPUESTA] en 00 §8.6, que necesitan la aprobación del fundador antes de unir su tarea: `migracion_lock_timeout_segundos` = 5, porque 07 RF-BD-028.CA4 cita un "valor de 06" que no existe; `api_reintento_despues_segundos` = 30, que sirve para `Retry-After`, para reintentar las comprobaciones de arranque y como intervalo de la comprobación de despliegue; y `ci_minutos_mes_max` = 2000 (minutos Linux de GitHub Free en un repositorio privado, investigación del 01-11-2026), que la Tarea 24 compara con la proyección mensual.
+9. Hay tres claves nuevas [PROPUESTA] en 00 §8.6, que necesitan la aprobación del fundador antes de unir su tarea: `migracion_lock_timeout_segundos` = 5, porque 07 RF-BD-028.CA4 cita un "valor de 06" que no existe; `api_reintento_despues_segundos` = 30, que sirve para `Retry-After`, para reintentar las comprobaciones de arranque y como intervalo de la comprobación de despliegue; y `ci_minutos_mes_max` = 2000 (minutos Linux de GitHub Free en un repositorio privado, investigación del 01-11-2026), que la Tarea 24 compara con la proyección mensual. El fundador aprobó `migracion_lock_timeout_segundos` el 01-11-2026; `api_reintento_despues_segundos` queda como valor provisional aprobado por el controlador el 02-11-2026, y el fundador la confirma al cerrar la fase A; `ci_minutos_mes_max` sigue [PROPUESTA] hasta la Tarea 24.
 10. `abasto_migraciones` también es miembro de `abasto_puerta`, porque sin eso no puede dejar las funciones de puerta con ese dueño. Aprueban 06 y 07.
 11. `abasto.alembic_version` tiene RLS forzada, una política para `abasto_owner` y lectura para `abasto_api` y `abasto_worker`, y figura en `infra/sql/tablas_plataforma.txt`.
 12. Nombres que la especificación no fija y que el plan decide: la cabecera `X-Abasto-Solicitud`; los puntos de entrada `abasto-api` y `abasto-trabajador`; el interruptor `TRABAJADOR_EN_PROCESO`; los valores de `pieza` (`api`, `trabajador`, `web`), de `nivel` (`debug`, `info`, `aviso`, `error`) y de `resultado` (`ok`, `rechazado`, `error`); el `estado` de las rutas de salud (`ok`, `lista`); las etiquetas `revision-aprobada`, `main-en-rojo`, `despliegue-fallido`, `empuje-directo` y `aviso-seguridad`; el informe en `docs/operacion/verificaciones-arranque.md`; las variables de `.env.example` (Tarea 2: `ABASTO_*`, `BD_*`, `BD_CLAVE_<ROL>`, `BD_<PIEZA>_URL`, `ABASTO_PG_BIN`, `ABASTO_GITLEAKS`, `PLAYWRIGHT_BROWSERS_PATH`, `TRABAJADOR_EN_PROCESO`, `SENTRY_DSN_API`, `NEXT_PUBLIC_SENTRY_DSN` y `HASHES_PROHIBIDOS`); el secreto `CURSOR_CLAVE_HMAC` (firma del cursor de 07 RF-API-004.CA4, mínimo 32 caracteres, que la Tarea 8 agrega a 06 RF-SEG-014); los secretos de GitHub `BD_MIGRACIONES_PRUEBAS_URL`, `BD_RESPALDO_PRUEBAS_URL`, `RENDER_GANCHO_PRUEBAS`, `VERCEL_TOKEN` y `HASHES_PROHIBIDOS`; y las variables de repositorio `API_PRUEBAS_URL`, `WEB_PRUEBAS_URL`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` y `DESPLIEGUE_PRUEBAS_ACTIVO`.
@@ -122,7 +122,7 @@ Cada decisión indica quién la aprueba. Si el dueño rechaza una, se corrige la
 - D4: la unión sin imposición técnica (0 USD), GitHub Pro (unos 4 USD al mes) o un repositorio público. El plan sigue con la primera mientras él no decida otra cosa.
 - D5: aceptar por escrito el riesgo de los secretos de repositorio, o pagar GitHub Pro.
 - D13: confirmar que la Fase A empieza sin las cuentas base.
-- Decisión 9: los valores de `migracion_lock_timeout_segundos` (5), `api_reintento_despues_segundos` (30) y `ci_minutos_mes_max` (2000).
+- Decisión 9: confirmar `api_reintento_despues_segundos` (30, provisional) al cerrar la fase A y fijar `ci_minutos_mes_max` (2000). `migracion_lock_timeout_segundos` (5) ya la aprobó el 01-11-2026.
 - Si la proyección de minutos de CI de la Tarea 24 supera `ci_minutos_mes_max`: repositorio público o GitHub Pro, antes de B1.
 - La fuente oficial de los feriados de Chile (02 RF-DAT-021.CA3), que necesita la Tarea 4.
 - El nombre de la empresa ficticia del prototipo y sus marcas: él mismo calcula su huella en su terminal (Tarea 17).
@@ -145,7 +145,7 @@ Cada decisión indica quién la aprueba. Si el dueño rechaza una, se corrige la
 | 6 | 5 | A2 |
 | 7 | 4 | A3 |
 | 8 | 2, 3, 4 | A1 |
-| 9 | 8 | A1 |
+| 9 | 4, 8 | A1 |
 | 10 | 9 | A1 |
 | 11 | 10 | A1 |
 | 12 | 11 | A1 |
@@ -243,7 +243,7 @@ Cumple RF-ARQ-002.CA1 (Python), CA2 y CA5 (Python); RF-ARQ-003.CA1 (Python) y CA
   - `infra/ci/importaciones.py`: `MODULOS_PROHIBIDOS_EN_MOTOR: tuple[str, ...]` e `importaciones_prohibidas(raiz: Path, prohibidos: Sequence[str], excluir: Sequence[str] = ()) -> list[tuple[str, str]]`, que devuelve pares (ruta relativa en POSIX, módulo de primer nivel) ordenados.
   - `infra/pruebas_comunes.py`: un `pytest_collection_modifyitems` que marca con `pytest.mark.anyio` toda prueba corrutina, y la fixture de sesión `anyio_backend`, que devuelve `("asyncio", {"loop_factory": asyncio.SelectorEventLoop})` en `win32` y `"asyncio"` en los demás sistemas. Desde pytest 8.4, una prueba `async def` sin plugin falla.
   - `[tool.pytest.ini_options]`: `pythonpath = [".", "apps/api/pruebas"]`, `--import-mode=importlib`, `--strict-markers` y los marcadores `criterio(*ids)`, `bd`, `esquema_vigente`, `objetos_rotos`, `cabeza_propia` (prueba atada a la cabeza o a los archivos de la propia rama; `compatibilidad_anterior` la deja fuera) y `cuarentena(aviso, desde, vence)`.
-  - `[tool.mypy]`: `strict = true`, `files = ["apps/api", "packages/engine", "infra"]`, `explicit_package_bases = true`, `mypy_path = ["apps/api/src", "packages/engine/src", "apps/api/pruebas", "."]` y un `[[tool.mypy.overrides]]` con `module = ["conftest", "*.conftest", "test_*", "*.test_*"]`, `disallow_untyped_defs = false` y `disallow_incomplete_defs = false` (las fixtures van sin anotar en las firmas de prueba).
+  - `[tool.mypy]`: `strict = true`, `files = ["apps/api", "packages/engine", "infra"]`, `explicit_package_bases = true`, `mypy_path = ["apps/api/src", "packages/engine/src", "apps/api/pruebas", "."]` y un `[[tool.mypy.overrides]]` con `disallow_untyped_defs = false` y `disallow_incomplete_defs = false` (las fixtures van sin anotar en las firmas de prueba) para `module = ["conftest", "*.conftest", "*.pruebas.*"]` más el nombre de cada carpeta de prueba de `apps/api/pruebas` con `.*` (`"calidad.*"`, `"bd.*"`, etc.). mypy solo acepta `*` como componente completo del nombre del módulo, así que `test_*` y `*.test_*` se descartan con ruido en stderr y no relajan nada. Una carpeta nueva de `apps/api/pruebas` se agrega a esa lista; si se olvida, falla fuerte con `no-untyped-def`
   - En los dos `pyproject.toml` de los miembros: `[build-system] requires = ["uv_build>=X,<0.14"]` y `build-backend = "uv_build"`, donde X es la última `uv_build` publicada antes del 18-10-2026 (se consulta en PyPI y se anota en `versiones.md`). La plantilla de uv 0.13.6 pide `>=0.13.6`, que `exclude-newer` deja fuera.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
@@ -297,7 +297,7 @@ Recorre `ast.Import` y `ast.ImportFrom` (con `level == 0`) de cada `.py`, se que
 - [ ] **Step 5: Ver que pasan, junto con las reglas de calidad**
 
 Run: `uv run pytest packages/engine/pruebas apps/api/pruebas/calidad -v && uv run ruff format --check . && uv run ruff check . && uv run mypy`
-Expected: `5 passed`, `All checks passed!` y `Success: no issues found`.
+Expected: `6 passed`, `All checks passed!` y `Success: no issues found`.
 
 - [ ] **Step 6: Registrar las versiones**
 
@@ -320,11 +320,13 @@ Cumple RF-ARQ-011.CA3 (ajustado por D1); 08 RF-MET-010.CA1; y la entrada 5 del R
 - Create: `apps/api/pruebas/utiles_bd.py`, `apps/api/pruebas/conftest.py`, `infra/local/pruebas/conftest.py`
 - Modify: `.gitignore` (`.env`, `.local/`); `infra/pruebas_comunes.py` (carga `.env`)
 - Modify: `docs/requerimientos/06-arquitectura-seguridad-y-rnf.md`: RF-ARQ-011, fila Local y CA3 ("con un solo comando: `uv run python -m infra.local.levantar`"); en el árbol de RF-ARQ-002, `infra/` pasa a "PostgreSQL 17 portátil (`infra/local/`), SQL de roles, render.yaml" y los runbooks pasan a `docs/runbooks/`. Se cita D1
-- Test: `apps/api/pruebas/bd/test_roles_sql.py`, `infra/local/pruebas/test_preparar_env.py`, `infra/local/pruebas/test_levantar.py`
+- Modify: `pyproject.toml` y `uv.lock` (`psycopg[binary]` en el grupo `dev`, que el `conftest.py` necesita)
+- Test: `apps/api/pruebas/bd/test_roles_sql.py`, `infra/local/pruebas/test_preparar_env.py`, `infra/local/pruebas/test_levantar.py`, `infra/local/pruebas/test_roles_sin_superusuario.py` y `apps/api/pruebas/calidad/test_bd_admin_fuera_de_la_app.py`
 
 **Interfaces:**
 - Consumes: `infra/local/binarios.toml` (Tarea 0) y `infra.rutas.RAIZ_REPO` (Tarea 1).
 - Produces:
+  - Alcance de `BD_ADMIN_URL` y `BD_CLAVE_POSTGRES`: son del superusuario `postgres` del clúster local y de CI. Solo los usan las herramientas locales (`infra/local`), CI y la preparación de fixtures y de catálogo (`conexion_admin`, `UrlsBase.admin`); nunca se usan para comprobar lo que ve una empresa (para eso van `api`, `trabajador` o `auth`, que no saltan la RLS) ni dentro de `apps/api/src` o `apps/web`. Los docstrings de `UrlsBase`, `urls_base`, `conexion_admin` y `preparar_env` lo dicen, y la prueba de calidad `test_bd_admin_fuera_de_la_app.py` (RF-SEG-001.CA1) falla si algún archivo de `apps/api/src` o de `apps/web` nombra `BD_ADMIN_URL` o `BD_CLAVE_POSTGRES` (y falla si `apps/api/src` no existe, para que una ruta mal escrita no cuente como "sin coincidencias").
   - `.env.example` con todos los valores vacíos: `ABASTO_AMBIENTE`, `ABASTO_VERSION`, `PORT`, `BD_HOST`, `BD_PUERTO`, `BD_NOMBRE`, `BD_CLAVE_POSTGRES`, `BD_CLAVE_ABASTO_MIGRACIONES`, `BD_CLAVE_ABASTO_API`, `BD_CLAVE_ABASTO_WORKER`, `BD_CLAVE_ABASTO_AUTH`, `BD_CLAVE_ABASTO_RESPALDO`, `BD_ADMIN_URL`, `BD_MIGRACIONES_URL`, `BD_API_URL`, `BD_TRABAJADOR_URL`, `ABASTO_PG_BIN`, `ABASTO_GITLEAKS`, `PLAYWRIGHT_BROWSERS_PATH`, `TRABAJADOR_EN_PROCESO`, `CURSOR_CLAVE_HMAC`, `SENTRY_DSN_API`, `NEXT_PUBLIC_SENTRY_DSN` y `HASHES_PROHIBIDOS`. Las URL usan el formato libpq `postgresql://usuario:clave@host:puerto/base?...`.
   - `infra/local/scram.py`: `verificador_scram(clave: str, sal: bytes | None = None, iteraciones: int = 4096) -> str`, que devuelve `SCRAM-SHA-256$4096:<sal>$<StoredKey>:<ServerKey>` calculado en el cliente con `hashlib.pbkdf2_hmac` y `hmac`. La CLI `uv run python -m infra.local.scram` lee la clave de la entrada estándar (nunca como argumento) e imprime el verificador.
   - `infra/local/bd_local.py`: `leer_env(ruta: Path) -> dict[str, str]`; `class ErrorRoles(Exception)`; `aplicar_roles(url_admin: str, entorno: Mapping[str, str], simular_supabase: bool) -> None`, que lanza `ErrorRoles("Falta la variable BD_CLAVE_<ROL>")` antes de tocar la base si falta una clave en `entorno`, y que pasa a psql solo los verificadores (`BD_VERIFICADOR_<ROL>`), nunca la clave; `crear_base(url_admin: str, nombre: str, plantilla: str | None = None) -> None`, que corre `GRANT CREATE ON DATABASE <nombre> TO abasto_owner` justo después de `CREATE DATABASE` (una base creada desde una plantilla no copia su ACL); `borrar_base(url_admin: str, nombre: str) -> None`. Todo `subprocess` de `infra/local` usa `env={**os.environ, **entorno}` (psql necesita `SYSTEMROOT` y `PATH` en Windows) y `stdin=subprocess.DEVNULL`.
@@ -413,19 +415,19 @@ def test_dos_worktrees_puertos_distintos(cluster_temporal) -> None:
 - [ ] **Step 2: Ver que fallan**
 
 Run: `uv run pytest apps/api/pruebas/bd/test_roles_sql.py infra/local/pruebas -v`
-Expected: un error de colección `ModuleNotFoundError: No module named 'infra.local'`.
+Expected: un error de importación del `conftest.py` de `apps/api/pruebas`: `ModuleNotFoundError: No module named 'infra.local.bd_local'`. `infra/local/` ya existe (tiene `binarios.toml`) y Python lo toma como paquete de espacios de nombres, así que lo que falta es el módulo, no el paquete.
 
 - [ ] **Step 3: Escribir `infra/sql/roles.sql`**
 
-Es un guion de psql idempotente que recibe solo los verificadores SCRAM (`BD_VERIFICADOR_<ROL>`), nunca las claves: así una clave no queda en el registro del servidor, ni siquiera con pgaudit (Tarea 25). Si falta un verificador, aborta con un mensaje que lo nombra. Las sentencias con nombres o verificadores se arman con `format(...) \gexec`, porque psql no expande sus variables dentro de `DO`. Crea los roles que no existan y en cada corrida les aplica estos atributos (06 RF-SEG-002):
+Es un guion de psql idempotente que recibe solo los verificadores SCRAM (`BD_VERIFICADOR_<ROL>`), nunca las claves: así una clave no queda en el registro del servidor, ni siquiera con pgaudit (Tarea 25). Si falta un verificador, aborta con un mensaje que lo nombra. Las sentencias con nombres o verificadores se arman con `format(...) \gexec`, porque psql no expande sus variables dentro de `DO`. Crea los roles que no existan y en cada corrida les aplica estos atributos (06 RF-SEG-002), solo los que hoy difieren de lo pedido:
 
 - `abasto_owner`: `NOLOGIN NOBYPASSRLS`.
 - `abasto_migraciones`: `LOGIN BYPASSRLS`, miembro de `abasto_owner` y de `abasto_puerta` (decisión 10).
 - `abasto_puerta`: `NOLOGIN BYPASSRLS`.
-- `abasto_api`, `abasto_worker` y `abasto_auth`: `LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`.
+- `abasto_api`, `abasto_worker` y `abasto_auth`: `LOGIN NOBYPASSRLS NOCREATEDB NOCREATEROLE`.
 - `abasto_respaldo`: `LOGIN BYPASSRLS` con `ALTER ROLE ... SET default_transaction_read_only = on`.
 
-Además corre `GRANT CREATE ON DATABASE <current_database()> TO abasto_owner`. `roles_supabase_simulados.sql` crea `anon`, `authenticated` y `service_role` con `NOLOGIN`, y se usa solo en local y en CI.
+El guion nunca nombra `SUPERUSER` ni `NOSUPERUSER`: desde PostgreSQL 16 solo un superusuario puede nombrar ese atributo en `ALTER ROLE`, aunque sea para dejarlo en falso, y el guion debe correr también como el `postgres` de Supabase (`CREATEROLE` y `BYPASSRLS`, sin `SUPERUSER`; Tarea 25). Un rol nuevo nace sin `SUPERUSER`, y una guarda aborta si alguno de los siete ya es superusuario. Tampoco nombra `NOCREATEDB`, `NOCREATEROLE` ni `NOBYPASSRLS` cuando el rol ya los tiene como se pide, porque nombrarlos exige tener ese mismo atributo. Además corre `GRANT CREATE ON DATABASE <current_database()> TO abasto_owner` y aborta, en vez de seguir con un `WARNING`, si `abasto_owner` no queda con `CREATE` sobre la base. `roles_supabase_simulados.sql` crea `anon`, `authenticated` y `service_role` con `NOLOGIN`, y se usa solo en local y en CI.
 
 - [ ] **Step 4: Implementar `scram`, `bd_local`, `preparar_env` y `levantar`**
 
@@ -435,18 +437,18 @@ Además corre `GRANT CREATE ON DATABASE <current_database()> TO abasto_owner`. `
 - [ ] **Step 5: Ver que pasan**
 
 Run: `uv run python -m infra.local.preparar_env && uv run python -m infra.local.levantar && uv run pytest apps/api/pruebas/bd/test_roles_sql.py infra/local/pruebas -v`
-Expected: la línea `Abasto local listo en 127.0.0.1:20xxx (base abasto, revisión ninguna)` y `10 passed`.
+Expected: la línea `Abasto local listo en 127.0.0.1:20xxx (base abasto, revisión ninguna)` y `59 passed` (las 10 de este paso y las de `test_bd_local.py`, `test_scram.py`, `test_roles_sin_superusuario.py` y las ampliaciones de `test_levantar.py` y `test_preparar_env.py` que lo completan). `levantar` ya corre `preparar_env`, así que el primer comando solo es necesario para ver el `.env` antes de arrancar.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add .env.example .gitignore infra/local infra/sql infra/pruebas_comunes.py apps/api/pruebas/utiles_bd.py apps/api/pruebas/conftest.py apps/api/pruebas/bd docs/requerimientos/06-arquitectura-seguridad-y-rnf.md
+git add .env.example .gitignore pyproject.toml uv.lock infra/local infra/sql infra/pruebas_comunes.py apps/api/pruebas/utiles_bd.py apps/api/pruebas/conftest.py apps/api/pruebas/bd apps/api/pruebas/calidad/test_bd_admin_fuera_de_la_app.py docs/requerimientos/06-arquitectura-seguridad-y-rnf.md
 git commit -m "feat(local): PostgreSQL 17 portátil por worktree y roles idempotentes"
 ```
 
 ### Task 3: Primera migración: esquemas, dominios y contexto
 
-Cumple RF-BD-001.CA2 (respaldo `gen_random_uuid()`), CA4, CA5 y CA7 (dominios); RF-BD-003.CA1 y CA2; RF-BD-027.CA1, CA3 y CA7; RF-BD-028.CA1 y CA4; RF-ARQ-012.CA1 y CA6.
+Cumple RF-BD-001.CA2 (respaldo `gen_random_uuid()`), CA4 y CA5 (dominios); RF-BD-003.CA1 y CA2; RF-BD-027.CA1; RF-BD-028.CA1 y CA4; RF-ARQ-012.CA6. RF-BD-001.CA7 se prueba en la Tarea 5; RF-BD-027.CA3, RF-BD-027.CA7 y RF-ARQ-012.CA1, en la Tarea 7.
 
 **Files:**
 - Create: `apps/api/alembic.ini` (`script_location = migraciones`, `file_template = %%(year)d%%(month).2d%%(day).2d_%%(hour).2d%%(minute).2d_%%(rev)s_%%(slug)s`)
@@ -580,7 +582,7 @@ Expected: `... (base abasto, revisión <rev>)` y `16 passed`.
 
 - [ ] **Step 6: Commit**
 
-**Requiere del fundador:** aprobar `migracion_lock_timeout_segundos` = 5 (decisión 9) antes de unir.
+**Aprobada por el fundador el 01-11-2026:** `migracion_lock_timeout_segundos` = 5 (decisión 9).
 
 ```bash
 git add apps/api/alembic.ini apps/api/migraciones apps/api/src/abasto_api/ubicaciones.py apps/api/src/abasto_api/semilla.py apps/api/src/abasto_api/modelos infra/local apps/api/pruebas docs/requerimientos/00-convenciones-y-glosario.md docs/requerimientos/07-modelo-de-datos-y-api.md
@@ -1050,7 +1052,7 @@ Cumple RF-ARQ-006.CA1 (rol por pieza; el pooler se prueba en la Tarea 25), CA3 y
 - Test: `apps/api/pruebas/bd/test_adaptador.py`, `apps/api/pruebas/calidad/test_regla_sesiones.py`
 
 **Interfaces:**
-- Consumes: `Configuracion` (Tarea 8); `valores_configuracion_semilla` (Tarea 3); `base_migrada` y `base_desechable` (Tarea 3).
+- Consumes: `Configuracion` (Tarea 8); `valores_configuracion_semilla` (Tarea 3) y las claves que la Tarea 4 siembra en `configuracion_plataforma`; `base_migrada` y `base_desechable` (Tarea 3).
 - Produces:
   - `url_sqlalchemy(url: str) -> str`.
   - `fabrica_de_bucle() -> asyncio.AbstractEventLoop`, que devuelve `asyncio.SelectorEventLoop()` si `sys.platform == "win32"` y `asyncio.new_event_loop()` en los demás. Todo `asyncio.run` del proyecto usa `loop_factory=fabrica_de_bucle`, y todo `TestClient` de las pruebas se crea con `backend_options={"loop_factory": fabrica_de_bucle}`.
@@ -1260,7 +1262,7 @@ Expected: `ModuleNotFoundError: No module named 'abasto_api.errores'`.
 
 Los errores de Pydantic se traducen así: `missing` → `REQUERIDO`; `greater_than` o `greater_than_equal` con límite 0 → `DEBE_SER_POSITIVO`; los demás `greater_*` y `less_*` → `FUERA_DE_RANGO`; `literal_error` y `enum` → `VALOR_NO_PERMITIDO`; `extra_forbidden` y `campo_no_permitido` → `CAMPO_NO_PERMITIDO`; todo lo demás (`*_parsing`, `*_type`, `json_invalid`, `timezone_aware`) → `FORMATO_INVALIDO`. `StarletteHTTPException` da 404 o 405 → `NO_ENCONTRADO` y 413 → `ARCHIVO_DEMASIADO_GRANDE` (decisión 13). Los errores de base se traducen por `sqlstate`, nunca por el texto, salvo el prefijo `TRANSICION_NO_PERMITIDA` de P0001, que fija 07. Un `psycopg.OperationalError` de conexión da 503 `base`.
 
-**Requiere del fundador:** aprobar `api_reintento_despues_segundos` = 30 (decisión 9) antes de unir.
+**Valor provisional aprobado por el controlador el 02-11-2026:** `api_reintento_despues_segundos` = 30 (decisión 9); el fundador la confirma al cerrar la fase A.
 
 - [ ] **Step 4: Ver que pasan**
 
@@ -2134,9 +2136,9 @@ Cumple RF-PRU-006.CA2, CA3 y CA5 (ajustado por D4); RF-PRU-009.CA1 (gancho previ
 - Consumes: el gitleaks de `binarios.toml` y `.local/` (Tarea 0).
 - Produces:
   - `verificaciones.py`: `VERIFICACIONES = ("calidad", "motor", "api", "migraciones", "aislamiento", "web", "recorridos", "seguridad", "construccion")`.
-  - `ganchos.py`: `previo_al_commit() -> int` (gitleaks `git --pre-commit --staged --redact --no-banner`, más `ruff format --check` y `ruff check`); `previo_al_empuje(lineas: Iterable[str], es_ancestro: Callable[[str, str], bool], flujos_de: Callable[[str, str], Mapping[str, str]]) -> tuple[int, str]`, donde `flujos_de(remoto, local)` devuelve el contenido de cada `.github/workflows/*.yml` que cambia entre los dos commits; rechaza el empuje si alguno se dispara con `push` en una rama distinta de `main` o usa `pull_request_target` (D5).
-  - `unir.py`: `@dataclass(frozen=True) class EstadoPr: numero: int; sha: str; es_borrador: bool; verificaciones: Mapping[str, str]; al_dia: bool; etiquetas: frozenset[str]; revision_posterior: bool; principal_en_rojo: bool`; `motivos_para_no_unir(estado: EstadoPr) -> list[str]`; `leer_estado_pr(numero: int, gh: Callable[[Sequence[str]], str] = correr_gh) -> EstadoPr`, que lee `gh pr view <n> --json headRefOid,isDraft,labels,comments,commits`, `gh pr checks <n> --json name,state`, `gh issue list --label main-en-rojo --state open --json number` y `gh api repos/{owner}/{repo}/compare/main...<headRefOid>`. `al_dia` es `behind_by == 0` de esa comparación, porque sin reglas de rama (D4) GitHub no garantiza el estado `BEHIND` de `mergeStateStatus`. `revision_posterior` es verdadero si hay un comentario que empieza con `## Revisión independiente` creado después del último commit. La CLI `uv run python -m infra.ci.unir <pr>` une con `gh pr merge <pr> --squash --match-head-commit <sha> --delete-branch`. Los flags se confirman con `gh pr checks --help` antes de usarlos.
-  - `cuarentena.py`: `revisar_cuarentenas(raiz: Path, hoy: date, avisos_abiertos: set[int]) -> list[str]`.
+  - `ganchos.py`: `previo_al_commit() -> int` (gitleaks `git --pre-commit --staged --redact --no-banner`, más `ruff format --check` y `ruff check`); `previo_al_empuje(lineas: Iterable[str], es_ancestro: Callable[[str, str], bool], flujos_de: Callable[[str, str], Mapping[str, str]]) -> tuple[int, str]`, donde `flujos_de(remoto, local)` devuelve el contenido de cada `.github/workflows/*.yml` que cambia entre los dos commits; rechaza el empuje si alguno se dispara con `push` en una rama distinta de `main`, usa `pull_request_target` o, siendo distinto de `principal.yml`, cita secretos del repositorio que no sean `HASHES_PROHIBIDOS` ni `GITHUB_TOKEN` (D5).
+  - `unir.py`: `@dataclass(frozen=True) class EstadoPr: numero: int; sha: str; es_borrador: bool; verificaciones: Mapping[str, str]; al_dia: bool; etiquetas: frozenset[str]; revision_posterior: bool; principal_en_rojo: bool; cabeza_revisada: str | None = None`; `motivos_para_no_unir(estado: EstadoPr) -> list[str]`; `leer_estado_pr(numero: int, gh: Callable[[Sequence[str]], str] = correr_gh) -> EstadoPr`, que lee `gh pr view <n> --json headRefOid,isDraft,labels,comments,commits`, `gh pr checks <n> --json name,state`, `gh issue list --label main-en-rojo --state open --json number` y `gh api repos/{owner}/{repo}/compare/main...<headRefOid>`. `al_dia` es `behind_by == 0` de esa comparación, porque sin reglas de rama (D4) GitHub no garantiza el estado `BEHIND` de `mergeStateStatus`. `revision_posterior` es verdadero si hay un comentario que empieza con `## Revisión independiente` y trae una única línea `Cabeza: <sha>` cuyo sha (de 7 a 40 caracteres hexadecimales) es el `headRefOid` del PR o un prefijo suyo; `cabeza_revisada` guarda la cabeza que nombra el comentario más reciente, para decir de cuál es una revisión que no es la actual. La revisión se ata al commit y no a la hora, porque la hora de un commit la fija quien lo hace. La CLI `uv run python -m infra.ci.unir <pr>` une con `gh pr merge <pr> --squash --match-head-commit <sha> --delete-branch`. Los flags se confirman con `gh pr checks --help` antes de usarlos.
+  - `cuarentena.py`: `revisar_cuarentenas(raiz: Path, hoy: date, avisos_abiertos: set[int]) -> list[str]`. La cuarentena dura a lo más 7 días corridos con `desde` y `vence` incluidos: `(vence - desde).days + 1 <= 7`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -2168,7 +2170,8 @@ VERDE = EstadoPr(7, "a" * 40, False, dict.fromkeys(VERIFICACIONES, "SUCCESS"), T
     ({"verificaciones": {k: "SUCCESS" for k in VERIFICACIONES if k != "web"}}, "Falta la verificación web"),
     ({"al_dia": False}, "La rama no está al día con main"),
     ({"etiquetas": frozenset()}, "Falta la revisión aprobada (etiqueta revision-aprobada)"),
-    ({"revision_posterior": False}, "Falta el comentario de revisión independiente posterior al último commit"),
+    ({"revision_posterior": False}, "Falta el comentario de revisión independiente de la cabeza actual (línea Cabeza: <sha>)"),
+    ({"revision_posterior": False, "cabeza_revisada": "b" * 40}, f"La revisión es de otra cabeza: {'b' * 40} y el PR está en {'a' * 40}"),
     ({"principal_en_rojo": True}, "main está en rojo: primero se corrige o se revierte"),
     ({"es_borrador": True}, "El PR es un borrador"),
 ])
@@ -2177,13 +2180,13 @@ def test_motivos_para_no_unir(cambio: dict, motivo: str | None) -> None:
 
 @pytest.mark.criterio("RF-PRU-006.CA2", "RF-MET-005.CA3", "RF-MET-004.CA1")
 def test_leer_estado_pr_con_rama_atrasada_y_clean() -> None:
-    gh = GhFalso(merge_state="CLEAN", behind_by=2, ultimo_commit_en="2026-11-02T09:00:00Z", comentarios=[("## Revisión independiente\nSin observaciones", "2026-11-02T10:00:00Z")])
+    gh = GhFalso(merge_state="CLEAN", behind_by=2, comentarios=[revision_de("a" * 40)])
     estado = leer_estado_pr(7, gh)
     assert (estado.al_dia, estado.revision_posterior) == (False, True)
     assert motivos_para_no_unir(estado) == ["La rama no está al día con main"]
 ```
 
-`GhFalso` es un doble de `gh` que devuelve el JSON de cada comando (con las 9 verificaciones en `SUCCESS`, la etiqueta y ningún aviso `main-en-rojo`, salvo lo que se le pase).
+`GhFalso` es un doble de `gh` que devuelve el JSON de cada comando (con las 9 verificaciones en `SUCCESS`, la etiqueta y ningún aviso `main-en-rojo`, salvo lo que se le pase); `revision_de(cabeza)` arma un comentario `## Revisión independiente` que termina con la línea `Cabeza: <sha>`.
 
 ```python
 

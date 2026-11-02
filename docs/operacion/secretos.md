@@ -51,7 +51,7 @@ Cada cuenta debe tener 2FA activada y la fecha de la última comprobación anota
 
 Cualquier flujo de cualquier rama puede leer los secretos de repositorio. Con GitHub Free en un repositorio privado no existen los ambientes de GitHub, así que los secretos de despliegue a pruebas son secretos del repositorio, y GitHub se los entrega a cualquier flujo que dispare un `push` en cualquier rama, con el archivo de flujo de esa rama.
 
-Para acotarlo: solo `principal.yml` los cita, ningún flujo se dispara con `push` fuera de `main`, nunca se usa `pull_request_target` (lo prueba `test_flujos.py`), y el gancho `pre-push` rechaza empujar una rama que agregue o cambie un flujo con `push` en otra rama. El riesgo que queda es un agente que se salte el gancho. Se acepta porque en pruebas solo hay datos sintéticos (C1).
+Para acotarlo: solo `principal.yml` los cita, ningún flujo se dispara con `push` fuera de `main`, nunca se usa `pull_request_target` (lo prueba `test_flujos.py`), y el gancho `pre-push` rechaza empujar una rama que agregue o cambie un flujo con `push` en otra rama. Hay un segundo vector: un flujo que cambia en una rama de este mismo repositorio y se dispara con `pull_request` recibe los secretos del repositorio y usa el archivo de flujo de la rama. Por eso, fuera de `principal.yml`, ningún flujo cita secretos salvo `HASHES_PROHIBIDOS` (huellas, no credenciales) y `GITHUB_TOKEN` (lo emite GitHub por ejecución): lo rechaza el gancho `pre-push` y lo prueba `test_flujos.py`. El riesgo que queda es un agente que se salte el gancho. Se acepta porque en pruebas solo hay datos sintéticos (C1).
 
 - Estado de la aceptación: pendiente de la firma del fundador.
 - Fecha de aceptación: pendiente.
