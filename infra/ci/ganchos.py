@@ -19,7 +19,8 @@ Cómo llegan los secretos del repositorio a una rama (D5). Hay tres vectores y e
 - `principal.yml` cambiado en la rama: (a) con otro disparador (`pull_request`, `issue_comment`, `workflow_run`, ...) correría
   el archivo de la rama con los secretos, así que sus disparadores deben ser exactamente `push` con `branches: [main]` y
   `workflow_dispatch`; (b) `gh workflow run principal.yml --ref <rama>` corre el archivo de la rama, así que todo job suyo que
-  cite secretos debe llevar `github.ref == 'refs/heads/main'` como operando de `&&` del nivel superior de su `if` (sin `||`).
+  cite secretos debe llevar `github.ref == 'refs/heads/main'` como operando de `&&` del nivel superior de su `if` (sin `||`), y
+  ninguna parte fuera de `jobs` puede citar secretos (el `env` del flujo llega a todo job, también al que no lleva ese `if`).
 """
 
 import argparse
@@ -174,6 +175,14 @@ def _problemas_de_principal(ruta: str, flujo: Any, disparadores: Any) -> list[st
     problemas: list[str] = []
     if not _disparadores_de_principal_validos(disparadores):
         problemas.append(f"El flujo {ruta} solo puede dispararse con push a main y workflow_dispatch")
+    # El `env` del flujo (y lo demás fuera de `jobs`) llega a todo job, también al que no tiene el `if` de `main`.
+    fuera_de_jobs = {clave: valor for clave, valor in flujo.items() if clave != "jobs"} if isinstance(flujo, dict) else {}
+    citados_fuera = secretos_citados(yaml.safe_dump(fuera_de_jobs, allow_unicode=True)) - {"GITHUB_TOKEN"}
+    if citados_fuera:
+        lista = ", ".join(sorted(citados_fuera))
+        problemas.append(
+            f"El flujo {ruta} cita secretos fuera de sus jobs ({lista}): solo pueden citarse dentro de un job con su if"
+        )
     jobs = flujo.get("jobs") if isinstance(flujo, dict) else None
     for nombre, job in (jobs or {}).items() if isinstance(jobs, dict) else ():
         if not isinstance(job, dict):

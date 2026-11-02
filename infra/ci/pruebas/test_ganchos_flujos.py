@@ -358,3 +358,35 @@ def test_el_principal_yml_del_repositorio_pasa_el_gancho() -> None:
 
     texto = (RAIZ_REPO / PRINCIPAL).read_text(encoding="utf-8")
     assert empujar_principal(texto) == (0, "")
+
+
+def fuera_de_jobs(nombres: str) -> str:
+    return f"El flujo {PRINCIPAL} cita secretos fuera de sus jobs ({nombres}): solo pueden citarse dentro de un job con su if"
+
+
+JOB_SIN_SECRETOS = "jobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo $T\n"
+JOB_CON_REF_DE_MAIN = (
+    "jobs:\n  a:\n    if: ${{ github.ref == 'refs/heads/main' }}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo $T\n"
+)
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize(
+    ("raiz", "jobs", "nombres"),
+    [
+        # vector (b) por el `env` del flujo: todo job lo hereda, aunque ninguno cite secretos en su propio texto
+        ("env:\n  T: ${{ secrets.VERCEL_TOKEN }}\n", JOB_SIN_SECRETOS, "VERCEL_TOKEN"),
+        ("env:\n  T: ${{ secrets.VERCEL_TOKEN }}\n", JOB_CON_REF_DE_MAIN, "VERCEL_TOKEN"),
+        ("env:\n  T: ${{ toJSON(secrets) }}\n", JOB_SIN_SECRETOS, "secrets sin nombre"),
+        ("env:\n  T: ${{ secrets['FLY_API_TOKEN'] }}\n", JOB_SIN_SECRETOS, "FLY_API_TOKEN"),
+        ("env:\n  T: ${{ secrets.HASHES_PROHIBIDOS }}\n", JOB_SIN_SECRETOS, "HASHES_PROHIBIDOS"),
+        ("defaults:\n  run:\n    working-directory: ${{ secrets.VERCEL_TOKEN }}\n", JOB_SIN_SECRETOS, "VERCEL_TOKEN"),
+    ],
+)
+def test_principal_yml_con_secretos_fuera_de_jobs_se_rechaza(raiz: str, jobs: str, nombres: str) -> None:
+    assert empujar_principal(f"{DISPARADORES_VALIDOS}{raiz}{jobs}") == (1, fuera_de_jobs(nombres))
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_principal_yml_con_github_token_en_el_env_del_flujo_se_acepta() -> None:
+    assert empujar_principal(f"{DISPARADORES_VALIDOS}env:\n  T: ${{{{ secrets.GITHUB_TOKEN }}}}\n{JOB_SIN_SECRETOS}") == (0, "")
