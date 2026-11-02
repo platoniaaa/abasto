@@ -8,8 +8,8 @@ from infra.ci.importaciones import contexto_de_sesion, usos_de_conexion_fuera_de
 from infra.rutas import RAIZ_REPO
 
 
-@pytest.mark.criterio("RF-SEG-003.CA4")
-def test_solo_el_adaptador_crea_conexiones(tmp_path: Path) -> None:
+@pytest.mark.criterio("RF-SEG-003.CA4", "RF-ARQ-002.CA3")
+def test_el_adaptador_es_el_unico_que_crea_conexiones(tmp_path: Path) -> None:
     assert usos_de_conexion_fuera_del_adaptador(RAIZ_REPO / "apps/api/src/abasto_api") == []
     (tmp_path / "x.py").write_text("from sqlalchemy.ext.asyncio import create_async_engine\nm = create_async_engine('x')\n")
     assert usos_de_conexion_fuera_del_adaptador(tmp_path) == [("x.py", "create_async_engine")]
@@ -20,6 +20,23 @@ def test_sin_contexto_de_sesion(tmp_path: Path) -> None:
     assert contexto_de_sesion(RAIZ_REPO / "apps/api/src/abasto_api") == []
     (tmp_path / "x.py").write_text("q = \"SET app.empresa_id = '1'\"\nr = \"SELECT set_config('app.rol', 'x', false)\"\n")
     assert contexto_de_sesion(tmp_path) == [("x.py", 1), ("x.py", 2)]
+
+
+@pytest.mark.criterio("RF-ARQ-006.CA3")
+def test_sin_contexto_de_sesion_con_argumentos_anidados_o_en_varias_lineas(tmp_path: Path) -> None:
+    (tmp_path / "z.py").write_text(
+        "a = \"SELECT set_config('app.x', cast(:e as text), false)\"\n"  # argumento anidado
+        'b = """SELECT set_config(\n'  # llamada en varias líneas
+        "    'app.y',\n"
+        "    coalesce(:e, 'z'),\n"
+        "    false\n"
+        ')"""\n'
+        "c = \"SELECT set_config('app.w', cast(:e as text), true)\"\n"  # local a la transacción: permitido
+        'd = """SELECT set_config(\n'
+        "    'app.v', lower(trim(:e)), true\n"
+        ')"""\n'  # varias líneas y local: permitido
+    )
+    assert contexto_de_sesion(tmp_path) == [("z.py", 1), ("z.py", 2)]
 
 
 @pytest.mark.criterio("RF-SEG-003.CA4")

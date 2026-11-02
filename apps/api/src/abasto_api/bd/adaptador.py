@@ -7,6 +7,7 @@ espera no son datos de contexto (RF-ARQ-006.CA3).
 """
 
 import asyncio
+import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -26,6 +27,35 @@ ESPERA_EN_TRANSACCION = "60s"
 
 _FALLAS_DE_CONEXION = (OSError, OperationalError, InterfaceError, psycopg.OperationalError)
 
+_CLASE_AUTENTICACION = "28"
+_BASE_INEXISTENTE = "3D000"
+_MENSAJES_DE_CONFIGURACION = re.compile(
+    r"authentication failed|role \"[^\"]*\" does not exist|database \"[^\"]*\" does not exist|no pg_hba\.conf entry",
+    re.IGNORECASE,
+)
+
+
+def _es_configuracion(error: BaseException) -> bool:
+    """`True` si el servidor rechazó la conexión por configuración (autenticación, rol o base inexistentes).
+
+    psycopg no trae el sqlstate cuando la conexión falla al conectar (solo el mensaje del servidor), así que sin sqlstate se
+    reconoce por el texto del rechazo. Una falla de red, un plazo vencido o un servidor que arranca no coinciden:
+    son reintentables.
+    """
+    causa = getattr(error, "orig", error)
+    sqlstate = getattr(causa, "sqlstate", None)
+    if isinstance(sqlstate, str):
+        return sqlstate.startswith(_CLASE_AUTENTICACION) or sqlstate == _BASE_INEXISTENTE
+    return _MENSAJES_DE_CONFIGURACION.search(str(causa)) is not None
+
+
+def _traducir_falla(error: BaseException) -> Exception:
+    """`ErrorConfiguracionBase` (con el mensaje de la causa) si es configuración; si no, `ErrorBaseInalcanzable`."""
+    causa = getattr(error, "orig", error)
+    if _es_configuracion(error):
+        return ErrorConfiguracionBase(f"La base rechazó la conexión por configuración: {causa}")
+    return ErrorBaseInalcanzable(f"La base no responde: {causa}")
+
 
 def fabrica_de_bucle() -> asyncio.AbstractEventLoop:
     """`SelectorEventLoop` en Windows (psycopg async no funciona con el `ProactorEventLoop`) y el bucle normal en el resto.
@@ -44,6 +74,13 @@ class ErrorRolIndebido(Exception):  # noqa: N818 -- el nombre lo fija la interfa
 
 class ErrorBaseInalcanzable(Exception):  # noqa: N818 -- el nombre lo fija la interfaz de la Tarea 9
     """No se pudo hablar con la base (pausada, red caída, pooler frío). No es un error de configuración: se reintenta."""
+
+
+class ErrorConfiguracionBase(Exception):  # noqa: N818 -- no es un fallo transitorio: reintentar no lo arregla
+    """La base respondió y rechazó la conexión por configuración: contraseña errónea, rol o base inexistentes, acceso denegado.
+
+    No es reintentable. Conserva el mensaje del servidor para que quien opera vea qué corregir.
+    """
 
 
 @dataclass(frozen=True)
@@ -93,7 +130,8 @@ def crear_motores(config: Configuracion, claves: ClavesPlataforma) -> Motores:
 async def verificar_rol(motor: AsyncEngine, rol_esperado: str) -> None:
     """Comprueba que la conexión usa `rol_esperado`, que ese rol no salta la RLS y que no es dueño de tablas de `abasto`.
 
-    Lanza `ErrorRolIndebido` si no, y `ErrorBaseInalcanzable` si la base no responde.
+    Lanza `ErrorRolIndebido` si no, `ErrorConfiguracionBase` si la base rechaza la conexión por configuración y
+    `ErrorBaseInalcanzable` si la base no responde.
     """
     try:
         async with motor.connect() as conexion:
@@ -113,7 +151,7 @@ async def verificar_rol(motor: AsyncEngine, rol_esperado: str) -> None:
                 .all()
             )
     except _FALLAS_DE_CONEXION as error:
-        raise ErrorBaseInalcanzable("La base no responde.") from error
+        raise _traducir_falla(error) from error
     if usuario != rol_esperado:
         raise ErrorRolIndebido(f"se esperaba {rol_esperado} y la conexión es {usuario}")
     if salta_rls:
@@ -131,7 +169,7 @@ async def revision_actual(motor: AsyncEngine) -> str | None:
                 return None
             fila = (await conexion.execute(text("SELECT version_num FROM abasto.alembic_version"))).first()
     except _FALLAS_DE_CONEXION as error:
-        raise ErrorBaseInalcanzable("La base no responde.") from error
+        raise _traducir_falla(error) from error
     return None if fila is None else str(fila[0])
 
 
@@ -158,4 +196,4 @@ async def leer_claves_plataforma(motor: AsyncEngine, nombres: Sequence[str]) -> 
             )
             return dict(filas.all())
     except _FALLAS_DE_CONEXION as error:
-        raise ErrorBaseInalcanzable("La base no responde.") from error
+        raise _traducir_falla(error) from error

@@ -128,19 +128,49 @@ def usos_de_conexion_fuera_del_adaptador(raiz: Path) -> list[tuple[str, str]]:
 
 
 _SET_DE_CONTEXTO = re.compile(r"\bSET\s+(?:SESSION\s+)?app\.", re.IGNORECASE)
-_SET_CONFIG_DE_SESION = re.compile(r"set_config\s*\([^)]*,\s*(?:'false'|false)\s*\)", re.IGNORECASE)
+_SALTO = "\n"
+_SET_CONFIG = re.compile(r"set_config\s*\(", re.IGNORECASE)
+_ULTIMO_ARGUMENTO_FALSO = re.compile(r"(?:'false'|false)\s*$", re.IGNORECASE)
+
+
+def _ultimo_argumento_de_llamada(texto: str, desde: int) -> str | None:
+    """El texto del último argumento de la llamada cuyo `(` está justo antes de `desde`, tolerando paréntesis anidados.
+
+    Devuelve `None` si la llamada no se cierra en `texto`.
+    """
+    profundidad = 1
+    inicio_ultimo = desde
+    for posicion in range(desde, len(texto)):
+        caracter = texto[posicion]
+        if caracter == "(":
+            profundidad += 1
+        elif caracter == ")":
+            profundidad -= 1
+            if profundidad == 0:
+                return texto[inicio_ultimo:posicion]
+        elif caracter == "," and profundidad == 1:
+            inicio_ultimo = posicion + 1
+    return None
 
 
 def contexto_de_sesion(raiz: Path) -> list[tuple[str, int]]:
     """Pares (ruta relativa a `raiz`, línea) donde el código fija un `app.*` para toda la sesión.
 
-    Es un `SET app.` (o `SET SESSION app.`) o un `set_config(..., false)`. El contexto de empresa va solo dentro de la transacción
+    Es un `SET app.` (o `SET SESSION app.`) o un `set_config(..., false)`, aunque sus argumentos tengan paréntesis
+    anidados o ocupen varias líneas (se busca sobre el texto completo del archivo).
+    El contexto de empresa va solo dentro de la transacción
     (`SET LOCAL` o `set_config(..., true)`), para que un pooler en modo sesión no lo filtre entre solicitudes.
     """
     encontrados: list[tuple[str, int]] = []
     for archivo in _archivos_python(raiz):
         ruta = archivo.relative_to(raiz).as_posix()
-        for numero, linea in enumerate(archivo.read_text(encoding="utf-8").splitlines(), start=1):
-            if _SET_DE_CONTEXTO.search(linea) or _SET_CONFIG_DE_SESION.search(linea):
-                encontrados.append((ruta, numero))
+        texto = archivo.read_text(encoding="utf-8")
+        lineas: set[int] = set()
+        for coincidencia in _SET_DE_CONTEXTO.finditer(texto):
+            lineas.add(texto.count(_SALTO, 0, coincidencia.start()) + 1)
+        for coincidencia in _SET_CONFIG.finditer(texto):
+            ultimo = _ultimo_argumento_de_llamada(texto, coincidencia.end())
+            if ultimo is not None and _ULTIMO_ARGUMENTO_FALSO.search(ultimo.strip()):
+                lineas.add(texto.count(_SALTO, 0, coincidencia.start()) + 1)
+        encontrados.extend((ruta, numero) for numero in lineas)
     return sorted(encontrados)
