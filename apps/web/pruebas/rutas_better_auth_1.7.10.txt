@@ -1,0 +1,88 @@
+better-auth 1.7.10 · node v24.22.2
+plugins: organization, admin, twoFactor, jwt · correo y contraseña · proveedor social: google
+endpoints: 83
+
+metodos	ruta	nombre
+POST	(sin ruta: solo servidor)	setPassword
+POST	(sin ruta: solo servidor)	addMember
+POST	(sin ruta: solo servidor)	generateTOTP
+POST	(sin ruta: solo servidor)	viewBackupCodes
+POST	(sin ruta: solo servidor)	signJWT
+POST	(sin ruta: solo servidor)	verifyJWT
+GET	/account-info	accountInfo
+POST	/admin/ban-user	banUser
+POST	/admin/create-user	createUser
+GET	/admin/get-user	getUser
+POST	/admin/has-permission	userHasPermission
+POST	/admin/impersonate-user	impersonateUser
+POST	/admin/list-user-sessions	listUserSessions
+GET	/admin/list-users	listUsers
+POST	/admin/remove-user	removeUser
+POST	/admin/revoke-user-session	revokeUserSession
+POST	/admin/revoke-user-sessions	revokeUserSessions
+POST	/admin/set-role	setRole
+POST	/admin/set-user-password	setUserPassword
+POST	/admin/stop-impersonating	stopImpersonating
+POST	/admin/unban-user	unbanUser
+POST	/admin/update-user	adminUpdateUser
+GET,POST	/callback/:id	callbackOAuth
+POST	/change-email	changeEmail
+POST	/change-password	changePassword
+GET	/delete-user/callback	deleteUserCallback
+POST	/delete-user	deleteUser
+GET	/error	error
+POST	/get-access-token	getAccessToken
+GET,POST	/get-session	getSession
+GET	/jwks	getJwks
+POST	/link-social	linkSocialAccount
+GET	/list-accounts	listUserAccounts
+GET	/list-sessions	listSessions
+GET	/ok	ok
+POST	/organization/accept-invitation	acceptInvitation
+POST	/organization/cancel-invitation	cancelInvitation
+POST	/organization/check-slug	checkOrganizationSlug
+POST	/organization/create	createOrganization
+POST	/organization/delete	deleteOrganization
+GET	/organization/get-active-member-role	getActiveMemberRole
+GET	/organization/get-active-member	getActiveMember
+GET	/organization/get-full-organization	getFullOrganization
+GET	/organization/get-invitation	getInvitation
+GET	/organization/get-organization	getOrganization
+POST	/organization/has-permission	hasPermission
+POST	/organization/invite-member	createInvitation
+POST	/organization/leave	leaveOrganization
+GET	/organization/list-invitations	listInvitations
+GET	/organization/list-members	listMembers
+GET	/organization/list-user-invitations	listUserInvitations
+GET	/organization/list	listOrganizations
+POST	/organization/reject-invitation	rejectInvitation
+POST	/organization/remove-member	removeMember
+POST	/organization/set-active	setActiveOrganization
+POST	/organization/update-member-role	updateMemberRole
+POST	/organization/update	updateOrganization
+POST	/refresh-token	refreshToken
+POST	/request-password-reset	requestPasswordReset
+GET	/reset-password/:token	requestPasswordResetCallback
+POST	/reset-password	resetPassword
+POST	/revoke-other-sessions	revokeOtherSessions
+POST	/revoke-session	revokeSession
+POST	/revoke-sessions	revokeSessions
+POST	/send-verification-email	sendVerificationEmail
+POST	/sign-in/email	signInEmail
+POST	/sign-in/social	signInSocial
+POST	/sign-out	signOut
+POST	/sign-up/email	signUpEmail
+GET	/token	getToken
+POST	/two-factor/disable	disableTwoFactor
+POST	/two-factor/enable	enableTwoFactor
+POST	/two-factor/generate-backup-codes	generateBackupCodes
+POST	/two-factor/get-totp-uri	getTOTPURI
+POST	/two-factor/send-otp	sendTwoFactorOTP
+POST	/two-factor/verify-backup-code	verifyBackupCode
+POST	/two-factor/verify-otp	verifyTwoFactorOTP
+POST	/two-factor/verify-totp	verifyTOTP
+POST	/unlink-account	unlinkAccount
+POST	/update-session	updateSession
+POST	/update-user	updateUser
+GET	/verify-email	verifyEmail
+POST	/verify-password	verifyPassword

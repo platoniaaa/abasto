@@ -1,0 +1,28 @@
+# Verificación V-PW-EDGE (docs/operacion/verificaciones-arranque.md): Microsoft Edge se instala y abre con Playwright en Linux.
+# No se corre en Windows: ahí `playwright install msedge` ejecuta el instalador de Edge con elevación (UAC).
+# Se dispara a mano y la corre la Tarea 24, cuando existe el repositorio en GitHub. No usa secretos ni otros flujos.
+name: Verificar Edge
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  verificar_edge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5.0.0
+      - uses: actions/setup-node@v5.0.0
+        with:
+          node-version-file: .nvmrc
+      - name: Instalar dependencias del repositorio
+        run: npm ci
+      # `--no-install`: sin TTY, npx instalaría la última versión publicada, fuera del lockfile y de la regla de 14 días.
+      - name: Instalar Microsoft Edge con Playwright
+        run: npx --no-install playwright install --with-deps msedge
+      - name: Mostrar la versión instalada
+        run: |
+          npx --no-install playwright --version
+          microsoft-edge --version
