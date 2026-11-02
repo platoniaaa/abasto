@@ -72,5 +72,5 @@ Las opciones salen de `--help` de cada herramienta y se probaron contra el repos
 | uv | `uv export --frozen --no-dev --no-emit-workspace --no-hashes --format requirements.txt -o requisitos.txt` | La exportación de `uv.lock` sin el grupo `dev` ni los miembros del workspace |
 | pip-audit 2.10.1 | `uv run pip-audit -r requisitos.txt --no-deps --disable-pip --format json > pip.json` | Sin resolver nada ni usar `pip`. Avisa que los requisitos no llevan hash: es esperado, porque `uv.lock` ya fija los hashes |
 | npm 11.19.1 | `npm audit --omit=dev --json > npm.json` | Sale con 1 si encuentra algo; el paso no debe cortarse (`\|\| true`), porque decide `auditar` |
-| auditar | `uv run python -m infra.ci.auditar --npm npm.json --pip pip.json --avisos avisos.md` | Sale con 1 si algo bloquea; escribe `avisos.md` solo si hay avisos, para `gh issue create --label aviso-seguridad` |
+| auditar | `uv run python -m infra.ci.auditar --npm npm.json --pip pip.json --avisos avisos.md` | Sale con 1 si algo bloquea y con 2 si un reporte falta, está vacío o es un error de la herramienta (por ejemplo `npm audit` sin red); escribe `avisos.md` solo si hay avisos, para `gh issue create --label aviso-seguridad` |
 | antigüedad | `uv run python -m infra.ci.antiguedad --base <ref>` | Lee `ETIQUETAS_PR` (separadas por comas) y `CUERPO_PR` del entorno |
