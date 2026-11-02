@@ -17,7 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from utiles_api import cliente_de, dormir_falso
 
-from abasto_api.aplicacion import _leer_claves, _vigilar_y_releer_claves, crear_aplicacion
+from abasto_api.aplicacion import _vigilar_y_releer_claves, crear_aplicacion, leer_claves
 from abasto_api.arranque import EstadoArranque, comprobar_arranque, vigilar_arranque
 from abasto_api.bd.adaptador import ESPERA_CONEXION_SEGUNDOS, ErrorBaseInalcanzable, ErrorRolIndebido, Motores, crear_motores
 from abasto_api.bd.revision import cabeza_esperada, estado_de_revision
@@ -151,7 +151,7 @@ async def test_claves_de_semilla_se_registran_cuando_la_base_no_responde(
     motores = crear_motores(config_puerto_cerrado, claves)
     try:
         with caplog.at_level(logging.WARNING, logger="abasto_api.arranque"):
-            vigentes = await _leer_claves(motores, claves)
+            vigentes = await leer_claves(motores, claves)
     finally:
         await motores.api.dispose()
         await motores.trabajador.dispose()
@@ -173,7 +173,7 @@ async def test_el_vigilante_vuelve_a_leer_las_claves_cuando_la_base_queda_lista(
         return vigentes
 
     monkeypatch.setattr("abasto_api.aplicacion.vigilar_arranque", vigilar_falso)
-    monkeypatch.setattr("abasto_api.aplicacion._leer_claves", leer_falso)
+    monkeypatch.setattr("abasto_api.aplicacion.leer_claves", leer_falso)
     await _vigilar_y_releer_claves(app, cast(Motores, None), estado, False, 30)
     assert app.state.claves == vigentes
 

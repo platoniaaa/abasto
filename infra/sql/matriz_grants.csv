@@ -40,3 +40,10 @@ abasto_api,abasto,feriado,tabla,SELECT
 abasto_worker,abasto,feriado,tabla,SELECT
 abasto_api,abasto,transicion_permitida,tabla,SELECT
 abasto_worker,abasto,transicion_permitida,tabla,SELECT
+abasto_worker,procrastinate,*,esquema,USAGE
+abasto_worker,procrastinate,*,tabla,SELECT
+abasto_worker,procrastinate,*,tabla,INSERT
+abasto_worker,procrastinate,*,tabla,UPDATE
+abasto_worker,procrastinate,*,tabla,DELETE
+abasto_worker,procrastinate,*,secuencia,USAGE
+abasto_worker,procrastinate,*,funcion,EXECUTE

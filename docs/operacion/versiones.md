@@ -94,3 +94,16 @@ Las opciones salen de `--help` de cada herramienta y se probaron contra el repos
 | npm 11.19.1 | `npm audit --omit=dev --json > npm.json` | Sale con 1 si encuentra algo; el paso no debe cortarse (`\|\| true`), porque decide `auditar` |
 | auditar | `uv run python -m infra.ci.auditar --npm npm.json --pip pip.json --avisos avisos.md` | Sale con 1 si algo bloquea y con 2 si un reporte falta, está vacío o es un error de la herramienta (por ejemplo `npm audit` sin red); escribe `avisos.md` solo si hay avisos, para `gh issue create --label aviso-seguridad` |
 | antigüedad | `uv run python -m infra.ci.antiguedad --base <ref>` | Lee `ETIQUETAS_PR` (separadas por comas) y `CUERPO_PR` del entorno |
+
+## Cola de trabajos (Tarea 14) · fijado el 02-11-2026
+
+| Pieza | Versión fijada | Publicada | Días al fijar | Nota |
+|---|---|---|---|---|
+| procrastinate | 3.10.0 | 23-09-2026 | 40 | Corre con Python 3.14.10 (06 RF-ARQ-003.CA5: probado por `test_trabajador_procesa_un_trabajo_con_su_rol`). Su esquema se instala en `procrastinate`, nunca en `public`: `migraciones/datos/procrastinate_3.10.0_esquema.sql`. Si sube la versión, la prueba `test_esquema_procrastinate_de_la_version_fijada` exige una revisión nueva con el esquema de esa versión |
+| psycopg-pool | 3.3.3 | 22-09-2026 | 41 | Dependencia de procrastinate (pool asíncrono del conector) |
+| croniter | 6.2.4 | 10-07-2026 | 115 | Dependencia de procrastinate (tareas periódicas) |
+| asgiref | 3.12.1 | 14-07-2026 | 111 | Dependencia de procrastinate |
+| attrs | 26.1.0 | 19-03-2026 | 228 | Dependencia de procrastinate |
+| python-dateutil, six | 2.9.0.post0, 1.17.0 | 01-03-2024, 04-12-2024 | más de 700 | Dependencias de croniter |
+
+Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 02-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026).

@@ -3,6 +3,7 @@
 import os
 import re
 import shutil
+import tomllib
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -12,6 +13,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
+import procrastinate
 import psycopg
 import pytest
 from alembic import command
@@ -216,3 +218,31 @@ def urls_de_base_objetivo(url_migraciones: str, entorno: Mapping[str, str] = os.
     if not es_url_local(url_migraciones):
         return UrlsBase(nombre=nombre, admin="", migraciones=url_migraciones, api="", trabajador="", auth="")
     return replace(urls_base(nombre, entorno), migraciones=url_migraciones)
+
+
+def version_en_uv_lock(ruta: Path, paquete: str) -> str:
+    """La versión fijada de `paquete` en el `uv.lock` de `ruta`. Lanza `LookupError` si el paquete no está."""
+    bloqueo = tomllib.loads(ruta.read_text(encoding="utf-8"))
+    for entrada in bloqueo.get("package", []):
+        if entrada["name"] == paquete:
+            return str(entrada["version"])
+    raise LookupError(f"{paquete} no está en {ruta.name}")
+
+
+def ultima_revision_de_procrastinate(ruta: Path) -> Path:
+    """La revisión más nueva de `ruta/versions` que cita un `procrastinate_*_esquema.sql`."""
+    citan = [
+        archivo
+        for archivo in (ruta / "versions").glob("*.py")
+        if re.search(r"procrastinate_[0-9][0-9.]*_esquema\.sql", archivo.read_text(encoding="utf-8"))
+    ]
+    assert citan, "ninguna revisión cita el esquema de Procrastinate"
+    return max(citan, key=lambda archivo: archivo.name)
+
+
+async def usuario_de_conexion(app: procrastinate.App) -> str:
+    """El `current_user` de una conexión del conector de `app` (que debe estar abierta)."""
+    async with app.connector.pool.connection() as conexion:  # type: ignore[attr-defined]
+        fila = await (await conexion.execute("SELECT current_user")).fetchone()
+    assert fila is not None
+    return str(fila[0])

@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import procrastinate
 import psycopg
 from sqlalchemy import event, text
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
@@ -128,6 +129,29 @@ def crear_motores(config: Configuracion, claves: ClavesPlataforma) -> Motores:
     return Motores(
         api=_con_tiempos(api, [espera_api, espera_transaccion]),
         trabajador=_con_tiempos(trabajador, [espera_transaccion]),
+    )
+
+
+async def _fijar_ruta_de_procrastinate(conexion: psycopg.AsyncConnection[Any]) -> None:
+    """`configure` del pool de Procrastinate: sus objetos viven en `procrastinate` y su SQL no los califica."""
+    await conexion.execute("SET search_path TO procrastinate, pg_catalog")
+    await conexion.commit()  # un SET dentro de una transacción abierta se perdería con el primer rollback del pool
+
+
+def crear_conector_procrastinate(config: Configuracion, claves: ClavesPlataforma) -> procrastinate.PsycopgConnector:
+    """El conector de Procrastinate con la URL de `abasto_worker` y un pool de `bd_pool_trabajador_max` conexiones.
+
+    Es el único lugar de `abasto_api` que abre conexiones para la cola. El pool fija `search_path` a `procrastinate`, y las
+    conexiones llevan los mismos tiempos de espera que las del motor del trabajador.
+    """
+    return procrastinate.PsycopgConnector(
+        conninfo=config.bd_trabajador_url.get_secret_value(),
+        max_size=claves.bd_pool_trabajador_max,
+        kwargs={
+            "connect_timeout": ESPERA_CONEXION_SEGUNDOS,
+            "options": f"-c idle_in_transaction_session_timeout={ESPERA_EN_TRANSACCION}",
+        },
+        configure=_fijar_ruta_de_procrastinate,
     )
 
 

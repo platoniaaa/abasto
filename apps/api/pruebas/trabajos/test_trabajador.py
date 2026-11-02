@@ -1,0 +1,123 @@
+"""El trabajador de Procrastinate: su esquema, su rol, su punto de entrada y su vida dentro del servicio de la API (C2, D2)."""
+
+import os
+import signal
+import subprocess
+import sys
+from importlib.metadata import entry_points
+
+import pytest
+from utiles_api import cliente_de
+from utiles_bd import ultima_revision_de_procrastinate, usuario_de_conexion, version_en_uv_lock
+
+from abasto_api.aplicacion import crear_aplicacion
+from abasto_api.bd.adaptador import ErrorRolIndebido
+from abasto_api.claves import ClavesPlataforma
+from abasto_api.config import Configuracion
+from abasto_api.principal import iniciar_trabajador
+from abasto_api.registros import envolver_trabajo
+from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, ejecutar_trabajador
+from abasto_api.ubicaciones import RUTA_DATOS_MIGRACIONES, RUTA_MIGRACIONES
+from infra.rutas import RAIZ_REPO
+
+
+async def detener_aqui(*_args: object, **_kwargs: object) -> None:
+    raise RuntimeError("alto")
+
+
+@pytest.mark.criterio("RF-ARQ-002.CA3")
+def test_puntos_de_entrada_distintos() -> None:
+    scripts = {e.name: e.value for e in entry_points(group="console_scripts") if e.name.startswith("abasto-")}
+    assert scripts == {
+        "abasto-api": "abasto_api.principal:iniciar_api",
+        "abasto-trabajador": "abasto_api.principal:iniciar_trabajador",
+    }
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-027.CA8")
+def test_esquema_de_procrastinate_fuera_de_public(conexion_migrada) -> None:
+    fila = conexion_migrada.execute(
+        "SELECT to_regclass('procrastinate.procrastinate_jobs'), to_regclass('public.procrastinate_jobs')"
+    ).fetchone()
+    assert fila == ("procrastinate.procrastinate_jobs", None)
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-ARQ-006.CA1", "RF-ARQ-003.CA5")
+async def test_trabajador_procesa_un_trabajo_con_su_rol(config_migrada) -> None:
+    app = crear_app_procrastinate(config_migrada, ClavesPlataforma.por_defecto())
+    vistos: list[str] = []
+
+    @app.task(name="prueba.eco")
+    @envolver_trabajo("prueba.eco")
+    async def eco(texto: str) -> None:
+        vistos.append(texto)
+
+    async with app.open_async():
+        await eco.defer_async(texto="hola")
+        await ejecutar_trabajador(app, concurrencia=1, esperar=False)
+        assert vistos == ["hola"]
+        assert await usuario_de_conexion(app) == "abasto_worker"
+
+
+def test_concurrencia_en_proceso() -> None:
+    assert concurrencia_en_proceso(ClavesPlataforma.por_defecto()) == 1
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-ARQ-002.CA3")
+def test_trabajador_dentro_de_la_api(config_migrada) -> None:
+    app = crear_aplicacion(config_migrada.model_copy(update={"trabajador_en_proceso": True}))
+    with cliente_de(app):
+        tarea = app.state.tarea_trabajador
+        assert tarea is not None and not tarea.done()
+    assert tarea.cancelled() or tarea.exception() is None
+
+
+@pytest.mark.bd
+def test_trabajador_en_proceso_no_toca_senales(config_migrada) -> None:
+    antes = signal.getsignal(signal.SIGTERM)
+    with cliente_de(crear_aplicacion(config_migrada.model_copy(update={"trabajador_en_proceso": True}))):
+        assert signal.getsignal(signal.SIGTERM) == antes
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-003.CA4")
+def test_trabajador_con_rol_equivocado_no_arranca(config_trabajador_con_rol_api) -> None:
+    with pytest.raises(ErrorRolIndebido):
+        with cliente_de(crear_aplicacion(config_trabajador_con_rol_api)):
+            pass
+
+
+@pytest.mark.criterio("RF-OPS-003.CA1")
+def test_trabajador_inicia_monitoreo(monkeypatch, config_pruebas: Configuracion) -> None:
+    llamadas: list[str] = []
+    monkeypatch.setattr("abasto_api.principal.cargar_configuracion", lambda *a, **k: config_pruebas)
+
+    def monitoreo(_config: Configuracion) -> bool:
+        llamadas.append("monitoreo")
+        return True
+
+    monkeypatch.setattr("abasto_api.principal.iniciar_monitoreo", monitoreo)
+    monkeypatch.setattr("abasto_api.principal.configurar_registros", lambda c: llamadas.append("registros"))
+    monkeypatch.setattr("abasto_api.principal.comprobar_arranque", detener_aqui)
+    with pytest.raises(RuntimeError, match="alto"):
+        iniciar_trabajador()
+    assert llamadas == ["monitoreo", "registros"]
+
+
+@pytest.mark.criterio("RF-BD-027.CA8")
+def test_esquema_procrastinate_de_la_version_fijada() -> None:
+    version = version_en_uv_lock(RAIZ_REPO / "uv.lock", "procrastinate")
+    assert f"procrastinate_{version}_esquema.sql" in ultima_revision_de_procrastinate(RUTA_MIGRACIONES).read_text(
+        encoding="utf-8"
+    )
+    leido = subprocess.run(
+        [sys.executable, "-X", "utf8", "-m", "procrastinate", "schema", "--read"],
+        capture_output=True,
+        check=True,
+        env={**os.environ, "PYTHONUTF8": "1"},
+    ).stdout.decode("utf-8")
+    esperado = (RUTA_DATOS_MIGRACIONES / f"procrastinate_{version}_esquema.sql").read_bytes().decode("utf-8")
+    assert leido.replace("\r\n", "\n") == esperado.replace("\r\n", "\n")

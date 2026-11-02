@@ -24,6 +24,7 @@ from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
 from abasto_api.registros import configurar_registros
 from abasto_api.rutas import salud
 from abasto_api.solicitud import MiddlewareSolicitud
+from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, servir_trabajador
 
 _REGISTRO = logging.getLogger("abasto_api.arranque")
 
@@ -43,7 +44,7 @@ def _al_terminar_el_vigilante(estado: EstadoArranque, tarea: asyncio.Task[None])
         capturar_excepcion(error)
 
 
-async def _leer_claves(motores: Motores, base: ClavesPlataforma) -> ClavesPlataforma:
+async def leer_claves(motores: Motores, base: ClavesPlataforma) -> ClavesPlataforma:
     """Las claves de plataforma vigentes en la base; si no responde (o aún no tiene la tabla), las de la semilla."""
     try:
         valores = await leer_claves_plataforma(motores.api, tuple(ClavesPlataforma.model_fields))
@@ -55,12 +56,33 @@ async def _leer_claves(motores: Motores, base: ClavesPlataforma) -> ClavesPlataf
     return base.con_valores(valores)
 
 
+def _al_terminar_el_trabajador(tarea: asyncio.Task[None]) -> None:
+    """Si el trabajador termina por una excepción, queda en el registro y en el monitoreo; la API sigue sirviendo."""
+    if tarea.cancelled():
+        return
+    error = tarea.exception()
+    if error is not None:
+        _REGISTRO.error("El trabajador terminó con %s: %s", type(error).__name__, error)
+        capturar_excepcion(error)
+
+
+async def _servir_trabajador(app: FastAPI, estado: EstadoArranque, vigilante: asyncio.Task[None] | None) -> None:
+    """Espera a que la API esté lista (roles y revisión) y corre el trabajador de Procrastinate hasta que lo cancelen."""
+    if vigilante is not None:
+        await asyncio.wait({vigilante})
+    if not estado.lista:
+        return  # el vigilante terminó por un rol indebido: la API ya quedó marcada y el error está registrado
+    claves: ClavesPlataforma = app.state.claves
+    cola = crear_app_procrastinate(app.state.config, claves)
+    await servir_trabajador(cola, concurrencia_en_proceso(claves))
+
+
 async def _vigilar_y_releer_claves(
     app: FastAPI, motores: Motores, estado: EstadoArranque, con_trabajador: bool, intervalo_segundos: int
 ) -> None:
     """Vigila el arranque y, cuando la base queda lista, vuelve a leer las claves (arrancó con las de la semilla)."""
     await vigilar_arranque(motores, estado, con_trabajador, intervalo_segundos=intervalo_segundos)
-    app.state.claves = await _leer_claves(motores, app.state.claves)
+    app.state.claves = await leer_claves(motores, app.state.claves)
 
 
 def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
@@ -77,8 +99,9 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
         motores = crear_motores(config, claves_iniciales)
         app.state.motores = motores
         tarea: asyncio.Task[None] | None = None
+        tarea_trabajador: asyncio.Task[None] | None = None
         try:
-            claves = await _leer_claves(motores, claves_iniciales)
+            claves = await leer_claves(motores, claves_iniciales)
             app.state.claves = claves
             estado: EstadoArranque = app.state.arranque
             try:
@@ -103,12 +126,18 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
                     )
                 )
                 tarea.add_done_callback(lambda terminada: _al_terminar_el_vigilante(estado, terminada))
+            if config.trabajador_en_proceso:
+                # Después de validar los dos roles. Sin señales propias: las de uvicorn detienen el lifespan (C2, D2).
+                tarea_trabajador = asyncio.create_task(_servir_trabajador(app, estado, tarea))
+                tarea_trabajador.add_done_callback(_al_terminar_el_trabajador)
+                app.state.tarea_trabajador = tarea_trabajador
             yield
         finally:
-            if tarea is not None:
-                tarea.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await tarea
+            for pendiente in (tarea_trabajador, tarea):
+                if pendiente is not None:
+                    pendiente.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await pendiente
             await motores.api.dispose()
             await motores.trabajador.dispose()
 
@@ -123,6 +152,7 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
     )
     app.state.config = config
     app.state.claves = claves_iniciales
+    app.state.tarea_trabajador = None
     app.state.arranque = EstadoArranque(lista=False, motivo=MOTIVO_BASE_INALCANZABLE)
     registrar_manejadores(app, claves_iniciales)
 

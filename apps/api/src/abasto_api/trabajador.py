@@ -1,0 +1,42 @@
+"""El trabajador de Procrastinate (06 RF-ARQ-001, RF-ARQ-002.CA3; C2 y D2).
+
+Corre dentro del proceso de la API, en su lifespan, porque Render gratis no tiene servicios de fondo; conserva su propio rol
+(`abasto_worker`), su pool y su cadena de conexión, y su propio punto de entrada (`abasto-trabajador`) para local.
+"""
+
+from procrastinate import App
+
+from abasto_api.bd.adaptador import crear_conector_procrastinate
+from abasto_api.claves import ClavesPlataforma
+from abasto_api.config import Configuracion
+
+
+def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma) -> App:
+    """La aplicación de Procrastinate con el conector de `abasto_worker`. Las tareas se registran con `@app.task`."""
+    return App(connector=crear_conector_procrastinate(config, claves))
+
+
+def concurrencia_en_proceso(claves: ClavesPlataforma) -> int:
+    """Trabajos simultáneos del trabajador dentro de la API: el menor entre el motor y las cargas (06 RF-ARQ-007.CA5)."""
+    return min(claves.motor_concurrencia_por_instancia, claves.cargas_concurrencia_por_instancia)
+
+
+async def ejecutar_trabajador(app: App, concurrencia: int, esperar: bool = True) -> None:
+    """Corre el trabajador hasta que lo cancelen (o hasta vaciar la cola si `esperar` es falso). `app` debe estar abierta.
+
+    No instala manejadores de señales: dentro de la API son los de uvicorn, que detiene el lifespan; el lifespan cancela esta
+    corrutina y espera su cierre.
+    """
+    await app.run_worker_async(concurrency=concurrencia, wait=esperar, install_signal_handlers=False)
+
+
+async def servir_trabajador(app: App, concurrencia: int) -> None:
+    """Abre `app`, corre el trabajador y cierra el conector al terminar, también si lo cancelan mientras abre el pool.
+
+    Con `async with app.open_async()`, una cancelación en medio de la apertura dejaría el pool a medias y su bucle colgado.
+    """
+    try:
+        await app.open_async()
+        await ejecutar_trabajador(app, concurrencia)
+    finally:
+        await app.close_async()

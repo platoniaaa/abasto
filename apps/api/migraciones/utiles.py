@@ -34,7 +34,8 @@ def preparar_conexion(conexion: Connection, lock_timeout_segundos: int) -> None:
 
 # --- Siembra de los datos de referencia (07 RF-BD-029) ---------------------------------------------------------------------
 
-CARPETA_REFERENCIA = Path(__file__).resolve().parent / "datos" / "20261101_referencia"
+RUTA_DATOS = Path(__file__).resolve().parent / "datos"
+CARPETA_REFERENCIA = RUTA_DATOS / "20261101_referencia"
 VIGENTE_DESDE_INICIAL = "2026-11-01T00:00:00-03:00"
 TABLAS_DE_REFERENCIA = ("transicion_permitida", "plan", "configuracion_plataforma", "feriado")
 _NOMBRE_SQL = re.compile(r"[a-z][a-z0-9_]*")

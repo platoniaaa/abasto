@@ -295,6 +295,12 @@ def config_api_con_rol_worker(config_migrada: Configuracion) -> Configuracion:
     return config_migrada.model_copy(update={"bd_api_url": config_migrada.bd_trabajador_url})
 
 
+@pytest.fixture
+def config_trabajador_con_rol_api(config_migrada: Configuracion) -> Configuracion:
+    """Una `Configuracion` cuya URL del trabajador se conecta con `abasto_api` (rol equivocado) y con el trabajador en proceso."""
+    return config_migrada.model_copy(update={"bd_trabajador_url": config_migrada.bd_api_url, "trabajador_en_proceso": True})
+
+
 _URL_VERIFICADA = "?sslmode=verify-full&sslrootcert=infra/certificados/supabase-pruebas.crt"
 
 
