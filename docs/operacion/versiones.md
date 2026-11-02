@@ -70,6 +70,15 @@ Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de f
 
 Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 01-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026).
 
+## Aplicación, salud y protección (Tarea 12) · fijado el 02-11-2026
+
+| Pieza | Versión fijada | Publicada | Días al fijar | Nota |
+|---|---|---|---|---|
+| uvicorn | 0.54.0 | 25-09-2026 | 38 | `apps/api/pyproject.toml` pide `>=0.54.0`. Servidor de `abasto-api` (`abasto_api.principal:iniciar_api`), con `proxy_headers` detrás de Render |
+| click | 8.5.0 | 26-08-2026 | 68 | Dependencia de uvicorn |
+
+Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 02-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026). `h11` (dependencia de uvicorn) ya estaba en el bloqueo por httpx.
+
 ## Segunda fijación
 
 Segunda fijación al comenzar B1 (RF-ARQ-003.CA2): cada pieza de la tabla de 06 pasa a la versión más nueva con 14 o más días de publicada a esa fecha, y la lista nueva con su fecha reemplaza a esta. Si B1 fija una versión de `better-auth` distinta de 1.7.10, vuelve a correr `infra/verificaciones/rutas_better_auth.mjs` (decisión 8).

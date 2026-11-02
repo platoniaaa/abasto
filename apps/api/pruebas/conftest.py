@@ -18,6 +18,9 @@ from typing import Any
 import psycopg
 import psycopg.sql
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from utiles_api import cliente_de
 from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_que_falla` se registra al importarla
     RolTemporal,
     UrlsBase,
@@ -27,11 +30,19 @@ from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_qu
     urls_de_base_objetivo,
 )
 
+from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.bd.adaptador import Motores, crear_motores
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion, cargar_configuracion
 from infra.ci.cuarentena import marcar_cuarentenas_vigentes
-from infra.local.bd_local import aplicar_migraciones, borrar_base, crear_base, url_de_rol
+from infra.local.bd_local import (
+    aplicar_migraciones,
+    bajar_migraciones,
+    borrar_base,
+    crear_base,
+    url_con_puerto,
+    url_de_rol,
+)
 from infra.local.scram import verificador_scram
 from infra.pruebas_comunes import conexion_admin_de_sesion
 
@@ -224,3 +235,50 @@ def conexion_desechable(base_desechable: UrlsBase) -> Iterator[psycopg.Connectio
     """Conexión de `postgres` (superusuario, en autocommit) a `base_desechable`: para crear tablas y modificar el esquema."""
     with psycopg.connect(base_desechable.admin, autocommit=True) as conexion:
         yield conexion
+
+
+def _config_hacia(config: Configuracion, base: UrlsBase) -> Configuracion:
+    """`config` con las URL de la API y del trabajador apuntando a `base`."""
+    return config.model_copy(update={"bd_api_url": SecretStr(base.api), "bd_trabajador_url": SecretStr(base.trabajador)})
+
+
+@pytest.fixture
+def cliente_migrado(config_migrada: Configuracion) -> Iterator[TestClient]:
+    """Un cliente de pruebas (con lifespan) de la aplicación contra la base migrada a la cabeza."""
+    with cliente_de(crear_aplicacion(config_migrada)) as cliente:
+        yield cliente
+
+
+@pytest.fixture
+def cliente_atrasado(config_migrada: Configuracion, base_desechable: UrlsBase) -> Iterator[TestClient]:
+    """Un cliente cuya base desechable quedó una revisión por debajo de la cabeza (el código es más nuevo que la base)."""
+    bajar_migraciones(base_desechable.migraciones, "-1")
+    with cliente_de(crear_aplicacion(_config_hacia(config_migrada, base_desechable))) as cliente:
+        yield cliente
+
+
+@pytest.fixture
+def cliente_adelantado(
+    config_migrada: Configuracion, base_desechable: UrlsBase, conexion_desechable: psycopg.Connection[Any]
+) -> Iterator[TestClient]:
+    """Un cliente cuya base desechable tiene una revisión que el código no conoce (`ffffffffffff`): el código es más antiguo."""
+    conexion_desechable.execute("UPDATE abasto.alembic_version SET version_num = 'ffffffffffff'")
+    with cliente_de(crear_aplicacion(_config_hacia(config_migrada, base_desechable))) as cliente:
+        yield cliente
+
+
+@pytest.fixture
+def config_puerto_cerrado(config_migrada: Configuracion) -> Configuracion:
+    """Una `Configuracion` cuyas URL apuntan a `127.0.0.1:1`, donde nadie escucha: la base está inalcanzable."""
+    return config_migrada.model_copy(
+        update={
+            "bd_api_url": SecretStr(url_con_puerto(config_migrada.bd_api_url.get_secret_value(), 1)),
+            "bd_trabajador_url": SecretStr(url_con_puerto(config_migrada.bd_trabajador_url.get_secret_value(), 1)),
+        }
+    )
+
+
+@pytest.fixture
+def config_api_con_rol_worker(config_migrada: Configuracion) -> Configuracion:
+    """Una `Configuracion` cuya URL de la API se conecta con `abasto_worker`: el rol equivocado para esa pieza."""
+    return config_migrada.model_copy(update={"bd_api_url": config_migrada.bd_trabajador_url})

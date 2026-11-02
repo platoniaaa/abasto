@@ -1,0 +1,117 @@
+"""La aplicación FastAPI de Abasto: `crear_aplicacion` es la fábrica de uvicorn (06 RF-ARQ-002.CA3).
+
+Todo cuelga de `/api/v1` (07 RF-API-001.CA1), sin middleware de CORS (06 RF-SEG-018.CA3: la web llama a su propio origen) y con el
+contrato y la documentación publicados salvo en producción (RF-API-001.CA6, RF-SEG-018.CA7).
+"""
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, Depends, FastAPI
+from sqlalchemy.exc import DBAPIError
+
+from abasto_api.arranque import MOTIVO_BASE_INALCANZABLE, EstadoArranque, comprobar_arranque, vigilar_arranque
+from abasto_api.bd.adaptador import ErrorBaseInalcanzable, ErrorRolIndebido, Motores, crear_motores, leer_claves_plataforma
+from abasto_api.claves import ClavesPlataforma
+from abasto_api.config import Configuracion, cargar_configuracion
+from abasto_api.errores import registrar_manejadores
+from abasto_api.esquemas.base import rechazar_parametros_de_contexto
+from abasto_api.limites import LimiteCuerpo
+from abasto_api.rutas import salud
+from abasto_api.solicitud import MiddlewareSolicitud
+
+_REGISTRO = logging.getLogger("abasto_api.arranque")
+
+PREFIJO_API = "/api/v1"
+MOTIVO_ROL_INDEBIDO = "rol indebido"
+
+
+def _al_terminar_el_vigilante(estado: EstadoArranque, tarea: asyncio.Task[None]) -> None:
+    """Si el vigilante termina por una excepción (un rol indebido que apareció después), la API se queda sin estar lista."""
+    if tarea.cancelled():
+        return
+    error = tarea.exception()
+    if error is not None:
+        estado.lista = False
+        estado.motivo = MOTIVO_ROL_INDEBIDO if isinstance(error, ErrorRolIndebido) else "falla del arranque"
+        _REGISTRO.error("El vigilante de arranque terminó con %s: %s", type(error).__name__, error)
+
+
+async def _leer_claves(motores: Motores, base: ClavesPlataforma) -> ClavesPlataforma:
+    """Las claves de plataforma vigentes en la base; si no responde (o aún no tiene la tabla), las de la semilla."""
+    try:
+        valores = await leer_claves_plataforma(motores.api, tuple(ClavesPlataforma.model_fields))
+    except ErrorBaseInalcanzable, DBAPIError:
+        return base
+    return base.con_valores(valores)
+
+
+def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
+    """Arma la aplicación. Sin `config`, la lee del entorno (`cargar_configuracion`)."""
+    config = config or cargar_configuracion()
+    claves_iniciales = ClavesPlataforma.por_defecto()
+    es_produccion = config.ambiente == "produccion"
+
+    @asynccontextmanager
+    async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
+        motores = crear_motores(config, claves_iniciales)
+        app.state.motores = motores
+        tarea: asyncio.Task[None] | None = None
+        try:
+            claves = await _leer_claves(motores, claves_iniciales)
+            app.state.claves = claves
+            estado: EstadoArranque = app.state.arranque
+            try:
+                await comprobar_arranque(motores, estado, config.trabajador_en_proceso)
+            except ErrorRolIndebido as error:
+                _REGISTRO.error("La API no arranca: %s", error)
+                raise
+            if not estado.lista:
+                _REGISTRO.warning(
+                    "La API arrancó sin estar lista (%s); se reintenta cada %s s.",
+                    estado.motivo,
+                    claves.api_reintento_despues_segundos,
+                )
+                tarea = asyncio.create_task(
+                    vigilar_arranque(
+                        motores,
+                        estado,
+                        config.trabajador_en_proceso,
+                        intervalo_segundos=claves.api_reintento_despues_segundos,
+                    )
+                )
+                tarea.add_done_callback(lambda terminada: _al_terminar_el_vigilante(estado, terminada))
+            yield
+        finally:
+            if tarea is not None:
+                tarea.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await tarea
+            await motores.api.dispose()
+            await motores.trabajador.dispose()
+
+    app = FastAPI(
+        title="Abasto",
+        version=config.version,
+        lifespan=ciclo_de_vida,
+        openapi_url=None if es_produccion else f"{PREFIJO_API}/openapi.json",
+        docs_url=None if es_produccion else f"{PREFIJO_API}/docs",
+        redoc_url=None,
+        swagger_ui_oauth2_redirect_url=None if es_produccion else f"{PREFIJO_API}/docs/oauth2-redirect",
+    )
+    app.state.config = config
+    app.state.claves = claves_iniciales
+    app.state.arranque = EstadoArranque(lista=False, motivo=MOTIVO_BASE_INALCANZABLE)
+    registrar_manejadores(app, claves_iniciales)
+
+    enrutador = APIRouter(prefix=PREFIJO_API, dependencies=[Depends(rechazar_parametros_de_contexto)])
+    enrutador.include_router(salud.enrutador)
+    app.include_router(enrutador)
+
+    # El último que se agrega queda por fuera: el id de solicitud envuelve al límite de cuerpo, que responde 413 con ese id.
+    app.add_middleware(LimiteCuerpo)
+    app.add_middleware(MiddlewareSolicitud)
+    return app

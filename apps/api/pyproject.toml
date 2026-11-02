@@ -11,7 +11,11 @@ dependencies = [
     "pydantic-settings>=2.16.0",
     "sqlalchemy[asyncio]>=2,<3",
     "tzdata>=2026.5",
+    "uvicorn>=0.54.0",
 ]
+
+[project.scripts]
+abasto-api = "abasto_api.principal:iniciar_api"
 
 [tool.uv.sources]
 abasto-motor = { workspace = true }
