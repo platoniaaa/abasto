@@ -6,7 +6,7 @@ Registro de las versiones que usa Abasto, con su fecha de fijación y la regla q
 
 - Una dependencia se adopta con 14 o más días corridos de publicada (`dependencia_antiguedad_min_dias_corridos` = 14, 00 §8), salvo un parche de seguridad con la etiqueta `parche-seguridad` que cite el aviso (RF-ARQ-003.CA3). La excepción es por paquete: el cuerpo del PR trae una línea `<paquete> <versión>: <aviso>` (GHSA, CVE o PYSEC) por cada versión joven, y solo esos pares quedan eximidos; cualquier otra versión joven del PR, también una dependencia transitiva, se rechaza (`infra/ci/antiguedad.py`).
 - Decisión 8 del plan: la regla rige desde B0. `exclude-newer` de uv vale la fecha de fijación menos 14 días. Fijación del 01-11-2026, entonces `exclude-newer = "2026-10-18T00:00:00Z"` en el `pyproject.toml` de la raíz.
-- `uv.lock` deja cada versión exacta (RF-ARQ-003.CA1). Ningún paquete del bloqueo, directo o indirecto, se publicó después del 17-10-2026.
+- `uv.lock` deja cada versión exacta (RF-ARQ-003.CA1). Ningún paquete del bloqueo, directo o indirecto, se publicó después del 17-10-2026, salvo los parches de seguridad de la sección "Parches de seguridad", cada uno con su techo propio en `exclude-newer-package`.
 - En npm, el `.npmrc` de la raíz fija `before=2026-10-18` (la misma fecha) y `engine-strict=true`, y los `package.json` llevan versiones exactas, sin `^` ni `~`. `before` rige `npm install`, no `npm ci`. `package-lock.json` deja cada versión exacta: los 917 paquetes del bloqueo, directos e indirectos, se publicaron antes del 18-10-2026 (el más nuevo, el 17-10-2026 a las 18:36 UTC).
 
 ## Python (Tarea 1) · fijado el 01-11-2026
@@ -78,6 +78,14 @@ Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de f
 | click | 8.5.0 | 26-08-2026 | 68 | Dependencia de uvicorn |
 
 Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 02-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026). `h11` (dependencia de uvicorn) ya estaba en el bloqueo por httpx.
+
+## Parches de seguridad (RF-ARQ-003.CA3, decisión 15)
+
+Excepciones explícitas y acotadas a la regla de 14 días: cada una sube un solo paquete a la versión que corrige un aviso, con su techo en `exclude-newer-package` del `pyproject.toml` de la raíz; `exclude-newer` y las demás versiones no se mueven. El PR lleva la etiqueta `parche-seguridad` y la línea `<paquete> <versión>: <aviso>` en su cuerpo (`infra/ci/antiguedad.py`). Lo prueba `apps/api/pruebas/calidad/test_versiones.py`.
+
+| Pieza | Versión fijada | Publicada | Días al fijar | Nota |
+|---|---|---|---|---|
+| certifi | 2026.10.18 | 18-10-2026 | 15 | Aviso PYSEC-2026-4320 de certifi 2026.7.22, corregido en 2026.10.18. Fijado el 02-11-2026 (revisión final de B0, hallazgos 4 y 5). Es dependencia de producción (llega por sentry-sdk y abasto-api) y dejaba en rojo `pip-audit` del job `seguridad`. Techo `exclude-newer-package` `certifi = "2026-10-19T00:00:00Z"`: entra la 2026.10.18 (16:21 UTC) y no la 2026.10.19 (20-10-2026). Línea del PR: `certifi 2026.10.18: PYSEC-2026-4320` |
 
 ## Segunda fijación
 

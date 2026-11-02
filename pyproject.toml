@@ -4,6 +4,10 @@
 [tool.uv]
 # Regla de 14 días (06 RF-ARQ-003, decisión 8 del plan): la fecha de fijación (01-11-2026) menos 14 días.
 exclude-newer = "2026-10-18T00:00:00Z"
+# Excepción por parche de seguridad (RF-ARQ-003.CA3, decisión 15): certifi 2026.7.22 tiene el aviso PYSEC-2026-4320, corregido
+# en 2026.10.18 (publicada el 18-10-2026 a las 16:21 UTC). Este techo deja entrar esa versión y no la 2026.10.19 (20-10-2026).
+# Ningún otro paquete se mueve. Fila en docs/operacion/versiones.md.
+exclude-newer-package = { certifi = "2026-10-19T00:00:00Z" }
 
 [tool.uv.workspace]
 members = ["apps/api", "packages/engine"]
