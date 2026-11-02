@@ -24,6 +24,8 @@ from abasto_api.url_conexion import url_sqlalchemy as url_sqlalchemy  # una sola
 
 ESPERA_EN_TRANSACCION = "60s"
 """`idle_in_transaction_session_timeout` de ambos motores: un tiempo de espera, no un umbral de negocio."""
+ESPERA_CONEXION_SEGUNDOS = 5
+"""`connect_timeout` de ambos motores: sin él psycopg espera 130 s a un host que no contesta."""
 
 _FALLAS_DE_CONEXION = (OSError, OperationalError, InterfaceError, psycopg.OperationalError)
 
@@ -114,12 +116,14 @@ def crear_motores(config: Configuracion, claves: ClavesPlataforma) -> Motores:
         pool_size=claves.bd_pool_api_max,
         max_overflow=0,
         pool_pre_ping=True,
+        connect_args={"connect_timeout": ESPERA_CONEXION_SEGUNDOS},
     )
     trabajador = create_async_engine(
         url_sqlalchemy(config.bd_trabajador_url.get_secret_value()),
         pool_size=claves.bd_pool_trabajador_max,
         max_overflow=0,
         pool_pre_ping=True,
+        connect_args={"connect_timeout": ESPERA_CONEXION_SEGUNDOS},
     )
     return Motores(
         api=_con_tiempos(api, [espera_api, espera_transaccion]),

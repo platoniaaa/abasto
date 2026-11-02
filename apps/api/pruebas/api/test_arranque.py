@@ -1,16 +1,27 @@
 """Arranque de la API: la comprobación de rol y de revisión, el vigilante y la regla de revisión adelantada."""
 
-from typing import Any
+import logging
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any, cast
 
+import httpx
 import pytest
 from alembic.script import ScriptDirectory
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from utiles_api import cliente_de, dormir_falso
 
-from abasto_api.aplicacion import crear_aplicacion
+from abasto_api.aplicacion import _leer_claves, _vigilar_y_releer_claves, crear_aplicacion
 from abasto_api.arranque import EstadoArranque, comprobar_arranque, vigilar_arranque
-from abasto_api.bd.adaptador import ErrorBaseInalcanzable, ErrorRolIndebido, Motores
+from abasto_api.bd.adaptador import ESPERA_CONEXION_SEGUNDOS, ErrorBaseInalcanzable, ErrorRolIndebido, Motores, crear_motores
 from abasto_api.bd.revision import cabeza_esperada, estado_de_revision
+from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion
 from abasto_api.ubicaciones import RUTA_MIGRACIONES
 
@@ -121,3 +132,85 @@ def test_estado_de_revision_sin_revision_o_conocida_anterior_es_atrasada() -> No
 @pytest.mark.criterio("RF-BD-027.CA5", "RF-ARQ-012.CA7")
 def test_estado_de_revision_desconocida_es_adelantada() -> None:
     assert estado_de_revision("ffffffffffff") == "adelantada"
+
+
+@pytest.mark.criterio("RF-BD-027.CA5")
+def test_arranque_con_base_inalcanzable_esta_acotado_por_el_connect_timeout(config_puerto_cerrado: Configuracion) -> None:
+    """El lifespan hace hasta tres conexiones antes del `yield`; el tope es el `connect_timeout` por tres, no minutos."""
+    inicio = time.monotonic()
+    with cliente_de(crear_aplicacion(config_puerto_cerrado)) as cliente:
+        duracion = time.monotonic() - inicio
+        assert cliente.get("/api/v1/salud").status_code == 200
+    assert duracion < 3 * ESPERA_CONEXION_SEGUNDOS + 5
+
+
+async def test_claves_de_semilla_se_registran_cuando_la_base_no_responde(
+    config_puerto_cerrado: Configuracion, caplog: pytest.LogCaptureFixture
+) -> None:
+    claves = ClavesPlataforma.por_defecto()
+    motores = crear_motores(config_puerto_cerrado, claves)
+    try:
+        with caplog.at_level(logging.WARNING, logger="abasto_api.arranque"):
+            vigentes = await _leer_claves(motores, claves)
+    finally:
+        await motores.api.dispose()
+        await motores.trabajador.dispose()
+    assert vigentes == claves
+    assert "rigen las de la semilla" in caplog.text
+
+
+async def test_el_vigilante_vuelve_a_leer_las_claves_cuando_la_base_queda_lista(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = FastAPI()
+    semilla = ClavesPlataforma.por_defecto()
+    app.state.claves = semilla
+    vigentes = semilla.con_valores({"api_reintento_despues_segundos": 99})
+    estado = EstadoArranque(lista=False, motivo="base inalcanzable")
+
+    async def vigilar_falso(*_args: Any, **_kwargs: Any) -> None:
+        estado.lista = True
+
+    async def leer_falso(_motores: Motores, _base: ClavesPlataforma) -> ClavesPlataforma:
+        return vigentes
+
+    monkeypatch.setattr("abasto_api.aplicacion.vigilar_arranque", vigilar_falso)
+    monkeypatch.setattr("abasto_api.aplicacion._leer_claves", leer_falso)
+    await _vigilar_y_releer_claves(app, cast(Motores, None), estado, False, 30)
+    assert app.state.claves == vigentes
+
+
+@pytest.mark.criterio("RF-ARQ-002.CA3")
+def test_abasto_api_sirve_la_salud_en_el_puerto_indicado(config_puerto_cerrado: Configuracion) -> None:
+    """Arranca el punto de entrada `abasto-api` en un subproceso con `PORT` libre y consulta `/api/v1/salud`."""
+    with socket.socket() as sonda:
+        sonda.bind(("127.0.0.1", 0))
+        puerto = sonda.getsockname()[1]
+    entorno = {
+        **os.environ,
+        "PORT": str(puerto),
+        "ABASTO_AMBIENTE": "local",
+        "ABASTO_VERSION": "prueba",
+        "BD_API_URL": config_puerto_cerrado.bd_api_url.get_secret_value(),
+        "BD_TRABAJADOR_URL": config_puerto_cerrado.bd_trabajador_url.get_secret_value(),
+        "CURSOR_CLAVE_HMAC": config_puerto_cerrado.cursor_clave_hmac.get_secret_value(),
+    }
+    ejecutable = shutil.which("abasto-api", path=str(Path(sys.executable).parent))
+    assert ejecutable is not None, "abasto-api no está instalado en el entorno"
+    proceso = subprocess.Popen([ejecutable], env=entorno, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+    try:
+        limite = time.monotonic() + 40
+        respuesta = None
+        while respuesta is None and time.monotonic() < limite:
+            assert proceso.poll() is None, "abasto-api terminó antes de servir"
+            try:
+                respuesta = httpx.get(f"http://127.0.0.1:{puerto}/api/v1/salud", timeout=2)
+            except httpx.TransportError:
+                time.sleep(0.5)
+        assert respuesta is not None and respuesta.status_code == 200
+        assert respuesta.json()["estado"] == "ok"
+        assert httpx.get(f"http://127.0.0.1:{puerto}/api/v1/salud/lista", timeout=5).status_code == 503
+    finally:
+        proceso.terminate()
+        try:
+            proceso.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proceso.kill()

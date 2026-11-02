@@ -44,9 +44,20 @@ async def _leer_claves(motores: Motores, base: ClavesPlataforma) -> ClavesPlataf
     """Las claves de plataforma vigentes en la base; si no responde (o aún no tiene la tabla), las de la semilla."""
     try:
         valores = await leer_claves_plataforma(motores.api, tuple(ClavesPlataforma.model_fields))
-    except ErrorBaseInalcanzable, DBAPIError:
+    except (ErrorBaseInalcanzable, DBAPIError) as error:
+        _REGISTRO.warning(
+            "No se leyeron las claves de plataforma de la base (%s); rigen las de la semilla.", type(error).__name__
+        )
         return base
     return base.con_valores(valores)
+
+
+async def _vigilar_y_releer_claves(
+    app: FastAPI, motores: Motores, estado: EstadoArranque, con_trabajador: bool, intervalo_segundos: int
+) -> None:
+    """Vigila el arranque y, cuando la base queda lista, vuelve a leer las claves (arrancó con las de la semilla)."""
+    await vigilar_arranque(motores, estado, con_trabajador, intervalo_segundos=intervalo_segundos)
+    app.state.claves = await _leer_claves(motores, app.state.claves)
 
 
 def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
@@ -76,7 +87,8 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
                     claves.api_reintento_despues_segundos,
                 )
                 tarea = asyncio.create_task(
-                    vigilar_arranque(
+                    _vigilar_y_releer_claves(
+                        app,
                         motores,
                         estado,
                         config.trabajador_en_proceso,

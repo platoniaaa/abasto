@@ -121,21 +121,29 @@ def _error_de_http(exc: StarletteHTTPException) -> ErrorAbasto:
 
 
 def registrar_manejadores(app: FastAPI, claves: ClavesPlataforma) -> None:
-    """Instala los manejadores del formato único de error en `app`. `claves` da el `Retry-After` por defecto de un 503."""
+    """Instala los manejadores del formato único de error en `app`.
 
-    async def al_fallar_abasto(_solicitud: Request, exc: Exception) -> JSONResponse:
+    `claves` da el `Retry-After` por defecto de un 503; si `app.state.claves` existe (la aplicación las relee de la base),
+    manda esa.
+    """
+
+    def vigentes(solicitud: Request) -> ClavesPlataforma:
+        propias = getattr(solicitud.app.state, "claves", None)
+        return propias if isinstance(propias, ClavesPlataforma) else claves
+
+    async def al_fallar_abasto(solicitud: Request, exc: Exception) -> JSONResponse:
         assert isinstance(exc, ErrorAbasto)
-        return _respuesta(exc, claves)
+        return _respuesta(exc, vigentes(solicitud))
 
-    async def al_fallar_validacion(_solicitud: Request, exc: Exception) -> JSONResponse:
+    async def al_fallar_validacion(solicitud: Request, exc: Exception) -> JSONResponse:
         assert isinstance(exc, RequestValidationError)
-        return _respuesta(ErrorAbasto(CodigoError.VALIDACION, campos=campos_de_validacion(exc.errors())), claves)
+        return _respuesta(ErrorAbasto(CodigoError.VALIDACION, campos=campos_de_validacion(exc.errors())), vigentes(solicitud))
 
-    async def al_fallar_http(_solicitud: Request, exc: Exception) -> JSONResponse:
+    async def al_fallar_http(solicitud: Request, exc: Exception) -> JSONResponse:
         assert isinstance(exc, StarletteHTTPException)
-        return _respuesta(_error_de_http(exc), claves)
+        return _respuesta(_error_de_http(exc), vigentes(solicitud))
 
-    async def al_fallar_la_base(_solicitud: Request, exc: Exception) -> JSONResponse:
+    async def al_fallar_la_base(solicitud: Request, exc: Exception) -> JSONResponse:
         error = traducir_error_bd(exc)
         if error.alertar:
             # Solo el tipo y el SQLSTATE: el texto de la base puede traer SQL y datos. El monitoreo es de la Tarea 13.
@@ -146,11 +154,11 @@ def registrar_manejadores(app: FastAPI, claves: ClavesPlataforma) -> None:
                 type(original).__name__,
                 getattr(original, "sqlstate", None),
             )
-        return _respuesta(error, claves)
+        return _respuesta(error, vigentes(solicitud))
 
-    async def al_fallar_lo_no_previsto(_solicitud: Request, _exc: Exception) -> JSONResponse:
+    async def al_fallar_lo_no_previsto(solicitud: Request, _exc: Exception) -> JSONResponse:
         # Starlette vuelve a lanzar la excepción tras responder: el servidor registra su traza, que no sale en el cuerpo.
-        return _respuesta(ErrorAbasto(CodigoError.ERROR_INTERNO, alertar=True), claves)
+        return _respuesta(ErrorAbasto(CodigoError.ERROR_INTERNO, alertar=True), vigentes(solicitud))
 
     app.add_exception_handler(ErrorAbasto, al_fallar_abasto)
     app.add_exception_handler(RequestValidationError, al_fallar_validacion)
