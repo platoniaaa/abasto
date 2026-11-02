@@ -48,7 +48,9 @@ def _correr(tmp_path: Path, suma_declarada: str, contenido: bytes) -> tuple[subp
     tarball.write_bytes(contenido)
     carpeta_curl = tmp_path / "bin"
     carpeta_curl.mkdir()
-    (carpeta_curl / "curl").write_text(CURL_FALSO, encoding="utf-8", newline="\n")
+    curl_falso = carpeta_curl / "curl"
+    curl_falso.write_text(CURL_FALSO, encoding="utf-8", newline="\n")
+    curl_falso.chmod(0o755)  # sin permiso de ejecución, Linux salta al curl real del PATH
     destino = tmp_path / "instalado" / "gitleaks"
     toml = tmp_path / "binarios.toml"
     toml.write_text(
