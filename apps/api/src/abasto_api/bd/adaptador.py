@@ -156,6 +156,6 @@ async def leer_claves_plataforma(motor: AsyncEngine, nombres: Sequence[str]) -> 
                 ),
                 {"nombres": list(nombres)},
             )
-            return dict(filas.tuples().all())
+            return dict(filas.all())
     except _FALLAS_DE_CONEXION as error:
         raise ErrorBaseInalcanzable("La base no responde.") from error
