@@ -141,6 +141,7 @@ Campo de Render para apagar el despliegue automático: `autoDeployTrigger: off` 
 |---|---|---|---|---|
 | [41537989034](https://github.com/platoniaaa/abasto/actions/runs/41537989034) | `push` a `main` (primer empuje, `principal.yml`) | 4 min 12 s | `recorridos`, 3 min 42 s | 22 |
 | [41538238073](https://github.com/platoniaaa/abasto/actions/runs/41538238073) | `pull_request` (Dependabot, `verificaciones.yml`) | 4 min 15 s | `recorridos`, 2 min 39 s | 18 |
+| [41545260829](https://github.com/platoniaaa/abasto/actions/runs/41545260829) | `pull_request` (PR #6 de la Tarea 24, `verificaciones.yml`, 9 en verde) | 2 min 50 s | `recorridos`, 2 min 46 s | 17 |
 | [41541518742](https://github.com/platoniaaa/abasto/actions/runs/41541518742) | `workflow_dispatch` (`verificar_edge.yml`, V-PW-EDGE) | 2 min 12 s | `verificar_edge`, unos 2 min 5 s según su registro (la API no informa el fin del job) | 3 |
 
-Con la caché vacía, la corrida más lenta tarda unos 4 min, muy por debajo de los 20 min de CA4. El p95 se recalcula con más corridas en la Tarea 25.
+La corrida más lenta tarda unos 4 min con la caché vacía y menos de 3 min con caché, muy por debajo de los 20 min de CA4. El p95 se recalcula con más corridas en la Tarea 25.

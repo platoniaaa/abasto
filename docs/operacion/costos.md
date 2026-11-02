@@ -27,8 +27,9 @@ GitHub cobra cada job redondeado hacia arriba al minuto, y los jobs saltados no 
 |---|---|---|---|
 | [41537989034](https://github.com/platoniaaa/abasto/actions/runs/41537989034) (02-11-2026) | `principal.yml`, primer empuje de `main`: `origen`, `ya_verificado`, las 9 verificaciones (no estaban verificadas antes) y `avisar_rojo` | 4 min 12 s | 22 |
 | [41538238073](https://github.com/platoniaaa/abasto/actions/runs/41538238073) (02-11-2026) | `verificaciones.yml` en un PR de Dependabot (las 9 verificaciones) | 4 min 15 s | 18 |
+| [41545260829](https://github.com/platoniaaa/abasto/actions/runs/41545260829) (02-11-2026) | `verificaciones.yml` en el PR #6 de la Tarea 24 (las 9 verificaciones en verde, con la caché de las corridas anteriores) | 2 min 50 s | 17 |
 
-Por PR se cobran unos 19 minutos por corrida (las 9 verificaciones; la más lenta es `recorridos`, con 3 a 4 minutos). Por unión con `infra/ci/unir.py`, `principal.yml` corre `origen` y `ya_verificado` (que da `si` y salta las 9 verificaciones): unos 2 minutos, más `desplegar_pruebas` cuando se active en la Tarea 27.
+Por PR se cobran 17 a 19 minutos por corrida (las 9 verificaciones; la más lenta es `recorridos`, con 3 a 4 minutos); la proyección usa 19, el peor caso medido. Por unión con `infra/ci/unir.py`, `principal.yml` corre `origen` y `ya_verificado` (que da `si` y salta las 9 verificaciones): unos 2 minutos, más `desplegar_pruebas` cuando se active en la Tarea 27.
 
 ### Proyección del mes
 
