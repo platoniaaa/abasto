@@ -221,7 +221,8 @@ def test_flujo_que_cita_otros_secretos_fuera_de_principal_se_rechaza(texto: str,
 @pytest.mark.criterio("RF-SEG-014.CA3")
 def test_los_secretos_de_despliegue_solo_se_aceptan_en_principal_yml() -> None:
     texto = (
-        "on:\n  push:\n    branches: [main]\njobs:\n  a:\n    steps:\n"
+        "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\njobs:\n  a:\n"
+        "    if: ${{ github.ref == 'refs/heads/main' }}\n    steps:\n"
         "      - run: desplegar\n        env:\n"
         "          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}\n"
         "          RENDER: ${{ secrets.RENDER_GANCHO_PRUEBAS }}\n"
@@ -251,10 +252,109 @@ def test_los_secretos_de_despliegue_solo_se_aceptan_en_principal_yml() -> None:
 )
 def test_principal_yml_tampoco_puede_dispararse_fuera_de_main(texto: str, problema: str) -> None:
     flujos = {".github/workflows/principal.yml": texto}
-    assert previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: flujos) == (1, problema)
+    codigo, motivos = previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: flujos)
+    exactos = "El flujo .github/workflows/principal.yml solo puede dispararse con push a main y workflow_dispatch"
+    assert (codigo, motivos.splitlines()) == (1, [problema, exactos])
 
 
 @pytest.mark.criterio("RF-SEG-014.CA3")
 def test_un_flujo_con_secretos_y_push_fuera_de_main_informa_los_dos() -> None:
     texto = flujo_con_secretos("${{ secrets.VERCEL_TOKEN }}", disparador="push")
     assert empujar_con(texto) == (1, f"{PUSH_FUERA_DE_MAIN}\n{usa_secretos(RUTA, 'VERCEL_TOKEN')}")
+
+
+PRINCIPAL = ".github/workflows/principal.yml"
+DISPARADORES_DE_PRINCIPAL = f"El flujo {PRINCIPAL} solo puede dispararse con push a main y workflow_dispatch"
+DISPARADORES_VALIDOS = "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n    inputs:\n      ref:\n        type: string\n"
+
+
+def sin_ref_de_main(job: str) -> str:
+    return f"El job {job} de {PRINCIPAL} cita secretos y su if no exige github.ref == 'refs/heads/main'"
+
+
+def principal_con(disparadores: str, *, condicion: str | None, secreto: str = "${{ secrets.VERCEL_TOKEN }}") -> str:
+    si = f"    if: {condicion}\n" if condicion is not None else ""
+    pasos = f"    steps:\n      - run: x\n        env:\n          T: {secreto}\n"
+    return f"{disparadores}jobs:\n  a:\n{si}    runs-on: ubuntu-24.04\n{pasos}"
+
+
+def empujar_principal(texto: str) -> tuple[int, str]:
+    return previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: {PRINCIPAL: texto})
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize(
+    "disparadores",
+    [
+        "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n  pull_request:\n",  # vector (a): un PR de la rama
+        "on:\n  push:\n    branches: [main]\n  issue_comment:\n",
+        "on:\n  push:\n    branches: [main]\n  workflow_run:\n    workflows: [Verificaciones]\n",
+        "on:\n  push:\n    branches: [main]\n  workflow_call:\n",
+        "on: [workflow_dispatch, pull_request]\n",
+        "on:\n  push:\n    branches: [main]\n    paths: ['apps/**']\n  workflow_dispatch:\n",
+    ],
+)
+def test_principal_yml_con_otros_disparadores_se_rechaza(disparadores: str) -> None:
+    codigo, motivos = empujar_principal(principal_con(disparadores, condicion="${{ github.ref == 'refs/heads/main' }}"))
+    assert codigo == 1 and DISPARADORES_DE_PRINCIPAL in motivos.splitlines()
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize(
+    "condicion",
+    [
+        None,  # vector (b): `gh workflow run principal.yml --ref <rama>` corre el job de la rama
+        "${{ github.event_name == 'workflow_dispatch' }}",
+        "${{ github.ref != 'refs/heads/main' }}",
+        "${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}",
+        "${{ always() || github.ref == 'refs/heads/main' }}",
+        "${{ !(github.ref == 'refs/heads/main') }}",
+        "${{ contains(github.ref, 'refs/heads/main') }}",
+        "${{ always() && \"github.ref == 'refs/heads/main'\" }}",
+    ],
+)
+def test_job_de_principal_con_secretos_sin_ref_de_main_se_rechaza(condicion: str | None) -> None:
+    assert empujar_principal(principal_con(DISPARADORES_VALIDOS, condicion=condicion)) == (1, sin_ref_de_main("a"))
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize(
+    "condicion",
+    [
+        "${{ github.ref == 'refs/heads/main' }}",
+        "github.ref == 'refs/heads/main'",  # GitHub admite el if sin `${{ }}`
+        "${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}",
+        "${{ always() && github.ref == 'refs/heads/main' && (needs.a.result == 'success' || needs.b.result == 'si') }}",
+        "${{github.ref=='refs/heads/main'}}",
+    ],
+)
+def test_job_de_principal_con_secretos_y_ref_de_main_se_acepta(condicion: str) -> None:
+    assert empujar_principal(principal_con(DISPARADORES_VALIDOS, condicion=condicion)) == (0, "")
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_job_de_principal_sin_secretos_no_necesita_ref_de_main() -> None:
+    assert empujar_principal(principal_con(DISPARADORES_VALIDOS, condicion=None, secreto="${{ github.token }}")) == (0, "")
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize(
+    "secreto",
+    ["${{ secrets.HASHES_PROHIBIDOS }}", "${{ toJSON(secrets) }}"],
+)
+def test_todo_secreto_en_principal_exige_ref_de_main(secreto: str) -> None:
+    assert empujar_principal(principal_con(DISPARADORES_VALIDOS, condicion=None, secreto=secreto)) == (1, sin_ref_de_main("a"))
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_job_reutilizable_de_principal_con_secrets_inherit_exige_ref_de_main() -> None:
+    texto = f"{DISPARADORES_VALIDOS}jobs:\n  v:\n    uses: ./.github/workflows/verificaciones.yml\n    secrets: inherit\n"
+    assert empujar_principal(texto) == (1, sin_ref_de_main("v"))
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_el_principal_yml_del_repositorio_pasa_el_gancho() -> None:
+    from infra.rutas import RAIZ_REPO
+
+    texto = (RAIZ_REPO / PRINCIPAL).read_text(encoding="utf-8")
+    assert empujar_principal(texto) == (0, "")

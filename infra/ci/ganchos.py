@@ -8,7 +8,7 @@ Los envoltorios de sh de `.githooks/` solo llaman a esta CLI: `python -m infra.c
   Actions que reciben los secretos del repositorio desde otra rama. Sin reglas de rama en GitHub Free (D4), esto es disciplina
   local, no una imposición del sistema. Si git no puede decir qué flujos cambian, el gancho rechaza: nunca deja pasar sin revisar.
 
-Cómo llegan los secretos del repositorio a una rama (D5). Hay dos vectores y el gancho cierra los dos:
+Cómo llegan los secretos del repositorio a una rama (D5). Hay tres vectores y el gancho cierra los tres:
 
 - `push` (o `tags`) en una rama que no es `main`, y `pull_request_target`: GitHub corre el flujo de esa rama con los secretos.
 - `pull_request` desde una rama del mismo repositorio (no desde un fork): GitHub también entrega los secretos del repositorio y
@@ -16,6 +16,10 @@ Cómo llegan los secretos del repositorio a una rama (D5). Hay dos vectores y el
   PR, antes de que `test_flujos.py` (Tarea 21) lo vea. Por eso solo `principal.yml` (que corre con `push` a `main`) puede citar
   secretos; en cualquier otro flujo solo se admiten `HASHES_PROHIBIDOS` (la Tarea 21 lo usa en `verificaciones.yml`; son huellas,
   no credenciales) y `GITHUB_TOKEN` (lo emite GitHub por ejecución y no es un secreto del repositorio).
+- `principal.yml` cambiado en la rama: (a) con otro disparador (`pull_request`, `issue_comment`, `workflow_run`, ...) correría
+  el archivo de la rama con los secretos, así que sus disparadores deben ser exactamente `push` con `branches: [main]` y
+  `workflow_dispatch`; (b) `gh workflow run principal.yml --ref <rama>` corre el archivo de la rama, así que todo job suyo que
+  cite secretos debe llevar `github.ref == 'refs/heads/main'` como operando de `&&` del nivel superior de su `if` (sin `||`).
 """
 
 import argparse
@@ -46,8 +50,10 @@ MENSAJE_EMPUJE_FORZADO = "No se permiten empujes forzados"
 # agente puede poner sobre un commit de su rama (GitHub usa el flujo de ese commit), y `branches-ignore` en casi todas las ramas.
 FILTROS_DE_PUSH_QUE_SALEN_DE_MAIN = frozenset({"branches-ignore", "tags", "tags-ignore"})
 
-# Único flujo que puede citar los secretos de despliegue: corre solo con `push` a `main`.
+# Único flujo que puede citar los secretos de despliegue: se dispara solo con `push` a `main` y `workflow_dispatch`, y todo job
+# suyo que cite secretos lleva en su `if` esta condición, para que `gh workflow run principal.yml --ref <rama>` no corra nada.
 FLUJO_CON_SECRETOS_DE_DESPLIEGUE = ".github/workflows/principal.yml"
+REF_DE_MAIN_EN_IF = "github.ref == 'refs/heads/main'"
 # Los demás flujos solo pueden citar estos (en mayúsculas: GitHub no distingue mayúsculas en los nombres de secretos).
 SECRETOS_PERMITIDOS_EN_CUALQUIER_FLUJO = frozenset({"HASHES_PROHIBIDOS", "GITHUB_TOKEN"})
 SECRETOS_SIN_NOMBRE = "secrets sin nombre"
@@ -106,6 +112,77 @@ def secretos_citados(texto: str) -> set[str]:
     return citados
 
 
+def _disparadores_de_principal_validos(disparadores: Any) -> bool:
+    """`principal.yml` se dispara exactamente con `push` a `main` (sin otros filtros) y con `workflow_dispatch`."""
+    if not isinstance(disparadores, dict) or set(map(str, disparadores)) != {"push", "workflow_dispatch"}:
+        return False
+    filtros = disparadores["push"]
+    if not isinstance(filtros, dict) or set(filtros) != {"branches"}:
+        return False
+    ramas = filtros["branches"]
+    return bool(ramas in ("main", ["main"]))
+
+
+def _operandos_de_y(expresion: str) -> list[str] | None:
+    """Los operandos de `&&` del nivel superior de una expresión; `None` si en ese nivel hay un `||` (saltaría la condición).
+
+    Las cadenas entre comillas simples (las únicas de las expresiones de GitHub) no cuentan al buscar operadores ni paréntesis.
+    """
+    operandos: list[str] = []
+    actual: list[str] = []
+    profundidad = 0
+    en_cadena = False
+    i = 0
+    while i < len(expresion):
+        caracter = expresion[i]
+        if en_cadena:
+            en_cadena = caracter != "'"
+        elif caracter == "'":
+            en_cadena = True
+        elif caracter == "(":
+            profundidad += 1
+        elif caracter == ")":
+            profundidad -= 1
+        elif profundidad == 0 and expresion.startswith("||", i):
+            return None
+        elif profundidad == 0 and expresion.startswith("&&", i):
+            operandos.append("".join(actual))
+            actual = []
+            i += 2
+            continue
+        actual.append(caracter)
+        i += 1
+    operandos.append("".join(actual))
+    return operandos
+
+
+def _exige_ref_de_main(condicion: Any) -> bool:
+    """Si el `if` de un job solo deja correrlo con `github.ref == 'refs/heads/main'` (un operando de `&&` del nivel superior)."""
+    if not isinstance(condicion, str):
+        return False
+    expresion = condicion.strip()
+    if expresion.startswith("${{") and expresion.endswith("}}") and expresion.count("${{") == 1:
+        expresion = expresion[3:-2]
+    operandos = _operandos_de_y(expresion)
+    if operandos is None:
+        return False
+    return any(re.sub(r"\s*==\s*", " == ", operando.strip()) == REF_DE_MAIN_EN_IF for operando in operandos)
+
+
+def _problemas_de_principal(ruta: str, flujo: Any, disparadores: Any) -> list[str]:
+    """`principal.yml` sí cita secretos, así que se revisa que no corra fuera de `main` (vectores del módulo, a y b)."""
+    problemas: list[str] = []
+    if not _disparadores_de_principal_validos(disparadores):
+        problemas.append(f"El flujo {ruta} solo puede dispararse con push a main y workflow_dispatch")
+    jobs = flujo.get("jobs") if isinstance(flujo, dict) else None
+    for nombre, job in (jobs or {}).items() if isinstance(jobs, dict) else ():
+        if not isinstance(job, dict):
+            continue
+        if secretos_citados(yaml.safe_dump(job, allow_unicode=True)) - {"GITHUB_TOKEN"} and not _exige_ref_de_main(job.get("if")):
+            problemas.append(f"El job {nombre} de {ruta} cita secretos y su if no exige {REF_DE_MAIN_EN_IF}")
+    return problemas
+
+
 def _problemas_de_flujos(flujos: Mapping[str, str]) -> list[str]:
     problemas: list[str] = []
     for ruta in sorted(flujos):
@@ -120,12 +197,11 @@ def _problemas_de_flujos(flujos: Mapping[str, str]) -> list[str]:
             problemas.append(f"El flujo {ruta} se dispara con push fuera de main")
         if "pull_request_target" in _nombres_de_disparadores(disparadores):
             problemas.append(f"El flujo {ruta} usa pull_request_target")
-        # Solo `principal.yml` (que corre con `push` a `main`) puede citar secretos; ver el vector de `pull_request` en el módulo.
-        prohibidos = (
-            set()
-            if ruta == FLUJO_CON_SECRETOS_DE_DESPLIEGUE
-            else secretos_citados(flujos[ruta]) - SECRETOS_PERMITIDOS_EN_CUALQUIER_FLUJO
-        )
+        if ruta == FLUJO_CON_SECRETOS_DE_DESPLIEGUE:
+            problemas.extend(_problemas_de_principal(ruta, flujo, disparadores))
+            continue
+        # Solo `principal.yml` puede citar secretos; ver el vector de `pull_request` en el módulo.
+        prohibidos = secretos_citados(flujos[ruta]) - SECRETOS_PERMITIDOS_EN_CUALQUIER_FLUJO
         if prohibidos:
             lista = ", ".join(sorted(prohibidos))
             problemas.append(f"El flujo {ruta} usa secretos del repositorio ({lista}): solo principal.yml puede citarlos")
