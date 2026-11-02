@@ -55,6 +55,7 @@ from infra.local.bd_local import (
 )
 from infra.local.scram import verificador_scram
 from infra.pruebas_comunes import conexion_admin_de_sesion
+from infra.rutas import RAIZ_REPO
 
 
 def _url_objetivo() -> str | None:
