@@ -4,7 +4,7 @@ Registro de las versiones que usa Abasto, con su fecha de fijación y la regla q
 
 ## Regla de los 14 días
 
-- Una dependencia se adopta con 14 o más días corridos de publicada (`dependencia_antiguedad_min_dias_corridos` = 14, 00 §8), salvo un parche de seguridad con la etiqueta `parche-seguridad` que cite el aviso (RF-ARQ-003.CA3).
+- Una dependencia se adopta con 14 o más días corridos de publicada (`dependencia_antiguedad_min_dias_corridos` = 14, 00 §8), salvo un parche de seguridad con la etiqueta `parche-seguridad` que cite el aviso (RF-ARQ-003.CA3). La excepción es por paquete: el cuerpo del PR trae una línea `<paquete> <versión>: <aviso>` (GHSA, CVE o PYSEC) por cada versión joven, y solo esos pares quedan eximidos; cualquier otra versión joven del PR, también una dependencia transitiva, se rechaza (`infra/ci/antiguedad.py`).
 - Decisión 8 del plan: la regla rige desde B0. `exclude-newer` de uv vale la fecha de fijación menos 14 días. Fijación del 01-11-2026, entonces `exclude-newer = "2026-10-18T00:00:00Z"` en el `pyproject.toml` de la raíz.
 - `uv.lock` deja cada versión exacta (RF-ARQ-003.CA1). Ningún paquete del bloqueo, directo o indirecto, se publicó después del 17-10-2026.
 - En npm, el `.npmrc` de la raíz fija `before=2026-10-18` (la misma fecha) y `engine-strict=true`, y los `package.json` llevan versiones exactas, sin `^` ni `~`. `before` rige `npm install`, no `npm ci`. `package-lock.json` deja cada versión exacta: los 917 paquetes del bloqueo, directos e indirectos, se publicaron antes del 18-10-2026 (el más nuevo, el 17-10-2026 a las 18:36 UTC).

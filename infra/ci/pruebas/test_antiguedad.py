@@ -46,13 +46,43 @@ def test_rechaza_version_reciente() -> None:
 
 
 @pytest.mark.criterio("RF-ARQ-003.CA3")
-def test_parche_de_seguridad_exige_aviso() -> None:
+def test_parche_de_seguridad_exime_solo_los_paquetes_citados() -> None:
     reciente = {FASTAPI: datetime(2026, 10, 30, tzinfo=UTC)}
-    assert rechazadas(reciente, HOY, 14, {"parche-seguridad"}, "Corrige GHSA-abcd-efgh-ijkl") == []
-    assert rechazadas(reciente, HOY, 14, {"parche-seguridad"}, "Corrige CVE-2026-12345") == []
-    assert rechazadas(reciente, HOY, 14, {"parche-seguridad"}, "Corrige PYSEC-2026-77") == []
-    assert rechazadas(reciente, HOY, 14, {"parche-seguridad"}, "sin cita") == [
-        "La etiqueta parche-seguridad exige citar el aviso (GHSA, CVE o PYSEC)"
+    for cuerpo in (
+        "fastapi 0.162.0: GHSA-abcd-efgh-ijkl",
+        "Corrige un aviso.\r\n\r\n- fastapi 0.162.0: CVE-2026-12345\r\n",
+        "* FastAPI 0.162.0: PYSEC-2026-77",  # los nombres de PyPI no distinguen mayúsculas
+    ):
+        assert rechazadas(reciente, HOY, 14, {"parche-seguridad"}, cuerpo) == [], cuerpo
+    sin_linea = (
+        "fastapi 0.162.0 tiene 2 días de publicada (mínimo 14) y el PR parche-seguridad no trae la línea "
+        "`fastapi 0.162.0: <aviso>` (GHSA, CVE o PYSEC)"
+    )
+    for cuerpo in (
+        "sin cita",
+        "Corrige GHSA-abcd-efgh-ijkl",  # el aviso solo, sin decir de qué paquete
+        "fastapi 0.161.9: GHSA-abcd-efgh-ijkl",  # otra versión
+        "fastapi 0.162.0: sin aviso",
+        "uvicorn 0.162.0: GHSA-abcd-efgh-ijkl",
+        "fastapi 0.162.0.1: GHSA-abcd-efgh-ijkl",
+    ):
+        assert rechazadas(reciente, HOY, 14, {"parche-seguridad"}, cuerpo) == [sin_linea], cuerpo
+
+
+@pytest.mark.criterio("RF-ARQ-003.CA3")
+def test_un_aviso_citado_no_exime_a_otro_paquete_joven() -> None:
+    joven = Paquete("pypi", "certifi", "2026.10.18")
+    arrastrado = Paquete("npm", "@scope/paquete-nuevo", "1.0.0")
+    fechas = {joven: datetime(2026, 10, 25, tzinfo=UTC), arrastrado: datetime(2026, 10, 31, tzinfo=UTC)}
+    assert rechazadas(fechas, HOY, 14, {"parche-seguridad"}, "certifi 2026.10.18: PYSEC-2026-4320") == [
+        "@scope/paquete-nuevo 1.0.0 tiene 1 días de publicada (mínimo 14) y el PR parche-seguridad no trae la línea "
+        "`@scope/paquete-nuevo 1.0.0: <aviso>` (GHSA, CVE o PYSEC)"
+    ]
+    cuerpo = "certifi 2026.10.18: PYSEC-2026-4320\n@scope/paquete-nuevo 1.0.0: GHSA-abcd-efgh-ijkl"
+    assert rechazadas(fechas, HOY, 14, {"parche-seguridad"}, cuerpo) == []
+    assert rechazadas(fechas, HOY, 14, set(), cuerpo) == [  # sin la etiqueta, la cita no exime
+        "@scope/paquete-nuevo 1.0.0 tiene 1 días de publicada (mínimo 14)",
+        "certifi 2026.10.18 tiene 7 días de publicada (mínimo 14)",
     ]
 
 
@@ -156,5 +186,7 @@ def test_la_cli_rechaza_una_version_reciente(
     assert "fastapi 0.162.0 tiene 2 días de publicada (mínimo 14)" in capsys.readouterr().err
 
     monkeypatch.setenv("ETIQUETAS_PR", "parche-seguridad, otra")
-    monkeypatch.setenv("CUERPO_PR", "Corrige GHSA-abcd-efgh-ijkl")
+    monkeypatch.setenv("CUERPO_PR", "Corrige GHSA-abcd-efgh-ijkl")  # el aviso sin el paquete no exime
+    assert antiguedad.main(["--base", "HEAD"], raiz=tmp_path, hoy=HOY) == 1
+    monkeypatch.setenv("CUERPO_PR", "Corrige:\n\nfastapi 0.162.0: GHSA-abcd-efgh-ijkl")
     assert antiguedad.main(["--base", "HEAD"], raiz=tmp_path, hoy=HOY) == 0

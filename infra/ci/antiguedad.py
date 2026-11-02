@@ -1,7 +1,8 @@
 """Antigüedad mínima de las dependencias nuevas (06 RF-ARQ-003.CA3, decisión 8 del plan).
 
 Una dependencia se adopta con `dependencia_antiguedad_min_dias_corridos` (14) días o más de publicada, salvo un PR con la
-etiqueta `parche-seguridad` que cite el aviso (GHSA, CVE o PYSEC).
+etiqueta `parche-seguridad` cuyo cuerpo traiga, por cada versión joven, una línea `<paquete> <versión>: <aviso>` (GHSA, CVE o
+PYSEC). La excepción es solo para esos pares: el resto de las versiones nuevas del PR sigue la regla.
 
 Uso: `uv run python -m infra.ci.antiguedad --base <ref>`. Compara `uv.lock` y `package-lock.json` de la cabeza (los del disco)
 con los de `<ref>` (`git show <ref>:uv.lock`), consulta la fecha de publicación de cada versión nueva en PyPI y en el registro
@@ -32,7 +33,12 @@ from infra.rutas import RAIZ_REPO
 Ecosistema = Literal["pypi", "npm"]
 
 ETIQUETA_PARCHE = "parche-seguridad"
-_AVISO_CITADO = re.compile(r"\b(?:GHSA(?:-[0-9a-z]{4}){3}|CVE-\d{4}-\d{4,}|PYSEC-\d{4}-\d+)\b", re.IGNORECASE)
+# Una línea `<paquete> <versión>: <aviso>` (GHSA, CVE o PYSEC) del cuerpo del PR, con una viñeta `-` o `*` opcional.
+_LINEA_DE_PARCHE = re.compile(
+    r"^[ \t]*(?:[-*][ \t]+)?([^\s:]+)[ \t]+([^\s:]+)[ \t]*:[ \t]*"
+    r"(?i:GHSA(?:-[0-9a-z]{4}){3}|CVE-\d{4}-\d{4,}|PYSEC-\d{4}-\d+)\b",
+    re.MULTILINE,
+)
 _PETICIONES_A_LA_VEZ = 8
 
 
@@ -96,21 +102,32 @@ def rechazadas(
 ) -> list[str]:
     """Los motivos de rechazo; vacío si todas las versiones cumplen.
 
-    Una versión con menos de `minimo_dias` días pasa solo si el PR tiene la etiqueta `parche-seguridad` y su cuerpo cita un
-    aviso. Con la etiqueta pero sin cita, se rechaza con un único mensaje.
+    La excepción es por paquete: una versión con menos de `minimo_dias` días pasa solo si el PR tiene la etiqueta
+    `parche-seguridad` y su cuerpo trae una línea `<paquete> <versión>: <aviso>` con ese nombre y esa versión exactos. Otra
+    versión joven del mismo PR (una actualización de paso o una dependencia transitiva) no queda eximida por esa línea.
     """
+    parche = ETIQUETA_PARCHE in etiquetas
+    citados: list[tuple[str, str]] = _LINEA_DE_PARCHE.findall(cuerpo_pr) if parche else []
     motivos: list[str] = []
     for paquete in sorted(fechas, key=lambda p: (p.nombre, p.version)):
         dias = (hoy - fechas[paquete]).days
-        if dias >= minimo_dias:
+        if dias >= minimo_dias or any(_mismo_paquete(paquete, nombre, version) for nombre, version in citados):
             continue
-        if ETIQUETA_PARCHE in etiquetas:
-            motivo = f"La etiqueta {ETIQUETA_PARCHE} exige citar el aviso (GHSA, CVE o PYSEC)"
-            if not _AVISO_CITADO.search(cuerpo_pr) and motivo not in motivos:
-                motivos.append(motivo)
-            continue
-        motivos.append(f"{paquete.nombre} {paquete.version} tiene {dias} días de publicada (mínimo {minimo_dias})")
+        motivo = f"{paquete.nombre} {paquete.version} tiene {dias} días de publicada (mínimo {minimo_dias})"
+        if parche:
+            linea = f"`{paquete.nombre} {paquete.version}: <aviso>`"
+            motivo += f" y el PR {ETIQUETA_PARCHE} no trae la línea {linea} (GHSA, CVE o PYSEC)"
+        motivos.append(motivo)
     return motivos
+
+
+def _mismo_paquete(paquete: Paquete, nombre: str, version: str) -> bool:
+    """Si `nombre` y `version` (de una línea del PR) son los de `paquete`; en PyPI el nombre se compara normalizado (PEP 503)."""
+    if version != paquete.version:
+        return False
+    if paquete.ecosistema == "npm":
+        return nombre == paquete.nombre
+    return re.sub(r"[-_.]+", "-", nombre).lower() == re.sub(r"[-_.]+", "-", paquete.nombre).lower()
 
 
 def _contenido_en(raiz: Path, referencia: str, archivo: str) -> str | None:
