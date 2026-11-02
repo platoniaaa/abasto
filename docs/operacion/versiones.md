@@ -64,7 +64,7 @@ Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de f
 | Pieza | Versión fijada | Publicada | Días al fijar | Nota |
 |---|---|---|---|---|
 | fastapi | 0.143.3 | 16-10-2026 | 16 | `apps/api/pyproject.toml` pide `>=0.143.3`. 06 trae 0.162.0 (23-10-2026, con 9 días): la regla manda sobre el techo |
-| starlette | 1.8.0 | 13-10-2026 | 19 | Dependencia de fastapi: el `TestClient`, `HTTPException` y el middleware ASGI de la solicitud. Con httpx instalado, su `TestClient` avisa que httpx quedó en desuso a favor de `httpx2`; el aviso no afecta las pruebas |
+| starlette | 1.8.0 | 13-10-2026 | 19 | Dependencia de fastapi: el `TestClient`, `HTTPException` y el middleware ASGI de la solicitud. Con httpx instalado, su `TestClient` avisa que httpx quedó en desuso a favor de `httpx2`; el aviso no afecta las pruebas y se silencia con un `filterwarnings` acotado en `pyproject.toml` (no se agrega httpx2) |
 | annotated-doc | 0.0.5 | 28-07-2026 | 96 | Dependencia de fastapi |
 | opentelemetry-api | 1.45.1 | 06-10-2026 | 26 | Dependencia de fastapi |
 

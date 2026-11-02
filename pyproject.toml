@@ -82,6 +82,12 @@ disallow_incomplete_defs = true
 [tool.pytest.ini_options]
 pythonpath = [".", "apps/api", "apps/api/pruebas"]
 addopts = ["--import-mode=importlib", "--strict-markers"]
+# Starlette 1.8.0 avisa que su TestClient prefiere httpx2 sobre httpx. No se agrega httpx2:
+# una tarea de formato de error no cambia las dependencias (httpx 0.28.1 queda fijo en
+# docs/operacion/versiones.md). El filtro cubre solo ese mensaje, de esa clase, en ese módulo.
+filterwarnings = [
+    'ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning:fastapi\.testclient',
+]
 markers = [
     "criterio(*ids): ID de cada criterio de aceptación que la prueba cubre, por ejemplo criterio(\"RF-ARQ-002.CA2\")",
     "bd: prueba que necesita la base PostgreSQL del ambiente",
