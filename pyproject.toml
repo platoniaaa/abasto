@@ -87,6 +87,11 @@ addopts = ["--import-mode=importlib", "--strict-markers"]
 # docs/operacion/versiones.md). El filtro cubre solo ese mensaje, de esa clase, en ese módulo.
 filterwarnings = [
     'ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning:fastapi\.testclient',
+    # El plan y 06 RF-OPS-003.CA2 exigen `send_default_pii=False`; el SDK 2.72 lo marca obsoleto (a favor de `data_collection`, que
+    # también se pasa). Se ignora solo ese aviso, de ese módulo, para que no ensucie la salida de las pruebas.
+    # El SDK avisa dos veces del mismo hecho: al recibir la opción y al resolver `data_collection`.
+    "ignore:The send_default_pii option is deprecated:DeprecationWarning:sentry_sdk.client",
+    "ignore:`send_default_pii` is deprecated and ignored when `data_collection` is set:DeprecationWarning:sentry_sdk.client",
 ]
 markers = [
     "criterio(*ids): ID de cada criterio de aceptación que la prueba cubre, por ejemplo criterio(\"RF-ARQ-002.CA2\")",

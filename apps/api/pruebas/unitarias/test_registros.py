@@ -55,3 +55,30 @@ async def test_trabajo_con_inicio_y_fin(capturar_lineas: Callable[[], list[dict[
 
     await eco()
     assert [(item["trabajo"], item["resultado"]) for item in capturar_lineas()] == [("prueba.eco", None), ("prueba.eco", "ok")]
+
+
+@pytest.mark.criterio("RF-OPS-004.CA3")
+def test_trabajo_sincrono_con_inicio_y_fin(capturar_lineas: Callable[[], list[dict[str, Any]]]) -> None:
+    @envolver_trabajo("prueba.suma")
+    def suma(a: int, b: int) -> int:
+        return a + b
+
+    assert suma(1, 2) == 3
+    assert suma.__name__ == "suma"
+    lineas = capturar_lineas()
+    assert [(item["trabajo"], item["resultado"], item["nivel"]) for item in lineas] == [
+        ("prueba.suma", None, "info"),
+        ("prueba.suma", "ok", "info"),
+    ]
+    assert isinstance(lineas[-1]["duracion_ms"], int)
+
+
+@pytest.mark.criterio("RF-OPS-004.CA3")
+def test_trabajo_sincrono_que_falla_registra_error_y_propaga(capturar_lineas: Callable[[], list[dict[str, Any]]]) -> None:
+    @envolver_trabajo("prueba.falla")
+    def falla() -> None:
+        raise ValueError("boom")
+
+    with pytest.raises(ValueError, match="boom"):
+        falla()
+    assert [(item["resultado"], item["nivel"]) for item in capturar_lineas()] == [(None, "info"), ("error", "error")]

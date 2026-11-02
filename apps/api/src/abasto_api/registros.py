@@ -10,7 +10,8 @@ import inspect
 import json
 import logging
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from time import perf_counter
@@ -54,8 +55,8 @@ _NIVELES = {
     logging.ERROR: "error",
     logging.CRITICAL: "error",
 }
-_ESPACIOS_DE_NOMBRES = ("abasto", "abasto_api")
-"""Los registradores que configura `configurar_registros`: `abasto` (los de `obtener_registrador`) y los del paquete."""
+_ESPACIOS_DE_NOMBRES = ("abasto", "abasto_api", "uvicorn")
+"""Los registradores que configura `configurar_registros`: `abasto` (`obtener_registrador`), los del paquete y los de uvicorn."""
 _MARCA = "_registro_abasto"
 
 _ambiente = "local"
@@ -124,43 +125,41 @@ def _linea_de_trabajo(nombre: str, nivel: int, mensaje: str, **campos: object) -
     obtener_registrador("trabajador").log(nivel, mensaje, extra={"trabajo": nombre, **campos})
 
 
+@contextmanager
+def _lineas_de_trabajo(nombre: str) -> Iterator[None]:
+    """Escribe la línea de inicio de un trabajo y, al salir, la de fin con su duración y su resultado (`error` si falla)."""
+    _linea_de_trabajo(nombre, logging.INFO, "trabajo iniciado")
+    inicio = perf_counter()
+    resultado = "ok"
+    try:
+        yield
+    except BaseException:
+        resultado = "error"
+        raise
+    finally:
+        nivel = logging.ERROR if resultado == "error" else logging.INFO
+        _linea_de_trabajo(
+            nombre, nivel, "trabajo terminado", duracion_ms=int((perf_counter() - inicio) * 1000), resultado=resultado
+        )
+
+
 def envolver_trabajo(nombre: str) -> Callable[[F], F]:
     """Decorador de un trabajo (corrutina o función): una línea al empezar y otra al terminar, con su duración y su resultado."""
 
     def decorar(funcion: F) -> F:
-        def terminar(inicio: float, resultado: str) -> None:
-            nivel = logging.ERROR if resultado == "error" else logging.INFO
-            _linea_de_trabajo(
-                nombre, nivel, "trabajo terminado", duracion_ms=int((perf_counter() - inicio) * 1000), resultado=resultado
-            )
-
         if inspect.iscoroutinefunction(funcion):
 
             @functools.wraps(funcion)
             async def asincrona(*args: Any, **kwargs: Any) -> Any:
-                _linea_de_trabajo(nombre, logging.INFO, "trabajo iniciado")
-                inicio = perf_counter()
-                try:
-                    valor = await funcion(*args, **kwargs)
-                except BaseException:
-                    terminar(inicio, "error")
-                    raise
-                terminar(inicio, "ok")
-                return valor
+                with _lineas_de_trabajo(nombre):
+                    return await funcion(*args, **kwargs)
 
             return cast(F, asincrona)
 
         @functools.wraps(funcion)
         def sincrona(*args: Any, **kwargs: Any) -> Any:
-            _linea_de_trabajo(nombre, logging.INFO, "trabajo iniciado")
-            inicio = perf_counter()
-            try:
-                valor = funcion(*args, **kwargs)
-            except BaseException:
-                terminar(inicio, "error")
-                raise
-            terminar(inicio, "ok")
-            return valor
+            with _lineas_de_trabajo(nombre):
+                return funcion(*args, **kwargs)
 
         return cast(F, sincrona)
 
