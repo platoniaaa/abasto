@@ -68,8 +68,7 @@ def test_roles_con_atributos_indebidos_esquema_vigente(conexion_migrada) -> None
 @pytest.mark.esquema_vigente
 @pytest.mark.criterio("RF-PRU-001.CA4", "RF-BD-003.CA2")
 def test_objetos_de_roles_esquema_vigente(conexion_migrada) -> None:
-    sin_dueno = [rol for rol in ROLES_COMPARADOS if rol != "abasto_owner"]
-    assert objetos_de_roles(conexion_migrada, sin_dueno) == []
+    assert objetos_de_roles(conexion_migrada) == []
 
 
 @pytest.mark.bd
@@ -157,7 +156,7 @@ def test_funciones_puerta_lee_la_primera_columna_de_07() -> None:
 
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
-@pytest.mark.criterio("RF-PRU-001.CA4", "RF-SEG-002.CA2", "RF-BD-003.CA3")
+@pytest.mark.criterio("RF-PRU-001.CA4", "RF-SEG-002.CA2", "RF-SEG-002.CA6", "RF-BD-003.CA3")
 def test_roles_con_atributos_indebidos_detecta_bypass_y_miembro_de_owner(conexion_desechable, rol_temporal) -> None:
     con_bypass = rol_temporal("LOGIN BYPASSRLS")
     miembro = rol_temporal("LOGIN IN ROLE abasto_owner")
@@ -169,7 +168,7 @@ def test_roles_con_atributos_indebidos_detecta_bypass_y_miembro_de_owner(conexio
 
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
-@pytest.mark.criterio("RF-PRU-001.CA4", "RF-BD-003.CA3")
+@pytest.mark.criterio("RF-PRU-001.CA4", "RF-SEG-002.CA6", "RF-BD-003.CA3")
 def test_roles_con_atributos_indebidos_detecta_el_resto_de_atributos_y_el_rol_ausente(conexion_desechable, rol_temporal) -> None:
     ruidoso = rol_temporal("LOGIN CREATEROLE CREATEDB")
     de_solo_lectura = rol_temporal("LOGIN")
@@ -191,17 +190,33 @@ def test_roles_con_atributos_indebidos_detecta_el_resto_de_atributos_y_el_rol_au
 
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
-@pytest.mark.criterio("RF-PRU-001.CA4", "RF-BD-003.CA2")
+@pytest.mark.criterio("RF-PRU-001.CA4", "RF-SEG-002.CA6", "RF-BD-003.CA2")
 def test_objetos_de_roles_detecta_dueno_indebido(conexion_desechable, rol_temporal) -> None:
+    # Un dueño que ninguna lista conocía: la regla es "distinto de abasto_owner", no "uno de estos roles".
     dueno = rol_temporal()
     conexion_desechable.execute("CREATE TABLE abasto.demo (id int)")
     conexion_desechable.execute(f"ALTER TABLE abasto.demo OWNER TO {dueno}")
-    assert pares(objetos_de_roles(conexion_desechable, [dueno])) == [("dueno_indebido", "abasto.demo")]
+    assert pares(objetos_de_roles(conexion_desechable)) == [("dueno_indebido", "abasto.demo")]
 
 
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
-@pytest.mark.criterio("RF-PRU-001.CA4", "RF-BD-003.CA2")
+@pytest.mark.criterio("RF-PRU-001.CA4", "RF-SEG-002.CA6", "RF-BD-003.CA2")
+def test_objetos_de_roles_detecta_objetos_de_otros_esquemas_y_de_roles_de_supabase(conexion_desechable, rol_temporal) -> None:
+    dueno = rol_temporal()
+    conexion_desechable.execute("CREATE TABLE better_auth.demo (id int)")
+    conexion_desechable.execute(f"ALTER TABLE better_auth.demo OWNER TO {dueno}")
+    conexion_desechable.execute("CREATE FUNCTION procrastinate.demo_f() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+    conexion_desechable.execute(f"ALTER FUNCTION procrastinate.demo_f() OWNER TO {dueno}")
+    assert pares(objetos_de_roles(conexion_desechable)) == [
+        ("dueno_indebido", "better_auth.demo"),
+        ("dueno_indebido", "procrastinate.demo_f"),
+    ]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA4", "RF-SEG-002.CA6", "RF-BD-003.CA2")
 def test_objetos_de_roles_deja_a_la_puerta_ser_duena_de_sus_funciones_definer_y_de_nada_mas(conexion_desechable) -> None:
     conexion_desechable.execute(
         "CREATE FUNCTION app.demo_puerta() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = '' AS 'SELECT 1';"
@@ -210,7 +225,7 @@ def test_objetos_de_roles_deja_a_la_puerta_ser_duena_de_sus_funciones_definer_y_
         "ALTER FUNCTION app.demo_invoker() OWNER TO abasto_puerta;"
         "CREATE TABLE abasto.demo (id int); ALTER TABLE abasto.demo OWNER TO abasto_puerta"
     )
-    assert pares(objetos_de_roles(conexion_desechable, ["abasto_puerta"])) == [
+    assert pares(objetos_de_roles(conexion_desechable)) == [
         ("dueno_indebido", "abasto.demo"),
         ("dueno_indebido", "app.demo_invoker"),
     ]

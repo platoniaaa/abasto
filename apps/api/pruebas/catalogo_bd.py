@@ -486,30 +486,43 @@ def roles_con_atributos_indebidos(con: psycopg.Connection[Any], esperados: Mappi
     return sorted(hallazgos)
 
 
-def objetos_de_roles(con: psycopg.Connection[Any], roles: Sequence[str]) -> list[Hallazgo]:
-    """Objeto de los esquemas de Abasto o de `public` cuyo dueño es uno de `roles` (06 RF-PRU-001.CA4; 07 RF-BD-003.CA2).
+def objetos_de_roles(con: psycopg.Connection[Any]) -> list[Hallazgo]:
+    """Objeto de los esquemas de Abasto o de `public` cuyo dueño no es `abasto_owner` (06 RF-PRU-001.CA4; 07 RF-BD-003.CA2).
 
-    Cubre tablas, vistas, secuencias, funciones, dominios y tipos, y los esquemas mismos. La única excepción es la función
-    `SECURITY DEFINER` de `abasto_puerta`: que esté en 07 §3.3.4 lo comprueba `funciones_definer_indebidas`.
+    Es una regla en positivo: cualquier otro dueño (`postgres`, `supabase_admin`, un rol de ejecución, uno que no existía al
+    escribir la prueba) es hallazgo. Cubre tablas, vistas, secuencias, funciones, dominios y tipos, y los esquemas mismos, e
+    ignora lo que pertenece a una extensión (`pg_depend.deptype = 'e'`). La única excepción es la función `SECURITY DEFINER`
+    de `abasto_puerta`: que esté en 07 §3.3.4 lo comprueba `funciones_definer_indebidas`. El esquema `public` de PostgreSQL
+    (y de Supabase) es de `pg_database_owner`, un rol predefinido sin sesión ni miembros: no es hallazgo.
     """
     filas = con.execute(
         "SELECT n.nspname || '.' || c.relname, pg_get_userbyid(c.relowner), CASE c.relkind WHEN 'S' THEN 'secuencia' "
         "WHEN 'v' THEN 'vista' WHEN 'm' THEN 'vista materializada' ELSE 'tabla' END FROM pg_class c "
         "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ANY(%(esquemas)s) "
-        "AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND pg_get_userbyid(c.relowner) = ANY(%(roles)s) "
+        "AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND pg_get_userbyid(c.relowner) <> %(dueno)s "
+        "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid "
+        "AND d.deptype = 'e') "
         "UNION ALL "
         "SELECT n.nspname || '.' || p.proname, pg_get_userbyid(p.proowner), 'función' FROM pg_proc p "
         "JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = ANY(%(esquemas)s) "
-        "AND pg_get_userbyid(p.proowner) = ANY(%(roles)s) AND NOT (p.prosecdef AND pg_get_userbyid(p.proowner) = %(puerta)s) "
+        "AND pg_get_userbyid(p.proowner) <> %(dueno)s "
+        "AND NOT (p.prosecdef AND pg_get_userbyid(p.proowner) = %(puerta)s) "
+        "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid "
+        "AND d.deptype = 'e') "
         "UNION ALL "
         "SELECT n.nspname || '.' || t.typname, pg_get_userbyid(t.typowner), 'tipo' FROM pg_type t "
         "JOIN pg_namespace n ON n.oid = t.typnamespace LEFT JOIN pg_class c ON c.oid = t.typrelid "
-        "WHERE n.nspname = ANY(%(esquemas)s) AND pg_get_userbyid(t.typowner) = ANY(%(roles)s) "
+        "WHERE n.nspname = ANY(%(esquemas)s) AND pg_get_userbyid(t.typowner) <> %(dueno)s "
         "AND (t.typtype IN ('d', 'e', 'r') OR (t.typtype = 'c' AND c.relkind = 'c')) "
+        "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid "
+        "AND d.deptype = 'e') "
         "UNION ALL "
-        "SELECT nspname, pg_get_userbyid(nspowner), 'esquema' FROM pg_namespace "
-        "WHERE nspname = ANY(%(esquemas)s) AND pg_get_userbyid(nspowner) = ANY(%(roles)s)",
-        {"esquemas": list(_ESQUEMAS_DE_DUENOS), "roles": list(roles), "puerta": ROL_PUERTA},
+        "SELECT s.nspname, pg_get_userbyid(s.nspowner), 'esquema' FROM pg_namespace s "
+        "WHERE s.nspname = ANY(%(esquemas)s) AND pg_get_userbyid(s.nspowner) <> %(dueno)s "
+        "AND NOT (s.nspname = 'public' AND pg_get_userbyid(s.nspowner) = 'pg_database_owner') "
+        "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_namespace'::regclass AND d.objid = s.oid "
+        "AND d.deptype = 'e')",
+        {"esquemas": list(_ESQUEMAS_DE_DUENOS), "dueno": ROL_DUENO, "puerta": ROL_PUERTA},
     ).fetchall()
     return sorted(Hallazgo("dueno_indebido", objeto, f"{rol} es dueño de {clase}") for objeto, rol, clase in filas)
 
