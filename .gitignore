@@ -24,3 +24,7 @@ next-env.d.ts
 # Ambiente local por worktree (infra/local)
 .env
 .local/
+
+# Resultados de Playwright (pruebas_e2e)
+test-results/
+playwright-report/
