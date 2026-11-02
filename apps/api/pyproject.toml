@@ -10,6 +10,7 @@ dependencies = [
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.0",
     "sqlalchemy[asyncio]>=2,<3",
+    "tzdata>=2026.5",
 ]
 
 [tool.uv.sources]
