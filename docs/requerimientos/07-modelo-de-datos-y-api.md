@@ -2101,9 +2101,9 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `SESION_INVALIDA` | 401 | Token con firma, emisor, audiencia o vigencia no válidos, o sesión cerrada o vencida (06 RF-ARQ-005.CA4) | — |
 | `CREDENCIALES_INVALIDAS` | 401 | Correo o contraseña incorrectos (01 RF-PLAT-004) | — |
 | `CORREO_NO_VERIFICADO` | 403 | Cuenta sin correo verificado (01 RF-PLAT-003) | — |
-| `SEGUNDO_FACTOR_REQUERIDO` | 403 | Quien requiere 2FA no tiene el segundo factor verificado en la sesión (`mfa` falso) o no lo configuró | — |
+| `SEGUNDO_FACTOR_REQUERIDO` | 403 | Quien requiere 2FA no tiene el segundo factor verificado en la sesión (`mfa` falso) o no lo configuró. Se crea en B10, cuando existe la 2FA de Abasto (C3) | — |
 | `TERMINOS_PENDIENTES` | 403 | El usuario no aceptó la versión vigente de los términos (01 RF-PLAT-007) | `terminos_version_vigente` |
-| `REAUTENTICACION_REQUERIDA` | 403 | Acción sensible sin un código TOTP reciente (06 RF-SEG-012) | — |
+| `REAUTENTICACION_REQUERIDA` | 403 | Acción sensible sin una verificación reciente (06 RF-SEG-012): hasta B10, sin 2FA de Abasto (C3), la de la sesión; desde B10, un código TOTP | — |
 | `SIN_EMPRESA_ACTIVA` | 403 | Sin empresa activa o sin membresía en ella | — |
 | `MEMBRESIA_DESACTIVADA` | 403 | La membresía del usuario en esa empresa está desactivada | — |
 | `ACCESO_SOPORTE_INVALIDO` | 403 | Encabezado de soporte no válido (distinto de `ACCESO_SOPORTE_TERMINADO`, que es un acceso vencido o revocado) | — |
@@ -2125,7 +2125,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `CURSOR_INVALIDO` | 422 | Cursor alterado o de otros filtros | — |
 | `IDEMPOTENCIA_CONFLICTO` | 422 | Misma clave con otro cuerpo u otra ruta | — |
 | `RUT_INVALIDO` | 422 | El dígito verificador no corresponde (01 RF-PLAT-011.CA3; 02 RF-DAT-102.CA2) | `campo` |
-| `CODIGO_2FA_INVALIDO` | 422 | Código de segundo factor incorrecto | — |
+| `CODIGO_2FA_INVALIDO` | 422 | Código de segundo factor incorrecto. Se crea en B10, con la 2FA de Abasto (C3) | — |
 | `DURACION_FUERA_DE_RANGO` | 422 | Duración de acceso de soporte fuera de 1 hora a `soporte_duracion_max_dias_corridos` × 24 | `minimo_horas`, `maximo_horas` |
 | `NOMBRE_NO_COINCIDE` | 422 | El nombre escrito no es el nombre de fantasía (01 RF-PLAT-081.CA3) | — |
 | `ENCARGADO_SIN_SUCURSAL` | 422 | Encargado sin ninguna sucursal asignada | — |

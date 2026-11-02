@@ -1006,6 +1006,7 @@ Cada umbral tiene un solo valor, igual en todos los módulos. Los capítulos los
 | `dependencia_antiguedad_min_dias_corridos` | Antigüedad mínima de una versión de dependencia para adoptarla | 14 [PROPUESTA] | días corridos | P | 06 RF-ARQ-003 |
 | `bd_pool_api_max`, `bd_pool_trabajador_max`, `bd_timeout_api_segundos` | Conexiones y espera de la base | 10; 5; 15 [PROPUESTA] | conexiones; conexiones; segundos | P | 06 RF-ARQ-006 |
 | `migracion_lock_timeout_segundos` | Espera máxima de un bloqueo (`lock_timeout`) en la conexión que aplica las migraciones | 5 [PROPUESTA] | segundos | P | 07 RF-BD-028.CA4 |
+| `api_reintento_despues_segundos` | Segundos que la API pide esperar (`Retry-After`) cuando responde 503; también el intervalo con que reintenta las comprobaciones de arranque y la comprobación de despliegue | 30 [PROPUESTA] | segundos | P | 07 RF-API-003.CA7 |
 | `motor_lectura_timeout_minutos`, `motor_timeout_minutos`, `motor_concurrencia_por_instancia`, `cargas_concurrencia_por_instancia` | Tiempo máximo de lectura y de una corrida; corridas y cargas a la vez por instancia | 5; 75; 1; 1 [PROPUESTA] | minutos; minutos; corridas; cargas | P | 06 RF-ARQ-007, RF-ARQ-008 |
 | `reconciliacion_frecuencia_minutos`, `resumen_frecuencia_minutos` | Frecuencia de la reconciliación de trabajos y del cálculo de `resumen_empresa` | 5; 15 [PROPUESTA] | minutos | P | 06 RF-ARQ-007, RF-SEG-006 |
 | `purga_lote_filas` | Filas por lote en las purgas de retención | 10.000 [PROPUESTA] | filas | P | 06 RF-SEG-031.CA1; 07 RF-BD-023.CA8 |

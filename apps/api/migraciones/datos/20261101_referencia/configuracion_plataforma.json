@@ -231,6 +231,10 @@
     "valor": 500,
     "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
   },
+  "api_reintento_despues_segundos": {
+    "valor": 30,
+    "motivo": "Segundos de Retry-After de un 503, de reintento de las comprobaciones de arranque y de intervalo de la comprobación de despliegue (07 RF-API-003.CA7); propuesta de la decisión 9 del plan B0, pendiente de aprobación del fundador"
+  },
   "aviso_datos_antiguos_hora": {
     "valor": "11:00",
     "motivo": "Valor inicial de 00 §8.3 (propuesta, pendiente de confirmación); RF-BD-029.CA1"

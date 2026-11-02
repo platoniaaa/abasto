@@ -59,6 +59,17 @@ Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Pro
 
 Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 01-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026).
 
+## API y formato de error (Tarea 10) · fijado el 01-11-2026
+
+| Pieza | Versión fijada | Publicada | Días al fijar | Nota |
+|---|---|---|---|---|
+| fastapi | 0.143.3 | 16-10-2026 | 16 | `apps/api/pyproject.toml` pide `>=0.143.3`. 06 trae 0.162.0 (23-10-2026, con 9 días): la regla manda sobre el techo |
+| starlette | 1.8.0 | 13-10-2026 | 19 | Dependencia de fastapi: el `TestClient`, `HTTPException` y el middleware ASGI de la solicitud. Con httpx instalado, su `TestClient` avisa que httpx quedó en desuso a favor de `httpx2`; el aviso no afecta las pruebas |
+| annotated-doc | 0.0.5 | 28-07-2026 | 96 | Dependencia de fastapi |
+| opentelemetry-api | 1.45.1 | 06-10-2026 | 26 | Dependencia de fastapi |
+
+Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 01-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026).
+
 ## Segunda fijación
 
 Segunda fijación al comenzar B1 (RF-ARQ-003.CA2): cada pieza de la tabla de 06 pasa a la versión más nueva con 14 o más días de publicada a esa fecha, y la lista nueva con su fecha reemplaza a esta. Si B1 fija una versión de `better-auth` distinta de 1.7.10, vuelve a correr `infra/verificaciones/rutas_better_auth.mjs` (decisión 8).

@@ -18,6 +18,7 @@ class ClavesPlataforma(BaseModel):
 
     api_pagina_defecto: int
     api_pagina_max: int
+    api_reintento_despues_segundos: int
     bd_pool_api_max: int
     bd_pool_trabajador_max: int
     bd_timeout_api_segundos: int

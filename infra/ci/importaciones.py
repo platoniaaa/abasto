@@ -174,3 +174,57 @@ def contexto_de_sesion(raiz: Path) -> list[tuple[str, int]]:
                 lineas.add(texto.count(_SALTO, 0, coincidencia.start()) + 1)
         encontrados.extend((ruta, numero) for numero in lineas)
     return sorted(encontrados)
+
+
+CARPETA_DE_ERRORES = "errores/"
+"""Único lugar de `abasto_api` donde se arman respuestas de error a mano (07 RF-API-003.CA8)."""
+ESTADO_DE_ERROR_MINIMO = 400
+
+
+def _nombre_de_llamada(nodo: ast.Call) -> str | None:
+    funcion = nodo.func
+    return funcion.id if isinstance(funcion, ast.Name) else funcion.attr if isinstance(funcion, ast.Attribute) else None
+
+
+def _es_texto_literal(nodo: ast.expr) -> bool:
+    return (isinstance(nodo, ast.Constant) and isinstance(nodo.value, str)) or isinstance(nodo, ast.JoinedStr)
+
+
+def _estado_de_error_literal(nodo: ast.Call) -> bool:
+    """`JSONResponse(...)` con `status_code=<n>` (o `n` como segundo argumento) literal y `n >= 400`."""
+    estados = [palabra.value for palabra in nodo.keywords if palabra.arg == "status_code"]
+    if len(nodo.args) >= 2:
+        estados.append(nodo.args[1])
+    return any(
+        isinstance(estado, ast.Constant) and isinstance(estado.value, int) and estado.value >= ESTADO_DE_ERROR_MINIMO
+        for estado in estados
+    )
+
+
+def llamadas_a_error_sin_enum(raiz: Path) -> list[tuple[str, int]]:
+    """Pares (ruta relativa a `raiz`, línea) donde el código emite un error sin pasar por el catálogo.
+
+    Fuera de `errores/` se marca un `ErrorAbasto(` cuyo código (primer argumento o `codigo=`) es un texto literal en vez de un
+    `CodigoError`, todo `HTTPException(` y todo `JSONResponse(` con un estado literal de 400 o más. Ordenados.
+    """
+    encontradas: list[tuple[str, int]] = []
+    for archivo in _archivos_python(raiz):
+        ruta = archivo.relative_to(raiz).as_posix()
+        if ruta.startswith(CARPETA_DE_ERRORES):
+            continue
+        for nodo in ast.walk(ast.parse(archivo.read_bytes(), filename=ruta)):
+            if not isinstance(nodo, ast.Call):
+                continue
+            nombre = _nombre_de_llamada(nodo)
+            if nombre == "HTTPException":
+                marcada = True
+            elif nombre == "ErrorAbasto":
+                codigos = [*nodo.args[:1], *(palabra.value for palabra in nodo.keywords if palabra.arg == "codigo")]
+                marcada = any(_es_texto_literal(codigo) for codigo in codigos)
+            elif nombre == "JSONResponse":
+                marcada = _estado_de_error_literal(nodo)
+            else:
+                marcada = False
+            if marcada:
+                encontradas.append((ruta, nodo.lineno))
+    return sorted(encontradas)

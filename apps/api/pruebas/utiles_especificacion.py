@@ -1,6 +1,7 @@
 """Ayudantes de las pruebas que leen documentos del repositorio."""
 
 import re
+from collections.abc import Sequence
 from itertools import product
 from pathlib import Path
 
@@ -233,3 +234,37 @@ def funciones_puerta(ruta_07: Path) -> set[str]:
             raise ValueError(f"No es el nombre de una función de 07 §3.3.4: {fila['Función']!r}")
         funciones.add(nombre)
     return funciones
+
+
+_CODIGO_DE_ERROR = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*")
+_LARGO_MINIMO_DE_CODIGO = 4
+
+
+def codigos_del_catalogo_07(ruta: Path) -> set[str]:
+    """Los códigos de la primera columna de las tablas entre `#### RF-API-003` y `#### RF-API-004` (07), con su nombre exacto."""
+    lineas = _lineas_de(ruta)
+    inicio = next(i for i, linea in enumerate(lineas) if linea.startswith("#### RF-API-003"))
+    fin = next(i for i in range(inicio + 1, len(lineas)) if lineas[i].startswith("#### RF-API-004"))
+    codigos: set[str] = set()
+    for linea in lineas[inicio:fin]:
+        if linea.startswith("| `"):
+            codigos.update(_TOKEN_ENTRE_COMILLAS.findall(_celdas(linea)[0]))
+    return codigos
+
+
+def _es_codigo(token: str) -> bool:
+    return len(token) >= _LARGO_MINIMO_DE_CODIGO and _CODIGO_DE_ERROR.fullmatch(token) is not None
+
+
+def codigos_citados(rutas: Sequence[Path]) -> set[str]:
+    """Los tokens con forma de código de error (`MAYUSCULAS_CON_GUION_BAJO`, 4 caracteres o más) entre comillas invertidas.
+
+    Se leen en las líneas que contienen "respond" o "rechaz" (sin distinguir mayúsculas) y la fila "Códigos de error" de 01 §6.1.
+    """
+    citados: set[str] = set()
+    for ruta in rutas:
+        for linea in _lineas_de(ruta):
+            minuscula = linea.lower()
+            if "respond" in minuscula or "rechaz" in minuscula or linea.startswith("| Códigos de error |"):
+                citados.update(t for t in _TOKEN_ENTRE_COMILLAS.findall(linea) if _es_codigo(t))
+    return citados
