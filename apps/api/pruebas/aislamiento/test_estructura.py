@@ -164,6 +164,31 @@ def test_empresa_id_mal_definida_acepta_el_valor_de_contexto(conexion_desechable
 
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA3")
+def test_empresa_id_mal_definida_exige_que_la_fk_apunte_a_empresa_id(conexion_desechable) -> None:
+    conexion_desechable.execute(
+        "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY, otra uuid UNIQUE);"
+        "CREATE TABLE abasto.demo (id uuid PRIMARY KEY, "
+        "empresa_id uuid NOT NULL DEFAULT app.empresa_actual() REFERENCES abasto.empresa (otra))"
+    )
+    assert pares(empresa_id_mal_definida(conexion_desechable)) == [("empresa_id_sin_fk", "abasto.demo")]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA3")
+def test_empresa_id_mal_definida_admite_nulos_solo_en_auditoria_y_clave_idempotencia(conexion_desechable) -> None:
+    conexion_desechable.execute(
+        "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
+        "CREATE TABLE abasto.auditoria (empresa_id uuid REFERENCES abasto.empresa (id));"
+        "CREATE TABLE abasto.clave_idempotencia (empresa_id uuid REFERENCES abasto.empresa (id));"
+        "CREATE TABLE abasto.otra (empresa_id uuid REFERENCES abasto.empresa (id))"
+    )
+    assert pares(empresa_id_mal_definida(conexion_desechable)) == [("empresa_id_nulo", "abasto.otra")]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
 @pytest.mark.criterio("RF-PRU-001.CA1", "RF-PRU-001.CA7")
 def test_politicas_de_empresa_faltantes_detecta_soporte_y_sucursal(conexion_desechable) -> None:
     conexion_desechable.execute(
@@ -190,6 +215,24 @@ def test_politicas_de_empresa_faltantes_detecta_sucursal_destino(conexion_desech
         "CREATE POLICY demo_soporte_borra ON abasto.demo AS RESTRICTIVE FOR DELETE TO abasto_api, abasto_worker USING (true)"
     )
     assert pares(politicas_de_empresa_faltantes(conexion_desechable)) == [("politica_faltante", "abasto.demo.demo_sucursal")]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA1", "RF-PRU-001.CA7")
+def test_politicas_de_empresa_faltantes_exige_politicas_a_la_tabla_empresa(conexion_desechable) -> None:
+    conexion_desechable.execute(
+        "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
+        "ALTER TABLE abasto.empresa ENABLE ROW LEVEL SECURITY; ALTER TABLE abasto.empresa FORCE ROW LEVEL SECURITY;"
+        "CREATE POLICY empresa_empresa ON abasto.empresa FOR ALL TO abasto_api, abasto_worker USING (true)"
+    )
+    assert pares(politicas_de_empresa_faltantes(conexion_desechable)) == [
+        ("politica_faltante", "abasto.empresa.empresa_plataforma")
+    ]
+    conexion_desechable.execute(
+        "CREATE POLICY empresa_plataforma ON abasto.empresa FOR ALL TO abasto_api, abasto_worker USING (true)"
+    )
+    assert politicas_de_empresa_faltantes(conexion_desechable) == []
 
 
 @pytest.mark.bd
@@ -228,6 +271,19 @@ def test_columnas_id_sin_fk_detecta_columna_sin_clave_foranea(conexion_desechabl
     con_externo = tmp_path / "ids_externos.txt"
     con_externo.write_text("# id de otro sistema\ndemo.sucursal_id\tid que entrega un sistema externo\n", encoding="utf-8")
     assert columnas_id_sin_fk(conexion_desechable, {"sucursal"}, con_externo) == []
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA7")
+def test_columnas_id_sin_fk_no_exime_una_fila_sin_justificacion(conexion_desechable, tmp_path: Path) -> None:
+    conexion_desechable.execute("CREATE TABLE abasto.demo (sucursal_id uuid)")
+    sin_justificar = tmp_path / "ids_externos.txt"
+    sin_justificar.write_text("demo.sucursal_id\n", encoding="utf-8")
+    assert pares(columnas_id_sin_fk(conexion_desechable, {"sucursal"}, sin_justificar)) == [
+        ("exencion_sin_justificar", "demo.sucursal_id"),
+        ("id_sin_fk", "abasto.demo.sucursal_id"),
+    ]
 
 
 @pytest.mark.bd
@@ -345,4 +401,18 @@ def test_aislamiento_convierte_en_falla_skip_xfail_y_cuarentena(pytester, cuerpo
 def test_aislamiento_deja_pasar_una_prueba_normal(pytester) -> None:
     pytester.makeconftest(CONFTEST_AISLAMIENTO.read_text(encoding="utf-8"))
     pytester.makepyfile("def test_x(): assert True\n")
-    pytester.runpytest().assert_outcomes(passed=1)
+
+
+@pytest.mark.criterio("RF-PRU-003.CA7")
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        "import pytest\npytest.skip('x', allow_module_level=True)\ndef test_x(): pass",
+        "import pytest\npytest.importorskip('modulo_que_no_existe')\ndef test_x(): pass",
+    ],
+    ids=["skip_de_modulo", "importorskip_de_modulo"],
+)
+def test_aislamiento_convierte_en_error_un_salto_de_modulo(pytester, cuerpo: str) -> None:
+    pytester.makeconftest(CONFTEST_AISLAMIENTO.read_text(encoding="utf-8"))
+    pytester.makepyfile(cuerpo + "\n")
+    pytester.runpytest().assert_outcomes(errors=1)

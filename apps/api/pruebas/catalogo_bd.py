@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from sqlalchemy.dialects.postgresql import JSONB
 
 from abasto_api.modelos import Base
 
@@ -129,11 +130,13 @@ def empresa_id_mal_definida(con: psycopg.Connection[Any]) -> list[Hallazgo]:
         "WHERE n.nspname = %s AND c.relkind IN ('r', 'p') AND a.attname = 'empresa_id' AND NOT a.attisdropped",
         (ESQUEMA,),
     ).fetchall()
-    # FK de una sola columna: (tabla hija, número de columna) hacia `abasto.empresa`.
+    # FK de una sola columna hacia `abasto.empresa (id)`: (tabla hija, número de columna).
     con_fk_a_empresa = {
         (hija, columnas[0])
         for hija, columnas in con.execute(
-            "SELECT conrelid::int, conkey FROM pg_constraint WHERE contype = 'f' AND confrelid = to_regclass(%s)",
+            "SELECT k.conrelid::int, k.conkey FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.confrelid "
+            "AND a.attname = 'id' AND NOT a.attisdropped WHERE k.contype = 'f' AND k.confrelid = to_regclass(%s) "
+            "AND k.confkey = ARRAY[a.attnum]",
             (f"{ESQUEMA}.{_TABLA_EMPRESA}",),
         ).fetchall()
         if len(columnas) == 1
@@ -150,10 +153,12 @@ def empresa_id_mal_definida(con: psycopg.Connection[Any]) -> list[Hallazgo]:
 
 
 def politicas_de_empresa_faltantes(con: psycopg.Connection[Any]) -> list[Hallazgo]:
-    """Política del patrón de 07 RF-BD-005 que le falta a una tabla con `empresa_id` (06 RF-PRU-001.CA1 y CA7).
+    """Política del patrón de 07 RF-BD-005 que le falta a una tabla con `empresa_id` o a `empresa` (06 RF-PRU-001.CA1 y CA7).
 
-    Exige `<t>_empresa`, `<t>_soporte` y `<t>_soporte_borra`, y `<t>_sucursal` si alguna columna es de sucursal
-    (`sucursal_id`, `sucursal_destino_id`...). Solo comprueba que existan: el texto se compara desde B1 (decisión 6).
+    A toda tabla con `empresa_id` le exige `<t>_empresa`, `<t>_soporte` y `<t>_soporte_borra`, y `<t>_sucursal` si alguna
+    columna es de sucursal (`sucursal_id`, `sucursal_destino_id`...). A `empresa`, que no tiene `empresa_id` sino `id`
+    (07 §3.3.5, Esp de RF-BD-006.CA2), le exige `empresa_empresa` (`id = app.empresa_actual()`) y `empresa_plataforma`
+    (contexto de plataforma). Solo comprueba que existan: el texto se compara desde B1 (decisión 6).
     """
     existentes: dict[str, set[str]] = {}
     for tabla, politica in con.execute(
@@ -163,11 +168,16 @@ def politicas_de_empresa_faltantes(con: psycopg.Connection[Any]) -> list[Hallazg
     columnas_por_tabla: dict[str, list[str]] = {}
     for _, tabla, _, columna in _columnas(con):
         columnas_por_tabla.setdefault(tabla, []).append(columna)
-    hallazgos: list[Hallazgo] = []
+    requeridas_por_tabla: dict[str, list[str]] = {}
     for tabla, _ in _tablas_con_empresa(con).values():
         requeridas = [f"{tabla}_empresa", f"{tabla}_soporte", f"{tabla}_soporte_borra"]
         if any(_COLUMNA_DE_SUCURSAL.match(c) for c in columnas_por_tabla[tabla]):
             requeridas.append(f"{tabla}_sucursal")
+        requeridas_por_tabla[tabla] = requeridas
+    if any(nombre == _TABLA_EMPRESA for _, nombre, _, _ in _tablas(con)):
+        requeridas_por_tabla[_TABLA_EMPRESA] = [f"{_TABLA_EMPRESA}_empresa", f"{_TABLA_EMPRESA}_plataforma"]
+    hallazgos: list[Hallazgo] = []
+    for tabla, requeridas in requeridas_por_tabla.items():
         hallazgos.extend(
             Hallazgo("politica_faltante", f"{ESQUEMA}.{tabla}.{politica}", "la tabla no la tiene")
             for politica in requeridas
@@ -206,9 +216,11 @@ def _nombra_entidad(columna: str, entidades: set[str]) -> bool:
 def columnas_id_sin_fk(con: psycopg.Connection[Any], entidades: set[str], externos: Path) -> list[Hallazgo]:
     """Columna `*_id` que nombra una entidad de 00 §5 y no tiene clave foránea, salvo las de `externos` (06 RF-PRU-001.CA7).
 
-    `externos` lista `tabla.columna` por línea, con su justificación tras un tabulador (por ejemplo, el id de mensaje del correo).
+    `externos` lista `tabla.columna` por línea, con su justificación tras un tabulador (por ejemplo, el id de mensaje del correo);
+    una fila sin justificación no exime la columna y además se reporta.
     """
-    exentas = set(_leer_lista(externos))
+    justificadas = _leer_lista(externos)
+    exentas = {clave for clave, justificacion in justificadas.items() if justificacion}
     con_fk = {
         (oid, numero)
         for oid, columnas in con.execute(
@@ -218,15 +230,21 @@ def columnas_id_sin_fk(con: psycopg.Connection[Any], entidades: set[str], extern
         ).fetchall()
         for numero in columnas
     }
-    return sorted(
+    hallazgos = [
         Hallazgo("id_sin_fk", f"{ESQUEMA}.{tabla}.{columna}", "nombra una entidad y no tiene clave foránea")
         for oid, tabla, numero, columna in _columnas(con)
         if columna.endswith("_id")
-        and columna != "_id"
         and _nombra_entidad(columna, entidades)
         and (oid, numero) not in con_fk
         and f"{tabla}.{columna}" not in exentas
+    ]
+    # Una fila de `externos` sin justificación no exime nada: se reporta ella misma.
+    hallazgos.extend(
+        Hallazgo("exencion_sin_justificar", clave, f"fila de {externos.name} sin justificación")
+        for clave, justificacion in justificadas.items()
+        if not justificacion
     )
+    return sorted(hallazgos)
 
 
 def nombres_invalidos(con: psycopg.Connection[Any]) -> list[Hallazgo]:
@@ -281,10 +299,10 @@ def tipos_invalidos(con: psycopg.Connection[Any]) -> list[Hallazgo]:
 
 
 def columnas_jsonb_de_modelos() -> set[str]:
-    """`tabla.columna` de cada columna `jsonb` de los modelos registrados en `Base.metadata`: las únicas que `jsonb` permite."""
-    # Importar los modelos registra sus tablas en `Base.metadata`.
-    from sqlalchemy.dialects.postgresql import JSONB
+    """`tabla.columna` de cada columna `jsonb` de los modelos registrados en `Base.metadata`: las únicas que `jsonb` permite.
 
+    Importar `abasto_api.modelos` registra sus tablas en `Base.metadata`.
+    """
     return {
         f"{tabla.name}.{columna.name}"
         for tabla in Base.metadata.tables.values()
