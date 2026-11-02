@@ -31,8 +31,10 @@ def test_las_acciones_de_terceros_van_fijadas_por_el_sha_de_su_commit() -> None:
         assert _SHA_DE_COMMIT.fullmatch(uso.partition("@")[2]), (donde, uso)
 
 
-def test_principal_solo_se_dispara_con_push_a_main() -> None:
-    assert cargar_flujo("principal.yml")["on"] == {"push": {"branches": ["main"]}}
+def test_principal_solo_se_dispara_con_push_a_main_o_a_mano() -> None:
+    """`workflow_dispatch` es la vuelta atrás de la Tarea 22 (`republicar`); nunca `push` fuera de `main` (D5)."""
+    disparadores = cargar_flujo("principal.yml")["on"]
+    assert set(disparadores) == {"push", "workflow_dispatch"} and disparadores["push"] == {"branches": ["main"]}
 
 
 def test_verificaciones_no_se_dispara_con_push_y_pasa_solo_el_secreto_de_huellas() -> None:
