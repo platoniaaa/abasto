@@ -58,3 +58,24 @@ def test_la_regla_ve_cada_forma_de_abrir_conexiones(tmp_path: Path) -> None:
     (tmp_path / "bd").mkdir()
     (tmp_path / "bd" / "adaptador.py").write_text("m = create_async_engine('x')\n")
     assert ("bd/adaptador.py", "create_async_engine") not in usos_de_conexion_fuera_del_adaptador(tmp_path)
+
+
+@pytest.mark.criterio("RF-ARQ-006.CA3")
+def test_contexto_de_sesion_es_lista_blanca(tmp_path: Path) -> None:
+    """Solo `set_config(..., true)` y `SET LOCAL app.*` pasan: lo que PostgreSQL acepte como falso, o no se sepa, se marca."""
+    (tmp_path / "w.py").write_text(
+        "a = \"SELECT set_config('app.x', :e, :es_local)\"\n"  # 1: parámetro enlazado
+        "b = \"SELECT set_config('app.x', :e, 'f')\"\n"  # 2
+        "c = \"SELECT set_config('app.x', :e, 'off')\"\n"  # 3
+        "d = \"SELECT set_config('app.x', :e, 0::boolean)\"\n"  # 4
+        "e = \"SELECT set_config('app.x', :e, FALSE )\"\n"  # 5
+        "f = 'SET \"app.empresa_id\" = 1'\n"  # 6: nombre entre comillas
+        "g = 'SET SESSION \"app\".rol = 1'\n"  # 7
+        "h = \"SELECT set_config('app.x', :e, %s)\"\n"  # 8: marcador de psycopg
+        "i = \"SELECT set_config('app.x', :e, TRUE)\"\n"  # permitidos desde aquí
+        "j = \"SELECT set_config('app.x', :e, 'true' )\"\n"
+        "k = 'SET LOCAL \"app.empresa_id\" = 1'\n"
+        "m = 'set local app.rol = 1'\n"
+        "n = 'SET statement_timeout = 1'\n"
+    )
+    assert contexto_de_sesion(tmp_path) == [("w.py", numero) for numero in range(1, 9)]

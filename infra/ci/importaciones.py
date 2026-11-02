@@ -127,10 +127,13 @@ def usos_de_conexion_fuera_del_adaptador(raiz: Path) -> list[tuple[str, str]]:
     return sorted(encontrados)
 
 
-_SET_DE_CONTEXTO = re.compile(r"\bSET\s+(?:SESSION\s+)?app\.", re.IGNORECASE)
+_SET_DE_CONTEXTO = re.compile(r"\bSET\s+(?!LOCAL\b)(?:SESSION\s+)?\"?app\"?\.", re.IGNORECASE)
+"""Un `SET` de una variable `app.*` (con o sin comillas) que no es `SET LOCAL`: solo `SET LOCAL` está en la lista blanca."""
 _SALTO = "\n"
 _SET_CONFIG = re.compile(r"set_config\s*\(", re.IGNORECASE)
-_ULTIMO_ARGUMENTO_FALSO = re.compile(r"(?:'false'|false)\s*$", re.IGNORECASE)
+_ULTIMO_ARGUMENTO_LOCAL = re.compile(r"(?:'true'|true)", re.IGNORECASE)
+"""El único último argumento de `set_config` permitido: `true` o `'true'` literal. Un parámetro, `'f'`, `'off'` o `0::boolean`
+pueden valer falso, así que se marcan."""
 
 
 def _ultimo_argumento_de_llamada(texto: str, desde: int) -> str | None:
@@ -156,10 +159,11 @@ def _ultimo_argumento_de_llamada(texto: str, desde: int) -> str | None:
 def contexto_de_sesion(raiz: Path) -> list[tuple[str, int]]:
     """Pares (ruta relativa a `raiz`, línea) donde el código fija un `app.*` para toda la sesión.
 
-    Es un `SET app.` (o `SET SESSION app.`) o un `set_config(..., false)`, aunque sus argumentos tengan paréntesis
-    anidados o ocupen varias líneas (se busca sobre el texto completo del archivo).
-    El contexto de empresa va solo dentro de la transacción
-    (`SET LOCAL` o `set_config(..., true)`), para que un pooler en modo sesión no lo filtre entre solicitudes.
+    Es una lista blanca: se marca todo `SET` de una variable `app.*` (con o sin comillas, con o sin `SESSION`) que no sea
+    `SET LOCAL`, y todo `set_config(...)` cuyo último argumento no sea literalmente `true` o `'true'` (un parámetro enlazado,
+    `'f'`, `'off'` o `0::boolean` pueden valer falso), aunque sus argumentos tengan paréntesis anidados o ocupen varias líneas
+    (se busca sobre el texto completo del archivo); también uno que no se cierra. El contexto de empresa va solo dentro de la
+    transacción (`SET LOCAL` o `set_config(..., true)`), para que un pooler en modo sesión no lo filtre entre solicitudes.
     """
     encontrados: list[tuple[str, int]] = []
     for archivo in _archivos_python(raiz):
@@ -170,7 +174,7 @@ def contexto_de_sesion(raiz: Path) -> list[tuple[str, int]]:
             lineas.add(texto.count(_SALTO, 0, coincidencia.start()) + 1)
         for coincidencia in _SET_CONFIG.finditer(texto):
             ultimo = _ultimo_argumento_de_llamada(texto, coincidencia.end())
-            if ultimo is not None and _ULTIMO_ARGUMENTO_FALSO.search(ultimo.strip()):
+            if ultimo is None or not _ULTIMO_ARGUMENTO_LOCAL.fullmatch(ultimo.strip()):
                 lineas.add(texto.count(_SALTO, 0, coincidencia.start()) + 1)
         encontrados.extend((ruta, numero) for numero in lineas)
     return sorted(encontrados)
