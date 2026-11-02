@@ -54,7 +54,6 @@ from infra.local.bd_local import (
     url_de_rol,
 )
 from infra.local.scram import verificador_scram
-from infra.pruebas_comunes import conexion_admin_de_sesion
 from infra.rutas import RAIZ_REPO
 
 
@@ -89,18 +88,6 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         )
 
 
-@pytest.fixture(scope="session")
-def conexion_admin() -> Iterator[psycopg.Connection[Any]]:
-    """Conexión de administración (`postgres`, superusuario) a la base del ambiente. Si no responde, levanta el clúster local y lo
-    detiene al terminar.
-
-    Es solo para preparar fixtures y leer el catálogo (crear roles y bases, `pg_authid`, el registro del servidor): como
-    superusuario salta la RLS, así que una prueba que compruebe datos de empresas con ella esconde una fuga. Eso se comprueba
-    con `UrlsBase.api`, `trabajador` o `auth`, que no saltan RLS.
-    """
-    yield from conexion_admin_de_sesion()
-
-
 @pytest.fixture
 def base_vacia(conexion_admin: psycopg.Connection[Any]) -> Iterator[UrlsBase]:
     """Una base `abasto_prueba_<hex8>` nueva y vacía, con los roles del clúster; se borra al terminar la prueba."""
@@ -117,57 +104,69 @@ def _nombre_nuevo(prefijo: str) -> str:
     return f"{prefijo}_{uuid.uuid4().hex[:8]}"
 
 
-@pytest.fixture(scope="session")
-def base_migrada(request: pytest.FixtureRequest) -> Iterator[UrlsBase]:
-    """Plantilla `abasto_plantilla_<hex8>`, migrada a la cabeza una sola vez por sesión, y sus URL.
+_OBJETIVO = _url_objetivo()
+_OBJETIVO_REMOTO = _OBJETIVO is not None and not es_url_local(_OBJETIVO)
+"""Con `BD_OBJETIVO_URL` de un ambiente remoto no hay clúster local: las bases de sesión no piden `conexion_admin`."""
 
-    Nadie vuelve a conectarse a ella: PostgreSQL no copia una base con conexiones abiertas, y de ella salen `base_desechable` y
-    `conexion_migrada`. Para leer o escribir, usa esas dos.
+if _OBJETIVO_REMOTO:
 
-    Con `BD_OBJETIVO_URL` la plantilla es esa base, ya migrada por quien la preparó: aquí no se crea, no se migra y no se borra.
-    """
-    objetivo = _url_objetivo()
-    if objetivo is not None:
-        yield urls_de_base_objetivo(objetivo)
-        return
-    request.getfixturevalue("conexion_admin")
-    nombre = _nombre_nuevo("abasto_plantilla")
-    url_admin = os.environ["BD_ADMIN_URL"]
-    crear_base(url_admin, nombre)
-    try:
-        urls = urls_base(nombre)
-        aplicar_migraciones(urls.migraciones)
-        yield urls
-    finally:
-        borrar_base(url_admin, nombre)
+    @pytest.fixture(scope="session")
+    def base_migrada() -> UrlsBase:
+        """La base remota de `BD_OBJETIVO_URL`, ya migrada por quien la preparó: aquí no se crea, no se migra y no se borra."""
+        assert _OBJETIVO is not None
+        return urls_de_base_objetivo(_OBJETIVO)
+
+    @pytest.fixture(scope="session")
+    def base_de_lectura(base_migrada: UrlsBase) -> UrlsBase:
+        """Con `BD_OBJETIVO_URL` remota no hay copia: es esa misma base, que solo se lee."""
+        return base_migrada
+
+else:
+
+    @pytest.fixture(scope="session")
+    def base_migrada(conexion_admin: psycopg.Connection[Any]) -> Iterator[UrlsBase]:
+        """Plantilla `abasto_plantilla_<hex8>`, migrada a la cabeza una sola vez por sesión, y sus URL.
+
+        Nadie vuelve a conectarse a ella: PostgreSQL no copia una base con conexiones abiertas, y de ella salen
+        `base_desechable` y `conexion_migrada`. Para leer o escribir, usa esas dos. Declara `conexion_admin` para que pytest la
+        borre antes de cerrar esa conexión (y de detener el clúster, si lo levantó).
+
+        Con `BD_OBJETIVO_URL` local la plantilla es esa base, ya migrada por quien la preparó: aquí no se crea, no se migra y
+        no se borra.
+        """
+        if _OBJETIVO is not None:
+            yield urls_de_base_objetivo(_OBJETIVO)
+            return
+        nombre = _nombre_nuevo("abasto_plantilla")
+        url_admin = os.environ["BD_ADMIN_URL"]
+        crear_base(url_admin, nombre)
+        try:
+            urls = urls_base(nombre)
+            aplicar_migraciones(urls.migraciones)
+            yield urls
+        finally:
+            borrar_base(url_admin, nombre)
+
+    @pytest.fixture(scope="session")
+    def base_de_lectura(base_migrada: UrlsBase, conexion_admin: psycopg.Connection[Any]) -> Iterator[UrlsBase]:
+        """Una copia `abasto_lectura_<hex8>` de la plantilla migrada, compartida por toda la sesión, para conectarse a ella.
+
+        Las conexiones a la plantilla impedirían copiarla, así que `conexion_migrada` y `motores_migrados` usan esta copia.
+        Declara `conexion_admin` por la misma razón que `base_migrada`.
+        """
+        nombre = _nombre_nuevo("abasto_lectura")
+        url_admin = os.environ["BD_ADMIN_URL"]
+        crear_base(url_admin, nombre, plantilla=base_migrada.nombre)
+        try:
+            yield urls_base(nombre)
+        finally:
+            borrar_base(url_admin, nombre)
 
 
 @pytest.fixture
 def base_desechable(base_migrada: UrlsBase, conexion_admin: psycopg.Connection[Any]) -> Iterator[UrlsBase]:
     """Una copia `abasto_prueba_<hex8>` de la plantilla migrada, para la prueba que la modifica; se borra al terminar."""
     nombre = _nombre_nuevo("abasto_prueba")
-    url_admin = os.environ["BD_ADMIN_URL"]
-    crear_base(url_admin, nombre, plantilla=base_migrada.nombre)
-    try:
-        yield urls_base(nombre)
-    finally:
-        borrar_base(url_admin, nombre)
-
-
-@pytest.fixture(scope="session")
-def base_de_lectura(base_migrada: UrlsBase, request: pytest.FixtureRequest) -> Iterator[UrlsBase]:
-    """Una copia `abasto_lectura_<hex8>` de la plantilla migrada, compartida por toda la sesión, para conectarse a ella.
-
-    Las conexiones a la plantilla impedirían copiarla, así que `conexion_migrada` y `motores_migrados` usan esta copia.
-
-    Con `BD_OBJETIVO_URL` de un ambiente remoto, no hay clúster local ni copia: es esa misma base, que solo se lee.
-    """
-    objetivo = _url_objetivo()
-    if objetivo is not None and not es_url_local(objetivo):
-        yield base_migrada
-        return
-    request.getfixturevalue("conexion_admin")
-    nombre = _nombre_nuevo("abasto_lectura")
     url_admin = os.environ["BD_ADMIN_URL"]
     crear_base(url_admin, nombre, plantilla=base_migrada.nombre)
     try:

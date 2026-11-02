@@ -68,3 +68,19 @@ def test_borrar_base_la_quita_aunque_tenga_conexiones_y_no_falla_si_no_existe(co
         abierta.close()
     assert conexion_admin.execute(CONSULTA_EXISTE, [nombre]).fetchone() == (0,)
     borrar_base(url_admin, nombre)
+
+
+def _definiciones(request: pytest.FixtureRequest, nombre: str) -> list[pytest.FixtureDef[object]]:
+    return list(request._fixturemanager.getfixturedefs(nombre, request.node) or [])  # noqa: SLF001
+
+
+@pytest.mark.parametrize("fixture", ["base_migrada", "base_de_lectura"])
+def test_las_bases_de_sesion_declaran_la_conexion_admin(request: pytest.FixtureRequest, fixture: str) -> None:
+    """Declararla (no pedirla con `getfixturevalue`) obliga a pytest a desmontar la base antes que la conexión y el clúster."""
+    (definicion,) = _definiciones(request, fixture)
+    assert "conexion_admin" in definicion.argnames
+
+
+def test_conexion_admin_tiene_una_sola_definicion_comun(request: pytest.FixtureRequest) -> None:
+    (definicion,) = _definiciones(request, "conexion_admin")
+    assert definicion.func.__module__ == "infra.pruebas_comunes"

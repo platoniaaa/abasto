@@ -44,3 +44,9 @@ def test_main_sale_con_1_si_la_referencia_no_admite_el_objetivo(monkeypatch: pyt
     monkeypatch.setattr(compatibilidad_anterior, "_conftest_admite_objetivo", lambda referencia: False)
     assert main(["--base", "referencia-sin-modo"]) == 1
     assert "La referencia referencia-sin-modo no admite BD_OBJETIVO_URL" in capsys.readouterr().err
+
+
+def test_conexion_admin_de_infra_es_la_comun(request: pytest.FixtureRequest) -> None:
+    """Una sola definición de `conexion_admin` (en `infra.pruebas_comunes`) para `apps/api` e `infra/ci`."""
+    (definicion,) = request._fixturemanager.getfixturedefs("conexion_admin", request.node) or []  # noqa: SLF001
+    assert definicion.func.__module__ == "infra.pruebas_comunes"

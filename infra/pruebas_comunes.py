@@ -61,11 +61,21 @@ def _conectar_admin() -> psycopg.Connection[Any] | None:
         return None
 
 
-def conexion_admin_de_sesion() -> Iterator[psycopg.Connection[Any]]:
-    """Cuerpo de la fixture `conexion_admin` (de sesión) de las `conftest` de `apps/api` e `infra/ci`: una sola regla.
+_OTRAS_CONEXIONES = "SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()"
 
-    Conecta como `postgres` a la base del ambiente; si no responde, levanta el clúster local, recarga el puerto del `.env` y
-    reconecta. Al terminar cierra la conexión y, si lo levantó aquí, detiene el clúster.
+
+@pytest.fixture(scope="session")
+def conexion_admin() -> Iterator[psycopg.Connection[Any]]:
+    """Conexión de administración (`postgres`, superusuario) a la base del ambiente: la única definición, para `apps/api` e
+    `infra/ci`. Las fixtures de sesión que crean bases (`base_migrada`, `base_de_lectura`) la declaran como parámetro, para que
+    pytest las desmonte antes que a ella.
+
+    Si la base no responde, levanta el clúster local, recarga el puerto del `.env` y reconecta. Al terminar cierra la conexión
+    y, si levantó el clúster aquí y nadie más está conectado (otra corrida en el mismo worktree), lo detiene.
+
+    Es solo para preparar fixtures y leer el catálogo (crear roles y bases, `pg_authid`, el registro del servidor): como
+    superusuario salta la RLS, así que una prueba que compruebe datos de empresas con ella esconde una fuga. Eso se comprueba
+    con `UrlsBase.api`, `trabajador` o `auth`, que no saltan RLS.
     """
     conexion = _conectar_admin()
     arrancado_aqui = conexion is None
@@ -79,9 +89,19 @@ def conexion_admin_de_sesion() -> Iterator[psycopg.Connection[Any]]:
     try:
         yield conexion
     finally:
+        otras = _contar_otras_conexiones(conexion) if arrancado_aqui else 0
         conexion.close()
-        if arrancado_aqui:
+        if arrancado_aqui and otras == 0:
             detener(RAIZ_REPO)
+
+
+def _contar_otras_conexiones(conexion: psycopg.Connection[Any]) -> int:
+    """Las conexiones de cliente al clúster que no son `conexion`; si no se pueden contar, se supone que hay (no se detiene)."""
+    try:
+        fila = conexion.execute(_OTRAS_CONEXIONES).fetchone()
+    except psycopg.Error:
+        return 1
+    return 1 if fila is None else int(fila[0])
 
 
 cargar_env()
