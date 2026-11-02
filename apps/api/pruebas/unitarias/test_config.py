@@ -88,6 +88,45 @@ def test_cada_pieza_con_su_rol(tmp_path: Path) -> None:
     assert cargar_configuracion(pooler, ejemplo_vacio(tmp_path))
 
 
+@pytest.mark.criterio("RF-SEG-014.CA5", "RF-SEG-002.CA5")
+@pytest.mark.parametrize(
+    "consulta",
+    [
+        "?user=postgres",
+        "?sslmode=verify-full&USER=postgres",
+        "?host=otro.example",
+        "?hostaddr=10.0.0.1",
+        "?options=-c%20role%3Dpostgres",
+        "?service=x",
+    ],
+)
+def test_consulta_no_sobrescribe_rol_ni_destino(tmp_path: Path, consulta: str) -> None:
+    with pytest.raises(ErrorConfiguracion, match="BD_API_URL no admite el parámetro") as error:
+        cargar_configuracion(BASE | {"BD_API_URL": BASE["BD_API_URL"] + consulta}, ejemplo_vacio(tmp_path))
+    assert error.value.variable == "BD_API_URL"
+    assert "postgres" not in str(error.value)
+
+
+@pytest.mark.criterio("RNF-SEG-001.CA2", "RF-ARQ-006.CA4")
+@pytest.mark.parametrize(
+    "consulta",
+    ["?sslmode=disable&sslmode=verify-full", "?sslmode=verify-full&sslmode=disable"],
+)
+def test_sslmode_repetido_se_rechaza(tmp_path: Path, consulta: str) -> None:
+    entorno = BASE | {"ABASTO_AMBIENTE": "pruebas", "SENTRY_DSN_API": "https://k@o1.ingest.us.sentry.io/1"}
+    with pytest.raises(ErrorConfiguracion, match="BD_API_URL no admite el parámetro sslmode repetido"):
+        cargar_configuracion(entorno | {"BD_API_URL": BASE["BD_API_URL"] + consulta}, ejemplo_vacio(tmp_path))
+
+
+@pytest.mark.criterio("RF-SEG-014.CA4")
+def test_cursor_clave_corta(tmp_path: Path) -> None:
+    with pytest.raises(ErrorConfiguracion) as error:
+        cargar_configuracion(BASE | {"CURSOR_CLAVE_HMAC": "k" * 31}, ejemplo_vacio(tmp_path))
+    assert error.value.variable == "CURSOR_CLAVE_HMAC"
+    assert "k" * 31 not in str(error.value)
+    assert cargar_configuracion(BASE | {"CURSOR_CLAVE_HMAC": "k" * 32}, ejemplo_vacio(tmp_path))
+
+
 @pytest.mark.criterio("RF-ARQ-002.CA4")
 def test_env_ejemplo_sin_valores() -> None:
     assert {k: v for k, v in leer_env(RUTA_ENV_EJEMPLO).items() if v} == {}

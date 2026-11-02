@@ -9,7 +9,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
@@ -19,6 +19,8 @@ from abasto_api.ubicaciones import RUTA_ENV_EJEMPLO
 LARGO_MINIMO_CURSOR_CLAVE = 32
 AMBIENTES_CON_VERIFICACION_COMPLETA = ("pruebas", "produccion")
 AMBIENTES_CON_MONITOREO = ("pruebas", "produccion")
+PARAMETROS_PROHIBIDOS = frozenset({"user", "host", "hostaddr", "options", "service"})
+"""Parámetros de la consulta que libpq usa para sobrescribir usuario, destino o sesión de la URL."""
 USUARIOS_PROHIBIDOS = frozenset({"postgres", "service_role", "anon", "authenticated"})
 
 
@@ -82,9 +84,27 @@ def _usuario_de(url: str) -> str | None:
     return unquote(usuario).partition(".")[0] if usuario else None
 
 
+def _parametros_de(url: str) -> list[tuple[str, str]]:
+    try:
+        return parse_qsl(urlsplit(url).query, keep_blank_values=True)
+    except ValueError:
+        return []
+
+
+def _problema_de_consulta(url: str) -> str | None:
+    """Motivo por el que la consulta de la URL permitiría saltar la guarda de rol o de sslmode, o `None`."""
+    nombres = [nombre.lower() for nombre, _ in _parametros_de(url)]
+    if prohibido := sorted(set(nombres) & PARAMETROS_PROHIBIDOS):
+        return f"no admite el parámetro {prohibido[0]} en la consulta"
+    if repetido := sorted(n for n in set(nombres) if nombres.count(n) > 1):
+        return f"no admite el parámetro {repetido[0]} repetido"
+    return None
+
+
 def _sslmode_de(url: str) -> str | None:
-    valores = parse_qs(urlsplit(url).query).get("sslmode")
-    return valores[0] if valores else None
+    """El único `sslmode` de la URL; `None` si falta o está repetido."""
+    valores = [valor for nombre, valor in _parametros_de(url) if nombre.lower() == "sslmode"]
+    return valores[0] if len(valores) == 1 else None
 
 
 def _leer_ejemplo(ruta: Path) -> dict[str, str]:
@@ -138,6 +158,8 @@ def cargar_configuracion(entorno: Mapping[str, str] | None = None, ruta_ejemplo:
 def _validar_conexiones(configuracion: Configuracion) -> None:
     urls = {"BD_API_URL": configuracion.bd_api_url, "BD_TRABAJADOR_URL": configuracion.bd_trabajador_url}
     for variable, rol in _ROL_POR_VARIABLE:
+        if (problema := _problema_de_consulta(urls[variable].get_secret_value())) is not None:
+            raise ErrorConfiguracion(variable, f"{variable} {problema}.")
         usuario = _usuario_de(urls[variable].get_secret_value())
         if usuario != rol or usuario in USUARIOS_PROHIBIDOS:
             raise ErrorConfiguracion(variable, f"{variable} debe conectarse con {rol}.")
