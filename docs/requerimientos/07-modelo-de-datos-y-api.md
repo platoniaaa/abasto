@@ -2024,7 +2024,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
   1. **CA1 (ubicuo).** Una revisión de datos debe insertar por clave natural la primera versión de los planes `gratis` y `pago` con los valores de 00 §7.2 y de 01 RF-PLAT-060.CA3, las claves P de 00 §8 y de §3.7.1 en `configuracion_plataforma`, todas las transiciones de RF-BD-002.CA1 en `transicion_permitida` y los feriados de Chile desde el 1 de enero del año de (hoy − `historia_ideal_meses`) hasta el 31 de diciembre del año siguiente (02 RF-DAT-021.CA3; contenido y fuente: 02).
   2. **CA2 (por evento).** Cuando se crea una empresa (registro o alta asistida), la API debe crear en la misma transacción: la fila de `empresa`, la versión 1 de `configuracion_motor` con los valores por defecto de 00 §8, el `calendario` de la empresa, los `correlativo`, el `resumen_empresa`, el `onboarding` (`no_iniciado` en el registro, `no_aplica` en el alta asistida), el `plan_asignado` Gratis y la sucursal inicial y, en el registro, la membresía del Administrador (01 RF-PLAT-010.CA2 y RF-ADM-004.CA1).
   3. **CA3 (si no deseado).** Si una revisión de datos se aplica dos veces, entonces el resultado debe ser el mismo que aplicarla una vez.
-  4. **CA4 (ubicuo).** Los datos de prueba (incluidas las dos empresas que usan las pruebas de aislamiento) deben vivir en `apps/api/tests/fixtures/` y no deben aplicarse en pruebas ni en producción por una migración.
+  4. **CA4 (ubicuo).** Los datos de prueba (incluidas las dos empresas que usan las pruebas de aislamiento) deben vivir en `apps/api/pruebas/datos/` (decisión 1 del plan de B0: las rutas de 06 RF-ARQ-002 mandan sobre las de 07) y no deben aplicarse en pruebas ni en producción por una migración.
 - **Fuentes:** [ESP Planes] ("límites y precios guardados como configuración"); [ESP Recorrido] (registro en plan Gratis); [00 §7.2]; [00 §8].
 - **Relacionados:** RF-API-008; 02 (feriados).
 
@@ -2740,9 +2740,9 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 - **Descripción:** el esquema que describen los modelos de SQLAlchemy y el que dejan las migraciones deben ser el mismo, y debe poder rearmarse desde cero en cualquier ambiente.
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** En cada cambio, CI debe crear una base vacía, aplicar `alembic upgrade head` y comparar el resultado con los modelos de SQLAlchemy 2 (`alembic check` o equivalente); cualquier diferencia debe bloquear la unión.
-  2. **CA2 (ubicuo).** Los modelos de SQLAlchemy deben vivir en `apps/api/abasto/modelos/`, un módulo por grupo de §3.4, con los mismos nombres de tablas y columnas de este capítulo.
+  2. **CA2 (ubicuo).** Los modelos de SQLAlchemy deben vivir en `apps/api/src/abasto_api/modelos/` (decisión 1 del plan de B0: la ruta es la de 06 RF-ARQ-002), un módulo por grupo de §3.4, con los mismos nombres de tablas y columnas de este capítulo.
   3. **CA3 (ubicuo).** La misma comprobación debe correr contra el ambiente de pruebas antes de cada publicación a producción.
-  4. **CA4 (ubicuo).** Una prueba automática debe leer la lista de campos canónicos de 00 §5 y de la §5 de cada capítulo (01 a 06), compilada en `apps/api/tests/catalogo/campos_requeridos.txt` (tabla.columna, actualizada en la misma revisión que cambia un capítulo), y fallar si alguno no existe en el esquema que dejan las migraciones.
+  4. **CA4 (ubicuo).** Una prueba automática debe leer la lista de campos canónicos de 00 §5 y de la §5 de cada capítulo (01 a 06), compilada en `apps/api/pruebas/catalogo/campos_requeridos.txt` (tabla.columna, actualizada en la misma revisión que cambia un capítulo), y fallar si alguno no existe en el esquema que dejan las migraciones. La lista crece por bloque (decisión 7 del plan de B0): cada revisión que crea una tabla agrega en ella los campos de 00 §5 y de la §5 del capítulo dueño de esa tabla.
 - **Fuentes:** [ESP Arquitectura] (SQLAlchemy 2, Alembic); [ESP Etapas] (se une solo con todas las pruebas en verde); [PMD §1.6].
 - **Relacionados:** RF-BD-027.
 

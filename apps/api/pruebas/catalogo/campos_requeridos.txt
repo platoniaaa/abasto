@@ -1,0 +1,36 @@
+# Campos canónicos que el esquema migrado debe tener, uno por línea: tabla.columna (07 RNF-BD-001.CA4).
+# Salen de 00 §5 y de la §5 del capítulo dueño de cada tabla. Crece por bloque: cada revisión que crea una tabla agrega aquí sus
+# campos en la misma revisión (decisión 7 del plan de B0). Este archivo vive en apps/api/pruebas/catalogo/ (decisión 1).
+
+# 00 §5.1 (plan; límites de §7.2 y funciones de §7.1)
+plan.codigo
+plan.nombre
+plan.limite_sucursales
+plan.limite_usuarios
+plan.limite_productos
+plan.ia_tope_mensual_usd
+plan.red_multisucursal
+plan.abastin_permanente
+plan.conectores
+plan.canales_mensajeria
+plan.cobro_en_linea
+plan.onboarding_conversacional
+plan.precio_mensual_clp
+plan.vigente_desde
+
+# 00 §5.1 (configuracion_plataforma)
+configuracion_plataforma.clave
+configuracion_plataforma.valor
+configuracion_plataforma.vigente_desde
+
+# 00 §5.2 (feriado)
+feriado.fecha
+feriado.nombre
+feriado.tipo
+feriado.region_codigo
+feriado.comuna
+
+# 07 §3.4.8 (la PK; 00 §5 la cita como tabla técnica)
+transicion_permitida.entidad
+transicion_permitida.desde
+transicion_permitida.hacia

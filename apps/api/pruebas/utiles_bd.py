@@ -5,10 +5,11 @@ import re
 import shutil
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
+from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 import psycopg
@@ -17,7 +18,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
-from abasto_api.ubicaciones import RUTA_MIGRACIONES
+from abasto_api.ubicaciones import RUTA_ALEMBIC_INI, RUTA_MIGRACIONES
 from infra.local.bd_local import config_de_alembic, url_de_rol
 
 # Usuario sintético fijo de las pruebas (por ejemplo, el de `app.usuario_id` en las pruebas de `app.marcar_actualizacion`).
@@ -145,3 +146,58 @@ def tablas_insertadas_por_revisiones(ruta: Path) -> set[str]:
         tablas.update(_INSERTAR_EN.findall(codigo))
         tablas.update(t.lower() for t in _INSERT_INTO.findall(codigo))
     return tablas
+
+
+def ultima_revision() -> ModuleType:
+    """El módulo de la revisión cabeza de `migraciones/versions` (para leer, por ejemplo, su atributo `IRREVERSIBLE`)."""
+    guion = ScriptDirectory.from_config(Config(str(RUTA_ALEMBIC_INI)))
+    cabeza = guion.get_current_head()
+    assert cabeza is not None, "migraciones/ no tiene ninguna revisión"
+    revision = guion.get_revision(cabeza)
+    assert revision is not None and revision.module is not None
+    return revision.module
+
+
+def campos_requeridos(ruta: Path) -> set[str]:
+    """Los `tabla.columna` de `campos_requeridos.txt`: uno por línea, sin las líneas vacías ni los comentarios (`#`)."""
+    campos: set[str] = set()
+    for numero, linea in enumerate(ruta.read_text(encoding="utf-8").splitlines(), start=1):
+        texto = linea.split("#", 1)[0].strip()
+        if not texto:
+            continue
+        if not re.fullmatch(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*", texto):
+            raise ValueError(f"{ruta.name}:{numero}: {texto!r} no tiene la forma tabla.columna")
+        campos.add(texto)
+    return campos
+
+
+def columnas_de_abasto(con: psycopg.Connection[Any]) -> set[str]:
+    """Todas las columnas de las tablas y particiones del esquema `abasto`, como `tabla.columna`."""
+    filas = con.execute(
+        "SELECT c.relname || '.' || a.attname FROM pg_attribute a "
+        "JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'abasto' AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped"
+    ).fetchall()
+    return {str(fila[0]) for fila in filas}
+
+
+def es_url_local(url: str) -> bool:
+    """`True` si la URL apunta al clúster local (`127.0.0.1`); cualquier otro host es un ambiente remoto (Tarea 22)."""
+    return urlsplit(url).hostname == "127.0.0.1"
+
+
+def nombre_de_base(url: str) -> str:
+    """El nombre de la base de una URL libpq."""
+    return unquote(urlsplit(url).path.lstrip("/"))
+
+
+def urls_de_base_objetivo(url_migraciones: str, entorno: Mapping[str, str] = os.environ) -> UrlsBase:
+    """Las URL de `BD_OBJETIVO_URL` (una URL de `abasto_migraciones`) como `UrlsBase`.
+
+    En el clúster local arma las de los otros roles con las claves del entorno. En un ambiente remoto solo se conoce la de
+    `abasto_migraciones` y las demás quedan vacías: ahí corren únicamente las pruebas `esquema_vigente`, que no las usan.
+    """
+    nombre = nombre_de_base(url_migraciones)
+    if not es_url_local(url_migraciones):
+        return UrlsBase(nombre=nombre, admin="", migraciones=url_migraciones, api="", trabajador="", auth="")
+    return replace(urls_base(nombre, entorno), migraciones=url_migraciones)
