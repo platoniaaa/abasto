@@ -689,9 +689,57 @@
     "valor": 2,
     "motivo": "Valor inicial de 00 §8.6 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
   },
+  "tasa_abastin_por_dia": {
+    "valor": 300,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_abastin_por_minuto": {
+    "valor": 20,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_api_escritura_por_minuto": {
+    "valor": 60,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_api_lectura_por_minuto": {
+    "valor": 300,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_cargas_por_hora": {
+    "valor": 30,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_correo_cuenta_por_destinatario_hora": {
+    "valor": 3,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
   "tasa_correos_oc_nueva_por_dia": {
     "valor": 10,
     "motivo": "Valor inicial de 00 §8.4 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_correos_oc_por_dia": {
+    "valor": 200,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_exportaciones_por_hora": {
+    "valor": 30,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_invitaciones_por_dia": {
+    "valor": 20,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_recalculo_por_hora": {
+    "valor": 6,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_solicitudes_plan_por_dia": {
+    "valor": 3,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
+  },
+  "tasa_webhooks_por_minuto": {
+    "valor": 600,
+    "motivo": "Valor inicial de 06 RF-SEG-017 (propuesta, pendiente de confirmación); RF-BD-029.CA1"
   },
   "terminos_version_vigente": {
     "valor": "1",

@@ -8,11 +8,11 @@ import pytest
 from migraciones.utiles import huella_de_referencia, sembrar_referencia
 from sqlalchemy import create_engine
 from utiles_bd import plan_vigente, tablas_insertadas_por_revisiones, valores_vigentes
-from utiles_especificacion import CLAVES_EXCLUIDAS_C3, claves_p_de_00, transiciones_de_00
+from utiles_especificacion import CLAVES_EXCLUIDAS_C3, claves_p_de_00, claves_tasa_de_06, transiciones_de_00
 
 from abasto_api.ubicaciones import RUTA_MIGRACIONES
 from abasto_api.url_conexion import url_sqlalchemy
-from infra.rutas import RUTA_00
+from infra.rutas import RUTA_00, RUTA_06
 
 RUTAS_00 = RUTA_00
 
@@ -51,7 +51,11 @@ def test_planes_sembrados(conexion_migrada) -> None:
 def test_configuracion_con_todas_las_claves_p(conexion_migrada) -> None:
     sembradas = valores_vigentes(conexion_migrada)
     assert {"bd_pool_api_max", "bd_pool_trabajador_max", "retencion_auditoria_meses"} <= claves_p_de_00(RUTAS_00)
-    assert set(sembradas) == claves_p_de_00(RUTAS_00) - CLAVES_EXCLUIDAS_C3
+    tasas = claves_tasa_de_06(RUTA_06)
+    # Las claves `tasa_*` concretas de 06 RF-SEG-017 se siembran con su límite por defecto (decisión 18 del plan).
+    assert set(sembradas) == (claves_p_de_00(RUTAS_00) - CLAVES_EXCLUIDAS_C3) | set(tasas)
+    assert {"tasa_api_lectura_por_minuto", "tasa_abastin_por_dia", "tasa_webhooks_por_minuto"} <= set(tasas)
+    assert {k: sembradas[k] for k in tasas} == tasas
     assert {
         k: sembradas[k]
         for k in (

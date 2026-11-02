@@ -114,6 +114,7 @@ Cada decisión indica quién la aprueba. Si el dueño rechaza una, se corrige la
 15. pip-audit no informa la gravedad: toda vulnerabilidad de Python con corrección bloquea, y una sin corrección deja un aviso (RF-PRU-009.CA2 y CA3).
 16. RF-BD-028.CA3 (auditar las migraciones de datos) rige desde B1, cuando existe `auditoria`. Aprueba 07.
 17. Los códigos de 2FA quedan fuera del catálogo hasta B10 (C3): `SEGUNDO_FACTOR_REQUERIDO` y `CODIGO_2FA_INVALIDO`. `REAUTENTICACION_REQUERIDA` se mantiene con el sentido de C3.
+18. Las claves concretas `tasa_*` de 06 RF-SEG-017 se siembran en B0 (CA4 de RF-SEG-017: los límites se leen de `configuracion_plataforma`). La fila `tasa_*` de 00 §8.6 es un patrón, así que `claves_p_de_00` no la devuelve; `claves_tasa_de_06` lee las claves y los límites por defecto de la tabla de 06 y `test_configuracion_con_todas_las_claves_p` exige que estén sembradas (13 claves, con `tasa_correos_oc_nueva_por_dia` de 00 §8.4). Las filas "(regla de Better Auth)" no son configuración de plataforma. Aprueba 06.
 
 ## Decisiones que esperan al fundador
 

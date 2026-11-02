@@ -90,8 +90,8 @@ def claves_p_de_00(ruta: Path) -> set[str]:
     """Las claves de nivel P de 00 §8: las de las tablas de §8.1 a §8.6 con "Dónde" = `P` y todas las de §8.7.
 
     Una fila puede traer varias claves en su primera celda, cada una entre comillas invertidas. §8.7 es toda P por la regla de su
-    párrafo. Un nombre con comodín (`tasa_*`) es un patrón y no una clave: sus claves concretas están en la tabla de 06
-    RF-SEG-017 y las siembra la tarea que aplica los límites de tasa.
+    párrafo. Un nombre con comodín (`tasa_*`) es un patrón y no una clave: sus claves concretas las lee
+    `claves_tasa_de_06` de la tabla de 06 RF-SEG-017 (decisión 18 del plan).
     """
     lineas = _lineas_de(ruta)
     claves: set[str] = set()
@@ -104,6 +104,29 @@ def claves_p_de_00(ruta: Path) -> set[str]:
                 if seccion == "8.7" or fila.get("Dónde") == "P":
                     claves.update(t for t in _TOKEN_ENTRE_COMILLAS.findall(fila["Clave"]) if _NOMBRE_DE_CLAVE.fullmatch(t))
     return claves
+
+
+_LIMITE_DE_TASA = re.compile(r"(\d+) por (?:minuto|hora|día)")
+
+
+def claves_tasa_de_06(ruta: Path) -> dict[str, int]:
+    """Clave `tasa_*` → límite por defecto, tomados de la tabla de 06 RF-SEG-017 (columnas de límite y de clave).
+
+    Una fila puede traer dos claves y dos límites ("20 por minuto y 300 por día"), que se emparejan en orden. Las filas cuya clave
+    es "(regla de Better Auth)" no son configuración de plataforma y se omiten. Lanza `ValueError` si una fila no empareja.
+    """
+    resultado: dict[str, int] = {}
+    for fila in tabla_markdown(ruta, "RF-SEG-017 · Límites de tasa"):
+        claves = [t for t in _TOKEN_ENTRE_COMILLAS.findall(fila["Clave de configuración"]) if t.startswith("tasa_")]
+        if not claves:
+            if "Better Auth" not in fila["Clave de configuración"]:
+                raise ValueError(f"06 RF-SEG-017: la fila {fila!r} no tiene clave `tasa_*` ni es una regla de Better Auth.")
+            continue
+        limites = [int(n) for n in _LIMITE_DE_TASA.findall(fila["Límite por defecto"])]
+        if len(claves) != len(limites):
+            raise ValueError(f"06 RF-SEG-017: la fila {fila!r} tiene {len(claves)} claves y {len(limites)} límites.")
+        resultado.update(zip(claves, limites, strict=True))
+    return resultado
 
 
 def _estados(texto: str) -> list[str]:

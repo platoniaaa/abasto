@@ -37,6 +37,26 @@ def test_la_api_lee_y_no_escribe(base_migrada, tabla: str) -> None:
 
 
 @pytest.mark.bd
+@pytest.mark.criterio("RF-BD-001.CA7")
+def test_tipos_de_fecha_e_instante_de_las_tablas(conexion_migrada) -> None:
+    filas = conexion_migrada.execute(
+        "SELECT table_name, column_name, data_type FROM information_schema.columns "
+        "WHERE table_schema = 'abasto' AND table_name = ANY(%s)",
+        (list(TABLAS),),
+    ).fetchall()
+    por_columna = {(tabla, columna): tipo for tabla, columna, tipo in filas}
+    assert por_columna[("feriado", "fecha")] == "date"
+    instantes = {"vigente_desde", "creado_en", "actualizado_en"}
+    presentes = {k: v for k, v in por_columna.items() if k[1] in instantes}
+    # Toda columna de instante es timestamptz; `transicion_permitida` (07 §3.4.8) no lleva columnas de instante.
+    assert {t for t, c in presentes if c == "creado_en"} == {"plan", "configuracion_plataforma", "feriado"}
+    assert {("plan", "vigente_desde"), ("configuracion_plataforma", "vigente_desde")} <= set(presentes)
+    assert set(presentes.values()) == {"timestamp with time zone"}
+    # Ninguna columna de las cuatro tablas usa `timestamp` sin zona.
+    assert "timestamp without time zone" not in set(por_columna.values())
+
+
+@pytest.mark.bd
 @pytest.mark.criterio("RF-BD-001.CA5")
 def test_feriado_marca_la_actualizacion(conexion_desechable) -> None:
     antes = conexion_desechable.execute("SELECT revision FROM abasto.feriado WHERE fecha = '2026-09-18'").fetchone()
