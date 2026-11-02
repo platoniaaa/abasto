@@ -1,11 +1,15 @@
 """Batería de catálogo de Postgres: reglas de estructura que todo esquema `abasto` migrado debe cumplir.
 
 Cada función lee el catálogo con la conexión que recibe y devuelve la lista (ordenada) de `Hallazgo`: vacía si la regla se cumple.
-Cumple 06 RF-PRU-001 (CA1, CA2, CA3 y CA7) y 07 RNF-BD-002 (CA1, CA3 y CA4), RF-BD-001 (CA1, CA3, CA7 y CA8) y RF-BD-003.CA8.
-La batería de roles y privilegios (Tarea 6) agrega sus funciones en este mismo módulo.
+Cumple 06 RF-PRU-001 (CA1 a CA7) y 07 RNF-BD-002 (CA1 a CA4), RF-BD-001 (CA1, CA3, CA7 y CA8)
+y RF-BD-003 (CA2, CA3, CA5, CA6 y CA8).
+La segunda mitad del módulo es la batería de roles, privilegios y superficie de Supabase (Tarea 6): compara los roles y sus
+privilegios efectivos con `ROLES_ESPERADOS` y con la matriz de `infra/sql/matriz_grants.csv`.
 """
 
+import csv
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -332,3 +336,432 @@ def listas_en_texto(con: psycopg.Connection[Any], jsonb_declaradas: set[str]) ->
         if _MES_EN_NOMBRE.search(columna):
             hallazgos.append(Hallazgo("nombre_con_mes", objeto, "el nombre lleva un mes: el mes es un dato, no una columna"))
     return sorted(hallazgos)
+
+
+# ================================================================ roles, privilegios y superficie de Supabase (Tarea 6)
+
+ESQUEMAS_ABASTO = ("abasto", "app", "better_auth", "procrastinate")
+ROL_DUENO = "abasto_owner"
+ROL_MIGRACIONES = "abasto_migraciones"
+ROL_PUERTA = "abasto_puerta"
+ROLES_SUPABASE = ("anon", "authenticated")
+# 07 RF-BD-003.CA8 (los siete roles de Abasto) más los dos roles de la Data API de Supabase.
+ROLES_COMPARADOS = (
+    ROL_DUENO,
+    ROL_MIGRACIONES,
+    "abasto_api",
+    "abasto_worker",
+    "abasto_auth",
+    ROL_PUERTA,
+    "abasto_respaldo",
+    *ROLES_SUPABASE,
+)
+_ROLES_DE_ABASTO = ROLES_COMPARADOS[:7]
+
+_RELKINDS_DE_TABLA = ("r", "p", "v", "m", "f")
+_PRIVILEGIOS_DE_TABLA = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN")
+_PRIVILEGIOS_DE_COLUMNA = ("SELECT", "INSERT", "UPDATE", "REFERENCES")
+_PRIVILEGIOS_DE_SECUENCIA = ("USAGE", "SELECT", "UPDATE")
+_PRIVILEGIOS_DE_ESQUEMA = ("USAGE", "CREATE")
+_TIPOS_DE_MATRIZ = frozenset({"esquema", "tabla", "secuencia", "funcion", "defecto"})
+_COLUMNAS_DE_MATRIZ = ("rol", "esquema", "objeto", "tipo", "privilegio")
+# Los esquemas de Abasto y `public`: dónde se busca quién es dueño de qué.
+_ESQUEMAS_DE_DUENOS = (*ESQUEMAS_ABASTO, "public")
+
+
+@dataclass(frozen=True)
+class AtributosRol:
+    """Cómo debe estar un rol de 06 RF-SEG-002: atributos de `pg_roles`, membresías (también heredadas) y modo de solo lectura."""
+
+    inicia_sesion: bool
+    bypass: bool
+    superusuario: bool = False
+    crea_roles: bool = False
+    crea_bases: bool = False
+    miembro_de: frozenset[str] = frozenset()
+    solo_lectura: bool = False
+
+
+# 06 RF-SEG-002 (la tabla de roles) y la decisión 10 del plan: `abasto_migraciones` es también miembro de `abasto_puerta`.
+ROLES_ESPERADOS: dict[str, AtributosRol] = {
+    ROL_DUENO: AtributosRol(inicia_sesion=False, bypass=False),
+    ROL_MIGRACIONES: AtributosRol(inicia_sesion=True, bypass=True, miembro_de=frozenset({ROL_DUENO, ROL_PUERTA})),
+    ROL_PUERTA: AtributosRol(inicia_sesion=False, bypass=True),
+    "abasto_api": AtributosRol(inicia_sesion=True, bypass=False),
+    "abasto_worker": AtributosRol(inicia_sesion=True, bypass=False),
+    "abasto_auth": AtributosRol(inicia_sesion=True, bypass=False),
+    "abasto_respaldo": AtributosRol(inicia_sesion=True, bypass=True, solo_lectura=True),
+}
+
+
+@dataclass(frozen=True, order=True)
+class FilaMatriz:
+    """Una fila de `infra/sql/matriz_grants.csv`: el `rol` tiene el `privilegio` sobre el `objeto` de ese `tipo` del `esquema`.
+
+    `objeto = *` vale para todos los objetos de ese tipo del esquema (en `esquema`, el esquema mismo). Una fila `defecto` lleva
+    en `rol` al beneficiario y en `objeto` al rol del `FOR ROLE`. En una `funcion`, `objeto` es `nombre(tipos)`; un privilegio de
+    columna se escribe `UPDATE(columna)`.
+    """
+
+    rol: str
+    esquema: str
+    objeto: str
+    tipo: str
+    privilegio: str
+
+
+def leer_matriz(ruta: Path) -> set[FilaMatriz]:
+    """Las filas de la matriz de grants. Lanza `ValueError` ante una columna, una fila o un tipo inválidos."""
+    with ruta.open(encoding="utf-8", newline="") as archivo:
+        lector = csv.DictReader(archivo)
+        if tuple(lector.fieldnames or ()) != _COLUMNAS_DE_MATRIZ:
+            raise ValueError(f"{ruta.name} debe empezar con la fila {','.join(_COLUMNAS_DE_MATRIZ)}")
+        filas: set[FilaMatriz] = set()
+        for numero, fila in enumerate(lector, start=2):
+            if None in fila or any(not fila[c] for c in _COLUMNAS_DE_MATRIZ):
+                raise ValueError(f"{ruta.name}, línea {numero}: faltan o sobran columnas")
+            if fila["tipo"] not in _TIPOS_DE_MATRIZ:
+                raise ValueError(f"{ruta.name}, línea {numero}: el tipo «{fila['tipo']}» no es de {sorted(_TIPOS_DE_MATRIZ)}")
+            filas.add(FilaMatriz(**{c: fila[c].strip() for c in _COLUMNAS_DE_MATRIZ}))
+    return filas
+
+
+def _nombre_de_privilegio(fila: FilaMatriz) -> str:
+    """Cómo se escribe una fila de la matriz en un hallazgo (plan, Tarea 6)."""
+    if fila.tipo == "esquema":
+        return f"{fila.rol}:{fila.esquema}:{fila.privilegio}"
+    if fila.tipo == "defecto":
+        return f"{fila.rol}:{fila.esquema}:defecto({fila.objeto}):{fila.privilegio}"
+    return f"{fila.rol}:{fila.esquema}.{fila.objeto}:{fila.privilegio}"
+
+
+def roles_con_atributos_indebidos(con: psycopg.Connection[Any], esperados: Mapping[str, AtributosRol]) -> list[Hallazgo]:
+    """Rol cuyos atributos, membresías o modo de lectura difieren de `esperados`, o que no existe (06 RF-PRU-001.CA4).
+
+    Las membresías incluyen las heredadas: un rol miembro de un rol que es miembro de `abasto_owner` también es miembro de él.
+    """
+    filas = {
+        nombre: (login, bypass, super_, crea_roles, crea_bases, config)
+        for nombre, login, bypass, super_, crea_roles, crea_bases, config in con.execute(
+            "SELECT rolname, rolcanlogin, rolbypassrls, rolsuper, rolcreaterole, rolcreatedb, coalesce(rolconfig, '{}') "
+            "FROM pg_roles WHERE rolname = ANY(%s)",
+            (list(esperados),),
+        ).fetchall()
+    }
+    membresias: dict[str, set[str]] = {}
+    for miembro, rol in con.execute(
+        "WITH RECURSIVE m (miembro, rol) AS (SELECT member, roleid FROM pg_auth_members "
+        "UNION SELECT m.miembro, a.roleid FROM m JOIN pg_auth_members a ON a.member = m.rol) "
+        "SELECT pg_get_userbyid(miembro), pg_get_userbyid(rol) FROM m"
+    ).fetchall():
+        membresias.setdefault(miembro, set()).add(rol)
+    hallazgos: list[Hallazgo] = []
+    for nombre, esperado in esperados.items():
+        if nombre not in filas:
+            hallazgos.append(Hallazgo("rol_faltante", nombre, "el rol no existe en el clúster"))
+            continue
+        login, bypass, super_, crea_roles, crea_bases, config = filas[nombre]
+        reales = {
+            "inicia_sesion": (login, esperado.inicia_sesion),
+            "bypass": (bypass, esperado.bypass),
+            "superusuario": (super_, esperado.superusuario),
+            "crea_roles": (crea_roles, esperado.crea_roles),
+            "crea_bases": (crea_bases, esperado.crea_bases),
+            "solo_lectura": ("default_transaction_read_only=on" in config, esperado.solo_lectura),
+        }
+        hallazgos.extend(
+            Hallazgo("atributo_rol", f"{nombre}.{atributo}", f"se esperaba {debe} y es {es}")
+            for atributo, (es, debe) in reales.items()
+            if es != debe
+        )
+        miembro_de = membresias.get(nombre, set())
+        hallazgos.extend(
+            Hallazgo("miembro_indebido", f"{nombre}.{otro}", "es miembro de un rol del que no debe serlo")
+            for otro in sorted(miembro_de - esperado.miembro_de)
+        )
+        hallazgos.extend(
+            Hallazgo("miembro_faltante", f"{nombre}.{otro}", "debe ser miembro de ese rol y no lo es")
+            for otro in sorted(esperado.miembro_de - miembro_de)
+        )
+    return sorted(hallazgos)
+
+
+def objetos_de_roles(con: psycopg.Connection[Any], roles: Sequence[str]) -> list[Hallazgo]:
+    """Objeto de los esquemas de Abasto o de `public` cuyo dueño es uno de `roles` (06 RF-PRU-001.CA4; 07 RF-BD-003.CA2).
+
+    Cubre tablas, vistas, secuencias, funciones, dominios y tipos, y los esquemas mismos. La única excepción es la función
+    `SECURITY DEFINER` de `abasto_puerta`: que esté en 07 §3.3.4 lo comprueba `funciones_definer_indebidas`.
+    """
+    filas = con.execute(
+        "SELECT n.nspname || '.' || c.relname, pg_get_userbyid(c.relowner), CASE c.relkind WHEN 'S' THEN 'secuencia' "
+        "WHEN 'v' THEN 'vista' WHEN 'm' THEN 'vista materializada' ELSE 'tabla' END FROM pg_class c "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ANY(%(esquemas)s) "
+        "AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND pg_get_userbyid(c.relowner) = ANY(%(roles)s) "
+        "UNION ALL "
+        "SELECT n.nspname || '.' || p.proname, pg_get_userbyid(p.proowner), 'función' FROM pg_proc p "
+        "JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = ANY(%(esquemas)s) "
+        "AND pg_get_userbyid(p.proowner) = ANY(%(roles)s) AND NOT (p.prosecdef AND pg_get_userbyid(p.proowner) = %(puerta)s) "
+        "UNION ALL "
+        "SELECT n.nspname || '.' || t.typname, pg_get_userbyid(t.typowner), 'tipo' FROM pg_type t "
+        "JOIN pg_namespace n ON n.oid = t.typnamespace LEFT JOIN pg_class c ON c.oid = t.typrelid "
+        "WHERE n.nspname = ANY(%(esquemas)s) AND pg_get_userbyid(t.typowner) = ANY(%(roles)s) "
+        "AND (t.typtype IN ('d', 'e', 'r') OR (t.typtype = 'c' AND c.relkind = 'c')) "
+        "UNION ALL "
+        "SELECT nspname, pg_get_userbyid(nspowner), 'esquema' FROM pg_namespace "
+        "WHERE nspname = ANY(%(esquemas)s) AND pg_get_userbyid(nspowner) = ANY(%(roles)s)",
+        {"esquemas": list(_ESQUEMAS_DE_DUENOS), "roles": list(roles), "puerta": ROL_PUERTA},
+    ).fetchall()
+    return sorted(Hallazgo("dueno_indebido", objeto, f"{rol} es dueño de {clase}") for objeto, rol, clase in filas)
+
+
+@dataclass(frozen=True)
+class _Objeto:
+    esquema: str
+    nombre: str
+    dueno: str
+
+
+def _inventario(con: psycopg.Connection[Any]) -> dict[str, list[_Objeto]]:
+    """Tablas (y vistas), secuencias y funciones de los esquemas de Abasto con su dueño; las funciones, como `nombre(tipos)`."""
+    clases = {"tabla": _RELKINDS_DE_TABLA, "secuencia": ("S",)}
+    inventario: dict[str, list[_Objeto]] = {}
+    for tipo, relkinds in clases.items():
+        inventario[tipo] = [
+            _Objeto(esquema, nombre, dueno)
+            for esquema, nombre, dueno in con.execute(
+                "SELECT n.nspname, c.relname, pg_get_userbyid(c.relowner) FROM pg_class c "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ANY(%s) AND c.relkind = ANY(%s) ORDER BY 1, 2",
+                (list(ESQUEMAS_ABASTO), list(relkinds)),
+            ).fetchall()
+        ]
+    inventario["funcion"] = [
+        _Objeto(esquema, nombre, dueno)
+        for esquema, nombre, dueno in con.execute(
+            "SELECT n.nspname, p.proname || '(' || oidvectortypes(p.proargtypes) || ')', pg_get_userbyid(p.proowner) "
+            "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = ANY(%s) ORDER BY 1, 2",
+            (list(ESQUEMAS_ABASTO),),
+        ).fetchall()
+    ]
+    return inventario
+
+
+def _es_implicito(rol: str, dueno: str) -> bool:
+    """`True` si `rol` tiene sus privilegios sobre un objeto de `dueno` por diseño y no por un GRANT.
+
+    `abasto_owner` y `abasto_migraciones` (miembro del primero) son dueños de lo que crean las migraciones, y `abasto_puerta` lo
+    es de sus funciones: de esos objetos no se compara nada (plan, Tarea 6). Se compara todo lo demás, incluido lo que tienen
+    sobre objetos de otros.
+    """
+    if rol in (ROL_DUENO, ROL_MIGRACIONES):
+        return dueno in (ROL_DUENO, ROL_PUERTA)
+    return rol == ROL_PUERTA and dueno == ROL_PUERTA
+
+
+def _privilegios_efectivos(con: psycopg.Connection[Any], roles: Sequence[str]) -> set[FilaMatriz]:
+    """Los privilegios que cada rol de `roles` tiene hoy en los esquemas de Abasto, con PUBLIC y la herencia (`has_*_privilege`).
+
+    Más los privilegios de columna que no vienen de un privilegio de tabla (`UPDATE(columna)`) y los privilegios por defecto de
+    los roles de Abasto (`pg_default_acl`) que benefician a uno de `roles` o a PUBLIC. Un rol que no existe no aporta filas.
+    """
+    parametros = {"roles": list(roles), "esquemas": list(ESQUEMAS_ABASTO)}
+    efectivos: set[FilaMatriz] = set()
+
+    def agregar(rol: str, esquema: str, objeto: str, dueno: str, tipo: str, privilegio: str) -> None:
+        if not _es_implicito(rol, dueno):
+            efectivos.add(FilaMatriz(rol, esquema, objeto, tipo, privilegio))
+
+    for rol, esquema, dueno, privilegio in con.execute(
+        "SELECT r.rolname, n.nspname, pg_get_userbyid(n.nspowner), p FROM pg_roles r CROSS JOIN pg_namespace n "
+        "CROSS JOIN unnest(%(privilegios)s::text[]) AS p WHERE r.rolname = ANY(%(roles)s) AND n.nspname = ANY(%(esquemas)s) "
+        "AND has_schema_privilege(r.oid, n.oid, p)",
+        {**parametros, "privilegios": list(_PRIVILEGIOS_DE_ESQUEMA)},
+    ).fetchall():
+        agregar(rol, esquema, "*", dueno, "esquema", privilegio)
+    for rol, esquema, objeto, dueno, privilegio in con.execute(
+        "SELECT r.rolname, n.nspname, c.relname, pg_get_userbyid(c.relowner), p FROM pg_roles r CROSS JOIN pg_class c "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN unnest(%(privilegios)s::text[]) AS p "
+        "WHERE r.rolname = ANY(%(roles)s) AND n.nspname = ANY(%(esquemas)s) AND c.relkind = ANY(%(relkinds)s) "
+        "AND has_table_privilege(r.oid, c.oid, p)",
+        {**parametros, "privilegios": list(_PRIVILEGIOS_DE_TABLA), "relkinds": list(_RELKINDS_DE_TABLA)},
+    ).fetchall():
+        agregar(rol, esquema, objeto, dueno, "tabla", privilegio)
+    for rol, esquema, objeto, dueno, privilegio in con.execute(
+        "SELECT r.rolname, n.nspname, c.relname, pg_get_userbyid(c.relowner), p || '(' || a.attname || ')' FROM pg_roles r "
+        "CROSS JOIN pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped "
+        "CROSS JOIN unnest(%(privilegios)s::text[]) AS p WHERE r.rolname = ANY(%(roles)s) AND n.nspname = ANY(%(esquemas)s) "
+        "AND c.relkind = ANY(%(relkinds)s) AND has_column_privilege(r.oid, c.oid, a.attnum, p) "
+        "AND NOT has_table_privilege(r.oid, c.oid, p)",
+        {**parametros, "privilegios": list(_PRIVILEGIOS_DE_COLUMNA), "relkinds": list(_RELKINDS_DE_TABLA)},
+    ).fetchall():
+        agregar(rol, esquema, objeto, dueno, "tabla", privilegio)
+    for rol, esquema, objeto, dueno, privilegio in con.execute(
+        "SELECT r.rolname, n.nspname, c.relname, pg_get_userbyid(c.relowner), p FROM pg_roles r CROSS JOIN pg_class c "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN unnest(%(privilegios)s::text[]) AS p "
+        "WHERE r.rolname = ANY(%(roles)s) AND n.nspname = ANY(%(esquemas)s) AND c.relkind = 'S' "
+        "AND has_sequence_privilege(r.oid, c.oid, p)",
+        {**parametros, "privilegios": list(_PRIVILEGIOS_DE_SECUENCIA)},
+    ).fetchall():
+        agregar(rol, esquema, objeto, dueno, "secuencia", privilegio)
+    for rol, esquema, objeto, dueno in con.execute(
+        "SELECT r.rolname, n.nspname, p.proname || '(' || oidvectortypes(p.proargtypes) || ')', pg_get_userbyid(p.proowner) "
+        "FROM pg_roles r CROSS JOIN pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+        "WHERE r.rolname = ANY(%(roles)s) AND n.nspname = ANY(%(esquemas)s) AND has_function_privilege(r.oid, p.oid, 'EXECUTE')",
+        parametros,
+    ).fetchall():
+        agregar(rol, esquema, objeto, dueno, "funcion", "EXECUTE")
+    efectivos |= {
+        FilaMatriz(beneficiario, esquema, dueno, "defecto", privilegio)
+        for beneficiario, esquema, dueno, privilegio in _privilegios_por_defecto(con)
+        if beneficiario in roles or beneficiario == "PUBLIC"
+    }
+    return efectivos
+
+
+def _privilegios_por_defecto(con: psycopg.Connection[Any]) -> list[tuple[str, str, str, str]]:
+    """`(beneficiario, esquema, rol del FOR ROLE, privilegio)` de `pg_default_acl` para los roles de Abasto.
+
+    El esquema es `*` en los privilegios por defecto sin `IN SCHEMA`. Se omite lo que el rol se da a sí mismo, que es el
+    estado normal de un rol con `ALTER DEFAULT PRIVILEGES ... REVOKE`. Tablas, secuencias, funciones y tipos comparten nombre
+    de privilegio: la matriz no distingue a cuál objeto nuevo se aplica.
+    """
+    filas = con.execute(
+        "SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END, coalesce(n.nspname, '*'), "
+        "pg_get_userbyid(d.defaclrole), a.privilege_type FROM pg_default_acl d "
+        "LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace CROSS JOIN LATERAL aclexplode(d.defaclacl) a "
+        "WHERE pg_get_userbyid(d.defaclrole) = ANY(%s) AND a.grantee <> d.defaclrole "
+        "AND (d.defaclnamespace = 0 OR n.nspname = ANY(%s))",
+        (list(_ROLES_DE_ABASTO), list(ESQUEMAS_ABASTO)),
+    ).fetchall()
+    return [(str(b), str(e), str(d), str(p)) for b, e, d, p in filas]
+
+
+def _expandir_matriz(matriz: set[FilaMatriz], inventario: dict[str, list[_Objeto]]) -> set[FilaMatriz]:
+    """Cada fila `objeto = *` de tabla, secuencia o función se vuelve una fila por objeto del esquema; las demás pasan igual."""
+    esperadas: set[FilaMatriz] = set()
+    for fila in matriz:
+        if fila.objeto == "*" and fila.tipo in inventario:
+            esperadas.update(
+                FilaMatriz(fila.rol, fila.esquema, o.nombre, fila.tipo, fila.privilegio)
+                for o in inventario[fila.tipo]
+                if o.esquema == fila.esquema and not _es_implicito(fila.rol, o.dueno)
+            )
+        else:
+            esperadas.add(fila)
+    return esperadas
+
+
+def privilegios_fuera_de_matriz(con: psycopg.Connection[Any], matriz: set[FilaMatriz], roles: Sequence[str]) -> list[Hallazgo]:
+    """Privilegio efectivo de un rol de `roles` que la matriz no da, o que da y el rol no tiene (07 RF-BD-003.CA5 y CA8).
+
+    Compara en los dos sentidos los privilegios sobre los esquemas, tablas y vistas (también por columna), secuencias y
+    funciones de `abasto`, `app`, `better_auth` y `procrastinate`, y los privilegios por defecto de los roles de Abasto. Cuenta
+    PUBLIC y la herencia. De `abasto_owner` y `abasto_migraciones` solo mira lo que no es de `abasto_owner` ni de `abasto_puerta`.
+    """
+    actuales = _privilegios_efectivos(con, roles)
+    esperadas = _expandir_matriz({f for f in matriz if f.rol in roles}, _inventario(con))
+    hallazgos = [
+        Hallazgo("privilegio_fuera_de_matriz", _nombre_de_privilegio(f), "el rol lo tiene y la matriz no lo da")
+        for f in actuales - esperadas
+    ]
+    hallazgos.extend(
+        Hallazgo("privilegio_faltante", _nombre_de_privilegio(f), "la matriz lo da y el rol no lo tiene")
+        for f in esperadas - actuales
+    )
+    return sorted(hallazgos)
+
+
+def funciones_definer_indebidas(con: psycopg.Connection[Any], permitidas: set[str]) -> list[Hallazgo]:
+    """Función `SECURITY DEFINER` de otro dueño que `abasto_puerta`, fuera de `permitidas` o sin `search_path = ''`.
+
+    `permitidas` son los nombres `esquema.nombre` de 07 §3.3.4 (`funciones_puerta`). Decisión 6 del plan: en B0 se exige que no
+    haya ninguna fuera de la lista; la igualdad exacta rige desde B1.
+    """
+    filas = con.execute(
+        "SELECT n.nspname || '.' || p.proname, pg_get_userbyid(p.proowner), coalesce(p.proconfig, '{}') FROM pg_proc p "
+        "JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.prosecdef AND n.nspname = ANY(%s) "
+        "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid "
+        "AND d.deptype = 'e')",
+        (list(_ESQUEMAS_DE_DUENOS),),
+    ).fetchall()
+    hallazgos: list[Hallazgo] = []
+    for funcion, dueno, config in filas:
+        if dueno != ROL_PUERTA:
+            hallazgos.append(Hallazgo("definer_dueno", funcion, f"el dueño es {dueno} y debe ser {ROL_PUERTA}"))
+        if funcion not in permitidas:
+            hallazgos.append(Hallazgo("definer_no_permitida", funcion, "no figura en 07 §3.3.4"))
+        # PostgreSQL guarda `SET search_path = ''` como `search_path=""`.
+        rutas = [c.partition("=")[2] for c in config if c.startswith("search_path=")]
+        if not rutas:
+            hallazgos.append(Hallazgo("definer_sin_search_path", funcion, "no fija search_path"))
+        elif rutas != ['""']:
+            hallazgos.append(Hallazgo("definer_sin_search_path", funcion, f"search_path debe ser '' y es {rutas[0]}"))
+    return sorted(hallazgos)
+
+
+def vistas_indebidas(con: psycopg.Connection[Any]) -> list[Hallazgo]:
+    """Vista de `abasto` sin `security_invoker = true` y vista materializada (06 RF-PRU-001.CA5; 07 RNF-BD-002.CA2)."""
+    filas = con.execute(
+        "SELECT c.relname, c.relkind, coalesce(c.reloptions, '{}') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = %s AND c.relkind IN ('v', 'm')",
+        (ESQUEMA,),
+    ).fetchall()
+    hallazgos: list[Hallazgo] = []
+    for nombre, clase, opciones in filas:
+        objeto = f"{ESQUEMA}.{nombre}"
+        if clase == "m":
+            hallazgos.append(Hallazgo("vista_materializada", objeto, "ninguna vista materializada en abasto: no respeta RLS"))
+        elif not any(o.replace(" ", "").lower() in ("security_invoker=true", "security_invoker=on") for o in opciones):
+            hallazgos.append(Hallazgo("vista_sin_security_invoker", objeto, "la vista no tiene security_invoker = true"))
+    return sorted(hallazgos)
+
+
+def privilegios_de_roles_supabase(con: psycopg.Connection[Any]) -> list[Hallazgo]:
+    """Cualquier privilegio de `anon` o `authenticated` sobre los esquemas de Abasto, sus objetos o por defecto.
+
+    Cuenta PUBLIC y la herencia. Los privilegios por defecto son los de los roles de Abasto, que son quienes crean objetos allí.
+    Se escriben `<rol>:<esquema>[.<objeto>]:<privilegio>` y `<rol>:<esquema>:defecto:<privilegio>`.
+    """
+    hallazgos = [
+        Hallazgo(
+            "privilegio_supabase", _nombre_de_privilegio(f), "los roles de la Data API de Supabase no deben tener privilegios"
+        )
+        for f in _privilegios_efectivos(con, ROLES_SUPABASE)
+        if f.tipo != "defecto"
+    ]
+    hallazgos.extend(
+        Hallazgo(
+            "privilegio_supabase",
+            f"{rol}:{esquema}:defecto:{privilegio}",
+            f"privilegio por defecto de {dueno} para objetos nuevos",
+        )
+        for rol, esquema, dueno, privilegio in _privilegios_por_defecto(con)
+        if rol in ROLES_SUPABASE
+    )
+    return sorted(hallazgos)
+
+
+def objetos_en_public(con: psycopg.Connection[Any]) -> list[Hallazgo]:
+    """Objeto del esquema `public` que no pertenece a una extensión (06 RF-SEG-008.CA2).
+
+    Revisa tablas, vistas, secuencias propias, funciones, dominios, enumerados, rangos y tipos compuestos; ignora los objetos con
+    una dependencia de extensión (`pg_depend.deptype = 'e'`), como los de `citext`.
+    """
+    filas = con.execute(
+        "SELECT 'public.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') "
+        "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid "
+        "AND (d.deptype = 'e' OR (c.relkind = 'S' AND d.deptype IN ('a', 'i') AND d.refclassid = 'pg_class'::regclass))) "
+        "UNION ALL "
+        "SELECT 'public.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+        "WHERE n.nspname = 'public' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass "
+        "AND d.objid = p.oid AND d.deptype = 'e') "
+        "UNION ALL "
+        "SELECT 'public.' || t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace "
+        "LEFT JOIN pg_class c ON c.oid = t.typrelid WHERE n.nspname = 'public' "
+        "AND (t.typtype IN ('d', 'e', 'r') OR (t.typtype = 'c' AND c.relkind = 'c')) "
+        "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')"
+    ).fetchall()
+    return sorted(
+        Hallazgo("objeto_en_public", objeto, "las tablas y funciones de Abasto no van en public") for (objeto,) in filas
+    )

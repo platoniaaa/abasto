@@ -221,3 +221,15 @@ def secciones_de_tablas_07(ruta: Path) -> dict[str, str]:
         if tabla and actual:
             secciones.setdefault(tabla.group(1), actual)
     return secciones
+
+
+def funciones_puerta(ruta_07: Path) -> set[str]:
+    """Los nombres `esquema.nombre` de las funciones `SECURITY DEFINER` permitidas: la primera columna de 07 §3.3.4."""
+    filas = tabla_markdown(ruta_07, "3.3.4 Funciones `SECURITY DEFINER` permitidas (normativa)")
+    funciones: set[str] = set()
+    for fila in filas:
+        nombre = fila["Función"].strip("`").partition("(")[0]
+        if not re.fullmatch(r"[a-z_]+\.[a-z_]+", nombre):
+            raise ValueError(f"No es el nombre de una función de 07 §3.3.4: {fila['Función']!r}")
+        funciones.add(nombre)
+    return funciones
