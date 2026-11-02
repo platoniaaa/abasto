@@ -96,7 +96,8 @@ def _alertar(causa: BaseException, solicitud: Request, traza_id: str) -> None:
     capturar_excepcion(causa, traza_id, ruta_de(solicitud.scope))
 
 
-def _respuesta(error: ErrorAbasto, claves: ClavesPlataforma) -> JSONResponse:
+def respuesta_de_error(error: ErrorAbasto, claves: ClavesPlataforma) -> JSONResponse:
+    """La respuesta JSON de `error`, con el id de la solicitud y, si es un 503, `Retry-After`."""
     traza_id = solicitud_o_nueva()
     estado = ESTADO_HTTP[error.codigo]
     cabeceras = {CABECERA_SOLICITUD: traza_id}
@@ -141,18 +142,20 @@ def registrar_manejadores(app: FastAPI, claves: ClavesPlataforma) -> None:
         assert isinstance(exc, ErrorAbasto)
         if exc.alertar:
             _alertar(exc, solicitud, solicitud_o_nueva())
-        return _respuesta(exc, vigentes(solicitud))
+        return respuesta_de_error(exc, vigentes(solicitud))
 
     async def al_fallar_validacion(solicitud: Request, exc: Exception) -> JSONResponse:
         assert isinstance(exc, RequestValidationError)
-        return _respuesta(ErrorAbasto(CodigoError.VALIDACION, campos=campos_de_validacion(exc.errors())), vigentes(solicitud))
+        return respuesta_de_error(
+            ErrorAbasto(CodigoError.VALIDACION, campos=campos_de_validacion(exc.errors())), vigentes(solicitud)
+        )
 
     async def al_fallar_http(solicitud: Request, exc: Exception) -> JSONResponse:
         assert isinstance(exc, StarletteHTTPException)
         error = _error_de_http(exc)
         if error.alertar:
             _alertar(exc, solicitud, solicitud_o_nueva())
-        return _respuesta(error, vigentes(solicitud))
+        return respuesta_de_error(error, vigentes(solicitud))
 
     async def al_fallar_la_base(solicitud: Request, exc: Exception) -> JSONResponse:
         error = traducir_error_bd(exc)
@@ -166,12 +169,12 @@ def registrar_manejadores(app: FastAPI, claves: ClavesPlataforma) -> None:
                 getattr(original, "sqlstate", None),
             )
             _alertar(exc, solicitud, solicitud_o_nueva())
-        return _respuesta(error, vigentes(solicitud))
+        return respuesta_de_error(error, vigentes(solicitud))
 
     async def al_fallar_lo_no_previsto(solicitud: Request, exc: Exception) -> JSONResponse:
         # Starlette vuelve a lanzar la excepción tras responder: el servidor registra su traza, que no sale en el cuerpo.
         _alertar(exc, solicitud, solicitud_o_nueva())
-        return _respuesta(ErrorAbasto(CodigoError.ERROR_INTERNO, alertar=True), vigentes(solicitud))
+        return respuesta_de_error(ErrorAbasto(CodigoError.ERROR_INTERNO, alertar=True), vigentes(solicitud))
 
     app.add_exception_handler(ErrorAbasto, al_fallar_abasto)
     app.add_exception_handler(RequestValidationError, al_fallar_validacion)

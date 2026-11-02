@@ -1,5 +1,7 @@
 """Arranque de la API: la comprobación de rol y de revisión, el vigilante y la regla de revisión adelantada."""
 
+import asyncio
+import functools
 import logging
 import os
 import shutil
@@ -16,10 +18,25 @@ from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from utiles_api import cliente_de, dormir_falso
+from utiles_bd import motor_de
 
-from abasto_api.aplicacion import _vigilar_y_releer_claves, crear_aplicacion, leer_claves
+from abasto_api.aplicacion import (
+    MOTIVO_ROL_INDEBIDO,
+    _al_terminar_el_vigilante,
+    _vigilar_y_releer_claves,
+    crear_aplicacion,
+    leer_claves,
+)
 from abasto_api.arranque import EstadoArranque, comprobar_arranque, vigilar_arranque
-from abasto_api.bd.adaptador import ESPERA_CONEXION_SEGUNDOS, ErrorBaseInalcanzable, ErrorRolIndebido, Motores, crear_motores
+from abasto_api.bd.adaptador import (
+    ESPERA_CONEXION_SEGUNDOS,
+    ErrorBaseInalcanzable,
+    ErrorRolIndebido,
+    Motores,
+    crear_motores,
+    fabrica_de_bucle,
+    verificar_rol,
+)
 from abasto_api.bd.revision import cabeza_esperada, estado_de_revision
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion
@@ -214,3 +231,85 @@ def test_abasto_api_sirve_la_salud_en_el_puerto_indicado(config_puerto_cerrado: 
             proceso.wait(timeout=10)
         except subprocess.TimeoutExpired:
             proceso.kill()
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-003.CA4")
+def test_rol_indebido_al_volver_la_base_apaga_la_api_y_cierra_las_rutas(
+    config_puerto_cerrado: Configuracion, rol_con_sesion: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La base no responde al arrancar; cuando vuelve, la conexión tiene un rol con BYPASSRLS: la API se apaga y, mientras
+    tanto, toda ruta que no sea de salud contesta 503."""
+    rol = rol_con_sesion("LOGIN BYPASSRLS")
+    terminaciones: list[bool] = []
+
+    async def comprobar_con_rol_que_salta_la_rls(*_args: Any, **_kwargs: Any) -> None:
+        motor = motor_de(rol)
+        try:
+            await verificar_rol(motor, rol.nombre)
+        finally:
+            await motor.dispose()
+
+    monkeypatch.setattr("abasto_api.arranque.comprobar_arranque", comprobar_con_rol_que_salta_la_rls)
+    monkeypatch.setattr("abasto_api.aplicacion.vigilar_arranque", functools.partial(vigilar_arranque, dormir=dormir_falso))
+    monkeypatch.setattr("abasto_api.aplicacion.terminar_proceso", lambda: terminaciones.append(True))
+    app = crear_aplicacion(config_puerto_cerrado)
+
+    @app.get("/api/v1/prueba/eco")
+    async def eco() -> dict[str, str]:
+        return {"eco": "si"}
+
+    with cliente_de(app) as cliente:
+        estado: EstadoArranque = app.state.arranque
+        limite = time.monotonic() + 20
+        while estado.motivo != MOTIVO_ROL_INDEBIDO and time.monotonic() < limite:
+            time.sleep(0.1)
+        assert (estado.lista, estado.motivo, terminaciones) == (False, MOTIVO_ROL_INDEBIDO, [True])
+        for ruta in ("/api/v1/prueba/eco", "/api/v1/no-existe"):
+            r = cliente.get(ruta)
+            assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["detalle"]) == (
+                503,
+                "SERVICIO_NO_DISPONIBLE",
+                {"servicio": "base"},
+            ), ruta
+            assert r.headers["Retry-After"] == "30" and r.headers["X-Abasto-Solicitud"], ruta
+        assert cliente.get("/api/v1/salud").status_code == 200
+        assert cliente.get("/api/v1/salud/lista").status_code == 503
+
+
+def test_otra_falla_del_vigilante_no_apaga_la_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    terminaciones: list[bool] = []
+    monkeypatch.setattr("abasto_api.aplicacion.terminar_proceso", lambda: terminaciones.append(True))
+    monkeypatch.setattr("abasto_api.aplicacion.capturar_excepcion", lambda _error: None)
+
+    async def falla() -> None:
+        raise RuntimeError("otra cosa")
+
+    async def correr() -> EstadoArranque:
+        estado = EstadoArranque()
+        tarea = asyncio.create_task(falla())
+        await asyncio.wait({tarea})
+        _al_terminar_el_vigilante(estado, tarea)
+        return estado
+
+    estado = asyncio.run(correr(), loop_factory=fabrica_de_bucle)
+    assert (estado.lista, estado.motivo, terminaciones) == (False, "falla del arranque", [])
+
+
+@pytest.mark.criterio("RF-BD-003.CA4")
+def test_terminar_proceso_pide_apagado_ordenado_y_si_no_basta_sale_con_1() -> None:
+    """Un proceso que atiende SIGTERM sin salir (un apagado que no termina) igual muere con código 1 al vencer el plazo."""
+    guion = (
+        "import signal, sys, time\n"
+        "from abasto_api.aplicacion import terminar_proceso\n"
+        "signal.signal(signal.SIGTERM, lambda *_: print('SIGTERM', flush=True))\n"
+        "terminar_proceso(plazo_segundos=1)\n"
+        "time.sleep(30)\n"
+        "print('siguio vivo', flush=True)\n"
+    )
+    inicio = time.monotonic()
+    resultado = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", guion], capture_output=True, text=True, timeout=60, check=False
+    )
+    assert (resultado.returncode, resultado.stdout.strip()) == (1, "SIGTERM")
+    assert time.monotonic() - inicio < 25

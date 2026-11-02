@@ -7,17 +7,22 @@ contrato y la documentación publicados salvo en producción (RF-API-001.CA6, RF
 import asyncio
 import contextlib
 import logging
+import os
+import signal
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy.exc import DBAPIError
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from abasto_api.arranque import MOTIVO_BASE_INALCANZABLE, EstadoArranque, comprobar_arranque, vigilar_arranque
 from abasto_api.bd.adaptador import ErrorBaseInalcanzable, ErrorRolIndebido, Motores, crear_motores, leer_claves_plataforma
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion, cargar_configuracion
-from abasto_api.errores import registrar_manejadores
+from abasto_api.errores import CodigoError, ErrorAbasto, registrar_manejadores
+from abasto_api.errores.manejadores import respuesta_de_error
 from abasto_api.esquemas.base import rechazar_parametros_de_contexto
 from abasto_api.limites import LimiteCuerpo
 from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
@@ -32,8 +37,22 @@ PREFIJO_API = "/api/v1"
 MOTIVO_ROL_INDEBIDO = "rol indebido"
 
 
+PLAZO_APAGADO_SEGUNDOS = 30.0
+"""Lo que se espera al apagado ordenado (SIGTERM) tras un rol indebido antes de salir a la fuerza con código 1."""
+
+
+def terminar_proceso(plazo_segundos: float = PLAZO_APAGADO_SEGUNDOS) -> None:
+    """Pide el apagado ordenado del proceso (SIGTERM, que uvicorn atiende) y, si en `plazo_segundos` no terminó, sale con 1."""
+    temporizador = threading.Timer(plazo_segundos, os._exit, args=(1,))
+    temporizador.daemon = True
+    temporizador.start()
+    signal.raise_signal(signal.SIGTERM)
+
+
 def _al_terminar_el_vigilante(estado: EstadoArranque, tarea: asyncio.Task[None]) -> None:
-    """Si el vigilante termina por una excepción (un rol indebido que apareció después), la API se queda sin estar lista."""
+    """Si el vigilante termina por una excepción, la API se queda sin estar lista; si fue un rol indebido que apareció cuando
+    volvió la base, además se apaga (06 RF-BD-003.CA4: con ese rol la API no arranca) y, mientras tanto, `GuardaDeRol` cierra
+    toda ruta que no sea de salud."""
     if tarea.cancelled():
         return
     error = tarea.exception()
@@ -42,6 +61,34 @@ def _al_terminar_el_vigilante(estado: EstadoArranque, tarea: asyncio.Task[None])
         estado.motivo = MOTIVO_ROL_INDEBIDO if isinstance(error, ErrorRolIndebido) else "falla del arranque"
         _REGISTRO.error("El vigilante de arranque terminó con %s: %s", type(error).__name__, error)
         capturar_excepcion(error)
+        if isinstance(error, ErrorRolIndebido):
+            _REGISTRO.error("La API se apaga: %s", error)
+            terminar_proceso()
+
+
+_PREFIJO_SALUD = "/api/v1/salud"  # PREFIJO_API + el prefijo de `rutas.salud`
+
+
+class GuardaDeRol:
+    """Middleware ASGI: con un rol indebido (`estado.motivo == MOTIVO_ROL_INDEBIDO`), toda ruta que no sea de salud responde
+    503 `SERVICIO_NO_DISPONIBLE` (base) mientras el proceso se apaga. Va dentro de `MiddlewareSolicitud`, por el id."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        ruta: str = scope.get("path", "")
+        if (
+            scope["type"] == "http"
+            and scope["app"].state.arranque.motivo == MOTIVO_ROL_INDEBIDO
+            and ruta != _PREFIJO_SALUD
+            and not ruta.startswith(f"{_PREFIJO_SALUD}/")
+        ):
+            claves: ClavesPlataforma = scope["app"].state.claves
+            error = ErrorAbasto(CodigoError.SERVICIO_NO_DISPONIBLE, detalle={"servicio": "base"})
+            await respuesta_de_error(error, claves)(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 async def leer_claves(motores: Motores, base: ClavesPlataforma) -> ClavesPlataforma:
@@ -160,7 +207,9 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
     enrutador.include_router(salud.enrutador)
     app.include_router(enrutador)
 
-    # El último que se agrega queda por fuera: el id de solicitud envuelve al límite de cuerpo, que responde 413 con ese id.
+    # El último que se agrega queda por fuera: el id de solicitud envuelve al límite de cuerpo y a la guarda de rol, que responden
+    # 413 y 503 con ese id.
+    app.add_middleware(GuardaDeRol)
     app.add_middleware(LimiteCuerpo)
     app.add_middleware(MiddlewareSolicitud)
     return app
