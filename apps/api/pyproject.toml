@@ -9,6 +9,7 @@ dependencies = [
     "fastapi>=0.143.3",
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.0",
+    "sentry-sdk>=2.72.0",
     "sqlalchemy[asyncio]>=2,<3",
     "tzdata>=2026.5",
     "uvicorn>=0.54.0",

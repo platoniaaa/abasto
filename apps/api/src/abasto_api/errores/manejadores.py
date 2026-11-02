@@ -20,7 +20,8 @@ from abasto_api.claves import ClavesPlataforma
 from abasto_api.errores.base_datos import traducir_error_bd
 from abasto_api.errores.catalogo import ESTADO_HTTP, MENSAJE_POR_CAMPO, CodigoCampo, CodigoError
 from abasto_api.errores.excepciones import CampoInvalido, ErrorAbasto
-from abasto_api.solicitud import CABECERA_SOLICITUD, solicitud_o_nueva
+from abasto_api.monitoreo import capturar_excepcion
+from abasto_api.solicitud import CABECERA_SOLICITUD, ruta_de, solicitud_o_nueva
 
 _REGISTRO = logging.getLogger("abasto_api.errores")
 
@@ -90,6 +91,11 @@ def cuerpo_de_error(error: ErrorAbasto, traza_id: str) -> dict[str, object]:
     }
 
 
+def _alertar(causa: BaseException, solicitud: Request, traza_id: str) -> None:
+    """Envía al monitoreo la causa de un error interno o de uno que pidió `alertar`, con el id de la solicitud como etiqueta."""
+    capturar_excepcion(causa, traza_id, ruta_de(solicitud.scope))
+
+
 def _respuesta(error: ErrorAbasto, claves: ClavesPlataforma) -> JSONResponse:
     traza_id = solicitud_o_nueva()
     estado = ESTADO_HTTP[error.codigo]
@@ -133,6 +139,8 @@ def registrar_manejadores(app: FastAPI, claves: ClavesPlataforma) -> None:
 
     async def al_fallar_abasto(solicitud: Request, exc: Exception) -> JSONResponse:
         assert isinstance(exc, ErrorAbasto)
+        if exc.alertar:
+            _alertar(exc, solicitud, solicitud_o_nueva())
         return _respuesta(exc, vigentes(solicitud))
 
     async def al_fallar_validacion(solicitud: Request, exc: Exception) -> JSONResponse:
@@ -141,12 +149,15 @@ def registrar_manejadores(app: FastAPI, claves: ClavesPlataforma) -> None:
 
     async def al_fallar_http(solicitud: Request, exc: Exception) -> JSONResponse:
         assert isinstance(exc, StarletteHTTPException)
-        return _respuesta(_error_de_http(exc), vigentes(solicitud))
+        error = _error_de_http(exc)
+        if error.alertar:
+            _alertar(exc, solicitud, solicitud_o_nueva())
+        return _respuesta(error, vigentes(solicitud))
 
     async def al_fallar_la_base(solicitud: Request, exc: Exception) -> JSONResponse:
         error = traducir_error_bd(exc)
         if error.alertar:
-            # Solo el tipo y el SQLSTATE: el texto de la base puede traer SQL y datos. El monitoreo es de la Tarea 13.
+            # Solo el tipo y el SQLSTATE: el texto de la base puede traer SQL y datos. El monitoreo tampoco lleva el texto.
             original = getattr(exc, "orig", exc)
             _REGISTRO.error(
                 "Error de base traducido a %s (%s, sqlstate %s)",
@@ -154,10 +165,12 @@ def registrar_manejadores(app: FastAPI, claves: ClavesPlataforma) -> None:
                 type(original).__name__,
                 getattr(original, "sqlstate", None),
             )
+            _alertar(exc, solicitud, solicitud_o_nueva())
         return _respuesta(error, vigentes(solicitud))
 
-    async def al_fallar_lo_no_previsto(solicitud: Request, _exc: Exception) -> JSONResponse:
+    async def al_fallar_lo_no_previsto(solicitud: Request, exc: Exception) -> JSONResponse:
         # Starlette vuelve a lanzar la excepción tras responder: el servidor registra su traza, que no sale en el cuerpo.
+        _alertar(exc, solicitud, solicitud_o_nueva())
         return _respuesta(ErrorAbasto(CodigoError.ERROR_INTERNO, alertar=True), vigentes(solicitud))
 
     app.add_exception_handler(ErrorAbasto, al_fallar_abasto)

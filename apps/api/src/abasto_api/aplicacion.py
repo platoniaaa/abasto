@@ -20,6 +20,8 @@ from abasto_api.config import Configuracion, cargar_configuracion
 from abasto_api.errores import registrar_manejadores
 from abasto_api.esquemas.base import rechazar_parametros_de_contexto
 from abasto_api.limites import LimiteCuerpo
+from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
+from abasto_api.registros import configurar_registros
 from abasto_api.rutas import salud
 from abasto_api.solicitud import MiddlewareSolicitud
 
@@ -38,6 +40,7 @@ def _al_terminar_el_vigilante(estado: EstadoArranque, tarea: asyncio.Task[None])
         estado.lista = False
         estado.motivo = MOTIVO_ROL_INDEBIDO if isinstance(error, ErrorRolIndebido) else "falla del arranque"
         _REGISTRO.error("El vigilante de arranque terminó con %s: %s", type(error).__name__, error)
+        capturar_excepcion(error)
 
 
 async def _leer_claves(motores: Motores, base: ClavesPlataforma) -> ClavesPlataforma:
@@ -68,6 +71,9 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
+        # Paso 0: el monitoreo y los registros van antes de cualquier comprobación, para que una falla de arranque quede en ambos.
+        iniciar_monitoreo(config)
+        configurar_registros(config)
         motores = crear_motores(config, claves_iniciales)
         app.state.motores = motores
         tarea: asyncio.Task[None] | None = None
@@ -79,6 +85,7 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
                 await comprobar_arranque(motores, estado, config.trabajador_en_proceso)
             except ErrorRolIndebido as error:
                 _REGISTRO.error("La API no arranca: %s", error)
+                capturar_excepcion(error)  # el rechazo por rol indebido queda en el monitoreo (06 RF-BD-003.CA4)
                 raise
             if not estado.lista:
                 _REGISTRO.warning(

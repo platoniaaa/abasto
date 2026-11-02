@@ -8,6 +8,7 @@ Si la URL no es del clúster local (`127.0.0.1`), `conexion_migrada` se conecta 
 `esquema_vigente`, que únicamente la leen.
 """
 
+import json
 import os
 import secrets
 import uuid
@@ -29,11 +30,20 @@ from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_qu
     urls_base,
     urls_de_base_objetivo,
 )
+from utiles_monitoreo import (
+    DSN_DE_PRUEBA,
+    DSN_INALCANZABLE,
+    ClienteCapturado,
+    apagar_sentry,
+    cliente_sin_relanzar,
+    iniciar_con_transporte_en_memoria,
+)
 
 from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.bd.adaptador import Motores, crear_motores
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion, cargar_configuracion
+from abasto_api.registros import configurar_registros
 from infra.ci.cuarentena import marcar_cuarentenas_vigentes
 from infra.local.bd_local import (
     aplicar_migraciones,
@@ -282,3 +292,70 @@ def config_puerto_cerrado(config_migrada: Configuracion) -> Configuracion:
 def config_api_con_rol_worker(config_migrada: Configuracion) -> Configuracion:
     """Una `Configuracion` cuya URL de la API se conecta con `abasto_worker`: el rol equivocado para esa pieza."""
     return config_migrada.model_copy(update={"bd_api_url": config_migrada.bd_trabajador_url})
+
+
+_URL_VERIFICADA = "?sslmode=verify-full&sslrootcert=infra/certificados/supabase-pruebas.crt"
+
+
+@pytest.fixture
+def config_pruebas() -> Configuracion:
+    """Una `Configuracion` del ambiente `pruebas` con DSN de Sentry, sin base: para probar el registro y el monitoreo."""
+    return cargar_configuracion(
+        {
+            "ABASTO_AMBIENTE": "pruebas",
+            "ABASTO_VERSION": "1a2b3c4d",
+            "BD_API_URL": f"postgresql://abasto_api:x@127.0.0.1:5432/abasto{_URL_VERIFICADA}",
+            "BD_TRABAJADOR_URL": f"postgresql://abasto_worker:x@127.0.0.1:5432/abasto{_URL_VERIFICADA}",
+            "CURSOR_CLAVE_HMAC": secrets.token_urlsafe(32),
+            "SENTRY_DSN_API": DSN_DE_PRUEBA,
+        },
+        ruta_ejemplo=RAIZ_REPO / "no-existe.env",
+    )
+
+
+@pytest.fixture
+def config_dsn_inalcanzable(config_migrada: Configuracion) -> Iterator[Configuracion]:
+    """`config_migrada` con un DSN de Sentry cuyo servidor no responde (`127.0.0.1:1`); apaga el SDK al terminar."""
+    yield config_migrada.model_copy(update={"sentry_dsn": SecretStr(DSN_INALCANZABLE)})
+    apagar_sentry()
+
+
+@pytest.fixture
+def capturar_lineas(capsys: pytest.CaptureFixture[str], config_pruebas: Configuracion) -> Callable[[], list[dict[str, Any]]]:
+    """Función que devuelve, ya interpretadas, todas las líneas JSON de registro emitidas desde que corre la prueba."""
+    configurar_registros(config_pruebas)
+    emitidas: list[dict[str, Any]] = []
+
+    def lineas() -> list[dict[str, Any]]:
+        emitidas.extend(json.loads(linea) for linea in capsys.readouterr().out.splitlines() if linea.startswith("{"))
+        return emitidas
+
+    return lineas
+
+
+@pytest.fixture
+def eventos_sentry(monkeypatch: pytest.MonkeyPatch, config_pruebas: Configuracion) -> Iterator[list[dict[str, Any]]]:
+    """Inicia el monitoreo con un transporte en memoria (los eventos ya limpios) y lo apaga al terminar."""
+    try:
+        yield iniciar_con_transporte_en_memoria(monkeypatch, config_pruebas)
+    finally:
+        apagar_sentry()
+
+
+@pytest.fixture
+def cliente_con_sentry_capturado(monkeypatch: pytest.MonkeyPatch, config_migrada: Configuracion) -> Iterator[ClienteCapturado]:
+    """Un `cliente_migrado` con Sentry en memoria (`.eventos`) y la ruta `/prueba/explota`, que lanza un error no previsto."""
+    config = config_migrada.model_copy(update={"sentry_dsn": SecretStr(DSN_DE_PRUEBA)})
+    eventos = iniciar_con_transporte_en_memoria(monkeypatch, config)
+    app = crear_aplicacion(config)
+
+    @app.get("/prueba/explota")
+    async def explota() -> None:
+        raise RuntimeError("falla con ana@abasto.test")
+
+    try:
+        with cliente_sin_relanzar(app) as cliente:
+            cliente.eventos = eventos
+            yield cliente
+    finally:
+        apagar_sentry()
