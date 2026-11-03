@@ -78,9 +78,14 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "acceso_soporte_actual": contexto,
         "empresa_actual": contexto,
         "es_plataforma": contexto,
+        "es_super_admin": ("abasto_puerta", True, "s", "sql", vacio),  # función de puerta (B1, Tarea 2)
+        "fijar_contexto": ("abasto_owner", False, "v", "plpgsql", vacio),
         "marcar_actualizacion": ("abasto_owner", False, "v", "plpgsql", vacio),
+        "puede_escribir": contexto,
         "rol_actual": contexto,
+        "sucursal_permitida": contexto,
         "usuario_actual": contexto,
+        "validar_transicion": ("abasto_owner", False, "v", "plpgsql", vacio),
     }
 
 

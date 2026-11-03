@@ -2,7 +2,8 @@
 
 Cada función lee el catálogo con la conexión que recibe y devuelve la lista (ordenada) de `Hallazgo`: vacía si la regla se cumple.
 Cumple 06 RF-PRU-001 (CA1 a CA7) y 07 RNF-BD-002 (CA1 a CA4), RF-BD-001 (CA1, CA3, CA7 y CA8)
-y RF-BD-003 (CA2, CA3, CA5, CA6 y CA8).
+y RF-BD-003 (CA2, CA3, CA5, CA6 y CA8); desde B1, también RF-BD-002 (CA2 y CA4: toda tabla con `estado` valida su máquina) y 06
+RF-SEG-004.CA5 (ningún disparador cambia `empresa_id`).
 La segunda mitad del módulo es la batería de roles, privilegios y superficie de Supabase (Tarea 6): compara los roles y sus
 privilegios efectivos con `ROLES_ESPERADOS` y con la matriz de `infra/sql/matriz_grants.csv`.
 """
@@ -367,6 +368,62 @@ _TIPOS_DE_MATRIZ = frozenset({"esquema", "tabla", "secuencia", "funcion", "defec
 _COLUMNAS_DE_MATRIZ = ("rol", "esquema", "objeto", "tipo", "privilegio")
 # Los esquemas de Abasto y `public`: dónde se busca quién es dueño de qué.
 _ESQUEMAS_DE_DUENOS = (*ESQUEMAS_ABASTO, "public")
+
+
+_TABLA_TECNICA_DE_ESTADO = "respaldo_ejecucion"
+"""Única tabla con `estado` técnico que no es una máquina de 00 §6 (07 RF-BD-002)."""
+_ASIGNA_EMPRESA_ID = re.compile(r'\bNEW\s*\.\s*"?empresa_id"?\s*:=|INTO\s+NEW\s*\.\s*"?empresa_id"?', re.IGNORECASE)
+
+
+def tablas_de_estado_sin_validar_transicion(con: psycopg.Connection[Any]) -> list[Hallazgo]:
+    """Tabla de `abasto` con columna `estado` sin disparador `app.validar_transicion`, o cuyo nombre no es una máquina sembrada.
+
+    Reglas: `sin_validar_transicion` (la tabla no tiene un disparador que ejecute `app.validar_transicion`) y
+    `maquina_sin_sembrar` (el nombre de la tabla no es una `entidad` de `abasto.transicion_permitida`). Exenta
+    `respaldo_ejecucion`,
+    de estado técnico (07 RF-BD-002; decisión T2-8 del plan B1).
+    """
+    con_estado = {tabla for _, tabla, _, columna in _columnas(con) if columna == "estado"} - {_TABLA_TECNICA_DE_ESTADO}
+    con_disparador = {
+        fila[0]
+        for fila in con.execute(
+            "SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE NOT t.tgisinternal AND n.nspname = %s AND t.tgfoid = to_regprocedure('app.validar_transicion()')",
+            (ESQUEMA,),
+        ).fetchall()
+    }
+    sembradas = {fila[0] for fila in con.execute("SELECT DISTINCT entidad FROM abasto.transicion_permitida").fetchall()}
+    hallazgos: list[Hallazgo] = []
+    for tabla in con_estado:
+        objeto = f"{ESQUEMA}.{tabla}"
+        if tabla not in con_disparador:
+            hallazgos.append(
+                Hallazgo("sin_validar_transicion", objeto, "la tabla tiene estado y no ejecuta app.validar_transicion")
+            )
+        if tabla not in sembradas:
+            hallazgos.append(
+                Hallazgo("maquina_sin_sembrar", objeto, "el nombre de la tabla no es una entidad de transicion_permitida")
+            )
+    return sorted(hallazgos)
+
+
+def disparadores_que_cambian_empresa_id(con: psycopg.Connection[Any]) -> list[Hallazgo]:
+    """Disparador no interno sobre `abasto` cuya función asigna `NEW.empresa_id` (06 RF-SEG-004.CA5).
+
+    Regla `cambia_empresa_id`, objeto `abasto.<tabla>.<disparador>`. Mira el cuerpo de la función del disparador.
+    """
+    filas = con.execute(
+        "SELECT c.relname, t.tgname, p.prosrc FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_proc p ON p.oid = t.tgfoid "
+        "WHERE NOT t.tgisinternal AND n.nspname = %s",
+        (ESQUEMA,),
+    ).fetchall()
+    return sorted(
+        Hallazgo("cambia_empresa_id", f"{ESQUEMA}.{tabla}.{disparador}", "la función del disparador asigna NEW.empresa_id")
+        for tabla, disparador, cuerpo in filas
+        if _ASIGNA_EMPRESA_ID.search(cuerpo)
+    )
 
 
 @dataclass(frozen=True)

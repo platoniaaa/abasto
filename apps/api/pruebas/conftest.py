@@ -30,6 +30,7 @@ from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_qu
     urls_base,
     urls_de_base_objetivo,
 )
+from utiles_contexto import EMPRESA_A, EMPRESA_B, sembrar_raices
 from utiles_monitoreo import (
     DSN_DE_PRUEBA,
     DSN_INALCANZABLE,
@@ -400,3 +401,57 @@ def cliente_con_sentry_capturado(monkeypatch: pytest.MonkeyPatch, config_migrada
             yield cliente
     finally:
         apagar_sentry()
+
+
+@pytest.fixture
+def raices(base_desechable: UrlsBase) -> None:
+    """Siembra, como `postgres`, los tres usuarios y las empresas A y B de `utiles_contexto` en `base_desechable`."""
+    sembrar_raices(base_desechable.admin)
+
+
+@pytest.fixture
+def conexion_api(base_desechable: UrlsBase, raices: None) -> Iterator[psycopg.Connection[Any]]:
+    """Conexión psycopg como `abasto_api` a `base_desechable`, en autocommit, con las raíces ya sembradas."""
+    with psycopg.connect(base_desechable.api, autocommit=True) as conexion:
+        yield conexion
+
+
+@pytest.fixture
+def conexion_worker(base_desechable: UrlsBase, raices: None) -> Iterator[psycopg.Connection[Any]]:
+    """Conexión psycopg como `abasto_worker` a `base_desechable`, en autocommit, con las raíces ya sembradas."""
+    with psycopg.connect(base_desechable.trabajador, autocommit=True) as conexion:
+        yield conexion
+
+
+@pytest.fixture
+async def motores_de_una_conexion(config_migrada: Configuracion, base_desechable: UrlsBase) -> AsyncIterator[Motores]:
+    """Los motores hacia `base_desechable` con un pool de una sola conexión cada uno; al terminar se cierran los dos pools.
+
+    Con una conexión, la transacción siguiente de una prueba reutiliza la del contexto anterior: así se ve si algo sobrevivió.
+    """
+    claves = ClavesPlataforma.por_defecto().con_valores({"bd_pool_api_max": 1, "bd_pool_trabajador_max": 1})
+    motores = crear_motores(_config_hacia(config_migrada, base_desechable), claves)
+    try:
+        yield motores
+    finally:
+        await motores.api.dispose()
+        await motores.trabajador.dispose()
+
+
+@pytest.fixture
+def tabla_demo_de_empresa(conexion_desechable: psycopg.Connection[Any], raices: None) -> None:
+    """La tabla [T] `abasto.demo_t`, con una fila de la empresa A y una de la B."""
+    conexion_desechable.execute(
+        """
+        CREATE TABLE abasto.demo_t (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            empresa_id uuid NOT NULL DEFAULT app.empresa_actual() REFERENCES abasto.empresa (id), nota text);
+        ALTER TABLE abasto.demo_t ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE abasto.demo_t FORCE ROW LEVEL SECURITY;
+        CREATE POLICY demo_t_empresa ON abasto.demo_t FOR ALL TO abasto_api, abasto_worker
+            USING (empresa_id = (SELECT app.empresa_actual())) WITH CHECK (empresa_id = (SELECT app.empresa_actual()));
+        GRANT SELECT, INSERT, UPDATE, DELETE ON abasto.demo_t TO abasto_api, abasto_worker
+        """
+    )
+    conexion_desechable.execute(
+        "INSERT INTO abasto.demo_t (empresa_id, nota) VALUES (%s, 'a'), (%s, 'b')", (EMPRESA_A, EMPRESA_B)
+    )

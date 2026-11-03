@@ -263,3 +263,22 @@ async def usuario_de_conexion(app: procrastinate.App) -> str:
         fila = await (await conexion.execute("SELECT current_user")).fetchone()
     assert fila is not None
     return str(fila[0])
+
+
+def tablas_con_validar_transicion(con: psycopg.Connection[Any]) -> set[str]:
+    """Las tablas de `abasto` con un disparador que ejecuta `app.validar_transicion` (07 RF-BD-002)."""
+    filas = con.execute(
+        "SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE NOT t.tgisinternal AND n.nspname = 'abasto' AND t.tgfoid = to_regprocedure('app.validar_transicion()')"
+    ).fetchall()
+    return {str(fila[0]) for fila in filas}
+
+
+def estados_del_check(con: psycopg.Connection[Any], tabla: str) -> set[str]:
+    """Los literales `'<estado>'::text` del CHECK `ck_<tabla>_estado_valido` de `abasto.<tabla>`."""
+    fila = con.execute(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = to_regclass(%s) AND conname = %s",
+        (f"abasto.{tabla}", f"ck_{tabla}_estado_valido"),
+    ).fetchone()
+    assert fila is not None, f"abasto.{tabla} no tiene el CHECK ck_{tabla}_estado_valido"
+    return set(re.findall(r"'([^']*)'::text", str(fila[0])))

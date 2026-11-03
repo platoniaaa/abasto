@@ -90,6 +90,8 @@ def test_modelos_declaran_su_modulo() -> None:
         "configuracion_plataforma": {"modulo": "plataforma"},
         "feriado": {"modulo": "maestros"},
         "transicion_permitida": {"modulo": "tecnicas"},
+        "usuario": {"modulo": "plataforma"},
+        "empresa": {"modulo": "plataforma"},
     }
 
 

@@ -3,3 +3,5 @@ plan	Catálogo de planes y sus versiones: es de la plataforma, no de una empresa
 configuracion_plataforma	Valores de las claves de nivel P de 00 §8: son de la plataforma, no de una empresa (07 §3.4.1)
 feriado	Feriados de Chile, iguales para todas las empresas (07 §3.4.2)
 transicion_permitida	Máquinas de estado de 00 §6 como datos; las cambian solo las migraciones (07 §3.4.8)
+usuario	Persona que entra a Abasto: puede estar en varias empresas, así que no lleva empresa_id (07 §3.4.1, RF-BD-006.CA5)
+empresa	Raíz del aislamiento: su id es el empresa_id de las demás tablas (07 §3.4.1, RF-BD-006.CA2)

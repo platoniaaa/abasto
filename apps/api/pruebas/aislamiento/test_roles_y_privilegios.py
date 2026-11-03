@@ -87,7 +87,7 @@ def test_funciones_definer_indebidas_esquema_vigente(conexion_migrada) -> None:
 
 @pytest.mark.bd
 @pytest.mark.esquema_vigente
-@pytest.mark.criterio("RF-PRU-001.CA5", "RNF-BD-002.CA2")
+@pytest.mark.criterio("RF-PRU-001.CA5", "RNF-BD-002.CA2", "RF-SEG-004.CA1", "RF-SEG-004.CA2")
 def test_vistas_indebidas_esquema_vigente(conexion_migrada) -> None:
     assert vistas_indebidas(conexion_migrada) == []
 
@@ -294,7 +294,7 @@ def test_funciones_definer_indebidas_detecta_dueno_lista_y_search_path(conexion_
         "CREATE FUNCTION app.demo() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';"
         "ALTER FUNCTION app.demo() OWNER TO abasto_owner"
     )
-    assert pares(funciones_definer_indebidas(conexion_desechable, {"app.soporte_vigente"})) == [
+    assert pares(funciones_definer_indebidas(conexion_desechable, {"app.soporte_vigente", "app.es_super_admin"})) == [
         ("definer_dueno", "app.demo"),
         ("definer_no_permitida", "app.demo"),
         ("definer_sin_search_path", "app.demo"),
@@ -312,14 +312,14 @@ def test_funciones_definer_indebidas_acepta_la_funcion_de_la_lista_y_exige_searc
         "ALTER FUNCTION app.buena() OWNER TO abasto_puerta;"
         "ALTER FUNCTION app.con_ruta() OWNER TO abasto_puerta"
     )
-    assert pares(funciones_definer_indebidas(conexion_desechable, {"app.buena", "app.con_ruta"})) == [
+    assert pares(funciones_definer_indebidas(conexion_desechable, {"app.buena", "app.con_ruta", "app.es_super_admin"})) == [
         ("definer_sin_search_path", "app.con_ruta")
     ]
 
 
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
-@pytest.mark.criterio("RF-PRU-001.CA5", "RNF-BD-002.CA2")
+@pytest.mark.criterio("RF-PRU-001.CA5", "RNF-BD-002.CA2", "RF-SEG-004.CA1", "RF-SEG-004.CA2")
 def test_vistas_indebidas_detecta_vista_sin_security_invoker_y_materializada(conexion_desechable) -> None:
     conexion_desechable.execute(
         "CREATE VIEW abasto.v_demo AS SELECT 1 AS uno;"

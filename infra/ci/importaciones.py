@@ -232,3 +232,45 @@ def llamadas_a_error_sin_enum(raiz: Path) -> list[tuple[str, int]]:
             if marcada:
                 encontradas.append((ruta, nodo.lineno))
     return sorted(encontradas)
+
+
+METODOS_DE_TRANSACCION: frozenset[str] = frozenset({"begin", "begin_nested", "connect", "raw_connection"})
+FUNCION_DE_CONTEXTO = "fijar_contexto"
+MODULOS_QUE_CAMBIAN_CONTEXTO: frozenset[str] = frozenset({"empresas/crear.py", "invitaciones/aceptar.py"})
+"""Únicos módulos (rutas relativas a `abasto_api`) que pueden llamar a `cambiar_contexto_a_sistema` (B2 suma el suyo)."""
+CAMBIO_DE_CONTEXTO = "cambiar_contexto_a_sistema"
+
+
+def transacciones_fuera_del_adaptador(raiz: Path) -> list[tuple[str, str]]:
+    """Pares (ruta relativa a `raiz`, nombre) de lo que abre una transacción o fija el contexto fuera de `bd/adaptador.py`.
+
+    Se marcan las llamadas a un método `.begin(`, `.begin_nested(`, `.connect(` o `.raw_connection(` y todo texto literal que
+    contenga `fijar_contexto`, que se informa como `app.fijar_contexto` (06 RF-SEG-003.CA1 y CA4). Sin repetir y ordenados.
+    """
+    encontrados: set[tuple[str, str]] = set()
+    for archivo in _archivos_python(raiz):
+        ruta = archivo.relative_to(raiz).as_posix()
+        if ruta == ADAPTADOR_DE_BASE:
+            continue
+        for nodo in ast.walk(ast.parse(archivo.read_bytes(), filename=ruta)):
+            if isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute) and nodo.func.attr in METODOS_DE_TRANSACCION:
+                encontrados.add((ruta, f".{nodo.func.attr}("))
+            elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str) and FUNCION_DE_CONTEXTO in nodo.value:
+                encontrados.add((ruta, f"app.{FUNCION_DE_CONTEXTO}"))
+    return sorted(encontrados)
+
+
+def cambios_de_contexto_fuera_de_lugar(raiz: Path) -> list[tuple[str, str]]:
+    """Pares (ruta relativa a `raiz`, nombre) de cada llamada a `cambiar_contexto_a_sistema` fuera de la lista blanca.
+
+    El adaptador, que la define, queda fuera de la regla (07 RF-BD-004.CA7). Sin repetir y ordenados.
+    """
+    encontrados: set[tuple[str, str]] = set()
+    for archivo in _archivos_python(raiz):
+        ruta = archivo.relative_to(raiz).as_posix()
+        if ruta == ADAPTADOR_DE_BASE or ruta in MODULOS_QUE_CAMBIAN_CONTEXTO:
+            continue
+        for nodo in ast.walk(ast.parse(archivo.read_bytes(), filename=ruta)):
+            if isinstance(nodo, ast.Call) and _nombre_de_llamada(nodo) == CAMBIO_DE_CONTEXTO:
+                encontrados.add((ruta, CAMBIO_DE_CONTEXTO))
+    return sorted(encontrados)

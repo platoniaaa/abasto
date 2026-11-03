@@ -122,6 +122,8 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
   3. **CA3 (si no deseado).** Si se inserta una fila con un estado inicial que no figura como `_nueva → estado` para esa entidad, entonces la base debe rechazar la inserción con el mismo error.
   4. **CA4 (ubicuo).** Una prueba automática debe recorrer, para cada entidad con máquina de estados, todos los pares (desde, hacia) posibles de su enumeración, y comprobar que la base acepta exactamente los listados y rechaza el resto.
   5. **CA5 (ubicuo).** Un `UPDATE` que deja `estado` igual no debe pasar por la validación de transición.
+
+  **`app.validar_transicion()` (normativa).** Disparador genérico `BEFORE INSERT OR UPDATE OF estado`, `SECURITY INVOKER`; la entidad es el nombre de la tabla (`TG_TABLE_NAME`); el CHECK de la enumeración se llama `ck_<tabla>_estado_valido` (decisión T2-8 del plan B1). Cada tabla con máquina lleva el disparador `<tabla>_validar_transicion` y ese CHECK, con exactamente los estados de su máquina; una regla de catálogo lo exige.
 - **Fuentes:** [00 §6] ("una transición no listada está prohibida, y la API debe rechazarla").
 - **Relacionados:** tabla `transicion_permitida` (§3.4.8; aceptada como tabla técnica en 00 §5); tablas con estado: `empresa`, `membresia`, `invitacion`, `solicitud_plan_pago`, `acceso_soporte`, `alerta_plataforma`, `carga_archivo` (incluidas `recibida → rechazada` y el descarte desde `esperando_mapeo` por un Comprador, 00 §6.3), `orden_compra`, `traslado`, `corrida_motor`, `ajuste_manual`, `propuesta`, `conversacion`, `linea_base` (incluida `en_sombra → descartada`), `onboarding` (con `no_aplica → en_curso` solo desde el formulario común: la fila de `transicion_permitida` lleva `canal = 'formulario'`), `pregunta_caso`, `episodio_sugerencia`, `cambio_correo`, y `alerta_plataforma` también por el sistema. `envio_correo` y `exportacion` siguen las máquinas de 00 §6.8 y se siembran igual; `respaldo_ejecucion` tiene estado técnico y no pasa por este trigger.
 
@@ -157,6 +159,8 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
   7. **CA7 (opcional).** Donde una operación de la API necesite crear la empresa o entrar a una empresa sin membresía previa (registro, alta asistida, aceptar una invitación), la API debe volver a llamar a `app.fijar_contexto` dentro de la misma transacción con rol `sistema` y la `empresa_id` resuelta en el servidor, y esas tres operaciones deben ser las únicas que cambian de contexto a mitad de una transacción.
 - **Fuentes:** [ESP Arquitectura]; [00 §10.2 C7]; [PMD §2 punto 4]; [PMD §1.1] comprobado en A:config.py:25-29.
 - **Relacionados:** RF-API-002; funciones de §3.3.4.
+
+**`app.fijar_contexto` (normativa).** `app.fijar_contexto(p_empresa_id uuid, p_usuario_id uuid, p_rol text, p_sucursal_ids text, p_acceso_soporte_id uuid, p_es_plataforma boolean, p_actor_tipo text, p_solicitud_id text) RETURNS void`, `plpgsql VOLATILE SECURITY INVOKER`, con `SET search_path = ''`. Guarda las variables locales de la transacción `app.empresa_id`, `app.usuario_id`, `app.rol`, `app.sucursal_ids`, `app.acceso_soporte_id`, `app.es_plataforma` (`si` o vacío), `app.actor_tipo` y `app.solicitud_id`. `p_sucursal_ids` es `todas` o un arreglo `{uuid,…}` (`{}` no da acceso a ninguna sucursal). Aborta con `P0001` y `CONTEXTO_INVALIDO` (el `DETAIL` nombra la regla, nunca un valor) cuando: el rol es nulo o no es uno de los ocho de CA4; `p_es_plataforma` es nulo o es verdadero con empresa (CA4); el rol es `plataforma` sin `p_es_plataforma`, o `p_es_plataforma` va con un rol que no es `plataforma` ni `sistema` (decisión del plan B1, Tarea 2, T2-5); un rol de soporte va sin `p_acceso_soporte_id` (CA4), o ese acceso va con un rol que no es de soporte (T2-5); el rol `usuario` trae empresa (CA4); un rol de empresa no la trae, o `sistema` no trae empresa ni `p_es_plataforma` (T2-5); `p_empresa_id` no es nulo, `app.es_super_admin(p_usuario_id)` es verdadero y el rol no es `soporte_lectura`, `soporte_escritura` ni `sistema` (CA4); `p_actor_tipo` no es `usuario`, `super_admin`, `sistema` ni `abastin`, o `p_solicitud_id` es nulo o vacío (T2-5); y las sucursales (CA5 y T2-5) son nulas, son `todas` para el `encargado_sucursal`, son una lista para otro rol, o la lista no se convierte a `uuid[]`, tiene más de una dimensión o trae un nulo. `CONTEXTO_INVALIDO` es un error de programación del servidor: responde 500 `ERROR_INTERNO` con alerta y no entra al catálogo de errores de la API (T2-12).
 
 **Especificación de las funciones de contexto (normativa).** Todas en el esquema `app`, `LANGUAGE sql STABLE`, `SET search_path = ''`:
 
@@ -270,6 +274,27 @@ Toda tabla con [T] debe tener `ENABLE` y `FORCE ROW LEVEL SECURITY`, de modo que
 - **Fuentes:** [ESP Roles] ("por defecto no ve datos comerciales, solo resúmenes"; "para dar soporte la empresa lo autoriza y queda registrado"); [00 §5.1] (columna empresa_id: No, Ref); [00 §9]; 01 §3.5 (el super-admin sin acceso ve los Administradores de la empresa); 01 RF-ADM-050.CA2 y 06 RF-SEG-024.CA4 (detalle de la auditoría solo con acceso vigente).
 - **Relacionados:** RF-BD-005; tabla resumen §3.3.5.
 
+**Políticas Esp de `empresa` y `usuario` (normativa).** `empresa` lleva, además de las dos de CA2, dos restrictivas de solo lectura del soporte (decisión T2-4 del plan B1; sin ellas un acceso `soporte_lectura` podría cambiar los datos de la empresa); la política de vigencia del soporte la agrega la Tarea 3 con `app.soporte_vigente()`, cuidando que no tape el contexto de plataforma. `usuario_de_mi_empresa` la crea la Tarea 3 junto con `membresia` (T2-3): el `EXISTS` respeta la RLS de `membresia`, que limita a la empresa del contexto.
+
+```sql
+CREATE POLICY empresa_empresa ON abasto.empresa FOR ALL TO abasto_api, abasto_worker
+  USING (id = (SELECT app.empresa_actual())) WITH CHECK (id = (SELECT app.empresa_actual()));
+CREATE POLICY empresa_plataforma ON abasto.empresa FOR ALL TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY empresa_soporte_inserta ON abasto.empresa AS RESTRICTIVE FOR INSERT TO abasto_api, abasto_worker
+  WITH CHECK ((SELECT app.puede_escribir()));
+CREATE POLICY empresa_soporte_cambia ON abasto.empresa AS RESTRICTIVE FOR UPDATE TO abasto_api, abasto_worker
+  USING ((SELECT app.puede_escribir())) WITH CHECK ((SELECT app.puede_escribir()));
+CREATE POLICY usuario_propio ON abasto.usuario FOR SELECT TO abasto_api, abasto_worker
+  USING (id = (SELECT app.usuario_actual()));
+CREATE POLICY usuario_plataforma ON abasto.usuario FOR SELECT TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma()));
+CREATE POLICY usuario_actualiza_propio ON abasto.usuario FOR UPDATE TO abasto_api
+  USING (id = (SELECT app.usuario_actual())) WITH CHECK (id = (SELECT app.usuario_actual()));
+CREATE POLICY usuario_de_mi_empresa ON abasto.usuario FOR SELECT TO abasto_api, abasto_worker
+  USING (EXISTS (SELECT 1 FROM abasto.membresia m WHERE m.usuario_id = usuario.id));
+```
+
 #### RF-BD-007 · Funciones de puerta entre empresas
 
 - **Etapa:** 1 · **Plan:** Ambos
@@ -333,7 +358,7 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 
 | Tabla | empresa_id | Políticas | Nota |
 |---|---|---|---|
-| `empresa` | Es la raíz | Esp (RF-BD-006.CA2) | |
+| `empresa` | Es la raíz | Esp (RF-BD-006.CA2) y restrictivas de solo lectura del soporte (T2-4) | |
 | `sucursal` | Sí | E, Sp | La API filtra la lista para el Encargado |
 | `usuario` | No | Esp (RF-BD-006.CA5) | |
 | `preferencia_aviso` | No | Esp (Up): `usuario_id = app.usuario_actual()` en `USING` y `WITH CHECK`; los destinatarios de un aviso se leen con `app.preferencias_correo` | |
@@ -459,7 +484,7 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `sistema_ventas` | `text` | sí | Enum de 01 (RF-PLAT-011.CA1; 00 §5.1): `bsale`, `defontana`, `nubox`, `laudus`, `softland`, `random`, `manager`, `odoo`, `otro`, `solo_excel` |
 | `sistema_ventas_detalle` | `text` | sí | Hasta 80 caracteres. CHECK: nulo si `sistema_ventas` no es `otro` |
 | `dolor_principal` | `text` | sí | Enum 00 §5.1: `quiebres`, `sobrestock`, `tiempo_pedidos` (lo llena 05, lo usa 04) |
-| `corrida_vigente_id` | `uuid` | sí | FK compuesta `(id, corrida_vigente_id)` → `corrida_motor(empresa_id, id)`, `DEFERRABLE INITIALLY DEFERRED` |
+| `corrida_vigente_id` | `uuid` | sí | FK desde B4 (T2-2): FK compuesta `(id, corrida_vigente_id)` → `corrida_motor(empresa_id, id)`, `DEFERRABLE INITIALLY DEFERRED`; B4 la agrega con `corrida_motor` y debe validar que la columna esté nula |
 | `ultima_actividad_en` | `timestamptz` | sí | La actualiza la API con la regla de 01 RF-PLAT-013 (RF-API-002.CA8) |
 | `origen_alta` | `text` | no | Enum 00 §5.1: `autoservicio`, `asistida`. Defecto `autoservicio` |
 | `suspendida_en` | `timestamptz` | sí | |
@@ -468,7 +493,7 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `eliminacion_pedida_por` | `uuid` | sí | FK `usuario` (la fila de `usuario` se anonimiza y no se borra, RF-BD-030.CA4) |
 | `correo_oc_pausado_en` | `timestamptz` | sí | Pausa del envío de OC por correo (04 RF-COM-024.CA4); nulo = activo. Lo borra `POST /api/v1/plataforma/empresas/{id}/reanudar_correo_oc` |
 | `eliminacion_pedida_por_tipo` | `text` | sí | Enum: `administrador`, `super_admin`. Parte del registro mínimo (01 RF-PLAT-083.CA2) |
-| `eliminacion_programada_en` | `timestamptz` | sí | CHECK: no nulo si y solo si `estado = 'por_eliminar'`. Nombre de 00 §5.1 |
+| `eliminacion_programada_en` | `timestamptz` | sí | CHECK: no nulo si `estado = 'por_eliminar'`; nulo salvo en `por_eliminar` o `eliminada` (06 RF-SEG-028.CA3 conserva el valor en la fila `eliminada`; decisión T2-10 del plan B1). Nombre de 00 §5.1 |
 | `eliminada_en` | `timestamptz` | sí | |
 | `contrato_encargo_version` | `text` | sí | Versión del contrato de encargo aceptado (06 RF-SEG-027) |
 | `contrato_encargo_aceptado_en` | `timestamptz` | sí | |
@@ -503,13 +528,13 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `correo` | `correo` | no | Único. Espejo de `user.email` |
 | `nombre` | `text` | sí | Espejo de `user.name` |
 | `es_super_admin` | `boolean` | no | Espejo de `user.role = 'admin'`. Defecto `false` |
-| `tiene_2fa` | `boolean` | no | Defecto `false`. Hasta B10 siempre `false`; desde B10 espejo de `user."twoFactorEnabled"` |
+| `tiene_2fa` | `boolean` | no | Defecto `false`. Hasta B10 siempre `false`; desde B10 espejo de `user."twoFactorEnabled"` (B10, C3; decisión T2-1 del plan B1: la columna no se crea antes) |
 | `ultimo_acceso_en` | `timestamptz` | sí | La actualiza la API |
 | `terminos_version`, `terminos_aceptados_en` | `text`, `timestamptz` | sí | Aceptación de términos y política (01 RF-PLAT-007; 06 RF-SEG-026) |
 | `ultima_empresa_id` | `uuid` | sí | FK simple `empresa`. Última empresa activa usada (01 RF-PLAT-012.CA1) |
 | `creado_en`, `actualizado_en` | `timestamptz` | no | |
 | `eliminado_en` | `timestamptz` | sí | Se fija en la baja de la cuenta (01 RF-PLAT-008) y al borrar una empresa para los usuarios sin otra membresía (06 RF-SEG-028): la fila queda con nombre "Usuario eliminado" y correo anónimo, y conserva su `id` |
-| `correo_cambiado_en`, `segundo_factor_restablecido_en` | `timestamptz` | sí | Último cambio de correo asistido y último restablecimiento de la 2FA (01 RF-ADM-043, RF-ADM-044); los escriben `app.cambiar_correo_usuario` y `app.restablecer_segundo_factor` |
+| `correo_cambiado_en`, `segundo_factor_restablecido_en` | `timestamptz` | sí | (`segundo_factor_restablecido_en`: B10, C3; decisión T2-1 del plan B1) Último cambio de correo asistido y último restablecimiento de la 2FA (01 RF-ADM-043, RF-ADM-044); los escriben `app.cambiar_correo_usuario` y `app.restablecer_segundo_factor` |
 
 Solo escriben el trigger `app.espejo_usuario` y la API en `ultimo_acceso_en`, `ultima_empresa_id`, `terminos_version` y `terminos_aceptados_en` (grant por columna).
 

@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Date, Index, Integer, Text, text
+from sqlalchemy import CheckConstraint, Date, ForeignKey, Index, Integer, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP
 
@@ -37,9 +37,9 @@ class Feriado(Base):
     tipo: Mapped[str] = mapped_column(Text)
     region_codigo: Mapped[str | None] = mapped_column(Text)
     comuna: Mapped[str | None] = mapped_column(Text)
-    # [AE] Autoría editable. Las FK de `creado_por` y `actualizado_por` a `usuario` las agrega B1 (decisión 2 del plan).
+    # [AE] Autoría editable. Las FK de `creado_por` y `actualizado_por` a `usuario` las agregó B1 (decisión 2 del plan; T2-16).
     creado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
-    creado_por: Mapped[UUID | None] = mapped_column(server_default=_USUARIO_ACTUAL)
+    creado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"), server_default=_USUARIO_ACTUAL)
     actualizado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
-    actualizado_por: Mapped[UUID | None]
+    actualizado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
     revision: Mapped[int] = mapped_column(Integer, server_default=text("1"))

@@ -458,7 +458,7 @@ create policy orden_compra_sucursal on abasto.orden_compra as restrictive
 | `p_empresa_id` | `app.empresa_id` | uuid o nulo | `emp` del token, comprobado contra la membresía activa; o la empresa del acceso de soporte |
 | `p_usuario_id` | `app.usuario_id` | uuid o nulo (sistema) | `sub` del token, resuelto a `usuario.id`; en un trabajo, `disparado_por` |
 | `p_rol` | `app.rol` | `administrador`, `comprador`, `encargado_sucursal`, `soporte_lectura`, `soporte_escritura`, `sistema`, `plataforma`, `usuario` (07 RF-BD-004.CA4) | Membresía; `soporte_lectura` o `soporte_escritura` según el alcance del acceso de soporte |
-| `p_sucursal_ids` | `app.sucursal_ids` | Texto `todas` o lista de uuid; una lista vacía no da acceso a ninguna sucursal | `todas` para Administrador, Comprador, soporte, sistema y plataforma; las de `membresia_sucursal` para el Encargado |
+| `p_sucursal_ids` | `app.sucursal_ids` | Texto `todas` o un arreglo `{uuid,…}` (07 RF-BD-004); una lista vacía (`{}`) no da acceso a ninguna sucursal | `todas` para Administrador, Comprador, soporte, sistema y plataforma; las de `membresia_sucursal` para el Encargado |
 | `p_acceso_soporte_id` | `app.acceso_soporte_id` | uuid o nulo | Acceso de soporte del encabezado `X-Abasto-Acceso-Soporte`, resuelto con `app.resolver_acceso_soporte` (07 RF-API-002.CA3) |
 | `p_es_plataforma` | `app.es_plataforma` | `si` o vacío | Rutas `/api/v1/plataforma/…` (rol `plataforma`, sin empresa) y tareas de mantención sin empresa |
 | `p_actor_tipo` [pedido a 07] | `app.actor_tipo` | `usuario`, `super_admin`, `sistema`, `abastin` (00 §5.1) | Token y tipo de proceso; lo usa la auditoría |

@@ -51,3 +51,25 @@ abasto_auth,better_auth,*,tabla,SELECT
 abasto_auth,better_auth,*,tabla,INSERT
 abasto_auth,better_auth,*,tabla,UPDATE
 abasto_auth,better_auth,*,tabla,DELETE
+abasto_api,app,"fijar_contexto(uuid, uuid, text, text, uuid, boolean, text, text)",funcion,EXECUTE
+abasto_worker,app,"fijar_contexto(uuid, uuid, text, text, uuid, boolean, text, text)",funcion,EXECUTE
+abasto_api,app,sucursal_permitida(uuid),funcion,EXECUTE
+abasto_worker,app,sucursal_permitida(uuid),funcion,EXECUTE
+abasto_api,app,puede_escribir(),funcion,EXECUTE
+abasto_worker,app,puede_escribir(),funcion,EXECUTE
+abasto_api,app,es_super_admin(uuid),funcion,EXECUTE
+abasto_worker,app,es_super_admin(uuid),funcion,EXECUTE
+abasto_api,abasto,empresa,tabla,SELECT
+abasto_api,abasto,empresa,tabla,INSERT
+abasto_api,abasto,empresa,tabla,UPDATE
+abasto_worker,abasto,empresa,tabla,SELECT
+abasto_api,abasto,usuario,tabla,SELECT
+abasto_worker,abasto,usuario,tabla,SELECT
+abasto_api,abasto,usuario,tabla,UPDATE(ultimo_acceso_en)
+abasto_api,abasto,usuario,tabla,UPDATE(ultima_empresa_id)
+abasto_api,abasto,usuario,tabla,UPDATE(terminos_version)
+abasto_api,abasto,usuario,tabla,UPDATE(terminos_aceptados_en)
+abasto_puerta,abasto,*,esquema,USAGE
+abasto_puerta,abasto,usuario,tabla,SELECT(id)
+abasto_puerta,abasto,usuario,tabla,SELECT(es_super_admin)
+abasto_puerta,abasto,usuario,tabla,SELECT(eliminado_en)
