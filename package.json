@@ -13,6 +13,8 @@
     "vercel": "64.5.0"
   },
   "allowScripts": {
+    "@prisma/client": false,
+    "better-sqlite3": false,
     "esbuild": false,
     "unrs-resolver": false
   }

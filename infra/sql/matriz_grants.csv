@@ -47,3 +47,7 @@ abasto_worker,procrastinate,*,tabla,UPDATE
 abasto_worker,procrastinate,*,tabla,DELETE
 abasto_worker,procrastinate,*,secuencia,USAGE
 abasto_worker,procrastinate,*,funcion,EXECUTE
+abasto_auth,better_auth,*,tabla,SELECT
+abasto_auth,better_auth,*,tabla,INSERT
+abasto_auth,better_auth,*,tabla,UPDATE
+abasto_auth,better_auth,*,tabla,DELETE

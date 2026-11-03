@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from abasto_api.ubicaciones import RUTA_ALEMBIC_INI, RUTA_MIGRACIONES
 from abasto_api.url_conexion import url_sqlalchemy
+from infra.ci.fijacion import version_en_package_lock as _version_en_package_lock
 from infra.local.bd_local import config_de_alembic, url_de_rol
 
 # Usuario sintético fijo de las pruebas (por ejemplo, el de `app.usuario_id` en las pruebas de `app.marcar_actualizacion`).
@@ -227,6 +228,22 @@ def version_en_uv_lock(ruta: Path, paquete: str) -> str:
         if entrada["name"] == paquete:
             return str(entrada["version"])
     raise LookupError(f"{paquete} no está en {ruta.name}")
+
+
+def version_en_package_lock(ruta: Path, paquete: str) -> str:
+    """La versión de `<paquete>` en el `package-lock.json` de `ruta` (raíz o workspace). Lanza `LookupError` si no está."""
+    return _version_en_package_lock(ruta, paquete)
+
+
+def ultima_revision_de_better_auth(ruta: Path) -> Path:
+    """La revisión más nueva de `ruta/versions` que cita un `better_auth_*_esquema.sql`."""
+    citan = [
+        archivo
+        for archivo in (ruta / "versions").glob("*.py")
+        if re.search(r"better_auth_[0-9][0-9.]*_esquema\.sql", archivo.read_text(encoding="utf-8"))
+    ]
+    assert citan, "ninguna revisión cita el esquema de Better Auth"
+    return max(citan, key=lambda archivo: archivo.name)
 
 
 def ultima_revision_de_procrastinate(ruta: Path) -> Path:

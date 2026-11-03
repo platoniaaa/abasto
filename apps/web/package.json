@@ -20,12 +20,16 @@
   ],
   "dependencies": {
     "@sentry/nextjs": "11.8.0",
+    "better-auth": "1.7.10",
     "next": "16.4.2",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@better-auth/cli": "1.4.22",
     "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "eslint": "10.13.0",
