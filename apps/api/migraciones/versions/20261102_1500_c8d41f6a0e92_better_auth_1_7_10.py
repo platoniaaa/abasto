@@ -17,7 +17,8 @@ queda en `public`. La migración propia de Better Auth (`migrate`) no se ejecuta
 
 Diferencias con la documentación de Better Auth (07 RF-BD-026.CA8): ninguna en los nombres de columna que Abasto usa; los
 tipos son los de `COLUMNAS_QUE_USA_ABASTO` en `pruebas/migraciones/test_better_auth.py`. El DDL de la CLI coincide con el que
-compila `getMigrations` de `better-auth` 1.7.10 sobre la misma configuración.
+compila `getMigrations` de `better-auth` 1.7.10 sobre la misma configuración, salvo el índice único redundante
+`organization_slug_uidx` (`slug` ya es `unique`), que solo emite la CLI y no cambia el comportamiento.
 
 Cuando suba `better-auth`, la prueba `test_esquema_better_auth_de_la_version_fijada` obliga a agregar una revisión nueva con
 la diferencia de DDL (no se reemplaza este archivo).

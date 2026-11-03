@@ -143,6 +143,19 @@ def test_esquema_better_auth_de_la_version_fijada() -> None:
         assert re.search(rf'"{re.escape(paquete)}": "\d+\.\d+\.\d+"', web), paquete  # versión exacta, sin ^ ni ~
 
 
+@pytest.mark.criterio("RF-BD-027.CA8")
+def test_la_unica_diferencia_conocida_con_get_migrations_es_un_indice_redundante() -> None:
+    """La CLI emite `organization_slug_uidx` y `getMigrations` no; `slug` ya es `unique`, así que no cambia nada."""
+    version = version_en_package_lock(RAIZ_REPO / "package-lock.json", "better-auth")
+    fijado = (RUTA_DATOS_MIGRACIONES / f"better_auth_{version}_esquema.sql").read_text(encoding="utf-8")
+    assert fijado.count('create unique index "organization_slug_uidx" on "organization" ("slug")') == 1
+    assert '"slug" text not null unique' in fijado
+    revision = ultima_revision_de_better_auth(RUTA_MIGRACIONES).read_text(encoding="utf-8")
+    versiones = (RAIZ_REPO / "docs/operacion/versiones.md").read_text(encoding="utf-8")
+    assert "organization_slug_uidx" in revision
+    assert "organization_slug_uidx" in versiones
+
+
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-027.CA8", "RF-BD-026.CA1")
 def test_el_ddl_fijado_es_el_que_genera_la_cli(conexion_admin) -> None:

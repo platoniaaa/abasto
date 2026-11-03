@@ -93,7 +93,7 @@ Segunda fijación: 2026-11-02 · corte 2026-10-19
 
 | Pieza | Versión fijada | Publicada | Días al fijar | Nota |
 |---|---|---|---|---|
-| @better-auth/cli | 1.4.22 | 16-03-2026 | 231 | Nueva en B1, `devDependency`. Solo genera el DDL (`infra/local/ddl_better_auth.py`); es la más nueva con 14 o más días de publicada y trae su propia copia de `better-auth` 1.4.22, que no es la que corre la web. El DDL que genera coincide con el que compila `getMigrations` de `better-auth` 1.7.10 |
+| @better-auth/cli | 1.4.22 | 16-03-2026 | 231 | Nueva en B1, `devDependency`. Solo genera el DDL (`infra/local/ddl_better_auth.py`); es la más nueva con 14 o más días de publicada y trae su propia copia de `better-auth` 1.4.22, que no es la que corre la web. El DDL que genera coincide con el que compila `getMigrations` de `better-auth` 1.7.10, salvo el índice único redundante `organization_slug_uidx` (`slug` ya es `unique`), que solo emite la CLI |
 | @playwright/test | 1.64.1 | 14-10-2026 | 19 | |
 | @sentry/nextjs | 11.8.0 | 15-10-2026 | 18 | |
 | @types/node | 24.19.2 | 09-10-2026 | 24 | |
