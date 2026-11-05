@@ -119,6 +119,7 @@ async def test_comprobar_arranque_con_base_inalcanzable_deja_el_motivo(
 
 
 @pytest.mark.bd
+@pytest.mark.cabeza_propia
 @pytest.mark.criterio("RF-BD-027.CA5")
 def test_base_atrasada_deja_el_motivo(cliente_atrasado: TestClient) -> None:
     estado = cliente_atrasado.app.state.arranque  # type: ignore[attr-defined]
@@ -273,7 +274,7 @@ def test_rol_indebido_al_volver_la_base_apaga_la_api_y_cierra_las_rutas(
     with cliente_de(app) as cliente:
         estado: EstadoArranque = app.state.arranque
         limite = time.monotonic() + 20
-        while estado.motivo != MOTIVO_ROL_INDEBIDO and time.monotonic() < limite:
+        while not (estado.motivo == MOTIVO_ROL_INDEBIDO and terminaciones) and time.monotonic() < limite:
             time.sleep(0.1)
         assert (estado.lista, estado.motivo, terminaciones) == (False, MOTIVO_ROL_INDEBIDO, [True])
         for ruta in ("/api/v1/prueba/eco", "/api/v1/no-existe"):
