@@ -1,0 +1,234 @@
+"""La emisión de avisos: `emitir_evento` crea los avisos de la bandeja y pide su correo (01 RF-PLAT-110 a 113; Tarea 7b de B1).
+
+- Escribe en la transacción del emisor si su rol es `sistema` (trabajadores, registro, aceptar invitación). Si es una persona, la
+  política de `notificacion` (07 §3.3.5) no le deja crear avisos de otro usuario: abre una transacción propia con rol `sistema` en
+  su empresa (T7-a).
+- Agrupa por proceso (RF-PLAT-112): un aviso por destinatario y por `(evento, proceso_id)`; las ocurrencias siguientes suman a
+  `cantidad_agrupada`, vuelven a dejar el aviso sin leer (T7-k) y no piden otro correo.
+- El correo se encola solo después de confirmar (T7-b). Si el encolado falla, el aviso queda con `requiere_correo` y sin
+  `enviada_por_correo_en` para la reconciliación de B3, y la falla no llega al emisor.
+"""
+
+import asyncio
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import event, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+from abasto_api.avisos.catalogo import verificar_destinos
+from abasto_api.avisos.destinatarios import resolver_destinatarios
+from abasto_api.bd.adaptador import sesion_de_empresa
+from abasto_api.monitoreo import capturar_excepcion
+from abasto_api.registros import obtener_registrador
+from abasto_api.solicitud import solicitud_o_nueva
+from abasto_api.trabajos.contexto import contexto_de_trabajo
+from abasto_api.trabajos.correo import enlace_de_aviso, enlace_de_preferencias
+from abasto_api.trabajos.encolado import Encolador, encolador_configurado
+
+__all__ = [
+    "AvisoCreado",
+    "ContenidoEvento",
+    "ErrorContextoDeEmision",
+    "ResultadoEmision",
+    "emitir_evento",
+    "enlace_de_aviso",
+    "enlace_de_preferencias",
+    "esperar_encolados",
+]
+
+_PENDIENTES = "_abasto_avisos_pendientes"
+_TAREAS: set[asyncio.Task[None]] = set()
+
+
+class ErrorContextoDeEmision(Exception):  # noqa: N818 -- el nombre lo fija la interfaz de la Tarea 7
+    """El emisor llamó a `emitir_evento` sin empresa en el contexto. Error de programación: nunca llega a la persona."""
+
+
+@dataclass(frozen=True)
+class ContenidoEvento:
+    """Lo que el emisor sabe del evento. `proceso_id` agrupa (la corrida, la carga o la tarea diaria; C8).
+
+    `texto_agrupado` es el texto del aviso agrupado: `{cantidad}` se reemplaza por el total acumulado.
+    """
+
+    proceso_id: str
+    texto: str
+    entidad: str | None = None
+    entidad_id: UUID | None = None
+    personas: tuple[UUID, ...] = ()
+    sucursal_ids: tuple[UUID, ...] = ()
+    causante_id: UUID | None = None
+    cantidad: int = 1
+    texto_agrupado: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.proceso_id.strip():
+            raise ValueError("proceso_id no puede estar vacío: todo emisor trae el id de su proceso")
+        if not self.texto.strip():
+            raise ValueError("texto no puede estar vacío")
+        if self.cantidad < 1:
+            raise ValueError("cantidad debe ser al menos 1")
+
+
+@dataclass(frozen=True)
+class AvisoCreado:
+    """Un aviso de la bandeja que dejó la emisión (`nueva` es falso si sumó a uno agrupado)."""
+
+    notificacion_id: UUID
+    usuario_id: UUID
+    nueva: bool
+    requiere_correo: bool
+
+
+@dataclass(frozen=True)
+class ResultadoEmision:
+    """Los avisos que dejó la emisión, ordenados por usuario."""
+
+    avisos: tuple[AvisoCreado, ...] = ()
+
+    @property
+    def usuarios(self) -> frozenset[UUID]:
+        return frozenset(a.usuario_id for a in self.avisos)
+
+
+_LEER_CONTEXTO = text("SELECT app.rol_actual(), app.usuario_actual(), app.empresa_actual()")
+_PREFERENCIAS = text("SELECT usuario_id, por_correo FROM app.preferencias_correo(:evento, CAST(:usuarios AS uuid[]))")
+_INSERTAR = text(
+    """
+    INSERT INTO abasto.notificacion
+        (empresa_id, usuario_id, evento, entidad, entidad_id, texto, requiere_correo, cantidad_agrupada, agrupacion_clave)
+    VALUES (:empresa_id, :usuario_id, :evento, :entidad, CAST(:entidad_id AS uuid), :texto, :requiere_correo, :cantidad,
+            :agrupacion_clave)
+    ON CONFLICT (empresa_id, usuario_id, evento, agrupacion_clave) WHERE agrupacion_clave IS NOT NULL
+    DO UPDATE SET
+        cantidad_agrupada = notificacion.cantidad_agrupada + EXCLUDED.cantidad_agrupada,
+        leida_en = NULL,
+        texto = coalesce(
+            replace(CAST(:texto_agrupado AS text), '{cantidad}',
+                    (notificacion.cantidad_agrupada + EXCLUDED.cantidad_agrupada)::text),
+            notificacion.texto)
+    RETURNING id, requiere_correo, (xmax = 0) AS nueva
+    """
+)
+
+
+async def _escribir(sesion: AsyncSession, evento: str, contenido: ContenidoEvento, empresa_id: UUID) -> tuple[AvisoCreado, ...]:
+    definicion = verificar_destinos(evento)
+    destinatarios = await resolver_destinatarios(sesion, definicion, contenido, empresa_id)
+    if not destinatarios:
+        return ()
+    filas = (await sesion.execute(_PREFERENCIAS, {"evento": evento, "usuarios": list(destinatarios)})).all()
+    preferencias = {UUID(str(usuario)): bool(por_correo) for usuario, por_correo in filas}
+    creados: list[AvisoCreado] = []
+    for usuario in destinatarios:  # ordenados por id: dos emisores a la vez toman los candados en el mismo orden
+        requiere = definicion.obligatorio or preferencias.get(usuario, definicion.correo_por_defecto)
+        fila = (
+            await sesion.execute(
+                _INSERTAR,
+                {
+                    "empresa_id": empresa_id,
+                    "usuario_id": usuario,
+                    "evento": evento,
+                    "entidad": contenido.entidad,
+                    "entidad_id": None if contenido.entidad_id is None else str(contenido.entidad_id),
+                    "texto": contenido.texto,
+                    "requiere_correo": requiere,
+                    "cantidad": contenido.cantidad,
+                    "agrupacion_clave": contenido.proceso_id,
+                    "texto_agrupado": contenido.texto_agrupado,
+                },
+            )
+        ).one()
+        creados.append(
+            AvisoCreado(
+                notificacion_id=UUID(str(fila[0])), usuario_id=usuario, nueva=bool(fila[2]), requiere_correo=bool(fila[1])
+            )
+        )
+    return tuple(creados)
+
+
+async def _encolar(encolador: Encolador | None, empresa_id: UUID, disparado_por: UUID | None, aviso: AvisoCreado) -> None:
+    """Pide el correo de un aviso. Una falla no se propaga: el aviso queda para la reconciliación (T7-b)."""
+    registrador = obtener_registrador("api")
+    destino = encolador or encolador_configurado()
+    if destino is None:
+        registrador.warning("aviso sin encolador: el correo no se pidió", extra={"empresa_id": str(empresa_id)})
+        return
+    try:
+        await destino.encolar_correo(
+            tipo="notificacion", referencia_id=aviso.notificacion_id, empresa_id=empresa_id, disparado_por=disparado_por
+        )
+    except Exception as error:  # noqa: BLE001 -- una cola caída no puede deshacer ni frenar al emisor
+        registrador.error(
+            f"no se pudo encolar el correo de un aviso ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
+        )
+        capturar_excepcion(error)
+
+
+def _lanzar(encolador: Encolador | None, empresa_id: UUID, disparado_por: UUID | None, avisos: Sequence[AvisoCreado]) -> None:
+    for aviso in avisos:
+        tarea = asyncio.ensure_future(_encolar(encolador, empresa_id, disparado_por, aviso))
+        _TAREAS.add(tarea)
+        tarea.add_done_callback(_TAREAS.discard)
+
+
+def _encolar_tras_confirmar(
+    sesion: AsyncSession,
+    encolador: Encolador | None,
+    empresa_id: UUID,
+    disparado_por: UUID | None,
+    avisos: Sequence[AvisoCreado],
+) -> None:
+    """Deja los encolados en la sesión: `after_commit` los lanza y `after_rollback` los descarta (T7-b)."""
+    info = sesion.info
+    if _PENDIENTES not in info:
+        info[_PENDIENTES] = []
+
+        def al_confirmar(_sesion: Any) -> None:
+            pendientes, info[_PENDIENTES] = info[_PENDIENTES], []
+            for e, empresa, quien, lista in pendientes:
+                _lanzar(e, empresa, quien, lista)
+
+        def al_deshacer(_sesion: Any) -> None:
+            info[_PENDIENTES] = []
+
+        event.listen(sesion.sync_session, "after_commit", al_confirmar)
+        event.listen(sesion.sync_session, "after_rollback", al_deshacer)
+    info[_PENDIENTES].append((encolador, empresa_id, disparado_por, tuple(avisos)))
+
+
+async def emitir_evento(
+    sesion: AsyncSession, evento: str, contenido: ContenidoEvento, *, encolador: Encolador | None = None
+) -> ResultadoEmision:
+    """Crea los avisos del evento para sus destinatarios y encola el correo de los nuevos que lo piden.
+
+    Lanza `ErrorEventoDesconocido` o `DestinoNoDisponible` antes de abrir nada si el evento no se puede emitir en B1.
+    """
+    verificar_destinos(evento)
+    rol, usuario_ctx, empresa_ctx = (await sesion.execute(_LEER_CONTEXTO)).one()
+    if empresa_ctx is None:
+        raise ErrorContextoDeEmision("emitir_evento exige una empresa en el contexto de la transacción")
+    empresa_id = UUID(str(empresa_ctx))
+    usuario = None if usuario_ctx is None else UUID(str(usuario_ctx))
+    if rol == "sistema":
+        avisos = await _escribir(sesion, evento, contenido, empresa_id)
+        _encolar_tras_confirmar(sesion, encolador, empresa_id, usuario, [a for a in avisos if a.nueva and a.requiere_correo])
+        return ResultadoEmision(avisos)
+    motor = sesion.bind
+    if not isinstance(motor, AsyncEngine):
+        raise ErrorContextoDeEmision("la sesión del emisor no tiene un motor asíncrono")
+    async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, solicitud_o_nueva(), usuario)) as propia:
+        avisos = await _escribir(propia, evento, contenido, empresa_id)
+    _lanzar(encolador, empresa_id, usuario, [a for a in avisos if a.nueva and a.requiere_correo])
+    return ResultadoEmision(avisos)
+
+
+async def esperar_encolados() -> None:
+    """Espera los encolados que `emitir_evento` lanzó y siguen en curso (para las pruebas y para cerrar el proceso)."""
+    bucle = asyncio.get_running_loop()
+    while pendientes := [t for t in _TAREAS if t.get_loop() is bucle]:
+        await asyncio.gather(*pendientes, return_exceptions=True)
+    _TAREAS.difference_update([t for t in _TAREAS if t.get_loop() is not bucle])
