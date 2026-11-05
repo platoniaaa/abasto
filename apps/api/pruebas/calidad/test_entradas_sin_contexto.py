@@ -7,9 +7,12 @@ import pytest
 from fastapi import FastAPI
 from pydantic import BaseModel
 from utiles_auth import montar_ruta_con_cuerpo, rutas_efectivas
+from utiles_especificacion import criterio_de
 
 from abasto_api.aplicacion import crear_aplicacion
-from abasto_api.esquemas.base import CAMPOS_DE_CONTEXTO, PREFIJO_PLATAFORMA, ModeloEntrada
+from abasto_api.esquemas.base import CAMPOS_DE_CONTEXTO, PARAMETROS_DE_NEGOCIO, PREFIJO_PLATAFORMA, ModeloEntrada
+from abasto_api.esquemas.equipo import CambiarMembresia, CrearInvitacion
+from infra.rutas import RUTA_06
 
 
 def _campos_de_contexto_en(modelo: type[BaseModel], vistos: frozenset[type] = frozenset()) -> bool:
@@ -76,3 +79,23 @@ def test_el_detector_encuentra_una_entrada_indebida(config_pruebas) -> None:
     app = crear_aplicacion(config_pruebas)
     montar_ruta_con_cuerpo(app, "/api/v1/indebida", Indebida)  # ayudante de la prueba: un POST cuyo cuerpo es `Indebida`
     assert modelos_que_aceptan_contexto(app) == [("POST", "/api/v1/indebida", "Indebida")]
+
+
+def _subclases(base: type[ModeloEntrada]) -> list[type[ModeloEntrada]]:
+    return [hija for directa in base.__subclasses__() for hija in (directa, *_subclases(directa))]
+
+
+@pytest.mark.criterio("RF-SEG-003.CA2")
+def test_la_excepcion_de_campos_de_negocio_es_la_que_dice_06() -> None:
+    """La excepción del código es la lista cerrada de 06 CA2 (D46): ni un modelo ni un filtro más, ni uno menos."""
+    declarados = {hija: hija.CAMPOS_DE_NEGOCIO for hija in _subclases(ModeloEntrada) if hija.CAMPOS_DE_NEGOCIO}
+    assert declarados == {CrearInvitacion: {"rol", "sucursal_ids"}, CambiarMembresia: {"rol", "sucursal_ids"}}
+    assert dict(PARAMETROS_DE_NEGOCIO) == {("GET", "/api/v1/membresias"): {"rol"}, ("GET", "/api/v1/invitaciones"): {"rol"}}
+    texto = criterio_de(RUTA_06, "RF-SEG-003", "CA2")
+    for dato in (
+        "POST /api/v1/invitaciones",
+        "PATCH /api/v1/membresias/{id}",
+        "GET /api/v1/membresias",
+        "GET /api/v1/invitaciones",
+    ):
+        assert dato in texto

@@ -133,6 +133,9 @@ class _Preparado:
 
     envio_id: UUID
     mensaje: MensajeCorreo
+    token_hash: str | None = None
+    """El hash del token que va en este correo (solo una invitación). Marcar la invitación exige que siga siendo el de la fila: si
+    un reenvío lo cambió mientras este trabajo enviaba, el correo ya no es el vigente y no se marca (T12-7)."""
 
 
 async def _destinatario_de_aviso(sesion: AsyncSession, motor: AsyncEngine, usuario_id: UUID, trabajo_id: str) -> str | None:
@@ -207,9 +210,10 @@ async def _preparar_invitacion(
         return ResultadoTrabajoCorreo.OMITIDO_YA_NO_VIGENTE
     envio_id = await _abrir_envio(sesion, argumentos, "invitacion", str(fila.correo))
     token = secrets.token_urlsafe(32)  # solo viaja en el correo; la base guarda su hash (D25, T7-c)
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
     await sesion.execute(
         text("UPDATE abasto.invitacion SET token_hash = :hash WHERE id = :id"),
-        {"id": argumentos.referencia_id, "hash": hashlib.sha256(token.encode()).hexdigest()},
+        {"id": argumentos.referencia_id, "hash": token_hash},
     )
     enlace = f"{opciones.web_url_base}/invitacion/{token}"
     datos = {
@@ -232,7 +236,7 @@ async def _preparar_invitacion(
         empresa_id=argumentos.empresa_id,
         clave_idempotencia=_clave_de_idempotencia(argumentos),
     )
-    return _Preparado(envio_id, mensaje)
+    return _Preparado(envio_id, mensaje, token_hash)
 
 
 def _instante(valor: object) -> datetime:
@@ -324,44 +328,55 @@ async def _preparar(
         return await _preparar_aviso(sesion, motor, opciones, argumentos, str(empresa.nombre_fantasia), activa, trabajo_id)
 
 
-async def marcar_fila_de_dominio(sesion: AsyncSession, tipo: str, referencia_id: UUID, resultado: ResultadoEnvio) -> None:
+async def marcar_fila_de_dominio(
+    sesion: AsyncSession, tipo: str, referencia_id: UUID, resultado: ResultadoEnvio, token_hash: str | None = None
+) -> None:
     """Marca la fila de dominio en la misma transacción que `envio_correo` (07 RF-BD-031.CA2).
 
     Una invitación `pendiente` queda con `correo_enviado_en` y sin `correo_error`; si el resultado fue `suprimido_en_pruebas`,
     queda con `correo_error = 'SUPRIMIDO_EN_PRUEBAS'` y sin `correo_enviado_en`. Un aviso queda con `enviada_por_correo_en`
     (también si se suprimió: el trabajo ya terminó y el registro del envío dice qué pasó).
+
+    Con `token_hash`, una invitación se marca solo si todavía tiene ese hash: si un reenvío lo cambió mientras el correo salía, el
+    enlace que recibió la persona ya no sirve, la invitación sigue sin enviar y el trabajo del reenvío manda el correo vigente.
     """
-    parametros = {"id": referencia_id}
+    parametros: dict[str, object] = {"id": referencia_id}
     if tipo == "invitacion":
+        vigente = "estado = 'pendiente'"
+        if token_hash is not None:
+            vigente += " AND token_hash = :hash"
+            parametros["hash"] = token_hash
         if resultado.estado == "enviado":
-            consulta = (
-                "UPDATE abasto.invitacion SET correo_enviado_en = now(), correo_error = NULL "
-                "WHERE id = :id AND estado = 'pendiente'"
-            )
+            consulta = f"UPDATE abasto.invitacion SET correo_enviado_en = now(), correo_error = NULL WHERE id = :id AND {vigente}"
         else:
-            consulta = (
-                "UPDATE abasto.invitacion SET correo_error = 'SUPRIMIDO_EN_PRUEBAS' WHERE id = :id AND estado = 'pendiente'"
-            )
+            consulta = f"UPDATE abasto.invitacion SET correo_error = 'SUPRIMIDO_EN_PRUEBAS' WHERE id = :id AND {vigente}"
     else:
         consulta = "UPDATE abasto.notificacion SET enviada_por_correo_en = now() WHERE id = :id"
     await sesion.execute(text(consulta), parametros)
 
 
-async def _cerrar_envio(sesion: AsyncSession, argumentos: ArgumentosCorreo, envio_id: UUID, resultado: ResultadoEnvio) -> None:
+async def _cerrar_envio(
+    sesion: AsyncSession, argumentos: ArgumentosCorreo, preparado: _Preparado, resultado: ResultadoEnvio
+) -> None:
     """Transacción B: `envio_correo` y la fila de dominio quedan marcadas juntas."""
-    await sesion.execute(text("SELECT id FROM abasto.envio_correo WHERE id = :id FOR UPDATE"), {"id": envio_id})
+    await sesion.execute(text("SELECT id FROM abasto.envio_correo WHERE id = :id FOR UPDATE"), {"id": preparado.envio_id})
     await sesion.execute(
         text(
             "UPDATE abasto.envio_correo SET estado = :estado, proveedor_mensaje_id = :proveedor, ultimo_error = NULL "
             "WHERE id = :id AND estado = 'en_cola'"
         ),
-        {"id": envio_id, "estado": resultado.estado, "proveedor": resultado.proveedor_mensaje_id},
+        {"id": preparado.envio_id, "estado": resultado.estado, "proveedor": resultado.proveedor_mensaje_id},
     )
-    await marcar_fila_de_dominio(sesion, argumentos.tipo, argumentos.referencia_id, resultado)
+    await marcar_fila_de_dominio(sesion, argumentos.tipo, argumentos.referencia_id, resultado, preparado.token_hash)
 
 
 async def _registrar_falla(
-    motor: AsyncEngine, argumentos: ArgumentosCorreo, envio_id: UUID, error: ErrorCorreo, trabajo_id: str, es_ultimo_intento: bool
+    motor: AsyncEngine,
+    argumentos: ArgumentosCorreo,
+    preparado: _Preparado,
+    error: ErrorCorreo,
+    trabajo_id: str,
+    es_ultimo_intento: bool,
 ) -> None:
     """Transacción de falla (T7-i): guarda el código; al agotar los reintentos deja el envío `fallido`.
 
@@ -369,6 +384,7 @@ async def _registrar_falla(
     sigue en la bandeja.
     """
     agotado = _es_permanente(error) or es_ultimo_intento
+    envio_id = preparado.envio_id
     async with sesion_de_empresa(
         motor, contexto_de_trabajo(argumentos.empresa_id, trabajo_id, argumentos.disparado_por)
     ) as sesion:
@@ -387,8 +403,11 @@ async def _registrar_falla(
             )
         elif agotado:
             await sesion.execute(
-                text("UPDATE abasto.invitacion SET correo_error = :codigo WHERE id = :id AND estado = 'pendiente'"),
-                {"id": argumentos.referencia_id, "codigo": error.codigo},
+                text(
+                    "UPDATE abasto.invitacion SET correo_error = :codigo "
+                    "WHERE id = :id AND estado = 'pendiente' AND token_hash = :hash"
+                ),
+                {"id": argumentos.referencia_id, "codigo": error.codigo, "hash": preparado.token_hash},
             )
     if agotado:
         capturar_excepcion(error, trabajo_id)
@@ -410,12 +429,12 @@ async def _ejecutar(
         try:
             enviado = await adaptador.enviar(preparado.mensaje)
         except ErrorCorreo as error:
-            await _registrar_falla(motor, argumentos, preparado.envio_id, error, trabajo_id, es_ultimo_intento)
+            await _registrar_falla(motor, argumentos, preparado, error, trabajo_id, es_ultimo_intento)
             raise
         async with sesion_de_empresa(
             motor, contexto_de_trabajo(argumentos.empresa_id, trabajo_id, argumentos.disparado_por)
         ) as sesion:
-            await _cerrar_envio(sesion, argumentos, preparado.envio_id, enviado)
+            await _cerrar_envio(sesion, argumentos, preparado, enviado)
         resultado_final = ResultadoTrabajoCorreo(enviado.estado)
     obtener_registrador("trabajador").info(
         f"correo.enviar {resultado_final.value} (traza {argumentos.traza_id})", extra={"trabajo": NOMBRE_TRABAJO}

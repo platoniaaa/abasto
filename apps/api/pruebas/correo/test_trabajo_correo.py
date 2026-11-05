@@ -119,6 +119,51 @@ async def test_correo_confirmado_no_se_reenvia(escenario) -> None:
     assert fila(escenario.admin, "SELECT count(*) FROM abasto.envio_correo")[0] == 1
 
 
+class _ReenvioDuranteElEnvio(AdaptadorFalso):
+    """Mientras el primer correo sale, un Administrador reenvía la invitación: otro `token_hash` y `correo_enviado_en` nulo."""
+
+    def __init__(self, url: str, invitacion: Any, resultados: Any = ()) -> None:
+        super().__init__(resultados)
+        self._url, self._invitacion = url, invitacion
+
+    async def enviar(self, mensaje: Any) -> Any:
+        if not self.mensajes:
+            ejecutar_sql(
+                self._url,
+                "UPDATE abasto.invitacion SET token_hash = %s, correo_enviado_en = NULL, correo_error = NULL WHERE id = %s",
+                "provisional-del-reenvio",
+                self._invitacion,
+            )
+        return await super().enviar(mensaje)
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-ARQ-010.CA7", "RF-PLAT-032.CA2")
+async def test_reenvio_durante_el_envio_no_marca_el_correo_viejo(escenario) -> None:
+    a = escenario.a
+    falso = _ReenvioDuranteElEnvio(escenario.admin, a.invitacion)
+    consulta = "SELECT token_hash, correo_enviado_en IS NOT NULL, correo_error FROM abasto.invitacion WHERE id = %s"
+    assert await ejecutar(escenario, args(a, "invitacion", a.invitacion), adaptador=falso) == R.ENVIADO
+    # el enlace del primer correo ya no sirve y la invitacion no figura como enviada
+    assert fila(escenario.admin, consulta, a.invitacion) == ("provisional-del-reenvio", False, None)
+    # el trabajo del reenvio no la omite y manda el correo vigente
+    assert await ejecutar(escenario, args(a, "invitacion", a.invitacion), adaptador=falso) == R.ENVIADO
+    primero, segundo = (token_de_enlace(m.enlaces[0]) for m in falso.mensajes)
+    assert fila(escenario.admin, consulta, a.invitacion) == (hashlib.sha256(segundo.encode()).hexdigest(), True, None)
+    assert primero != segundo
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-ARQ-010.CA5", "RF-PLAT-032.CA2")
+async def test_reenvio_durante_un_envio_fallido_no_marca_el_error_viejo(escenario, monkeypatch) -> None:
+    monkeypatch.setattr("abasto_api.trabajos.correo.capturar_excepcion", lambda *_a, **_k: None)
+    a = escenario.a
+    falso = _ReenvioDuranteElEnvio(escenario.admin, a.invitacion, [ErrorEnvioPermanente("DESTINATARIO_RECHAZADO")])
+    with pytest.raises(ErrorEnvioPermanente):
+        await ejecutar(escenario, args(a, "invitacion", a.invitacion), adaptador=falso)
+    assert fila(escenario.admin, "SELECT correo_error FROM abasto.invitacion WHERE id = %s", a.invitacion) == (None,)
+
+
 @pytest.mark.bd
 @pytest.mark.criterio("RF-ARQ-010.CA7", "RF-ARQ-010.CA4")
 async def test_se_reintenta_solo_si_no_hay_id_de_envio(escenario) -> None:
