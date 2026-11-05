@@ -69,4 +69,26 @@ describe("RF-SEG-013 · registro y verificación", () => {
     const sinArroba = await registrar("sin arroba");
     expect(sinArroba.status).toBe(422);
   });
+
+  it("RF-API-003.CA3 · test_registro_invalido_marca_el_campo_sin_copiar_el_mensaje_de_better_auth", async () => {
+    const ok = { name: "Ana", email: correoDePrueba("cuenta-campos"), password: CLAVE };
+    const casos: [Record<string, unknown>, string, string][] = [
+      [{ ...ok, name: undefined }, "name", "REQUERIDO"],
+      [{ ...ok, name: "   " }, "name", "REQUERIDO"],
+      [{ ...ok, name: 7 }, "name", "FORMATO_INVALIDO"],
+      [{ ...ok, email: undefined }, "email", "REQUERIDO"],
+      [{ ...ok, email: "sin arroba" }, "email", "FORMATO_INVALIDO"],
+      [{ ...ok, password: undefined }, "password", "REQUERIDO"],
+    ];
+    for (const [cuerpo, campo, codigo] of casos) {
+      const r = await pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo });
+      expect(r.status).toBe(422);
+      const texto = await r.text();
+      const error = JSON.parse(texto).error;
+      expect(error.codigo).toBe("VALIDACION");
+      expect(error.campos).toEqual([{ campo, codigo, mensaje: expect.stringMatching(/^Este dato /) }]);
+      expect(texto).not.toMatch(/Invalid|expected|received/);
+    }
+    expect(await usuarios(ok.email)).toHaveLength(0);
+  });
 });

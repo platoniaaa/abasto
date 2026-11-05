@@ -25,11 +25,25 @@ describe("RF-SEG-017.CA1 · límites de tasa de Better Auth en la base", () => {
     expect((await pedir(inst, "/sign-in/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { email: correo, password: "x-000000000" } })).status).toBe(401);
   });
 
-  it("RF-SEG-017.CA1 · una petición sin IP también cuenta (decisión 14.7)", async () => {
-    const correo = correoDePrueba("tasa-sin-ip");
-    const estados: number[] = [];
-    for (let i = 0; i < 6; i++) estados.push((await pedir(inst, "/sign-in/email", { metodo: "POST", ip: "", cuerpo: { email: correo, password: `x-${i}-0000000` } })).status);
-    expect(estados.at(-1)).toBe(429);
+  it("RF-SEG-017.CA1 · una petición sin IP también cuenta, en un cubo compartido (decisión 14.7)", async () => {
+    // Fuera de test y desarrollo Better Auth no resuelve IP sin cabecera y usa `no-trusted-ip` (ver ip.test.ts); aquí, con NODE_ENV=test,
+    // usa `127.0.0.1`. En los dos casos es un solo cubo por ruta: el manejador no inventa ninguna IP.
+    const vistas: (string | null)[] = [];
+    const original = inst.auth.handler;
+    inst.auth.handler = (peticion: Request) => { vistas.push(peticion.headers.get("x-forwarded-for")); return original(peticion); };
+    try {
+      // El cubo compartido lo usan también otras pruebas sin IP: se parte de cero.
+      await consulta(inst.pool, 'DELETE FROM "rateLimit" WHERE key = $1', ["127.0.0.1|/sign-in/email"]);
+      const correo = correoDePrueba("tasa-sin-ip");
+      const estados: number[] = [];
+      for (let i = 0; i < 6; i++) estados.push((await pedir(inst, "/sign-in/email", { metodo: "POST", ip: "", cuerpo: { email: correo, password: `x-${i}-0000000` } })).status);
+      expect(estados).toEqual([401, 401, 401, 401, 401, 429]);
+      expect(vistas).toEqual(Array(6).fill(null));
+      const [fila] = await consulta<{ count: number }>(inst.pool, 'SELECT count FROM "rateLimit" WHERE key = $1', ["127.0.0.1|/sign-in/email"]);
+      expect(fila.count).toBe(5);
+    } finally {
+      inst.auth.handler = original;
+    }
   });
 
   it("RF-SEG-017.CA1 · el reenvío de la verificación y 'Ya tienes una cuenta' cuentan 3 por hora por destinatario, sin delatarlo", async () => {
