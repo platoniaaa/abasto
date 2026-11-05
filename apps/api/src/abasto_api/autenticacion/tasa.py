@@ -82,7 +82,8 @@ class LimitadorTasa:
         while cola and ahora - cola[0] >= limite.ventana_segundos:
             cola.popleft()
         if len(cola) >= limite.limite:
-            espera = max(1, math.ceil(cola[0] + limite.ventana_segundos - ahora))
+            masantiguo = cola[0] if cola else ahora  # con límite 0 la cola está vacía: se espera la ventana entera
+            espera = max(1, math.ceil(masantiguo + limite.ventana_segundos - ahora))
             raise ErrorAbasto(
                 CodigoError.DEMASIADAS_SOLICITUDES,
                 mensaje=f"Hiciste muchas solicitudes seguidas. Espera {espera} segundos y vuelve a intentar.",

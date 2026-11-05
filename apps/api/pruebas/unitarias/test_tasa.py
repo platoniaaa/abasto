@@ -63,3 +63,12 @@ def test_tasa_no_reemplaza_el_tope_de_ia() -> None:
     assert all(
         c.startswith("tasa_") for c in SUJETO_POR_CLAVE
     )  # el tope de IA lo aplica C6 (Tarea 9 y B7), además de estos límites
+
+
+@pytest.mark.criterio("RF-SEG-017.CA3")
+def test_limite_en_cero_responde_429_y_no_500() -> None:
+    limitador = LimitadorTasa(reloj=RelojFalso(1000.0))
+    limite = LimiteTasa(clave="tasa_api_lectura_por_minuto", limite=0, ventana_segundos=60)
+    with pytest.raises(ErrorAbasto) as error:
+        limitador.consumir(limite, "u1")
+    assert (error.value.codigo, error.value.reintentar_en_segundos) == (CodigoError.DEMASIADAS_SOLICITUDES, 60)
