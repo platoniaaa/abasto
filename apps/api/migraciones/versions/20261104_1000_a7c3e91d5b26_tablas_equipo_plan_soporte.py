@@ -817,8 +817,12 @@ def upgrade() -> None:
             -- Toma la fila de la empresa antes de contar: una segunda desactivación espera a la primera y, en
             -- READ COMMITTED, su consulta siguiente ve el cambio confirmado (decisión 3h).
             SELECT e.estado INTO v_estado FROM abasto.empresa e WHERE e.id = OLD.empresa_id FOR NO KEY UPDATE;
-            IF v_estado IS NULL OR v_estado NOT IN ('activa', 'suspendida') THEN
-                RETURN NULL;  -- por_eliminar o eliminada
+            -- Falla cerrado: si el contexto vigente no ve la fila de la empresa no se puede validar nada.
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'ULTIMO_ADMINISTRADOR' USING ERRCODE = 'raise_exception';
+            END IF;
+            IF v_estado IN ('por_eliminar', 'eliminada') THEN
+                RETURN NULL;  -- solo estas dos empresas pueden quedar sin Administrador
             END IF;
             IF NOT EXISTS (SELECT 1 FROM abasto.membresia m WHERE m.empresa_id = OLD.empresa_id
                            AND m.estado = 'activa' AND m.rol = 'administrador') THEN

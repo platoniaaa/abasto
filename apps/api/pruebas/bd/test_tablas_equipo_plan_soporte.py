@@ -416,6 +416,27 @@ def test_empresa_por_eliminar_puede_quedar_sin_administrador(base_desechable, se
 
 
 @pytest.mark.bd
+@pytest.mark.criterio("RF-BD-010.CA2")
+def test_exigir_administrador_falla_cerrado_si_el_contexto_no_ve_la_empresa(base_desechable, semilla_ab) -> None:
+    """Si al confirmar el contexto vigente no ve la fila de la empresa (NOT FOUND), la validación aborta; no se omite."""
+    s = semilla_ab
+    with pytest.raises(psycopg.errors.RaiseException) as error:
+        with _admin_a(base_desechable, s) as con:
+            con.execute(
+                "UPDATE abasto.membresia SET estado = 'desactivada', desactivada_en = now() WHERE id = %s",
+                (s.membresia_admin_a,),
+            )
+            # Cambio de contexto a la empresa B antes de confirmar: el disparador diferido ya no ve la empresa A.
+            con.execute(
+                "SELECT app.fijar_contexto(%s, %s, 'administrador', 'todas', NULL, false, 'usuario', 'prueba')",
+                (s.empresa_b, s.admin_b),
+            )
+    assert error.value.diag.message_primary == "ULTIMO_ADMINISTRADOR"
+    with psycopg.connect(base_desechable.migraciones) as con:
+        assert con.execute("SELECT estado FROM abasto.membresia WHERE id = %s", (s.membresia_admin_a,)).fetchone() == ("activa",)
+
+
+@pytest.mark.bd
 @pytest.mark.criterio("RF-BD-010.CA3")
 def test_cambio_de_plan_cierra_el_vigente(base_desechable, semilla_ab) -> None:
     s = semilla_ab
