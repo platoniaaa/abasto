@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "tipos": "tsc --noEmit",
     "tipos:api": "openapi-typescript ../api/openapi.json -o src/api/esquema.d.ts",
-    "prueba": "vitest run --typecheck"
+    "prueba": "vitest run --typecheck",
+    "prueba:bd": "vitest run -c vitest.bd.config.ts"
   },
   "browserslist": [
     "last 2 Chrome major versions",
@@ -24,7 +25,8 @@
     "next": "16.4.2",
     "pg": "8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@better-auth/cli": "1.4.22",

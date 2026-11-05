@@ -109,6 +109,7 @@ Segunda fijación: 2026-11-02 · corte 2026-10-19
 | pg | 8.23.1 | 30-09-2026 | 33 | Nueva en B1. Cliente de PostgreSQL de Better Auth y de la CLI |
 | react | 19.3.1 | 14-10-2026 | 19 | |
 | react-dom | 19.3.1 | 14-10-2026 | 19 | |
+| server-only | 0.0.1 | 03-09-2022 | 1524 | Nueva en B1 (Tarea 14a, decisión 14.17), dependencia de `apps/web`. Marca de módulo solo del servidor: `servidor.ts`, `manejador.ts`, `sesion.ts` y `api.ts` la importan para que ningún componente de cliente las empaquete (06 RF-ARQ-005.CA2). Vitest la resuelve a un módulo vacío. La única versión publicada es de 2022 y no tiene dependencias |
 | typescript | 7.0.2 | 08-07-2026 | 117 | |
 | vercel | 64.5.0 | 16-10-2026 | 17 | |
 | vitest | 5.0.5 | 15-10-2026 | 18 | |

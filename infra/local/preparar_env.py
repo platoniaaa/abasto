@@ -16,7 +16,8 @@ import socket
 import subprocess
 import sys
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from datetime import date
 from pathlib import Path
 
 from infra.local.bd_local import ROLES_CON_SESION, leer_env, salida_en_utf8, url_con_puerto, url_de_rol
@@ -40,6 +41,7 @@ URL_DE_ROL: dict[str, str] = {
     "BD_MIGRACIONES_URL": "abasto_migraciones",
     "BD_API_URL": "abasto_api",
     "BD_TRABAJADOR_URL": "abasto_worker",
+    "BD_WEB_URL": "abasto_auth",
 }
 # Valores de `.env` que dependen del puerto: `levantar` los reescribe si tiene que cambiarlo.
 VARIABLES_DE_PUERTO: tuple[str, ...] = ("BD_PUERTO", *URL_DE_ROL)
@@ -74,19 +76,19 @@ def _en_env(valor: str) -> str:
     return f'"{valor}"' if re.search(r"[\s#]", valor) else valor
 
 
-def preparar_env(raiz: Path) -> bool:
-    """Crea `raiz/.env` a partir de `.env.example`. Devuelve `False` (sin tocar nada) si ya existe."""
-    destino = raiz / ".env"
-    if destino.exists():
-        return False
-    puerto = puerto_de_worktree(raiz)
-    claves = {f"BD_CLAVE_{rol.upper()}": _clave() for rol in ("postgres", *ROLES_CON_SESION)}
+def _valores_locales(raiz: Path, existentes: Mapping[str, str]) -> dict[str, str]:
+    """Los valores locales de `.env`. Lo que `existentes` ya trae (el puerto y las claves de los roles) se conserva."""
+    puerto = int(existentes["BD_PUERTO"]) if existentes.get("BD_PUERTO") else puerto_de_worktree(raiz)
+    claves = {
+        f"BD_CLAVE_{rol.upper()}": existentes.get(f"BD_CLAVE_{rol.upper()}") or _clave()
+        for rol in ("postgres", *ROLES_CON_SESION)
+    }
     url = {
         variable: url_de_rol(rol, claves[f"BD_CLAVE_{rol.upper()}"], "127.0.0.1", puerto, BASE_LOCAL)
         for variable, rol in URL_DE_ROL.items()
     }
     en_windows = sys.platform == "win32"
-    valores = {
+    return {
         "ABASTO_AMBIENTE": "local",
         "ABASTO_VERSION": "local",
         "PORT": PUERTO_DE_LA_API,
@@ -102,7 +104,21 @@ def preparar_env(raiz: Path) -> bool:
         "ABASTO_BUZON_DIR": (raiz / ".buzon").as_posix(),
         "ABASTO_WEB_URL": URL_WEB_LOCAL,
         "CURSOR_CLAVE_HMAC": _clave(),
+        "BETTER_AUTH_URL": URL_WEB_LOCAL,
+        "BETTER_AUTH_SECRET": _clave(),
+        "API_URL": f"http://127.0.0.1:{PUERTO_DE_LA_API}",
+        # D17: Google queda apagado hasta que el fundador escriba su cliente OAuth (Tarea 18).
+        "GOOGLE_CLIENT_ID": "",
+        "GOOGLE_CLIENT_SECRET": "",
     }
+
+
+def preparar_env(raiz: Path) -> bool:
+    """Crea `raiz/.env` a partir de `.env.example`. Devuelve `False` (sin tocar nada) si ya existe."""
+    destino = raiz / ".env"
+    if destino.exists():
+        return False
+    valores = _valores_locales(raiz, {})
     desconocidas = set(valores) - set(leer_env(RUTA_EJEMPLO))
     if desconocidas:
         raise RuntimeError(f".env.example no declara: {', '.join(sorted(desconocidas))}")
@@ -121,8 +137,29 @@ def preparar_env(raiz: Path) -> bool:
     return True
 
 
+def completar_env(raiz: Path) -> list[str]:
+    """Agrega a un `.env` ya creado las variables de `.env.example` que le faltan, con su valor local (decisión 14.19).
+
+    No toca las que ya están; los valores nuevos se calculan con las claves y el puerto que el archivo ya trae. Devuelve los
+    nombres agregados (vacío si no faltaba ninguna). Una variable sin valor local conocido se agrega vacía.
+    """
+    ruta = raiz / ".env"
+    actuales = leer_env(ruta)
+    faltan = [nombre for nombre in leer_env(RUTA_EJEMPLO) if nombre not in actuales]
+    if not faltan:
+        return []
+    locales = _valores_locales(raiz, actuales)
+    lineas = [f"{nombre}={_en_env(locales.get(nombre, ''))}" for nombre in faltan]
+    texto = ruta.read_text(encoding="utf-8")
+    separador = "" if texto.endswith("\n") or not texto else "\n"
+    bloque = f"{separador}\n# Agregadas por completar_env ({date.today().isoformat()})\n" + "\n".join(lineas) + "\n"
+    with ruta.open("a", encoding="utf-8", newline="\n") as archivo:
+        archivo.write(bloque)
+    return faltan
+
+
 def reescribir_puerto(raiz: Path, puerto: int) -> None:
-    """Cambia `BD_PUERTO` y el puerto de las cuatro URL de `raiz/.env`; todo lo demás (claves, comentarios, orden) queda igual.
+    """Cambia `BD_PUERTO` y el puerto de las cinco URL de `raiz/.env`; todo lo demás (claves, comentarios, orden) queda igual.
 
     Son valores derivados y solo locales: `levantar` los reescribe cuando el puerto elegido al crear el `.env` ya está ocupado.
     """

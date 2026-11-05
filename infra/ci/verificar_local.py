@@ -34,7 +34,7 @@ from infra.pruebas_comunes import cargar_env
 from infra.rutas import RAIZ_REPO
 
 MENSAJE_EN_VERDE = "Verificaciones locales en verde"
-NECESITAN_BASE: frozenset[str] = frozenset({"api", "migraciones", "aislamiento", "recorridos", "seguridad"})
+NECESITAN_BASE: frozenset[str] = frozenset({"api", "migraciones", "aislamiento", "web", "recorridos", "seguridad"})
 ENTORNO_DE_CI: dict[str, str] = {"ABASTO_AMBIENTE": "ci"}
 CARPETA_DE_TRABAJO = Path(".local") / "verificar_local"
 CARPETA_DE_CONSTRUCCION = Path(".local") / "venv-construccion"
@@ -138,6 +138,7 @@ def ordenes_de(
     if verificacion == "web":
         return [
             Orden("vitest", _npm("run", "prueba", "-w", "apps/web")),
+            Orden("vitest con base", _npm("run", "prueba:bd", "-w", "apps/web")),
             Orden("tipos de la API", _npm("run", "tipos:api", "-w", "apps/web")),
             Orden("tipos de la API sin cambios", ("git", "diff", "--exit-code", "apps/web/src/api/esquema.d.ts")),
         ]

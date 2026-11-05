@@ -33,7 +33,7 @@ from infra.local.bd_local import (
     url_con_base,
     validar_nombre_de_base,
 )
-from infra.local.preparar_env import preparar_env, puerto_de_worktree, puerto_libre, reescribir_puerto
+from infra.local.preparar_env import completar_env, preparar_env, puerto_de_worktree, puerto_libre, reescribir_puerto
 from infra.rutas import RAIZ_REPO
 from infra.seeds.cargar import CONJUNTOS, cargar
 
@@ -183,6 +183,9 @@ def bases_del_cluster(raiz: Path) -> set[str]:
 def levantar(raiz: Path) -> EstadoLocal:
     """Deja corriendo el PostgreSQL de `raiz` con la base `abasto`, sus roles y sus migraciones al día; reusa el clúster."""
     preparar_env(raiz)
+    agregadas = completar_env(raiz)  # un .env anterior recibe las variables nuevas (decisión 14.19)
+    if agregadas:
+        print(f"Variables agregadas al .env: {', '.join(agregadas)}")
     entorno = _entorno(raiz)
     base = validar_nombre_de_base(entorno["BD_NOMBRE"])
     datos = _datos(raiz)

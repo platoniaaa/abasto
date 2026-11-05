@@ -23,7 +23,10 @@ La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_mese
 | `BD_CLAVE_ABASTO_MIGRACIONES` | Clave del rol abasto_migraciones | Local, pruebas | Fundador | Sin rotar |
 | `BD_CLAVE_ABASTO_API` | Clave del rol abasto_api | Local, pruebas | Fundador | Sin rotar |
 | `BD_CLAVE_ABASTO_WORKER` | Clave del rol abasto_worker | Local, pruebas | Fundador | Sin rotar |
-| `BD_CLAVE_ABASTO_AUTH` | Clave del rol abasto_auth | Local, pruebas | Fundador | Sin rotar |
+| `BD_CLAVE_ABASTO_AUTH` | Web (clave del rol abasto_auth) | Local, pruebas, producción | `preparar_env` (local), fundador (pruebas y producción) | Sin rotar |
+| `BD_WEB_URL` | Web (conexión de abasto_auth) | Local, pruebas, producción | `preparar_env` (local), fundador (pruebas y producción) | Sin rotar |
+| `BETTER_AUTH_SECRET` | Web (también cifra la clave privada de `jwks`) | Local, pruebas, producción | `preparar_env` (local), fundador (pruebas y producción) | Sin rotar |
+| `GOOGLE_CLIENT_SECRET` | Web (con `GOOGLE_CLIENT_ID`, que no es secreto) | Pruebas, producción | Fundador | Sin rotar |
 | `BD_CLAVE_ABASTO_RESPALDO` | Clave del rol abasto_respaldo | Local, pruebas | Fundador | Sin rotar |
 
 Notas:
@@ -31,7 +34,8 @@ Notas:
 - `BD_API_URL` y `BD_TRABAJADOR_URL` llevan la clave de su rol dentro de la URL, así que se rotan junto con `BD_CLAVE_ABASTO_API` y `BD_CLAVE_ABASTO_WORKER`.
 - `ABASTO_VERSION` no se define en el proyecto de Vercel: una variable del proyecto mandaría sobre la versión del despliegue y la dejaría fija y vieja. `desplegar_pruebas` la pasa en cada despliegue con `vercel deploy --prebuilt --prod --env ABASTO_VERSION=<sha>` (la web la lee en cada petición, no al construir). `VERCEL_GIT_COMMIT_SHA` queda solo como respaldo.
 - `CLIENTE_REF_CLAVE_HMAC` queda fuera de la rotación anual: se rota solo ante sospecha (06 RF-SEG-014.CA6).
-- Las claves de Claude y del almacenamiento, el secreto de Better Auth y las credenciales de Google se agregan a esta tabla en el bloque que las introduce (B1, B3 y B7).
+- `BD_WEB_URL` lleva la clave de `abasto_auth` dentro de la URL, así que se rota junto con `BD_CLAVE_ABASTO_AUTH`. Rotar `BETTER_AUTH_SECRET` invalida la clave privada de `jwks` guardada cifrada: hay que rotar también las claves de `jwks`. `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` quedan vacíos hasta que el fundador crea el cliente OAuth (Tarea 18, D17).
+- Las claves de Claude y del almacenamiento se agregan a esta tabla en el bloque que las introduce (B3 y B7).
 
 ## Cuentas del fundador
 

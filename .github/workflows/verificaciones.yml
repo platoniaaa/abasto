@@ -51,6 +51,11 @@ env:
   BD_MIGRACIONES_URL: postgresql://abasto_migraciones:clave-falsa-ci-migraciones@127.0.0.1:5432/abasto
   BD_API_URL: postgresql://abasto_api:clave-falsa-ci-api@127.0.0.1:5432/abasto
   BD_TRABAJADOR_URL: postgresql://abasto_worker:clave-falsa-ci-worker@127.0.0.1:5432/abasto
+  # Web y Better Auth: la web solo conoce la URL de abasto_auth (06 RF-ARQ-006.CA2); el secreto es falso y de más de 32 caracteres.
+  BD_WEB_URL: postgresql://abasto_auth:clave-falsa-ci-auth@127.0.0.1:5432/abasto
+  BETTER_AUTH_URL: http://localhost:3000
+  BETTER_AUTH_SECRET: clave-falsa-de-ci-para-better-auth-0000000001
+  API_URL: http://127.0.0.1:8000
 
 jobs:
   calidad:
@@ -268,6 +273,20 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.11@sha256:0b81cec82228160abfa753aeaad0609b709eb26eeb950f2e404ad2326e1cc370
+        env:
+          POSTGRES_PASSWORD: clave-falsa-ci-postgres
+          POSTGRES_DB: abasto
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C --locale-provider=builtin --builtin-locale=C.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d abasto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -281,7 +300,22 @@ jobs:
           key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: npm-${{ runner.os }}-
       - run: npm ci
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - name: Roles de la base
+        run: uv run python -m infra.ci.preparar_bd
       - run: npm run prueba -w apps/web
+      - name: Pruebas con base (Better Auth sobre PostgreSQL)
+        run: npm run prueba:bd -w apps/web
       - name: Tipos de la API al día
         run: npm run tipos:api -w apps/web && git diff --exit-code apps/web/src/api/esquema.d.ts
 

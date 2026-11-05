@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { auth, CAMPOS_ADICIONALES, SECRETO_SOLO_PARA_GENERAR } from "./esquema";
+import { CAMPOS_ADICIONALES } from "./campos";
+import { auth, SECRETO_SOLO_PARA_GENERAR } from "./esquema";
 
 describe("RF-SEG-009.CA2 · esquema de Better Auth, solo para generar el DDL", () => {
   it("RF-SEG-009.CA2 carga solo organization, admin y jwt, sin twoFactor (C3)", () => {
