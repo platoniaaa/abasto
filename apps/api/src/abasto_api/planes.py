@@ -73,6 +73,8 @@ RECURSO: Final[Mapping[ClaveLimite, tuple[str, str]]] = MappingProxyType(
 
 EVENTO_LIMITE_ALCANZADO: Final = "empresa.limite_alcanzado"
 PLAN_POR_DEFECTO: Final = "gratis"
+FILA_PLAN_ASIGNADO: Final = "plan_asignado"
+"""La tabla que el alta de una empresa llena con el plan (`empresas/crear.py` la nombra sin leer el plan)."""
 PLAN_DE_INTEGRACION: Final = "pago"
 _AVISO_DE_USUARIOS: Final = ", contando las invitaciones pendientes"
 

@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/registro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registrar
+         * @description Crea la empresa, su plan Gratis, su sucursal principal y la membresía de Administrador de quien se registra.
+         */
+        post: operations["registrar_api_v1_registro_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/salud": {
         parameters: {
             query?: never;
@@ -44,10 +64,268 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sesion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Obtener Sesion
+         * @description Quién es la persona, sus empresas y la empresa que abre, con el plan (C6) de esa empresa.
+         */
+        get: operations["obtener_sesion_api_v1_sesion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sesion/empresa_activa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fijar Activa
+         * @description Guarda la empresa del token como la última usada. 403 `SIN_EMPRESA_ACTIVA` o `MEMBRESIA_DESACTIVADA` si no es suya.
+         */
+        post: operations["fijar_activa_api_v1_sesion_empresa_activa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usuarios/yo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar Nombre
+         * @description Cambia el nombre en todas las empresas (lo aplica `app.cambiar_nombre_usuario`, que escribe en Better Auth).
+         */
+        patch: operations["cambiar_nombre_api_v1_usuarios_yo_patch"];
+        trace?: never;
+    };
+    "/api/v1/usuarios/yo/aceptar_terminos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aceptar Terminos
+         * @description Acepta los términos vigentes. Con la versión que ya tiene, responde 200 sin escribir ni auditar.
+         */
+        post: operations["aceptar_terminos_api_v1_usuarios_yo_aceptar_terminos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usuarios/yo/eliminar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Eliminar
+         * @description Elimina la cuenta: avisa al correo original, anonimiza a la persona y cierra sus sesiones (01 RF-PLAT-008).
+         */
+        post: operations["eliminar_api_v1_usuarios_yo_eliminar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AceptarTerminos */
+        AceptarTerminos: {
+            /** Terminos Version */
+            terminos_version: string;
+        };
+        /** CambiarNombre */
+        CambiarNombre: {
+            /** Nombre */
+            nombre: string;
+        };
+        /**
+         * CifrasPlan
+         * @description Los límites del plan (o lo usado de cada uno). Sin USD: el tope de IA es de B7 (07 RF-API-003, `TOPE_IA_ALCANZADO`).
+         */
+        CifrasPlan: {
+            /** Limite Productos */
+            limite_productos: number;
+            /** Limite Sucursales */
+            limite_sucursales: number;
+            /** Limite Usuarios */
+            limite_usuarios: number;
+        };
+        /** CuentaEliminada */
+        CuentaEliminada: {
+            /** Eliminado En */
+            eliminado_en: string;
+            /**
+             * Usuario Id
+             * Format: uuid
+             */
+            usuario_id: string;
+        };
+        /**
+         * DatosRegistro
+         * @description Solo el nombre de fantasía: los demás datos de la empresa se completan después (01 RF-PLAT-010.CA2 y CA6).
+         */
+        DatosRegistro: {
+            /** Nombre Fantasia */
+            nombre_fantasia: string;
+        };
+        /**
+         * EmpresaActiva
+         * @description Lo que la sesión dice de la empresa activa. `uso` es nulo para el Encargado, que no ve toda la empresa.
+         */
+        EmpresaActiva: {
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "activa" | "suspendida" | "por_eliminar";
+            funciones: components["schemas"]["FuncionesPlan"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            limites: components["schemas"]["CifrasPlan"];
+            /** Nombre Fantasia */
+            nombre_fantasia: string;
+            /**
+             * Plan Codigo
+             * @enum {string}
+             */
+            plan_codigo: "gratis" | "pago";
+            /**
+             * Rol
+             * @enum {string}
+             */
+            rol: "administrador" | "comprador" | "encargado_sucursal";
+            /** Sucursal Ids */
+            sucursal_ids: string[];
+            uso: components["schemas"]["CifrasPlan"] | null;
+        };
+        /**
+         * EmpresaDelUsuario
+         * @description Una empresa donde la persona tiene una membresía activa.
+         */
+        EmpresaDelUsuario: {
+            /**
+             * Empresa Id
+             * Format: uuid
+             */
+            empresa_id: string;
+            /** Estado */
+            estado: string;
+            /** Nombre Fantasia */
+            nombre_fantasia: string;
+            /** Rol */
+            rol: string;
+        };
+        /**
+         * EmpresaNoDisponible
+         * @description La empresa del token que la persona ya no puede abrir.
+         */
+        EmpresaNoDisponible: {
+            /**
+             * Empresa Id
+             * Format: uuid
+             */
+            empresa_id: string;
+            /**
+             * Motivo
+             * @enum {string}
+             */
+            motivo: "membresia_desactivada" | "sin_membresia";
+        };
+        /**
+         * EmpresaRegistrada
+         * @description La empresa recién creada. Sin columnas de borrado ni `motivo_suspension_texto` (07 RF-API-008.CA6).
+         */
+        EmpresaRegistrada: {
+            /** Creado En */
+            creado_en: string;
+            /** Estado */
+            estado: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre Fantasia */
+            nombre_fantasia: string;
+            /** Origen Alta */
+            origen_alta: string;
+            /** Razon Social */
+            razon_social: string | null;
+            /** Revision */
+            revision: number;
+            /** Rubro */
+            rubro: string | null;
+            /** Rut */
+            rut: string | null;
+            /** Sistema Ventas */
+            sistema_ventas: string | null;
+        };
+        /**
+         * FuncionesPlan
+         * @description Las funciones que enciende el plan de la empresa (00 §7).
+         */
+        FuncionesPlan: {
+            /** Abastin Permanente */
+            abastin_permanente: boolean;
+            /** Canales Mensajeria */
+            canales_mensajeria: boolean;
+            /** Cobro En Linea */
+            cobro_en_linea: boolean;
+            /** Conectores */
+            conectores: boolean;
+            /** Onboarding Conversacional */
+            onboarding_conversacional: boolean;
+            /** Red Multisucursal */
+            red_multisucursal: boolean;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /**
          * RespuestaSalud
          * @description La API está viva: su versión y la revisión de esquema que espera.
@@ -76,6 +354,57 @@ export interface components {
              */
             estado: "lista";
         };
+        /**
+         * RespuestaSesion
+         * @description `GET /api/v1/sesion`: quién es, qué empresa abre y si debe aceptar términos o reautenticarse.
+         */
+        RespuestaSesion: {
+            empresa_activa: components["schemas"]["EmpresaActiva"] | null;
+            empresa_no_disponible: components["schemas"]["EmpresaNoDisponible"] | null;
+            /** Empresa Sugerida Id */
+            empresa_sugerida_id: string | null;
+            /** Empresas */
+            empresas: components["schemas"]["EmpresaDelUsuario"][];
+            /** Requiere Reautenticacion */
+            requiere_reautenticacion: boolean;
+            /** Terminos Pendientes */
+            terminos_pendientes: boolean;
+            /** Terminos Version Vigente */
+            terminos_version_vigente: string;
+            usuario: components["schemas"]["UsuarioSalida"];
+        };
+        /**
+         * UsuarioSalida
+         * @description La persona. `revision` sube solo si cambia su nombre o su correo y es la del `If-Match` de `PATCH /usuarios/yo`.
+         */
+        UsuarioSalida: {
+            /** Correo */
+            correo: string;
+            /** Es Super Admin */
+            es_super_admin: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string | null;
+            /** Revision */
+            revision: number;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -85,6 +414,41 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    registrar_api_v1_registro_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosRegistro"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmpresaRegistrada"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     salud_api_v1_salud_get: {
         parameters: {
             query?: never;
@@ -121,6 +485,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaSaludLista"];
+                };
+            };
+        };
+    };
+    obtener_sesion_api_v1_sesion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaSesion"];
+                };
+            };
+        };
+    };
+    fijar_activa_api_v1_sesion_empresa_activa_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaSesion"];
+                };
+            };
+        };
+    };
+    cambiar_nombre_api_v1_usuarios_yo_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarNombre"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsuarioSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aceptar_terminos_api_v1_usuarios_yo_aceptar_terminos_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AceptarTerminos"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsuarioSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    eliminar_api_v1_usuarios_yo_eliminar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CuentaEliminada"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

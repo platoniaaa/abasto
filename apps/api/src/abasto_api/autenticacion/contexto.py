@@ -29,7 +29,7 @@ from uuid import UUID
 from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from abasto_api.autenticacion.token import ClaimsToken, token_de_la_solicitud
 from abasto_api.bd import adaptador
@@ -97,6 +97,10 @@ class ContextoSolicitud:
     membresia_id: UUID | None
     empresa_estado: EstadoEmpresa | None
     eliminacion_programada_en: datetime | None
+    emp: UUID | None = None
+    """La empresa activa del token (`emp`), también si la membresía no está activa."""
+    sa: bool = False
+    """La marca de super-admin del token (`sa`)."""
 
 
 @dataclass(frozen=True)
@@ -217,7 +221,7 @@ async def _leer(sesion: AsyncSession, usuario_id: UUID, empresa_id: UUID | None)
     )
 
 
-async def _consultar_membresia(solicitud: Request, usuario_id: UUID, empresa_id: UUID | None) -> _Lectura | None:
+async def _consultar_membresia(motor: AsyncEngine, usuario_id: UUID, empresa_id: UUID | None) -> _Lectura | None:
     """Transacción "membresía". Sin empresa, con `rol = 'usuario'`; con empresa, con el contexto de menos privilegio.
 
     Devuelve `None` si la base rechaza el contexto (`CONTEXTO_INVALIDO`: por ejemplo, un super-admin con una empresa).
@@ -229,7 +233,7 @@ async def _consultar_membresia(solicitud: Request, usuario_id: UUID, empresa_id:
             empresa_id=empresa_id, usuario_id=usuario_id, rol=RolContexto(ROL_RESOLUCION_MEMBRESIA), sucursal_ids=()
         )
     try:
-        async with adaptador.sesion_de_empresa(solicitud.app.state.motores.api, contexto) as sesion:
+        async with adaptador.sesion_de_empresa(motor, contexto) as sesion:
             return await _leer(sesion, usuario_id, empresa_id)
     except DBAPIError as error:
         if _es_contexto_invalido(error):
@@ -238,7 +242,7 @@ async def _consultar_membresia(solicitud: Request, usuario_id: UUID, empresa_id:
 
 
 async def _sucursales_del_encargado(
-    solicitud: Request, usuario_id: UUID, empresa_id: UUID, membresia_id: UUID, activas: tuple[UUID, ...]
+    motor: AsyncEngine, usuario_id: UUID, empresa_id: UUID, membresia_id: UUID, activas: tuple[UUID, ...]
 ) -> tuple[UUID, ...]:
     """Las sucursales activas de la membresía de un Encargado (nunca `"todas"`; vacía si no tiene ninguna).
 
@@ -250,7 +254,7 @@ async def _sucursales_del_encargado(
     contexto = _contexto_c7(
         empresa_id=empresa_id, usuario_id=usuario_id, rol=RolContexto(ROL_RESOLUCION_MEMBRESIA), sucursal_ids=activas
     )
-    async with adaptador.sesion_de_empresa(solicitud.app.state.motores.api, contexto) as sesion:
+    async with adaptador.sesion_de_empresa(motor, contexto) as sesion:
         filas = (await sesion.execute(_SUCURSALES, {"membresia_id": membresia_id})).all()
     return tuple(UUID(str(fila.sucursal_id)) for fila in filas)
 
@@ -264,12 +268,20 @@ def _instante(valor: datetime) -> str:
     return valor.astimezone(ZONA_SANTIAGO).isoformat(timespec="seconds")
 
 
-def _verificar_estado(lectura: _Lectura, admitir: Mapping[EstadoEmpresa, frozenset[str]] | None) -> None:
-    """Membresía y estado de la empresa de una ruta de empresa (07 RF-API-002.CA2 y CA6)."""
-    if lectura.membresia_id is None or lectura.empresa_estado is None or lectura.empresa_estado == "eliminada":
+def _exigir_membresia_activa(lectura: _Lectura | None) -> _Lectura:
+    """La lectura si es de una membresía activa de una empresa que existe; si no, 403 `SIN_EMPRESA_ACTIVA` o
+    `MEMBRESIA_DESACTIVADA`."""
+    if lectura is None or lectura.membresia_id is None or lectura.empresa_estado is None or lectura.empresa_estado == "eliminada":
         raise ErrorAbasto(CodigoError.SIN_EMPRESA_ACTIVA)
     if lectura.membresia_estado != "activa":
         raise ErrorAbasto(CodigoError.MEMBRESIA_DESACTIVADA)
+    return lectura
+
+
+def _verificar_estado(lectura: _Lectura, admitir: Mapping[EstadoEmpresa, frozenset[str]] | None) -> None:
+    """Membresía y estado de la empresa de una ruta de empresa (07 RF-API-002.CA2 y CA6)."""
+    _exigir_membresia_activa(lectura)
+    assert lectura.empresa_estado is not None
     estado = lectura.empresa_estado
     if estado == "activa" or lectura.rol in (admitir or {}).get(estado, frozenset()):
         return
@@ -307,11 +319,12 @@ async def _resolver(
     # Sin `emp`, o con un super-admin (que no trabaja en una empresa sin soporte, B2), la lectura va sin empresa para que los
     # términos pendientes se comprueben antes de SIN_EMPRESA_ACTIVA (07 RF-API-007.CA1; D35).
     con_empresa = ambito in ("empresa", "sesion") and claims.emp is not None
-    lectura = await _consultar_membresia(solicitud, usuario_id, claims.emp if con_empresa and not claims.sa else None)
+    motor = solicitud.app.state.motores.api
+    lectura = await _consultar_membresia(motor, usuario_id, claims.emp if con_empresa and not claims.sa else None)
     if lectura is None and ambito != "sesion" and con_empresa and not claims.sa:
         raise ErrorAbasto(CodigoError.SIN_EMPRESA_ACTIVA)  # la base rechazó el contexto de esa empresa
     if lectura is None and ambito == "sesion":
-        lectura = await _consultar_membresia(solicitud, usuario_id, None)
+        lectura = await _consultar_membresia(motor, usuario_id, None)
     if lectura is None:  # la persona no se ve a sí misma: la sesión no corresponde a una cuenta usable
         raise ErrorAbasto(CodigoError.SESION_INVALIDA)
 
@@ -347,7 +360,7 @@ async def _resolver(
         sucursales: Literal["todas"] | tuple[UUID, ...] = TODAS
         if lectura.rol == ROL_RESOLUCION_MEMBRESIA:
             sucursales = await _sucursales_del_encargado(
-                solicitud, usuario_id, claims.emp, lectura.membresia_id, lectura.sucursales_activas
+                motor, usuario_id, claims.emp, lectura.membresia_id, lectura.sucursales_activas
             )
         contexto = _contexto_c7(
             empresa_id=claims.emp,
@@ -381,10 +394,34 @@ async def _resolver(
         membresia_id=membresia_id,
         empresa_estado=empresa_estado,
         eliminacion_programada_en=programada,
+        emp=claims.emp,
+        sa=claims.sa,
     )
     solicitud.state.contexto_solicitud = resuelto
     solicitud.state.contexto_ambito = (ambito, terminos_pendientes)
     return resuelto
+
+
+async def armar_contexto_de_empresa(motor: AsyncEngine, identidad: ContextoSolicitud, empresa_id: UUID) -> ContextoC7:
+    """El C7 de la membresía activa de la persona en `empresa_id`, sin mirar el estado de la empresa.
+
+    Lanza 403 `SIN_EMPRESA_ACTIVA` (sin membresía, o empresa eliminada) o `MEMBRESIA_DESACTIVADA`. Es el mismo contexto que arma
+    `contexto_de_empresa`, para quien necesita una transacción en otra empresa que la del token (la sesión, la auditoría).
+    """
+    lectura = _exigir_membresia_activa(await _consultar_membresia(motor, identidad.usuario_id, empresa_id))
+    assert lectura.membresia_id is not None and lectura.rol is not None
+    sucursales: Literal["todas"] | tuple[UUID, ...] = TODAS
+    if lectura.rol == ROL_RESOLUCION_MEMBRESIA:
+        sucursales = await _sucursales_del_encargado(
+            motor, identidad.usuario_id, empresa_id, lectura.membresia_id, lectura.sucursales_activas
+        )
+    return _contexto_c7(
+        empresa_id=empresa_id,
+        usuario_id=identidad.usuario_id,
+        rol=RolContexto(lectura.rol),
+        sucursal_ids=sucursales,
+        actor_tipo=ActorTipo.USUARIO,
+    )
 
 
 async def contexto_de_usuario(solicitud: Request) -> ContextoSolicitud:
@@ -403,6 +440,14 @@ async def contexto_de_sesion(solicitud: Request) -> ContextoSolicitud:
     Deja `empresa_estado` y `membresia_id` en `None` si no hay membresía activa.
     """
     return await _resolver(solicitud, "sesion", terminos_pendientes=True)
+
+
+async def contexto_de_cambio_de_empresa(solicitud: Request) -> ContextoSolicitud:
+    """Solo `POST /api/v1/sesion/empresa_activa`: como `contexto_de_sesion`, pero exige los términos al día.
+
+    No rechaza por el estado de la empresa ni por su membresía: la ruta la valida y deja guardada la preferencia.
+    """
+    return await _resolver(solicitud, "sesion")
 
 
 async def contexto_de_empresa(solicitud: Request) -> ContextoSolicitud:

@@ -60,6 +60,7 @@ module = [
     "bd.*",
     "calidad.*",
     "correo.*",
+    "cuentas.*",
     "datos_referencia.*",
     "migraciones.*",
     "seguridad.*",

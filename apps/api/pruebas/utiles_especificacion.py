@@ -534,3 +534,20 @@ def lugares_de_07(ruta_07: Path) -> dict[str, set[str]]:
         for clave in claves:
             lugares[clave] = set(modulos)
     return lugares
+
+
+RUTA_07: Path = Path(__file__).resolve().parents[3] / "docs" / "requerimientos" / "07-modelo-de-datos-y-api.md"
+"""El capítulo 07 (modelo de datos y API) del repositorio."""
+
+
+def texto_del_criterio(ruta: Path, id_: str, ca: str) -> str:
+    """El texto del criterio `ca` del requisito `id_` (lo mismo que `criterio_de`, con el nombre de la Tarea 10 de B1)."""
+    return criterio_de(ruta, id_, ca)
+
+
+def tablas_entre_comillas(texto: str) -> set[str]:
+    """Los nombres entre comillas invertidas de `texto` que son tablas del esquema `abasto` en `Base.metadata`."""
+    from abasto_api.modelos import Base  # aquí y no arriba: importa todos los modelos
+
+    tablas = {tabla.name for tabla in Base.metadata.tables.values() if tabla.schema == "abasto"}
+    return {nombre for nombre in _TOKEN_ENTRE_COMILLAS.findall(texto) if nombre in tablas}

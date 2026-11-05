@@ -72,6 +72,7 @@ usuario.terminos_aceptados_en
 usuario.ultima_empresa_id
 usuario.eliminado_en
 usuario.correo_cambiado_en
+usuario.revision
 
 # 00 §5.1 (sucursal)
 sucursal.codigo

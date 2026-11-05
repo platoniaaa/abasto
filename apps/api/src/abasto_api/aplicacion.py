@@ -34,7 +34,7 @@ from abasto_api.idempotencia import registrar_idempotencia
 from abasto_api.limites import LimiteCuerpo
 from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
 from abasto_api.registros import configurar_registros
-from abasto_api.rutas import salud
+from abasto_api.rutas import registro, salud, sesion, usuarios
 from abasto_api.rutas.plataforma import enrutador_de_plataforma
 from abasto_api.solicitud import MiddlewareSolicitud
 from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, servir_trabajador
@@ -230,6 +230,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     app.state.claves = claves_iniciales
     app.state.tarea_trabajador = None
     app.state.cola = None
+    app.state.correo = None  # el adaptador de correo se arma la primera vez que una ruta lo pide (correo/dependencias.py)
     app.state.arranque = EstadoArranque(lista=False, motivo=MOTIVO_BASE_INALCANZABLE)
     app.state.cliente_http = httpx.AsyncClient(timeout=ESPERA_JWKS_SEGUNDOS)
     app.state.verificador = VerificadorToken(config.web_jwks_url, config.web_origen, app.state.cliente_http, reloj)
@@ -240,6 +241,9 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
 
     enrutador = APIRouter(prefix=PREFIJO_API, dependencies=[Depends(rechazar_parametros_de_contexto)])
     enrutador.include_router(salud.enrutador)
+    enrutador.include_router(sesion.enrutador)
+    enrutador.include_router(usuarios.enrutador)
+    enrutador.include_router(registro.enrutador)
     enrutador.include_router(enrutador_de_plataforma())
     app.include_router(enrutador)
 

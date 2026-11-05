@@ -1,6 +1,367 @@
 {
   "components": {
     "schemas": {
+      "AceptarTerminos": {
+        "additionalProperties": false,
+        "properties": {
+          "terminos_version": {
+            "title": "Terminos Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "terminos_version"
+        ],
+        "title": "AceptarTerminos",
+        "type": "object"
+      },
+      "CambiarNombre": {
+        "additionalProperties": false,
+        "properties": {
+          "nombre": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre"
+        ],
+        "title": "CambiarNombre",
+        "type": "object"
+      },
+      "CifrasPlan": {
+        "description": "Los límites del plan (o lo usado de cada uno). Sin USD: el tope de IA es de B7 (07 RF-API-003, `TOPE_IA_ALCANZADO`).",
+        "properties": {
+          "limite_productos": {
+            "title": "Limite Productos",
+            "type": "integer"
+          },
+          "limite_sucursales": {
+            "title": "Limite Sucursales",
+            "type": "integer"
+          },
+          "limite_usuarios": {
+            "title": "Limite Usuarios",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limite_sucursales",
+          "limite_usuarios",
+          "limite_productos"
+        ],
+        "title": "CifrasPlan",
+        "type": "object"
+      },
+      "CuentaEliminada": {
+        "properties": {
+          "eliminado_en": {
+            "title": "Eliminado En",
+            "type": "string"
+          },
+          "usuario_id": {
+            "format": "uuid",
+            "title": "Usuario Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "usuario_id",
+          "eliminado_en"
+        ],
+        "title": "CuentaEliminada",
+        "type": "object"
+      },
+      "DatosRegistro": {
+        "additionalProperties": false,
+        "description": "Solo el nombre de fantasía: los demás datos de la empresa se completan después (01 RF-PLAT-010.CA2 y CA6).",
+        "properties": {
+          "nombre_fantasia": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Nombre Fantasia",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre_fantasia"
+        ],
+        "title": "DatosRegistro",
+        "type": "object"
+      },
+      "EmpresaActiva": {
+        "description": "Lo que la sesión dice de la empresa activa. `uso` es nulo para el Encargado, que no ve toda la empresa.",
+        "properties": {
+          "estado": {
+            "enum": [
+              "activa",
+              "suspendida",
+              "por_eliminar"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "funciones": {
+            "$ref": "#/components/schemas/FuncionesPlan"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "limites": {
+            "$ref": "#/components/schemas/CifrasPlan"
+          },
+          "nombre_fantasia": {
+            "title": "Nombre Fantasia",
+            "type": "string"
+          },
+          "plan_codigo": {
+            "enum": [
+              "gratis",
+              "pago"
+            ],
+            "title": "Plan Codigo",
+            "type": "string"
+          },
+          "rol": {
+            "enum": [
+              "administrador",
+              "comprador",
+              "encargado_sucursal"
+            ],
+            "title": "Rol",
+            "type": "string"
+          },
+          "sucursal_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Sucursal Ids",
+            "type": "array"
+          },
+          "uso": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CifrasPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "nombre_fantasia",
+          "estado",
+          "rol",
+          "sucursal_ids",
+          "plan_codigo",
+          "funciones",
+          "limites",
+          "uso"
+        ],
+        "title": "EmpresaActiva",
+        "type": "object"
+      },
+      "EmpresaDelUsuario": {
+        "description": "Una empresa donde la persona tiene una membresía activa.",
+        "properties": {
+          "empresa_id": {
+            "format": "uuid",
+            "title": "Empresa Id",
+            "type": "string"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "nombre_fantasia": {
+            "title": "Nombre Fantasia",
+            "type": "string"
+          },
+          "rol": {
+            "title": "Rol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "empresa_id",
+          "nombre_fantasia",
+          "estado",
+          "rol"
+        ],
+        "title": "EmpresaDelUsuario",
+        "type": "object"
+      },
+      "EmpresaNoDisponible": {
+        "description": "La empresa del token que la persona ya no puede abrir.",
+        "properties": {
+          "empresa_id": {
+            "format": "uuid",
+            "title": "Empresa Id",
+            "type": "string"
+          },
+          "motivo": {
+            "enum": [
+              "membresia_desactivada",
+              "sin_membresia"
+            ],
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "empresa_id",
+          "motivo"
+        ],
+        "title": "EmpresaNoDisponible",
+        "type": "object"
+      },
+      "EmpresaRegistrada": {
+        "description": "La empresa recién creada. Sin columnas de borrado ni `motivo_suspension_texto` (07 RF-API-008.CA6).",
+        "properties": {
+          "creado_en": {
+            "title": "Creado En",
+            "type": "string"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nombre_fantasia": {
+            "title": "Nombre Fantasia",
+            "type": "string"
+          },
+          "origen_alta": {
+            "title": "Origen Alta",
+            "type": "string"
+          },
+          "razon_social": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Razon Social"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "rubro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rubro"
+          },
+          "rut": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rut"
+          },
+          "sistema_ventas": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sistema Ventas"
+          }
+        },
+        "required": [
+          "revision",
+          "id",
+          "nombre_fantasia",
+          "razon_social",
+          "rut",
+          "rubro",
+          "sistema_ventas",
+          "estado",
+          "origen_alta",
+          "creado_en"
+        ],
+        "title": "EmpresaRegistrada",
+        "type": "object"
+      },
+      "FuncionesPlan": {
+        "description": "Las funciones que enciende el plan de la empresa (00 §7).",
+        "properties": {
+          "abastin_permanente": {
+            "title": "Abastin Permanente",
+            "type": "boolean"
+          },
+          "canales_mensajeria": {
+            "title": "Canales Mensajeria",
+            "type": "boolean"
+          },
+          "cobro_en_linea": {
+            "title": "Cobro En Linea",
+            "type": "boolean"
+          },
+          "conectores": {
+            "title": "Conectores",
+            "type": "boolean"
+          },
+          "onboarding_conversacional": {
+            "title": "Onboarding Conversacional",
+            "type": "boolean"
+          },
+          "red_multisucursal": {
+            "title": "Red Multisucursal",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "red_multisucursal",
+          "abastin_permanente",
+          "conectores",
+          "canales_mensajeria",
+          "cobro_en_linea",
+          "onboarding_conversacional"
+        ],
+        "title": "FuncionesPlan",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
       "RespuestaSalud": {
         "description": "La API está viva: su versión y la revisión de esquema que espera.",
         "properties": {
@@ -45,6 +406,159 @@
         ],
         "title": "RespuestaSaludLista",
         "type": "object"
+      },
+      "RespuestaSesion": {
+        "description": "`GET /api/v1/sesion`: quién es, qué empresa abre y si debe aceptar términos o reautenticarse.",
+        "properties": {
+          "empresa_activa": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmpresaActiva"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "empresa_no_disponible": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmpresaNoDisponible"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "empresa_sugerida_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Empresa Sugerida Id"
+          },
+          "empresas": {
+            "items": {
+              "$ref": "#/components/schemas/EmpresaDelUsuario"
+            },
+            "title": "Empresas",
+            "type": "array"
+          },
+          "requiere_reautenticacion": {
+            "title": "Requiere Reautenticacion",
+            "type": "boolean"
+          },
+          "terminos_pendientes": {
+            "title": "Terminos Pendientes",
+            "type": "boolean"
+          },
+          "terminos_version_vigente": {
+            "title": "Terminos Version Vigente",
+            "type": "string"
+          },
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioSalida"
+          }
+        },
+        "required": [
+          "usuario",
+          "empresa_activa",
+          "empresa_sugerida_id",
+          "empresa_no_disponible",
+          "empresas",
+          "terminos_pendientes",
+          "terminos_version_vigente",
+          "requiere_reautenticacion"
+        ],
+        "title": "RespuestaSesion",
+        "type": "object"
+      },
+      "UsuarioSalida": {
+        "description": "La persona. `revision` sube solo si cambia su nombre o su correo y es la del `If-Match` de `PATCH /usuarios/yo`.",
+        "properties": {
+          "correo": {
+            "title": "Correo",
+            "type": "string"
+          },
+          "es_super_admin": {
+            "title": "Es Super Admin",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "id",
+          "correo",
+          "nombre",
+          "es_super_admin"
+        ],
+        "title": "UsuarioSalida",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
       }
     }
   },
@@ -54,6 +568,66 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/registro": {
+      "post": {
+        "description": "Crea la empresa, su plan Gratis, su sucursal principal y la membresía de Administrador de quien se registra.",
+        "operationId": "registrar_api_v1_registro_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosRegistro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmpresaRegistrada"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Registrar",
+        "tags": [
+          "registro"
+        ]
+      }
+    },
     "/api/v1/salud": {
       "get": {
         "description": "La API responde. No consulta la base.",
@@ -95,6 +669,220 @@
         "summary": "Salud Lista",
         "tags": [
           "salud"
+        ]
+      }
+    },
+    "/api/v1/sesion": {
+      "get": {
+        "description": "Quién es la persona, sus empresas y la empresa que abre, con el plan (C6) de esa empresa.",
+        "operationId": "obtener_sesion_api_v1_sesion_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSesion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Obtener Sesion",
+        "tags": [
+          "sesion"
+        ]
+      }
+    },
+    "/api/v1/sesion/empresa_activa": {
+      "post": {
+        "description": "Guarda la empresa del token como la última usada. 403 `SIN_EMPRESA_ACTIVA` o `MEMBRESIA_DESACTIVADA` si no es suya.",
+        "operationId": "fijar_activa_api_v1_sesion_empresa_activa_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSesion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Fijar Activa",
+        "tags": [
+          "sesion"
+        ]
+      }
+    },
+    "/api/v1/usuarios/yo": {
+      "patch": {
+        "description": "Cambia el nombre en todas las empresas (lo aplica `app.cambiar_nombre_usuario`, que escribe en Better Auth).",
+        "operationId": "cambiar_nombre_api_v1_usuarios_yo_patch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambiarNombre"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Nombre",
+        "tags": [
+          "usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/yo/aceptar_terminos": {
+      "post": {
+        "description": "Acepta los términos vigentes. Con la versión que ya tiene, responde 200 sin escribir ni auditar.",
+        "operationId": "aceptar_terminos_api_v1_usuarios_yo_aceptar_terminos_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AceptarTerminos"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aceptar Terminos",
+        "tags": [
+          "usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/yo/eliminar": {
+      "post": {
+        "description": "Elimina la cuenta: avisa al correo original, anonimiza a la persona y cierra sus sesiones (01 RF-PLAT-008).",
+        "operationId": "eliminar_api_v1_usuarios_yo_eliminar_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CuentaEliminada"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Eliminar",
+        "tags": [
+          "usuarios"
         ]
       }
     }

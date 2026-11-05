@@ -71,7 +71,7 @@ class Usuario(Base):
     """La persona que entra a Abasto. Puede estar en varias empresas, así que no lleva `empresa_id` (07 §3.4.1, RF-BD-006.CA5).
 
     No lleva `tiene_2fa` ni `segundo_factor_restablecido_en` hasta B10 (C3, decisión T2-1 del plan B1). Sin autoría (T2-15): su
-    `actualizado_en` lo fija el espejo de Better Auth.
+    `actualizado_en` lo fija el espejo de Better Auth. `revision` solo sube si cambia `nombre` o `correo` (Tarea 10).
     """
 
     __tablename__ = "usuario"
@@ -95,6 +95,7 @@ class Usuario(Base):
     actualizado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
     eliminado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     correo_cambiado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    revision: Mapped[int] = mapped_column(server_default=text("1"))
 
 
 class Empresa(BloqueAutoriaEditable, Base):

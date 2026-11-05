@@ -95,6 +95,7 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "fijar_contexto": ("abasto_owner", False, "v", "plpgsql", vacio),
         "limites_validos": ("abasto_owner", False, "i", "sql", vacio),  # IMMUTABLE (B1, Tarea 3)
         "marcar_actualizacion": ("abasto_owner", False, "v", "plpgsql", vacio),
+        "marcar_actualizacion_empresa": disparador,
         "plan_vigente": contexto,  # B1, Tarea 4
         "preferencias_correo": puerta_sql,
         "prohibir_cambio": disparador,  # B1, Tarea 4
@@ -107,6 +108,7 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "sesion_vigente": puerta_sql,
         "soporte_vigente": ("abasto_puerta", True, "v", "sql", vacio),  # función de puerta VOLATILE (B1, Tarea 3)
         "sucursal_permitida": contexto,
+        "subir_revision_usuario": disparador,
         "usuario_actual": contexto,
         "validar_autorizacion_soporte": disparador,
         "validar_correo_nuevo": disparador,

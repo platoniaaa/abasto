@@ -26,6 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import ACCIONES_DE_SEGURIDAD, Accion
+from abasto_api.bd.adaptador import ActorTipo, ErrorContexto, contexto_vigente
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.privacidad import contiene_correo
 
@@ -54,6 +55,28 @@ _INSERTAR = text(
       FROM (SELECT nullif(current_setting('app.actor_tipo', true), '') AS actor_tipo) c
     """
 )
+_ULTIMA_ACTIVIDAD = text(
+    """
+    UPDATE abasto.empresa SET ultima_actividad_en = now()
+     WHERE id = app.empresa_actual()
+       AND current_setting('app.actor_tipo', true) = 'usuario'
+       AND (ultima_actividad_en IS NULL
+            OR ultima_actividad_en < now()
+               - make_interval(mins => (app.configuracion_vigente('actividad_resolucion_minutos') #>> '{}')::int))
+    """
+)
+"""La última actividad de la empresa la fijan las acciones de sus personas (actor `usuario`), a lo más una vez por la resolución
+de `actividad_resolucion_minutos` (01 RF-PLAT-013.CA1 y CA2). No sube la revisión de la empresa (disparador
+`app.marcar_actualizacion_empresa`). Sin empresa en el contexto no actualiza nada."""
+
+
+def _actua_una_persona(sesion: AsyncSession) -> bool:
+    """`True` si la transacción es de una persona (`actor_tipo` = `usuario`). Los trabajadores no tienen permiso de `UPDATE` sobre
+    `empresa`, así que ni lo intentan; la sentencia vuelve a comprobar el actor en la base."""
+    try:
+        return contexto_vigente(sesion).actor_tipo is ActorTipo.USUARIO
+    except ErrorContexto:
+        return False
 
 
 class DatoProhibidoEnAuditoria(ValueError):  # noqa: N818 -- el nombre lo fija la interfaz de la Tarea 4 de B1
@@ -182,4 +205,6 @@ async def registrar_auditoria(
             "detalle": _json(datos_detalle),
         },
     )
+    if _actua_una_persona(sesion):
+        await sesion.execute(_ULTIMA_ACTIVIDAD)
     return id_
