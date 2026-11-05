@@ -1,6 +1,16 @@
 """Modelos de SQLAlchemy de `abasto`. Cada módulo de modelos se importa aquí para registrarse en `Base.metadata`."""
 
-from abasto_api.modelos import auditoria, equipo, maestros, notificaciones, operacion, planes_y_soporte, plataforma, tecnicas
+from abasto_api.modelos import (
+    auditoria,
+    compras,
+    equipo,
+    maestros,
+    notificaciones,
+    operacion,
+    planes_y_soporte,
+    plataforma,
+    tecnicas,
+)
 from abasto_api.modelos.auditoria import Auditoria
 from abasto_api.modelos.base import Base
 from abasto_api.modelos.equipo import CambioCorreo, Invitacion, Membresia, MembresiaSucursal, PreferenciaAviso, Sucursal
@@ -34,6 +44,7 @@ __all__ = [
     "TransicionPermitida",
     "Usuario",
     "auditoria",
+    "compras",
     "equipo",
     "maestros",
     "notificaciones",

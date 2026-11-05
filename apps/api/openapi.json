@@ -202,6 +202,77 @@
         "title": "ActualizarSucursal",
         "type": "object"
       },
+      "AjusteEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "cantidad": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cantidad"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cantidad",
+          "motivo"
+        ],
+        "title": "AjusteEntrada",
+        "type": "object"
+      },
+      "CalculoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "dias_cobertura": {
+            "default": 14,
+            "maximum": 120.0,
+            "minimum": 0.0,
+            "title": "Dias Cobertura",
+            "type": "integer"
+          },
+          "dias_recientes": {
+            "default": 90,
+            "maximum": 365.0,
+            "minimum": 7.0,
+            "title": "Dias Recientes",
+            "type": "integer"
+          },
+          "nivel_servicio": {
+            "default": 0.95,
+            "maximum": 0.999,
+            "minimum": 0.5,
+            "title": "Nivel Servicio",
+            "type": "number"
+          }
+        },
+        "title": "CalculoEntrada",
+        "type": "object"
+      },
+      "CalculoSalida": {
+        "properties": {
+          "corrida_id": {
+            "format": "uuid",
+            "title": "Corrida Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "corrida_id"
+        ],
+        "title": "CalculoSalida",
+        "type": "object"
+      },
       "CambiarMembresia": {
         "additionalProperties": false,
         "description": "`PATCH /api/v1/membresias/{id}`: el rol, las sucursales o ambos.",
@@ -257,6 +328,50 @@
         "title": "CambiarNombre",
         "type": "object"
       },
+      "CargaSalida": {
+        "properties": {
+          "aceptada": {
+            "title": "Aceptada",
+            "type": "boolean"
+          },
+          "columnas_ignoradas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columnas Ignoradas",
+            "type": "array"
+          },
+          "errores": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorFilaSalida"
+            },
+            "title": "Errores",
+            "type": "array"
+          },
+          "filas_guardadas": {
+            "title": "Filas Guardadas",
+            "type": "integer"
+          },
+          "filas_leidas": {
+            "title": "Filas Leidas",
+            "type": "integer"
+          },
+          "total_errores": {
+            "title": "Total Errores",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "aceptada",
+          "filas_leidas",
+          "filas_guardadas",
+          "total_errores",
+          "errores",
+          "columnas_ignoradas"
+        ],
+        "title": "CargaSalida",
+        "type": "object"
+      },
       "CifrasPlan": {
         "description": "Los límites del plan (o lo usado de cada uno). Sin USD: el tope de IA es de B7 (07 RF-API-003, `TOPE_IA_ALCANZADO`).",
         "properties": {
@@ -279,6 +394,47 @@
           "limite_productos"
         ],
         "title": "CifrasPlan",
+        "type": "object"
+      },
+      "Corrida": {
+        "properties": {
+          "creado_en": {
+            "format": "date-time",
+            "title": "Creado En",
+            "type": "string"
+          },
+          "dias_cobertura": {
+            "title": "Dias Cobertura",
+            "type": "integer"
+          },
+          "dias_ventana": {
+            "title": "Dias Ventana",
+            "type": "integer"
+          },
+          "fecha_corte": {
+            "format": "date",
+            "title": "Fecha Corte",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nivel_servicio": {
+            "title": "Nivel Servicio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "fecha_corte",
+          "dias_ventana",
+          "nivel_servicio",
+          "dias_cobertura",
+          "creado_en"
+        ],
+        "title": "Corrida",
         "type": "object"
       },
       "CrearInvitacion": {
@@ -776,6 +932,29 @@
         "title": "EmpresaSalida",
         "type": "object"
       },
+      "ErrorFilaSalida": {
+        "properties": {
+          "columna": {
+            "title": "Columna",
+            "type": "string"
+          },
+          "fila": {
+            "title": "Fila",
+            "type": "integer"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fila",
+          "columna",
+          "mensaje"
+        ],
+        "title": "ErrorFilaSalida",
+        "type": "object"
+      },
       "FuncionesPlan": {
         "description": "Las funciones que enciende el plan de la empresa (00 §7).",
         "properties": {
@@ -1082,6 +1261,163 @@
         "title": "MembresiaSalida",
         "type": "object"
       },
+      "OrdenDetalle": {
+        "properties": {
+          "detalle": {
+            "items": {
+              "$ref": "#/components/schemas/OrdenLinea"
+            },
+            "title": "Detalle",
+            "type": "array"
+          },
+          "orden": {
+            "$ref": "#/components/schemas/OrdenResumen"
+          }
+        },
+        "required": [
+          "orden",
+          "detalle"
+        ],
+        "title": "OrdenDetalle",
+        "type": "object"
+      },
+      "OrdenLinea": {
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "cantidad_sugerida": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidad Sugerida"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "costo_unitario_clp": {
+            "title": "Costo Unitario Clp",
+            "type": "number"
+          },
+          "descripcion": {
+            "title": "Descripcion",
+            "type": "string"
+          },
+          "monto_linea_clp": {
+            "title": "Monto Linea Clp",
+            "type": "number"
+          },
+          "motivo_cambio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Cambio"
+          }
+        },
+        "required": [
+          "codigo",
+          "descripcion",
+          "cantidad",
+          "costo_unitario_clp",
+          "monto_linea_clp",
+          "cantidad_sugerida",
+          "motivo_cambio"
+        ],
+        "title": "OrdenLinea",
+        "type": "object"
+      },
+      "OrdenResumen": {
+        "properties": {
+          "creado_en": {
+            "format": "date-time",
+            "title": "Creado En",
+            "type": "string"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "fecha_envio": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Envio"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lineas": {
+            "title": "Lineas",
+            "type": "integer"
+          },
+          "monto_total_clp": {
+            "title": "Monto Total Clp",
+            "type": "number"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "estado",
+          "proveedor",
+          "sucursal",
+          "monto_total_clp",
+          "lineas",
+          "creado_en",
+          "fecha_envio"
+        ],
+        "title": "OrdenResumen",
+        "type": "object"
+      },
+      "OrdenesArmadas": {
+        "properties": {
+          "ordenes": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Ordenes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ordenes"
+        ],
+        "title": "OrdenesArmadas",
+        "type": "object"
+      },
       "Pagina": {
         "description": "El bloque `pagina` de la respuesta de una lista.",
         "properties": {
@@ -1347,6 +1683,78 @@
         "title": "RespuestaSucursales",
         "type": "object"
       },
+      "ResumenDatos": {
+        "properties": {
+          "empresa": {
+            "title": "Empresa",
+            "type": "string"
+          },
+          "productos": {
+            "title": "Productos",
+            "type": "integer"
+          },
+          "proveedores": {
+            "title": "Proveedores",
+            "type": "integer"
+          },
+          "stock": {
+            "title": "Stock",
+            "type": "integer"
+          },
+          "stock_fecha": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Fecha"
+          },
+          "ventas": {
+            "title": "Ventas",
+            "type": "integer"
+          },
+          "ventas_desde": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ventas Desde"
+          },
+          "ventas_hasta": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ventas Hasta"
+          }
+        },
+        "required": [
+          "empresa",
+          "proveedores",
+          "productos",
+          "ventas",
+          "ventas_desde",
+          "ventas_hasta",
+          "stock",
+          "stock_fecha"
+        ],
+        "title": "ResumenDatos",
+        "type": "object"
+      },
       "SucursalEliminada": {
         "properties": {
           "eliminada_en": {
@@ -1429,6 +1837,226 @@
           "creado_en"
         ],
         "title": "SucursalSalida",
+        "type": "object"
+      },
+      "Sugerencia": {
+        "properties": {
+          "cantidad_ajustada": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidad Ajustada"
+          },
+          "cantidad_final": {
+            "title": "Cantidad Final",
+            "type": "number"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "costo_unitario_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Unitario Clp"
+          },
+          "dd": {
+            "title": "Dd",
+            "type": "number"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "dias_para_agotar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Para Agotar"
+          },
+          "es_riesgo_quiebre": {
+            "title": "Es Riesgo Quiebre",
+            "type": "boolean"
+          },
+          "exceso": {
+            "title": "Exceso",
+            "type": "number"
+          },
+          "explicacion": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Explicacion",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "moq": {
+            "title": "Moq",
+            "type": "number"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "motivo_ajuste": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Ajuste"
+          },
+          "motivo_texto": {
+            "title": "Motivo Texto",
+            "type": "string"
+          },
+          "multiplo": {
+            "title": "Multiplo",
+            "type": "number"
+          },
+          "nivel_objetivo": {
+            "title": "Nivel Objetivo",
+            "type": "number"
+          },
+          "plazo_dias": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plazo Dias"
+          },
+          "proveedor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor"
+          },
+          "punto_pedido": {
+            "title": "Punto Pedido",
+            "type": "number"
+          },
+          "stock_fisico": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Fisico"
+          },
+          "stock_seguridad": {
+            "title": "Stock Seguridad",
+            "type": "number"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "sugerido": {
+            "title": "Sugerido",
+            "type": "number"
+          },
+          "transito": {
+            "title": "Transito",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "descripcion",
+          "sucursal",
+          "proveedor",
+          "dd",
+          "plazo_dias",
+          "stock_fisico",
+          "transito",
+          "stock_seguridad",
+          "punto_pedido",
+          "nivel_objetivo",
+          "sugerido",
+          "moq",
+          "multiplo",
+          "costo_unitario_clp",
+          "es_riesgo_quiebre",
+          "dias_para_agotar",
+          "exceso",
+          "motivo",
+          "motivo_texto",
+          "explicacion",
+          "cantidad_ajustada",
+          "motivo_ajuste",
+          "cantidad_final"
+        ],
+        "title": "Sugerencia",
+        "type": "object"
+      },
+      "SugerenciasSalida": {
+        "properties": {
+          "corrida": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Corrida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sugerencias": {
+            "items": {
+              "$ref": "#/components/schemas/Sugerencia"
+            },
+            "title": "Sugerencias",
+            "type": "array"
+          }
+        },
+        "required": [
+          "corrida",
+          "sugerencias"
+        ],
+        "title": "SugerenciasSalida",
         "type": "object"
       },
       "TokenInvitacion": {
@@ -1582,6 +2210,205 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/calculos": {
+      "post": {
+        "description": "Calcula con lo cargado; la corrida nueva pasa a ser la vigente.",
+        "operationId": "calcular_api_v1_calculos_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalculoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calcular",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/cargas/plantillas/{tipo}": {
+      "get": {
+        "description": "La plantilla .xlsx vacía de un tipo.",
+        "operationId": "descargar_plantilla_api_v1_cargas_plantillas__tipo__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tipo",
+            "required": true,
+            "schema": {
+              "enum": [
+                "productos",
+                "proveedores",
+                "ventas",
+                "stock"
+              ],
+              "title": "Tipo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Descargar Plantilla",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/cargas/productos": {
+      "post": {
+        "description": "Sube la planilla de productos; el cuerpo es el .xlsx.",
+        "operationId": "cargar_productos_api_v1_cargas_productos_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CargaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cargar Productos",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/cargas/proveedores": {
+      "post": {
+        "description": "Sube la planilla de proveedores; el cuerpo es el .xlsx.",
+        "operationId": "cargar_proveedores_api_v1_cargas_proveedores_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CargaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cargar Proveedores",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/cargas/resumen": {
+      "get": {
+        "description": "Cuánto hay cargado.",
+        "operationId": "resumen_api_v1_cargas_resumen_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumenDatos"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Resumen",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/cargas/stock": {
+      "post": {
+        "description": "Sube la planilla de stock.",
+        "operationId": "cargar_stock_api_v1_cargas_stock_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CargaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cargar Stock",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/cargas/ventas": {
+      "post": {
+        "description": "Sube la planilla de ventas; reemplaza el período que trae.",
+        "operationId": "cargar_ventas_api_v1_cargas_ventas_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CargaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cargar Ventas",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
     "/api/v1/empresa": {
       "get": {
         "description": "Los datos de la empresa de la sesión.",
@@ -2293,6 +3120,217 @@
         ]
       }
     },
+    "/api/v1/ordenes": {
+      "get": {
+        "description": "Las órdenes de la empresa.",
+        "operationId": "listar_api_v1_ordenes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrdenResumen"
+                  },
+                  "title": "Response Listar Api V1 Ordenes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar",
+        "tags": [
+          "compras"
+        ]
+      },
+      "post": {
+        "description": "Arma los borradores por proveedor y sucursal desde la corrida vigente.",
+        "operationId": "armar_api_v1_ordenes_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrdenesArmadas"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Armar",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}": {
+      "get": {
+        "description": "Una orden con sus líneas.",
+        "operationId": "ver_api_v1_ordenes__orden_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrdenDetalle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/enviar": {
+      "post": {
+        "description": "Marca la orden como enviada (no manda ningún correo).",
+        "operationId": "enviar_api_v1_ordenes__orden_id__enviar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enviar",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/excel": {
+      "get": {
+        "description": "La orden en Excel.",
+        "operationId": "descargar_excel_api_v1_ordenes__orden_id__excel_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Descargar Excel",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/pdf": {
+      "get": {
+        "description": "La orden en PDF.",
+        "operationId": "descargar_pdf_api_v1_ordenes__orden_id__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Descargar Pdf",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
     "/api/v1/registro": {
       "post": {
         "description": "Crea la empresa, su plan Gratis, su sucursal principal y la membresía de Administrador de quien se registra.",
@@ -2705,6 +3743,75 @@
         "summary": "Eliminar",
         "tags": [
           "sucursales"
+        ]
+      }
+    },
+    "/api/v1/sugerencias": {
+      "get": {
+        "description": "Las sugerencias de la corrida vigente.",
+        "operationId": "ver_sugerencias_api_v1_sugerencias_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SugerenciasSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Sugerencias",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/sugerencias/{sugerencia_id}/ajuste": {
+      "post": {
+        "description": "Cambia la cantidad de una sugerencia, con su motivo.",
+        "operationId": "ajustar_api_v1_sugerencias__sugerencia_id__ajuste_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sugerencia_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Sugerencia Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AjusteEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ajustar",
+        "tags": [
+          "compras"
         ]
       }
     },

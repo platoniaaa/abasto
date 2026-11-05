@@ -4,6 +4,146 @@
  */
 
 export interface paths {
+    "/api/v1/calculos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calcular
+         * @description Calcula con lo cargado; la corrida nueva pasa a ser la vigente.
+         */
+        post: operations["calcular_api_v1_calculos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/plantillas/{tipo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar Plantilla
+         * @description La plantilla .xlsx vacía de un tipo.
+         */
+        get: operations["descargar_plantilla_api_v1_cargas_plantillas__tipo__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/productos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cargar Productos
+         * @description Sube la planilla de productos; el cuerpo es el .xlsx.
+         */
+        post: operations["cargar_productos_api_v1_cargas_productos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/proveedores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cargar Proveedores
+         * @description Sube la planilla de proveedores; el cuerpo es el .xlsx.
+         */
+        post: operations["cargar_proveedores_api_v1_cargas_proveedores_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/resumen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resumen
+         * @description Cuánto hay cargado.
+         */
+        get: operations["resumen_api_v1_cargas_resumen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cargar Stock
+         * @description Sube la planilla de stock.
+         */
+        post: operations["cargar_stock_api_v1_cargas_stock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/ventas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cargar Ventas
+         * @description Sube la planilla de ventas; reemplaza el período que trae.
+         */
+        post: operations["cargar_ventas_api_v1_cargas_ventas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/empresa": {
         parameters: {
             query?: never;
@@ -230,6 +370,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar
+         * @description Las órdenes de la empresa.
+         */
+        get: operations["listar_api_v1_ordenes_get"];
+        put?: never;
+        /**
+         * Armar
+         * @description Arma los borradores por proveedor y sucursal desde la corrida vigente.
+         */
+        post: operations["armar_api_v1_ordenes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description Una orden con sus líneas.
+         */
+        get: operations["ver_api_v1_ordenes__orden_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/enviar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enviar
+         * @description Marca la orden como enviada (no manda ningún correo).
+         */
+        post: operations["enviar_api_v1_ordenes__orden_id__enviar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/excel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar Excel
+         * @description La orden en Excel.
+         */
+        get: operations["descargar_excel_api_v1_ordenes__orden_id__excel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar Pdf
+         * @description La orden en PDF.
+         */
+        get: operations["descargar_pdf_api_v1_ordenes__orden_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/registro": {
         parameters: {
             query?: never;
@@ -395,6 +639,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sugerencias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Sugerencias
+         * @description Las sugerencias de la corrida vigente.
+         */
+        get: operations["ver_sugerencias_api_v1_sugerencias_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sugerencias/{sugerencia_id}/ajuste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ajustar
+         * @description Cambia la cantidad de una sugerencia, con su motivo.
+         */
+        post: operations["ajustar_api_v1_sugerencias__sugerencia_id__ajuste_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usuarios/yo": {
         parameters: {
             query?: never;
@@ -503,6 +787,39 @@ export interface components {
             /** Vende Al Publico */
             vende_al_publico?: boolean | null;
         };
+        /** AjusteEntrada */
+        AjusteEntrada: {
+            /** Cantidad */
+            cantidad: number | string;
+            /** Motivo */
+            motivo: string;
+        };
+        /** CalculoEntrada */
+        CalculoEntrada: {
+            /**
+             * Dias Cobertura
+             * @default 14
+             */
+            dias_cobertura: number;
+            /**
+             * Dias Recientes
+             * @default 90
+             */
+            dias_recientes: number;
+            /**
+             * Nivel Servicio
+             * @default 0.95
+             */
+            nivel_servicio: number;
+        };
+        /** CalculoSalida */
+        CalculoSalida: {
+            /**
+             * Corrida Id
+             * Format: uuid
+             */
+            corrida_id: string;
+        };
         /**
          * CambiarMembresia
          * @description `PATCH /api/v1/membresias/{id}`: el rol, las sucursales o ambos.
@@ -518,6 +835,21 @@ export interface components {
             /** Nombre */
             nombre: string;
         };
+        /** CargaSalida */
+        CargaSalida: {
+            /** Aceptada */
+            aceptada: boolean;
+            /** Columnas Ignoradas */
+            columnas_ignoradas: string[];
+            /** Errores */
+            errores: components["schemas"]["ErrorFilaSalida"][];
+            /** Filas Guardadas */
+            filas_guardadas: number;
+            /** Filas Leidas */
+            filas_leidas: number;
+            /** Total Errores */
+            total_errores: number;
+        };
         /**
          * CifrasPlan
          * @description Los límites del plan (o lo usado de cada uno). Sin USD: el tope de IA es de B7 (07 RF-API-003, `TOPE_IA_ALCANZADO`).
@@ -529,6 +861,30 @@ export interface components {
             limite_sucursales: number;
             /** Limite Usuarios */
             limite_usuarios: number;
+        };
+        /** Corrida */
+        Corrida: {
+            /**
+             * Creado En
+             * Format: date-time
+             */
+            creado_en: string;
+            /** Dias Cobertura */
+            dias_cobertura: number;
+            /** Dias Ventana */
+            dias_ventana: number;
+            /**
+             * Fecha Corte
+             * Format: date
+             */
+            fecha_corte: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nivel Servicio */
+            nivel_servicio: number;
         };
         /**
          * CrearInvitacion
@@ -733,6 +1089,15 @@ export interface components {
              */
             zona_horaria: "America/Santiago";
         };
+        /** ErrorFilaSalida */
+        ErrorFilaSalida: {
+            /** Columna */
+            columna: string;
+            /** Fila */
+            fila: number;
+            /** Mensaje */
+            mensaje: string;
+        };
         /**
          * FuncionesPlan
          * @description Las funciones que enciende el plan de la empresa (00 §7).
@@ -854,6 +1219,61 @@ export interface components {
             sucursal_ids: string[];
             usuario: components["schemas"]["UsuarioDeMembresia"];
         };
+        /** OrdenDetalle */
+        OrdenDetalle: {
+            /** Detalle */
+            detalle: components["schemas"]["OrdenLinea"][];
+            orden: components["schemas"]["OrdenResumen"];
+        };
+        /** OrdenLinea */
+        OrdenLinea: {
+            /** Cantidad */
+            cantidad: number;
+            /** Cantidad Sugerida */
+            cantidad_sugerida: number | null;
+            /** Codigo */
+            codigo: string;
+            /** Costo Unitario Clp */
+            costo_unitario_clp: number;
+            /** Descripcion */
+            descripcion: string;
+            /** Monto Linea Clp */
+            monto_linea_clp: number;
+            /** Motivo Cambio */
+            motivo_cambio: string | null;
+        };
+        /** OrdenResumen */
+        OrdenResumen: {
+            /**
+             * Creado En
+             * Format: date-time
+             */
+            creado_en: string;
+            /** Estado */
+            estado: string;
+            /** Fecha Envio */
+            fecha_envio: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lineas */
+            lineas: number;
+            /** Monto Total Clp */
+            monto_total_clp: number;
+            /** Numero */
+            numero: number;
+            /** Proveedor */
+            proveedor: string;
+            /** Sucursal */
+            sucursal: string;
+        };
+        /** OrdenesArmadas */
+        OrdenesArmadas: {
+            /** Ordenes */
+            ordenes: string[];
+        };
         /**
          * Pagina
          * @description El bloque `pagina` de la respuesta de una lista.
@@ -948,6 +1368,25 @@ export interface components {
             /** Uso Sucursales */
             uso_sucursales: number | null;
         };
+        /** ResumenDatos */
+        ResumenDatos: {
+            /** Empresa */
+            empresa: string;
+            /** Productos */
+            productos: number;
+            /** Proveedores */
+            proveedores: number;
+            /** Stock */
+            stock: number;
+            /** Stock Fecha */
+            stock_fecha: string | null;
+            /** Ventas */
+            ventas: number;
+            /** Ventas Desde */
+            ventas_desde: string | null;
+            /** Ventas Hasta */
+            ventas_hasta: string | null;
+        };
         /** SucursalEliminada */
         SucursalEliminada: {
             /** Eliminada En */
@@ -984,6 +1423,68 @@ export interface components {
             rol: "sucursal" | "bodega_central";
             /** Vende Al Publico */
             vende_al_publico: boolean;
+        };
+        /** Sugerencia */
+        Sugerencia: {
+            /** Cantidad Ajustada */
+            cantidad_ajustada: number | null;
+            /** Cantidad Final */
+            cantidad_final: number;
+            /** Codigo */
+            codigo: string;
+            /** Costo Unitario Clp */
+            costo_unitario_clp: number | null;
+            /** Dd */
+            dd: number;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Dias Para Agotar */
+            dias_para_agotar: number | null;
+            /** Es Riesgo Quiebre */
+            es_riesgo_quiebre: boolean;
+            /** Exceso */
+            exceso: number;
+            /** Explicacion */
+            explicacion: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Moq */
+            moq: number;
+            /** Motivo */
+            motivo: string;
+            /** Motivo Ajuste */
+            motivo_ajuste: string | null;
+            /** Motivo Texto */
+            motivo_texto: string;
+            /** Multiplo */
+            multiplo: number;
+            /** Nivel Objetivo */
+            nivel_objetivo: number;
+            /** Plazo Dias */
+            plazo_dias: number | null;
+            /** Proveedor */
+            proveedor: string | null;
+            /** Punto Pedido */
+            punto_pedido: number;
+            /** Stock Fisico */
+            stock_fisico: number | null;
+            /** Stock Seguridad */
+            stock_seguridad: number;
+            /** Sucursal */
+            sucursal: string;
+            /** Sugerido */
+            sugerido: number;
+            /** Transito */
+            transito: number;
+        };
+        /** SugerenciasSalida */
+        SugerenciasSalida: {
+            corrida: components["schemas"]["Corrida"] | null;
+            /** Sugerencias */
+            sugerencias: components["schemas"]["Sugerencia"][];
         };
         /**
          * TokenInvitacion
@@ -1052,6 +1553,170 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    calcular_api_v1_calculos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalculoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalculoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    descargar_plantilla_api_v1_cargas_plantillas__tipo__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tipo: "productos" | "proveedores" | "ventas" | "stock";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cargar_productos_api_v1_cargas_productos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargaSalida"];
+                };
+            };
+        };
+    };
+    cargar_proveedores_api_v1_cargas_proveedores_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargaSalida"];
+                };
+            };
+        };
+    };
+    resumen_api_v1_cargas_resumen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenDatos"];
+                };
+            };
+        };
+    };
+    cargar_stock_api_v1_cargas_stock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargaSalida"];
+                };
+            };
+        };
+    };
+    cargar_ventas_api_v1_cargas_ventas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargaSalida"];
+                };
+            };
+        };
+    };
     ver_api_v1_empresa_get: {
         parameters: {
             query?: never;
@@ -1463,6 +2128,168 @@ export interface operations {
             };
         };
     };
+    listar_api_v1_ordenes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrdenResumen"][];
+                };
+            };
+        };
+    };
+    armar_api_v1_ordenes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrdenesArmadas"];
+                };
+            };
+        };
+    };
+    ver_api_v1_ordenes__orden_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrdenDetalle"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enviar_api_v1_ordenes__orden_id__enviar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    descargar_excel_api_v1_ordenes__orden_id__excel_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    descargar_pdf_api_v1_ordenes__orden_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     registrar_api_v1_registro_post: {
         parameters: {
             query?: never;
@@ -1723,6 +2550,59 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SucursalEliminada"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_sugerencias_api_v1_sugerencias_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SugerenciasSalida"];
+                };
+            };
+        };
+    };
+    ajustar_api_v1_sugerencias__sugerencia_id__ajuste_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sugerencia_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AjusteEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

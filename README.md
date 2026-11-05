@@ -127,6 +127,19 @@ Corre en local el equivalente de las 9 verificaciones de `verificaciones.yml`, s
 
 Las pruebas sueltas: `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`, y para la web `npm run prueba -w apps/web`, `npm run lint -w apps/web` y `npm run tipos -w apps/web`.
 
+## Prototipo del flujo de compra (solo local)
+
+Con la base levantada (sección 2), en Git Bash:
+
+```bash
+uv run --env-file .env python -m infra.seeds.prototipo            # 3 empresas ficticias y planillas; --limpiar parte de cero
+uv run --env-file .env abasto-api                                 # terminal 1
+set -a; . ./.env; set +a; export ABASTO_VERSION=local             # terminal 2
+npm run build -w apps/web && npm run start -w apps/web -- -p 3000
+```
+
+Abre `http://localhost:3000/entrar-local` (404 fuera del ambiente local) y sube, en orden, las planillas de `docs/datos_prueba/<empresa>/`. Las cuentas generadas quedan en `.local/credenciales_prueba.json`, fuera de git. `node pruebas_e2e/flujo_compra_local.mjs` recorre lo mismo en un navegador.
+
 ## 5. Más documentación
 
 - `docs/operacion/versiones.md`: versiones fijadas y la regla de los 14 días.

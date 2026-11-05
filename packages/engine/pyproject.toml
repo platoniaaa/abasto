@@ -1,9 +1,11 @@
 [project]
 name = "abasto-motor"
 version = "0.1.0"
-description = "Motor de cálculo de Abasto: puro, sin dependencias propias."
+description = "Motor de cálculo de Abasto: puro, sin base de datos ni red; solo Polars."
 requires-python = ">=3.14,<3.15"
-dependencies = []
+dependencies = [
+    "polars>=2.0.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14"]

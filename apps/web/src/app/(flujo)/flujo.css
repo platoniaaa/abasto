@@ -1,0 +1,13 @@
+.flujo { max-width: 1200px; margin: 0 auto; }
+.flujo nav { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid #d5dde1; margin-bottom: 16px; }
+.flujo nav span { margin-left: auto; color: #52626b; }
+.flujo table { width: 100%; border-collapse: collapse; }
+.flujo th, .flujo td { padding: 6px 8px; border-bottom: 1px solid #e3e8eb; text-align: left; vertical-align: top; }
+.flujo .num { text-align: right; white-space: nowrap; }
+.flujo .fila-acciones { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; }
+.flujo .sello { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.85em; background: #e8eef1; }
+.flujo .sello--riesgo { background: #fbe3e0; color: #8a1f12; }
+.flujo .sello--exceso { background: #fdf0d3; color: #744c00; }
+.flujo .error { color: #8a1f12; }
+.flujo .tarjeta { border: 1px solid #d5dde1; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+.flujo input[type="number"] { width: 90px; }

@@ -84,6 +84,11 @@ module = [
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
 
+[[tool.mypy.overrides]]
+# openpyxl no trae tipos y su paquete de stubs sería otra dependencia.
+module = ["openpyxl", "openpyxl.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 pythonpath = [".", "apps/api", "apps/api/pruebas"]
 addopts = ["--import-mode=importlib", "--strict-markers"]
