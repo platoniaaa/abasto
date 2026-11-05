@@ -510,6 +510,38 @@ async def cambiar_contexto_a_sistema(sesion: AsyncSession, empresa_id: UUID) -> 
 
 
 @asynccontextmanager
+async def contexto_de_sistema_temporal(sesion: AsyncSession) -> AsyncIterator[ContextoC7]:
+    """Escribe como `sistema` en la transacción en curso y, al salir, devuelve el contexto que regía (T9-5).
+
+    Para quien debe dejar filas que la política del rol del emisor no permite (los avisos a otros usuarios) sin abrir una segunda
+    transacción: la escritura queda en la del emisor, con sus bloqueos, y se confirma o se deshace con ella. El bloque corre
+    dentro de un `SAVEPOINT`: si falla, la base vuelve a su punto, se restablece el contexto anterior y la falla se relanza.
+    Solo `avisos/emision.py` la usa; a diferencia de `cambiar_contexto_a_sistema` no deja el rol puesto.
+    """
+    if sesion.info.get(_ABIERTA_POR) != "empresa":
+        raise ErrorContexto("la sesión no la abrió sesion_de_empresa")
+    await sesion.connection()
+    anterior: ContextoC7 = sesion.info[_CONTEXTO_VIGENTE]
+    if anterior.empresa_id is None:
+        raise ErrorContexto("el contexto de sistema temporal exige una empresa")
+    sistema = replace(
+        anterior,
+        rol=RolContexto.SISTEMA,
+        sucursal_ids=TODAS,
+        acceso_soporte_id=None,
+        es_plataforma=False,
+    )
+    await sesion.execute(_FIJAR_CONTEXTO, sistema.parametros())
+    sesion.info[_CONTEXTO_VIGENTE] = sistema
+    try:
+        async with sesion.begin_nested():
+            yield sistema
+    finally:
+        await sesion.execute(_FIJAR_CONTEXTO, anterior.parametros())
+        sesion.info[_CONTEXTO_VIGENTE] = anterior
+
+
+@asynccontextmanager
 async def punto_de_guardado(sesion: AsyncSession) -> AsyncIterator[None]:
     """Un `SAVEPOINT` dentro de la transacción en curso: la única vía de `abasto_api` para `begin_nested`
     (`infra.ci.importaciones` marca `.begin_nested(` en cualquier otro módulo).

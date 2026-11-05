@@ -1,8 +1,9 @@
 """La emisión de avisos: `emitir_evento` crea los avisos de la bandeja y pide su correo (01 RF-PLAT-110 a 113; Tarea 7b de B1).
 
-- Escribe en la transacción del emisor si su rol es `sistema` (trabajadores, registro, aceptar invitación). Si es una persona, la
-  política de `notificacion` (07 §3.3.5) no le deja crear avisos de otro usuario: abre una transacción propia con rol `sistema` en
-  su empresa (T7-a).
+- Escribe siempre en la transacción del emisor. Si su rol es `sistema` (trabajadores, registro, aceptar invitación) escribe tal
+  cual; si es una persona, la política de `notificacion` (07 §3.3.5) no le deja crear avisos de otro usuario, así que cambia a
+  `sistema` solo mientras escribe y vuelve a su contexto (`contexto_de_sistema_temporal`; T7-a, corregido en T9-5): el aviso se
+  confirma o se deshace con la escritura del emisor y no pide una segunda conexión.
 - Agrupa por proceso (RF-PLAT-112): un aviso por destinatario y por `(evento, proceso_id)`; las ocurrencias siguientes suman a
   `cantidad_agrupada`, vuelven a dejar el aviso sin leer (T7-k) y no piden otro correo.
 - El correo se encola solo después de confirmar (T7-b). Si el encolado falla, el aviso queda con `requiere_correo` y sin
@@ -16,15 +17,13 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import event, text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.avisos.catalogo import verificar_destinos
 from abasto_api.avisos.destinatarios import resolver_destinatarios
-from abasto_api.bd.adaptador import sesion_de_empresa
+from abasto_api.bd.adaptador import contexto_de_sistema_temporal
 from abasto_api.monitoreo import capturar_excepcion
 from abasto_api.registros import obtener_registrador
-from abasto_api.solicitud import solicitud_o_nueva
-from abasto_api.trabajos.contexto import contexto_de_trabajo
 from abasto_api.trabajos.correo import enlace_de_aviso, enlace_de_preferencias
 from abasto_api.trabajos.encolado import Encolador, encolador_configurado
 
@@ -217,12 +216,9 @@ async def emitir_evento(
         avisos = await _escribir(sesion, evento, contenido, empresa_id)
         _encolar_tras_confirmar(sesion, encolador, empresa_id, usuario, [a for a in avisos if a.nueva and a.requiere_correo])
         return ResultadoEmision(avisos)
-    motor = sesion.bind
-    if not isinstance(motor, AsyncEngine):
-        raise ErrorContextoDeEmision("la sesión del emisor no tiene un motor asíncrono")
-    async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, solicitud_o_nueva(), usuario)) as propia:
-        avisos = await _escribir(propia, evento, contenido, empresa_id)
-    _lanzar(encolador, empresa_id, usuario, [a for a in avisos if a.nueva and a.requiere_correo])
+    async with contexto_de_sistema_temporal(sesion):
+        avisos = await _escribir(sesion, evento, contenido, empresa_id)
+    _encolar_tras_confirmar(sesion, encolador, empresa_id, usuario, [a for a in avisos if a.nueva and a.requiere_correo])
     return ResultadoEmision(avisos)
 
 

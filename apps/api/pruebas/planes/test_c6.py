@@ -1,6 +1,7 @@
 """C6, el único lugar que lee el plan: catálogo, límites efectivos, funciones, uso y cupos (01 RF-PLAT-060 a 063; 07
 RF-API-007)."""
 
+import asyncio
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from datetime import timedelta
@@ -295,6 +296,30 @@ async def test_limite_alcanzado_se_avisa_una_vez_hasta_volver_bajo(entorno_c6: E
         entorno_c6.base, "SELECT texto FROM abasto.notificacion WHERE usuario_id = %s ORDER BY creado_en LIMIT 1", otro
     )[0][0]
     assert texto == "Tu empresa llegó al límite de usuarios de su plan: 3 de 3."
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-PLAT-063.CA5")
+async def test_cruzar_el_limite_y_deshacer_no_deja_aviso(entorno_c6: EntornoC6) -> None:  # T9-5: el aviso va con la escritura
+    empresa = crear_empresa_c6(entorno_c6.base, administradores=2, limites_propios={"limite_usuarios": 3})  # uso 2
+    sql = "SELECT count(*) FROM abasto.notificacion WHERE evento = 'empresa.limite_alcanzado'"
+    with pytest.raises(RuntimeError, match="se deshace"):
+        async with sesion_de_empresa(entorno_c6.motores.api, empresa.contexto()) as s:
+            await verificar_cupo(s, ClaveLimite.LIMITE_USUARIOS, 1)  # cruza: el aviso queda en la transacción
+            raise RuntimeError("la escritura falla y se deshace")
+    assert contar(entorno_c6.base, sql) == 0  # sin escritura no hay aviso: el siguiente intento no lo repite
+    await invitar_con_cupo(entorno_c6, empresa, "comprador1@abasto.test")  # el intento que sí escribe cruza y avisa una vez
+    assert contar(entorno_c6.base, sql) == 1
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-PLAT-063.CA5", "RF-API-007.CA3")
+async def test_cruzar_sin_plan_asignado_con_dos_administradores_no_se_cuelga(entorno_c6: EntornoC6) -> None:  # T9-5 y T9-6
+    nueva_version_de_plan(entorno_c6.base, "gratis", vigente_desde=ahora() - timedelta(minutes=1), limite_usuarios=3)
+    empresa = crear_empresa_c6(entorno_c6.base, administradores=2, sin_plan_asignado=True)  # bloquea la fila de empresa
+    sql = "SELECT count(*) FROM abasto.notificacion WHERE evento = 'empresa.limite_alcanzado'"
+    await asyncio.wait_for(invitar_con_cupo(entorno_c6, empresa, "comprador1@abasto.test"), timeout=20)
+    assert contar(entorno_c6.base, sql) == 1  # lo recibe el otro Administrador; el causante no
 
 
 @pytest.mark.bd
