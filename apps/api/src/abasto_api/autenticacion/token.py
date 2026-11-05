@@ -6,6 +6,7 @@ verificación responde 401 `SESION_INVALIDA` con `detalle = {}` (D34): el mensaj
 registro, sin el token. Este módulo no abre transacciones: la comprobación de la sesión en la base la hace `contexto.py`.
 """
 
+import asyncio
 import logging
 import time
 from collections.abc import Callable
@@ -108,6 +109,7 @@ class VerificadorToken:
         self._claves: dict[str, jwt.PyJWK] = {}
         self._cargadas_en: float | None = None
         self._ultimo_pedido: float | None = None
+        self._cerrojo = asyncio.Lock()  # un solo pedido del JWKS a la vez: las demás peticiones esperan su resultado
 
     def _claves_vigentes(self, ahora: float) -> bool:
         return self._cargadas_en is not None and ahora - self._cargadas_en < JWKS_EN_MEMORIA_MAX_SEGUNDOS
@@ -132,11 +134,17 @@ class VerificadorToken:
         self._claves = claves
         self._cargadas_en = ahora
 
+    def _hay_que_refrescar(self, kid: str, ahora: float) -> bool:
+        return not self._claves_vigentes(ahora) or kid not in self._claves
+
     async def _clave_de(self, kid: str) -> jwt.PyJWK:
         ahora = self._reloj()
-        vencidas = not self._claves_vigentes(ahora)
-        if (vencidas or kid not in self._claves) and self._puede_pedir(ahora):
-            await self._pedir_jwks(ahora)
+        if self._hay_que_refrescar(kid, ahora):
+            async with self._cerrojo:
+                ahora = self._reloj()  # se vuelve a comprobar dentro: quien esperaba ya encuentra las claves recién cargadas
+                if self._hay_que_refrescar(kid, ahora) and self._puede_pedir(ahora):
+                    await self._pedir_jwks(ahora)
+            ahora = self._reloj()
         if not self._claves_vigentes(ahora):
             raise _sesion_invalida("no hay claves vigentes del JWKS")
         if kid not in self._claves:

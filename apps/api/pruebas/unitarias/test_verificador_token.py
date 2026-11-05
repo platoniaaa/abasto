@@ -3,6 +3,7 @@
 No usa base: el JWKS lo sirve `ServidorJwks` (un servidor local) y el tiempo lo da `RelojFalso`.
 """
 
+import asyncio
 from datetime import timedelta
 from uuid import uuid4
 
@@ -73,6 +74,20 @@ async def test_jwks_en_memoria_hasta_10_minutos(verificador, emisor_de_tokens, s
     reloj_falso.avanzar(1)
     await verificador.verificar(token)
     assert servidor_jwks.pedidos == 2
+
+
+@pytest.mark.criterio("RF-ARQ-005.CA3")
+async def test_peticiones_concurrentes_comparten_el_pedido_del_jwks(
+    verificador, emisor_de_tokens, servidor_jwks, reloj_falso
+) -> None:
+    """Con el JWKS en vuelo, las demás peticiones válidas esperan el mismo pedido y no reciben 401 (al arrancar ni al vencer)."""
+    servidor_jwks.demora = 0.05
+    token = emisor_de_tokens.emitir(sub=SUB, sid=SID, emp=None)
+    for esperado in (1, 2):
+        resultados = await asyncio.gather(*(verificador.verificar(token) for _ in range(4)))
+        assert [r.sid for r in resultados] == [SID] * 4
+        assert servidor_jwks.pedidos == esperado
+        reloj_falso.avanzar(JWKS_EN_MEMORIA_MAX_SEGUNDOS)
 
 
 @pytest.mark.criterio("RF-ARQ-005.CA6")

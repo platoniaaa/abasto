@@ -87,9 +87,9 @@ def test_toda_ruta_exige_token_salvo_las_publicas(mundo_auth) -> None:
 @pytest.mark.criterio("RF-PLAT-012.CA4", "RF-SEG-003.CA2", "RF-API-002.CA1")
 def test_la_empresa_sale_solo_del_token(mundo_auth) -> None:
     cabeceras = {**bearer(mundo_auth.token(mundo_auth.administrador)), "X-Abasto-Empresa": str(mundo_auth.empresa_suspendida)}
-    r = mundo_auth.cliente.get("/api/v1/pruebas_auth/empresa", headers=cabeceras, cookies={"better-auth.session_token": "x"})
+    r = mundo_auth.cliente.get("/api/v1/pruebas_auth/empresa", headers={**cabeceras, "Cookie": "better-auth.session_token=x"})
     assert r.json()["empresa_id"] == r.json()["empresa_en_bd"] == str(mundo_auth.empresa_a)
     r = mundo_auth.cliente.get(f"/api/v1/pruebas_auth/empresa?empresa_id={mundo_auth.empresa_suspendida}", headers=cabeceras)
     assert (r.status_code, r.json()["error"]["campos"][0]["codigo"]) == (422, "CAMPO_NO_PERMITIDO")
-    r = mundo_auth.cliente.get("/api/v1/pruebas_auth/empresa", cookies={"better-auth.session_token": "x"})
+    r = mundo_auth.cliente.get("/api/v1/pruebas_auth/empresa", headers={"Cookie": "better-auth.session_token=x"})
     assert r.json()["error"]["codigo"] == "NO_AUTENTICADO"  # la API nunca lee la cookie de Better Auth

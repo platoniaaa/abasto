@@ -8,6 +8,7 @@ comprueba pasa por la API, que se conecta con `abasto_api`.
 import base64
 import json
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -258,10 +259,12 @@ class ServidorJwks:
         servidor = self
         self.pedidos = 0
         self.caido = False
+        self.demora = 0.0  # segundos que tarda en responder: mantiene el pedido "en vuelo"
 
         class Manejador(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802 -- nombre que fija http.server
                 servidor.pedidos += 1
+                time.sleep(servidor.demora)
                 if servidor.caido or self.path != "/api/auth/jwks":
                     self.send_response(503 if servidor.caido else 404)
                     self.send_header("Content-Length", "0")
