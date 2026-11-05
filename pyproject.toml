@@ -55,6 +55,7 @@ module = [
     "*.pruebas.*",
     "aislamiento.*",
     "api.*",
+    "auditoria.*",
     "bd.*",
     "calidad.*",
     "datos_referencia.*",

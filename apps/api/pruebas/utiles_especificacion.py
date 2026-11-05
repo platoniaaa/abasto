@@ -412,3 +412,38 @@ def politicas_especiales_07(ruta: Path) -> dict[str, tuple[str, str]]:
             raise ValueError(f"No es una política: {sentencia[:60]!r}")
         especiales[coincidencia.group(1)] = (coincidencia.group(2), sentencia)
     return especiales
+
+
+# ---------------------------------------------------------------- Tarea 4: acciones auditadas
+
+ACCIONES_EXCLUIDAS_C3: frozenset[str] = frozenset(
+    {
+        "usuario.2fa_activada",
+        "usuario.2fa_desactivada",
+        "usuario.2fa_restablecida",
+        "usuario.2fa_bloqueo",
+        "usuario.codigos_respaldo_regenerados",
+    }
+)
+"""Acciones de la 2FA: la 2FA de Abasto queda fuera hasta B10 (C3)."""
+
+_COLUMNA_ACCION_DE_01 = "`accion`"
+_TITULO_ACCIONES_DE_01 = "7.1 Acciones auditadas de este capítulo"
+_LINEA_ACCIONES_DE_07 = "Acciones auditadas propias de este capítulo"
+
+
+def acciones_de_seguridad_de_06(ruta_06: Path) -> set[str]:
+    """Las acciones entre comillas invertidas de 06 RF-SEG-023.CA6 (con las de la 2FA, que el llamador resta si corresponde)."""
+    return set(_TOKEN_ENTRE_COMILLAS.findall(criterio_de(ruta_06, "RF-SEG-023", "CA6")))
+
+
+def acciones_de_la_especificacion(ruta_01: Path, ruta_06: Path, ruta_07: Path) -> set[str]:
+    """Las acciones auditadas que fijan los capítulos: la columna `accion` de 01 §7.1, 06 RF-SEG-023.CA6 y la línea "Acciones
+    auditadas propias de este capítulo" de 07 (sin los patrones con `<`, como `mantencion.<script>`)."""
+    acciones: set[str] = set()
+    for fila in tabla_markdown(ruta_01, _TITULO_ACCIONES_DE_01):
+        acciones.update(_TOKEN_ENTRE_COMILLAS.findall(fila[_COLUMNA_ACCION_DE_01]))
+    acciones |= acciones_de_seguridad_de_06(ruta_06)
+    linea = next(linea for linea in _lineas_de(ruta_07) if _LINEA_ACCIONES_DE_07 in linea)
+    acciones.update(t for t in _TOKEN_ENTRE_COMILLAS.findall(linea) if "<" not in t)
+    return acciones

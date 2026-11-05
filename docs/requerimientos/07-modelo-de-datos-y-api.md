@@ -125,7 +125,7 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
 
   **`app.validar_transicion()` (normativa).** Disparador genérico `BEFORE INSERT OR UPDATE OF estado`, `SECURITY INVOKER`; la entidad es el nombre de la tabla (`TG_TABLE_NAME`); el CHECK de la enumeración se llama `ck_<tabla>_estado_valido` (decisión T2-8 del plan B1). Cada tabla con máquina lleva el disparador `<tabla>_validar_transicion` y ese CHECK, con exactamente los estados de su máquina; una regla de catálogo lo exige.
 - **Fuentes:** [00 §6] ("una transición no listada está prohibida, y la API debe rechazarla").
-- **Relacionados:** tabla `transicion_permitida` (§3.4.8; aceptada como tabla técnica en 00 §5); tablas con estado: `empresa`, `membresia`, `invitacion`, `solicitud_plan_pago`, `acceso_soporte`, `alerta_plataforma`, `carga_archivo` (incluidas `recibida → rechazada` y el descarte desde `esperando_mapeo` por un Comprador, 00 §6.3), `orden_compra`, `traslado`, `corrida_motor`, `ajuste_manual`, `propuesta`, `conversacion`, `linea_base` (incluida `en_sombra → descartada`), `onboarding` (con `no_aplica → en_curso` solo desde el formulario común: la fila de `transicion_permitida` lleva `canal = 'formulario'`), `pregunta_caso`, `episodio_sugerencia`, `cambio_correo`, y `alerta_plataforma` también por el sistema. `envio_correo` y `exportacion` siguen las máquinas de 00 §6.8 y se siembran igual; `respaldo_ejecucion` tiene estado técnico y no pasa por este trigger.
+- **Relacionados:** tabla `transicion_permitida` (§3.4.8; aceptada como tabla técnica en 00 §5); tablas con estado: `empresa`, `membresia`, `invitacion`, `solicitud_plan_pago`, `acceso_soporte`, `alerta_plataforma`, `carga_archivo` (incluidas `recibida → rechazada` y el descarte desde `esperando_mapeo` por un Comprador, 00 §6.3), `orden_compra`, `traslado`, `corrida_motor`, `ajuste_manual`, `propuesta`, `conversacion`, `linea_base` (incluida `en_sombra → descartada`), `onboarding` (con `no_aplica → en_curso` solo desde el formulario común: la fila de `transicion_permitida` lleva `canal = 'formulario'`), `pregunta_caso`, `episodio_sugerencia`, `cambio_correo`, y `alerta_plataforma` también por el sistema. `envio_correo` y `exportacion` siguen las máquinas de 00 §6.8 y se siembran igual; `respaldo_ejecucion` y `clave_idempotencia` (`en_curso`, `completada`) tienen estado técnico y no pasan por este trigger (plan B1, Tarea 4).
 
 ### 3.2 Esquemas, roles y contexto
 
@@ -268,7 +268,7 @@ Toda tabla con [T] debe tener `ENABLE` y `FORCE ROW LEVEL SECURITY`, de modo que
   3. **CA3 (ubicuo).** `solicitud_plan_pago` y `plan_asignado` deben tener el patrón E más una política permisiva de plataforma (`USING` y `WITH CHECK` con `app.es_plataforma()`); `resumen_empresa` y `membresia`, el patrón E más una permisiva de plataforma solo de lectura (Pl-L); y `acceso_soporte`, el patrón E más políticas de plataforma que permitan solo leer, insertar filas con `estado = 'solicitado'` y `solicitado_por = app.usuario_actual()`, y actualizar hacia `revocado`. El trigger `app.validar_autorizacion_soporte` debe rechazar insertar una fila en `autorizado` o pasar una fila a `autorizado` salvo en contexto de empresa, con rol `administrador`, `autorizado_por = app.usuario_actual()` y `autorizado_en` no nulo.
   4. **CA4 (ubicuo).** `alerta_plataforma` debe ser legible y actualizable en contexto de plataforma, o con rol `sistema` en el contexto de la empresa a la que se refiere (para sumar una ocurrencia o cerrarla sola, 01 RF-ADM-030.CA3 y CA4), e insertable en contexto de plataforma o en el de la empresa a la que se refiere (`empresa_id = app.empresa_actual()`), para que el trabajador cree alertas sin salir del contexto de la empresa.
   5. **CA5 (ubicuo).** `usuario` debe ser visible si es el usuario del contexto, si tiene una membresía visible en la empresa del contexto o en contexto de plataforma; `abasto_api` solo debe poder actualizar sus columnas `ultimo_acceso_en`, `ultima_empresa_id`, `terminos_version` y `terminos_aceptados_en`, y solo en la fila del usuario del contexto.
-  6. **CA6 (ubicuo).** `auditoria` debe ser visible si `empresa_id = app.empresa_actual()` (con la política Sp), o en contexto de plataforma solo si `empresa_id` es nulo; debe ser insertable si `empresa_id = app.empresa_actual()` o si `empresa_id` es nulo y el contexto es de plataforma. Las acciones del super-admin dentro de empresas se leen en el panel solo con la función de puerta `app.auditoria_soporte_resumen` (§3.3.4), que nunca devuelve `antes`, `despues` ni `detalle`; ese detalle se lee solo dentro de un modo soporte vigente, por `GET /api/v1/auditoria`.
+  6. **CA6 (ubicuo).** `auditoria` debe ser visible si `empresa_id = app.empresa_actual()` (con la política Sp), o en contexto de plataforma solo si `empresa_id` es nulo; debe ser insertable si `empresa_id = app.empresa_actual()` o si `empresa_id` es nulo y el contexto es de plataforma, y, en cualquier contexto sin acceso de soporte, insertable con `empresa_id` nulo si `entidad = 'usuario'` y `entidad_id = app.usuario_actual()` (acciones de cuenta, 01 RF-PLAT-100.CA4; plan B1, Tarea 4); esas filas se leen solo en contexto de plataforma. Las acciones del super-admin dentro de empresas se leen en el panel solo con la función de puerta `app.auditoria_soporte_resumen` (§3.3.4), que nunca devuelve `antes`, `despues` ni `detalle`; ese detalle se lee solo dentro de un modo soporte vigente, por `GET /api/v1/auditoria`.
   7. **CA7 (si no deseado).** Si en contexto de plataforma se consulta cualquier tabla comercial (§3.3.5, filas con E sin política de plataforma), entonces la base debe devolver 0 filas.
   8. **CA8 (ubicuo).** Las tablas solo de plataforma (`respaldo_ejecucion`, `incidente_seguridad`, `evaluacion_abastin`, `solicitud_privacidad`) deben tener RLS activada y forzada y una única política `<tabla>_plataforma` `FOR ALL` con `USING` y `WITH CHECK` `app.es_plataforma()`; `preferencia_aviso` y `envio_correo` deben tener las políticas de su especificación; y toda tabla del esquema `abasto` sin `empresa_id` debe figurar en `infra/sql/tablas_plataforma.txt` (06 RF-PRU-001.CA2) en la misma revisión que la crea.
 - **Fuentes:** [ESP Roles] ("por defecto no ve datos comerciales, solo resúmenes"; "para dar soporte la empresa lo autoriza y queda registrado"); [00 §5.1] (columna empresa_id: No, Ref); [00 §9]; 01 §3.5 (el super-admin sin acceso ve los Administradores de la empresa); 01 RF-ADM-050.CA2 y 06 RF-SEG-024.CA4 (detalle de la auditoría solo con acceso vigente).
@@ -368,7 +368,7 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `solicitud_plan_pago` | Sí | E, Sp, Pl | La API no devuelve `notas` a la empresa |
 | `acceso_soporte` | Sí | E, Sp, Esp (plataforma: leer, solicitar, revocar; RF-BD-006.CA3) | Trigger `app.validar_autorizacion_soporte` |
 | `auditoria` | Sí (nulo en plataforma) | Esp (RF-BD-006.CA6) | Solo inserción; purga por `app.purgar_auditoria` |
-| `notificacion` | Sí | E, Sp, U, más una permisiva de plataforma con `usuario_id = app.usuario_actual()` | La de plataforma es la bandeja propia del super-admin (01 §3.5) |
+| `notificacion` | Sí | E, Sp, U, más una permisiva de plataforma con `app.es_plataforma()` y `usuario_id = app.usuario_actual()` (plan B1, Tarea 4: sin `app.es_plataforma()` dentro de una empresa abriría al usuario sus avisos de otras empresas sin pasar por E) | La de plataforma es la bandeja propia del super-admin (01 §3.5) |
 | `alerta_plataforma` | Ref | Esp (RF-BD-006.CA4) | |
 | `configuracion_plataforma` | No | G | Solo inserción |
 | `resumen_empresa` | Ref | E, Sp, Pl-L | Escribe solo `abasto_worker` (salvo RF-BD-003.CA7) |
@@ -447,7 +447,28 @@ CREATE POLICY cambio_correo_plataforma ON abasto.cambio_correo FOR ALL TO abasto
 CREATE POLICY cambio_correo_administrador ON abasto.cambio_correo FOR SELECT TO abasto_api
   USING ((SELECT app.rol_actual()) = 'administrador'
          AND EXISTS (SELECT 1 FROM abasto.membresia m WHERE m.usuario_id = cambio_correo.usuario_id));
+CREATE POLICY auditoria_empresa ON abasto.auditoria FOR ALL TO abasto_api, abasto_worker
+  USING (empresa_id = (SELECT app.empresa_actual())) WITH CHECK (empresa_id = (SELECT app.empresa_actual()));
+CREATE POLICY auditoria_plataforma ON abasto.auditoria FOR ALL TO abasto_api, abasto_worker
+  USING (empresa_id IS NULL AND (SELECT app.es_plataforma()))
+  WITH CHECK (empresa_id IS NULL AND (SELECT app.es_plataforma()));
+CREATE POLICY auditoria_cuenta ON abasto.auditoria FOR INSERT TO abasto_api, abasto_worker
+  WITH CHECK (empresa_id IS NULL AND entidad = 'usuario' AND entidad_id = (SELECT app.usuario_actual())
+              AND (SELECT app.acceso_soporte_actual()) IS NULL);
+CREATE POLICY auditoria_soporte ON abasto.auditoria AS RESTRICTIVE FOR ALL TO abasto_api, abasto_worker
+  USING ((SELECT app.soporte_vigente())) WITH CHECK ((SELECT app.soporte_vigente()));
+CREATE POLICY notificacion_plataforma ON abasto.notificacion FOR ALL TO abasto_api
+  USING ((SELECT app.es_plataforma()) AND usuario_id = (SELECT app.usuario_actual()))
+  WITH CHECK ((SELECT app.es_plataforma()) AND usuario_id = (SELECT app.usuario_actual()));
+CREATE POLICY clave_idempotencia_usuario ON abasto.clave_idempotencia FOR ALL TO abasto_api
+  USING (usuario_id = (SELECT app.usuario_actual()))
+  WITH CHECK (usuario_id = (SELECT app.usuario_actual())
+              AND empresa_id IS NOT DISTINCT FROM (SELECT app.empresa_actual()));
+CREATE POLICY envio_correo_plataforma ON abasto.envio_correo FOR SELECT TO abasto_api, abasto_worker
+  USING (empresa_id IS NULL AND (SELECT app.es_plataforma()));
 ```
+
+**Notas de las políticas de la Tarea 4 (plan B1).** `auditoria_soporte` exige `app.soporte_vigente()` sin `app.puede_escribir()`, porque 07 RF-BD-021.CA8 manda escribir `soporte.lectura` justo cuando el rol es `soporte_lectura`; `auditoria` no tiene `UPDATE` ni `DELETE` para nadie en ejecución, así que no se abre ninguna escritura de datos. `auditoria_cuenta` deja insertar, sin acceso de soporte, la fila de una acción de cuenta (cambio de nombre, de términos, baja), que ocurre sin empresa y sin plataforma (01 RF-PLAT-100.CA4). En B1 ningún rol en ejecución inserta filas sin empresa en `envio_correo`: el primer correo de plataforma (B2) trae su política.
 
 ### 3.4 Tablas de la etapa 1
 
@@ -1882,13 +1903,37 @@ Cada cambio de `solicitud_privacidad` escribe `privacidad.solicitud_atendida` en
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** lo que sirve de evidencia no se puede cambiar: la auditoría, las versiones de configuración y de los planes, el consumo de IA y el panel congelado. Lo que cambia con el tiempo se versiona sin pisar: políticas por cierre, hechos por carga, resultados por corrida. Las recepciones no son de solo inserción porque 04 permite corregirlas mientras la OC sigue abierta (RF-COM-016); cada corrección queda en la auditoría.
 - **Criterios de aceptación:**
-  1. **CA1 (ubicuo).** Las tablas de solo inserción deben ser `auditoria`, `configuracion_motor`, `configuracion_plataforma`, `plan`, `consumo_ia` y `linea_base_panel`; los roles en ejecución no deben tener `UPDATE` ni `DELETE` sobre ellas, y cada una debe tener el trigger `app.prohibir_cambio` (mensaje `TABLA_SOLO_INSERCION`), que permite `DELETE` solo cuando `current_user` es `abasto_puerta` (dentro de `app.purgar_auditoria` o de `app.eliminar_datos_empresa_lote`), para que tampoco el dueño las cambie sin desactivarlo en una migración revisada.
+  1. **CA1 (ubicuo).** Las tablas de solo inserción deben ser `auditoria`, `configuracion_motor`, `configuracion_plataforma`, `plan`, `consumo_ia` y `linea_base_panel`; los roles en ejecución no deben tener `UPDATE` ni `DELETE` sobre ellas, y cada una debe tener el trigger `app.prohibir_cambio` (mensaje `TABLA_SOLO_INSERCION`), que permite `DELETE` solo cuando `current_user` es `abasto_puerta` (dentro de `app.purgar_auditoria` o de `app.eliminar_datos_empresa_lote`), para que tampoco el dueño las cambie sin desactivarlo en una migración revisada; el trigger rechaza también `TRUNCATE` (disparador por sentencia `<tabla>_prohibir_vaciado`), que no dispara los triggers por fila y que el dueño tiene (plan B1, Tarea 4).
   2. **CA2 (ubicuo).** Las tablas versionadas deben seguir su mecanismo: `configuracion_motor` por `version`; `configuracion_plataforma` y `plan` por `vigente_desde`; `politica_asignada` por `vigente_hasta` y `reemplaza_a_id`; `venta`, `foto_stock` y `comprometido` por `carga_id`, `carga_cobertura` y `reemplazada_por_carga_id`; `resultado_motor`, `resultado_motor_explicacion`, `resultado_traslado` y `plazo_medido` por `corrida_id`; `linea_base` inmutable al congelarse.
   3. **CA3 (ubicuo).** Para leer "lo vigente" la API y el trabajador deben usar una sola función o vista por tabla versionada (`app.configuracion_vigente(clave)`, `app.plan_vigente(codigo)`, la versión mayor vigente de `configuracion_motor`, `vigente_hasta IS NULL`, las vistas de C1, `empresa.corrida_vigente_id`), y ninguna consulta debe reimplementar esa regla.
   4. **CA4 (si no deseado).** Si hay que corregir un dato de una tabla de solo inserción, entonces la corrección debe ser una fila nueva y nunca un cambio de la fila original: una versión nueva en `configuracion_motor`, `configuracion_plataforma` o `plan`, y en `auditoria` o `consumo_ia` una fila de auditoría que explique la corrección (no se insertan consumos negativos).
   5. **CA5 (ubicuo).** Las únicas excepciones son el borrado de una empresa (RF-BD-030), que se hace solo por la función de puerta `app.eliminar_datos_empresa_lote`, y la purga de `auditoria` por retención, que se hace solo por `app.purgar_auditoria`: borra las filas con `instante` anterior a hoy menos `retencion_auditoria_meses` (24) y conserva el registro mínimo de las empresas eliminadas (06 RF-SEG-023.CA3 y CA7).
 - **Fuentes:** [00 §5] (tablas de hechos versionadas; configuración inmutable); 01 RF-PLAT-060.CA2 y RF-ADM-005.CA3 (versiones de plan); 04 RF-COM-016 (corrección de recepciones); 06 RF-SEG-023 (purga de la auditoría); [ESP Arquitectura] (auditoría de lo importante); [ESP Motor] (configuración versionada); [PMD §2 puntos 9 a 11].
 - **Relacionados:** RF-BD-013; RF-BD-016; RF-BD-021; RF-BD-022.
+
+**Especificación (normativa).** Plan B1, Tarea 4. Las tres funciones son `SECURITY INVOKER` y `SET search_path = ''`. `app.prohibir_cambio` no tiene `EXECUTE` para nadie (solo la usan disparadores); las otras dos, `EXECUTE` solo para `abasto_api` y `abasto_worker`. Cada tabla de solo inserción lleva `<t>_prohibir_cambio` (`BEFORE UPDATE OR DELETE ... FOR EACH ROW`) y `<t>_prohibir_vaciado` (`BEFORE TRUNCATE ... FOR EACH STATEMENT`).
+
+```sql
+CREATE FUNCTION app.prohibir_cambio() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'DELETE' AND current_user = 'abasto_puerta' THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION 'TABLA_SOLO_INSERCION' USING ERRCODE = 'P0001', DETAIL = TG_TABLE_NAME || ': ' || TG_OP;
+END $$;
+
+CREATE FUNCTION app.configuracion_vigente(p_clave text) RETURNS jsonb
+  LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT c.valor FROM abasto.configuracion_plataforma c
+  WHERE c.clave = p_clave AND c.vigente_desde <= now() ORDER BY c.vigente_desde DESC LIMIT 1
+$$;
+
+CREATE FUNCTION app.plan_vigente(p_codigo text) RETURNS SETOF abasto.plan ROWS 1
+  LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT p.* FROM abasto.plan p
+  WHERE p.codigo = p_codigo AND p.vigente_desde <= now() ORDER BY p.vigente_desde DESC LIMIT 1
+$$;
+```
 
 #### RF-BD-021 · Registro de auditoría
 

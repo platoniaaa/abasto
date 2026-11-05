@@ -8,16 +8,20 @@ import re
 import secrets
 import time
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractAsyncContextManager, contextmanager
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
+import pytest
+from datos.minimos import EmpresaMinima
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from utiles_bd import UrlsBase
 
-from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto
+from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa, sesion_de_plataforma
 from infra.seeds.sinteticos import correo_sintetico
 
 EMPRESA_A = UUID("0a0a0a0a-0000-4000-8000-00000000000a")
@@ -256,7 +260,7 @@ def sembrar_dos_empresas(urls: UrlsBase) -> SemillaAB:
                 "INSERT INTO abasto.membresia_sucursal (empresa_id, membresia_id, sucursal_id) VALUES (%s, %s, %s)",
                 (empresa, membresia, sucursal),
             )
-        fila = con.execute("SELECT id FROM abasto.plan WHERE codigo = 'gratis' ORDER BY vigente_desde DESC LIMIT 1").fetchone()
+        fila = con.execute("SELECT id FROM app.plan_vigente('gratis')").fetchone()
         assert fila is not None
         plan_gratis: UUID = fila[0]
         for empresa in (s.empresa_a, s.empresa_b):
@@ -311,3 +315,86 @@ def agregar_administrador(url_migraciones: str, empresa_id: UUID, correo: str) -
         con.execute(_INSERTAR_USUARIO, (usuario, f"ba-{usuario.hex[:8]}", correo, "Usuario Administrador", False))
         con.execute(_SEMBRAR_MEMBRESIA, (membresia, empresa_id, usuario, "administrador"))
     return usuario, membresia
+
+
+# ---------------------------------------------------------------- Tarea 4: contextos para las pruebas de auditoría y avisos
+
+SOLICITUD_A = "5f0c1d2e-3a4b-4c5d-8e6f-00000000000a"
+
+
+def contexto_de(
+    empresa: EmpresaMinima,
+    usuario_id: UUID | None,
+    rol: str = "administrador",
+    *,
+    actor_tipo: str = "usuario",
+    acceso_soporte_id: UUID | None = None,
+) -> ContextoC7:
+    """El contexto de `usuario_id` con `rol` en `empresa`, con todas las sucursales."""
+    return ContextoC7(
+        empresa_id=empresa.empresa_id,
+        usuario_id=usuario_id,
+        rol=RolContexto(rol),
+        sucursal_ids=TODAS,
+        acceso_soporte_id=acceso_soporte_id,
+        es_plataforma=False,
+        actor_tipo=ActorTipo(actor_tipo),
+        solicitud_id=SOLICITUD_A,
+    )
+
+
+def contexto_de_plataforma(super_admin_id: UUID) -> ContextoC7:
+    """El contexto de plataforma del super-admin: rol `plataforma`, sin empresa y actor `super_admin`."""
+    return ContextoC7(
+        empresa_id=None,
+        usuario_id=super_admin_id,
+        rol=RolContexto.PLATAFORMA,
+        sucursal_ids=TODAS,
+        acceso_soporte_id=None,
+        es_plataforma=True,
+        actor_tipo=ActorTipo.SUPER_ADMIN,
+        solicitud_id=SOLICITUD_A,
+    )
+
+
+def contexto_de_cuenta(usuario_id: UUID) -> ContextoC7:
+    """El contexto de una cuenta sin empresa: rol `usuario` y actor `usuario` (rutas U de 07 RF-API-008)."""
+    return ContextoC7(
+        empresa_id=None,
+        usuario_id=usuario_id,
+        rol=RolContexto.USUARIO,
+        sucursal_ids=TODAS,
+        acceso_soporte_id=None,
+        es_plataforma=False,
+        actor_tipo=ActorTipo.USUARIO,
+        solicitud_id=SOLICITUD_A,
+    )
+
+
+def abrir(motor: AsyncEngine, contexto: ContextoC7) -> AbstractAsyncContextManager[AsyncSession]:
+    """`sesion_de_plataforma` si el contexto es de plataforma; si no, `sesion_de_empresa`."""
+    if contexto.es_plataforma:
+        return sesion_de_plataforma(motor, contexto)
+    return sesion_de_empresa(motor, contexto)
+
+
+async def crear_acceso_soporte(motor: AsyncEngine, empresa: EmpresaMinima, alcance: str) -> UUID:
+    """El Administrador de `empresa` autoriza directo un acceso de soporte (`_nueva` a `autorizado`, 2 horas); devuelve su id."""
+    acceso = uuid4()
+    async with abrir(motor, contexto_de(empresa, empresa.administrador_id)) as sesion:
+        await sesion.execute(
+            text(
+                "INSERT INTO abasto.acceso_soporte (id, estado, alcance, motivo, duracion_horas, autorizado_por, autorizado_en, "
+                "vence_en) VALUES (:id, 'autorizado', :alcance, 'Revisión de la carga de prueba', 2, :admin, now(), "
+                "now() + interval '2 hours')"
+            ),
+            {"id": acceso, "alcance": alcance, "admin": empresa.administrador_id},
+        )
+    return acceso
+
+
+def sqlstate_de(error: pytest.ExceptionInfo[Any]) -> str | None:
+    """El SQLSTATE del error de base de datos que envuelve un `DBAPIError` de SQLAlchemy capturado con `pytest.raises`."""
+    causa = getattr(error.value, "orig", None)
+    estado = getattr(causa, "sqlstate", None)
+    return estado if isinstance(estado, str) else None

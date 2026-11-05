@@ -1,0 +1,171 @@
+"""Catálogo único de acciones auditadas (07 RF-BD-021.CA2; 06 RF-SEG-023.CA6; 01 §7.1 y RF-PLAT-101).
+
+Un miembro por acción: el nombre es el valor en mayúsculas con `.` cambiado por `_`. Salen de 01 §7.1, de 06 RF-SEG-023.CA6 y de
+las propias de 07 (§10, sin el patrón `mantencion.<script>`), menos las de la 2FA (`usuario.2fa_activada`,
+`usuario.2fa_desactivada`, `usuario.2fa_restablecida`, `usuario.2fa_bloqueo`, `usuario.codigos_respaldo_regenerados`), que llegan
+con B10 (C3). Cada bloque que agrega acciones (02 a 05) suma sus miembros y la prueba lee su capítulo. Se importa por módulo:
+`from abasto_api.auditoria.acciones import Accion`.
+"""
+
+from collections.abc import Mapping
+from enum import StrEnum
+from typing import Final
+
+
+class Accion(StrEnum):
+    """Lo que se audita, con la forma `<entidad>.<hecho>` en snake_case y el hecho en participio."""
+
+    EMPRESA_CREADA = "empresa.creada"
+    EMPRESA_DATOS_ACTUALIZADOS = "empresa.datos_actualizados"
+    EMPRESA_SUSPENDIDA = "empresa.suspendida"
+    EMPRESA_REACTIVADA = "empresa.reactivada"
+    EMPRESA_BORRADO_PROGRAMADO = "empresa.borrado_programado"
+    EMPRESA_BORRADO_CANCELADO = "empresa.borrado_cancelado"
+    EMPRESA_ELIMINADA = "empresa.eliminada"
+    EMPRESA_CORREO_OC_REANUDADO = "empresa.correo_oc_reanudado"
+    SUCURSAL_CREADA = "sucursal.creada"
+    SUCURSAL_ACTUALIZADA = "sucursal.actualizada"
+    SUCURSAL_DESACTIVADA = "sucursal.desactivada"
+    SUCURSAL_REACTIVADA = "sucursal.reactivada"
+    SUCURSAL_ELIMINADA = "sucursal.eliminada"
+    INVITACION_CREADA = "invitacion.creada"
+    INVITACION_REENVIADA = "invitacion.reenviada"
+    INVITACION_REVOCADA = "invitacion.revocada"
+    INVITACION_ACEPTADA = "invitacion.aceptada"
+    MEMBRESIA_ROL_CAMBIADO = "membresia.rol_cambiado"
+    MEMBRESIA_SUCURSALES_CAMBIADAS = "membresia.sucursales_cambiadas"
+    MEMBRESIA_DESACTIVADA = "membresia.desactivada"
+    MEMBRESIA_REACTIVADA = "membresia.reactivada"
+    USUARIO_CAMBIO_CORREO_PEDIDO = "usuario.cambio_correo_pedido"
+    USUARIO_CORREO_CAMBIADO = "usuario.correo_cambiado"
+    USUARIO_CAMBIO_CORREO_CANCELADO = "usuario.cambio_correo_cancelado"
+    USUARIO_CONTRASENA_CAMBIADA = "usuario.contrasena_cambiada"
+    USUARIO_NOMBRE_CAMBIADO = "usuario.nombre_cambiado"
+    USUARIO_TERMINOS_ACEPTADOS = "usuario.terminos_aceptados"
+    USUARIO_ELIMINADO = "usuario.eliminado"
+    USUARIO_BLOQUEADO = "usuario.bloqueado"
+    USUARIO_DESBLOQUEADO = "usuario.desbloqueado"
+    USUARIO_SESIONES_REVOCADAS = "usuario.sesiones_revocadas"
+    USUARIO_SUPER_ADMIN_OTORGADO = "usuario.super_admin_otorgado"
+    SUPER_ADMIN_INICIO_SESION = "super_admin.inicio_sesion"
+    SESION_BLOQUEO_POR_INTENTOS = "sesion.bloqueo_por_intentos"
+    PLAN_VERSION_CREADA = "plan.version_creada"
+    PLAN_ASIGNADO_CREADO = "plan_asignado.creado"
+    SOLICITUD_PLAN_CREADA = "solicitud_plan.creada"
+    SOLICITUD_PLAN_ESTADO_CAMBIADO = "solicitud_plan.estado_cambiado"
+    ACCESO_SOPORTE_SOLICITADO = "acceso_soporte.solicitado"
+    ACCESO_SOPORTE_AUTORIZADO = "acceso_soporte.autorizado"
+    ACCESO_SOPORTE_RECHAZADO = "acceso_soporte.rechazado"
+    ACCESO_SOPORTE_REVOCADO = "acceso_soporte.revocado"
+    ACCESO_SOPORTE_VENCIDO = "acceso_soporte.vencido"
+    SOPORTE_SESION_INICIADA = "soporte.sesion_iniciada"
+    SOPORTE_SESION_TERMINADA = "soporte.sesion_terminada"
+    SOPORTE_LECTURA = "soporte.lectura"
+    SOPORTE_ESCRITURA = "soporte.escritura"
+    SOPORTE_DESCARGA = "soporte.descarga"
+    CONFIGURACION_PLATAFORMA_CAMBIADA = "configuracion_plataforma.cambiada"
+    ALERTA_PLATAFORMA_ATENDIDA = "alerta_plataforma.atendida"
+    EXPORTACION_GENERADA = "exportacion.generada"
+    RESPALDO_RESTAURADO = "respaldo.restaurado"
+    SIMULACRO_EJECUTADO = "simulacro.ejecutado"
+    INCIDENTE_REGISTRADO = "incidente.registrado"
+    INCIDENTE_NOTIFICADO = "incidente.notificado"
+    CONTRATO_ENCARGO_ACEPTADO = "contrato_encargo.aceptado"
+    PRIVACIDAD_SOLICITUD_ATENDIDA = "privacidad.solicitud_atendida"
+    CONVERSACION_LEIDA_POR_SOPORTE = "conversacion.leida_por_soporte"
+    MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
+
+
+ACCIONES_DE_SEGURIDAD: Final[frozenset[Accion]] = frozenset(
+    {
+        Accion.SUPER_ADMIN_INICIO_SESION,
+        Accion.SESION_BLOQUEO_POR_INTENTOS,
+        Accion.USUARIO_BLOQUEADO,
+        Accion.USUARIO_DESBLOQUEADO,
+        Accion.USUARIO_SESIONES_REVOCADAS,
+        Accion.MEMBRESIA_ROL_CAMBIADO,
+        Accion.SOPORTE_LECTURA,
+        Accion.SOPORTE_ESCRITURA,
+        Accion.EXPORTACION_GENERADA,
+        Accion.EMPRESA_ELIMINADA,
+        Accion.RESPALDO_RESTAURADO,
+        Accion.SIMULACRO_EJECUTADO,
+        Accion.INCIDENTE_REGISTRADO,
+        Accion.INCIDENTE_NOTIFICADO,
+        Accion.USUARIO_TERMINOS_ACEPTADOS,
+        Accion.CONTRATO_ENCARGO_ACEPTADO,
+        Accion.PRIVACIDAD_SOLICITUD_ATENDIDA,
+    }
+)
+"""Las 17 acciones de seguridad de 06 RF-SEG-023.CA6 sin las de la 2FA: solo estas llevan `detalle.ip_origen`."""
+
+TEXTOS: Final[Mapping[Accion, str]] = {
+    Accion.EMPRESA_CREADA: "Creó la empresa",
+    Accion.EMPRESA_DATOS_ACTUALIZADOS: "Actualizó los datos de la empresa",
+    Accion.EMPRESA_SUSPENDIDA: "Suspendió la empresa",
+    Accion.EMPRESA_REACTIVADA: "Reactivó la empresa",
+    Accion.EMPRESA_BORRADO_PROGRAMADO: "Programó el borrado de la empresa",
+    Accion.EMPRESA_BORRADO_CANCELADO: "Canceló el borrado de la empresa",
+    Accion.EMPRESA_ELIMINADA: "Eliminó la empresa",
+    Accion.EMPRESA_CORREO_OC_REANUDADO: "Reanudó el envío de órdenes de compra por correo",
+    Accion.SUCURSAL_CREADA: "Creó la sucursal",
+    Accion.SUCURSAL_ACTUALIZADA: "Actualizó la sucursal",
+    Accion.SUCURSAL_DESACTIVADA: "Desactivó la sucursal",
+    Accion.SUCURSAL_REACTIVADA: "Reactivó la sucursal",
+    Accion.SUCURSAL_ELIMINADA: "Eliminó la sucursal",
+    Accion.INVITACION_CREADA: "Creó una invitación",
+    Accion.INVITACION_REENVIADA: "Reenvió una invitación",
+    Accion.INVITACION_REVOCADA: "Revocó una invitación",
+    Accion.INVITACION_ACEPTADA: "Aceptó una invitación",
+    Accion.MEMBRESIA_ROL_CAMBIADO: "Cambió el rol de un miembro del equipo",
+    Accion.MEMBRESIA_SUCURSALES_CAMBIADAS: "Cambió las sucursales de un miembro del equipo",
+    Accion.MEMBRESIA_DESACTIVADA: "Desactivó a un miembro del equipo",
+    Accion.MEMBRESIA_REACTIVADA: "Reactivó a un miembro del equipo",
+    Accion.USUARIO_CAMBIO_CORREO_PEDIDO: "Pidió el cambio de correo de una cuenta",
+    Accion.USUARIO_CORREO_CAMBIADO: "Cambió el correo de una cuenta",
+    Accion.USUARIO_CAMBIO_CORREO_CANCELADO: "Canceló el cambio de correo de una cuenta",
+    Accion.USUARIO_CONTRASENA_CAMBIADA: "Cambió su contraseña",
+    Accion.USUARIO_NOMBRE_CAMBIADO: "Cambió su nombre",
+    Accion.USUARIO_TERMINOS_ACEPTADOS: "Aceptó los términos y condiciones",
+    Accion.USUARIO_ELIMINADO: "Eliminó su cuenta",
+    Accion.USUARIO_BLOQUEADO: "Bloqueó una cuenta",
+    Accion.USUARIO_DESBLOQUEADO: "Desbloqueó una cuenta",
+    Accion.USUARIO_SESIONES_REVOCADAS: "Revocó las sesiones de una cuenta",
+    Accion.USUARIO_SUPER_ADMIN_OTORGADO: "Otorgó el rol de super-admin",
+    Accion.SUPER_ADMIN_INICIO_SESION: "Inició sesión como super-admin",
+    Accion.SESION_BLOQUEO_POR_INTENTOS: "Bloqueó el ingreso por intentos fallidos",
+    Accion.PLAN_VERSION_CREADA: "Creó una versión de un plan",
+    Accion.PLAN_ASIGNADO_CREADO: "Asignó un plan a una empresa",
+    Accion.SOLICITUD_PLAN_CREADA: "Creó una solicitud de plan de pago",
+    Accion.SOLICITUD_PLAN_ESTADO_CAMBIADO: "Cambió el estado de una solicitud de plan de pago",
+    Accion.ACCESO_SOPORTE_SOLICITADO: "Solicitó un acceso de soporte",
+    Accion.ACCESO_SOPORTE_AUTORIZADO: "Autorizó un acceso de soporte",
+    Accion.ACCESO_SOPORTE_RECHAZADO: "Rechazó un acceso de soporte",
+    Accion.ACCESO_SOPORTE_REVOCADO: "Revocó un acceso de soporte",
+    Accion.ACCESO_SOPORTE_VENCIDO: "Venció un acceso de soporte",
+    Accion.SOPORTE_SESION_INICIADA: "Inició una sesión de soporte",
+    Accion.SOPORTE_SESION_TERMINADA: "Terminó una sesión de soporte",
+    Accion.SOPORTE_LECTURA: "Leyó datos en modo soporte",
+    Accion.SOPORTE_ESCRITURA: "Escribió datos en modo soporte",
+    Accion.SOPORTE_DESCARGA: "Descargó datos en modo soporte",
+    Accion.CONFIGURACION_PLATAFORMA_CAMBIADA: "Cambió la configuración de la plataforma",
+    Accion.ALERTA_PLATAFORMA_ATENDIDA: "Atendió una alerta de la plataforma",
+    Accion.EXPORTACION_GENERADA: "Generó una exportación",
+    Accion.RESPALDO_RESTAURADO: "Restauró un respaldo",
+    Accion.SIMULACRO_EJECUTADO: "Ejecutó un simulacro de restauración",
+    Accion.INCIDENTE_REGISTRADO: "Registró un incidente de seguridad",
+    Accion.INCIDENTE_NOTIFICADO: "Notificó un incidente de seguridad",
+    Accion.CONTRATO_ENCARGO_ACEPTADO: "Aceptó el contrato de encargo de tratamiento",
+    Accion.PRIVACIDAD_SOLICITUD_ATENDIDA: "Atendió una solicitud de privacidad",
+    Accion.CONVERSACION_LEIDA_POR_SOPORTE: "Leyó una conversación en modo soporte",
+    Accion.MANTENCION_MIGRACION_DATOS: "Aplicó una migración de datos",
+}
+"""La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
+
+
+def texto_de(accion: str) -> str:
+    """El texto de `accion`, o el mismo código si no está en el catálogo (01 RF-PLAT-101)."""
+    try:
+        return TEXTOS[Accion(accion)]
+    except ValueError:
+        return accion

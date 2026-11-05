@@ -243,13 +243,13 @@ async def base_responde(motor: AsyncEngine) -> bool:
 
 
 async def leer_claves_plataforma(motor: AsyncEngine, nombres: Sequence[str]) -> dict[str, object]:
-    """Clave → valor vigente (la fila de mayor `vigente_desde` que no sea futura) de las `nombres` que existan."""
+    """Clave → valor vigente de las `nombres` que existan, leído con `app.configuracion_vigente` (07 RF-BD-020.CA3)."""
     try:
         async with motor.connect() as conexion:
             filas = await conexion.execute(
                 text(
-                    "SELECT DISTINCT ON (clave) clave, valor FROM abasto.configuracion_plataforma "
-                    "WHERE clave = ANY(:nombres) AND vigente_desde <= now() ORDER BY clave, vigente_desde DESC"
+                    "SELECT n, app.configuracion_vigente(n) FROM unnest(CAST(:nombres AS text[])) AS n "
+                    "WHERE app.configuracion_vigente(n) IS NOT NULL"
                 ),
                 {"nombres": list(nombres)},
             )

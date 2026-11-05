@@ -77,6 +77,7 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
     disparador = ("abasto_owner", False, "v", "plpgsql", vacio)  # función de disparador: INVOKER, VOLATILE, plpgsql
     assert filas == {
         "acceso_soporte_actual": contexto,
+        "configuracion_vigente": contexto,  # B1, Tarea 4
         "empresa_actual": contexto,
         "es_plataforma": contexto,
         "es_super_admin": ("abasto_puerta", True, "s", "sql", vacio),  # función de puerta (B1, Tarea 2)
@@ -84,6 +85,8 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "fijar_contexto": ("abasto_owner", False, "v", "plpgsql", vacio),
         "limites_validos": ("abasto_owner", False, "i", "sql", vacio),  # IMMUTABLE (B1, Tarea 3)
         "marcar_actualizacion": ("abasto_owner", False, "v", "plpgsql", vacio),
+        "plan_vigente": contexto,  # B1, Tarea 4
+        "prohibir_cambio": disparador,  # B1, Tarea 4
         "puede_escribir": contexto,
         "rol_actual": contexto,
         "soporte_vigente": ("abasto_puerta", True, "v", "sql", vacio),  # función de puerta VOLATILE (B1, Tarea 3)

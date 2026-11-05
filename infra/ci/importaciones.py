@@ -274,3 +274,38 @@ def cambios_de_contexto_fuera_de_lugar(raiz: Path) -> list[tuple[str, str]]:
             if isinstance(nodo, ast.Call) and _nombre_de_llamada(nodo) == CAMBIO_DE_CONTEXTO:
                 encontrados.add((ruta, CAMBIO_DE_CONTEXTO))
     return sorted(encontrados)
+
+
+# --- Vigencia y auditoría (07 RF-BD-020.CA3, RF-BD-021.CA2; Tarea 4 de B1) ----------------------------------------------------
+
+_VIGENCIA_REIMPLEMENTADA = re.compile(
+    r"\bvigente_desde\b\s*(?:<=|>=|<|>|DESC\b)|\bORDER\s+BY\b[^\n]*\bvigente_desde\b", re.IGNORECASE
+)
+"""`vigente_desde` seguido de `<`, `<=`, `>`, `>=` o `DESC`, o con `ORDER BY` y `vigente_desde` en la misma línea."""
+_INSERT_EN_AUDITORIA = re.compile(r"INSERT\s+INTO\s+abasto\.auditoria\b", re.IGNORECASE)
+
+
+def reimplementaciones_de_vigencia(raiz: Path, excluir: Sequence[str] = ()) -> list[tuple[str, int]]:
+    """Pares (ruta relativa a `raiz`, línea) de cada reimplementación de "lo vigente" de una tabla versionada.
+
+    Quien necesita la configuración o el plan vigentes usa `app.configuracion_vigente` o `app.plan_vigente`; ninguna consulta
+    compara ni ordena por `vigente_desde`. `excluir` son rutas relativas a `raiz` que no se revisan.
+    """
+    encontradas: list[tuple[str, int]] = []
+    for archivo in _archivos_python(raiz):
+        ruta = archivo.relative_to(raiz).as_posix()
+        if ruta in excluir:
+            continue
+        for numero, linea in enumerate(archivo.read_text(encoding="utf-8").splitlines(), start=1):
+            if _VIGENCIA_REIMPLEMENTADA.search(linea):
+                encontradas.append((ruta, numero))
+    return encontradas
+
+
+def inserciones_en_auditoria(raiz: Path) -> list[str]:
+    """Rutas (relativas a `raiz`, ordenadas) de los archivos con `INSERT INTO abasto.auditoria`, sin importar mayúsculas."""
+    return [
+        archivo.relative_to(raiz).as_posix()
+        for archivo in _archivos_python(raiz)
+        if _INSERT_EN_AUDITORIA.search(archivo.read_text(encoding="utf-8"))
+    ]

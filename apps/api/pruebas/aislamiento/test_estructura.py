@@ -25,9 +25,10 @@ from infra.rutas import RAIZ_REPO, RUTA_00
 LISTA_PLATAFORMA = RAIZ_REPO / "infra" / "sql" / "tablas_plataforma.txt"
 LISTA_EXTERNOS = RAIZ_REPO / "infra" / "sql" / "ids_externos.txt"
 CONFTEST_AISLAMIENTO = RAIZ_REPO / "apps" / "api" / "pruebas" / "aislamiento" / "conftest.py"
-# Las tablas reales con `empresa_id` (Tarea 3 de B1) se borran antes que `empresa`, para que sus claves foráneas no cuenten.
+# Las tablas reales con `empresa_id` (Tareas 3 y 4 de B1) se borran antes que `empresa`, para que sus claves foráneas no cuenten.
 _SIN_TABLAS_DE_EMPRESA = (
-    "DROP TABLE abasto.alerta_plataforma, abasto.acceso_soporte, abasto.plan_asignado, abasto.solicitud_plan_pago, "
+    "DROP TABLE abasto.envio_correo, abasto.clave_idempotencia, abasto.notificacion, abasto.auditoria, "
+    "abasto.alerta_plataforma, abasto.acceso_soporte, abasto.plan_asignado, abasto.solicitud_plan_pago, "
     "abasto.invitacion, abasto.membresia_sucursal, abasto.membresia, abasto.sucursal CASCADE;"
 )
 
@@ -110,9 +111,12 @@ def test_columnas_jsonb_de_modelos_lee_los_modelos_registrados() -> None:
 
 
 @pytest.mark.criterio("RF-PRU-001.CA7")
-def test_ids_externos_parte_sin_filas() -> None:
-    lineas = LISTA_EXTERNOS.read_text(encoding="utf-8").splitlines()
-    assert lineas and all(linea.startswith("#") or not linea.strip() for linea in lineas)
+def test_ids_externos_solo_el_id_del_proveedor_de_correo() -> None:
+    # Reemplaza a `test_ids_externos_parte_sin_filas`.
+    lineas = [x for x in LISTA_EXTERNOS.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
+    assert [linea.split("\t")[0] for linea in lineas] == ["envio_correo.proveedor_mensaje_id"] and all(
+        "\t" in linea for linea in lineas
+    )
 
 
 @pytest.mark.bd
@@ -201,15 +205,20 @@ def test_empresa_id_mal_definida_exige_que_la_fk_apunte_a_empresa_id(conexion_de
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
 @pytest.mark.criterio("RF-PRU-001.CA3")
-def test_empresa_id_mal_definida_admite_nulos_solo_en_auditoria_y_clave_idempotencia(conexion_desechable) -> None:
-    conexion_desechable.execute(
-        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
-        "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
-        "CREATE TABLE abasto.auditoria (empresa_id uuid REFERENCES abasto.empresa (id));"
-        "CREATE TABLE abasto.clave_idempotencia (empresa_id uuid REFERENCES abasto.empresa (id));"
-        "CREATE TABLE abasto.otra (empresa_id uuid REFERENCES abasto.empresa (id))"
-    )
+def test_empresa_id_mal_definida_admite_nulos_solo_en_auditoria_clave_idempotencia_y_envio_correo(conexion_desechable) -> None:
+    # Reemplaza la prueba de B0: `auditoria`, `clave_idempotencia` y `envio_correo` ya existen con `empresa_id` nulo.
+    conexion_desechable.execute("CREATE TABLE abasto.otra (empresa_id uuid REFERENCES abasto.empresa (id))")
     assert pares(empresa_id_mal_definida(conexion_desechable)) == [("empresa_id_nulo", "abasto.otra")]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA1")
+def test_politicas_de_empresa_faltantes_usa_las_de_la_especificacion_en_las_tablas_esp(conexion_desechable) -> None:
+    conexion_desechable.execute("DROP POLICY clave_idempotencia_usuario ON abasto.clave_idempotencia")
+    assert politicas_de_empresa_faltantes(conexion_desechable) == [
+        Hallazgo("politica_faltante", "abasto.clave_idempotencia.clave_idempotencia_usuario", "la tabla no la tiene")
+    ]
 
 
 @pytest.mark.bd

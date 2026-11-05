@@ -116,8 +116,12 @@ def test_modelos_declaran_su_modulo() -> None:
                 "acceso_soporte",
                 "alerta_plataforma",
                 "cambio_correo",
+                "auditoria",
+                "notificacion",
             )
         },
+        "clave_idempotencia": {"modulo": "tecnicas"},
+        "envio_correo": {"modulo": "operacion"},
     }
 
 

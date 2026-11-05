@@ -216,6 +216,21 @@ async def motores_migrados(config_migrada: Configuracion) -> AsyncIterator[Motor
 
 
 @pytest.fixture
+async def motores_desechables(config_migrada: Configuracion, base_desechable: UrlsBase) -> AsyncIterator[Motores]:
+    """Los motores de la API y del trabajador hacia `base_desechable`; al terminar la prueba se cierran los dos pools.
+
+    Es por prueba y distinta de `motores_de_una_conexion` (Tarea 2). La base desechable se puede modificar: sirve para pruebas que
+    revocan un privilegio o siembran con `conexion_desechable` y luego miran lo que ve cada rol.
+    """
+    motores = crear_motores(_config_hacia(config_migrada, base_desechable), ClavesPlataforma.por_defecto())
+    try:
+        yield motores
+    finally:
+        await motores.api.dispose()
+        await motores.trabajador.dispose()
+
+
+@pytest.fixture
 def rol_temporal_dueno(base_desechable: UrlsBase, conexion_admin: psycopg.Connection[Any]) -> Iterator[RolTemporal]:
     """Un rol de inicio de sesión temporal, dueño de `abasto.demo` en `base_desechable`; se borra al terminar la prueba."""
     nombre = _nombre_nuevo("abasto_dueno_prueba")

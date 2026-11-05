@@ -104,6 +104,19 @@ class CausaCancelacionCambioCorreo(StrEnum):
     CANCELADO_SUPER_ADMIN = "cancelado_super_admin"
 
 
+class EstadoEnvioCorreo(StrEnum):
+    EN_COLA = "en_cola"
+    ENVIADO = "enviado"
+    REBOTADO = "rebotado"
+    FALLIDO = "fallido"
+    SUPRIMIDO_EN_PRUEBAS = "suprimido_en_pruebas"
+
+
+class EstadoClaveIdempotencia(StrEnum):
+    EN_CURSO = "en_curso"
+    COMPLETADA = "completada"
+
+
 CLAVES_LIMITES_PROPIOS: tuple[str, ...] = ("limite_sucursales", "limite_usuarios", "limite_productos", "ia_tope_mensual_usd")
 """Las únicas claves que admite `plan_asignado.limites_propios` (07 RF-BD-010.CA7)."""
 

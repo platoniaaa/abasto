@@ -1001,7 +1001,7 @@ Esta sección desarrolla la matriz de 00 §9. Para las acciones de los capítulo
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** cada usuario tiene una bandeja con los avisos de los eventos que le tocan, de todas sus empresas. Al abrir un aviso llega a lo que lo causó.
 - **Criterios de aceptación:**
-  1. **CA1 (ubicuo).** Abasto debe mostrar en la barra superior un ícono de avisos con el número de avisos no leídos del usuario, que se actualiza sin recargar la página (frecuencia fijada por 06).
+  1. **CA1 (ubicuo).** Abasto debe mostrar en la barra superior un ícono de avisos con el número de avisos no leídos del usuario, que se actualiza sin recargar la página (cada `avisos_refresco_segundos`, 00 §8.6; D26 del plan B1).
   2. **CA2 (ubicuo).** Abasto debe listar los avisos del más nuevo al más antiguo, con texto, empresa, fecha y hora y marca de no leído, con el filtro "Solo no leídos".
   3. **CA3 (por evento).** Cuando el usuario abre un aviso, Abasto debe fijar `leida_en`, cambiar a la empresa del aviso si no es la activa (RF-PLAT-012.CA2) y abrir la entidad enlazada.
   4. **CA4 (por evento).** Cuando el usuario elige "Marcar todo como leído", Abasto debe fijar `leida_en` en todos sus avisos no leídos.

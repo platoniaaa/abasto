@@ -58,6 +58,8 @@ def _huella_del_esquema(url: str) -> tuple[set[str], set[str], dict[str, int]]:
         tablas = sorted({c.split(".")[0] for c in columnas})
         filas = {}
         for tabla in tablas:
+            if tabla == "auditoria":
+                continue  # de solo inserción: la fila que dejó la subida de una revisión de datos no se borra al bajarla
             consulta = sql.SQL("SELECT count(*) FROM abasto.{}").format(sql.Identifier(tabla))
             fila = con.execute(consulta).fetchone()
             assert fila is not None

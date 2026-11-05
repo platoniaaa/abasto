@@ -4,7 +4,7 @@ Cada columna del esquema `abasto` cuyo nombre contiene, como palabra separada po
 `nombre`, `contacto`, `direccion`, `ip`, `valor`, `etiqueta` o `respuesta` figura aquí con su finalidad y su retención. La prueba
 `apps/api/pruebas/seguridad/test_inventario_datos_personales.py` (06 RF-SEG-025.CA3, adelantado de B2) falla si una columna así
 no está en la tabla. Desde B1 hay datos de personas en `usuario`, en las invitaciones, en el contacto de las solicitudes de plan de pago, en el correo
-nuevo de un cambio de correo y en las preferencias de aviso; las columnas de `plan`, `feriado` y `configuracion_plataforma`
+nuevo de un cambio de correo, en las preferencias de aviso, en el registro de envíos de correo y en la auditoría; las columnas de `plan`, `feriado` y `configuracion_plataforma`
 guardan datos de referencia de la plataforma.
 
 ## Inventario
@@ -31,3 +31,9 @@ guardan datos de referencia de la plataforma.
 | `solicitud_plan_pago.contacto_telefono` | Teléfono de la persona de contacto de la solicitud | Llamar a la empresa para activar el plan de pago | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `preferencia_aviso.por_correo` | Si la persona quiere recibir un aviso por correo | Respetar su elección de avisos por correo | Mientras la cuenta exista |
 | `cambio_correo.correo_nuevo` | Correo nuevo que pidió la persona en un cambio asistido | Confirmar la dirección nueva y aplicar el cambio | Mientras la cuenta exista |
+| `clave_idempotencia.respuesta` | Respuesta guardada de una petición, que puede traer datos de la persona que la hizo | Repetirla ante un reintento sin hacer la acción dos veces (07 RF-API-005) | `idempotencia_vigencia_horas` (24 h); la purga llega con B3 |
+| `envio_correo.destinatario` | Correo de la persona que recibe un mensaje | Registrar el envío y su resultado | `retencion_envio_correo_meses` (12) |
+| `auditoria.detalle` | Datos de contexto de una acción; puede traer `ip_origen` en las acciones de seguridad | Saber quién hizo qué y detectar accesos indebidos (06 RF-SEG-023) | `retencion_auditoria_meses` (24) |
+| `notificacion.requiere_correo` | Si el aviso debe salir también por correo a la persona | Decidir qué avisos se envían por correo según su preferencia (01 RF-PLAT-111) | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `notificacion.enviada_por_correo_en` | Instante en que el aviso salió por correo | No enviar dos veces el mismo aviso | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `notificacion.correo_intentos` | Cuántas veces se intentó enviar el aviso por correo | Reintentar el envío con un tope (`correo_reintentos_max`) | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |

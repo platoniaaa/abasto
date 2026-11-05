@@ -175,3 +175,46 @@ cambio_correo.confirmaciones
 cambio_correo.causa_cancelacion
 cambio_correo.aplicado_en
 cambio_correo.creado_por
+
+# 00 §5.1 (auditoria)
+auditoria.instante
+auditoria.actor_usuario_id
+auditoria.actor_tipo
+auditoria.acceso_soporte_id
+auditoria.accion
+auditoria.entidad
+auditoria.entidad_id
+auditoria.antes
+auditoria.despues
+
+# 00 §5.1 (notificacion)
+notificacion.usuario_id
+notificacion.evento
+notificacion.entidad
+notificacion.entidad_id
+notificacion.texto
+notificacion.leida_en
+notificacion.enviada_por_correo_en
+notificacion.cantidad_agrupada
+notificacion.agrupacion_clave
+notificacion.requiere_correo
+
+# 00 §5.1 (envio_correo)
+envio_correo.plantilla
+envio_correo.entidad
+envio_correo.entidad_id
+envio_correo.destinatario
+envio_correo.estado
+envio_correo.proveedor_mensaje_id
+envio_correo.intentos
+envio_correo.ultimo_error
+
+# 07 §3.4.8 (clave_idempotencia)
+clave_idempotencia.usuario_id
+clave_idempotencia.clave
+clave_idempotencia.metodo
+clave_idempotencia.ruta
+clave_idempotencia.hash_cuerpo
+clave_idempotencia.estado
+clave_idempotencia.respuesta
+clave_idempotencia.vence_en

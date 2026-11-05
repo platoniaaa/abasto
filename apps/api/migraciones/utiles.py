@@ -9,11 +9,14 @@ empiezan con dígitos y no se pueden importar; lo que una revisión comparte con
 import csv
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
+
+from abasto_api.auditoria.acciones import Accion
+from abasto_api.semilla import valores_configuracion_semilla
 
 ROL_DUENO = "abasto_owner"
 
@@ -123,3 +126,52 @@ def huella_de_referencia(conexion: Connection) -> str:
         ) filas
     """
     return str(conexion.execute(text(consulta)).scalar_one())
+
+
+# --- Revisiones de datos de B1: siembra por lotes y auditoría de la migración (07 RF-BD-028.CA3, RF-BD-021.CA7) ----------------
+
+CARPETA_B1_AVISOS = RUTA_DATOS / "20261102_b1_avisos"
+VIGENTE_DESDE_B1 = "2026-11-02T00:00:00-03:00"
+
+
+def lotes[T](filas: Sequence[T], tamano: int) -> Iterator[Sequence[T]]:
+    """`filas` en trozos de `tamano` (el último puede ser menor). Lanza `ValueError` si `tamano` no es positivo."""
+    if tamano <= 0:
+        raise ValueError("El tamaño de lote debe ser positivo.")
+    for inicio in range(0, len(filas), tamano):
+        yield filas[inicio : inicio + tamano]
+
+
+def sembrar_configuracion(conexion: Connection, carpeta: Path, vigente_desde: str) -> int:
+    """Inserta `carpeta/configuracion_plataforma.json` en `configuracion_plataforma` con `vigente_desde`; devuelve las nuevas.
+
+    El archivo es `{clave: {"valor": ..., "motivo": ...}}`. Inserta por lotes de `purga_lote_filas` con `insertar_si_no_existe`,
+    así que correrlo otra vez devuelve 0. Escribe con el rol de la conexión: la revisión lo llama con `abasto_migraciones`.
+    """
+    entradas: dict[str, dict[str, object]] = json.loads((carpeta / "configuracion_plataforma.json").read_text(encoding="utf-8"))
+    filas = [
+        {"clave": clave, "valor": e["valor"], "vigente_desde": vigente_desde, "motivo": e["motivo"]}
+        for clave, e in entradas.items()
+    ]
+    tamano = int(str(valores_configuracion_semilla()["purga_lote_filas"]))
+    return sum(insertar_si_no_existe(conexion, "configuracion_plataforma", lote) for lote in lotes(filas, tamano))
+
+
+def registrar_migracion_datos(conexion: Connection, revision: str, tabla: str, filas: int) -> None:
+    """Deja la fila de `auditoria` que prueba que la revisión de datos corrió, aunque haya insertado 0 filas.
+
+    Es del sistema, sin empresa ni persona (`actor_tipo = 'sistema'`), de canal `script`, con la revisión como traza y
+    `detalle = {"revision": <id>, "filas": <n>}`. Toda revisión de datos posterior a la auditoría la llama.
+    """
+    conexion.execute(
+        text(
+            "INSERT INTO abasto.auditoria (empresa_id, actor_usuario_id, actor_tipo, accion, entidad, entidad_id, detalle, "
+            "traza_id, canal) VALUES (NULL, NULL, 'sistema', :accion, :tabla, NULL, CAST(:detalle AS jsonb), :revision, 'script')"
+        ),
+        {
+            "accion": Accion.MANTENCION_MIGRACION_DATOS.value,
+            "tabla": tabla,
+            "detalle": json.dumps({"revision": revision, "filas": filas}),
+            "revision": revision,
+        },
+    )

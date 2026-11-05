@@ -46,13 +46,15 @@ _MES_EN_NOMBRE = re.compile(rf"(^|_)({'|'.join(_MESES)})(_|$)")
 _EMPRESA_ACTUAL = re.compile(r"^(app\.)?empresa_actual\(\)$")
 
 # 06 RF-PRU-001.CA3: únicas tablas cuyo `empresa_id` admite nulos.
-_TABLAS_CON_EMPRESA_NULA = frozenset({"auditoria", "clave_idempotencia", "alerta_plataforma"})
+_TABLAS_CON_EMPRESA_NULA = frozenset({"auditoria", "clave_idempotencia", "alerta_plataforma", "envio_correo"})
 _TABLA_EMPRESA = "empresa"
 
 # 07 §3.3.5 (Esp): tablas con `empresa_id` cuyas políticas no son las del patrón E y Sp; el catálogo exige sus nombres en lugar
-# de `<t>_empresa`, `<t>_soporte` y `<t>_soporte_borra`. La Tarea 4 suma `auditoria`.
+# de `<t>_empresa`, `<t>_soporte` y `<t>_soporte_borra`. `auditoria` y `clave_idempotencia` son Esp (Tarea 4 de B1).
 POLITICAS_ESPECIALES: Mapping[str, tuple[str, ...]] = {
     "alerta_plataforma": ("alerta_plataforma_lectura", "alerta_plataforma_cambia", "alerta_plataforma_inserta"),
+    "auditoria": ("auditoria_empresa", "auditoria_plataforma", "auditoria_cuenta", "auditoria_soporte"),
+    "clave_idempotencia": ("clave_idempotencia_usuario",),
 }
 
 _TABLAS_Y_VISTAS = ("r", "p", "v", "m", "f")
@@ -403,8 +405,8 @@ _COLUMNAS_DE_MATRIZ = ("rol", "esquema", "objeto", "tipo", "privilegio")
 _ESQUEMAS_DE_DUENOS = (*ESQUEMAS_ABASTO, "public")
 
 
-_TABLA_TECNICA_DE_ESTADO = "respaldo_ejecucion"
-"""Única tabla con `estado` técnico que no es una máquina de 00 §6 (07 RF-BD-002)."""
+_TABLAS_TECNICAS_DE_ESTADO = frozenset({"respaldo_ejecucion", "clave_idempotencia"})
+"""Tablas con `estado` técnico que no son una máquina de 00 §6 (07 RF-BD-002; `clave_idempotencia`: Tarea 4 de B1)."""
 _ASIGNA_EMPRESA_ID = re.compile(r'\bNEW\s*\.\s*"?empresa_id"?\s*:=|INTO\s+NEW\s*\.\s*"?empresa_id"?', re.IGNORECASE)
 
 
@@ -426,11 +428,10 @@ def tablas_de_estado_sin_validar_transicion(con: psycopg.Connection[Any]) -> lis
     """Tabla de `abasto` con columna `estado` sin disparador `app.validar_transicion`, o cuyo nombre no es una máquina sembrada.
 
     Reglas: `sin_validar_transicion` (la tabla no tiene un disparador que ejecute `app.validar_transicion`) y
-    `maquina_sin_sembrar` (el nombre de la tabla no es una `entidad` de `abasto.transicion_permitida`). Exenta
-    `respaldo_ejecucion`,
-    de estado técnico (07 RF-BD-002; decisión T2-8 del plan B1).
+    `maquina_sin_sembrar` (el nombre de la tabla no es una `entidad` de `abasto.transicion_permitida`). Exentas
+    `respaldo_ejecucion` y `clave_idempotencia`, de estado técnico (07 RF-BD-002; decisión T2-8 del plan B1).
     """
-    con_estado = {tabla for _, tabla, _, columna in _columnas(con) if columna == "estado"} - {_TABLA_TECNICA_DE_ESTADO}
+    con_estado = {tabla for _, tabla, _, columna in _columnas(con) if columna == "estado"} - _TABLAS_TECNICAS_DE_ESTADO
     con_disparador = tablas_con_validar_transicion(con)
     sembradas = {fila[0] for fila in con.execute("SELECT DISTINCT entidad FROM abasto.transicion_permitida").fetchall()}
     hallazgos: list[Hallazgo] = []
@@ -874,3 +875,39 @@ def objetos_en_public(con: psycopg.Connection[Any]) -> list[Hallazgo]:
     return sorted(
         Hallazgo("objeto_en_public", objeto, "las tablas y funciones de Abasto no van en public") for (objeto,) in filas
     )
+
+
+# --- Tablas de solo inserción (07 RF-BD-020.CA1; Tarea 4 de B1) -------------------------------------------------------------
+
+TABLAS_SOLO_INSERCION: tuple[str, ...] = (
+    "auditoria",
+    "configuracion_motor",
+    "configuracion_plataforma",
+    "plan",
+    "consumo_ia",
+    "linea_base_panel",
+)
+"""Las tablas de solo inserción de 07 RF-BD-020.CA1. Las que su bloque aún no crea se saltan hasta que existan."""
+
+
+def tablas_solo_insercion_sin_disparador(con: psycopg.Connection[Any], tablas: Sequence[str]) -> list[Hallazgo]:
+    """A cada tabla de `tablas` que existe en `abasto` le exige `<t>_prohibir_cambio` y `<t>_prohibir_vaciado`, habilitados y con
+    `app.prohibir_cambio` (07 RF-BD-020.CA1). Regla `solo_insercion_sin_disparador`, detalle `falta <disparador>`."""
+    hallazgos: list[Hallazgo] = []
+    for tabla in tablas:
+        if con.execute("SELECT to_regclass(%s)", (f"{ESQUEMA}.{tabla}",)).fetchone() == (None,):
+            continue
+        presentes = {
+            str(nombre)
+            for (nombre,) in con.execute(
+                "SELECT t.tgname FROM pg_trigger t WHERE t.tgrelid = to_regclass(%s) AND NOT t.tgisinternal "
+                "AND t.tgenabled <> 'D' AND t.tgfoid = to_regprocedure('app.prohibir_cambio()')",
+                (f"{ESQUEMA}.{tabla}",),
+            ).fetchall()
+        }
+        hallazgos.extend(
+            Hallazgo("solo_insercion_sin_disparador", f"{ESQUEMA}.{tabla}", f"falta {disparador}")
+            for disparador in (f"{tabla}_prohibir_cambio", f"{tabla}_prohibir_vaciado")
+            if disparador not in presentes
+        )
+    return sorted(hallazgos)

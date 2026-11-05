@@ -135,8 +135,8 @@ def downgrade() -> None:
 
 
 def plan_vigente(con: psycopg.Connection[Any], codigo: str) -> SimpleNamespace:
-    """La fila de `plan` de mayor `vigente_desde` para `codigo`, con las columnas como atributos."""
-    cursor = con.execute("SELECT * FROM abasto.plan WHERE codigo = %s ORDER BY vigente_desde DESC LIMIT 1", (codigo,))
+    """La fila vigente de `plan` para `codigo` (`app.plan_vigente`), con las columnas como atributos."""
+    cursor = con.execute("SELECT * FROM app.plan_vigente(%s)", (codigo,))
     fila = cursor.fetchone()
     assert fila is not None, f"No hay ninguna versión del plan {codigo!r}"
     assert cursor.description is not None
@@ -144,10 +144,10 @@ def plan_vigente(con: psycopg.Connection[Any], codigo: str) -> SimpleNamespace:
 
 
 def valores_vigentes(con: psycopg.Connection[Any]) -> dict[str, object]:
-    """Clave → valor vigente de `configuracion_plataforma` (el de mayor `vigente_desde` que no sea futuro)."""
+    """Clave → valor vigente de `configuracion_plataforma` (`app.configuracion_vigente`, 07 RF-BD-020.CA3)."""
     filas = con.execute(
-        "SELECT DISTINCT ON (clave) clave, valor FROM abasto.configuracion_plataforma WHERE vigente_desde <= now() "
-        "ORDER BY clave, vigente_desde DESC"
+        "SELECT c.clave, app.configuracion_vigente(c.clave) FROM (SELECT DISTINCT clave FROM abasto.configuracion_plataforma) c "
+        "WHERE app.configuracion_vigente(c.clave) IS NOT NULL"
     ).fetchall()
     return dict(filas)
 
@@ -273,3 +273,47 @@ def estados_del_check(con: psycopg.Connection[Any], tabla: str) -> set[str]:
     ).fetchone()
     assert fila is not None, f"abasto.{tabla} no tiene el CHECK ck_{tabla}_estado_valido"
     return set(re.findall(r"'([^']*)'::text", str(fila[0])))
+
+
+# ---------------------------------------------------------------- Tarea 4: columnas, índices y revisiones de datos
+
+REVISIONES_DE_DATOS_ANTERIORES_A_LA_AUDITORIA = frozenset({"20261101_1220_7b2d4e6a8c10_datos_referencia.py"})
+"""Las revisiones de datos anteriores a la auditoría de migraciones (07 RF-BD-028.CA3): no llaman a la auditoría."""
+
+_ID_DE_REVISION_EN_NOMBRE = re.compile(r"^\d{8}_\d{4}_([0-9a-f]+)_")
+
+
+def columnas_de(con: psycopg.Connection[Any], tabla: str) -> dict[str, tuple[str, bool]]:
+    """Columna → (`format_type`, admite nulos) de `abasto.<tabla>`."""
+    filas = con.execute(
+        "SELECT a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull FROM pg_attribute a "
+        "WHERE a.attrelid = to_regclass(%s) AND a.attnum > 0 AND NOT a.attisdropped",
+        (f"abasto.{tabla}",),
+    ).fetchall()
+    return {str(nombre): (str(tipo), bool(nulo)) for nombre, tipo, nulo in filas}
+
+
+def indices_de(con: psycopg.Connection[Any], tabla: str) -> set[str]:
+    """Los índices de `abasto.<tabla>` como `indexdef` sin lo anterior a `USING btree `: `(empresa_id, instante DESC)`."""
+    filas = con.execute("SELECT indexdef FROM pg_indexes WHERE schemaname = 'abasto' AND tablename = %s", (tabla,)).fetchall()
+    return {re.sub(r"^.*? USING btree ", "", str(fila[0])) for fila in filas}
+
+
+def revision_por_slug(slug: str) -> str:
+    """El id de la revisión de `migraciones/versions` cuyo archivo termina en `_<slug>.py`."""
+    coincidencias = sorted((RUTA_MIGRACIONES / "versions").glob(f"*_{slug}.py"))
+    assert len(coincidencias) == 1, f"se esperaba una revisión «{slug}» y hay {len(coincidencias)}"
+    encontrada = _ID_DE_REVISION_EN_NOMBRE.match(coincidencias[0].name)
+    assert encontrada is not None, coincidencias[0].name
+    return encontrada.group(1)
+
+
+def revisiones_de_datos_sin_auditoria(versiones: Path, anteriores: frozenset[str]) -> list[str]:
+    """Los archivos de `versiones` con `_datos_` en el nombre, fuera de `anteriores`, sin `registrar_migracion_datos(`."""
+    return sorted(
+        archivo.name
+        for archivo in versiones.glob("*.py")
+        if "_datos_" in archivo.name
+        and archivo.name not in anteriores
+        and "registrar_migracion_datos(" not in archivo.read_text(encoding="utf-8")
+    )
