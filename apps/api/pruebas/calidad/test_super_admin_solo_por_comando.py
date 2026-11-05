@@ -11,7 +11,7 @@ from infra.rutas import RAIZ_REPO
 
 def propiedades_de_entrada(contrato: dict[str, Any]) -> set[str]:
     """Los nombres de `properties` de cada esquema que alcanza un `requestBody` o un parámetro, siguiendo `$ref`, `allOf`,
-    `anyOf`, `oneOf`, `items` y `additionalProperties`."""
+    `anyOf`, `oneOf`, `items` y `additionalProperties`, más el `name` de cada parámetro."""
     vistos: set[str] = set()
     nombres: set[str] = set()
 
@@ -31,6 +31,9 @@ def propiedades_de_entrada(contrato: dict[str, Any]) -> set[str]:
             for parte in referencia.removeprefix("#/").split("/"):
                 destino = destino[parte]
             recorrer(destino)
+        nombre = nodo.get("name")
+        if isinstance(nombre, str) and "in" in nodo:
+            nombres.add(nombre)
         contenido = nodo.get("content")
         if isinstance(contenido, dict):
             recorrer(list(contenido.values()))
@@ -65,6 +68,7 @@ def test_el_recorrido_encuentra_las_marcas_en_cuerpos_y_parametros() -> None:
                 "post": {"requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Entrada"}}}}},
                 "get": {"parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}}]},
             },
+            "/c": {"get": {"parameters": [{"name": "es_super_admin", "in": "query", "schema": {"type": "boolean"}}]}},
             "/b": {"put": {"requestBody": {"$ref": "#/components/requestBodies/Cuerpo"}}},
         },
         "components": {
@@ -74,7 +78,9 @@ def test_el_recorrido_encuentra_las_marcas_en_cuerpos_y_parametros() -> None:
             },
         },
     }
-    assert propiedades_de_entrada(contrato) == {"es_super_admin", "role"}
+    assert propiedades_de_entrada(contrato) == {"es_super_admin", "role", "q"}
+    sin_cuerpo = {"paths": {"/c": contrato["paths"]["/c"]}}
+    assert propiedades_de_entrada(sin_cuerpo) == {"es_super_admin"}
 
 
 @pytest.mark.criterio("RF-ADM-001.CA2", "RF-BD-026.CA6")
