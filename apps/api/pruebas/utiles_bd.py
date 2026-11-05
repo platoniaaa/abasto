@@ -19,8 +19,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from abasto_api.config import Configuracion
 from abasto_api.ubicaciones import RUTA_ALEMBIC_INI, RUTA_MIGRACIONES
 from abasto_api.url_conexion import url_sqlalchemy
 from infra.ci.fijacion import version_en_package_lock as _version_en_package_lock
@@ -58,6 +60,11 @@ class RolTemporal:
 def motor_de(rol: RolTemporal) -> AsyncEngine:
     """Un motor asíncrono con el rol temporal. Quien lo pide lo cierra con `await motor.dispose()`."""
     return create_async_engine(url_sqlalchemy(rol.url))
+
+
+def config_hacia(config: Configuracion, base: UrlsBase) -> Configuracion:
+    """`config` con las URL de la API y del trabajador apuntando a `base`."""
+    return config.model_copy(update={"bd_api_url": SecretStr(base.api), "bd_trabajador_url": SecretStr(base.trabajador)})
 
 
 def urls_base(nombre: str, entorno: Mapping[str, str] = os.environ) -> UrlsBase:

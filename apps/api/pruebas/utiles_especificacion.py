@@ -458,3 +458,79 @@ def acciones_de_la_especificacion(ruta_01: Path, ruta_06: Path, ruta_07: Path) -
     linea = next(linea for linea in _lineas_de(ruta_07) if _LINEA_ACCIONES_DE_07 in linea)
     acciones.update(t for t in _TOKEN_ENTRE_COMILLAS.findall(linea) if "<" not in t)
     return acciones
+
+
+# --- Controles por ruta y lugares de los límites de 07 (Tarea 9 de B1) ---------------------------------------------------------
+
+_RUTA_DE_API = re.compile(r"^(GET|POST|PATCH|PUT|DELETE) (/api/v1/\S+)$")
+_CONTROL_DE_07 = re.compile(r"\b(Idem|Rev)\b")
+_PARAMETRO_DE_RUTA = re.compile(r"\{[^}]*\}")
+_ENCABEZADO_MAPA_DE_07 = "#### RF-API-008"
+_FIN_MAPA_DE_07 = "### 3.13"
+_TITULO_LUGARES_DE_07 = "**Dónde se comprueba cada límite o función (normativo):**"
+_TRABAJO_DE_07 = re.compile(r"^[a-z][a-z_]*\.[a-z][a-z_]*$")
+
+
+def normalizar_ruta(ruta: str) -> str:
+    """La ruta con cada `{parámetro}` reducido a `{}` (así la escribe 07 y así la compara la prueba con la de FastAPI)."""
+    return _PARAMETRO_DE_RUTA.sub("{}", ruta)
+
+
+def controles_de_07(ruta_07: Path) -> dict[tuple[str, str], set[str]]:
+    """`(método, ruta normalizada)` -> `{"Idem", "Rev"}` de cada ruta de las tablas de §3.12 (desde RF-API-008) cuya última
+    columna "Control" pide alguno. Solo se leen las filas con una o más rutas completas entre comillas invertidas
+    (`` `POST /api/v1/...` ``); las filas abreviadas de otros recursos no entran."""
+    lineas = _lineas_de(ruta_07)
+    inicio = next(i for i, linea in enumerate(lineas) if linea.startswith(_ENCABEZADO_MAPA_DE_07))
+    fin = next(i for i, linea in enumerate(lineas) if i > inicio and linea.startswith(_FIN_MAPA_DE_07))
+    mapa: dict[tuple[str, str], set[str]] = {}
+    for linea in lineas[inicio:fin]:
+        if not linea.startswith("| `"):
+            continue
+        celdas = _celdas(linea)
+        pedidos = set(_CONTROL_DE_07.findall(celdas[-1]))
+        if not pedidos:
+            continue
+        for token in _TOKEN_ENTRE_COMILLAS.findall(celdas[0]):
+            ruta = _RUTA_DE_API.match(token)
+            if ruta is not None:
+                mapa[(ruta.group(1), normalizar_ruta(ruta.group(2)))] = set(pedidos)
+    return mapa
+
+
+def excepciones_de_if_match_en_07(ruta_07: Path) -> frozenset[tuple[str, str]]:
+    """Las rutas que RF-API-006.CA2 exceptúa de `If-Match`: las que siguen a "se exceptúa" en su texto."""
+    texto = criterio_de(ruta_07, "RF-API-006", "CA2")
+    despues = texto.split("se exceptúa", 1)[1]
+    encontradas = (_RUTA_DE_API.match(token) for token in _TOKEN_ENTRE_COMILLAS.findall(despues))
+    return frozenset((m.group(1), m.group(2)) for m in encontradas if m is not None)
+
+
+def lugares_de_07(ruta_07: Path) -> dict[str, set[str]]:
+    """Clave de límite o función -> módulos donde se comprueba, de la tabla "Dónde se comprueba cada límite o función".
+
+    Una ruta (`POST /api/v1/membresias/{id}/activar`) va a `rutas/<primer segmento después de /api/v1/>.py` y un trabajo
+    (`cargas.procesar`) a `trabajos/<nombre antes del punto>.py`. Una clave sin rutas ni trabajos queda con el conjunto vacío.
+    """
+    lineas = _lineas_de(ruta_07)
+    inicio = next(i for i, linea in enumerate(lineas) if linea.startswith(_TITULO_LUGARES_DE_07))
+    lugares: dict[str, set[str]] = {}
+    for linea in lineas[inicio + 1 :]:
+        if linea.strip() and not linea.startswith("|"):
+            if lugares:
+                break
+            continue
+        if not linea.startswith("| `"):
+            continue
+        celdas = _celdas(linea)
+        claves = [t for t in _TOKEN_ENTRE_COMILLAS.findall(celdas[0]) if _NOMBRE_DE_CLAVE.fullmatch(t)]
+        modulos: set[str] = set()
+        for token in _TOKEN_ENTRE_COMILLAS.findall(celdas[1]):
+            ruta = _RUTA_DE_API.match(token)
+            if ruta is not None:
+                modulos.add(f"rutas/{ruta.group(2).removeprefix('/api/v1/').split('/')[0]}.py")
+            elif _TRABAJO_DE_07.match(token):
+                modulos.add(f"trabajos/{token.split('.')[0]}.py")
+        for clave in claves:
+            lugares[clave] = set(modulos)
+    return lugares

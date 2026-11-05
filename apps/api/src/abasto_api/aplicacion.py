@@ -30,6 +30,7 @@ from abasto_api.config import Configuracion, ErrorConfiguracion, cargar_configur
 from abasto_api.errores import CodigoError, ErrorAbasto, registrar_manejadores
 from abasto_api.errores.manejadores import respuesta_de_error
 from abasto_api.esquemas.base import rechazar_parametros_de_contexto
+from abasto_api.idempotencia import registrar_idempotencia
 from abasto_api.limites import LimiteCuerpo
 from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
 from abasto_api.registros import configurar_registros
@@ -235,6 +236,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     app.state.limitador = LimitadorTasa(reloj)
     app.state.claves_solicitud = CacheClavesSolicitud(reloj)
     registrar_manejadores(app, claves_iniciales)
+    registrar_idempotencia(app)  # antes de GuardaDeRol: el último que se agrega queda por fuera, y este va lo más adentro
 
     enrutador = APIRouter(prefix=PREFIJO_API, dependencies=[Depends(rechazar_parametros_de_contexto)])
     enrutador.include_router(salud.enrutador)

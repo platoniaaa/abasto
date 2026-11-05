@@ -8,6 +8,8 @@ Si la URL no es del clúster local (`127.0.0.1`), `conexion_migrada` se conecta 
 `esquema_vigente`, que únicamente la leen.
 """
 
+import asyncio
+import contextlib
 import json
 import os
 import secrets
@@ -21,6 +23,7 @@ import httpx
 import psycopg
 import psycopg.sql
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from utiles_api import cliente_de
@@ -28,6 +31,7 @@ from utiles_auth import ORIGEN_PRUEBA, EmisorDeTokens, MundoAuth, RelojFalso, Se
 from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_que_falla` se registra al importarla
     RolTemporal,
     UrlsBase,
+    config_hacia,
     es_url_local,
     migraciones_con_revision_que_falla,
     urls_base,
@@ -42,6 +46,7 @@ from utiles_monitoreo import (
     cliente_sin_relanzar,
     iniciar_con_transporte_en_memoria,
 )
+from utiles_planes import ClienteC6, EntornoC6
 
 from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.autenticacion.token import ESPERA_JWKS_SEGUNDOS, VerificadorToken
@@ -229,7 +234,7 @@ async def motores_desechables(config_migrada: Configuracion, base_desechable: Ur
     Es por prueba y distinta de `motores_de_una_conexion` (Tarea 2). La base desechable se puede modificar: sirve para pruebas que
     revocan un privilegio o siembran con `conexion_desechable` y luego miran lo que ve cada rol.
     """
-    motores = crear_motores(_config_hacia(config_migrada, base_desechable), ClavesPlataforma.por_defecto())
+    motores = crear_motores(config_hacia(config_migrada, base_desechable), ClavesPlataforma.por_defecto())
     try:
         yield motores
     finally:
@@ -305,11 +310,6 @@ def conexion_desechable(base_desechable: UrlsBase) -> Iterator[psycopg.Connectio
         yield conexion
 
 
-def _config_hacia(config: Configuracion, base: UrlsBase) -> Configuracion:
-    """`config` con las URL de la API y del trabajador apuntando a `base`."""
-    return config.model_copy(update={"bd_api_url": SecretStr(base.api), "bd_trabajador_url": SecretStr(base.trabajador)})
-
-
 @pytest.fixture
 def cliente_migrado(config_migrada: Configuracion) -> Iterator[TestClient]:
     """Un cliente de pruebas (con lifespan) de la aplicación contra la base migrada a la cabeza."""
@@ -321,7 +321,7 @@ def cliente_migrado(config_migrada: Configuracion) -> Iterator[TestClient]:
 def cliente_atrasado(config_migrada: Configuracion, base_desechable: UrlsBase) -> Iterator[TestClient]:
     """Un cliente cuya base desechable quedó una revisión por debajo de la cabeza (el código es más nuevo que la base)."""
     bajar_migraciones(base_desechable.migraciones, "-1")
-    with cliente_de(crear_aplicacion(_config_hacia(config_migrada, base_desechable))) as cliente:
+    with cliente_de(crear_aplicacion(config_hacia(config_migrada, base_desechable))) as cliente:
         yield cliente
 
 
@@ -331,7 +331,7 @@ def cliente_adelantado(
 ) -> Iterator[TestClient]:
     """Un cliente cuya base desechable tiene una revisión que el código no conoce (`ffffffffffff`): el código es más antiguo."""
     conexion_desechable.execute("UPDATE abasto.alembic_version SET version_num = 'ffffffffffff'")
-    with cliente_de(crear_aplicacion(_config_hacia(config_migrada, base_desechable))) as cliente:
+    with cliente_de(crear_aplicacion(config_hacia(config_migrada, base_desechable))) as cliente:
         yield cliente
 
 
@@ -454,7 +454,7 @@ async def motores_de_una_conexion(config_migrada: Configuracion, base_desechable
     Con una conexión, la transacción siguiente de una prueba reutiliza la del contexto anterior: así se ve si algo sobrevivió.
     """
     claves = ClavesPlataforma.por_defecto().con_valores({"bd_pool_api_max": 1, "bd_pool_trabajador_max": 1})
-    motores = crear_motores(_config_hacia(config_migrada, base_desechable), claves)
+    motores = crear_motores(config_hacia(config_migrada, base_desechable), claves)
     try:
         yield motores
     finally:
@@ -525,7 +525,7 @@ def mundo_auth(
             pila.enter_context(psycopg.connect(url, autocommit=True))
             for url in (base_desechable.admin, base_desechable.auth, base_desechable.migraciones)
         )
-        app, cliente = montar_mundo(_config_hacia(config_migrada, base_desechable), emisor_de_tokens, servidor_jwks, reloj_falso)
+        app, cliente = montar_mundo(config_hacia(config_migrada, base_desechable), emisor_de_tokens, servidor_jwks, reloj_falso)
         cliente = pila.enter_context(cliente)
         yield MundoAuth(
             base=base_desechable,
@@ -557,3 +557,69 @@ def transacciones(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, uuid.UUID 
     monkeypatch.setattr(adaptador, "sesion_de_empresa", espia_de_empresa)
     monkeypatch.setattr(adaptador, "sesion_de_plataforma", espia_de_plataforma)
     return abiertas
+
+
+def _cerrar_motores(motores: Motores) -> None:
+    """Cierra los pools de los dos motores en un bucle nuevo; si el bucle de la prueba ya terminó, no es un error."""
+
+    async def cerrar() -> None:
+        await motores.api.dispose()
+        await motores.trabajador.dispose()
+
+    with contextlib.suppress(Exception), asyncio.Runner(loop_factory=adaptador.fabrica_de_bucle) as ejecutor:
+        ejecutor.run(cerrar())
+
+
+@pytest.fixture
+def entorno_c6(config_migrada: Configuracion, base_desechable: UrlsBase) -> Iterator[EntornoC6]:
+    """Una base desechable por prueba y los motores hacia ella (`.base`, `.motores`, `.pids`); se cierran al terminar.
+
+    Es síncrona para que sirva a pruebas síncronas (con `TestClient`) y asíncronas (que usan `.motores` en su bucle).
+    """
+    motores = crear_motores(config_hacia(config_migrada, base_desechable), ClavesPlataforma.por_defecto())
+    try:
+        yield EntornoC6(base=base_desechable, motores=motores, pids=[])
+    finally:
+        _cerrar_motores(motores)
+
+
+def _aplicacion_c6(config_migrada: Configuracion, entorno: EntornoC6, servidor: ServidorJwks, reloj: RelojFalso) -> FastAPI:
+    configuracion = config_hacia(config_migrada, entorno.base).model_copy(
+        update={"web_origen": ORIGEN_PRUEBA, "web_jwks_url": servidor.url}
+    )
+    from utiles_rutas_c6 import enrutador_de_prueba  # aquí y no arriba: importa C6, la idempotencia y la revisión de filas
+
+    app = crear_aplicacion(configuracion, reloj=reloj)
+    app.include_router(enrutador_de_prueba)
+    return app
+
+
+@pytest.fixture
+def cliente_c6(
+    config_migrada: Configuracion,
+    entorno_c6: EntornoC6,
+    emisor_de_tokens: EmisorDeTokens,
+    servidor_jwks: ServidorJwks,
+    reloj_falso: RelojFalso,
+) -> Iterator[ClienteC6]:
+    """Un cliente (con lifespan) de la API hacia `entorno_c6`, con el JWKS de `servidor_jwks`, `reloj_falso` y las rutas de
+    prueba de C6. `.emisor` es el emisor de los tokens que acepta."""
+    app = _aplicacion_c6(config_migrada, entorno_c6, servidor_jwks, reloj_falso)
+    with ClienteC6(app, backend_options={"loop_factory": adaptador.fabrica_de_bucle}) as cliente:
+        cliente.emisor = emisor_de_tokens
+        yield cliente
+
+
+@pytest.fixture
+def cliente_c6_sin_relanzar(
+    config_migrada: Configuracion,
+    entorno_c6: EntornoC6,
+    emisor_de_tokens: EmisorDeTokens,
+    servidor_jwks: ServidorJwks,
+    reloj_falso: RelojFalso,
+) -> Iterator[ClienteC6]:
+    """Como `cliente_c6`, pero un error no previsto responde 500 en vez de relanzarse en la prueba."""
+    app = _aplicacion_c6(config_migrada, entorno_c6, servidor_jwks, reloj_falso)
+    with ClienteC6(app, backend_options={"loop_factory": adaptador.fabrica_de_bucle}, raise_server_exceptions=False) as cliente:
+        cliente.emisor = emisor_de_tokens
+        yield cliente

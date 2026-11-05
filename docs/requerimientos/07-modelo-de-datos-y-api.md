@@ -1762,7 +1762,7 @@ La escribe el comando de evaluación en contexto de plataforma; solo la lee el s
 | `usuario_id` | `uuid` | no | FK `usuario`. Único `(usuario_id, clave)` |
 | `clave` | `text` | no | Valor del encabezado `Idempotency-Key` (UUID) |
 | `metodo`, `ruta` | `text` | no | Método y plantilla de la ruta con sus ids |
-| `hash_cuerpo` | `text` | no | SHA-256 del cuerpo canónico |
+| `hash_cuerpo` | `text` | no | SHA-256 del cuerpo canónico y del `If-Match` (decisión T9-3 del plan B1) |
 | `estado` | `text` | no | Enum: `en_curso`, `completada` |
 | `codigo_http` | `smallint` | sí | |
 | `respuesta` | `jsonb` | sí | Cuerpo de la respuesta guardada |

@@ -160,9 +160,20 @@ MENSAJE_POR_DEFECTO: Mapping[CodigoError, str] = MappingProxyType(
         CodigoError.REAUTENTICACION_REQUERIDA: "Vuelve a escribir tu contraseña para confirmar esta acción.",
         CodigoError.EMPRESA_SUSPENDIDA: "La cuenta de esta empresa en Abasto está suspendida.",
         CodigoError.EMPRESA_POR_ELIMINAR: "Esta empresa está programada para eliminarse.",
+        CodigoError.IDEMPOTENCIA_REQUERIDA: "Falta la clave de la solicitud. Vuelve a intentarlo desde la pantalla.",
+        CodigoError.IDEMPOTENCIA_EN_CURSO: (
+            "Tu solicitud anterior todavía se está procesando. Espera unos segundos y vuelve a intentarlo."
+        ),
+        CodigoError.IDEMPOTENCIA_CONFLICTO: (
+            "Esta solicitud no coincide con la anterior. Vuelve a cargar la pantalla e inténtalo de nuevo."
+        ),
+        CodigoError.REVISION_REQUERIDA: "Falta la versión de lo que estás editando. Vuelve a cargar la pantalla.",
+        CodigoError.REVISION_DESACTUALIZADA: "Alguien cambió esto mientras lo editabas. Vuelve a cargarlo para ver los cambios.",
+        CodigoError.FUNCION_NO_HABILITADA: "Tu plan no incluye esta función.",
     }
 )
-"""Texto para la persona de los códigos que emiten B0 y la autenticación de B1 (Tarea 8). Puede traer `{solicitud_id}` o claves
+"""Texto para la persona de los códigos que emiten B0, la autenticación de B1 (Tarea 8) y C6, la idempotencia y la revisión
+(Tarea 9). Puede traer `{solicitud_id}` o claves
 de `detalle`; los demás códigos exigen un mensaje al lanzarlos."""
 
 

@@ -343,3 +343,80 @@ def reglas_de_permiso_fuera_de_la_matriz(raiz: Path) -> list[tuple[str, int]]:
             if isinstance(nodo, ast.Compare) and any(_nombra_un_rol(operando) for operando in (nodo.left, *nodo.comparators)):
                 encontrados.add((ruta, nodo.lineno))
     return sorted(encontrados)
+
+
+# --- C6: el plan se lee solo en `planes.py` (07 RF-API-007.CA2 y CA6; Tarea 9 de B1) ------------------------------------------
+
+ARCHIVO_DE_C6 = "planes.py"
+"""El único módulo de `abasto_api` (fuera de `modelos/`) que lee el plan."""
+CARPETA_DE_MODELOS = "modelos/"
+_TEXTO_DE_PLAN = re.compile(r"\babasto\.plan\b|\bplan_asignado\b|\bapp\.plan_vigente\b")
+_ACCION_DE_AUDITORIA = re.compile(r"(?:plan|plan_asignado)\.[a-z_]+")
+"""El nombre de una acción auditada (`plan_asignado.creado`): nombra la entidad, no la lee."""
+_MODELOS_DE_PLAN = frozenset({"Plan", "PlanAsignado"})
+_CODIGOS_DE_PLAN = frozenset({"gratis", "pago"})
+_LLAMADAS_CON_CLAVE_DE_PLAN = frozenset({"verificar_cupo", "exigir_funcion"})
+
+
+def _docstrings_de(arbol: ast.AST) -> set[int]:
+    """Los `id` de los nodos de texto que son docstring de un módulo, una clase o una función: no son código que lea el plan."""
+    docstrings: set[int] = set()
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) and nodo.body:
+            primero = nodo.body[0]
+            if isinstance(primero, ast.Expr) and isinstance(primero.value, ast.Constant) and isinstance(primero.value.value, str):
+                docstrings.add(id(primero.value))
+    return docstrings
+
+
+def _nombra_un_plan(nodo: ast.expr) -> bool:
+    return isinstance(nodo, ast.Constant) and nodo.value in _CODIGOS_DE_PLAN
+
+
+def usos_de_plan_fuera_de_c6(raiz: Path) -> list[tuple[str, int]]:
+    """Pares (ruta relativa a `raiz`, línea) de cada lectura del plan fuera de `planes.py` y `modelos/`.
+
+    Se marcan: importar `Plan` o `PlanAsignado` de `abasto_api.modelos…`, un texto (que no sea docstring ni el nombre de una
+    acción auditada) que nombre `abasto.plan`,
+    `plan_asignado` o `app.plan_vigente`, y una comparación con el literal `"gratis"` o `"pago"`. Quien necesita saber qué
+    incluye el
+    plan pide una función o un límite a C6 (`abasto_api/planes.py`), nunca pregunta por el plan (RF-PLAT-061.CA6).
+    """
+    encontrados: set[tuple[str, int]] = set()
+    for archivo in _archivos_python(raiz):
+        ruta = archivo.relative_to(raiz).as_posix()
+        if ruta == ARCHIVO_DE_C6 or ruta.startswith(CARPETA_DE_MODELOS):
+            continue
+        arbol = ast.parse(archivo.read_bytes(), filename=ruta)
+        docstrings = _docstrings_de(arbol)
+        for nodo in ast.walk(arbol):
+            if isinstance(nodo, ast.ImportFrom) and nodo.level == 0 and (nodo.module or "").startswith("abasto_api.modelos"):
+                if any(alias.name in _MODELOS_DE_PLAN for alias in nodo.names):
+                    encontrados.add((ruta, nodo.lineno))
+            elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str) and id(nodo) not in docstrings:
+                if _TEXTO_DE_PLAN.search(nodo.value) and not _ACCION_DE_AUDITORIA.fullmatch(nodo.value):
+                    encontrados.add((ruta, nodo.lineno))
+            elif isinstance(nodo, ast.Compare) and any(_nombra_un_plan(operando) for operando in (nodo.left, *nodo.comparators)):
+                encontrados.add((ruta, nodo.lineno))
+    return sorted(encontrados)
+
+
+def llamadas_a_verificar_cupo(raiz: Path) -> list[tuple[str, str]]:
+    """Pares (ruta relativa a `raiz`, valor de la clave) de cada llamada a `verificar_cupo` o `exigir_funcion`.
+
+    La clave es el atributo del segundo argumento (`ClaveLimite.LIMITE_USUARIOS` da `limite_usuarios`; `ClaveFuncion.CONECTORES`,
+    `conectores`). Una prueba compara cada par con la tabla "Dónde se comprueba cada límite o función" de 07 (RF-API-007.CA6).
+    """
+    encontrados: set[tuple[str, str]] = set()
+    for archivo in _archivos_python(raiz):
+        ruta = archivo.relative_to(raiz).as_posix()
+        for nodo in ast.walk(ast.parse(archivo.read_bytes(), filename=ruta)):
+            if not (isinstance(nodo, ast.Call) and _nombre_de_llamada(nodo) in _LLAMADAS_CON_CLAVE_DE_PLAN):
+                continue
+            if len(nodo.args) >= 2:
+                clave = nodo.args[1]
+                if isinstance(clave, ast.Attribute):
+                    encontrados.add((ruta, clave.attr.lower()))
+                elif isinstance(clave, ast.Constant) and isinstance(clave.value, str):
+                    encontrados.add((ruta, clave.value))
+    return sorted(encontrados)
