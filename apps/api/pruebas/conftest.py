@@ -16,12 +16,14 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import date
 from typing import Any, LiteralString
 
+import httpx
 import psycopg
 import psycopg.sql
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from utiles_api import cliente_de
+from utiles_auth import EmisorDeTokens, RelojFalso, ServidorJwks
 from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_que_falla` se registra al importarla
     RolTemporal,
     UrlsBase,
@@ -41,6 +43,7 @@ from utiles_monitoreo import (
 )
 
 from abasto_api.aplicacion import crear_aplicacion
+from abasto_api.autenticacion.token import ESPERA_JWKS_SEGUNDOS, VerificadorToken
 from abasto_api.bd.adaptador import Motores, crear_motores
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion, cargar_configuracion
@@ -470,3 +473,34 @@ def tabla_demo_de_empresa(conexion_desechable: psycopg.Connection[Any], raices: 
     conexion_desechable.execute(
         "INSERT INTO abasto.demo_t (empresa_id, nota) VALUES (%s, 'a'), (%s, 'b')", (EMPRESA_A, EMPRESA_B)
     )
+
+
+@pytest.fixture
+def reloj_falso() -> RelojFalso:
+    """Un reloj monótono que avanza solo cuando la prueba lo pide (Tarea 8 de B1)."""
+    return RelojFalso()
+
+
+@pytest.fixture
+def emisor_de_tokens() -> EmisorDeTokens:
+    """Claves Ed25519 de prueba y el emisor de tokens como los emite la web."""
+    return EmisorDeTokens()
+
+
+@pytest.fixture
+def servidor_jwks(emisor_de_tokens: EmisorDeTokens) -> Iterator[ServidorJwks]:
+    """Un servidor local que sirve el JWKS del emisor en `127.0.0.1` (puerto libre)."""
+    servidor = ServidorJwks(emisor_de_tokens)
+    try:
+        yield servidor
+    finally:
+        servidor.cerrar()
+
+
+@pytest.fixture
+async def verificador(servidor_jwks: ServidorJwks, reloj_falso: RelojFalso) -> AsyncIterator[VerificadorToken]:
+    """Un `VerificadorToken` hacia `servidor_jwks`, con `reloj_falso` y el emisor de las pruebas (`http://localhost:3000`)."""
+    from utiles_auth import ORIGEN_PRUEBA
+
+    async with httpx.AsyncClient(timeout=ESPERA_JWKS_SEGUNDOS) as cliente:
+        yield VerificadorToken(servidor_jwks.url, ORIGEN_PRUEBA, cliente, reloj_falso)

@@ -22,7 +22,7 @@ Registro de las versiones que usa Abasto, con su fecha de fijación y la regla q
 | mypy | 2.4.0 | 01-10-2026 | 31 | 06 trae 2.4.1 (28-10-2026) |
 | pip-audit | 2.10.1 | 10-06-2026 | 144 | Igual a 06 |
 | anyio | 4.15.1 | 05-09-2026 | 57 | Complemento de pytest para las pruebas `async def` (`infra/pruebas_comunes.py`). No está en la tabla de 06 |
-| httpx | 0.28.1 | 06-12-2024 | 695 | Cliente HTTP de las pruebas y de la comprobación del despliegue. No está en la tabla de 06 |
+| httpx | 0.28.1 | 06-12-2024 | 695 | Cliente HTTP de las pruebas y de la comprobación del despliegue. Desde la Tarea 8 de B1 es también dependencia de ejecución de `apps/api` (`httpx>=0.28.1`): la API pide el JWKS de la web (06 RF-ARQ-005.CA3). Misma versión, sin descarga nueva. No está en la tabla de 06 |
 | pyyaml | 6.0.3 | 25-09-2025 | 402 | Lectura de los archivos YAML de configuración (flujos de CI, Dependabot, Render) en las pruebas. No está en la tabla de 06 |
 
 Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Procrastinate, psycopg y el resto) las fija la tarea que las usa por primera vez, con la misma regla.
@@ -116,7 +116,7 @@ Segunda fijación: 2026-11-02 · corte 2026-10-19
 | alembic | 1.20.0 | 11-09-2026 | 52 | |
 | anyio | 4.15.1 | 05-09-2026 | 58 | |
 | fastapi | 0.146.0 | 18-10-2026 | 15 | Sube de 0.143.3 a 0.146.0 con `uv lock --upgrade`; `apps/api/pyproject.toml` sigue pidiendo `>=0.143.3` |
-| httpx | 0.28.1 | 06-12-2024 | 696 | |
+| httpx | 0.28.1 | 06-12-2024 | 696 | Dependencia de ejecución de `apps/api` desde la Tarea 8 de B1 (JWKS de la web); mismo bloqueo |
 | hypothesis | 6.170.1 | 16-10-2026 | 17 | |
 | mypy | 2.4.0 | 01-10-2026 | 32 | |
 | pip-audit | 2.10.1 | 10-06-2026 | 145 | |

@@ -150,10 +150,20 @@ MENSAJE_POR_DEFECTO: Mapping[CodigoError, str] = MappingProxyType(
         ),
         CodigoError.ARCHIVO_DEMASIADO_GRANDE: "La solicitud supera el máximo de {maximo_mb} MB.",
         CodigoError.CURSOR_INVALIDO: "Esa página ya no es válida. Vuelve a la primera página.",
+        CodigoError.NO_AUTENTICADO: "Entra a Abasto para seguir.",
+        CodigoError.SESION_INVALIDA: "Tu sesión terminó. Vuelve a entrar.",
+        CodigoError.TERMINOS_PENDIENTES: "Actualizamos nuestros términos. Acéptalos para seguir.",
+        CodigoError.SIN_EMPRESA_ACTIVA: "No tienes acceso a esta empresa. Elige otra o crea la tuya.",
+        CodigoError.MEMBRESIA_DESACTIVADA: (
+            "Tu acceso a esta empresa está desactivado. Pídeselo a un Administrador de tu empresa."
+        ),
+        CodigoError.REAUTENTICACION_REQUERIDA: "Vuelve a escribir tu contraseña para confirmar esta acción.",
+        CodigoError.EMPRESA_SUSPENDIDA: "La cuenta de esta empresa en Abasto está suspendida.",
+        CodigoError.EMPRESA_POR_ELIMINAR: "Esta empresa está programada para eliminarse.",
     }
 )
-"""Texto para la persona de los códigos que emite B0. Puede traer `{solicitud_id}` o claves de `detalle`; los demás códigos
-exigen un mensaje al lanzarlos."""
+"""Texto para la persona de los códigos que emiten B0 y la autenticación de B1 (Tarea 8). Puede traer `{solicitud_id}` o claves
+de `detalle`; los demás códigos exigen un mensaje al lanzarlos."""
 
 
 class CodigoCampo(StrEnum):
