@@ -69,7 +69,7 @@ def test_baja_avisa_antes_al_correo_original(cuentas) -> None:
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-PLAT-008.CA5")
-def test_baja_sin_correo_no_cambia_nada(cuentas) -> None:
+def test_baja_sin_correo_no_cambia_nada(cuentas, eventos_sentry) -> None:
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
     cuentas.correo_que_falla()
     r = eliminar(cuentas, ana)
@@ -79,6 +79,7 @@ def test_baja_sin_correo_no_cambia_nada(cuentas) -> None:
         {"servicio": "correo"},
     )
     assert intacta(cuentas, ana)
+    assert len(eventos_sentry) == 1  # la falla del correo de baja deja rastro en el monitoreo
 
 
 @pytest.mark.bd

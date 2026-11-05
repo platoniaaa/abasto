@@ -103,6 +103,7 @@ def test_empresa_sugerida_es_la_ultima_usada_o_la_primera_alfabetica(cuentas) ->
     assert sesion(cuentas, ana).json()["empresa_sugerida_id"] == str(a)  # c ya no está activa para ella
 
 
+@pytest.mark.criterio("RF-PLAT-004.CA6", "RF-API-008.CA3")
 @pytest.mark.bd
 def test_sesion_con_membresia_desactivada_o_empresa_suspendida(cuentas) -> None:
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
@@ -120,6 +121,7 @@ def test_sesion_con_membresia_desactivada_o_empresa_suspendida(cuentas) -> None:
     assert (r.status_code, r.json()["empresa_activa"]["estado"]) == (200, "suspendida")
 
 
+@pytest.mark.criterio("RF-PLAT-008.CA1")
 @pytest.mark.bd
 @pytest.mark.parametrize(("hace", "requiere"), [(timedelta(minutes=9), False), (timedelta(minutes=11), True), (None, True)])
 def test_requiere_reautenticacion(cuentas, hace, requiere: bool) -> None:
@@ -152,6 +154,7 @@ def test_empresa_activa_sin_membresia_no_cambia_nada(cuentas) -> None:
     assert cuentas.valor("SELECT ultima_empresa_id FROM abasto.usuario WHERE id = %(u)s", u=ana.usuario_id) is None
 
 
+@pytest.mark.criterio("RF-PLAT-012.CA1")
 def test_clave_alfabetica() -> None:
     assert sorted(["Bodega Prueba SpA", "árbol Prueba SpA", "Ñandú Prueba SpA"], key=clave_alfabetica) == [
         "árbol Prueba SpA",

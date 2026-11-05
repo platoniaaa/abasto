@@ -100,55 +100,89 @@ def _redefinir_borrar_cuenta_usuario(*, con_auditoria: bool) -> None:
     Reemplazar una función exige ser su dueño y tener `CREATE` en el esquema: se le da a `abasto_puerta` solo mientras dura el
     cambio y se le quita enseguida, como hace `dar_a_la_puerta` (decisión 5.8). Los privilegios `EXECUTE` no cambian.
     """
-    auditoria = (
-        """
-            INSERT INTO abasto.auditoria (empresa_id, actor_usuario_id, actor_tipo, accion, entidad, entidad_id, despues, canal)
-            VALUES (NULL, p_usuario_id, 'usuario', 'usuario.eliminado', 'usuario', p_usuario_id,
-                    jsonb_build_object('id', p_usuario_id), 'web');
-        """
-        if con_auditoria
-        else ""
-    )
     op.execute("RESET ROLE")
     op.execute("GRANT CREATE ON SCHEMA app TO abasto_puerta")
     op.execute("SET ROLE abasto_puerta")
-    op.execute(
-        f"""
-        CREATE OR REPLACE FUNCTION app.borrar_cuenta_usuario(p_usuario_id uuid) RETURNS boolean
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $cuerpo$
-        DECLARE
-            v_auth_user_id text;
-            v_correo text;
-        BEGIN
-            IF p_usuario_id IS DISTINCT FROM app.usuario_actual()
-               AND NOT app.es_plataforma() AND app.rol_actual() <> 'sistema' THEN
-                RAISE EXCEPTION 'CONTEXTO_INVALIDO' USING ERRCODE = 'P0001';
-            END IF;
-            SELECT u.auth_user_id, u.correo INTO v_auth_user_id, v_correo
-              FROM abasto.usuario u WHERE u.id = p_usuario_id AND u.eliminado_en IS NULL;
-            IF NOT FOUND THEN
-                RETURN false;
-            END IF;
-            {auditoria}
-            DELETE FROM better_auth.verification
-             WHERE lower(identifier) = v_correo
-                OR right(lower(identifier), length(v_correo) + 1) = ':' || v_correo
-                OR value = v_auth_user_id;
-            DELETE FROM better_auth.session WHERE "userId" = v_auth_user_id;
-            DELETE FROM better_auth.account WHERE "userId" = v_auth_user_id;
-            DELETE FROM better_auth."user" WHERE id = v_auth_user_id;
-            DELETE FROM abasto.preferencia_aviso WHERE usuario_id = p_usuario_id;
-            UPDATE abasto.usuario
-               SET nombre = 'Usuario eliminado', correo = 'eliminado-' || p_usuario_id::text || '@anonimo.abasto.invalid'
-             WHERE id = p_usuario_id;
-            -- La comprobación de "último Administrador" de las membresías desactivadas es diferida y, al confirmar, correría con
-            -- el rol de quien llama, que no ve la empresa. Se resuelve aquí, con el rol de la puerta, que sí la ve.
-            SET CONSTRAINTS abasto.membresia_exigir_administrador IMMEDIATE;
-            SET CONSTRAINTS abasto.membresia_exigir_administrador DEFERRED;
-            RETURN true;
-        END $cuerpo$
-        """
-    )
+    if con_auditoria:
+        op.execute(
+            """
+            CREATE OR REPLACE FUNCTION app.borrar_cuenta_usuario(p_usuario_id uuid) RETURNS boolean
+              LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $cuerpo$
+            DECLARE
+                v_auth_user_id text;
+                v_correo text;
+            BEGIN
+                IF p_usuario_id IS DISTINCT FROM app.usuario_actual()
+                   AND NOT app.es_plataforma() AND app.rol_actual() <> 'sistema' THEN
+                    RAISE EXCEPTION 'CONTEXTO_INVALIDO' USING ERRCODE = 'P0001';
+                END IF;
+                SELECT u.auth_user_id, u.correo INTO v_auth_user_id, v_correo
+                  FROM abasto.usuario u WHERE u.id = p_usuario_id AND u.eliminado_en IS NULL;
+                IF NOT FOUND THEN
+                    RETURN false;
+                END IF;
+                INSERT INTO abasto.auditoria
+                    (empresa_id, actor_usuario_id, actor_tipo, accion, entidad, entidad_id, despues, canal)
+                VALUES (NULL, p_usuario_id, 'usuario', 'usuario.eliminado', 'usuario', p_usuario_id,
+                        jsonb_build_object('id', p_usuario_id), 'web');
+                DELETE FROM better_auth.verification
+                 WHERE lower(identifier) = v_correo
+                    OR right(lower(identifier), length(v_correo) + 1) = ':' || v_correo
+                    OR value = v_auth_user_id;
+                DELETE FROM better_auth.session WHERE "userId" = v_auth_user_id;
+                DELETE FROM better_auth.account WHERE "userId" = v_auth_user_id;
+                DELETE FROM better_auth."user" WHERE id = v_auth_user_id;
+                DELETE FROM abasto.preferencia_aviso WHERE usuario_id = p_usuario_id;
+                UPDATE abasto.usuario
+                   SET nombre = 'Usuario eliminado', correo = 'eliminado-' || p_usuario_id::text || '@anonimo.abasto.invalid'
+                 WHERE id = p_usuario_id;
+                -- La comprobación de "último Administrador" de las membresías desactivadas es diferida y, al confirmar,
+                -- correría con el rol de quien llama, que no ve la empresa. Se resuelve aquí, con el rol de la puerta,
+                -- que sí la ve.
+                SET CONSTRAINTS abasto.membresia_exigir_administrador IMMEDIATE;
+                SET CONSTRAINTS abasto.membresia_exigir_administrador DEFERRED;
+                RETURN true;
+            END $cuerpo$
+            """
+        )
+    else:
+        op.execute(
+            """
+            CREATE OR REPLACE FUNCTION app.borrar_cuenta_usuario(p_usuario_id uuid) RETURNS boolean
+              LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $cuerpo$
+            DECLARE
+                v_auth_user_id text;
+                v_correo text;
+            BEGIN
+                IF p_usuario_id IS DISTINCT FROM app.usuario_actual()
+                   AND NOT app.es_plataforma() AND app.rol_actual() <> 'sistema' THEN
+                    RAISE EXCEPTION 'CONTEXTO_INVALIDO' USING ERRCODE = 'P0001';
+                END IF;
+                SELECT u.auth_user_id, u.correo INTO v_auth_user_id, v_correo
+                  FROM abasto.usuario u WHERE u.id = p_usuario_id AND u.eliminado_en IS NULL;
+                IF NOT FOUND THEN
+                    RETURN false;
+                END IF;
+                DELETE FROM better_auth.verification
+                 WHERE lower(identifier) = v_correo
+                    OR right(lower(identifier), length(v_correo) + 1) = ':' || v_correo
+                    OR value = v_auth_user_id;
+                DELETE FROM better_auth.session WHERE "userId" = v_auth_user_id;
+                DELETE FROM better_auth.account WHERE "userId" = v_auth_user_id;
+                DELETE FROM better_auth."user" WHERE id = v_auth_user_id;
+                DELETE FROM abasto.preferencia_aviso WHERE usuario_id = p_usuario_id;
+                UPDATE abasto.usuario
+                   SET nombre = 'Usuario eliminado', correo = 'eliminado-' || p_usuario_id::text || '@anonimo.abasto.invalid'
+                 WHERE id = p_usuario_id;
+                -- La comprobación de "último Administrador" de las membresías desactivadas es diferida y, al confirmar,
+                -- correría con el rol de quien llama, que no ve la empresa. Se resuelve aquí, con el rol de la puerta,
+                -- que sí la ve.
+                SET CONSTRAINTS abasto.membresia_exigir_administrador IMMEDIATE;
+                SET CONSTRAINTS abasto.membresia_exigir_administrador DEFERRED;
+                RETURN true;
+            END $cuerpo$
+            """
+        )
     op.execute("RESET ROLE")
     op.execute("REVOKE CREATE ON SCHEMA app FROM abasto_puerta")
     op.execute("SET ROLE abasto_owner")

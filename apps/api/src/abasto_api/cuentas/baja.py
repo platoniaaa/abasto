@@ -17,7 +17,7 @@ from abasto_api.auditoria.acciones import Accion
 from abasto_api.autenticacion.contexto import ContextoSolicitud
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
 from abasto_api.correo.adaptador import AdaptadorCorreo
-from abasto_api.correo.mensaje import MensajeCorreo
+from abasto_api.correo.mensaje import ErrorCorreo, MensajeCorreo
 from abasto_api.correo.plantillas import renderizar
 from abasto_api.cuentas.sesion import auditar_en_cada_empresa, contexto_de_usuario_de, leer_empresas
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -89,8 +89,8 @@ async def _avisar_al_correo_original(correo: AdaptadorCorreo, usuario_id: UUID, 
     )
     try:
         await correo.enviar(mensaje)
-    except Exception:  # noqa: BLE001 -- el error del proveedor puede citar la dirección: se responde sin él
-        raise ErrorAbasto(CodigoError.SERVICIO_NO_DISPONIBLE, detalle={"servicio": "correo"}) from None
+    except ErrorCorreo as error:  # solo lleva su código (nunca la dirección): el monitoreo lo ve; lo demás llega como 500
+        raise ErrorAbasto(CodigoError.SERVICIO_NO_DISPONIBLE, detalle={"servicio": "correo"}, alertar=True) from error
 
 
 async def eliminar_cuenta(motor: AsyncEngine, identidad: ContextoSolicitud, correo: AdaptadorCorreo) -> CuentaEliminada:

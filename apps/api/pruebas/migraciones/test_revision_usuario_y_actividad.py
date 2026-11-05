@@ -30,6 +30,7 @@ def insertar_empresa(conexion: psycopg.Connection[Any], nombre: str) -> UUID:
     return empresa_id
 
 
+@pytest.mark.criterio("RF-PLAT-006.CA2")
 @pytest.mark.bd
 def test_revision_del_usuario_sube_solo_con_nombre_o_correo(conexion_desechable) -> None:
     auth_id = insertar_usuario_ba(conexion_desechable, "ana@abasto.test", "Ana Prueba")  # el espejo crea abasto.usuario
@@ -46,6 +47,7 @@ def test_revision_del_usuario_sube_solo_con_nombre_o_correo(conexion_desechable)
     assert leer() == 2
 
 
+@pytest.mark.criterio("RF-PLAT-013.CA1")
 @pytest.mark.bd
 def test_empresa_no_sube_la_revision_por_la_ultima_actividad(conexion_desechable) -> None:
     empresa_id = insertar_empresa(conexion_desechable, "Ferretería Prueba Uno SpA")

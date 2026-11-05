@@ -3,6 +3,7 @@
 import pytest
 
 
+@pytest.mark.criterio("RF-PLAT-007.CA2")
 @pytest.mark.bd
 def test_aceptar_terminos(cuentas) -> None:
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba", terminos_version="0")
@@ -18,6 +19,7 @@ def test_aceptar_terminos(cuentas) -> None:
     assert cuentas.cliente.get("/api/v1/sesion", headers=cuentas.cabeceras(ana)).json()["terminos_pendientes"] is False
 
 
+@pytest.mark.criterio("RF-PLAT-007.CA2")
 @pytest.mark.bd
 def test_aceptar_otra_version_de_los_terminos(cuentas) -> None:
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba", terminos_version="0")
@@ -31,6 +33,7 @@ def test_aceptar_otra_version_de_los_terminos(cuentas) -> None:
     }
 
 
+@pytest.mark.criterio("RF-PLAT-013.CA1")
 @pytest.mark.bd
 def test_aceptar_terminos_audita_en_cada_empresa(cuentas) -> None:
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
@@ -96,6 +99,7 @@ def test_nombre_fuera_de_largo(cuentas, nombre: str) -> None:
     )
 
 
+@pytest.mark.criterio("RF-PLAT-006.CA2", "RF-PLAT-007.CA2")
 @pytest.mark.bd
 def test_cambiar_nombre_no_revierte_los_terminos_aceptados(cuentas) -> None:
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba", terminos_version="0")

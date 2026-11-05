@@ -185,6 +185,7 @@ async def test_dos_registros_a_la_vez_dejan_una_empresa(cuentas, monkeypatch) ->
     assert cuentas.valor("SELECT count(*) FROM abasto.membresia WHERE usuario_id = %(u)s", u=ana.usuario_id) == 1
 
 
+@pytest.mark.criterio("RF-PLAT-010.CA1")
 @pytest.mark.bd
 def test_super_admin_no_registra_empresa(cuentas) -> None:
     fundador = cuentas.persona("fundador@abasto.test", "Fundador Prueba", super_admin=True)
@@ -234,6 +235,7 @@ FILAS_RF_BD_029_CA2 = frozenset(
 """Las filas que 07 RF-BD-029.CA2 manda crear con la empresa ("la sucursal inicial" y "la membresía" van sin comillas en 07)."""
 
 
+@pytest.mark.criterio("RF-PLAT-010.CA2", "RF-BD-029.CA2")
 def test_pasos_al_crear_empresa_y_filas_pendientes() -> None:
     assert [(p.nombre, p.fila) for p in crear.PASOS_AL_CREAR_EMPRESA] == [
         ("plan_asignado", "plan_asignado"),
