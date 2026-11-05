@@ -117,6 +117,12 @@ def test_transicion_no_permitida() -> None:
     assert error.codigo is CodigoError.TRANSICION_NO_PERMITIDA
 
 
+@pytest.mark.criterio("RF-BD-010.CA2")
+def test_ultimo_administrador() -> None:
+    error = traducir_error_bd(errors.RaiseException("ULTIMO_ADMINISTRADOR"))
+    assert (error.codigo, ESTADO_HTTP[error.codigo]) == (CodigoError.ULTIMO_ADMINISTRADOR, 409)
+
+
 @pytest.mark.criterio("RF-API-003.CA4")
 def test_rls_alerta_al_monitoreo() -> None:
     assert traducir_error_bd(errors.InsufficientPrivilege("policy")).alertar is True

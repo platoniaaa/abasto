@@ -11,6 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP
 
 from abasto_api.modelos.base import Base
+from abasto_api.modelos.bloques import BloqueAutoriaEditable
 from abasto_api.modelos.tipos import CORREO, MONTO_CLP, RUT
 
 _UUID_AUTOMATICO = text("gen_random_uuid()")
@@ -96,7 +97,7 @@ class Usuario(Base):
     correo_cambiado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
 
 
-class Empresa(Base):
+class Empresa(BloqueAutoriaEditable, Base):
     """Raíz del aislamiento: su `id` es el `empresa_id` de las demás tablas (07 §3.4.1, RF-BD-010, RF-BD-006.CA2).
 
     `corrida_vigente_id` nace sin su FK compuesta a `corrida_motor`, que llega en B4 (decisión T2-2).
@@ -167,9 +168,3 @@ class Empresa(Base):
     contrato_encargo_version: Mapped[str | None] = mapped_column(Text)
     contrato_encargo_aceptado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     contrato_encargo_aceptado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
-    # [AE] Autoría editable.
-    creado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
-    creado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"), server_default=_USUARIO_ACTUAL)
-    actualizado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
-    actualizado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
-    revision: Mapped[int] = mapped_column(Integer, server_default=text("1"))

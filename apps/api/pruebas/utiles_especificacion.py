@@ -287,3 +287,128 @@ def codigos_citados(rutas: Sequence[Path]) -> set[str]:
             if "respond" in minuscula or "rechaz" in minuscula or linea.startswith("| Códigos de error |"):
                 citados.update(t for t in _TOKEN_ENTRE_COMILLAS.findall(linea) if _es_codigo(t))
     return citados
+
+
+# ---------------------------------------------------------------- tablas y políticas de 07 (Tarea 3 de B1)
+
+_TITULO_DE_TABLA = re.compile(r"\*\*`([a-z][a-z0-9_]*)`\*\*(.*)")
+_ETIQUETA_DE_BLOQUE = re.compile(r"\[(T|AE|AI|BL)\]")
+_BLOQUES_DE_COLUMNAS: dict[str, dict[str, tuple[str, bool]]] = {
+    "T": {"empresa_id": ("uuid", False)},
+    "AE": {
+        "creado_en": ("timestamptz", False),
+        "creado_por": ("uuid", True),
+        "actualizado_en": ("timestamptz", False),
+        "actualizado_por": ("uuid", True),
+        "revision": ("integer", False),
+    },
+    "AI": {"creado_en": ("timestamptz", False), "creado_por": ("uuid", True)},
+    "BL": {"eliminado_en": ("timestamptz", True)},
+}
+
+
+def columnas_de_07(ruta: Path, tabla: str) -> dict[str, tuple[str, bool]]:
+    """Columna → (tipo, admite nulos) de la tabla de 07 §3.4 cuyo título abre `**`<tabla>`** ·`, según RF-BD-001.
+
+    Los bloques [T], [AE], [AI] y [BL] de la línea de título se expanden; `id uuid` no nulo se agrega salvo que el título diga
+    "PK `(...)`". Una fila con varios nombres y un solo tipo reparte el tipo; con tantos tipos como nombres, los empareja.
+    Lanza `ValueError` si no encuentra la tabla, su tabla de columnas o una fila que no se pueda repartir.
+    """
+    lineas = _lineas_de(ruta)
+    inicio = next(
+        (i for i, linea in enumerate(lineas) if (m := _TITULO_DE_TABLA.match(linea)) is not None and m.group(1) == tabla), None
+    )
+    if inicio is None:
+        raise ValueError(f"No hay una tabla `{tabla}` en {ruta.name}")
+    titulo = lineas[inicio]
+    columnas: dict[str, tuple[str, bool]] = {}
+    if "PK `(" not in titulo:
+        columnas["id"] = ("uuid", False)
+    for etiqueta in _ETIQUETA_DE_BLOQUE.findall(titulo):
+        columnas.update(_BLOQUES_DE_COLUMNAS[etiqueta])
+    posicion = inicio + 1
+    while posicion < len(lineas) and not lineas[posicion].startswith("|"):
+        if lineas[posicion].startswith(("#", "**`")):
+            raise ValueError(f"La tabla `{tabla}` de {ruta.name} no tiene columnas")
+        posicion += 1
+    if posicion >= len(lineas):
+        raise ValueError(f"La tabla `{tabla}` de {ruta.name} no tiene columnas")
+    for fila in _tabla_desde(lineas, posicion):
+        nombres = _TOKEN_ENTRE_COMILLAS.findall(fila["Columna"])
+        tipos = _TOKEN_ENTRE_COMILLAS.findall(fila["Tipo"])
+        if len(tipos) == 1:
+            tipos = tipos * len(nombres)
+        if len(tipos) != len(nombres):
+            raise ValueError(f"07, `{tabla}`: la fila {fila['Columna']!r} tiene {len(nombres)} nombres y {len(tipos)} tipos.")
+        nulo = fila["Nulo"].strip().lower() in {"sí", "si"}
+        columnas.update({nombre: (tipo, nulo) for nombre, tipo in zip(nombres, tipos, strict=True)})
+    return columnas
+
+
+def _sentencias_sql(texto: str) -> list[str]:
+    """Las sentencias de un bloque SQL: sin las líneas de comentario y separadas por `;`."""
+    sin_comentarios = "\n".join(linea for linea in texto.splitlines() if not linea.lstrip().startswith("--"))
+    return [s.strip() for s in sin_comentarios.split(";") if s.strip()]
+
+
+def _bloques_sql(lineas: list[str]) -> list[str]:
+    bloques: list[str] = []
+    actual: list[str] | None = None
+    for linea in lineas:
+        if linea.startswith("```sql"):
+            actual = []
+        elif linea.startswith("```") and actual is not None:
+            bloques.append("\n".join(actual))
+            actual = None
+        elif actual is not None:
+            actual.append(linea)
+    return bloques
+
+
+def patron_rls_07(ruta: Path) -> dict[str, str]:
+    """Sufijo (`empresa`, `soporte`, `sucursal`, `padre`, `usuario`...) → la sentencia `CREATE POLICY` del patrón.
+
+    Sale de los bloques SQL de 07 RF-BD-005, escritos sobre la tabla `t`: cada política `t_<sufijo>`. Lanza `ValueError` si no
+    encuentra el requisito o ninguna política.
+    """
+    lineas = _lineas_de(ruta)
+    inicio = next((i for i, linea in enumerate(lineas) if linea.startswith("#### RF-BD-005 ")), None)
+    if inicio is None:
+        raise ValueError(f"No hay un requisito RF-BD-005 en {ruta.name}")
+    fin = next((i for i in range(inicio + 1, len(lineas)) if lineas[i].startswith("#### ")), len(lineas))
+    patron: dict[str, str] = {}
+    for bloque in _bloques_sql(lineas[inicio:fin]):
+        for sentencia in _sentencias_sql(bloque):
+            coincidencia = re.match(r"CREATE POLICY t_([a-z_]+) ON abasto\.t\b", sentencia)
+            if coincidencia:
+                patron[coincidencia.group(1)] = sentencia
+    if not patron:
+        raise ValueError(f"RF-BD-005 de {ruta.name} no trae políticas del patrón")
+    return patron
+
+
+TITULO_POLITICAS_ESPECIALES = "Texto de las políticas de plataforma y especiales (normativo)"
+
+
+def politicas_especiales_07(ruta: Path) -> dict[str, tuple[str, str]]:
+    """Nombre de política → (tabla, sentencia) del bloque normativo de 07 §3.3.5 con el título `TITULO_POLITICAS_ESPECIALES`.
+
+    Lanza `ValueError` si no encuentra el título, su bloque SQL o una sentencia que no sea una política.
+    """
+    lineas = _lineas_de(ruta)
+    inicio = next(
+        (i for i, linea in enumerate(lineas) if TITULO_POLITICAS_ESPECIALES in linea and linea.startswith(("**", "#"))), None
+    )
+    if inicio is None:
+        raise ValueError(f"No hay un bloque «{TITULO_POLITICAS_ESPECIALES}» en {ruta.name}")
+    fin = next((i for i in range(inicio + 1, len(lineas)) if lineas[i].startswith("#")), len(lineas))
+    bloques = _bloques_sql(lineas[inicio:fin])
+    if not bloques:
+        raise ValueError(f"El bloque «{TITULO_POLITICAS_ESPECIALES}» de {ruta.name} no trae SQL")
+    especiales: dict[str, tuple[str, str]] = {}
+    for sentencia in _sentencias_sql(bloques[0]):
+        coincidencia = re.match(r"CREATE POLICY ([a-z_]+) ON abasto\.([a-z_]+)\b", sentencia)
+        if coincidencia is None:
+            raise ValueError(f"No es una política: {sentencia[:60]!r}")
+        especiales[coincidencia.group(1)] = (coincidencia.group(2), sentencia)
+    return especiales

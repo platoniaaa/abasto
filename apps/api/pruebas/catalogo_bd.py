@@ -46,8 +46,14 @@ _MES_EN_NOMBRE = re.compile(rf"(^|_)({'|'.join(_MESES)})(_|$)")
 _EMPRESA_ACTUAL = re.compile(r"^(app\.)?empresa_actual\(\)$")
 
 # 06 RF-PRU-001.CA3: únicas tablas cuyo `empresa_id` admite nulos.
-_TABLAS_CON_EMPRESA_NULA = frozenset({"auditoria", "clave_idempotencia"})
+_TABLAS_CON_EMPRESA_NULA = frozenset({"auditoria", "clave_idempotencia", "alerta_plataforma"})
 _TABLA_EMPRESA = "empresa"
+
+# 07 §3.3.5 (Esp): tablas con `empresa_id` cuyas políticas no son las del patrón E y Sp; el catálogo exige sus nombres en lugar
+# de `<t>_empresa`, `<t>_soporte` y `<t>_soporte_borra`. La Tarea 4 suma `auditoria`.
+POLITICAS_ESPECIALES: Mapping[str, tuple[str, ...]] = {
+    "alerta_plataforma": ("alerta_plataforma_lectura", "alerta_plataforma_cambia", "alerta_plataforma_inserta"),
+}
 
 _TABLAS_Y_VISTAS = ("r", "p", "v", "m", "f")
 
@@ -163,7 +169,8 @@ def politicas_de_empresa_faltantes(con: psycopg.Connection[Any]) -> list[Hallazg
     A toda tabla con `empresa_id` le exige `<t>_empresa`, `<t>_soporte` y `<t>_soporte_borra`, y `<t>_sucursal` si alguna
     columna es de sucursal (`sucursal_id`, `sucursal_destino_id`...). A `empresa`, que no tiene `empresa_id` sino `id`
     (07 §3.3.5, Esp de RF-BD-006.CA2), le exige `empresa_empresa` (`id = app.empresa_actual()`) y `empresa_plataforma`
-    (contexto de plataforma). Solo comprueba que existan: el texto se compara desde B1 (decisión 6).
+    (contexto de plataforma). Las tablas de `POLITICAS_ESPECIALES` (Esp de 07 §3.3.5) llevan los nombres de ese mapa en lugar de
+    los tres del patrón. Solo comprueba que existan: el texto lo compara `politica_de` en las pruebas (decisión 6).
     """
     existentes: dict[str, set[str]] = {}
     for tabla, politica in con.execute(
@@ -175,8 +182,8 @@ def politicas_de_empresa_faltantes(con: psycopg.Connection[Any]) -> list[Hallazg
         columnas_por_tabla.setdefault(tabla, []).append(columna)
     requeridas_por_tabla: dict[str, list[str]] = {}
     for tabla, _ in _tablas_con_empresa(con).values():
-        requeridas = [f"{tabla}_empresa", f"{tabla}_soporte", f"{tabla}_soporte_borra"]
-        if any(_COLUMNA_DE_SUCURSAL.match(c) for c in columnas_por_tabla[tabla]):
+        requeridas = list(POLITICAS_ESPECIALES.get(tabla, (f"{tabla}_empresa", f"{tabla}_soporte", f"{tabla}_soporte_borra")))
+        if tabla not in POLITICAS_ESPECIALES and any(_COLUMNA_DE_SUCURSAL.match(c) for c in columnas_por_tabla[tabla]):
             requeridas.append(f"{tabla}_sucursal")
         requeridas_por_tabla[tabla] = requeridas
     if any(nombre == _TABLA_EMPRESA for _, nombre, _, _ in _tablas(con)):
@@ -189,6 +196,32 @@ def politicas_de_empresa_faltantes(con: psycopg.Connection[Any]) -> list[Hallazg
             if politica not in existentes.get(tabla, set())
         )
     return sorted(hallazgos)
+
+
+def politica_de(
+    con: psycopg.Connection[Any], tabla: str, nombre: str
+) -> tuple[str, bool, tuple[str, ...], str | None, str | None]:
+    """`(cmd, permisiva, roles, qual, with_check)` de la política `nombre` de `abasto.<tabla>`, como los normaliza Postgres.
+
+    El nombre de la tabla que Postgres imprime delante de una columna de la fila (`usuario.id`) se reemplaza por `<tabla>.`, para
+    comparar una política con la de una tabla de referencia de otro nombre. Lanza `LookupError` si la política no existe.
+    """
+    fila = con.execute(
+        "SELECT cmd, permissive = 'PERMISSIVE', roles::text[], qual, with_check FROM pg_policies "
+        "WHERE schemaname = %s AND tablename = %s AND policyname = %s",
+        (ESQUEMA, tabla, nombre),
+    ).fetchone()
+    if fila is None:
+        raise LookupError(f"{ESQUEMA}.{tabla} no tiene la política {nombre}")
+    cmd, permisiva, roles, qual, con_chequeo = fila
+    calificador = re.compile(rf"(?<![\w.]){re.escape(tabla)}\.")
+    return (
+        cmd,
+        permisiva,
+        tuple(roles),
+        calificador.sub("<tabla>.", qual) if qual is not None else None,
+        calificador.sub("<tabla>.", con_chequeo) if con_chequeo is not None else None,
+    )
 
 
 def fks_sin_empresa(con: psycopg.Connection[Any]) -> list[Hallazgo]:

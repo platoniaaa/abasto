@@ -173,7 +173,7 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
 | `app.acceso_soporte_actual()` | `nullif(current_setting('app.acceso_soporte_id', true), '')::uuid` |
 | `app.sucursal_permitida(p uuid)` | `true` si `app.sucursal_ids = 'todas'`; `false` si `p` es nulo y no es `todas`; si no, `p = ANY(app.sucursal_ids::uuid[])` |
 | `app.puede_escribir()` | `app.rol_actual() <> 'soporte_lectura'` |
-| `app.soporte_vigente()` | `true` solo si (a) el contexto no trae acceso de soporte y, además, su usuario no es super-admin o su rol es `sistema` (RF-BD-004.CA4); o (b) el contexto trae `acceso_soporte_id`, su usuario es super-admin y el acceso existe en `abasto.acceso_soporte` con la `empresa_id` del contexto, `estado = 'autorizado'`, `vence_en > clock_timestamp()` (hora de la sentencia, no de inicio de la transacción) y un `autorizado_por` que tiene una `membresia` `activa` de rol `administrador` en esa empresa. En cualquier otro caso, `false`. Así, un super-admin con contexto de empresa y rol de empresa (por un error de la API) no ve ninguna fila. Es `SECURITY DEFINER` y `VOLATILE` (§3.3.4) |
+| `app.soporte_vigente()` | `true` solo si (c) el contexto es de plataforma (`app.es_plataforma()`, que por RF-BD-004.CA4 ya trae `empresa_id` nulo; plan B1, Tarea 3, decisión 3a); o (a) el contexto no trae acceso de soporte y, además, su usuario no es super-admin o su rol es `sistema` (RF-BD-004.CA4); o (b) el contexto trae `acceso_soporte_id`, su usuario es super-admin y el acceso existe en `abasto.acceso_soporte` con la `empresa_id` del contexto, `estado = 'autorizado'`, `vence_en > clock_timestamp()` (hora de la sentencia, no de inicio de la transacción), un `autorizado_por` que tiene una `membresia` `activa` de rol `administrador` en esa empresa y, si el rol del contexto es `soporte_escritura`, `alcance = 'lectura_escritura'` (plan B1, Tarea 3, decisión 3b: `app.puede_escribir()` solo mira el rol). En cualquier otro caso, `false`. Así, un super-admin con contexto de empresa y rol de empresa (por un error de la API) no ve ninguna fila, y en plataforma las permisivas Pl y Pl-L de RF-BD-006.CA3 no quedan anuladas por la restrictiva Sp (la permisiva E sigue sin dar filas, porque `empresa_id` es nulo: RF-BD-006.CA7). Es `SECURITY DEFINER` y `VOLATILE` (§3.3.4) |
 
 ### 3.3 Aislamiento entre empresas
 
@@ -274,7 +274,7 @@ Toda tabla con [T] debe tener `ENABLE` y `FORCE ROW LEVEL SECURITY`, de modo que
 - **Fuentes:** [ESP Roles] ("por defecto no ve datos comerciales, solo resúmenes"; "para dar soporte la empresa lo autoriza y queda registrado"); [00 §5.1] (columna empresa_id: No, Ref); [00 §9]; 01 §3.5 (el super-admin sin acceso ve los Administradores de la empresa); 01 RF-ADM-050.CA2 y 06 RF-SEG-024.CA4 (detalle de la auditoría solo con acceso vigente).
 - **Relacionados:** RF-BD-005; tabla resumen §3.3.5.
 
-**Políticas Esp de `empresa` y `usuario` (normativa).** `empresa` lleva, además de las dos de CA2, dos restrictivas de solo lectura del soporte (decisión T2-4 del plan B1; sin ellas un acceso `soporte_lectura` podría cambiar los datos de la empresa); la política de vigencia del soporte la agrega la Tarea 3 con `app.soporte_vigente()`, cuidando que no tape el contexto de plataforma. `usuario_de_mi_empresa` la crea la Tarea 3 junto con `membresia` (T2-3): el `EXISTS` respeta la RLS de `membresia`, que limita a la empresa del contexto.
+**Políticas Esp de `empresa` y `usuario` (normativa).** `empresa` lleva, además de las dos de CA2, dos restrictivas de solo lectura del soporte (decisión T2-4 del plan B1; sin ellas un acceso `soporte_lectura` podría cambiar los datos de la empresa); la política de vigencia del soporte la agrega la Tarea 3 con `app.soporte_vigente()`, cuidando que no tape el contexto de plataforma. La política de `usuario` «visible si tiene una membresía visible en la empresa del contexto» (RF-BD-006.CA5) la crea la Tarea 3 junto con `membresia` (T2-3) con el nombre `usuario_de_la_empresa` (plan B1, Tarea 3, decisión 3g); su texto está en el bloque normativo de §3.3.5, y su `EXISTS` respeta la RLS de `membresia`, que limita a la empresa del contexto.
 
 ```sql
 CREATE POLICY empresa_empresa ON abasto.empresa FOR ALL TO abasto_api, abasto_worker
@@ -291,8 +291,6 @@ CREATE POLICY usuario_plataforma ON abasto.usuario FOR SELECT TO abasto_api, aba
   USING ((SELECT app.es_plataforma()));
 CREATE POLICY usuario_actualiza_propio ON abasto.usuario FOR UPDATE TO abasto_api
   USING (id = (SELECT app.usuario_actual())) WITH CHECK (id = (SELECT app.usuario_actual()));
-CREATE POLICY usuario_de_mi_empresa ON abasto.usuario FOR SELECT TO abasto_api, abasto_worker
-  USING (EXISTS (SELECT 1 FROM abasto.membresia m WHERE m.usuario_id = usuario.id));
 ```
 
 #### RF-BD-007 · Funciones de puerta entre empresas
@@ -363,7 +361,7 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `usuario` | No | Esp (RF-BD-006.CA5) | |
 | `preferencia_aviso` | No | Esp (Up): `usuario_id = app.usuario_actual()` en `USING` y `WITH CHECK`; los destinatarios de un aviso se leen con `app.preferencias_correo` | |
 | `membresia` | Sí | E, Sp, Pl-L | El panel lee solo los Administradores y los conteos (RF-API-016.CA2) |
-| `membresia_sucursal` | Sí | E, Sp | |
+| `membresia_sucursal` | Sí | E, Sp, S | S por 06 RF-SEG-001.CA4 (columna `sucursal_id`; plan B1, Tarea 3, decisión 3c) |
 | `invitacion` | Sí | E, Sp | Búsqueda por token: `app.buscar_invitacion` |
 | `plan` | No | G | Solo inserción (versiones) |
 | `plan_asignado` | Sí | E, Sp, Pl | |
@@ -406,6 +404,50 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `clave_idempotencia` | Sí (nulo en plataforma) | Esp: `usuario_id = app.usuario_actual()` en `USING`; en `WITH CHECK`, además `empresa_id IS NOT DISTINCT FROM app.empresa_actual()` | |
 | `correlativo` | Sí | E, Sp | |
 | `transicion_permitida` | No | G | Solo migraciones |
+
+**Texto de las políticas de plataforma y especiales (normativo)** (plan B1, Tarea 3, decisión 3f). Las comparan `politicas_especiales_07` y las pruebas de la Tarea 3 con lo que crea la revisión `tablas_equipo_plan_soporte`. Las Pl, Pl-L y la escritura de G son solo para `abasto_api` (el trabajador no escribe en plataforma). Los `EXISTS` sobre `abasto.membresia` respetan la RLS de `membresia` (E y Sp), así que solo cuentan las membresías de la empresa del contexto, o todas en plataforma por la Pl-L.
+
+```sql
+CREATE POLICY plan_plataforma_inserta ON abasto.plan FOR INSERT TO abasto_api
+  WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY configuracion_plataforma_plataforma_inserta ON abasto.configuracion_plataforma FOR INSERT TO abasto_api
+  WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY feriado_plataforma_inserta ON abasto.feriado FOR INSERT TO abasto_api
+  WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY feriado_plataforma_cambia ON abasto.feriado FOR UPDATE TO abasto_api
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY usuario_de_la_empresa ON abasto.usuario FOR SELECT TO abasto_api, abasto_worker
+  USING (EXISTS (SELECT 1 FROM abasto.membresia m WHERE m.usuario_id = usuario.id));
+CREATE POLICY preferencia_aviso_usuario ON abasto.preferencia_aviso FOR ALL TO abasto_api
+  USING (usuario_id = (SELECT app.usuario_actual())) WITH CHECK (usuario_id = (SELECT app.usuario_actual()));
+CREATE POLICY membresia_plataforma_lectura ON abasto.membresia FOR SELECT TO abasto_api
+  USING ((SELECT app.es_plataforma()));
+CREATE POLICY plan_asignado_plataforma ON abasto.plan_asignado FOR ALL TO abasto_api
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY solicitud_plan_pago_plataforma ON abasto.solicitud_plan_pago FOR ALL TO abasto_api
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY acceso_soporte_plataforma_lee ON abasto.acceso_soporte FOR SELECT TO abasto_api
+  USING ((SELECT app.es_plataforma()));
+CREATE POLICY acceso_soporte_plataforma_solicita ON abasto.acceso_soporte FOR INSERT TO abasto_api
+  WITH CHECK ((SELECT app.es_plataforma()) AND estado = 'solicitado' AND solicitado_por = (SELECT app.usuario_actual()));
+CREATE POLICY acceso_soporte_plataforma_revoca ON abasto.acceso_soporte FOR UPDATE TO abasto_api
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()) AND estado = 'revocado');
+CREATE POLICY alerta_plataforma_lectura ON abasto.alerta_plataforma FOR SELECT TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma())
+         OR ((SELECT app.rol_actual()) = 'sistema' AND empresa_id = (SELECT app.empresa_actual())));
+CREATE POLICY alerta_plataforma_cambia ON abasto.alerta_plataforma FOR UPDATE TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma())
+         OR ((SELECT app.rol_actual()) = 'sistema' AND empresa_id = (SELECT app.empresa_actual())))
+  WITH CHECK ((SELECT app.es_plataforma())
+              OR ((SELECT app.rol_actual()) = 'sistema' AND empresa_id = (SELECT app.empresa_actual())));
+CREATE POLICY alerta_plataforma_inserta ON abasto.alerta_plataforma FOR INSERT TO abasto_api, abasto_worker
+  WITH CHECK ((SELECT app.es_plataforma()) OR empresa_id = (SELECT app.empresa_actual()));
+CREATE POLICY cambio_correo_plataforma ON abasto.cambio_correo FOR ALL TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY cambio_correo_administrador ON abasto.cambio_correo FOR SELECT TO abasto_api
+  USING ((SELECT app.rol_actual()) = 'administrador'
+         AND EXISTS (SELECT 1 FROM abasto.membresia m WHERE m.usuario_id = cambio_correo.usuario_id));
+```
 
 ### 3.4 Tablas de la etapa 1
 
@@ -506,8 +548,8 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
-| `codigo` | `text` | no | Código del cliente. Único `(empresa_id, codigo) WHERE eliminado_en IS NULL` |
-| `nombre` | `text` | no | |
+| `codigo` | `text` | no | Código del cliente. Único sin distinguir mayúsculas `(empresa_id, lower(codigo)) WHERE eliminado_en IS NULL` (`uq_sucursal_codigo`; plan B1, Tarea 3, decisión 3d: 01 RF-PLAT-020.CA3) |
+| `nombre` | `text` | no | Único sin distinguir mayúsculas `(empresa_id, lower(nombre)) WHERE eliminado_en IS NULL` (`uq_sucursal_nombre`; decisión 3d) |
 | `rol` | `text` | no | Enum: `sucursal`, `bodega_central`. Defecto `sucursal`. Único parcial `(empresa_id) WHERE rol = 'bodega_central' AND eliminado_en IS NULL` |
 | `vende_al_publico` | `boolean` | no | Defecto `true` |
 | `activa` | `boolean` | no | Defecto `true` |
@@ -695,8 +737,8 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
-| `empresa_id` | `uuid` | sí | FK `empresa`; nulo en alertas de toda la plataforma |
-| `tipo` | `text` | no | Enum 00 §5.1: `sin_carga`, `corrida_fallida`, `tope_ia`, `limite_alcanzado`, `borrado_solicitado`, `borrado_fallido` (01); `feriados_faltantes` (02); `precio_ia_faltante` (05); `cola_atrasada`, `respaldo_fallido`, `disco_alto`, `ia_sin_saldo`, `gasto_ia_alto` (06); `conector_fallido` [E2] y `pago_fallido` [E4] los agrega la migración de su etapa. Único parcial `(empresa_id, tipo) NULLS NOT DISTINCT WHERE estado = 'abierta'`, para que tampoco se dupliquen las alertas de toda la plataforma |
+| `empresa_id` | `uuid` | sí | FK `empresa`; nulo en alertas de toda la plataforma. Defecto `app.empresa_actual()`, para que el trabajador cree la alerta de su empresa sin nombrarla (RF-BD-006.CA4; plan B1, Tarea 3, decisión 3e) |
+| `tipo` | `text` | no | Enum 00 §5.1: `sin_carga`, `corrida_fallida`, `tope_ia`, `limite_alcanzado`, `borrado_solicitado`, `borrado_fallido` (01); `feriados_faltantes` (02); `precio_ia_faltante` (05); `cola_atrasada`, `respaldo_fallido`, `disco_alto`, `ia_sin_saldo`, `gasto_ia_alto` (06); `correo_oc_pausado` (04 RF-COM-024.CA4; plan B1, Tarea 3, decisión 3e); `conector_fallido` [E2] y `pago_fallido` [E4] los agrega la migración de su etapa. Único parcial `(empresa_id, tipo) NULLS NOT DISTINCT WHERE estado = 'abierta'`, para que tampoco se dupliquen las alertas de toda la plataforma |
 | `detalle` | `jsonb` | no | Solo fechas, conteos, códigos y valores de uso y límite; nunca datos comerciales (01 RF-ADM-030.CA5) |
 | `estado` | `text` | no | Enum 00 §6.8: `abierta`, `atendida` |
 | `abierta_en` | `timestamptz` | no | Defecto `now()` |
@@ -706,6 +748,8 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `atendida_en` | `timestamptz` | sí | |
 | `nota` | `text` | sí | Nota del super-admin, o "Se resolvió sola" en un cierre del sistema |
 | `creado_en` | `timestamptz` | no | |
+
+Índices: `(empresa_id, abierta_en DESC)` (06 RF-SEG-001.CA7; plan B1, Tarea 3, decisión 3e).
 
 **`configuracion_plataforma`** · solo inserción · RLS: G
 

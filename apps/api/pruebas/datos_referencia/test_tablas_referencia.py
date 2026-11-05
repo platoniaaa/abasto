@@ -9,6 +9,14 @@ from abasto_api.modelos import Base
 from infra.rutas import RAIZ_REPO, RUTA_00, RUTA_07
 
 TABLAS = ("plan", "configuracion_plataforma", "feriado", "transicion_permitida")
+_ESCRITURA_DE_PLATAFORMA = {
+    "plan": [("plan_plataforma_inserta", "INSERT", "{abasto_api}")],
+    "configuracion_plataforma": [("configuracion_plataforma_plataforma_inserta", "INSERT", "{abasto_api}")],
+    "feriado": [
+        ("feriado_plataforma_inserta", "INSERT", "{abasto_api}"),
+        ("feriado_plataforma_cambia", "UPDATE", "{abasto_api}"),
+    ],
+}
 
 
 @pytest.mark.bd
@@ -22,7 +30,10 @@ def test_rls_forzada_y_lectura_global(conexion_migrada, tabla: str) -> None:
     politicas = conexion_migrada.execute(
         "SELECT policyname, cmd, roles::text FROM pg_policies WHERE schemaname = 'abasto' AND tablename = %s", (tabla,)
     ).fetchall()
-    assert politicas == [(f"{tabla}_lectura_global", "SELECT", "{abasto_api,abasto_worker}")]
+    # Desde la Tarea 3 de B1 (07 RF-BD-006.CA1) la escritura de plataforma es de `abasto_api`: `plan` y `configuracion_plataforma`
+    # solo insertan (versiones), `feriado` también cambia, y `transicion_permitida` solo la cambian las migraciones.
+    esperadas = [(f"{tabla}_lectura_global", "SELECT", "{abasto_api,abasto_worker}"), *_ESCRITURA_DE_PLATAFORMA.get(tabla, [])]
+    assert sorted(politicas) == sorted(esperadas)
 
 
 @pytest.mark.bd
@@ -92,6 +103,21 @@ def test_modelos_declaran_su_modulo() -> None:
         "transicion_permitida": {"modulo": "tecnicas"},
         "usuario": {"modulo": "plataforma"},
         "empresa": {"modulo": "plataforma"},
+        **{
+            tabla: {"modulo": "plataforma"}
+            for tabla in (
+                "sucursal",
+                "membresia",
+                "membresia_sucursal",
+                "invitacion",
+                "plan_asignado",
+                "preferencia_aviso",
+                "solicitud_plan_pago",
+                "acceso_soporte",
+                "alerta_plataforma",
+                "cambio_correo",
+            )
+        },
     }
 
 

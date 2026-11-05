@@ -72,3 +72,106 @@ usuario.terminos_aceptados_en
 usuario.ultima_empresa_id
 usuario.eliminado_en
 usuario.correo_cambiado_en
+
+# 00 §5.1 (sucursal)
+sucursal.codigo
+sucursal.nombre
+sucursal.rol
+sucursal.vende_al_publico
+sucursal.activa
+sucursal.prioridad_reparto
+sucursal.region_codigo
+sucursal.comuna
+sucursal.fecha_apertura
+sucursal.direccion
+
+# 00 §5.1 (membresia)
+membresia.usuario_id
+membresia.rol
+membresia.estado
+
+# 00 §5.1 (membresia_sucursal)
+membresia_sucursal.membresia_id
+membresia_sucursal.sucursal_id
+
+# 00 §5.1 (invitacion)
+invitacion.correo
+invitacion.rol
+invitacion.sucursal_ids
+invitacion.estado
+invitacion.vence_en
+invitacion.token_hash
+invitacion.invitada_por
+invitacion.aceptada_en
+invitacion.aceptada_por
+invitacion.revocada_en
+invitacion.revocada_por
+invitacion.correo_enviado_en
+invitacion.correo_error
+
+# 00 §5.1 (plan_asignado)
+plan_asignado.plan_id
+plan_asignado.desde
+plan_asignado.hasta
+plan_asignado.limites_propios
+plan_asignado.precio_acordado_clp
+plan_asignado.forma_cobro
+plan_asignado.activado_por
+plan_asignado.solicitud_plan_pago_id
+plan_asignado.motivo
+
+# 00 §5.1 (solicitud_plan_pago)
+solicitud_plan_pago.estado
+solicitud_plan_pago.origen
+solicitud_plan_pago.contacto_nombre
+solicitud_plan_pago.contacto_correo
+solicitud_plan_pago.contacto_telefono
+solicitud_plan_pago.sucursales_estimadas
+solicitud_plan_pago.fecha_llamada
+solicitud_plan_pago.notas
+solicitud_plan_pago.motivo_descarte
+solicitud_plan_pago.estado_cambiado_en
+solicitud_plan_pago.notas_cliente
+solicitud_plan_pago.motivo_descarte_texto
+solicitud_plan_pago.creado_por
+
+# 00 §5.1 (acceso_soporte)
+acceso_soporte.estado
+acceso_soporte.alcance
+acceso_soporte.motivo
+acceso_soporte.solicitado_por
+acceso_soporte.autorizado_por
+acceso_soporte.vence_en
+acceso_soporte.duracion_horas
+acceso_soporte.solicitud_vence_en
+acceso_soporte.autorizado_en
+acceso_soporte.terminado_en
+acceso_soporte.terminado_por
+
+# 00 §5.1 (preferencia_aviso)
+preferencia_aviso.usuario_id
+preferencia_aviso.evento
+preferencia_aviso.por_correo
+
+# 00 §5.1 (alerta_plataforma)
+alerta_plataforma.empresa_id
+alerta_plataforma.tipo
+alerta_plataforma.detalle
+alerta_plataforma.estado
+alerta_plataforma.atendida_por
+alerta_plataforma.abierta_en
+alerta_plataforma.ultima_ocurrencia_en
+alerta_plataforma.ocurrencias
+alerta_plataforma.atendida_en
+alerta_plataforma.nota
+
+# 00 §5.1 (cambio_correo)
+cambio_correo.usuario_id
+cambio_correo.correo_nuevo
+cambio_correo.motivo
+cambio_correo.estado
+cambio_correo.confirmado_nuevo_en
+cambio_correo.confirmaciones
+cambio_correo.causa_cancelacion
+cambio_correo.aplicado_en
+cambio_correo.creado_por

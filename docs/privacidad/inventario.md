@@ -3,7 +3,8 @@
 Cada columna del esquema `abasto` cuyo nombre contiene, como palabra separada por `_`, `correo`, `email`, `telefono`, `rut`,
 `nombre`, `contacto`, `direccion`, `ip`, `valor`, `etiqueta` o `respuesta` figura aquí con su finalidad y su retención. La prueba
 `apps/api/pruebas/seguridad/test_inventario_datos_personales.py` (06 RF-SEG-025.CA3, adelantado de B2) falla si una columna así
-no está en la tabla. Desde B1 hay datos de personas en `usuario`; las columnas de `plan`, `feriado` y `configuracion_plataforma`
+no está en la tabla. Desde B1 hay datos de personas en `usuario`, en las invitaciones, en el contacto de las solicitudes de plan de pago, en el correo
+nuevo de un cambio de correo y en las preferencias de aviso; las columnas de `plan`, `feriado` y `configuracion_plataforma`
 guardan datos de referencia de la plataforma.
 
 ## Inventario
@@ -20,3 +21,13 @@ guardan datos de referencia de la plataforma.
 | `empresa.nombre_fantasia` | Nombre visible de la pyme | Identificar la empresa y facturar en el plan Pago | Se anula al quedar la empresa `eliminada` (06 RF-SEG-028.CA3) |
 | `empresa.rut` | RUT de la pyme | Identificar la empresa y facturar en el plan Pago | Se anula al quedar la empresa `eliminada` (06 RF-SEG-028.CA3) |
 | `empresa.correo_oc_pausado_en` | Fecha desde la que se pausó el envío de órdenes de compra por correo | Que el envío por correo respete la pausa de la empresa (04 RF-COM-024.CA4) | Se anula al quedar la empresa `eliminada` (06 RF-SEG-028.CA3); no es dato de una persona |
+| `sucursal.nombre` | Nombre de un local de la empresa | Identificar la sucursal en pantallas, órdenes y avisos | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `sucursal.direccion` | Dirección de despacho de un local | Ponerla en la orden de compra para que el proveedor despache | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `invitacion.correo` | Correo de la persona invitada | Enviarle la invitación a la empresa | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `invitacion.correo_enviado_en` | Instante en que se envió el correo de la invitación | Mostrar si la invitación llegó y permitir reenviarla | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `invitacion.correo_error` | Código del último error al enviar el correo de la invitación, sin datos personales | Avisar al Administrador que el correo no salió | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `solicitud_plan_pago.contacto_nombre` | Nombre de la persona de contacto de la solicitud | Llamar a la empresa para activar el plan de pago | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `solicitud_plan_pago.contacto_correo` | Correo de la persona de contacto de la solicitud | Escribirle para agendar la llamada y activar el plan de pago | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `solicitud_plan_pago.contacto_telefono` | Teléfono de la persona de contacto de la solicitud | Llamar a la empresa para activar el plan de pago | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `preferencia_aviso.por_correo` | Si la persona quiere recibir un aviso por correo | Respetar su elección de avisos por correo | Mientras la cuenta exista |
+| `cambio_correo.correo_nuevo` | Correo nuevo que pidió la persona en un cambio asistido | Confirmar la dirección nueva y aplicar el cambio | Mientras la cuenta exista |

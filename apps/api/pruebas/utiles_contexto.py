@@ -3,13 +3,19 @@
 Las Tareas 3 y 4 le suman funciones sin cambiar las de aquí. Todos los datos son sintéticos.
 """
 
-from collections.abc import Iterator
+import hashlib
+import re
+import secrets
+import time
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from types import SimpleNamespace
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
+from utiles_bd import UrlsBase
 
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto
 from infra.seeds.sinteticos import correo_sintetico
@@ -105,3 +111,203 @@ def contexto(**cambios: object) -> ContextoC7:
 def ids(con: psycopg.Connection[Any], consulta: str = "SELECT id FROM abasto.empresa ORDER BY id") -> list[UUID]:
     """La primera columna de cada fila de `consulta`."""
     return [fila[0] for fila in con.execute(consulta).fetchall()]
+
+
+# ---------------------------------------------------------------- Tarea 3: dos empresas sembradas y ayudantes de concurrencia
+
+
+@contextmanager
+def en_contexto_url(
+    url: str,
+    *,
+    empresa_id: UUID | None,
+    usuario_id: UUID | None,
+    rol: str,
+    sucursal_ids: str | Sequence[UUID] = TODAS,
+    acceso_soporte_id: UUID | None = None,
+    es_plataforma: bool = False,
+    actor_tipo: str = "usuario",
+) -> Iterator[psycopg.Connection[Any]]:
+    """Abre una conexión con `url` (sin autocommit), fija el contexto C7 como primera sentencia y la cede.
+
+    Al salir confirma si no hubo error (un disparador diferido falla ahí) y, si lo hubo, revierte. `sucursal_ids` es `"todas"` o
+    la lista de sucursales del Encargado (decisión 3l del plan). La solicitud se llama `prueba`.
+    """
+    lista = sucursal_ids if isinstance(sucursal_ids, str) else "{" + ",".join(str(s) for s in sucursal_ids) + "}"
+    con = psycopg.connect(url)
+    try:
+        con.execute(
+            _FIJAR,
+            {
+                "empresa_id": empresa_id,
+                "usuario_id": usuario_id,
+                "rol": rol,
+                "sucursal_ids": lista,
+                "acceso_soporte_id": acceso_soporte_id,
+                "es_plataforma": es_plataforma,
+                "actor_tipo": actor_tipo,
+                "solicitud_id": "prueba",
+            },
+        )
+        yield con
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def con_tabla(sentencia: str, de: str, a: str) -> str:
+    """Reemplaza `abasto.<de>` por `abasto.<a>` y el calificador `<de>.` por `<a>.`, sin tocar los nombres de las políticas."""
+    cambiada = re.sub(rf"\babasto\.{re.escape(de)}\b", f"abasto.{a}", sentencia)
+    return re.sub(rf"(?<![\w.]){re.escape(de)}\.", f"{a}.", cambiada)
+
+
+def esperar_bloqueo(url_admin: str, pid: int, segundos: float = 10.0) -> None:
+    """Espera hasta que `pg_stat_activity` muestre el `pid` esperando un bloqueo; lanza `TimeoutError` si no ocurre."""
+    limite = time.monotonic() + segundos
+    with psycopg.connect(url_admin, autocommit=True) as con:
+        while time.monotonic() < limite:
+            fila = con.execute("SELECT 1 FROM pg_stat_activity WHERE pid = %s AND wait_event_type = 'Lock'", (pid,)).fetchone()
+            if fila is not None:
+                return
+            time.sleep(0.05)
+    raise TimeoutError(f"El proceso {pid} no llegó a esperar un bloqueo en {segundos} s")
+
+
+@dataclass(frozen=True)
+class SemillaAB:
+    """Los ids de la siembra de dos empresas (A y B) de `sembrar_dos_empresas`."""
+
+    empresa_a: UUID
+    empresa_b: UUID
+    sucursal_a1: UUID
+    sucursal_a2: UUID
+    sucursal_b1: UUID
+    admin_a: UUID
+    encargado_a1: UUID
+    encargado_a2: UUID
+    admin_b: UUID
+    encargado_b1: UUID
+    super_admin: UUID
+    membresia_admin_a: UUID
+    membresia_encargado_a1: UUID
+    membresia_encargado_a2: UUID
+    membresia_admin_b: UUID
+    membresia_encargado_b1: UUID
+    plan_gratis: UUID
+    invitacion_a: UUID
+    invitacion_b: UUID
+    solicitud_a: UUID
+    solicitud_b: UUID
+    acceso_a: UUID
+    acceso_b: UUID
+
+
+_SEMBRAR_MEMBRESIA = "INSERT INTO abasto.membresia (id, empresa_id, usuario_id, rol) VALUES (%s, %s, %s, %s)"
+
+
+def _hash_de_token() -> str:
+    """El SHA-256 en hexadecimal de 32 bytes aleatorios: un `token_hash` sintético."""
+    return hashlib.sha256(secrets.token_bytes(32)).hexdigest()
+
+
+def sembrar_dos_empresas(urls: UrlsBase) -> SemillaAB:
+    """Siembra dos empresas completas con `abasto_migraciones` y el acceso de soporte de A con `abasto_api` (datos sintéticos).
+
+    Seis usuarios (`correo_sintetico(1)` a `(6)`), las empresas A y B, tres sucursales, cinco membresías activas, las tres filas
+    de `membresia_sucursal`, un plan Gratis vigente, una invitación pendiente de Comprador y una solicitud de plan por empresa,
+    un acceso de soporte `solicitado` en B y uno `autorizado` en A (lo autoriza el Administrador de A en su contexto).
+    """
+    ids_ = {nombre: uuid4() for nombre in SemillaAB.__dataclass_fields__}
+    s = SimpleNamespace(**ids_)
+    usuarios = (s.admin_a, s.encargado_a1, s.encargado_a2, s.admin_b, s.encargado_b1, s.super_admin)
+    with psycopg.connect(urls.migraciones, autocommit=False) as con:
+        for numero, usuario in enumerate(usuarios, start=1):
+            con.execute(
+                _INSERTAR_USUARIO,
+                (usuario, f"ba-{numero:04d}", correo_sintetico(numero), f"Usuario {numero:04d}", usuario == s.super_admin),
+            )
+        con.execute(_INSERTAR_EMPRESA, (s.empresa_a, NOMBRE_A))
+        con.execute(_INSERTAR_EMPRESA, (s.empresa_b, NOMBRE_B))
+        sucursales = (
+            (s.sucursal_a1, s.empresa_a, "A1", "Casa matriz"),
+            (s.sucursal_a2, s.empresa_a, "A2", "Sucursal Maipú"),
+            (s.sucursal_b1, s.empresa_b, "B1", "Casa matriz"),
+        )
+        for sucursal in sucursales:
+            con.execute("INSERT INTO abasto.sucursal (id, empresa_id, codigo, nombre) VALUES (%s, %s, %s, %s)", sucursal)
+        membresias = (
+            (s.membresia_admin_a, s.empresa_a, s.admin_a, "administrador"),
+            (s.membresia_encargado_a1, s.empresa_a, s.encargado_a1, "encargado_sucursal"),
+            (s.membresia_encargado_a2, s.empresa_a, s.encargado_a2, "encargado_sucursal"),
+            (s.membresia_admin_b, s.empresa_b, s.admin_b, "administrador"),
+            (s.membresia_encargado_b1, s.empresa_b, s.encargado_b1, "encargado_sucursal"),
+        )
+        for membresia in membresias:
+            con.execute(_SEMBRAR_MEMBRESIA, membresia)
+        for empresa, membresia, sucursal in (
+            (s.empresa_a, s.membresia_encargado_a1, s.sucursal_a1),
+            (s.empresa_a, s.membresia_encargado_a2, s.sucursal_a2),
+            (s.empresa_b, s.membresia_encargado_b1, s.sucursal_b1),
+        ):
+            con.execute(
+                "INSERT INTO abasto.membresia_sucursal (empresa_id, membresia_id, sucursal_id) VALUES (%s, %s, %s)",
+                (empresa, membresia, sucursal),
+            )
+        fila = con.execute("SELECT id FROM abasto.plan WHERE codigo = 'gratis' ORDER BY vigente_desde DESC LIMIT 1").fetchone()
+        assert fila is not None
+        plan_gratis: UUID = fila[0]
+        for empresa in (s.empresa_a, s.empresa_b):
+            con.execute(
+                "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde) VALUES (%s, %s, now())", (empresa, plan_gratis)
+            )
+        for invitacion, empresa, invitada_por, numero in (
+            (s.invitacion_a, s.empresa_a, s.admin_a, 101),
+            (s.invitacion_b, s.empresa_b, s.admin_b, 102),
+        ):
+            con.execute(
+                "INSERT INTO abasto.invitacion (id, empresa_id, correo, rol, estado, vence_en, token_hash, invitada_por) "
+                "VALUES (%s, %s, %s, 'comprador', 'pendiente', now() + interval '7 days', %s, %s)",
+                (invitacion, empresa, correo_sintetico(numero), _hash_de_token(), invitada_por),
+            )
+        for solicitud, empresa, contacto in ((s.solicitud_a, s.empresa_a, 1), (s.solicitud_b, s.empresa_b, 4)):
+            con.execute(
+                "INSERT INTO abasto.solicitud_plan_pago (id, empresa_id, estado, origen, contacto_nombre, contacto_correo) "
+                "VALUES (%s, %s, 'solicitada', 'desde_abasto', %s, %s)",
+                (solicitud, empresa, f"Usuario {contacto:04d}", correo_sintetico(contacto)),
+            )
+        con.execute(
+            "INSERT INTO abasto.acceso_soporte (id, empresa_id, estado, alcance, motivo, duracion_horas, solicitado_por, "
+            "solicitud_vence_en) VALUES (%s, %s, 'solicitado', 'lectura', 'Revisión de la carga de prueba', 1, %s, "
+            "now() + interval '48 hours')",
+            (s.acceso_b, s.empresa_b, s.super_admin),
+        )
+        con.commit()
+    with en_contexto_url(urls.api, empresa_id=s.empresa_a, usuario_id=s.admin_a, rol="administrador") as con:
+        con.execute(
+            "INSERT INTO abasto.acceso_soporte (id, estado, alcance, motivo, duracion_horas, autorizado_por, autorizado_en, "
+            "vence_en) VALUES (%s, 'autorizado', 'lectura', 'Revisión de la carga de prueba', 1, %s, now(), "
+            "now() + interval '1 hour')",
+            (s.acceso_a, s.admin_a),
+        )
+    return SemillaAB(plan_gratis=plan_gratis, **{k: v for k, v in ids_.items() if k != "plan_gratis"})
+
+
+def crear_empresa_vacia(url_migraciones: str) -> tuple[UUID, UUID]:
+    """Crea "Comercial Prueba Tres SpA" con un usuario `correo_sintetico(9)` sin membresía; devuelve `(empresa, usuario)`."""
+    empresa, usuario = uuid4(), uuid4()
+    with psycopg.connect(url_migraciones) as con:
+        con.execute(_INSERTAR_USUARIO, (usuario, "ba-0009", correo_sintetico(9), "Usuario 0009", False))
+        con.execute(_INSERTAR_EMPRESA, (empresa, "Comercial Prueba Tres SpA"))
+    return empresa, usuario
+
+
+def agregar_administrador(url_migraciones: str, empresa_id: UUID, correo: str) -> tuple[UUID, UUID]:
+    """Crea un usuario y su membresía activa de Administrador en `empresa_id`; devuelve `(usuario_id, membresia_id)`."""
+    usuario, membresia = uuid4(), uuid4()
+    with psycopg.connect(url_migraciones) as con:
+        con.execute(_INSERTAR_USUARIO, (usuario, f"ba-{usuario.hex[:8]}", correo, "Usuario Administrador", False))
+        con.execute(_SEMBRAR_MEMBRESIA, (membresia, empresa_id, usuario, "administrador"))
+    return usuario, membresia

@@ -25,6 +25,11 @@ from infra.rutas import RAIZ_REPO, RUTA_00
 LISTA_PLATAFORMA = RAIZ_REPO / "infra" / "sql" / "tablas_plataforma.txt"
 LISTA_EXTERNOS = RAIZ_REPO / "infra" / "sql" / "ids_externos.txt"
 CONFTEST_AISLAMIENTO = RAIZ_REPO / "apps" / "api" / "pruebas" / "aislamiento" / "conftest.py"
+# Las tablas reales con `empresa_id` (Tarea 3 de B1) se borran antes que `empresa`, para que sus claves foráneas no cuenten.
+_SIN_TABLAS_DE_EMPRESA = (
+    "DROP TABLE abasto.alerta_plataforma, abasto.acceso_soporte, abasto.plan_asignado, abasto.solicitud_plan_pago, "
+    "abasto.invitacion, abasto.membresia_sucursal, abasto.membresia, abasto.sucursal CASCADE;"
+)
 
 
 def pares(hallazgos: list[Hallazgo]) -> list[tuple[str, str]]:
@@ -156,7 +161,7 @@ def test_tablas_sin_empresa_no_listadas_detecta_tabla_suelta_y_sin_justificar(co
 @pytest.mark.criterio("RF-PRU-001.CA3")
 def test_empresa_id_mal_definida_detecta_defecto_nulo_y_sin_fk(conexion_desechable) -> None:
     conexion_desechable.execute(
-        "DROP TABLE abasto.empresa CASCADE;"  # la real nace en B1; la prueba arma la suya
+        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
         "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
         "CREATE TABLE abasto.demo (id uuid PRIMARY KEY, empresa_id uuid DEFAULT gen_random_uuid())"
     )
@@ -172,7 +177,7 @@ def test_empresa_id_mal_definida_detecta_defecto_nulo_y_sin_fk(conexion_desechab
 @pytest.mark.criterio("RF-PRU-001.CA3")
 def test_empresa_id_mal_definida_acepta_el_valor_de_contexto(conexion_desechable) -> None:
     conexion_desechable.execute(
-        "DROP TABLE abasto.empresa CASCADE;"  # la real nace en B1; la prueba arma la suya
+        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
         "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
         "CREATE TABLE abasto.demo (id uuid PRIMARY KEY, "
         "empresa_id uuid NOT NULL DEFAULT app.empresa_actual() REFERENCES abasto.empresa (id))"
@@ -185,7 +190,7 @@ def test_empresa_id_mal_definida_acepta_el_valor_de_contexto(conexion_desechable
 @pytest.mark.criterio("RF-PRU-001.CA3")
 def test_empresa_id_mal_definida_exige_que_la_fk_apunte_a_empresa_id(conexion_desechable) -> None:
     conexion_desechable.execute(
-        "DROP TABLE abasto.empresa CASCADE;"  # la real nace en B1; la prueba arma la suya
+        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
         "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY, otra uuid UNIQUE);"
         "CREATE TABLE abasto.demo (id uuid PRIMARY KEY, "
         "empresa_id uuid NOT NULL DEFAULT app.empresa_actual() REFERENCES abasto.empresa (otra))"
@@ -198,7 +203,7 @@ def test_empresa_id_mal_definida_exige_que_la_fk_apunte_a_empresa_id(conexion_de
 @pytest.mark.criterio("RF-PRU-001.CA3")
 def test_empresa_id_mal_definida_admite_nulos_solo_en_auditoria_y_clave_idempotencia(conexion_desechable) -> None:
     conexion_desechable.execute(
-        "DROP TABLE abasto.empresa CASCADE;"  # la real nace en B1; la prueba arma la suya
+        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
         "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
         "CREATE TABLE abasto.auditoria (empresa_id uuid REFERENCES abasto.empresa (id));"
         "CREATE TABLE abasto.clave_idempotencia (empresa_id uuid REFERENCES abasto.empresa (id));"
@@ -239,10 +244,20 @@ def test_politicas_de_empresa_faltantes_detecta_sucursal_destino(conexion_desech
 
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA1", "RF-BD-006.CA4")
+def test_politicas_de_empresa_faltantes_detecta_especial(conexion_desechable) -> None:
+    conexion_desechable.execute("DROP POLICY alerta_plataforma_cambia ON abasto.alerta_plataforma")
+    assert pares(politicas_de_empresa_faltantes(conexion_desechable)) == [
+        ("politica_faltante", "abasto.alerta_plataforma.alerta_plataforma_cambia")
+    ]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
 @pytest.mark.criterio("RF-PRU-001.CA1", "RF-PRU-001.CA7")
 def test_politicas_de_empresa_faltantes_exige_politicas_a_la_tabla_empresa(conexion_desechable) -> None:
     conexion_desechable.execute(
-        "DROP TABLE abasto.empresa CASCADE;"  # la real nace en B1; la prueba arma la suya
+        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
         "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
         "ALTER TABLE abasto.empresa ENABLE ROW LEVEL SECURITY; ALTER TABLE abasto.empresa FORCE ROW LEVEL SECURITY;"
         "CREATE POLICY empresa_empresa ON abasto.empresa FOR ALL TO abasto_api, abasto_worker USING (true)"

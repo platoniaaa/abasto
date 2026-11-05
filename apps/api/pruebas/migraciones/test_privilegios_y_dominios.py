@@ -74,17 +74,25 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
     filas = {fila[0]: fila[1:] for fila in conexion_migrada.execute(consulta).fetchall()}
     vacio = ['search_path=""']
     contexto = ("abasto_owner", False, "s", "sql", vacio)  # dueño, SECURITY INVOKER, STABLE, LANGUAGE sql, SET search_path = ''
+    disparador = ("abasto_owner", False, "v", "plpgsql", vacio)  # función de disparador: INVOKER, VOLATILE, plpgsql
     assert filas == {
         "acceso_soporte_actual": contexto,
         "empresa_actual": contexto,
         "es_plataforma": contexto,
         "es_super_admin": ("abasto_puerta", True, "s", "sql", vacio),  # función de puerta (B1, Tarea 2)
+        "exigir_administrador": disparador,  # B1, Tarea 3
         "fijar_contexto": ("abasto_owner", False, "v", "plpgsql", vacio),
+        "limites_validos": ("abasto_owner", False, "i", "sql", vacio),  # IMMUTABLE (B1, Tarea 3)
         "marcar_actualizacion": ("abasto_owner", False, "v", "plpgsql", vacio),
         "puede_escribir": contexto,
         "rol_actual": contexto,
+        "soporte_vigente": ("abasto_puerta", True, "v", "sql", vacio),  # función de puerta VOLATILE (B1, Tarea 3)
         "sucursal_permitida": contexto,
         "usuario_actual": contexto,
+        "validar_autorizacion_soporte": disparador,
+        "validar_correo_nuevo": disparador,
+        "validar_membresia_sucursal": disparador,
+        "validar_sucursales_invitacion": disparador,
         "validar_transicion": ("abasto_owner", False, "v", "plpgsql", vacio),
     }
 

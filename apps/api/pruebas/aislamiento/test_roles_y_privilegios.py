@@ -312,9 +312,11 @@ def test_funciones_definer_indebidas_acepta_la_funcion_de_la_lista_y_exige_searc
         "ALTER FUNCTION app.buena() OWNER TO abasto_puerta;"
         "ALTER FUNCTION app.con_ruta() OWNER TO abasto_puerta"
     )
-    assert pares(funciones_definer_indebidas(conexion_desechable, {"app.buena", "app.con_ruta", "app.es_super_admin"})) == [
-        ("definer_sin_search_path", "app.con_ruta")
-    ]
+    assert pares(
+        funciones_definer_indebidas(
+            conexion_desechable, {"app.buena", "app.con_ruta", "app.es_super_admin", "app.soporte_vigente"}
+        )
+    ) == [("definer_sin_search_path", "app.con_ruta")]
 
 
 @pytest.mark.bd
