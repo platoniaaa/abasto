@@ -68,7 +68,7 @@ def _cancelar_con_senales(tarea: asyncio.Task[Any]) -> None:
 
 
 async def _correr_trabajador() -> None:
-    config = cargar_configuracion()
+    config = cargar_configuracion(verifica_tokens=False)  # el trabajador no verifica tokens: no exige las variables de la web
     iniciar_monitoreo(config)
     configurar_registros(config)
     registro = logging.getLogger("abasto_api.arranque")

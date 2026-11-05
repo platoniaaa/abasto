@@ -110,6 +110,41 @@ def test_terminos_pendientes(mundo_auth) -> None:
 
 
 @pytest.mark.bd
+@pytest.mark.criterio("RF-API-007.CA1", "RF-PLAT-007.CA3")
+@pytest.mark.parametrize(
+    ("emp_en_el_token", "super_admin"),
+    [(False, False), (True, False), (False, True), (True, True)],
+    ids=["sin_emp", "emp_sin_membresia", "super_admin_sin_emp", "super_admin_con_emp"],
+)
+def test_terminos_pendientes_ganan_a_la_empresa_activa(mundo_auth, emp_en_el_token, super_admin) -> None:
+    """07 RF-API-007.CA1: términos antes que empresa activa, también sin `emp` y con un super-admin (D35)."""
+    actor = mundo_auth.crear_actor_sin_membresia(terminos="pendientes", emp_en_el_token=emp_en_el_token, super_admin=super_admin)
+    r = mundo_auth.get("/api/v1/pruebas_auth/empresa", actor)
+    assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["detalle"]) == (
+        403,
+        "TERMINOS_PENDIENTES",
+        {"terminos_version_vigente": "1"},
+    )
+    al_dia = mundo_auth.crear_actor_sin_membresia(terminos="al_dia", emp_en_el_token=emp_en_el_token, super_admin=super_admin)
+    r = mundo_auth.get("/api/v1/pruebas_auth/empresa", al_dia)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SIN_EMPRESA_ACTIVA")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-API-002.CA2", "RF-SEG-003.CA3")
+def test_el_encargado_se_resuelve_sin_el_rol_sistema(mundo_auth, transacciones) -> None:
+    """Las sucursales del Encargado se leen con su propio rol, nunca con `sistema` (07 RF-BD-004)."""
+    transacciones.clear()
+    assert mundo_auth.get("/api/v1/pruebas_auth/empresa", mundo_auth.encargado).status_code == 200
+    assert transacciones[:3] == [
+        ("usuario", None),
+        ("encargado_sucursal", mundo_auth.empresa_a),
+        ("encargado_sucursal", mundo_auth.empresa_a),
+    ]
+    assert "sistema" not in {rol for rol, _ in transacciones}
+
+
+@pytest.mark.bd
 @pytest.mark.criterio("RF-PLAT-007.CA4", "RF-SEG-026.CA4")
 def test_version_nueva_rige_desde_la_siguiente_peticion(mundo_auth) -> None:
     token = mundo_auth.token(mundo_auth.administrador)

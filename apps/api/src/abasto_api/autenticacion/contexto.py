@@ -10,8 +10,9 @@ sin datos de negocio, antes de la transacción de la ruta:
    `terminos_version_vigente`.
 
 Un Encargado con membresía activa necesita una tercera lectura: la RLS de `membresia_sucursal` solo deja ver las sucursales
-permitidas por el contexto y el de la membresía no trae ninguna, así que sus sucursales se leen con el rol `sistema` de la misma
-empresa (solo `SELECT` de sus propias filas; ver el informe de la Tarea 8).
+permitidas por el contexto y el de la membresía no trae ninguna. La segunda transacción lee además las sucursales activas de la
+empresa (`sucursal` solo se filtra por empresa) y la tercera se abre con el mismo rol `encargado_sucursal`, cuya lista son esas
+sucursales: ve únicamente las `membresia_sucursal` de sucursales activas, sin usar nunca el rol `sistema` (07 RF-BD-004).
 
 Cada dependencia deja el resultado en `solicitud.state.contexto_solicitud`. Todas las fallas se emiten antes de abrir la
 transacción de negocio de la ruta.
@@ -111,6 +112,8 @@ class _Lectura:
     membresia_estado: str | None
     empresa_estado: EstadoEmpresa | None
     eliminacion_programada_en: datetime | None
+    sucursales_activas: tuple[UUID, ...] = ()
+    """Las sucursales activas de la empresa; solo se leen si la membresía activa es de un Encargado."""
 
 
 _SESION_VIGENTE = text("SELECT auth_user_id, organizacion_activa_id, usuario_id FROM app.sesion_vigente(CAST(:sid AS text))")
@@ -125,6 +128,9 @@ _LECTURA = text(
       LEFT JOIN abasto.empresa e ON e.id = m.empresa_id
      WHERE u.id = CAST(:usuario_id AS uuid)
     """
+)
+_SUCURSALES_ACTIVAS = text(
+    "SELECT id FROM abasto.sucursal WHERE empresa_id = CAST(:empresa_id AS uuid) AND activa AND eliminado_en IS NULL ORDER BY id"
 )
 _SUCURSALES = text(
     """
@@ -193,6 +199,10 @@ async def _leer(sesion: AsyncSession, usuario_id: UUID, empresa_id: UUID | None)
     fila = (await sesion.execute(_LECTURA, {"usuario_id": usuario_id, "empresa_id": empresa_id})).first()
     if fila is None:
         return None
+    activas: tuple[UUID, ...] = ()
+    if empresa_id is not None and fila.rol == ROL_RESOLUCION_MEMBRESIA and fila.membresia_estado == "activa":
+        filas = (await sesion.execute(_SUCURSALES_ACTIVAS, {"empresa_id": empresa_id})).all()
+        activas = tuple(UUID(str(f.id)) for f in filas)
     return _Lectura(
         es_super_admin=bool(fila.es_super_admin),
         terminos_version=fila.terminos_version,
@@ -203,6 +213,7 @@ async def _leer(sesion: AsyncSession, usuario_id: UUID, empresa_id: UUID | None)
         membresia_estado=fila.membresia_estado,
         empresa_estado=fila.empresa_estado,
         eliminacion_programada_en=fila.eliminacion_programada_en,
+        sucursales_activas=activas,
     )
 
 
@@ -227,10 +238,18 @@ async def _consultar_membresia(solicitud: Request, usuario_id: UUID, empresa_id:
 
 
 async def _sucursales_del_encargado(
-    solicitud: Request, usuario_id: UUID, empresa_id: UUID, membresia_id: UUID
+    solicitud: Request, usuario_id: UUID, empresa_id: UUID, membresia_id: UUID, activas: tuple[UUID, ...]
 ) -> tuple[UUID, ...]:
-    """Las sucursales activas de la membresía de un Encargado (nunca `"todas"`; vacía si no tiene ninguna)."""
-    contexto = _contexto_c7(empresa_id=empresa_id, usuario_id=usuario_id, rol=RolContexto.SISTEMA, sucursal_ids=TODAS)
+    """Las sucursales activas de la membresía de un Encargado (nunca `"todas"`; vacía si no tiene ninguna).
+
+    Se abre con el rol del propio Encargado y con las sucursales activas de la empresa como lista: la RLS deja pasar solo
+    `membresia_sucursal` de esas sucursales y la consulta filtra por la membresía. Sin sucursales activas no abre nada.
+    """
+    if not activas:
+        return ()
+    contexto = _contexto_c7(
+        empresa_id=empresa_id, usuario_id=usuario_id, rol=RolContexto(ROL_RESOLUCION_MEMBRESIA), sucursal_ids=activas
+    )
     async with adaptador.sesion_de_empresa(solicitud.app.state.motores.api, contexto) as sesion:
         filas = (await sesion.execute(_SUCURSALES, {"membresia_id": membresia_id})).all()
     return tuple(UUID(str(fila.sucursal_id)) for fila in filas)
@@ -285,13 +304,13 @@ async def _resolver(
     usuario_actual.set(str(usuario_id))
     await _consumir_tasa_general(solicitud, usuario_id)
 
+    # Sin `emp`, o con un super-admin (que no trabaja en una empresa sin soporte, B2), la lectura va sin empresa para que los
+    # términos pendientes se comprueben antes de SIN_EMPRESA_ACTIVA (07 RF-API-007.CA1; D35).
     con_empresa = ambito in ("empresa", "sesion") and claims.emp is not None
-    if ambito == "empresa" and (claims.emp is None or claims.sa):
-        raise ErrorAbasto(CodigoError.SIN_EMPRESA_ACTIVA)  # un super-admin no trabaja en una empresa sin soporte (B2)
     lectura = await _consultar_membresia(solicitud, usuario_id, claims.emp if con_empresa and not claims.sa else None)
-    if lectura is None:
-        if ambito != "sesion":
-            raise ErrorAbasto(CodigoError.SIN_EMPRESA_ACTIVA)
+    if lectura is None and ambito != "sesion" and con_empresa and not claims.sa:
+        raise ErrorAbasto(CodigoError.SIN_EMPRESA_ACTIVA)  # la base rechazó el contexto de esa empresa
+    if lectura is None and ambito == "sesion":
         lectura = await _consultar_membresia(solicitud, usuario_id, None)
     if lectura is None:  # la persona no se ve a sí misma: la sesión no corresponde a una cuenta usable
         raise ErrorAbasto(CodigoError.SESION_INVALIDA)
@@ -321,12 +340,15 @@ async def _resolver(
             actor_tipo=ActorTipo.SUPER_ADMIN,
         )
     elif ambito == "empresa":
-        assert claims.emp is not None
+        if claims.emp is None or claims.sa:
+            raise ErrorAbasto(CodigoError.SIN_EMPRESA_ACTIVA)
         _verificar_estado(lectura, admitir)
         assert lectura.membresia_id is not None and lectura.rol is not None
         sucursales: Literal["todas"] | tuple[UUID, ...] = TODAS
         if lectura.rol == ROL_RESOLUCION_MEMBRESIA:
-            sucursales = await _sucursales_del_encargado(solicitud, usuario_id, claims.emp, lectura.membresia_id)
+            sucursales = await _sucursales_del_encargado(
+                solicitud, usuario_id, claims.emp, lectura.membresia_id, lectura.sucursales_activas
+            )
         contexto = _contexto_c7(
             empresa_id=claims.emp,
             usuario_id=usuario_id,

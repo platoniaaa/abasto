@@ -45,8 +45,8 @@ class Configuracion(BaseSettings):
     cursor_clave_hmac: SecretStr = Field(min_length=LARGO_MINIMO_CURSOR_CLAVE, validation_alias="CURSOR_CLAVE_HMAC")
     sentry_dsn: SecretStr | None = Field(default=None, validation_alias="SENTRY_DSN_API")
     trabajador_en_proceso: bool = Field(default=False, validation_alias="TRABAJADOR_EN_PROCESO")
-    web_origen: str = Field(min_length=1, validation_alias="ABASTO_WEB_ORIGEN")
-    web_jwks_url: str = Field(min_length=1, validation_alias="ABASTO_WEB_JWKS_URL")
+    web_origen: str | None = Field(default=None, min_length=1, validation_alias="ABASTO_WEB_ORIGEN")
+    web_jwks_url: str | None = Field(default=None, min_length=1, validation_alias="ABASTO_WEB_JWKS_URL")
 
     @classmethod
     def settings_customise_sources(
@@ -72,11 +72,9 @@ _VARIABLES_OBLIGATORIAS = (
     "BD_API_URL",
     "BD_TRABAJADOR_URL",
     "CURSOR_CLAVE_HMAC",
-    "ABASTO_WEB_ORIGEN",
-    "ABASTO_WEB_JWKS_URL",
 )
 _VARIABLES_HTTPS = ("ABASTO_WEB_ORIGEN", "ABASTO_WEB_JWKS_URL")
-"""Variables no secretas de la web: en `pruebas` y `produccion` deben ser `https://`."""
+"""Variables no secretas de la web: solo las exige quien verifica tokens (la API); en `pruebas` y `produccion` son `https://`."""
 _ROL_POR_VARIABLE = (("BD_API_URL", "abasto_api"), ("BD_TRABAJADOR_URL", "abasto_worker"))
 _BOOLEANOS = {"si": True, "no": False}
 
@@ -130,12 +128,18 @@ def _leer_ejemplo(ruta: Path) -> dict[str, str]:
     return valores
 
 
-def cargar_configuracion(entorno: Mapping[str, str] | None = None, ruta_ejemplo: Path = RUTA_ENV_EJEMPLO) -> Configuracion:
-    """Construye la configuración; lanza `ErrorConfiguracion` si falta un secreto, vale lo del ejemplo o la URL no corresponde."""
+def cargar_configuracion(
+    entorno: Mapping[str, str] | None = None, ruta_ejemplo: Path = RUTA_ENV_EJEMPLO, *, verifica_tokens: bool = True
+) -> Configuracion:
+    """Construye la configuración; lanza `ErrorConfiguracion` si falta un secreto, vale lo del ejemplo o la URL no corresponde.
+
+    `ABASTO_WEB_ORIGEN` y `ABASTO_WEB_JWKS_URL` solo se exigen con `verifica_tokens` (la API). El trabajador aparte no verifica
+    tokens y las pasa en `False`; si vienen, igual se validan.
+    """
     entorno = os.environ if entorno is None else entorno
     ejemplo = _leer_ejemplo(ruta_ejemplo)
     entrada: dict[str, Any] = {}
-    for nombre in _VARIABLES_OBLIGATORIAS:
+    for nombre in (*_VARIABLES_OBLIGATORIAS, *(_VARIABLES_HTTPS if verifica_tokens else ())):
         if _valor(entorno, nombre) is None:
             raise ErrorConfiguracion(nombre, f"Falta la variable de entorno {nombre}.")
     version = _valor(entorno, "ABASTO_VERSION") or _valor(entorno, "RENDER_GIT_COMMIT")
@@ -197,5 +201,5 @@ def _validar_origen_de_la_web(configuracion: Configuracion) -> None:
         return
     valores = {"ABASTO_WEB_ORIGEN": configuracion.web_origen, "ABASTO_WEB_JWKS_URL": configuracion.web_jwks_url}
     for variable in _VARIABLES_HTTPS:
-        if not valores[variable].startswith("https://"):
+        if (valor := valores[variable]) is not None and not valor.startswith("https://"):
             raise ErrorConfiguracion(variable, f"{variable} debe empezar con https:// en el ambiente {configuracion.ambiente}.")

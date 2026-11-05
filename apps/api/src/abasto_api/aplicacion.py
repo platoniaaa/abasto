@@ -26,7 +26,7 @@ from abasto_api.autenticacion.tasa import CacheClavesSolicitud, LimitadorTasa
 from abasto_api.autenticacion.token import ESPERA_JWKS_SEGUNDOS, VerificadorToken
 from abasto_api.bd.adaptador import ErrorBaseInalcanzable, ErrorRolIndebido, Motores, crear_motores, leer_claves_plataforma
 from abasto_api.claves import ClavesPlataforma
-from abasto_api.config import Configuracion, cargar_configuracion
+from abasto_api.config import Configuracion, ErrorConfiguracion, cargar_configuracion
 from abasto_api.errores import CodigoError, ErrorAbasto, registrar_manejadores
 from abasto_api.errores.manejadores import respuesta_de_error
 from abasto_api.esquemas.base import rechazar_parametros_de_contexto
@@ -148,6 +148,9 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     JWKS (abierto en el lifespan y cerrado al apagar).
     """
     config = config or cargar_configuracion()
+    if config.web_origen is None or config.web_jwks_url is None:  # la API verifica tokens: sin la web no hay a quién creerle
+        faltante = "ABASTO_WEB_ORIGEN" if config.web_origen is None else "ABASTO_WEB_JWKS_URL"
+        raise ErrorConfiguracion(faltante, f"Falta la variable de entorno {faltante}.")
     claves_iniciales = ClavesPlataforma.por_defecto()
     es_produccion = config.ambiente == "produccion"
 

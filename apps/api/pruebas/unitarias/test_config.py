@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from utiles_especificacion import tabla_markdown
 
+from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.config import SECRETOS, Configuracion, ErrorConfiguracion, cargar_configuracion
 from abasto_api.ubicaciones import RUTA_ENV_EJEMPLO
 from infra.local.bd_local import leer_env
@@ -56,6 +57,17 @@ def test_origen_de_la_web_y_su_jwks_son_obligatorios(tmp_path: Path, variable: s
         cargar_configuracion({k: v for k, v in BASE.items() if k != variable}, ejemplo_vacio(tmp_path))
     configuracion = cargar_configuracion(BASE, ejemplo_vacio(tmp_path))
     assert (configuracion.web_origen, configuracion.web_jwks_url) == (BASE["ABASTO_WEB_ORIGEN"], BASE["ABASTO_WEB_JWKS_URL"])
+
+
+@pytest.mark.criterio("RF-ARQ-005.CA3")
+def test_el_trabajador_aparte_no_exige_las_variables_de_la_web(tmp_path: Path) -> None:
+    sin_web = {k: v for k, v in BASE.items() if k not in ("ABASTO_WEB_ORIGEN", "ABASTO_WEB_JWKS_URL")}
+    configuracion = cargar_configuracion(sin_web, ejemplo_vacio(tmp_path), verifica_tokens=False)
+    assert (configuracion.web_origen, configuracion.web_jwks_url) == (None, None)
+    with pytest.raises(ErrorConfiguracion, match="Falta la variable de entorno ABASTO_WEB_ORIGEN"):
+        cargar_configuracion(sin_web, ejemplo_vacio(tmp_path))
+    with pytest.raises(ErrorConfiguracion, match="Falta la variable de entorno ABASTO_WEB_ORIGEN"):
+        crear_aplicacion(configuracion)  # la API sí verifica tokens: no se arma sin la web
 
 
 @pytest.mark.criterio("RF-ARQ-005.CA3")

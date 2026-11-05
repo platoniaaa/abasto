@@ -94,7 +94,13 @@ def test_trabajador_con_rol_equivocado_no_arranca(config_trabajador_con_rol_api)
 @pytest.mark.criterio("RF-OPS-003.CA1")
 def test_trabajador_inicia_monitoreo(monkeypatch, config_pruebas: Configuracion) -> None:
     llamadas: list[str] = []
-    monkeypatch.setattr("abasto_api.principal.cargar_configuracion", lambda *a, **k: config_pruebas)
+    argumentos: list[dict[str, object]] = []
+
+    def cargar(*_a: object, **k: object) -> Configuracion:
+        argumentos.append(k)
+        return config_pruebas
+
+    monkeypatch.setattr("abasto_api.principal.cargar_configuracion", cargar)
 
     def monitoreo(_config: Configuracion) -> bool:
         llamadas.append("monitoreo")
@@ -106,6 +112,7 @@ def test_trabajador_inicia_monitoreo(monkeypatch, config_pruebas: Configuracion)
     with pytest.raises(RuntimeError, match="alto"):
         iniciar_trabajador()
     assert llamadas == ["monitoreo", "registros"]
+    assert argumentos == [{"verifica_tokens": False}]  # el trabajador aparte no exige las variables de la web
 
 
 @pytest.mark.criterio("RF-BD-027.CA8")

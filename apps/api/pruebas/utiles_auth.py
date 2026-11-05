@@ -729,6 +729,18 @@ class MundoAuth:
         destino = {"activa": self.empresa_a, "suspendida": self.empresa_suspendida, "ajena": self.empresa_ajena}[empresa]
         return self._actor(destino, rol, terminos=terminos)
 
+    def crear_actor_sin_membresia(
+        self, *, terminos: Literal["al_dia", "pendientes"], emp_en_el_token: bool, super_admin: bool = False
+    ) -> ActorPrueba:
+        """Un actor sin membresía; su sesión (y su token) lleva `emp = A` o no lleva `emp`, y es o no super-admin."""
+        return self._actor(
+            None,
+            None,
+            sesion_empresa=self.empresa_a if emp_en_el_token else None,
+            terminos=terminos,
+            es_super_admin=super_admin,
+        )
+
     @cached_property
     def administrador(self) -> ActorPrueba:
         return self._actor(self.empresa_a, "administrador")

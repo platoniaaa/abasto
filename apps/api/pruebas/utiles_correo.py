@@ -346,6 +346,8 @@ async def escenario(base_desechable: UrlsBase, tmp_path: Path) -> AsyncIterator[
             "BD_API_URL": base_desechable.api,
             "BD_TRABAJADOR_URL": base_desechable.trabajador,
             "CURSOR_CLAVE_HMAC": secrets.token_urlsafe(32),
+            "ABASTO_WEB_ORIGEN": "http://localhost:3000",
+            "ABASTO_WEB_JWKS_URL": "http://localhost:3000/api/auth/jwks",
         }
     )
     claves = ClavesPlataforma.por_defecto()

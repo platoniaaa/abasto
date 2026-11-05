@@ -215,8 +215,8 @@ def test_abasto_api_sirve_la_salud_en_el_puerto_indicado(config_puerto_cerrado: 
         "BD_API_URL": config_puerto_cerrado.bd_api_url.get_secret_value(),
         "BD_TRABAJADOR_URL": config_puerto_cerrado.bd_trabajador_url.get_secret_value(),
         "CURSOR_CLAVE_HMAC": config_puerto_cerrado.cursor_clave_hmac.get_secret_value(),
-        "ABASTO_WEB_ORIGEN": config_puerto_cerrado.web_origen,
-        "ABASTO_WEB_JWKS_URL": config_puerto_cerrado.web_jwks_url,
+        "ABASTO_WEB_ORIGEN": config_puerto_cerrado.web_origen or "",
+        "ABASTO_WEB_JWKS_URL": config_puerto_cerrado.web_jwks_url or "",
     }
     ejecutable = shutil.which("abasto-api", path=str(Path(sys.executable).parent))
     assert ejecutable is not None, "abasto-api no está instalado en el entorno"
