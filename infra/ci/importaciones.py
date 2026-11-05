@@ -309,3 +309,37 @@ def inserciones_en_auditoria(raiz: Path) -> list[str]:
         for archivo in _archivos_python(raiz)
         if _INSERT_EN_AUDITORIA.search(archivo.read_text(encoding="utf-8"))
     ]
+
+
+ROLES_DE_PERMISO: frozenset[str] = frozenset(
+    {"administrador", "comprador", "encargado_sucursal", "soporte_lectura", "soporte_escritura"}
+)
+"""Los valores de rol con que se decide un permiso (01 §3.5): compararlos con un literal es escribir una regla de permiso."""
+ARCHIVOS_DE_LA_MATRIZ: frozenset[str] = frozenset({"permisos.py", "autenticacion/contexto.py"})
+"""Los únicos módulos que pueden nombrar un rol: la matriz y quien arma C7 por rol (07 RF-BD-004.CA5)."""
+
+
+def _nombra_un_rol(nodo: ast.expr) -> bool:
+    """`True` si `nodo` es un literal de rol, o una colección literal (`in`, `not in`) que contiene alguno."""
+    if isinstance(nodo, ast.Constant):
+        return nodo.value in ROLES_DE_PERMISO
+    if isinstance(nodo, ast.Tuple | ast.List | ast.Set):
+        return any(_nombra_un_rol(elemento) for elemento in nodo.elts)
+    return False
+
+
+def reglas_de_permiso_fuera_de_la_matriz(raiz: Path) -> list[tuple[str, int]]:
+    """Pares (ruta relativa a `raiz`, línea) de cada comparación (`==`, `!=`, `in`, `not in`) con un literal de rol.
+
+    Los roles vigilados son `"administrador"`, `"comprador"`, `"encargado_sucursal"`, `"soporte_lectura"` y `"soporte_escritura"`.
+    Se ignoran `permisos.py` y `autenticacion/contexto.py`: ahí vive la matriz (01 RNF-PLAT-003.CA1, D24) y se arma C7 por rol.
+    """
+    encontrados: set[tuple[str, int]] = set()
+    for archivo in _archivos_python(raiz):
+        ruta = archivo.relative_to(raiz).as_posix()
+        if ruta in ARCHIVOS_DE_LA_MATRIZ:
+            continue
+        for nodo in ast.walk(ast.parse(archivo.read_bytes(), filename=ruta)):
+            if isinstance(nodo, ast.Compare) and any(_nombra_un_rol(operando) for operando in (nodo.left, *nodo.comparators)):
+                encontrados.add((ruta, nodo.lineno))
+    return sorted(encontrados)

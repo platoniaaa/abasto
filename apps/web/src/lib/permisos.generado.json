@@ -1,0 +1,158 @@
+{
+  "actores": [
+    "super_admin",
+    "soporte_lectura",
+    "soporte_escritura",
+    "administrador",
+    "comprador",
+    "encargado_sucursal"
+  ],
+  "matriz": {
+    "abastin.usar": [
+      "administrador",
+      "comprador",
+      "encargado_sucursal"
+    ],
+    "auditoria.ver": [
+      "soporte_lectura",
+      "soporte_escritura",
+      "administrador"
+    ],
+    "cuenta.propia": [
+      "super_admin",
+      "administrador",
+      "comprador",
+      "encargado_sucursal"
+    ],
+    "empresa.borrado_cancelar": [
+      "super_admin",
+      "administrador"
+    ],
+    "empresa.borrado_pedir": [
+      "administrador"
+    ],
+    "empresa.editar": [
+      "soporte_escritura",
+      "administrador"
+    ],
+    "empresa.ver": [
+      "soporte_lectura",
+      "soporte_escritura",
+      "administrador",
+      "comprador"
+    ],
+    "plan.ver": [
+      "soporte_lectura",
+      "soporte_escritura",
+      "administrador"
+    ],
+    "plataforma.alta_asistida": [
+      "super_admin"
+    ],
+    "plataforma.auditoria_ver": [
+      "super_admin"
+    ],
+    "plataforma.borrado_programar": [
+      "super_admin"
+    ],
+    "plataforma.empresas_suspender": [
+      "super_admin"
+    ],
+    "plataforma.empresas_ver": [
+      "super_admin"
+    ],
+    "plataforma.panel": [
+      "super_admin"
+    ],
+    "plataforma.planes_gestionar": [
+      "super_admin"
+    ],
+    "plataforma.solicitudes_gestionar": [
+      "super_admin"
+    ],
+    "plataforma.soporte_pedir": [
+      "super_admin"
+    ],
+    "productos.editar": [
+      "soporte_escritura",
+      "administrador",
+      "comprador"
+    ],
+    "productos.ver": [
+      "soporte_lectura",
+      "soporte_escritura",
+      "administrador",
+      "comprador",
+      "encargado_sucursal"
+    ],
+    "proveedores.editar": [
+      "soporte_escritura",
+      "administrador"
+    ],
+    "proveedores.ver": [
+      "soporte_lectura",
+      "soporte_escritura",
+      "administrador",
+      "comprador",
+      "encargado_sucursal"
+    ],
+    "solicitud_plan.gestionar": [
+      "administrador"
+    ],
+    "soporte.autorizar": [
+      "administrador"
+    ],
+    "sucursales.gestionar": [
+      "soporte_escritura",
+      "administrador"
+    ],
+    "sucursales.ver": [
+      "soporte_lectura",
+      "soporte_escritura",
+      "administrador",
+      "comprador",
+      "encargado_sucursal"
+    ],
+    "usuarios.confirmar_cambio_correo": [
+      "administrador"
+    ],
+    "usuarios.gestionar": [
+      "administrador"
+    ],
+    "usuarios.ver": [
+      "soporte_lectura",
+      "soporte_escritura",
+      "administrador"
+    ]
+  },
+  "textos": {
+    "abastin.usar": "usar Abastin",
+    "auditoria.ver": "ver la auditoría",
+    "cuenta.propia": "ver tus avisos y tu perfil",
+    "empresa.borrado_cancelar": "cancelar el borrado de la empresa",
+    "empresa.borrado_pedir": "pedir el borrado de la empresa",
+    "empresa.editar": "editar los datos de la empresa",
+    "empresa.ver": "ver los datos de la empresa",
+    "plan.ver": "ver el plan y su uso",
+    "plataforma.alta_asistida": "hacer un alta asistida",
+    "plataforma.auditoria_ver": "ver la auditoría de plataforma",
+    "plataforma.borrado_programar": "programar el borrado de una empresa",
+    "plataforma.empresas_suspender": "suspender o reactivar una empresa",
+    "plataforma.empresas_ver": "ver las empresas en el panel",
+    "plataforma.panel": "ver esta página",
+    "plataforma.planes_gestionar": "cambiar el plan de una empresa",
+    "plataforma.solicitudes_gestionar": "gestionar las solicitudes de plan",
+    "plataforma.soporte_pedir": "pedir un acceso de soporte",
+    "productos.editar": "editar los productos",
+    "productos.ver": "ver los productos",
+    "proveedores.editar": "editar los proveedores",
+    "proveedores.ver": "ver los proveedores",
+    "solicitud_plan.gestionar": "pedir el plan Pago",
+    "soporte.autorizar": "autorizar el acceso de soporte",
+    "sucursales.gestionar": "cambiar las sucursales",
+    "sucursales.ver": "ver las sucursales",
+    "usuarios.confirmar_cambio_correo": "confirmar el cambio de correo",
+    "usuarios.gestionar": "gestionar los usuarios y las invitaciones",
+    "usuarios.ver": "ver los usuarios y las invitaciones"
+  }
+}
