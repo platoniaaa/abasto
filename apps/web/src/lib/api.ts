@@ -2,6 +2,7 @@ import "server-only";
 
 // Cliente de la API de Abasto para el servidor de la web (06 RF-ARQ-005.CA2). El token EdDSA de 5 min se pide con
 // `auth.api.getToken` (decisión 14.1), se manda como `Authorization: Bearer` y nunca se devuelve ni se registra.
+import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
 
 import { obtenerAuth } from "./auth/servidor";
@@ -95,8 +96,11 @@ export async function llamarApi<T>(ruta: string, opciones?: OpcionesLlamada): Pr
     obtenerToken: async () => {
       try {
         return (await auth.api.getToken({ headers: cabecerasDePeticion })).token;
-      } catch {
-        return null; // sin sesión válida, `getToken` lanza: la API no se llama
+      } catch (error) {
+        // Sin sesión válida `sessionMiddleware` lanza APIError UNAUTHORIZED: la API no se llama. Cualquier otra falla
+        // (Postgres caído, pool agotado, jwks que no descifra) se relanza para que llegue al monitoreo y no parezca sesión vencida.
+        if (error instanceof APIError && error.status === "UNAUTHORIZED") return null;
+        throw error;
       }
     },
   });
