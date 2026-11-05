@@ -43,6 +43,11 @@ VARIABLES = {
     "SENTRY_DSN_API",
     "NEXT_PUBLIC_SENTRY_DSN",
     "HASHES_PROHIBIDOS",
+    "ABASTO_BUZON_DIR",
+    "ABASTO_WEB_URL",
+    "ABASTO_CORREO_REMITENTE",
+    "CORREO_CLAVE_TRABAJADOR",
+    "CORREO_CLAVE_WEB",
 }
 
 
@@ -149,3 +154,10 @@ def test_cargar_env_no_pisa_el_entorno_salvo_las_variables_con_prioridad(tmp_pat
     )
     cargar_env(tmp_path, con_prioridad=("BD_PUERTO",))
     assert (os.environ["BD_PUERTO"], os.environ["BD_CLAVE_POSTGRES"]) == ("20111", "del-entorno")
+
+
+def test_preparar_env_fija_el_buzon_y_la_web(tmp_path) -> None:
+    assert preparar_env(tmp_path)
+    valores = leer_env(tmp_path / ".env")
+    assert valores["ABASTO_BUZON_DIR"] == (tmp_path / ".buzon").as_posix()
+    assert valores["ABASTO_WEB_URL"] == "http://localhost:3000" and valores["CORREO_CLAVE_WEB"] == ""

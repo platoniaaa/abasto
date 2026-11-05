@@ -1,0 +1,90 @@
+{
+  "aviso": {
+    "asunto": "[Abasto] {texto}",
+    "campos": [
+      "empresa",
+      "enlace",
+      "enlace_preferencias",
+      "texto"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Tienes un aviso en Abasto</h1><p style=\"margin:0 0 16px 0\">{texto}</p><p style=\"margin:0 0 16px 0\">Empresa: {empresa}</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Ver en Abasto</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace}\" style=\"color:#0E5A74;word-break:break-all\">{enlace}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Recibes este aviso por correo porque así lo tienes configurado. Puedes elegir qué avisos recibir en <a href=\"{enlace_preferencias}\" style=\"color:#0E5A74;word-break:break-all\">tus preferencias</a>.</p></div></body></html>",
+    "texto": "{texto}\n\nEmpresa: {empresa}\n\nVer en Abasto: {enlace}\n\nRecibes este aviso por correo porque así lo tienes configurado. Puedes elegir qué avisos recibir en: {enlace_preferencias}\n"
+  },
+  "aviso_obligatorio": {
+    "asunto": "[Abasto] {texto}",
+    "campos": [
+      "empresa",
+      "enlace",
+      "texto"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Tienes un aviso en Abasto</h1><p style=\"margin:0 0 16px 0\">{texto}</p><p style=\"margin:0 0 16px 0\">Empresa: {empresa}</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Ver en Abasto</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace}\" style=\"color:#0E5A74;word-break:break-all\">{enlace}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Este aviso es parte del servicio y no se puede desactivar.</p></div></body></html>",
+    "texto": "{texto}\n\nEmpresa: {empresa}\n\nVer en Abasto: {enlace}\n\nEste aviso es parte del servicio y no se puede desactivar.\n"
+  },
+  "bloqueo_por_intentos": {
+    "asunto": "Bloqueamos tu entrada a Abasto por unos minutos",
+    "campos": [
+      "enlace_recuperar",
+      "minutos"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Bloqueamos tu entrada por unos minutos</h1><p style=\"margin:0 0 16px 0\">Detectamos varios intentos fallidos de entrar a tu cuenta, así que bloqueamos la entrada por {minutos} minutos.</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace_recuperar}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Crear una contraseña nueva</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace_recuperar}\" style=\"color:#0E5A74;word-break:break-all\">{enlace_recuperar}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Si fuiste tú, espera ese tiempo y vuelve a intentarlo.</p></div></body></html>",
+    "texto": "Hola:\n\nDetectamos varios intentos fallidos de entrar a tu cuenta de Abasto, así que bloqueamos la entrada por {minutos} minutos.\n\nSi fuiste tú, espera ese tiempo y vuelve a intentarlo. Si no fuiste tú, crea una contraseña nueva aquí:\n{enlace_recuperar}\n\nEquipo Abasto\n"
+  },
+  "contrasena_cambiada": {
+    "asunto": "Tu contraseña de Abasto cambió",
+    "campos": [
+      "enlace_recuperar",
+      "nombre"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Tu contraseña cambió</h1><p style=\"margin:0 0 16px 0\">Hola {nombre}:</p><p style=\"margin:0 0 16px 0\">La contraseña de tu cuenta de Abasto acaba de cambiar. Si fuiste tú, no necesitas hacer nada.</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace_recuperar}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Crear una contraseña nueva</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace_recuperar}\" style=\"color:#0E5A74;word-break:break-all\">{enlace_recuperar}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Si no fuiste tú, crea una contraseña nueva de inmediato.</p></div></body></html>",
+    "texto": "Hola {nombre}:\n\nLa contraseña de tu cuenta de Abasto acaba de cambiar.\n\nSi fuiste tú, no necesitas hacer nada. Si no fuiste tú, crea una contraseña nueva de inmediato en este enlace:\n{enlace_recuperar}\n\nEquipo Abasto\n"
+  },
+  "cuenta_eliminada": {
+    "asunto": "Tu cuenta de Abasto fue eliminada",
+    "campos": [
+      "nombre"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Tu cuenta fue eliminada</h1><p style=\"margin:0 0 16px 0\">Hola {nombre}:</p><p style=\"margin:0 0 16px 0\">Tu cuenta de Abasto fue eliminada y ya no puedes entrar con este correo.</p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Si no pediste esto, avísanos de inmediato.</p></div></body></html>",
+    "texto": "Hola {nombre}:\n\nTu cuenta de Abasto fue eliminada y ya no puedes entrar con este correo.\n\nSi no pediste esto, avísanos de inmediato.\n\nEquipo Abasto\n"
+  },
+  "invitacion": {
+    "asunto": "{invitador} te invitó a {empresa} en Abasto como {rol}",
+    "campos": [
+      "empresa",
+      "enlace",
+      "invitador",
+      "rol",
+      "vence"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Te invitaron a Abasto</h1><p style=\"margin:0 0 16px 0\">{invitador} te invitó a {empresa} en Abasto como {rol}.</p><p style=\"margin:0 0 16px 0\">El enlace sirve una sola vez y vence el {vence}.</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Aceptar la invitación</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace}\" style=\"color:#0E5A74;word-break:break-all\">{enlace}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Si no esperabas esta invitación, puedes ignorar este correo.</p></div></body></html>",
+    "texto": "Hola:\n\n{invitador} te invitó a {empresa} en Abasto como {rol}.\n\nPara aceptar la invitación, abre este enlace:\n{enlace}\n\nEl enlace sirve una sola vez y vence el {vence}.\n\nSi no esperabas esta invitación, puedes ignorar este correo.\n\nEquipo Abasto\n"
+  },
+  "recuperacion": {
+    "asunto": "Crea una contraseña nueva en Abasto",
+    "campos": [
+      "enlace",
+      "nombre",
+      "vigencia"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Crea una contraseña nueva</h1><p style=\"margin:0 0 16px 0\">Hola {nombre}:</p><p style=\"margin:0 0 16px 0\">Recibimos una solicitud para crear una contraseña nueva en tu cuenta. El enlace sirve una sola vez y vence en {vigencia}.</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Crear contraseña nueva</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace}\" style=\"color:#0E5A74;word-break:break-all\">{enlace}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Si no lo pediste tú, ignora este correo: tu contraseña actual sigue siendo la misma.</p></div></body></html>",
+    "texto": "Hola {nombre}:\n\nRecibimos una solicitud para crear una contraseña nueva en tu cuenta de Abasto. Abre este enlace para elegirla:\n{enlace}\n\nEl enlace sirve una sola vez y vence en {vigencia}.\n\nSi no lo pediste tú, ignora este correo: tu contraseña actual sigue siendo la misma.\n\nEquipo Abasto\n"
+  },
+  "verificacion": {
+    "asunto": "Confirma tu correo en Abasto",
+    "campos": [
+      "enlace",
+      "nombre",
+      "vigencia"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Confirma tu correo</h1><p style=\"margin:0 0 16px 0\">Hola {nombre}:</p><p style=\"margin:0 0 16px 0\">Para terminar de crear tu cuenta en Abasto, confirma tu correo. El enlace vence en {vigencia}.</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Confirmar mi correo</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace}\" style=\"color:#0E5A74;word-break:break-all\">{enlace}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Si no creaste una cuenta en Abasto, puedes ignorar este correo.</p></div></body></html>",
+    "texto": "Hola {nombre}:\n\nPara terminar de crear tu cuenta en Abasto, confirma tu correo abriendo este enlace:\n{enlace}\n\nEl enlace vence en {vigencia}.\n\nSi no creaste una cuenta en Abasto, puedes ignorar este correo.\n\nEquipo Abasto\n"
+  },
+  "ya_tienes_cuenta": {
+    "asunto": "Ya tienes una cuenta en Abasto",
+    "campos": [
+      "enlace_entrar",
+      "enlace_recuperar"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Ya tienes una cuenta</h1><p style=\"margin:0 0 16px 0\">Alguien intentó registrarse en Abasto con este correo, pero ya tienes una cuenta.</p><p style=\"margin:0 0 16px 0\">Si olvidaste tu contraseña, <a href=\"{enlace_recuperar}\" style=\"color:#0E5A74;word-break:break-all\">crea una nueva aquí</a>.</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace_entrar}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Entrar a Abasto</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace_entrar}\" style=\"color:#0E5A74;word-break:break-all\">{enlace_entrar}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Si no fuiste tú, no necesitas hacer nada.</p></div></body></html>",
+    "texto": "Hola:\n\nAlguien intentó registrarse en Abasto con este correo, pero ya tienes una cuenta.\n\nPara entrar, usa este enlace:\n{enlace_entrar}\n\nSi olvidaste tu contraseña, puedes crear una nueva aquí:\n{enlace_recuperar}\n\nSi no fuiste tú, no necesitas hacer nada.\n\nEquipo Abasto\n"
+  }
+}

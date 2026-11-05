@@ -30,6 +30,7 @@ PUERTOS_POR_WORKTREE = 1000
 PRIMER_PUERTO_DINAMICO = 49152
 BASE_LOCAL = "abasto"
 PUERTO_DE_LA_API = "8000"
+URL_WEB_LOCAL = "http://localhost:3000"
 CARPETA_DE_GANCHOS = ".githooks"
 PLAZO_GIT_SEGUNDOS = 60
 
@@ -98,6 +99,8 @@ def preparar_env(raiz: Path) -> bool:
         "ABASTO_GITLEAKS": destino_gitleaks(sys.platform).as_posix(),
         "PLAYWRIGHT_BROWSERS_PATH": (Path.home() / ".cache" / "ms-playwright").as_posix(),
         "TRABAJADOR_EN_PROCESO": "no",
+        "ABASTO_BUZON_DIR": (raiz / ".buzon").as_posix(),
+        "ABASTO_WEB_URL": URL_WEB_LOCAL,
         "CURSOR_CLAVE_HMAC": _clave(),
     }
     desconocidas = set(valores) - set(leer_env(RUTA_EJEMPLO))

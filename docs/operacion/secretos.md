@@ -18,6 +18,8 @@ La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_mese
 | `RENDER_GANCHO_PRUEBAS` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
 | `VERCEL_TOKEN` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |
 | `HASHES_PROHIBIDOS` | GitHub (secreto del repositorio) | CI | Fundador | Sin rotar |
+| `CORREO_CLAVE_WEB` | Web | Pruebas, producción | Fundador | Sin rotar |
+| `CORREO_CLAVE_TRABAJADOR` | API y trabajador | Pruebas, producción | Fundador | Sin rotar |
 | `BD_CLAVE_ABASTO_MIGRACIONES` | Clave del rol abasto_migraciones | Local, pruebas | Fundador | Sin rotar |
 | `BD_CLAVE_ABASTO_API` | Clave del rol abasto_api | Local, pruebas | Fundador | Sin rotar |
 | `BD_CLAVE_ABASTO_WORKER` | Clave del rol abasto_worker | Local, pruebas | Fundador | Sin rotar |
@@ -29,7 +31,7 @@ Notas:
 - `BD_API_URL` y `BD_TRABAJADOR_URL` llevan la clave de su rol dentro de la URL, así que se rotan junto con `BD_CLAVE_ABASTO_API` y `BD_CLAVE_ABASTO_WORKER`.
 - `ABASTO_VERSION` no se define en el proyecto de Vercel: una variable del proyecto mandaría sobre la versión del despliegue y la dejaría fija y vieja. `desplegar_pruebas` la pasa en cada despliegue con `vercel deploy --prebuilt --prod --env ABASTO_VERSION=<sha>` (la web la lee en cada petición, no al construir). `VERCEL_GIT_COMMIT_SHA` queda solo como respaldo.
 - `CLIENTE_REF_CLAVE_HMAC` queda fuera de la rotación anual: se rota solo ante sospecha (06 RF-SEG-014.CA6).
-- Las claves de Claude, del almacenamiento y del correo, el secreto de Better Auth y las credenciales de Google se agregan a esta tabla en el bloque que las introduce (B1, B3 y B7).
+- Las claves de Claude y del almacenamiento, el secreto de Better Auth y las credenciales de Google se agregan a esta tabla en el bloque que las introduce (B1, B3 y B7).
 
 ## Cuentas del fundador
 

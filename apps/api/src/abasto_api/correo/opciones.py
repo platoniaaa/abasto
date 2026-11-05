@@ -1,0 +1,57 @@
+"""Las opciones de correo de la API y del trabajador, leídas del entorno (06 RF-ARQ-010, RF-ARQ-001.CA5; Tarea 7 de B1).
+
+`Configuracion` no lleva estas variables: son de correo y solo las lee este módulo. La API y el trabajador leen
+`CORREO_CLAVE_TRABAJADOR`; la clave de correo de la web no pasa por aquí.
+"""
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import SecretStr
+
+from abasto_api.config import Configuracion, ErrorConfiguracion
+from abasto_api.ubicaciones import RAIZ_REPO
+
+AMBIENTES_SIN_PROVEEDOR = ("local", "ci")
+"""En estos ambientes el correo va al buzón de archivos y no hace falta la clave del proveedor."""
+WEB_URL_DEFECTO = "http://localhost:3000"
+REMITENTE_DEFECTO = "Abasto <no-responder@abasto.test>"
+VARIABLE_CLAVE = "CORREO_CLAVE_TRABAJADOR"
+
+
+@dataclass(frozen=True)
+class OpcionesCorreo:
+    """Lo que necesita el correo de la API y del trabajador."""
+
+    ambiente: str
+    carpeta_buzon: Path
+    web_url_base: str
+    remitente: str
+    clave_proveedor: SecretStr | None
+
+
+def _valor(entorno: Mapping[str, str], nombre: str) -> str | None:
+    valor = entorno.get(nombre, "").strip()
+    return valor or None
+
+
+def opciones_de_correo(config: Configuracion, entorno: Mapping[str, str] = os.environ) -> OpcionesCorreo:
+    """Las opciones del ambiente de `config`. Lanza `ErrorConfiguracion` si falta la clave o la URL de la web no es válida."""
+    carpeta = _valor(entorno, "ABASTO_BUZON_DIR")
+    web = (_valor(entorno, "ABASTO_WEB_URL") or WEB_URL_DEFECTO).rstrip("/")
+    if not web.startswith(("http://", "https://")):
+        raise ErrorConfiguracion("ABASTO_WEB_URL", "ABASTO_WEB_URL debe empezar con http:// o https://.")
+    clave = _valor(entorno, VARIABLE_CLAVE)
+    if clave is None and config.ambiente not in AMBIENTES_SIN_PROVEEDOR:
+        raise ErrorConfiguracion(
+            VARIABLE_CLAVE, f"Falta la variable de entorno {VARIABLE_CLAVE} en el ambiente {config.ambiente}."
+        )
+    return OpcionesCorreo(
+        ambiente=config.ambiente,
+        carpeta_buzon=Path(carpeta) if carpeta else RAIZ_REPO / ".buzon",
+        web_url_base=web,
+        remitente=_valor(entorno, "ABASTO_CORREO_REMITENTE") or REMITENTE_DEFECTO,
+        clave_proveedor=SecretStr(clave) if clave else None,
+    )

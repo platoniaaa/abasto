@@ -1,0 +1,73 @@
+"""El mensaje de correo, el resultado de enviarlo y los errores del adaptador (06 RF-ARQ-010; Tarea 7 de B1).
+
+Un `ErrorCorreo` lleva solo su código: nunca una dirección, un enlace ni un texto del proveedor (06 RF-API-021.CA6), porque el
+mensaje de una excepción termina en los registros y en el monitoreo.
+"""
+
+from dataclasses import dataclass
+from typing import ClassVar, Literal
+from uuid import UUID
+
+
+@dataclass(frozen=True)
+class MensajeCorreo:
+    """Un correo listo para enviar. `entidad`, `entidad_id` y `empresa_id` solo describen a qué pertenece."""
+
+    plantilla: str
+    destinatario: str
+    asunto: str
+    texto: str
+    html: str
+    enlaces: tuple[str, ...] = ()
+    entidad: str | None = None
+    entidad_id: UUID | None = None
+    empresa_id: UUID | None = None
+    clave_idempotencia: str | None = None
+
+
+@dataclass(frozen=True)
+class ResultadoEnvio:
+    """Lo que devuelve el adaptador: `enviado` (con el id del proveedor) o `suprimido_en_pruebas` (nada salió)."""
+
+    estado: Literal["enviado", "suprimido_en_pruebas"]
+    proveedor_mensaje_id: str | None
+
+
+class ErrorCorreo(Exception):  # noqa: N818 -- el nombre lo fija la interfaz de la Tarea 7
+    """Un envío falló. `codigo` es lo único que dice el mensaje."""
+
+    CODIGO: ClassVar[str] = "ERROR_DE_CORREO"
+
+    def __init__(self, codigo: str | None = None) -> None:
+        self.codigo: str = codigo or type(self).CODIGO
+        super().__init__(self.codigo)
+
+
+class ErrorDestinatario(ErrorCorreo):
+    """El destinatario no es una sola dirección simple."""
+
+    CODIGO = "DESTINATARIO_INVALIDO"
+
+
+class ErrorEnvioTemporal(ErrorCorreo):
+    """Una falla que puede pasar sola: se reintenta con las esperas de 06 RF-ARQ-010.CA4."""
+
+    CODIGO = "ENVIO_TEMPORAL"
+
+
+class ErrorEnvioPermanente(ErrorCorreo):
+    """Una falla que reintentar no arregla."""
+
+    CODIGO = "ENVIO_PERMANENTE"
+
+
+class ErrorProveedorNoDisponible(ErrorEnvioPermanente):
+    """No hay proveedor de correo en este ambiente (el real llega en la fase nube de B1, D18)."""
+
+    CODIGO = "PROVEEDOR_NO_DISPONIBLE"
+
+
+class ErrorBuzon(ErrorEnvioTemporal):
+    """El buzón de archivos no se pudo escribir."""
+
+    CODIGO = "BUZON_NO_ESCRIBIBLE"
