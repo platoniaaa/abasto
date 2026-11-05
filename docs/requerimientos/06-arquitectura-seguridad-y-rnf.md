@@ -342,7 +342,7 @@ Las corridas del motor se encolan solo según la tabla de disparos de 03 RF-MOT-
 
 | Ambiente | Para qué | Base y archivos | Web, API y trabajador | IA y correo | Datos |
 |---|---|---|---|---|---|
-| Local | Desarrollo y pruebas automáticas (incluido CI) | PostgreSQL 17 portátil (zip verificado, un clúster por worktree) en el equipo y `postgres:17.N` en CI, con los mismos roles y migraciones (D1); almacenamiento local compatible | Procesos locales (`uv run`) | Claude simulado con respuestas grabadas; correo a un buzón local | Sintéticos de `infra/seeds` |
+| Local | Desarrollo y pruebas automáticas (incluido CI) | PostgreSQL 17 portátil (zip verificado, un clúster por worktree) en el equipo y `postgres:17.N` en CI, con los mismos roles y migraciones (D1); almacenamiento local compatible | Procesos locales (`uv run`) | Claude simulado con respuestas grabadas; correo a un buzón de archivos (una carpeta, `ABASTO_BUZON_DIR`, que `uv run python -m infra.local.buzon` lista; D16 del plan de B1, Tarea 7a) | Sintéticos de `infra/seeds` |
 | Pruebas (*staging*) | Demo al cierre de cada bloque y pruebas de rendimiento | Proyecto Supabase propio (Micro) | Servicios propios en Vercel y Render | Clave de Claude propia con límite de gasto de `ia_limite_gasto_pruebas_usd` (60) al mes; correo solo a la lista permitida | Sintéticos, incluidos los conjuntos de referencia G1 y P15 (RF-PRU-005) |
 | Producción | Clientes | Proyecto Supabase propio | Servicios propios | Claves de producción | Reales |
 
