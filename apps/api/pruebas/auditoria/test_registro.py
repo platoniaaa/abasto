@@ -193,6 +193,14 @@ async def test_ip_de_origen_solo_en_seguridad(motores_desechables, empresas_ab, 
         )
         with pytest.raises(ValueError, match="ip_origen solo va en las acciones de seguridad"):
             await registrar_auditoria(sesion, Accion.SUCURSAL_ACTUALIZADA, "sucursal", a.sucursal_id, ip_origen="192.0.2.10")
+        with pytest.raises(ValueError, match="ip_origen va en el parámetro"):
+            await registrar_auditoria(
+                sesion, Accion.SUCURSAL_ACTUALIZADA, "sucursal", a.sucursal_id, detalle={"ip_origen": "192.0.2.10"}
+            )
+        with pytest.raises(ValueError, match="ip_origen va en el parámetro"):
+            await registrar_auditoria(
+                sesion, Accion.MEMBRESIA_ROL_CAMBIADO, "membresia", None, detalle={"ip_origen": "192.0.2.10"}
+            )
     assert conexion_desechable.execute("SELECT detalle FROM abasto.auditoria WHERE id = %s", (id_,)).fetchone() == (
         {"ip_origen": "192.0.2.10"},
     )

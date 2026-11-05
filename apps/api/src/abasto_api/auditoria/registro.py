@@ -158,6 +158,8 @@ async def registrar_auditoria(
         raise ValueError("entidad debe ser el nombre de una tabla en snake_case")
     if ip_origen is not None and accion not in ACCIONES_DE_SEGURIDAD:
         raise ValueError("ip_origen solo va en las acciones de seguridad")
+    if detalle is not None and "ip_origen" in detalle:
+        raise ValueError("ip_origen va en el parámetro ip_origen, no en detalle")
     for dato in (antes, despues, detalle):
         validar_sin_datos_prohibidos(dato)
     cambio_antes, cambio_despues = campos_cambiados(antes, despues, entidad_id)
