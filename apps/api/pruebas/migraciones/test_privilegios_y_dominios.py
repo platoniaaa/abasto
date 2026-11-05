@@ -17,10 +17,11 @@ FUNCIONES_DE_CONTEXTO = (
     "app.es_plataforma()",
     "app.acceso_soporte_actual()",
 )
-# (rol, esquema, tiene USAGE): la API y el trabajador no tocan better_auth; solo el trabajador toca procrastinate (Tarea 14);
+# (rol, esquema, tiene USAGE): la API y el trabajador no tocan better_auth; el trabajador usa procrastinate y la API solo lo
+# encola (revisión `encolado_api`, Tarea 7a de B1);
 # abasto_auth solo better_auth; el respaldo, los cuatro.
 USO_DE_ESQUEMAS = [
-    *[(rol, esquema, esquema in ("abasto", "app")) for rol in ("abasto_api",) for esquema in ESQUEMAS],
+    *[(rol, esquema, esquema in ("abasto", "app", "procrastinate")) for rol in ("abasto_api",) for esquema in ESQUEMAS],
     *[("abasto_worker", esquema, esquema in ("abasto", "app", "procrastinate")) for esquema in ESQUEMAS],
     *[("abasto_auth", esquema, esquema == "better_auth") for esquema in ESQUEMAS],
     *[("abasto_respaldo", esquema, True) for esquema in ESQUEMAS],

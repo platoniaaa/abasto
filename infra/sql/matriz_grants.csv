@@ -206,3 +206,11 @@ abasto_api,app,"cambiar_nombre_usuario(uuid, text)",funcion,EXECUTE
 abasto_api,app,revocar_sesiones_usuario(uuid),funcion,EXECUTE
 abasto_api,app,borrar_cuenta_usuario(uuid),funcion,EXECUTE
 abasto_worker,app,borrar_cuenta_usuario(uuid),funcion,EXECUTE
+abasto_api,procrastinate,*,esquema,USAGE
+abasto_api,procrastinate,procrastinate_jobs,tabla,SELECT
+abasto_api,procrastinate,procrastinate_jobs,tabla,INSERT
+abasto_api,procrastinate,procrastinate_events,tabla,SELECT
+abasto_api,procrastinate,procrastinate_events,tabla,INSERT
+abasto_api,procrastinate,procrastinate_jobs_id_seq,secuencia,USAGE
+abasto_api,procrastinate,procrastinate_events_id_seq,secuencia,USAGE
+abasto_api,procrastinate,"procrastinate_defer_jobs_v1(procrastinate.procrastinate_job_to_defer_v1[])",funcion,EXECUTE

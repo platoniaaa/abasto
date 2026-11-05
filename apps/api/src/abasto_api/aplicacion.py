@@ -13,6 +13,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import procrastinate
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy.exc import DBAPIError
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -30,6 +31,7 @@ from abasto_api.registros import configurar_registros
 from abasto_api.rutas import salud
 from abasto_api.solicitud import MiddlewareSolicitud
 from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, servir_trabajador
+from abasto_api.trabajos.encolado import EncoladorProcrastinate, configurar_encolador, crear_cola_de_encolado
 
 _REGISTRO = logging.getLogger("abasto_api.arranque")
 
@@ -120,7 +122,7 @@ async def _servir_trabajador(app: FastAPI, estado: EstadoArranque, vigilante: as
     if not estado.lista:
         return  # el vigilante terminó por un rol indebido: la API ya quedó marcada y el error está registrado
     claves: ClavesPlataforma = app.state.claves
-    cola = crear_app_procrastinate(app.state.config, claves)
+    cola = crear_app_procrastinate(app.state.config, claves, app.state.motores.trabajador)
     await servir_trabajador(cola, concurrencia_en_proceso(claves))
 
 
@@ -147,6 +149,7 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
         app.state.motores = motores
         tarea: asyncio.Task[None] | None = None
         tarea_trabajador: asyncio.Task[None] | None = None
+        cola_de_encolado: procrastinate.App | None = None
         try:
             claves = await leer_claves(motores, claves_iniciales)
             app.state.claves = claves
@@ -173,6 +176,11 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
                     )
                 )
                 tarea.add_done_callback(lambda terminada: _al_terminar_el_vigilante(estado, terminada))
+            # La API encola con su propio rol. Abrir el pool no conecta: una base inalcanzable no cambia el arranque.
+            cola_de_encolado = crear_cola_de_encolado(config, claves)
+            await cola_de_encolado.open_async()
+            app.state.cola = cola_de_encolado
+            configurar_encolador(EncoladorProcrastinate(cola_de_encolado))
             if config.trabajador_en_proceso:
                 # Después de validar los dos roles. Sin señales propias: las de uvicorn detienen el lifespan (C2, D2).
                 tarea_trabajador = asyncio.create_task(_servir_trabajador(app, estado, tarea))
@@ -185,6 +193,11 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
                     pendiente.cancel()
                     with contextlib.suppress(asyncio.CancelledError, Exception):
                         await pendiente
+            if cola_de_encolado is not None:
+                configurar_encolador(None)
+                app.state.cola = None
+                with contextlib.suppress(Exception):
+                    await cola_de_encolado.close_async()
             await motores.api.dispose()
             await motores.trabajador.dispose()
 
@@ -200,6 +213,7 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
     app.state.config = config
     app.state.claves = claves_iniciales
     app.state.tarea_trabajador = None
+    app.state.cola = None
     app.state.arranque = EstadoArranque(lista=False, motivo=MOTIVO_BASE_INALCANZABLE)
     registrar_manejadores(app, claves_iniciales)
 

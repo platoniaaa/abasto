@@ -24,6 +24,7 @@ class ClavesPlataforma(BaseModel):
     bd_timeout_api_segundos: int
     motor_concurrencia_por_instancia: int
     cargas_concurrencia_por_instancia: int
+    correo_reintentos_max: int
 
     @classmethod
     def por_defecto(cls) -> ClavesPlataforma:

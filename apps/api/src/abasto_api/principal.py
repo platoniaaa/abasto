@@ -20,6 +20,7 @@ from abasto_api.config import cargar_configuracion
 from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
 from abasto_api.registros import configurar_registros
 from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, servir_trabajador
+from abasto_api.trabajos.encolado import EncoladorProcrastinate, configurar_encolador
 
 _FABRICA = "abasto_api.aplicacion:crear_aplicacion"
 
@@ -92,7 +93,8 @@ async def _correr_trabajador() -> None:
         tarea = asyncio.current_task()
         if tarea is not None:
             _cancelar_con_senales(tarea)
-        cola = crear_app_procrastinate(config, claves)
+        cola = crear_app_procrastinate(config, claves, motores.trabajador)
+        configurar_encolador(EncoladorProcrastinate(cola))  # el trabajador encola con su propia cola
         await servir_trabajador(cola, concurrencia_en_proceso(claves))
     except asyncio.CancelledError:
         registro.info("El trabajador se detuvo.")

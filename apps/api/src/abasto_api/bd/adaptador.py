@@ -23,6 +23,7 @@ from uuid import UUID
 
 import procrastinate
 import psycopg
+import psycopg_pool
 from sqlalchemy import event, text
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
@@ -156,6 +157,43 @@ def crear_conector_procrastinate(config: Configuracion, claves: ClavesPlataforma
     return procrastinate.PsycopgConnector(
         conninfo=config.bd_trabajador_url.get_secret_value(),
         max_size=claves.bd_pool_trabajador_max,
+        kwargs={
+            "connect_timeout": ESPERA_CONEXION_SEGUNDOS,
+            "options": f"-c idle_in_transaction_session_timeout={ESPERA_EN_TRANSACCION}",
+        },
+        configure=_fijar_ruta_de_procrastinate,
+    )
+
+
+ENCOLADO_POOL_MAX = 2
+"""Conexiones del pool con que la API encola trabajos: un tamaño técnico del pool, no un umbral de negocio."""
+
+
+class _PoolQueNoEspera(psycopg_pool.AsyncConnectionPool):
+    """Un pool que se abre sin esperar a que haya una conexión.
+
+    `PsycopgConnector.open_async` abre su pool con `wait=True`, y con la base inalcanzable eso bloquea el arranque de la API hasta
+    el plazo del pool (30 s) y lo aborta. La API arranca aunque la base no responda (06 RF-BD-027.CA5): el primer encolado es el
+    que espera una conexión, y se rinde a los `ESPERA_CONEXION_SEGUNDOS`.
+    """
+
+    async def open(self, wait: bool = False, timeout: float = 30.0) -> None:  # noqa: ASYNC109 -- la firma es la de psycopg_pool
+        await super().open(wait=False, timeout=timeout)
+
+
+def crear_conector_de_encolado(config: Configuracion, claves: ClavesPlataforma) -> procrastinate.PsycopgConnector:
+    """El conector con que la API encola trabajos: la URL de `abasto_api` y un pool de `ENCOLADO_POOL_MAX` conexiones.
+
+    La API solo encola (revisión `encolado_api`, T7-f): no toma, cierra ni borra trabajos. Los tiempos de espera son los del
+    trabajador. `claves` queda en la firma para que el tamaño pueda pasar a una clave sin cambiar a quien lo llama. Abrirlo no
+    espera a la base (`_PoolQueNoEspera`).
+    """
+    return procrastinate.PsycopgConnector(
+        pool_factory=_PoolQueNoEspera,
+        conninfo=config.bd_api_url.get_secret_value(),
+        min_size=1,
+        max_size=ENCOLADO_POOL_MAX,
+        timeout=ESPERA_CONEXION_SEGUNDOS,
         kwargs={
             "connect_timeout": ESPERA_CONEXION_SEGUNDOS,
             "options": f"-c idle_in_transaction_session_timeout={ESPERA_EN_TRANSACCION}",
