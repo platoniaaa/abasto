@@ -5,9 +5,8 @@ from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
 from pydantic import BaseModel
-from utiles_auth import montar_ruta_con_cuerpo
+from utiles_auth import montar_ruta_con_cuerpo, rutas_efectivas
 
 from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.esquemas.base import CAMPOS_DE_CONTEXTO, PREFIJO_PLATAFORMA, ModeloEntrada
@@ -36,6 +35,14 @@ def _modelos_de(anotacion: Any) -> list[type[BaseModel]]:
     return encontrados
 
 
+def _parametros_de(dependiente: Any) -> list[Any]:
+    """Los parámetros de ruta, consulta y cabecera de la ruta y de todas sus dependencias, a cualquier nivel."""
+    encontrados = [*dependiente.path_params, *dependiente.query_params, *dependiente.header_params]
+    for hija in dependiente.dependencies:
+        encontrados.extend(_parametros_de(hija))
+    return encontrados
+
+
 def modelos_que_aceptan_contexto(app: FastAPI) -> list[tuple[str, str, str]]:
     """`(método, ruta, nombre)` de cada entrada que acepta datos de contexto, fuera de `/api/v1/plataforma/`.
 
@@ -43,17 +50,16 @@ def modelos_que_aceptan_contexto(app: FastAPI) -> list[tuple[str, str, str]]:
     `CAMPOS_DE_CONTEXTO`; un parámetro de ruta, consulta o cabecera se marca si se llama como un campo de contexto.
     """
     marcadas: list[tuple[str, str, str]] = []
-    for ruta in app.routes:
-        if not isinstance(ruta, APIRoute) or ruta.path.startswith(PREFIJO_PLATAFORMA):
+    for ruta in rutas_efectivas(app):
+        camino = ruta.path or ""
+        if camino.startswith(PREFIJO_PLATAFORMA):
             continue
-        metodos = sorted(m for m in ruta.methods or () if m != "HEAD")
         modelo = ruta.body_field.field_info.annotation if ruta.body_field is not None else None
-        for metodo in metodos:
+        for metodo in sorted(m for m in ruta.methods or () if m != "HEAD"):
             if isinstance(modelo, type) and issubclass(modelo, BaseModel):
                 if not issubclass(modelo, ModeloEntrada) or _campos_de_contexto_en(modelo):
-                    marcadas.append((metodo, ruta.path, modelo.__name__))
-            parametros = [*ruta.dependant.path_params, *ruta.dependant.query_params, *ruta.dependant.header_params]
-            marcadas.extend((metodo, ruta.path, p.name) for p in parametros if p.name in CAMPOS_DE_CONTEXTO)
+                    marcadas.append((metodo, camino, modelo.__name__))
+            marcadas.extend((metodo, camino, p.name) for p in _parametros_de(ruta.dependant) if p.name in CAMPOS_DE_CONTEXTO)
     return marcadas
 
 

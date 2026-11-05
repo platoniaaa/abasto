@@ -110,6 +110,8 @@ def _valores_locales(raiz: Path, existentes: Mapping[str, str]) -> dict[str, str
         # D17: Google queda apagado hasta que el fundador escriba su cliente OAuth (Tarea 18).
         "GOOGLE_CLIENT_ID": "",
         "GOOGLE_CLIENT_SECRET": "",
+        "ABASTO_WEB_ORIGEN": "http://localhost:3000",
+        "ABASTO_WEB_JWKS_URL": "http://localhost:3000/api/auth/jwks",
     }
 
 

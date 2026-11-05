@@ -97,13 +97,15 @@ def _alertar(causa: BaseException, solicitud: Request, traza_id: str) -> None:
 
 
 def respuesta_de_error(error: ErrorAbasto, claves: ClavesPlataforma) -> JSONResponse:
-    """La respuesta JSON de `error`, con el id de la solicitud y, si es un 503, `Retry-After`."""
+    """La respuesta JSON de `error`, con el id de la solicitud y `Retry-After` en un 503 y en un error que dice cuánto esperar."""
     traza_id = solicitud_o_nueva()
     estado = ESTADO_HTTP[error.codigo]
     cabeceras = {CABECERA_SOLICITUD: traza_id}
     if estado == 503:
         espera = error.reintentar_en_segundos or claves.api_reintento_despues_segundos
         cabeceras["Retry-After"] = str(espera)
+    elif error.reintentar_en_segundos is not None:  # el 429 de la tasa dice cuánto esperar (06 RF-SEG-017.CA3)
+        cabeceras["Retry-After"] = str(error.reintentar_en_segundos)
     return JSONResponse(cuerpo_de_error(error, traza_id), status_code=estado, headers=cabeceras)
 
 

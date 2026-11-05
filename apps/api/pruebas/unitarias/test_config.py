@@ -18,6 +18,8 @@ BASE = {
     "BD_TRABAJADOR_URL": "postgresql://abasto_worker:y@127.0.0.1:5432/abasto",
     "CURSOR_CLAVE_HMAC": "k" * 40,
     "TRABAJADOR_EN_PROCESO": "no",
+    "ABASTO_WEB_ORIGEN": "http://localhost:3000",
+    "ABASTO_WEB_JWKS_URL": "http://localhost:3000/api/auth/jwks",
 }
 
 NOMBRES_DE_DESPLIEGUE = {
@@ -47,6 +49,33 @@ def test_falta_un_secreto(tmp_path: Path) -> None:
         cargar_configuracion({k: v for k, v in BASE.items() if k != "CURSOR_CLAVE_HMAC"}, ejemplo_vacio(tmp_path))
 
 
+@pytest.mark.criterio("RF-ARQ-005.CA3")
+@pytest.mark.parametrize("variable", ["ABASTO_WEB_ORIGEN", "ABASTO_WEB_JWKS_URL"])
+def test_origen_de_la_web_y_su_jwks_son_obligatorios(tmp_path: Path, variable: str) -> None:
+    with pytest.raises(ErrorConfiguracion, match=f"Falta la variable de entorno {variable}"):
+        cargar_configuracion({k: v for k, v in BASE.items() if k != variable}, ejemplo_vacio(tmp_path))
+    configuracion = cargar_configuracion(BASE, ejemplo_vacio(tmp_path))
+    assert (configuracion.web_origen, configuracion.web_jwks_url) == (BASE["ABASTO_WEB_ORIGEN"], BASE["ABASTO_WEB_JWKS_URL"])
+
+
+@pytest.mark.criterio("RF-ARQ-005.CA3")
+@pytest.mark.parametrize("variable", ["ABASTO_WEB_ORIGEN", "ABASTO_WEB_JWKS_URL"])
+def test_origen_de_la_web_exige_https_en_pruebas_y_produccion(tmp_path: Path, variable: str) -> None:
+    seguras = {
+        k: BASE[k] + "?sslmode=verify-full&sslrootcert=infra/certificados/supabase-pruebas.crt"
+        for k in ("BD_API_URL", "BD_TRABAJADOR_URL")
+    }
+    https = {"ABASTO_WEB_ORIGEN": "https://web.abasto.test", "ABASTO_WEB_JWKS_URL": "https://web.abasto.test/api/auth/jwks"}
+    base = BASE | seguras | {"SENTRY_DSN_API": "https://k@o1.ingest.us.sentry.io/1"}
+    una_con_http = base | {k: v for k, v in https.items() if k != variable}  # la otra variable ya es https://
+    for ambiente in ("pruebas", "produccion"):
+        with pytest.raises(ErrorConfiguracion, match=f"{variable} debe empezar con https:// en el ambiente {ambiente}"):
+            cargar_configuracion(una_con_http | {"ABASTO_AMBIENTE": ambiente}, ejemplo_vacio(tmp_path))
+    assert cargar_configuracion(base | https | {"ABASTO_AMBIENTE": "pruebas"}, ejemplo_vacio(tmp_path)).ambiente == "pruebas"
+    for ambiente in ("local", "ci"):  # en local y en CI vale http://localhost
+        assert cargar_configuracion(BASE | {"ABASTO_AMBIENTE": ambiente}, ejemplo_vacio(tmp_path)).ambiente == ambiente
+
+
 @pytest.mark.criterio("RF-SEG-014.CA4")
 def test_secreto_igual_al_ejemplo(tmp_path: Path) -> None:
     ejemplo = tmp_path / ".env.example"
@@ -62,7 +91,12 @@ def test_secretos_sin_valor_por_defecto() -> None:
 
 @pytest.mark.criterio("RNF-SEG-001.CA2", "RF-ARQ-006.CA4")
 def test_pruebas_exige_verify_full(tmp_path: Path) -> None:
-    entorno = BASE | {"ABASTO_AMBIENTE": "pruebas", "SENTRY_DSN_API": "https://k@o1.ingest.us.sentry.io/1"}
+    entorno = BASE | {
+        "ABASTO_AMBIENTE": "pruebas",
+        "SENTRY_DSN_API": "https://k@o1.ingest.us.sentry.io/1",
+        "ABASTO_WEB_ORIGEN": "https://web.abasto.test",
+        "ABASTO_WEB_JWKS_URL": "https://web.abasto.test/api/auth/jwks",
+    }
     with pytest.raises(ErrorConfiguracion, match="BD_API_URL debe usar sslmode=verify-full en el ambiente pruebas"):
         cargar_configuracion(entorno, ejemplo_vacio(tmp_path))
     seguras = {

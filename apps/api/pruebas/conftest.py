@@ -13,6 +13,7 @@ import os
 import secrets
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import ExitStack
 from datetime import date
 from typing import Any, LiteralString
 
@@ -23,7 +24,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from utiles_api import cliente_de
-from utiles_auth import EmisorDeTokens, RelojFalso, ServidorJwks
+from utiles_auth import ORIGEN_PRUEBA, EmisorDeTokens, MundoAuth, RelojFalso, ServidorJwks, montar_mundo
 from utiles_bd import (  # noqa: F401 -- la fixture `migraciones_con_revision_que_falla` se registra al importarla
     RolTemporal,
     UrlsBase,
@@ -44,6 +45,7 @@ from utiles_monitoreo import (
 
 from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.autenticacion.token import ESPERA_JWKS_SEGUNDOS, VerificadorToken
+from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import Motores, crear_motores
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion, cargar_configuracion
@@ -203,6 +205,8 @@ def config_migrada(base_de_lectura: UrlsBase) -> Configuracion:
             "BD_API_URL": base_de_lectura.api,
             "BD_TRABAJADOR_URL": base_de_lectura.trabajador,
             "CURSOR_CLAVE_HMAC": secrets.token_urlsafe(32),
+            "ABASTO_WEB_ORIGEN": ORIGEN_PRUEBA,
+            "ABASTO_WEB_JWKS_URL": f"{ORIGEN_PRUEBA}/api/auth/jwks",
         }
     )
 
@@ -368,6 +372,8 @@ def config_pruebas() -> Configuracion:
             "BD_TRABAJADOR_URL": f"postgresql://abasto_worker:x@127.0.0.1:5432/abasto{_URL_VERIFICADA}",
             "CURSOR_CLAVE_HMAC": secrets.token_urlsafe(32),
             "SENTRY_DSN_API": DSN_DE_PRUEBA,
+            "ABASTO_WEB_ORIGEN": "https://web.abasto.test",
+            "ABASTO_WEB_JWKS_URL": "https://web.abasto.test/api/auth/jwks",
         },
         ruta_ejemplo=RAIZ_REPO / "no-existe.env",
     )
@@ -500,7 +506,54 @@ def servidor_jwks(emisor_de_tokens: EmisorDeTokens) -> Iterator[ServidorJwks]:
 @pytest.fixture
 async def verificador(servidor_jwks: ServidorJwks, reloj_falso: RelojFalso) -> AsyncIterator[VerificadorToken]:
     """Un `VerificadorToken` hacia `servidor_jwks`, con `reloj_falso` y el emisor de las pruebas (`http://localhost:3000`)."""
-    from utiles_auth import ORIGEN_PRUEBA
-
     async with httpx.AsyncClient(timeout=ESPERA_JWKS_SEGUNDOS) as cliente:
         yield VerificadorToken(servidor_jwks.url, ORIGEN_PRUEBA, cliente, reloj_falso)
+
+
+@pytest.fixture
+def mundo_auth(
+    base_desechable: UrlsBase,
+    config_migrada: Configuracion,
+    emisor_de_tokens: EmisorDeTokens,
+    servidor_jwks: ServidorJwks,
+    reloj_falso: RelojFalso,
+) -> Iterator[MundoAuth]:
+    """Una base desechable, la API hacia ella con el JWKS local y el reloj falso, y la empresa "Ferretería Prueba Uno SpA" con sus
+    actores (se crean al usarlos). Las rutas de prueba (`/api/v1/pruebas_auth` y `/api/v1/plataforma/pruebas`) están montadas."""
+    with ExitStack() as pila:
+        admin, auth, migraciones = (
+            pila.enter_context(psycopg.connect(url, autocommit=True))
+            for url in (base_desechable.admin, base_desechable.auth, base_desechable.migraciones)
+        )
+        app, cliente = montar_mundo(_config_hacia(config_migrada, base_desechable), emisor_de_tokens, servidor_jwks, reloj_falso)
+        cliente = pila.enter_context(cliente)
+        yield MundoAuth(
+            base=base_desechable,
+            app=app,
+            cliente=cliente,
+            emisor=emisor_de_tokens,
+            reloj=reloj_falso,
+            admin=admin,
+            auth=auth,
+            migraciones=migraciones,
+        )
+
+
+@pytest.fixture
+def transacciones(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, uuid.UUID | None]]:
+    """Anota `(rol, empresa_id)` de cada transacción que abren `sesion_de_empresa` y `sesion_de_plataforma` mientras corre la
+    prueba (el adaptador se espía como atributo del módulo)."""
+    abiertas: list[tuple[str, uuid.UUID | None]] = []
+    de_empresa, de_plataforma = adaptador.sesion_de_empresa, adaptador.sesion_de_plataforma
+
+    def espia_de_empresa(motor: Any, contexto: Any) -> Any:
+        abiertas.append((contexto.rol.value, contexto.empresa_id))
+        return de_empresa(motor, contexto)
+
+    def espia_de_plataforma(motor: Any, contexto: Any) -> Any:
+        abiertas.append((contexto.rol.value, contexto.empresa_id))
+        return de_plataforma(motor, contexto)
+
+    monkeypatch.setattr(adaptador, "sesion_de_empresa", espia_de_empresa)
+    monkeypatch.setattr(adaptador, "sesion_de_plataforma", espia_de_plataforma)
+    return abiertas

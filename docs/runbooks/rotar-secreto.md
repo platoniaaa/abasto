@@ -45,6 +45,16 @@ La clave de un rol no viaja en claro hacia la base: `infra/sql/roles.sql` recibe
 3. Actualiza `BD_CLAVE_<ROL>` en tu gestor y, si aplica, la URL que la contiene (`BD_API_URL`, `BD_TRABAJADOR_URL`, `BD_MIGRACIONES_PRUEBAS_URL`, `BD_RESPALDO_PRUEBAS_URL`).
 4. Reinicia las piezas que usan ese rol y comprueba la salud.
 
+## Clave de firma del token
+
+La web firma con EdDSA (Ed25519) el token que manda a la API (06 RF-ARQ-005); la API comprueba la firma con las claves públicas de `ABASTO_WEB_JWKS_URL`. No es un secreto de `.env`: la clave privada vive cifrada en la base de la web y la rota Better Auth (Tarea 14).
+
+1. Se rota cada `clave_firma_rotacion_meses` (12) y ante cualquier sospecha.
+2. La web publica la clave nueva junto a la anterior en su JWKS. La API la toma en 10 minutos o menos (`JWKS_EN_MEMORIA_MAX_SEGUNDOS`) y en 30 segundos o menos ante un `kid` nuevo (`JWKS_REFRESCO_MIN_SEGUNDOS`); durante ese tiempo acepta las dos.
+3. La clave anterior se retira del JWKS después de `jwt_api_vigencia_minutos` (5) más esos 10 minutos: para entonces ya venció todo token firmado con ella y la API ya no la tiene en memoria.
+4. Ante una sospecha de exposición, retira la clave anterior de inmediato: los tokens que ella firmó dejan de valer en cuanto la API relea el JWKS (10 minutos o menos) y la web pide uno nuevo en la siguiente llamada.
+5. Comprueba que `GET /api/v1/salud/lista` responde 200 y que una persona con sesión viva sigue entrando.
+
 ## El caso de CLIENTE_REF_CLAVE_HMAC
 
 `CLIENTE_REF_CLAVE_HMAC` firma el seudónimo `cliente_ref`. No entra en la rotación anual: se rota solo ante sospecha de exposición. Rotarla cambia todos los seudónimos nuevos, así que quedan sin relación posible con la historia anterior. El registro de la rotación debe dejar constancia de ese corte: anota en `docs/operacion/secretos.md` la fecha y la frase «los seudónimos nuevos ya no se pueden relacionar con la historia anterior».

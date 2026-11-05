@@ -45,6 +45,8 @@ class Configuracion(BaseSettings):
     cursor_clave_hmac: SecretStr = Field(min_length=LARGO_MINIMO_CURSOR_CLAVE, validation_alias="CURSOR_CLAVE_HMAC")
     sentry_dsn: SecretStr | None = Field(default=None, validation_alias="SENTRY_DSN_API")
     trabajador_en_proceso: bool = Field(default=False, validation_alias="TRABAJADOR_EN_PROCESO")
+    web_origen: str = Field(min_length=1, validation_alias="ABASTO_WEB_ORIGEN")
+    web_jwks_url: str = Field(min_length=1, validation_alias="ABASTO_WEB_JWKS_URL")
 
     @classmethod
     def settings_customise_sources(
@@ -65,7 +67,16 @@ SECRETOS: frozenset[str] = frozenset(
 )
 """Nombres de las variables de entorno con `SecretStr`."""
 
-_VARIABLES_OBLIGATORIAS = ("ABASTO_AMBIENTE", "BD_API_URL", "BD_TRABAJADOR_URL", "CURSOR_CLAVE_HMAC")
+_VARIABLES_OBLIGATORIAS = (
+    "ABASTO_AMBIENTE",
+    "BD_API_URL",
+    "BD_TRABAJADOR_URL",
+    "CURSOR_CLAVE_HMAC",
+    "ABASTO_WEB_ORIGEN",
+    "ABASTO_WEB_JWKS_URL",
+)
+_VARIABLES_HTTPS = ("ABASTO_WEB_ORIGEN", "ABASTO_WEB_JWKS_URL")
+"""Variables no secretas de la web: en `pruebas` y `produccion` deben ser `https://`."""
 _ROL_POR_VARIABLE = (("BD_API_URL", "abasto_api"), ("BD_TRABAJADOR_URL", "abasto_worker"))
 _BOOLEANOS = {"si": True, "no": False}
 
@@ -131,7 +142,14 @@ def cargar_configuracion(entorno: Mapping[str, str] | None = None, ruta_ejemplo:
     if version is None:
         raise ErrorConfiguracion("ABASTO_VERSION", "Falta la variable de entorno ABASTO_VERSION.")
     entrada["ABASTO_VERSION"] = version
-    for nombre in ("ABASTO_AMBIENTE", "BD_API_URL", "BD_TRABAJADOR_URL", "CURSOR_CLAVE_HMAC", "SENTRY_DSN_API"):
+    for nombre in (
+        "ABASTO_AMBIENTE",
+        "BD_API_URL",
+        "BD_TRABAJADOR_URL",
+        "CURSOR_CLAVE_HMAC",
+        "SENTRY_DSN_API",
+        *_VARIABLES_HTTPS,
+    ):
         if (valor := _valor(entorno, nombre)) is not None:
             entrada[nombre] = valor
     for nombre in sorted(SECRETOS & entrada.keys()):
@@ -148,6 +166,7 @@ def cargar_configuracion(entorno: Mapping[str, str] | None = None, ruta_ejemplo:
         variable = str(primero["loc"][0])
         raise ErrorConfiguracion(variable, f"{variable} no es válida: {primero['msg']}.") from None
     _validar_conexiones(configuracion)
+    _validar_origen_de_la_web(configuracion)
     if configuracion.ambiente in AMBIENTES_CON_MONITOREO and configuracion.sentry_dsn is None:
         raise ErrorConfiguracion(
             "SENTRY_DSN_API", f"Falta la variable de entorno SENTRY_DSN_API en el ambiente {configuracion.ambiente}."
@@ -170,3 +189,13 @@ def _validar_conexiones(configuracion: Configuracion) -> None:
             raise ErrorConfiguracion(
                 variable, f"{variable} debe usar sslmode=verify-full en el ambiente {configuracion.ambiente}."
             )
+
+
+def _validar_origen_de_la_web(configuracion: Configuracion) -> None:
+    """En `pruebas` y `produccion`, el origen de la web y su JWKS van por `https://` (06 RF-ARQ-005.CA3)."""
+    if configuracion.ambiente not in AMBIENTES_CON_VERIFICACION_COMPLETA:
+        return
+    valores = {"ABASTO_WEB_ORIGEN": configuracion.web_origen, "ABASTO_WEB_JWKS_URL": configuracion.web_jwks_url}
+    for variable in _VARIABLES_HTTPS:
+        if not valores[variable].startswith("https://"):
+            raise ErrorConfiguracion(variable, f"{variable} debe empezar con https:// en el ambiente {configuracion.ambiente}.")

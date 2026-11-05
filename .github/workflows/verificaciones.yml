@@ -38,6 +38,8 @@ env:
   ABASTO_VERSION: ${{ github.sha }}
   TRABAJADOR_EN_PROCESO: "no"
   CURSOR_CLAVE_HMAC: clave-falsa-de-ci-para-firmar-cursores-0001
+  ABASTO_WEB_ORIGEN: http://localhost:3000
+  ABASTO_WEB_JWKS_URL: http://localhost:3000/api/auth/jwks
   BD_HOST: 127.0.0.1
   BD_PUERTO: "5432"
   BD_NOMBRE: abasto

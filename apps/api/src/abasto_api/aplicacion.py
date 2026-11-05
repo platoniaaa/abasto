@@ -10,15 +10,20 @@ import logging
 import os
 import signal
 import threading
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
+import httpx
 import procrastinate
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy.exc import DBAPIError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from abasto_api.arranque import MOTIVO_BASE_INALCANZABLE, EstadoArranque, comprobar_arranque, vigilar_arranque
+from abasto_api.autenticacion.actividad import MiddlewareActividad
+from abasto_api.autenticacion.tasa import CacheClavesSolicitud, LimitadorTasa
+from abasto_api.autenticacion.token import ESPERA_JWKS_SEGUNDOS, VerificadorToken
 from abasto_api.bd.adaptador import ErrorBaseInalcanzable, ErrorRolIndebido, Motores, crear_motores, leer_claves_plataforma
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion, cargar_configuracion
@@ -29,6 +34,7 @@ from abasto_api.limites import LimiteCuerpo
 from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
 from abasto_api.registros import configurar_registros
 from abasto_api.rutas import salud
+from abasto_api.rutas.plataforma import enrutador_de_plataforma
 from abasto_api.solicitud import MiddlewareSolicitud
 from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, servir_trabajador
 from abasto_api.trabajos.encolado import EncoladorProcrastinate, configurar_encolador, crear_cola_de_encolado
@@ -134,8 +140,13 @@ async def _vigilar_y_releer_claves(
     app.state.claves = await leer_claves(motores, app.state.claves)
 
 
-def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
-    """Arma la aplicación. Sin `config`, la lee del entorno (`cargar_configuracion`)."""
+def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[], float] = time.monotonic) -> FastAPI:
+    """Arma la aplicación. Sin `config`, la lee del entorno (`cargar_configuracion`).
+
+    `reloj` es el reloj monótono del JWKS en memoria, de los contadores de tasa y de la relectura de claves: las pruebas pasan uno
+    falso. Deja en `app.state` el `verificador` del token, el `limitador` de tasa, las `claves_solicitud` y el `cliente_http` del
+    JWKS (abierto en el lifespan y cerrado al apagar).
+    """
     config = config or cargar_configuracion()
     claves_iniciales = ClavesPlataforma.por_defecto()
     es_produccion = config.ambiente == "produccion"
@@ -198,6 +209,7 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
                 app.state.cola = None
                 with contextlib.suppress(Exception):
                     await cola_de_encolado.close_async()
+            await app.state.cliente_http.aclose()
             await motores.api.dispose()
             await motores.trabajador.dispose()
 
@@ -215,15 +227,21 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
     app.state.tarea_trabajador = None
     app.state.cola = None
     app.state.arranque = EstadoArranque(lista=False, motivo=MOTIVO_BASE_INALCANZABLE)
+    app.state.cliente_http = httpx.AsyncClient(timeout=ESPERA_JWKS_SEGUNDOS)
+    app.state.verificador = VerificadorToken(config.web_jwks_url, config.web_origen, app.state.cliente_http, reloj)
+    app.state.limitador = LimitadorTasa(reloj)
+    app.state.claves_solicitud = CacheClavesSolicitud(reloj)
     registrar_manejadores(app, claves_iniciales)
 
     enrutador = APIRouter(prefix=PREFIJO_API, dependencies=[Depends(rechazar_parametros_de_contexto)])
     enrutador.include_router(salud.enrutador)
+    enrutador.include_router(enrutador_de_plataforma())
     app.include_router(enrutador)
 
-    # El último que se agrega queda por fuera: el id de solicitud envuelve al límite de cuerpo y a la guarda de rol, que responden
-    # 413 y 503 con ese id.
+    # El último que se agrega queda por fuera: el id de solicitud envuelve a la actividad, al límite de cuerpo y a la guarda de
+    # rol, que responden 413 y 503 con ese id; la actividad actualiza el último acceso después de enviar la respuesta.
     app.add_middleware(GuardaDeRol)
     app.add_middleware(LimiteCuerpo)
+    app.add_middleware(MiddlewareActividad)
     app.add_middleware(MiddlewareSolicitud)
     return app

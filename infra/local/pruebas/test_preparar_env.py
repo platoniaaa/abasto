@@ -47,6 +47,8 @@ VARIABLES = {
     "PLAYWRIGHT_BROWSERS_PATH",
     "TRABAJADOR_EN_PROCESO",
     "CURSOR_CLAVE_HMAC",
+    "ABASTO_WEB_ORIGEN",
+    "ABASTO_WEB_JWKS_URL",
     "SENTRY_DSN_API",
     "NEXT_PUBLIC_SENTRY_DSN",
     "HASHES_PROHIBIDOS",
@@ -97,6 +99,8 @@ def test_preparar_env_arma_las_url_por_rol_contra_el_puerto_elegido(tmp_path: Pa
     assert env["BETTER_AUTH_URL"] == "http://localhost:3000" and env["API_URL"] == "http://127.0.0.1:8000"
     assert len(env["BETTER_AUTH_SECRET"]) >= 32
     assert env["GOOGLE_CLIENT_ID"] == "" and env["GOOGLE_CLIENT_SECRET"] == ""  # D17: los escribe el fundador
+    assert env["ABASTO_WEB_ORIGEN"] == "http://localhost:3000"
+    assert env["ABASTO_WEB_JWKS_URL"] == "http://localhost:3000/api/auth/jwks"
 
 
 @pytest.mark.criterio("RF-ARQ-011.CA3")
