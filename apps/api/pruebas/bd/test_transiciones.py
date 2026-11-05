@@ -3,8 +3,9 @@
 import psycopg
 import psycopg.errors
 import pytest
+from catalogo_bd import tablas_con_validar_transicion
 from psycopg import sql
-from utiles_bd import estados_del_check, tablas_con_validar_transicion
+from utiles_bd import estados_del_check
 from utiles_contexto import EMPRESA_A
 from utiles_especificacion import transiciones_de_00
 

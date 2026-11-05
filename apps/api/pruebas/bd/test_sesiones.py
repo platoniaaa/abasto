@@ -24,6 +24,7 @@ from abasto_api.bd.adaptador import (
     RolContexto,
     cambiar_contexto_a_sistema,
     contexto_vigente,
+    punto_de_guardado,
     sesion_de_empresa,
     sesion_de_plataforma,
 )
@@ -168,6 +169,36 @@ async def test_cambiar_contexto_a_sistema_vale_hasta_el_fin_de_la_transaccion(mo
         motores_de_una_conexion.api, contexto(empresa_id=EMPRESA_NUEVA, rol=RolContexto.SISTEMA)
     ) as sesion:
         assert (await sesion.execute(text("SELECT id FROM abasto.empresa"))).scalars().all() == [EMPRESA_NUEVA]
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-BD-004.CA7", "RF-SEG-003.CA6")
+async def test_un_savepoint_no_pisa_el_contexto_de_la_transaccion(motores_de_una_conexion, raices) -> None:
+    """La Tarea 12 usa SAVEPOINT: ni su apertura, ni su cierre, ni su reversión re-fijan ni borran el contexto."""
+    sin_empresa = contexto(empresa_id=None, rol=RolContexto.USUARIO)
+    async with sesion_de_empresa(motores_de_una_conexion.api, sin_empresa) as sesion:
+        capturadas: list[str] = []
+
+        @event.listens_for(motores_de_una_conexion.api.sync_engine, "before_cursor_execute")
+        def _captura(_con: Any, _cursor: Any, sentencia: str, *_resto: Any) -> None:
+            capturadas.append(sentencia)
+
+        try:
+            nuevo = await cambiar_contexto_a_sistema(sesion, EMPRESA_NUEVA)
+            antes = len([c for c in capturadas if "fijar_contexto" in c])
+            async with punto_de_guardado(sesion):
+                await sesion.execute(text("SELECT 1"))
+            with pytest.raises(DBAPIError):
+                async with punto_de_guardado(sesion):
+                    await sesion.execute(text("SELECT 1/0"))
+            assert len([c for c in capturadas if "fijar_contexto" in c]) == antes
+            assert contexto_vigente(sesion) == nuevo
+            assert (await sesion.execute(text("SELECT app.empresa_actual(), app.rol_actual()"))).one() == (
+                EMPRESA_NUEVA,
+                "sistema",
+            )
+        finally:
+            event.remove(motores_de_una_conexion.api.sync_engine, "before_cursor_execute", _captura)
 
 
 @pytest.mark.bd

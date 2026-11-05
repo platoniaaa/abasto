@@ -196,8 +196,13 @@ async def test_el_vigilante_vuelve_a_leer_las_claves_cuando_la_base_queda_lista(
 
 
 @pytest.mark.criterio("RF-ARQ-002.CA3")
-def test_abasto_api_sirve_la_salud_en_el_puerto_indicado(config_puerto_cerrado: Configuracion) -> None:
-    """Arranca el punto de entrada `abasto-api` en un subproceso con `PORT` libre y consulta `/api/v1/salud`."""
+def test_abasto_api_sirve_la_salud_en_el_puerto_indicado(config_puerto_cerrado: Configuracion, tmp_path: Path) -> None:
+    """Arranca el punto de entrada `abasto-api` en un subproceso con `PORT` libre y consulta `/api/v1/salud`.
+
+    Con otras líneas de `verificar_local` activas el arranque (importaciones, tres intentos de conexión) y las respuestas se
+    demoran: el plazo de arranque y el de cada consulta son holgados, y la salida del subproceso queda en un archivo que el
+    mensaje del `assert` muestra si algo falla.
+    """
     with socket.socket() as sonda:
         sonda.bind(("127.0.0.1", 0))
         puerto = sonda.getsockname()[1]
@@ -212,19 +217,25 @@ def test_abasto_api_sirve_la_salud_en_el_puerto_indicado(config_puerto_cerrado: 
     }
     ejecutable = shutil.which("abasto-api", path=str(Path(sys.executable).parent))
     assert ejecutable is not None, "abasto-api no está instalado en el entorno"
-    proceso = subprocess.Popen([ejecutable], env=entorno, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+    salida = tmp_path / "abasto-api.log"
+    with salida.open("wb") as archivo:
+        proceso = subprocess.Popen([ejecutable], env=entorno, stdout=archivo, stderr=subprocess.STDOUT)  # noqa: S603
+
+    def log() -> str:
+        return salida.read_text(encoding="utf-8", errors="replace")[-2000:]
+
     try:
-        limite = time.monotonic() + 40
+        limite = time.monotonic() + 90
         respuesta = None
         while respuesta is None and time.monotonic() < limite:
-            assert proceso.poll() is None, "abasto-api terminó antes de servir"
+            assert proceso.poll() is None, f"abasto-api terminó antes de servir: {log()}"
             try:
-                respuesta = httpx.get(f"http://127.0.0.1:{puerto}/api/v1/salud", timeout=2)
+                respuesta = httpx.get(f"http://127.0.0.1:{puerto}/api/v1/salud", timeout=5)
             except httpx.TransportError:
                 time.sleep(0.5)
-        assert respuesta is not None and respuesta.status_code == 200
+        assert respuesta is not None and respuesta.status_code == 200, log()
         assert respuesta.json()["estado"] == "ok"
-        assert httpx.get(f"http://127.0.0.1:{puerto}/api/v1/salud/lista", timeout=5).status_code == 503
+        assert httpx.get(f"http://127.0.0.1:{puerto}/api/v1/salud/lista", timeout=20).status_code == 503
     finally:
         proceso.terminate()
         try:

@@ -375,6 +375,20 @@ _TABLA_TECNICA_DE_ESTADO = "respaldo_ejecucion"
 _ASIGNA_EMPRESA_ID = re.compile(r'\bNEW\s*\.\s*"?empresa_id"?\s*:=|INTO\s+NEW\s*\.\s*"?empresa_id"?', re.IGNORECASE)
 
 
+def tablas_con_validar_transicion(con: psycopg.Connection[Any]) -> set[str]:
+    """Las tablas de `abasto` con un disparador que ejecuta `app.validar_transicion` (07 RF-BD-002).
+
+    Fuente única de la detección: la regla de catálogo y la prueba del CHECK de estados la comparten.
+    """
+    filas = con.execute(
+        "SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE NOT t.tgisinternal AND n.nspname = %s AND t.tgfoid = to_regprocedure('app.validar_transicion()')",
+        (ESQUEMA,),
+    ).fetchall()
+    return {str(fila[0]) for fila in filas}
+
+
 def tablas_de_estado_sin_validar_transicion(con: psycopg.Connection[Any]) -> list[Hallazgo]:
     """Tabla de `abasto` con columna `estado` sin disparador `app.validar_transicion`, o cuyo nombre no es una máquina sembrada.
 
@@ -384,15 +398,7 @@ def tablas_de_estado_sin_validar_transicion(con: psycopg.Connection[Any]) -> lis
     de estado técnico (07 RF-BD-002; decisión T2-8 del plan B1).
     """
     con_estado = {tabla for _, tabla, _, columna in _columnas(con) if columna == "estado"} - {_TABLA_TECNICA_DE_ESTADO}
-    con_disparador = {
-        fila[0]
-        for fila in con.execute(
-            "SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
-            "JOIN pg_namespace n ON n.oid = c.relnamespace "
-            "WHERE NOT t.tgisinternal AND n.nspname = %s AND t.tgfoid = to_regprocedure('app.validar_transicion()')",
-            (ESQUEMA,),
-        ).fetchall()
-    }
+    con_disparador = tablas_con_validar_transicion(con)
     sembradas = {fila[0] for fila in con.execute("SELECT DISTINCT entidad FROM abasto.transicion_permitida").fetchall()}
     hallazgos: list[Hallazgo] = []
     for tabla in con_estado:

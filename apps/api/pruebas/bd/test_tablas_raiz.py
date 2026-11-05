@@ -74,6 +74,7 @@ def test_actualizar_otra_empresa_no_afecta_filas(conexion_api) -> None:
 
 
 @pytest.mark.bd
+@pytest.mark.criterio("RF-BD-005.CA5")
 def test_soporte_de_lectura_no_escribe_la_empresa(conexion_api) -> None:  # decisión T2-4
     with en_contexto(conexion_api, **SOPORTE_LECTURA) as c:
         assert ids(c) == [EMPRESA_A]
@@ -159,6 +160,7 @@ def test_la_api_actualiza_solo_sus_columnas_de_su_fila(conexion_api, conexion_wo
 
 @pytest.mark.bd
 @pytest.mark.esquema_vigente
+@pytest.mark.criterio("RF-BD-008.CA4")
 def test_autoria_apunta_a_usuario(conexion_migrada) -> None:  # decisión T2-16 y decisión 2 de B0
     hacia_usuario = {
         f[0]

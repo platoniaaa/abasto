@@ -352,15 +352,26 @@ _CONTEXTO_VIGENTE = "_abasto_contexto_vigente"
 _ABIERTA_POR = "_abasto_abierta_por"
 
 
-def _fijar_al_empezar(sesion_sync: Any, _transaccion: Any, conexion: Any) -> None:
-    """`after_begin`: la primera sentencia de cada transacción de la sesión es `app.fijar_contexto` (decisión T2-7)."""
+def _fijar_al_empezar(sesion_sync: Any, transaccion: Any, conexion: Any) -> None:
+    """`after_begin`: la primera sentencia de cada transacción de la sesión es `app.fijar_contexto` (decisión T2-7).
+
+    Un `SAVEPOINT` (transacción anidada) sigue en la transacción de la base que ya tiene su contexto: no lo vuelve a fijar, porque
+    pisaría lo que `cambiar_contexto_a_sistema` fijó en esa transacción.
+    """
+    if transaccion.nested:
+        return
     inicial: ContextoC7 = sesion_sync.info[_CONTEXTO_INICIAL]
     conexion.execute(_FIJAR_CONTEXTO, inicial.parametros())
     sesion_sync.info[_CONTEXTO_VIGENTE] = inicial
 
 
 def _volver_al_contexto_inicial(sesion_sync: Any, *_ignorados: Any) -> None:
-    """`after_commit` y `after_rollback`: lo que `cambiar_contexto_a_sistema` fijó termina con la transacción (decisión T2-7)."""
+    """`after_commit` y `after_rollback`: lo que `cambiar_contexto_a_sistema` fijó termina con la transacción (decisión T2-7).
+
+    El cierre o la reversión de un `SAVEPOINT` no termina la transacción de la base: el contexto vigente se conserva.
+    """
+    if sesion_sync.get_nested_transaction() is not None:
+        return
     sesion_sync.info[_CONTEXTO_VIGENTE] = sesion_sync.info[_CONTEXTO_INICIAL]
 
 
@@ -425,6 +436,17 @@ async def cambiar_contexto_a_sistema(sesion: AsyncSession, empresa_id: UUID) -> 
     await sesion.execute(_FIJAR_CONTEXTO, nuevo.parametros())
     sesion.info[_CONTEXTO_VIGENTE] = nuevo
     return nuevo
+
+
+@asynccontextmanager
+async def punto_de_guardado(sesion: AsyncSession) -> AsyncIterator[None]:
+    """Un `SAVEPOINT` dentro de la transacción en curso: la única vía de `abasto_api` para `begin_nested`
+    (`infra.ci.importaciones` marca `.begin_nested(` en cualquier otro módulo).
+
+    No cambia el contexto: sigue rigiendo el de la transacción. Si el bloque falla, vuelve al punto de guardado y relanza.
+    """
+    async with sesion.begin_nested():
+        yield
 
 
 def contexto_vigente(sesion: AsyncSession) -> ContextoC7:
