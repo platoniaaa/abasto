@@ -112,7 +112,7 @@ def test_solo_el_adaptador_abre_transacciones_y_fija_el_contexto(tmp_path: Path)
 @pytest.mark.criterio("RF-BD-004.CA7")
 def test_solo_registro_e_invitacion_cambian_de_contexto(tmp_path: Path) -> None:
     assert cambios_de_contexto_fuera_de_lugar(RAIZ_REPO / "apps/api/src/abasto_api") == []
-    for ruta in ("empresas/crear.py", "invitaciones/aceptar.py", "rutas/sucursales.py"):
+    for ruta in ("empresas/crear.py", "equipo/invitaciones.py", "rutas/sucursales.py"):
         (tmp_path / ruta).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / ruta).write_text(
             "from abasto_api.bd.adaptador import cambiar_contexto_a_sistema\n"

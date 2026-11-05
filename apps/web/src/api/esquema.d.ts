@@ -4,6 +4,208 @@
  */
 
 export interface paths {
+    "/api/v1/invitaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar
+         * @description Las invitaciones de la empresa, lo más nuevo primero; filtros `estado` (el efectivo) y `rol`, y búsqueda por correo.
+         */
+        get: operations["listar_api_v1_invitaciones_get"];
+        put?: never;
+        /**
+         * Crear
+         * @description Invita a una persona. El correo sale por el trabajador, después de confirmar (D25).
+         */
+        post: operations["crear_api_v1_invitaciones_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitaciones/aceptar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aceptar
+         * @description Acepta la invitación con la sesión de quien la recibió: crea su membresía y no crea ninguna empresa.
+         */
+        post: operations["aceptar_api_v1_invitaciones_aceptar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitaciones/consultar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Consultar
+         * @description Los datos de la página de la invitación, para quien aún no tiene cuenta. Solo `POST`: el token no va en la URL (T12-1).
+         */
+        post: operations["consultar_api_v1_invitaciones_consultar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitaciones/{invitacion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obtener */
+        get: operations["obtener_api_v1_invitaciones__invitacion_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitaciones/{invitacion_id}/reenviar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reenviar
+         * @description Reenvía la invitación con otro enlace y otro vencimiento: 200 con la misma fila, o 201 con una nueva si ya estaba
+         *     `vencida` en la base (T12-6).
+         */
+        post: operations["reenviar_api_v1_invitaciones__invitacion_id__reenviar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitaciones/{invitacion_id}/revocar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revocar
+         * @description Revoca la invitación: su enlace deja de servir y libera el cupo.
+         */
+        post: operations["revocar_api_v1_invitaciones__invitacion_id__revocar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/membresias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar
+         * @description Las membresías de la empresa, de la más antigua a la más nueva; filtros `rol` y `estado`, y búsqueda por nombre.
+         */
+        get: operations["listar_api_v1_membresias_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/membresias/{membresia_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar
+         * @description Cambia el rol, las sucursales o ambos. Dar o quitar el rol Administrador pide reautenticación (T12-3).
+         */
+        patch: operations["cambiar_api_v1_membresias__membresia_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/membresias/{membresia_id}/activar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activar
+         * @description Reactiva la membresía si hay cupo. La de un Administrador pide reautenticación.
+         */
+        post: operations["activar_api_v1_membresias__membresia_id__activar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/membresias/{membresia_id}/desactivar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desactivar
+         * @description Desactiva la membresía: la persona pierde el acceso desde su siguiente petición.
+         */
+        post: operations["desactivar_api_v1_membresias__membresia_id__desactivar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/registro": {
         parameters: {
             query?: never;
@@ -173,6 +375,16 @@ export interface components {
             /** Terminos Version */
             terminos_version: string;
         };
+        /**
+         * CambiarMembresia
+         * @description `PATCH /api/v1/membresias/{id}`: el rol, las sucursales o ambos.
+         */
+        CambiarMembresia: {
+            /** Rol */
+            rol?: ("administrador" | "comprador" | "encargado_sucursal") | null;
+            /** Sucursal Ids */
+            sucursal_ids?: string[] | null;
+        };
         /** CambiarNombre */
         CambiarNombre: {
             /** Nombre */
@@ -189,6 +401,24 @@ export interface components {
             limite_sucursales: number;
             /** Limite Usuarios */
             limite_usuarios: number;
+        };
+        /**
+         * CrearInvitacion
+         * @description `POST /api/v1/invitaciones`.
+         */
+        CrearInvitacion: {
+            /** Correo */
+            correo: string;
+            /**
+             * Rol
+             * @enum {string}
+             */
+            rol: "administrador" | "comprador" | "encargado_sucursal";
+            /**
+             * Sucursal Ids
+             * @default []
+             */
+            sucursal_ids: string[];
         };
         /** CuentaEliminada */
         CuentaEliminada: {
@@ -326,6 +556,138 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** InvitacionAceptada */
+        InvitacionAceptada: {
+            /**
+             * Empresa Id
+             * Format: uuid
+             */
+            empresa_id: string;
+            membresia: components["schemas"]["MembresiaSalida"];
+        };
+        /**
+         * InvitacionPublica
+         * @description Lo que ve quien abre el enlace sin tener cuenta: nada que no esté en el correo que recibió.
+         */
+        InvitacionPublica: {
+            /** Correo */
+            correo: string;
+            /** Empresa Nombre */
+            empresa_nombre: string;
+            /** Invitada Por Nombre */
+            invitada_por_nombre: string | null;
+            /**
+             * Rol
+             * @enum {string}
+             */
+            rol: "administrador" | "comprador" | "encargado_sucursal";
+            /** Vence En */
+            vence_en: string;
+        };
+        /**
+         * InvitacionSalida
+         * @description Una invitación. Sin `token_hash` ni `correo_error` (07 RF-API-008.CA6). `estado` es el efectivo (T12-6).
+         */
+        InvitacionSalida: {
+            /** Aceptada En */
+            aceptada_en: string | null;
+            /** Correo */
+            correo: string;
+            /** Correo Enviado En */
+            correo_enviado_en: string | null;
+            /**
+             * Correo Estado
+             * @enum {string}
+             */
+            correo_estado: "pendiente" | "enviado" | "fallido";
+            /** Creado En */
+            creado_en: string;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "pendiente" | "aceptada" | "vencida" | "revocada";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            invitada_por: components["schemas"]["PersonaBreve"] | null;
+            /** Revision */
+            revision: number;
+            /** Revocada En */
+            revocada_en: string | null;
+            /**
+             * Rol
+             * @enum {string}
+             */
+            rol: "administrador" | "comprador" | "encargado_sucursal";
+            /** Sucursal Ids */
+            sucursal_ids: string[];
+            /** Vence En */
+            vence_en: string;
+        };
+        /** MembresiaSalida */
+        MembresiaSalida: {
+            /** Creado En */
+            creado_en: string;
+            /** Desactivada En */
+            desactivada_en: string | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "activa" | "desactivada";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Rol
+             * @enum {string}
+             */
+            rol: "administrador" | "comprador" | "encargado_sucursal";
+            /** Sucursal Ids */
+            sucursal_ids: string[];
+            usuario: components["schemas"]["UsuarioDeMembresia"];
+        };
+        /**
+         * Pagina
+         * @description El bloque `pagina` de la respuesta de una lista.
+         */
+        Pagina: {
+            /** Limite */
+            limite: number;
+            /** Siguiente Cursor */
+            siguiente_cursor: string | null;
+            /** Total */
+            total: number | null;
+        };
+        /** PersonaBreve */
+        PersonaBreve: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string | null;
+        };
+        /** RespuestaLista[InvitacionSalida] */
+        RespuestaLista_InvitacionSalida_: {
+            /** Datos */
+            datos: components["schemas"]["InvitacionSalida"][];
+            pagina: components["schemas"]["Pagina"];
+        };
+        /** RespuestaLista[MembresiaSalida] */
+        RespuestaLista_MembresiaSalida_: {
+            /** Datos */
+            datos: components["schemas"]["MembresiaSalida"][];
+            pagina: components["schemas"]["Pagina"];
+        };
         /**
          * RespuestaSalud
          * @description La API está viva: su versión y la revisión de esquema que espera.
@@ -374,6 +736,32 @@ export interface components {
             usuario: components["schemas"]["UsuarioSalida"];
         };
         /**
+         * TokenInvitacion
+         * @description `POST /api/v1/invitaciones/consultar` y `/aceptar`: el token va en el cuerpo y no en la URL, para que no quede en un
+         *     registro.
+         */
+        TokenInvitacion: {
+            /** Token */
+            token: string;
+        };
+        /**
+         * UsuarioDeMembresia
+         * @description La persona de una membresía. Sin `tiene_2fa` hasta B10 (C3).
+         */
+        UsuarioDeMembresia: {
+            /** Correo */
+            correo: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string | null;
+            /** Ultimo Acceso En */
+            ultimo_acceso_en: string | null;
+        };
+        /**
          * UsuarioSalida
          * @description La persona. `revision` sube solo si cambia su nombre o su correo y es la del `If-Match` de `PATCH /usuarios/yo`.
          */
@@ -414,6 +802,362 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listar_api_v1_invitaciones_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaLista_InvitacionSalida_"];
+                };
+            };
+        };
+    };
+    crear_api_v1_invitaciones_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearInvitacion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aceptar_api_v1_invitaciones_aceptar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenInvitacion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitacionAceptada"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consultar_api_v1_invitaciones_consultar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenInvitacion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitacionPublica"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    obtener_api_v1_invitaciones__invitacion_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitacion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reenviar_api_v1_invitaciones__invitacion_id__reenviar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                invitacion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitacionSalida"];
+                };
+            };
+            /** @description La invitación ya estaba vencida: se creó una nueva. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revocar_api_v1_invitaciones__invitacion_id__revocar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                invitacion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_api_v1_membresias_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaLista_MembresiaSalida_"];
+                };
+            };
+        };
+    };
+    cambiar_api_v1_membresias__membresia_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                membresia_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarMembresia"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembresiaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activar_api_v1_membresias__membresia_id__activar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                membresia_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembresiaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    desactivar_api_v1_membresias__membresia_id__desactivar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                membresia_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembresiaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     registrar_api_v1_registro_post: {
         parameters: {
             query?: never;

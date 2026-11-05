@@ -111,9 +111,21 @@ def test_buscar_invitacion_devuelve_la_pendiente_vigente(conexiones: Conexiones)
     ana = usuario_por_auth(conexiones.admin, insertar_usuario_ba(conexiones.auth, "ana@abasto.test"))
     empresa = crear_empresa(conexiones.admin, "Ferretería Prueba Uno SpA", ana.id)
     invitacion = insertar_invitacion(conexiones.admin, empresa, "eva@abasto.test", token_hash=sha256(b"vigente").hexdigest())
-    assert conexiones.api.execute("SELECT * FROM app.buscar_invitacion(%s)", (sha256(b"vigente").hexdigest(),)).fetchall() == [
-        (invitacion, empresa, "eva@abasto.test", "comprador")
+    cursor = conexiones.api.execute("SELECT * FROM app.buscar_invitacion(%s)", (sha256(b"vigente").hexdigest(),))
+    assert cursor.description is not None
+    # T12-1: además de la invitación, la empresa, el correo y el rol, trae lo que muestra su página.
+    assert [c.name for c in cursor.description] == [
+        "invitacion_id",
+        "empresa_id",
+        "correo",
+        "rol",
+        "empresa_nombre",
+        "invitada_por_nombre",
+        "vence_en",
     ]
+    [fila] = cursor.fetchall()
+    assert fila[:6] == (invitacion, empresa, "eva@abasto.test", "comprador", "Ferretería Prueba Uno SpA", None)
+    assert fila[6] is not None
 
 
 @pytest.mark.bd

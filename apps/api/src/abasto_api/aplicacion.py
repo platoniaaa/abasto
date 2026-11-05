@@ -34,7 +34,7 @@ from abasto_api.idempotencia import registrar_idempotencia
 from abasto_api.limites import LimiteCuerpo
 from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
 from abasto_api.registros import configurar_registros
-from abasto_api.rutas import registro, salud, sesion, usuarios
+from abasto_api.rutas import invitaciones, membresias, registro, salud, sesion, usuarios
 from abasto_api.rutas.plataforma import enrutador_de_plataforma
 from abasto_api.solicitud import MiddlewareSolicitud
 from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, servir_trabajador
@@ -244,6 +244,8 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(sesion.enrutador)
     enrutador.include_router(usuarios.enrutador)
     enrutador.include_router(registro.enrutador)
+    enrutador.include_router(invitaciones.enrutador)
+    enrutador.include_router(membresias.enrutador)
     enrutador.include_router(enrutador_de_plataforma())
     app.include_router(enrutador)
 

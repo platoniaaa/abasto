@@ -53,7 +53,7 @@ def test_sin_membresia_activa(mundo_auth, nombre, codigo) -> None:
 @pytest.mark.criterio("RF-API-002.CA2")
 def test_super_admin_con_empresa_en_el_token(mundo_auth) -> None:  # el modo soporte (X-Abasto-Acceso-Soporte) llega en B2
     r = mundo_auth.get("/api/v1/pruebas_auth/empresa", token=mundo_auth.token(mundo_auth.super_admin_con_empresa))
-    assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SIN_EMPRESA_ACTIVA")
+    assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SIN_PERMISO")  # T12-9: antes respondía SIN_EMPRESA_ACTIVA
 
 
 @pytest.mark.bd
@@ -127,7 +127,8 @@ def test_terminos_pendientes_ganan_a_la_empresa_activa(mundo_auth, emp_en_el_tok
     )
     al_dia = mundo_auth.crear_actor_sin_membresia(terminos="al_dia", emp_en_el_token=emp_en_el_token, super_admin=super_admin)
     r = mundo_auth.get("/api/v1/pruebas_auth/empresa", al_dia)
-    assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SIN_EMPRESA_ACTIVA")
+    esperado = "SIN_PERMISO" if emp_en_el_token and super_admin else "SIN_EMPRESA_ACTIVA"  # T12-9
+    assert (r.status_code, r.json()["error"]["codigo"]) == (403, esperado)
 
 
 @pytest.mark.bd

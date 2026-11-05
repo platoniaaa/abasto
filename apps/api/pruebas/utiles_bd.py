@@ -293,6 +293,7 @@ REVISIONES_DE_DATOS_ANTERIORES_A_LA_AUDITORIA = frozenset({"20261101_1220_7b2d4e
 """Las revisiones de datos anteriores a la auditoría de migraciones (07 RF-BD-028.CA3): no llaman a la auditoría."""
 
 _ID_DE_REVISION_EN_NOMBRE = re.compile(r"^\d{8}_\d{4}_([0-9a-f]+)_")
+_REVISION_DE_DATOS_EN_NOMBRE = re.compile(r"^\d{8}_\d{4}_[0-9a-f]+_datos_")
 
 
 def columnas_de(con: psycopg.Connection[Any], tabla: str) -> dict[str, tuple[str, bool]]:
@@ -321,11 +322,12 @@ def revision_por_slug(slug: str) -> str:
 
 
 def revisiones_de_datos_sin_auditoria(versiones: Path, anteriores: frozenset[str]) -> list[str]:
-    """Los archivos de `versiones` con `_datos_` en el nombre, fuera de `anteriores`, sin `registrar_migracion_datos(`."""
+    """Los archivos de `versiones` cuyo nombre empieza con `datos_` (tras la fecha y el id), fuera de `anteriores`, sin
+    `registrar_migracion_datos(`. Una revisión de esquema que lleva «datos» más adelante en su nombre no es de datos."""
     return sorted(
         archivo.name
         for archivo in versiones.glob("*.py")
-        if "_datos_" in archivo.name
+        if _REVISION_DE_DATOS_EN_NOMBRE.match(archivo.name)
         and archivo.name not in anteriores
         and "registrar_migracion_datos(" not in archivo.read_text(encoding="utf-8")
     )

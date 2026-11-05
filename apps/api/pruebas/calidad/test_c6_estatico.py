@@ -28,7 +28,9 @@ def test_limites_y_funciones_solo_donde_dice_07(tmp_path: Path) -> None:
     assert lugares["limite_sucursales"] == {"rutas/sucursales.py"}
     assert lugares["limite_usuarios"] == {"rutas/invitaciones.py", "rutas/membresias.py"}
     for archivo, clave in llamadas_a_verificar_cupo(RAIZ_REPO / "apps/api/src/abasto_api"):
-        assert archivo == "planes.py" or archivo in lugares[clave], (archivo, clave)
+        # El servicio de equipo (`equipo/<recurso>.py`, Tarea 12) hace lo que 07 pone en la ruta `rutas/<recurso>.py`.
+        lugar = archivo.replace("equipo/", "rutas/", 1)
+        assert archivo == "planes.py" or lugar in lugares[clave], (archivo, clave)
     (tmp_path / "rutas").mkdir()
     (tmp_path / "rutas/empresa.py").write_text("await verificar_cupo(s, ClaveLimite.LIMITE_USUARIOS, 1)\n", encoding="utf-8")
     assert llamadas_a_verificar_cupo(tmp_path) == [("rutas/empresa.py", "limite_usuarios")]

@@ -490,7 +490,7 @@ async def cambiar_contexto_a_sistema(sesion: AsyncSession, empresa_id: UUID) -> 
     """Vuelve a fijar el contexto en la transacción en curso con rol `sistema` y `empresa_id` (07 RF-BD-004.CA7, decisión T2-13).
 
     Conserva `usuario_id`, `actor_tipo` y `solicitud_id`. Vale hasta el fin de esa transacción: la siguiente vuelve al contexto
-    con que se abrió la sesión. Solo `empresas/crear.py` y `invitaciones/aceptar.py` pueden llamarla.
+    con que se abrió la sesión. Solo `empresas/crear.py` y `equipo/invitaciones.py` (`aceptar_invitacion`) pueden llamarla.
     """
     if sesion.info.get(_ABIERTA_POR) != "empresa":
         raise ErrorContexto("la sesión no la abrió sesion_de_empresa")

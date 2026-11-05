@@ -17,7 +17,7 @@ def _campos_de_contexto_en(modelo: type[BaseModel], vistos: frozenset[type] = fr
     if modelo in vistos:
         return False
     for nombre, campo in modelo.model_fields.items():
-        if nombre in CAMPOS_DE_CONTEXTO:
+        if nombre in CAMPOS_DE_CONTEXTO and not (issubclass(modelo, ModeloEntrada) and nombre in modelo.CAMPOS_DE_NEGOCIO):
             return True
         for hijo in _modelos_de(campo.annotation):
             if _campos_de_contexto_en(hijo, vistos | {modelo}):

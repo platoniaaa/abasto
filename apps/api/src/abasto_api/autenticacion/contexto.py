@@ -353,8 +353,14 @@ async def _resolver(
             actor_tipo=ActorTipo.SUPER_ADMIN,
         )
     elif ambito == "empresa":
-        if claims.emp is None or claims.sa:
+        if claims.emp is None:
             raise ErrorAbasto(CodigoError.SIN_EMPRESA_ACTIVA)
+        # El super-admin no es miembro de ninguna empresa; el modo soporte (X-Abasto-Acceso-Soporte) llega en B2 (T12-9).
+        if claims.sa:
+            raise ErrorAbasto(
+                CodigoError.SIN_PERMISO,
+                mensaje="Esta cuenta administra la plataforma y no tiene acceso a los datos de esta empresa.",
+            )
         _verificar_estado(lectura, admitir)
         assert lectura.membresia_id is not None and lectura.rol is not None
         sucursales: Literal["todas"] | tuple[UUID, ...] = TODAS

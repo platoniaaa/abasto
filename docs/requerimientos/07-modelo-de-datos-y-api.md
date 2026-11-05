@@ -329,7 +329,7 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.es_super_admin(p_usuario_id uuid)` | Control de `app.fijar_contexto` (RF-BD-004.CA4) | booleano: `usuario.es_super_admin` de ese usuario | `abasto_api`, `abasto_worker` |
 | `app.sesion_vigente(p_sid text)` | Comprobar el `sid` del token de 06 RF-ARQ-005 (RF-API-002.CA1) | Solo `auth_user_id`, `organizacion_activa_id`, `expira_en`, `reautenticado_en` y `usuario_id` (el `abasto.usuario.id` de esa cuenta, nulo si está eliminada; D33 del plan B1, decisión 5.11) de la fila vigente de `better_auth.session` con ese id (D15; en B10 se suma el instante del segundo factor); 0 filas si no existe o venció | `abasto_api` |
 | `app.empresas_del_usuario(p_usuario_id uuid)` | `GET /api/v1/sesion`; búsqueda de usuarios del panel | Ver RF-BD-007.CA5 | `abasto_api` |
-| `app.buscar_invitacion(p_token_hash text)` | Aceptar una invitación | `invitacion_id`, `empresa_id`, `correo`, `rol` | `abasto_api` |
+| `app.buscar_invitacion(p_token_hash text)` | Aceptar una invitación y mostrar su página (01 RF-PLAT-031.CA1) | `invitacion_id`, `empresa_id`, `correo`, `rol`, `empresa_nombre`, `invitada_por_nombre` y `vence_en`, solo de una invitación `pendiente` y vigente | `abasto_api` |
 | `app.resolver_acceso_soporte(p_acceso_id uuid, p_usuario_id uuid)` | Modo soporte del super-admin | `empresa_id`, `alcance`, `vence_en` | `abasto_api` |
 | `app.preferencias_correo(p_evento text, p_usuario_ids uuid[])` | Calcular `notificacion.requiere_correo` | `usuario_id`, `por_correo` de `preferencia_aviso`, solo de usuarios con membresía `activa` en `app.empresa_actual()` (o super-admins, en contexto de plataforma) | `abasto_api`, `abasto_worker` |
 | `app.auditoria_soporte_resumen(p_desde timestamptz, p_hasta timestamptz, p_empresa_id uuid)` | Auditoría de plataforma (01 RF-ADM-050) | Aborta si no es contexto de plataforma. Devuelve solo `instante`, `empresa_id`, `acceso_soporte_id`, `actor_tipo`, `accion`, `entidad` y `entidad_id` de las filas con `empresa_id` no nulo hechas por el super-admin o con una acción de 01 §7.1 (planes, solicitudes, suspensiones, borrados, accesos y sesiones de soporte, 2FA); nunca `antes`, `despues` ni `detalle` | `abasto_api` |
@@ -2340,7 +2340,7 @@ Ejemplo de mensaje: `LIMITE_PLAN_EXCEDIDO` con `clave = limite_usuarios` → "Tu
 | Clave | Rutas o trabajos que la comprueban |
 |---|---|
 | `limite_sucursales` | `POST /api/v1/sucursales`; `PATCH /api/v1/sucursales/{id}` que reactiva |
-| `limite_usuarios` | `POST /api/v1/invitaciones`; `POST /api/v1/membresias/{id}/activar`; `POST /api/v1/invitaciones/{id}/reenviar` de una invitación vencida |
+| `limite_usuarios` | `POST /api/v1/invitaciones`; `POST /api/v1/membresias/{id}/activar`; `POST /api/v1/invitaciones/{id}/reenviar` de una invitación vencida; `POST /api/v1/invitaciones/aceptar`, solo con las membresías activas (01 RF-PLAT-031.CA6) |
 | `limite_productos` | `POST /api/v1/productos`; trabajo `cargas.procesar` al crear productos (conducta al exceder: 02) |
 | `ia_tope_mensual_usd` | `POST /api/v1/conversaciones/{id}/mensajes`; `POST /api/v1/cargas/{id}/proponer_mapeo_abastin`; toda llamada al modelo (conducta: 05) |
 | `red_multisucursal` | Sucursal con rol `bodega_central`; rutas de `rutas_traslado`, `traslados` y `traslados_sugeridos`; el motor apaga la red si es falsa |
@@ -2390,15 +2390,17 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/sucursales` | A, S-E | `limite_sucursales`; `bodega_central` exige `red_multisucursal` | `codigo`, `nombre`, `rol`, `vende_al_publico`, `prioridad_reparto`, `region_codigo`, `comuna`, `fecha_apertura`, `direccion` | 201 `sucursal` | Idem |
 | `GET /api/v1/sucursales/{id}` | A, C, E, S-L | — | — | `sucursal` | — |
 | `PATCH /api/v1/sucursales/{id}` | A, S-E | Reactivar cuenta para `limite_sucursales` | Mismos campos y `activa` | `sucursal` | Rev |
-| `GET /api/v1/membresias` | A, S-L | — | Filtros `rol`, `estado` | `[{id, usuario {nombre, correo}, rol, estado, sucursal_ids}]` | — |
+| `GET /api/v1/membresias` | A, S-L | — | Filtros `rol`, `estado` | Lista de `MembresiaSalida`: `{id, usuario {id, nombre, correo, ultimo_acceso_en}, rol, estado, sucursal_ids, desactivada_en, creado_en, revision}` | — |
 | `PATCH /api/v1/membresias/{id}` | A | — | `rol`, `sucursal_ids` | Membresía | Rev |
 | `POST /api/v1/membresias/{id}/desactivar` | A | — | — | Membresía | Idem, Rev |
 | `POST /api/v1/membresias/{id}/activar` | A | `limite_usuarios` | — | Membresía | Idem, Rev |
-| `GET /api/v1/invitaciones` | A | — | Filtro `estado` | Lista | — |
+| `GET /api/v1/invitaciones` | A | — | Filtros `estado` (el efectivo: una `pendiente` con `vence_en` cumplido se lista `vencida`) y `rol` | Lista de invitaciones, sin `token_hash` | — |
+| `GET /api/v1/invitaciones/{id}` | A | — | — | Invitación (`InvitacionSalida`), con `ETag` | — |
 | `POST /api/v1/invitaciones` | A | `limite_usuarios` | `correo`, `rol`, `sucursal_ids` | 201 invitación; encola `correo.enviar` | Idem |
 | `POST /api/v1/invitaciones/{id}/revocar` | A | — | — | Invitación | Idem, Rev |
-| `POST /api/v1/invitaciones/{id}/reenviar` | A | `limite_usuarios` si estaba vencida | — | Invitación con token y `vence_en` nuevos | Idem, Rev |
-| `POST /api/v1/invitaciones/aceptar` | U | — | `token` | 201 `{membresia, empresa_id}` | Idem |
+| `POST /api/v1/invitaciones/{id}/reenviar` | A | `limite_usuarios` si estaba vencida | — | 200 con la misma invitación y `vence_en` nuevo o, si estaba `vencida` en la base, 201 con la invitación nueva y su `Location`; el token nuevo solo viaja en el correo | Idem, Rev |
+| `POST /api/v1/invitaciones/aceptar` | U | — | `token` | 201 `{membresia, empresa_id}` con `Location: /api/v1/sesion` | Idem |
+| `POST /api/v1/invitaciones/consultar` | Público (token) | — | `token` en el cuerpo, nunca en la URL | `{correo, rol, empresa_nombre, invitada_por_nombre, vence_en}`; 409 `INVITACION_NO_VIGENTE` si el token no sirve | — |
 | `GET /api/v1/plan` | A, S-L | — | — | `{plan_codigo, nombre, desde, funciones, limites, uso, precio_acordado_clp, forma_cobro}` y la comparación con Pago si está en Gratis (01 RF-PLAT-065; C y E reciben 403 `SIN_PERMISO`, RF-PLAT-065.CA6) | — |
 | `GET /api/v1/solicitudes_plan_pago` | A | — | — | Lista con `notas_cliente` (sin `notas` internas) | — |
 | `POST /api/v1/solicitudes_plan_pago` | A | Solo con plan `gratis` | `contacto_nombre`, `contacto_correo`, `contacto_telefono`, `sucursales_estimadas`, `notas_cliente` (hasta 1.000 caracteres) | 201 `{solicitud, enlace_agenda}` (de `configuracion_plataforma`) | Idem |

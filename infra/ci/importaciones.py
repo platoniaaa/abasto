@@ -236,7 +236,7 @@ def llamadas_a_error_sin_enum(raiz: Path) -> list[tuple[str, int]]:
 
 METODOS_DE_TRANSACCION: frozenset[str] = frozenset({"begin", "begin_nested", "connect", "raw_connection"})
 FUNCION_DE_CONTEXTO = "fijar_contexto"
-MODULOS_QUE_CAMBIAN_CONTEXTO: frozenset[str] = frozenset({"empresas/crear.py", "invitaciones/aceptar.py"})
+MODULOS_QUE_CAMBIAN_CONTEXTO: frozenset[str] = frozenset({"empresas/crear.py", "equipo/invitaciones.py"})
 """Únicos módulos (rutas relativas a `abasto_api`) que pueden llamar a `cambiar_contexto_a_sistema` (B2 suma el suyo)."""
 CAMBIO_DE_CONTEXTO = "cambiar_contexto_a_sistema"
 

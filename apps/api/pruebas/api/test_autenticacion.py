@@ -3,7 +3,7 @@
 import pytest
 from utiles_auth import bearer, rutas_de
 
-from abasto_api.autenticacion.contexto import RUTAS_PUBLICAS
+from abasto_api.autenticacion.contexto import RUTAS_PUBLICAS, rutas_publicas_con_token
 
 
 @pytest.mark.bd
@@ -77,7 +77,7 @@ def test_membresia_desactivada_con_token_vivo(mundo_auth, transacciones) -> None
 @pytest.mark.criterio("RF-API-002.CA1")
 def test_toda_ruta_exige_token_salvo_las_publicas(mundo_auth) -> None:
     for metodo, ruta in rutas_de(mundo_auth.app):  # ayudante: (método, plantilla) de cada APIRoute
-        if (metodo, ruta) in RUTAS_PUBLICAS:
+        if (metodo, ruta) in RUTAS_PUBLICAS | rutas_publicas_con_token():  # las "Público (token)" se controlan por su token
             continue
         r = mundo_auth.cliente.request(metodo, ruta.replace("{", "").replace("}", ""), json={})
         assert (r.status_code, r.json()["error"]["codigo"]) == (401, "NO_AUTENTICADO"), (metodo, ruta)

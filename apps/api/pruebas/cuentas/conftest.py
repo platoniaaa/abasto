@@ -21,6 +21,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg.rows import namedtuple_row
+from psycopg.types.json import Jsonb
 from utiles_api import cliente_de
 from utiles_auth import (
     ORIGEN_PRUEBA,
@@ -35,9 +36,10 @@ from utiles_auth import (
 )
 from utiles_bd import UrlsBase, config_hacia
 from utiles_correo import REMITENTE
-from utiles_puerta import insertar_usuario_ba, marcar_super_admin
+from utiles_puerta import fijar_contexto, insertar_usuario_ba, marcar_super_admin
 
 from abasto_api.aplicacion import crear_aplicacion
+from abasto_api.autenticacion.tasa import CacheClavesSolicitud
 from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, Motores, RolContexto, crear_motores
 from abasto_api.claves import ClavesPlataforma
@@ -87,6 +89,7 @@ class Cuentas:
         self,
         *,
         base: UrlsBase,
+        config: Configuracion,
         app: FastAPI,
         cliente: TestClient,
         motor_api: Any,
@@ -97,6 +100,7 @@ class Cuentas:
         buzon: Path,
     ) -> None:
         self.base = base
+        self.config = config
         self.app = app
         self.cliente = cliente
         self.motor_api = motor_api
@@ -112,6 +116,11 @@ class Cuentas:
         """El mismo cliente, que responde 500 en vez de relanzar un error no previsto en la prueba."""
         self.cliente._transport.raise_server_exceptions = False
         return self.cliente
+
+    @property
+    def carpeta_buzon(self) -> Path:
+        """La carpeta del buzón de archivos donde caen los correos de la prueba."""
+        return self._buzon
 
     # --- personas, empresas y membresías
     def persona(
@@ -154,6 +163,21 @@ class Cuentas:
             estado=estado,  # type: ignore[arg-type]
             sucursal_ids=sucursal_ids,
         )
+
+    def llevar_empresa_a(self, empresa_id: UUID, estado: str) -> None:
+        """Lleva una empresa `activa` a `suspendida` o `por_eliminar` con las transiciones de 00 §6.7."""
+        llevar_empresa_a_estado(self._admin, empresa_id, estado)  # type: ignore[arg-type]
+
+    def fijar_configuracion(self, clave: str, valor: object) -> None:
+        """Inserta la fila vigente de `configuracion_plataforma` (de solo inserción) y obliga a la API a releer sus claves."""
+        with self._admin.transaction():
+            fijar_contexto(self._admin, rol="plataforma", es_plataforma=True, actor_tipo="super_admin")
+            self._admin.execute(
+                "INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) "
+                "VALUES (%s, %s, now(), 'Cambio de la prueba')",
+                (clave, Jsonb(valor)),
+            )
+        self.app.state.claves_solicitud = CacheClavesSolicitud()
 
     def sucursal(self, empresa_id: UUID, codigo: str, nombre: str) -> UUID:
         sucursal_id = crear_sucursal_prueba(self._admin, empresa_id, codigo)
@@ -269,7 +293,7 @@ def cuentas(
     buzon = tmp_path / "buzon"
     monkeypatch.setenv("ABASTO_BUZON_DIR", str(buzon))
     configuracion = config_hacia(config_migrada, base_desechable).model_copy(
-        update={"web_origen": ORIGEN_PRUEBA, "web_jwks_url": servidor_jwks.url}
+        update={"web_origen": ORIGEN_PRUEBA, "web_jwks_url": servidor_jwks.url, "trabajador_en_proceso": False}
     )
     motores: Motores = crear_motores(configuracion, ClavesPlataforma.por_defecto())
     with ExitStack() as pila:
@@ -282,6 +306,7 @@ def cuentas(
         try:
             yield Cuentas(
                 base=base_desechable,
+                config=configuracion,
                 app=app,
                 cliente=cliente,
                 motor_api=motores.api,

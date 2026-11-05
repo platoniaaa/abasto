@@ -17,3 +17,11 @@ test("RF-API-008.CA3 · la sesión trae funciones, límites y uso de C6", () => 
   expectTypeOf<Activa["funciones"]["onboarding_conversacional"]>().toEqualTypeOf<boolean>();
   expectTypeOf<components["schemas"]["RespuestaSesion"]["terminos_pendientes"]>().toEqualTypeOf<boolean>();
 });
+
+test("RF-PLAT-032.CA1 · la invitación trae el estado del correo y nunca el token", () => {
+  type Invitacion = components["schemas"]["InvitacionSalida"];
+  expectTypeOf<Invitacion["correo_estado"]>().toEqualTypeOf<"pendiente" | "enviado" | "fallido">();
+  expectTypeOf<Invitacion["estado"]>().toEqualTypeOf<"pendiente" | "aceptada" | "vencida" | "revocada">();
+  expectTypeOf<"token_hash" extends keyof Invitacion ? true : false>().toEqualTypeOf<false>();
+  expectTypeOf<"tiene_2fa" extends keyof components["schemas"]["UsuarioDeMembresia"] ? true : false>().toEqualTypeOf<false>();
+});

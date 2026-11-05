@@ -141,6 +141,9 @@ _CONTAR_USUARIOS = text(
     "+ (SELECT count(*) FROM abasto.invitacion WHERE empresa_id = app.empresa_actual() AND estado = 'pendiente' "
     "AND vence_en > clock_timestamp())"
 )
+_CONTAR_MEMBRESIAS_ACTIVAS = text(
+    "SELECT count(*) FROM abasto.membresia WHERE empresa_id = app.empresa_actual() AND estado = 'activa'"
+)
 _SQLSTATE_CHECK = "23514"
 _AVISADAS = "_abasto_plan_faltante_avisado"
 
@@ -343,6 +346,28 @@ async def verificar_cupo(sesion: AsyncSession, clave: ClaveLimite, n: int = 1) -
                 entidad_id=bloqueada,
             ),
         )
+
+
+@dataclass(frozen=True)
+class CupoMembresias:
+    """El límite de usuarios de la empresa y cuántas membresías activas tiene (sin las invitaciones pendientes)."""
+
+    limite: int
+    activas: int
+
+
+async def contar_membresias_con_bloqueo(sesion: AsyncSession) -> CupoMembresias:
+    """El cupo de usuarios para aceptar una invitación, con la fila vigente de `plan_asignado` bloqueada (T12-8).
+
+    Aceptar convierte en membresía una invitación que ya contaba, así que `verificar_cupo` (que suma `n` al uso, con las
+    pendientes) daría un rechazo falso: aquí se cuentan solo las membresías `activa`. Bloquea igual que `verificar_cupo`, así que
+    dos aceptaciones a la vez no pasan juntas. `UsoNoDisponible` en los mismos casos: sin empresa o con el rol de Encargado.
+    """
+    await _exigir_contexto_completo(sesion)
+    await _bloquear_fila_de_cupo(sesion)
+    tope = await limite(sesion, ClaveLimite.LIMITE_USUARIOS)
+    activas = int((await sesion.execute(_CONTAR_MEMBRESIAS_ACTIVAS)).scalar_one())
+    return CupoMembresias(limite=int(tope), activas=activas)
 
 
 def _json_de_limites(limites: Mapping[str, Valor] | None) -> str:

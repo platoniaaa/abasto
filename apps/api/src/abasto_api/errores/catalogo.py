@@ -171,10 +171,12 @@ MENSAJE_POR_DEFECTO: Mapping[CodigoError, str] = MappingProxyType(
         CodigoError.REVISION_DESACTUALIZADA: "Alguien cambió esto mientras lo editabas. Vuelve a cargarlo para ver los cambios.",
         CodigoError.FUNCION_NO_HABILITADA: "Tu plan no incluye esta función.",
         CodigoError.YA_TIENE_EMPRESA: "Ya eres parte de una empresa en Abasto, así que no puedes crear otra.",
+        CodigoError.ULTIMO_ADMINISTRADOR: "Tu empresa necesita al menos un Administrador activo.",
+        CodigoError.ENCARGADO_SIN_SUCURSAL: "Elige al menos una sucursal para este Encargado.",
     }
 )
 """Texto para la persona de los códigos que emiten B0, la autenticación de B1 (Tarea 8) y C6, la idempotencia y la revisión
-(Tarea 9). Puede traer `{solicitud_id}` o claves
+(Tarea 9) y el equipo (Tarea 12). Puede traer `{solicitud_id}` o claves
 de `detalle`; los demás códigos exigen un mensaje al lanzarlos."""
 
 
