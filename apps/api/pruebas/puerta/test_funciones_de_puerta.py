@@ -271,11 +271,20 @@ def test_borrar_cuenta_borra_better_auth_y_anonimiza(conexiones: Conexiones) -> 
         "VALUES (%s, %s, %s, %s, %s, now(), now())",
         (uuid4().hex, beto_auth, "credential", beto_auth, "hash-sintetico"),
     )
-    conexiones.auth.execute(
-        'INSERT INTO better_auth.verification (id, identifier, value, "expiresAt") '
-        "VALUES (%s, %s, %s, now() + interval '1 day')",
-        (uuid4().hex, "beto@abasto.test", "valor-sintetico"),
-    )
+    ajena = insertar_usuario_ba(conexiones.auth, "ajena@abasto.test")
+    filas_verificacion = [
+        ("beto@abasto.test", "valor-sintetico"),
+        ("reset-password:token-de-beto", beto_auth),
+        ("enlace-verificacion:beto@abasto.test", "valor-sintetico"),
+        ("reset-password:token-de-ajena", ajena),
+        ("enlace-verificacion:ajena@abasto.test", "valor-sintetico"),
+    ]
+    for identificador, valor in filas_verificacion:
+        conexiones.auth.execute(
+            'INSERT INTO better_auth.verification (id, identifier, value, "expiresAt") '
+            "VALUES (%s, %s, %s, now() + interval '1 day')",
+            (uuid4().hex, identificador, valor),
+        )
     conexiones.admin.execute(
         "INSERT INTO abasto.preferencia_aviso (usuario_id, evento, por_correo) VALUES (%s, 'invitacion.aceptada', true)",
         (beto.id,),
@@ -287,11 +296,15 @@ def test_borrar_cuenta_borra_better_auth_y_anonimiza(conexiones: Conexiones) -> 
         'SELECT count(*) FROM better_auth."user" WHERE id = %(a)s',
         'SELECT count(*) FROM better_auth.session WHERE "userId" = %(a)s',
         'SELECT count(*) FROM better_auth.account WHERE "userId" = %(a)s',
-        "SELECT count(*) FROM better_auth.verification WHERE identifier = 'beto@abasto.test'",
+        "SELECT count(*) FROM better_auth.verification WHERE identifier LIKE '%%beto%%' OR value = %(a)s",
         'SELECT count(*) FROM better_auth.member WHERE "userId" = %(a)s',
         "SELECT count(*) FROM abasto.preferencia_aviso WHERE usuario_id = %(u)s",
     ):
         assert conexiones.admin.execute(consulta, {"a": beto_auth, "u": beto.id}).fetchone() == (0,)
+    assert conexiones.admin.execute("SELECT identifier FROM better_auth.verification ORDER BY identifier").fetchall() == [
+        ("enlace-verificacion:ajena@abasto.test",),
+        ("reset-password:token-de-ajena",),
+    ]
     eliminado = usuario_por_id(conexiones.admin, beto.id)
     assert (eliminado.nombre, eliminado.correo, eliminado.eliminado_en is not None) == (
         "Usuario eliminado",

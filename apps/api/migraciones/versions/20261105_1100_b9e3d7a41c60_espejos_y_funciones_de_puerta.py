@@ -394,7 +394,10 @@ def upgrade() -> None:
             IF NOT FOUND THEN
                 RETURN false;
             END IF;
-            DELETE FROM better_auth.verification WHERE lower(identifier) = v_correo;
+            DELETE FROM better_auth.verification
+             WHERE lower(identifier) = v_correo
+                OR right(lower(identifier), length(v_correo) + 1) = ':' || v_correo
+                OR value = v_auth_user_id;
             DELETE FROM better_auth.session WHERE "userId" = v_auth_user_id;
             DELETE FROM better_auth.account WHERE "userId" = v_auth_user_id;
             DELETE FROM better_auth."user" WHERE id = v_auth_user_id;
