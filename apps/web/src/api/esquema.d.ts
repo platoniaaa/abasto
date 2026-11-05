@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/api/v1/empresa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description Los datos de la empresa de la sesión.
+         */
+        get: operations["ver_api_v1_empresa_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Actualizar
+         * @description Cambia solo los campos que vienen (T11-8); sin cambios no escribe, no sube la revisión ni audita (T11-9).
+         */
+        patch: operations["actualizar_api_v1_empresa_patch"];
+        trace?: never;
+    };
     "/api/v1/invitaciones": {
         parameters: {
             query?: never;
@@ -306,6 +330,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sucursales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar
+         * @description Las sucursales de la empresa con el uso y el límite del plan (`null` para el Encargado, que no ve el plan).
+         */
+        get: operations["listar_api_v1_sucursales_get"];
+        put?: never;
+        /**
+         * Crear
+         * @description Crea una sucursal activa; el límite del plan cuenta las activas (RF-PLAT-020.CA2).
+         */
+        post: operations["crear_api_v1_sucursales_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sucursales/{id_sucursal}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver */
+        get: operations["ver_api_v1_sucursales__id_sucursal__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Actualizar
+         * @description Cambia datos, activa o desactiva. Orden: revisión (412), unicidad, confirmación del código y estado (T11-5 y T11-6).
+         */
+        patch: operations["actualizar_api_v1_sucursales__id_sucursal__patch"];
+        trace?: never;
+    };
+    "/api/v1/sucursales/{id_sucursal}/eliminar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Eliminar
+         * @description Marca `eliminado_en` si la sucursal no tiene datos (RF-PLAT-022.CA7 y CA8); las filas de `membresia_sucursal` se dejan.
+         */
+        post: operations["eliminar_api_v1_sucursales__id_sucursal__eliminar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usuarios/yo": {
         parameters: {
             query?: never;
@@ -376,6 +465,45 @@ export interface components {
             terminos_version: string;
         };
         /**
+         * ActualizarEmpresa
+         * @description `PATCH /api/v1/empresa`: solo cambia lo que viene; `null` limpia todos los campos salvo `nombre_fantasia`.
+         */
+        ActualizarEmpresa: {
+            /** Nombre Fantasia */
+            nombre_fantasia?: string | null;
+            /** Razon Social */
+            razon_social?: string | null;
+            /** Rubro */
+            rubro?: ("distribuidora" | "ferreteria" | "repuestos" | "otro") | null;
+            /** Rut */
+            rut?: string | null;
+            /** Sistema Ventas */
+            sistema_ventas?: ("bsale" | "defontana" | "nubox" | "laudus" | "softland" | "random" | "manager" | "odoo" | "otro" | "solo_excel") | null;
+            /** Sistema Ventas Detalle */
+            sistema_ventas_detalle?: string | null;
+        };
+        /**
+         * ActualizarSucursal
+         * @description `PATCH /api/v1/sucursales/{id}`: solo cambia lo que viene; `region_codigo: null` limpia la región.
+         */
+        ActualizarSucursal: {
+            /** Activa */
+            activa?: boolean | null;
+            /** Codigo */
+            codigo?: string | null;
+            /**
+             * Confirmar Cambio Codigo
+             * @default false
+             */
+            confirmar_cambio_codigo: boolean;
+            /** Nombre */
+            nombre?: string | null;
+            /** Region Codigo */
+            region_codigo?: ("CL-AP" | "CL-TA" | "CL-AN" | "CL-AT" | "CL-CO" | "CL-VS" | "CL-RM" | "CL-LI" | "CL-ML" | "CL-NB" | "CL-BI" | "CL-AR" | "CL-LR" | "CL-LL" | "CL-AI" | "CL-MA") | null;
+            /** Vende Al Publico */
+            vende_al_publico?: boolean | null;
+        };
+        /**
          * CambiarMembresia
          * @description `PATCH /api/v1/membresias/{id}`: el rol, las sucursales o ambos.
          */
@@ -419,6 +547,23 @@ export interface components {
              * @default []
              */
             sucursal_ids: string[];
+        };
+        /**
+         * CrearSucursal
+         * @description `POST /api/v1/sucursales`.
+         */
+        CrearSucursal: {
+            /** Codigo */
+            codigo: string;
+            /** Nombre */
+            nombre: string;
+            /** Region Codigo */
+            region_codigo?: ("CL-AP" | "CL-TA" | "CL-AN" | "CL-AT" | "CL-CO" | "CL-VS" | "CL-RM" | "CL-LI" | "CL-ML" | "CL-NB" | "CL-BI" | "CL-AR" | "CL-LR" | "CL-LL" | "CL-AI" | "CL-MA") | null;
+            /**
+             * Vende Al Publico
+             * @default true
+             */
+            vende_al_publico: boolean;
         };
         /** CuentaEliminada */
         CuentaEliminada: {
@@ -532,6 +677,61 @@ export interface components {
             rut: string | null;
             /** Sistema Ventas */
             sistema_ventas: string | null;
+        };
+        /**
+         * EmpresaSalida
+         * @description Los datos de la empresa. Sin campos de borrado, suspensión ni contrato (T11-8).
+         */
+        EmpresaSalida: {
+            /** Creado En */
+            creado_en: string;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "activa" | "suspendida" | "por_eliminar" | "eliminada";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Idioma
+             * @default es-CL
+             * @constant
+             */
+            idioma: "es-CL";
+            /**
+             * Moneda
+             * @default CLP
+             * @constant
+             */
+            moneda: "CLP";
+            /** Nombre Fantasia */
+            nombre_fantasia: string;
+            /**
+             * Origen Alta
+             * @enum {string}
+             */
+            origen_alta: "autoservicio" | "asistida";
+            /** Razon Social */
+            razon_social: string | null;
+            /** Revision */
+            revision: number;
+            /** Rubro */
+            rubro: ("distribuidora" | "ferreteria" | "repuestos" | "otro") | null;
+            /** Rut */
+            rut: string | null;
+            /** Sistema Ventas */
+            sistema_ventas: ("bsale" | "defontana" | "nubox" | "laudus" | "softland" | "random" | "manager" | "odoo" | "otro" | "solo_excel") | null;
+            /** Sistema Ventas Detalle */
+            sistema_ventas_detalle: string | null;
+            /**
+             * Zona Horaria
+             * @default America/Santiago
+             * @constant
+             */
+            zona_horaria: "America/Santiago";
         };
         /**
          * FuncionesPlan
@@ -736,6 +936,56 @@ export interface components {
             usuario: components["schemas"]["UsuarioSalida"];
         };
         /**
+         * RespuestaSucursales
+         * @description La lista de sucursales con el uso y el límite del plan; ambos son `null` para el Encargado (T11-7).
+         */
+        RespuestaSucursales: {
+            /** Datos */
+            datos: components["schemas"]["SucursalSalida"][];
+            /** Limite Sucursales */
+            limite_sucursales: number | null;
+            pagina: components["schemas"]["Pagina"];
+            /** Uso Sucursales */
+            uso_sucursales: number | null;
+        };
+        /** SucursalEliminada */
+        SucursalEliminada: {
+            /** Eliminada En */
+            eliminada_en: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** SucursalSalida */
+        SucursalSalida: {
+            /** Activa */
+            activa: boolean;
+            /** Codigo */
+            codigo: string;
+            /** Creado En */
+            creado_en: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+            /** Region Codigo */
+            region_codigo: string | null;
+            /** Revision */
+            revision: number;
+            /**
+             * Rol
+             * @enum {string}
+             */
+            rol: "sucursal" | "bodega_central";
+            /** Vende Al Publico */
+            vende_al_publico: boolean;
+        };
+        /**
          * TokenInvitacion
          * @description `POST /api/v1/invitaciones/consultar` y `/aceptar`: el token va en el cuerpo y no en la URL, para que no quede en un
          *     registro.
@@ -802,6 +1052,61 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    ver_api_v1_empresa_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmpresaSalida"];
+                };
+            };
+        };
+    };
+    actualizar_api_v1_empresa_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActualizarEmpresa"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmpresaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listar_api_v1_invitaciones_get: {
         parameters: {
             query?: never;
@@ -1269,6 +1574,163 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaSesion"];
+                };
+            };
+        };
+    };
+    listar_api_v1_sucursales_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaSucursales"];
+                };
+            };
+        };
+    };
+    crear_api_v1_sucursales_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearSucursal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SucursalSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_api_v1_sucursales__id_sucursal__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id_sucursal: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SucursalSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    actualizar_api_v1_sucursales__id_sucursal__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                id_sucursal: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActualizarSucursal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SucursalSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    eliminar_api_v1_sucursales__id_sucursal__eliminar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                id_sucursal: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SucursalEliminada"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

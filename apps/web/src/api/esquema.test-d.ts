@@ -25,3 +25,8 @@ test("RF-PLAT-032.CA1 · la invitación trae el estado del correo y nunca el tok
   expectTypeOf<"token_hash" extends keyof Invitacion ? true : false>().toEqualTypeOf<false>();
   expectTypeOf<"tiene_2fa" extends keyof components["schemas"]["UsuarioDeMembresia"] ? true : false>().toEqualTypeOf<false>();
 });
+
+test("RF-PLAT-020 · tipos generados de la sucursal", () => {
+  expectTypeOf<components["schemas"]["SucursalSalida"]["rol"]>().toEqualTypeOf<"sucursal" | "bodega_central">();
+  expectTypeOf<components["schemas"]["RespuestaSucursales"]["uso_sucursales"]>().toEqualTypeOf<number | null>();
+});

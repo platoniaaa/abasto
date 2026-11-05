@@ -584,7 +584,7 @@ Nota: cambiar solo `ultima_actividad_en` no sube `revision` ni toca `actualizado
 | `fecha_apertura` | `date` | sí | Historia mínima de una sucursal nueva (02) |
 | `direccion` | `text` | sí | Dirección de despacho que va en la OC |
 
-Índices: `(empresa_id, activa)`.
+Índices: `(empresa_id, activa)`. La unicidad de `codigo` y de `nombre` sin distinguir mayúsculas la comprueba además la API, con `casefold()` (que sí pliega la `Ñ`, a diferencia de `lower()` en una base con ordenación `C`) y bajo el candado de la fila de `empresa` (decisión T11-3); los únicos con `lower()` de esta tabla son su respaldo.
 
 **`usuario`** · RLS: Esp · Sin `empresa_id`
 
@@ -2249,7 +2249,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `NOMBRE_NO_COINCIDE` | 422 | El nombre escrito no es el nombre de fantasía (01 RF-PLAT-081.CA3) | — |
 | `ENCARGADO_SIN_SUCURSAL` | 422 | Encargado sin ninguna sucursal asignada | — |
 | `TRANSICION_NO_PERMITIDA` | 409 | El estado actual no permite la acción | `estado_actual`, `accion` |
-| `CONFLICTO_UNICIDAD` | 409 | Repite un código o una regla de unicidad | `restriccion` |
+| `CONFLICTO_UNICIDAD` | 409 | Repite un código o una regla de unicidad | `restriccion` (en las sucursales, `sucursal_codigo` o `sucursal_nombre`; decisión T11-3) |
 | `LIMITE_PLAN_EXCEDIDO` | 409 | Se pasaría un límite del plan | `clave`, `limite`, `uso` |
 | `TOPE_IA_ALCANZADO` | 409 | Consumo de IA del mes en el tope | `fraccion_usada` (sin USD para la empresa) |
 | `IDEMPOTENCIA_EN_CURSO` | 409 | La misma clave se está procesando | — |
@@ -2383,13 +2383,14 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/usuarios/yo/eliminar` | U (no super-admin) | — | Reautenticación según 06 RF-SEG-012 (D15 del plan B1) | 202 `{usuario_id, eliminado_en}` sin `Location`; aplica 01 RF-PLAT-008 (409 `ULTIMO_ADMINISTRADOR` con `detalle.empresa_id` si es el único Administrador activo de alguna empresa; 403 `SIN_PERMISO` si es super-admin; 503 `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "correo"` y sin cambios si el aviso «Tu cuenta de Abasto fue eliminada» no sale). Orden: sesión, rol, reautenticación, `Idempotency-Key`, último Administrador, correo, borrado | Idem |
 | `POST /api/v1/registro` | U (no super-admin) | Crea la empresa en Gratis (409 `YA_TIENE_EMPRESA` si ya tiene una membresía activa) | `nombre_fantasia` (2 a 80 caracteres); `razon_social`, `rut`, `rubro` y `sucursal_nombre` se rechazan con 422 `CAMPO_NO_PERMITIDO` (01 RF-PLAT-010.CA2 y CA6) y la sucursal se llama «Sucursal principal» | 201 `empresa` con `Location: /api/v1/empresa` | Idem |
 | `GET /api/v1/empresa` | A, C, S-L | — | — | `empresa` (sin columnas de borrado ni `motivo_suspension_texto`; para C sin `contrato_encargo_*`). El Encargado no ve los datos de la empresa (01 RF-PLAT-011.CA5) | — |
-| `PATCH /api/v1/empresa` | A, S-E | — | `razon_social`, `nombre_fantasia`, `rut`, `rubro`, `sistema_ventas`, `sistema_ventas_detalle`, `dolor_principal` | `empresa` (422 `RUT_INVALIDO` si el dígito no corresponde) | Rev |
+| `PATCH /api/v1/empresa` | A, S-E | — | `razon_social`, `nombre_fantasia`, `rut`, `rubro`, `sistema_ventas`, `sistema_ventas_detalle` (`dolor_principal` lo llena 05, B7; decisión T11-8) | `empresa` (422 `RUT_INVALIDO` si el dígito no corresponde) | Rev |
 | `POST /api/v1/empresa/solicitar_eliminacion` | A | — | `confirmacion_nombre` (igual a `nombre_fantasia`) y 2FA reciente según 06 | `empresa` en `por_eliminar` con `eliminacion_programada_en` | Idem, Rev |
 | `POST /api/v1/empresa/cancelar_eliminacion` | A | — | — | `empresa` en `activa` | Idem, Rev |
-| `GET /api/v1/sucursales` | A, C, E, S-L | — | Filtros `activa`, `rol` | Lista de `sucursal` (el Encargado solo las suyas) | — |
-| `POST /api/v1/sucursales` | A, S-E | `limite_sucursales`; `bodega_central` exige `red_multisucursal` | `codigo`, `nombre`, `rol`, `vende_al_publico`, `prioridad_reparto`, `region_codigo`, `comuna`, `fecha_apertura`, `direccion` | 201 `sucursal` | Idem |
+| `GET /api/v1/sucursales` | A, C, E, S-L | — | Filtro `activa`; el filtro `rol` llega con RF-PLAT-021 (B5) (decisión T11-2) | Lista de `sucursal` (el Encargado solo las suyas) con `uso_sucursales` y `limite_sucursales` (`null` para el Encargado; decisión T11-7) | — |
+| `POST /api/v1/sucursales` | A, S-E | `limite_sucursales`; `bodega_central` exige `red_multisucursal` | `codigo`, `nombre`, `region_codigo`, `vende_al_publico`; `rol`, `prioridad_reparto`, `comuna`, `fecha_apertura` y `direccion` llegan con RF-PLAT-021 y los bloques 02 a 06 y hasta entonces responden 422 `CAMPO_NO_PERMITIDO` (decisión T11-2) | 201 `sucursal` | Idem |
 | `GET /api/v1/sucursales/{id}` | A, C, E, S-L | — | — | `sucursal` | — |
-| `PATCH /api/v1/sucursales/{id}` | A, S-E | Reactivar cuenta para `limite_sucursales` | Mismos campos y `activa` | `sucursal` | Rev |
+| `PATCH /api/v1/sucursales/{id}` | A, S-E | Reactivar cuenta para `limite_sucursales` | Mismos campos y `activa` y `confirmar_cambio_codigo` (409 `CONFIRMACION_REQUERIDA` con `detalle.confirmacion = 'cambio_codigo'` si cambia `codigo` sin él; decisión T11-5) | `sucursal` | Rev |
+| `POST /api/v1/sucursales/{id}/eliminar` | A, S-E | — | — | `{id, eliminada_en}`; 409 `SUCURSAL_CON_DATOS`, `SUCURSAL_UNICA`; 422 `ENCARGADO_SIN_SUCURSAL` (decisión T11-4) | Idem, Rev |
 | `GET /api/v1/membresias` | A, S-L | — | Filtros `rol`, `estado` | Lista de `MembresiaSalida`: `{id, usuario {id, nombre, correo, ultimo_acceso_en}, rol, estado, sucursal_ids, desactivada_en, creado_en, revision}` | — |
 | `PATCH /api/v1/membresias/{id}` | A | — | `rol`, `sucursal_ids` | Membresía | Rev |
 | `POST /api/v1/membresias/{id}/desactivar` | A | — | — | Membresía | Idem, Rev |
