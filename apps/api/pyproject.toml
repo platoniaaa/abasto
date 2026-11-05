@@ -20,6 +20,7 @@ dependencies = [
 [project.scripts]
 abasto-api = "abasto_api.principal:iniciar_api"
 abasto-trabajador = "abasto_api.principal:iniciar_trabajador"
+abasto-admin = "abasto_api.admin.comando:iniciar"
 
 [tool.uv.sources]
 abasto-motor = { workspace = true }

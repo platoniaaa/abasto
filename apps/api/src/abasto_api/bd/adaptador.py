@@ -26,6 +26,7 @@ import psycopg
 from sqlalchemy import event, text
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion
@@ -217,6 +218,38 @@ async def verificar_rol(motor: AsyncEngine, rol_esperado: str) -> None:
         raise ErrorRolIndebido(f"el rol {usuario} es dueño de abasto.{tablas[0]}")
     if grupos:
         raise ErrorRolIndebido(f"el rol {usuario} es miembro de {grupos[0]}, que es privilegiado o salta la seguridad por filas")
+
+
+ROL_DE_COMANDO: Final = "abasto_migraciones"
+"""El único rol con que corre el comando de administración (07 RF-BD-026.CA6): el que salta la RLS y el que la guarda de
+`espejo_usuario` deja fijar la marca de super-admin."""
+
+
+def crear_motor_de_comando(url_migraciones: str) -> AsyncEngine:
+    """El motor del comando de administración: una conexión por uso (`NullPool`) con el rol de migraciones.
+
+    Es el único lugar de `abasto_api` que abre esa conexión; la API y el trabajador no lo llaman.
+    """
+    return create_async_engine(
+        url_sqlalchemy(url_migraciones),
+        poolclass=NullPool,
+        connect_args={"connect_timeout": ESPERA_CONEXION_SEGUNDOS},
+    )
+
+
+async def verificar_rol_de_comando(motor: AsyncEngine) -> None:
+    """Lanza `ErrorRolIndebido` si el usuario de sesión de la conexión no es `abasto_migraciones`.
+
+    Se mira `session_user` y no `current_user`: es el rol con que la persona inició la conexión, y el que juzga la guarda de
+    la base (`app.espejo_usuario`). Lanza `ErrorConfiguracionBase` o `ErrorBaseInalcanzable` si la base no deja conectar.
+    """
+    try:
+        async with motor.connect() as conexion:
+            usuario = (await conexion.execute(text("SELECT session_user"))).scalar_one()
+    except _FALLAS_DE_CONEXION as error:
+        raise _traducir_falla(error) from error
+    if usuario != ROL_DE_COMANDO:
+        raise ErrorRolIndebido(f"se esperaba {ROL_DE_COMANDO} y la conexión es {usuario}")
 
 
 async def revision_actual(motor: AsyncEngine) -> str | None:

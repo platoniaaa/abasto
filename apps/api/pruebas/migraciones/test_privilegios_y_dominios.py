@@ -75,20 +75,35 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
     vacio = ['search_path=""']
     contexto = ("abasto_owner", False, "s", "sql", vacio)  # dueño, SECURITY INVOKER, STABLE, LANGUAGE sql, SET search_path = ''
     disparador = ("abasto_owner", False, "v", "plpgsql", vacio)  # función de disparador: INVOKER, VOLATILE, plpgsql
+    puerta_sql = ("abasto_puerta", True, "s", "sql", vacio)  # función de puerta STABLE, LANGUAGE sql (B1, Tarea 5)
+    puerta_plpgsql = ("abasto_puerta", True, "v", "plpgsql", vacio)  # función de puerta o disparador de puerta (B1, Tarea 5)
     assert filas == {
         "acceso_soporte_actual": contexto,
+        "borrar_cuenta_usuario": puerta_plpgsql,
+        "buscar_invitacion": puerta_sql,
+        "cambiar_nombre_usuario": puerta_plpgsql,
         "configuracion_vigente": contexto,  # B1, Tarea 4
         "empresa_actual": contexto,
+        "empresas_del_usuario": puerta_sql,
         "es_plataforma": contexto,
+        "espejo_miembro": puerta_plpgsql,
+        "espejo_organizacion": puerta_plpgsql,
+        "espejo_usuario": puerta_plpgsql,
         "es_super_admin": ("abasto_puerta", True, "s", "sql", vacio),  # función de puerta (B1, Tarea 2)
         "exigir_administrador": disparador,  # B1, Tarea 3
         "fijar_contexto": ("abasto_owner", False, "v", "plpgsql", vacio),
         "limites_validos": ("abasto_owner", False, "i", "sql", vacio),  # IMMUTABLE (B1, Tarea 3)
         "marcar_actualizacion": ("abasto_owner", False, "v", "plpgsql", vacio),
         "plan_vigente": contexto,  # B1, Tarea 4
+        "preferencias_correo": puerta_sql,
         "prohibir_cambio": disparador,  # B1, Tarea 4
         "puede_escribir": contexto,
+        "registrar_bloqueo_ingreso": puerta_plpgsql,
+        "registrar_ingreso": puerta_plpgsql,
+        "resolver_acceso_soporte": ("abasto_puerta", True, "v", "sql", vacio),
+        "revocar_sesiones_usuario": puerta_plpgsql,
         "rol_actual": contexto,
+        "sesion_vigente": puerta_sql,
         "soporte_vigente": ("abasto_puerta", True, "v", "sql", vacio),  # función de puerta VOLATILE (B1, Tarea 3)
         "sucursal_permitida": contexto,
         "usuario_actual": contexto,

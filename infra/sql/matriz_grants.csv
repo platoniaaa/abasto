@@ -70,9 +70,6 @@ abasto_api,abasto,usuario,tabla,UPDATE(ultima_empresa_id)
 abasto_api,abasto,usuario,tabla,UPDATE(terminos_version)
 abasto_api,abasto,usuario,tabla,UPDATE(terminos_aceptados_en)
 abasto_puerta,abasto,*,esquema,USAGE
-abasto_puerta,abasto,usuario,tabla,SELECT(id)
-abasto_puerta,abasto,usuario,tabla,SELECT(es_super_admin)
-abasto_puerta,abasto,usuario,tabla,SELECT(eliminado_en)
 abasto_api,abasto,sucursal,tabla,SELECT
 abasto_api,abasto,sucursal,tabla,INSERT
 abasto_api,abasto,sucursal,tabla,UPDATE
@@ -156,3 +153,56 @@ abasto_api,app,configuracion_vigente(text),funcion,EXECUTE
 abasto_worker,app,configuracion_vigente(text),funcion,EXECUTE
 abasto_api,app,plan_vigente(text),funcion,EXECUTE
 abasto_worker,app,plan_vigente(text),funcion,EXECUTE
+abasto_puerta,app,*,esquema,USAGE
+abasto_puerta,better_auth,*,esquema,USAGE
+abasto_puerta,app,empresa_actual(),funcion,EXECUTE
+abasto_puerta,app,usuario_actual(),funcion,EXECUTE
+abasto_puerta,app,rol_actual(),funcion,EXECUTE
+abasto_puerta,app,es_plataforma(),funcion,EXECUTE
+abasto_puerta,abasto,usuario,tabla,SELECT
+abasto_puerta,abasto,usuario,tabla,INSERT
+abasto_puerta,abasto,usuario,tabla,UPDATE(correo)
+abasto_puerta,abasto,usuario,tabla,UPDATE(nombre)
+abasto_puerta,abasto,usuario,tabla,UPDATE(es_super_admin)
+abasto_puerta,abasto,usuario,tabla,UPDATE(terminos_version)
+abasto_puerta,abasto,usuario,tabla,UPDATE(terminos_aceptados_en)
+abasto_puerta,abasto,usuario,tabla,UPDATE(ultimo_acceso_en)
+abasto_puerta,abasto,usuario,tabla,UPDATE(eliminado_en)
+abasto_puerta,abasto,empresa,tabla,SELECT
+abasto_puerta,abasto,empresa,tabla,UPDATE(ultima_actividad_en)
+abasto_puerta,abasto,membresia,tabla,UPDATE(estado)
+abasto_puerta,abasto,membresia,tabla,UPDATE(desactivada_en)
+abasto_puerta,abasto,invitacion,tabla,SELECT
+abasto_puerta,abasto,configuracion_plataforma,tabla,SELECT
+abasto_puerta,abasto,transicion_permitida,tabla,SELECT
+abasto_puerta,abasto,preferencia_aviso,tabla,SELECT
+abasto_puerta,abasto,preferencia_aviso,tabla,DELETE
+abasto_puerta,abasto,auditoria,tabla,INSERT
+abasto_puerta,better_auth,user,tabla,SELECT
+abasto_puerta,better_auth,user,tabla,DELETE
+abasto_puerta,better_auth,user,tabla,UPDATE(name)
+abasto_puerta,better_auth,user,tabla,UPDATE(updatedAt)
+abasto_puerta,better_auth,session,tabla,SELECT
+abasto_puerta,better_auth,session,tabla,DELETE
+abasto_puerta,better_auth,account,tabla,SELECT
+abasto_puerta,better_auth,account,tabla,DELETE
+abasto_puerta,better_auth,verification,tabla,SELECT
+abasto_puerta,better_auth,verification,tabla,DELETE
+abasto_puerta,better_auth,organization,tabla,SELECT
+abasto_puerta,better_auth,organization,tabla,INSERT
+abasto_puerta,better_auth,organization,tabla,UPDATE
+abasto_puerta,better_auth,organization,tabla,DELETE
+abasto_puerta,better_auth,member,tabla,SELECT
+abasto_puerta,better_auth,member,tabla,INSERT
+abasto_puerta,better_auth,member,tabla,UPDATE
+abasto_puerta,better_auth,member,tabla,DELETE
+abasto_api,app,sesion_vigente(text),funcion,EXECUTE
+abasto_api,app,empresas_del_usuario(uuid),funcion,EXECUTE
+abasto_api,app,buscar_invitacion(text),funcion,EXECUTE
+abasto_api,app,"resolver_acceso_soporte(uuid, uuid)",funcion,EXECUTE
+abasto_api,app,"preferencias_correo(text, uuid[])",funcion,EXECUTE
+abasto_worker,app,"preferencias_correo(text, uuid[])",funcion,EXECUTE
+abasto_api,app,"cambiar_nombre_usuario(uuid, text)",funcion,EXECUTE
+abasto_api,app,revocar_sesiones_usuario(uuid),funcion,EXECUTE
+abasto_api,app,borrar_cuenta_usuario(uuid),funcion,EXECUTE
+abasto_worker,app,borrar_cuenta_usuario(uuid),funcion,EXECUTE

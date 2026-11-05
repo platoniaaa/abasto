@@ -154,13 +154,18 @@ def valores_vigentes(con: psycopg.Connection[Any]) -> dict[str, object]:
 
 _INSERTAR_EN = re.compile(r"""insertar_si_no_existe\(\s*[A-Za-z_][A-Za-z0-9_.]*\s*,\s*["']([a-z][a-z0-9_]*)["']""")
 _INSERT_INTO = re.compile(r"INSERT\s+INTO\s+abasto\.([a-z][a-z0-9_]*)", re.IGNORECASE)
+_CUERPO_ENTRE_DOLARES = re.compile(r"(\$[A-Za-z_]*\$).*?\1", re.DOTALL)
 
 
 def tablas_insertadas_por_revisiones(ruta: Path) -> set[str]:
-    """Las tablas que nombran los `insertar_si_no_existe` y los `INSERT INTO abasto.<t>` de las revisiones de `ruta/versions`."""
+    """Las tablas que nombran los `insertar_si_no_existe` y los `INSERT INTO abasto.<t>` de las revisiones de `ruta/versions`.
+
+    No cuenta lo que está dentro de un cuerpo entre signos de dólar (`$cuerpo$ ... $cuerpo$`): una función que inserta al
+    ejecutarse, como un disparador de puerta, no siembra datos.
+    """
     tablas: set[str] = set()
     for archivo in (ruta / "versions").glob("*.py"):
-        codigo = archivo.read_text(encoding="utf-8")
+        codigo = _CUERPO_ENTRE_DOLARES.sub("", archivo.read_text(encoding="utf-8"))
         tablas.update(_INSERTAR_EN.findall(codigo))
         tablas.update(t.lower() for t in _INSERT_INTO.findall(codigo))
     return tablas

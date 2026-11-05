@@ -809,6 +809,84 @@ def funciones_definer_indebidas(con: psycopg.Connection[Any], permitidas: set[st
     return sorted(hallazgos)
 
 
+FUNCIONES_PENDIENTES: Mapping[str, str] = {
+    "app.auditoria_soporte_resumen": "B2",
+    "app.administradores_de_empresa": "B2",
+    "app.buscar_usuario_por_correo": "B2",
+    "app.bloquear_usuario": "B2",
+    "app.cambiar_correo_usuario": "B2",
+    "app.eliminar_datos_empresa_lote": "B2",
+    "app.empresas_para_mantencion": "B3",
+    "app.purgar_idempotencia": "B3",
+    "app.purgar_auditoria": "B3",
+    "app.purgar_better_auth": "B3",
+    "app.restablecer_segundo_factor": "B10",
+}
+"""Funciones de 07 §3.3.4 que aún no existen: nombre -> bloque que la crea (D22 del plan B1).
+
+Desde B1 el conjunto de funciones `SECURITY DEFINER` de la base es exactamente §3.3.4 menos estas; cada bloque borra las suyas
+de aquí al crearlas, y B3 deja la lista vacía de B2 y B3.
+"""
+
+_ROLES_CON_EXECUTE_COMPARADO = ("abasto_api", "abasto_worker", "abasto_auth", "abasto_respaldo")
+
+
+def funciones_definer_faltantes(con: psycopg.Connection[Any], esperadas: set[str]) -> list[Hallazgo]:
+    """Función de `esperadas` (`esquema.nombre`, de 07 §3.3.4) que no existe como `SECURITY DEFINER`.
+
+    La regla es `definer_faltante`.
+    """
+    existentes = {
+        nombre
+        for (nombre,) in con.execute(
+            "SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE p.prosecdef AND n.nspname = ANY(%s) "
+            "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid "
+            "AND d.deptype = 'e')",
+            (list(_ESQUEMAS_DE_DUENOS),),
+        ).fetchall()
+    }
+    return sorted(
+        Hallazgo("definer_faltante", funcion, "figura en 07 §3.3.4 y no existe como SECURITY DEFINER")
+        for funcion in esperadas - existentes
+    )
+
+
+def execute_de_puerta_indebido(con: psycopg.Connection[Any], esperado: Mapping[str, frozenset[str]]) -> list[Hallazgo]:
+    """`EXECUTE` de una función de `esperado` (nombre -> roles de la columna EXECUTE de 07 §3.3.4) distinto del esperado.
+
+    Mira `abasto_api`, `abasto_worker`, `abasto_auth`, `abasto_respaldo` y `PUBLIC`. `PUBLIC` cuenta también cuando `proacl` es
+    nulo (el defecto de PostgreSQL da `EXECUTE` a `PUBLIC`); si lo tiene, el hallazgo es solo de `PUBLIC`, que es la causa,
+    y no de cada rol que lo hereda. Reglas `execute_indebido` y `execute_faltante`, objeto `<función>:<rol>`. Una función
+    que no está en la base no da hallazgo: eso lo dice `funciones_definer_faltantes`.
+    """
+    hallazgos: list[Hallazgo] = []
+    for funcion, roles_esperados in esperado.items():
+        esquema, _, nombre = funcion.partition(".")
+        funciones = con.execute(
+            "SELECT p.oid, EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a "
+            "WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE n.nspname = %s AND p.proname = %s",
+            (esquema, nombre),
+        ).fetchall()
+        for oid, publico in funciones:
+            if publico:
+                hallazgos.append(Hallazgo("execute_indebido", f"{funcion}:PUBLIC", "PUBLIC tiene EXECUTE y 07 §3.3.4 no lo da"))
+            for rol in _ROLES_CON_EXECUTE_COMPARADO:
+                fila = con.execute("SELECT has_function_privilege(%s, %s, 'EXECUTE')", (rol, oid)).fetchone()
+                assert fila is not None
+                tiene = bool(fila[0])
+                if tiene and rol not in roles_esperados and not publico:
+                    hallazgos.append(
+                        Hallazgo("execute_indebido", f"{funcion}:{rol}", f"{rol} tiene EXECUTE y 07 §3.3.4 no lo da")
+                    )
+                elif not tiene and rol in roles_esperados:
+                    hallazgos.append(
+                        Hallazgo("execute_faltante", f"{funcion}:{rol}", f"{rol} no tiene EXECUTE y 07 §3.3.4 lo da")
+                    )
+    return sorted(hallazgos)
+
+
 def vistas_indebidas(con: psycopg.Connection[Any]) -> list[Hallazgo]:
     """Vista de `abasto` sin `security_invoker = true` y vista materializada (06 RF-PRU-001.CA5; 07 RNF-BD-002.CA2)."""
     filas = con.execute(

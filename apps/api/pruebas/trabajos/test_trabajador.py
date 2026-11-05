@@ -31,6 +31,7 @@ def test_puntos_de_entrada_distintos() -> None:
     assert scripts == {
         "abasto-api": "abasto_api.principal:iniciar_api",
         "abasto-trabajador": "abasto_api.principal:iniciar_trabajador",
+        "abasto-admin": "abasto_api.admin.comando:iniciar",  # B1, Tarea 5: el comando del fundador
     }
 
 

@@ -94,7 +94,12 @@ INDICES = {
 }
 DISPARADORES = {
     "sucursal": {"sucursal_marcar_actualizacion"},
-    "membresia": {"membresia_marcar_actualizacion", "membresia_validar_transicion", "membresia_exigir_administrador"},
+    "membresia": {
+        "membresia_marcar_actualizacion",
+        "membresia_validar_transicion",
+        "membresia_exigir_administrador",
+        "membresia_espejo_miembro",  # B1, Tarea 5
+    },
     "membresia_sucursal": {"membresia_sucursal_validar_encargado"},
     "invitacion": {"invitacion_marcar_actualizacion", "invitacion_validar_transicion", "invitacion_validar_sucursales"},
     "plan_asignado": {"plan_asignado_marcar_actualizacion"},

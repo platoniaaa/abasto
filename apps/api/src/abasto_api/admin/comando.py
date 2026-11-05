@@ -1,0 +1,198 @@
+"""El comando `abasto-admin otorgar-super-admin <correo>` (07 RF-BD-026.CA6; 01 RF-ADM-001.CA1 y CA4; 06 RF-SEG-009.CA6).
+
+Es la única forma de fijar la marca de super-admin: corre con el rol `abasto_migraciones` (`BD_MIGRACIONES_URL`), el único que la
+guarda de `app.espejo_usuario` deja escribir `better_auth."user".role = 'admin'`. Este módulo es el único de `abasto_api`
+que nombra esa variable: ni `Configuracion` ni la API la leen. La cuenta la crea y la verifica el fundador en la web antes;
+ningún agente la crea ni escribe su contraseña.
+
+Reglas (decisión 5.10 del plan B1): la cuenta debe existir, no estar eliminada, tener el correo verificado y ninguna membresía
+`activa`; no se pasa de `super_admin_max` (un candado de transacción evita que dos comandos a la vez lo superen);
+otorgarlo a quien ya lo es no cambia ni audita nada. La fila de auditoría es del sistema y de canal `script` (el canal sale
+del rol de la conexión).
+"""
+
+import argparse
+import asyncio
+import os
+import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Final, Literal
+from uuid import UUID, uuid4
+
+from sqlalchemy import text
+
+from abasto_api.auditoria.acciones import Accion
+from abasto_api.auditoria.registro import registrar_auditoria
+from abasto_api.bd.adaptador import (
+    TODAS,
+    ActorTipo,
+    ContextoC7,
+    ErrorBaseInalcanzable,
+    ErrorConfiguracionBase,
+    ErrorRolIndebido,
+    RolContexto,
+    crear_motor_de_comando,
+    fabrica_de_bucle,
+    sesion_de_plataforma,
+    verificar_rol_de_comando,
+)
+
+VARIABLE_DE_URL: Final = "BD_MIGRACIONES_URL"
+CLAVE_MAXIMO: Final = "super_admin_max"
+
+CodigoOtorgamiento = Literal[
+    "CUENTA_NO_EXISTE", "CORREO_NO_VERIFICADO", "CUENTA_ELIMINADA", "TIENE_MEMBRESIAS", "SUPER_ADMIN_MAX"
+]
+
+_CANDADO = text("SELECT pg_advisory_xact_lock(hashtext('abasto.otorgar_super_admin'))")
+_CUENTA = text(
+    'SELECT id, lower(email) AS correo, "emailVerified" AS verificado FROM better_auth."user" '
+    "WHERE lower(email) = :correo FOR UPDATE"
+)
+_USUARIO = text(
+    "SELECT u.id, u.es_super_admin, u.eliminado_en IS NOT NULL AS eliminado, "
+    "EXISTS (SELECT 1 FROM abasto.membresia m WHERE m.usuario_id = u.id AND m.estado = 'activa') AS con_membresias "
+    "FROM abasto.usuario u WHERE u.auth_user_id = :auth_user_id"
+)
+_TOTAL = text("SELECT count(*) FROM abasto.usuario WHERE es_super_admin AND eliminado_en IS NULL")
+_MAXIMO = text("SELECT (app.configuracion_vigente(:clave) #>> '{}')::integer")
+_MARCAR = text("""UPDATE better_auth."user" SET role = 'admin', "updatedAt" = now() WHERE id = :id""")
+
+
+@dataclass(frozen=True)
+class ResultadoOtorgamiento:
+    """Lo que dejó el comando: la cuenta, si ya era super-admin, cuántas hay ahora y el máximo."""
+
+    usuario_id: UUID
+    correo: str
+    ya_lo_era: bool
+    total: int
+    maximo: int
+
+
+class ErrorOtorgamiento(Exception):  # noqa: N818 -- el nombre lo fija la interfaz de la Tarea 5 de B1
+    """El comando rechazó la cuenta. `mensaje` está listo para mostrarse al fundador."""
+
+    def __init__(self, codigo: CodigoOtorgamiento, mensaje: str) -> None:
+        super().__init__(mensaje)
+        self.codigo = codigo
+        self.mensaje = mensaje
+
+
+def _contexto() -> ContextoC7:
+    return ContextoC7(
+        empresa_id=None,
+        usuario_id=None,
+        rol=RolContexto.PLATAFORMA,
+        sucursal_ids=TODAS,
+        acceso_soporte_id=None,
+        es_plataforma=True,
+        actor_tipo=ActorTipo.SISTEMA,
+        solicitud_id=str(uuid4()),
+    )
+
+
+async def otorgar_super_admin(url_migraciones: str, correo: str) -> ResultadoOtorgamiento:
+    """Marca como super-admin la cuenta de `correo` y deja la fila de auditoría, todo en una transacción.
+
+    Lanza `ErrorRolIndebido` si la conexión no es de `abasto_migraciones` y `ErrorOtorgamiento` si la cuenta no califica.
+    """
+    correo = correo.strip().lower()
+    motor = crear_motor_de_comando(url_migraciones)
+    try:
+        await verificar_rol_de_comando(motor)
+        async with sesion_de_plataforma(motor, _contexto()) as sesion:
+            await sesion.execute(_CANDADO)
+            cuenta = (await sesion.execute(_CUENTA, {"correo": correo})).first()
+            if cuenta is None:
+                raise ErrorOtorgamiento("CUENTA_NO_EXISTE", f"No hay una cuenta con {correo}.")
+            auth_user_id: str = cuenta.id
+            usuario = (await sesion.execute(_USUARIO, {"auth_user_id": auth_user_id})).first()
+            if usuario is None or usuario.eliminado:
+                raise ErrorOtorgamiento("CUENTA_ELIMINADA", f"La cuenta {correo} fue eliminada.")
+            if not cuenta.verificado:
+                raise ErrorOtorgamiento(
+                    "CORREO_NO_VERIFICADO",
+                    f"La cuenta {correo} todavía no verifica su correo. Pídele que use el enlace que le llegó.",
+                )
+            if usuario.con_membresias:
+                raise ErrorOtorgamiento(
+                    "TIENE_MEMBRESIAS",
+                    f"La cuenta {correo} pertenece a una empresa, y un super-admin no puede tener membresías. Usa otro correo.",
+                )
+            usuario_id: UUID = usuario.id
+            total = int((await sesion.execute(_TOTAL)).scalar_one())
+            maximo = int((await sesion.execute(_MAXIMO, {"clave": CLAVE_MAXIMO})).scalar_one())
+            if usuario.es_super_admin:
+                return ResultadoOtorgamiento(usuario_id, correo, ya_lo_era=True, total=total, maximo=maximo)
+            if total >= maximo:
+                raise ErrorOtorgamiento(
+                    "SUPER_ADMIN_MAX", f"Ya hay {total} cuentas de super-admin, el máximo que permite {CLAVE_MAXIMO}."
+                )
+            await sesion.execute(_MARCAR, {"id": auth_user_id})  # el espejo copia la marca a abasto.usuario
+            await registrar_auditoria(
+                sesion,
+                Accion.USUARIO_SUPER_ADMIN_OTORGADO,
+                "usuario",
+                usuario_id,
+                {"id": usuario_id, "es_super_admin": False},
+                {"id": usuario_id, "es_super_admin": True},
+                None,
+                sin_empresa=True,
+            )
+            return ResultadoOtorgamiento(usuario_id, correo, ya_lo_era=False, total=total + 1, maximo=maximo)
+    finally:
+        await motor.dispose()
+
+
+def _correo(valor: str) -> str:
+    limpio = valor.strip().lower()
+    if "@" not in limpio:
+        raise argparse.ArgumentTypeError("escribe un correo, por ejemplo fundador@abasto.test")
+    return limpio
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="abasto-admin", description="Comandos de administración de Abasto.")
+    subcomandos = parser.add_subparsers(dest="comando", required=True)
+    otorgar = subcomandos.add_parser(
+        "otorgar-super-admin", help="Marca como super-admin una cuenta que ya existe, con correo verificado y sin empresas."
+    )
+    otorgar.add_argument("correo", type=_correo, help="correo de la cuenta")
+    return parser
+
+
+def principal(argv: Sequence[str] | None = None, entorno: Mapping[str, str] = os.environ) -> int:
+    """Corre el comando. Devuelve 0 si quedó listo o ya lo era, 1 si rechazó la cuenta y 2 por un uso o un rol indebidos."""
+    try:
+        argumentos = _parser().parse_args(argv)
+    except SystemExit as salida:
+        return salida.code if isinstance(salida.code, int) else 2
+    url = entorno.get(VARIABLE_DE_URL, "")
+    if not url:
+        print(
+            f"Falta {VARIABLE_DE_URL}. Corre: uv run --env-file .env abasto-admin otorgar-super-admin <correo>", file=sys.stderr
+        )
+        return 2
+    try:
+        resultado = asyncio.run(otorgar_super_admin(url, argumentos.correo), loop_factory=fabrica_de_bucle)
+    except ErrorOtorgamiento as error:
+        print(error.mensaje, file=sys.stderr)
+        return 1
+    except ErrorRolIndebido:
+        print(f"Este comando corre solo con el rol abasto_migraciones ({VARIABLE_DE_URL}).", file=sys.stderr)
+        return 2
+    except (ErrorConfiguracionBase, ErrorBaseInalcanzable) as error:
+        print(f"No pude conectarme a la base: {error}", file=sys.stderr)
+        return 2
+    if resultado.ya_lo_era:
+        print(f"La cuenta {resultado.correo} ya era super-admin. No cambié nada.")
+    else:
+        print(f"Listo: {resultado.correo} ahora es super-admin ({resultado.total} de {resultado.maximo}).")
+    return 0
+
+
+def iniciar() -> None:
+    """Punto de entrada `abasto-admin`."""
+    sys.exit(principal())

@@ -35,6 +35,33 @@ def preparar_conexion(conexion: Connection, lock_timeout_segundos: int) -> None:
     conexion.commit()
 
 
+# --- Funciones de puerta -----------------------------------------------------------------------------------------------------
+
+ROL_PUERTA = "abasto_puerta"
+_FIRMA_DE_FUNCION = re.compile(r"app\.[a-z_]+\([a-z0-9_\[\], ]*\)")
+
+
+def dar_a_la_puerta(conexion: Connection, firmas: Sequence[str]) -> None:
+    """Pasa cada función de `firmas` (por ejemplo `app.sesion_vigente(text)`) a `abasto_puerta` sin dejarle privilegios de más.
+
+    Una función de puerta se crea como `abasto_owner`: así el `CREATE TRIGGER` de un disparador de puerta, que exige `EXECUTE` a
+    quien lo crea, ve la función. Después `ALTER FUNCTION ... OWNER TO` exige que el dueño nuevo tenga `CREATE` en `app`: este
+    ayudante se lo da a `abasto_puerta` solo durante el cambio y se lo quita enseguida (decisión 5.8 del plan B1). Corre con el
+    rol de la sesión (`abasto_migraciones`, miembro de `abasto_owner` y de `abasto_puerta`) y deja la sesión con `SET ROLE
+    abasto_owner`, como la dejó `preparar_conexion`. Un `GRANT EXECUTE` a otros roles va antes: PostgreSQL lo conserva al cambiar
+    el dueño.
+    """
+    for firma in firmas:
+        if not _FIRMA_DE_FUNCION.fullmatch(firma):
+            raise ValueError(f"No es la firma de una función de app: {firma!r}")
+        conexion.exec_driver_sql("RESET ROLE")
+        conexion.exec_driver_sql(f"GRANT CREATE ON SCHEMA app TO {ROL_PUERTA}")
+        conexion.exec_driver_sql(f"ALTER FUNCTION {firma} OWNER TO {ROL_PUERTA}")
+        conexion.exec_driver_sql(f"REVOKE EXECUTE ON FUNCTION {firma} FROM PUBLIC")
+        conexion.exec_driver_sql(f"REVOKE CREATE ON SCHEMA app FROM {ROL_PUERTA}")
+        conexion.exec_driver_sql(f"SET ROLE {ROL_DUENO}")
+
+
 # --- Siembra de los datos de referencia (07 RF-BD-029) ---------------------------------------------------------------------
 
 RUTA_DATOS = Path(__file__).resolve().parent / "datos"

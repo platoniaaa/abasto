@@ -236,6 +236,17 @@ def funciones_puerta(ruta_07: Path) -> set[str]:
     return funciones
 
 
+def execute_de_funciones_puerta(ruta_07: Path) -> dict[str, frozenset[str]]:
+    """Nombre `esquema.nombre` -> roles de la columna EXECUTE de 07 §3.3.4.
+
+    Son los que van entre comillas invertidas; "(trigger)" da un conjunto vacío.
+    """
+    filas = tabla_markdown(ruta_07, "3.3.4 Funciones `SECURITY DEFINER` permitidas (normativa)")
+    return {
+        fila["Función"].strip("`").partition("(")[0]: frozenset(_TOKEN_ENTRE_COMILLAS.findall(fila["EXECUTE"])) for fila in filas
+    }
+
+
 def criterio_de(ruta: Path, id_: str, ca: str) -> str:
     """El texto del criterio `ca` (por ejemplo `CA2`) del requisito `id_` (por ejemplo `RF-ARQ-004`), sin numeración ni etiqueta.
 
