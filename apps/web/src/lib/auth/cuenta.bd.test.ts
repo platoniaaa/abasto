@@ -1,0 +1,49 @@
+// Los demás casos de 06 RF-SEG-013 (contraseña, bloqueo, restablecimiento, hash) son de la Tarea 14c, que completa este archivo.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { RESPUESTA_REGISTRO } from "./manejador";
+import { borrarCuentas, consulta, correoDePrueba, entrar, instanciaDePrueba, ipDePrueba, leerBuzon, pedir, type Instancia } from "./pruebas/utiles";
+
+let inst: Instancia;
+const CLAVE = "contrasena-de-prueba-01";
+const PREFIJO = "t14-cuenta-";
+beforeAll(async () => { inst = await instanciaDePrueba(); });
+afterAll(async () => { await borrarCuentas(inst.pool, PREFIJO); await inst.pool.end(); });
+
+const registrar = (correo: string, password = CLAVE, extra: Record<string, unknown> = { acepta_terminos: true }) =>
+  pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { name: "Ana Prueba", email: correo, password, ...extra } });
+const usuarios = async (correo: string) => consulta<{ id: string }>(inst.pool, 'SELECT id FROM "user" WHERE email = $1', [correo]);
+
+describe("RF-SEG-013 · registro y verificación", () => {
+  it("RF-SEG-013.CA2 · el registro exige verificar el correo con un enlace de 24 h antes de entrar", async () => {
+    const correo = correoDePrueba("cuenta-verifica");
+    const r = await registrar(correo);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual(RESPUESTA_REGISTRO);
+    expect(r.headers.get("set-cookie")).toBeNull();
+    // `terminos_version` lo fija la Tarea 14c (decisión 14.15).
+    const fila = (await consulta<{ emailVerified: boolean }>(inst.pool, 'SELECT "emailVerified" FROM "user" WHERE email = $1', [correo]))[0];
+    expect(fila).toEqual({ emailVerified: false });
+    const entrada = await entrar(inst, correo, CLAVE);
+    expect(entrada.respuesta.status).toBe(403);
+    expect((await entrada.respuesta.json()).error.codigo).toBe("CORREO_NO_VERIFICADO");
+    const [enlace] = (await leerBuzon(inst.buzon)).filter((c) => c.destinatario === correo && c.tipo === "verificacion")[0].enlaces;
+    const token = new URL(enlace).searchParams.get("token") as string;
+    const datos = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+    expect(datos.exp - datos.iat).toBe(86400);
+    expect((await pedir(inst, new URL(enlace).pathname + new URL(enlace).search)).status).toBe(302);
+    expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(200);
+  });
+
+  it("RF-SEG-013.CA4 · test_registro_con_correo_existente_no_revela_la_cuenta", async () => {
+    const correo = correoDePrueba("cuenta-existe");
+    const nueva = await registrar(correo);
+    const repetida = await registrar(` ${correo.toUpperCase()} `);
+    expect([repetida.status, await repetida.text()]).toEqual([nueva.status, JSON.stringify(RESPUESTA_REGISTRO)]);
+    expect([...repetida.headers.keys()].filter((k) => k !== "date").sort()).toEqual([...nueva.headers.keys()].filter((k) => k !== "date").sort());
+    expect(await usuarios(correo)).toHaveLength(1);
+    const aviso = (await leerBuzon(inst.buzon)).filter((c) => c.destinatario === correo && c.tipo === "ya_tienes_cuenta");
+    expect(aviso).toHaveLength(1);
+    expect(aviso[0].asunto).toBe("Ya tienes una cuenta en Abasto");
+    expect(aviso[0].enlaces).toEqual(["http://localhost:3000/entrar", "http://localhost:3000/recuperar-contrasena"]);
+  });
+});

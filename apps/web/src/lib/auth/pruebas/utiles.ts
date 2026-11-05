@@ -12,6 +12,7 @@ import { inject } from "vitest";
 
 import type { ConfiguracionAuth } from "../configuracion_auth";
 import { crearBuzonArchivos } from "../correo_auth";
+import { crearManejador } from "../manejador";
 import { type AuthAbasto, crearAuth, crearPoolAuth } from "../servidor";
 
 export const URL_WEB_DE_PRUEBA = "http://localhost:3000";
@@ -45,9 +46,9 @@ export async function instanciaDePrueba(cambios: Partial<ConfiguracionAuth> = {}
   const config = configDePrueba({ bdWebUrl: inject("bdWebUrl"), ...cambios });
   const pool = crearPoolAuth(config);
   const buzon = await mkdtemp(join(tmpdir(), "abasto-buzon-t14-"));
-  const auth = crearAuth(config, { pool, correo: crearBuzonArchivos(buzon) });
-  // Hasta la Tarea 14b las pruebas hablan con el manejador de Better Auth sin filtro; entonces pasa a `crearManejador(...)`.
-  const manejar = (peticion: Request) => auth.handler(peticion);
+  const dependencias = { pool, correo: crearBuzonArchivos(buzon) };
+  const auth = crearAuth(config, dependencias);
+  const manejar = crearManejador(auth, config, dependencias);
   return { auth, manejar, pool, buzon, config };
 }
 

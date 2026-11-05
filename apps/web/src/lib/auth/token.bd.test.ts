@@ -47,6 +47,13 @@ describe("RF-ARQ-005.CA1 · el token EdDSA de 5 min para la API", () => {
     await consulta(inst.pool, "DELETE FROM organization WHERE id = $1", [empresa]);
   });
 
+  it("RF-ARQ-005.CA2 get-session no entrega el token y /token no existe por HTTP", async () => {
+    const r = await pedir(inst, "/get-session", { cookie });
+    expect(r.headers.get("set-auth-jwt")).toBeNull();
+    expect(await r.text()).not.toMatch(/eyJ[\w-]+\.[\w-]+\.[\w-]+/);
+    expect((await pedir(inst, "/token", { cookie })).status).toBe(404);
+  });
+
   it("RF-SEG-009.CA4 RNF-SEG-001.CA4 la clave privada de jwks está cifrada en la base", async () => {
     const filas = await consulta<{ publicKey: string; privateKey: string }>(inst.pool, 'SELECT "publicKey", "privateKey" FROM jwks');
     expect(filas.length).toBeGreaterThan(0);

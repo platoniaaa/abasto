@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { CAMPOS_ADICIONALES } from "./campos";
 import { CLAVES_AUTH } from "./claves_auth.generado";
 import { auth as esquema } from "./esquema";
 import { AUDIENCIA_API, crearAuth, payloadDelToken } from "./servidor";
+import { REGLAS_TASA_BETTER_AUTH } from "./tasa";
 import { configDePrueba } from "./pruebas/utiles";
 
 const sinBase = () => new Pool({ connectionString: "postgresql://nadie@127.0.0.1:1/nada" }); // nunca se conecta en estas pruebas
@@ -25,6 +27,22 @@ describe("RF-SEG-009.CA1 · opciones de Better Auth en el servidor de la web", (
     expect(sesion?.expiresIn).toBe(604800);
     expect(sesion?.updateAge).toBe(86400);
     expect(sesion?.cookieCache?.enabled).toBe(false);
+  });
+
+  it("RF-SEG-017.CA1 límite de tasa en la base con las reglas de la tabla de 06 (sin 2FA, C3)", () => {
+    const tasa = instancia().options.rateLimit;
+    expect(tasa?.enabled).toBe(true);
+    expect(tasa?.storage).toBe("database");
+    expect(tasa?.customRules).toEqual(REGLAS_TASA_BETTER_AUTH);
+    const tabla = readFileSync(new URL("../../../../../docs/requerimientos/06-arquitectura-seguridad-y-rnf.md", import.meta.url), "utf8");
+    expect(tabla).toContain("| Inicio de sesión con correo | 5 por minuto | IP | (regla de Better Auth) |");
+    expect(tabla).toContain("| Registro con correo (`/sign-up/email`) | 5 por hora | IP | (regla de Better Auth) |");
+    expect(tabla).toContain("| Restablecer contraseña | 3 por hora | Correo e IP | (regla de Better Auth) |");
+    expect(REGLAS_TASA_BETTER_AUTH).toEqual({
+      "/sign-in/email": { window: 60, max: 5 },
+      "/sign-up/email": { window: 3600, max: 5 },
+      "/request-password-reset": { window: 3600, max: 3 },
+    });
   });
 
   it("RF-SEG-018.CA2 el único origen confiable es el de la web", () => {

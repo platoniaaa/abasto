@@ -7,12 +7,13 @@ import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import { admin, jwt, organization } from "better-auth/plugins";
-import { Pool } from "pg";
+import { Pool, types } from "pg";
 
 import { CAMPOS_ADICIONALES } from "./campos";
 import { CLAVES_AUTH } from "./claves_auth.generado";
 import { type ConfiguracionAuth, leerConfiguracionAuth } from "./configuracion_auth";
 import { type AdaptadorCorreoWeb, adaptadorCorreoDelEntorno, correoDeVerificacion } from "./correo_auth";
+import { puedeEnviarCorreoCuenta, REGLAS_TASA_BETTER_AUTH } from "./tasa";
 
 export type DependenciasAuth = { pool: Pool; correo: AdaptadorCorreoWeb };
 
@@ -20,6 +21,8 @@ export const AUDIENCIA_API = "abasto-api";
 
 // Tope de 06 RF-SEG-013.CA1. La Tarea 14c lo mueve a `contrasena.ts` (`LARGO_MAX_CONTRASENA`) junto con las demás reglas de la contraseña.
 const LARGO_MAX_CONTRASENA = 128;
+const TIPO_INT8 = 20;
+const RUTA_REENVIO_VERIFICACION = "/send-verification-email";
 const SEGUNDOS_POR_MINUTO = 60;
 const SEGUNDOS_POR_HORA = 3600;
 const SEGUNDOS_POR_DIA = 86400;
@@ -47,7 +50,14 @@ export function payloadDelToken(
  * solo usa sentencias preparadas con nombre cuando la consulta trae `name`, y el adaptador de Better Auth no lo pone (06 RF-ARQ-006.CA2).
  */
 export function crearPoolAuth(config: ConfiguracionAuth): Pool {
-  return new Pool({ connectionString: config.bdWebUrl, options: "-c search_path=better_auth", application_name: "abasto-web" });
+  return new Pool({
+    connectionString: config.bdWebUrl,
+    options: "-c search_path=better_auth",
+    application_name: "abasto-web",
+    // `"rateLimit"."lastRequest"` es bigint y node-postgres lo entrega como texto; Better Auth 1.7.10 suma ese valor a la ventana al
+    // calcular `Retry-After` y, con texto, concatena y devuelve un número de 15 cifras. Los bigint de `better_auth` caben en un número.
+    types: { getTypeParser: (oid, formato) => (oid === TIPO_INT8 ? (valor: string) => Number(valor) : types.getTypeParser(oid, formato)) },
+  });
 }
 
 export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasAuth) {
@@ -67,10 +77,15 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
     emailVerification: {
       sendOnSignUp: true,
       expiresIn: CLAVES_AUTH.verificacion_correo_vigencia_horas * SEGUNDOS_POR_HORA,
-      async sendVerificationEmail({ user, url }) {
+      async sendVerificationEmail({ user, url }, request) {
+        // El reenvío pedido por la persona cuenta por destinatario (decisión 14.6); la verificación que sale con el registro no cuenta.
+        if (request && new URL(request.url).pathname.endsWith(RUTA_REENVIO_VERIFICACION)) {
+          if (!(await puedeEnviarCorreoCuenta(dependencias.pool, "correo-cuenta", user.email))) return;
+        }
         await dependencias.correo.enviar(correoDeVerificacion(user, url, CLAVES_AUTH.verificacion_correo_vigencia_horas));
       },
     },
+    rateLimit: { enabled: true, storage: "database", customRules: REGLAS_TASA_BETTER_AUTH },
     user: { additionalFields: CAMPOS_ADICIONALES.user },
     session: {
       additionalFields: CAMPOS_ADICIONALES.session,
