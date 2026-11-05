@@ -36,7 +36,7 @@ Rama y worktree: `b1/t17-pantallas-de-configuracion-y-avisos`, desde `main` con 
 
 **Interfaces:**
 - Consumes:
-  - Tarea 8: `permisos.generado.json` y `apps/web/src/lib/permisos.ts` (`puede(accion: Accion, actor: Actor): boolean`, `textoDeAccion(accion: Accion): string`, con las acciones `empresa.ver`, `empresa.editar`, `sucursales.ver`, `sucursales.gestionar`, `usuarios.ver`, `usuarios.gestionar`, `auditoria.ver`, `cuenta.propia`); `ClavesPlataforma.reautenticacion_vigencia_minutos`.
+  - Tarea 8: `permisos.generado.json` y `apps/web/src/lib/permisos.ts` (`puede(accion: Accion, actor: Actor): boolean`, `textoDeAccion(accion: Accion): string`, con las acciones `empresa.ver`, `empresa.editar`, `sucursales.ver`, `sucursales.gestionar`, `usuarios.ver`, `usuarios.gestionar`, `auditoria.ver`, `cuenta.propia`); `CLAVES_AUTH.reautenticacion_vigencia_minutos` de `apps/web/src/lib/auth/claves_auth.generado.ts` (Tarea 14; la web no lee `ClavesPlataforma`, que es de Python).
   - Tarea 9: el comportamiento de `Idempotency-Key` (428, `Idempotency-Replayed`, 409 `IDEMPOTENCIA_EN_CURSO`), de `If-Match` y `ETag` (428 `REVISION_REQUERIDA`, 412 `REVISION_DESACTUALIZADA` con `detalle.revision_actual`) y 409 `LIMITE_PLAN_EXCEDIDO` con `detalle` = `{clave, limite, uso}`.
   - Tarea 10: `GET /api/v1/sesion` → `components["schemas"]["RespuestaSesion"]` (campos exactos en la Tarea 10) y `POST /api/v1/sesion/empresa_activa`.
   - Tarea 11: `GET` y `PATCH /api/v1/empresa`, y `GET`, `POST`, `PATCH` y `DELETE /api/v1/sucursales` (T17-3).
