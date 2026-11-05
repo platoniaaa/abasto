@@ -46,4 +46,27 @@ describe("RF-SEG-013 · registro y verificación", () => {
     expect(aviso[0].asunto).toBe("Ya tienes una cuenta en Abasto");
     expect(aviso[0].enlaces).toEqual(["http://localhost:3000/entrar", "http://localhost:3000/recuperar-contrasena"]);
   });
+
+  it("RF-SEG-013.CA4 · test_registro_con_cuerpo_invalido_da_lo_mismo_exista_o_no_la_cuenta", async () => {
+    const correo = correoDePrueba("cuenta-cuerpo-invalido");
+    await registrar(correo);
+    const invalidos: Record<string, unknown>[] = [
+      { email: correo, password: CLAVE },
+      { name: 7, email: correo, password: CLAVE },
+      { name: "Ana", email: correo },
+    ];
+    for (const cuerpo of invalidos) {
+      const post = (email: string) => pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { ...cuerpo, ...(cuerpo.email ? { email } : {}) } });
+      const existente = await post(correo);
+      const nueva = await post(correoDePrueba("cuenta-cuerpo-nuevo"));
+      expect(existente.status).toBe(422);
+      expect([existente.status, await existente.text()].map((v) => String(v).replace(/"traza_id":"[^"]*"/, ""))).toEqual(
+        [nueva.status, await nueva.text()].map((v) => String(v).replace(/"traza_id":"[^"]*"/, "")),
+      );
+    }
+    const conEspacios = await pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { name: "Ana", email: `  ${correo.toUpperCase()} `, password: CLAVE } });
+    expect([conEspacios.status, await conEspacios.text()]).toEqual([200, JSON.stringify(RESPUESTA_REGISTRO)]);
+    const sinArroba = await registrar("sin arroba");
+    expect(sinArroba.status).toBe(422);
+  });
 });

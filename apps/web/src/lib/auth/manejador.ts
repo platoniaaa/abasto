@@ -3,7 +3,7 @@ import "server-only";
 // Manejador de `/api/auth/*` (06 RF-SEG-033.CA1, RF-SEG-018.CA2, RF-SEG-017.CA1; decisiones 14.1 a 14.7 y 14.18 del plan B1). Todo
 // lo que llega a Better Auth pasa antes por aquí: lista cerrada, `Origin`, IP, registro sin revelar la cuenta y formato único de error.
 import { CABECERA_SOLICITUD, nuevaSolicitud } from "../monitoreo";
-import { respuestaError, traducirRespuestaAuth } from "./errores";
+import { ESTADO_DEMASIADAS, codigoDeBetterAuth, respuestaError, traducirRespuestaAuth } from "./errores";
 import { rutaPermitida } from "./rutas";
 import { type AuthAbasto, type DependenciasAuth, obtenerAuth } from "./servidor";
 import { puedeEnviarCorreoCuenta } from "./tasa";
@@ -14,25 +14,26 @@ export const RESPUESTA_REGISTRO = { estado: "revisa_tu_correo" } as const;
 const PREFIJO_RUTA = "/api/auth";
 const CABECERA_IP = "x-forwarded-for";
 const IP_DESCONOCIDA = "sin-ip";
-const ESTADO_DEMASIADAS = 429;
 const CODIGO_USUARIO_EXISTENTE = "USER_ALREADY_EXISTS";
 
 function respuestaDeRegistro(): Response {
   return Response.json(RESPUESTA_REGISTRO, { status: 200, headers: { "Cache-Control": "no-store" } });
 }
 
-function normalizarCorreo(valor: unknown): string | null {
-  return typeof valor === "string" && valor.trim() !== "" ? valor.trim().toLowerCase() : null;
-}
+const FORMA_DE_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-async function codigoDeBetterAuth(respuesta: Response): Promise<string | null> {
-  try {
-    const cuerpo: unknown = await respuesta.clone().json();
-    if (typeof cuerpo === "object" && cuerpo !== null && "code" in cuerpo && typeof cuerpo.code === "string") return cuerpo.code;
-  } catch {
-    // Sin cuerpo JSON no hay código.
-  }
-  return null;
+/**
+ * El cuerpo de un registro que Better Auth aceptaría por forma (name, email y password como texto). Solo con un cuerpo así se mira si
+ * la cuenta existe: uno inválido siempre pasa por Better Auth y da el mismo 422 exista o no la cuenta (RF-SEG-013.CA4, decisión 14.4).
+ * Devuelve el cuerpo con el correo normalizado, que es el que se pasa a Better Auth.
+ */
+function cuerpoDeRegistroValido(cuerpo: unknown): Record<string, unknown> | null {
+  if (typeof cuerpo !== "object" || cuerpo === null || Array.isArray(cuerpo)) return null;
+  const { name, email, password } = cuerpo as Record<string, unknown>;
+  if (typeof name !== "string" || name.trim() === "" || typeof password !== "string" || typeof email !== "string") return null;
+  const correo = email.trim().toLowerCase();
+  if (!FORMA_DE_CORREO.test(correo)) return null;
+  return { ...cuerpo, email: correo };
 }
 
 /** Copia la petición con la cabecera de IP puesta si faltaba (decisión 14.7: sin IP, todos al mismo cubo). */
@@ -58,8 +59,9 @@ export function crearManejador(
     } catch {
       cuerpo = null;
     }
-    const correo = normalizarCorreo(typeof cuerpo === "object" && cuerpo !== null ? (cuerpo as { email?: unknown }).email : null);
-    if (correo !== null) {
+    const valido = cuerpoDeRegistroValido(cuerpo);
+    if (valido !== null) {
+      const correo = valido.email as string;
       const existe = await dependencias.pool.query('SELECT 1 FROM "user" WHERE email = $1', [correo]);
       if (existe.rows.length > 0) {
         // No se llama a Better Auth para crear nada, pero la regla de tasa por IP de la ruta se cuenta igual (con un cuerpo vacío que
@@ -76,7 +78,7 @@ export function crearManejador(
         return respuestaDeRegistro();
       }
     }
-    const respuesta = await auth.handler(conIp(peticion, texto));
+    const respuesta = await auth.handler(conIp(peticion, valido === null ? texto : JSON.stringify(valido)));
     if (respuesta.ok) return respuestaDeRegistro();
     if ((await codigoDeBetterAuth(respuesta))?.startsWith(CODIGO_USUARIO_EXISTENTE)) return respuestaDeRegistro();
     return traducirRespuestaAuth(respuesta, solicitudId);

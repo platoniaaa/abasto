@@ -47,6 +47,7 @@ describe("RF-SEG-009.CA1 · opciones de Better Auth en el servidor de la web", (
 
   it("RF-SEG-018.CA2 el único origen confiable es el de la web", () => {
     expect(instancia().options.trustedOrigins).toEqual(["http://localhost:3000"]);
+    expect(instancia().options.onAPIError?.errorURL).toBe("http://localhost:3000/entrar");
   });
 
   it("RF-ARQ-005.CA1 el token lleva sid, emp, sa, reauth_en y jti, y nada de correo, nombre ni rol", () => {

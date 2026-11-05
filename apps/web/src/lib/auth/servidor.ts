@@ -66,6 +66,8 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
     secret: config.secreto,
     database: dependencias.pool,
     trustedOrigins: [config.urlWeb],
+    // Los errores que Better Auth redirige (p. ej. un enlace caducado) llegan a /entrar con ?error= (decisión 14.2); /api/auth/error está cerrada.
+    onAPIError: { errorURL: `${config.urlWeb}/entrar` },
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,

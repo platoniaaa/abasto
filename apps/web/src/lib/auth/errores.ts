@@ -79,10 +79,10 @@ export function respuestaError(
 
 const ESTADO_DE_REDIRECCION_MAXIMO = 399;
 const ESTADO_SIN_SESION = 401;
-const ESTADO_DEMASIADAS = 429;
+export const ESTADO_DEMASIADAS = 429;
 const ESTADO_ERROR_DE_SERVIDOR = 500;
 
-async function codigoDeBetterAuth(respuesta: Response): Promise<string | null> {
+export async function codigoDeBetterAuth(respuesta: Response): Promise<string | null> {
   try {
     const cuerpo: unknown = await respuesta.clone().json();
     if (typeof cuerpo === "object" && cuerpo !== null && "code" in cuerpo && typeof cuerpo.code === "string") return cuerpo.code;
