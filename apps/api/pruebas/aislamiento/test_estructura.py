@@ -27,7 +27,7 @@ LISTA_EXTERNOS = RAIZ_REPO / "infra" / "sql" / "ids_externos.txt"
 CONFTEST_AISLAMIENTO = RAIZ_REPO / "apps" / "api" / "pruebas" / "aislamiento" / "conftest.py"
 # Las tablas reales con `empresa_id` (Tareas 3 y 4 de B1) se borran antes que `empresa`, para que sus claves foráneas no cuenten.
 _SIN_TABLAS_DE_EMPRESA = (
-    "DROP TABLE abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
+    "DROP TABLE abasto.onboarding, abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
     "abasto.corrida_motor, abasto.foto_stock, abasto.venta, abasto.producto_proveedor, abasto.producto, abasto.proveedor, "
     "abasto.envio_correo, abasto.clave_idempotencia, abasto.notificacion, abasto.auditoria, "
     "abasto.alerta_plataforma, abasto.acceso_soporte, abasto.plan_asignado, abasto.solicitud_plan_pago, "

@@ -7,17 +7,18 @@ para subir proveedores. La empresa sale siempre de la sesión.
 from dataclasses import asdict
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
-from abasto_api.compras import servicio
+from abasto_api.compras import indicadores, servicio
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import TipoPlanilla, leer_planilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
+from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.permisos import Accion
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
@@ -89,6 +90,16 @@ class Sugerencia(BaseModel):
     cantidad_ajustada: float | None
     motivo_ajuste: str | None
     cantidad_final: float
+
+
+class VentaMes(BaseModel):
+    mes: str
+    unidades: float
+
+
+class SugerenciaDetalle(BaseModel):
+    sugerencia: Sugerencia
+    ventas: list[VentaMes]
 
 
 class Corrida(BaseModel):
@@ -225,6 +236,30 @@ async def ver_sugerencias(solicitud: Request) -> SugerenciasSalida:
         corrida=Corrida(**corrida._mapping),
         sugerencias=[Sugerencia(**f._mapping, motivo_texto=TEXTO_MOTIVO[f.motivo]) for f in filas],
     )
+
+
+@enrutador.get(
+    "/sugerencias/{sugerencia_id}", response_model=SugerenciaDetalle, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER)
+)
+async def ver_sugerencia(solicitud: Request, sugerencia_id: UUID) -> SugerenciaDetalle:
+    """Una sugerencia de la corrida vigente y la venta de sus últimos meses."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        corrida = await servicio.corrida_vigente(sesion)
+        filas = [] if corrida is None else await servicio.sugerencias(sesion, corrida.id)
+        fila = next((f for f in filas if f.id == sugerencia_id), None)
+        if fila is None:
+            raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+        ventas = await indicadores.venta_mensual(sesion, sugerencia_id)
+    return SugerenciaDetalle(
+        sugerencia=Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo]), ventas=[VentaMes(**v) for v in ventas]
+    )
+
+
+@enrutador.get("/indicadores/tablero", dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_tablero(solicitud: Request) -> dict[str, Any]:
+    """Inicio e Indicadores: semáforo, cuánto comprar, borradores y salud de los datos."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return await indicadores.tablero(sesion)
 
 
 @enrutador.post(

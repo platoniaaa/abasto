@@ -116,6 +116,7 @@ Segunda fijación: 2026-11-02 · corte 2026-10-19
 | alembic | 1.20.0 | 11-09-2026 | 52 | |
 | anyio | 4.15.1 | 05-09-2026 | 58 | |
 | fastapi | 0.146.0 | 18-10-2026 | 15 | Sube de 0.143.3 a 0.146.0 con `uv lock --upgrade`; `apps/api/pyproject.toml` sigue pidiendo `>=0.143.3` |
+| anthropic | 1.15.0 | 15-10-2026 | 21 | SDK de Claude para Abastin (`adaptadores/claude`); trae httpx2 |
 | openpyxl | 3.1.5 | 28-06-2024 | 857 | Prototipo del flujo de compra: lee y escribe las planillas |
 | polars | 2.0.0 | 06-10-2026 | 27 | Prototipo del flujo de compra: cálculo del motor (06, stack del motor) |
 | httpx | 0.28.1 | 06-12-2024 | 696 | Dependencia de ejecución de `apps/api` desde la Tarea 8 de B1 (JWKS de la web); mismo bloqueo |

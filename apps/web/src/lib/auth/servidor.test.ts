@@ -21,12 +21,39 @@ describe("RF-SEG-009.CA1 · opciones de Better Auth en el servidor de la web", (
     expect(instancia().options.session?.additionalFields).toEqual(CAMPOS_ADICIONALES.session);
   });
 
+  it("RF-SEG-009.CA1 · Google solo con sus variables (D17), sin token de refresco", () => {
+    expect(instancia().options.socialProviders ?? {}).toEqual({});
+    const google = instancia({ google: { clientId: "id", clientSecret: "s" } }).options.socialProviders?.google;
+    expect(google?.clientId).toBe("id");
+    expect(google?.accessType).toBe("online");
+    expect(google?.scope).toEqual(["openid", "email", "profile"]);
+  });
+
   it("RF-SEG-010.CA1 RF-SEG-010.CA3 sesión de 7 días renovada a diario y sin caché en cookie", () => {
     const sesion = instancia().options.session;
     expect(sesion?.expiresIn).toBe(CLAVES_AUTH.sesion_vigencia_dias_corridos * 86400);
     expect(sesion?.expiresIn).toBe(604800);
     expect(sesion?.updateAge).toBe(86400);
     expect(sesion?.cookieCache?.enabled).toBe(false);
+  });
+
+  it("RF-SEG-010.CA2 · cookie HttpOnly, SameSite=Lax, sin Domain y con __Secure- fuera de local", () => {
+    const local = instancia().options.advanced;
+    expect(local?.useSecureCookies).toBe(false);
+    expect(local?.defaultCookieAttributes).toEqual({ httpOnly: true, sameSite: "lax" });
+    expect(local?.crossSubDomainCookies?.enabled).toBe(false);
+    expect(instancia({ ambiente: "pruebas", urlWeb: "https://pruebas.abasto.test" }).options.advanced?.useSecureCookies).toBe(true);
+  });
+
+  it("RF-SEG-013.CA2, RF-SEG-013.CA5 · verificación obligatoria por 24 h y enlace de restablecimiento de 1 h", () => {
+    const o = instancia().options;
+    expect(o.emailAndPassword?.requireEmailVerification).toBe(true);
+    expect(o.emailAndPassword?.minPasswordLength).toBe(10);
+    expect(o.emailAndPassword?.maxPasswordLength).toBe(128);
+    expect(o.emailAndPassword?.resetPasswordTokenExpiresIn).toBe(3600);
+    expect(o.emailAndPassword?.revokeSessionsOnPasswordReset).toBe(true);
+    expect(o.emailVerification?.expiresIn).toBe(86400);
+    expect(o.emailVerification?.autoSignInAfterVerification).toBe(true);
   });
 
   it("RF-SEG-017.CA1 límite de tasa en la base con las reglas de la tabla de 06 (sin 2FA, C3)", () => {

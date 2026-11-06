@@ -5,27 +5,48 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { admin, jwt, organization } from "better-auth/plugins";
 import { Pool, types } from "pg";
 
+import { cuentaBloqueada, limpiarIntentos, registrarIntentoFallido } from "./bloqueo";
 import { CAMPOS_ADICIONALES } from "./campos";
+import { guardarEnlaceLocal } from "./enlace_local";
 import { CLAVES_AUTH } from "./claves_auth.generado";
-import { type ConfiguracionAuth, leerConfiguracionAuth } from "./configuracion_auth";
+import { type ConfiguracionAuth, cookiesSeguras, leerConfiguracionAuth } from "./configuracion_auth";
+import { codigoProblemaDeContrasena, LARGO_MAX_CONTRASENA, mensajeDelProblema } from "./contrasena";
 import { type AdaptadorCorreoWeb, adaptadorCorreoDelEntorno, correoDeVerificacion } from "./correo_auth";
+import { CODIGO_GOOGLE_SIN_VERIFICAR } from "./errores";
 import { puedeEnviarCorreoCuenta, REGLAS_TASA_BETTER_AUTH } from "./tasa";
 
 export type DependenciasAuth = { pool: Pool; correo: AdaptadorCorreoWeb };
 
 export const AUDIENCIA_API = "abasto-api";
 
-// Tope de 06 RF-SEG-013.CA1. La Tarea 14c lo mueve a `contrasena.ts` (`LARGO_MAX_CONTRASENA`) junto con las demás reglas de la contraseña.
-const LARGO_MAX_CONTRASENA = 128;
 const TIPO_INT8 = 20;
 const RUTA_REENVIO_VERIFICACION = "/send-verification-email";
+const RUTA_INGRESO = "/sign-in/email";
+const RUTA_REGISTRO = "/sign-up/email";
+const RUTA_CAMBIO_CONTRASENA = "/change-password";
+const RUTA_RESTABLECER = "/reset-password";
+const PREFIJO_RESTABLECIMIENTO = "reset-password:";
+const ALCANCES_DE_GOOGLE = ["openid", "email", "profile"];
 const SEGUNDOS_POR_MINUTO = 60;
 const SEGUNDOS_POR_HORA = 3600;
 const SEGUNDOS_POR_DIA = 86400;
+const MS_POR_HORA = 3_600_000;
+
+type Cuerpo = Record<string, unknown>;
+
+// 14.13 y 06 RF-SEG-009.CA4: ningún token de Google se guarda (no hay token de refresco que cifrar).
+const SIN_TOKENS_DE_PROVEEDOR = {
+  accessToken: null,
+  refreshToken: null,
+  idToken: null,
+  accessTokenExpiresAt: null,
+  refreshTokenExpiresAt: null,
+};
 
 /** Lo que lleva el token para la API (06 RF-ARQ-005.CA1, con `reauth_en` en lugar de `mfa` y `mfa_en`, D15). */
 export type PayloadToken = { sid: string; emp: string | null; sa: boolean; reauth_en: number | null; jti: string };
@@ -60,7 +81,43 @@ export function crearPoolAuth(config: ConfiguracionAuth): Pool {
   });
 }
 
+function credencialesInvalidas(): APIError {
+  return new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
+}
+
+function contrasenaActualInvalida(): APIError {
+  return new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Invalid password" });
+}
+
+function correoDelCuerpo(cuerpo: Cuerpo | undefined): string | null {
+  return typeof cuerpo?.email === "string" && cuerpo.email.trim() !== "" ? cuerpo.email.trim().toLowerCase() : null;
+}
+
+/**
+ * Avisa por correo que la cuenta quedó bloqueada (06 RF-SEG-013.CA3). Un fallo del envío no cambia la respuesta del ingreso: solo
+ * queda el nombre del error en el registro, nunca la dirección ni el enlace.
+ */
+export async function avisarBloqueo(config: ConfiguracionAuth, dependencias: DependenciasAuth, correo: string): Promise<void> {
+  try {
+    await dependencias.correo.enviar({
+      plantilla: "bloqueo_por_intentos",
+      destinatario: correo,
+      datos: { enlace_recuperar: `${config.urlWeb}/recuperar-contrasena`, minutos: String(CLAVES_AUTH.login_bloqueo_minutos) },
+    });
+  } catch (error) {
+    console.error(`auth: no se pudo enviar el aviso de bloqueo (${error instanceof Error ? error.name : "desconocido"})`);
+  }
+}
+
 export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasAuth) {
+  // Suma un intento fallido a una cuenta que existe y avisa por correo si con él queda bloqueada (14.8). Lo usan el ingreso, el cambio
+  // de contraseña y la contraseña sobre el tope, que Better Auth rechaza antes de comparar y por eso no llega al gancho `after`.
+  async function sumarIntentoFallido(authUserId: string, correo: string): Promise<void> {
+    const intento = await registrarIntentoFallido(dependencias.pool, authUserId);
+    if (intento.recienBloqueada) await avisarBloqueo(config, dependencias, correo);
+  }
+  // Lo que se hashea para igualar el costo de una comparación real, sin hashear un cuerpo arbitrariamente largo.
+  const paraHashear = (clave: unknown) => (typeof clave === "string" ? clave.slice(0, LARGO_MAX_CONTRASENA + 1) : "");
   return betterAuth({
     baseURL: config.urlWeb,
     secret: config.secreto,
@@ -75,19 +132,55 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       maxPasswordLength: LARGO_MAX_CONTRASENA,
       resetPasswordTokenExpiresIn: CLAVES_AUTH.recuperacion_contrasena_vigencia_minutos * SEGUNDOS_POR_MINUTO,
       revokeSessionsOnPasswordReset: true,
+      async sendResetPassword({ user, url }) {
+        // 3 por hora por correo (decisión 14.6); al pasarse no se envía nada y la respuesta es la misma.
+        if (!(await puedeEnviarCorreoCuenta(dependencias.pool, "correo-recuperacion", user.email))) return;
+        await dependencias.correo.enviar({
+          plantilla: "recuperacion",
+          destinatario: user.email,
+          datos: { nombre: user.name, enlace: url, vigencia: `${CLAVES_AUTH.recuperacion_contrasena_vigencia_minutos} minutos` },
+        });
+      },
     },
+    // 14.12: el identificador del enlace de restablecimiento se guarda como hash.
+    verification: { storeIdentifier: "hashed" },
     emailVerification: {
       sendOnSignUp: true,
+      autoSignInAfterVerification: true, // 14.21: verificar el correo abre la sesión
       expiresIn: CLAVES_AUTH.verificacion_correo_vigencia_horas * SEGUNDOS_POR_HORA,
       async sendVerificationEmail({ user, url }, request) {
         // El reenvío pedido por la persona cuenta por destinatario (decisión 14.6); la verificación que sale con el registro no cuenta.
         if (request && new URL(request.url).pathname.endsWith(RUTA_REENVIO_VERIFICACION)) {
           if (!(await puedeEnviarCorreoCuenta(dependencias.pool, "correo-cuenta", user.email))) return;
         }
+        guardarEnlaceLocal(user.email, url);
         await dependencias.correo.enviar(correoDeVerificacion(user, url, CLAVES_AUTH.verificacion_correo_vigencia_horas));
       },
     },
     rateLimit: { enabled: true, storage: "database", customRules: REGLAS_TASA_BETTER_AUTH },
+    // 06 RF-SEG-010.CA2: HttpOnly, SameSite=Lax, sin Domain; Secure y `__Secure-` solo con HTTPS (decisión 14.9).
+    advanced: {
+      useSecureCookies: cookiesSeguras(config.ambiente),
+      defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
+      crossSubDomainCookies: { enabled: false },
+    },
+    // 14.13: Google solo con sus dos variables, sin token de refresco; una cuenta sin correo verificado no entra (06 RF-SEG-013.CA2).
+    socialProviders: config.google
+      ? {
+          google: {
+            clientId: config.google.clientId,
+            clientSecret: config.google.clientSecret,
+            accessType: "online",
+            scope: ALCANCES_DE_GOOGLE,
+            mapProfileToUser(perfil) {
+              if (!perfil.email_verified) {
+                throw new APIError("UNAUTHORIZED", { code: CODIGO_GOOGLE_SIN_VERIFICAR, message: "Google email not verified" });
+              }
+              return {};
+            },
+          },
+        }
+      : {},
     user: { additionalFields: CAMPOS_ADICIONALES.user },
     session: {
       additionalFields: CAMPOS_ADICIONALES.session,
@@ -98,16 +191,126 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
     databaseHooks: {
       user: {
         create: {
-          // El correo se compara siempre en minúsculas y sin espacios.
-          before: async (usuario) => ({ data: { ...usuario, email: usuario.email.trim().toLowerCase() } }),
+          // El correo se compara siempre en minúsculas y sin espacios. Los términos se fijan solo al registrarse con correo
+          // (14.15): con Google quedan pendientes (01 RF-PLAT-002.CA1). El disparador de la Tarea 5 los copia y audita.
+          before: async (usuario, ctx) => {
+            const datos: Cuerpo = { ...usuario, email: usuario.email.trim().toLowerCase() };
+            if (ctx?.path === RUTA_REGISTRO) {
+              datos.terminos_version = CLAVES_AUTH.terminos_version_vigente;
+              datos.terminos_aceptados_en = new Date();
+            }
+            return { data: datos };
+          },
         },
       },
       session: {
         create: {
           // D15: toda sesión nueva cuenta como reautenticada (acaba de escribir su contraseña o de volver con Google).
-          before: async (sesion) => ({ data: { ...sesion, reautenticado_en: new Date() } }),
+          // 14.11: la del super-admin dura `sesion_super_admin_vigencia_horas` desde que se crea.
+          before: async (sesion) => {
+            const datos: Cuerpo = { ...sesion, reautenticado_en: new Date() };
+            const { rows } = await dependencias.pool.query<{ role: string | null }>('SELECT role FROM "user" WHERE id = $1', [sesion.userId]);
+            if (rows[0]?.role === "admin") {
+              datos.expiresAt = new Date(Date.now() + CLAVES_AUTH.sesion_super_admin_vigencia_horas * MS_POR_HORA);
+            }
+            return { data: datos };
+          },
+        },
+        update: {
+          // 14.11: Better Auth renueva una sesión cuando `expiresAt - expiresIn + updateAge <= ahora`, y con 12 h eso pasa en la
+          // primera lectura. A la del super-admin no se le cambia el vencimiento: se deja el que ya tiene.
+          before: async (datos, ctx) => {
+            if (datos.expiresAt === undefined) return;
+            const actual = ctx?.context.session;
+            if ((actual?.user as { role?: string | null } | undefined)?.role === "admin") {
+              return { data: { expiresAt: actual?.session.expiresAt } };
+            }
+          },
         },
       },
+      account: {
+        create: { before: async () => ({ data: SIN_TOKENS_DE_PROVEEDOR }) },
+        update: { before: async () => ({ data: SIN_TOKENS_DE_PROVEEDOR }) },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        const cuerpo = ctx.body as Cuerpo | undefined;
+        if (ctx.path === RUTA_INGRESO) {
+          const correo = correoDelCuerpo(cuerpo);
+          // RF-SEG-013.CA4: una contraseña sobre el tope es una contraseña errada más. Better Auth la rechaza con PASSWORD_TOO_LONG antes
+          // de buscar a la persona; aquí responde lo mismo que cualquier credencial errada, exista o no la cuenta y esté o no bloqueada.
+          const larga = typeof cuerpo?.password === "string" && cuerpo.password.length > LARGO_MAX_CONTRASENA;
+          if (correo === null) {
+            if (larga) throw credencialesInvalidas();
+            return;
+          }
+          const { rows } = await dependencias.pool.query<{ id: string }>('SELECT id FROM "user" WHERE email = $1', [correo]);
+          const usuarioId = rows[0]?.id ?? null;
+          // 14.8: una cuenta bloqueada responde igual que un correo inexistente, aunque la contraseña sea correcta.
+          const bloqueada = usuarioId !== null && (await cuentaBloqueada(dependencias.pool, usuarioId));
+          if (bloqueada || larga) {
+            await ctx.context.password.hash(paraHashear(cuerpo?.password)); // mismo costo que un ingreso real
+            if (larga && usuarioId !== null && !bloqueada) await sumarIntentoFallido(usuarioId, correo);
+            throw credencialesInvalidas();
+          }
+          return { context: { body: { ...cuerpo, email: correo } } };
+        }
+        if (ctx.path === RUTA_CAMBIO_CONTRASENA) {
+          const sesion = await getSessionFromCtx(ctx);
+          if (!sesion || typeof cuerpo?.newPassword !== "string") return; // Better Auth responde 401 o 422
+          // 14.8: verificar la contraseña actual es una reautenticación; una cuenta bloqueada no puede seguir adivinándola con una
+          // sesión robada, y la respuesta no dice que está bloqueada.
+          if (await cuentaBloqueada(dependencias.pool, sesion.user.id)) {
+            await ctx.context.password.hash(paraHashear(cuerpo.currentPassword));
+            throw contrasenaActualInvalida();
+          }
+          if (typeof cuerpo.currentPassword === "string" && cuerpo.currentPassword.length > LARGO_MAX_CONTRASENA) {
+            // Sobre el tope Better Auth responde PASSWORD_TOO_LONG sin comparar: aquí cuenta como contraseña actual errada.
+            await ctx.context.password.hash(paraHashear(cuerpo.currentPassword));
+            await sumarIntentoFallido(sesion.user.id, sesion.user.email);
+            throw contrasenaActualInvalida();
+          }
+          const problema = codigoProblemaDeContrasena(cuerpo.newPassword, sesion.user.email);
+          if (problema !== null) throw new APIError("BAD_REQUEST", { code: problema, message: mensajeDelProblema(problema) });
+          // 14.22: 06 RF-SEG-010.CA4 no deja elegir si se cierran las otras sesiones.
+          return { context: { body: { ...cuerpo, revokeOtherSessions: true } } };
+        }
+        if (ctx.path === RUTA_RESTABLECER) {
+          const clave = cuerpo?.token ?? ctx.query?.token;
+          if (typeof clave !== "string" || typeof cuerpo?.newPassword !== "string") return;
+          // 14.10: el correo de la cuenta sale del enlace (`verification.value` es el id del usuario).
+          const verificacion = await ctx.context.internalAdapter.findVerificationValue(`${PREFIJO_RESTABLECIMIENTO}${clave}`);
+          const usuario = verificacion ? await ctx.context.internalAdapter.findUserById(verificacion.value) : null;
+          if (!usuario) return; // Better Auth responde INVALID_TOKEN
+          const problema = codigoProblemaDeContrasena(cuerpo.newPassword, usuario.email);
+          if (problema !== null) throw new APIError("BAD_REQUEST", { code: problema, message: mensajeDelProblema(problema) });
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== RUTA_INGRESO && ctx.path !== RUTA_CAMBIO_CONTRASENA) return;
+        const devuelto = ctx.context.returned;
+        const esIngreso = ctx.path === RUTA_INGRESO;
+        if (isAPIError(devuelto)) {
+          // La contraseña errada suma en el ingreso y en el cambio de contraseña (la actual se verifica por HTTP, 14.8).
+          const codigoErrado = esIngreso ? "INVALID_EMAIL_OR_PASSWORD" : "INVALID_PASSWORD";
+          if ((devuelto.body as { code?: string } | undefined)?.code !== codigoErrado) return;
+          let persona: { id: string; correo: string } | null = null;
+          if (esIngreso) {
+            const correo = correoDelCuerpo(ctx.body as Cuerpo | undefined);
+            if (correo === null) return;
+            // Un correo sin cuenta no crea filas (06 RF-SEG-013.CA3).
+            const { rows } = await dependencias.pool.query<{ id: string }>('SELECT id FROM "user" WHERE email = $1', [correo]);
+            if (rows[0]) persona = { id: rows[0].id, correo };
+          } else {
+            const sesion = await getSessionFromCtx(ctx);
+            if (sesion) persona = { id: sesion.user.id, correo: sesion.user.email };
+          }
+          if (persona) await sumarIntentoFallido(persona.id, persona.correo);
+        } else if (typeof devuelto === "object" && devuelto !== null && "user" in devuelto) {
+          await limpiarIntentos(dependencias.pool, (devuelto as { user: { id: string } }).user.id);
+        }
+      }),
     },
     plugins: [
       organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true }),

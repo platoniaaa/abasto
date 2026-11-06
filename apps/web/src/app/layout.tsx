@@ -33,7 +33,7 @@ export default async function LayoutRaiz({ children }: { children: ReactNode }) 
       </head>
       <body>
         {franja && <div className="franja">{franja}</div>}
-        <main>{children}</main>
+        <div className="raiz">{children}</div>
         <footer>{textoPie(configuracion.version)}</footer>
       </body>
     </html>

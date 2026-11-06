@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -18,9 +18,7 @@ describe("RF-ARQ-005.CA2 · el token para la API solo vive en el servidor", () =
     for (const r of ["lib/api.ts", "lib/auth/servidor.ts", "lib/auth/manejador.ts", "lib/auth/sesion.ts"]) {
       expect(readFileSync(join(SRC, r), "utf8").split(/\r?\n/).find((l) => l.startsWith("import")), r).toBe('import "server-only";');
     }
-    // `acciones.ts` llega con la Tarea 14c: mientras no exista, no hay nada que comprobar.
-    const acciones = join(SRC, "lib/auth/acciones.ts");
-    if (existsSync(acciones)) expect(readFileSync(acciones, "utf8").startsWith('"use server";')).toBe(true);
+    expect(readFileSync(join(SRC, "lib/auth/acciones.ts"), "utf8").startsWith('"use server";')).toBe(true);
   });
 
   it("RF-ARQ-005.CA2 · ningún componente de cliente importa la autenticación ni la API", () => {

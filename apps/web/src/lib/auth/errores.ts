@@ -1,6 +1,7 @@
 // Formato único de error de las rutas de Better Auth (07 RF-API-003.CA1 y CA8; decisión 14.3 del plan B1): la web y la API muestran
 // errores con la misma forma y los mismos códigos del catálogo de la API. Nunca se copia el `message` de Better Auth (está en inglés).
 import { CABECERA_SOLICITUD } from "../monitoreo";
+import { CODIGOS_PROBLEMA_DE_CONTRASENA, mensajeDelProblema, type ProblemaDeContrasena } from "./contrasena";
 
 export type CodigoErrorAuth =
   | "NO_ENCONTRADO"
@@ -39,6 +40,9 @@ export type CampoInvalido = {
   codigo: "REQUERIDO" | "FORMATO_INVALIDO" | "FUERA_DE_RANGO" | "VALOR_NO_PERMITIDO";
   mensaje: string;
 };
+
+/** El código con que `servidor.ts` rechaza a una cuenta de Google sin correo verificado; el manejador lo lleva a `/entrar?error=`. */
+export const CODIGO_GOOGLE_SIN_VERIFICAR = "CORREO_GOOGLE_NO_VERIFICADO";
 
 const SEGUNDOS_DE_ESPERA_SIN_DATO = 60;
 
@@ -82,45 +86,14 @@ const ESTADO_SIN_SESION = 401;
 export const ESTADO_DEMASIADAS = 429;
 const ESTADO_ERROR_DE_SERVIDOR = 500;
 
-type ErrorDeBetterAuth = { codigo: string | null; mensaje: string | null };
-
-async function leerErrorDeBetterAuth(respuesta: Response): Promise<ErrorDeBetterAuth> {
+export async function codigoDeBetterAuth(respuesta: Response): Promise<string | null> {
   try {
     const cuerpo: unknown = await respuesta.clone().json();
-    if (typeof cuerpo === "object" && cuerpo !== null) {
-      const { code, message } = cuerpo as Record<string, unknown>;
-      return { codigo: typeof code === "string" ? code : null, mensaje: typeof message === "string" ? message : null };
-    }
+    if (typeof cuerpo === "object" && cuerpo !== null && "code" in cuerpo && typeof cuerpo.code === "string") return cuerpo.code;
   } catch {
     // Un cuerpo que no es JSON no trae código: se trata como cualquier otro 4xx.
   }
-  return { codigo: null, mensaje: null };
-}
-
-export async function codigoDeBetterAuth(respuesta: Response): Promise<string | null> {
-  return (await leerErrorDeBetterAuth(respuesta)).codigo;
-}
-
-export const MENSAJES_DE_CAMPO: Record<"REQUERIDO" | "FORMATO_INVALIDO", string> = {
-  REQUERIDO: "Este dato es obligatorio.",
-  FORMATO_INVALIDO: "Este dato no tiene un formato válido.",
-};
-// Better Auth dice `[body.<campo>] <texto en inglés>`. Solo se toma el nombre del campo (un identificador) y si el texto dice que
-// el valor no llegó; el texto en inglés nunca se copia (decisión 14.3).
-const MENSAJE_DE_VALIDACION = /^\[(?:body|query)\.([A-Za-z][A-Za-z0-9_]*)\]\s*([\s\S]*)$/;
-const VALOR_AUSENTE = "received undefined";
-
-function campo(nombre: string, codigo: "REQUERIDO" | "FORMATO_INVALIDO"): CampoInvalido {
-  return { campo: nombre, codigo, mensaje: MENSAJES_DE_CAMPO[codigo] };
-}
-
-/** Los campos que marca una validación de Better Auth (`VALIDATION_ERROR` o `INVALID_EMAIL`); vacío si no dice cuál. */
-export function camposDeValidacion(error: ErrorDeBetterAuth): CampoInvalido[] {
-  if (error.codigo === "INVALID_EMAIL") return [campo("email", "FORMATO_INVALIDO")];
-  if (error.codigo !== "VALIDATION_ERROR" || error.mensaje === null) return [];
-  const partes = MENSAJE_DE_VALIDACION.exec(error.mensaje);
-  if (partes === null) return [];
-  return [campo(partes[1], partes[2].includes(VALOR_AUSENTE) ? "REQUERIDO" : "FORMATO_INVALIDO")];
+  return null;
 }
 
 /** 2xx y 3xx pasan intactas; 4xx y 5xx salen con el formato único y los códigos del catálogo (decisión 14.3). */
@@ -136,10 +109,14 @@ export async function traducirRespuestaAuth(respuesta: Response, solicitudId: st
       cabeceras: { "Retry-After": String(espera) },
     });
   }
-  const error = await leerErrorDeBetterAuth(respuesta);
-  const codigo = error.codigo;
+  const codigo = await codigoDeBetterAuth(respuesta);
   if (codigo === "INVALID_EMAIL_OR_PASSWORD") return respuestaError(401, "CREDENCIALES_INVALIDAS", { solicitudId });
   if (codigo === "EMAIL_NOT_VERIFIED") return respuestaError(403, "CORREO_NO_VERIFICADO", { solicitudId });
+  if (codigo !== null && (CODIGOS_PROBLEMA_DE_CONTRASENA as readonly string[]).includes(codigo)) {
+    // El mensaje es nuestro (01 RF-PLAT-001.CA4), nunca el de Better Auth, que está en inglés.
+    const mensaje = mensajeDelProblema(codigo as ProblemaDeContrasena);
+    return respuestaError(422, "VALIDACION", { solicitudId, campos: [{ campo: "password", codigo: "FUERA_DE_RANGO", mensaje }] });
+  }
   if (respuesta.status === ESTADO_SIN_SESION) return respuestaError(401, "NO_AUTENTICADO", { solicitudId });
-  return respuestaError(422, "VALIDACION", { solicitudId, campos: camposDeValidacion(error) });
+  return respuestaError(422, "VALIDACION", { solicitudId });
 }

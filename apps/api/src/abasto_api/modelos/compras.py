@@ -16,6 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP
 
@@ -220,6 +221,22 @@ class AjusteManual(BloqueEmpresa, BloqueAutoriaEditable, Base):
     resultado_motor_id: Mapped[UUID]
     cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)
     motivo: Mapped[str] = mapped_column(Text)
+
+
+class Onboarding(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """El arranque guiado de la empresa: una fila por empresa con las respuestas confirmadas (05 RF-ABA-012)."""
+
+    __tablename__ = "onboarding"
+    __table_args__ = (
+        UniqueConstraint("empresa_id"),
+        UniqueConstraint("empresa_id", "id"),
+        CheckConstraint("estado IN ('no_iniciado', 'en_curso', 'completado', 'omitido', 'no_aplica')", name="estado_valido"),
+        {"info": {"modulo": "abastin"}},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    estado: Mapped[str] = mapped_column(Text, server_default=text("'no_iniciado'"))
+    respuestas: Mapped[dict[str, object]] = mapped_column(JSONB, server_default=text("'{}'"))
 
 
 class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):

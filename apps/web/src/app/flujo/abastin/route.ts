@@ -1,0 +1,8 @@
+import { llamarApi } from "../../../lib/api";
+
+/** La pregunta a Abastin pasa por el servidor: el token de la API no llega al navegador. */
+export async function POST(peticion: Request) {
+  const r = await llamarApi<unknown>("/api/v1/abastin/mensajes", { metodo: "POST", cuerpo: await peticion.json() });
+  if (r.ok) return Response.json(r.datos);
+  return Response.json({ error: { mensaje: r.error.mensaje } }, { status: r.estado });
+}

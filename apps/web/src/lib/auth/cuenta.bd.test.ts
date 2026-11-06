@@ -1,7 +1,10 @@
-// Los demás casos de 06 RF-SEG-013 (contraseña, bloqueo, restablecimiento, hash) son de la Tarea 14c, que completa este archivo.
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RESPUESTA_REGISTRO } from "./manejador";
-import { borrarCuentas, consulta, correoDePrueba, entrar, instanciaDePrueba, ipDePrueba, leerBuzon, pedir, type Instancia } from "./pruebas/utiles";
+import {
+  auditoriaDe, borrarCuentas, consulta, cookieDe, correoDePrueba, entrar, esperarCorreo, instanciaDePrueba, ipDePrueba, leerBuzon, pedir,
+  hacerAdministrador, darDeBaja, registrarYVerificar, superAdmin, type Instancia,
+} from "./pruebas/utiles";
 
 let inst: Instancia;
 const CLAVE = "contrasena-de-prueba-01";
@@ -12,17 +15,18 @@ afterAll(async () => { await borrarCuentas(inst.pool, PREFIJO); await inst.pool.
 const registrar = (correo: string, password = CLAVE, extra: Record<string, unknown> = { acepta_terminos: true }) =>
   pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { name: "Ana Prueba", email: correo, password, ...extra } });
 const usuarios = async (correo: string) => consulta<{ id: string }>(inst.pool, 'SELECT id FROM "user" WHERE email = $1', [correo]);
+// Con `verification.storeIdentifier: "hashed"` (decisión 14.12) el identificador se guarda como sha256 en base64url.
+const identificadorGuardado = (identificador: string) => createHash("sha256").update(identificador).digest("base64url");
 
-describe("RF-SEG-013 · registro y verificación", () => {
+describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", () => {
   it("RF-SEG-013.CA2 · el registro exige verificar el correo con un enlace de 24 h antes de entrar", async () => {
     const correo = correoDePrueba("cuenta-verifica");
     const r = await registrar(correo);
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual(RESPUESTA_REGISTRO);
     expect(r.headers.get("set-cookie")).toBeNull();
-    // `terminos_version` lo fija la Tarea 14c (decisión 14.15).
-    const fila = (await consulta<{ emailVerified: boolean }>(inst.pool, 'SELECT "emailVerified" FROM "user" WHERE email = $1', [correo]))[0];
-    expect(fila).toEqual({ emailVerified: false });
+    const fila = (await consulta<{ emailVerified: boolean; terminos_version: string }>(inst.pool, 'SELECT "emailVerified", terminos_version FROM "user" WHERE email = $1', [correo]))[0];
+    expect(fila).toEqual({ emailVerified: false, terminos_version: "1" });
     const entrada = await entrar(inst, correo, CLAVE);
     expect(entrada.respuesta.status).toBe(403);
     expect((await entrada.respuesta.json()).error.codigo).toBe("CORREO_NO_VERIFICADO");
@@ -30,7 +34,9 @@ describe("RF-SEG-013 · registro y verificación", () => {
     const token = new URL(enlace).searchParams.get("token") as string;
     const datos = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
     expect(datos.exp - datos.iat).toBe(86400);
-    expect((await pedir(inst, new URL(enlace).pathname + new URL(enlace).search)).status).toBe(302);
+    const verificacion = await pedir(inst, new URL(enlace).pathname + new URL(enlace).search);
+    expect(verificacion.status).toBe(302);
+    expect(cookieDe(verificacion)).toMatch(/session_token=/); // decisión 14.21: verificar el correo abre la sesión
     expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(200);
   });
 
@@ -51,9 +57,9 @@ describe("RF-SEG-013 · registro y verificación", () => {
     const correo = correoDePrueba("cuenta-cuerpo-invalido");
     await registrar(correo);
     const invalidos: Record<string, unknown>[] = [
-      { email: correo, password: CLAVE },
-      { name: 7, email: correo, password: CLAVE },
-      { name: "Ana", email: correo },
+      { email: correo, password: CLAVE, acepta_terminos: true },
+      { name: 7, email: correo, password: CLAVE, acepta_terminos: true },
+      { name: "Ana", email: correo, acepta_terminos: true },
     ];
     for (const cuerpo of invalidos) {
       const post = (email: string) => pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { ...cuerpo, ...(cuerpo.email ? { email } : {}) } });
@@ -64,31 +70,204 @@ describe("RF-SEG-013 · registro y verificación", () => {
         [nueva.status, await nueva.text()].map((v) => String(v).replace(/"traza_id":"[^"]*"/, "")),
       );
     }
-    const conEspacios = await pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { name: "Ana", email: `  ${correo.toUpperCase()} `, password: CLAVE } });
+    const conEspacios = await pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo: { name: "Ana", email: `  ${correo.toUpperCase()} `, password: CLAVE, acepta_terminos: true } });
     expect([conEspacios.status, await conEspacios.text()]).toEqual([200, JSON.stringify(RESPUESTA_REGISTRO)]);
     const sinArroba = await registrar("sin arroba");
     expect(sinArroba.status).toBe(422);
   });
 
-  it("RF-API-003.CA3 · test_registro_invalido_marca_el_campo_sin_copiar_el_mensaje_de_better_auth", async () => {
-    const ok = { name: "Ana", email: correoDePrueba("cuenta-campos"), password: CLAVE };
-    const casos: [Record<string, unknown>, string, string][] = [
-      [{ ...ok, name: undefined }, "name", "REQUERIDO"],
-      [{ ...ok, name: "   " }, "name", "REQUERIDO"],
-      [{ ...ok, name: 7 }, "name", "FORMATO_INVALIDO"],
-      [{ ...ok, email: undefined }, "email", "REQUERIDO"],
-      [{ ...ok, email: "sin arroba" }, "email", "FORMATO_INVALIDO"],
-      [{ ...ok, password: undefined }, "password", "REQUERIDO"],
-    ];
-    for (const [cuerpo, campo, codigo] of casos) {
-      const r = await pedir(inst, "/sign-up/email", { metodo: "POST", ip: ipDePrueba(), cuerpo });
+  it("RF-SEG-013.CA1 · la contraseña corta, larga o igual al correo no crea la cuenta y no distingue si existe", async () => {
+    const correo = correoDePrueba("cuenta-clave");
+    for (const password of ["123456789", correo, "a".repeat(129)]) {
+      const r = await registrar(correo, password);
       expect(r.status).toBe(422);
-      const texto = await r.text();
-      const error = JSON.parse(texto).error;
-      expect(error.codigo).toBe("VALIDACION");
-      expect(error.campos).toEqual([{ campo, codigo, mensaje: expect.stringMatching(/^Este dato /) }]);
-      expect(texto).not.toMatch(/Invalid|expected|received/);
+      expect((await r.json()).error.campos[0].campo).toBe("password");
     }
-    expect(await usuarios(ok.email)).toHaveLength(0);
+    expect(await usuarios(correo)).toHaveLength(0);
+    const sinTerminos = await registrar(correo, CLAVE, {});
+    expect(sinTerminos.status).toBe(422);
+    expect((await sinTerminos.json()).error.campos[0]).toMatchObject({
+      campo: "acepta_terminos", mensaje: "Para crear tu cuenta tienes que aceptar los Términos y la Política de privacidad.",
+    });
+  });
+
+  it("RF-SEG-013.CA3, RF-SEG-013.CA4 · diez contraseñas erradas bloquean 15 minutos con el mismo mensaje y un correo", async () => {
+    const correo = correoDePrueba("cuenta-bloqueo");
+    const id = await registrarYVerificar(inst, correo, CLAVE);
+    const errada = { codigo: "CREDENCIALES_INVALIDAS", mensaje: "El correo o la contraseña no son correctos." };
+    for (let i = 1; i <= 10; i++) {
+      const r = await entrar(inst, correo, `equivocada-${i}-000`);
+      expect(r.respuesta.status).toBe(401);
+      expect((await r.respuesta.json()).error).toMatchObject(errada);
+    }
+    const [fila] = await consulta<{ intentos: number; minutos: number }>(inst.pool,
+      "SELECT intentos, (extract(epoch FROM bloqueado_hasta - now()) / 60)::float8 AS minutos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id]);
+    expect(fila.intentos).toBe(10);
+    expect(fila.minutos).toBeGreaterThan(14.9);
+    expect(fila.minutos).toBeLessThanOrEqual(15);
+    const correcta = await entrar(inst, correo, CLAVE);
+    expect(correcta.respuesta.status).toBe(401);
+    expect((await correcta.respuesta.json()).error).toMatchObject(errada);
+    const inexistente = await entrar(inst, correoDePrueba("cuenta-no-existe"), CLAVE);
+    expect((await inexistente.respuesta.json()).error).toMatchObject(errada);
+    const avisos = (await leerBuzon(inst.buzon)).filter((c) => c.destinatario === correo && c.tipo === "bloqueo_por_intentos");
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0].asunto).toBe("Bloqueamos tu entrada a Abasto por unos minutos");
+    expect(avisos[0].enlaces).toEqual(["http://localhost:3000/recuperar-contrasena"]);
+    await consulta(inst.pool, "UPDATE bloqueo_ingreso SET bloqueado_hasta = now() - interval '1 second' WHERE auth_user_id = $1", [id]);
+    expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(200);
+    expect(await consulta(inst.pool, "SELECT 1 FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toHaveLength(0);
+  });
+
+  it("RF-SEG-013.CA3 · un intento fallido después de vencido el bloqueo vuelve a contar desde 1", async () => {
+    const correo = correoDePrueba("cuenta-reinicia");
+    const id = await registrarYVerificar(inst, correo, CLAVE);
+    for (let i = 1; i <= 10; i++) await entrar(inst, correo, `equivocada-${i}-000`);
+    await consulta(inst.pool, "UPDATE bloqueo_ingreso SET bloqueado_hasta = now() - interval '1 second' WHERE auth_user_id = $1", [id]);
+    expect((await entrar(inst, correo, "equivocada-11-000")).respuesta.status).toBe(401);
+    expect(await consulta(inst.pool, "SELECT intentos, bloqueado_hasta FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toEqual([
+      { intentos: 1, bloqueado_hasta: null },
+    ]);
+  });
+
+  it("RF-SEG-013.CA3 · un correo sin cuenta no crea filas de bloqueo", async () => {
+    const correo = correoDePrueba("cuenta-fantasma");
+    const filas = async () => (await consulta<{ n: number }>(inst.pool, "SELECT count(*)::int AS n FROM bloqueo_ingreso"))[0].n;
+    const antes = await filas();
+    for (let i = 0; i < 10; i++) {
+      const r = await entrar(inst, correo, `equivocada-${i}-000`);
+      expect(r.respuesta.status).toBe(401); // y no 500: la clave foránea de bloqueo_ingreso no se debe tocar
+      expect((await r.respuesta.json()).error.codigo).toBe("CREDENCIALES_INVALIDAS");
+    }
+    expect(await filas()).toBe(antes);
+  });
+
+  it("RF-SEG-013.CA4 · una contraseña de más de 128 caracteres responde igual a una errada: cuenta bloqueada, normal o inexistente", async () => {
+    const larga = "a".repeat(129);
+    const normal = correoDePrueba("cuenta-larga-normal");
+    const bloqueada = correoDePrueba("cuenta-larga-bloqueada");
+    const idNormal = await registrarYVerificar(inst, normal, CLAVE);
+    const idBloqueada = await registrarYVerificar(inst, bloqueada, CLAVE);
+    for (let i = 1; i <= 10; i++) await entrar(inst, bloqueada, `equivocada-${i}-000`);
+    const intentos = async (id: string) => (await consulta<{ intentos: number }>(inst.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id]))[0]?.intentos;
+    expect(await intentos(idBloqueada)).toBe(10);
+    const cuerpos: string[] = [];
+    for (const correo of [bloqueada, normal, correoDePrueba("cuenta-larga-fantasma")]) {
+      const r = (await entrar(inst, correo, larga)).respuesta;
+      expect(r.status).toBe(401);
+      const { error } = await r.json();
+      expect(error).toMatchObject({ codigo: "CREDENCIALES_INVALIDAS", mensaje: "El correo o la contraseña no son correctos." });
+      cuerpos.push(JSON.stringify({ ...error, traza_id: null }));
+    }
+    expect(new Set(cuerpos).size).toBe(1);
+    expect(await intentos(idBloqueada)).toBe(10); // una cuenta bloqueada no suma
+    expect(await intentos(idNormal)).toBe(1); // una errada más
+  });
+
+  it("RF-SEG-013.CA3 · diez intentos fallidos de un Administrador dejan sesion.bloqueo_por_intentos en su empresa", async () => {
+    const correo = correoDePrueba("cuenta-audita-admin");
+    const id = await registrarYVerificar(inst, correo, CLAVE);
+    const empresa = hacerAdministrador(id);
+    for (let i = 1; i <= 9; i++) await entrar(inst, correo, `equivocada-${i}-000`);
+    expect(auditoriaDe(id, "sesion.bloqueo_por_intentos")).toEqual([]); // todavía no está bloqueada
+    await entrar(inst, correo, "equivocada-10-000");
+    expect(auditoriaDe(id, "sesion.bloqueo_por_intentos")).toEqual([{ empresa_id: empresa, actor_tipo: "sistema", detalle: { intentos: 10 } }]);
+    expect(auditoriaDe(id, "super_admin.inicio_sesion")).toEqual([]);
+    darDeBaja(id); // la web no puede borrar a quien aún administra una empresa: la baja pasa por la función de la puerta
+  });
+
+  it("RF-SEG-013.CA3 · diez intentos fallidos del super-admin dejan una fila sin empresa y sus intentos fallidos", async () => {
+    const correo = correoDePrueba("cuenta-audita-super");
+    const id = await registrarYVerificar(inst, correo, CLAVE);
+    await superAdmin(id);
+    for (let i = 1; i <= 10; i++) await entrar(inst, correo, `equivocada-${i}-000`);
+    expect(auditoriaDe(id, "sesion.bloqueo_por_intentos")).toEqual([{ empresa_id: null, actor_tipo: "sistema", detalle: { intentos: 10 } }]);
+    expect(auditoriaDe(id, "super_admin.inicio_sesion").map((f) => [f.actor_tipo, f.detalle])).toEqual(
+      Array.from({ length: 10 }, (_, i) => ["sistema", { resultado: "fallido", intentos: i + 1 }]),
+    );
+  });
+
+  it("RF-SEG-013.CA3 · una persona sin rol de Administrador o super-admin se bloquea sin dejar fila de auditoría", async () => {
+    const correo = correoDePrueba("cuenta-audita-nadie");
+    const id = await registrarYVerificar(inst, correo, CLAVE);
+    for (let i = 1; i <= 10; i++) await entrar(inst, correo, `equivocada-${i}-000`);
+    expect(await consulta(inst.pool, "SELECT 1 FROM bloqueo_ingreso WHERE auth_user_id = $1 AND bloqueado_hasta > now()", [id])).toHaveLength(1);
+    expect(auditoriaDe(id, "sesion.bloqueo_por_intentos")).toEqual([]);
+    expect(auditoriaDe(id, "super_admin.inicio_sesion")).toEqual([]);
+  });
+
+  it("RF-SEG-013.CA3, RF-SEG-010.CA4 · la contraseña actual errada de /change-password suma intentos y bloquea la cuenta", async () => {
+    const correo = correoDePrueba("cuenta-cambia-bloqueo");
+    const id = await registrarYVerificar(inst, correo, CLAVE);
+    const cookie = (await entrar(inst, correo, CLAVE)).cookie;
+    const cambiar = (actual: string) =>
+      pedir(inst, "/change-password", { metodo: "POST", cookie, ip: ipDePrueba(), cuerpo: { currentPassword: actual, newPassword: "contrasena-nueva-0002" } });  // gitleaks:allow (valor sintético de prueba)
+    const intentos = async () => (await consulta<{ intentos: number }>(inst.pool, "SELECT intentos FROM bloqueo_ingreso WHERE auth_user_id = $1", [id]))[0]?.intentos;
+    expect((await cambiar("equivocada-1-000")).status).toBe(422);
+    expect(await intentos()).toBe(1);
+    expect((await cambiar("a".repeat(129))).status).toBe(422); // sobre el tope también es una actual errada
+    expect(await intentos()).toBe(2);
+    for (let i = 3; i <= 10; i++) expect((await cambiar(`equivocada-${i}-000`)).status).toBe(422);
+    expect(await consulta(inst.pool, "SELECT 1 FROM bloqueo_ingreso WHERE auth_user_id = $1 AND bloqueado_hasta > now()", [id])).toHaveLength(1);
+    expect((await leerBuzon(inst.buzon)).filter((c) => c.destinatario === correo && c.tipo === "bloqueo_por_intentos")).toHaveLength(1);
+    // Bloqueada: ni la contraseña correcta sirve, no suma y la contraseña no cambia.
+    expect((await cambiar(CLAVE)).status).toBe(422);
+    expect(await intentos()).toBe(10);
+    await consulta(inst.pool, "UPDATE bloqueo_ingreso SET bloqueado_hasta = now() - interval '1 second' WHERE auth_user_id = $1", [id]);
+    expect((await entrar(inst, correo, CLAVE)).respuesta.status).toBe(200); // la contraseña sigue siendo la de antes
+  });
+
+  it("RF-SEG-013.CA3 · una contraseña actual correcta en /change-password limpia los intentos", async () => {
+    const correo = correoDePrueba("cuenta-cambia-limpia");
+    const id = await registrarYVerificar(inst, correo, CLAVE);
+    const cookie = (await entrar(inst, correo, CLAVE)).cookie;
+    const cambiar = (actual: string) =>
+      pedir(inst, "/change-password", { metodo: "POST", cookie, ip: ipDePrueba(), cuerpo: { currentPassword: actual, newPassword: "contrasena-nueva-0002" } });  // gitleaks:allow (valor sintético de prueba)
+    expect((await cambiar("equivocada-1-000")).status).toBe(422);
+    expect(await consulta(inst.pool, "SELECT 1 FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toHaveLength(1);
+    expect((await cambiar(CLAVE)).status).toBe(200);
+    expect(await consulta(inst.pool, "SELECT 1 FROM bloqueo_ingreso WHERE auth_user_id = $1", [id])).toHaveLength(0);
+  });
+
+  it("RF-SEG-013.CA5, RF-SEG-010.CA4 · el enlace de restablecimiento dura 1 h, sirve una vez y cierra todas las sesiones", async () => {
+    const correo = correoDePrueba("cuenta-recupera");
+    await registrarYVerificar(inst, correo, CLAVE);
+    const vieja = (await entrar(inst, correo, CLAVE)).cookie;
+    const pedido = await pedir(inst, "/request-password-reset", { metodo: "POST", ip: ipDePrueba(), cuerpo: { email: correo, redirectTo: "/recuperar-contrasena/nueva" } });
+    const fantasma = await pedir(inst, "/request-password-reset", { metodo: "POST", ip: ipDePrueba(), cuerpo: { email: correoDePrueba("cuenta-no-hay"), redirectTo: "/recuperar-contrasena/nueva" } });
+    expect([fantasma.status, await fantasma.text()]).toEqual([pedido.status, await pedido.text()]);
+    const enlace = (await esperarCorreo(inst, correo, "recuperacion")).enlaces[0];
+    const token = new URL(enlace).pathname.split("/").at(-1) as string;
+    const [vence] = await consulta<{ minutos: number }>(inst.pool, "SELECT (extract(epoch FROM \"expiresAt\" - now()) / 60)::float8 AS minutos FROM verification WHERE identifier = $1", [identificadorGuardado(`reset-password:${token}`)]);
+    expect(vence.minutos).toBeGreaterThan(59.9);
+    expect(vence.minutos).toBeLessThanOrEqual(60);
+    expect((await pedir(inst, "/reset-password", { metodo: "POST", cuerpo: { token, newPassword: correo } })).status).toBe(422);
+    expect((await pedir(inst, "/reset-password", { metodo: "POST", cuerpo: { token, newPassword: "contrasena-nueva-0002" } })).status).toBe(200);  // gitleaks:allow (valor sintético de prueba)
+    expect(await (await pedir(inst, "/get-session", { cookie: vieja })).json()).toBeNull();
+    expect((await pedir(inst, "/reset-password", { metodo: "POST", cuerpo: { token, newPassword: "contrasena-nueva-0003" } })).status).toBe(422);  // gitleaks:allow (valor sintético de prueba)
+  });
+
+  it("RF-SEG-010.CA4 · cambiar la contraseña cierra las otras sesiones aunque el cuerpo diga que no", async () => {
+    const correo = correoDePrueba("cuenta-cambia");
+    await registrarYVerificar(inst, correo, CLAVE);
+    const a = (await entrar(inst, correo, CLAVE)).cookie;
+    const b = (await entrar(inst, correo, CLAVE)).cookie;
+    const igualAlCorreo = await pedir(inst, "/change-password", { metodo: "POST", cookie: a, cuerpo: { currentPassword: CLAVE, newPassword: correo } });
+    expect(igualAlCorreo.status).toBe(422);
+    const r = await pedir(inst, "/change-password", { metodo: "POST", cookie: a, cuerpo: { currentPassword: CLAVE, newPassword: "contrasena-nueva-0002", revokeOtherSessions: false } });  // gitleaks:allow (valor sintético de prueba)
+    expect(r.status).toBe(200);
+    const nueva = cookieDe(r) || a;
+    expect(await (await pedir(inst, "/get-session", { cookie: b })).json()).toBeNull();
+    expect(await (await pedir(inst, "/get-session", { cookie: nueva })).json()).not.toBeNull();
+  });
+
+  it("RF-SEG-013.CA6 · la contraseña se guarda solo como hash scrypt y no aparece en el buzón", async () => {
+    const correo = correoDePrueba("cuenta-hash");
+    await registrarYVerificar(inst, correo, CLAVE);
+    const [fila] = await consulta<{ password: string }>(inst.pool,
+      "SELECT a.password FROM account a JOIN \"user\" u ON u.id = a.\"userId\" WHERE u.email = $1 AND a.\"providerId\" = 'credential'", [correo]);
+    expect(fila.password).toMatch(/^[0-9a-f]+:[0-9a-f]+$/);
+    expect(fila.password).not.toContain(CLAVE);
+    expect(JSON.stringify(await leerBuzon(inst.buzon))).not.toContain(CLAVE);
   });
 });

@@ -244,6 +244,10 @@ abasto_api,abasto,ajuste_manual,tabla,SELECT
 abasto_api,abasto,ajuste_manual,tabla,INSERT
 abasto_api,abasto,ajuste_manual,tabla,UPDATE
 abasto_worker,abasto,ajuste_manual,tabla,SELECT
+abasto_api,abasto,onboarding,tabla,SELECT
+abasto_api,abasto,onboarding,tabla,INSERT
+abasto_api,abasto,onboarding,tabla,UPDATE
+abasto_worker,abasto,onboarding,tabla,SELECT
 abasto_api,abasto,orden_compra,tabla,SELECT
 abasto_api,abasto,orden_compra,tabla,INSERT
 abasto_api,abasto,orden_compra,tabla,UPDATE

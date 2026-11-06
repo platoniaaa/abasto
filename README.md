@@ -140,6 +140,14 @@ npm run build -w apps/web && npm run start -w apps/web -- -p 3000
 
 Abre `http://localhost:3000/entrar-local` (404 fuera del ambiente local) y sube, en orden, las planillas de `docs/datos_prueba/<empresa>/`. Las cuentas generadas quedan en `.local/credenciales_prueba.json`, fuera de git. `node pruebas_e2e/flujo_compra_local.mjs` recorre lo mismo en un navegador.
 
+## Recorrido de un cliente nuevo (solo local)
+
+Con la base levantada, en PowerShell: `powershell -ExecutionPolicy Bypass -File infra/local/levantar_3010.ps1 -Construir` deja la API en 8010 y la web en 3010 (`BETTER_AUTH_URL` coherente). Abre `http://localhost:3010/registro`. En local, el enlace de verificación aparece en pantalla. `/entrar-local` sigue como atajo.
+
+**Abastin.** Lee `ANTHROPIC_API_KEY` del entorno de la API; la clave nunca va en un archivo. En esa misma terminal: `$env:ANTHROPIC_API_KEY = "<tu clave>"`, detén el proceso de 8010 y vuelve a correr el script. Sin clave, el panel muestra un aviso y el resto funciona.
+
+`node pruebas_e2e/recorrido_cliente_local.mjs` recorre todo en un navegador (`BASE`, `CAPTURAS`).
+
 ## 5. Más documentación
 
 - `docs/operacion/versiones.md`: versiones fijadas y la regla de los 14 días.

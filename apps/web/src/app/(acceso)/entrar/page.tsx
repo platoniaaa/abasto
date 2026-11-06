@@ -1,0 +1,74 @@
+import { cookies, headers } from "next/headers";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
+import { cookieDe, destinoTrasEntrar } from "../../../lib/entrada";
+
+const CORREO_PENDIENTE = "abasto_correo_pendiente";
+
+async function entrar(datos: FormData) {
+  "use server";
+  const correo = String(datos.get("correo") ?? "").trim().toLowerCase();
+  const clave = String(datos.get("clave") ?? "");
+  if (!correo || !clave) redirect("/entrar?error=faltan");
+  const cabeceras = new Headers(await headers());
+  cabeceras.delete("cookie");
+  const ingreso = await llamarAuth("/sign-in/email", { cuerpo: { email: correo, password: clave }, cabeceras });
+  const galletas = await cookies();
+  if (!ingreso.ok) {
+    const cuerpo = (await ingreso.json().catch(() => null)) as { error?: { codigo?: string } } | null;
+    const codigo = cuerpo?.error?.codigo;
+    if (codigo === "CORREO_NO_VERIFICADO") {
+      await llamarAuth("/send-verification-email", { cuerpo: { email: correo, callbackURL: "/entrar?verificado=1" }, cabeceras });
+      galletas.set(CORREO_PENDIENTE, correo, { httpOnly: true, sameSite: "lax", maxAge: 3600, path: "/" });
+      redirect("/verificar-correo");
+    }
+    redirect(`/entrar?error=${codigo === "DEMASIADAS_SOLICITUDES" ? "muchos" : "datos"}`);
+  }
+  copiarCookies(ingreso, galletas);
+  redirect(await destinoTrasEntrar(cookieDe(ingreso), cabeceras, galletas));
+}
+
+const ERRORES: Record<string, string> = {
+  faltan: "Escribe tu correo y tu contraseña.",
+  datos: "El correo o la contraseña no son correctos.",
+  muchos: "Hiciste muchos intentos. Espera un momento y vuelve a probar.",
+  sesion: "No pudimos abrir tu sesión. Vuelve a entrar.",
+};
+
+export default async function Entrar({ searchParams }: { searchParams: Promise<{ error?: string; verificado?: string }> }) {
+  const { error, verificado } = await searchParams;
+  return (
+    <>
+      <h1>Entrar a Abasto</h1>
+      <p className="sec">Te decimos qué comprar, cuánto y cuándo.</p>
+      {verificado && (
+        <div className="aviso exito" role="status">
+          <p>Tu correo quedó confirmado. Ya puedes entrar.</p>
+        </div>
+      )}
+      <form className="form-col" action={entrar}>
+        <div className="campo">
+          <label htmlFor="correo">Correo</label>
+          <input id="correo" name="correo" type="email" autoComplete="email" required />
+        </div>
+        <div className="campo">
+          <label htmlFor="clave">Contraseña</label>
+          <input id="clave" name="clave" type="password" autoComplete="current-password" required />
+        </div>
+        {error && (
+          <div className="error-campo" role="alert">
+            {ERRORES[error] ?? ERRORES.sesion}
+          </div>
+        )}
+        <button className="btn" type="submit">
+          Entrar
+        </button>
+        <p className="sin-margen">
+          ¿Primera vez? <Link href="/registro">Crear cuenta</Link>
+        </p>
+      </form>
+    </>
+  );
+}

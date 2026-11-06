@@ -955,6 +955,31 @@
         "title": "ErrorFilaSalida",
         "type": "object"
       },
+      "EstadoAbastin": {
+        "properties": {
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "disponible": {
+            "title": "Disponible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "disponible",
+          "aviso"
+        ],
+        "title": "EstadoAbastin",
+        "type": "object"
+      },
       "FuncionesPlan": {
         "description": "Las funciones que enciende el plan de la empresa (00 §7).",
         "properties": {
@@ -1261,6 +1286,62 @@
         "title": "MembresiaSalida",
         "type": "object"
       },
+      "MensajeAbastin": {
+        "additionalProperties": false,
+        "properties": {
+          "autor": {
+            "enum": [
+              "persona",
+              "abastin"
+            ],
+            "title": "Autor",
+            "type": "string"
+          },
+          "texto": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "autor",
+          "texto"
+        ],
+        "title": "MensajeAbastin",
+        "type": "object"
+      },
+      "Onboarding": {
+        "properties": {
+          "estado": {
+            "enum": [
+              "no_iniciado",
+              "en_curso",
+              "completado",
+              "omitido",
+              "no_aplica"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "respuestas": {
+            "additionalProperties": true,
+            "title": "Respuestas",
+            "type": "object"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "estado",
+          "respuestas",
+          "revision"
+        ],
+        "title": "Onboarding",
+        "type": "object"
+      },
       "OrdenDetalle": {
         "properties": {
           "detalle": {
@@ -1482,6 +1563,63 @@
         "title": "PersonaBreve",
         "type": "object"
       },
+      "PreguntaAbastin": {
+        "additionalProperties": false,
+        "properties": {
+          "mensajes": {
+            "items": {
+              "$ref": "#/components/schemas/MensajeAbastin"
+            },
+            "maxItems": 40,
+            "minItems": 1,
+            "title": "Mensajes",
+            "type": "array"
+          },
+          "producto": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto"
+          }
+        },
+        "required": [
+          "mensajes"
+        ],
+        "title": "PreguntaAbastin",
+        "type": "object"
+      },
+      "RespuestaAbastin": {
+        "properties": {
+          "disponible": {
+            "title": "Disponible",
+            "type": "boolean"
+          },
+          "herramientas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Herramientas",
+            "type": "array"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "disponible",
+          "texto",
+          "herramientas"
+        ],
+        "title": "RespuestaAbastin",
+        "type": "object"
+      },
       "RespuestaLista_InvitacionSalida_": {
         "properties": {
           "datos": {
@@ -1520,6 +1658,48 @@
           "pagina"
         ],
         "title": "RespuestaLista[MembresiaSalida]",
+        "type": "object"
+      },
+      "RespuestaOnboarding": {
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "pattern": "^OB(0[1-9]|1[0-5])$",
+            "title": "Codigo",
+            "type": "string"
+          },
+          "valor": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Valor",
+            "type": "object"
+          }
+        },
+        "required": [
+          "codigo",
+          "valor"
+        ],
+        "title": "RespuestaOnboarding",
         "type": "object"
       },
       "RespuestaSalud": {
@@ -2032,6 +2212,26 @@
         "title": "Sugerencia",
         "type": "object"
       },
+      "SugerenciaDetalle": {
+        "properties": {
+          "sugerencia": {
+            "$ref": "#/components/schemas/Sugerencia"
+          },
+          "ventas": {
+            "items": {
+              "$ref": "#/components/schemas/VentaMes"
+            },
+            "title": "Ventas",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sugerencia",
+          "ventas"
+        ],
+        "title": "SugerenciaDetalle",
+        "type": "object"
+      },
       "SugerenciasSalida": {
         "properties": {
           "corrida": {
@@ -2201,6 +2401,24 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VentaMes": {
+        "properties": {
+          "mes": {
+            "title": "Mes",
+            "type": "string"
+          },
+          "unidades": {
+            "title": "Unidades",
+            "type": "number"
+          }
+        },
+        "required": [
+          "mes",
+          "unidades"
+        ],
+        "title": "VentaMes",
+        "type": "object"
       }
     }
   },
@@ -2210,6 +2428,69 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/abastin/estado": {
+      "get": {
+        "operationId": "estado_api_v1_abastin_estado_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoAbastin"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Estado",
+        "tags": [
+          "abastin"
+        ]
+      }
+    },
+    "/api/v1/abastin/mensajes": {
+      "post": {
+        "description": "Responde con las herramientas de solo lectura. Sin clave responde 200 con `disponible: false`: no es un error de la app.",
+        "operationId": "preguntar_api_v1_abastin_mensajes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreguntaAbastin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaAbastin"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preguntar",
+        "tags": [
+          "abastin"
+        ]
+      }
+    },
     "/api/v1/calculos": {
       "post": {
         "description": "Calcula con lo cargado; la corrida nueva pasa a ser la vigente.",
@@ -2486,6 +2767,30 @@
         "summary": "Actualizar",
         "tags": [
           "empresa"
+        ]
+      }
+    },
+    "/api/v1/indicadores/tablero": {
+      "get": {
+        "description": "Inicio e Indicadores: semáforo, cuánto comprar, borradores y salud de los datos.",
+        "operationId": "ver_tablero_api_v1_indicadores_tablero_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ver Tablero Api V1 Indicadores Tablero Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Tablero",
+        "tags": [
+          "compras"
         ]
       }
     },
@@ -3117,6 +3422,155 @@
         "summary": "Desactivar",
         "tags": [
           "membresias"
+        ]
+      }
+    },
+    "/api/v1/onboarding": {
+      "get": {
+        "description": "En qué va el arranque. Sin fila, no se ha iniciado.",
+        "operationId": "ver_api_v1_onboarding_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Onboarding"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
+    "/api/v1/onboarding/completar": {
+      "post": {
+        "description": "Marca el arranque como completado.",
+        "operationId": "completar_api_v1_onboarding_completar_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Completar",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
+    "/api/v1/onboarding/omitir": {
+      "post": {
+        "description": "La persona deja el arranque para después.",
+        "operationId": "omitir_api_v1_onboarding_omitir_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Omitir",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
+    "/api/v1/onboarding/respuestas": {
+      "put": {
+        "description": "Guarda una respuesta confirmada.",
+        "operationId": "responder_api_v1_onboarding_respuestas_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespuestaOnboarding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Responder",
+        "tags": [
+          "onboarding"
         ]
       }
     },
@@ -3763,6 +4217,50 @@
           }
         },
         "summary": "Ver Sugerencias",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/sugerencias/{sugerencia_id}": {
+      "get": {
+        "description": "Una sugerencia de la corrida vigente y la venta de sus últimos meses.",
+        "operationId": "ver_sugerencia_api_v1_sugerencias__sugerencia_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sugerencia_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Sugerencia Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SugerenciaDetalle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Sugerencia",
         "tags": [
           "compras"
         ]

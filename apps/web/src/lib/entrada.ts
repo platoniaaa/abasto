@@ -1,0 +1,47 @@
+import "server-only";
+
+// Lo que pasa justo después de entrar: elige la empresa y decide a qué pantalla va la persona.
+import { type RespuestaApi, crearClienteApi, type OpcionesLlamada } from "./api";
+import { copiarCookies, llamarAuth } from "./auth/manejador";
+import { obtenerAuth } from "./auth/servidor";
+
+export type SesionApi = {
+  usuario: { id: string; nombre: string | null; correo: string };
+  empresa_activa: { id: string; nombre_fantasia: string; rol: string; plan_codigo: string } | null;
+  empresa_sugerida_id: string | null;
+  empresas: { empresa_id: string; nombre_fantasia: string }[];
+  terminos_pendientes: boolean;
+  terminos_version_vigente: string;
+};
+
+type Galletas = Parameters<typeof copiarCookies>[1];
+
+/** Llama a la API con la cookie recién emitida: en esta misma petición `headers()` todavía no la trae. */
+function clienteConCookie(cookie: string): <T>(ruta: string, opciones?: OpcionesLlamada) => Promise<RespuestaApi<T>> {
+  const { auth, config } = obtenerAuth();
+  return crearClienteApi({
+    urlApi: config.urlApi,
+    obtenerToken: async () => (await auth.api.getToken({ headers: new Headers({ cookie }) })).token,
+  });
+}
+
+export function cookieDe(respuesta: Response): string {
+  return respuesta.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+}
+
+/** Activa la empresa de la persona, si tiene, y devuelve la ruta de destino. */
+export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas): Promise<string> {
+  const llamar = clienteConCookie(cookie);
+  const sesion = await llamar<SesionApi>("/api/v1/sesion");
+  if (!sesion.ok) return "/entrar?error=sesion";
+  const empresaId = sesion.datos.empresa_sugerida_id ?? sesion.datos.empresas[0]?.empresa_id;
+  if (!empresaId) return "/crear-empresa";
+  const conCookie = new Headers(cabeceras);
+  conCookie.set("cookie", cookie);
+  const activa = await llamarAuth("/organization/set-active", { cuerpo: { organizationId: empresaId }, cabeceras: conCookie });
+  if (!activa.ok) return "/entrar?error=sesion";
+  copiarCookies(activa, galletas);
+  const onboarding = await llamar<{ estado: string }>("/api/v1/onboarding");
+  const administra = sesion.datos.empresas.find((e) => e.empresa_id === empresaId);
+  return onboarding.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra ? "/arranque" : "/inicio";
+}

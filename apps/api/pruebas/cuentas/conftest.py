@@ -114,7 +114,7 @@ class Cuentas:
     @property
     def cliente_sin_relanzar(self) -> TestClient:
         """El mismo cliente, que responde 500 en vez de relanzar un error no previsto en la prueba."""
-        self.cliente._transport.raise_server_exceptions = False
+        self.cliente._transport.raise_server_exceptions = False  # type: ignore[attr-defined]
         return self.cliente
 
     @property

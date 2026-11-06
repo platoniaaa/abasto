@@ -19,7 +19,6 @@ from types import SimpleNamespace
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-import httpx
 import jwt
 import psycopg
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -809,15 +808,15 @@ class MundoAuth:
             token = self.token(actor)
         return {} if token is None else bearer(token)
 
-    def get(self, ruta: str, actor: ActorPrueba | None = None, token: str | None = None, **kw: Any) -> httpx.Response:
-        respuesta: httpx.Response = self.cliente.get(ruta, headers=self._cabeceras(actor, token), **kw)
+    def get(self, ruta: str, actor: ActorPrueba | None = None, token: str | None = None, **kw: Any) -> Any:
+        respuesta: Any = self.cliente.get(ruta, headers=self._cabeceras(actor, token), **kw)
         return respuesta
 
-    def post(self, ruta: str, actor: ActorPrueba | None = None, token: str | None = None, **kw: Any) -> httpx.Response:
-        respuesta: httpx.Response = self.cliente.post(ruta, headers=self._cabeceras(actor, token), **kw)
+    def post(self, ruta: str, actor: ActorPrueba | None = None, token: str | None = None, **kw: Any) -> Any:
+        respuesta: Any = self.cliente.post(ruta, headers=self._cabeceras(actor, token), **kw)
         return respuesta
 
-    def pedir_orden(self, fallas: set[str]) -> httpx.Response:
+    def pedir_orden(self, fallas: set[str]) -> Any:
         """`POST /orden/{destino}` armado para que fallen exactamente esos controles (de `ORDEN_DE_CONTROLES`)."""
         token = None
         if "sesion" not in fallas:

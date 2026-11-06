@@ -3,7 +3,10 @@ import "server-only";
 // Manejador de `/api/auth/*` (06 RF-SEG-033.CA1, RF-SEG-018.CA2, RF-SEG-017.CA1; decisiones 14.1 a 14.7 y 14.18 del plan B1). Todo
 // lo que llega a Better Auth pasa antes por aquí: lista cerrada, `Origin`, IP, registro sin revelar la cuenta y formato único de error.
 import { CABECERA_SOLICITUD, nuevaSolicitud } from "../monitoreo";
-import { ESTADO_DEMASIADAS, MENSAJES_DE_CAMPO, codigoDeBetterAuth, respuestaError, traducirRespuestaAuth } from "./errores";
+import { mensajeContrasena, problemaDeContrasena } from "./contrasena";
+import {
+  type CampoInvalido, CODIGO_GOOGLE_SIN_VERIFICAR, ESTADO_DEMASIADAS, codigoDeBetterAuth, respuestaError, traducirRespuestaAuth,
+} from "./errores";
 import { rutaPermitida } from "./rutas";
 import { type AuthAbasto, type DependenciasAuth, obtenerAuth } from "./servidor";
 import { puedeEnviarCorreoCuenta } from "./tasa";
@@ -13,6 +16,7 @@ export const RESPUESTA_REGISTRO = { estado: "revisa_tu_correo" } as const;
 
 const PREFIJO_RUTA = "/api/auth";
 const CABECERA_IP = "x-forwarded-for";
+const IP_DESCONOCIDA = "sin-ip";
 const CODIGO_USUARIO_EXISTENTE = "USER_ALREADY_EXISTS";
 
 function respuestaDeRegistro(): Response {
@@ -20,12 +24,6 @@ function respuestaDeRegistro(): Response {
 }
 
 const FORMA_DE_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function nombreEnBlanco(cuerpo: unknown): boolean {
-  if (typeof cuerpo !== "object" || cuerpo === null || Array.isArray(cuerpo)) return false;
-  const { name } = cuerpo as Record<string, unknown>;
-  return typeof name === "string" && name.trim() === "";
-}
 
 /**
  * El cuerpo de un registro que Better Auth aceptaría por forma (name, email y password como texto). Solo con un cuerpo así se mira si
@@ -39,6 +37,28 @@ function cuerpoDeRegistroValido(cuerpo: unknown): Record<string, unknown> | null
   const correo = email.trim().toLowerCase();
   if (!FORMA_DE_CORREO.test(correo)) return null;
   return { ...cuerpo, email: correo };
+}
+
+/** Copia la petición con la cabecera de IP puesta si faltaba (decisión 14.7: sin IP, todos al mismo cubo). */
+function conIp(peticion: Request, cuerpo: string | undefined): Request {
+  const cabeceras = new Headers(peticion.headers);
+  if (!cabeceras.get(CABECERA_IP)?.trim()) cabeceras.set(CABECERA_IP, IP_DESCONOCIDA);
+  if (cuerpo === undefined) return new Request(peticion, { headers: cabeceras });
+  return new Request(peticion.url, { method: peticion.method, headers: cabeceras, body: cuerpo });
+}
+
+const MENSAJE_TERMINOS = "Para crear tu cuenta tienes que aceptar los Términos y la Política de privacidad.";
+
+/** La contraseña (06 RF-SEG-013.CA1) y la aceptación de los términos (01 RF-PLAT-001.CA5) del registro. */
+function validarRegistro(datos: Record<string, unknown>, correo: string | null): CampoInvalido[] {
+  const campos: CampoInvalido[] = [];
+  const clave = datos.password;
+  const problema = typeof clave === "string" ? problemaDeContrasena(clave, correo ?? "") : mensajeContrasena();
+  if (problema !== null) {
+    campos.push({ campo: "password", codigo: typeof clave === "string" ? "FUERA_DE_RANGO" : "REQUERIDO", mensaje: problema });
+  }
+  if (datos.acepta_terminos !== true) campos.push({ campo: "acepta_terminos", codigo: "REQUERIDO", mensaje: MENSAJE_TERMINOS });
+  return campos;
 }
 
 export function crearManejador(
@@ -56,21 +76,22 @@ export function crearManejador(
     } catch {
       cuerpo = null;
     }
-    // Better Auth acepta un `name` de solo espacios; el nombre es obligatorio, exista o no la cuenta.
-    if (nombreEnBlanco(cuerpo)) {
-      return respuestaError(422, "VALIDACION", {
-        solicitudId,
-        campos: [{ campo: "name", codigo: "REQUERIDO", mensaje: MENSAJES_DE_CAMPO.REQUERIDO }],
-      });
-    }
+    const datos = typeof cuerpo === "object" && cuerpo !== null && !Array.isArray(cuerpo) ? (cuerpo as Record<string, unknown>) : {};
     const valido = cuerpoDeRegistroValido(cuerpo);
-    if (valido !== null) {
-      const correo = valido.email as string;
+    const correo = valido === null ? null : (valido.email as string);
+    // Antes de mirar si el correo existe: así los errores de validación tampoco distinguen una cuenta de otra (decisión 14.4).
+    const campos = validarRegistro(datos, correo);
+    if (campos.length > 0) return respuestaError(422, "VALIDACION", { solicitudId, campos });
+    // `acepta_terminos` no es un campo de Better Auth: se quita y `databaseHooks.user.create.before` fija la versión (decisión 14.15).
+    const paraBetterAuth: Record<string, unknown> = { ...(valido ?? datos) };
+    delete paraBetterAuth.acepta_terminos;
+    const textoParaBetterAuth = valido === null && Object.keys(datos).length === 0 ? texto : JSON.stringify(paraBetterAuth);
+    if (correo !== null) {
       const existe = await dependencias.pool.query('SELECT 1 FROM "user" WHERE email = $1', [correo]);
       if (existe.rows.length > 0) {
         // No se llama a Better Auth para crear nada, pero la regla de tasa por IP de la ruta se cuenta igual (con un cuerpo vacío que
         // Better Auth rechaza sin tocar la base): si no, el 429 distinguiría a los correos nuevos de los existentes.
-        const conteo = await auth.handler(new Request(peticion.url, { method: "POST", headers: peticion.headers, body: "{}" }));
+        const conteo = await auth.handler(conIp(new Request(peticion.url, { method: "POST", headers: peticion.headers, body: "{}" }), "{}"));
         if (conteo.status === ESTADO_DEMASIADAS) return traducirRespuestaAuth(conteo, solicitudId);
         if (await puedeEnviarCorreoCuenta(dependencias.pool, "correo-cuenta", correo)) {
           await dependencias.correo.enviar({
@@ -82,9 +103,7 @@ export function crearManejador(
         return respuestaDeRegistro();
       }
     }
-    const respuesta = await auth.handler(
-      new Request(peticion.url, { method: "POST", headers: peticion.headers, body: valido === null ? texto : JSON.stringify(valido) }),
-    );
+    const respuesta = await auth.handler(conIp(peticion, textoParaBetterAuth));
     if (respuesta.ok) return respuestaDeRegistro();
     if ((await codigoDeBetterAuth(respuesta))?.startsWith(CODIGO_USUARIO_EXISTENTE)) return respuestaDeRegistro();
     return traducirRespuestaAuth(respuesta, solicitudId);
@@ -103,7 +122,12 @@ export function crearManejador(
     }
     try {
       if (permitida.nombre === "signUpEmail") return await registrar(peticion, solicitudId);
-      const respuesta = await auth.handler(peticion);
+      const respuesta = await auth.handler(conIp(peticion, undefined));
+      // Una cuenta de Google sin correo verificado no entra ni crea nada (06 RF-SEG-013.CA2): vuelve a la pantalla de entrada con el
+      // código (01 RF-PLAT-002.CA4). Better Auth lo contesta con 401 porque `mapProfileToUser` lanza fuera de su tramo de redirección.
+      if (permitida.nombre === "callbackOAuth" && (await codigoDeBetterAuth(respuesta)) === CODIGO_GOOGLE_SIN_VERIFICAR) {
+        return Response.redirect(`${config.urlWeb}/entrar?error=${CODIGO_GOOGLE_SIN_VERIFICAR}`, 302);
+      }
       return await traducirRespuestaAuth(respuesta, solicitudId);
     } catch (error) {
       // Solo el nombre del error y la solicitud: un mensaje podría traer un correo, un enlace o un token.

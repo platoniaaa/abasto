@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/v1/abastin/estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estado */
+        get: operations["estado_api_v1_abastin_estado_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mensajes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preguntar
+         * @description Responde con las herramientas de solo lectura. Sin clave responde 200 con `disponible: false`: no es un error de la app.
+         */
+        post: operations["preguntar_api_v1_abastin_mensajes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calculos": {
         parameters: {
             query?: never;
@@ -166,6 +203,26 @@ export interface paths {
          * @description Cambia solo los campos que vienen (T11-8); sin cambios no escribe, no sube la revisión ni audita (T11-9).
          */
         patch: operations["actualizar_api_v1_empresa_patch"];
+        trace?: never;
+    };
+    "/api/v1/indicadores/tablero": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Tablero
+         * @description Inicio e Indicadores: semáforo, cuánto comprar, borradores y salud de los datos.
+         */
+        get: operations["ver_tablero_api_v1_indicadores_tablero_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/invitaciones": {
@@ -364,6 +421,86 @@ export interface paths {
          * @description Desactiva la membresía: la persona pierde el acceso desde su siguiente petición.
          */
         post: operations["desactivar_api_v1_membresias__membresia_id__desactivar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description En qué va el arranque. Sin fila, no se ha iniciado.
+         */
+        get: operations["ver_api_v1_onboarding_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/completar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Completar
+         * @description Marca el arranque como completado.
+         */
+        post: operations["completar_api_v1_onboarding_completar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/omitir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Omitir
+         * @description La persona deja el arranque para después.
+         */
+        post: operations["omitir_api_v1_onboarding_omitir_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/respuestas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Responder
+         * @description Guarda una respuesta confirmada.
+         */
+        put: operations["responder_api_v1_onboarding_respuestas_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -651,6 +788,26 @@ export interface paths {
          * @description Las sugerencias de la corrida vigente.
          */
         get: operations["ver_sugerencias_api_v1_sugerencias_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sugerencias/{sugerencia_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Sugerencia
+         * @description Una sugerencia de la corrida vigente y la venta de sus últimos meses.
+         */
+        get: operations["ver_sugerencia_api_v1_sugerencias__sugerencia_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1098,6 +1255,13 @@ export interface components {
             /** Mensaje */
             mensaje: string;
         };
+        /** EstadoAbastin */
+        EstadoAbastin: {
+            /** Aviso */
+            aviso: string | null;
+            /** Disponible */
+            disponible: boolean;
+        };
         /**
          * FuncionesPlan
          * @description Las funciones que enciende el plan de la empresa (00 §7).
@@ -1219,6 +1383,30 @@ export interface components {
             sucursal_ids: string[];
             usuario: components["schemas"]["UsuarioDeMembresia"];
         };
+        /** MensajeAbastin */
+        MensajeAbastin: {
+            /**
+             * Autor
+             * @enum {string}
+             */
+            autor: "persona" | "abastin";
+            /** Texto */
+            texto: string;
+        };
+        /** Onboarding */
+        Onboarding: {
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "no_iniciado" | "en_curso" | "completado" | "omitido" | "no_aplica";
+            /** Respuestas */
+            respuestas: {
+                [key: string]: unknown;
+            };
+            /** Revision */
+            revision: number;
+        };
         /** OrdenDetalle */
         OrdenDetalle: {
             /** Detalle */
@@ -1296,6 +1484,22 @@ export interface components {
             /** Nombre */
             nombre: string | null;
         };
+        /** PreguntaAbastin */
+        PreguntaAbastin: {
+            /** Mensajes */
+            mensajes: components["schemas"]["MensajeAbastin"][];
+            /** Producto */
+            producto?: string | null;
+        };
+        /** RespuestaAbastin */
+        RespuestaAbastin: {
+            /** Disponible */
+            disponible: boolean;
+            /** Herramientas */
+            herramientas: string[];
+            /** Texto */
+            texto: string;
+        };
         /** RespuestaLista[InvitacionSalida] */
         RespuestaLista_InvitacionSalida_: {
             /** Datos */
@@ -1307,6 +1511,15 @@ export interface components {
             /** Datos */
             datos: components["schemas"]["MembresiaSalida"][];
             pagina: components["schemas"]["Pagina"];
+        };
+        /** RespuestaOnboarding */
+        RespuestaOnboarding: {
+            /** Codigo */
+            codigo: string;
+            /** Valor */
+            valor: {
+                [key: string]: string | number | boolean | string[] | null;
+            };
         };
         /**
          * RespuestaSalud
@@ -1480,6 +1693,12 @@ export interface components {
             /** Transito */
             transito: number;
         };
+        /** SugerenciaDetalle */
+        SugerenciaDetalle: {
+            sugerencia: components["schemas"]["Sugerencia"];
+            /** Ventas */
+            ventas: components["schemas"]["VentaMes"][];
+        };
         /** SugerenciasSalida */
         SugerenciasSalida: {
             corrida: components["schemas"]["Corrida"] | null;
@@ -1544,6 +1763,13 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VentaMes */
+        VentaMes: {
+            /** Mes */
+            mes: string;
+            /** Unidades */
+            unidades: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -1553,6 +1779,59 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    estado_api_v1_abastin_estado_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoAbastin"];
+                };
+            };
+        };
+    };
+    preguntar_api_v1_abastin_mensajes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreguntaAbastin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaAbastin"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     calcular_api_v1_calculos_post: {
         parameters: {
             query?: never;
@@ -1768,6 +2047,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_tablero_api_v1_indicadores_tablero_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -2116,6 +2417,107 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MembresiaSalida"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_api_v1_onboarding_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+        };
+    };
+    completar_api_v1_onboarding_completar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    omitir_api_v1_onboarding_omitir_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    responder_api_v1_onboarding_respuestas_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespuestaOnboarding"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2578,6 +2980,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SugerenciasSalida"];
+                };
+            };
+        };
+    };
+    ver_sugerencia_api_v1_sugerencias__sugerencia_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sugerencia_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SugerenciaDetalle"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

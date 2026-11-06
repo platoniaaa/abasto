@@ -57,7 +57,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-body > main {
+body > .raiz {
   flex: 1;
   display: flex;
   flex-direction: column;

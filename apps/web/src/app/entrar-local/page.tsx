@@ -1,3 +1,5 @@
+import "../maqueta.css";
+
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -36,28 +38,28 @@ async function entrar(datos: FormData) {
   const galletas = await cookies();
   copiarCookies(ingreso, galletas);
   copiarCookies(activa, galletas);
-  redirect("/datos");
+  redirect("/inicio");
 }
 
 export default async function EntrarLocal() {
   if (!esLocal()) notFound();
   const lista = await cuentas();
   return (
-    <div className="acceso">
-      <div className="acceso__caja">
+    <div className="login-fondo">
+      <div className="login">
         {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
-        <img className="acceso__logo" src="/marca/abasto-logo-horizontal-petroleo.png" alt="abasto" width={720} height={152} />
+        <img className="login-logo" src="/marca/abasto-logo-horizontal-petroleo.png" alt="abasto" width={720} height={152} />
         <div className="tarjeta">
           <h1>Entrada de prueba</h1>
           <p className="sec">
             <strong>Solo ambiente local.</strong> Esta pantalla no existe en otros ambientes.
           </p>
           {lista.length === 0 && <p>No hay cuentas. Corre la siembra: uv run --env-file .env python -m infra.seeds.prototipo</p>}
-          <div className="acceso__lista">
+          <div className="form-col">
             {lista.map((c) => (
               <form key={c.correo} action={entrar}>
                 <input type="hidden" name="correo" value={c.correo} />
-                <button className="boton boton--primario" type="submit">
+                <button className="btn" type="submit">
                   Entrar a {c.empresa}
                 </button>
               </form>

@@ -56,11 +56,14 @@ export function correoDePrueba(etiqueta: string): string {
   return `t14-${etiqueta}-${randomBytes(4).toString("hex")}@abasto.test`;
 }
 
-let ultimaIp = Math.floor(Math.random() * 200);
-/** Una IP de documentación (`198.51.100.x`) distinta por llamada, para que las pruebas no compartan límite de tasa. */
+// Cada archivo de prueba empieza en un punto al azar de 65.536 direcciones: así dos archivos seguidos no comparten el límite de 5
+// ingresos por minuto de una misma IP (con 253 direcciones, las ~60 llamadas de un archivo chocaban con el siguiente).
+const DIRECCIONES_DE_PRUEBA = 65_536;
+let ultimaIp = Math.floor(Math.random() * DIRECCIONES_DE_PRUEBA);
+/** Una IP del rango de pruebas de red (`198.18.0.0/15`, RFC 2544) distinta por llamada. */
 export function ipDePrueba(): string {
-  ultimaIp = (ultimaIp % 253) + 1;
-  return `198.51.100.${ultimaIp}`;
+  ultimaIp = (ultimaIp + 1) % DIRECCIONES_DE_PRUEBA;
+  return `198.18.${Math.floor(ultimaIp / 256)}.${ultimaIp % 256}`;
 }
 
 type OpcionesPedir = { metodo?: string; cuerpo?: unknown; cookie?: string; origen?: string | null; ip?: string };
@@ -104,7 +107,7 @@ export async function leerBuzon(carpeta: string): Promise<CorreoDelBuzon[]> {
   return correos;
 }
 
-async function esperarCorreo(inst: Instancia, destinatario: string, tipo: string): Promise<CorreoDelBuzon> {
+export async function esperarCorreo(inst: Instancia, destinatario: string, tipo: string): Promise<CorreoDelBuzon> {
   const limite = Date.now() + PLAZO_DEL_BUZON_MS;
   for (;;) {
     const hallado = (await leerBuzon(inst.buzon)).filter((c) => c.destinatario === destinatario && c.tipo === tipo).at(-1);
@@ -123,7 +126,7 @@ export async function registrarYVerificar(inst: Instancia, correo: string, contr
   const registro = await pedir(inst, "/sign-up/email", {
     metodo: "POST",
     ip: ipDePrueba(),
-    cuerpo: { name: "Ana Prueba", email: correo, password: contrasena },
+    cuerpo: { name: "Ana Prueba", email: correo, password: contrasena, acepta_terminos: true },
   });
   if (registro.status !== 200) throw new Error(`El registro de prueba respondió ${registro.status}`);
   const [enlace] = (await esperarCorreo(inst, correo, "verificacion")).enlaces;
@@ -164,6 +167,36 @@ export async function superAdmin(authUserId: string): Promise<void> {
     cwd: RAIZ_REPO,
     stdio: ["ignore", "pipe", "pipe"],
   });
+}
+
+function pythonDeBase(...argumentos: string[]): string {
+  return execFileSync("uv", ["run", "--frozen", "python", "-m", "infra.local.base_para_vitest", ...argumentos], {
+    cwd: RAIZ_REPO,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+/** Crea una empresa con la persona como Administradora activa, con la conexión de migraciones; devuelve el id de la empresa. */
+export function hacerAdministrador(authUserId: string): string {
+  const base = new URL(inject("bdWebUrl")).pathname.slice(1);
+  const salida = pythonDeBase("administrador", "--base", base, "--usuario", authUserId).trim().split(String.fromCharCode(10));
+  return (JSON.parse(salida[salida.length - 1]) as { empresa_id: string }).empresa_id;
+}
+
+/** Da de baja a la persona como lo hace la web (`app.borrar_cuenta_usuario`): `abasto_auth` no puede borrar a quien aún es Administrador. */
+export function darDeBaja(authUserId: string): void {
+  const base = new URL(inject("bdWebUrl")).pathname.slice(1);
+  pythonDeBase("dar-de-baja", "--base", base, "--usuario", authUserId);
+}
+
+export type FilaDeAuditoria = { empresa_id: string | null; actor_tipo: string; detalle: Record<string, unknown> };
+
+/** Las filas de `abasto.auditoria` de esa acción sobre la persona, leídas con la conexión de migraciones (la web no puede leerlas). */
+export function auditoriaDe(authUserId: string, accion: string): FilaDeAuditoria[] {
+  const base = new URL(inject("bdWebUrl")).pathname.slice(1);
+  const salida = pythonDeBase("auditoria", "--base", base, "--usuario", authUserId, "--accion", accion).trim().split(String.fromCharCode(10));
+  return JSON.parse(salida[salida.length - 1]) as FilaDeAuditoria[];
 }
 
 /** Borra las cuentas de prueba cuyo correo empieza con `prefijo` (lo demás cae por las claves foráneas). */

@@ -1,0 +1,1 @@
+"""Adaptadores a servicios externos."""

@@ -1,0 +1,137 @@
+import { randomUUID } from "node:crypto";
+// TODO(definitiva): T17 parte esta pantalla en /configuracion/empresa, /sucursales y /usuarios con lib/pantallas y reautenticación al invitar Administrador.
+
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import { llamarApi } from "../../../lib/api";
+
+type Empresa = { revision: number; nombre_fantasia: string; razon_social: string | null; rut: string | null; rubro: string | null };
+type Sucursal = { id: string; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean };
+type Sucursales = { datos: Sucursal[]; uso_sucursales: number | null; limite_sucursales: number | null };
+type Membresia = { id: string; usuario: { nombre: string | null; correo: string }; rol: string; estado: string };
+type Invitacion = { id: string; correo: string; rol: string; estado: string };
+
+const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
+
+function volver(error?: string, ok?: string): never {
+  const q = error ? `?error=${encodeURIComponent(error)}` : ok ? `?ok=${encodeURIComponent(ok)}` : "";
+  redirect(`/configuracion${q}`);
+}
+
+async function guardarEmpresa(revision: number, datos: FormData) {
+  "use server";
+  const texto = (n: string) => String(datos.get(n) ?? "").trim() || null;
+  const r = await llamarApi("/api/v1/empresa", {
+    metodo: "PATCH",
+    revision,
+    cuerpo: { nombre_fantasia: texto("nombre_fantasia"), razon_social: texto("razon_social"), rut: texto("rut"), rubro: texto("rubro") },
+  });
+  if (!r.ok) volver(r.error.campos?.[0]?.mensaje ?? r.error.mensaje);
+  volver(undefined, "Guardé los datos de la empresa.");
+}
+
+async function crearSucursal(datos: FormData) {
+  "use server";
+  const nombre = String(datos.get("nombre") ?? "").trim();
+  const codigo = nombre.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const r = await llamarApi("/api/v1/sucursales", { metodo: "POST", cuerpo: { codigo, nombre }, idempotencia: randomUUID() });
+  if (!r.ok) volver(r.error.campos?.[0]?.mensaje ?? r.error.mensaje);
+  volver(undefined, "Sucursal creada.");
+}
+
+async function invitar(datos: FormData) {
+  "use server";
+  const r = await llamarApi("/api/v1/invitaciones", {
+    metodo: "POST",
+    cuerpo: { correo: String(datos.get("correo") ?? "").trim(), rol: String(datos.get("funcion")) },
+    idempotencia: randomUUID(),
+  });
+  if (!r.ok) volver(r.error.campos?.[0]?.mensaje ?? r.error.mensaje);
+  volver(undefined, "Invitación creada.");
+}
+
+export default async function Configuracion({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const { error, ok } = await searchParams;
+  const [e, s, m, i] = await Promise.all([
+    llamarApi<Empresa>("/api/v1/empresa"),
+    llamarApi<Sucursales>("/api/v1/sucursales"),
+    llamarApi<{ datos: Membresia[] }>("/api/v1/membresias"),
+    llamarApi<{ datos: Invitacion[] }>("/api/v1/invitaciones"),
+  ]);
+  if (!e.ok) return <div className="aviso error"><p>{e.error.mensaje}</p></div>;
+  const empresa = e.datos;
+  return (
+    <>
+      <div className="encabezado">
+        <div>
+          <h1>Configuración</h1>
+          <p className="sec sin-margen"><Link href="/arranque">Volver a la configuración inicial con Abastin</Link></p>
+        </div>
+      </div>
+      {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+      {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      <section className="tarjeta mb" aria-labelledby="t-emp">
+        <h2 id="t-emp">Datos de la empresa</h2>
+        <form action={guardarEmpresa.bind(null, empresa.revision)}>
+          <div className="form-grid">
+            <div className="campo"><label htmlFor="nombre_fantasia">Nombre</label><input id="nombre_fantasia" name="nombre_fantasia" type="text" required defaultValue={empresa.nombre_fantasia} /></div>
+            <div className="campo"><label htmlFor="razon_social">Razón social</label><input id="razon_social" name="razon_social" type="text" defaultValue={empresa.razon_social ?? ""} /></div>
+            <div className="campo"><label htmlFor="rut">RUT</label><input id="rut" name="rut" type="text" defaultValue={empresa.rut ?? ""} /></div>
+            <div className="campo">
+              <label htmlFor="rubro">Rubro</label>
+              <select id="rubro" name="rubro" defaultValue={empresa.rubro ?? ""}>
+                <option value="">Sin definir</option>
+                <option value="distribuidora">Distribuidora</option>
+                <option value="ferreteria">Ferretería</option>
+                <option value="repuestos">Repuestos</option>
+                <option value="otro">Otro</option>
+              </select>
+            </div>
+          </div>
+          <button className="btn mt" type="submit">Guardar</button>
+        </form>
+      </section>
+      <section className="tarjeta mb" aria-labelledby="t-suc">
+        <h2 id="t-suc">Sucursales</h2>
+        {s.ok && (
+          <>
+            {s.datos.limite_sucursales !== null && <p className="sec">Usas {s.datos.uso_sucursales} de {s.datos.limite_sucursales} en tu plan.</p>}
+            <ul className="lista-limpia">
+              {s.datos.datos.map((x) => (
+                <li className="fila-dato" key={x.id}><span>{x.nombre} <span className="cod">{x.codigo}</span></span><span className={x.activa ? "chip verde" : "chip gris"}>{x.activa ? "Activa" : "Inactiva"}</span></li>
+              ))}
+            </ul>
+          </>
+        )}
+        <form action={crearSucursal} className="filtros mt">
+          <div className="campo"><label htmlFor="nombre">Nueva sucursal</label><input id="nombre" name="nombre" type="text" required minLength={2} maxLength={80} /></div>
+          <button className="btn sec2" type="submit">Agregar</button>
+        </form>
+      </section>
+      <section className="tarjeta" aria-labelledby="t-eq">
+        <h2 id="t-eq">Equipo</h2>
+        <ul className="lista-limpia">
+          {m.ok && m.datos.datos.map((x) => (
+            <li className="fila-dato" key={x.id}><span>{x.usuario.nombre ?? x.usuario.correo}<div className="sec">{x.usuario.correo}</div></span><span>{ROLES[x.rol] ?? x.rol}</span></li>
+          ))}
+          {i.ok && i.datos.datos.filter((x) => x.estado === "pendiente").map((x) => (
+            <li className="fila-dato" key={x.id}><span>{x.correo}<div className="sec">{ROLES[x.rol] ?? x.rol}</div></span><span className="chip amarillo">Invitación pendiente</span></li>
+          ))}
+        </ul>
+        <form action={invitar} className="filtros mt">
+          <div className="campo"><label htmlFor="correo">Invitar por correo</label><input id="correo" name="correo" type="email" required /></div>
+          <div className="campo">
+            <label htmlFor="funcion">Rol</label>
+            <select id="funcion" name="funcion" defaultValue="comprador">
+              <option value="comprador">Comprador</option>
+              <option value="encargado_sucursal">Encargado de sucursal</option>
+              <option value="administrador">Administrador</option>
+            </select>
+          </div>
+          <button className="btn sec2" type="submit">Invitar</button>
+        </form>
+      </section>
+    </>
+  );
+}

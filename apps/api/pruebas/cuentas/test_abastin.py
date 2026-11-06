@@ -1,0 +1,128 @@
+"""Abastin por HTTP con un cliente falso de Claude: sin clave, herramientas de solo lectura y aislamiento entre empresas."""
+
+import json
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from cuentas.test_flujo_compra import _calcular, _empresa_con_datos
+from sqlalchemy import text
+
+from abasto_api.abastin import herramientas
+from abasto_api.adaptadores.claude.conversacion import MODELO
+
+PREGUNTA = {"mensajes": [{"autor": "persona", "texto": "¿Qué compro?"}]}
+
+
+@dataclass
+class _Mensajes:
+    """Pide una herramienta en la primera vuelta y en la segunda responde con lo que recibió."""
+
+    herramienta: str
+    entrada: dict[str, Any]
+    llamadas: list[dict[str, Any]] = field(default_factory=list)
+
+    async def create(self, **parametros: Any) -> Any:
+        self.llamadas.append(parametros)
+        if len(self.llamadas) == 1:
+            bloque = SimpleNamespace(type="tool_use", id="t1", name=self.herramienta, input=self.entrada)
+            return SimpleNamespace(stop_reason="tool_use", content=[bloque])
+        resultado = parametros["messages"][-1]["content"][0]["content"]
+        return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=resultado)])
+
+
+def _falso(cuentas: Any, herramienta: str, entrada: dict[str, Any] | None = None) -> _Mensajes:
+    mensajes = _Mensajes(herramienta, entrada or {})
+    cuentas.cliente.app.state.cliente_claude = SimpleNamespace(messages=mensajes)
+    return mensajes
+
+
+@pytest.fixture(autouse=True)
+def _sin_cliente(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    yield
+    cuentas.cliente.app.state.cliente_claude = None
+
+
+@pytest.mark.bd
+def test_sin_clave_avisa_y_no_falla(cuentas: Any) -> None:
+    cab = _empresa_con_datos(cuentas, "Sin Clave", "sinclave@abasto.test")
+    assert cuentas.cliente.get("/api/v1/abastin/estado", headers=cab).json()["disponible"] is False
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+    assert r.status_code == 200
+    assert r.json()["disponible"] is False
+    assert "ANTHROPIC_API_KEY" in r.json()["texto"]
+
+
+@pytest.mark.bd
+def test_usa_el_modelo_y_los_numeros_del_motor(cuentas: Any) -> None:
+    cab = _empresa_con_datos(cuentas, "Con Claude", "conclaude@abasto.test")
+    _calcular(cuentas, cab)
+    sugerencia = cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"][0]
+    mensajes = _falso(cuentas, "explicar_producto", {"busqueda": "A1"})
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+    assert r.status_code == 200, r.text
+    assert r.json()["herramientas"] == ["explicar_producto"]
+    assert mensajes.llamadas[0]["model"] == MODELO == "claude-sonnet-5-5"
+    resultado = json.loads(r.json()["texto"])[0]
+    assert resultado["cantidad_a_comprar"] == sugerencia["cantidad_final"]
+    assert resultado["pasos_del_calculo"] == sugerencia["explicacion"]
+
+
+@pytest.mark.bd
+def test_una_empresa_no_ve_lo_de_otra(cuentas: Any) -> None:
+    uno = _empresa_con_datos(cuentas, "Abastin Uno", "abauno@abasto.test")
+    _calcular(cuentas, uno)
+    assert cuentas.cliente.post("/api/v1/ordenes", headers=uno).status_code == 200
+    otra = _empresa_con_datos(cuentas, "Abastin Dos", "abados@abasto.test")
+    _falso(cuentas, "ver_ordenes")
+    texto = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra).json()["texto"]
+    assert json.loads(texto) == []
+    _falso(cuentas, "ver_sugerencias")
+    texto = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra).json()["texto"]
+    assert "error" in json.loads(texto)
+
+
+@pytest.mark.anyio
+async def test_una_herramienta_desconocida_no_ejecuta_nada() -> None:
+    class Sesion:
+        async def execute(self, sentencia: Any) -> None:
+            assert str(sentencia) == str(text("SET TRANSACTION READ ONLY"))
+
+    assert "error" in await herramientas.ejecutar(Sesion(), "borrar_todo", {})  # type: ignore[arg-type]
+
+
+@pytest.mark.bd
+def test_el_arranque_guarda_lo_confirmado_por_empresa(cuentas: Any) -> None:
+    uno = _empresa_con_datos(cuentas, "Arranque Uno", "arruno@abasto.test")
+    otra = _empresa_con_datos(cuentas, "Arranque Dos", "arrdos@abasto.test")
+    assert cuentas.cliente.get("/api/v1/onboarding", headers=uno).json() == {
+        "estado": "no_iniciado",
+        "respuestas": {},
+        "revision": 1,
+    }
+    cuerpo = {"codigo": "OB02", "valor": {"dolor_principal": "quiebres"}}
+    r = cuentas.cliente.put("/api/v1/onboarding/respuestas", json=cuerpo, headers={**uno, "If-Match": '"1"'})
+    assert r.status_code == 204, r.text
+    malo = {"codigo": "OB99", "valor": {}}
+    assert cuentas.cliente.put("/api/v1/onboarding/respuestas", json=malo, headers={**uno, "If-Match": '"2"'}).status_code == 422
+    assert cuentas.cliente.post("/api/v1/onboarding/completar", headers=uno).status_code == 204
+    vista = cuentas.cliente.get("/api/v1/onboarding", headers=uno).json()
+    assert vista["estado"] == "completado"
+    assert vista["respuestas"] == {"OB02": {"dolor_principal": "quiebres"}}
+    assert cuentas.cliente.get("/api/v1/onboarding", headers=otra).json()["respuestas"] == {}
+
+
+@pytest.mark.bd
+def test_el_tablero_cuadra_con_las_sugerencias(cuentas: Any) -> None:
+    cab = _empresa_con_datos(cuentas, "Tablero", "tablero@abasto.test")
+    _calcular(cuentas, cab)
+    sugerencias = cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"]
+    tablero = cuentas.cliente.get("/api/v1/indicadores/tablero", headers=cab).json()
+    esperado = sum(s["cantidad_final"] * (s["costo_unitario_clp"] or 0) for s in sugerencias)
+    assert tablero["semaforo"]["compra"] == pytest.approx(esperado)
+    assert tablero["semaforo"]["total"] == len(sugerencias)
+    detalle = cuentas.cliente.get(f"/api/v1/sugerencias/{sugerencias[0]['id']}", headers=cab).json()
+    assert detalle["sugerencia"]["codigo"] == "A1"
+    assert detalle["ventas"]
