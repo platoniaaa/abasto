@@ -43,20 +43,28 @@ export default async function EntrarLocal() {
   if (!esLocal()) notFound();
   const lista = await cuentas();
   return (
-    <>
-      <h1>Entrada de prueba</h1>
-      <p>
-        <strong>Solo ambiente local.</strong> Esta pantalla no existe en otros ambientes.
-      </p>
-      {lista.length === 0 && <p>No hay cuentas. Corre la siembra: uv run --env-file .env python -m infra.seeds.prototipo</p>}
-      {lista.map((c) => (
-        <form key={c.correo} action={entrar}>
-          <input type="hidden" name="correo" value={c.correo} />
-          <button className="boton boton--primario" type="submit">
-            Entrar a {c.empresa}
-          </button>
-        </form>
-      ))}
-    </>
+    <div className="acceso">
+      <div className="acceso__caja">
+        {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
+        <img className="acceso__logo" src="/marca/abasto-logo-horizontal-petroleo.png" alt="abasto" width={720} height={152} />
+        <div className="tarjeta">
+          <h1>Entrada de prueba</h1>
+          <p className="sec">
+            <strong>Solo ambiente local.</strong> Esta pantalla no existe en otros ambientes.
+          </p>
+          {lista.length === 0 && <p>No hay cuentas. Corre la siembra: uv run --env-file .env python -m infra.seeds.prototipo</p>}
+          <div className="acceso__lista">
+            {lista.map((c) => (
+              <form key={c.correo} action={entrar}>
+                <input type="hidden" name="correo" value={c.correo} />
+                <button className="boton boton--primario" type="submit">
+                  Entrar a {c.empresa}
+                </button>
+              </form>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

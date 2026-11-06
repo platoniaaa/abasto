@@ -11,6 +11,7 @@ import { CABECERA_SOLICITUD, META_SOLICITUD, nuevaSolicitud } from "../lib/monit
 export const metadata: Metadata = {
   title: "Abasto",
   description: "Abasto te dice qué comprar, cuánto y cuándo.",
+  icons: { icon: "/marca/favicon.png", apple: "/marca/abasto-logo-icono.png" },
 };
 
 export default async function LayoutRaiz({ children }: { children: ReactNode }) {

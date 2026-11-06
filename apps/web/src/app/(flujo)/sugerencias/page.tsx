@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 
+import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
+import { IconoSemaforo } from "../IconoSemaforo";
 
 type Sugerencia = {
   id: string;
@@ -65,17 +67,62 @@ async function armar() {
 export default async function Sugerencias({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const r = await llamarApi<Salida>("/api/v1/sugerencias");
-  if (!r.ok) return <p className="error">{r.error.mensaje}</p>;
+  if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   const { corrida, sugerencias } = r.datos;
   const total = sugerencias.reduce((suma, s) => suma + s.cantidad_final * (s.costo_unitario_clp ?? 0), 0);
+  const enRiesgo = sugerencias.filter((s) => s.es_riesgo_quiebre).length;
+  const conExceso = sugerencias.filter((s) => !s.es_riesgo_quiebre && s.exceso > 0).length;
   return (
     <>
-      <h1>Sugerencias de compra</h1>
-      {error && <p className="error">{error}</p>}
-      <form action={calcular} className="fila-acciones">
+      <div className="encabezado">
+        <div>
+          <h1>Sugerencias de compra</h1>
+          {corrida && <p className="sec">Ventas hasta {corrida.fecha_corte}, promedio de {corrida.dias_ventana} días.</p>}
+        </div>
+      </div>
+      {error && <Aviso variante="error">{error}</Aviso>}
+      {corrida && (
+        <>
+          <section className="tarjeta destacada">
+            <div>
+              <h2 className="etq">Total a comprar</h2>
+              <p className="cifra">{clp(total)}</p>
+              <p className="sec">Sin IVA</p>
+            </div>
+            <form action={armar}>
+              <button className="boton boton--primario" type="submit">
+                Armar órdenes de compra
+              </button>
+            </form>
+          </section>
+          <div className="grilla grilla--3">
+            <div className="tarjeta luz luz--rojo">
+              <IconoSemaforo color="rojo" />
+              <div>
+                <div className="luz__numero">{num(enRiesgo)}</div>
+                <strong>En riesgo de quiebre</strong>
+              </div>
+            </div>
+            <div className="tarjeta luz luz--ambar">
+              <IconoSemaforo color="ambar" />
+              <div>
+                <div className="luz__numero">{num(conExceso)}</div>
+                <strong>Con sobrestock</strong>
+              </div>
+            </div>
+            <div className="tarjeta luz luz--verde">
+              <IconoSemaforo color="verde" />
+              <div>
+                <div className="luz__numero">{num(sugerencias.length - enRiesgo - conExceso)}</div>
+                <strong>En rango</strong>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+      <form action={calcular} className="tarjeta fila-acciones calculo">
         <label>
           Nivel de servicio
-          <br />
           <select name="nivel_servicio" defaultValue={String(corrida?.nivel_servicio ?? 0.95)}>
             {[0.85, 0.9, 0.95, 0.98, 0.99].map((n) => (
               <option key={n} value={n}>
@@ -86,12 +133,10 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
         </label>
         <label>
           Días recientes
-          <br />
           <input type="number" name="dias_recientes" defaultValue={90} min={7} max={365} />
         </label>
         <label>
           Días de cobertura
-          <br />
           <input type="number" name="dias_cobertura" defaultValue={corrida?.dias_cobertura ?? 14} min={0} max={120} />
         </label>
         <button className="boton boton--primario" type="submit">
@@ -101,14 +146,6 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
       {!corrida && <p>Aún no hay cálculo. Sube tus datos y presiona Calcular.</p>}
       {corrida && (
         <>
-          <p>
-            Ventas hasta {corrida.fecha_corte}, promedio de {corrida.dias_ventana} días. Total a comprar: <strong>{clp(total)}</strong> sin IVA.
-          </p>
-          <form action={armar}>
-            <button className="boton boton--primario" type="submit">
-              Armar órdenes de compra
-            </button>
-          </form>
           <div className="tabla-cont" role="region" aria-label="Sugerencias" tabIndex={0}>
             <table>
               <thead>
@@ -125,9 +162,8 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
               <tbody>
                 {sugerencias.map((s) => (
                   <tr key={s.id}>
-                    <td>
-                      {s.codigo}
-                      <br />
+                    <td className="prod">
+                      <span className="cod">{s.codigo}</span>
                       {s.descripcion}
                     </td>
                     <td>
@@ -137,14 +173,14 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
                     </td>
                     <td className="num">
                       {num(s.stock_fisico)}
-                      {s.transito > 0 && <><br />+{num(s.transito)} en tránsito</>}
+                      {s.transito > 0 && <small>+{num(s.transito)} en tránsito</small>}
                     </td>
                     <td className="num">{num(s.punto_pedido, 1)}</td>
                     <td className="num">
                       <strong>{num(s.cantidad_final)}</strong>
-                      {s.cantidad_ajustada !== null && <><br />(motor: {num(s.sugerido)})</>}
+                      {s.cantidad_ajustada !== null && <small>(motor: {num(s.sugerido)})</small>}
                     </td>
-                    <td>
+                    <td className="motivo">
                       {s.motivo_texto}{" "}
                       {s.es_riesgo_quiebre && <span className="sello sello--riesgo">Riesgo de quiebre</span>}
                       {s.exceso > 0 && <span className="sello sello--exceso">Sobrestock {num(s.exceso)} u</span>}
@@ -159,7 +195,7 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
                       {s.motivo_ajuste && <small>Ajuste: {s.motivo_ajuste}</small>}
                     </td>
                     <td>
-                      <form action={ajustar.bind(null, s.id)}>
+                      <form action={ajustar.bind(null, s.id)} className="ajuste">
                         <input type="number" name="cantidad" min={0} step="any" required defaultValue={s.cantidad_final} aria-label={`Cantidad de ${s.codigo}`} />
                         <input type="text" name="motivo" required minLength={3} placeholder="Motivo" aria-label={`Motivo de ${s.codigo}`} />
                         <button className="boton boton--secundario boton--pequeno" type="submit">

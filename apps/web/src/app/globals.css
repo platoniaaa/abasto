@@ -22,6 +22,11 @@
   /* Error: el único color de estado que usa la web de B1. */
   --error: #b3261e;
   --error-fondo: #fbeceb;
+  /* Estados que no son error. El teal nunca indica estado. */
+  --exito: #1f7a4d;
+  --exito-fondo: #e8f3ec;
+  --advertencia: #b45309;
+  --advertencia-fondo: #fdf3e3;
   /* Semáforo de stock: reservado para el estado del stock (B3 en adelante); nada de B1 lo usa. */
   --semaforo-verde: #1f7a4d;
   --semaforo-ambar: #f2b134;
@@ -50,6 +55,21 @@ body {
   font-size: 16px;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+body > main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+body > footer {
+  padding: 0.75rem 1.5rem;
+  border-top: 1px solid var(--borde);
+  background: var(--blanco);
+  color: var(--texto-2);
+  font-size: 0.85rem;
 }
 
 .pagina {
@@ -278,7 +298,7 @@ p {
   height: 0.9rem;
   margin-top: 0.3rem;
   border-radius: 50%;
-  background: var(--petroleo);
+  background: var(--texto-2);
 }
 
 .aviso__titulo {
@@ -286,11 +306,21 @@ p {
 }
 
 .aviso--atencion {
-  background: var(--blanco);
-  border-color: var(--petroleo);
+  background: var(--advertencia-fondo);
+  border-color: var(--advertencia);
+}
+
+.aviso--atencion .aviso__icono {
+  background: var(--advertencia);
+}
+
+.aviso--exito {
+  background: var(--exito-fondo);
+  border-color: var(--exito);
 }
 
 .aviso--exito .aviso__icono {
+  background: var(--exito);
   border-radius: 2px;
 }
 
@@ -442,6 +472,12 @@ td.num {
   color: var(--crema);
 }
 
+.marca img {
+  display: block;
+  width: 168px;
+  height: auto;
+}
+
 .simbolo {
   display: grid;
   flex: none;
@@ -485,6 +521,7 @@ td.num {
 .menu a {
   display: flex;
   align-items: center;
+  gap: 0.65rem;
   min-height: 44px;
   padding: 0.5rem 0.75rem;
   border-radius: var(--radio-s);
@@ -624,6 +661,37 @@ td.num {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Entrada */
+.acceso {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+
+.acceso__caja {
+  width: 100%;
+  max-width: 420px;
+}
+
+.acceso__logo {
+  display: block;
+  width: 220px;
+  height: auto;
+  margin: 0 auto 1.25rem;
+}
+
+.acceso__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.acceso__lista .boton {
+  width: 100%;
 }
 
 /* Páginas legales */

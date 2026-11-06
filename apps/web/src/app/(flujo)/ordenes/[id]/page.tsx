@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 
+import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
 import { clp, num } from "../../../../lib/flujo";
 
@@ -27,18 +28,22 @@ export default async function Orden({ params }: { params: Promise<{ id: string }
   const r = await llamarApi<Detalle>(`/api/v1/ordenes/${id}`);
   if (!r.ok) {
     if (r.estado === 404 || r.estado === 422) notFound();
-    return <p className="error">{r.error.mensaje}</p>;
+    return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   }
   const { orden, detalle } = r.datos;
   return (
     <>
-      <h1>Orden de compra N° {orden.numero}</h1>
-      <p>
-        {orden.proveedor} · {orden.sucursal} · <strong>{orden.estado === "enviada" ? "Enviada" : "Borrador"}</strong>
-      </p>
-      <div className="fila-acciones">
-        <a href={`/flujo/archivo/ordenes/${id}/excel`}>Descargar Excel</a>
-        <a href={`/flujo/archivo/ordenes/${id}/pdf`}>Descargar PDF</a>
+      <div className="encabezado">
+        <div>
+          <h1>Orden de compra N° {orden.numero}</h1>
+          <p className="sec">
+            {orden.proveedor} · {orden.sucursal}
+          </p>
+        </div>
+        <span className={`sello sello--${orden.estado === "enviada" ? "enviada" : "borrador"}`}>{orden.estado === "enviada" ? "Enviada" : "Borrador"}</span>
+        <div className="encabezado__der">
+        <a className="boton boton--secundario" href={`/flujo/archivo/ordenes/${id}/excel`}>Descargar Excel</a>
+        <a className="boton boton--secundario" href={`/flujo/archivo/ordenes/${id}/pdf`}>Descargar PDF</a>
         {orden.estado === "borrador" && (
           <form action={enviar.bind(null, id)}>
             <button className="boton boton--primario" type="submit">
@@ -46,7 +51,9 @@ export default async function Orden({ params }: { params: Promise<{ id: string }
             </button>
           </form>
         )}
+        </div>
       </div>
+      <div className="tabla-cont" role="region" aria-label="Líneas de la orden" tabIndex={0}>
       <table>
         <thead>
           <tr>
@@ -61,7 +68,7 @@ export default async function Orden({ params }: { params: Promise<{ id: string }
         <tbody>
           {detalle.map((l) => (
             <tr key={l.codigo}>
-              <td>{l.codigo}</td>
+              <td className="cod">{l.codigo}</td>
               <td>{l.descripcion}</td>
               <td className="num">{num(l.cantidad)}</td>
               <td className="num">{clp(l.costo_unitario_clp)}</td>
@@ -70,10 +77,15 @@ export default async function Orden({ params }: { params: Promise<{ id: string }
             </tr>
           ))}
         </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={4}>Total sin IVA</td>
+            <td className="num">{clp(orden.monto_total_clp)}</td>
+            <td />
+          </tr>
+        </tfoot>
       </table>
-      <p className="num">
-        <strong>Total sin IVA: {clp(orden.monto_total_clp)}</strong>
-      </p>
+      </div>
     </>
   );
 }

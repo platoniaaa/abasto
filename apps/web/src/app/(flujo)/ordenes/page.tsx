@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
 import { clp } from "../../../lib/flujo";
 
@@ -15,11 +16,18 @@ type Orden = {
 
 export default async function Ordenes() {
   const r = await llamarApi<Orden[]>("/api/v1/ordenes");
-  if (!r.ok) return <p className="error">{r.error.mensaje}</p>;
+  if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   return (
     <>
-      <h1>Órdenes de compra</h1>
-      {r.datos.length === 0 && <p>Aún no hay órdenes. Ármalas desde Sugerencias.</p>}
+      <div className="encabezado">
+        <div>
+          <h1>Órdenes de compra</h1>
+          <p className="sec">Montos sin IVA.</p>
+        </div>
+      </div>
+      {r.datos.length === 0 && <p className="tarjeta">Aún no hay órdenes. Ármalas desde Sugerencias.</p>}
+      {r.datos.length > 0 && (
+      <div className="tabla-cont" role="region" aria-label="Órdenes de compra" tabIndex={0}>
       <table>
         <thead>
           <tr>
@@ -39,13 +47,17 @@ export default async function Ordenes() {
               </td>
               <td>{o.proveedor}</td>
               <td>{o.sucursal}</td>
-              <td>{o.estado === "enviada" ? "Enviada" : "Borrador"}</td>
+              <td>
+                <span className={`sello sello--${o.estado === "enviada" ? "enviada" : "borrador"}`}>{o.estado === "enviada" ? "Enviada" : "Borrador"}</span>
+              </td>
               <td className="num">{o.lineas}</td>
               <td className="num">{clp(o.monto_total_clp)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
+      )}
     </>
   );
 }
