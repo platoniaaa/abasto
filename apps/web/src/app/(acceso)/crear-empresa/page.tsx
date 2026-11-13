@@ -7,6 +7,7 @@ import { llamarApi } from "../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { sesionActual } from "../../../lib/auth/sesion";
 import type { SesionApi } from "../../../lib/entrada";
+import { COOKIE_PLAN_INTERES } from "../../../lib/planes";
 
 function conError(mensaje: string): never {
   redirect(`/crear-empresa?error=${encodeURIComponent(mensaje)}`);
@@ -41,10 +42,17 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
   if (!sesion) redirect("/entrar");
   if (sesion.empresaActivaId) redirect("/inicio");
   const { error } = await searchParams;
+  // TODO(definitiva): con la solicitud de paso a Pago (01), mostrar su estado y cómo los contactamos, no solo este aviso.
+  const quierePago = (await cookies()).get(COOKIE_PLAN_INTERES)?.value === "pago";
   return (
     <>
       <h1>Registra tu empresa</h1>
       <p className="sec">Hola, {sesion.nombre}. Parte con el plan Gratis; el resto de los datos los vemos con Abastin.</p>
+      {quierePago && (
+        <div className="aviso info" role="status">
+          <p>Anotamos que te interesa el plan Pago. Partes en Gratis y, cuando lo conversemos, pasas a Pago con todos tus datos.</p>
+        </div>
+      )}
       <form className="form-col" action={registrar}>
         <div className="campo">
           <label htmlFor="empresa">Nombre de tu empresa</label>

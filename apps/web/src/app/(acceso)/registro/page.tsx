@@ -3,10 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { llamarAuth } from "../../../lib/auth/manejador";
+import { COOKIE_PLAN_INTERES, planElegido } from "../../../lib/planes";
 
 async function crear(datos: FormData) {
   "use server";
   const correo = String(datos.get("correo") ?? "").trim().toLowerCase();
+  const plan = planElegido(String(datos.get("plan") ?? ""));
   const cabeceras = new Headers(await headers());
   cabeceras.delete("cookie");
   const respuesta = await llamarAuth("/sign-up/email", {
@@ -16,19 +18,30 @@ async function crear(datos: FormData) {
   if (!respuesta.ok) {
     const cuerpo = (await respuesta.json().catch(() => null)) as { error?: { mensaje?: string; campos?: { mensaje: string }[] } } | null;
     const mensaje = cuerpo?.error?.campos?.[0]?.mensaje ?? cuerpo?.error?.mensaje ?? "No pudimos crear tu cuenta. Revisa los datos.";
-    redirect(`/registro?error=${encodeURIComponent(mensaje)}`);
+    redirect(`/registro?error=${encodeURIComponent(mensaje)}${plan ? `&plan=${plan}` : ""}`);
   }
-  (await cookies()).set("abasto_correo_pendiente", correo, { httpOnly: true, sameSite: "lax", maxAge: 3600, path: "/" });
+  const galletas = await cookies();
+  // Quien llegó desde "Hablemos" del plan Pago: crear-empresa se lo recuerda.
+  // TODO(definitiva): registrar la solicitud de paso a Pago (entidad solicitud_plan_pago, 01) en vez de solo recordarla en el navegador.
+  if (plan === "pago") galletas.set(COOKIE_PLAN_INTERES, plan, { httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600, path: "/" });
+  galletas.set("abasto_correo_pendiente", correo, { httpOnly: true, sameSite: "lax", maxAge: 3600, path: "/" });
   redirect("/verificar-correo");
 }
 
-export default async function CrearCuenta({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function CrearCuenta({ searchParams }: { searchParams: Promise<{ error?: string; plan?: string }> }) {
+  const { error, plan: planUrl } = await searchParams;
+  const plan = planElegido(planUrl);
   return (
     <>
       <h1>Crea tu cuenta</h1>
       <p className="sec">Después registras tu empresa y Abastin te ayuda a dejarla lista.</p>
+      {plan === "pago" && (
+        <div className="aviso info" role="status">
+          <p>Te interesa el plan Pago. Tu empresa parte en Gratis con todo lo que cargues, y conversamos el paso a Pago sin que pierdas nada.</p>
+        </div>
+      )}
       <form className="form-col" action={crear}>
+        {plan && <input type="hidden" name="plan" value={plan} />}
         <div className="campo">
           <label htmlFor="nombre">Tu nombre</label>
           <input id="nombre" name="nombre" type="text" autoComplete="name" required maxLength={80} />

@@ -1,0 +1,794 @@
+/* Portada pública ("/"). Archivo propio porque la política de seguridad no admite atributos `style`. Usa la paleta de
+   globals.css; el ámbar solo como relleno y el verde, ámbar y rojo del semáforo no aparecen. */
+
+.pt {
+  --pt-ancho: 1160px;
+  --pt-gutter: clamp(1rem, 4vw, 2rem);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  background: var(--crema);
+  font-size: 1.0625rem;
+}
+
+.pt-ancho {
+  width: 100%;
+  max-width: var(--pt-ancho);
+  margin: 0 auto;
+  padding: 0 var(--pt-gutter);
+}
+
+:where(.pt) h1,
+:where(.pt) h2,
+:where(.pt) h3 {
+  font-family: var(--fuente-marca);
+  color: var(--texto);
+  margin: 0;
+}
+
+:where(.pt) p {
+  margin: 0;
+}
+
+/* Botones */
+.pt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 1.1rem;
+  border: 2px solid var(--petroleo);
+  border-radius: 999px;
+  background: var(--petroleo);
+  color: var(--blanco);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pt-btn:hover {
+  border-color: var(--petroleo-oscuro);
+  background: var(--petroleo-oscuro);
+  color: var(--blanco);
+}
+
+.pt-btn--grande {
+  min-height: 52px;
+  padding: 0.7rem 1.6rem;
+  font-size: 1.0625rem;
+}
+
+.pt-btn--fantasma {
+  border-color: transparent;
+  background: transparent;
+  color: var(--petroleo);
+}
+
+.pt-btn--fantasma:hover {
+  border-color: transparent;
+  background: var(--azul-suave);
+  color: var(--petroleo-oscuro);
+}
+
+.pt-btn--borde {
+  background: transparent;
+  color: var(--petroleo);
+}
+
+.pt-btn--borde:hover {
+  background: var(--azul-suave);
+  color: var(--petroleo-oscuro);
+}
+
+.pt-btn--crema {
+  border-color: var(--crema);
+  background: var(--crema);
+  color: var(--petroleo);
+}
+
+.pt-btn--crema:hover {
+  border-color: var(--blanco);
+  background: var(--blanco);
+  color: var(--petroleo-oscuro);
+}
+
+.pt-btn--borde-claro {
+  border-color: var(--crema);
+  background: transparent;
+  color: var(--crema);
+}
+
+.pt-btn--borde-claro:hover {
+  border-color: var(--crema);
+  background: var(--petroleo-oscuro);
+  color: var(--blanco);
+}
+
+/* Cabecera */
+.pt-cabecera {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--borde);
+  background: var(--crema);
+}
+
+.pt-cabecera__fila {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: 68px;
+}
+
+.pt-logo {
+  display: inline-flex;
+  flex: none;
+}
+
+.pt-logo img {
+  display: block;
+  width: auto;
+  height: 32px;
+}
+
+.pt-nav {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.pt-nav a {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radio-s);
+  color: var(--texto);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pt-nav a:hover {
+  background: var(--azul-suave);
+  color: var(--petroleo-oscuro);
+}
+
+.pt-acceso {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+/* Héroe */
+.pt-heroe {
+  padding: clamp(2.5rem, 7vw, 5.5rem) 0 clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.pt-heroe__grilla {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 4rem);
+  align-items: center;
+}
+
+.pt-heroe h1 {
+  max-width: 11ch;
+  font-size: clamp(2.6rem, 6.4vw, 4.6rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--petroleo);
+}
+
+.pt-heroe__bajada {
+  max-width: 34rem;
+  margin-top: 1.5rem;
+  font-size: clamp(1.0625rem, 1.6vw, 1.25rem);
+  line-height: 1.55;
+}
+
+.pt-heroe__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.pt-nota {
+  margin-top: 1rem;
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+
+.pt-heroe__visual {
+  position: relative;
+  margin: 0;
+}
+
+.pt-heroe__img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* La tarjeta de ejemplo imita una sugerencia de la app: el remate memorable del héroe. */
+.pt-sugerencia {
+  position: absolute;
+  left: -1.5rem;
+  bottom: -1.5rem;
+  display: grid;
+  gap: 0.2rem;
+  max-width: 19rem;
+  padding: 1rem 1.15rem 1.1rem;
+  border: 1px solid var(--borde);
+  border-left: 6px solid var(--petroleo);
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: 0 10px 30px rgba(18, 38, 46, 0.12);
+}
+
+.pt-sugerencia__etiqueta {
+  color: var(--texto-2);
+  font-size: 0.8125rem;
+}
+
+.pt-sugerencia__producto {
+  font-weight: 700;
+}
+
+.pt-sugerencia__cifra {
+  font-family: var(--fuente-marca);
+  font-size: 1.3rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--petroleo);
+}
+
+.pt-sugerencia__porque {
+  margin-top: 0.35rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--borde);
+  color: var(--texto-2);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+/* Secciones */
+.pt-seccion {
+  padding: clamp(3.5rem, 8vw, 6rem) 0;
+  scroll-margin-top: 68px;
+}
+
+.pt-seccion--suave {
+  background: var(--azul-suave);
+}
+
+.pt-titulo {
+  max-width: 22ch;
+  font-size: clamp(1.75rem, 3.6vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.pt-intro {
+  max-width: 40rem;
+  margin-top: 1rem;
+  color: var(--texto-2);
+  font-size: 1.125rem;
+}
+
+/* El problema */
+.pt-problema {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: clamp(2rem, 5vw, 4rem);
+  align-items: start;
+}
+
+.pt-problema__lista {
+  display: grid;
+  gap: 1.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-problema__lista li {
+  padding-left: 1.25rem;
+  border-left: 4px solid var(--borde);
+}
+
+.pt-problema__lista h3 {
+  font-size: 1.25rem;
+}
+
+.pt-problema__lista p {
+  margin-top: 0.3rem;
+  color: var(--texto-2);
+}
+
+/* Cómo funciona */
+.pt-pasos__cabeza {
+  margin-bottom: 2.5rem;
+}
+
+.pt-pasos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.pt-paso {
+  position: relative;
+  padding: 1.5rem 1.25rem 1.5rem;
+  border-radius: var(--radio);
+  background: var(--blanco);
+}
+
+/* Línea que une los pasos en escritorio. */
+.pt-paso:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 2.6rem;
+  right: -1.25rem;
+  width: 1.25rem;
+  height: 2px;
+  background: var(--petroleo);
+}
+
+.pt-paso__numero {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  background: var(--petroleo);
+  color: var(--crema);
+  font-family: var(--fuente-marca);
+  font-weight: 800;
+  font-size: 1.15rem;
+}
+
+.pt-paso:last-child .pt-paso__numero {
+  background: var(--ambar);
+  color: var(--texto);
+}
+
+.pt-paso h3 {
+  font-size: 1.15rem;
+  line-height: 1.25;
+}
+
+.pt-paso p {
+  margin-top: 0.5rem;
+  color: var(--texto-2);
+  font-size: 1rem;
+}
+
+.pt-pasos__cierre {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(1.5rem, 4vw, 3rem);
+  align-items: center;
+  margin-top: 3rem;
+  padding: 1rem;
+  border-radius: var(--radio);
+  background: var(--crema);
+}
+
+.pt-pasos__cierre img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radio-s);
+}
+
+.pt-pasos__cierre p {
+  max-width: 30rem;
+  font-family: var(--fuente-marca);
+  font-size: clamp(1.2rem, 2.2vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--petroleo);
+}
+
+/* Abastin */
+.pt-abastin {
+  background: var(--petroleo);
+  color: var(--crema);
+}
+
+.pt-abastin .pt-titulo {
+  color: var(--blanco);
+}
+
+.pt-abastin .pt-intro {
+  color: var(--crema);
+}
+
+.pt-abastin__grilla {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
+  align-items: center;
+}
+
+.pt-abastin__lista {
+  display: grid;
+  gap: 0.85rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-abastin__lista li {
+  position: relative;
+  padding-left: 1.75rem;
+  color: var(--blanco);
+}
+
+.pt-abastin__lista li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--ambar);
+}
+
+.pt-chat {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border-radius: 20px;
+  background: var(--crema);
+  color: var(--texto);
+}
+
+.pt-chat__yo,
+.pt-chat__abastin {
+  max-width: 88%;
+  padding: 0.75rem 1rem;
+  border-radius: 16px;
+  line-height: 1.45;
+}
+
+.pt-chat__yo {
+  justify-self: end;
+  border-bottom-right-radius: 4px;
+  background: var(--petroleo);
+  color: var(--blanco);
+}
+
+.pt-chat__abastin {
+  border-bottom-left-radius: 4px;
+  background: var(--blanco);
+}
+
+.pt-chat__propuesta {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--blanco);
+}
+
+.pt-chat__cambio {
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radio-s);
+  background: var(--azul-suave);
+  font-weight: 700;
+}
+
+.pt-chat__botones {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pt-chat__confirmar,
+.pt-chat__ahora-no {
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.pt-chat__confirmar {
+  background: var(--petroleo);
+  color: var(--blanco);
+}
+
+.pt-chat__ahora-no {
+  color: var(--petroleo);
+}
+
+.pt-chat__pie {
+  color: var(--texto-2);
+  font-size: 0.875rem;
+}
+
+/* Planes */
+.pt-planes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  max-width: 920px;
+  margin: 2.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: clamp(1.5rem, 3vw, 2rem);
+  border: 1px solid var(--borde);
+  border-radius: 20px;
+  background: var(--blanco);
+}
+
+.pt-plan h3 {
+  font-size: 1.5rem;
+}
+
+.pt-plan__resumen {
+  color: var(--texto-2);
+}
+
+.pt-plan__precio strong {
+  display: block;
+  font-family: var(--fuente-marca);
+  font-size: 2.4rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.pt-plan__precio span {
+  color: var(--texto-2);
+  font-size: 0.95rem;
+}
+
+.pt-plan__incluye {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--borde);
+  list-style: none;
+}
+
+.pt-plan__incluye li {
+  position: relative;
+  padding-left: 1.5rem;
+}
+
+.pt-plan__incluye li::before {
+  content: "";
+  position: absolute;
+  left: 0.1rem;
+  top: 0.35em;
+  width: 0.45rem;
+  height: 0.8rem;
+  border: solid var(--petroleo);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+
+.pt-plan .pt-btn {
+  margin-top: auto;
+}
+
+.pt-plan--pago {
+  border-color: var(--petroleo);
+  background: var(--petroleo);
+  color: var(--crema);
+}
+
+.pt-plan--pago h3,
+.pt-plan--pago .pt-plan__precio strong {
+  color: var(--blanco);
+}
+
+.pt-plan--pago .pt-plan__resumen,
+.pt-plan--pago .pt-plan__precio span,
+.pt-plan--pago .pt-plan__incluye li {
+  color: var(--crema);
+}
+
+.pt-plan--pago .pt-plan__incluye {
+  border-top-color: rgba(247, 243, 234, 0.3);
+}
+
+.pt-plan--pago .pt-plan__incluye li::before {
+  border-color: var(--crema);
+}
+
+/* Preguntas */
+.pt-preguntas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: clamp(2rem, 5vw, 4rem);
+  align-items: start;
+}
+
+.pt-preguntas__lista {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.pt-preguntas details {
+  border-radius: var(--radio);
+  background: var(--blanco);
+}
+
+.pt-preguntas summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pt-preguntas summary::-webkit-details-marker {
+  display: none;
+}
+
+.pt-preguntas summary::after {
+  content: "+";
+  flex: none;
+  color: var(--petroleo);
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.pt-preguntas details[open] summary::after {
+  content: "–";
+}
+
+.pt-preguntas details p {
+  max-width: 40rem;
+  padding: 0 1.25rem 1.15rem;
+  color: var(--texto-2);
+}
+
+/* Cierre y pie */
+.pt-cierre {
+  padding: clamp(2.5rem, 6vw, 4rem) 0;
+  background: var(--petroleo-oscuro);
+}
+
+.pt-cierre__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.pt-cierre h2 {
+  color: var(--blanco);
+  font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.pt-cierre .pt-heroe__acciones {
+  margin-top: 0;
+}
+
+.pt-pie {
+  padding: 1.75rem 0;
+  background: var(--crema);
+}
+
+.pt-pie__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+
+.pt-pie__logo {
+  display: block;
+  width: auto;
+  height: 26px;
+}
+
+.pt-pie nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.pt-pie a {
+  color: var(--texto);
+}
+
+.pt-pie a:hover {
+  color: var(--petroleo);
+}
+
+/* Foco visible sobre fondos petróleo. */
+.pt-abastin :focus-visible,
+.pt-cierre :focus-visible,
+.pt-plan--pago :focus-visible {
+  outline-color: var(--crema);
+}
+
+@media (max-width: 960px) {
+  .pt-nav {
+    display: none;
+  }
+
+  .pt-acceso {
+    margin-left: auto;
+  }
+
+  .pt-heroe__grilla,
+  .pt-problema,
+  .pt-abastin__grilla,
+  .pt-preguntas,
+  .pt-pasos__cierre {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pt-heroe__visual {
+    max-width: 560px;
+  }
+
+  .pt-sugerencia {
+    left: 0.5rem;
+  }
+
+  .pt-pasos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pt-paso:not(:last-child)::after {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .pt-logo img {
+    height: 26px;
+  }
+
+  .pt-cabecera__fila {
+    gap: 0.5rem;
+    min-height: 60px;
+  }
+
+  .pt-acceso .pt-btn {
+    padding: 0.45rem 0.8rem;
+  }
+
+  .pt-heroe__acciones .pt-btn {
+    flex: 1 1 auto;
+  }
+
+  /* En teléfono la tarjeta de ejemplo deja de flotar y va debajo de la ilustración. */
+  .pt-sugerencia {
+    position: static;
+    max-width: none;
+    margin-top: -1.5rem;
+    margin-inline: 0.75rem;
+  }
+
+  .pt-pasos,
+  .pt-planes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
