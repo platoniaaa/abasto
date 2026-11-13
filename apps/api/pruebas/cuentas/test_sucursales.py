@@ -314,7 +314,7 @@ def test_cambiar_el_codigo_pide_confirmacion(cuentas) -> None:
 
 
 @pytest.mark.bd
-@pytest.mark.parametrize("extra", [{"rol": "bodega_central"}, {"prioridad_reparto": 1}, {"direccion": "Calle 1"}])
+@pytest.mark.parametrize("extra", [{"prioridad_reparto": 1}, {"direccion": "Calle 1"}])  # `rol` llegó con B8 (test_red)
 def test_los_campos_de_otros_bloques_no_se_aceptan_todavia(cuentas, extra: dict[str, object]) -> None:
     ana, a = empresa_con_limite_de_tres(cuentas)
     s2 = nueva_sucursal(cuentas, ana, a, "S2", "Sucursal Dos")

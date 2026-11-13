@@ -11,6 +11,7 @@ import polars as pl
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api.compras import traslados
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -411,8 +412,10 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
         )
     ).scalar_one()
     por_par = {(str(f.producto_id), str(f.sucursal_id)): f for f in base}
+    filas_motor = resultado.to_dicts()
+    red = await traslados.aplicar_red(sesion, filas_motor)  # B8: cambia la compra de los destinos antes de guardarla
     filas = []
-    for r in resultado.to_dicts():
+    for r in filas_motor:
         origen = por_par[(r["producto_id"], r["sucursal_id"])]
         filas.append(
             {
@@ -438,11 +441,12 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
                 "dias_para_agotar": None if r["dias_para_agotar"] is None else round(Decimal(str(r["dias_para_agotar"])), 2),
                 "exceso": _d(r["exceso"]),
                 "motivo": r["motivo"],
-                "explicacion": explicar(r, dias, parametros),
+                "explicacion": explicar(r, dias, parametros) + traslados.pasos_de_red(r, red),
             }
         )
     if filas:
         await sesion.execute(_INSERTAR_RESULTADO, filas)
+    await traslados.guardar_traslados(sesion, corrida_id, red, {str(f.producto_id): f.producto_id for f in base})
     return corrida_id
 
 

@@ -4,7 +4,7 @@ En B1 la API acepta solo `codigo`, `nombre`, `region_codigo`, `vende_al_publico`
 `confirmar_cambio_codigo`; el resto de los campos de la sucursal llega con su bloque (T11-2).
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 
 from pydantic import StringConstraints, field_validator
@@ -27,10 +27,14 @@ _NO_ANULABLES = ("codigo", "nombre", "vende_al_publico", "activa")
 class CrearSucursal(ModeloEntrada):
     """`POST /api/v1/sucursales`."""
 
+    CAMPOS_DE_NEGOCIO: ClassVar[frozenset[str]] = frozenset({"rol"})  # el rol de la sucursal (B8), no el de quien llama
+
     codigo: CodigoSucursal
     nombre: NombreSucursal
     region_codigo: CodigoRegion | None = None
     vende_al_publico: bool = True
+    rol: Literal["sucursal", "bodega_central"] = "sucursal"
+    """`bodega_central` exige `red_multisucursal` y es a lo más una por empresa (01 RF-PLAT-021, B8)."""
 
 
 class ActualizarSucursal(ModeloEntrada):

@@ -267,7 +267,15 @@ def verificar_permiso(contexto: ContextoC7, accion: Accion) -> None:
     Es el único control de permiso: la confirmación de una propuesta de Abastin lo llama con la acción del cambio
     (RF-PLAT-040.CA5).
     """
-    if not permitido(accion, actor_de(contexto)):
+    actor = actor_de(contexto)
+    if actor is Actor.SOPORTE_L and not permitido(accion, actor) and permitido(accion, Actor.SOPORTE_LE):
+        # 01 RF-ADM-041.CA3: el alcance de lectura rechaza toda escritura con su propio código.
+        raise ErrorAbasto(
+            CodigoError.SOPORTE_SOLO_LECTURA,
+            mensaje="Tu acceso de soporte es solo para ver: no puedes cambiar nada.",
+            detalle={"accion": accion.value},
+        )
+    if not permitido(accion, actor):
         raise ErrorAbasto(
             CodigoError.SIN_PERMISO,
             mensaje=f"No tienes permiso para {TEXTO_DE_ACCION[accion]}. Pídeselo a un Administrador de tu empresa.",

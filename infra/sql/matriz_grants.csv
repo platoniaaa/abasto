@@ -257,3 +257,17 @@ abasto_api,abasto,orden_compra_linea,tabla,INSERT
 abasto_api,abasto,orden_compra_linea,tabla,UPDATE
 abasto_api,abasto,orden_compra_linea,tabla,DELETE
 abasto_worker,abasto,orden_compra_linea,tabla,SELECT
+abasto_api,abasto,resumen_empresa,tabla,SELECT
+abasto_api,abasto,resumen_empresa,tabla,INSERT
+abasto_api,abasto,resumen_empresa,tabla,UPDATE
+abasto_worker,abasto,resumen_empresa,tabla,SELECT
+abasto_worker,abasto,resumen_empresa,tabla,INSERT
+abasto_worker,abasto,resumen_empresa,tabla,UPDATE
+abasto_api,abasto,resultado_traslado,tabla,SELECT
+abasto_api,abasto,resultado_traslado,tabla,INSERT
+abasto_worker,abasto,resultado_traslado,tabla,SELECT
+abasto_worker,abasto,resultado_traslado,tabla,INSERT
+abasto_worker,abasto,resultado_traslado,tabla,DELETE
+abasto_api,abasto,integracion_plan_pago,tabla,SELECT
+abasto_api,abasto,integracion_plan_pago,tabla,INSERT
+abasto_api,abasto,integracion_plan_pago,tabla,UPDATE

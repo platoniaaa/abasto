@@ -410,3 +410,66 @@ async def asignar_plan(
         "motivo": motivo,
     }
     return UUID(str((await sesion.execute(_CREAR_PLAN_ASIGNADO, parametros)).scalar_one()))
+
+
+# --- B2: panel del fundador (01 RF-ADM-003.CA2, RF-ADM-011, RF-ADM-012). Leen y cambian el plan de una empresa desde el
+# contexto de plataforma; siguen aquí porque este es el único módulo que nombra el plan.
+
+_ASIGNADO_DE = text(
+    "SELECT p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = :empresa_id AND pa.hasta IS NULL"
+)
+_HISTORIAL = text(
+    """
+    SELECT pa.id, p.codigo AS plan_codigo, p.nombre AS plan_nombre, pa.desde, pa.hasta, pa.precio_acordado_clp, pa.forma_cobro,
+           pa.limites_propios, pa.activado_por, pa.motivo
+      FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id
+     WHERE pa.empresa_id = :empresa_id
+     ORDER BY pa.desde DESC
+    """
+)
+
+
+def es_plan_gratis(codigo: str | None) -> bool:
+    """`True` si el código es el del plan Gratis (o no hay plan asignado, que C6 trata como Gratis)."""
+    return codigo is None or codigo == PLAN_POR_DEFECTO
+
+
+def es_plan_pago(codigo: str | None) -> bool:
+    """`True` si el código es el del plan al que lleva la integración (Pago)."""
+    return codigo == PLAN_DE_INTEGRACION
+
+
+async def plan_asignado_de(sesion: AsyncSession, empresa_id: UUID) -> str | None:
+    """El código del plan asignado vigente de `empresa_id`, leído desde el contexto de plataforma."""
+    return (await sesion.execute(_ASIGNADO_DE, {"empresa_id": empresa_id})).scalar()
+
+
+async def historial_de_planes(sesion: AsyncSession, empresa_id: UUID) -> list[RowMapping]:
+    """Los planes asignados de `empresa_id`, del más nuevo al más viejo (01 RF-ADM-003.CA2)."""
+    return list((await sesion.execute(_HISTORIAL, {"empresa_id": empresa_id})).mappings().all())
+
+
+async def activar_plan_pago(
+    sesion: AsyncSession,
+    empresa_id: UUID,
+    *,
+    activado_por: UUID,
+    solicitud_plan_pago_id: UUID,
+    precio_acordado_clp: Decimal,
+    forma_cobro: str,
+    limites_propios: Mapping[str, Valor] | None,
+    motivo: str,
+) -> UUID:
+    """Cierra el plan vigente y asigna Pago (01 RF-ADM-012.CA2), en la transacción de `sesion`."""
+    return await asignar_plan(
+        sesion,
+        empresa_id,
+        PLAN_DE_INTEGRACION,
+        motivo,
+        limites_propios=limites_propios,
+        activado_por=activado_por,
+        precio_acordado_clp=precio_acordado_clp,
+        forma_cobro=forma_cobro,
+        solicitud_plan_pago_id=solicitud_plan_pago_id,
+    )
