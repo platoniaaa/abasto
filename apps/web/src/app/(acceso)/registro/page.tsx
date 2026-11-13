@@ -28,13 +28,13 @@ async function crear(datos: FormData) {
   redirect("/verificar-correo");
 }
 
-export default async function CrearCuenta({ searchParams }: { searchParams: Promise<{ error?: string; plan?: string }> }) {
-  const { error, plan: planUrl } = await searchParams;
+export default async function CrearCuenta({ searchParams }: { searchParams: Promise<{ error?: string; plan?: string; correo?: string }> }) {
+  const { error, plan: planUrl, correo } = await searchParams;
   const plan = planElegido(planUrl);
   return (
     <>
       <h1>Crea tu cuenta</h1>
-      <p className="sec">Después registras tu empresa y Abastin te ayuda a dejarla lista.</p>
+      <p className="sec">{correo ? "Con tu cuenta te unes a la empresa que te invitó." : "Después registras tu empresa y Abastin te ayuda a dejarla lista."}</p>
       {plan === "pago" && (
         <div className="aviso info" role="status">
           <p>Te interesa el plan Pago. Tu empresa parte en Gratis con todo lo que cargues, y conversamos el paso a Pago sin que pierdas nada.</p>
@@ -48,7 +48,7 @@ export default async function CrearCuenta({ searchParams }: { searchParams: Prom
         </div>
         <div className="campo">
           <label htmlFor="correo">Correo</label>
-          <input id="correo" name="correo" type="email" autoComplete="email" required />
+          <input id="correo" name="correo" type="email" autoComplete="email" required defaultValue={correo ?? ""} />
         </div>
         <div className="campo">
           <label htmlFor="clave">Contraseña</label>

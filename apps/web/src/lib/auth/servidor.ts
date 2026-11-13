@@ -135,6 +135,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       async sendResetPassword({ user, url }) {
         // 3 por hora por correo (decisión 14.6); al pasarse no se envía nada y la respuesta es la misma.
         if (!(await puedeEnviarCorreoCuenta(dependencias.pool, "correo-recuperacion", user.email))) return;
+        guardarEnlaceLocal(user.email, url, "recuperacion");
         await dependencias.correo.enviar({
           plantilla: "recuperacion",
           destinatario: user.email,

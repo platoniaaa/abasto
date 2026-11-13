@@ -17,3 +17,13 @@ export function puede(accion: Accion, actor: Actor): boolean {
 export function textoDeAccion(accion: Accion): string {
   return textos[accion] ?? accion;
 }
+
+/** El Encargado es el único rol con sucursales asignadas (00 §9): las invitaciones y los cambios de rol se las piden. */
+export function rolConSucursales(rol: string): boolean {
+  return rol === "encargado_sucursal";
+}
+
+/** Dar o quitar el rol Administrador pide reautenticación (T12-3); la pantalla del equipo no lo ofrece todavía. */
+export function esRolAdministrador(rol: string): boolean {
+  return rol === "administrador";
+}

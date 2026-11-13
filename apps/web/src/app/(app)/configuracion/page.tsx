@@ -5,11 +5,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
+import { enlaceDeInvitacionLocal } from "../../../lib/buzon_local";
+import { esRolAdministrador, rolConSucursales } from "../../../lib/permisos";
 
 type Empresa = { revision: number; nombre_fantasia: string; razon_social: string | null; rut: string | null; rubro: string | null };
 type Sucursal = { id: string; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean };
 type Sucursales = { datos: Sucursal[]; uso_sucursales: number | null; limite_sucursales: number | null };
-type Membresia = { id: string; usuario: { nombre: string | null; correo: string }; rol: string; estado: string };
+type Membresia = { id: string; revision: number; usuario: { nombre: string | null; correo: string }; rol: string; estado: string };
 type Invitacion = { id: string; correo: string; rol: string; estado: string };
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
@@ -44,11 +46,29 @@ async function invitar(datos: FormData) {
   "use server";
   const r = await llamarApi("/api/v1/invitaciones", {
     metodo: "POST",
-    cuerpo: { correo: String(datos.get("correo") ?? "").trim(), rol: String(datos.get("funcion")) },
+    cuerpo: {
+      correo: String(datos.get("correo") ?? "").trim(),
+      rol: String(datos.get("funcion")),
+      // El Encargado necesita al menos una sucursal (01 RF-PLAT-030); los demás roles ven todas.
+      sucursal_ids: rolConSucursales(String(datos.get("funcion"))) ? datos.getAll("sucursal").map(String) : [],
+    },
     idempotencia: randomUUID(),
   });
   if (!r.ok) volver(r.error.campos?.[0]?.mensaje ?? r.error.mensaje);
   volver(undefined, "Invitación creada.");
+}
+
+async function cambiarRol(id: string, revision: number, datos: FormData) {
+  "use server";
+  const rol = String(datos.get("rol"));
+  // Cambiar entre Comprador y Encargado no pide reautenticación; dar o quitar Administrador sí (T12-3), y eso queda para T17.
+  const r = await llamarApi(`/api/v1/membresias/${id}`, {
+    metodo: "PATCH",
+    revision,
+    cuerpo: { rol, sucursal_ids: rolConSucursales(rol) ? datos.getAll("sucursal").map(String) : [] },
+  });
+  if (!r.ok) volver(r.error.campos?.[0]?.mensaje ?? r.error.mensaje);
+  volver(undefined, "Cambié el rol.");
 }
 
 export default async function Configuracion({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
@@ -61,6 +81,8 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
   ]);
   if (!e.ok) return <div className="aviso error"><p>{e.error.mensaje}</p></div>;
   const empresa = e.datos;
+  const pendientes = i.ok ? i.datos.datos.filter((x) => x.estado === "pendiente") : [];
+  const enlaces = await Promise.all(pendientes.map((x) => enlaceDeInvitacionLocal(x.correo)));
   return (
     <>
       <div className="encabezado">
@@ -113,10 +135,41 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
         <h2 id="t-eq">Equipo</h2>
         <ul className="lista-limpia">
           {m.ok && m.datos.datos.map((x) => (
-            <li className="fila-dato" key={x.id}><span>{x.usuario.nombre ?? x.usuario.correo}<div className="sec">{x.usuario.correo}</div></span><span>{ROLES[x.rol] ?? x.rol}</span></li>
+            <li className="fila-dato" key={x.id}>
+              <span>{x.usuario.nombre ?? x.usuario.correo}<div className="sec">{x.usuario.correo}</div></span>
+              {esRolAdministrador(x.rol) || !s.ok ? (
+                <span>{ROLES[x.rol] ?? x.rol}</span>
+              ) : (
+                <form className="acciones-fila" action={cambiarRol.bind(null, x.id, x.revision)}>
+                  <label className="oculto-visual" htmlFor={`rol-${x.id}`}>Rol de {x.usuario.correo}</label>
+                  <select id={`rol-${x.id}`} name="rol" defaultValue={x.rol}>
+                    <option value="comprador">Comprador</option>
+                    <option value="encargado_sucursal">Encargado de sucursal</option>
+                  </select>
+                  {s.datos.datos.filter((y) => y.activa).map((y) => (
+                    <label className="check" key={y.id}>
+                      <input type="checkbox" name="sucursal" value={y.id} defaultChecked />
+                      {y.nombre}
+                    </label>
+                  ))}
+                  <button className="btn sec2 peq" type="submit">Cambiar rol</button>
+                </form>
+              )}
+            </li>
           ))}
-          {i.ok && i.datos.datos.filter((x) => x.estado === "pendiente").map((x) => (
-            <li className="fila-dato" key={x.id}><span>{x.correo}<div className="sec">{ROLES[x.rol] ?? x.rol}</div></span><span className="chip amarillo">Invitación pendiente</span></li>
+          {pendientes.map((x, n) => (
+            <li className="fila-dato" key={x.id}>
+              <span>
+                {x.correo}
+                <div className="sec">{ROLES[x.rol] ?? x.rol}</div>
+                {enlaces[n] && (
+                  <div className="sec">
+                    <strong>Solo ambiente local:</strong> <a className="link-local" href={enlaces[n]}>enlace de la invitación</a>
+                  </div>
+                )}
+              </span>
+              <span className="chip amarillo">Invitación pendiente</span>
+            </li>
           ))}
         </ul>
         <form action={invitar} className="filtros mt">
@@ -129,6 +182,17 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
               <option value="administrador">Administrador</option>
             </select>
           </div>
+          {s.ok && (
+            <fieldset className="campo">
+              <legend>Sucursales (solo para Encargado)</legend>
+              {s.datos.datos.filter((x) => x.activa).map((x) => (
+                <label className="check" key={x.id}>
+                  <input type="checkbox" name="sucursal" value={x.id} />
+                  {x.nombre}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <button className="btn sec2" type="submit">Invitar</button>
         </form>
       </section>
