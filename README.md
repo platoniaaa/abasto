@@ -148,6 +148,16 @@ Con la base levantada, en PowerShell: `powershell -ExecutionPolicy Bypass -File 
 
 `node pruebas_e2e/recorrido_cliente_local.mjs` recorre todo en un navegador (`BASE`, `CAPTURAS`).
 
+## Panel del fundador (solo local)
+
+La marca de super-admin no se da desde la web ni la API: solo con el comando `abasto-admin`, que corre con `BD_MIGRACIONES_URL` y exige una cuenta que ya existe, con el correo verificado y sin empresas (01 RF-ADM-001.CA1).
+
+1. Crea la cuenta del fundador. Con tu correo real: regístrate en `/registro`, abre el enlace de verificación (en local aparece en pantalla) y **no** crees una empresa. Para una cuenta de prueba: `uv run --env-file .env python -m infra.seeds.fundador_local` deja `fundador@abasto.test` verificada y su contraseña en `.local/credenciales_prueba.json`.
+2. Dale la marca: `uv run --env-file .env abasto-admin otorgar-super-admin <correo>`. Responde `Listo: <correo> ahora es super-admin (n de m).`; repetirlo no cambia nada.
+3. Entra en `/entrar` con esa cuenta (o en `/entrar-local`, botón «Entrar a Panel del fundador»): vas directo a `/plataforma`.
+
+El panel muestra empresas, solicitudes de plan Pago (agendar, integrar, activar a mano, descartar), la integración del sistema de ventas y el acceso de soporte. Para ver datos de una empresa, pide el acceso en su ficha; un Administrador lo autoriza en «Plan y soporte» y recién ahí aparece «Entrar en modo soporte». `powershell -ExecutionPolicy Bypass -File infra/local/levantar_3030.ps1 -Construir` levanta esta rama en 8030 y 3030.
+
 ## 5. Más documentación
 
 - `docs/operacion/versiones.md`: versiones fijadas y la regla de los 14 días.
