@@ -4,6 +4,16 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 type Mensaje = { autor: "persona" | "abastin"; texto: string };
 type Contexto = { codigo: string; descripcion: string };
+export type Uso = { usado_usd: number; tope_usd: number; fraccion: number; aviso: boolean; alcanzado: boolean };
+type Resumen = { id: string; titulo: string; ultima_actividad_en: string; mensajes: number };
+type Respuesta = {
+  disponible?: boolean;
+  texto?: string;
+  conversacion_id?: string | null;
+  tope_alcanzado?: boolean;
+  uso?: Uso | null;
+  error?: { mensaje?: string };
+};
 
 const EVENTO = "abrir-abastin";
 const SUGERIDAS = ["¿Qué debería comprar hoy?", "¿Qué productos están en riesgo de quiebre?", "¿Cómo van mis órdenes?"];
@@ -21,12 +31,25 @@ export function BotonAbastin({ codigo, descripcion }: Contexto) {
   );
 }
 
-export function PanelAbastin({ avisoInicial }: { avisoInicial: string | null }) {
+function textoDeUso(uso: Uso): string | null {
+  if (uso.alcanzado) return `Tu empresa usó todo el tope de Abastin de este mes (${uso.tope_usd.toFixed(2)} USD).`;
+  if (uso.aviso) return `Tu empresa ya usó el ${Math.round(uso.fraccion * 100)}% del tope de Abastin de este mes.`;
+  return null;
+}
+
+const fechaHora = (iso: string) =>
+  new Date(iso).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" });
+
+export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: string | null; usoInicial: Uso | null }) {
   const [abierto, setAbierto] = useState(false);
+  const [pestana, setPestana] = useState<"conversacion" | "conversaciones">("conversacion");
   const [contexto, setContexto] = useState<Contexto | null>(null);
+  const [conversacionId, setConversacionId] = useState<string | null>(null);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
+  const [guardadas, setGuardadas] = useState<Resumen[] | null>(null);
   const [revisando, setRevisando] = useState(false);
   const [aviso, setAviso] = useState(avisoInicial);
+  const [uso, setUso] = useState<Uso | null>(usoInicial);
   const [texto, setTexto] = useState("");
   const conversacion = useRef<HTMLDivElement>(null);
 
@@ -51,6 +74,32 @@ export function PanelAbastin({ avisoInicial }: { avisoInicial: string | null }) 
     conversacion.current?.scrollTo(0, conversacion.current.scrollHeight);
   }, [mensajes, revisando]);
 
+  async function verConversaciones() {
+    setPestana("conversaciones");
+    try {
+      const r = await fetch("/flujo/abastin/conversaciones");
+      setGuardadas(r.ok ? ((await r.json()) as Resumen[]) : []);
+    } catch {
+      setGuardadas([]);
+    }
+  }
+
+  async function retomar(id: string) {
+    const r = await fetch(`/flujo/abastin/conversaciones/${id}`);
+    if (!r.ok) return;
+    const datos = (await r.json()) as { mensajes: { rol: string; texto: string }[] };
+    setConversacionId(id);
+    setContexto(null);
+    setMensajes(datos.mensajes.map((m) => ({ autor: m.rol === "usuario" ? "persona" : "abastin", texto: m.texto })));
+    setPestana("conversacion");
+  }
+
+  function nueva() {
+    setConversacionId(null);
+    setMensajes([]);
+    setPestana("conversacion");
+  }
+
   async function preguntar(pregunta: string) {
     const lista: Mensaje[] = [...mensajes, { autor: "persona", texto: pregunta }];
     setMensajes(lista);
@@ -60,14 +109,19 @@ export function PanelAbastin({ avisoInicial }: { avisoInicial: string | null }) 
       const r = await fetch("/flujo/abastin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mensajes: lista.slice(-40), producto: contexto?.codigo }),
+        body: JSON.stringify({ texto: pregunta, conversacion_id: conversacionId, producto: contexto?.codigo, mensaje_cliente_id: crypto.randomUUID() }),
       });
-      const datos = (await r.json()) as { disponible?: boolean; texto?: string; error?: { mensaje?: string } };
+      const datos = (await r.json()) as Respuesta;
+      if (datos.uso) setUso(datos.uso);
       if (datos.disponible === false) {
         setAviso(datos.texto ?? "Abastin no está disponible.");
         setMensajes(mensajes);
+      } else if (datos.tope_alcanzado) {
+        setAviso(datos.texto ?? "Tu empresa usó todo el tope de Abastin de este mes.");
+        setMensajes(mensajes);
       } else {
         setAviso(null);
+        if (datos.conversacion_id) setConversacionId(datos.conversacion_id);
         setMensajes([...lista, { autor: "abastin", texto: datos.texto ?? datos.error?.mensaje ?? "No pude responder." }]);
       }
     } catch {
@@ -85,6 +139,8 @@ export function PanelAbastin({ avisoInicial }: { avisoInicial: string | null }) 
   if (!abierto) return null;
   const dichas = mensajes.filter((m) => m.autor === "persona").map((m) => m.texto);
   const sugeridas = (contexto ? SUGERIDAS_PRODUCTO : SUGERIDAS).filter((t) => !dichas.includes(t));
+  const avisoUso = uso ? textoDeUso(uso) : null;
+  const bloqueado = uso?.alcanzado ?? false;
   return (
     <>
       <button className="velo" type="button" aria-label="Cerrar Abastin" onClick={() => setAbierto(false)} />
@@ -99,55 +155,88 @@ export function PanelAbastin({ avisoInicial }: { avisoInicial: string | null }) 
             Cerrar
           </button>
         </header>
-        <div className="meta">Solo leo tus datos: no guardo nada. Los números vienen del cálculo de Abasto.</div>
-        <div className="conv" ref={conversacion} aria-live="polite">
-          {aviso && (
-            <div className="aviso alerta" role="status">
-              <p>{aviso}</p>
-            </div>
-          )}
-          <div className="msg aba">
-            <span className="quien">Abastin</span>
-            <p>
-              Hola, soy Abastin, el asistente de IA de Abasto.
-              {contexto ? ` Veo que estás mirando ${contexto.descripcion}. ¿Qué quieres saber?` : " ¿En qué te ayudo?"}
-            </p>
-          </div>
-          {mensajes.map((m, i) =>
-            m.autor === "persona" ? (
-              <div className="msg yo" key={i}>
-                <span className="oculto-visual">Tú: </span>
-                {m.texto}
-              </div>
-            ) : (
-              <div className="msg aba" key={i}>
-                <span className="quien">Abastin</span>
-                <p>{m.texto}</p>
-              </div>
-            ),
-          )}
-          {revisando && (
-            <p className="revisando" role="status">
-              Abastin está revisando tus datos…
-            </p>
-          )}
-        </div>
-        <div className="sugeridas" aria-label="Preguntas sugeridas">
-          {sugeridas.map((t) => (
-            <button key={t} type="button" disabled={revisando} onClick={() => void preguntar(t)}>
-              {t}
-            </button>
-          ))}
-        </div>
-        <form className="escribir" onSubmit={enviar}>
-          <label className="oculto-visual" htmlFor="aba-txt">
-            Escribe tu pregunta
-          </label>
-          <textarea id="aba-txt" maxLength={2000} placeholder="Escribe tu pregunta…" value={texto} onChange={(e) => setTexto(e.target.value)} />
-          <button className="btn" type="submit" disabled={revisando}>
-            Enviar
+        <div className="tabs" role="tablist" aria-label="Secciones de Abastin">
+          <button type="button" role="tab" aria-selected={pestana === "conversacion"} onClick={() => setPestana("conversacion")}>
+            Conversación
           </button>
-        </form>
+          <button type="button" role="tab" aria-selected={pestana === "conversaciones"} onClick={() => void verConversaciones()}>
+            Conversaciones
+          </button>
+        </div>
+        <div className="meta">
+          Solo leo tus datos y no cambio nada. Tus conversaciones quedan guardadas y solo tú las ves.
+          {uso && uso.tope_usd > 0 && ` Uso de IA del mes: ${Math.round(uso.fraccion * 100)}% del tope.`}
+        </div>
+        {pestana === "conversaciones" ? (
+          <div className="conv" role="tabpanel" aria-label="Conversaciones guardadas">
+            <button className="btn sec2 peq mb" type="button" onClick={nueva}>
+              Nueva conversación
+            </button>
+            {guardadas === null && <p className="revisando">Buscando tus conversaciones…</p>}
+            {guardadas?.length === 0 && <p className="sec">Todavía no tienes conversaciones guardadas.</p>}
+            <ul className="lista-limpia">
+              {guardadas?.map((c) => (
+                <li key={c.id} className="fila-dato">
+                  <button className="link-boton" type="button" onClick={() => void retomar(c.id)}>
+                    {c.titulo}
+                  </button>
+                  <span className="sec">{fechaHora(c.ultima_actividad_en)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <>
+            <div className="conv" ref={conversacion} aria-live="polite" role="tabpanel" aria-label="Conversación">
+              {(aviso || avisoUso) && (
+                <div className="aviso alerta" role="status">
+                  <p>{aviso ?? avisoUso}</p>
+                </div>
+              )}
+              <div className="msg aba">
+                <span className="quien">Abastin</span>
+                <p>
+                  Hola, soy Abastin, el asistente de IA de Abasto.
+                  {contexto ? ` Veo que estás mirando ${contexto.descripcion}. ¿Qué quieres saber?` : " ¿En qué te ayudo?"}
+                </p>
+              </div>
+              {mensajes.map((m, i) =>
+                m.autor === "persona" ? (
+                  <div className="msg yo" key={i}>
+                    <span className="oculto-visual">Tú: </span>
+                    {m.texto}
+                  </div>
+                ) : (
+                  <div className="msg aba" key={i}>
+                    <span className="quien">Abastin</span>
+                    <p>{m.texto}</p>
+                  </div>
+                ),
+              )}
+              {revisando && (
+                <p className="revisando" role="status">
+                  Abastin está revisando tus datos…
+                </p>
+              )}
+            </div>
+            <div className="sugeridas" aria-label="Preguntas sugeridas">
+              {sugeridas.map((t) => (
+                <button key={t} type="button" disabled={revisando || bloqueado} onClick={() => void preguntar(t)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <form className="escribir" onSubmit={enviar}>
+              <label className="oculto-visual" htmlFor="aba-txt">
+                Escribe tu pregunta
+              </label>
+              <textarea id="aba-txt" maxLength={2000} placeholder="Escribe tu pregunta…" value={texto} disabled={bloqueado} onChange={(e) => setTexto(e.target.value)} />
+              <button className="btn" type="submit" disabled={revisando || bloqueado}>
+                Enviar
+              </button>
+            </form>
+          </>
+        )}
       </aside>
     </>
   );

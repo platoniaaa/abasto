@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { armarOrdenes } from "../acciones";
+
 export type Sugerencia = {
   id: string;
   codigo: string;
@@ -29,6 +31,13 @@ const n = (v: number, d = 0) => v.toLocaleString("es-CL", { maximumFractionDigit
 const clp = (v: number) => `$${Math.round(v).toLocaleString("es-CL")}`;
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+// El semáforo de cada fila, con las mismas reglas que las tarjetas del resumen (RF-SUG-002): riesgo de quiebre, sobrestock o en rango.
+export type Semaforo = "riesgo" | "sobrestock" | "en_rango";
+export const semaforoDe = (s: Sugerencia): Semaforo => (s.es_riesgo_quiebre ? "riesgo" : s.exceso > 0 ? "sobrestock" : "en_rango");
+const TEXTO_SEMAFORO: Record<Semaforo, string> = { riesgo: "Riesgo de quiebre", sobrestock: "Sobrestock", en_rango: "En rango" };
+const COLOR_SEMAFORO: Record<Semaforo, string> = { riesgo: "rojo", sobrestock: "amarillo", en_rango: "verde" };
+const ordenable = (s: Sugerencia) => s.cantidad_final > 0 && s.proveedor !== null;
+
 const AYUDAS: [string, string, boolean][] = [
   ["Proveedor", "A quién se le compra este producto para esta sucursal.", false],
   ["Disponible", "Lo que tienes para vender hoy. Si el stock es negativo, cuenta como 0.", true],
@@ -42,19 +51,33 @@ const AYUDAS: [string, string, boolean][] = [
   ["Valor", "Lo que cuesta, sin IVA.", true],
 ];
 
-export function Lista({ sugerencias, filtro }: { sugerencias: Sugerencia[]; filtro: string | undefined }) {
+export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugerencia[]; filtro: string | undefined; puedeArmar: boolean }) {
   const [buscar, setBuscar] = useState("");
   const [proveedor, setProveedor] = useState("");
   const [soloCompra, setSoloCompra] = useState(filtro === undefined);
-  const [soloRiesgo, setSoloRiesgo] = useState(filtro === "riesgo");
+  const inicial = filtro === "riesgo" || filtro === "sobrestock" || filtro === "en_rango" ? filtro : "";
+  const [semaforo, setSemaforo] = useState<Semaforo | "">(inicial);
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set());
   const proveedores = useMemo(() => [...new Set(sugerencias.map((s) => s.proveedor).filter((p) => p !== null))].sort(), [sugerencias]);
   const b = sinTildes(buscar.trim());
   const lista = sugerencias.filter((s) => {
     if (b) return sinTildes(`${s.codigo} ${s.descripcion ?? ""}`).includes(b);
     if (proveedor && s.proveedor !== proveedor) return false;
     if (soloCompra && s.cantidad_final <= 0) return false;
-    return !soloRiesgo || s.es_riesgo_quiebre;
+    return !semaforo || semaforoDe(s) === semaforo;
   });
+  const ordenables = lista.filter(ordenable);
+  const todasElegidas = ordenables.length > 0 && ordenables.every((s) => elegidas.has(s.id));
+  const marcar = (ids: string[], si: boolean) =>
+    setElegidas((antes) => {
+      const nuevas = new Set(antes);
+      for (const id of ids) {
+        if (si) nuevas.add(id);
+        else nuevas.delete(id);
+      }
+      return nuevas;
+    });
+  const valorElegido = sugerencias.filter((s) => elegidas.has(s.id)).reduce((t, s) => t + s.cantidad_final * (s.costo_unitario_clp ?? 0), 0);
   return (
     <>
       <form className="filtros tarjeta" role="search" aria-label="Filtros de sugerencias" onSubmit={(e) => e.preventDefault()}>
@@ -71,10 +94,27 @@ export function Lista({ sugerencias, filtro }: { sugerencias: Sugerencia[]; filt
             ))}
           </select>
         </div>
+        <div className="campo">
+          <label htmlFor="f-sem">Semáforo</label>
+          <select id="f-sem" value={semaforo} onChange={(e) => setSemaforo(e.target.value as Semaforo | "")}>
+            <option value="">Todos</option>
+            <option value="riesgo">Riesgo de quiebre</option>
+            <option value="sobrestock">Sobrestock</option>
+            <option value="en_rango">En rango</option>
+          </select>
+        </div>
         <label className="check"><input type="checkbox" checked={soloCompra} onChange={(e) => setSoloCompra(e.target.checked)} />Solo con compra</label>
-        <label className="check"><input type="checkbox" checked={soloRiesgo} onChange={(e) => setSoloRiesgo(e.target.checked)} />Solo en riesgo de quiebre</label>
       </form>
-      <p><strong>{lista.length}</strong> productos</p>
+      <div className="acciones-fila entre mb">
+        <p className="sin-margen"><strong>{lista.length}</strong> productos</p>
+        {puedeArmar && (
+          <form action={armarOrdenes} className="acciones-fila">
+            {[...elegidas].map((id) => <input key={id} type="hidden" name="sugerencia" value={id} />)}
+            <span className="sec">{elegidas.size} elegidos · {clp(valorElegido)}</span>
+            <button className="btn" type="submit" disabled={elegidas.size === 0}>Crear OC con los elegidos</button>
+          </form>
+        )}
+      </div>
       {lista.length === 0 && <div className="tarjeta"><p className="sin-margen">No hay productos con estos filtros.</p></div>}
       {lista.length > 0 && (
         <>
@@ -83,6 +123,11 @@ export function Lista({ sugerencias, filtro }: { sugerencias: Sugerencia[]; filt
               <caption className="oculto-visual">Sugerencias de compra por producto</caption>
               <thead>
                 <tr>
+                  {puedeArmar && (
+                    <th scope="col">
+                      <input type="checkbox" aria-label="Elegir todos los visibles" checked={todasElegidas} disabled={ordenables.length === 0} onChange={(e) => marcar(ordenables.map((s) => s.id), e.target.checked)} />
+                    </th>
+                  )}
                   <th scope="col">Producto</th>
                   {AYUDAS.map(([t, a, numero]) => (
                     <th scope="col" key={t} className={numero ? "num" : undefined}>
@@ -95,10 +140,15 @@ export function Lista({ sugerencias, filtro }: { sugerencias: Sugerencia[]; filt
               <tbody>
                 {lista.map((s) => (
                   <tr key={s.id}>
+                    {puedeArmar && (
+                      <td>
+                        <input type="checkbox" aria-label={`Elegir ${s.descripcion ?? s.codigo}`} checked={elegidas.has(s.id)} disabled={!ordenable(s)} onChange={(e) => marcar([s.id], e.target.checked)} />
+                      </td>
+                    )}
                     <td className="prod">
                       <Link href={`/sugerencias/${s.id}`}>{s.descripcion ?? s.codigo}</Link>
                       <div className="cod">{s.codigo}</div>
-                      {s.es_riesgo_quiebre && <span className="chip rojo">Riesgo de quiebre</span>}
+                      <span className={`chip ${COLOR_SEMAFORO[semaforoDe(s)]}`}>{TEXTO_SEMAFORO[semaforoDe(s)]}</span>
                     </td>
                     <td>{s.proveedor ?? "Sin proveedor"}</td>
                     <td className="num">{n(Math.max(0, s.stock_fisico ?? 0))} u{(s.stock_fisico ?? 0) < 0 && <div className="sec">físico {n(s.stock_fisico ?? 0)} u</div>}</td>
@@ -119,6 +169,12 @@ export function Lista({ sugerencias, filtro }: { sugerencias: Sugerencia[]; filt
           <div className="tarjetas-movil">
             {lista.map((s) => (
               <article className="tarjeta" key={s.id}>
+                {puedeArmar && (
+                  <label className="check">
+                    <input type="checkbox" checked={elegidas.has(s.id)} disabled={!ordenable(s)} onChange={(e) => marcar([s.id], e.target.checked)} />
+                    Elegir
+                  </label>
+                )}
                 <Link href={`/sugerencias/${s.id}`}><strong>{s.descripcion ?? s.codigo}</strong></Link>
                 <div className="cod">{s.codigo} · {s.proveedor ?? "Sin proveedor"}</div>
                 <div className="fila-dato"><span>A comprar</span><strong>{n(s.cantidad_final)} u</strong></div>

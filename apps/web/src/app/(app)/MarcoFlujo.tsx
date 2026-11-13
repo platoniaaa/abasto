@@ -4,16 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
 
+import { type Accion, type Actor, puede } from "../../lib/permisos";
 import { salir } from "./acciones";
-import { PanelAbastin, abrirAbastin } from "./PanelAbastin";
+import { PanelAbastin, type Uso, abrirAbastin } from "./PanelAbastin";
 
-const ENLACES = [
-  { ruta: "/inicio", texto: "Inicio", trazo: "M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z" },
-  { ruta: "/sugerencias", texto: "Sugerencias", trazo: "M4 6h16M4 12h10M4 18h6M17 15l2 2 3-4" },
-  { ruta: "/datos", texto: "Cargas", trazo: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" },
-  { ruta: "/ordenes", texto: "Órdenes de compra", trazo: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" },
-  { ruta: "/indicadores", texto: "Indicadores", trazo: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
-  { ruta: "/configuracion", texto: "Configuración", trazo: "M12 15a3 3 0 100-6 3 3 0 000 6zM4 12h2M18 12h2M12 4v2M12 18v2" },
+// Cada entrada del menú pide una acción de la matriz: el Comprador no ve Configuración y el Encargado tampoco ve Cargas.
+const ENLACES: { ruta: string; texto: string; trazo: string; accion: Accion }[] = [
+  { ruta: "/inicio", texto: "Inicio", trazo: "M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z", accion: "productos.ver" },
+  { ruta: "/sugerencias", texto: "Sugerencias", trazo: "M4 6h16M4 12h10M4 18h6M17 15l2 2 3-4", accion: "productos.ver" },
+  { ruta: "/datos", texto: "Cargas", trazo: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3", accion: "productos.editar" },
+  { ruta: "/ordenes", texto: "Órdenes de compra", trazo: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", accion: "productos.ver" },
+  { ruta: "/indicadores", texto: "Indicadores", trazo: "M4 20V10M10 20V4M16 20v-7M22 20H2", accion: "productos.ver" },
+  { ruta: "/configuracion", texto: "Configuración", trazo: "M12 15a3 3 0 100-6 3 3 0 000 6zM4 12h2M18 12h2M12 4v2M12 18v2", accion: "usuarios.ver" },
 ];
 const TRAZO_ABASTIN = "M4 5h16v11H9l-5 4z";
 
@@ -25,7 +27,7 @@ function Icono({ trazo }: { trazo: string }) {
   );
 }
 
-export function MarcoFlujo({ empresa, detalle, avisoAbastin, children }: { empresa: string; detalle: string; avisoAbastin: string | null; children: ReactNode }) {
+export function MarcoFlujo({ empresa, detalle, rol, avisoAbastin, usoAbastin, children }: { empresa: string; detalle: string; rol: Actor; avisoAbastin: string | null; usoAbastin: Uso | null; children: ReactNode }) {
   const actual = usePathname();
   const [abierto, setAbierto] = useState(false);
   return (
@@ -39,7 +41,7 @@ export function MarcoFlujo({ empresa, detalle, avisoAbastin, children }: { empre
           <img src="/marca/abasto-logo-horizontal-crema.png" alt="" width={720} height={152} />
         </Link>
         <ul className="menu">
-          {ENLACES.map((e) => (
+          {ENLACES.filter((e) => puede(e.accion, rol)).map((e) => (
             <li key={e.ruta}>
               <Link href={e.ruta} aria-current={actual.startsWith(e.ruta) ? "page" : undefined} onClick={() => setAbierto(false)}>
                 <Icono trazo={e.trazo} />
@@ -86,7 +88,7 @@ export function MarcoFlujo({ empresa, detalle, avisoAbastin, children }: { empre
           <Link href="/privacidad">Política de privacidad</Link>
         </footer>
       </div>
-      <PanelAbastin avisoInicial={avisoAbastin} />
+      <PanelAbastin avisoInicial={avisoAbastin} usoInicial={usoAbastin} />
     </div>
   );
 }

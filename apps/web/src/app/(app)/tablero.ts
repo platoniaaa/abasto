@@ -17,6 +17,7 @@ export type Tablero = {
     negativos: number;
   } | null;
   indicadores: { dias_de_inventario: number | null; sin_movimiento_clp: number } | null;
+  indicadores_04: Indicador04[];
   salud: { color: "verde" | "amarillo" | "rojo"; dias_sin_stock: number | null; negativos: number; total: number; fraccion_negativos: number };
   borradores: { id: string; numero: number; proveedor: string; sucursal: string; total: number }[];
 };
@@ -27,3 +28,17 @@ export const TEXTO_SALUD = { verde: "Datos al día", amarillo: "Revisa tus datos
 export const fecha = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "—");
 
 export const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" });
+
+/** Uno de los 7 indicadores de 04 §3.9: calculado con los datos cargados o con el motivo de por qué falta. */
+export type Indicador04 = {
+  clave: string;
+  titulo: string;
+  grupo: string;
+  estado: "calculado" | "faltan_datos";
+  valor: number | null;
+  unidad: string | null;
+  texto: string | null;
+  motivo: string | null;
+  como_se_calcula: string;
+  detalle: Record<string, unknown>;
+};
