@@ -12,7 +12,7 @@ from sqlalchemy import text
 from abasto_api.abastin import herramientas
 from abasto_api.adaptadores.claude.conversacion import MODELO
 
-PREGUNTA = {"mensajes": [{"autor": "persona", "texto": "¿Qué compro?"}]}
+PREGUNTA = {"texto": "¿Qué compro?"}
 
 
 @dataclass
@@ -126,3 +126,93 @@ def test_el_tablero_cuadra_con_las_sugerencias(cuentas: Any) -> None:
     detalle = cuentas.cliente.get(f"/api/v1/sugerencias/{sugerencias[0]['id']}", headers=cab).json()
     assert detalle["sugerencia"]["codigo"] == "A1"
     assert detalle["ventas"]
+
+
+@dataclass
+class _Eco:
+    """Responde siempre con texto y con un uso conocido: 1.000 tokens de entrada y 500 de salida."""
+
+    llamadas: list[dict[str, Any]] = field(default_factory=list)
+
+    async def create(self, **parametros: Any) -> Any:
+        self.llamadas.append(parametros)
+        uso = SimpleNamespace(input_tokens=1000, output_tokens=500, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+        texto = f"Respuesta {len(self.llamadas)}"
+        return SimpleNamespace(
+            stop_reason="end_turn", content=[SimpleNamespace(type="text", text=texto)], usage=uso, model=MODELO
+        )
+
+
+def _eco(cuentas: Any) -> _Eco:
+    eco = _Eco()
+    cuentas.cliente.app.state.cliente_claude = SimpleNamespace(messages=eco)
+    return eco
+
+
+@pytest.mark.bd
+def test_guarda_la_conversacion_y_sigue_con_su_historia(cuentas: Any) -> None:
+    cab = _empresa_con_datos(cuentas, "Conversa", "conversa@abasto.test")
+    eco = _eco(cuentas)
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "¿Qué compro hoy?"}, headers=cab)
+    assert r.status_code == 200, r.text
+    conversacion = r.json()["conversacion_id"]
+    r = cuentas.cliente.post(
+        "/api/v1/abastin/mensajes", json={"texto": "¿Y mañana?", "conversacion_id": conversacion}, headers=cab
+    )
+    assert r.json()["texto"] == "Respuesta 2"
+    # La segunda llamada lleva la historia guardada, no la que mande el navegador.
+    assert [m["content"] for m in eco.llamadas[1]["messages"]] == ["¿Qué compro hoy?", "Respuesta 1", "¿Y mañana?"]
+    lista = cuentas.cliente.get("/api/v1/abastin/conversaciones", headers=cab).json()
+    assert [(c["id"], c["titulo"], c["mensajes"]) for c in lista] == [(conversacion, "¿Qué compro hoy?", 4)]
+    detalle = cuentas.cliente.get(f"/api/v1/abastin/conversaciones/{conversacion}", headers=cab).json()
+    assert [(m["rol"], m["texto"]) for m in detalle["mensajes"]][-1] == ("abastin", "Respuesta 2")
+    # Dos llamadas al modelo, cada una con su costo: el modelo no está en la tabla de precios y se usa el más caro
+    # ($5 y $25 por millón).
+    consumos = cuentas.filas("SELECT tokens_entrada, tokens_salida, costo_usd_estimado FROM abasto.consumo_ia ORDER BY instante")
+    assert [(e, s, float(c)) for e, s, c in consumos] == [(1000, 500, 0.0175), (1000, 500, 0.0175)]
+    uso = cuentas.cliente.get("/api/v1/abastin/estado", headers=cab).json()["uso"]
+    assert (uso["usado_usd"], uso["tope_usd"], uso["alcanzado"]) == (0.035, 2.0, False)
+
+
+@pytest.mark.bd
+def test_las_conversaciones_son_personales_y_de_cada_empresa(cuentas: Any) -> None:
+    admin = cuentas.persona("conv.admin@abasto.test")
+    empresa = cuentas.empresa(admin, "Conversaciones")
+    cab = cuentas.cabeceras(admin, empresa)
+    _eco(cuentas)
+    conversacion = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "Hola"}, headers=cab).json()["conversacion_id"]
+    colega = cuentas.persona("conv.colega@abasto.test")
+    cuentas.miembro(empresa, colega, "comprador")
+    cab_colega = cuentas.cabeceras(colega, empresa)
+    assert cuentas.cliente.get("/api/v1/abastin/conversaciones", headers=cab_colega).json() == []
+    assert cuentas.cliente.get(f"/api/v1/abastin/conversaciones/{conversacion}", headers=cab_colega).status_code == 404
+    seguir = {"texto": "Sigo yo", "conversacion_id": conversacion}
+    assert cuentas.cliente.post("/api/v1/abastin/mensajes", json=seguir, headers=cab_colega).status_code == 404
+    otra = _empresa_con_datos(cuentas, "Conversaciones Dos", "conv.otra@abasto.test")
+    assert cuentas.cliente.get(f"/api/v1/abastin/conversaciones/{conversacion}", headers=otra).status_code == 404
+    assert cuentas.cliente.get("/api/v1/abastin/conversaciones", headers=otra).json() == []
+
+
+@pytest.mark.bd
+def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None:
+    admin = cuentas.persona("tope@abasto.test")
+    empresa = cuentas.empresa(admin, "Tope")
+    cab = cuentas.cabeceras(admin, empresa)
+    eco = _eco(cuentas)
+    # El plan Gratis tiene un tope de 2 USD al mes (00 §7.2); este consumo lo alcanza.
+    cuentas.ejecutar(
+        "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
+        "VALUES (%(e)s, 'asesor', 'claude-opus-5-5', 0, 0, 2)",
+        e=empresa,
+    )
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "¿Qué compro?"}, headers=cab)
+    assert r.status_code == 200
+    assert r.json()["tope_alcanzado"] is True and "tope de Abastin" in r.json()["texto"]
+    assert eco.llamadas == []
+    assert cuentas.cliente.get("/api/v1/abastin/conversaciones", headers=cab).json() == []
+    # Otra empresa tiene su propio tope.
+    otra = _empresa_con_datos(cuentas, "Sin Tope", "sintope@abasto.test")
+    assert (
+        cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "Hola"}, headers=otra).json()["tope_alcanzado"] is False
+    )
+    assert len(eco.llamadas) == 1

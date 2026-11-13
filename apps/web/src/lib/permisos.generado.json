@@ -41,6 +41,17 @@
       "administrador",
       "comprador"
     ],
+    "ordenes_compra.aprobar": [
+      "administrador"
+    ],
+    "ordenes_compra.editar": [
+      "administrador",
+      "comprador"
+    ],
+    "ordenes_compra.enviar": [
+      "administrador",
+      "comprador"
+    ],
     "plan.ver": [
       "soporte_lectura",
       "soporte_escritura",
@@ -96,6 +107,11 @@
       "comprador",
       "encargado_sucursal"
     ],
+    "recepciones.registrar": [
+      "administrador",
+      "comprador",
+      "encargado_sucursal"
+    ],
     "solicitud_plan.gestionar": [
       "administrador"
     ],
@@ -133,6 +149,9 @@
     "empresa.borrado_pedir": "pedir el borrado de la empresa",
     "empresa.editar": "editar los datos de la empresa",
     "empresa.ver": "ver los datos de la empresa",
+    "ordenes_compra.aprobar": "aprobar órdenes de compra",
+    "ordenes_compra.editar": "armar o cambiar órdenes de compra",
+    "ordenes_compra.enviar": "enviar órdenes de compra",
     "plan.ver": "ver el plan y su uso",
     "plataforma.alta_asistida": "hacer un alta asistida",
     "plataforma.auditoria_ver": "ver la auditoría de plataforma",
@@ -147,6 +166,7 @@
     "productos.ver": "ver los productos",
     "proveedores.editar": "editar los proveedores",
     "proveedores.ver": "ver los proveedores",
+    "recepciones.registrar": "registrar recepciones",
     "solicitud_plan.gestionar": "pedir el plan Pago",
     "soporte.autorizar": "autorizar el acceso de soporte",
     "sucursales.gestionar": "cambiar las sucursales",

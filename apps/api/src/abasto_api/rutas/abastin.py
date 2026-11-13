@@ -1,18 +1,27 @@
-"""Abastin en la API: una pregunta entra y una respuesta sale.
+"""Abastin en la API: conversaciones guardadas, una pregunta por turno y el tope de uso de IA del plan.
 
-TODO(definitiva): 05 guarda conversaciones, propuestas y uso de IA con su tope; aquí la historia viaja desde el navegador.
+La historia sale de la base, no del navegador (05 RF-ABA-100). Antes de llamar al modelo se compara el uso del mes con
+`ia_tope_mensual_usd` del plan (00 §7.2): con el tope alcanzado responde sin llamar. Cada llamada queda en `consumo_ia`.
+Ninguna transacción queda abierta mientras se espera a Claude.
+
+TODO(definitiva): propuestas (05 RF-ABA-050), cierre y borrado de conversaciones (RF-ABA-101) y compartirlas con soporte.
 """
 
-from typing import Annotated, Any, Final, Literal
+import json
+from datetime import datetime
+from typing import Annotated, Any, Final
+from uuid import UUID
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from abasto_api.abastin import herramientas
+from abasto_api.abastin import conversaciones, herramientas
 from abasto_api.abastin.instrucciones import SISTEMA
+from abasto_api.adaptadores.claude import simulado
 from abasto_api.adaptadores.claude.conversacion import ClaudeNoDisponibleError, ClienteClaude, conversar, crear_cliente, hay_clave
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.controles import dependencias_de_empresa
+from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.permisos import Accion
 
@@ -21,64 +30,167 @@ enrutador = APIRouter(prefix="/abastin", tags=["abastin"])
 AVISO_SIN_CLAVE: Final = (
     "Abastin no está disponible: falta configurar ANTHROPIC_API_KEY en el servidor. El resto de Abasto funciona igual."
 )
-
-
-class MensajeAbastin(ModeloEntrada):
-    autor: Literal["persona", "abastin"]
-    texto: Annotated[str, Field(min_length=1, max_length=4000)]
+VERSION_INSTRUCCIONES: Final = conversaciones.version_de(SISTEMA)
+VERSION_HERRAMIENTAS: Final = conversaciones.version_de(json.dumps(herramientas.DEFINICIONES, sort_keys=True, ensure_ascii=False))
+_USAR = dependencias_de_empresa(Accion.ABASTIN_USAR)
 
 
 class PreguntaAbastin(ModeloEntrada):
-    mensajes: Annotated[list[MensajeAbastin], Field(min_length=1, max_length=40)]
+    texto: Annotated[str, Field(min_length=1, max_length=4000)]
+    conversacion_id: UUID | None = None
+    """La conversación que sigue; sin ella se abre una nueva."""
+    mensaje_cliente_id: UUID | None = None
+    """Id que pone la web para no guardar dos veces la misma pregunta (07 RF-BD-016.CA2)."""
     producto: Annotated[str | None, Field(max_length=120)] = None
     """El código del producto que la persona está mirando, si está en un detalle."""
+
+
+class UsoAbastin(BaseModel):
+    usado_usd: float
+    tope_usd: float
+    fraccion: float
+    aviso: bool
+    alcanzado: bool
 
 
 class EstadoAbastin(BaseModel):
     disponible: bool
     aviso: str | None
+    uso: UsoAbastin
 
 
 class RespuestaAbastin(BaseModel):
     disponible: bool
     texto: str
     herramientas: list[str]
+    conversacion_id: UUID | None
+    tope_alcanzado: bool
+    uso: UsoAbastin | None
 
 
-# TODO(definitiva): usar las acciones y la función del plan propias de Abastin (05 RF-ABA-001), no `productos.ver`.
+class ConversacionResumen(BaseModel):
+    id: UUID
+    titulo: str
+    ultima_actividad_en: datetime
+    mensajes: int
+
+
+class MensajeGuardado(BaseModel):
+    rol: str
+    texto: str
+    creado_en: datetime
+
+
+class ConversacionDetalle(BaseModel):
+    id: UUID
+    mensajes: list[MensajeGuardado]
+
+
 def _cliente(solicitud: Request) -> ClienteClaude | None:
-    """El cliente falso de las pruebas, si lo hay; si no, el real cuando hay clave."""
+    """El cliente falso de las pruebas, si lo hay; si no, el real cuando hay clave. Las pruebas nunca llaman a la API real."""
     falso: ClienteClaude | None = getattr(solicitud.app.state, "cliente_claude", None)
     if falso is not None:
         return falso
+    if simulado.activo():
+        return simulado.ClienteSimulado()
     return crear_cliente() if hay_clave() else None
 
 
-@enrutador.get("/estado", response_model=EstadoAbastin, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+def _uso(uso: conversaciones.Uso) -> UsoAbastin:
+    return UsoAbastin(**uso.__dict__)
+
+
+def _sin_modelo(
+    texto: str, conversacion_id: UUID | None, *, disponible: bool, uso: conversaciones.Uso | None
+) -> RespuestaAbastin:
+    return RespuestaAbastin(
+        disponible=disponible,
+        texto=texto,
+        herramientas=[],
+        conversacion_id=conversacion_id,
+        tope_alcanzado=bool(uso and uso.alcanzado),
+        uso=None if uso is None else _uso(uso),
+    )
+
+
+@enrutador.get("/estado", response_model=EstadoAbastin, dependencies=_USAR)
 async def estado(solicitud: Request) -> EstadoAbastin:
-    disponible = getattr(solicitud.app.state, "cliente_claude", None) is not None or hay_clave()
-    return EstadoAbastin(disponible=disponible, aviso=None if disponible else AVISO_SIN_CLAVE)
+    disponible = _cliente(solicitud) is not None
+    async with abrir_transaccion(solicitud, solicitud.state.contexto_solicitud) as sesion:
+        uso = await conversaciones.uso(sesion)
+    return EstadoAbastin(disponible=disponible, aviso=None if disponible else AVISO_SIN_CLAVE, uso=_uso(uso))
 
 
-@enrutador.post("/mensajes", response_model=RespuestaAbastin, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+@enrutador.get("/conversaciones", response_model=list[ConversacionResumen], dependencies=_USAR)
+async def listar(solicitud: Request) -> list[ConversacionResumen]:
+    """Las conversaciones propias, la más reciente primero."""
+    async with abrir_transaccion(solicitud, solicitud.state.contexto_solicitud) as sesion:
+        filas = await conversaciones.listar(sesion)
+    return [
+        ConversacionResumen(id=f.id, titulo=f.titulo, ultima_actividad_en=f.ultima_actividad_en, mensajes=f.mensajes)
+        for f in filas
+    ]
+
+
+@enrutador.get("/conversaciones/{conversacion_id}", response_model=ConversacionDetalle, dependencies=_USAR)
+async def ver(solicitud: Request, conversacion_id: UUID) -> ConversacionDetalle:
+    async with abrir_transaccion(solicitud, solicitud.state.contexto_solicitud) as sesion:
+        turnos = await conversaciones.historia(sesion, conversacion_id)
+    if turnos is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    return ConversacionDetalle(id=conversacion_id, mensajes=[MensajeGuardado(**t) for t in turnos])
+
+
+@enrutador.post("/mensajes", response_model=RespuestaAbastin, dependencies=_USAR)
 async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAbastin:
-    """Responde con las herramientas de solo lectura. Sin clave responde 200 con `disponible: false`: no es un error de la app."""
+    """Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo."""
     cliente = _cliente(solicitud)
     if cliente is None:
-        return RespuestaAbastin(disponible=False, texto=AVISO_SIN_CLAVE, herramientas=[])
+        return _sin_modelo(AVISO_SIN_CLAVE, None, disponible=False, uso=None)
     identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
+    pregunta = cuerpo.texto.strip()
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        uso = await conversaciones.uso(sesion)
+        if uso.alcanzado:
+            texto = conversaciones.TEXTO_TOPE.format(usado=f"{uso.usado_usd:.2f}", tope=f"{uso.tope_usd:.2f}")
+            return _sin_modelo(texto, cuerpo.conversacion_id, disponible=True, uso=uso)
+        anteriores: list[dict[str, Any]] = []
+        if cuerpo.conversacion_id is None:
+            contexto = None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}
+            conversacion_id = await conversaciones.abrir(sesion, pregunta, contexto, VERSION_INSTRUCCIONES, VERSION_HERRAMIENTAS)
+        else:
+            conversacion_id = cuerpo.conversacion_id
+            encontrada = await conversaciones.historia(sesion, conversacion_id)
+            if encontrada is None:
+                raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+            anteriores = encontrada
+        await conversaciones.guardar_pregunta(sesion, conversacion_id, pregunta, cuerpo.mensaje_cliente_id)
 
     async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
         # Una transacción por herramienta: ninguna queda abierta mientras se espera a Claude.
-        async with abrir_transaccion(solicitud, identidad) as sesion:
-            return await herramientas.ejecutar(sesion, nombre, entrada)
+        async with abrir_transaccion(solicitud, identidad) as sesion_herramienta:
+            return await herramientas.ejecutar(sesion_herramienta, nombre, entrada)
 
     mensajes: list[dict[str, Any]] = [
-        {"role": "user" if m.autor == "persona" else "assistant", "content": m.texto} for m in cuerpo.mensajes
+        {"role": "user" if t["rol"] == "usuario" else "assistant", "content": t["texto"]}
+        for t in anteriores[-conversaciones.MENSAJES_DE_HISTORIA :]
     ]
+    mensajes.append({"role": "user", "content": pregunta})
     sistema = SISTEMA if cuerpo.producto is None else f"{SISTEMA}\n\nLa persona está mirando el producto {cuerpo.producto}."
     try:
         respuesta = await conversar(cliente, sistema, herramientas.DEFINICIONES, mensajes, ejecutar)
     except ClaudeNoDisponibleError as error:
-        return RespuestaAbastin(disponible=False, texto=error.motivo, herramientas=[])
-    return RespuestaAbastin(disponible=True, texto=respuesta.texto, herramientas=list(respuesta.herramientas))
+        return _sin_modelo(error.motivo, conversacion_id, disponible=False, uso=None)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await conversaciones.guardar_respuesta(
+            sesion, conversacion_id, identidad.usuario_id, respuesta.texto, respuesta.herramientas, respuesta.llamadas
+        )
+        uso = await conversaciones.uso(sesion)
+    return RespuestaAbastin(
+        disponible=True,
+        texto=respuesta.texto,
+        herramientas=list(respuesta.herramientas),
+        conversacion_id=conversacion_id,
+        tope_alcanzado=False,
+        uso=_uso(uso),
+    )

@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_api.compras import servicio
+from abasto_api.compras import indicadores_04, servicio
 
 DIAS_SIN_MOVIMIENTO: Final = 180
 _MONTOS: Final = ("plata_exceso", "compra", "ya_en_orden", "inventario")
@@ -85,6 +85,7 @@ async def tablero(sesion: AsyncSession) -> dict[str, Any]:
         "corrida": None,
         "semaforo": None,
         "indicadores": None,
+        "indicadores_04": [],
         "salud": _salud(datos["stock_fecha"], 0, 0),
         "borradores": [
             {"id": o.id, "numero": o.numero, "proveedor": o.proveedor, "sucursal": o.sucursal, "total": float(o.monto_total_clp)}
@@ -109,6 +110,7 @@ async def tablero(sesion: AsyncSession) -> dict[str, Any]:
         "dias_de_inventario": None if venta <= 0 else round(semaforo["inventario"] / (venta / corrida.dias_ventana), 1),
         "sin_movimiento_clp": float(quieto),
     }
+    salida["indicadores_04"] = await indicadores_04.calcular(sesion, corrida, int(fila.en_cero))
     return salida
 
 

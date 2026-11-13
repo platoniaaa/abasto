@@ -1,6 +1,7 @@
 """Modelos de SQLAlchemy de `abasto`. Cada módulo de modelos se importa aquí para registrarse en `Base.metadata`."""
 
 from abasto_api.modelos import (
+    abastin,
     auditoria,
     compras,
     equipo,
@@ -43,6 +44,7 @@ __all__ = [
     "Sucursal",
     "TransicionPermitida",
     "Usuario",
+    "abastin",
     "auditoria",
     "compras",
     "equipo",
