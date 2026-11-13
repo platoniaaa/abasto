@@ -3,7 +3,7 @@ import "server-only";
 // Cliente de la API de Abasto para el servidor de la web (06 RF-ARQ-005.CA2). El token EdDSA de 5 min se pide con
 // `auth.api.getToken` (decisión 14.1), se manda como `Authorization: Bearer` y nunca se devuelve ni se registra.
 import { APIError } from "better-auth/api";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 import { obtenerAuth } from "./auth/servidor";
 import { CABECERA_SOLICITUD, nuevaSolicitud } from "./monitoreo";
@@ -26,9 +26,14 @@ export type OpcionesLlamada = {
   idempotencia?: string;
   revision?: number;
   solicitudId?: string;
+  /** Fuerza el acceso de soporte de esta llamada (al entrar en modo soporte, antes de que la cookie llegue). */
+  accesoSoporte?: string;
 };
 
 const PREFIJO_DE_RUTA = "/api/v1/";
+export const CABECERA_ACCESO_SOPORTE = "X-Abasto-Acceso-Soporte";
+/** La cookie (httpOnly) con el acceso de soporte en uso; solo la fija el panel del fundador al entrar en modo soporte. */
+export const COOKIE_ACCESO_SOPORTE = "abasto_acceso_soporte";
 const MENSAJE_SIN_SESION = "Tu sesión terminó. Vuelve a entrar.";
 const MENSAJE_ERROR_INTERNO = "Algo falló de nuestro lado.";
 const ESTADO_SIN_SESION = 401;
@@ -54,6 +59,8 @@ export function crearClienteApi(dependencias: {
   urlApi: string;
   obtenerToken: () => Promise<string | null>;
   fetch?: typeof fetch;
+  /** El acceso de soporte del super-admin en modo soporte (01 RF-ADM-041): va como `X-Abasto-Acceso-Soporte`. */
+  accesoSoporte?: string | null;
 }): <T>(ruta: string, opciones?: OpcionesLlamada) => Promise<RespuestaApi<T>> {
   const llamarFetch = dependencias.fetch ?? fetch;
   return async function llamar<T>(ruta: string, opciones: OpcionesLlamada = {}): Promise<RespuestaApi<T>> {
@@ -67,6 +74,8 @@ export function crearClienteApi(dependencias: {
       Accept: "application/json",
       [CABECERA_SOLICITUD]: opciones.solicitudId ?? nuevaSolicitud(),
     });
+    const acceso = opciones.accesoSoporte ?? dependencias.accesoSoporte;
+    if (acceso) cabeceras.set(CABECERA_ACCESO_SOPORTE, acceso);
     if (opciones.idempotencia !== undefined) cabeceras.set("Idempotency-Key", opciones.idempotencia);
     if (opciones.revision !== undefined) cabeceras.set("If-Match", `"${opciones.revision}"`); // la forma de ETag de la Tarea 9
     const init: RequestInit = { method: opciones.metodo ?? "GET", headers: cabeceras, cache: "no-store" };
@@ -93,6 +102,7 @@ export async function llamarApi<T>(ruta: string, opciones?: OpcionesLlamada): Pr
   const cabecerasDePeticion = await headers();
   const llamar = crearClienteApi({
     urlApi: config.urlApi,
+    accesoSoporte: (await cookies()).get(COOKIE_ACCESO_SOPORTE)?.value ?? null,
     obtenerToken: async () => {
       try {
         return (await auth.api.getToken({ headers: cabecerasDePeticion })).token;

@@ -2,7 +2,7 @@ import { APIError } from "better-auth/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getToken = vi.fn();
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie: "c=1" }) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie: "c=1" }), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("./auth/servidor", () => ({ obtenerAuth: () => ({ auth: { api: { getToken } }, config: { urlApi: "http://127.0.0.1:8000" } }) }));
 
 import { llamarApi } from "./api";

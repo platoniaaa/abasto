@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { llamarApi } from "../../../lib/api";
 
 type Empresa = { revision: number; nombre_fantasia: string; razon_social: string | null; rut: string | null; rubro: string | null };
-type Sucursal = { id: string; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean };
+type Sucursal = { id: string; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean; rol: string };
 type Sucursales = { datos: Sucursal[]; uso_sucursales: number | null; limite_sucursales: number | null };
 type Membresia = { id: string; usuario: { nombre: string | null; correo: string }; rol: string; estado: string };
 type Invitacion = { id: string; correo: string; rol: string; estado: string };
@@ -35,7 +35,10 @@ async function crearSucursal(datos: FormData) {
   "use server";
   const nombre = String(datos.get("nombre") ?? "").trim();
   const codigo = nombre.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const r = await llamarApi("/api/v1/sucursales", { metodo: "POST", cuerpo: { codigo, nombre }, idempotencia: randomUUID() });
+  // B8: con el plan Pago, una de las sucursales puede ser la bodega central (no vende al público).
+  const bodega = datos.get("rol") === "bodega_central";
+  const cuerpo = bodega ? { codigo, nombre, rol: "bodega_central", vende_al_publico: false } : { codigo, nombre };
+  const r = await llamarApi("/api/v1/sucursales", { metodo: "POST", cuerpo, idempotencia: randomUUID() });
   if (!r.ok) volver(r.error.campos?.[0]?.mensaje ?? r.error.mensaje);
   volver(undefined, "Sucursal creada.");
 }
@@ -99,13 +102,14 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
             {s.datos.limite_sucursales !== null && <p className="sec">Usas {s.datos.uso_sucursales} de {s.datos.limite_sucursales} en tu plan.</p>}
             <ul className="lista-limpia">
               {s.datos.datos.map((x) => (
-                <li className="fila-dato" key={x.id}><span>{x.nombre} <span className="cod">{x.codigo}</span></span><span className={x.activa ? "chip verde" : "chip gris"}>{x.activa ? "Activa" : "Inactiva"}</span></li>
+                <li className="fila-dato" key={x.id}><span>{x.nombre} <span className="cod">{x.codigo}</span>{x.rol === "bodega_central" && <span className="chip neutro"> Bodega central</span>}</span><span className={x.activa ? "chip verde" : "chip gris"}>{x.activa ? "Activa" : "Inactiva"}</span></li>
               ))}
             </ul>
           </>
         )}
         <form action={crearSucursal} className="filtros mt">
           <div className="campo"><label htmlFor="nombre">Nueva sucursal</label><input id="nombre" name="nombre" type="text" required minLength={2} maxLength={80} /></div>
+          <div className="campo"><label htmlFor="rol-suc">Tipo</label><select id="rol-suc" name="rol" defaultValue="sucursal"><option value="sucursal">Sucursal</option><option value="bodega_central">Bodega central (plan Pago)</option></select></div>
           <button className="btn sec2" type="submit">Agregar</button>
         </form>
       </section>

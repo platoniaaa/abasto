@@ -25,8 +25,28 @@ function Icono({ trazo }: { trazo: string }) {
   );
 }
 
-export function MarcoFlujo({ empresa, detalle, avisoAbastin, children }: { empresa: string; detalle: string; avisoAbastin: string | null; children: ReactNode }) {
+export type Enlace = { ruta: string; texto: string; trazo: string };
+/** Las entradas del menú que dependen del plan o del rol (B2 y B8): Traslados con la red, Plan y soporte para el Administrador. */
+export const TRAZO_TRASLADOS = "M4 7h13l-3-3M20 17H7l3 3";
+export const TRAZO_PLAN = "M4 5h16v14H4zM8 9h8M8 13h5";
+
+export function MarcoFlujo({
+  empresa,
+  detalle,
+  avisoAbastin,
+  extras = [],
+  soporte = null,
+  children,
+}: {
+  empresa: string;
+  detalle: string;
+  avisoAbastin: string | null;
+  extras?: Enlace[];
+  soporte?: ReactNode;
+  children: ReactNode;
+}) {
   const actual = usePathname();
+  const enlaces = [...ENLACES.slice(0, 4), ...extras.filter((e) => e.ruta === "/traslados"), ...ENLACES.slice(4, 5), ...extras.filter((e) => e.ruta !== "/traslados"), ...ENLACES.slice(5)];
   const [abierto, setAbierto] = useState(false);
   return (
     <div className="app">
@@ -39,7 +59,7 @@ export function MarcoFlujo({ empresa, detalle, avisoAbastin, children }: { empre
           <img src="/marca/abasto-logo-horizontal-crema.png" alt="" width={720} height={152} />
         </Link>
         <ul className="menu">
-          {ENLACES.map((e) => (
+          {enlaces.map((e) => (
             <li key={e.ruta}>
               <Link href={e.ruta} aria-current={actual.startsWith(e.ruta) ? "page" : undefined} onClick={() => setAbierto(false)}>
                 <Icono trazo={e.trazo} />
@@ -77,6 +97,7 @@ export function MarcoFlujo({ empresa, detalle, avisoAbastin, children }: { empre
             </form>
           </div>
         </header>
+        {soporte}
         <main id="contenido" tabIndex={-1}>
           {children}
         </main>

@@ -8,7 +8,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { copiarCookies, llamarAuth } from "../../lib/auth/manejador";
 
-type Cuenta = { empresa: string; empresa_id: string; correo: string; contrasena: string };
+type Cuenta = { empresa: string; empresa_id: string | null; correo: string; contrasena: string };
 
 const esLocal = () => process.env.ABASTO_AMBIENTE === "local";
 
@@ -33,6 +33,11 @@ async function entrar(datos: FormData) {
   const ingreso = await llamarAuth("/sign-in/email", { cuerpo: { email: cuenta.correo, password: cuenta.contrasena }, cabeceras });
   if (!ingreso.ok) throw new Error(`No se pudo entrar a la cuenta de prueba (${ingreso.status}). Corre de nuevo la siembra.`);
   cabeceras.set("cookie", ingreso.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "));
+  if (cuenta.empresa_id === null) {
+    // La cuenta del fundador (infra/seeds/fundador_local.py): no pertenece a empresas, entra al panel.
+    copiarCookies(ingreso, await cookies());
+    redirect("/plataforma");
+  }
   const activa = await llamarAuth("/organization/set-active", { cuerpo: { organizationId: cuenta.empresa_id }, cabeceras });
   if (!activa.ok) throw new Error(`No se pudo activar la empresa de prueba (${activa.status}).`);
   const galletas = await cookies();

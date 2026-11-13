@@ -1,7 +1,9 @@
 import "server-only";
 
 // Lo común de las pantallas del prototipo del flujo de compra.
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+
+import { CABECERA_ACCESO_SOPORTE, COOKIE_ACCESO_SOPORTE } from "./api";
 
 import { obtenerAuth } from "./auth/servidor";
 
@@ -17,9 +19,10 @@ export async function llamarApiCruda(ruta: string, init: { metodo: "GET" | "POST
   } catch {
     return null;
   }
+  const acceso = (await cookies()).get(COOKIE_ACCESO_SOPORTE)?.value;
   return fetch(`${config.urlApi}/api/v1/${ruta}`, {
     method: init.metodo,
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, ...(acceso ? { [CABECERA_ACCESO_SOPORTE]: acceso } : {}) },
     body: init.cuerpo,
     cache: "no-store",
   });
