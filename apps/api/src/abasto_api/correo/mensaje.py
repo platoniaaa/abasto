@@ -4,9 +4,18 @@ Un `ErrorCorreo` lleva solo su código: nunca una dirección, un enlace ni un te
 mensaje de una excepción termina en los registros y en el monitoreo.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar, Literal
 from uuid import UUID
+
+
+@dataclass(frozen=True)
+class Adjunto:
+    """Un archivo adjunto (el PDF y el Excel de la OC). El contenido nunca va a un registro."""
+
+    nombre: str
+    tipo: str
+    contenido: bytes = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -23,6 +32,9 @@ class MensajeCorreo:
     entidad_id: UUID | None = None
     empresa_id: UUID | None = None
     clave_idempotencia: str | None = None
+    adjuntos: tuple[Adjunto, ...] = ()
+    responder_a: str | None = None
+    """El correo de quien envía la OC: las respuestas del proveedor le llegan a esa persona (04 RF-COM-011.CA2)."""
 
 
 @dataclass(frozen=True)

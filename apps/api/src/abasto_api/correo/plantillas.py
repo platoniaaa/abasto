@@ -231,12 +231,62 @@ def _todas() -> dict[str, Plantilla]:
             ("Crear una contraseña nueva", "enlace_recuperar"),
             "Si fuiste tú, espera ese tiempo y vuelve a intentarlo.",
         ),
+        # Comprador digital (04 RF-COM-011 tabla 3.6-B y 05 RF-ABA-143). El pie es fijo: nadie escribe un mensaje libre.
+        _plantilla(
+            "oc_proveedor",
+            "Orden de compra N° {numero} · {empresa}",
+            ("proveedor", "numero", "empresa", "sucursal", "total", "firmante", "correo_firmante"),
+            "Hola, {proveedor}:\n\nTe enviamos la orden de compra N° {numero} de {empresa}, para despachar a {sucursal}.\n\n"
+            "Total neto: {total}.\nAdjuntamos el detalle en PDF y en Excel.\n\n"
+            "Por favor confirma la fecha de entrega respondiendo este correo.\n\n{firmante}\n{correo_firmante}\n\n"
+            "--\nEste correo lo envió {empresa} con Abasto.\n",
+            "Orden de compra N° {numero}",
+            [
+                "Hola, {proveedor}:",
+                "Te enviamos la orden de compra N° {numero} de {empresa}, para despachar a {sucursal}.",
+                "Total neto: {total}. Adjuntamos el detalle en PDF y en Excel.",
+                "Por favor confirma la fecha de entrega respondiendo este correo.",
+                "{firmante} · {correo_firmante}",
+            ],
+            None,
+            "Este correo lo envió {empresa} con Abasto.",
+        ),
+        _plantilla(
+            "oc_seguimiento",
+            "Seguimiento de la orden de compra N° {numero} · {empresa}",
+            (
+                "proveedor",
+                "numero",
+                "empresa",
+                "fecha_envio",
+                "fecha_esperada",
+                "pendiente",
+                "nota",
+                "firmante",
+                "correo_firmante",
+            ),
+            "Hola, {proveedor}:\n\nEl {fecha_envio} te enviamos la orden de compra N° {numero} de {empresa} y esperábamos "
+            "recibirla el {fecha_esperada}. Todavía nos falta: {pendiente}.\n\n"
+            "¿Nos confirmas cuándo llega? Puedes responder este correo.\n\n{nota}\n\n{firmante}\n{correo_firmante}\n\n"
+            "--\nEste correo lo envió {empresa} con Abasto.\n",
+            "Seguimiento de la OC N° {numero}",
+            [
+                "Hola, {proveedor}:",
+                "El {fecha_envio} te enviamos la orden de compra N° {numero} de {empresa} y esperábamos recibirla el "
+                "{fecha_esperada}. Todavía nos falta: {pendiente}.",
+                "¿Nos confirmas cuándo llega? Puedes responder este correo.",
+                "{nota}",
+                "{firmante} · {correo_firmante}",
+            ],
+            None,
+            "Este correo lo envió {empresa} con Abasto.",
+        ),
     ]
     return {p.codigo: p for p in lista}
 
 
 PLANTILLAS: Mapping[str, Plantilla] = _todas()
-"""Exactamente las nueve plantillas de la Tarea 7."""
+"""Las nueve plantillas de la Tarea 7 y las dos del correo al proveedor (comprador digital, 05 RF-ABA-142 y RF-ABA-143)."""
 
 
 # ----------------------------------------------------------------------------------------------------------- reemplazo

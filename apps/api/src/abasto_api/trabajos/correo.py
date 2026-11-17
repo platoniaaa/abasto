@@ -32,7 +32,14 @@ from abasto_api.avisos.catalogo import CATALOGO
 from abasto_api.bd.adaptador import sesion_de_empresa, sesion_de_plataforma
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.correo.adaptador import AdaptadorCorreo, crear_adaptador_correo
-from abasto_api.correo.mensaje import ErrorCorreo, ErrorDestinatario, ErrorEnvioPermanente, MensajeCorreo, ResultadoEnvio
+from abasto_api.correo.mensaje import (
+    Adjunto,
+    ErrorCorreo,
+    ErrorDestinatario,
+    ErrorEnvioPermanente,
+    MensajeCorreo,
+    ResultadoEnvio,
+)
 from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.correo.plantillas import ETIQUETA_DE_ROL, renderizar, texto_de_instante
 from abasto_api.monitoreo import capturar_excepcion
@@ -45,8 +52,14 @@ COLA_CORREO = "correo"
 ESPERAS_CORREO_MINUTOS = (1, 5, 15, 60, 240)
 """Las esperas entre reintentos de 06 RF-ARQ-010.CA4. Una prueba las compara con el texto de 06 y con `correo_reintentos_max`."""
 
-TIPOS_SOPORTADOS = ("invitacion", "notificacion")
-_ENTIDAD_ENVIO = {"invitacion": "invitacion", "notificacion": "notificacion"}
+TIPOS_SOPORTADOS = ("invitacion", "notificacion", "oc_proveedor", "oc_seguimiento")
+_ENTIDAD_ENVIO = {
+    "invitacion": "invitacion",
+    "notificacion": "notificacion",
+    "oc_proveedor": "orden_compra",
+    "oc_seguimiento": "orden_compra",
+}
+_TIPOS_DE_OC = ("oc_proveedor", "oc_seguimiento")
 _ESTADO_DE_EMPRESA_ACTIVA = "activa"
 
 
@@ -70,7 +83,7 @@ class ErrorEntidadNoEncontrada(ErrorTrabajoNoReintentable):
 
 
 class ErrorTipoDeCorreoNoSoportado(ErrorTrabajoNoReintentable):
-    """`oc_proveedor` es válido en los argumentos y termina sin reintento hasta B6 (T7-e)."""
+    """Un tipo que está en los argumentos pero que este trabajo no sabe mandar (T7-e)."""
 
     CODIGO = "TIPO_DE_CORREO_NO_SOPORTADO"
 
@@ -106,7 +119,7 @@ class ArgumentosCorreo(BaseModel):
 
     v: Literal[1]
     empresa_id: UUID
-    tipo: Literal["invitacion", "notificacion", "oc_proveedor"]
+    tipo: Literal["invitacion", "notificacion", "oc_proveedor", "oc_seguimiento"]
     referencia_id: UUID
     revision: int | None = None
     disparado_por: UUID | None = None
@@ -239,6 +252,134 @@ async def _preparar_invitacion(
     return _Preparado(envio_id, mensaje, token_hash)
 
 
+# ------------------------------------------------------------------------------------- correo al proveedor (comprador digital)
+
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+async def _preparar_oc(
+    sesion: AsyncSession, argumentos: ArgumentosCorreo, empresa_activa: bool
+) -> _Preparado | ResultadoTrabajoCorreo:
+    """La OC aprobada con su PDF y su Excel (04 RF-COM-011), o el seguimiento de una atrasada (05 RF-ABA-143).
+
+    El destinatario sale del maestro del proveedor, nunca de la persona (RF-COM-024). Las respuestas van a quien aprobó.
+    """
+    from abasto_api.compras import seguimiento, servicio  # noqa: PLC0415 -- el correo no carga compras si no manda una OC
+    from abasto_api.compras.comprador import texto_clp  # noqa: PLC0415
+    from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf  # noqa: PLC0415
+
+    if not empresa_activa:
+        return ResultadoTrabajoCorreo.OMITIDO_EMPRESA_NO_DISPONIBLE
+    adjuntos: tuple[Adjunto, ...] = ()
+    if argumentos.tipo == "oc_seguimiento":
+        vigente = await seguimiento.fila_para_correo(sesion, argumentos.referencia_id)
+        if vigente is None or not vigente.es_atrasada:
+            return ResultadoTrabajoCorreo.OMITIDO_YA_NO_VIGENTE
+        if vigente.correo_pedidos is None:
+            return ResultadoTrabajoCorreo.OMITIDO_SIN_CORREO
+        pendiente = await seguimiento.pendiente(sesion, argumentos.referencia_id)
+        datos = seguimiento.datos_del_correo(vigente, pendiente, vigente.seguimiento_nota)
+        destinatario = str(vigente.correo_pedidos)
+        responder = vigente.correo_firmante
+    else:
+        fila = (
+            await sesion.execute(
+                text(
+                    "SELECT o.estado, o.correo_estado, o.correo_para, o.numero, pv.nombre AS proveedor, s.nombre AS sucursal, "
+                    "e.nombre_fantasia AS empresa, o.monto_total_clp, ua.nombre AS firmante, ua.correo AS correo_firmante "
+                    "FROM abasto.orden_compra o JOIN abasto.proveedor pv ON pv.id = o.proveedor_id "
+                    "JOIN abasto.sucursal s ON s.id = o.sucursal_destino_id JOIN abasto.empresa e ON e.id = o.empresa_id "
+                    "LEFT JOIN abasto.usuario ua ON ua.id = o.aprobada_por WHERE o.id = :id FOR UPDATE OF o"
+                ),
+                {"id": argumentos.referencia_id},
+            )
+        ).first()
+        if fila is None:
+            raise ErrorEntidadNoEncontrada
+        if fila.estado != "aprobada" or fila.correo_estado != "pendiente":
+            if fila.estado == "enviada":
+                return ResultadoTrabajoCorreo.OMITIDO_YA_ENVIADO
+            return ResultadoTrabajoCorreo.OMITIDO_YA_NO_VIGENTE
+        if fila.correo_para is None:
+            return ResultadoTrabajoCorreo.OMITIDO_SIN_CORREO
+        documento = await servicio.orden_para_documento(sesion, argumentos.referencia_id)
+        datos = {
+            "proveedor": str(fila.proveedor),
+            "numero": str(fila.numero),
+            "empresa": str(fila.empresa),
+            "sucursal": str(fila.sucursal),
+            "total": texto_clp(fila.monto_total_clp),
+            "firmante": str(fila.firmante or fila.empresa),
+            "correo_firmante": str(fila.correo_firmante or ""),
+        }
+        destinatario = str(fila.correo_para)
+        responder = fila.correo_firmante
+        adjuntos = (
+            Adjunto(f"orden_compra_{fila.numero}.pdf", "application/pdf", orden_a_pdf(documento)),
+            Adjunto(f"orden_compra_{fila.numero}.xlsx", _XLSX, orden_a_excel(documento)),
+        )
+    envio_id = await _abrir_envio(sesion, argumentos, argumentos.tipo, destinatario)
+    asunto, texto_correo, html = renderizar(argumentos.tipo, datos)
+    mensaje = MensajeCorreo(
+        plantilla=argumentos.tipo,
+        destinatario=destinatario,
+        asunto=asunto,
+        texto=texto_correo,
+        html=html,
+        entidad="orden_compra",
+        entidad_id=argumentos.referencia_id,
+        empresa_id=argumentos.empresa_id,
+        clave_idempotencia=_clave_de_idempotencia(argumentos),
+        adjuntos=adjuntos,
+        responder_a=str(responder) if responder else None,
+    )
+    return _Preparado(envio_id, mensaje)
+
+
+async def _marcar_oc(sesion: AsyncSession, tipo: str, orden_id: UUID, resultado: ResultadoEnvio) -> None:
+    """El correo de la OC salió: la OC pasa a `enviada` por correo (04 RF-COM-011.CA3). Suprimido en pruebas, no salió nada."""
+    from abasto_api.auditoria.acciones import Accion as AccionAuditada  # noqa: PLC0415
+    from abasto_api.auditoria.registro import registrar_auditoria  # noqa: PLC0415
+    from abasto_api.compras.ordenes import fijar_fechas_esperadas  # noqa: PLC0415
+    from abasto_api.compras.servicio import hoy  # noqa: PLC0415
+
+    if tipo == "oc_seguimiento":
+        if resultado.estado == "enviado":
+            await sesion.execute(
+                text("UPDATE abasto.orden_compra SET seguimiento_enviado_en = now() WHERE id = :id"), {"id": orden_id}
+            )
+        return
+    if resultado.estado != "enviado":
+        await sesion.execute(
+            text("UPDATE abasto.orden_compra SET correo_estado = 'fallido' WHERE id = :id AND estado = 'aprobada'"),
+            {"id": orden_id},
+        )
+        return
+    dia = hoy()
+    cambiada = (
+        await sesion.execute(
+            text(
+                "UPDATE abasto.orden_compra SET estado = 'enviada', correo_estado = 'enviado', medio_envio = 'correo', "
+                "fecha_envio = :hoy, enviada_en = now(), enviada_por = aprobada_por WHERE id = :id AND estado = 'aprobada' "
+                "RETURNING id"
+            ),
+            {"id": orden_id, "hoy": dia},
+        )
+    ).first()
+    if cambiada is None:
+        return
+    await fijar_fechas_esperadas(sesion, orden_id, dia)
+    await registrar_auditoria(
+        sesion,
+        AccionAuditada.ORDEN_COMPRA_ENVIADA,
+        "orden_compra",
+        orden_id,
+        {"estado": "aprobada"},
+        {"estado": "enviada"},
+        detalle={"medio_envio": "correo"},
+    )
+
+
 def _instante(valor: object) -> datetime:
     if not isinstance(valor, datetime):
         raise TypeError("se esperaba un instante")
@@ -325,6 +466,8 @@ async def _preparar(
         activa = empresa.estado == _ESTADO_DE_EMPRESA_ACTIVA
         if argumentos.tipo == "invitacion":
             return await _preparar_invitacion(sesion, opciones, argumentos, str(empresa.nombre_fantasia), activa)
+        if argumentos.tipo in _TIPOS_DE_OC:
+            return await _preparar_oc(sesion, argumentos, activa)
         return await _preparar_aviso(sesion, motor, opciones, argumentos, str(empresa.nombre_fantasia), activa, trabajo_id)
 
 
@@ -341,6 +484,9 @@ async def marcar_fila_de_dominio(
     enlace que recibió la persona ya no sirve, la invitación sigue sin enviar y el trabajo del reenvío manda el correo vigente.
     """
     parametros: dict[str, object] = {"id": referencia_id}
+    if tipo in _TIPOS_DE_OC:
+        await _marcar_oc(sesion, tipo, referencia_id, resultado)
+        return
     if tipo == "invitacion":
         vigente = "estado = 'pendiente'"
         if token_hash is not None:
@@ -401,6 +547,12 @@ async def _registrar_falla(
                 text("UPDATE abasto.notificacion SET correo_intentos = correo_intentos + 1 WHERE id = :id"),
                 {"id": argumentos.referencia_id},
             )
+        elif argumentos.tipo in _TIPOS_DE_OC:
+            if agotado and argumentos.tipo == "oc_proveedor":  # 04 RF-COM-011.CA5: la OC sigue aprobada
+                await sesion.execute(
+                    text("UPDATE abasto.orden_compra SET correo_estado = 'fallido' WHERE id = :id AND estado = 'aprobada'"),
+                    {"id": argumentos.referencia_id},
+                )
         elif agotado:
             await sesion.execute(
                 text(

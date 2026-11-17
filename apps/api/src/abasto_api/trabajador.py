@@ -11,18 +11,20 @@ from abasto_api.bd.adaptador import crear_conector_procrastinate
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion
 from abasto_api.correo.opciones import opciones_de_correo
+from abasto_api.trabajos.abastin import registrar_revision_diaria
 from abasto_api.trabajos.correo import registrar_correo_enviar
 
 
 def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma, motor_trabajador: AsyncEngine | None = None) -> App:
     """La aplicación de Procrastinate con el conector de `abasto_worker`.
 
-    Con el motor del trabajador registra las tareas del producto (`correo.enviar`); sin él, queda vacía y las tareas se registran
-    con `@app.task`.
+    Con el motor del trabajador registra las tareas del producto (`correo.enviar` y `abastin.revision_diaria`); sin él, queda
+    vacía y las tareas se registran con `@app.task`.
     """
     app = App(connector=crear_conector_procrastinate(config, claves))
     if motor_trabajador is not None:
         registrar_correo_enviar(app, motor_trabajador, claves, opciones=opciones_de_correo(config))
+        registrar_revision_diaria(app, motor_trabajador)
     return app
 
 

@@ -144,6 +144,12 @@ class OrdenResumen(BaseModel):
     medio_envio: str | None
     cerrada_en: datetime | None
     motivo_cierre_texto: str | None
+    origen: str
+    """`abastin` si la propuso el comprador digital (05 RF-ABA-140)."""
+    es_atrasada: bool
+    correo_estado: str | None
+    correo_pedidos: str | None
+    """El correo de pedidos del proveedor: el destinatario del envío por correo (04 RF-COM-011)."""
 
 
 class OrdenLinea(BaseModel):
@@ -159,6 +165,8 @@ class OrdenLinea(BaseModel):
     cantidad_recibida: float
     cantidad_cancelada: float
     saldo: float
+    fecha_esperada: date | None
+    es_atrasada: bool
 
 
 class RecepcionResumen(BaseModel):

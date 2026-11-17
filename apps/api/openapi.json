@@ -125,6 +125,181 @@
         "title": "Activar",
         "type": "object"
       },
+      "ActividadOrden": {
+        "properties": {
+          "aprobada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aprobada En"
+          },
+          "aprobada_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aprobada Por"
+          },
+          "correo_estado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Estado"
+          },
+          "creado_en": {
+            "format": "date-time",
+            "title": "Creado En",
+            "type": "string"
+          },
+          "enviada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enviada En"
+          },
+          "es_atrasada": {
+            "title": "Es Atrasada",
+            "type": "boolean"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "monto_total_clp": {
+            "title": "Monto Total Clp",
+            "type": "number"
+          },
+          "motivo_rechazo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Rechazo"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "estado",
+          "proveedor",
+          "monto_total_clp",
+          "creado_en",
+          "aprobada_en",
+          "enviada_en",
+          "aprobada_por",
+          "motivo_rechazo",
+          "correo_estado",
+          "es_atrasada"
+        ],
+        "title": "ActividadOrden",
+        "type": "object"
+      },
+      "ActividadSalida": {
+        "properties": {
+          "configuracion": {
+            "$ref": "#/components/schemas/ConfiguracionComprador"
+          },
+          "desde": {
+            "format": "date-time",
+            "title": "Desde",
+            "type": "string"
+          },
+          "ordenes": {
+            "items": {
+              "$ref": "#/components/schemas/ActividadOrden"
+            },
+            "title": "Ordenes",
+            "type": "array"
+          },
+          "totales": {
+            "$ref": "#/components/schemas/ActividadTotales"
+          }
+        },
+        "required": [
+          "desde",
+          "configuracion",
+          "totales",
+          "ordenes"
+        ],
+        "title": "ActividadSalida",
+        "type": "object"
+      },
+      "ActividadTotales": {
+        "properties": {
+          "aprobadas": {
+            "title": "Aprobadas",
+            "type": "integer"
+          },
+          "descartadas": {
+            "title": "Descartadas",
+            "type": "integer"
+          },
+          "enviadas": {
+            "title": "Enviadas",
+            "type": "integer"
+          },
+          "esperando": {
+            "title": "Esperando",
+            "type": "integer"
+          },
+          "gasto_clp": {
+            "title": "Gasto Clp",
+            "type": "number"
+          },
+          "propuestas": {
+            "title": "Propuestas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "propuestas",
+          "aprobadas",
+          "enviadas",
+          "descartadas",
+          "esperando",
+          "gasto_clp"
+        ],
+        "title": "ActividadTotales",
+        "type": "object"
+      },
       "ActualizarEmpresa": {
         "additionalProperties": false,
         "description": "`PATCH /api/v1/empresa`: solo cambia lo que viene; `null` limpia todos los campos salvo `nombre_fantasia`.",
@@ -356,6 +531,56 @@
         "title": "AjusteEntrada",
         "type": "object"
       },
+      "AprobacionPreparada": {
+        "description": "La tarjeta que deja `preparar_aprobacion`: la persona aprueba con el botón, no el modelo (05 RF-ABA-145).",
+        "properties": {
+          "monto_total_clp_sin_iva": {
+            "title": "Monto Total Clp Sin Iva",
+            "type": "number"
+          },
+          "numero_oc": {
+            "title": "Numero Oc",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "proveedor_tiene_correo": {
+            "title": "Proveedor Tiene Correo",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "orden_id",
+          "numero_oc",
+          "proveedor",
+          "monto_total_clp_sin_iva",
+          "proveedor_tiene_correo"
+        ],
+        "title": "AprobacionPreparada",
+        "type": "object"
+      },
+      "AprobarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmacion": {
+            "const": "dale",
+            "title": "Confirmacion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmacion"
+        ],
+        "title": "AprobarEntrada",
+        "type": "object"
+      },
       "ArmarEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -411,6 +636,39 @@
           }
         },
         "title": "Autorizar",
+        "type": "object"
+      },
+      "Bandeja": {
+        "properties": {
+          "configuracion": {
+            "$ref": "#/components/schemas/ConfiguracionComprador"
+          },
+          "propuestas": {
+            "items": {
+              "$ref": "#/components/schemas/PropuestaSalida"
+            },
+            "title": "Propuestas",
+            "type": "array"
+          },
+          "resumen": {
+            "title": "Resumen",
+            "type": "string"
+          },
+          "seguimiento": {
+            "items": {
+              "$ref": "#/components/schemas/SeguimientoSalida"
+            },
+            "title": "Seguimiento",
+            "type": "array"
+          }
+        },
+        "required": [
+          "resumen",
+          "propuestas",
+          "seguimiento",
+          "configuracion"
+        ],
+        "title": "Bandeja",
         "type": "object"
       },
       "CalculoEntrada": {
@@ -578,6 +836,39 @@
         "title": "CifrasPlan",
         "type": "object"
       },
+      "ConfiguracionComprador": {
+        "properties": {
+          "hora": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hora"
+          },
+          "ultima_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima En"
+          }
+        },
+        "required": [
+          "hora",
+          "ultima_en"
+        ],
+        "title": "ConfiguracionComprador",
+        "type": "object"
+      },
       "ContactoDirecto": {
         "additionalProperties": false,
         "properties": {
@@ -701,6 +992,28 @@
           "mensajes"
         ],
         "title": "ConversacionResumen",
+        "type": "object"
+      },
+      "CorreoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "correo_pedidos": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Pedidos"
+          }
+        },
+        "required": [
+          "correo_pedidos"
+        ],
+        "title": "CorreoEntrada",
         "type": "object"
       },
       "Corrida": {
@@ -1316,6 +1629,33 @@
         "title": "EnvioEntrada",
         "type": "object"
       },
+      "EnvioSalida": {
+        "properties": {
+          "estado": {
+            "enum": [
+              "en_cola",
+              "falta_correo"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "estado",
+          "numero",
+          "mensaje"
+        ],
+        "title": "EnvioSalida",
+        "type": "object"
+      },
       "ErrorFilaSalida": {
         "properties": {
           "columna": {
@@ -1440,6 +1780,29 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HoraEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "hora": {
+            "anyOf": [
+              {
+                "maximum": 23.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hora"
+          }
+        },
+        "required": [
+          "hora"
+        ],
+        "title": "HoraEntrada",
         "type": "object"
       },
       "Integracion": {
@@ -1691,6 +2054,111 @@
           "cantidad"
         ],
         "title": "LineaEntrada",
+        "type": "object"
+      },
+      "LineaPropuestaSalida": {
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "cantidad_sugerida": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidad Sugerida"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "costo_unitario_clp": {
+            "title": "Costo Unitario Clp",
+            "type": "number"
+          },
+          "descripcion": {
+            "title": "Descripcion",
+            "type": "string"
+          },
+          "dias_para_agotar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Para Agotar"
+          },
+          "explicacion": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Explicacion",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "monto_linea_clp": {
+            "title": "Monto Linea Clp",
+            "type": "number"
+          },
+          "motivo_cambio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Cambio"
+          },
+          "motivo_texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Texto"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "riesgo_de_quiebre": {
+            "title": "Riesgo De Quiebre",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "codigo",
+          "descripcion",
+          "cantidad",
+          "cantidad_sugerida",
+          "costo_unitario_clp",
+          "monto_linea_clp",
+          "motivo_cambio",
+          "motivo_texto",
+          "riesgo_de_quiebre",
+          "dias_para_agotar",
+          "explicacion"
+        ],
+        "title": "LineaPropuestaSalida",
         "type": "object"
       },
       "LineaRecibidaEntrada": {
@@ -2014,6 +2482,22 @@
             "title": "Descripcion",
             "type": "string"
           },
+          "es_atrasada": {
+            "title": "Es Atrasada",
+            "type": "boolean"
+          },
+          "fecha_esperada": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Esperada"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2055,7 +2539,9 @@
           "motivo_cambio",
           "cantidad_recibida",
           "cantidad_cancelada",
-          "saldo"
+          "saldo",
+          "fecha_esperada",
+          "es_atrasada"
         ],
         "title": "OrdenLinea",
         "type": "object"
@@ -2097,10 +2583,36 @@
             ],
             "title": "Cerrada En"
           },
+          "correo_estado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Estado"
+          },
+          "correo_pedidos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Pedidos"
+          },
           "creado_en": {
             "format": "date-time",
             "title": "Creado En",
             "type": "string"
+          },
+          "es_atrasada": {
+            "title": "Es Atrasada",
+            "type": "boolean"
           },
           "estado": {
             "title": "Estado",
@@ -2172,6 +2684,10 @@
             "title": "Numero",
             "type": "integer"
           },
+          "origen": {
+            "title": "Origen",
+            "type": "string"
+          },
           "proveedor": {
             "title": "Proveedor",
             "type": "string"
@@ -2202,7 +2718,11 @@
           "motivo_rechazo",
           "medio_envio",
           "cerrada_en",
-          "motivo_cierre_texto"
+          "motivo_cierre_texto",
+          "origen",
+          "es_atrasada",
+          "correo_estado",
+          "correo_pedidos"
         ],
         "title": "OrdenResumen",
         "type": "object"
@@ -2376,6 +2896,135 @@
         "title": "PreguntaAbastin",
         "type": "object"
       },
+      "PropuestaSalida": {
+        "properties": {
+          "correo_estado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Estado"
+          },
+          "correo_pedidos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Pedidos"
+          },
+          "creado_en": {
+            "format": "date-time",
+            "title": "Creado En",
+            "type": "string"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/LineaPropuestaSalida"
+            },
+            "title": "Lineas",
+            "type": "array"
+          },
+          "monto_total_clp": {
+            "title": "Monto Total Clp",
+            "type": "number"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "proveedor_id": {
+            "format": "uuid",
+            "title": "Proveedor Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "numero",
+          "estado",
+          "proveedor_id",
+          "proveedor",
+          "sucursal",
+          "monto_total_clp",
+          "correo_pedidos",
+          "correo_estado",
+          "creado_en",
+          "lineas"
+        ],
+        "title": "PropuestaSalida",
+        "type": "object"
+      },
+      "ProveedorSalida": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "correo_pedidos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Pedidos"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "plazo_dias": {
+            "title": "Plazo Dias",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "plazo_dias",
+          "correo_pedidos"
+        ],
+        "title": "ProveedorSalida",
+        "type": "object"
+      },
       "RecepcionEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -2488,6 +3137,14 @@
       },
       "RespuestaAbastin": {
         "properties": {
+          "aprobaciones": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AprobacionPreparada"
+            },
+            "title": "Aprobaciones",
+            "type": "array"
+          },
           "conversacion_id": {
             "anyOf": [
               {
@@ -2854,6 +3511,166 @@
           "stock_fecha"
         ],
         "title": "ResumenDatos",
+        "type": "object"
+      },
+      "RevisionSalida": {
+        "properties": {
+          "atrasadas": {
+            "title": "Atrasadas",
+            "type": "integer"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "ordenes": {
+            "title": "Ordenes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ordenes",
+          "atrasadas",
+          "mensaje"
+        ],
+        "title": "RevisionSalida",
+        "type": "object"
+      },
+      "SeguimientoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "nota": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          }
+        },
+        "title": "SeguimientoEntrada",
+        "type": "object"
+      },
+      "SeguimientoSalida": {
+        "properties": {
+          "asunto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asunto"
+          },
+          "correo_pedidos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Pedidos"
+          },
+          "fecha_envio": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Envio"
+          },
+          "fecha_esperada": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Esperada"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "pendiente": {
+            "title": "Pendiente",
+            "type": "string"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "seguimiento_enviado_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seguimiento Enviado En"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
+          },
+          "tipo": {
+            "enum": [
+              "atrasada",
+              "llega_hoy"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "tipo",
+          "proveedor",
+          "sucursal",
+          "fecha_envio",
+          "fecha_esperada",
+          "correo_pedidos",
+          "seguimiento_enviado_en",
+          "pendiente",
+          "asunto",
+          "texto"
+        ],
+        "title": "SeguimientoSalida",
         "type": "object"
       },
       "SucursalEliminada": {
@@ -3382,6 +4199,94 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/abastin/actividad": {
+      "get": {
+        "description": "Lo que hizo Abastin en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.",
+        "operationId": "actividad_api_v1_abastin_actividad_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dias",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Dias",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActividadSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Actividad",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/configuracion": {
+      "post": {
+        "description": "La hora de la revisión diaria de la empresa; nula la apaga (los botones siguen funcionando).",
+        "operationId": "fijar_hora_api_v1_abastin_configuracion_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoraEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguracionComprador"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fijar Hora",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
     "/api/v1/abastin/conversaciones": {
       "get": {
         "description": "Las conversaciones propias, la más reciente primero.",
@@ -3511,6 +4416,209 @@
         "summary": "Preguntar",
         "tags": [
           "abastin"
+        ]
+      }
+    },
+    "/api/v1/abastin/propuestas": {
+      "get": {
+        "description": "«Abastin propone»: las OC que armó y esperan a una persona, y las enviadas que piden atención hoy.",
+        "operationId": "bandeja_api_v1_abastin_propuestas_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bandeja"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Bandeja",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/propuestas/{orden_id}/aprobar": {
+      "post": {
+        "description": "«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.",
+        "operationId": "aprobar_api_v1_abastin_propuestas__orden_id__aprobar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AprobarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aprobar",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/propuestas/{orden_id}/rechazar": {
+      "post": {
+        "description": "Descarta la propuesta con su motivo: la OC queda anulada.",
+        "operationId": "rechazar_api_v1_abastin_propuestas__orden_id__rechazar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MotivoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rechazar",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/revision": {
+      "post": {
+        "description": "«Revisar ahora»: la misma revisión del trabajador, con los datos vigentes (05 RF-ABA-140.CA4).",
+        "operationId": "revisar_ahora_api_v1_abastin_revision_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Revisar Ahora",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/seguimiento/{orden_id}/enviar": {
+      "post": {
+        "description": "La persona revisó el borrador de seguimiento y lo envía: solo agrega una nota; el resto es fijo (RF-COM-024).",
+        "operationId": "enviar_seguimiento_api_v1_abastin_seguimiento__orden_id__enviar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeguimientoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Enviar Seguimiento Api V1 Abastin Seguimiento  Orden Id  Enviar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enviar Seguimiento",
+        "tags": [
+          "comprador digital"
         ]
       }
     },
@@ -5101,6 +6209,50 @@
         ]
       }
     },
+    "/api/v1/ordenes/{orden_id}/enviar_correo": {
+      "post": {
+        "description": "Envía por correo una OC aprobada (04 RF-COM-011): después de completar el correo del proveedor o si el envío falló.",
+        "operationId": "enviar_correo_api_v1_ordenes__orden_id__enviar_correo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enviar Correo",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
     "/api/v1/ordenes/{orden_id}/excel": {
       "get": {
         "description": "La orden en Excel.",
@@ -6496,6 +7648,85 @@
         "summary": "Integrar",
         "tags": [
           "plataforma"
+        ]
+      }
+    },
+    "/api/v1/proveedores": {
+      "get": {
+        "operationId": "proveedores_api_v1_proveedores_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProveedorSalida"
+                  },
+                  "title": "Response Proveedores Api V1 Proveedores Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Proveedores",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/proveedores/{proveedor_id}/correo": {
+      "post": {
+        "description": "El correo de pedidos del proveedor, el único destinatario de sus OC (04 RF-COM-011.CA4).",
+        "operationId": "cambiar_correo_api_v1_proveedores__proveedor_id__correo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proveedor Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorreoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProveedorSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Correo",
+        "tags": [
+          "comprador digital"
         ]
       }
     },

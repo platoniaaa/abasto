@@ -2,7 +2,11 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
-type Mensaje = { autor: "persona" | "abastin"; texto: string };
+/** La tarjeta que dejó la herramienta `preparar_aprobacion`: aprobar es este botón, nunca el modelo (05 RF-ABA-145). */
+type Aprobacion = { orden_id: string; numero_oc: number; proveedor: string; monto_total_clp_sin_iva: number; proveedor_tiene_correo: boolean };
+type Mensaje = { autor: "persona" | "abastin"; texto: string; aprobaciones?: Aprobacion[] };
+type PropuestaCorta = { id: string; numero: number; estado: string; proveedor: string; monto_total_clp: number; correo_pedidos: string | null };
+type BandejaCorta = { resumen: string; propuestas: PropuestaCorta[]; seguimiento: { id: string; numero: number; tipo: string; proveedor: string }[] };
 type Contexto = { codigo: string; descripcion: string };
 export type Uso = { usado_usd: number; tope_usd: number; fraccion: number; aviso: boolean; alcanzado: boolean };
 type Resumen = { id: string; titulo: string; ultima_actividad_en: string; mensajes: number };
@@ -12,11 +16,14 @@ type Respuesta = {
   conversacion_id?: string | null;
   tope_alcanzado?: boolean;
   uso?: Uso | null;
+  aprobaciones?: Aprobacion[];
   error?: { mensaje?: string };
 };
 
+const clp = (n: number) => `$${Math.round(n).toLocaleString("es-CL")}`;
+
 const EVENTO = "abrir-abastin";
-const SUGERIDAS = ["¿Qué debería comprar hoy?", "¿Qué productos están en riesgo de quiebre?", "¿Cómo van mis órdenes?"];
+const SUGERIDAS = ["¿Qué me propones comprar hoy?", "¿Qué productos están en riesgo de quiebre?", "¿Hay órdenes atrasadas?"];
 const SUGERIDAS_PRODUCTO = ["¿Por qué este número?", "¿Qué es el nivel objetivo?"];
 
 export function abrirAbastin(contexto?: Contexto) {
@@ -31,6 +38,72 @@ export function BotonAbastin({ codigo, descripcion }: Contexto) {
   );
 }
 
+function TarjetaAprobacion({ a }: { a: Aprobacion }) {
+  const [estado, setEstado] = useState<"lista" | "enviando" | "hecha">("lista");
+  const [mensaje, setMensaje] = useState<string | null>(null);
+  async function dale() {
+    setEstado("enviando");
+    try {
+      const r = await fetch(`/flujo/abastin/propuestas/${a.orden_id}/aprobar`, { method: "POST" });
+      const datos = (await r.json()) as { mensaje?: string; error?: { mensaje?: string } };
+      setMensaje(datos.mensaje ?? datos.error?.mensaje ?? "No pude aprobarla.");
+      setEstado(r.ok ? "hecha" : "lista");
+    } catch {
+      setMensaje("No pude conectarme. Prueba de nuevo.");
+      setEstado("lista");
+    }
+  }
+  return (
+    <div className="aba-tarjeta" role="group" aria-label={`Aprobar la OC N° ${a.numero_oc}`}>
+      <strong>
+        OC N° {a.numero_oc} · {a.proveedor}
+      </strong>
+      <div className="sec">Total neto {clp(a.monto_total_clp_sin_iva)}{a.proveedor_tiene_correo ? "" : " · falta el correo del proveedor"}</div>
+      {mensaje && <p className="sin-margen">{mensaje}</p>}
+      {estado !== "hecha" && (
+        <button className="btn peq mt" type="button" disabled={estado === "enviando"} onClick={() => void dale()}>
+          Dale, aprobar y enviar
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Propone() {
+  const [bandeja, setBandeja] = useState<BandejaCorta | null>(null);
+  const [falla, setFalla] = useState(false);
+  useEffect(() => {
+    fetch("/flujo/abastin/propuestas")
+      .then(async (r) => (r.ok ? setBandeja((await r.json()) as BandejaCorta) : setFalla(true)))
+      .catch(() => setFalla(true));
+  }, []);
+  if (falla) return <p className="sec">No pude traer las propuestas.</p>;
+  if (!bandeja) return <p className="revisando">Buscando lo que te propongo…</p>;
+  const listas = bandeja.propuestas.filter((p) => p.estado === "borrador" || p.estado === "por_aprobar");
+  const atrasadas = bandeja.seguimiento.filter((s) => s.tipo === "atrasada");
+  return (
+    <>
+      <p>
+        <strong>{bandeja.resumen}</strong>
+      </p>
+      <ul className="lista-limpia">
+        {listas.map((p) => (
+          <li key={p.id} className="fila-dato">
+            <span>
+              OC N° {p.numero} · {p.proveedor}
+            </span>
+            <span>{clp(p.monto_total_clp)}</span>
+          </li>
+        ))}
+      </ul>
+      {atrasadas.length > 0 && <p className="sec">{atrasadas.map((s) => `La OC N° ${s.numero} a ${s.proveedor} está atrasada.`).join(" ")}</p>}
+      <a className="btn sec2 peq mt" href="/abastin">
+        Revisar y aprobar en la bandeja
+      </a>
+    </>
+  );
+}
+
 function textoDeUso(uso: Uso): string | null {
   if (uso.alcanzado) return `Tu empresa usó todo el tope de Abastin de este mes (${uso.tope_usd.toFixed(2)} USD).`;
   if (uso.aviso) return `Tu empresa ya usó el ${Math.round(uso.fraccion * 100)}% del tope de Abastin de este mes.`;
@@ -42,7 +115,7 @@ const fechaHora = (iso: string) =>
 
 export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: string | null; usoInicial: Uso | null }) {
   const [abierto, setAbierto] = useState(false);
-  const [pestana, setPestana] = useState<"conversacion" | "conversaciones">("conversacion");
+  const [pestana, setPestana] = useState<"conversacion" | "conversaciones" | "propone">("conversacion");
   const [contexto, setContexto] = useState<Contexto | null>(null);
   const [conversacionId, setConversacionId] = useState<string | null>(null);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
@@ -122,7 +195,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
       } else {
         setAviso(null);
         if (datos.conversacion_id) setConversacionId(datos.conversacion_id);
-        setMensajes([...lista, { autor: "abastin", texto: datos.texto ?? datos.error?.mensaje ?? "No pude responder." }]);
+        setMensajes([...lista, { autor: "abastin", texto: datos.texto ?? datos.error?.mensaje ?? "No pude responder.", aprobaciones: datos.aprobaciones }]);
       }
     } catch {
       setAviso("No pude conectarme. Prueba de nuevo.");
@@ -162,12 +235,19 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
           <button type="button" role="tab" aria-selected={pestana === "conversaciones"} onClick={() => void verConversaciones()}>
             Conversaciones
           </button>
+          <button type="button" role="tab" aria-selected={pestana === "propone"} onClick={() => setPestana("propone")}>
+            Propone
+          </button>
         </div>
         <div className="meta">
-          Solo leo tus datos y no cambio nada. Tus conversaciones quedan guardadas y solo tú las ves.
+          Leo tus datos y te propongo órdenes; nada se aprueba ni se envía sin que tú aprietes el botón. Tus conversaciones quedan guardadas y solo tú las ves.
           {uso && uso.tope_usd > 0 && ` Uso de IA del mes: ${Math.round(uso.fraccion * 100)}% del tope.`}
         </div>
-        {pestana === "conversaciones" ? (
+        {pestana === "propone" ? (
+          <div className="conv" role="tabpanel" aria-label="Lo que Abastin propone">
+            <Propone />
+          </div>
+        ) : pestana === "conversaciones" ? (
           <div className="conv" role="tabpanel" aria-label="Conversaciones guardadas">
             <button className="btn sec2 peq mb" type="button" onClick={nueva}>
               Nueva conversación
@@ -210,6 +290,9 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
                   <div className="msg aba" key={i}>
                     <span className="quien">Abastin</span>
                     <p>{m.texto}</p>
+                    {m.aprobaciones?.map((a) => (
+                      <TarjetaAprobacion key={a.orden_id} a={a} />
+                    ))}
                   </div>
                 ),
               )}

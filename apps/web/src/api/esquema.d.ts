@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/v1/abastin/actividad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Actividad
+         * @description Lo que hizo Abastin en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.
+         */
+        get: operations["actividad_api_v1_abastin_actividad_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/configuracion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fijar Hora
+         * @description La hora de la revisión diaria de la empresa; nula la apaga (los botones siguen funcionando).
+         */
+        post: operations["fijar_hora_api_v1_abastin_configuracion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/conversaciones": {
         parameters: {
             query?: never;
@@ -72,6 +112,106 @@ export interface paths {
          * @description Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo.
          */
         post: operations["preguntar_api_v1_abastin_mensajes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/propuestas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bandeja
+         * @description «Abastin propone»: las OC que armó y esperan a una persona, y las enviadas que piden atención hoy.
+         */
+        get: operations["bandeja_api_v1_abastin_propuestas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/propuestas/{orden_id}/aprobar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aprobar
+         * @description «Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel.
+         */
+        post: operations["aprobar_api_v1_abastin_propuestas__orden_id__aprobar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/propuestas/{orden_id}/rechazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rechazar
+         * @description Descarta la propuesta con su motivo: la OC queda anulada.
+         */
+        post: operations["rechazar_api_v1_abastin_propuestas__orden_id__rechazar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revisar Ahora
+         * @description «Revisar ahora»: la misma revisión del trabajador, con los datos vigentes (05 RF-ABA-140.CA4).
+         */
+        post: operations["revisar_ahora_api_v1_abastin_revision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/seguimiento/{orden_id}/enviar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enviar Seguimiento
+         * @description La persona revisó el borrador de seguimiento y lo envía: solo agrega una nota; el resto es fijo (RF-COM-024).
+         */
+        post: operations["enviar_seguimiento_api_v1_abastin_seguimiento__orden_id__enviar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -700,6 +840,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/{orden_id}/enviar_correo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enviar Correo
+         * @description Envía por correo una OC aprobada (04 RF-COM-011): después de completar el correo del proveedor o si el envío falló.
+         */
+        post: operations["enviar_correo_api_v1_ordenes__orden_id__enviar_correo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{orden_id}/excel": {
         parameters: {
             query?: never;
@@ -1091,6 +1251,43 @@ export interface paths {
         put?: never;
         /** Integrar */
         post: operations["integrar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__integrar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proveedores */
+        get: operations["proveedores_api_v1_proveedores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/correo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambiar Correo
+         * @description El correo de pedidos del proveedor, el único destinatario de sus OC (04 RF-COM-011.CA4).
+         */
+        post: operations["cambiar_correo_api_v1_proveedores__proveedor_id__correo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1560,6 +1757,66 @@ export interface components {
             /** Precio Acordado Clp */
             precio_acordado_clp: number | string;
         };
+        /** ActividadOrden */
+        ActividadOrden: {
+            /** Aprobada En */
+            aprobada_en: string | null;
+            /** Aprobada Por */
+            aprobada_por: string | null;
+            /** Correo Estado */
+            correo_estado: string | null;
+            /**
+             * Creado En
+             * Format: date-time
+             */
+            creado_en: string;
+            /** Enviada En */
+            enviada_en: string | null;
+            /** Es Atrasada */
+            es_atrasada: boolean;
+            /** Estado */
+            estado: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Monto Total Clp */
+            monto_total_clp: number;
+            /** Motivo Rechazo */
+            motivo_rechazo: string | null;
+            /** Numero */
+            numero: number;
+            /** Proveedor */
+            proveedor: string;
+        };
+        /** ActividadSalida */
+        ActividadSalida: {
+            configuracion: components["schemas"]["ConfiguracionComprador"];
+            /**
+             * Desde
+             * Format: date-time
+             */
+            desde: string;
+            /** Ordenes */
+            ordenes: components["schemas"]["ActividadOrden"][];
+            totales: components["schemas"]["ActividadTotales"];
+        };
+        /** ActividadTotales */
+        ActividadTotales: {
+            /** Aprobadas */
+            aprobadas: number;
+            /** Descartadas */
+            descartadas: number;
+            /** Enviadas */
+            enviadas: number;
+            /** Esperando */
+            esperando: number;
+            /** Gasto Clp */
+            gasto_clp: number;
+            /** Propuestas */
+            propuestas: number;
+        };
         /**
          * ActualizarEmpresa
          * @description `PATCH /api/v1/empresa`: solo cambia lo que viene; `null` limpia todos los campos salvo `nombre_fantasia`.
@@ -1614,6 +1871,33 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /**
+         * AprobacionPreparada
+         * @description La tarjeta que deja `preparar_aprobacion`: la persona aprueba con el botón, no el modelo (05 RF-ABA-145).
+         */
+        AprobacionPreparada: {
+            /** Monto Total Clp Sin Iva */
+            monto_total_clp_sin_iva: number;
+            /** Numero Oc */
+            numero_oc: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Proveedor */
+            proveedor: string;
+            /** Proveedor Tiene Correo */
+            proveedor_tiene_correo: boolean;
+        };
+        /** AprobarEntrada */
+        AprobarEntrada: {
+            /**
+             * Confirmacion
+             * @constant
+             */
+            confirmacion: "dale";
+        };
         /** ArmarEntrada */
         ArmarEntrada: {
             /** Sugerencia Ids */
@@ -1625,6 +1909,16 @@ export interface components {
             alcance?: ("lectura" | "lectura_escritura") | null;
             /** Duracion Horas */
             duracion_horas?: number | null;
+        };
+        /** Bandeja */
+        Bandeja: {
+            configuracion: components["schemas"]["ConfiguracionComprador"];
+            /** Propuestas */
+            propuestas: components["schemas"]["PropuestaSalida"][];
+            /** Resumen */
+            resumen: string;
+            /** Seguimiento */
+            seguimiento: components["schemas"]["SeguimientoSalida"][];
         };
         /** CalculoEntrada */
         CalculoEntrada: {
@@ -1694,6 +1988,13 @@ export interface components {
             /** Limite Usuarios */
             limite_usuarios: number;
         };
+        /** ConfiguracionComprador */
+        ConfiguracionComprador: {
+            /** Hora */
+            hora: number | null;
+            /** Ultima En */
+            ultima_en: string | null;
+        };
         /** ContactoDirecto */
         ContactoDirecto: {
             /** Contacto Correo */
@@ -1743,6 +2044,11 @@ export interface components {
              * Format: date-time
              */
             ultima_actividad_en: string;
+        };
+        /** CorreoEntrada */
+        CorreoEntrada: {
+            /** Correo Pedidos */
+            correo_pedidos: string | null;
         };
         /** Corrida */
         Corrida: {
@@ -2003,6 +2309,18 @@ export interface components {
              */
             medio_envio: "pdf" | "excel" | "externo";
         };
+        /** EnvioSalida */
+        EnvioSalida: {
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "en_cola" | "falta_correo";
+            /** Mensaje */
+            mensaje: string;
+            /** Numero */
+            numero: number;
+        };
         /** ErrorFilaSalida */
         ErrorFilaSalida: {
             /** Columna */
@@ -2049,6 +2367,11 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HoraEntrada */
+        HoraEntrada: {
+            /** Hora */
+            hora: number | null;
         };
         /** Integracion */
         Integracion: {
@@ -2137,6 +2460,38 @@ export interface components {
             cantidad: number | string;
             /** Motivo */
             motivo?: string | null;
+        };
+        /** LineaPropuestaSalida */
+        LineaPropuestaSalida: {
+            /** Cantidad */
+            cantidad: number;
+            /** Cantidad Sugerida */
+            cantidad_sugerida: number | null;
+            /** Codigo */
+            codigo: string;
+            /** Costo Unitario Clp */
+            costo_unitario_clp: number;
+            /** Descripcion */
+            descripcion: string;
+            /** Dias Para Agotar */
+            dias_para_agotar: number | null;
+            /** Explicacion */
+            explicacion: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Monto Linea Clp */
+            monto_linea_clp: number;
+            /** Motivo Cambio */
+            motivo_cambio: string | null;
+            /** Motivo Texto */
+            motivo_texto: string | null;
+            /** Revision */
+            revision: number;
+            /** Riesgo De Quiebre */
+            riesgo_de_quiebre: boolean;
         };
         /** LineaRecibidaEntrada */
         LineaRecibidaEntrada: {
@@ -2254,6 +2609,10 @@ export interface components {
             costo_unitario_clp: number;
             /** Descripcion */
             descripcion: string;
+            /** Es Atrasada */
+            es_atrasada: boolean;
+            /** Fecha Esperada */
+            fecha_esperada: string | null;
             /**
              * Id
              * Format: uuid
@@ -2276,11 +2635,17 @@ export interface components {
             aprobada_por: string | null;
             /** Cerrada En */
             cerrada_en: string | null;
+            /** Correo Estado */
+            correo_estado: string | null;
+            /** Correo Pedidos */
+            correo_pedidos: string | null;
             /**
              * Creado En
              * Format: date-time
              */
             creado_en: string;
+            /** Es Atrasada */
+            es_atrasada: boolean;
             /** Estado */
             estado: string;
             /** Estado Texto */
@@ -2304,6 +2669,8 @@ export interface components {
             motivo_rechazo: string | null;
             /** Numero */
             numero: number;
+            /** Origen */
+            origen: string;
             /** Proveedor */
             proveedor: string;
             /** Revision */
@@ -2370,6 +2737,58 @@ export interface components {
             /** Texto */
             texto: string;
         };
+        /** PropuestaSalida */
+        PropuestaSalida: {
+            /** Correo Estado */
+            correo_estado: string | null;
+            /** Correo Pedidos */
+            correo_pedidos: string | null;
+            /**
+             * Creado En
+             * Format: date-time
+             */
+            creado_en: string;
+            /** Estado */
+            estado: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lineas */
+            lineas: components["schemas"]["LineaPropuestaSalida"][];
+            /** Monto Total Clp */
+            monto_total_clp: number;
+            /** Numero */
+            numero: number;
+            /** Proveedor */
+            proveedor: string;
+            /**
+             * Proveedor Id
+             * Format: uuid
+             */
+            proveedor_id: string;
+            /** Revision */
+            revision: number;
+            /** Sucursal */
+            sucursal: string;
+        };
+        /** ProveedorSalida */
+        ProveedorSalida: {
+            /** Codigo */
+            codigo: string;
+            /** Correo Pedidos */
+            correo_pedidos: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+            /** Plazo Dias */
+            plazo_dias: number;
+        };
         /** RecepcionEntrada */
         RecepcionEntrada: {
             /**
@@ -2415,6 +2834,11 @@ export interface components {
         };
         /** RespuestaAbastin */
         RespuestaAbastin: {
+            /**
+             * Aprobaciones
+             * @default []
+             */
+            aprobaciones: components["schemas"]["AprobacionPreparada"][];
             /** Conversacion Id */
             conversacion_id: string | null;
             /** Disponible */
@@ -2526,6 +2950,53 @@ export interface components {
             ventas_desde: string | null;
             /** Ventas Hasta */
             ventas_hasta: string | null;
+        };
+        /** RevisionSalida */
+        RevisionSalida: {
+            /** Atrasadas */
+            atrasadas: number;
+            /** Mensaje */
+            mensaje: string;
+            /** Ordenes */
+            ordenes: number;
+        };
+        /** SeguimientoEntrada */
+        SeguimientoEntrada: {
+            /** Nota */
+            nota?: string | null;
+        };
+        /** SeguimientoSalida */
+        SeguimientoSalida: {
+            /** Asunto */
+            asunto: string | null;
+            /** Correo Pedidos */
+            correo_pedidos: string | null;
+            /** Fecha Envio */
+            fecha_envio: string | null;
+            /** Fecha Esperada */
+            fecha_esperada: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Numero */
+            numero: number;
+            /** Pendiente */
+            pendiente: string;
+            /** Proveedor */
+            proveedor: string;
+            /** Seguimiento Enviado En */
+            seguimiento_enviado_en: string | null;
+            /** Sucursal */
+            sucursal: string;
+            /** Texto */
+            texto: string | null;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "atrasada" | "llega_hoy";
         };
         /** SucursalEliminada */
         SucursalEliminada: {
@@ -2719,6 +3190,70 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    actividad_api_v1_abastin_actividad_get: {
+        parameters: {
+            query?: {
+                dias?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActividadSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fijar_hora_api_v1_abastin_configuracion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoraEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfiguracionComprador"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listar_api_v1_abastin_conversaciones_get: {
         parameters: {
             query?: never;
@@ -2810,6 +3345,151 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaAbastin"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bandeja_api_v1_abastin_propuestas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bandeja"];
+                };
+            };
+        };
+    };
+    aprobar_api_v1_abastin_propuestas__orden_id__aprobar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AprobarEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvioSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rechazar_api_v1_abastin_propuestas__orden_id__rechazar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MotivoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revisar_ahora_api_v1_abastin_revision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSalida"];
+                };
+            };
+        };
+    };
+    enviar_seguimiento_api_v1_abastin_seguimiento__orden_id__enviar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeguimientoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -3826,6 +4506,37 @@ export interface operations {
             };
         };
     };
+    enviar_correo_api_v1_ordenes__orden_id__enviar_correo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvioSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     descargar_excel_api_v1_ordenes__orden_id__excel_get: {
         parameters: {
             query?: never;
@@ -4591,6 +5302,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proveedores_api_v1_proveedores_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProveedorSalida"][];
+                };
+            };
+        };
+    };
+    cambiar_correo_api_v1_proveedores__proveedor_id__correo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorreoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProveedorSalida"];
+                };
             };
             /** @description Validation Error */
             422: {

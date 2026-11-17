@@ -235,6 +235,23 @@ async def rechazar(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
     await registrar_auditoria(sesion, AccionAuditada.ORDEN_COMPRA_RECHAZADA, "orden_compra", orden_id, detalle={"motivo": motivo})
 
 
+async def fijar_fechas_esperadas(sesion: AsyncSession, orden_id: UUID, fecha_envio: date) -> None:
+    """La fecha esperada de cada línea: el envío más el plazo declarado del proveedor (04 RF-COM-020.CA1).
+
+    TODO(definitiva): días hábiles con el calendario de la sucursal y el plazo vigente medido (03), no el declarado en corridos.
+    """
+    await sesion.execute(
+        text(
+            """
+            UPDATE abasto.orden_compra_linea l SET fecha_esperada = CAST(:envio AS date) + pv.plazo_declarado_dias_corridos
+              FROM abasto.orden_compra o JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
+             WHERE o.id = :o AND l.orden_compra_id = o.id
+            """
+        ),
+        {"o": orden_id, "envio": fecha_envio},
+    )
+
+
 async def marcar_enviada(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID, medio: str) -> None:
     """RF-COM-012: solo una OC aprobada; desde aquí su saldo es tránsito."""
     orden = await _bloquear(sesion, orden_id)
@@ -252,6 +269,7 @@ async def marcar_enviada(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID,
         u=usuario_id,
         medio=medio,
     )
+    await fijar_fechas_esperadas(sesion, orden_id, hoy())
 
 
 async def registrar_recepcion(
@@ -348,6 +366,26 @@ async def cerrar_con_faltante(sesion: AsyncSession, orden_id: UUID, motivo: str)
     )
     await _cambiar_estado(
         sesion, orden_id, orden.estado, "cerrada_con_faltante", ", cerrada_en = now(), motivo_cierre_texto = :m", m=motivo
+    )
+
+
+async def anular(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
+    """Un borrador o una OC que espera aprobación deja de existir para la compra (00 §6.1); el motivo queda en la OC."""
+    orden = await _bloquear(sesion, orden_id)
+    if orden.estado not in ("borrador", "por_aprobar"):
+        raise _transicion("Solo se descarta un borrador o una OC que espera aprobación.")
+    await sesion.execute(
+        text("UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = :m WHERE id = :id"),
+        {"id": orden_id, "m": motivo},
+    )
+    await registrar_auditoria(
+        sesion,
+        AccionAuditada.ORDEN_COMPRA_ANULADA,
+        "orden_compra",
+        orden_id,
+        {"estado": orden.estado},
+        {"estado": "anulada"},
+        detalle={"motivo": motivo},
     )
 
 

@@ -587,6 +587,8 @@ Este correo lo envió {razon_social} con Abasto. Si no corresponde, escríbenos 
 
 El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección de contacto de la plataforma (clave nueva, §8).
 
+> **Comprador digital (decisión del fundador del 13-11-2026; 05 §3.15).** Las OC que arma Abastin llevan `orden_compra.origen` = `abastin` (valor nuevo junto a `abasto` y `externa`) y siguen este mismo ciclo: las aprueba un Administrador ("Dale, aprobar y enviar", 05 RF-ABA-141) y salen por el envío de RF-COM-011. El prototipo calcula la fecha esperada como `fecha_envio` + plazo declarado en días corridos y marca la atrasada sin gracia; TODO(definitiva): días hábiles y la gracia de RF-COM-020.CA2. El correo de seguimiento de una OC atrasada (05 RF-ABA-143) tiene texto fijo y solo admite una nota corta, como pide RF-COM-024.CA1.
+
 #### RF-COM-012 · Marcar como enviada después de descargar
 
 - **Etapa:** 1 · **Plan:** Ambos

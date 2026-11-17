@@ -114,14 +114,17 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
     await sesion.execute(
         text(
             """
-            INSERT INTO abasto.proveedor (codigo, nombre, plazo_declarado_dias_corridos, moq_defecto, multiplo_defecto)
+            INSERT INTO abasto.proveedor (codigo, nombre, plazo_declarado_dias_corridos, moq_defecto, multiplo_defecto,
+                                          correo_pedidos)
             SELECT * FROM unnest(CAST(:codigos AS text[]), CAST(:nombres AS text[]), CAST(:plazos AS integer[]),
-                                 CAST(:minimos AS numeric[]), CAST(:multiplos AS numeric[]))
+                                 CAST(:minimos AS numeric[]), CAST(:multiplos AS numeric[]), CAST(:correos AS text[]))
             ON CONFLICT (empresa_id, codigo) WHERE eliminado_en IS NULL DO UPDATE SET
                 nombre = EXCLUDED.nombre,
                 plazo_declarado_dias_corridos = EXCLUDED.plazo_declarado_dias_corridos,
                 moq_defecto = EXCLUDED.moq_defecto,
-                multiplo_defecto = EXCLUDED.multiplo_defecto
+                multiplo_defecto = EXCLUDED.multiplo_defecto,
+                -- Una planilla sin la columna no borra el correo que la persona escribió en pantalla.
+                correo_pedidos = coalesce(EXCLUDED.correo_pedidos, proveedor.correo_pedidos)
             """
         ),
         {
@@ -130,6 +133,7 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
             "plazos": [f["plazo"] for f in filas],
             "minimos": [f.get("minimo") or Decimal(0) for f in filas],
             "multiplos": [f.get("multiplo") or Decimal(1) for f in filas],
+            "correos": [f.get("correo") for f in filas],
         },
     )
     return len(filas)
@@ -533,11 +537,13 @@ _LINEAS_A_ORDENAR = text(
 )
 
 
-async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None = None) -> list[UUID]:
+async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None = None, *, origen: str = "abasto") -> list[UUID]:
     """Una orden en borrador por proveedor × sucursal (04 RF-COM-001).
 
     Sin `seleccion`, toma todas las sugerencias con compra y rehace el borrador de cada par con la corrida vigente. Con
     `seleccion` (ids de sugerencias), solo agrega o actualiza esas líneas en el borrador del par y deja las demás como están.
+    `origen` separa los borradores de una persona (`abasto`) de los que propone Abastin (`abastin`, 05 RF-ABA-140): cada uno
+    rehace solo los suyos. Las cantidades y los costos salen siempre de `resultado_motor` y de `ajuste_manual`.
     """
     corrida = await corrida_vigente(sesion)
     if corrida is None:
@@ -556,9 +562,9 @@ async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None =
             await sesion.execute(
                 text(
                     "SELECT id FROM abasto.orden_compra WHERE proveedor_id = :p AND sucursal_destino_id = :s "
-                    "AND estado = 'borrador' ORDER BY numero LIMIT 1"
+                    "AND estado = 'borrador' AND origen = :origen ORDER BY numero LIMIT 1"
                 ),
-                {"p": proveedor, "s": sucursal},
+                {"p": proveedor, "s": sucursal, "origen": origen},
             )
         ).scalar()
         if orden_id is None:
@@ -566,11 +572,11 @@ async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None =
                 await sesion.execute(
                     text(
                         """
-                        INSERT INTO abasto.orden_compra (numero, proveedor_id, sucursal_destino_id, corrida_id)
-                        SELECT coalesce(max(numero), 0) + 1, :p, :s, :c FROM abasto.orden_compra RETURNING id
+                        INSERT INTO abasto.orden_compra (numero, proveedor_id, sucursal_destino_id, corrida_id, origen)
+                        SELECT coalesce(max(numero), 0) + 1, :p, :s, :c, :origen FROM abasto.orden_compra RETURNING id
                         """
                     ),
-                    {"p": proveedor, "s": sucursal, "c": corrida.id},
+                    {"p": proveedor, "s": sucursal, "c": corrida.id, "origen": origen},
                 )
             ).scalar_one()
             await registrar_auditoria(sesion, AccionAuditada.ORDEN_COMPRA_CREADA, "orden_compra", orden_id)
@@ -621,7 +627,7 @@ _ORDENES = """
            o.monto_total_clp, o.creado_en, o.fecha_envio, pv.nombre AS proveedor, s.nombre AS sucursal,
            (SELECT count(*) FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id) AS lineas,
            o.creado_por, o.aprobada_en, ua.nombre AS aprobada_por, o.motivo_rechazo, o.medio_envio, o.cerrada_en,
-           o.motivo_cierre_texto
+           o.motivo_cierre_texto, o.origen, o.es_atrasada, o.correo_estado, o.correo_para, pv.correo_pedidos
       FROM abasto.orden_compra o
       LEFT JOIN abasto.usuario ua ON ua.id = o.aprobada_por
       JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
@@ -642,7 +648,8 @@ async def ver_orden(sesion: AsyncSession, orden_id: UUID) -> tuple[Any, Sequence
             text(
                 """
                 SELECT l.id, l.revision, p.codigo, coalesce(p.descripcion, '') AS descripcion, l.cantidad, l.costo_unitario_clp,
-                       l.monto_linea_clp, l.cantidad_sugerida, l.motivo_cambio, l.cantidad_recibida, l.cantidad_cancelada, l.saldo
+                       l.monto_linea_clp, l.cantidad_sugerida, l.motivo_cambio, l.cantidad_recibida, l.cantidad_cancelada,
+                       l.saldo, l.fecha_esperada, l.es_atrasada
                   FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id
                  WHERE l.orden_compra_id = :id ORDER BY p.codigo
                 """

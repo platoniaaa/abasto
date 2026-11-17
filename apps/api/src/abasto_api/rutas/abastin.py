@@ -4,7 +4,9 @@ La historia sale de la base, no del navegador (05 RF-ABA-100). Antes de llamar a
 `ia_tope_mensual_usd` del plan (00 §7.2): con el tope alcanzado responde sin llamar. Cada llamada queda en `consumo_ia`.
 Ninguna transacción queda abierta mientras se espera a Claude.
 
-TODO(definitiva): propuestas (05 RF-ABA-050), cierre y borrado de conversaciones (RF-ABA-101) y compartirlas con soporte.
+Las órdenes que propone el comprador digital y su aprobación con botón están en `rutas/comprador.py` (05 §3.15).
+TODO(definitiva): propuestas de configuración (05 RF-ABA-050), cierre y borrado de conversaciones (RF-ABA-101) y
+compartirlas con soporte.
 """
 
 import json
@@ -59,10 +61,21 @@ class EstadoAbastin(BaseModel):
     uso: UsoAbastin
 
 
+class AprobacionPreparada(BaseModel):
+    """La tarjeta que deja `preparar_aprobacion`: la persona aprueba con el botón, no el modelo (05 RF-ABA-145)."""
+
+    orden_id: UUID
+    numero_oc: int
+    proveedor: str
+    monto_total_clp_sin_iva: float
+    proveedor_tiene_correo: bool
+
+
 class RespuestaAbastin(BaseModel):
     disponible: bool
     texto: str
     herramientas: list[str]
+    aprobaciones: list[AprobacionPreparada] = []
     conversacion_id: UUID | None
     tope_alcanzado: bool
     uso: UsoAbastin | None
@@ -166,10 +179,16 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
             anteriores = encontrada
         await conversaciones.guardar_pregunta(sesion, conversacion_id, pregunta, cuerpo.mensaje_cliente_id)
 
+    aprobaciones: dict[UUID, AprobacionPreparada] = {}
+
     async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
         # Una transacción por herramienta: ninguna queda abierta mientras se espera a Claude.
         async with abrir_transaccion(solicitud, identidad) as sesion_herramienta:
-            return await herramientas.ejecutar(sesion_herramienta, nombre, entrada)
+            resultado = await herramientas.ejecutar(sesion_herramienta, nombre, entrada)
+        if nombre == "preparar_aprobacion" and isinstance(resultado, dict) and "orden_id" in resultado:
+            tarjeta = AprobacionPreparada.model_validate({k: v for k, v in resultado.items() if k != "instruccion"})
+            aprobaciones[tarjeta.orden_id] = tarjeta
+        return resultado
 
     mensajes: list[dict[str, Any]] = [
         {"role": "user" if t["rol"] == "usuario" else "assistant", "content": t["texto"]}
@@ -190,6 +209,7 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
         disponible=True,
         texto=respuesta.texto,
         herramientas=list(respuesta.herramientas),
+        aprobaciones=list(aprobaciones.values()),
         conversacion_id=conversacion_id,
         tope_alcanzado=False,
         uso=_uso(uso),

@@ -58,6 +58,36 @@
     "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Te invitaron a Abasto</h1><p style=\"margin:0 0 16px 0\">{invitador} te invitó a {empresa} en Abasto como {rol}.</p><p style=\"margin:0 0 16px 0\">El enlace sirve una sola vez y vence el {vence}.</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Aceptar la invitación</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace}\" style=\"color:#0E5A74;word-break:break-all\">{enlace}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Si no esperabas esta invitación, puedes ignorar este correo.</p></div></body></html>",
     "texto": "Hola:\n\n{invitador} te invitó a {empresa} en Abasto como {rol}.\n\nPara aceptar la invitación, abre este enlace:\n{enlace}\n\nEl enlace sirve una sola vez y vence el {vence}.\n\nSi no esperabas esta invitación, puedes ignorar este correo.\n\nEquipo Abasto\n"
   },
+  "oc_proveedor": {
+    "asunto": "Orden de compra N° {numero} · {empresa}",
+    "campos": [
+      "correo_firmante",
+      "empresa",
+      "firmante",
+      "numero",
+      "proveedor",
+      "sucursal",
+      "total"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Orden de compra N° {numero}</h1><p style=\"margin:0 0 16px 0\">Hola, {proveedor}:</p><p style=\"margin:0 0 16px 0\">Te enviamos la orden de compra N° {numero} de {empresa}, para despachar a {sucursal}.</p><p style=\"margin:0 0 16px 0\">Total neto: {total}. Adjuntamos el detalle en PDF y en Excel.</p><p style=\"margin:0 0 16px 0\">Por favor confirma la fecha de entrega respondiendo este correo.</p><p style=\"margin:0 0 16px 0\">{firmante} · {correo_firmante}</p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Este correo lo envió {empresa} con Abasto.</p></div></body></html>",
+    "texto": "Hola, {proveedor}:\n\nTe enviamos la orden de compra N° {numero} de {empresa}, para despachar a {sucursal}.\n\nTotal neto: {total}.\nAdjuntamos el detalle en PDF y en Excel.\n\nPor favor confirma la fecha de entrega respondiendo este correo.\n\n{firmante}\n{correo_firmante}\n\n--\nEste correo lo envió {empresa} con Abasto.\n"
+  },
+  "oc_seguimiento": {
+    "asunto": "Seguimiento de la orden de compra N° {numero} · {empresa}",
+    "campos": [
+      "correo_firmante",
+      "empresa",
+      "fecha_envio",
+      "fecha_esperada",
+      "firmante",
+      "nota",
+      "numero",
+      "pendiente",
+      "proveedor"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Seguimiento de la OC N° {numero}</h1><p style=\"margin:0 0 16px 0\">Hola, {proveedor}:</p><p style=\"margin:0 0 16px 0\">El {fecha_envio} te enviamos la orden de compra N° {numero} de {empresa} y esperábamos recibirla el {fecha_esperada}. Todavía nos falta: {pendiente}.</p><p style=\"margin:0 0 16px 0\">¿Nos confirmas cuándo llega? Puedes responder este correo.</p><p style=\"margin:0 0 16px 0\">{nota}</p><p style=\"margin:0 0 16px 0\">{firmante} · {correo_firmante}</p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Este correo lo envió {empresa} con Abasto.</p></div></body></html>",
+    "texto": "Hola, {proveedor}:\n\nEl {fecha_envio} te enviamos la orden de compra N° {numero} de {empresa} y esperábamos recibirla el {fecha_esperada}. Todavía nos falta: {pendiente}.\n\n¿Nos confirmas cuándo llega? Puedes responder este correo.\n\n{nota}\n\n{firmante}\n{correo_firmante}\n\n--\nEste correo lo envió {empresa} con Abasto.\n"
+  },
   "recuperacion": {
     "asunto": "Crea una contraseña nueva en Abasto",
     "campos": [
