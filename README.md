@@ -138,7 +138,7 @@ set -a; . ./.env; set +a; export ABASTO_VERSION=local             # terminal 2
 npm run build -w apps/web && npm run start -w apps/web -- -p 3000
 ```
 
-Abre `http://localhost:3000/entrar-local` (404 fuera del ambiente local) y sube, en orden, las planillas de `docs/datos_prueba/<empresa>/`. Las cuentas generadas quedan en `.local/credenciales_prueba.json`, fuera de git. `node pruebas_e2e/flujo_compra_local.mjs` recorre lo mismo en un navegador.
+Abre `http://localhost:3000/entrar-local` (404 fuera del ambiente local) y sube, en orden, las planillas de `docs/datos_prueba/<empresa>/`. Las cuentas generadas quedan en `.local/credenciales_prueba.json`, fuera de git. El recorrido en navegador es `pruebas_e2e/recorrido_cliente_local.mjs` (abajo); las descargas en Excel y PDF las prueba `apps/api/pruebas/cuentas/test_flujo_compra.py`.
 
 ## Recorrido de un cliente nuevo (solo local)
 

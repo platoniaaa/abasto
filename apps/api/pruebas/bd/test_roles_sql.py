@@ -1,6 +1,8 @@
 """Roles de base de datos de Abasto (06 RF-SEG-002). B0 adelanta RF-SEG-002.CA1; los demás CA se cierran en B1."""
 
 import os
+import time
+import uuid
 from pathlib import Path
 
 import psycopg
@@ -95,22 +97,47 @@ def test_psql_no_recibe_ninguna_clave_en_su_entorno() -> None:
 @pytest.mark.bd
 @pytest.mark.criterio("RF-SEG-002.CA1")
 def test_roles_sql_no_envia_claves_en_claro_al_registro_del_servidor(conexion_admin) -> None:
-    # Solo local: lee el registro del PostgreSQL que arrancó `levantar`. Con el servicio de CI no hay registro y se salta.
-    registro = RAIZ_REPO / ".local/pg/postgres.log"
-    if not registro.is_file():
-        pytest.skip(
-            f"No existe {registro}: el servidor de esta sesión no lo arrancó `levantar` (por ejemplo, el servicio de CI)."
-        )
+    # Solo local: lee el registro del PostgreSQL de este worktree, lo haya arrancado `levantar` (`postgres.log`) o `postgres.exe`
+    # directo con la salida redirigida (`postgres.err`, `postgres.out`, ...). Con el servicio de CI no hay registro y se salta.
     (datos,) = conexion_admin.execute("SHOW data_directory").fetchone()
     if Path(datos).resolve() != (RAIZ_REPO / ".local/pg/datos").resolve():
         pytest.skip(
             f"El servidor al que apunta BD_ADMIN_URL guarda sus datos en {datos}, no en el clúster local de este worktree."
         )
+    registro = _registro_del_servidor(conexion_admin)
+    if registro is None:
+        pytest.skip("El servidor de esta sesión no escribe su registro en .local/pg (por ejemplo, el servicio de CI).")
     inicio = registro.stat().st_size
     aplicar_roles(os.environ["BD_ADMIN_URL"], os.environ | {"PGOPTIONS": "-c log_statement=all"}, simular_supabase=True)
     nuevo = registro.read_bytes()[inicio:].decode(errors="replace")
     assert "ALTER ROLE" in nuevo
     assert not any(v in nuevo for k, v in os.environ.items() if k.startswith("BD_CLAVE_"))
+
+
+def _registro_del_servidor(conexion_admin) -> Path | None:
+    """El archivo donde el servidor escribe ahora: deja una marca con `RAISE LOG` y la busca en los registros de `.local/pg`.
+
+    Con `logging_collector` es `pg_current_logfile()`; sin él, el servidor escribe en su salida de error, que `levantar` manda a
+    `postgres.log` y quien arranca `postgres.exe` a mano redirige a otro archivo de la misma carpeta.
+    """
+    carpeta = RAIZ_REPO / ".local/pg"
+    (actual,) = conexion_admin.execute("SELECT pg_current_logfile()").fetchone()
+    candidatos = [Path(_datos_de(conexion_admin)) / actual] if actual else []
+    candidatos += sorted(p for p in carpeta.glob("*") if p.is_file() and p.suffix in (".log", ".err", ".out"))
+    marca = f"abasto-marca-registro-{uuid.uuid4().hex}"
+    conexion_admin.execute(f"DO $$ BEGIN RAISE LOG '{marca}'; END $$")
+    limite = time.monotonic() + 5
+    while time.monotonic() < limite:
+        for candidato in candidatos:
+            if candidato.is_file() and marca.encode() in candidato.read_bytes():
+                return candidato
+        time.sleep(0.1)
+    return None
+
+
+def _datos_de(conexion_admin) -> str:
+    (datos,) = conexion_admin.execute("SHOW data_directory").fetchone()
+    return str(datos)
 
 
 @pytest.mark.bd
