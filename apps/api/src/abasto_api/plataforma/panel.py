@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.errores import CodigoError, ErrorAbasto
-from abasto_api.planes import Valor, activar_plan_pago, es_plan_gratis, historial_de_planes, plan_asignado_de
+from abasto_api.planes import FILA_PLAN_ASIGNADO, Valor, activar_plan_pago, es_plan_gratis, historial_de_planes, plan_asignado_de
 
 ABIERTAS: Final = ("solicitada", "llamada_agendada", "integrando")
 SOPORTE_DURACION_DEFECTO_HORAS: Final = 72
@@ -369,7 +369,7 @@ async def activar(
     await registrar_auditoria(
         sesion,
         Accion.PLAN_ASIGNADO_CREADO,
-        "plan_asignado",
+        FILA_PLAN_ASIGNADO,
         plan_id,
         None,
         {"id": plan_id, "precio_acordado_clp": int(precio_acordado_clp), "forma_cobro": forma_cobro},

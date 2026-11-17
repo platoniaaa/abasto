@@ -10,7 +10,7 @@ import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataform
 type Solicitud = { id: string; estado: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
 type Plan = {
   plan_codigo: string;
-  plan_asignado: string | null;
+  codigo_asignado: string | null;
   por_integracion: boolean;
   limites: Record<string, number>;
   uso: Record<string, number> | null;
@@ -85,7 +85,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         <div>
           <h1>Plan y soporte</h1>
           <p className="sec sin-margen">
-            Plan {plan.plan_asignado === "pago" ? "Pago" : "Gratis"}
+            Plan {plan.codigo_asignado === "pago" ? "Pago" : "Gratis"}
             {plan.por_integracion && " · estamos configurando tu cuenta: ya tienes las funciones de Pago"}
           </p>
         </div>

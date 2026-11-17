@@ -174,7 +174,7 @@ def test_solicitud_de_plan_pago_de_punta_a_punta(cuentas: Any) -> None:
 
     # Integrando: C6 responde con Pago (RF-ADM-011.CA4) y la empresa ya no puede retirarla (RF-PLAT-071.CA3).
     plan = cuentas.cliente.get("/api/v1/plan", headers=cuentas.cabeceras(ana, a)).json()
-    assert (plan["plan_codigo"], plan["plan_asignado"], plan["por_integracion"], plan["funciones"]["red_multisucursal"]) == (
+    assert (plan["plan_codigo"], plan["codigo_asignado"], plan["por_integracion"], plan["funciones"]["red_multisucursal"]) == (
         "pago",
         "gratis",
         True,
@@ -211,7 +211,7 @@ def test_solicitud_de_plan_pago_de_punta_a_punta(cuentas: Any) -> None:
     )
     assert r.status_code == 200, r.text
     plan = cuentas.cliente.get("/api/v1/plan", headers=cuentas.cabeceras(ana, a)).json()
-    assert (plan["plan_asignado"], plan["limites"]["limite_sucursales"], plan["solicitud_abierta"]) == ("pago", 4, None)
+    assert (plan["codigo_asignado"], plan["limites"]["limite_sucursales"], plan["solicitud_abierta"]) == ("pago", 4, None)
     ficha = cuentas.cliente.get(f"/api/v1/plataforma/empresas/{a}", headers=cuentas.cabeceras(fundador)).json()
     assert [p["plan_codigo"] for p in ficha["planes"]] == ["pago", "gratis"]
     assert {h["accion"] for h in ficha["historia"]} >= {"solicitud_plan.estado_cambiado", "plan_asignado.creado"}

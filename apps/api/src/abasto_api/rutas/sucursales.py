@@ -40,7 +40,7 @@ from abasto_api.paginacion import (
     leer_parametros,
 )
 from abasto_api.permisos import Accion
-from abasto_api.planes import ClaveLimite, limite, uso, verificar_cupo
+from abasto_api.planes import ClaveFuncion, ClaveLimite, exigir_funcion, limite, uso, verificar_cupo
 from abasto_api.respuestas import respuesta_creada
 from abasto_api.revision_fila import RespuestaEditable, actualizar_con_revision, comprobar_revision, etag_de, exigir_if_match
 from abasto_api.sucursales.red import exigir_bodega_central_disponible
@@ -152,6 +152,7 @@ async def crear(
         await bloquear_empresa(sesion)
         await comprobar_unicidad(sesion, codigo=cuerpo.codigo, nombre=cuerpo.nombre, excepto_id=None)
         if cuerpo.rol == "bodega_central":
+            await exigir_funcion(sesion, ClaveFuncion.RED_MULTISUCURSAL)
             await exigir_bodega_central_disponible(sesion)
         await verificar_cupo(sesion, ClaveLimite.LIMITE_SUCURSALES)
         nueva = (

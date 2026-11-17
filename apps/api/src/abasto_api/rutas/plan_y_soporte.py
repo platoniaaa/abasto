@@ -74,7 +74,7 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
     abierta = next((s for s in solicitudes if s["estado"] in ("solicitada", "llamada_agendada", "integrando")), None)
     return {
         "plan_codigo": c6.plan_codigo,
-        "plan_asignado": efectivo.codigo_asignado,
+        "codigo_asignado": efectivo.codigo_asignado,
         "por_integracion": efectivo.por_integracion,
         "funciones": dict(c6.funciones),
         "limites": {k: int(v) for k, v in c6.limites.items()},

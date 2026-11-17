@@ -24,7 +24,7 @@ class ResumenEmpresa(Base):
     """Conteos y fechas de una empresa para el panel (06 RF-SEG-006): nunca nombres, códigos, cantidades ni montos."""
 
     __tablename__ = "resumen_empresa"
-    __table_args__ = ({"info": {"modulo": "plataforma"}},)
+    __table_args__ = ({"info": {"modulo": "tecnicas"}},)
 
     empresa_id: Mapped[UUID] = mapped_column(
         ForeignKey("abasto.empresa.id"), primary_key=True, server_default=text("app.empresa_actual()")

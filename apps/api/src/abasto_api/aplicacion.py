@@ -47,7 +47,7 @@ from abasto_api.rutas import (
     salud,
     sesion,
     sucursales,
-    traslados,
+    traslados_sugeridos,
     usuarios,
 )
 from abasto_api.rutas.plataforma import enrutador_de_plataforma
@@ -269,7 +269,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(enrutador_de_plataforma())
     enrutador.include_router(panel_fundador.enrutador)
     enrutador.include_router(plan_y_soporte.enrutador)
-    enrutador.include_router(traslados.enrutador)
+    enrutador.include_router(traslados_sugeridos.enrutador)
     app.include_router(enrutador)
 
     # El último que se agrega queda por fuera: el id de solicitud envuelve a la actividad, al límite de cuerpo y a la guarda de

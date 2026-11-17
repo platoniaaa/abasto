@@ -12,6 +12,7 @@ from utiles_especificacion import criterio_de
 from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.esquemas.base import CAMPOS_DE_CONTEXTO, PARAMETROS_DE_NEGOCIO, PREFIJO_PLATAFORMA, ModeloEntrada
 from abasto_api.esquemas.equipo import CambiarMembresia, CrearInvitacion
+from abasto_api.esquemas.sucursales import CrearSucursal
 from infra.rutas import RUTA_06
 
 
@@ -89,7 +90,11 @@ def _subclases(base: type[ModeloEntrada]) -> list[type[ModeloEntrada]]:
 def test_la_excepcion_de_campos_de_negocio_es_la_que_dice_06() -> None:
     """La excepción del código es la lista cerrada de 06 CA2 (D46): ni un modelo ni un filtro más, ni uno menos."""
     declarados = {hija: hija.CAMPOS_DE_NEGOCIO for hija in _subclases(ModeloEntrada) if hija.CAMPOS_DE_NEGOCIO}
-    assert declarados == {CrearInvitacion: {"rol", "sucursal_ids"}, CambiarMembresia: {"rol", "sucursal_ids"}}
+    assert declarados == {
+        CrearInvitacion: {"rol", "sucursal_ids"},
+        CambiarMembresia: {"rol", "sucursal_ids"},
+        CrearSucursal: {"rol"},
+    }
     assert dict(PARAMETROS_DE_NEGOCIO) == {("GET", "/api/v1/membresias"): {"rol"}, ("GET", "/api/v1/invitaciones"): {"rol"}}
     texto = criterio_de(RUTA_06, "RF-SEG-003", "CA2")
     for dato in (
@@ -97,5 +102,6 @@ def test_la_excepcion_de_campos_de_negocio_es_la_que_dice_06() -> None:
         "PATCH /api/v1/membresias/{id}",
         "GET /api/v1/membresias",
         "GET /api/v1/invitaciones",
+        "POST /api/v1/sucursales",
     ):
         assert dato in texto

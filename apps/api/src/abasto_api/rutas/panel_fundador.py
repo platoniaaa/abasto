@@ -7,11 +7,11 @@ lo hace el trabajador).
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any, ClassVar, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,11 +28,18 @@ from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 enrutador = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
 _idem = con_idempotencia(contexto_de_plataforma)
+
+
+class EntradaPlataforma(BaseModel):
+    """Cuerpo del panel: `empresa_id` es la empresa de la que se habla, no el contexto (que es de plataforma, sin empresa)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 Texto = Annotated[str, Field(min_length=1, max_length=1000)]
 
 
-class ContactoDirecto(ModeloEntrada):
-    CAMPOS_DE_NEGOCIO: ClassVar[frozenset[str]] = frozenset({"empresa_id"})  # la empresa de la que se habla, en plataforma
+class ContactoDirecto(EntradaPlataforma):
     empresa_id: UUID
     contacto_nombre: Annotated[str, Field(min_length=2, max_length=80)]
     contacto_correo: CorreoInvitado
@@ -64,8 +71,7 @@ class Descartar(ModeloEntrada):
     motivo_descarte_texto: Annotated[str, Field(max_length=300)] | None = None
 
 
-class PedirAcceso(ModeloEntrada):
-    CAMPOS_DE_NEGOCIO: ClassVar[frozenset[str]] = frozenset({"empresa_id"})
+class PedirAcceso(EntradaPlataforma):
     empresa_id: UUID
     alcance: Literal["lectura", "lectura_escritura"] = "lectura"
     duracion_horas: int = panel.SOPORTE_DURACION_DEFECTO_HORAS

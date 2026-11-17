@@ -787,6 +787,18 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `motivo` | `text` | no | |
 | [AI] | | | |
 
+**`integracion_plan_pago`** · [AE] · RLS: solo plataforma (`integracion_plan_pago_plataforma`) · PK `empresa_id` [PROPUESTA, prototipo B2]
+
+La integración a mano del sistema de ventas que hace el fundador mientras la solicitud de plan Pago está en `integrando` (decisión del fundador, 13-11-2026). La empresa no la ve. La reemplaza el conector de la etapa 2 (RF-BD-040).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `empresa_id` | `uuid` | no | PK y FK `empresa` |
+| `avance` | `text` | no | Enum: `pendiente`, `en_curso`, `lista`. Marca de seguimiento, no máquina de 00 §6 |
+| `notas` | `text` | sí | Hasta 2.000 caracteres; nunca va a la auditoría |
+| `avance_cambiado_en` | `timestamptz` | no | |
+| [AE] | | | |
+
 #### 3.4.2 Maestros
 
 ##### RF-BD-011 · Tablas de maestros y su integridad
@@ -2343,7 +2355,7 @@ Ejemplo de mensaje: `LIMITE_PLAN_EXCEDIDO` con `clave = limite_usuarios` → "Tu
 | `limite_usuarios` | `POST /api/v1/invitaciones`; `POST /api/v1/membresias/{id}/activar`; `POST /api/v1/invitaciones/{id}/reenviar` de una invitación vencida; `POST /api/v1/invitaciones/aceptar`, solo con las membresías activas (01 RF-PLAT-031.CA6) |
 | `limite_productos` | `POST /api/v1/productos`; trabajo `cargas.procesar` al crear productos (conducta al exceder: 02) |
 | `ia_tope_mensual_usd` | `POST /api/v1/conversaciones/{id}/mensajes`; `POST /api/v1/cargas/{id}/proponer_mapeo_abastin`; toda llamada al modelo (conducta: 05) |
-| `red_multisucursal` | Sucursal con rol `bodega_central`; rutas de `rutas_traslado`, `traslados` y `traslados_sugeridos`; el motor apaga la red si es falsa |
+| `red_multisucursal` | Sucursal con rol `bodega_central` (`POST /api/v1/sucursales`); rutas de `rutas_traslado`, `traslados` y `traslados_sugeridos` (`GET /api/v1/traslados_sugeridos`); el motor apaga la red si es falsa |
 | `abastin_permanente` | No bloquea la creación de conversaciones: `asesor` existe en ambos planes, con tope. Decide, al crear una conversación `asesor`, si se le da el grupo de herramientas Operación (lectura L12 a L16 y propuestas P08 a P10), y los avisos del asesor permanente (05 RF-ABA-003.CA1, RF-ABA-061.CA5, RF-ABA-062.CA6) |
 | `onboarding_conversacional` | `POST /api/v1/conversaciones` con `tipo = 'onboarding'` responde 403 `FUNCION_NO_HABILITADA` si es falsa, si el `onboarding` de la empresa está en `no_aplica` o si `empresa.origen_alta` = `asistida` (05 RF-ABA-003.CA4) |
 | `conectores`, `canales_mensajeria`, `cobro_en_linea` | Rutas de las etapas 2, 3 y 4 (§8) |
