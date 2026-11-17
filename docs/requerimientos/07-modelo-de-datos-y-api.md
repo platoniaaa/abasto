@@ -698,6 +698,7 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `forma_cobro` | `text` | sí | Enum: `transferencia`, `factura`, `en_linea`. CHECK `forma_cobro IS DISTINCT FROM 'en_linea'` hasta la etapa 4 |
 | `activado_por` | `uuid` | sí | FK `usuario` (super-admin) |
 | `solicitud_plan_pago_id` | `uuid` | sí | FK `solicitud_plan_pago` |
+| `vence_en` | `timestamptz` | sí | Término de la prueba; solo en el plan `prueba` (decisión del fundador, 17-11-2026; 00 §7.2). CHECK `vence_en > desde` |
 | `motivo` | `text` | sí | |
 
 **`solicitud_plan_pago`** · [T] [AE] · RLS: E, Sp, Pl
@@ -712,6 +713,7 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `sucursales_estimadas` | `smallint` | sí | CHECK ≥ 1 |
 | `fecha_llamada` | `date` | sí | La hora va en `notas` |
 | `notas_cliente` | `text` | sí | Hasta 1.000 caracteres. Las escribe el Administrador al pedir el plan (01 RF-PLAT-070.CA1); visibles para A y P |
+| `plan_codigo` | `text` | no | `una_sucursal` o `pago` (Multisucursal), por defecto `pago`. El plan que eligió la empresa (decisión del fundador, 17-11-2026; 00 §7.2) |
 | `notas` | `text` | sí | Nota interna del super-admin (la API no la devuelve a la empresa) |
 | `motivo_descarte` | `text` | sí | Enum 00 §5.1: `no_responde`, `no_califica`, `precio`, `prefiere_gratis`, `retirada_por_cliente`, `otro`. CHECK: no nulo si `estado = 'descartada'` |
 | `motivo_descarte_texto` | `text` | sí | CHECK: no nulo si `motivo_descarte = 'otro'` (01 RF-ADM-011.CA5) |
@@ -2416,7 +2418,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/invitaciones/consultar` | Público (token) | — | `token` en el cuerpo, nunca en la URL | `{correo, rol, empresa_nombre, invitada_por_nombre, vence_en}`; 409 `INVITACION_NO_VIGENTE` si el token no sirve | — |
 | `GET /api/v1/plan` | A, S-L | — | — | `{plan_codigo, nombre, desde, funciones, limites, uso, precio_acordado_clp, forma_cobro}` y la comparación con Pago si está en Gratis (01 RF-PLAT-065; C y E reciben 403 `SIN_PERMISO`, RF-PLAT-065.CA6) | — |
 | `GET /api/v1/solicitudes_plan_pago` | A | — | — | Lista con `notas_cliente` (sin `notas` internas) | — |
-| `POST /api/v1/solicitudes_plan_pago` | A | Solo con plan `gratis` | `contacto_nombre`, `contacto_correo`, `contacto_telefono`, `sucursales_estimadas`, `notas_cliente` (hasta 1.000 caracteres) | 201 `{solicitud, enlace_agenda}` (de `configuracion_plataforma`) | Idem |
+| `POST /api/v1/solicitudes_plan_pago` | A | Solo con plan `gratis` o `prueba` | `contacto_nombre`, `contacto_correo`, `contacto_telefono`, `sucursales_estimadas`, `notas_cliente` (hasta 1.000 caracteres), `plan_codigo` (`una_sucursal` o `pago`, 17-11-2026) | 201 `{solicitud, enlace_agenda}` (de `configuracion_plataforma`) | Idem |
 | `POST /api/v1/solicitudes_plan_pago/{id}/retirar` | A | — | — | Solicitud `descartada` | Idem, Rev |
 | `GET /api/v1/accesos_soporte` | A | — | Filtro `estado` | Lista | — |
 | `POST /api/v1/accesos_soporte` | A | — | `alcance`, `duracion_horas`, `motivo` (autorización directa) | 201 acceso `autorizado` | Idem |

@@ -20,6 +20,7 @@ from infra.pruebas_comunes import cargar_env
 from infra.rutas import RAIZ_REPO
 
 VARIABLES = {
+    "ANTHROPIC_API_KEY",
     "ABASTO_AMBIENTE",
     "ABASTO_VERSION",
     "PORT",

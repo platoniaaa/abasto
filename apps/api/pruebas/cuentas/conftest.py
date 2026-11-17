@@ -143,11 +143,18 @@ class Cuentas:
         usuario_id = self.valor("SELECT id FROM abasto.usuario WHERE auth_user_id = %(a)s", a=auth_user_id)
         return Persona(usuario_id, auth_user_id, correo, nombre, super_admin)
 
-    def empresa(self, admin: Persona, nombre: str, *, estado: str = "activa") -> UUID:
-        """Registra la empresa con `POST /api/v1/registro` y, si hace falta, la lleva a `suspendida` o `por_eliminar`."""
+    def empresa(self, admin: Persona, nombre: str, *, estado: str = "activa", plan: str | None = "gratis") -> UUID:
+        """Registra la empresa con `POST /api/v1/registro` y, si hace falta, la lleva a `suspendida` o `por_eliminar`.
+
+        El registro deja la empresa en la prueba de 30 días (decisión del fundador, 17-11-2026).
+        Las pruebas de B1 y B2 se escribieron
+        con los límites de Gratis, así que por defecto se le cambia el plan a Gratis; `plan=None` la deja en la prueba.
+        """
         r = self.cliente.post("/api/v1/registro", json={"nombre_fantasia": nombre}, headers=self.cabeceras(admin))
         assert r.status_code == 201, r.text
         empresa_id = UUID(r.json()["id"])
+        if plan is not None:
+            self.cambiar_plan(empresa_id, plan)
         if estado != "activa":
             llevar_empresa_a_estado(self._admin, empresa_id, estado)  # type: ignore[arg-type]
         return empresa_id
@@ -162,6 +169,15 @@ class Cuentas:
             rol,
             estado=estado,  # type: ignore[arg-type]
             sucursal_ids=sucursal_ids,
+        )
+
+    def cambiar_plan(self, empresa_id: UUID, codigo: str, *, vence_en: str | None = None) -> None:
+        """Pone la empresa en la versión vigente del plan `codigo`, sin pasar por la API (preparación de la prueba)."""
+        self._admin.execute(
+            "UPDATE abasto.plan_asignado SET plan_id = (SELECT id FROM app.plan_vigente(%(codigo)s)), "
+            "desde = now() - interval '40 days', vence_en = CAST(%(vence)s AS timestamptz) "
+            "WHERE empresa_id = %(empresa)s AND hasta IS NULL",
+            {"codigo": codigo, "vence": vence_en, "empresa": empresa_id},
         )
 
     def llevar_empresa_a(self, empresa_id: UUID, estado: str) -> None:
