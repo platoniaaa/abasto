@@ -34,10 +34,25 @@ from abasto_api.planes import (
 
 ABIERTAS: Final = ("solicitada", "llamada_agendada", "integrando")
 SOPORTE_DURACION_DEFECTO_HORAS: Final = 72
-SOPORTE_DURACION_MAX_HORAS: Final = 30 * 24
-SOPORTE_SOLICITUD_VIGENCIA_HORAS: Final = 72
-"""TODO(definitiva): leer `soporte_duracion_defecto_horas`, `soporte_duracion_max_dias_corridos` y
-`soporte_solicitud_vigencia_horas` de `configuracion_plataforma` (00 §8)."""
+"""El valor por defecto del formulario. TODO(definitiva): `soporte_duracion_defecto_horas` de `configuracion_plataforma`."""
+_ENTERO_DE_CONFIGURACION = text("SELECT (app.configuracion_vigente(:clave) #>> '{}')::integer")
+
+
+async def clave_entera(sesion: AsyncSession, clave: str) -> int:
+    """Una clave entera vigente de `configuracion_plataforma` (00 §8); `RuntimeError` si falta."""
+    valor = (await sesion.execute(_ENTERO_DE_CONFIGURACION, {"clave": clave})).scalar()
+    if valor is None:
+        raise RuntimeError(f"Falta la clave {clave} en configuracion_plataforma")
+    return int(valor)
+
+
+async def validar_duracion_soporte(sesion: AsyncSession, horas: int) -> None:
+    """422 `DURACION_FUERA_DE_RANGO` si `horas` no va de 1 a `soporte_duracion_max_dias_corridos` días."""
+    maximo_dias = await clave_entera(sesion, "soporte_duracion_max_dias_corridos")
+    if not 1 <= horas <= maximo_dias * 24:
+        unidad = "día" if maximo_dias == 1 else "días"
+        raise ErrorAbasto(CodigoError.DURACION_FUERA_DE_RANGO, mensaje=f"La duración va de 1 hora a {maximo_dias} {unidad}.")
+
 
 _LISTA = """
     SELECT e.id, e.nombre_fantasia, e.razon_social, e.rut, e.estado, e.origen_alta, e.creado_en, e.ultima_actividad_en,
@@ -419,8 +434,8 @@ async def anotar(sesion: AsyncSession, solicitud_id: UUID, notas: str | None) ->
 async def pedir_acceso(
     sesion: AsyncSession, empresa_id: UUID, usuario_id: UUID, *, alcance: str, duracion_horas: int, motivo: str
 ) -> UUID:
-    if not 1 <= duracion_horas <= SOPORTE_DURACION_MAX_HORAS:
-        raise ErrorAbasto(CodigoError.DURACION_FUERA_DE_RANGO, mensaje="La duración va de 1 hora a 30 días.")
+    await validar_duracion_soporte(sesion, duracion_horas)
+    vigencia = await clave_entera(sesion, "soporte_solicitud_vigencia_horas")
     estado = (await sesion.execute(text("SELECT estado FROM abasto.empresa WHERE id = :id"), {"id": empresa_id})).scalar()
     if estado is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
@@ -456,7 +471,7 @@ async def pedir_acceso(
                 "motivo": motivo,
                 "horas": duracion_horas,
                 "u": usuario_id,
-                "vigencia": SOPORTE_SOLICITUD_VIGENCIA_HORAS,
+                "vigencia": vigencia,
             },
         )
     ).scalar_one()

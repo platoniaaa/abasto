@@ -100,7 +100,7 @@ async def listar_solicitudes(solicitud: Request) -> list[dict[str, Any]]:
 async def pedir_pago(
     solicitud: Request, cuerpo: NuevaSolicitud, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, Any]:
-    """01 RF-PLAT-070: "Quiero el plan Pago". TODO(definitiva): `enlace_agenda` desde `configuracion_plataforma`."""
+    """01 RF-PLAT-070: "Quiero el plan Pago". `enlace_agenda` es `enlace_agenda_externa` de `configuracion_plataforma`."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         nueva = await de_la_empresa.crear_solicitud(
             sesion,
@@ -111,7 +111,8 @@ async def pedir_pago(
             notas_cliente=cuerpo.notas_cliente,
             plan_codigo=cuerpo.plan_codigo,
         )
-    return {"solicitud": {"id": nueva, "estado": "solicitada"}, "enlace_agenda": None}
+        enlace = (await sesion.execute(text("SELECT app.configuracion_vigente('enlace_agenda_externa') #>> '{}'"))).scalar()
+    return {"solicitud": {"id": nueva, "estado": "solicitada"}, "enlace_agenda": enlace}
 
 
 @enrutador.post(

@@ -1229,7 +1229,7 @@ export interface paths {
         put?: never;
         /**
          * Pedir Pago
-         * @description 01 RF-PLAT-070: "Quiero el plan Pago". TODO(definitiva): `enlace_agenda` desde `configuracion_plataforma`.
+         * @description 01 RF-PLAT-070: "Quiero el plan Pago". `enlace_agenda` es `enlace_agenda_externa` de `configuracion_plataforma`.
          */
         post: operations["pedir_pago_api_v1_solicitudes_plan_pago_post"];
         delete?: never;

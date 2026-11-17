@@ -1,0 +1,47 @@
+# Pendientes `TODO(definitiva)` del prototipo
+
+Lista de los `TODO(definitiva)` del código y de la especificación que quedan abiertos después de robustecer el prototipo
+(rama `proto/robustecer`, 17-11-2026). No incluye compras, Abastin, el trabajador, avisos ni correo: esos módulos los toca el
+comprador digital (`proto/comprador-digital`) y llevan su propia lista. Se busca con `grep -rn "TODO(definitiva)"`.
+
+## Resueltos en esta rama
+
+| Dónde | Qué se hizo |
+| --- | --- |
+| `autenticacion/contexto.py` | La prueba vencida responde 403 `PRUEBA_VENCIDA`, código propio del catálogo de 07 |
+| `rutas/panel_fundador.py` (`ExtenderPrueba`) | El máximo de días sale de `prueba_extension_max_dias` (revisión `b8d2f4a61c37`) |
+| Revisión `e3b7d0a92f15` | Los planes nuevos y `prueba_dias` salen de la semilla versionada `datos/20261117_prueba_30_dias/` |
+| Revisión `e3b7d0a92f15` (empresas en Gratis) | Comando `abasto-admin pasar-gratis-a-prueba` |
+| `plataforma/panel.py` | La duración máxima del soporte y la vigencia de la solicitud salen de `soporte_duracion_max_dias_corridos` y `soporte_solicitud_vigencia_horas` |
+| `rutas/plan_y_soporte.py` | `enlace_agenda` sale de `enlace_agenda_externa` |
+
+## Seguridad y datos (no simples)
+
+| Dónde | Pendiente | Por qué no se hizo aquí |
+| --- | --- | --- |
+| `apps/api/src/abasto_api/autenticacion/contexto.py` (`_exigir_prueba_vigente`) | Leer la prueba vencida en la misma transacción que la membresía | Cambia el orden de los controles de `contexto_de_empresa`, compartido con todas las rutas |
+| `apps/web/src/lib/auth/servidor.ts` | En local no hay tope de registros seguidos | Solo ambiente local; vuelve con el correo real |
+| `apps/web/src/lib/auth/enlace_local.ts`, `apps/web/src/lib/buzon_local.ts`, `apps/api/src/abasto_api/adaptadores/claude/simulado.py` | Ayudas de ambiente local (enlace en pantalla, buzón y Abastin simulado) | Salen cuando exista el correo real y un servidor de pruebas propio |
+| Revisión `c5a8e2f71d43` | Columnas de `resumen_empresa` del panel y su escritura solo por `abasto_worker` (`mantencion.resumen_empresas`) | Necesita a 07 y al trabajador |
+| Revisión `a41e7c2b9d03` | `saldo` de la línea de OC sobre `cantidad_unidades_compra × factor` (RF-BD-014.CA2) | Es de compras |
+| `plataforma/panel.py` | `soporte_duracion_defecto_horas` como valor por defecto del formulario | El modelo de entrada no lee la base; cambio de forma sin riesgo |
+
+## Funciones que faltan
+
+| Dónde | Pendiente |
+| --- | --- |
+| `plataforma/panel.py` y `plataforma/de_la_empresa.py` | Avisos y correos de `solicitud_plan.*`, `acceso_soporte.*` y `empresa.plan_cambiado`; 2FA al autorizar el acceso |
+| `plataforma/panel.py` (`descartar_solicitud`) | Selección de RF-ADM-013 si la empresa queda sobre los límites de Gratis |
+| `plataforma/panel.py` y `modelos/panel_y_red.py`, `apps/web/src/app/plataforma/empresas/[id]/page.tsx` | Conector de la etapa 2 (07 RF-BD-040) en vez de la integración manual; acción propia `integracion_plan_pago.actualizada` |
+| `plataforma/resumen.py` y `rutas/panel_fundador.py` | La última `carga_archivo` aceptada; el refresco del resumen por el trabajador |
+| `rutas/onboarding.py`, `apps/web/src/app/(app)/arranque/catalogo.ts` | `POST /onboarding/recomendacion`, `completar` decidido por el servidor y OB10 a OB13 por proveedor (05 RF-ABA-010 y 012) |
+| `rutas/traslados_sugeridos.py`, `apps/web/src/app/(app)/traslados/page.tsx` | Documento de traslado (04 RF-TRA-002 a 007) |
+| `apps/web/src/app/(acceso)/registro/page.tsx` | Registrar la intención de plan de pago como `solicitud_plan_pago` en vez de recordarla en el navegador |
+| `apps/web/src/app/(app)/configuracion/page.tsx` | Partir la pantalla en empresa, sucursales y usuarios (T17) con reautenticación al invitar Administrador |
+| `apps/web/src/lib/planes.ts` | Leer los planes del catálogo `plan` vía la API en vez de repetirlos |
+
+## Especificación
+
+| Dónde | Pendiente |
+| --- | --- |
+| `docs/requerimientos/00-convenciones-y-glosario.md` §7.2 | Llevar la prueba de 30 días a §7.1, 01, 05 y 07 en todo el texto: esta rama cambió registro, planes, `/plan`, la extensión y `PRUEBA_VENCIDA`; quedan las bajadas a Gratis (RF-ADM-013, RF-PLAT-072), la comparación de RF-PLAT-065 y las tablas de trazabilidad, que siguen válidas para las empresas anteriores |

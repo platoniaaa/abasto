@@ -332,3 +332,26 @@ def test_en_gratis_no_hay_traslados(cuentas: Any) -> None:
     r = cuentas.cliente.get("/api/v1/traslados_sugeridos", headers=cuentas.cabeceras(ana, a))
     assert (r.status_code, r.json()["error"]["codigo"]) == (403, "FUNCION_NO_HABILITADA")
     assert cuentas.valor("SELECT count(*) FROM abasto.resultado_traslado") == 0
+
+
+@pytest.mark.bd
+def test_la_duracion_y_la_vigencia_del_soporte_salen_de_la_configuracion(cuentas: Any) -> None:
+    ana = cuentas.persona("ana@abasto.test")
+    a = cuentas.empresa(ana, "Ferretería Uno")
+    fundador = cuentas.persona("fundador@abasto.test", "Fundador", super_admin=True)
+    cuentas.fijar_configuracion("soporte_duracion_max_dias_corridos", 1)
+    cuentas.fijar_configuracion("soporte_solicitud_vigencia_horas", 5)
+
+    def pedir(horas: int) -> Any:
+        cuerpo = {"empresa_id": str(a), "alcance": "lectura", "duracion_horas": horas, "motivo": "Revisar la carga de ventas"}
+        return cuentas.cliente.post("/api/v1/plataforma/accesos_soporte", json=cuerpo, headers=cuentas.cabeceras(fundador))
+
+    r = pedir(25)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (422, "DURACION_FUERA_DE_RANGO")
+    assert r.json()["error"]["mensaje"] == "La duración va de 1 hora a 1 día."
+    r = pedir(24)
+    assert r.status_code == 201, r.text
+    vigencia = cuentas.valor(
+        "SELECT solicitud_vence_en - creado_en FROM abasto.acceso_soporte WHERE id = %(i)s", i=r.json()["id"]
+    )
+    assert timedelta(hours=4, minutes=59) < vigencia <= timedelta(hours=5, minutes=1)

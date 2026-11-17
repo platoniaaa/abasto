@@ -15,7 +15,7 @@ from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.planes import PLAN_DE_INTEGRACION, es_plan_sin_pago, plan_efectivo
-from abasto_api.plataforma.panel import ABIERTAS, SOPORTE_DURACION_MAX_HORAS
+from abasto_api.plataforma.panel import ABIERTAS, validar_duracion_soporte
 
 ORDEN_DE_ALCANCE: Final = {"lectura": 0, "lectura_escritura": 1}
 
@@ -148,11 +148,6 @@ async def mis_accesos(sesion: AsyncSession) -> list[dict[str, Any]]:
     return [dict(f) for f in (await sesion.execute(_MIS_ACCESOS)).mappings()]
 
 
-def _validar_duracion(horas: int) -> None:
-    if not 1 <= horas <= SOPORTE_DURACION_MAX_HORAS:
-        raise ErrorAbasto(CodigoError.DURACION_FUERA_DE_RANGO, mensaje="La duración va de 1 hora a 30 días.")
-
-
 async def autorizar(
     sesion: AsyncSession, acceso_id: UUID, usuario_id: UUID, alcance: str | None, duracion_horas: int | None
 ) -> None:
@@ -164,7 +159,7 @@ async def autorizar(
     horas = duracion_horas or fila["duracion_horas"]
     if ORDEN_DE_ALCANCE[alcance] > ORDEN_DE_ALCANCE[fila["alcance"]] or horas > fila["duracion_horas"]:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Puedes achicar el alcance o la duración, pero no agrandarlos.")
-    _validar_duracion(horas)
+    await validar_duracion_soporte(sesion, horas)
     await sesion.execute(
         text(
             "UPDATE abasto.acceso_soporte SET estado = 'autorizado', alcance = :alcance, duracion_horas = :horas, "
@@ -184,7 +179,7 @@ async def autorizar(
 
 async def dar_acceso_directo(sesion: AsyncSession, usuario_id: UUID, alcance: str, duracion_horas: int, motivo: str) -> UUID:
     """01 RF-PLAT-090.CA3: nace `autorizado`, sin pedido previo."""
-    _validar_duracion(duracion_horas)
+    await validar_duracion_soporte(sesion, duracion_horas)
     abierto = await sesion.execute(
         text("SELECT 1 FROM abasto.acceso_soporte WHERE estado = 'solicitado' OR (estado = 'autorizado' AND vence_en > now())")
     )

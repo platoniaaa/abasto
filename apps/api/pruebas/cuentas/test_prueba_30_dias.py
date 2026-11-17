@@ -128,3 +128,17 @@ def test_abasto_admin_pasa_las_empresas_gratis_a_la_prueba(cuentas: Any, capsys:
     assert sorted(auditadas) == sorted([("sistema", "script", str(a)), ("sistema", "script", str(b))])
     assert principal(["pasar-gratis-a-prueba"], entorno) == 0
     assert capsys.readouterr().out.strip() == "No quedan empresas en Gratis. No cambié nada."
+
+
+@pytest.mark.bd
+def test_elegir_plan_devuelve_el_enlace_de_agenda_de_la_configuracion(cuentas: Any) -> None:
+    ana = cuentas.persona("ana@abasto.test")
+    a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
+    cuentas.fijar_configuracion("enlace_agenda_externa", "https://agenda.abasto.test/fundador")
+    r = cuentas.cliente.post(
+        "/api/v1/solicitudes_plan_pago",
+        json={"contacto_nombre": "Ana Prueba", "contacto_correo": "ana@abasto.test", "plan_codigo": "pago"},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["enlace_agenda"] == "https://agenda.abasto.test/fundador"
