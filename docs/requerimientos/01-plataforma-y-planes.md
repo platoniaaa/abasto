@@ -499,6 +499,8 @@ Esta sección desarrolla la matriz de 00 §9. Para las acciones de los capítulo
 
 #### RF-PLAT-060 · Catálogo de planes configurable
 
+> **Cambio, decisión del fundador del 17-11-2026 (00 §7.2).** El plan Gratis deja de ofrecerse: los planes son `prueba` (30 días con todo; término en `plan_asignado.vence_en`, días en `configuracion_plataforma.prueba_dias`), `una_sucursal` ("1 sucursal") y `pago` ("Multisucursal"), ambos de pago con precio a conversar. Con la prueba vencida la empresa queda en solo lectura (la API rechaza los cambios con `FUNCION_NO_HABILITADA`, `detalle.funcion = "prueba_vencida"`; TODO(definitiva): código propio en 07) hasta que un Administrador elija plan, lo que crea la `solicitud_plan_pago` con `plan_codigo` (RF-PLAT-070). El panel del fundador muestra el estado y el término de la prueba por empresa y permite extenderla (`POST /api/v1/plataforma/empresas/{id}/prueba/extender`, RF-ADM-012). Lo que este requisito y RF-PLAT-070 dicen de Gratis y Pago se lee con este cambio.
+
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** existen dos planes, Gratis y Pago, cada uno con sus límites, sus funciones habilitadas y su precio de lista, guardados como datos versionados. El fundador los cambia desde el panel (RF-ADM-005), sin tocar código.
 - **Criterios de aceptación:**

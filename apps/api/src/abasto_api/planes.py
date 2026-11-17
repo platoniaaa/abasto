@@ -14,6 +14,7 @@ solicitud de plan de pago en `integrando`, responde con el plan `pago` sin cambi
 import json
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from types import MappingProxyType
@@ -76,6 +77,11 @@ PLAN_POR_DEFECTO: Final = "gratis"
 FILA_PLAN_ASIGNADO: Final = "plan_asignado"
 """La tabla que el alta de una empresa llena con el plan (`empresas/crear.py` la nombra sin leer el plan)."""
 PLAN_DE_INTEGRACION: Final = "pago"
+PLAN_DE_ALTA: Final = "prueba"
+"""Decisión del fundador del 17-11-2026 (00 §7.2): toda empresa nueva parte en la prueba, con todo y fecha de término."""
+PLANES_ELEGIBLES: Final = ("una_sucursal", PLAN_DE_INTEGRACION)
+"""Los dos planes de pago que se eligen al terminar la prueba: "1 sucursal" y "Multisucursal" (el Pago con bodega central)."""
+CLAVE_DIAS_DE_PRUEBA: Final = "prueba_dias"
 _AVISO_DE_USUARIOS: Final = ", contando las invitaciones pendientes"
 
 
@@ -101,6 +107,8 @@ class PlanEfectivo:
     funciones: Mapping[ClaveFuncion, bool]
     plan_asignado_id: UUID | None
     por_integracion: bool
+    prueba_vence_en: datetime | None = None
+    prueba_vencida: bool = False
 
 
 @dataclass(frozen=True)
@@ -111,16 +119,20 @@ class ResumenC6:
     funciones: Mapping[ClaveFuncion, bool]
     limites: Mapping[ClaveLimite, Valor]
     uso: Mapping[ClaveLimite, Valor] | None
+    prueba_vence_en: datetime | None = None
+    prueba_vencida: bool = False
 
 
 _CONTEXTO = text("SELECT app.empresa_actual(), app.rol_actual()")
 _ASIGNADO = text(
-    "SELECT pa.id, pa.limites_propios, p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "SELECT pa.id, pa.limites_propios, p.codigo, pa.vence_en FROM abasto.plan_asignado pa "
+    "JOIN abasto.plan p ON p.id = pa.plan_id "
     "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
 )
 _INTEGRANDO = text(
-    "SELECT EXISTS (SELECT 1 FROM abasto.solicitud_plan_pago WHERE empresa_id = app.empresa_actual() AND estado = 'integrando')"
+    "SELECT plan_codigo FROM abasto.solicitud_plan_pago WHERE empresa_id = app.empresa_actual() AND estado = 'integrando' LIMIT 1"
 )
+_DIAS_DE_PRUEBA = text("SELECT (app.configuracion_vigente(:clave))::int")
 _VERSION_VIGENTE = text("SELECT * FROM app.plan_vigente(:codigo)")
 _BLOQUEAR_PLAN_ASIGNADO = text(
     "SELECT id FROM abasto.plan_asignado WHERE empresa_id = app.empresa_actual() AND hasta IS NULL FOR UPDATE"
@@ -128,9 +140,10 @@ _BLOQUEAR_PLAN_ASIGNADO = text(
 _BLOQUEAR_EMPRESA = text("SELECT id FROM abasto.empresa WHERE id = app.empresa_actual() FOR UPDATE")
 _CERRAR_PLAN_ASIGNADO = text("UPDATE abasto.plan_asignado SET hasta = now() WHERE empresa_id = :empresa_id AND hasta IS NULL")
 _CREAR_PLAN_ASIGNADO = text(
-    "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, limites_propios, precio_acordado_clp, forma_cobro, "
+    "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, vence_en, limites_propios, precio_acordado_clp, forma_cobro, "
     "activado_por, solicitud_plan_pago_id, motivo) "
-    "VALUES (:empresa_id, :plan_id, now(), CAST(:limites AS jsonb), :precio, :forma_cobro, :activado_por, :solicitud, :motivo) "
+    "VALUES (:empresa_id, :plan_id, now(), :vence_en, CAST(:limites AS jsonb), :precio, :forma_cobro, :activado_por, :solicitud, "
+    ":motivo) "
     "RETURNING id"
 )
 _CONTAR_SUCURSALES = text(
@@ -194,12 +207,18 @@ async def plan_efectivo(sesion: AsyncSession) -> PlanEfectivo:
         plan_asignado_id: UUID | None = None
         codigo_asignado: str | None = None
         propios: Mapping[str, object] = {}
+        vence_en: datetime | None = None
     else:
         plan_asignado_id = UUID(str(asignado[0]))
         propios = dict(asignado[1] or {})
         codigo_asignado = str(asignado[2])
-    por_integracion = bool((await sesion.execute(_INTEGRANDO)).scalar_one()) and codigo_asignado != PLAN_DE_INTEGRACION
-    codigo = PLAN_DE_INTEGRACION if por_integracion else (codigo_asignado or PLAN_POR_DEFECTO)
+        vence_en = asignado[3]
+    integrando = (await sesion.execute(_INTEGRANDO)).scalar()
+    por_integracion = integrando is not None and codigo_asignado != integrando
+    codigo = str(integrando) if por_integracion else (codigo_asignado or PLAN_POR_DEFECTO)
+    # La prueba vencida deja la empresa en solo lectura hasta que elija plan; una solicitud en integración ya le da el plan.
+    prueba_vence_en = vence_en if codigo_asignado == PLAN_DE_ALTA else None
+    vencida = prueba_vence_en is not None and not por_integracion and prueba_vence_en <= datetime.now(prueba_vence_en.tzinfo)
     version = await _version_vigente(sesion, codigo)
     limites = {
         clave: _como_valor(clave, propios[clave.value] if clave.value in propios else version[clave.value])
@@ -213,7 +232,22 @@ async def plan_efectivo(sesion: AsyncSession) -> PlanEfectivo:
         funciones=MappingProxyType(funciones),
         plan_asignado_id=plan_asignado_id,
         por_integracion=por_integracion,
+        prueba_vence_en=prueba_vence_en,
+        prueba_vencida=vencida,
     )
+
+
+async def prueba_vencida(sesion: AsyncSession) -> bool:
+    """`True` si la empresa del contexto terminó su prueba sin plan de pago: queda en solo lectura (00 §7.2, 17-11-2026)."""
+    return (await plan_efectivo(sesion)).prueba_vencida
+
+
+async def dias_de_prueba(sesion: AsyncSession) -> int:
+    """Los días de la prueba, de `configuracion_plataforma` (no fijos en el código)."""
+    dias = (await sesion.execute(_DIAS_DE_PRUEBA, {"clave": CLAVE_DIAS_DE_PRUEBA})).scalar()
+    if dias is None:
+        raise RuntimeError(f"Falta la clave {CLAVE_DIAS_DE_PRUEBA} en configuracion_plataforma")
+    return int(dias)
 
 
 async def funcion_habilitada(sesion: AsyncSession, clave: ClaveFuncion) -> bool:
@@ -291,7 +325,14 @@ async def resumen_c6(sesion: AsyncSession) -> ResumenC6:
     usos: Mapping[ClaveLimite, Valor] | None = None
     if rol != RolContexto.ENCARGADO_SUCURSAL:
         usos = MappingProxyType({clave: await _uso_de(sesion, clave) for clave in ClaveLimite})
-    return ResumenC6(plan_codigo=efectivo.codigo, funciones=efectivo.funciones, limites=efectivo.limites, uso=usos)
+    return ResumenC6(
+        plan_codigo=efectivo.codigo,
+        funciones=efectivo.funciones,
+        limites=efectivo.limites,
+        uso=usos,
+        prueba_vence_en=efectivo.prueba_vence_en,
+        prueba_vencida=efectivo.prueba_vencida,
+    )
 
 
 async def _bloquear_fila_de_cupo(sesion: AsyncSession) -> UUID | None:
@@ -385,6 +426,7 @@ async def asignar_plan(
     precio_acordado_clp: Decimal | None = None,
     forma_cobro: str | None = None,
     solicitud_plan_pago_id: UUID | None = None,
+    vence_en: datetime | None = None,
 ) -> UUID:
     """Cierra el `plan_asignado` vigente de `empresa_id` (`hasta = now()`) y crea el nuevo con la versión vigente de `codigo`.
 
@@ -408,6 +450,7 @@ async def asignar_plan(
         "activado_por": activado_por,
         "solicitud": solicitud_plan_pago_id,
         "motivo": motivo,
+        "vence_en": vence_en,
     }
     return UUID(str((await sesion.execute(_CREAR_PLAN_ASIGNADO, parametros)).scalar_one()))
 
@@ -421,7 +464,8 @@ _ASIGNADO_DE = text(
 )
 _HISTORIAL = text(
     """
-    SELECT pa.id, p.codigo AS plan_codigo, p.nombre AS plan_nombre, pa.desde, pa.hasta, pa.precio_acordado_clp, pa.forma_cobro,
+    SELECT pa.id, p.codigo AS plan_codigo, p.nombre AS plan_nombre, pa.desde, pa.hasta, pa.vence_en, pa.precio_acordado_clp,
+           pa.forma_cobro,
            pa.limites_propios, pa.activado_por, pa.motivo
       FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id
      WHERE pa.empresa_id = :empresa_id
@@ -430,9 +474,14 @@ _HISTORIAL = text(
 )
 
 
-def es_plan_gratis(codigo: str | None) -> bool:
-    """`True` si el código es el del plan Gratis (o no hay plan asignado, que C6 trata como Gratis)."""
-    return codigo is None or codigo == PLAN_POR_DEFECTO
+def es_plan_sin_pago(codigo: str | None) -> bool:
+    """`True` si la empresa aún no tiene plan de pago: Gratis (el de antes del 17-11-2026), la prueba, o sin plan asignado."""
+    return codigo is None or codigo in (PLAN_POR_DEFECTO, PLAN_DE_ALTA)
+
+
+def es_plan_elegible(codigo: str) -> bool:
+    """`True` si el código es uno de los dos planes de pago que la empresa puede elegir."""
+    return codigo in PLANES_ELEGIBLES
 
 
 def es_plan_pago(codigo: str | None) -> bool:
@@ -460,12 +509,15 @@ async def activar_plan_pago(
     forma_cobro: str,
     limites_propios: Mapping[str, Valor] | None,
     motivo: str,
+    codigo: str = PLAN_DE_INTEGRACION,
 ) -> UUID:
-    """Cierra el plan vigente y asigna Pago (01 RF-ADM-012.CA2), en la transacción de `sesion`."""
+    """Cierra el plan vigente y asigna el plan de pago elegido (01 RF-ADM-012.CA2), en la transacción de `sesion`."""
+    if not es_plan_elegible(codigo):
+        raise ValueError(f"{codigo} no es un plan de pago")
     return await asignar_plan(
         sesion,
         empresa_id,
-        PLAN_DE_INTEGRACION,
+        codigo,
         motivo,
         limites_propios=limites_propios,
         activado_por=activado_por,
@@ -473,3 +525,40 @@ async def activar_plan_pago(
         forma_cobro=forma_cobro,
         solicitud_plan_pago_id=solicitud_plan_pago_id,
     )
+
+
+_PRUEBA_VIGENTE_DE = text(
+    "SELECT pa.vence_en FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = :empresa_id AND pa.hasta IS NULL AND p.codigo = :codigo"
+)
+
+
+async def extender_prueba(
+    sesion: AsyncSession, empresa_id: UUID, dias: int, *, activado_por: UUID, motivo: str
+) -> tuple[UUID, datetime]:
+    """El fundador alarga la prueba de `empresa_id` en `dias` días, contados desde su término o desde hoy si ya venció.
+
+    Cierra la fila vigente y abre otra con el nuevo término, así queda la historia. 409 `TRANSICION_NO_PERMITIDA` si la empresa
+    no está en prueba. Desde el contexto de plataforma. Devuelve la fila nueva y el nuevo término.
+    """
+    actual = (await sesion.execute(_PRUEBA_VIGENTE_DE, {"empresa_id": empresa_id, "codigo": PLAN_DE_ALTA})).first()
+    if actual is None:
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta empresa ya no está en prueba.")
+    desde: datetime = max(actual[0], datetime.now(actual[0].tzinfo)) if actual[0] is not None else datetime.now().astimezone()
+    vence_en = desde + timedelta(days=dias)
+    nuevo = await asignar_plan(
+        sesion, empresa_id, PLAN_DE_ALTA, motivo, activado_por=activado_por, precio_acordado_clp=Decimal(0), vence_en=vence_en
+    )
+    return nuevo, vence_en
+
+
+_CATALOGO = text(
+    "SELECT v.codigo, v.nombre, v.limite_sucursales, v.limite_usuarios, v.limite_productos, v.red_multisucursal "
+    "FROM unnest(CAST(:codigos AS text[])) WITH ORDINALITY AS c (codigo, orden) "
+    "CROSS JOIN LATERAL app.plan_vigente(c.codigo) v ORDER BY c.orden"
+)
+
+
+async def planes_elegibles(sesion: AsyncSession) -> list[dict[str, Any]]:
+    """Los dos planes de pago para elegir, con su versión vigente (nombre y límites salen de la base, no del código)."""
+    return [dict(f) for f in (await sesion.execute(_CATALOGO, {"codigos": list(PLANES_ELEGIBLES)})).mappings()]

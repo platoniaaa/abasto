@@ -49,10 +49,13 @@ class EmpresaActiva(ModeloSalida):
     estado: Literal["activa", "suspendida", "por_eliminar"]
     rol: Literal["administrador", "comprador", "encargado_sucursal"]
     sucursal_ids: list[UUID]
-    plan_codigo: Literal["gratis", "pago"]
+    plan_codigo: Literal["gratis", "prueba", "una_sucursal", "pago"]
     funciones: FuncionesPlan
     limites: CifrasPlan
     uso: CifrasPlan | None
+    # La prueba de 30 días (decisión del fundador, 17-11-2026): su término y si ya venció (solo lectura hasta elegir plan).
+    prueba_vence_en: Instante | None = None
+    prueba_vencida: bool = False
 
 
 class EmpresaDelUsuario(ModeloSalida):

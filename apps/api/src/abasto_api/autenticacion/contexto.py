@@ -36,6 +36,7 @@ from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
+from abasto_api.planes import prueba_vencida
 from abasto_api.plataforma import soporte
 from abasto_api.registros import empresa_actual, usuario_actual
 from abasto_api.solicitud import solicitud_o_nueva
@@ -294,6 +295,26 @@ def _verificar_estado(lectura: _Lectura, admitir: Mapping[EstadoEmpresa, frozens
     raise ErrorAbasto(CodigoError.EMPRESA_POR_ELIMINAR, detalle=detalle)
 
 
+# Decisión del fundador del 17-11-2026 (00 §7.2): con la prueba vencida la empresa queda en solo lectura, sin perder datos, hasta
+# elegir plan. Lo único que se puede cambiar es lo que lleva a elegirlo o a pedir ayuda.
+_RUTAS_CON_PRUEBA_VENCIDA: tuple[str, ...] = ("/api/v1/solicitudes_plan_pago", "/api/v1/accesos_soporte")
+MENSAJE_PRUEBA_VENCIDA = (
+    "Tu prueba de Abasto terminó. Puedes ver todo, pero para seguir cambiando datos elige un plan en Plan y soporte."
+)
+
+
+async def _exigir_prueba_vigente(motor: AsyncEngine, contexto: ContextoC7) -> None:
+    """403 `FUNCION_NO_HABILITADA` si la prueba terminó y la empresa aún no tiene plan de pago.
+
+    TODO(definitiva): un código propio (`PRUEBA_VENCIDA`) en el catálogo de 07, y leerlo en la misma transacción de membresía.
+    """
+    async with adaptador.sesion_de_empresa(motor, contexto) as sesion:
+        vencida = await prueba_vencida(sesion)
+    if vencida:
+        detalle = {"funcion": "prueba_vencida"}
+        raise ErrorAbasto(CodigoError.FUNCION_NO_HABILITADA, mensaje=MENSAJE_PRUEBA_VENCIDA, detalle=detalle)
+
+
 Ambito = Literal["usuario", "sesion", "empresa", "plataforma"]
 
 
@@ -397,6 +418,8 @@ async def _resolver(
             actor_tipo=actor,
         )
         membresia_id, empresa_estado, programada = lectura.membresia_id, lectura.empresa_estado, lectura.eliminacion_programada_en
+        if solicitud.method not in ("GET", "HEAD") and not solicitud.url.path.startswith(_RUTAS_CON_PRUEBA_VENCIDA):
+            await _exigir_prueba_vigente(motor, contexto)
     else:
         contexto = _contexto_c7(
             empresa_id=None, usuario_id=usuario_id, rol=RolContexto.USUARIO, sucursal_ids=TODAS, actor_tipo=actor

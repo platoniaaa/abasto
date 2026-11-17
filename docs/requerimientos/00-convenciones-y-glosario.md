@@ -814,6 +814,8 @@ Ningún capítulo pregunta "¿es Pago?": pregunta si la función está habilitad
 
 ### 7.2 Límites por defecto (configurables, sin tocar código)
 
+> **Cambio, decisión del fundador del 17-11-2026.** Se reemplaza el plan Gratis por una **prueba de 30 días con todo completo** (código `prueba`, mismas funciones y límites que Multisucursal, más `onboarding_conversacional`). Al registrarse, la empresa queda en prueba con fecha de término (`plan_asignado.vence_en`); la app muestra los días que quedan. Al vencer, la empresa queda en **solo lectura, sin perder datos**, hasta elegir uno de dos planes de pago con precio "a conversar": **1 sucursal** (`una_sucursal`: lo de Multisucursal con `limite_sucursales` 1 y sin `red_multisucursal`) o **Multisucursal** (`pago`, el Pago de la tabla con bodega central). Elegir plan crea la `solicitud_plan_pago` (con `plan_codigo`). Los días de la prueba son la clave `prueba_dias` de `configuracion_plataforma` (30); el fundador puede extender la prueba de una empresa desde el panel. La columna Gratis queda solo para las empresas anteriores al cambio, que pasaron a la prueba. TODO(definitiva): llevar este cambio a §7.1, 01, 05 y 07 en todo el texto.
+
 | Clave | Gratis | Pago | Cómo se cuenta |
 |---|---|---|---|
 | `limite_sucursales` | 1 | 16 [PROPUESTA: 15 sucursales + bodega central] | Sucursales activas, incluida la bodega central |

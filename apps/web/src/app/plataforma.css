@@ -15,3 +15,9 @@
 .dato-lista dd{margin:0}
 .contador{display:inline-block;min-width:1.4rem;padding:0 .4rem;margin-left:.35rem;border-radius:999px;background:var(--ambar);color:var(--texto);font-size:.8rem;font-weight:700;text-align:center}
 @media (max-width:640px){.franja-soporte{padding:.55rem 1rem}.dato-lista{grid-template-columns:1fr}}
+.franja-prueba{margin:.75rem 1.25rem 0;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.franja-prueba p{margin:0}
+.opciones-plan{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));border:0;padding:0;margin:0 0 1rem}
+.opciones-plan label{display:block;border:1px solid var(--borde,#d9e2e6);border-radius:var(--radio-s,8px);padding:.75rem .9rem;cursor:pointer}
+.opciones-plan input{margin-right:.4rem}
+.texto-alerta{color:var(--alerta-texto,#8a4b00);font-weight:600}

@@ -5,9 +5,11 @@ import { Fragment } from "react";
 
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
+import { NOMBRE_PLAN, diasRestantes } from "../../../lib/planes";
 import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
 
-type Solicitud = { id: string; estado: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
+type Solicitud = { id: string; estado: string; plan_codigo: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
+type PlanElegible = { codigo: string; nombre: string; limite_sucursales: number; limite_usuarios: number; limite_productos: number; red_multisucursal: boolean };
 type Plan = {
   plan_codigo: string;
   codigo_asignado: string | null;
@@ -16,6 +18,9 @@ type Plan = {
   uso: Record<string, number> | null;
   solicitud_abierta: Solicitud | null;
   puede_pedir_pago: boolean;
+  prueba_vence_en: string | null;
+  prueba_vencida: boolean;
+  planes_elegibles: PlanElegible[];
 };
 type Acceso = {
   id: string;
@@ -47,9 +52,10 @@ async function pedirPago(datos: FormData) {
       contacto_telefono: texto(datos, "contacto_telefono"),
       sucursales_estimadas: texto(datos, "sucursales_estimadas") ? Number(texto(datos, "sucursales_estimadas")) : undefined,
       notas_cliente: texto(datos, "notas_cliente"),
+      plan_codigo: texto(datos, "plan_codigo") ?? "pago",
     },
   });
-  volver(r, `¡Listo! Te escribiremos a ${texto(datos, "contacto_correo")} para coordinar la llamada.`);
+  volver(r, `¡Listo! Elegiste el plan ${NOMBRE_PLAN[texto(datos, "plan_codigo") ?? "pago"]}. Te escribiremos a ${texto(datos, "contacto_correo")} para coordinar la llamada.`);
 }
 
 async function retirar(id: string, revision: number) {
@@ -85,8 +91,10 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         <div>
           <h1>Plan y soporte</h1>
           <p className="sec sin-margen">
-            Plan {plan.codigo_asignado === "pago" ? "Pago" : "Gratis"}
-            {plan.por_integracion && " · estamos configurando tu cuenta: ya tienes las funciones de Pago"}
+            Plan {NOMBRE_PLAN[plan.codigo_asignado ?? ""] ?? plan.codigo_asignado}
+            {plan.prueba_vence_en && !plan.prueba_vencida && ` · tu prueba dura hasta el ${fecha(plan.prueba_vence_en)} (${diasRestantes(plan.prueba_vence_en)} días)`}
+            {plan.prueba_vencida && " · tu prueba terminó: elige un plan para seguir cambiando datos"}
+            {plan.por_integracion && ` · estamos configurando tu cuenta: ya tienes las funciones de ${NOMBRE_PLAN[plan.plan_codigo] ?? plan.plan_codigo}`}
           </p>
         </div>
       </div>
@@ -113,11 +121,12 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         </dl>
       </section>
       <section className="tarjeta mb" aria-labelledby="t-pago">
-        <h2 id="t-pago">Plan Pago</h2>
-        <p className="sec">Varias sucursales, bodega central, traslados entre ellas y Abastin todo el día. Lo activamos contigo en una llamada.</p>
+        <h2 id="t-pago">Elige tu plan</h2>
+        <p className="sec">Dos planes, con precio a conversar según tu operación. Lo activamos contigo en una llamada y no pierdes nada de lo que cargaste.</p>
+        {s && <p className="sin-margen">Elegiste el plan {NOMBRE_PLAN[s.plan_codigo] ?? s.plan_codigo}.</p>}
         {s?.estado === "solicitada" && <p>Recibimos tu solicitud. Falta agendar la llamada.</p>}
         {s?.estado === "llamada_agendada" && <p>Tu llamada con Abasto es el {fecha(s.fecha_llamada)}.</p>}
-        {s?.estado === "integrando" && <p>Estamos configurando tu cuenta para el plan Pago. Si ya no quieres seguir, escríbenos.</p>}
+        {s?.estado === "integrando" && <p>Estamos configurando tu cuenta para el plan. Si ya no quieres seguir, escríbenos.</p>}
         {s && s.estado !== "integrando" && (
           <form action={retirar.bind(null, s.id, s.revision)}>
             <button className="btn sec2 peq" type="submit">
@@ -127,6 +136,21 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         )}
         {plan.puede_pedir_pago && (
           <form className="form-grid" action={pedirPago}>
+            <fieldset className="opciones-plan">
+              <legend className="oculto-visual">Plan</legend>
+              {plan.planes_elegibles.map((x) => (
+                <label key={x.codigo}>
+                  <input type="radio" name="plan_codigo" value={x.codigo} required defaultChecked={x.codigo === "pago"} />
+                  <strong>{x.nombre}</strong>
+                  <span className="sec">
+                    {" "}
+                    · {x.limite_sucursales === 1 ? "1 sucursal" : `hasta ${x.limite_sucursales} sucursales`}
+                    {x.red_multisucursal && ", bodega central y traslados"} · {x.limite_usuarios} usuarios · hasta {x.limite_productos.toLocaleString("es-CL")} productos ·
+                    precio a conversar
+                  </span>
+                </label>
+              ))}
+            </fieldset>
             <div className="campo">
               <label htmlFor="cn">Nombre de contacto</label>
               <input id="cn" name="contacto_nombre" required minLength={2} maxLength={80} defaultValue={sesion?.nombre ?? ""} />
@@ -149,7 +173,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
             </div>
             <div>
               <button className="btn" type="submit">
-                Quiero el plan Pago
+                Elegir este plan
               </button>
             </div>
           </form>

@@ -23,7 +23,7 @@ function volver(destino: string, r: Resultado, ok: string): never {
 const LISTO: Record<string, string> = {
   agendar: "Llamada agendada.",
   integrar: "Solicitud en integración: la empresa ya funciona con las funciones de Pago.",
-  activar: "Plan Pago activado.",
+  activar: "Plan activado.",
   descartar: "Solicitud descartada.",
 };
 
@@ -42,6 +42,16 @@ export async function avanzarSolicitud(id: string, revision: number, paso: strin
     };
   const r = await llamarApi(`/api/v1/plataforma/solicitudes_plan_pago/${id}/${paso}`, { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() });
   volver(destino, r, LISTO[paso] ?? "Listo.");
+}
+
+/** Decisión del fundador del 17-11-2026: alarga la prueba de una empresa desde su término (o desde hoy si ya venció). */
+export async function extenderPrueba(empresaId: string, datos: FormData) {
+  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/prueba/extender`, {
+    metodo: "POST",
+    idempotencia: randomUUID(),
+    cuerpo: { dias: entero(datos, "dias"), motivo: texto(datos, "motivo") },
+  });
+  volver(`/plataforma/empresas/${empresaId}`, r, `Prueba extendida en ${texto(datos, "dias")} días.`);
 }
 
 export async function anotarSolicitud(id: string, revision: number, destino: string, datos: FormData) {

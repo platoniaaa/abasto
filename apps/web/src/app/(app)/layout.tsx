@@ -2,6 +2,7 @@ import "../maqueta.css";
 import "../plataforma.css";
 
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -11,6 +12,7 @@ import type { SesionApi } from "../../lib/entrada";
 import { type Actor, puede } from "../../lib/permisos";
 import { type Enlace, MarcoFlujo, TRAZO_PLAN, TRAZO_TRASLADOS } from "./MarcoFlujo";
 import type { Uso } from "./PanelAbastin";
+import { NOMBRE_PLAN, diasRestantes } from "../../lib/planes";
 import { salirDeSoporte } from "./soporte";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
@@ -46,6 +48,44 @@ async function marcoDeSoporte(children: ReactNode, nombre: string) {
   );
 }
 
+/** Decisión del fundador del 17-11-2026: cuántos días quedan de prueba y, al vencer, que hay que elegir plan (solo lectura). */
+function AvisoPrueba({ venceEn, vencida, esAdmin }: { venceEn: string | null; vencida: boolean; esAdmin: boolean }) {
+  if (!venceEn) return null;
+  const elegir = esAdmin ? (
+    <Link href="/plan" className="btn peq">
+      Elegir plan
+    </Link>
+  ) : (
+    <span>Pídele a un Administrador de tu empresa que elija el plan.</span>
+  );
+  if (vencida) {
+    return (
+      <div className="aviso alerta franja-prueba" role="alert">
+        <p>
+          <strong>Tu prueba terminó.</strong> Tus datos siguen aquí y puedes verlos, pero para seguir cargando y comprando hay que elegir un plan.
+        </p>
+        {elegir}
+      </div>
+    );
+  }
+  const dias = diasRestantes(venceEn);
+  return (
+    <div className="aviso info franja-prueba" role="status">
+      <p>
+        <strong>
+          Te {dias === 1 ? "queda 1 día" : `quedan ${dias} días`} de prueba
+        </strong>{" "}
+        (hasta el {fecha(venceEn)}). Tienes todo Abasto mientras tanto.
+      </p>
+      {esAdmin && (
+        <Link href="/plan" className="btn sec2 peq">
+          Ver planes
+        </Link>
+      )}
+    </div>
+  );
+}
+
 export default async function LayoutFlujo({ children }: { children: ReactNode }) {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
@@ -58,10 +98,11 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   if (!datos.ok || !datos.datos.empresa_activa) redirect("/entrar?error=sesion");
   const empresa: EmpresaConFunciones = datos.datos.empresa_activa;
   const abastin = await llamarApi<{ aviso: string | null; uso: Uso }>("/api/v1/abastin/estado");
-  const plan = empresa.plan_codigo === "pago" ? "Plan Pago" : "Plan Gratis";
+  const plan = `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
+  const esAdmin = puede("soporte.autorizar", empresa.rol as Actor);
   const extras: Enlace[] = [];
   if (empresa.funciones?.red_multisucursal) extras.push({ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS });
-  if (puede("soporte.autorizar", empresa.rol as Actor)) extras.push({ ruta: "/plan", texto: "Plan y soporte", trazo: TRAZO_PLAN });
+  if (esAdmin) extras.push({ ruta: "/plan", texto: "Plan y soporte", trazo: TRAZO_PLAN });
   return (
     <MarcoFlujo
       empresa={empresa.nombre_fantasia}
@@ -70,6 +111,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
       avisoAbastin={abastin.ok ? abastin.datos.aviso : null}
       usoAbastin={abastin.ok ? abastin.datos.uso : null}
       extras={extras}
+      aviso={<AvisoPrueba venceEn={empresa.prueba_vence_en ?? null} vencida={empresa.prueba_vencida ?? false} esAdmin={esAdmin} />}
     >
       {children}
     </MarcoFlujo>

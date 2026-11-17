@@ -49,6 +49,7 @@ class ResumenEmpresa(Base):
     ultima_corrida_fecha_datos: Mapped[date | None]
     solicitud_plan_pago_estado: Mapped[str | None] = mapped_column(Text)
     tiene_bodega_central: Mapped[bool] = mapped_column(server_default=text("false"))
+    prueba_vence_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     actualizado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
 
 

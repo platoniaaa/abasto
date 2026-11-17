@@ -108,6 +108,8 @@ async def _empresa_activa(motor: AsyncEngine, contexto: ContextoC7, empresa: Emp
         funciones=FuncionesPlan(**{clave.value: bool(resumen.funciones[clave]) for clave in ClaveFuncion}),
         limites=_cifras(resumen.limites),
         uso=None if resumen.uso is None else _cifras(resumen.uso),
+        prueba_vence_en=resumen.prueba_vence_en,
+        prueba_vencida=resumen.prueba_vencida,
     )
 
 

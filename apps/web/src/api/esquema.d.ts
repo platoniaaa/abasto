@@ -962,6 +962,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/empresas/{empresa_id}/prueba/extender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extender Prueba
+         * @description Decisión del fundador del 17-11-2026: alarga la prueba de una empresa (desde su término, o desde hoy si ya venció).
+         */
+        post: operations["extender_prueba_api_v1_plataforma_empresas__empresa_id__prueba_extender_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/solicitudes_plan_pago": {
         parameters: {
             query?: never;
@@ -1840,7 +1860,14 @@ export interface components {
              * Plan Codigo
              * @enum {string}
              */
-            plan_codigo: "gratis" | "pago";
+            plan_codigo: "gratis" | "prueba" | "una_sucursal" | "pago";
+            /** Prueba Vence En */
+            prueba_vence_en?: string | null;
+            /**
+             * Prueba Vencida
+             * @default false
+             */
+            prueba_vencida: boolean;
             /**
              * Rol
              * @enum {string}
@@ -1992,6 +2019,13 @@ export interface components {
             /** Disponible */
             disponible: boolean;
             uso: components["schemas"]["UsoAbastin"];
+        };
+        /** ExtenderPrueba */
+        ExtenderPrueba: {
+            /** Dias */
+            dias: number;
+            /** Motivo */
+            motivo: string;
         };
         /**
          * FuncionesPlan
@@ -2173,6 +2207,12 @@ export interface components {
             contacto_telefono?: string | null;
             /** Notas Cliente */
             notas_cliente?: string | null;
+            /**
+             * Plan Codigo
+             * @default pago
+             * @enum {string}
+             */
+            plan_codigo: "una_sucursal" | "pago";
             /** Sucursales Estimadas */
             sucursales_estimadas?: number | null;
         };
@@ -4248,6 +4288,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Integracion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extender_prueba_api_v1_plataforma_empresas__empresa_id__prueba_extender_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtenderPrueba"];
             };
         };
         responses: {

@@ -946,10 +946,28 @@
           "plan_codigo": {
             "enum": [
               "gratis",
+              "prueba",
+              "una_sucursal",
               "pago"
             ],
             "title": "Plan Codigo",
             "type": "string"
+          },
+          "prueba_vence_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prueba Vence En"
+          },
+          "prueba_vencida": {
+            "default": false,
+            "title": "Prueba Vencida",
+            "type": "boolean"
           },
           "rol": {
             "enum": [
@@ -1348,6 +1366,29 @@
           "uso"
         ],
         "title": "EstadoAbastin",
+        "type": "object"
+      },
+      "ExtenderPrueba": {
+        "additionalProperties": false,
+        "properties": {
+          "dias": {
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Dias",
+            "type": "integer"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dias",
+          "motivo"
+        ],
+        "title": "ExtenderPrueba",
         "type": "object"
       },
       "FuncionesPlan": {
@@ -1848,6 +1889,15 @@
               }
             ],
             "title": "Notas Cliente"
+          },
+          "plan_codigo": {
+            "default": "pago",
+            "enum": [
+              "una_sucursal",
+              "pago"
+            ],
+            "title": "Plan Codigo",
+            "type": "string"
           },
           "sucursales_estimadas": {
             "anyOf": [
@@ -5872,6 +5922,78 @@
           }
         },
         "summary": "Guardar Integracion",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/empresas/{empresa_id}/prueba/extender": {
+      "post": {
+        "description": "Decisión del fundador del 17-11-2026: alarga la prueba de una empresa (desde su término, o desde hoy si ya venció).",
+        "operationId": "extender_prueba_api_v1_plataforma_empresas__empresa_id__prueba_extender_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtenderPrueba"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Extender Prueba Api V1 Plataforma Empresas  Empresa Id  Prueba Extender Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Extender Prueba",
         "tags": [
           "plataforma"
         ]

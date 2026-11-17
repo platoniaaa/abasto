@@ -14,14 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.errores import CodigoError, ErrorAbasto
-from abasto_api.planes import es_plan_gratis, plan_efectivo
+from abasto_api.planes import PLAN_DE_INTEGRACION, es_plan_sin_pago, plan_efectivo
 from abasto_api.plataforma.panel import ABIERTAS, SOPORTE_DURACION_MAX_HORAS
 
 ORDEN_DE_ALCANCE: Final = {"lectura": 0, "lectura_escritura": 1}
 
 _MIS_SOLICITUDES = text(
     """
-    SELECT id, estado, origen, contacto_nombre, contacto_correo, contacto_telefono, sucursales_estimadas, fecha_llamada,
+    SELECT id, estado, origen, plan_codigo, contacto_nombre, contacto_correo, contacto_telefono, sucursales_estimadas,
+           fecha_llamada,
            notas_cliente, creado_en, estado_cambiado_en, revision
       FROM abasto.solicitud_plan_pago ORDER BY creado_en DESC
     """
@@ -45,7 +46,7 @@ async def mis_solicitudes(sesion: AsyncSession) -> list[dict[str, Any]]:
 async def puede_pedir_pago(sesion: AsyncSession) -> bool:
     estado = (await sesion.execute(text("SELECT estado FROM abasto.empresa WHERE id = app.empresa_actual()"))).scalar()
     efectivo = await plan_efectivo(sesion)
-    return estado == "activa" and es_plan_gratis(efectivo.codigo_asignado)
+    return estado == "activa" and es_plan_sin_pago(efectivo.codigo_asignado)
 
 
 async def crear_solicitud(
@@ -56,8 +57,9 @@ async def crear_solicitud(
     contacto_telefono: str | None,
     sucursales_estimadas: int | None,
     notas_cliente: str | None,
+    plan_codigo: str = PLAN_DE_INTEGRACION,
 ) -> UUID:
-    """01 RF-PLAT-070.CA1, CA4 y CA5."""
+    """01 RF-PLAT-070.CA1, CA4 y CA5. `plan_codigo` es el plan que eligió: "1 sucursal" o "Multisucursal" (17-11-2026)."""
     if not await puede_pedir_pago(sesion):
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Tu empresa no puede pedir el plan Pago ahora.")
     await sesion.execute(text("SELECT id FROM abasto.empresa WHERE id = app.empresa_actual() FOR UPDATE"))
@@ -77,8 +79,9 @@ async def crear_solicitud(
             text(
                 """
                 INSERT INTO abasto.solicitud_plan_pago
-                    (estado, origen, contacto_nombre, contacto_correo, contacto_telefono, sucursales_estimadas, notas_cliente)
-                VALUES ('solicitada', 'desde_abasto', :nombre, :correo, :telefono, :sucursales, :notas)
+                    (estado, origen, plan_codigo, contacto_nombre, contacto_correo, contacto_telefono, sucursales_estimadas,
+                     notas_cliente)
+                VALUES ('solicitada', 'desde_abasto', :plan, :nombre, :correo, :telefono, :sucursales, :notas)
                 RETURNING id
                 """
             ),
@@ -88,6 +91,7 @@ async def crear_solicitud(
                 "telefono": contacto_telefono,
                 "sucursales": sucursales_estimadas,
                 "notas": notas_cliente,
+                "plan": plan_codigo,
             },
         )
     ).scalar_one()
@@ -97,7 +101,7 @@ async def crear_solicitud(
         "solicitud_plan_pago",
         nueva,
         None,
-        {"id": nueva, "estado": "solicitada", "origen": "desde_abasto"},
+        {"id": nueva, "estado": "solicitada", "origen": "desde_abasto", "plan_codigo": plan_codigo},
     )
     return nueva
 

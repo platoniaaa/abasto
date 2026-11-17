@@ -12,10 +12,11 @@ import {
   SISTEMA_VENTAS,
   fecha,
   fechaHora,
+  estadoPrueba,
   haceDias,
   plan,
 } from "../../../../lib/plataforma";
-import { entrarEnSoporte, guardarIntegracion, pedirAcceso, registrarContactoDirecto, terminarAcceso } from "../../acciones";
+import { entrarEnSoporte, extenderPrueba, guardarIntegracion, pedirAcceso, registrarContactoDirecto, terminarAcceso } from "../../acciones";
 import { Solicitud } from "../../Solicitud";
 
 const clp = (n: number | null) => (n === null ? "—" : `$${Math.round(n).toLocaleString("es-CL")}`);
@@ -32,7 +33,8 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
   const abierta = f.solicitudes.find((s) => ["solicitada", "llamada_agendada", "integrando"].includes(s.estado));
   const vigente = f.accesos_soporte.find((a) => a.vigente);
   const pedido = f.accesos_soporte.find((a) => a.estado === "solicitado");
-  const enPago = e.plan_codigo === "pago" || abierta?.estado === "integrando";
+  const enPago = e.plan_codigo === "pago" || e.plan_codigo === "una_sucursal" || abierta?.estado === "integrando";
+  const prueba = estadoPrueba(e.prueba_vence_en);
   const usos = [
     ["Sucursales activas", e.sucursales_activas, e.limite_sucursales],
     ["Usuarios (con invitaciones)", e.usuarios, e.limite_usuarios],
@@ -47,7 +49,8 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
         <div>
           <h1>{e.nombre_fantasia}</h1>
           <p className="sec sin-margen">
-            Plan {plan(e.plan_codigo)} · {ESTADO_EMPRESA[e.estado] ?? e.estado} · alta el {fecha(e.creado_en)} · última actividad {haceDias(e.ultima_actividad_en)}
+            Plan {plan(e.plan_codigo)}
+            {prueba && ` (${prueba.texto.toLowerCase()})`} · {ESTADO_EMPRESA[e.estado] ?? e.estado} · alta el {fecha(e.creado_en)} · última actividad {haceDias(e.ultima_actividad_en)}
           </p>
         </div>
       </div>
@@ -103,6 +106,30 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
         </section>
       </div>
 
+      {prueba && (
+        <section className="tarjeta mb" aria-labelledby="t-prueba">
+          <h2 id="t-prueba">Prueba</h2>
+          <p className={prueba.vencida ? "texto-alerta" : undefined}>
+            {prueba.texto}. {prueba.vencida ? "La empresa está en solo lectura hasta que elija plan." : "Tiene todo Abasto hasta esa fecha."}
+          </p>
+          <form className="form-grid" action={extenderPrueba.bind(null, id)}>
+            <div className="campo">
+              <label htmlFor="pd">Días a sumar</label>
+              <input id="pd" name="dias" type="number" min={1} max={90} required defaultValue={15} />
+            </div>
+            <div className="campo">
+              <label htmlFor="pm">Motivo</label>
+              <input id="pm" name="motivo" required minLength={3} maxLength={300} placeholder="Por ejemplo: falta cargar el stock de una sucursal" />
+            </div>
+            <div>
+              <button className="btn peq" type="submit">
+                Extender la prueba
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
       <section className="tarjeta mb" aria-labelledby="t-plan">
         <h2 id="t-plan">Plan y solicitudes</h2>
         <div className="tabla-cont" role="region" aria-label="Historia de planes" tabIndex={0}>
@@ -112,6 +139,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
                 <th scope="col">Plan</th>
                 <th scope="col">Desde</th>
                 <th scope="col">Hasta</th>
+                <th scope="col">Fin de prueba</th>
                 <th scope="col" className="num">Precio acordado</th>
                 <th scope="col">Cobro</th>
                 <th scope="col">Límites propios</th>
@@ -123,6 +151,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
                   <td>{p.plan_nombre}</td>
                   <td>{fecha(p.desde)}</td>
                   <td>{p.hasta ? fecha(p.hasta) : "Vigente"}</td>
+                  <td>{p.vence_en ? fecha(p.vence_en) : "—"}</td>
                   <td className="num">{clp(p.precio_acordado_clp)}</td>
                   <td>{p.forma_cobro ?? "—"}</td>
                   <td>{Object.entries(p.limites_propios ?? {}).map(([k, v]) => `${k.replace("limite_", "")}: ${v}`).join(", ") || "—"}</td>
@@ -134,7 +163,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
         {f.solicitudes.map((s) => (
           <Solicitud key={s.id} s={s} destino={destino} conEmpresa={false} />
         ))}
-        {!abierta && e.plan_codigo !== "pago" && e.estado === "activa" && (
+        {!abierta && !enPago && e.estado === "activa" && (
           <details className="mt">
             <summary>Registrar un contacto directo</summary>
             <form className="form-grid mt" action={registrarContactoDirecto.bind(null, id)}>

@@ -21,7 +21,7 @@ from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
-from abasto_api.planes import plan_efectivo, resumen_c6
+from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
 from abasto_api.plataforma import de_la_empresa
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 
@@ -35,6 +35,8 @@ class NuevaSolicitud(ModeloEntrada):
     contacto_telefono: Annotated[str, Field(max_length=30)] | None = None
     sucursales_estimadas: Annotated[int, Field(ge=1)] | None = None
     notas_cliente: Annotated[str, Field(max_length=1000)] | None = None
+    # Decisión del fundador del 17-11-2026: se elige entre "1 sucursal" y "Multisucursal" (el Pago con bodega central).
+    plan_codigo: Literal["una_sucursal", "pago"] = "pago"
 
 
 class Autorizar(ModeloEntrada):
@@ -71,6 +73,7 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         efectivo = await plan_efectivo(sesion)
         solicitudes = await de_la_empresa.mis_solicitudes(sesion)
         puede = await de_la_empresa.puede_pedir_pago(sesion)
+        catalogo = await planes_elegibles(sesion)
     abierta = next((s for s in solicitudes if s["estado"] in ("solicitada", "llamada_agendada", "integrando")), None)
     return {
         "plan_codigo": c6.plan_codigo,
@@ -81,6 +84,9 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         "uso": None if c6.uso is None else {k: int(v) for k, v in c6.uso.items()},
         "solicitud_abierta": abierta,
         "puede_pedir_pago": puede and abierta is None,
+        "prueba_vence_en": efectivo.prueba_vence_en,
+        "prueba_vencida": efectivo.prueba_vencida,
+        "planes_elegibles": catalogo,
     }
 
 
@@ -103,6 +109,7 @@ async def pedir_pago(
             contacto_telefono=cuerpo.contacto_telefono,
             sucursales_estimadas=cuerpo.sucursales_estimadas,
             notas_cliente=cuerpo.notas_cliente,
+            plan_codigo=cuerpo.plan_codigo,
         )
     return {"solicitud": {"id": nueva, "estado": "solicitada"}, "enlace_agenda": None}
 

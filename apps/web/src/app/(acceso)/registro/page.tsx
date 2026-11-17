@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { llamarAuth } from "../../../lib/auth/manejador";
-import { COOKIE_PLAN_INTERES, planElegido } from "../../../lib/planes";
+import { COOKIE_PLAN_INTERES, NOMBRE_PLAN, planElegido } from "../../../lib/planes";
 
 async function crear(datos: FormData) {
   "use server";
@@ -23,7 +23,7 @@ async function crear(datos: FormData) {
   const galletas = await cookies();
   // Quien llegó desde "Hablemos" del plan Pago: crear-empresa se lo recuerda.
   // TODO(definitiva): registrar la solicitud de paso a Pago (entidad solicitud_plan_pago, 01) en vez de solo recordarla en el navegador.
-  if (plan === "pago") galletas.set(COOKIE_PLAN_INTERES, plan, { httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600, path: "/" });
+  if (plan) galletas.set(COOKIE_PLAN_INTERES, plan, { httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600, path: "/" });
   galletas.set("abasto_correo_pendiente", correo, { httpOnly: true, sameSite: "lax", maxAge: 3600, path: "/" });
   redirect("/verificar-correo");
 }
@@ -35,9 +35,12 @@ export default async function CrearCuenta({ searchParams }: { searchParams: Prom
     <>
       <h1>Crea tu cuenta</h1>
       <p className="sec">{correo ? "Con tu cuenta te unes a la empresa que te invitó." : "Después registras tu empresa y Abastin te ayuda a dejarla lista."}</p>
-      {plan === "pago" && (
+      {plan && (
         <div className="aviso info" role="status">
-          <p>Te interesa el plan Pago. Tu empresa parte en Gratis con todo lo que cargues, y conversamos el paso a Pago sin que pierdas nada.</p>
+          <p>
+            Te interesa el plan {NOMBRE_PLAN[plan]}. Tu empresa parte con la prueba de 30 días con todo, y conversamos el plan sin que pierdas nada de lo que
+            cargues.
+          </p>
         </div>
       )}
       <form className="form-col" action={crear}>

@@ -44,11 +44,11 @@ _GUARDAR = text(
         (plan_codigo, estado, empresa_creado_en, ultima_actividad_en, productos, limite_productos, sucursales_activas,
          limite_sucursales, membresias_activas, invitaciones_pendientes, usuarios, limite_usuarios, compradores_activos,
          encargados_activos, ultima_carga_aceptada_en, corridas_exitosas_7_dias_corridos, ultima_corrida_exitosa_en,
-         ultima_corrida_fecha_datos, solicitud_plan_pago_estado, tiene_bodega_central, actualizado_en)
+         ultima_corrida_fecha_datos, solicitud_plan_pago_estado, tiene_bodega_central, prueba_vence_en, actualizado_en)
     VALUES (:plan_codigo, :estado, :empresa_creado_en, :ultima_actividad_en, :productos, :limite_productos, :sucursales_activas,
             :limite_sucursales, :membresias_activas, :invitaciones_pendientes, :usuarios, :limite_usuarios, :compradores_activos,
             :encargados_activos, :ultima_carga_aceptada_en, :corridas_exitosas_7_dias_corridos, :ultima_corrida_exitosa_en,
-            :ultima_corrida_fecha_datos, :solicitud_plan_pago_estado, :tiene_bodega_central, now())
+            :ultima_corrida_fecha_datos, :solicitud_plan_pago_estado, :tiene_bodega_central, :prueba_vence_en, now())
     ON CONFLICT (empresa_id) DO UPDATE SET
         plan_codigo = EXCLUDED.plan_codigo, estado = EXCLUDED.estado, empresa_creado_en = EXCLUDED.empresa_creado_en,
         ultima_actividad_en = EXCLUDED.ultima_actividad_en, productos = EXCLUDED.productos,
@@ -61,7 +61,7 @@ _GUARDAR = text(
         ultima_corrida_exitosa_en = EXCLUDED.ultima_corrida_exitosa_en,
         ultima_corrida_fecha_datos = EXCLUDED.ultima_corrida_fecha_datos,
         solicitud_plan_pago_estado = EXCLUDED.solicitud_plan_pago_estado,
-        tiene_bodega_central = EXCLUDED.tiene_bodega_central, actualizado_en = now()
+        tiene_bodega_central = EXCLUDED.tiene_bodega_central, prueba_vence_en = EXCLUDED.prueba_vence_en, actualizado_en = now()
     """
 )
 _EMPRESAS = text("SELECT id FROM abasto.empresa WHERE estado <> 'eliminada' ORDER BY id")
@@ -80,6 +80,7 @@ async def refrescar_resumen(sesion: AsyncSession) -> None:
             "limite_productos": int(efectivo.limites[ClaveLimite.LIMITE_PRODUCTOS]),
             "limite_sucursales": int(efectivo.limites[ClaveLimite.LIMITE_SUCURSALES]),
             "limite_usuarios": int(efectivo.limites[ClaveLimite.LIMITE_USUARIOS]),
+            "prueba_vence_en": efectivo.prueba_vence_en,
         },
     )
 

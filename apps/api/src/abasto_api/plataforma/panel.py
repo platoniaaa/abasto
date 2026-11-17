@@ -11,7 +11,7 @@ de puerta en vez de leer `membresia` y `usuario`.
 """
 
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
@@ -22,7 +22,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.errores import CodigoError, ErrorAbasto
-from abasto_api.planes import FILA_PLAN_ASIGNADO, Valor, activar_plan_pago, es_plan_gratis, historial_de_planes, plan_asignado_de
+from abasto_api.planes import (
+    FILA_PLAN_ASIGNADO,
+    Valor,
+    activar_plan_pago,
+    es_plan_sin_pago,
+    extender_prueba,
+    historial_de_planes,
+    plan_asignado_de,
+)
 
 ABIERTAS: Final = ("solicitada", "llamada_agendada", "integrando")
 SOPORTE_DURACION_DEFECTO_HORAS: Final = 72
@@ -36,7 +44,8 @@ _LISTA = """
            e.sistema_ventas,
            EXISTS (SELECT 1 FROM abasto.empresa o WHERE o.rut = e.rut AND o.id <> e.id AND o.estado <> 'eliminada')
                AS rut_repetido,
-           r.plan_codigo, r.productos, r.limite_productos, r.sucursales_activas, r.limite_sucursales, r.usuarios,
+           r.plan_codigo, r.prueba_vence_en, r.productos, r.limite_productos, r.sucursales_activas, r.limite_sucursales,
+           r.usuarios,
            r.limite_usuarios, r.membresias_activas, r.ultima_carga_aceptada_en, r.ultima_corrida_exitosa_en,
            r.ultima_corrida_fecha_datos, r.tiene_bodega_central, r.actualizado_en AS resumen_actualizado_en,
            (SELECT count(*) FROM abasto.alerta_plataforma a WHERE a.empresa_id = e.id AND a.estado = 'abierta')
@@ -116,7 +125,8 @@ _ROLES = text(
     "AS encargados FROM abasto.membresia WHERE empresa_id = :id AND estado = 'activa'"
 )
 _SOLICITUDES = """
-    SELECT s.id, s.empresa_id, e.nombre_fantasia AS empresa, s.estado, s.origen, s.contacto_nombre, s.contacto_correo,
+    SELECT s.id, s.empresa_id, e.nombre_fantasia AS empresa, s.estado, s.origen, s.plan_codigo, s.contacto_nombre,
+           s.contacto_correo,
            s.contacto_telefono, s.sucursales_estimadas, s.fecha_llamada, s.notas_cliente, s.notas, s.motivo_descarte,
            s.creado_en, s.estado_cambiado_en, (current_date - (s.estado_cambiado_en AT TIME ZONE 'America/Santiago')::date)
            AS dias_en_estado, s.revision
@@ -249,8 +259,10 @@ async def registrar_contacto_directo(
     estado = (await sesion.execute(text("SELECT estado FROM abasto.empresa WHERE id = :id"), {"id": empresa_id})).scalar()
     if estado is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
-    if estado != "activa" or not es_plan_gratis(await plan_asignado_de(sesion, empresa_id)):
-        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Solo una empresa activa en Gratis puede pasar a Pago.")
+    if estado != "activa" or not es_plan_sin_pago(await plan_asignado_de(sesion, empresa_id)):
+        raise ErrorAbasto(
+            CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Solo una empresa activa en prueba puede pasar a un plan de pago."
+        )
     abierta = await sesion.execute(
         text("SELECT 1 FROM abasto.solicitud_plan_pago WHERE empresa_id = :id AND estado = ANY(:abiertas)"),
         {"id": empresa_id, "abiertas": list(ABIERTAS)},
@@ -356,7 +368,8 @@ async def activar(
         precio_acordado_clp=precio_acordado_clp,
         forma_cobro=forma_cobro,
         limites_propios=limites_propios,
-        motivo=motivo or "Activación del plan Pago",
+        motivo=motivo or "Activación del plan de pago",
+        codigo=str(fila["plan_codigo"]),
     )
     await sesion.execute(
         text(
@@ -498,7 +511,7 @@ async def guardar_integracion(sesion: AsyncSession, empresa_id: UUID, estado: st
     """Crea o cambia la integración de una empresa en Pago o integrando. TODO(definitiva): conector de la etapa 2."""
     empresa = await _empresa(sesion, empresa_id)
     plan = await plan_asignado_de(sesion, empresa_id)
-    if es_plan_gratis(plan) and empresa["solicitud_plan_pago_estado"] != "integrando":
+    if es_plan_sin_pago(plan) and empresa["solicitud_plan_pago_estado"] != "integrando":
         raise ErrorAbasto(
             CodigoError.TRANSICION_NO_PERMITIDA, mensaje="La integración es para empresas en Pago o integrándose a Pago."
         )
@@ -525,3 +538,23 @@ async def guardar_integracion(sesion: AsyncSession, empresa_id: UUID, estado: st
         {"empresa_id": str(empresa_id), "sistema_ventas": empresa["sistema_ventas"]},
         sin_empresa=True,
     )
+
+
+# --- prueba de 30 días (decisión del fundador, 17-11-2026)
+
+
+async def extender_prueba_de(sesion: AsyncSession, empresa_id: UUID, dias: int, usuario_id: UUID, motivo: str) -> datetime:
+    """Alarga la prueba de una empresa y lo deja en la auditoría, como la activación de un plan."""
+    await _empresa(sesion, empresa_id)
+    plan_id, vence_en = await extender_prueba(sesion, empresa_id, dias, activado_por=usuario_id, motivo=motivo)
+    await registrar_auditoria(
+        sesion,
+        Accion.PLAN_ASIGNADO_CREADO,
+        FILA_PLAN_ASIGNADO,
+        plan_id,
+        None,
+        {"vence_en": vence_en.isoformat(), "dias": dias},
+        {"empresa_id": str(empresa_id), "motivo": motivo},
+        sin_empresa=True,
+    )
+    return vence_en

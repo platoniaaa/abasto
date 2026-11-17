@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { ESTADO_SOLICITUD, MOTIVO_DESCARTE, type SolicitudPanel, fecha } from "../../lib/plataforma";
+import { ESTADO_SOLICITUD, MOTIVO_DESCARTE, type SolicitudPanel, fecha, plan } from "../../lib/plataforma";
 import { anotarSolicitud, avanzarSolicitud } from "./acciones";
 
 /** Una solicitud de plan Pago con solo las acciones de su estado (01 RF-ADM-010.CA4 y RF-ADM-011). */
@@ -18,7 +18,7 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
             ·{" "}
           </>
         )}
-        <span className="chip neutro">{ESTADO_SOLICITUD[s.estado]}</span> <span className="sec">hace {s.dias_en_estado} días en este estado</span>
+        <span className="chip neutro">{ESTADO_SOLICITUD[s.estado]}</span> <span className="chip gris">{plan(s.plan_codigo)}</span> <span className="sec">hace {s.dias_en_estado} días en este estado</span>
       </p>
       <p className="sec sin-margen">
         {s.contacto_nombre} · {s.contacto_correo}

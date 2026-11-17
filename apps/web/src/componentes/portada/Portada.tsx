@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { PLANES } from "../../lib/planes";
+import { PLANES, PRUEBA } from "../../lib/planes";
 
 const PROBLEMAS = [
   {
@@ -52,12 +52,12 @@ const PREGUNTAS = [
     respuesta: "Por ahora no. Trabajas con planillas que exportas de tu sistema o que ya llevas a mano.",
   },
   {
-    pregunta: "¿Necesito tarjeta para el plan Gratis?",
-    respuesta: "No. El plan Gratis no pide medio de pago. Creas tu cuenta, registras tu empresa y partes.",
+    pregunta: "¿Necesito tarjeta para la prueba?",
+    respuesta: "No. La prueba de 30 días no pide medio de pago y trae todo. Creas tu cuenta, registras tu empresa y partes.",
   },
   {
-    pregunta: "Si paso al plan Pago, ¿pierdo lo que ya cargué?",
-    respuesta: "No. Conservas todos tus datos y tu configuración al cambiar de plan.",
+    pregunta: "¿Qué pasa cuando termina la prueba?",
+    respuesta: "Eliges entre 1 sucursal y Multisucursal y lo conversamos. No pierdes nada: hasta que elijas, puedes ver todo lo que cargaste.",
   },
   {
     pregunta: "¿Quién ve mis datos?",
@@ -105,14 +105,14 @@ export function Portada() {
                 que la decisión siga siendo tuya.
               </p>
               <div className="pt-heroe__acciones">
-                <Link href="/registro" className="pt-btn pt-btn--grande">
-                  Empieza gratis
+                <Link href={PRUEBA.accion.href} className="pt-btn pt-btn--grande">
+                  {PRUEBA.accion.texto}
                 </Link>
                 <a href="#como-funciona" className="pt-btn pt-btn--borde pt-btn--grande">
                   Ver cómo funciona
                 </a>
               </div>
-              <p className="pt-nota">Hecho para pymes chilenas. El plan Gratis no pide medio de pago.</p>
+              <p className="pt-nota">Hecho para pymes chilenas. La prueba trae todo y no pide medio de pago.</p>
             </div>
             <figure className="pt-heroe__visual">
               {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
@@ -229,7 +229,9 @@ export function Portada() {
             <h2 id="pt-planes" className="pt-titulo">
               Planes
             </h2>
-            <p className="pt-intro">Parte gratis con un local. Cuando crezcas a varias sucursales, lo conversamos.</p>
+            <p className="pt-intro">
+              <strong>{PRUEBA.titulo}.</strong> {PRUEBA.detalle} Al terminar, eliges el plan que te acomoda.
+            </p>
             <ul className="pt-planes">
               {PLANES.map((plan) => (
                 <li key={plan.codigo} className={plan.codigo === "pago" ? "pt-plan pt-plan--pago" : "pt-plan"}>
@@ -273,8 +275,8 @@ export function Portada() {
           <div className="pt-ancho pt-cierre__fila">
             <h2 id="pt-cierre">Prueba con tus propios datos.</h2>
             <div className="pt-heroe__acciones">
-              <Link href="/registro" className="pt-btn pt-btn--grande pt-btn--crema">
-                Empieza gratis
+              <Link href={PRUEBA.accion.href} className="pt-btn pt-btn--grande pt-btn--crema">
+                {PRUEBA.accion.texto}
               </Link>
               <Link href="/entrar" className="pt-btn pt-btn--grande pt-btn--borde-claro">
                 Ya tengo cuenta

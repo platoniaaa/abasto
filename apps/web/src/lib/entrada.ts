@@ -7,7 +7,15 @@ import { obtenerAuth } from "./auth/servidor";
 
 export type SesionApi = {
   usuario: { id: string; nombre: string | null; correo: string; es_super_admin?: boolean };
-  empresa_activa: { id: string; nombre_fantasia: string; rol: string; plan_codigo: string } | null;
+  empresa_activa: {
+    id: string;
+    nombre_fantasia: string;
+    rol: string;
+    plan_codigo: string;
+    /** La prueba de 30 días (decisión del fundador, 17-11-2026). */
+    prueba_vence_en?: string | null;
+    prueba_vencida?: boolean;
+  } | null;
   empresa_sugerida_id: string | null;
   empresas: { empresa_id: string; nombre_fantasia: string }[];
   terminos_pendientes: boolean;

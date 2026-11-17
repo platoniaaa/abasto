@@ -66,6 +66,12 @@ class Activar(ModeloEntrada):
     motivo: Annotated[str, Field(max_length=300)] | None = None
 
 
+class ExtenderPrueba(ModeloEntrada):
+    # TODO(definitiva): el máximo sale de `configuracion_plataforma`, como `prueba_dias`.
+    dias: Annotated[int, Field(ge=1, le=90)]
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
 class Descartar(ModeloEntrada):
     motivo_descarte: Literal["no_responde", "no_califica", "precio", "prefiere_gratis", "otro"]
     motivo_descarte_texto: Annotated[str, Field(max_length=300)] | None = None
@@ -147,6 +153,20 @@ async def guardar_integracion(
         comprobar_revision(int(actual or 0), revision)
         await panel.guardar_integracion(sesion, empresa_id, cuerpo.estado, (cuerpo.notas or "").strip() or None)
         return (await panel.ficha(sesion, empresa_id))["integracion"] or {}
+
+
+@enrutador.post(
+    "/empresas/{empresa_id}/prueba/extender", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR)
+)
+async def extender_prueba(
+    solicitud: Request, empresa_id: UUID, cuerpo: ExtenderPrueba, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
+) -> dict[str, Any]:
+    """Decisión del fundador del 17-11-2026: alarga la prueba de una empresa (desde su término, o desde hoy si ya venció)."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        vence_en = await panel.extender_prueba_de(sesion, empresa_id, cuerpo.dias, identidad.usuario_id, cuerpo.motivo.strip())
+    await resumen.refrescar_una(solicitud.app.state.motores.api, empresa_id, identidad.contexto.solicitud_id)
+    return {"prueba_vence_en": vence_en}
 
 
 @enrutador.get("/solicitudes_plan_pago", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOLICITUDES_GESTIONAR))

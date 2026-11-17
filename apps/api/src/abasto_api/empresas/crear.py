@@ -10,7 +10,7 @@ Cada bloque que crea una de las filas de RF-BD-029.CA2 agrega su paso a `PASOS_A
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Final, Literal
 from uuid import UUID, uuid4
@@ -23,7 +23,7 @@ from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.avisos.emision import ContenidoEvento, emitir_evento
 from abasto_api.bd.adaptador import cambiar_contexto_a_sistema
 from abasto_api.errores import CodigoError, ErrorAbasto
-from abasto_api.planes import FILA_PLAN_ASIGNADO, PLAN_POR_DEFECTO, asignar_plan
+from abasto_api.planes import FILA_PLAN_ASIGNADO, PLAN_DE_ALTA, asignar_plan, dias_de_prueba
 
 EVENTO_EMPRESA_CREADA: Final = "empresa.creada"
 NOMBRE_SUCURSAL_PRINCIPAL: Final = "Sucursal principal"
@@ -81,7 +81,9 @@ async def _bloquear_usuario(sesion: AsyncSession) -> None:
 
 async def _plan_asignado(sesion: AsyncSession, empresa: EmpresaNueva) -> None:
     motivo = "Alta en autoservicio" if empresa.datos.origen_alta == "autoservicio" else "Alta asistida"
-    await asignar_plan(sesion, empresa.id, PLAN_POR_DEFECTO, motivo, precio_acordado_clp=Decimal(0))
+    # Decisión del fundador del 17-11-2026: la empresa nueva parte en la prueba, con término a `prueba_dias` días.
+    vence_en = datetime.now(UTC) + timedelta(days=await dias_de_prueba(sesion))
+    await asignar_plan(sesion, empresa.id, PLAN_DE_ALTA, motivo, precio_acordado_clp=Decimal(0), vence_en=vence_en)
 
 
 async def _sucursal_principal(sesion: AsyncSession, empresa: EmpresaNueva) -> None:
