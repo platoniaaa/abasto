@@ -89,3 +89,9 @@ test("D36 · ningún componente usa atributos style: la política de seguridad s
   expect(archivos.length).toBeGreaterThan(8); // 15a: 10 archivos; la Tarea 15b lo sube a 20 (hay más de 20 con el armazón)
   for (const archivo of archivos) expect(readFileSync(join(raiz, archivo), "utf-8"), archivo).not.toMatch(/\sstyle=\{/);
 });
+
+test("en el celular el menú abierto se ve: la clase `abierta` deshace el visibility hidden de globals.css", () => {
+  const maqueta = readFileSync(resolve(__dirname, "maqueta.css"), "utf-8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const movil = maqueta.slice(maqueta.indexOf("@media (max-width:860px){"));
+  expect(movil).toMatch(/\.lateral\.abierta\{[^}]*transform:none[^}]*visibility:visible/);
+});
