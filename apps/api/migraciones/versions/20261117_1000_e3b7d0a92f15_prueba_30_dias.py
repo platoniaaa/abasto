@@ -16,7 +16,7 @@ una prueba con todo completo y fecha de término; al vencer queda en solo lectur
 - `solicitud_plan_pago.plan_codigo`: cuál de los dos planes eligió la empresa.
 - `resumen_empresa.prueba_vence_en`: lo que el panel del fundador muestra de la prueba, sin leer `plan_asignado` desde la lista.
 - `configuracion_plataforma.prueba_dias`: los días de la prueba (30), configurable sin tocar el código.
-- Las empresas que hoy están en Gratis pasan a una prueba que vence en `prueba_dias` días desde esta migración.
+- Las empresas que ya estaban en Gratis siguen en Gratis (sin vencimiento); las nuevas parten en la prueba.
 
 TODO(definitiva): llevar los planes nuevos a `datos/…/planes.json` en una semilla versionada y a 07 §3.2.
 """
@@ -44,10 +44,12 @@ _MOTIVO = "Prueba de 30 días y dos planes de pago (decisión del fundador, 17-1
 
 
 def upgrade() -> None:
+    # Ampliar una enumeración: NOT VALID y luego VALIDATE, para no bloquear la tabla mientras se revisan las filas.
     op.execute("ALTER TABLE abasto.plan DROP CONSTRAINT ck_plan_codigo_valido")
     op.execute(
-        "ALTER TABLE abasto.plan ADD CONSTRAINT ck_plan_codigo_valido CHECK (codigo IN ('gratis', 'prueba', 'una_sucursal', 'pago'))"
+        "ALTER TABLE abasto.plan ADD CONSTRAINT ck_plan_codigo_valido CHECK (codigo IN ('gratis', 'prueba', 'una_sucursal', 'pago')) NOT VALID"
     )
+    op.execute("ALTER TABLE abasto.plan VALIDATE CONSTRAINT ck_plan_codigo_valido")
     op.execute("ALTER TABLE abasto.plan_asignado ADD COLUMN vence_en timestamptz")
     op.execute("ALTER TABLE abasto.plan_asignado ADD CONSTRAINT ck_plan_asignado_vence_posterior CHECK (vence_en > desde)")
     op.execute("ALTER TABLE abasto.solicitud_plan_pago ADD COLUMN plan_codigo text NOT NULL DEFAULT 'pago'")
@@ -57,47 +59,41 @@ def upgrade() -> None:
     op.execute("ALTER TABLE abasto.resumen_empresa ADD COLUMN prueba_vence_en timestamptz")
 
     # Los datos van con `abasto_migraciones` (BYPASSRLS), como la semilla de referencia: con `abasto_owner` la RLS los rechaza.
+    # Solo se siembra referencia (`plan` y `configuracion_plataforma`): las empresas que ya estaban en Gratis siguen en Gratis.
+    # TODO(definitiva): pasar esas empresas a la prueba con un comando de `abasto-admin`, no con una migración.
     op.execute("RESET ROLE")
     try:
-        _datos()
+        op.execute(
+            f"""
+            INSERT INTO abasto.plan (codigo, nombre, limite_sucursales, red_multisucursal, {_COLUMNAS}, vigente_desde, motivo)
+            SELECT v.codigo, v.nombre, CASE WHEN v.codigo = 'una_sucursal' THEN 1 ELSE p.limite_sucursales END,
+                   v.codigo <> 'una_sucursal', {_SELECCION}, now(), '{_MOTIVO}'
+              FROM app.plan_vigente('pago') p
+             CROSS JOIN (VALUES ('prueba', 'Prueba 30 días'), ('una_sucursal', '1 sucursal'), ('pago', 'Multisucursal')) AS v (codigo, nombre)
+            """
+        )
+        op.execute(
+            f"INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) VALUES ('prueba_dias', '30'::jsonb, now(), '{_MOTIVO}')"
+        )
     finally:
         op.execute(f"SET ROLE {ROL_DUENO}")
 
 
-def _datos() -> None:
-    # Los tres planes nuevos copian la versión vigente de Pago; cambian el nombre y, en "1 sucursal", la red y el límite de sucursales.
-    op.execute(
-        f"""
-        INSERT INTO abasto.plan (codigo, nombre, limite_sucursales, red_multisucursal, {_COLUMNAS}, vigente_desde, motivo)
-        SELECT v.codigo, v.nombre, CASE WHEN v.codigo = 'una_sucursal' THEN 1 ELSE p.limite_sucursales END,
-               v.codigo <> 'una_sucursal', {_SELECCION}, now(), '{_MOTIVO}'
-          FROM app.plan_vigente('pago') p
-         CROSS JOIN (VALUES ('prueba', 'Prueba 30 días'), ('una_sucursal', '1 sucursal'), ('pago', 'Multisucursal')) AS v (codigo, nombre)
-        """
-    )
-    op.execute(
-        f"INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) VALUES ('prueba_dias', '30'::jsonb, now(), '{_MOTIVO}')"
-    )
-
-    # Las empresas en Gratis pasan a la prueba: se cierra el plan vigente y se abre uno nuevo, como haría `asignar_plan`.
-    op.execute(
-        "CREATE TEMPORARY TABLE _a_prueba ON COMMIT DROP AS SELECT pa.empresa_id FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id WHERE pa.hasta IS NULL AND p.codigo = 'gratis'"
-    )
-    op.execute(
-        "UPDATE abasto.plan_asignado SET hasta = now() WHERE hasta IS NULL AND empresa_id IN (SELECT empresa_id FROM _a_prueba)"
-    )
-    op.execute(
-        f"""
-        INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, vence_en, precio_acordado_clp, motivo)
-        SELECT a.empresa_id, (SELECT id FROM app.plan_vigente('prueba')), clock_timestamp(),
-               clock_timestamp() + make_interval(days => (app.configuracion_vigente('prueba_dias'))::int), 0, '{_MOTIVO}'
-          FROM _a_prueba a
-        """
-    )
-
-
 def downgrade() -> None:
+    # Deja el esquema como antes: borra las filas sembradas aquí (con los disparadores de solo inserción apagados un momento) y
+    # vuelve al CHECK de dos planes. Falla si alguna empresa ya tiene uno de los planes nuevos asignado, y así debe ser.
     op.execute("ALTER TABLE abasto.resumen_empresa DROP COLUMN prueba_vence_en")
     op.execute("ALTER TABLE abasto.solicitud_plan_pago DROP COLUMN plan_codigo")
     op.execute("ALTER TABLE abasto.plan_asignado DROP COLUMN vence_en")
-    # Las filas de `plan` y `configuracion_plataforma` son versionadas y no se borran (07 RF-BD-020); el CHECK queda ampliado.
+    op.execute("ALTER TABLE abasto.plan DISABLE TRIGGER plan_prohibir_cambio")
+    op.execute("ALTER TABLE abasto.configuracion_plataforma DISABLE TRIGGER configuracion_plataforma_prohibir_cambio")
+    op.execute("RESET ROLE")
+    try:
+        op.execute(f"DELETE FROM abasto.plan WHERE motivo = '{_MOTIVO}'")
+        op.execute(f"DELETE FROM abasto.configuracion_plataforma WHERE motivo = '{_MOTIVO}'")
+    finally:
+        op.execute(f"SET ROLE {ROL_DUENO}")
+    op.execute("ALTER TABLE abasto.configuracion_plataforma ENABLE TRIGGER configuracion_plataforma_prohibir_cambio")
+    op.execute("ALTER TABLE abasto.plan ENABLE TRIGGER plan_prohibir_cambio")
+    op.execute("ALTER TABLE abasto.plan DROP CONSTRAINT ck_plan_codigo_valido")
+    op.execute("ALTER TABLE abasto.plan ADD CONSTRAINT ck_plan_codigo_valido CHECK (codigo IN ('gratis', 'pago'))")

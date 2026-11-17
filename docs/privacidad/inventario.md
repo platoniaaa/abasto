@@ -26,6 +26,7 @@ guardan datos de referencia de la plataforma.
 | `empresa.rut` | RUT de la pyme | Identificar la empresa y facturar en el plan Pago | Se anula al quedar la empresa `eliminada` (06 RF-SEG-028.CA3) |
 | `empresa.correo_oc_pausado_en` | Fecha desde la que se pausó el envío de órdenes de compra por correo | Que el envío por correo respete la pausa de la empresa (04 RF-COM-024.CA4) | Se anula al quedar la empresa `eliminada` (06 RF-SEG-028.CA3); no es dato de una persona |
 | `sucursal.nombre` | Nombre de un local de la empresa | Identificar la sucursal en pantallas, órdenes y avisos | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `proveedor.nombre` | Nombre del proveedor (puede ser una persona natural) | Mostrar al proveedor en sugerencias y órdenes de compra | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `sucursal.direccion` | Dirección de despacho de un local | Ponerla en la orden de compra para que el proveedor despache | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `invitacion.correo` | Correo de la persona invitada | Enviarle la invitación a la empresa | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `invitacion.correo_enviado_en` | Instante en que se envió el correo de la invitación | Mostrar si la invitación llegó y permitir reenviarla | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |

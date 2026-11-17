@@ -59,7 +59,14 @@ def test_registro_crea_todo_en_una_transaccion(cuentas) -> None:
         "FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id WHERE pa.empresa_id = %(e)s",
         e=empresa_id,
     )
-    assert tuple(plan) == ("gratis", creado_en, None, Decimal("0"), None, {})
+    assert tuple(plan) == (
+        "prueba",
+        creado_en,
+        None,
+        Decimal("0"),
+        None,
+        {},
+    )  # La empresa nueva parte en la prueba (decisión del fundador, 17-11-2026).
     assert cuentas.filas(
         "SELECT codigo, nombre, rol, vende_al_publico, activa FROM abasto.sucursal WHERE empresa_id = %(e)s", e=empresa_id
     ) == [("principal", "Sucursal principal", "sucursal", True, True)]

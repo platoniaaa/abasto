@@ -61,6 +61,8 @@ def test_sesion_con_empresa_activa_trae_c6(cuentas) -> None:
         "funciones": FUNCIONES_GRATIS,
         "limites": {"limite_sucursales": 1, "limite_usuarios": 2, "limite_productos": 5000},
         "uso": {"limite_sucursales": 1, "limite_usuarios": 1, "limite_productos": 0},
+        "prueba_vence_en": None,
+        "prueba_vencida": False,
     }
     cuentas.ejecutar(
         "UPDATE abasto.plan_asignado SET limites_propios = '{\"limite_sucursales\": 3}' "
