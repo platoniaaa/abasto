@@ -2,7 +2,7 @@
 """comprador digital: Abastin arma órdenes y las envía con aprobación (etapa 2)
 
 Revision ID: b6d2f8a4c931
-Revises: e3b7d0a92f15
+Revises: b8d2f4a61c37
 Create Date: 2026-11-17 11:00:00
 
 Decisión del fundador del 13-11-2026 (05 §3.15): Abastin pasa de asesor a comprador con aprobación. Cada día revisa los datos
@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "b6d2f8a4c931"
-down_revision: str | Sequence[str] | None = "e3b7d0a92f15"
+down_revision: str | Sequence[str] | None = "b8d2f4a61c37"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -103,7 +103,8 @@ def _codigo(respuesta: Any) -> str | None:
 
 def _ids_al_azar() -> dict[str, str]:
     nombres = (
-        "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id solicitud_id acceso_id"
+        "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id"
+        " solicitud_id acceso_id proveedor_id"
     )
     return {"tipo": "productos", **{n: str(uuid4()) for n in nombres.split()}}
 
@@ -202,6 +203,7 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
         "id_sucursal": str(mundo["sucursal_a"]),
         "sugerencia_id": de("resultado_motor"),
         "orden_id": de("orden_compra"),
+        "proveedor_id": de("proveedor"),
         "linea_id": de("orden_compra_linea"),
         "conversacion_id": de("conversacion"),
         "empresa_id": str(a),
