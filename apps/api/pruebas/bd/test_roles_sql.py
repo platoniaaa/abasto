@@ -122,7 +122,7 @@ def _registro_del_servidor(conexion_admin) -> Path | None:
     """
     carpeta = RAIZ_REPO / ".local/pg"
     (actual,) = conexion_admin.execute("SELECT pg_current_logfile()").fetchone()
-    candidatos = [Path(_datos_de(conexion_admin)) / actual] if actual else []
+    candidatos: list[Path] = [Path(_datos_de(conexion_admin)) / str(actual)] if actual else []
     candidatos += sorted(p for p in carpeta.glob("*") if p.is_file() and p.suffix in (".log", ".err", ".out"))
     marca = f"abasto-marca-registro-{uuid.uuid4().hex}"
     conexion_admin.execute(f"DO $$ BEGIN RAISE LOG '{marca}'; END $$")
