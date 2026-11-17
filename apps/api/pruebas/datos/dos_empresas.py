@@ -1,0 +1,310 @@
+"""Dos empresas con al menos una fila en cada tabla de `abasto` con `empresa_id` (Tarea 6 de B1, adaptada al prototipo).
+
+Parte de `sembrar_dos_empresas` (usuarios, sucursales, membresías, plan, invitación, solicitud y accesos de soporte) y suma,
+como `postgres` (salta la RLS; los disparadores corren igual), una fila por empresa en cada tabla del prototipo, y una
+por sucursal en las tablas con columna de sucursal. A tiene dos sucursales (A1 y A2) y B una (B1). Todos los datos son sintéticos.
+
+`FABRICAS` tiene una entrada por tabla con `empresa_id`: una tabla nueva sin fábrica hace fallar
+`test_cada_tabla_con_empresa_tiene_fabrica`, y una fábrica que no deja filas de las dos empresas hace fallar
+`test_el_conjunto_tiene_filas_de_las_dos_empresas`.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from psycopg.types.json import Jsonb
+from utiles_bd import UrlsBase
+from utiles_contexto import SemillaAB, sembrar_dos_empresas
+
+from infra.seeds.sinteticos import correo_sintetico
+
+
+@dataclass(frozen=True)
+class EmpresaDelConjunto:
+    """Los ids de una empresa del conjunto: su Administrador y sus sucursales, en orden."""
+
+    id: UUID
+    administrador: UUID
+    sucursales: tuple[UUID, ...]
+
+
+@dataclass(frozen=True)
+class DosEmpresas:
+    """La siembra base (`SemillaAB`) y las dos empresas tal como las ven las fábricas."""
+
+    semilla: SemillaAB
+    a: EmpresaDelConjunto
+    b: EmpresaDelConjunto
+
+
+Con = psycopg.Connection[Any]
+Fabrica = Callable[[Con, EmpresaDelConjunto, int], None]
+
+
+def _uno(con: Con, consulta: str, *parametros: object) -> Any:
+    fila = con.execute(consulta, parametros).fetchone()
+    assert fila is not None, consulta
+    return fila[0]
+
+
+def _ya_sembrada(_con: Con, _e: EmpresaDelConjunto, _n: int) -> None:
+    """Las tablas que ya llena `sembrar_dos_empresas`."""
+
+
+def _auditoria(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    con.execute(
+        "INSERT INTO abasto.auditoria (empresa_id, actor_usuario_id, actor_tipo, accion, entidad, canal) "
+        "VALUES (%s, %s, 'usuario', 'empresa.cambio', 'empresa', 'web')",
+        (e.id, e.administrador),
+    )
+
+
+def _notificacion(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    con.execute(
+        "INSERT INTO abasto.notificacion (empresa_id, usuario_id, evento, texto, requiere_correo) "
+        "VALUES (%s, %s, 'oc.aprobada', 'Aviso de prueba', false)",
+        (e.id, e.administrador),
+    )
+
+
+def _envio_correo(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    con.execute(
+        "INSERT INTO abasto.envio_correo (empresa_id, plantilla, destinatario, estado) VALUES (%s, 'invitacion', %s, 'en_cola')",
+        (e.id, correo_sintetico(200 + n)),
+    )
+
+
+def _clave_idempotencia(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    con.execute(
+        "INSERT INTO abasto.clave_idempotencia (empresa_id, usuario_id, clave, metodo, ruta, hash_cuerpo, estado) "
+        "VALUES (%s, %s, %s, 'POST', '/api/v1/productos', 'h', 'completada')",
+        (e.id, e.administrador, f"clave-{n}"),
+    )
+
+
+def _alerta_plataforma(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    con.execute(
+        "INSERT INTO abasto.alerta_plataforma (empresa_id, tipo, detalle) VALUES (%s, 'sin_carga', %s)", (e.id, Jsonb({}))
+    )
+
+
+def _integracion_plan_pago(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    con.execute("INSERT INTO abasto.integracion_plan_pago (empresa_id) VALUES (%s) ON CONFLICT DO NOTHING", (e.id,))
+
+
+def _resumen_empresa(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    con.execute(
+        "INSERT INTO abasto.resumen_empresa (empresa_id, plan_codigo, estado, limite_productos, limite_sucursales, "
+        "limite_usuarios) VALUES (%s, 'prueba', 'activa', 100, 3, 5) ON CONFLICT DO NOTHING",
+        (e.id,),
+    )
+
+
+def _onboarding(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    con.execute("INSERT INTO abasto.onboarding (empresa_id) VALUES (%s) ON CONFLICT DO NOTHING", (e.id,))
+
+
+def _catalogo(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Proveedor, producto y su relación: la base de las demás tablas de compras."""
+    proveedor = _uno(
+        con,
+        "INSERT INTO abasto.proveedor (empresa_id, codigo, nombre, plazo_declarado_dias_corridos) "
+        "VALUES (%s, %s, %s, 5) RETURNING id",
+        e.id,
+        f"PRV{n}",
+        f"Proveedor {n:04d}",
+    )
+    producto = _uno(
+        con,
+        "INSERT INTO abasto.producto (empresa_id, codigo, descripcion, costo_unitario_clp) "
+        "VALUES (%s, %s, 'Producto de prueba', 1000) RETURNING id",
+        e.id,
+        f"P{n:04d}",
+    )
+    con.execute(
+        "INSERT INTO abasto.producto_proveedor (empresa_id, producto_id, proveedor_id, es_principal) VALUES (%s, %s, %s, true)",
+        (e.id, producto, proveedor),
+    )
+
+
+def _producto(con: Con, e: EmpresaDelConjunto) -> UUID:
+    return _uno(con, "SELECT id FROM abasto.producto WHERE empresa_id = %s ORDER BY codigo LIMIT 1", e.id)  # type: ignore[no-any-return]
+
+
+def _proveedor(con: Con, e: EmpresaDelConjunto) -> UUID:
+    return _uno(con, "SELECT id FROM abasto.proveedor WHERE empresa_id = %s ORDER BY codigo LIMIT 1", e.id)  # type: ignore[no-any-return]
+
+
+def _movimientos(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    """Ventas y fotos de stock: una fila por sucursal."""
+    producto = _producto(con, e)
+    for sucursal in e.sucursales:
+        con.execute(
+            "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad) "
+            "VALUES (%s, %s, %s, current_date, 2)",
+            (e.id, sucursal, producto),
+        )
+        con.execute(
+            "INSERT INTO abasto.foto_stock (empresa_id, sucursal_id, producto_id, fecha_datos, stock_fisico) "
+            "VALUES (%s, %s, %s, current_date, 7)",
+            (e.id, sucursal, producto),
+        )
+
+
+def _motor(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    """Corrida, sugerencias (una por sucursal), su ajuste y, si hay dos sucursales, un traslado."""
+    producto = _producto(con, e)
+    corrida = _uno(
+        con,
+        "INSERT INTO abasto.corrida_motor (empresa_id, fecha_corte, dias_ventana, nivel_servicio, dias_recientes, "
+        "dias_cobertura) "
+        "VALUES (%s, current_date, 90, 0.95, 28, 14) RETURNING id",
+        e.id,
+    )
+    for sucursal in e.sucursales:
+        resultado = _uno(
+            con,
+            "INSERT INTO abasto.resultado_motor (empresa_id, corrida_id, producto_id, sucursal_id, dd, sigma, transito, "
+            "posicion_inventario, stock_seguridad, punto_pedido, nivel_objetivo, q_bruta, sugerido, moq, multiplo, "
+            "es_riesgo_quiebre, exceso, motivo, explicacion) "
+            "VALUES (%s, %s, %s, %s, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, false, 0, 'reponer', ARRAY['prueba']) RETURNING id",
+            e.id,
+            corrida,
+            producto,
+            sucursal,
+        )
+        con.execute(
+            "INSERT INTO abasto.ajuste_manual (empresa_id, resultado_motor_id, cantidad, motivo) VALUES (%s, %s, 2, 'Ajuste')",
+            (e.id, resultado),
+        )
+    sucursales = e.sucursales if len(e.sucursales) > 1 else ()
+    for origen, destino in zip(sucursales, sucursales[1:] + sucursales[:1], strict=True):
+        con.execute(
+            "INSERT INTO abasto.resultado_traslado (empresa_id, corrida_id, producto_id, sucursal_origen_id, "
+            "sucursal_destino_id, tipo, cantidad, motivo) VALUES (%s, %s, %s, %s, %s, 'entre_sucursales', 1, 'exceso')",
+            (e.id, corrida, producto, origen, destino),
+        )
+    if not sucursales:
+        # B tiene una sola sucursal: el traslado nace de una segunda sucursal propia, solo para que la tabla tenga una fila de B.
+        segunda = _uno(
+            con,
+            "INSERT INTO abasto.sucursal (empresa_id, codigo, nombre) VALUES (%s, 'B9', 'Bodega de traslado') RETURNING id",
+            e.id,
+        )
+        con.execute(
+            "INSERT INTO abasto.resultado_traslado (empresa_id, corrida_id, producto_id, sucursal_origen_id, "
+            "sucursal_destino_id, tipo, cantidad, motivo) VALUES (%s, %s, %s, %s, %s, 'entre_sucursales', 1, 'exceso')",
+            (e.id, corrida, producto, segunda, e.sucursales[0]),
+        )
+
+
+def _compras(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Una OC enviada por sucursal, con su línea, su recepción y la línea de la recepción."""
+    producto, proveedor = _producto(con, e), _proveedor(con, e)
+    for i, sucursal in enumerate(e.sucursales, start=1):
+        oc = _uno(
+            con,
+            "INSERT INTO abasto.orden_compra (empresa_id, numero, proveedor_id, sucursal_destino_id, estado, medio_envio, "
+            "fecha_envio, enviada_en) VALUES (%s, %s, %s, %s, 'enviada', 'pdf', current_date, now()) RETURNING id",
+            e.id,
+            n * 100 + i,
+            proveedor,
+            sucursal,
+        )
+        linea = _uno(
+            con,
+            "INSERT INTO abasto.orden_compra_linea (empresa_id, orden_compra_id, producto_id, cantidad, costo_unitario_clp) "
+            "VALUES (%s, %s, %s, 10, 1000) RETURNING id",
+            e.id,
+            oc,
+            producto,
+        )
+        recepcion = _uno(
+            con,
+            "INSERT INTO abasto.recepcion (empresa_id, orden_compra_id, sucursal_id, fecha_recepcion, origen) "
+            "VALUES (%s, %s, %s, current_date, 'marcada') RETURNING id",
+            e.id,
+            oc,
+            sucursal,
+        )
+        con.execute(
+            "INSERT INTO abasto.recepcion_linea (empresa_id, recepcion_id, orden_compra_linea_id, producto_id, cantidad) "
+            "VALUES (%s, %s, %s, %s, 4)",
+            (e.id, recepcion, linea, producto),
+        )
+
+
+def _conversaciones(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
+    """Una conversación de Abastin del Administrador, con un mensaje y un consumo de IA."""
+    conversacion = _uno(
+        con,
+        "INSERT INTO abasto.conversacion (empresa_id, usuario_id, tipo, instrucciones_version, herramientas_version) "
+        "VALUES (%s, %s, 'asesor', 'v1', 'v1') RETURNING id",
+        e.id,
+        e.administrador,
+    )
+    con.execute(
+        "INSERT INTO abasto.mensaje (empresa_id, conversacion_id, rol, contenido) VALUES (%s, %s, 'usuario', 'Hola')",
+        (e.id, conversacion),
+    )
+    con.execute(
+        "INSERT INTO abasto.consumo_ia (empresa_id, usuario_id, conversacion_id, funcion, modelo, tokens_entrada, "
+        "tokens_salida, costo_usd_estimado) VALUES (%s, %s, %s, 'asesor', 'modelo-prueba', 10, 5, 0.001)",
+        (e.id, e.administrador, conversacion),
+    )
+
+
+# El orden importa: las fábricas de compras, motor y conversaciones leen lo que dejó `_catalogo`.
+_ORDEN: tuple[Fabrica, ...] = (
+    _catalogo,
+    _movimientos,
+    _motor,
+    _compras,
+    _conversaciones,
+    _auditoria,
+    _notificacion,
+    _envio_correo,
+    _clave_idempotencia,
+    _alerta_plataforma,
+    _integracion_plan_pago,
+    _resumen_empresa,
+    _onboarding,
+)
+
+FABRICAS: dict[str, Fabrica] = {
+    **dict.fromkeys(
+        ("empresa", "sucursal", "membresia", "membresia_sucursal", "invitacion", "plan_asignado", "solicitud_plan_pago"),
+        _ya_sembrada,
+    ),
+    "acceso_soporte": _ya_sembrada,
+    "auditoria": _auditoria,
+    "notificacion": _notificacion,
+    "envio_correo": _envio_correo,
+    "clave_idempotencia": _clave_idempotencia,
+    "alerta_plataforma": _alerta_plataforma,
+    "integracion_plan_pago": _integracion_plan_pago,
+    "resumen_empresa": _resumen_empresa,
+    "onboarding": _onboarding,
+    **dict.fromkeys(("proveedor", "producto", "producto_proveedor"), _catalogo),
+    **dict.fromkeys(("venta", "foto_stock"), _movimientos),
+    **dict.fromkeys(("corrida_motor", "resultado_motor", "ajuste_manual", "resultado_traslado"), _motor),
+    **dict.fromkeys(("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea"), _compras),
+    **dict.fromkeys(("conversacion", "mensaje", "consumo_ia"), _conversaciones),
+}
+"""Qué fábrica deja las filas de cada tabla con `empresa_id` (más `empresa`)."""
+
+
+def construir_dos_empresas(urls: UrlsBase) -> DosEmpresas:
+    """Siembra las dos empresas en la base de `urls` y confirma; devuelve sus ids."""
+    s = sembrar_dos_empresas(urls)
+    a = EmpresaDelConjunto(s.empresa_a, s.admin_a, (s.sucursal_a1, s.sucursal_a2))
+    b = EmpresaDelConjunto(s.empresa_b, s.admin_b, (s.sucursal_b1,))
+    with psycopg.connect(urls.admin) as con:
+        for numero, empresa in ((1, a), (2, b)):
+            for fabrica in _ORDEN:
+                fabrica(con, empresa, numero)
+        con.commit()
+    return DosEmpresas(semilla=s, a=a, b=b)
