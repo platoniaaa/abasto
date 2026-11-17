@@ -38,6 +38,9 @@ registrar_comprobacion_de_datos(
 registrar_comprobacion_de_datos(
     "orden_compra", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.orden_compra WHERE sucursal_destino_id = :s)")
 )
+registrar_comprobacion_de_datos(
+    "recepcion", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.recepcion WHERE sucursal_id = :s)")
+)
 
 
 TEXTO_ESTADO_ORDEN: Final = {
@@ -610,7 +613,8 @@ async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None =
 
 
 _ORDENES = """
-    SELECT o.id, o.numero, o.estado, o.monto_total_clp, o.creado_en, o.fecha_envio, pv.nombre AS proveedor, s.nombre AS sucursal,
+    SELECT o.id, o.revision, o.numero, o.estado,
+           o.monto_total_clp, o.creado_en, o.fecha_envio, pv.nombre AS proveedor, s.nombre AS sucursal,
            (SELECT count(*) FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id) AS lineas,
            o.creado_por, o.aprobada_en, ua.nombre AS aprobada_por, o.motivo_rechazo, o.medio_envio, o.cerrada_en,
            o.motivo_cierre_texto
@@ -633,7 +637,7 @@ async def ver_orden(sesion: AsyncSession, orden_id: UUID) -> tuple[Any, Sequence
         await sesion.execute(
             text(
                 """
-                SELECT l.id, p.codigo, coalesce(p.descripcion, '') AS descripcion, l.cantidad, l.costo_unitario_clp,
+                SELECT l.id, l.revision, p.codigo, coalesce(p.descripcion, '') AS descripcion, l.cantidad, l.costo_unitario_clp,
                        l.monto_linea_clp, l.cantidad_sugerida, l.motivo_cambio, l.cantidad_recibida, l.cantidad_cancelada, l.saldo
                   FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id
                  WHERE l.orden_compra_id = :id ORDER BY p.codigo

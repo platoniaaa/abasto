@@ -1600,6 +1600,10 @@
             ],
             "title": "Motivo Cambio"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "saldo": {
             "title": "Saldo",
             "type": "number"
@@ -1607,6 +1611,7 @@
         },
         "required": [
           "id",
+          "revision",
           "codigo",
           "descripcion",
           "cantidad",
@@ -1737,6 +1742,10 @@
             "title": "Proveedor",
             "type": "string"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "sucursal": {
             "title": "Sucursal",
             "type": "string"
@@ -1744,6 +1753,7 @@
         },
         "required": [
           "id",
+          "revision",
           "numero",
           "estado",
           "estado_texto",
@@ -4384,6 +4394,22 @@
               "title": "Linea Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
@@ -4428,6 +4454,22 @@
               "format": "uuid",
               "title": "Linea Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
             }
           }
         ],
@@ -4683,6 +4725,40 @@
       "post": {
         "description": "Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`.",
         "operationId": "registrar_recepcion_api_v1_recepciones_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

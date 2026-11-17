@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { notFound, redirect } from "next/navigation";
 
 import { Aviso } from "../../../../componentes/Aviso";
@@ -9,6 +11,7 @@ import { ChipEstado } from "../estado";
 type Detalle = {
   orden: {
     id: string;
+    revision: number;
     numero: number;
     estado: string;
     estado_texto: string;
@@ -24,6 +27,7 @@ type Detalle = {
   };
   detalle: {
     id: string;
+    revision: number;
     codigo: string;
     descripcion: string;
     cantidad: number;
@@ -60,19 +64,19 @@ async function transicion(id: string, accion: string, ok: string, datos?: FormDa
   volver(id, await llamarApi(`/api/v1/ordenes/${id}/${accion}`, { metodo: "POST", cuerpo }), ok);
 }
 
-async function cambiarLinea(id: string, linea: string, datos: FormData) {
+async function cambiarLinea(id: string, linea: string, revision: number, datos: FormData) {
   "use server";
   const motivo = String(datos.get("motivo") ?? "").trim();
   const cuerpo = { cantidad: String(datos.get("cantidad") ?? "0"), motivo: motivo || null };
-  volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "PATCH", cuerpo }), "Guardé la línea.");
+  volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "PATCH", cuerpo, revision }), "Guardé la línea.");
 }
 
-async function quitarLinea(id: string, linea: string) {
+async function quitarLinea(id: string, linea: string, revision: number) {
   "use server";
-  volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "DELETE" }), "Quité la línea.");
+  volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "DELETE", revision }), "Quité la línea.");
 }
 
-async function recibir(id: string, lineas: string[], datos: FormData) {
+async function recibir(id: string, revision: number, lineas: string[], datos: FormData) {
   "use server";
   const cuerpo = {
     orden_compra_id: id,
@@ -80,7 +84,7 @@ async function recibir(id: string, lineas: string[], datos: FormData) {
     numero_documento: String(datos.get("numero_documento") ?? "").trim() || null,
     lineas: lineas.map((linea) => ({ linea_id: linea, cantidad: String(datos.get(`recibido_${linea}`) || "0") })),
   };
-  const r = await llamarApi<{ estado_texto: string }>("/api/v1/recepciones", { metodo: "POST", cuerpo });
+  const r = await llamarApi<{ estado_texto: string }>("/api/v1/recepciones", { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() });
   volver(id, r, r.ok ? `Recepción registrada. La OC queda: ${r.datos.estado_texto}.` : undefined);
 }
 
@@ -211,14 +215,14 @@ export default async function Orden({ params, searchParams }: { params: Promise<
                 <td>{l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}</td>
                 {editable && (
                   <td>
-                    <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id)}>
+                    <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id, l.revision)}>
                       <label className="oculto-visual" htmlFor={`cant-${l.id}`}>Cantidad de {l.codigo}</label>
                       <input id={`cant-${l.id}`} name="cantidad" type="number" min={0} step="any" defaultValue={l.cantidad} />
                       <label className="oculto-visual" htmlFor={`mot-${l.id}`}>Motivo del cambio de {l.codigo}</label>
                       <input id={`mot-${l.id}`} name="motivo" type="text" maxLength={300} placeholder="Motivo si te apartas de lo sugerido" defaultValue={l.motivo_cambio ?? ""} />
                       <button className="btn sec2 peq" type="submit">Guardar</button>
                     </form>
-                    <form action={quitarLinea.bind(null, id, l.id)}>
+                    <form action={quitarLinea.bind(null, id, l.id, l.revision)}>
                       <button className="btn fantasma peq" type="submit">Quitar</button>
                     </form>
                   </td>
@@ -239,7 +243,7 @@ export default async function Orden({ params, searchParams }: { params: Promise<
         <section className="tarjeta mt" aria-labelledby="t-rec">
           <h2 id="t-rec">Registrar recepción</h2>
           <p className="sec">Anota cuánto llegó de cada producto. Por defecto, lo que falta por llegar.</p>
-          <form action={recibir.bind(null, id, conSaldo.map((l) => l.id))}>
+          <form action={recibir.bind(null, id, orden.revision, conSaldo.map((l) => l.id))}>
             <div className="form-grid">
               <div className="campo">
                 <label htmlFor="fecha_recepcion">Fecha de recepción</label>

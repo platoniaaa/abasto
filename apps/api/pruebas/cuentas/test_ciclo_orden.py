@@ -3,7 +3,7 @@ recepción total o parcial con su efecto en el tránsito, y aislamiento entre em
 
 from datetime import date, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from cuentas.test_flujo_compra import AYER, _subir, _xlsx
@@ -47,7 +47,22 @@ def _orden(cuentas: Any, cab: dict[str, str], orden_id: str) -> Any:
 
 
 def _post(cuentas: Any, cab: dict[str, str], ruta: str, cuerpo: Any = None) -> Any:
-    return cuentas.cliente.post(f"/api/v1/{ruta}", json=cuerpo, headers=cab)
+    cabeceras = {**cab, "Idempotency-Key": str(uuid4())}
+    if ruta == "recepciones":  # 07: Idem y Rev de la OC
+        filas = cuentas.filas("SELECT revision FROM abasto.orden_compra WHERE id = %(o)s", o=cuerpo["orden_compra_id"])
+        cabeceras["If-Match"] = f'"{filas[0][0] if filas else 1}"'
+    return cuentas.cliente.post(f"/api/v1/{ruta}", json=cuerpo, headers=cabeceras)
+
+
+def _con_revision(cuentas: Any, ruta: str, cab: dict[str, str]) -> dict[str, str]:
+    """`If-Match` con la revisión actual de la línea (la lee la conexión de administración, como lo haría la web en el GET)."""
+    linea = ruta.rsplit("/", 1)[1]
+    filas = cuentas.filas("SELECT revision FROM abasto.orden_compra_linea WHERE id = %(l)s", l=linea)
+    return {**cab, "If-Match": f'"{filas[0][0] if filas else 1}"'}
+
+
+def _patch(cuentas: Any, ruta: str, json: Any, headers: dict[str, str]) -> Any:
+    return cuentas.cliente.patch(ruta, json=json, headers=_con_revision(cuentas, ruta, headers))
 
 
 @pytest.mark.bd
@@ -67,15 +82,15 @@ def test_seleccion_parcial_edicion_aprobacion_y_recepcion(cuentas: Any) -> None:
     # Editar una línea: apartarse de lo sugerido exige motivo.
     linea = orden["detalle"][0]["id"]
     ruta_linea = f"/api/v1/ordenes/{orden_id}/lineas/{linea}"
-    assert cuentas.cliente.patch(ruta_linea, json={"cantidad": "50"}, headers=cab).status_code == 422
-    assert cuentas.cliente.patch(ruta_linea, json={"cantidad": "50", "motivo": "Viene oferta"}, headers=cab).status_code == 204
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "50"}, headers=cab).status_code == 422
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "50", "motivo": "Viene oferta"}, headers=cab).status_code == 204
     orden = _orden(cuentas, cab, orden_id)
     assert (orden["detalle"][0]["cantidad"], orden["detalle"][0]["motivo_cambio"], orden["orden"]["monto_total_clp"]) == (
         50,
         "Viene oferta",
         50000,
     )
-    assert cuentas.cliente.patch(ruta_linea, json={"cantidad": "48"}, headers=cab).status_code == 204
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "48"}, headers=cab).status_code == 204
 
     # El Comprador pide aprobación y no puede aprobar; el Administrador aprueba; el Comprador la envía.
     comprador = cuentas.persona("comprador.ciclo@abasto.test", "Carla Compras")
@@ -83,7 +98,7 @@ def test_seleccion_parcial_edicion_aprobacion_y_recepcion(cuentas: Any) -> None:
     cab_c = cuentas.cabeceras(comprador, empresa)
     assert _post(cuentas, cab_c, f"ordenes/{orden_id}/pedir_aprobacion").status_code == 204
     assert _orden(cuentas, cab, orden_id)["orden"]["estado"] == "por_aprobar"
-    assert cuentas.cliente.patch(ruta_linea, json={"cantidad": "10", "motivo": "x" * 5}, headers=cab_c).status_code == 409
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "10", "motivo": "x" * 5}, headers=cab_c).status_code == 409
     r = _post(cuentas, cab_c, f"ordenes/{orden_id}/aprobar")
     assert r.status_code == 403 and "SIN_PERMISO" in r.text
     assert _post(cuentas, cab_c, f"ordenes/{orden_id}/marcar_enviada").status_code == 409
@@ -94,7 +109,7 @@ def test_seleccion_parcial_edicion_aprobacion_y_recepcion(cuentas: Any) -> None:
     orden = _orden(cuentas, cab, orden_id)["orden"]
     assert (orden["estado"], orden["aprobada_por"], orden["motivo_rechazo"]) == ("aprobada", "Ana Prueba", None)
     # Cambiar una OC aprobada la devuelve a borrador (RF-COM-008); se aprueba de nuevo.
-    assert cuentas.cliente.patch(ruta_linea, json={"cantidad": "48"}, headers=cab_c).status_code == 204
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "48"}, headers=cab_c).status_code == 204
     assert _orden(cuentas, cab, orden_id)["orden"]["estado"] == "borrador"
     assert _post(cuentas, cab, f"ordenes/{orden_id}/aprobar").status_code == 204
     assert _post(cuentas, cab_c, f"ordenes/{orden_id}/marcar_enviada", {"medio_envio": "pdf"}).status_code == 204
@@ -196,8 +211,8 @@ def test_otra_empresa_no_ve_ni_toca_lineas_ni_recepciones(cuentas: Any) -> None:
     _empresa_b, cab_b = _empresa(cuentas, "Ciclo B", "ciclob@abasto.test")
     otra_sug = next(iter(_sugerencias(cuentas, cab_a).values()))["id"]
     ruta_linea = f"/api/v1/ordenes/{orden_id}/lineas/{linea}"
-    assert cuentas.cliente.patch(ruta_linea, json={"cantidad": "1", "motivo": "Intruso"}, headers=cab_b).status_code == 404
-    assert cuentas.cliente.delete(ruta_linea, headers=cab_b).status_code == 404
+    assert _patch(cuentas, ruta_linea, json={"cantidad": "1", "motivo": "Intruso"}, headers=cab_b).status_code == 404
+    assert cuentas.cliente.delete(ruta_linea, headers=_con_revision(cuentas, ruta_linea, cab_b)).status_code == 404
     for ruta, cuerpo in (
         (f"ordenes/{orden_id}/pedir_aprobacion", None),
         (f"ordenes/{orden_id}/rechazar", {"motivo": "Intruso"}),

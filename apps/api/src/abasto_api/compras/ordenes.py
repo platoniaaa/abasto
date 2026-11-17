@@ -19,6 +19,7 @@ from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras.servicio import hoy
 from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.revision_fila import comprobar_revision
 
 TOLERANCIA_CIERRE: Final = Decimal("0.05")
 """`oc_tolerancia_cierre_fraccion` de 00 §8.4. TODO(definitiva): leer el valor de la empresa o del proveedor (nivel E, Pv)."""
@@ -46,7 +47,9 @@ class LineaRecibida:
 async def _bloquear(sesion: AsyncSession, orden_id: UUID) -> Any:
     fila = (
         await sesion.execute(
-            text("SELECT id, numero, estado, fecha_envio, creado_por FROM abasto.orden_compra WHERE id = :id FOR UPDATE"),
+            text(
+                "SELECT id, numero, estado, fecha_envio, creado_por, revision FROM abasto.orden_compra WHERE id = :id FOR UPDATE"
+            ),
             {"id": orden_id},
         )
     ).first()
@@ -104,14 +107,16 @@ def _exigir_editable(orden: Any) -> None:
         raise _transicion(_TEXTO_NO_EDITABLE.get(orden.estado, "Esta OC ya no se puede cambiar."))
 
 
-async def cambiar_linea(sesion: AsyncSession, orden_id: UUID, linea_id: UUID, cantidad: Decimal, motivo: str | None) -> None:
+async def cambiar_linea(
+    sesion: AsyncSession, orden_id: UUID, linea_id: UUID, revision: int, cantidad: Decimal, motivo: str | None
+) -> None:
     """Cambia la cantidad de una línea del borrador (RF-COM-002); si se aparta de lo sugerido exige el motivo (RF-COM-005)."""
     orden = await _bloquear(sesion, orden_id)
     _exigir_editable(orden)
     linea = (
         await sesion.execute(
             text(
-                "SELECT cantidad, cantidad_sugerida, motivo_cambio FROM abasto.orden_compra_linea "
+                "SELECT cantidad, cantidad_sugerida, motivo_cambio, revision FROM abasto.orden_compra_linea "
                 "WHERE id = :l AND orden_compra_id = :o"
             ),
             {"l": linea_id, "o": orden_id},
@@ -119,6 +124,7 @@ async def cambiar_linea(sesion: AsyncSession, orden_id: UUID, linea_id: UUID, ca
     ).first()
     if linea is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    comprobar_revision(linea.revision, revision)
     se_aparta = linea.cantidad_sugerida is not None and cantidad != linea.cantidad_sugerida
     if se_aparta and not motivo:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Cuéntanos por qué te apartas de lo sugerido.")
@@ -139,9 +145,18 @@ async def cambiar_linea(sesion: AsyncSession, orden_id: UUID, linea_id: UUID, ca
     )
 
 
-async def quitar_linea(sesion: AsyncSession, orden_id: UUID, linea_id: UUID) -> None:
+async def quitar_linea(sesion: AsyncSession, orden_id: UUID, linea_id: UUID, revision: int) -> None:
     orden = await _bloquear(sesion, orden_id)
     _exigir_editable(orden)
+    actual = (
+        await sesion.execute(
+            text("SELECT revision FROM abasto.orden_compra_linea WHERE id = :l AND orden_compra_id = :o"),
+            {"l": linea_id, "o": orden_id},
+        )
+    ).scalar()
+    if actual is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    comprobar_revision(actual, revision)
     borrada = (
         await sesion.execute(
             text("DELETE FROM abasto.orden_compra_linea WHERE id = :l AND orden_compra_id = :o RETURNING cantidad, producto_id"),
@@ -242,6 +257,7 @@ async def marcar_enviada(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID,
 async def registrar_recepcion(
     sesion: AsyncSession,
     orden_id: UUID,
+    revision: int,
     fecha: date,
     numero_documento: str | None,
     lineas: Sequence[LineaRecibida],
@@ -249,6 +265,7 @@ async def registrar_recepcion(
 ) -> str:
     """RF-COM-014 y RF-COM-015: guarda la recepción, cierra por tolerancia y deja la OC parcial o cerrada. Devuelve el estado."""
     orden = await _bloquear(sesion, orden_id)
+    comprobar_revision(orden.revision, revision)  # 07: Rev de la OC
     if orden.estado not in ESTADOS_ABIERTOS_A_RECEPCION:
         raise _transicion("Solo se reciben OC enviadas que siguen abiertas.")
     if fecha > hoy() or (orden.fecha_envio is not None and fecha < orden.fecha_envio):

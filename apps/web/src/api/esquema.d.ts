@@ -1687,6 +1687,8 @@ export interface components {
             monto_linea_clp: number;
             /** Motivo Cambio */
             motivo_cambio: string | null;
+            /** Revision */
+            revision: number;
             /** Saldo */
             saldo: number;
         };
@@ -1728,6 +1730,8 @@ export interface components {
             numero: number;
             /** Proveedor */
             proveedor: string;
+            /** Revision */
+            revision: number;
             /** Sucursal */
             sucursal: string;
         };
@@ -3100,7 +3104,9 @@ export interface operations {
     quitar_linea_api_v1_ordenes__orden_id__lineas__linea_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path: {
                 orden_id: string;
                 linea_id: string;
@@ -3130,7 +3136,9 @@ export interface operations {
     cambiar_linea_api_v1_ordenes__orden_id__lineas__linea_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path: {
                 orden_id: string;
                 linea_id: string;
@@ -3319,7 +3327,10 @@ export interface operations {
     registrar_recepcion_api_v1_recepciones_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

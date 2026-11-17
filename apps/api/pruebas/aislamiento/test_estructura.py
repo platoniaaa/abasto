@@ -27,7 +27,8 @@ LISTA_EXTERNOS = RAIZ_REPO / "infra" / "sql" / "ids_externos.txt"
 CONFTEST_AISLAMIENTO = RAIZ_REPO / "apps" / "api" / "pruebas" / "aislamiento" / "conftest.py"
 # Las tablas reales con `empresa_id` (Tareas 3 y 4 de B1) se borran antes que `empresa`, para que sus claves foráneas no cuenten.
 _SIN_TABLAS_DE_EMPRESA = (
-    "DROP TABLE abasto.onboarding, abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
+    "DROP TABLE abasto.mensaje, abasto.consumo_ia, abasto.conversacion, abasto.recepcion_linea, abasto.recepcion, "
+    "abasto.onboarding, abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
     "abasto.corrida_motor, abasto.foto_stock, abasto.venta, abasto.producto_proveedor, abasto.producto, abasto.proveedor, "
     "abasto.envio_correo, abasto.clave_idempotencia, abasto.notificacion, abasto.auditoria, "
     "abasto.alerta_plataforma, abasto.acceso_soporte, abasto.plan_asignado, abasto.solicitud_plan_pago, "
@@ -116,9 +117,10 @@ def test_columnas_jsonb_de_modelos_lee_los_modelos_registrados() -> None:
 def test_ids_externos_solo_el_id_del_proveedor_de_correo() -> None:
     # Reemplaza a `test_ids_externos_parte_sin_filas`.
     lineas = [x for x in LISTA_EXTERNOS.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
-    assert [linea.split("\t")[0] for linea in lineas] == ["envio_correo.proveedor_mensaje_id"] and all(
-        "\t" in linea for linea in lineas
-    )
+    assert [linea.split("\t")[0] for linea in lineas] == [
+        "envio_correo.proveedor_mensaje_id",
+        "mensaje.mensaje_cliente_id",
+    ] and all("\t" in linea for linea in lineas)
 
 
 @pytest.mark.bd

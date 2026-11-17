@@ -12,10 +12,10 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
-from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
 from abasto_api.compras import indicadores, ordenes, servicio
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
@@ -23,7 +23,9 @@ from abasto_api.compras.planillas import TipoPlanilla, leer_planilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
+from abasto_api.revision_fila import exigir_if_match
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
 enrutador = APIRouter(tags=["compras"])
@@ -126,6 +128,7 @@ class AjusteEntrada(ModeloEntrada):
 
 class OrdenResumen(BaseModel):
     id: UUID
+    revision: int
     numero: int
     estado: str
     estado_texto: str
@@ -145,6 +148,7 @@ class OrdenResumen(BaseModel):
 
 class OrdenLinea(BaseModel):
     id: UUID
+    revision: int
     codigo: str
     descripcion: str
     cantidad: float
@@ -362,23 +366,32 @@ async def ver(solicitud: Request, orden_id: UUID) -> OrdenDetalle:
     )
 
 
+_control_recepcion = con_idempotencia(contexto_de_empresa)
 _EDITAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR)
 _APROBAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_APROBAR)
 
 
 @enrutador.patch("/ordenes/{orden_id}/lineas/{linea_id}", status_code=204, dependencies=_EDITAR)
-async def cambiar_linea(solicitud: Request, orden_id: UUID, linea_id: UUID, cuerpo: LineaEntrada) -> None:
+async def cambiar_linea(
+    solicitud: Request,
+    orden_id: UUID,
+    linea_id: UUID,
+    cuerpo: LineaEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+) -> None:
     """Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador."""
     motivo = cuerpo.motivo.strip() if cuerpo.motivo else None
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        await ordenes.cambiar_linea(sesion, orden_id, linea_id, cuerpo.cantidad, motivo or None)
+        await ordenes.cambiar_linea(sesion, orden_id, linea_id, revision, cuerpo.cantidad, motivo or None)
 
 
 @enrutador.delete("/ordenes/{orden_id}/lineas/{linea_id}", status_code=204, dependencies=_EDITAR)
-async def quitar_linea(solicitud: Request, orden_id: UUID, linea_id: UUID) -> None:
+async def quitar_linea(
+    solicitud: Request, orden_id: UUID, linea_id: UUID, revision: Annotated[int, Depends(exigir_if_match)]
+) -> None:
     """Quita una línea del borrador."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        await ordenes.quitar_linea(sesion, orden_id, linea_id)
+        await ordenes.quitar_linea(sesion, orden_id, linea_id, revision)
 
 
 @enrutador.post("/ordenes/{orden_id}/pedir_aprobacion", status_code=204, dependencies=_EDITAR)
@@ -436,14 +449,19 @@ async def cerrar_con_faltante(solicitud: Request, orden_id: UUID, cuerpo: Motivo
     response_model=RecepcionRegistrada,
     dependencies=dependencias_de_empresa(Accion.RECEPCIONES_REGISTRAR),
 )
-async def registrar_recepcion(solicitud: Request, cuerpo: RecepcionEntrada) -> RecepcionRegistrada:
+async def registrar_recepcion(
+    solicitud: Request,
+    cuerpo: RecepcionEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_control_recepcion)],
+) -> RecepcionRegistrada:
     """Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`."""
     identidad = _identidad(solicitud)
     lineas = [ordenes.LineaRecibida(x.linea_id, x.cantidad) for x in cuerpo.lineas]
     documento = cuerpo.numero_documento.strip() if cuerpo.numero_documento else None
     async with abrir_transaccion(solicitud, identidad) as sesion:
         estado = await ordenes.registrar_recepcion(
-            sesion, cuerpo.orden_compra_id, cuerpo.fecha_recepcion, documento or None, lineas, identidad.usuario_id
+            sesion, cuerpo.orden_compra_id, revision, cuerpo.fecha_recepcion, documento or None, lineas, identidad.usuario_id
         )
     return RecepcionRegistrada(estado=estado, estado_texto=servicio.TEXTO_ESTADO_ORDEN[estado])
 

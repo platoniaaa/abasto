@@ -31,7 +31,7 @@ def upgrade() -> None:
     op.execute(
         """
         ALTER TABLE abasto.orden_compra
-            ADD CONSTRAINT ck_orden_compra_estado_valido CHECK (estado IN ('borrador', 'por_aprobar', 'aprobada', 'enviada', 'recepcion_parcial', 'cerrada', 'cerrada_con_faltante', 'anulada')),
+            ADD CONSTRAINT ck_orden_compra_estado_valido CHECK (estado IN ('borrador', 'por_aprobar', 'aprobada', 'enviada', 'recepcion_parcial', 'cerrada', 'cerrada_con_faltante', 'anulada')) NOT VALID,
             ADD COLUMN medio_envio text,
             ADD COLUMN aprobada_por uuid,
             ADD COLUMN aprobada_en timestamptz,
@@ -42,6 +42,7 @@ def upgrade() -> None:
             ADD CONSTRAINT fk_orden_compra_aprobada_por_usuario FOREIGN KEY (aprobada_por) REFERENCES abasto.usuario (id)
         """
     )
+    op.execute("ALTER TABLE abasto.orden_compra VALIDATE CONSTRAINT ck_orden_compra_estado_valido")
     op.execute(
         """
         CREATE INDEX ix_orden_compra_empresa_id_sucursal_destino_id_estado ON abasto.orden_compra (empresa_id, sucursal_destino_id, estado)
@@ -184,38 +185,68 @@ def upgrade() -> None:
             EXECUTE FUNCTION app.sumar_recibido()
         """
     )
-    for tabla in ("recepcion", "recepcion_linea"):
-        op.execute(f"ALTER TABLE abasto.{tabla} ENABLE ROW LEVEL SECURITY")
-        op.execute(f"ALTER TABLE abasto.{tabla} FORCE ROW LEVEL SECURITY")
-        op.execute(
-            f"""
-            CREATE POLICY {tabla}_empresa ON abasto.{tabla}
-              FOR ALL TO abasto_api, abasto_worker
-              USING (empresa_id = (SELECT app.empresa_actual()))
-              WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
-            """
-        )
-        op.execute(
-            f"""
-            CREATE POLICY {tabla}_soporte ON abasto.{tabla} AS RESTRICTIVE
-              FOR ALL TO abasto_api, abasto_worker
-              USING ((SELECT app.soporte_vigente()))
-              WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
-            """
-        )
-        op.execute(
-            f"""
-            CREATE POLICY {tabla}_soporte_borra ON abasto.{tabla} AS RESTRICTIVE
-              FOR DELETE TO abasto_api, abasto_worker
-              USING ((SELECT app.puede_escribir()))
-            """
-        )
-        op.execute(
-            f"""
-            CREATE TRIGGER {tabla}_marcar_actualizacion BEFORE UPDATE ON abasto.{tabla} FOR EACH ROW EXECUTE FUNCTION
-                app.marcar_actualizacion()
-            """
-        )
+    op.execute("ALTER TABLE abasto.recepcion ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.recepcion FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY recepcion_empresa ON abasto.recepcion
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY recepcion_soporte ON abasto.recepcion AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY recepcion_soporte_borra ON abasto.recepcion AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE TRIGGER recepcion_marcar_actualizacion BEFORE UPDATE ON abasto.recepcion FOR EACH ROW EXECUTE FUNCTION
+            app.marcar_actualizacion()
+        """
+    )
+    op.execute("ALTER TABLE abasto.recepcion_linea ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.recepcion_linea FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY recepcion_linea_empresa ON abasto.recepcion_linea
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY recepcion_linea_soporte ON abasto.recepcion_linea AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY recepcion_linea_soporte_borra ON abasto.recepcion_linea AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE TRIGGER recepcion_linea_marcar_actualizacion BEFORE UPDATE ON abasto.recepcion_linea FOR EACH ROW EXECUTE FUNCTION
+            app.marcar_actualizacion()
+        """
+    )
     op.execute(
         """
         CREATE POLICY recepcion_sucursal ON abasto.recepcion AS RESTRICTIVE
@@ -340,47 +371,123 @@ def upgrade() -> None:
         CREATE UNIQUE INDEX uq_mensaje_conversacion_id_mensaje_cliente_id ON abasto.mensaje (conversacion_id, mensaje_cliente_id) WHERE mensaje_cliente_id IS NOT NULL
         """
     )
-    for tabla in ("conversacion", "mensaje", "consumo_ia"):
-        op.execute(f"ALTER TABLE abasto.{tabla} ENABLE ROW LEVEL SECURITY")
-        op.execute(f"ALTER TABLE abasto.{tabla} FORCE ROW LEVEL SECURITY")
-        op.execute(
-            f"""
-            CREATE POLICY {tabla}_empresa ON abasto.{tabla}
-              FOR ALL TO abasto_api, abasto_worker
-              USING (empresa_id = (SELECT app.empresa_actual()))
-              WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
-            """
-        )
-        op.execute(
-            f"""
-            CREATE POLICY {tabla}_soporte ON abasto.{tabla} AS RESTRICTIVE
-              FOR ALL TO abasto_api, abasto_worker
-              USING ((SELECT app.soporte_vigente()))
-              WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
-            """
-        )
-    for tabla in ("conversacion", "mensaje"):
-        op.execute(
-            f"""
-            CREATE POLICY {tabla}_ns_inserta ON abasto.{tabla} AS RESTRICTIVE
-              FOR INSERT TO abasto_api, abasto_worker
-              WITH CHECK ((SELECT app.rol_actual()) NOT IN ('soporte_lectura', 'soporte_escritura'))
-            """
-        )
-        op.execute(
-            f"""
-            CREATE POLICY {tabla}_ns_cambia ON abasto.{tabla} AS RESTRICTIVE
-              FOR UPDATE TO abasto_api, abasto_worker
-              USING ((SELECT app.rol_actual()) NOT IN ('soporte_lectura', 'soporte_escritura'))
-            """
-        )
-        op.execute(
-            f"""
-            CREATE POLICY {tabla}_ns_borra ON abasto.{tabla} AS RESTRICTIVE
-              FOR DELETE TO abasto_api, abasto_worker
-              USING ((SELECT app.rol_actual()) NOT IN ('soporte_lectura', 'soporte_escritura'))
-            """
-        )
+    op.execute("ALTER TABLE abasto.conversacion ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.conversacion FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY conversacion_empresa ON abasto.conversacion
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY conversacion_soporte ON abasto.conversacion AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY conversacion_soporte_borra ON abasto.conversacion AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
+    op.execute("ALTER TABLE abasto.mensaje ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.mensaje FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY mensaje_empresa ON abasto.mensaje
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY mensaje_soporte ON abasto.mensaje AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY mensaje_soporte_borra ON abasto.mensaje AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
+    op.execute("ALTER TABLE abasto.consumo_ia ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.consumo_ia FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY consumo_ia_empresa ON abasto.consumo_ia
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY consumo_ia_soporte ON abasto.consumo_ia AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY consumo_ia_soporte_borra ON abasto.consumo_ia AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY conversacion_ns_inserta ON abasto.conversacion AS RESTRICTIVE
+          FOR INSERT TO abasto_api, abasto_worker
+          WITH CHECK ((SELECT app.rol_actual()) NOT IN ('soporte_lectura', 'soporte_escritura'))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY conversacion_ns_cambia ON abasto.conversacion AS RESTRICTIVE
+          FOR UPDATE TO abasto_api, abasto_worker
+          USING ((SELECT app.rol_actual()) NOT IN ('soporte_lectura', 'soporte_escritura'))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY conversacion_ns_borra ON abasto.conversacion AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.rol_actual()) NOT IN ('soporte_lectura', 'soporte_escritura'))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY mensaje_ns_inserta ON abasto.mensaje AS RESTRICTIVE
+          FOR INSERT TO abasto_api, abasto_worker
+          WITH CHECK ((SELECT app.rol_actual()) NOT IN ('soporte_lectura', 'soporte_escritura'))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY mensaje_ns_cambia ON abasto.mensaje AS RESTRICTIVE
+          FOR UPDATE TO abasto_api, abasto_worker
+          USING ((SELECT app.rol_actual()) NOT IN ('soporte_lectura', 'soporte_escritura'))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY mensaje_ns_borra ON abasto.mensaje AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.rol_actual()) NOT IN ('soporte_lectura', 'soporte_escritura'))
+        """
+    )
     op.execute(
         """
         CREATE POLICY conversacion_usuario ON abasto.conversacion AS RESTRICTIVE

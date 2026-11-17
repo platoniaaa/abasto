@@ -122,6 +122,23 @@ def test_modelos_declaran_su_modulo() -> None:
         },
         "clave_idempotencia": {"modulo": "tecnicas"},
         "envio_correo": {"modulo": "operacion"},
+        # Flujo de compra y Abastin (prototipo que pasa a la definitiva).
+        "consumo_ia": {"modulo": "abastin"},
+        "conversacion": {"modulo": "abastin"},
+        "mensaje": {"modulo": "abastin"},
+        "onboarding": {"modulo": "abastin"},
+        "foto_stock": {"modulo": "cargas"},
+        "venta": {"modulo": "cargas"},
+        "orden_compra": {"modulo": "compras"},
+        "orden_compra_linea": {"modulo": "compras"},
+        "recepcion": {"modulo": "compras"},
+        "recepcion_linea": {"modulo": "compras"},
+        "producto": {"modulo": "maestros"},
+        "producto_proveedor": {"modulo": "maestros"},
+        "proveedor": {"modulo": "maestros"},
+        "ajuste_manual": {"modulo": "motor"},
+        "corrida_motor": {"modulo": "motor"},
+        "resultado_motor": {"modulo": "motor"},
     }
 
 

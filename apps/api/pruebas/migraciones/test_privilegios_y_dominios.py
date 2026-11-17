@@ -109,10 +109,13 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "soporte_vigente": ("abasto_puerta", True, "v", "sql", vacio),  # función de puerta VOLATILE (B1, Tarea 3)
         "sucursal_permitida": contexto,
         "subir_revision_usuario": disparador,
+        "sumar_recibido": disparador,  # recepciones: suma lo recibido en la línea de la OC (07 RF-BD-014.CA3)
         "usuario_actual": contexto,
         "validar_autorizacion_soporte": disparador,
         "validar_correo_nuevo": disparador,
         "validar_membresia_sucursal": disparador,
+        "validar_recepcion": disparador,
+        "validar_recepcion_linea": disparador,
         "validar_sucursales_invitacion": disparador,
         "validar_transicion": ("abasto_owner", False, "v", "plpgsql", vacio),
     }
