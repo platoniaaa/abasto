@@ -3,6 +3,7 @@ import Link from "next/link";
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { clp, num } from "../../../lib/flujo";
+import { AbastinPropone } from "../abastin/Resumen";
 import { calcular } from "../acciones";
 import { IconoSemaforo } from "../IconoSemaforo";
 import { type Tablero, TEXTO_SALUD, fecha, hora } from "../tablero";
@@ -31,8 +32,8 @@ function Luz({ color, clase, n, titulo, detalle, href, destino }: { color: "rojo
   );
 }
 
-export default async function Inicio({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const { error, ok } = await searchParams;
   const [r, sesion] = await Promise.all([llamarApi<Tablero>("/api/v1/indicadores/tablero"), sesionActual()]);
   if (!r.ok) return <div className="aviso error"><p>{r.error.mensaje}</p></div>;
   const t = r.datos;
@@ -53,6 +54,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
         </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+      {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      <AbastinPropone />
       {!s && (
         <section className="tarjeta destacada mb">
           <h2>{cargado ? "Tus datos están listos" : "Primero, tus datos"}</h2>

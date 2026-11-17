@@ -25,6 +25,11 @@ ACCIONES_DE_04 = frozenset(
         "orden_compra.rechazada",
         "orden_compra.enviada",
         "orden_compra.cerrada_con_faltante",
+        # Comprador digital (05 RF-ABA-140 a RF-ABA-145, decisión del fundador del 13-11-2026).
+        "orden_compra.anulada",
+        "orden_compra.seguimiento_enviado",
+        "proveedor.correo_cambiado",
+        "abastin.revision_hecha",
         "recepcion.registrada",
     }
 )

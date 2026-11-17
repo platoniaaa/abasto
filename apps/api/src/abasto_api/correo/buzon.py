@@ -139,8 +139,13 @@ def _armar_eml(
     correo["Date"] = format_datetime(instante)
     correo["Message-ID"] = f"<{identificador}@abasto.test>"
     correo["X-Abasto-Tipo"] = mensaje.plantilla
+    if mensaje.responder_a is not None:
+        correo["Reply-To"] = validar_destinatario(mensaje.responder_a)
     correo.set_content(mensaje.texto, charset="utf-8", cte="base64")
     correo.add_alternative(mensaje.html, subtype="html", charset="utf-8", cte="base64")
+    for adjunto in mensaje.adjuntos:
+        principal, _, secundario = adjunto.tipo.partition("/")
+        correo.add_attachment(adjunto.contenido, maintype=principal, subtype=secundario, filename=limpiar_linea(adjunto.nombre))
     return correo.as_bytes()
 
 

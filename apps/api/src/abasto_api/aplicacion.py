@@ -36,6 +36,7 @@ from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
 from abasto_api.registros import configurar_registros
 from abasto_api.rutas import (
     abastin,
+    comprador,
     compras,
     empresa,
     invitaciones,
@@ -265,6 +266,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(sucursales.enrutador)
     enrutador.include_router(compras.enrutador)
     enrutador.include_router(abastin.enrutador)
+    enrutador.include_router(comprador.enrutador)
     enrutador.include_router(onboarding.enrutador)
     enrutador.include_router(enrutador_de_plataforma())
     enrutador.include_router(panel_fundador.enrutador)

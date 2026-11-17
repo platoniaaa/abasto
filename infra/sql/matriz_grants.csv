@@ -297,3 +297,11 @@ abasto_worker,abasto,resultado_traslado,tabla,DELETE
 abasto_api,abasto,integracion_plan_pago,tabla,SELECT
 abasto_api,abasto,integracion_plan_pago,tabla,INSERT
 abasto_api,abasto,integracion_plan_pago,tabla,UPDATE
+abasto_worker,abasto,empresa,tabla,UPDATE(abastin_revision_ultima_en)
+abasto_worker,abasto,corrida_motor,tabla,INSERT
+abasto_worker,abasto,resultado_motor,tabla,INSERT
+abasto_worker,abasto,orden_compra,tabla,INSERT
+abasto_worker,abasto,orden_compra,tabla,UPDATE
+abasto_worker,abasto,orden_compra_linea,tabla,INSERT
+abasto_worker,abasto,orden_compra_linea,tabla,UPDATE
+abasto_worker,abasto,orden_compra_linea,tabla,DELETE

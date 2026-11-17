@@ -14,6 +14,10 @@ guardan datos de referencia de la plataforma.
 | `plan.nombre` | Nombre comercial del plan | Mostrar el plan en la plataforma | Mientras el plan exista; no es dato de una persona |
 | `feriado.nombre` | Nombre del feriado legal | Calcular días hábiles y mostrar el feriado | Mientras el feriado esté en el calendario; no es dato de una persona |
 | `configuracion_plataforma.valor` | Valor de un parámetro de la plataforma | Configurar umbrales y límites sin cambiar el código | Cada cambio queda como una fila nueva con su `vigente_desde`; no es dato de una persona |
+| `proveedor.nombre` | Nombre del proveedor de la pyme | Armar y enviar sus órdenes de compra | Mientras el proveedor exista; se borra con la empresa (06 RF-SEG-028) |
+| `proveedor.correo_pedidos` | Correo de pedidos del proveedor (puede ser de una persona) | Único destinatario de las OC que se envían por correo (04 RF-COM-011, 05 RF-ABA-142) | Mientras el proveedor exista; se borra con la empresa (06 RF-SEG-028) |
+| `orden_compra.correo_para` | Correo al que salió la OC | Registrar a quién se envió la OC (04 RF-COM-011.CA3) | Lo que la OC; se borra con la empresa (06 RF-SEG-028) |
+| `orden_compra.correo_estado` | Estado del envío de la OC por correo | Mostrar si la OC salió, falló o rebotó | Lo que la OC; no es dato de una persona |
 | `usuario.correo` | Correo de la persona | Para entrar, avisarle y mostrar quién hizo qué | Se anonimiza al borrar la cuenta o la empresa (01 RF-PLAT-008; 06 RF-SEG-028) |
 | `usuario.nombre` | Nombre de la persona | Mostrar quién hizo qué | Se anonimiza al borrar la cuenta o la empresa (01 RF-PLAT-008; 06 RF-SEG-028) |
 | `usuario.correo_cambiado_en` | Fecha del último cambio de correo asistido | Para entrar, avisar y mostrar quién hizo qué tras un cambio de correo | Se anonimiza al borrar la cuenta o la empresa (01 RF-PLAT-008; 06 RF-SEG-028) |

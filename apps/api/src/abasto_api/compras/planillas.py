@@ -127,6 +127,17 @@ def leer_fecha(valor: Any) -> date:
     raise ValorInvalido(f"«{texto}» no es una fecha; usa dd-mm-aaaa")
 
 
+def leer_correo(valor: Any) -> str:
+    """Un solo correo, en minúsculas: el de pedidos del proveedor (04 RF-COM-011)."""
+    from abasto_api.correo.lista_permitida import validar_destinatario  # noqa: PLC0415 -- la lectura no carga el correo si no hay
+    from abasto_api.correo.mensaje import ErrorDestinatario  # noqa: PLC0415
+
+    try:
+        return validar_destinatario(str(valor))
+    except ErrorDestinatario:
+        raise ValorInvalido(f"«{valor}» no es un correo; escribe uno solo, por ejemplo pedidos@proveedor.cl") from None
+
+
 _CODIGO_PRODUCTO = Campo("codigo_producto", "Código producto", leer_texto, alias=("producto", "codigo", "sku", "item"))
 _SUCURSAL = Campo(
     "sucursal",
@@ -159,6 +170,14 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             obligatorio=False,
             alias=("multiplo compra", "caja", "unidades por caja", "empaque"),
             ayuda="En unidades, por producto.",
+        ),
+        Campo(
+            "correo",
+            "Correo de pedidos",
+            leer_correo,
+            obligatorio=False,
+            alias=("correo", "email", "e-mail", "mail", "correo pedidos", "correo proveedor", "correo electronico", "contacto"),
+            ayuda="A este correo Abastin le envía las órdenes aprobadas.",
         ),
     ),
     "productos": (

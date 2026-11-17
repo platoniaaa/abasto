@@ -1,0 +1,306 @@
+"""Rutas del comprador digital: bandeja "Abastin propone", aprobación con "Dale", envío al proveedor y seguimiento (05 §3.15).
+
+Permisos de 00 §9, los mismos del ciclo de la OC: ver pide `productos.ver`; revisar ahora, descartar y ajustar, `ordenes_compra.
+editar`; aprobar, `ordenes_compra.aprobar` (solo el Administrador); enviar y el correo de seguimiento, `ordenes_compra.enviar`; el
+correo de pedidos del proveedor, `proveedores.editar`; la hora de la revisión, `empresa.editar`. La empresa sale de la sesión y
+la RLS la aísla. Nada se envía al proveedor sin una de estas rutas, que llama una persona; el modelo no tiene ninguna.
+
+TODO(definitiva): el correo del proveedor y la hora pasan a PATCH con If-Match (revisión de la fila) en las rutas de 07
+(`/abastin/propuestas` queda; el correo de la OC pasa a `/ordenes_compra/{id}/enviar_correo`).
+"""
+
+from datetime import date, datetime, timedelta
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, Field
+
+from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.compras import comprador, seguimiento
+from abasto_api.controles import dependencias_de_empresa
+from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.esquemas.tipos import ZONA_SANTIAGO
+from abasto_api.permisos import Accion
+from abasto_api.registros import obtener_registrador
+from abasto_api.trabajos.encolado import encolador_configurado
+
+enrutador = APIRouter(tags=["comprador digital"])
+
+_VER = dependencias_de_empresa(Accion.PRODUCTOS_VER)
+_EDITAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR)
+_APROBAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_APROBAR)
+_ENVIAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_ENVIAR)
+
+TEXTO_FALTA_CORREO = "La OC N° {numero} quedó aprobada, pero el proveedor no tiene correo de pedidos. Complétalo para enviarla."
+TEXTO_EN_COLA = "Aprobaste la OC N° {numero}. La estoy enviando al proveedor con el PDF y el Excel."
+
+
+class LineaPropuestaSalida(BaseModel):
+    id: UUID
+    revision: int
+    codigo: str
+    descripcion: str
+    cantidad: float
+    cantidad_sugerida: float | None
+    costo_unitario_clp: float
+    monto_linea_clp: float
+    motivo_cambio: str | None
+    motivo_texto: str | None
+    riesgo_de_quiebre: bool
+    dias_para_agotar: float | None
+    explicacion: list[str]
+
+
+class PropuestaSalida(BaseModel):
+    id: UUID
+    revision: int
+    numero: int
+    estado: str
+    proveedor_id: UUID
+    proveedor: str
+    sucursal: str
+    monto_total_clp: float
+    correo_pedidos: str | None
+    correo_estado: str | None
+    """`pendiente` mientras el trabajador la envía; `fallido` si el correo no salió (se puede reintentar)."""
+    creado_en: datetime
+    lineas: list[LineaPropuestaSalida]
+
+
+class SeguimientoSalida(BaseModel):
+    id: UUID
+    numero: int
+    tipo: Literal["atrasada", "llega_hoy"]
+    proveedor: str
+    sucursal: str
+    fecha_envio: date | None
+    fecha_esperada: date | None
+    correo_pedidos: str | None
+    seguimiento_enviado_en: datetime | None
+    pendiente: str
+    asunto: str | None
+    texto: str | None
+
+
+class ConfiguracionComprador(BaseModel):
+    hora: int | None
+    """Hora de Santiago de la revisión diaria; nula = sin revisión automática."""
+    ultima_en: datetime | None
+
+
+class Bandeja(BaseModel):
+    resumen: str
+    propuestas: list[PropuestaSalida]
+    seguimiento: list[SeguimientoSalida]
+    configuracion: ConfiguracionComprador
+
+
+class RevisionSalida(BaseModel):
+    ordenes: int
+    atrasadas: int
+    mensaje: str
+
+
+class AprobarEntrada(ModeloEntrada):
+    confirmacion: Literal["dale"]
+    """La persona apretó «Dale, aprobar y enviar»: sin esta marca la API no aprueba."""
+
+
+class EnvioSalida(BaseModel):
+    estado: Literal["en_cola", "falta_correo"]
+    numero: int
+    mensaje: str
+
+
+class MotivoEntrada(ModeloEntrada):
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+class HoraEntrada(ModeloEntrada):
+    hora: Annotated[int | None, Field(ge=0, le=23)]
+
+
+class CorreoEntrada(ModeloEntrada):
+    correo_pedidos: Annotated[str | None, Field(max_length=254)]
+
+
+class ProveedorSalida(BaseModel):
+    id: UUID
+    codigo: str
+    nombre: str
+    plazo_dias: int
+    correo_pedidos: str | None
+
+
+class SeguimientoEntrada(ModeloEntrada):
+    nota: Annotated[str | None, Field(max_length=seguimiento.NOTA_MAX)] = None
+
+
+class ActividadTotales(BaseModel):
+    propuestas: int
+    aprobadas: int
+    enviadas: int
+    descartadas: int
+    esperando: int
+    gasto_clp: float
+
+
+class ActividadOrden(BaseModel):
+    id: UUID
+    numero: int
+    estado: str
+    proveedor: str
+    monto_total_clp: float
+    creado_en: datetime
+    aprobada_en: datetime | None
+    enviada_en: datetime | None
+    aprobada_por: str | None
+    motivo_rechazo: str | None
+    correo_estado: str | None
+    es_atrasada: bool
+
+
+class ActividadSalida(BaseModel):
+    desde: datetime
+    configuracion: ConfiguracionComprador
+    totales: ActividadTotales
+    ordenes: list[ActividadOrden]
+
+
+def _identidad(solicitud: Request) -> ContextoSolicitud:
+    identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
+    return identidad
+
+
+async def _encolar(identidad: ContextoSolicitud, tipo: str, orden_id: UUID) -> None:
+    """Pide el correo al trabajador, después de confirmar. Si la cola falla, la OC queda con `correo_estado = 'pendiente'`."""
+    encolador = encolador_configurado()
+    empresa_id = identidad.contexto.empresa_id
+    if encolador is None or empresa_id is None:
+        obtener_registrador("api").error(f"sin encolador para {tipo}", extra={"empresa_id": str(empresa_id)})
+        return
+    try:
+        await encolador.encolar_correo(
+            tipo=tipo, referencia_id=orden_id, empresa_id=empresa_id, disparado_por=identidad.usuario_id
+        )
+    except Exception as error:  # noqa: BLE001 -- la aprobación ya está confirmada; el envío se puede reintentar
+        obtener_registrador("api").error(
+            f"no se pudo encolar {tipo} ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
+        )
+
+
+@enrutador.get("/abastin/propuestas", response_model=Bandeja, dependencies=_VER)
+async def bandeja(solicitud: Request) -> Bandeja:
+    """«Abastin propone»: las OC que armó y esperan a una persona, y las enviadas que piden atención hoy."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        lista = await comprador.propuestas(sesion)
+        pendientes = await seguimiento.seguimientos(sesion)
+        config = await comprador.configuracion(sesion)
+    return Bandeja(
+        resumen=comprador.resumen(lista),
+        propuestas=[PropuestaSalida.model_validate(p, from_attributes=True) for p in lista],
+        seguimiento=[SeguimientoSalida.model_validate(x, from_attributes=True) for x in pendientes],
+        configuracion=ConfiguracionComprador(**config._mapping),
+    )
+
+
+@enrutador.post("/abastin/revision", response_model=RevisionSalida, dependencies=_EDITAR)
+async def revisar_ahora(solicitud: Request) -> RevisionSalida:
+    """«Revisar ahora»: la misma revisión del trabajador, con los datos vigentes (05 RF-ABA-140.CA4)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        revision = await comprador.revisar(sesion, "manual")
+        lista = await comprador.propuestas(sesion)
+    mensaje = revision.motivo or comprador.resumen(lista)
+    return RevisionSalida(ordenes=len(revision.ordenes), atrasadas=len(revision.atrasadas), mensaje=mensaje)
+
+
+@enrutador.post("/abastin/propuestas/{orden_id}/aprobar", response_model=EnvioSalida, dependencies=_APROBAR)
+async def aprobar(solicitud: Request, orden_id: UUID, cuerpo: AprobarEntrada) -> EnvioSalida:
+    """«Dale, aprobar y enviar»: aprueba con el ciclo de 04 y encola el correo al proveedor con el PDF y el Excel."""
+    del cuerpo  # la marca `dale` ya la validó el modelo de entrada
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        envio = await comprador.aprobar(sesion, orden_id, identidad.usuario_id)
+    return await _responder_envio(identidad, envio)
+
+
+async def _responder_envio(identidad: ContextoSolicitud, envio: comprador.Envio) -> EnvioSalida:
+    if envio.estado == "en_cola":
+        await _encolar(identidad, "oc_proveedor", envio.orden_id)
+        return EnvioSalida(estado="en_cola", numero=envio.numero, mensaje=TEXTO_EN_COLA.format(numero=envio.numero))
+    return EnvioSalida(estado="falta_correo", numero=envio.numero, mensaje=TEXTO_FALTA_CORREO.format(numero=envio.numero))
+
+
+@enrutador.post("/abastin/propuestas/{orden_id}/rechazar", status_code=204, dependencies=_EDITAR)
+async def rechazar(solicitud: Request, orden_id: UUID, cuerpo: MotivoEntrada) -> None:
+    """Descarta la propuesta con su motivo: la OC queda anulada."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await comprador.rechazar(sesion, orden_id, cuerpo.motivo.strip())
+
+
+@enrutador.post("/ordenes/{orden_id}/enviar_correo", response_model=EnvioSalida, dependencies=_ENVIAR)
+async def enviar_correo(solicitud: Request, orden_id: UUID) -> EnvioSalida:
+    """Envía por correo una OC aprobada (04 RF-COM-011): después de completar el correo del proveedor o si el envío falló."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        envio = await comprador.preparar_envio(sesion, orden_id)
+    return await _responder_envio(identidad, envio)
+
+
+@enrutador.get("/proveedores", response_model=list[ProveedorSalida], dependencies=dependencias_de_empresa(Accion.PROVEEDORES_VER))
+async def proveedores(solicitud: Request) -> list[ProveedorSalida]:
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return [ProveedorSalida(**f._mapping) for f in await comprador.proveedores(sesion)]
+
+
+@enrutador.post(
+    "/proveedores/{proveedor_id}/correo",
+    response_model=ProveedorSalida,
+    dependencies=dependencias_de_empresa(Accion.PROVEEDORES_EDITAR),
+)
+async def cambiar_correo(solicitud: Request, proveedor_id: UUID, cuerpo: CorreoEntrada) -> ProveedorSalida:
+    """El correo de pedidos del proveedor, el único destinatario de sus OC (04 RF-COM-011.CA4)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await comprador.cambiar_correo_proveedor(sesion, proveedor_id, (cuerpo.correo_pedidos or "").strip() or None)
+        fila = next((f for f in await comprador.proveedores(sesion) if f.id == proveedor_id), None)
+    if fila is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    return ProveedorSalida(**fila._mapping)
+
+
+@enrutador.post("/abastin/seguimiento/{orden_id}/enviar", status_code=202, dependencies=_ENVIAR)
+async def enviar_seguimiento(solicitud: Request, orden_id: UUID, cuerpo: SeguimientoEntrada) -> dict[str, str]:
+    """La persona revisó el borrador de seguimiento y lo envía: solo agrega una nota; el resto es fijo (RF-COM-024)."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        numero = await seguimiento.preparar_seguimiento(sesion, orden_id, cuerpo.nota)
+    await _encolar(identidad, "oc_seguimiento", orden_id)
+    return {"mensaje": f"Estoy enviando el seguimiento de la OC N° {numero} al proveedor."}
+
+
+@enrutador.post(
+    "/abastin/configuracion", response_model=ConfiguracionComprador, dependencies=dependencias_de_empresa(Accion.EMPRESA_EDITAR)
+)
+async def fijar_hora(solicitud: Request, cuerpo: HoraEntrada) -> ConfiguracionComprador:
+    """La hora de la revisión diaria de la empresa; nula la apaga (los botones siguen funcionando)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await comprador.fijar_hora(sesion, cuerpo.hora)
+        config = await comprador.configuracion(sesion)
+    return ConfiguracionComprador(**config._mapping)
+
+
+@enrutador.get("/abastin/actividad", response_model=ActividadSalida, dependencies=_VER)
+async def actividad(solicitud: Request, dias: Annotated[int, Query(ge=1, le=365)] = 30) -> ActividadSalida:
+    """Lo que hizo Abastin en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas."""
+    desde = datetime.now(ZONA_SANTIAGO) - timedelta(days=dias)
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        totales, recientes = await comprador.actividad(sesion, desde)
+        config = await comprador.configuracion(sesion)
+    return ActividadSalida(
+        desde=desde,
+        configuracion=ConfiguracionComprador(**config._mapping),
+        totales=ActividadTotales(**totales._mapping),
+        ordenes=[ActividadOrden(**f._mapping) for f in recientes],
+    )

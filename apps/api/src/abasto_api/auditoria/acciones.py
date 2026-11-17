@@ -83,6 +83,10 @@ class Accion(StrEnum):
     ORDEN_COMPRA_ENVIADA = "orden_compra.enviada"
     ORDEN_COMPRA_CERRADA_CON_FALTANTE = "orden_compra.cerrada_con_faltante"
     RECEPCION_REGISTRADA = "recepcion.registrada"
+    ORDEN_COMPRA_ANULADA = "orden_compra.anulada"
+    ORDEN_COMPRA_SEGUIMIENTO_ENVIADO = "orden_compra.seguimiento_enviado"
+    PROVEEDOR_CORREO_CAMBIADO = "proveedor.correo_cambiado"
+    ABASTIN_REVISION_HECHA = "abastin.revision_hecha"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -179,6 +183,10 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.ORDEN_COMPRA_ENVIADA: "Marcó como enviada una orden de compra",
     Accion.ORDEN_COMPRA_CERRADA_CON_FALTANTE: "Cerró una orden de compra con faltante",
     Accion.RECEPCION_REGISTRADA: "Registró una recepción",
+    Accion.ORDEN_COMPRA_ANULADA: "Anuló una orden de compra",
+    Accion.ORDEN_COMPRA_SEGUIMIENTO_ENVIADO: "Envió al proveedor el correo de seguimiento de una orden de compra atrasada",
+    Accion.PROVEEDOR_CORREO_CAMBIADO: "Cambió el correo de pedidos de un proveedor",
+    Accion.ABASTIN_REVISION_HECHA: "Abastin revisó los datos y armó sus propuestas de órdenes de compra",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
 

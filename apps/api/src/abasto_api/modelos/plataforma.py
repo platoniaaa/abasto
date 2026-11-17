@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Numeric, Text, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Numeric, SmallInteger, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP
@@ -124,6 +124,7 @@ class Empresa(BloqueAutoriaEditable, Base):
             "eliminacion_pedida_por_tipo IN ('administrador', 'super_admin')", name="eliminacion_pedida_por_tipo_valido"
         ),
         CheckConstraint("char_length(razon_social) BETWEEN 2 AND 120", name="razon_social_largo"),
+        CheckConstraint("abastin_revision_hora BETWEEN 0 AND 23", name="abastin_revision_hora_valida"),
         CheckConstraint("char_length(nombre_fantasia) BETWEEN 2 AND 80", name="nombre_fantasia_largo"),
         CheckConstraint("char_length(sistema_ventas_detalle) <= 80", name="sistema_ventas_detalle_largo"),
         CheckConstraint(
@@ -169,3 +170,6 @@ class Empresa(BloqueAutoriaEditable, Base):
     contrato_encargo_version: Mapped[str | None] = mapped_column(Text)
     contrato_encargo_aceptado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     contrato_encargo_aceptado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    abastin_revision_hora: Mapped[int | None] = mapped_column(SmallInteger, server_default=text("7"))
+    """Hora de Santiago de la revisión diaria de Abastin (05 RF-ABA-140); nula = sin revisión automática."""
+    abastin_revision_ultima_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))

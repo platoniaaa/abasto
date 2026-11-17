@@ -158,6 +158,8 @@ La marca de super-admin no se da desde la web ni la API: solo con el comando `ab
 
 El panel muestra empresas, solicitudes de plan Pago (agendar, integrar, activar a mano, descartar), la integración del sistema de ventas y el acceso de soporte. Para ver datos de una empresa, pide el acceso en su ficha; un Administrador lo autoriza en «Plan y soporte» y recién ahí aparece «Entrar en modo soporte». `powershell -ExecutionPolicy Bypass -File infra/local/levantar_3030.ps1 -Construir` levanta esta rama en 8030 y 3030.
 
+Comprador digital (05 §3.15): `powershell -ExecutionPolicy Bypass -File infra/local/levantar_3040.ps1 -Construir` levanta la API en 8040, el trabajador (revisión diaria de Abastin y correos de OC) y la web en 3040. La bandeja está en `/abastin`; el recorrido es `CANAL=msedge BASE=http://localhost:3040 node pruebas_e2e/recorrido_comprador_digital.mjs`.
+
 ## 5. Más documentación
 
 - `docs/operacion/versiones.md`: versiones fijadas y la regla de los 14 días.

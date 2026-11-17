@@ -22,7 +22,7 @@ from sqlalchemy.types import TIMESTAMP
 
 from abasto_api.modelos.base import Base
 from abasto_api.modelos.bloques import BloqueAutoriaEditable, BloqueAutoriaInsercion, BloqueBorradoLogico, BloqueEmpresa
-from abasto_api.modelos.tipos import CANTIDAD, FRACCION, MONTO_CLP
+from abasto_api.modelos.tipos import CANTIDAD, CORREO, FRACCION, MONTO_CLP
 
 _UUID_AUTOMATICO = text("gen_random_uuid()")
 _AHORA = text("now()")
@@ -55,6 +55,7 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
     plazo_declarado_dias_corridos: Mapped[int]
     moq_defecto: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
     multiplo_defecto: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("1"))
+    correo_pedidos: Mapped[str | None] = mapped_column(CORREO)
 
 
 class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
@@ -256,7 +257,11 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
             name="estado_valido",
         ),
         CheckConstraint("medio_envio IN ('pdf', 'excel', 'correo', 'externo')", name="medio_envio_valido"),
+        CheckConstraint("origen IN ('abasto', 'abastin', 'externa')", name="origen_valido"),
+        CheckConstraint("correo_estado IN ('pendiente', 'enviado', 'fallido', 'rebotado')", name="correo_estado_valido"),
+        CheckConstraint("char_length(seguimiento_nota) <= 500", name="seguimiento_nota_largo"),
         Index("ix_orden_compra_empresa_id_estado", "empresa_id", "estado"),
+        Index("ix_orden_compra_empresa_id_origen_estado", "empresa_id", "origen", "estado"),
         Index("ix_orden_compra_empresa_id_proveedor_id_estado", "empresa_id", "proveedor_id", "estado"),
         Index("ix_orden_compra_empresa_id_sucursal_destino_id_estado", "empresa_id", "sucursal_destino_id", "estado"),
         _INFO,
@@ -278,6 +283,13 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
     cerrada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     motivo_rechazo: Mapped[str | None] = mapped_column(Text)
     motivo_cierre_texto: Mapped[str | None] = mapped_column(Text)
+    origen: Mapped[str] = mapped_column(Text, server_default=text("'abasto'"))
+    """`abastin` si la propuso la revisión diaria de Abastin (05 RF-ABA-140)."""
+    correo_para: Mapped[str | None] = mapped_column(CORREO)
+    correo_estado: Mapped[str | None] = mapped_column(Text)
+    es_atrasada: Mapped[bool] = mapped_column(server_default=text("false"))
+    seguimiento_nota: Mapped[str | None] = mapped_column(Text)
+    seguimiento_enviado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
 
 
 class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
@@ -316,6 +328,8 @@ class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
     saldo: Mapped[Decimal] = mapped_column(
         CANTIDAD, Computed("greatest(0, cantidad - cantidad_recibida - cantidad_cancelada)", persisted=True)
     )
+    fecha_esperada: Mapped[date | None]
+    es_atrasada: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class Recepcion(BloqueEmpresa, BloqueAutoriaEditable, Base):

@@ -183,7 +183,8 @@ def test_plantillas_de_cuenta() -> None:
             {"minutos": "15", "enlace_recuperar": recuperar},
         ),
     }
-    assert set(esperados) | {"invitacion", "aviso", "aviso_obligatorio"} == set(PLANTILLAS)
+    otras = {"invitacion", "aviso", "aviso_obligatorio", "oc_proveedor", "oc_seguimiento"}  # las de OC: comprador digital
+    assert set(esperados) | otras == set(PLANTILLAS)
     for codigo, (asunto_esperado, datos) in esperados.items():
         asunto, texto, _html = renderizar(codigo, datos)
         assert asunto == asunto_esperado and all(
