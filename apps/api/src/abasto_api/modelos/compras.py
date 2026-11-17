@@ -249,9 +249,16 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
         _fk("proveedor_id", "proveedor"),
         _fk("sucursal_destino_id", "sucursal"),
         _fk("corrida_id", "corrida_motor"),
-        CheckConstraint("estado IN ('borrador', 'aprobada', 'enviada')", name="estado_valido"),
+        CheckConstraint(
+            "estado IN ('borrador', 'por_aprobar', 'aprobada', 'enviada', 'recepcion_parcial', 'cerrada', "
+            "'cerrada_con_faltante', "
+            "'anulada')",
+            name="estado_valido",
+        ),
+        CheckConstraint("medio_envio IN ('pdf', 'excel', 'correo', 'externo')", name="medio_envio_valido"),
         Index("ix_orden_compra_empresa_id_estado", "empresa_id", "estado"),
         Index("ix_orden_compra_empresa_id_proveedor_id_estado", "empresa_id", "proveedor_id", "estado"),
+        Index("ix_orden_compra_empresa_id_sucursal_destino_id_estado", "empresa_id", "sucursal_destino_id", "estado"),
         _INFO,
     )
 
@@ -265,6 +272,12 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
     fecha_envio: Mapped[date | None]
     enviada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
     enviada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    medio_envio: Mapped[str | None] = mapped_column(Text)
+    aprobada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    aprobada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    cerrada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    motivo_rechazo: Mapped[str | None] = mapped_column(Text)
+    motivo_cierre_texto: Mapped[str | None] = mapped_column(Text)
 
 
 class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
@@ -279,6 +292,11 @@ class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
         _fk("resultado_motor_id", "resultado_motor"),
         CheckConstraint("cantidad >= 0", name="cantidad_no_negativa"),
         CheckConstraint("costo_unitario_clp >= 0", name="costo_no_negativo"),
+        CheckConstraint("cantidad_recibida >= 0", name="recibida_no_negativa"),
+        CheckConstraint(
+            "cantidad_cancelada >= 0 AND cantidad_cancelada <= greatest(0, cantidad - cantidad_recibida)",
+            name="cancelada_dentro_del_saldo",
+        ),
         _INFO,
     )
 
@@ -293,3 +311,52 @@ class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
     cantidad_sugerida: Mapped[Decimal | None] = mapped_column(CANTIDAD)
     resultado_motor_id: Mapped[UUID | None]
     motivo_cambio: Mapped[str | None] = mapped_column(Text)
+    cantidad_recibida: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
+    cantidad_cancelada: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
+    saldo: Mapped[Decimal] = mapped_column(
+        CANTIDAD, Computed("greatest(0, cantidad - cantidad_recibida - cantidad_cancelada)", persisted=True)
+    )
+
+
+class Recepcion(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """Mercadería que llegó de una OC enviada, en la sucursal de destino (07 RF-BD-014)."""
+
+    __tablename__ = "recepcion"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        _fk("orden_compra_id", "orden_compra"),
+        _fk("sucursal_id", "sucursal"),
+        CheckConstraint("origen IN ('marcada', 'inferida_confirmada', 'carga')", name="origen_valido"),
+        Index("ix_recepcion_empresa_id_orden_compra_id", "empresa_id", "orden_compra_id"),
+        Index("ix_recepcion_empresa_id_sucursal_id_fecha_recepcion", "empresa_id", "sucursal_id", "fecha_recepcion"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    orden_compra_id: Mapped[UUID]
+    sucursal_id: Mapped[UUID]
+    fecha_recepcion: Mapped[date]
+    origen: Mapped[str] = mapped_column(Text, server_default=text("'marcada'"))
+    registrada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    numero_documento: Mapped[str | None] = mapped_column(Text)
+
+
+class RecepcionLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """Cuánto llegó de una línea de la OC; el disparador suma estas cantidades en `orden_compra_linea.cantidad_recibida`."""
+
+    __tablename__ = "recepcion_linea"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        UniqueConstraint("recepcion_id", "orden_compra_linea_id"),
+        _fk("recepcion_id", "recepcion"),
+        _fk("orden_compra_linea_id", "orden_compra_linea"),
+        _fk("producto_id", "producto"),
+        CheckConstraint("cantidad > 0", name="cantidad_positiva"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    recepcion_id: Mapped[UUID]
+    orden_compra_linea_id: Mapped[UUID]
+    producto_id: Mapped[UUID]
+    cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)

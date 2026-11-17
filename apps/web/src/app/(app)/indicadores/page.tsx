@@ -3,7 +3,77 @@ import Link from "next/link";
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
 import { IconoSemaforo } from "../IconoSemaforo";
-import { type Tablero, TEXTO_SALUD, fecha } from "../tablero";
+import { type Indicador04, type Tablero, TEXTO_SALUD, fecha } from "../tablero";
+
+// RF-IND-010.CA1: cada indicador de inventario junto a uno de servicio, en cuatro preguntas.
+const GRUPOS = ["¿Me falta lo importante?", "¿Cuánto me cuesta?", "¿Tengo plata dormida?", "¿Me sirve Abasto?"];
+
+function valor(i: Indicador04): string {
+  if (i.valor === null) return "—";
+  if (i.unidad === "CLP") return clp(i.valor);
+  return `${num(i.valor, 1)} ${i.unidad ?? ""}`.trim();
+}
+
+function Detalle({ i }: { i: Indicador04 }) {
+  const d = i.detalle as Record<string, number | string | boolean | number[] | null | undefined>;
+  const filas: [string, string][] = [];
+  if (i.clave === "dias_inventario" && i.estado === "calculado") {
+    filas.push(["Inventario promedio a costo", clp(Number(d.inventario_promedio_clp))]);
+    filas.push(["Venta del mes a costo", clp(Number(d.cmv_clp))]);
+    filas.push(["Días hábiles del mes", String(d.dias_habiles)]);
+    filas.push(["Días con foto de stock", String(d.dias_medidos)]);
+  }
+  if (i.clave === "exceso") {
+    filas.push(["Productos con exceso", String(d.productos)]);
+    if (typeof d.drenado_clp === "number") filas.push([d.drenado_clp >= 0 ? "Drenado este mes" : "Aumentó este mes", clp(Math.abs(d.drenado_clp))]);
+    if (typeof d.drenado_motivo === "string") filas.push(["Exceso drenado", d.drenado_motivo]);
+  }
+  if (i.clave === "sin_movimiento") {
+    filas.push(["De 180 a 269 días", clp(Number(d.desde_180))]);
+    filas.push(["De 270 a 359 días", clp(Number(d.desde_270))]);
+    filas.push(["360 días o más", clp(Number(d.desde_360))]);
+  }
+  if (i.clave === "costo_mantener" && Array.isArray(d.rango_clp)) {
+    filas.push(["Estimado: con un costo anual de 15% a 35%", `${clp(d.rango_clp[0])} a ${clp(d.rango_clp[1])}`]);
+  }
+  if (i.clave === "disponibilidad_ab" && typeof d.productos_en_cero_hoy === "number") {
+    filas.push(["Productos en cero hoy", String(d.productos_en_cero_hoy)]);
+  }
+  return (
+    <details className="ayuda">
+      <summary>¿Cómo se calcula?</summary>
+      <p>{i.como_se_calcula}</p>
+      {filas.length > 0 && (
+        <ul className="lista-limpia">
+          {filas.map(([a, b]) => (
+            <li className="fila-dato" key={a}><span>{a}</span><span>{b}</span></li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
+function Tarjeta({ i }: { i: Indicador04 }) {
+  return (
+    <article className="tarjeta" aria-labelledby={`ind-${i.clave}`} data-indicador={i.clave}>
+      <div className="acciones-fila entre">
+        <h3 id={`ind-${i.clave}`} className="sin-margen">{i.titulo}</h3>
+        {i.estado === "faltan_datos" && <span className="chip gris">Faltan datos</span>}
+        {i.detalle.estimado === true && <span className="chip neutro">Estimado</span>}
+      </div>
+      {i.estado === "calculado" ? (
+        <>
+          <div className="cifra">{valor(i)}</div>
+          {i.texto && <p className="sec sin-margen">{i.texto}</p>}
+        </>
+      ) : (
+        <p className="sec">{i.motivo}</p>
+      )}
+      <Detalle i={i} />
+    </article>
+  );
+}
 
 export default async function Indicadores() {
   const r = await llamarApi<Tablero>("/api/v1/indicadores/tablero");
@@ -15,7 +85,9 @@ export default async function Indicadores() {
       <div className="encabezado">
         <div>
           <h1>Indicadores</h1>
-          <p className="sec sin-margen">Datos al {fecha(t.corrida?.fecha_corte ?? null)}</p>
+          <p className="sec sin-margen">
+            {t.corrida ? `Mes en curso, al ${fecha(t.corrida.fecha_corte)}` : "Todavía no hay cálculo"}
+          </p>
         </div>
       </div>
       <section className="tarjeta mb" aria-labelledby="t-salud">
@@ -33,44 +105,24 @@ export default async function Indicadores() {
           <li className="fila-dato"><span>Productos con stock negativo</span><span>{num(t.salud.fraccion_negativos * 100, 1)}%</span></li>
         </ul>
       </section>
-      {!t.semaforo || !t.indicadores ? (
+      {t.indicadores_04.length === 0 ? (
         <p className="tarjeta">Cuando tengas un cálculo, aquí verás tus indicadores. <Link href="/inicio">Ir a Inicio</Link></p>
       ) : (
-        <>
-          <section className="mb" aria-label="¿Me falta lo importante?">
-            <h2>¿Me falta lo importante?</h2>
-            <div className="grid g2">
-              <article className="tarjeta">
-                <h3>Productos en riesgo de quiebre</h3>
-                <div className="cifra">{num(t.semaforo.riesgo, 0)}</div>
-                <p className="sec sin-margen">{num(t.semaforo.en_cero, 0)} en cero hoy · <Link href="/sugerencias?filtro=riesgo">ver en Sugerencias</Link></p>
-              </article>
-              <article className="tarjeta">
-                <h3>Días de inventario</h3>
-                <div className="cifra">{t.indicadores.dias_de_inventario === null ? "—" : `${num(t.indicadores.dias_de_inventario, 1)} días`}</div>
-                <details className="ayuda"><summary>¿Cómo se calcula?</summary><p>Tu stock a costo dividido por lo que vendes al día a costo, en la ventana del último cálculo. Son días corridos.</p></details>
-              </article>
-            </div>
-          </section>
-          <section className="mb" aria-label="¿Tengo plata dormida?">
-            <h2>¿Tengo plata dormida?</h2>
-            <div className="grid g2">
-              <article className="tarjeta">
-                <h3>Exceso</h3>
-                <div className="cifra">{clp(t.semaforo.plata_exceso)}</div>
-                <p className="sec sin-margen">{num(t.semaforo.sobrestock, 0)} productos con sobrestock</p>
-                <details className="ayuda"><summary>¿Cómo se calcula?</summary><p>Lo que tienes más lo que viene por sobre tu nivel objetivo, a costo.</p></details>
-              </article>
-              <article className="tarjeta">
-                <h3>Plata que no se mueve hace más de 6 meses</h3>
-                <div className="cifra">{clp(t.indicadores.sin_movimiento_clp)}</div>
-                <details className="ayuda"><summary>¿Cómo se calcula?</summary><p>Stock a costo de los productos sin venta en los últimos 180 días, contados desde tus datos más recientes.</p></details>
-              </article>
-            </div>
-          </section>
-          <p className="sec">Disponibilidad, venta perdida, costo de mantener y adherencia necesitan más historia: aparecerán cuando el cálculo las entregue.</p>
-        </>
+        GRUPOS.map((g) => {
+          const del_grupo = t.indicadores_04.filter((i) => i.grupo === g);
+          return (
+            <section className="mb" aria-label={g} key={g}>
+              <h2>{g}</h2>
+              <div className={del_grupo.length > 1 ? "grid g2" : "grid"}>
+                {del_grupo.map((i) => (
+                  <Tarjeta i={i} key={i.clave} />
+                ))}
+              </div>
+            </section>
+          );
+        })
       )}
+      <p className="sec">Indicadores de toda la empresa, valorizados a costo y sin IVA. Lo que dice &quot;Faltan datos&quot; aparece cuando cargues lo que pide.</p>
     </>
   );
 }

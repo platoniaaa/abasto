@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { cookieDe, destinoTrasEntrar } from "../../../lib/entrada";
+import { COOKIE_INVITACION, destinoDeInvitacion } from "../../../lib/invitacion";
 
 const CORREO_PENDIENTE = "abasto_correo_pendiente";
 
@@ -27,7 +28,9 @@ async function entrar(datos: FormData) {
     redirect(`/entrar?error=${codigo === "DEMASIADAS_SOLICITUDES" ? "muchos" : "datos"}`);
   }
   copiarCookies(ingreso, galletas);
-  redirect(await destinoTrasEntrar(cookieDe(ingreso), cabeceras, galletas));
+  // Quien abrió una invitación antes de entrar vuelve a ella para unirse a la empresa.
+  const invitacion = destinoDeInvitacion(galletas.get(COOKIE_INVITACION)?.value);
+  redirect(invitacion ?? (await destinoTrasEntrar(cookieDe(ingreso), cabeceras, galletas)));
 }
 
 const ERRORES: Record<string, string> = {
@@ -35,10 +38,11 @@ const ERRORES: Record<string, string> = {
   datos: "El correo o la contraseña no son correctos.",
   muchos: "Hiciste muchos intentos. Espera un momento y vuelve a probar.",
   sesion: "No pudimos abrir tu sesión. Vuelve a entrar.",
+  INVALID_TOKEN: "El enlace venció o ya se usó. Pide uno nuevo.",
 };
 
-export default async function Entrar({ searchParams }: { searchParams: Promise<{ error?: string; verificado?: string }> }) {
-  const { error, verificado } = await searchParams;
+export default async function Entrar({ searchParams }: { searchParams: Promise<{ error?: string; verificado?: string; restablecida?: string }> }) {
+  const { error, verificado, restablecida } = await searchParams;
   return (
     <>
       <h1>Entrar a Abasto</h1>
@@ -46,6 +50,11 @@ export default async function Entrar({ searchParams }: { searchParams: Promise<{
       {verificado && (
         <div className="aviso exito" role="status">
           <p>Tu correo quedó confirmado. Ya puedes entrar.</p>
+        </div>
+      )}
+      {restablecida && (
+        <div className="aviso exito" role="status">
+          <p>Guardamos tu contraseña nueva. Entra con ella.</p>
         </div>
       )}
       <form className="form-col" action={entrar}>
@@ -65,6 +74,9 @@ export default async function Entrar({ searchParams }: { searchParams: Promise<{
         <button className="btn" type="submit">
           Entrar
         </button>
+        <p className="sin-margen">
+          <Link href="/recuperar">¿Olvidaste tu contraseña?</Link>
+        </p>
         <p className="sin-margen">
           ¿Primera vez? <Link href="/registro">Crear cuenta</Link>
         </p>

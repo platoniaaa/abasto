@@ -12,12 +12,29 @@ from utiles_especificacion import (
 from abasto_api.auditoria.acciones import ACCIONES_DE_SEGURIDAD, TEXTOS, Accion, texto_de
 from infra.rutas import RUTA_01, RUTA_06, RUTA_07
 
+# 04 §7.1 nombra en palabras lo que se audita de órdenes de compra y recepciones; los nombres siguen la forma de 07 RF-BD-021.CA2.
+# TODO(definitiva): que 04 §7.1 los escriba con su código y salgan de la especificación como los demás.
+ACCIONES_DE_04 = frozenset(
+    {
+        "orden_compra.creada",
+        "orden_compra.linea_cambiada",
+        "orden_compra.linea_quitada",
+        "orden_compra.aprobacion_pedida",
+        "orden_compra.retirada",
+        "orden_compra.aprobada",
+        "orden_compra.rechazada",
+        "orden_compra.enviada",
+        "orden_compra.cerrada_con_faltante",
+        "recepcion.registrada",
+    }
+)
+
 
 @pytest.mark.cabeza_propia
 @pytest.mark.criterio("RF-BD-021.CA2", "RF-SEG-023.CA6", "RF-PLAT-100.CA1")
 def test_catalogo_igual_a_la_especificacion() -> None:
     valores = {a.value for a in Accion}
-    assert valores == acciones_de_la_especificacion(RUTA_01, RUTA_06, RUTA_07) - ACCIONES_EXCLUIDAS_C3
+    assert valores == (acciones_de_la_especificacion(RUTA_01, RUTA_06, RUTA_07) - ACCIONES_EXCLUIDAS_C3) | ACCIONES_DE_04
     assert {"empresa.creada", "usuario.sesiones_revocadas", "mantencion.migracion_datos", "super_admin.inicio_sesion"} <= valores
     assert "sesiones.revocadas" not in valores and not valores & ACCIONES_EXCLUIDAS_C3
 

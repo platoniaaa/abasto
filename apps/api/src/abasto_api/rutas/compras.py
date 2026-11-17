@@ -1,7 +1,9 @@
 """Rutas del prototipo del flujo de compra: cargas, cálculo, sugerencias y órdenes.
 
-Reusan las acciones de la matriz que ya existen: `productos.ver` para leer, `productos.editar` para operar y `proveedores.editar`
-para subir proveedores. La empresa sale siempre de la sesión.
+Leer pide `productos.ver`; cargar y calcular, `productos.editar` (y `proveedores.editar` la planilla de proveedores). Las órdenes
+siguen 00 §9: `ordenes_compra.editar` arma y cambia borradores y pide aprobación, `ordenes_compra.aprobar` (solo el
+Administrador) aprueba o rechaza, `ordenes_compra.enviar` marca la enviada y `recepciones.registrar` anota lo que llegó. La
+empresa sale siempre de la sesión. TODO(definitiva): las rutas de 07 son `/ordenes_compra/...` y `/recepciones`.
 """
 
 from dataclasses import asdict
@@ -10,17 +12,20 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
-from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
-from abasto_api.compras import indicadores, servicio
+from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
+from abasto_api.bd.adaptador import RolContexto
+from abasto_api.compras import indicadores, ordenes, servicio
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import TipoPlanilla, leer_planilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
+from abasto_api.revision_fila import exigir_if_match
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
 enrutador = APIRouter(tags=["compras"])
@@ -123,17 +128,27 @@ class AjusteEntrada(ModeloEntrada):
 
 class OrdenResumen(BaseModel):
     id: UUID
+    revision: int
     numero: int
     estado: str
+    estado_texto: str
     proveedor: str
     sucursal: str
     monto_total_clp: float
     lineas: int
     creado_en: datetime
     fecha_envio: date | None
+    aprobada_por: str | None
+    aprobada_en: datetime | None
+    motivo_rechazo: str | None
+    medio_envio: str | None
+    cerrada_en: datetime | None
+    motivo_cierre_texto: str | None
 
 
 class OrdenLinea(BaseModel):
+    id: UUID
+    revision: int
     codigo: str
     descripcion: str
     cantidad: float
@@ -141,15 +156,62 @@ class OrdenLinea(BaseModel):
     monto_linea_clp: float
     cantidad_sugerida: float | None
     motivo_cambio: str | None
+    cantidad_recibida: float
+    cantidad_cancelada: float
+    saldo: float
+
+
+class RecepcionResumen(BaseModel):
+    id: UUID
+    fecha_recepcion: date
+    numero_documento: str | None
+    registrada_por: str | None
+    unidades: float
 
 
 class OrdenDetalle(BaseModel):
     orden: OrdenResumen
     detalle: list[OrdenLinea]
+    recepciones: list[RecepcionResumen]
 
 
 class OrdenesArmadas(BaseModel):
     ordenes: list[UUID]
+
+
+class ArmarEntrada(ModeloEntrada):
+    sugerencia_ids: Annotated[list[UUID] | None, Field(max_length=5000)] = None
+    """Las sugerencias que van a la orden; sin la lista, todas las que tienen compra (04 RF-COM-001)."""
+
+
+class LineaEntrada(ModeloEntrada):
+    cantidad: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4)]
+    motivo: Annotated[str | None, Field(max_length=300)] = None
+
+
+class MotivoEntrada(ModeloEntrada):
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+class EnvioEntrada(ModeloEntrada):
+    medio_envio: Literal["pdf", "excel", "externo"] = "externo"
+
+
+class LineaRecibidaEntrada(ModeloEntrada):
+    linea_id: UUID
+    cantidad: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4)]
+
+
+class RecepcionEntrada(ModeloEntrada):
+    orden_compra_id: UUID
+    fecha_recepcion: date
+    numero_documento: Annotated[str | None, Field(max_length=60)] = None
+    lineas: Annotated[list[LineaRecibidaEntrada], Field(min_length=1, max_length=2000)]
+
+
+class RecepcionRegistrada(BaseModel):
+    estado: str
+    estado_texto: str
 
 
 def _identidad(solicitud: Request) -> ContextoSolicitud:
@@ -271,34 +333,137 @@ async def ajustar(solicitud: Request, sugerencia_id: UUID, cuerpo: AjusteEntrada
         await servicio.ajustar(sesion, sugerencia_id, cuerpo.cantidad, cuerpo.motivo.strip())
 
 
-@enrutador.post("/ordenes", response_model=OrdenesArmadas, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
-async def armar(solicitud: Request) -> OrdenesArmadas:
-    """Arma los borradores por proveedor y sucursal desde la corrida vigente."""
+@enrutador.post("/ordenes", response_model=OrdenesArmadas, dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR))
+async def armar(solicitud: Request, cuerpo: ArmarEntrada | None = None) -> OrdenesArmadas:
+    """Arma los borradores por proveedor y sucursal desde la corrida vigente, con todas las sugerencias o con las elegidas."""
+    seleccion = None if cuerpo is None else cuerpo.sugerencia_ids
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        return OrdenesArmadas(ordenes=await servicio.armar_ordenes(sesion))
+        return OrdenesArmadas(ordenes=await servicio.armar_ordenes(sesion, seleccion))
+
+
+def _resumen(fila: Any) -> OrdenResumen:
+    datos = {k: v for k, v in fila._mapping.items() if k in OrdenResumen.model_fields}
+    return OrdenResumen(**datos, estado_texto=servicio.TEXTO_ESTADO_ORDEN[fila.estado])
 
 
 @enrutador.get("/ordenes", response_model=list[OrdenResumen], dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
 async def listar(solicitud: Request) -> list[OrdenResumen]:
-    """Las órdenes de la empresa."""
+    """Las órdenes de la empresa (el Encargado ve solo las de sus sucursales)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        return [OrdenResumen(**f._mapping) for f in await servicio.listar_ordenes(sesion)]
+        return [_resumen(f) for f in await servicio.listar_ordenes(sesion)]
 
 
 @enrutador.get("/ordenes/{orden_id}", response_model=OrdenDetalle, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
 async def ver(solicitud: Request, orden_id: UUID) -> OrdenDetalle:
-    """Una orden con sus líneas."""
+    """Una orden con sus líneas, lo recibido y sus recepciones."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         orden, lineas = await servicio.ver_orden(sesion, orden_id)
-    return OrdenDetalle(orden=OrdenResumen(**orden._mapping), detalle=[OrdenLinea(**x._mapping) for x in lineas])
+        recibidas = await ordenes.recepciones(sesion, orden_id)
+    return OrdenDetalle(
+        orden=_resumen(orden),
+        detalle=[OrdenLinea(**x._mapping) for x in lineas],
+        recepciones=[RecepcionResumen(**r._mapping) for r in recibidas],
+    )
 
 
-@enrutador.post("/ordenes/{orden_id}/enviar", status_code=204, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
-async def enviar(solicitud: Request, orden_id: UUID) -> None:
-    """Marca la orden como enviada (no manda ningún correo)."""
+_control_recepcion = con_idempotencia(contexto_de_empresa)
+_EDITAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR)
+_APROBAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_APROBAR)
+
+
+@enrutador.patch("/ordenes/{orden_id}/lineas/{linea_id}", status_code=204, dependencies=_EDITAR)
+async def cambiar_linea(
+    solicitud: Request,
+    orden_id: UUID,
+    linea_id: UUID,
+    cuerpo: LineaEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+) -> None:
+    """Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador."""
+    motivo = cuerpo.motivo.strip() if cuerpo.motivo else None
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.cambiar_linea(sesion, orden_id, linea_id, revision, cuerpo.cantidad, motivo or None)
+
+
+@enrutador.delete("/ordenes/{orden_id}/lineas/{linea_id}", status_code=204, dependencies=_EDITAR)
+async def quitar_linea(
+    solicitud: Request, orden_id: UUID, linea_id: UUID, revision: Annotated[int, Depends(exigir_if_match)]
+) -> None:
+    """Quita una línea del borrador."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.quitar_linea(sesion, orden_id, linea_id, revision)
+
+
+@enrutador.post("/ordenes/{orden_id}/pedir_aprobacion", status_code=204, dependencies=_EDITAR)
+async def pedir_aprobacion(solicitud: Request, orden_id: UUID) -> None:
+    """`borrador` → `por_aprobar` (04 RF-COM-006)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.pedir_aprobacion(sesion, orden_id)
+
+
+@enrutador.post("/ordenes/{orden_id}/retirar", status_code=204, dependencies=_EDITAR)
+async def retirar(solicitud: Request, orden_id: UUID) -> None:
+    """`por_aprobar` → `borrador`, por quien la creó o un Administrador (04 RF-COM-006.CA4)."""
+    identidad = _identidad(solicitud)
+    es_admin = identidad.contexto.rol is RolContexto.ADMINISTRADOR
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await ordenes.retirar(sesion, orden_id, identidad.usuario_id, es_admin)
+
+
+@enrutador.post("/ordenes/{orden_id}/aprobar", status_code=204, dependencies=_APROBAR)
+async def aprobar(solicitud: Request, orden_id: UUID) -> None:
+    """`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007)."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        await servicio.enviar_orden(sesion, orden_id, identidad.usuario_id)
+        await ordenes.aprobar(sesion, orden_id, identidad.usuario_id)
+
+
+@enrutador.post("/ordenes/{orden_id}/rechazar", status_code=204, dependencies=_APROBAR)
+async def rechazar(solicitud: Request, orden_id: UUID, cuerpo: MotivoEntrada) -> None:
+    """`por_aprobar` → `borrador` con el motivo (04 RF-COM-007.CA4)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.rechazar(sesion, orden_id, cuerpo.motivo.strip())
+
+
+@enrutador.post(
+    "/ordenes/{orden_id}/marcar_enviada", status_code=204, dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_ENVIAR)
+)
+async def marcar_enviada(solicitud: Request, orden_id: UUID, cuerpo: EnvioEntrada | None = None) -> None:
+    """`aprobada` → `enviada` después de descargarla o enviarla por otro medio (04 RF-COM-012). No manda ningún correo."""
+    identidad = _identidad(solicitud)
+    medio = "externo" if cuerpo is None else cuerpo.medio_envio
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await ordenes.marcar_enviada(sesion, orden_id, identidad.usuario_id, medio)
+
+
+@enrutador.post("/ordenes/{orden_id}/cerrar_con_faltante", status_code=204, dependencies=_EDITAR)
+async def cerrar_con_faltante(solicitud: Request, orden_id: UUID, cuerpo: MotivoEntrada) -> None:
+    """Deja de esperar el saldo (04 RF-COM-018): deja de ser tránsito."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.cerrar_con_faltante(sesion, orden_id, cuerpo.motivo.strip())
+
+
+@enrutador.post(
+    "/recepciones",
+    status_code=201,
+    response_model=RecepcionRegistrada,
+    dependencies=dependencias_de_empresa(Accion.RECEPCIONES_REGISTRAR),
+)
+async def registrar_recepcion(
+    solicitud: Request,
+    cuerpo: RecepcionEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_control_recepcion)],
+) -> RecepcionRegistrada:
+    """Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`."""
+    identidad = _identidad(solicitud)
+    lineas = [ordenes.LineaRecibida(x.linea_id, x.cantidad) for x in cuerpo.lineas]
+    documento = cuerpo.numero_documento.strip() if cuerpo.numero_documento else None
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        estado = await ordenes.registrar_recepcion(
+            sesion, cuerpo.orden_compra_id, revision, cuerpo.fecha_recepcion, documento or None, lineas, identidad.usuario_id
+        )
+    return RecepcionRegistrada(estado=estado, estado_texto=servicio.TEXTO_ESTADO_ORDEN[estado])
 
 
 @enrutador.get("/ordenes/{orden_id}/excel", dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))

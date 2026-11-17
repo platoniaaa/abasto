@@ -80,6 +80,10 @@ class Accion(StrEnum):
     PRODUCTOS_EDITAR = "productos.editar"
     PROVEEDORES_VER = "proveedores.ver"
     PROVEEDORES_EDITAR = "proveedores.editar"
+    ORDENES_COMPRA_EDITAR = "ordenes_compra.editar"
+    ORDENES_COMPRA_APROBAR = "ordenes_compra.aprobar"
+    ORDENES_COMPRA_ENVIAR = "ordenes_compra.enviar"
+    RECEPCIONES_REGISTRAR = "recepciones.registrar"
 
 
 FILA_DE_01: Mapping[Accion, str] = MappingProxyType(
@@ -133,6 +137,7 @@ TIPO: Mapping[Accion, TipoAccion] = MappingProxyType(
         Accion.SOPORTE_AUTORIZAR: TipoAccion.AUTORIZACION_SOPORTE,
         Accion.EMPRESA_BORRADO_PEDIR: TipoAccion.BORRADO,
         Accion.EMPRESA_BORRADO_CANCELAR: TipoAccion.BORRADO,
+        Accion.ORDENES_COMPRA_APROBAR: TipoAccion.APROBACION,
     }
 )
 """El tipo de las acciones que no son `OTRA`."""
@@ -167,6 +172,10 @@ TEXTO_DE_ACCION: Mapping[Accion, str] = MappingProxyType(
         Accion.PRODUCTOS_EDITAR: "editar los productos",
         Accion.PROVEEDORES_VER: "ver los proveedores",
         Accion.PROVEEDORES_EDITAR: "editar los proveedores",
+        Accion.ORDENES_COMPRA_EDITAR: "armar o cambiar órdenes de compra",
+        Accion.ORDENES_COMPRA_APROBAR: "aprobar órdenes de compra",
+        Accion.ORDENES_COMPRA_ENVIAR: "enviar órdenes de compra",
+        Accion.RECEPCIONES_REGISTRAR: "registrar recepciones",
     }
 )
 
@@ -209,6 +218,13 @@ EXPLICITAS: Mapping[Accion, frozenset[Actor]] = MappingProxyType(
         Accion.PRODUCTOS_EDITAR: frozenset({_SLE, _ADM, _COM}),
         Accion.PROVEEDORES_VER: frozenset({_SL, _SLE, _ADM, _COM, _ENC}),
         Accion.PROVEEDORES_EDITAR: frozenset({_SLE, _ADM}),
+        # 00 §9: crear y editar OC y pedir aprobación (Administrador y Comprador); aprobar, solo el Administrador; enviar,
+        # los dos; registrar recepciones, también el Encargado en sus sucursales (la RLS S recorta las demás). El soporte no
+        # opera compras.
+        Accion.ORDENES_COMPRA_EDITAR: frozenset({_ADM, _COM}),
+        Accion.ORDENES_COMPRA_APROBAR: frozenset({_ADM}),
+        Accion.ORDENES_COMPRA_ENVIAR: frozenset({_ADM, _COM}),
+        Accion.RECEPCIONES_REGISTRAR: frozenset({_ADM, _COM, _ENC}),
     }
 )
 """Los actores de cada acción, tal como los dan 01 §3.5 y 00 §9 (las seis columnas de la tabla del plan)."""

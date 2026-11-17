@@ -11,6 +11,8 @@ import polars as pl
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api.auditoria.acciones import Accion as AccionAuditada
+from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -36,6 +38,22 @@ registrar_comprobacion_de_datos(
 registrar_comprobacion_de_datos(
     "orden_compra", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.orden_compra WHERE sucursal_destino_id = :s)")
 )
+registrar_comprobacion_de_datos(
+    "recepcion", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.recepcion WHERE sucursal_id = :s)")
+)
+
+
+TEXTO_ESTADO_ORDEN: Final = {
+    "borrador": "Borrador",
+    "por_aprobar": "Por aprobar",
+    "aprobada": "Aprobada",
+    "enviada": "Enviada",
+    "recepcion_parcial": "Recepción parcial",
+    "cerrada": "Cerrada",
+    "cerrada_con_faltante": "Cerrada con faltante",
+    "anulada": "Anulada",
+}
+"""El estado de 00 §6.1 en palabras, para la pantalla y los documentos."""
 
 
 def hoy() -> date:
@@ -311,10 +329,16 @@ _ITEMS = text(
            pv.plazo_declarado_dias_corridos AS plazo,
            coalesce(pp.moq, pv.moq_defecto, 0) AS minimo, coalesce(pp.multiplo, pv.multiplo_defecto, 1) AS multiplo,
            p.costo_unitario_clp AS costo,
-           coalesce((SELECT sum(l.cantidad)
+           -- Tránsito (04 RF-COM-023): el saldo de las OC enviadas y abiertas, más lo recibido después de la última foto de
+           -- stock, que esa foto todavía no cuenta. Lo recibido antes de la foto ya está en el stock.
+           coalesce((SELECT sum(l.saldo)
                        FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
-                      WHERE o.estado = 'enviada' AND l.producto_id = par.producto_id
-                        AND o.sucursal_destino_id = par.sucursal_id AND o.fecha_envio >= f.fecha_datos), 0) AS transito
+                      WHERE o.estado IN ('enviada', 'recepcion_parcial') AND l.producto_id = par.producto_id
+                        AND o.sucursal_destino_id = par.sucursal_id), 0)
+           + coalesce((SELECT sum(rl.cantidad)
+                         FROM abasto.recepcion r JOIN abasto.recepcion_linea rl ON rl.recepcion_id = r.id
+                        WHERE rl.producto_id = par.producto_id AND r.sucursal_id = par.sucursal_id
+                          AND r.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0) AS transito
       FROM pares par
       JOIN abasto.producto p ON p.id = par.producto_id AND p.eliminado_en IS NULL
       JOIN abasto.sucursal s ON s.id = par.sucursal_id AND s.activa AND s.eliminado_en IS NULL
@@ -500,20 +524,29 @@ _LINEAS_A_ORDENAR = text(
       FROM abasto.resultado_motor r
       LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id
      WHERE r.corrida_id = :corrida AND r.proveedor_id IS NOT NULL AND coalesce(a.cantidad, r.sugerido) > 0
+       AND (CAST(:ids AS uuid[]) IS NULL OR r.id = ANY(CAST(:ids AS uuid[])))
     """
 )
 
 
-async def armar_ordenes(sesion: AsyncSession) -> list[UUID]:
-    """Una orden en borrador por proveedor × sucursal. Si ya hay un borrador de ese par, se rehace con la corrida vigente."""
+async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None = None) -> list[UUID]:
+    """Una orden en borrador por proveedor × sucursal (04 RF-COM-001).
+
+    Sin `seleccion`, toma todas las sugerencias con compra y rehace el borrador de cada par con la corrida vigente. Con
+    `seleccion` (ids de sugerencias), solo agrega o actualiza esas líneas en el borrador del par y deja las demás como están.
+    """
     corrida = await corrida_vigente(sesion)
     if corrida is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Calcula las sugerencias antes de armar órdenes.")
     grupos: dict[tuple[UUID, UUID], list[Any]] = {}
-    for linea in (await sesion.execute(_LINEAS_A_ORDENAR, {"corrida": corrida.id})).all():
+    ids = None if seleccion is None else [str(x) for x in seleccion]
+    filas = (await sesion.execute(_LINEAS_A_ORDENAR, {"corrida": corrida.id, "ids": ids})).all()
+    if seleccion is not None and not filas:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige al menos un producto con cantidad a comprar y proveedor.")
+    for linea in filas:
         grupos.setdefault((linea.proveedor_id, linea.sucursal_id), []).append(linea)
     await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
-    ids = []
+    creadas = []
     for (proveedor, sucursal), lineas in grupos.items():
         orden_id = (
             await sesion.execute(
@@ -536,7 +569,8 @@ async def armar_ordenes(sesion: AsyncSession) -> list[UUID]:
                     {"p": proveedor, "s": sucursal, "c": corrida.id},
                 )
             ).scalar_one()
-        else:
+            await registrar_auditoria(sesion, AccionAuditada.ORDEN_COMPRA_CREADA, "orden_compra", orden_id)
+        elif seleccion is None:
             await sesion.execute(text("DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = :o"), {"o": orden_id})
         await sesion.execute(
             text(
@@ -545,6 +579,10 @@ async def armar_ordenes(sesion: AsyncSession) -> list[UUID]:
                     (orden_compra_id, producto_id, cantidad, costo_unitario_clp, cantidad_sugerida, resultado_motor_id,
                      motivo_cambio)
                 VALUES (:orden, :producto, :cantidad, :costo, :sugerido, :resultado, :motivo)
+                ON CONFLICT (orden_compra_id, producto_id) DO UPDATE SET
+                    cantidad = EXCLUDED.cantidad, costo_unitario_clp = EXCLUDED.costo_unitario_clp,
+                    cantidad_sugerida = EXCLUDED.cantidad_sugerida, resultado_motor_id = EXCLUDED.resultado_motor_id,
+                    motivo_cambio = EXCLUDED.motivo_cambio
                 """
             ),
             [
@@ -570,14 +608,18 @@ async def armar_ordenes(sesion: AsyncSession) -> list[UUID]:
             ),
             {"o": orden_id, "c": corrida.id},
         )
-        ids.append(orden_id)
-    return ids
+        creadas.append(orden_id)
+    return creadas
 
 
 _ORDENES = """
-    SELECT o.id, o.numero, o.estado, o.monto_total_clp, o.creado_en, o.fecha_envio, pv.nombre AS proveedor, s.nombre AS sucursal,
-           (SELECT count(*) FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id) AS lineas
+    SELECT o.id, o.revision, o.numero, o.estado,
+           o.monto_total_clp, o.creado_en, o.fecha_envio, pv.nombre AS proveedor, s.nombre AS sucursal,
+           (SELECT count(*) FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id) AS lineas,
+           o.creado_por, o.aprobada_en, ua.nombre AS aprobada_por, o.motivo_rechazo, o.medio_envio, o.cerrada_en,
+           o.motivo_cierre_texto
       FROM abasto.orden_compra o
+      LEFT JOIN abasto.usuario ua ON ua.id = o.aprobada_por
       JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
       JOIN abasto.sucursal s ON s.id = o.sucursal_destino_id
 """
@@ -595,8 +637,8 @@ async def ver_orden(sesion: AsyncSession, orden_id: UUID) -> tuple[Any, Sequence
         await sesion.execute(
             text(
                 """
-                SELECT p.codigo, coalesce(p.descripcion, '') AS descripcion, l.cantidad, l.costo_unitario_clp, l.monto_linea_clp,
-                       l.cantidad_sugerida, l.motivo_cambio
+                SELECT l.id, l.revision, p.codigo, coalesce(p.descripcion, '') AS descripcion, l.cantidad, l.costo_unitario_clp,
+                       l.monto_linea_clp, l.cantidad_sugerida, l.motivo_cambio, l.cantidad_recibida, l.cantidad_cancelada, l.saldo
                   FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id
                  WHERE l.orden_compra_id = :id ORDER BY p.codigo
                 """
@@ -605,25 +647,6 @@ async def ver_orden(sesion: AsyncSession, orden_id: UUID) -> tuple[Any, Sequence
         )
     ).all()
     return orden, lineas
-
-
-async def enviar_orden(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> None:
-    """Marca la orden como enviada. El prototipo no tiene aprobación: pasa por `aprobada` porque 00 §6.1 no admite el salto."""
-    estado = (
-        await sesion.execute(text("SELECT estado FROM abasto.orden_compra WHERE id = :id FOR UPDATE"), {"id": orden_id})
-    ).scalar()
-    if estado is None:
-        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
-    if estado != "borrador":
-        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta orden ya fue enviada.")
-    await sesion.execute(text("UPDATE abasto.orden_compra SET estado = 'aprobada' WHERE id = :id"), {"id": orden_id})
-    await sesion.execute(
-        text(
-            "UPDATE abasto.orden_compra SET estado = 'enviada', fecha_envio = :hoy, enviada_por = :u, enviada_en = now() "
-            "WHERE id = :id"
-        ),
-        {"id": orden_id, "hoy": hoy(), "u": usuario_id},
-    )
 
 
 async def orden_para_documento(sesion: AsyncSession, orden_id: UUID) -> OrdenDocumento:
@@ -636,7 +659,7 @@ async def orden_para_documento(sesion: AsyncSession, orden_id: UUID) -> OrdenDoc
         numero=orden.numero,
         proveedor=orden.proveedor,
         sucursal=orden.sucursal,
-        estado="Enviada" if orden.estado == "enviada" else "Borrador",
+        estado=TEXTO_ESTADO_ORDEN[orden.estado],
         fecha=orden.fecha_envio or orden.creado_en.astimezone(ZONA_SANTIAGO).date(),
         total_clp=orden.monto_total_clp,
         lineas=tuple(

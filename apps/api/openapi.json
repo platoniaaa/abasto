@@ -231,6 +231,29 @@
         "title": "AjusteEntrada",
         "type": "object"
       },
+      "ArmarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "sugerencia_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 5000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sugerencia Ids"
+          }
+        },
+        "title": "ArmarEntrada",
+        "type": "object"
+      },
       "CalculoEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -394,6 +417,58 @@
           "limite_productos"
         ],
         "title": "CifrasPlan",
+        "type": "object"
+      },
+      "ConversacionDetalle": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mensajes": {
+            "items": {
+              "$ref": "#/components/schemas/MensajeGuardado"
+            },
+            "title": "Mensajes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "mensajes"
+        ],
+        "title": "ConversacionDetalle",
+        "type": "object"
+      },
+      "ConversacionResumen": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mensajes": {
+            "title": "Mensajes",
+            "type": "integer"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          },
+          "ultima_actividad_en": {
+            "format": "date-time",
+            "title": "Ultima Actividad En",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "titulo",
+          "ultima_actividad_en",
+          "mensajes"
+        ],
+        "title": "ConversacionResumen",
         "type": "object"
       },
       "Corrida": {
@@ -932,6 +1007,23 @@
         "title": "EmpresaSalida",
         "type": "object"
       },
+      "EnvioEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "medio_envio": {
+            "default": "externo",
+            "enum": [
+              "pdf",
+              "excel",
+              "externo"
+            ],
+            "title": "Medio Envio",
+            "type": "string"
+          }
+        },
+        "title": "EnvioEntrada",
+        "type": "object"
+      },
       "ErrorFilaSalida": {
         "properties": {
           "columna": {
@@ -971,11 +1063,15 @@
           "disponible": {
             "title": "Disponible",
             "type": "boolean"
+          },
+          "uso": {
+            "$ref": "#/components/schemas/UsoAbastin"
           }
         },
         "required": [
           "disponible",
-          "aviso"
+          "aviso",
+          "uso"
         ],
         "title": "EstadoAbastin",
         "type": "object"
@@ -1218,6 +1314,68 @@
         "title": "InvitacionSalida",
         "type": "object"
       },
+      "LineaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "cantidad": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cantidad"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "required": [
+          "cantidad"
+        ],
+        "title": "LineaEntrada",
+        "type": "object"
+      },
+      "LineaRecibidaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "cantidad": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cantidad"
+          },
+          "linea_id": {
+            "format": "uuid",
+            "title": "Linea Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "linea_id",
+          "cantidad"
+        ],
+        "title": "LineaRecibidaEntrada",
+        "type": "object"
+      },
       "MembresiaSalida": {
         "properties": {
           "creado_en": {
@@ -1286,29 +1444,44 @@
         "title": "MembresiaSalida",
         "type": "object"
       },
-      "MensajeAbastin": {
-        "additionalProperties": false,
+      "MensajeGuardado": {
         "properties": {
-          "autor": {
-            "enum": [
-              "persona",
-              "abastin"
-            ],
-            "title": "Autor",
+          "creado_en": {
+            "format": "date-time",
+            "title": "Creado En",
+            "type": "string"
+          },
+          "rol": {
+            "title": "Rol",
             "type": "string"
           },
           "texto": {
-            "maxLength": 4000,
-            "minLength": 1,
             "title": "Texto",
             "type": "string"
           }
         },
         "required": [
-          "autor",
-          "texto"
+          "rol",
+          "texto",
+          "creado_en"
         ],
-        "title": "MensajeAbastin",
+        "title": "MensajeGuardado",
+        "type": "object"
+      },
+      "MotivoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "MotivoEntrada",
         "type": "object"
       },
       "Onboarding": {
@@ -1353,11 +1526,19 @@
           },
           "orden": {
             "$ref": "#/components/schemas/OrdenResumen"
+          },
+          "recepciones": {
+            "items": {
+              "$ref": "#/components/schemas/RecepcionResumen"
+            },
+            "title": "Recepciones",
+            "type": "array"
           }
         },
         "required": [
           "orden",
-          "detalle"
+          "detalle",
+          "recepciones"
         ],
         "title": "OrdenDetalle",
         "type": "object"
@@ -1366,6 +1547,14 @@
         "properties": {
           "cantidad": {
             "title": "Cantidad",
+            "type": "number"
+          },
+          "cantidad_cancelada": {
+            "title": "Cantidad Cancelada",
+            "type": "number"
+          },
+          "cantidad_recibida": {
+            "title": "Cantidad Recibida",
             "type": "number"
           },
           "cantidad_sugerida": {
@@ -1391,6 +1580,11 @@
             "title": "Descripcion",
             "type": "string"
           },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
           "monto_linea_clp": {
             "title": "Monto Linea Clp",
             "type": "number"
@@ -1405,22 +1599,70 @@
               }
             ],
             "title": "Motivo Cambio"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saldo": {
+            "title": "Saldo",
+            "type": "number"
           }
         },
         "required": [
+          "id",
+          "revision",
           "codigo",
           "descripcion",
           "cantidad",
           "costo_unitario_clp",
           "monto_linea_clp",
           "cantidad_sugerida",
-          "motivo_cambio"
+          "motivo_cambio",
+          "cantidad_recibida",
+          "cantidad_cancelada",
+          "saldo"
         ],
         "title": "OrdenLinea",
         "type": "object"
       },
       "OrdenResumen": {
         "properties": {
+          "aprobada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aprobada En"
+          },
+          "aprobada_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aprobada Por"
+          },
+          "cerrada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cerrada En"
+          },
           "creado_en": {
             "format": "date-time",
             "title": "Creado En",
@@ -1428,6 +1670,10 @@
           },
           "estado": {
             "title": "Estado",
+            "type": "string"
+          },
+          "estado_texto": {
+            "title": "Estado Texto",
             "type": "string"
           },
           "fecha_envio": {
@@ -1451,9 +1697,42 @@
             "title": "Lineas",
             "type": "integer"
           },
+          "medio_envio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medio Envio"
+          },
           "monto_total_clp": {
             "title": "Monto Total Clp",
             "type": "number"
+          },
+          "motivo_cierre_texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Cierre Texto"
+          },
+          "motivo_rechazo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Rechazo"
           },
           "numero": {
             "title": "Numero",
@@ -1463,6 +1742,10 @@
             "title": "Proveedor",
             "type": "string"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "sucursal": {
             "title": "Sucursal",
             "type": "string"
@@ -1470,14 +1753,22 @@
         },
         "required": [
           "id",
+          "revision",
           "numero",
           "estado",
+          "estado_texto",
           "proveedor",
           "sucursal",
           "monto_total_clp",
           "lineas",
           "creado_en",
-          "fecha_envio"
+          "fecha_envio",
+          "aprobada_por",
+          "aprobada_en",
+          "motivo_rechazo",
+          "medio_envio",
+          "cerrada_en",
+          "motivo_cierre_texto"
         ],
         "title": "OrdenResumen",
         "type": "object"
@@ -1566,14 +1857,29 @@
       "PreguntaAbastin": {
         "additionalProperties": false,
         "properties": {
-          "mensajes": {
-            "items": {
-              "$ref": "#/components/schemas/MensajeAbastin"
-            },
-            "maxItems": 40,
-            "minItems": 1,
-            "title": "Mensajes",
-            "type": "array"
+          "conversacion_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversacion Id"
+          },
+          "mensaje_cliente_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensaje Cliente Id"
           },
           "producto": {
             "anyOf": [
@@ -1586,16 +1892,144 @@
               }
             ],
             "title": "Producto"
+          },
+          "texto": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Texto",
+            "type": "string"
           }
         },
         "required": [
-          "mensajes"
+          "texto"
         ],
         "title": "PreguntaAbastin",
         "type": "object"
       },
+      "RecepcionEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "fecha_recepcion": {
+            "format": "date",
+            "title": "Fecha Recepcion",
+            "type": "string"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/LineaRecibidaEntrada"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Lineas",
+            "type": "array"
+          },
+          "numero_documento": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Documento"
+          },
+          "orden_compra_id": {
+            "format": "uuid",
+            "title": "Orden Compra Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "orden_compra_id",
+          "fecha_recepcion",
+          "lineas"
+        ],
+        "title": "RecepcionEntrada",
+        "type": "object"
+      },
+      "RecepcionRegistrada": {
+        "properties": {
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "estado_texto": {
+            "title": "Estado Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estado",
+          "estado_texto"
+        ],
+        "title": "RecepcionRegistrada",
+        "type": "object"
+      },
+      "RecepcionResumen": {
+        "properties": {
+          "fecha_recepcion": {
+            "format": "date",
+            "title": "Fecha Recepcion",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "numero_documento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Documento"
+          },
+          "registrada_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrada Por"
+          },
+          "unidades": {
+            "title": "Unidades",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "fecha_recepcion",
+          "numero_documento",
+          "registrada_por",
+          "unidades"
+        ],
+        "title": "RecepcionResumen",
+        "type": "object"
+      },
       "RespuestaAbastin": {
         "properties": {
+          "conversacion_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversacion Id"
+          },
           "disponible": {
             "title": "Disponible",
             "type": "boolean"
@@ -1610,12 +2044,29 @@
           "texto": {
             "title": "Texto",
             "type": "string"
+          },
+          "tope_alcanzado": {
+            "title": "Tope Alcanzado",
+            "type": "boolean"
+          },
+          "uso": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsoAbastin"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "disponible",
           "texto",
-          "herramientas"
+          "herramientas",
+          "conversacion_id",
+          "tope_alcanzado",
+          "uso"
         ],
         "title": "RespuestaAbastin",
         "type": "object"
@@ -2276,6 +2727,39 @@
         "title": "TokenInvitacion",
         "type": "object"
       },
+      "UsoAbastin": {
+        "properties": {
+          "alcanzado": {
+            "title": "Alcanzado",
+            "type": "boolean"
+          },
+          "aviso": {
+            "title": "Aviso",
+            "type": "boolean"
+          },
+          "fraccion": {
+            "title": "Fraccion",
+            "type": "number"
+          },
+          "tope_usd": {
+            "title": "Tope Usd",
+            "type": "number"
+          },
+          "usado_usd": {
+            "title": "Usado Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "usado_usd",
+          "tope_usd",
+          "fraccion",
+          "aviso",
+          "alcanzado"
+        ],
+        "title": "UsoAbastin",
+        "type": "object"
+      },
       "UsuarioDeMembresia": {
         "description": "La persona de una membresía. Sin `tiene_2fa` hasta B10 (C3).",
         "properties": {
@@ -2428,6 +2912,75 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/abastin/conversaciones": {
+      "get": {
+        "description": "Las conversaciones propias, la más reciente primero.",
+        "operationId": "listar_api_v1_abastin_conversaciones_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConversacionResumen"
+                  },
+                  "title": "Response Listar Api V1 Abastin Conversaciones Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar",
+        "tags": [
+          "abastin"
+        ]
+      }
+    },
+    "/api/v1/abastin/conversaciones/{conversacion_id}": {
+      "get": {
+        "operationId": "ver_api_v1_abastin_conversaciones__conversacion_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversacion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conversacion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversacionDetalle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "abastin"
+        ]
+      }
+    },
     "/api/v1/abastin/estado": {
       "get": {
         "operationId": "estado_api_v1_abastin_estado_get",
@@ -2451,7 +3004,7 @@
     },
     "/api/v1/abastin/mensajes": {
       "post": {
-        "description": "Responde con las herramientas de solo lectura. Sin clave responde 200 con `disponible: false`: no es un error de la app.",
+        "description": "Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo.",
         "operationId": "preguntar_api_v1_abastin_mensajes_post",
         "requestBody": {
           "content": {
@@ -3576,7 +4129,7 @@
     },
     "/api/v1/ordenes": {
       "get": {
-        "description": "Las órdenes de la empresa.",
+        "description": "Las órdenes de la empresa (el Encargado ve solo las de sus sucursales).",
         "operationId": "listar_api_v1_ordenes_get",
         "responses": {
           "200": {
@@ -3600,8 +4153,25 @@
         ]
       },
       "post": {
-        "description": "Arma los borradores por proveedor y sucursal desde la corrida vigente.",
+        "description": "Arma los borradores por proveedor y sucursal desde la corrida vigente, con todas las sugerencias o con las elegidas.",
         "operationId": "armar_api_v1_ordenes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ArmarEntrada"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cuerpo"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -3612,6 +4182,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Armar",
@@ -3622,7 +4202,7 @@
     },
     "/api/v1/ordenes/{orden_id}": {
       "get": {
-        "description": "Una orden con sus líneas.",
+        "description": "Una orden con sus líneas, lo recibido y sus recepciones.",
         "operationId": "ver_api_v1_ordenes__orden_id__get",
         "parameters": [
           {
@@ -3664,10 +4244,10 @@
         ]
       }
     },
-    "/api/v1/ordenes/{orden_id}/enviar": {
+    "/api/v1/ordenes/{orden_id}/aprobar": {
       "post": {
-        "description": "Marca la orden como enviada (no manda ningún correo).",
-        "operationId": "enviar_api_v1_ordenes__orden_id__enviar_post",
+        "description": "`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007).",
+        "operationId": "aprobar_api_v1_ordenes__orden_id__aprobar_post",
         "parameters": [
           {
             "in": "path",
@@ -3695,7 +4275,54 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Enviar",
+        "summary": "Aprobar",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/cerrar_con_faltante": {
+      "post": {
+        "description": "Deja de esperar el saldo (04 RF-COM-018): deja de ser tránsito.",
+        "operationId": "cerrar_con_faltante_api_v1_ordenes__orden_id__cerrar_con_faltante_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MotivoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cerrar Con Faltante",
         "tags": [
           "compras"
         ]
@@ -3743,6 +4370,194 @@
         ]
       }
     },
+    "/api/v1/ordenes/{orden_id}/lineas/{linea_id}": {
+      "delete": {
+        "description": "Quita una línea del borrador.",
+        "operationId": "quitar_linea_api_v1_ordenes__orden_id__lineas__linea_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "linea_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Linea Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quitar Linea",
+        "tags": [
+          "compras"
+        ]
+      },
+      "patch": {
+        "description": "Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador.",
+        "operationId": "cambiar_linea_api_v1_ordenes__orden_id__lineas__linea_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "linea_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Linea Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Linea",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/marcar_enviada": {
+      "post": {
+        "description": "`aprobada` → `enviada` después de descargarla o enviarla por otro medio (04 RF-COM-012). No manda ningún correo.",
+        "operationId": "marcar_enviada_api_v1_ordenes__orden_id__marcar_enviada_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EnvioEntrada"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cuerpo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Marcar Enviada",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
     "/api/v1/ordenes/{orden_id}/pdf": {
       "get": {
         "description": "La orden en PDF.",
@@ -3780,6 +4595,203 @@
           }
         },
         "summary": "Descargar Pdf",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/pedir_aprobacion": {
+      "post": {
+        "description": "`borrador` → `por_aprobar` (04 RF-COM-006).",
+        "operationId": "pedir_aprobacion_api_v1_ordenes__orden_id__pedir_aprobacion_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pedir Aprobacion",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/rechazar": {
+      "post": {
+        "description": "`por_aprobar` → `borrador` con el motivo (04 RF-COM-007.CA4).",
+        "operationId": "rechazar_api_v1_ordenes__orden_id__rechazar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MotivoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rechazar",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/retirar": {
+      "post": {
+        "description": "`por_aprobar` → `borrador`, por quien la creó o un Administrador (04 RF-COM-006.CA4).",
+        "operationId": "retirar_api_v1_ordenes__orden_id__retirar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retirar",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/recepciones": {
+      "post": {
+        "description": "Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`.",
+        "operationId": "registrar_recepcion_api_v1_recepciones_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecepcionEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecepcionRegistrada"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Registrar Recepcion",
         "tags": [
           "compras"
         ]

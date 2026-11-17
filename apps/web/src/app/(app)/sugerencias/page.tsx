@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
+import { puedo } from "../../../lib/rol";
 import { armarOrdenes, calcular } from "../acciones";
 import { type Tablero, fecha, hora } from "../tablero";
 import { Lista, type Sugerencia } from "./Lista";
@@ -10,7 +11,12 @@ type Salida = { corrida: { fecha_corte: string; creado_en: string } | null; suge
 
 export default async function Sugerencias({ searchParams }: { searchParams: Promise<{ error?: string; filtro?: string }> }) {
   const { error, filtro } = await searchParams;
-  const [r, tab] = await Promise.all([llamarApi<Salida>("/api/v1/sugerencias"), llamarApi<Tablero>("/api/v1/indicadores/tablero")]);
+  const [r, tab, puedeCalcular, puedeArmar] = await Promise.all([
+    llamarApi<Salida>("/api/v1/sugerencias"),
+    llamarApi<Tablero>("/api/v1/indicadores/tablero"),
+    puedo("productos.editar"),
+    puedo("ordenes_compra.editar"),
+  ]);
   if (!r.ok) return <div className="aviso error"><p>{r.error.mensaje}</p></div>;
   if (!tab.ok) return <div className="aviso error"><p>{tab.error.mensaje}</p></div>;
   const { corrida, sugerencias } = r.datos;
@@ -23,12 +29,14 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
           {corrida && <p className="sec sin-margen">Datos al {fecha(corrida.fecha_corte)} · calculado a las {hora(corrida.creado_en)}</p>}
         </div>
         <div className="der">
-          <form action={calcular.bind(null, "/sugerencias")}>
-            <button className="btn sec2" type="submit">{corrida ? "Recalcular" : "Calcular"}</button>
-          </form>
-          {corrida && (
+          {puedeCalcular && (
+            <form action={calcular.bind(null, "/sugerencias")}>
+              <button className="btn sec2" type="submit">{corrida ? "Recalcular" : "Calcular"}</button>
+            </form>
+          )}
+          {corrida && puedeArmar && (
             <form action={armarOrdenes}>
-              <button className="btn" type="submit">Crear borradores de OC</button>
+              <button className="btn sec2" type="submit">Crear OC con todo lo sugerido</button>
             </form>
           )}
         </div>
@@ -58,7 +66,7 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
               <details className="ayuda"><summary>¿Qué es esto?</summary><p>Lo que tienes más lo que viene, por sobre lo máximo que necesitas. Es plata parada.</p></details>
             </section>
           </div>
-          <Lista sugerencias={sugerencias} filtro={filtro} />
+          <Lista sugerencias={sugerencias} filtro={filtro} puedeArmar={puedeArmar} />
         </>
       )}
     </>

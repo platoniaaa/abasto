@@ -73,6 +73,16 @@ class Accion(StrEnum):
     CONTRATO_ENCARGO_ACEPTADO = "contrato_encargo.aceptado"
     PRIVACIDAD_SOLICITUD_ATENDIDA = "privacidad.solicitud_atendida"
     CONVERSACION_LEIDA_POR_SOPORTE = "conversacion.leida_por_soporte"
+    ORDEN_COMPRA_CREADA = "orden_compra.creada"
+    ORDEN_COMPRA_LINEA_CAMBIADA = "orden_compra.linea_cambiada"
+    ORDEN_COMPRA_LINEA_QUITADA = "orden_compra.linea_quitada"
+    ORDEN_COMPRA_APROBACION_PEDIDA = "orden_compra.aprobacion_pedida"
+    ORDEN_COMPRA_RETIRADA = "orden_compra.retirada"
+    ORDEN_COMPRA_APROBADA = "orden_compra.aprobada"
+    ORDEN_COMPRA_RECHAZADA = "orden_compra.rechazada"
+    ORDEN_COMPRA_ENVIADA = "orden_compra.enviada"
+    ORDEN_COMPRA_CERRADA_CON_FALTANTE = "orden_compra.cerrada_con_faltante"
+    RECEPCION_REGISTRADA = "recepcion.registrada"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -159,6 +169,16 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.PRIVACIDAD_SOLICITUD_ATENDIDA: "Atendió una solicitud de privacidad",
     Accion.CONVERSACION_LEIDA_POR_SOPORTE: "Leyó una conversación en modo soporte",
     Accion.MANTENCION_MIGRACION_DATOS: "Aplicó una migración de datos",
+    Accion.ORDEN_COMPRA_CREADA: "Creó una orden de compra",
+    Accion.ORDEN_COMPRA_LINEA_CAMBIADA: "Cambió una línea de una orden de compra",
+    Accion.ORDEN_COMPRA_LINEA_QUITADA: "Quitó una línea de una orden de compra",
+    Accion.ORDEN_COMPRA_APROBACION_PEDIDA: "Pidió la aprobación de una orden de compra",
+    Accion.ORDEN_COMPRA_RETIRADA: "Retiró la solicitud de aprobación de una orden de compra",
+    Accion.ORDEN_COMPRA_APROBADA: "Aprobó una orden de compra",
+    Accion.ORDEN_COMPRA_RECHAZADA: "Rechazó una orden de compra",
+    Accion.ORDEN_COMPRA_ENVIADA: "Marcó como enviada una orden de compra",
+    Accion.ORDEN_COMPRA_CERRADA_CON_FALTANTE: "Cerró una orden de compra con faltante",
+    Accion.RECEPCION_REGISTRADA: "Registró una recepción",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
 

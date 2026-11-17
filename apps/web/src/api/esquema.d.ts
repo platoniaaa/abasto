@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/v1/abastin/conversaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar
+         * @description Las conversaciones propias, la más reciente primero.
+         */
+        get: operations["listar_api_v1_abastin_conversaciones_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/conversaciones/{conversacion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver */
+        get: operations["ver_api_v1_abastin_conversaciones__conversacion_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/estado": {
         parameters: {
             query?: never;
@@ -32,7 +69,7 @@ export interface paths {
         put?: never;
         /**
          * Preguntar
-         * @description Responde con las herramientas de solo lectura. Sin clave responde 200 con `disponible: false`: no es un error de la app.
+         * @description Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo.
          */
         post: operations["preguntar_api_v1_abastin_mensajes_post"];
         delete?: never;
@@ -516,13 +553,13 @@ export interface paths {
         };
         /**
          * Listar
-         * @description Las órdenes de la empresa.
+         * @description Las órdenes de la empresa (el Encargado ve solo las de sus sucursales).
          */
         get: operations["listar_api_v1_ordenes_get"];
         put?: never;
         /**
          * Armar
-         * @description Arma los borradores por proveedor y sucursal desde la corrida vigente.
+         * @description Arma los borradores por proveedor y sucursal desde la corrida vigente, con todas las sugerencias o con las elegidas.
          */
         post: operations["armar_api_v1_ordenes_post"];
         delete?: never;
@@ -540,7 +577,7 @@ export interface paths {
         };
         /**
          * Ver
-         * @description Una orden con sus líneas.
+         * @description Una orden con sus líneas, lo recibido y sus recepciones.
          */
         get: operations["ver_api_v1_ordenes__orden_id__get"];
         put?: never;
@@ -551,7 +588,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ordenes/{orden_id}/enviar": {
+    "/api/v1/ordenes/{orden_id}/aprobar": {
         parameters: {
             query?: never;
             header?: never;
@@ -561,10 +598,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Enviar
-         * @description Marca la orden como enviada (no manda ningún correo).
+         * Aprobar
+         * @description `borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007).
          */
-        post: operations["enviar_api_v1_ordenes__orden_id__enviar_post"];
+        post: operations["aprobar_api_v1_ordenes__orden_id__aprobar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/cerrar_con_faltante": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cerrar Con Faltante
+         * @description Deja de esperar el saldo (04 RF-COM-018): deja de ser tránsito.
+         */
+        post: operations["cerrar_con_faltante_api_v1_ordenes__orden_id__cerrar_con_faltante_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -591,6 +648,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/{orden_id}/lineas/{linea_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Quitar Linea
+         * @description Quita una línea del borrador.
+         */
+        delete: operations["quitar_linea_api_v1_ordenes__orden_id__lineas__linea_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar Linea
+         * @description Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador.
+         */
+        patch: operations["cambiar_linea_api_v1_ordenes__orden_id__lineas__linea_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/marcar_enviada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marcar Enviada
+         * @description `aprobada` → `enviada` después de descargarla o enviarla por otro medio (04 RF-COM-012). No manda ningún correo.
+         */
+        post: operations["marcar_enviada_api_v1_ordenes__orden_id__marcar_enviada_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{orden_id}/pdf": {
         parameters: {
             query?: never;
@@ -605,6 +706,86 @@ export interface paths {
         get: operations["descargar_pdf_api_v1_ordenes__orden_id__pdf_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/pedir_aprobacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pedir Aprobacion
+         * @description `borrador` → `por_aprobar` (04 RF-COM-006).
+         */
+        post: operations["pedir_aprobacion_api_v1_ordenes__orden_id__pedir_aprobacion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/rechazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rechazar
+         * @description `por_aprobar` → `borrador` con el motivo (04 RF-COM-007.CA4).
+         */
+        post: operations["rechazar_api_v1_ordenes__orden_id__rechazar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/retirar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retirar
+         * @description `por_aprobar` → `borrador`, por quien la creó o un Administrador (04 RF-COM-006.CA4).
+         */
+        post: operations["retirar_api_v1_ordenes__orden_id__retirar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recepciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registrar Recepcion
+         * @description Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`.
+         */
+        post: operations["registrar_recepcion_api_v1_recepciones_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -951,6 +1132,11 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** ArmarEntrada */
+        ArmarEntrada: {
+            /** Sugerencia Ids */
+            sugerencia_ids?: string[] | null;
+        };
         /** CalculoEntrada */
         CalculoEntrada: {
             /**
@@ -1018,6 +1204,33 @@ export interface components {
             limite_sucursales: number;
             /** Limite Usuarios */
             limite_usuarios: number;
+        };
+        /** ConversacionDetalle */
+        ConversacionDetalle: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mensajes */
+            mensajes: components["schemas"]["MensajeGuardado"][];
+        };
+        /** ConversacionResumen */
+        ConversacionResumen: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mensajes */
+            mensajes: number;
+            /** Titulo */
+            titulo: string;
+            /**
+             * Ultima Actividad En
+             * Format: date-time
+             */
+            ultima_actividad_en: string;
         };
         /** Corrida */
         Corrida: {
@@ -1246,6 +1459,15 @@ export interface components {
              */
             zona_horaria: "America/Santiago";
         };
+        /** EnvioEntrada */
+        EnvioEntrada: {
+            /**
+             * Medio Envio
+             * @default externo
+             * @enum {string}
+             */
+            medio_envio: "pdf" | "excel" | "externo";
+        };
         /** ErrorFilaSalida */
         ErrorFilaSalida: {
             /** Columna */
@@ -1261,6 +1483,7 @@ export interface components {
             aviso: string | null;
             /** Disponible */
             disponible: boolean;
+            uso: components["schemas"]["UsoAbastin"];
         };
         /**
          * FuncionesPlan
@@ -1356,6 +1579,23 @@ export interface components {
             /** Vence En */
             vence_en: string;
         };
+        /** LineaEntrada */
+        LineaEntrada: {
+            /** Cantidad */
+            cantidad: number | string;
+            /** Motivo */
+            motivo?: string | null;
+        };
+        /** LineaRecibidaEntrada */
+        LineaRecibidaEntrada: {
+            /** Cantidad */
+            cantidad: number | string;
+            /**
+             * Linea Id
+             * Format: uuid
+             */
+            linea_id: string;
+        };
         /** MembresiaSalida */
         MembresiaSalida: {
             /** Creado En */
@@ -1383,15 +1623,22 @@ export interface components {
             sucursal_ids: string[];
             usuario: components["schemas"]["UsuarioDeMembresia"];
         };
-        /** MensajeAbastin */
-        MensajeAbastin: {
+        /** MensajeGuardado */
+        MensajeGuardado: {
             /**
-             * Autor
-             * @enum {string}
+             * Creado En
+             * Format: date-time
              */
-            autor: "persona" | "abastin";
+            creado_en: string;
+            /** Rol */
+            rol: string;
             /** Texto */
             texto: string;
+        };
+        /** MotivoEntrada */
+        MotivoEntrada: {
+            /** Motivo */
+            motivo: string;
         };
         /** Onboarding */
         Onboarding: {
@@ -1412,11 +1659,17 @@ export interface components {
             /** Detalle */
             detalle: components["schemas"]["OrdenLinea"][];
             orden: components["schemas"]["OrdenResumen"];
+            /** Recepciones */
+            recepciones: components["schemas"]["RecepcionResumen"][];
         };
         /** OrdenLinea */
         OrdenLinea: {
             /** Cantidad */
             cantidad: number;
+            /** Cantidad Cancelada */
+            cantidad_cancelada: number;
+            /** Cantidad Recibida */
+            cantidad_recibida: number;
             /** Cantidad Sugerida */
             cantidad_sugerida: number | null;
             /** Codigo */
@@ -1425,13 +1678,28 @@ export interface components {
             costo_unitario_clp: number;
             /** Descripcion */
             descripcion: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Monto Linea Clp */
             monto_linea_clp: number;
             /** Motivo Cambio */
             motivo_cambio: string | null;
+            /** Revision */
+            revision: number;
+            /** Saldo */
+            saldo: number;
         };
         /** OrdenResumen */
         OrdenResumen: {
+            /** Aprobada En */
+            aprobada_en: string | null;
+            /** Aprobada Por */
+            aprobada_por: string | null;
+            /** Cerrada En */
+            cerrada_en: string | null;
             /**
              * Creado En
              * Format: date-time
@@ -1439,6 +1707,8 @@ export interface components {
             creado_en: string;
             /** Estado */
             estado: string;
+            /** Estado Texto */
+            estado_texto: string;
             /** Fecha Envio */
             fecha_envio: string | null;
             /**
@@ -1448,12 +1718,20 @@ export interface components {
             id: string;
             /** Lineas */
             lineas: number;
+            /** Medio Envio */
+            medio_envio: string | null;
             /** Monto Total Clp */
             monto_total_clp: number;
+            /** Motivo Cierre Texto */
+            motivo_cierre_texto: string | null;
+            /** Motivo Rechazo */
+            motivo_rechazo: string | null;
             /** Numero */
             numero: number;
             /** Proveedor */
             proveedor: string;
+            /** Revision */
+            revision: number;
             /** Sucursal */
             sucursal: string;
         };
@@ -1486,19 +1764,71 @@ export interface components {
         };
         /** PreguntaAbastin */
         PreguntaAbastin: {
-            /** Mensajes */
-            mensajes: components["schemas"]["MensajeAbastin"][];
+            /** Conversacion Id */
+            conversacion_id?: string | null;
+            /** Mensaje Cliente Id */
+            mensaje_cliente_id?: string | null;
             /** Producto */
             producto?: string | null;
+            /** Texto */
+            texto: string;
+        };
+        /** RecepcionEntrada */
+        RecepcionEntrada: {
+            /**
+             * Fecha Recepcion
+             * Format: date
+             */
+            fecha_recepcion: string;
+            /** Lineas */
+            lineas: components["schemas"]["LineaRecibidaEntrada"][];
+            /** Numero Documento */
+            numero_documento?: string | null;
+            /**
+             * Orden Compra Id
+             * Format: uuid
+             */
+            orden_compra_id: string;
+        };
+        /** RecepcionRegistrada */
+        RecepcionRegistrada: {
+            /** Estado */
+            estado: string;
+            /** Estado Texto */
+            estado_texto: string;
+        };
+        /** RecepcionResumen */
+        RecepcionResumen: {
+            /**
+             * Fecha Recepcion
+             * Format: date
+             */
+            fecha_recepcion: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Numero Documento */
+            numero_documento: string | null;
+            /** Registrada Por */
+            registrada_por: string | null;
+            /** Unidades */
+            unidades: number;
         };
         /** RespuestaAbastin */
         RespuestaAbastin: {
+            /** Conversacion Id */
+            conversacion_id: string | null;
             /** Disponible */
             disponible: boolean;
             /** Herramientas */
             herramientas: string[];
             /** Texto */
             texto: string;
+            /** Tope Alcanzado */
+            tope_alcanzado: boolean;
+            uso: components["schemas"]["UsoAbastin"] | null;
         };
         /** RespuestaLista[InvitacionSalida] */
         RespuestaLista_InvitacionSalida_: {
@@ -1714,6 +2044,19 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** UsoAbastin */
+        UsoAbastin: {
+            /** Alcanzado */
+            alcanzado: boolean;
+            /** Aviso */
+            aviso: boolean;
+            /** Fraccion */
+            fraccion: number;
+            /** Tope Usd */
+            tope_usd: number;
+            /** Usado Usd */
+            usado_usd: number;
+        };
         /**
          * UsuarioDeMembresia
          * @description La persona de una membresía. Sin `tiene_2fa` hasta B10 (C3).
@@ -1779,6 +2122,57 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listar_api_v1_abastin_conversaciones_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversacionResumen"][];
+                };
+            };
+        };
+    };
+    ver_api_v1_abastin_conversaciones__conversacion_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversacion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversacionDetalle"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     estado_api_v1_abastin_estado_get: {
         parameters: {
             query?: never;
@@ -2557,7 +2951,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ArmarEntrada"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -2566,6 +2964,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrdenesArmadas"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2601,7 +3008,7 @@ export interface operations {
             };
         };
     };
-    enviar_api_v1_ordenes__orden_id__enviar_post: {
+    aprobar_api_v1_ordenes__orden_id__aprobar_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2611,6 +3018,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cerrar_con_faltante_api_v1_ordenes__orden_id__cerrar_con_faltante_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MotivoEntrada"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {
@@ -2661,6 +3101,107 @@ export interface operations {
             };
         };
     };
+    quitar_linea_api_v1_ordenes__orden_id__lineas__linea_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                orden_id: string;
+                linea_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cambiar_linea_api_v1_ordenes__orden_id__lineas__linea_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                orden_id: string;
+                linea_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marcar_enviada_api_v1_ordenes__orden_id__marcar_enviada_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EnvioEntrada"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     descargar_pdf_api_v1_ordenes__orden_id__pdf_get: {
         parameters: {
             query?: never;
@@ -2679,6 +3220,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pedir_aprobacion_api_v1_ordenes__orden_id__pedir_aprobacion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rechazar_api_v1_ordenes__orden_id__rechazar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MotivoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retirar_api_v1_ordenes__orden_id__retirar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    registrar_recepcion_api_v1_recepciones_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecepcionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecepcionRegistrada"];
                 };
             };
             /** @description Validation Error */

@@ -3,3 +3,4 @@
 # Formato: `<tabla>.<columna>` + TAB + justificación. Las líneas que parten con `#` y las vacías se ignoran.
 # 06 RF-PRU-001.CA7. Sin filas en B0; la Tarea 4 de B1 suma la del proveedor de correo.
 envio_correo.proveedor_mensaje_id	Id del mensaje en el proveedor de correo (buzón local en B1, Resend después); no es la entidad proveedor (07 RF-BD-031)
+mensaje.mensaje_cliente_id	Id que genera la web para no guardar dos veces la misma pregunta; no es la entidad mensaje (07 RF-BD-016.CA2)

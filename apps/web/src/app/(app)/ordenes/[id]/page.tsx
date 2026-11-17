@@ -1,12 +1,33 @@
+import { randomUUID } from "node:crypto";
+
 import { notFound, redirect } from "next/navigation";
 
 import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
 import { clp, num } from "../../../../lib/flujo";
+import { puedo } from "../../../../lib/rol";
+import { ChipEstado } from "../estado";
 
 type Detalle = {
-  orden: { id: string; numero: number; estado: string; proveedor: string; sucursal: string; monto_total_clp: number };
+  orden: {
+    id: string;
+    revision: number;
+    numero: number;
+    estado: string;
+    estado_texto: string;
+    proveedor: string;
+    sucursal: string;
+    monto_total_clp: number;
+    fecha_envio: string | null;
+    aprobada_por: string | null;
+    aprobada_en: string | null;
+    motivo_rechazo: string | null;
+    medio_envio: string | null;
+    motivo_cierre_texto: string | null;
+  };
   detalle: {
+    id: string;
+    revision: number;
     codigo: string;
     descripcion: string;
     cantidad: number;
@@ -14,78 +35,262 @@ type Detalle = {
     monto_linea_clp: number;
     cantidad_sugerida: number | null;
     motivo_cambio: string | null;
+    cantidad_recibida: number;
+    cantidad_cancelada: number;
+    saldo: number;
   }[];
+  recepciones: { id: string; fecha_recepcion: string; numero_documento: string | null; registrada_por: string | null; unidades: number }[];
 };
 
-async function enviar(id: string) {
-  "use server";
-  await llamarApi(`/api/v1/ordenes/${id}/enviar`, { metodo: "POST" });
-  redirect(`/ordenes/${id}`);
+const MEDIOS: Record<string, string> = { pdf: "PDF", excel: "Excel", correo: "correo", externo: "otro medio" };
+const EDITABLES = new Set(["borrador", "aprobada"]);
+const ABIERTAS = new Set(["enviada", "recepcion_parcial"]);
+
+const hoySantiago = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });
+const fechaCl = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "—");
+
+type Resultado = { ok: true } | { ok: false; error: { mensaje: string; campos?: { mensaje: string }[] } };
+
+function volver(id: string, r: Resultado, ok?: string): never {
+  if (!r.ok) redirect(`/ordenes/${id}?error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}`);
+  redirect(`/ordenes/${id}${ok ? `?ok=${encodeURIComponent(ok)}` : ""}`);
 }
 
-export default async function Orden({ params }: { params: Promise<{ id: string }> }) {
+async function transicion(id: string, accion: string, ok: string, datos?: FormData) {
+  "use server";
+  const motivo = datos ? String(datos.get("motivo") ?? "").trim() : "";
+  const medio = datos ? String(datos.get("medio_envio") ?? "") : "";
+  const cuerpo = motivo ? { motivo } : medio ? { medio_envio: medio } : undefined;
+  volver(id, await llamarApi(`/api/v1/ordenes/${id}/${accion}`, { metodo: "POST", cuerpo }), ok);
+}
+
+async function cambiarLinea(id: string, linea: string, revision: number, datos: FormData) {
+  "use server";
+  const motivo = String(datos.get("motivo") ?? "").trim();
+  const cuerpo = { cantidad: String(datos.get("cantidad") ?? "0"), motivo: motivo || null };
+  volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "PATCH", cuerpo, revision }), "Guardé la línea.");
+}
+
+async function quitarLinea(id: string, linea: string, revision: number) {
+  "use server";
+  volver(id, await llamarApi(`/api/v1/ordenes/${id}/lineas/${linea}`, { metodo: "DELETE", revision }), "Quité la línea.");
+}
+
+async function recibir(id: string, revision: number, lineas: string[], datos: FormData) {
+  "use server";
+  const cuerpo = {
+    orden_compra_id: id,
+    fecha_recepcion: String(datos.get("fecha_recepcion") ?? hoySantiago()),
+    numero_documento: String(datos.get("numero_documento") ?? "").trim() || null,
+    lineas: lineas.map((linea) => ({ linea_id: linea, cantidad: String(datos.get(`recibido_${linea}`) || "0") })),
+  };
+  const r = await llamarApi<{ estado_texto: string }>("/api/v1/recepciones", { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() });
+  volver(id, r, r.ok ? `Recepción registrada. La OC queda: ${r.datos.estado_texto}.` : undefined);
+}
+
+export default async function Orden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { id } = await params;
-  const r = await llamarApi<Detalle>(`/api/v1/ordenes/${id}`);
+  const { error, ok } = await searchParams;
+  const [r, puedeEditar, puedeAprobar, puedeEnviar, puedeRecibir] = await Promise.all([
+    llamarApi<Detalle>(`/api/v1/ordenes/${id}`),
+    puedo("ordenes_compra.editar"),
+    puedo("ordenes_compra.aprobar"),
+    puedo("ordenes_compra.enviar"),
+    puedo("recepciones.registrar"),
+  ]);
   if (!r.ok) {
     if (r.estado === 404 || r.estado === 422) notFound();
     return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   }
-  const { orden, detalle } = r.datos;
+  const { orden, detalle, recepciones } = r.datos;
+  const estado = orden.estado;
+  const editable = puedeEditar && EDITABLES.has(estado);
+  const enviada = !["borrador", "por_aprobar", "aprobada"].includes(estado);
+  const abierta = ABIERTAS.has(estado);
+  const conSaldo = detalle.filter((l) => l.saldo > 0);
   return (
     <>
       <div className="encabezado">
         <div>
           <h1>Orden de compra N° {orden.numero}</h1>
-          <p className="sec">
+          <p className="sec sin-margen">
             {orden.proveedor} · {orden.sucursal}
           </p>
+          {orden.aprobada_por && <p className="sec sin-margen">Aprobada por {orden.aprobada_por}</p>}
+          {orden.fecha_envio && (
+            <p className="sec sin-margen">
+              Enviada el {fechaCl(orden.fecha_envio)}
+              {orden.medio_envio ? ` por ${MEDIOS[orden.medio_envio] ?? orden.medio_envio}` : ""}
+            </p>
+          )}
         </div>
-        <span className={orden.estado === "enviada" ? "chip verde" : "chip neutro"}>{orden.estado === "enviada" ? "Enviada" : "Borrador"}</span>
+        <ChipEstado estado={estado} texto={orden.estado_texto} />
         <div className="der">
-        <a className="btn sec2" href={`/flujo/archivo/ordenes/${id}/excel`}>Descargar Excel</a>
-        <a className="btn sec2" href={`/flujo/archivo/ordenes/${id}/pdf`}>Descargar PDF</a>
-        {orden.estado === "borrador" && (
-          <form action={enviar.bind(null, id)}>
-            <button className="btn" type="submit">
-              Marcar como enviada
-            </button>
-          </form>
-        )}
+          {estado !== "borrador" && estado !== "por_aprobar" && (
+            <>
+              <a className="btn sec2" href={`/flujo/archivo/ordenes/${id}/excel`}>Descargar Excel</a>
+              <a className="btn sec2" href={`/flujo/archivo/ordenes/${id}/pdf`}>Descargar PDF</a>
+            </>
+          )}
+          {estado === "borrador" && puedeEditar && (
+            <form action={transicion.bind(null, id, "pedir_aprobacion", "La OC quedó esperando aprobación.")}>
+              <button className={puedeAprobar ? "btn sec2" : "btn"} type="submit">Pedir aprobación</button>
+            </form>
+          )}
+          {(estado === "borrador" || estado === "por_aprobar") && puedeAprobar && (
+            <form action={transicion.bind(null, id, "aprobar", "Aprobaste la OC.")}>
+              <button className="btn" type="submit">Aprobar</button>
+            </form>
+          )}
+          {estado === "por_aprobar" && puedeEditar && (
+            <form action={transicion.bind(null, id, "retirar", "Retiraste la solicitud: la OC volvió a borrador.")}>
+              <button className="btn fantasma" type="submit">Retirar</button>
+            </form>
+          )}
         </div>
       </div>
+      {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+      {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      {orden.motivo_rechazo && estado === "borrador" && (
+        <div className="aviso alerta" role="status"><p>Volvió a borrador: {orden.motivo_rechazo}</p></div>
+      )}
+      {estado === "aprobada" && puedeEditar && (
+        <div className="aviso info" role="status"><p>Si cambias esta OC, vuelve a borrador y hay que aprobarla de nuevo.</p></div>
+      )}
+      {estado === "por_aprobar" && !puedeAprobar && (
+        <div className="aviso info" role="status"><p>La OC espera que un Administrador la apruebe. Mientras tanto no se puede cambiar.</p></div>
+      )}
+      {estado === "por_aprobar" && puedeAprobar && (
+        <form className="tarjeta filtros mb" action={transicion.bind(null, id, "rechazar", "Rechazaste la OC: volvió a borrador.")}>
+          <div className="campo">
+            <label htmlFor="motivo-rechazo">Rechazar con motivo</label>
+            <input id="motivo-rechazo" name="motivo" type="text" required minLength={3} maxLength={300} />
+          </div>
+          <button className="btn sec2" type="submit">Rechazar</button>
+        </form>
+      )}
+      {estado === "aprobada" && puedeEnviar && (
+        <form className="tarjeta filtros mb" action={transicion.bind(null, id, "marcar_enviada", "La OC quedó enviada: su saldo cuenta como en camino.")}>
+          <div className="campo">
+            <label htmlFor="medio">¿Cómo se la mandaste al proveedor?</label>
+            <select id="medio" name="medio_envio" defaultValue="pdf">
+              <option value="pdf">PDF</option>
+              <option value="excel">Excel</option>
+              <option value="externo">Por otro medio</option>
+            </select>
+          </div>
+          <button className="btn" type="submit">Marcar como enviada</button>
+        </form>
+      )}
       <div className="tabla-cont" role="region" aria-label="Líneas de la orden" tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Código</th>
-            <th scope="col">Descripción</th>
-            <th scope="col" className="num">Cantidad</th>
-            <th scope="col" className="num">Costo</th>
-            <th scope="col" className="num">Total</th>
-            <th scope="col">Cambio</th>
-          </tr>
-        </thead>
-        <tbody>
-          {detalle.map((l) => (
-            <tr key={l.codigo}>
-              <td className="cod">{l.codigo}</td>
-              <td>{l.descripcion}</td>
-              <td className="num">{num(l.cantidad)}</td>
-              <td className="num">{clp(l.costo_unitario_clp)}</td>
-              <td className="num">{clp(l.monto_linea_clp)}</td>
-              <td>{l.motivo_cambio ? `${l.motivo_cambio} (motor: ${num(l.cantidad_sugerida)})` : ""}</td>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Código</th>
+              <th scope="col">Descripción</th>
+              <th scope="col" className="num">Cantidad</th>
+              <th scope="col" className="num">Costo</th>
+              <th scope="col" className="num">Total</th>
+              {enviada && <th scope="col" className="num">Recibido</th>}
+              {enviada && <th scope="col" className="num">En camino</th>}
+              <th scope="col">Cambio</th>
+              {editable && <th scope="col">Editar</th>}
             </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colSpan={4}>Total sin IVA</td>
-            <td className="num">{clp(orden.monto_total_clp)}</td>
-            <td />
-          </tr>
-        </tfoot>
-      </table>
+          </thead>
+          <tbody>
+            {detalle.map((l) => (
+              <tr key={l.id}>
+                <td className="cod">{l.codigo}</td>
+                <td>{l.descripcion}</td>
+                <td className="num">{num(l.cantidad)}</td>
+                <td className="num">{clp(l.costo_unitario_clp)}</td>
+                <td className="num">{clp(l.monto_linea_clp)}</td>
+                {enviada && (
+                  <td className="num">
+                    {num(l.cantidad_recibida)}
+                    {l.cantidad_cancelada > 0 && <div className="sec">cancelado {num(l.cantidad_cancelada)}</div>}
+                  </td>
+                )}
+                {enviada && <td className="num">{num(l.saldo)}</td>}
+                <td>{l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}</td>
+                {editable && (
+                  <td>
+                    <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id, l.revision)}>
+                      <label className="oculto-visual" htmlFor={`cant-${l.id}`}>Cantidad de {l.codigo}</label>
+                      <input id={`cant-${l.id}`} name="cantidad" type="number" min={0} step="any" defaultValue={l.cantidad} />
+                      <label className="oculto-visual" htmlFor={`mot-${l.id}`}>Motivo del cambio de {l.codigo}</label>
+                      <input id={`mot-${l.id}`} name="motivo" type="text" maxLength={300} placeholder="Motivo si te apartas de lo sugerido" defaultValue={l.motivo_cambio ?? ""} />
+                      <button className="btn sec2 peq" type="submit">Guardar</button>
+                    </form>
+                    <form action={quitarLinea.bind(null, id, l.id, l.revision)}>
+                      <button className="btn fantasma peq" type="submit">Quitar</button>
+                    </form>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={4}>Total sin IVA</td>
+              <td className="num">{clp(orden.monto_total_clp)}</td>
+              <td colSpan={(enviada ? 3 : 1) + (editable ? 1 : 0)} />
+            </tr>
+          </tfoot>
+        </table>
       </div>
+      {abierta && puedeRecibir && (
+        <section className="tarjeta mt" aria-labelledby="t-rec">
+          <h2 id="t-rec">Registrar recepción</h2>
+          <p className="sec">Anota cuánto llegó de cada producto. Por defecto, lo que falta por llegar.</p>
+          <form action={recibir.bind(null, id, orden.revision, conSaldo.map((l) => l.id))}>
+            <div className="form-grid">
+              <div className="campo">
+                <label htmlFor="fecha_recepcion">Fecha de recepción</label>
+                <input id="fecha_recepcion" name="fecha_recepcion" type="date" required defaultValue={hoySantiago()} max={hoySantiago()} min={orden.fecha_envio ?? undefined} />
+              </div>
+              <div className="campo">
+                <label htmlFor="numero_documento">Guía o factura (opcional)</label>
+                <input id="numero_documento" name="numero_documento" type="text" maxLength={60} />
+              </div>
+              {conSaldo.map((l) => (
+                <div className="campo" key={l.id}>
+                  <label htmlFor={`recibido_${l.id}`}>{l.descripcion || l.codigo} (faltan {num(l.saldo)} u)</label>
+                  <input id={`recibido_${l.id}`} name={`recibido_${l.id}`} type="number" min={0} step="any" defaultValue={l.saldo} />
+                </div>
+              ))}
+            </div>
+            <button className="btn mt" type="submit">Guardar recepción</button>
+          </form>
+          {puedeEditar && (
+            <form className="filtros mt" action={transicion.bind(null, id, "cerrar_con_faltante", "Cerraste la OC: lo que faltaba dejó de contar como en camino.")}>
+              <div className="campo">
+                <label htmlFor="motivo-cierre">¿Dejas de esperar lo que falta? Motivo</label>
+                <input id="motivo-cierre" name="motivo" type="text" required minLength={3} maxLength={300} />
+              </div>
+              <button className="btn fantasma" type="submit">Cerrar con faltante</button>
+            </form>
+          )}
+        </section>
+      )}
+      {recepciones.length > 0 && (
+        <section className="tarjeta mt" aria-labelledby="t-hist">
+          <h2 id="t-hist">Recepciones</h2>
+          <ul className="lista-limpia">
+            {recepciones.map((x) => (
+              <li className="fila-dato" key={x.id}>
+                <span>
+                  {fechaCl(x.fecha_recepcion)}
+                  {x.numero_documento ? ` · documento ${x.numero_documento}` : ""}
+                  {x.registrada_por ? ` · ${x.registrada_por}` : ""}
+                </span>
+                <span>{num(x.unidades)} u</span>
+              </li>
+            ))}
+          </ul>
+          {orden.motivo_cierre_texto && <p className="sec">Cerrada con faltante: {orden.motivo_cierre_texto}</p>}
+        </section>
+      )}
     </>
   );
 }

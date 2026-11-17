@@ -85,6 +85,7 @@ def test_tablas_solo_insercion_con_disparador(conexion_migrada) -> None:
 @pytest.mark.objetos_rotos
 @pytest.mark.criterio("RF-BD-020.CA1")
 def test_tablas_solo_insercion_sin_disparador_detecta_tabla(conexion_desechable) -> None:
+    conexion_desechable.execute("DROP TABLE abasto.consumo_ia CASCADE")  # la real ya tiene sus disparadores
     conexion_desechable.execute("CREATE TABLE abasto.consumo_ia (id uuid PRIMARY KEY)")
     assert tablas_solo_insercion_sin_disparador(conexion_desechable, TABLAS_SOLO_INSERCION) == [
         Hallazgo("solo_insercion_sin_disparador", "abasto.consumo_ia", "falta consumo_ia_prohibir_cambio"),

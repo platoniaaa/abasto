@@ -88,8 +88,10 @@ def test_flujo_completo_con_numeros_a_mano(cuentas: Any) -> None:
     assert pdf.content.startswith(b"%PDF-1.4")
     assert b"$60.000" in pdf.content
 
-    assert cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/enviar", headers=cab).status_code == 204
-    assert cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/enviar", headers=cab).status_code == 409
+    assert cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/marcar_enviada", headers=cab).status_code == 409  # sin aprobar
+    assert cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/aprobar", headers=cab).status_code == 204
+    assert cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/marcar_enviada", headers=cab).status_code == 204
+    assert cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/marcar_enviada", headers=cab).status_code == 409
     # Lo enviado queda en tránsito: 30 + 60 ya supera el punto de reorden y no se vuelve a sugerir.
     _calcular(cuentas, cab)
     fila = cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"][0]
@@ -112,7 +114,8 @@ def test_una_empresa_no_ve_ni_toca_datos_de_otra(cuentas: Any) -> None:
     for metodo, ruta, cuerpo in (
         ("GET", f"/api/v1/ordenes/{orden_id}", None),
         ("GET", f"/api/v1/ordenes/{orden_id}/pdf", None),
-        ("POST", f"/api/v1/ordenes/{orden_id}/enviar", None),
+        ("POST", f"/api/v1/ordenes/{orden_id}/aprobar", None),
+        ("POST", f"/api/v1/ordenes/{orden_id}/marcar_enviada", None),
         ("POST", f"/api/v1/sugerencias/{sugerencia['id']}/ajuste", {"cantidad": "1", "motivo": "Intruso"}),
     ):
         assert cuentas.cliente.request(metodo, ruta, json=cuerpo, headers=cab_b).status_code == 404

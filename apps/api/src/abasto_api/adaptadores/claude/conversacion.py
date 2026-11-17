@@ -28,9 +28,40 @@ class ClienteClaude(Protocol):
 
 
 @dataclass(frozen=True)
+class Llamada:
+    """Lo que costó una llamada al modelo, para `consumo_ia` (07 RF-BD-016). Un cliente sin `usage` cuenta 0."""
+
+    modelo: str
+    tokens_entrada: int
+    tokens_salida: int
+    tokens_cache_lectura: int
+    tokens_cache_escritura: int
+    stop_reason: str | None
+    id_solicitud: str | None
+
+
+@dataclass(frozen=True)
 class Respuesta:
     texto: str
     herramientas: tuple[str, ...]
+    llamadas: tuple[Llamada, ...] = ()
+
+
+def _llamada(respuesta: Any) -> Llamada:
+    uso = getattr(respuesta, "usage", None)
+
+    def tokens(nombre: str) -> int:
+        return int(getattr(uso, nombre, 0) or 0)
+
+    return Llamada(
+        modelo=str(getattr(respuesta, "model", None) or MODELO),
+        tokens_entrada=tokens("input_tokens"),
+        tokens_salida=tokens("output_tokens"),
+        tokens_cache_lectura=tokens("cache_read_input_tokens"),
+        tokens_cache_escritura=tokens("cache_creation_input_tokens"),
+        stop_reason=getattr(respuesta, "stop_reason", None),
+        id_solicitud=getattr(respuesta, "id", None) if isinstance(getattr(respuesta, "id", None), str) else None,
+    )
 
 
 class ClaudeNoDisponibleError(Exception):
@@ -83,12 +114,15 @@ async def conversar(
     """Corre el bucle de herramientas hasta que Claude termina. Devuelve el texto final y las herramientas que usó."""
     historia = list(mensajes)
     usadas: list[str] = []
+    llamadas: list[Llamada] = []
     for _ in range(MAX_VUELTAS):
         respuesta = await _pedir(cliente, sistema, herramientas, historia)
+        llamadas.append(_llamada(respuesta))
         if respuesta.stop_reason == "refusal":
-            return Respuesta("No puedo ayudarte con eso. Pregúntame por tus sugerencias, productos u órdenes.", tuple(usadas))
+            texto = "No puedo ayudarte con eso. Pregúntame por tus sugerencias, productos u órdenes."
+            return Respuesta(texto, tuple(usadas), tuple(llamadas))
         if respuesta.stop_reason != "tool_use":
-            return Respuesta(_texto(respuesta.content), tuple(usadas))
+            return Respuesta(_texto(respuesta.content), tuple(usadas), tuple(llamadas))
         # El contenido vuelve completo: los bloques de razonamiento deben viajar sin cambios entre vueltas.
         historia.append({"role": "assistant", "content": respuesta.content})
         resultados = []
@@ -100,4 +134,4 @@ async def conversar(
             contenido = json.dumps(resultado, ensure_ascii=False, default=str)
             resultados.append({"type": "tool_result", "tool_use_id": bloque.id, "content": contenido})
         historia.append({"role": "user", "content": resultados})
-    return Respuesta("Me enredé revisando tus datos. ¿Me lo preguntas de otra forma?", tuple(usadas))
+    return Respuesta("Me enredé revisando tus datos. ¿Me lo preguntas de otra forma?", tuple(usadas), tuple(llamadas))
