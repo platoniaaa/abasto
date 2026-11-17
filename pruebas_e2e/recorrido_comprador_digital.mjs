@@ -88,7 +88,7 @@ paso(`el trabajador revisó la empresa en ${Math.round((Date.now() - inicio) / 1
 
 await pagina.goto(`${BASE}/inicio`);
 const resumen = (await pagina.locator("#t-abastin-propone").locator("..").locator("p").first().textContent()) ?? "";
-exigir(/órdenes? listas?: /.test(resumen), `Resumen en Inicio: ${resumen}`);
+exigir(/(1 orden lista|órdenes listas): /.test(resumen), `Resumen en Inicio: ${resumen}`);
 await foto("01-inicio-abastin-propone");
 paso(`Inicio muestra «${resumen.slice(0, 90)}…»`);
 
@@ -169,7 +169,7 @@ paso(`aviso oc.atrasada (${avisos}) y correo de seguimiento en el buzón`);
 // 6. Abastin en el panel: lista lo que propone con su herramienta (cliente simulado en local) y muestra la actividad.
 await pagina.getByRole("button", { name: "Abrir Abastin" }).click();
 await pagina.getByRole("tab", { name: "Propone" }).click();
-await pagina.locator(".panel-aba").getByText(/órdenes? listas?|No tengo órdenes nuevas/).first().waitFor();
+await pagina.locator(".panel-aba").getByText(/orden lista|órdenes listas|No tengo órdenes nuevas/).first().waitFor();
 await pagina.getByRole("tab", { name: "Conversación" }).click();
 await pagina.fill("#aba-txt", "¿Qué me propones?");
 await pagina.locator(".panel-aba").getByRole("button", { name: "Enviar" }).click();
