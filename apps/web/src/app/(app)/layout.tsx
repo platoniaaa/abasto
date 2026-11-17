@@ -1,26 +1,67 @@
 import "../maqueta.css";
+import "../plataforma.css";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { llamarApi } from "../../lib/api";
+import { COOKIE_ACCESO_SOPORTE, llamarApi } from "../../lib/api";
 import { sesionActual } from "../../lib/auth/sesion";
 import type { SesionApi } from "../../lib/entrada";
-import type { Actor } from "../../lib/permisos";
-import { MarcoFlujo } from "./MarcoFlujo";
+import { type Actor, puede } from "../../lib/permisos";
+import { type Enlace, MarcoFlujo, TRAZO_PLAN, TRAZO_TRASLADOS } from "./MarcoFlujo";
 import type { Uso } from "./PanelAbastin";
+import { salirDeSoporte } from "./soporte";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
+type SesionSoporte = { empresa_id: string; nombre_fantasia: string; alcance: string; vence_en: string; plan_codigo: string };
+type EmpresaConFunciones = NonNullable<SesionApi["empresa_activa"]> & { funciones?: Record<string, boolean> };
+
+const fecha = (iso: string) =>
+  new Date(iso).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** El super-admin solo entra aquí en modo soporte, con la franja fija de 01 RF-ADM-041.CA2. */
+async function marcoDeSoporte(children: ReactNode, nombre: string) {
+  const s = await llamarApi<SesionSoporte>("/api/v1/soporte/sesion");
+  if (!s.ok) redirect(`/plataforma/soporte-terminado?mensaje=${encodeURIComponent(s.error.mensaje)}`);
+  const d = s.datos;
+  const alcance = d.alcance === "lectura" ? "Solo ver" : "Ver y cambiar";
+  const extras: Enlace[] = d.plan_codigo === "pago" ? [{ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS }] : [];
+  const franja = (
+    <div className="franja-soporte" role="status">
+      <span>
+        <strong>Modo soporte en {d.nombre_fantasia}</strong> · {alcance} · vence el {fecha(d.vence_en)}
+      </span>
+      <form action={salirDeSoporte.bind(null, d.empresa_id)}>
+        <button className="btn sec2 peq" type="submit">
+          Salir
+        </button>
+      </form>
+    </div>
+  );
+  return (
+    <MarcoFlujo empresa={d.nombre_fantasia} detalle={`${nombre} · Equipo de Abasto · ${alcance}`} avisoAbastin={null} extras={extras} soporte={franja}>
+      {children}
+    </MarcoFlujo>
+  );
+}
 
 export default async function LayoutFlujo({ children }: { children: ReactNode }) {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
+  if (sesion.esSuperAdmin) {
+    if (!(await cookies()).get(COOKIE_ACCESO_SOPORTE)?.value) redirect("/plataforma");
+    return marcoDeSoporte(children, sesion.nombre);
+  }
   if (!sesion.empresaActivaId) redirect("/crear-empresa");
   const datos = await llamarApi<SesionApi>("/api/v1/sesion");
   if (!datos.ok || !datos.datos.empresa_activa) redirect("/entrar?error=sesion");
-  const empresa = datos.datos.empresa_activa;
+  const empresa: EmpresaConFunciones = datos.datos.empresa_activa;
   const abastin = await llamarApi<{ aviso: string | null; uso: Uso }>("/api/v1/abastin/estado");
   const plan = empresa.plan_codigo === "pago" ? "Plan Pago" : "Plan Gratis";
+  const extras: Enlace[] = [];
+  if (empresa.funciones?.red_multisucursal) extras.push({ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS });
+  if (puede("soporte.autorizar", empresa.rol as Actor)) extras.push({ ruta: "/plan", texto: "Plan y soporte", trazo: TRAZO_PLAN });
   return (
     <MarcoFlujo
       empresa={empresa.nombre_fantasia}
@@ -28,6 +69,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
       rol={empresa.rol as Actor}
       avisoAbastin={abastin.ok ? abastin.datos.aviso : null}
       usoAbastin={abastin.ok ? abastin.datos.uso : null}
+      extras={extras}
     >
       {children}
     </MarcoFlujo>

@@ -78,6 +78,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accesos_soporte": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Accesos
+         * @description Seguridad › Acceso de soporte: la historia, con cuántas lecturas hizo cada acceso (RF-PLAT-090.CA6).
+         */
+        get: operations["listar_accesos_api_v1_accesos_soporte_get"];
+        put?: never;
+        /** Dar Acceso */
+        post: operations["dar_acceso_api_v1_accesos_soporte_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accesos_soporte/{acceso_id}/autorizar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Autorizar */
+        post: operations["autorizar_api_v1_accesos_soporte__acceso_id__autorizar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accesos_soporte/{acceso_id}/rechazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rechazar */
+        post: operations["rechazar_api_v1_accesos_soporte__acceso_id__rechazar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accesos_soporte/{acceso_id}/revocar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revocar */
+        post: operations["revocar_api_v1_accesos_soporte__acceso_id__revocar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calculos": {
         parameters: {
             query?: never;
@@ -772,6 +844,239 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Plan
+         * @description 01 RF-PLAT-065: plan, funciones, límites, uso y la solicitud de Pago en curso.
+         */
+        get: operations["ver_plan_api_v1_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/accesos_soporte": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Accesos */
+        get: operations["listar_accesos_api_v1_plataforma_accesos_soporte_get"];
+        put?: never;
+        /**
+         * Pedir Acceso
+         * @description 01 RF-ADM-040: pide el acceso; lo autoriza un Administrador de la empresa.
+         */
+        post: operations["pedir_acceso_api_v1_plataforma_accesos_soporte_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/accesos_soporte/{acceso_id}/terminar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Terminar Acceso */
+        post: operations["terminar_acceso_api_v1_plataforma_accesos_soporte__acceso_id__terminar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/empresas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Empresas
+         * @description 01 RF-ADM-002: empresas con plan, estado, uso frente a límite, solicitud, alertas y soporte vigente.
+         */
+        get: operations["listar_empresas_api_v1_plataforma_empresas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/empresas/{empresa_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Empresa
+         * @description 01 RF-ADM-003: la ficha, sin datos comerciales.
+         */
+        get: operations["ver_empresa_api_v1_plataforma_empresas__empresa_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/empresas/{empresa_id}/integracion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Guardar Integracion
+         * @description La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea.
+         */
+        put: operations["guardar_integracion_api_v1_plataforma_empresas__empresa_id__integracion_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/solicitudes_plan_pago": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Solicitudes
+         * @description 01 RF-ADM-010: la bandeja, con días en el estado actual.
+         */
+        get: operations["listar_solicitudes_api_v1_plataforma_solicitudes_plan_pago_get"];
+        put?: never;
+        /**
+         * Contacto Directo
+         * @description 01 RF-ADM-011.CA1: contacto directo de una empresa en Gratis; nace en `llamada_agendada`.
+         */
+        post: operations["contacto_directo_api_v1_plataforma_solicitudes_plan_pago_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Anotar
+         * @description Las notas del fundador sobre la solicitud.
+         */
+        patch: operations["anotar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/activar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activar
+         * @description 01 RF-ADM-012: activa Pago a mano con precio, forma de cobro y límites propios opcionales.
+         */
+        post: operations["activar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__activar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/agendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agendar */
+        post: operations["agendar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__agendar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/descartar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Descartar */
+        post: operations["descartar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__descartar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/integrar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Integrar */
+        post: operations["integrar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__integrar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recepciones": {
         parameters: {
             query?: never;
@@ -886,6 +1191,104 @@ export interface paths {
          * @description Guarda la empresa del token como la última usada. 403 `SIN_EMPRESA_ACTIVA` o `MEMBRESIA_DESACTIVADA` si no es suya.
          */
         post: operations["fijar_activa_api_v1_sesion_empresa_activa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes_plan_pago": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Solicitudes */
+        get: operations["listar_solicitudes_api_v1_solicitudes_plan_pago_get"];
+        put?: never;
+        /**
+         * Pedir Pago
+         * @description 01 RF-PLAT-070: "Quiero el plan Pago". TODO(definitiva): `enlace_agenda` desde `configuracion_plataforma`.
+         */
+        post: operations["pedir_pago_api_v1_solicitudes_plan_pago_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes_plan_pago/{solicitud_id}/retirar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retirar */
+        post: operations["retirar_api_v1_solicitudes_plan_pago__solicitud_id__retirar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soporte/entrar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Entrar
+         * @description RF-ADM-041.CA1: registra `soporte.sesion_iniciada`.
+         */
+        post: operations["entrar_api_v1_soporte_entrar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soporte/salir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Salir
+         * @description RF-ADM-041.CA7: registra `soporte.sesion_terminada`.
+         */
+        post: operations["salir_api_v1_soporte_salir_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soporte/sesion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sesion De Soporte
+         * @description La franja del modo soporte: empresa, alcance y vencimiento (RF-ADM-041.CA2).
+         */
+        get: operations["sesion_de_soporte_api_v1_soporte_sesion_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1017,6 +1420,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/traslados_sugeridos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Traslados Sugeridos */
+        get: operations["traslados_sugeridos_api_v1_traslados_sugeridos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usuarios/yo": {
         parameters: {
             query?: never;
@@ -1081,10 +1501,44 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccesoDirecto */
+        AccesoDirecto: {
+            /**
+             * Alcance
+             * @default lectura
+             * @enum {string}
+             */
+            alcance: "lectura" | "lectura_escritura";
+            /**
+             * Duracion Horas
+             * @default 72
+             */
+            duracion_horas: number;
+            /** Motivo */
+            motivo: string;
+        };
         /** AceptarTerminos */
         AceptarTerminos: {
             /** Terminos Version */
             terminos_version: string;
+        };
+        /** Activar */
+        Activar: {
+            /**
+             * Forma Cobro
+             * @enum {string}
+             */
+            forma_cobro: "transferencia" | "factura";
+            /** Limite Productos */
+            limite_productos?: number | null;
+            /** Limite Sucursales */
+            limite_sucursales?: number | null;
+            /** Limite Usuarios */
+            limite_usuarios?: number | null;
+            /** Motivo */
+            motivo?: string | null;
+            /** Precio Acordado Clp */
+            precio_acordado_clp: number | string;
         };
         /**
          * ActualizarEmpresa
@@ -1125,6 +1579,14 @@ export interface components {
             /** Vende Al Publico */
             vende_al_publico?: boolean | null;
         };
+        /** Agendar */
+        Agendar: {
+            /**
+             * Fecha Llamada
+             * Format: date
+             */
+            fecha_llamada: string;
+        };
         /** AjusteEntrada */
         AjusteEntrada: {
             /** Cantidad */
@@ -1136,6 +1598,13 @@ export interface components {
         ArmarEntrada: {
             /** Sugerencia Ids */
             sugerencia_ids?: string[] | null;
+        };
+        /** Autorizar */
+        Autorizar: {
+            /** Alcance */
+            alcance?: ("lectura" | "lectura_escritura") | null;
+            /** Duracion Horas */
+            duracion_horas?: number | null;
         };
         /** CalculoEntrada */
         CalculoEntrada: {
@@ -1204,6 +1673,29 @@ export interface components {
             limite_sucursales: number;
             /** Limite Usuarios */
             limite_usuarios: number;
+        };
+        /** ContactoDirecto */
+        ContactoDirecto: {
+            /** Contacto Correo */
+            contacto_correo: string;
+            /** Contacto Nombre */
+            contacto_nombre: string;
+            /** Contacto Telefono */
+            contacto_telefono?: string | null;
+            /**
+             * Empresa Id
+             * Format: uuid
+             */
+            empresa_id: string;
+            /**
+             * Fecha Llamada
+             * Format: date
+             */
+            fecha_llamada: string;
+            /** Notas */
+            notas?: string | null;
+            /** Sucursales Estimadas */
+            sucursales_estimadas?: number | null;
         };
         /** ConversacionDetalle */
         ConversacionDetalle: {
@@ -1286,6 +1778,12 @@ export interface components {
             /** Region Codigo */
             region_codigo?: ("CL-AP" | "CL-TA" | "CL-AN" | "CL-AT" | "CL-CO" | "CL-VS" | "CL-RM" | "CL-LI" | "CL-ML" | "CL-NB" | "CL-BI" | "CL-AR" | "CL-LR" | "CL-LL" | "CL-AI" | "CL-MA") | null;
             /**
+             * Rol
+             * @default sucursal
+             * @enum {string}
+             */
+            rol: "sucursal" | "bodega_central";
+            /**
              * Vende Al Publico
              * @default true
              */
@@ -1308,6 +1806,16 @@ export interface components {
         DatosRegistro: {
             /** Nombre Fantasia */
             nombre_fantasia: string;
+        };
+        /** Descartar */
+        Descartar: {
+            /**
+             * Motivo Descarte
+             * @enum {string}
+             */
+            motivo_descarte: "no_responde" | "no_califica" | "precio" | "prefiere_gratis" | "otro";
+            /** Motivo Descarte Texto */
+            motivo_descarte_texto?: string | null;
         };
         /**
          * EmpresaActiva
@@ -1508,6 +2016,16 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Integracion */
+        Integracion: {
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "pendiente" | "en_curso" | "lista";
+            /** Notas */
+            notas?: string | null;
+        };
         /** InvitacionAceptada */
         InvitacionAceptada: {
             /**
@@ -1640,6 +2158,24 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** Notas */
+        Notas: {
+            /** Notas */
+            notas?: string | null;
+        };
+        /** NuevaSolicitud */
+        NuevaSolicitud: {
+            /** Contacto Correo */
+            contacto_correo: string;
+            /** Contacto Nombre */
+            contacto_nombre: string;
+            /** Contacto Telefono */
+            contacto_telefono?: string | null;
+            /** Notas Cliente */
+            notas_cliente?: string | null;
+            /** Sucursales Estimadas */
+            sucursales_estimadas?: number | null;
+        };
         /** Onboarding */
         Onboarding: {
             /**
@@ -1751,6 +2287,27 @@ export interface components {
             siguiente_cursor: string | null;
             /** Total */
             total: number | null;
+        };
+        /** PedirAcceso */
+        PedirAcceso: {
+            /**
+             * Alcance
+             * @default lectura
+             * @enum {string}
+             */
+            alcance: "lectura" | "lectura_escritura";
+            /**
+             * Duracion Horas
+             * @default 72
+             */
+            duracion_horas: number;
+            /**
+             * Empresa Id
+             * Format: uuid
+             */
+            empresa_id: string;
+            /** Motivo */
+            motivo: string;
         };
         /** PersonaBreve */
         PersonaBreve: {
@@ -2214,6 +2771,165 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RespuestaAbastin"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_accesos_api_v1_accesos_soporte_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    dar_acceso_api_v1_accesos_soporte_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccesoDirecto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    autorizar_api_v1_accesos_soporte__acceso_id__autorizar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                acceso_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Autorizar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rechazar_api_v1_accesos_soporte__acceso_id__rechazar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                acceso_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revocar_api_v1_accesos_soporte__acceso_id__revocar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                acceso_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3324,6 +4040,490 @@ export interface operations {
             };
         };
     };
+    ver_plan_api_v1_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    listar_accesos_api_v1_plataforma_accesos_soporte_get: {
+        parameters: {
+            query?: {
+                empresa_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pedir_acceso_api_v1_plataforma_accesos_soporte_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedirAcceso"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    terminar_acceso_api_v1_plataforma_accesos_soporte__acceso_id__terminar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                acceso_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_empresas_api_v1_plataforma_empresas_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                plan_codigo?: string | null;
+                estado?: string | null;
+                con_solicitud_abierta?: boolean;
+                sobre_limite?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_empresa_api_v1_plataforma_empresas__empresa_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    guardar_integracion_api_v1_plataforma_empresas__empresa_id__integracion_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Integracion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_solicitudes_api_v1_plataforma_solicitudes_plan_pago_get: {
+        parameters: {
+            query?: {
+                estado?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contacto_directo_api_v1_plataforma_solicitudes_plan_pago_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactoDirecto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anotar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Notas"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__activar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Activar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agendar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__agendar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Agendar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    descartar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__descartar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Descartar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    integrar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__integrar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     registrar_recepcion_api_v1_recepciones_post: {
         parameters: {
             query?: never;
@@ -3471,6 +4671,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaSesion"];
+                };
+            };
+        };
+    };
+    listar_solicitudes_api_v1_solicitudes_plan_pago_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    pedir_pago_api_v1_solicitudes_plan_pago_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NuevaSolicitud"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retirar_api_v1_solicitudes_plan_pago__solicitud_id__retirar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    entrar_api_v1_soporte_entrar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    salir_api_v1_soporte_salir_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sesion_de_soporte_api_v1_soporte_sesion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -3712,6 +5061,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    traslados_sugeridos_api_v1_traslados_sugeridos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

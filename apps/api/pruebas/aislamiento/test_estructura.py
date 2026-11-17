@@ -28,6 +28,7 @@ CONFTEST_AISLAMIENTO = RAIZ_REPO / "apps" / "api" / "pruebas" / "aislamiento" / 
 # Las tablas reales con `empresa_id` (Tareas 3 y 4 de B1) se borran antes que `empresa`, para que sus claves foráneas no cuenten.
 _SIN_TABLAS_DE_EMPRESA = (
     "DROP TABLE abasto.mensaje, abasto.consumo_ia, abasto.conversacion, abasto.recepcion_linea, abasto.recepcion, "
+    "abasto.integracion_plan_pago, abasto.resumen_empresa, abasto.resultado_traslado, "
     "abasto.onboarding, abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
     "abasto.corrida_motor, abasto.foto_stock, abasto.venta, abasto.producto_proveedor, abasto.producto, abasto.proveedor, "
     "abasto.envio_correo, abasto.clave_idempotencia, abasto.notificacion, abasto.auditoria, "

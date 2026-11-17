@@ -6,7 +6,7 @@ import { copiarCookies, llamarAuth } from "./auth/manejador";
 import { obtenerAuth } from "./auth/servidor";
 
 export type SesionApi = {
-  usuario: { id: string; nombre: string | null; correo: string };
+  usuario: { id: string; nombre: string | null; correo: string; es_super_admin?: boolean };
   empresa_activa: { id: string; nombre_fantasia: string; rol: string; plan_codigo: string } | null;
   empresa_sugerida_id: string | null;
   empresas: { empresa_id: string; nombre_fantasia: string }[];
@@ -25,6 +25,11 @@ function clienteConCookie(cookie: string): <T>(ruta: string, opciones?: Opciones
   });
 }
 
+/** Una llamada a la API con una cookie recién emitida (por ejemplo, justo después de activar la empresa). */
+export function llamarApiConCookie<T>(cookie: string, ruta: string, opciones?: OpcionesLlamada): Promise<RespuestaApi<T>> {
+  return clienteConCookie(cookie)<T>(ruta, opciones);
+}
+
 export function cookieDe(respuesta: Response): string {
   return respuesta.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 }
@@ -34,6 +39,7 @@ export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, gall
   const llamar = clienteConCookie(cookie);
   const sesion = await llamar<SesionApi>("/api/v1/sesion");
   if (!sesion.ok) return "/entrar?error=sesion";
+  if (sesion.datos.usuario.es_super_admin) return "/plataforma"; // el fundador no pertenece a empresas (01 RF-ADM-001)
   const empresaId = sesion.datos.empresa_sugerida_id ?? sesion.datos.empresas[0]?.empresa_id;
   if (!empresaId) return "/crear-empresa";
   const conCookie = new Headers(cabeceras);

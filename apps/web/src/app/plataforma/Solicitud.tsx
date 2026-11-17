@@ -1,0 +1,110 @@
+import Link from "next/link";
+
+import { ESTADO_SOLICITUD, MOTIVO_DESCARTE, type SolicitudPanel, fecha } from "../../lib/plataforma";
+import { anotarSolicitud, avanzarSolicitud } from "./acciones";
+
+/** Una solicitud de plan Pago con solo las acciones de su estado (01 RF-ADM-010.CA4 y RF-ADM-011). */
+export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel; destino: string; conEmpresa?: boolean }) {
+  const paso = (nombre: string) => avanzarSolicitud.bind(null, s.id, s.revision, nombre, destino);
+  const abierta = ["solicitada", "llamada_agendada", "integrando"].includes(s.estado);
+  return (
+    <article className="ficha-solicitud" aria-label={`Solicitud de ${s.empresa}`}>
+      <p className="sin-margen">
+        {conEmpresa && (
+          <>
+            <Link href={`/plataforma/empresas/${s.empresa_id}`}>
+              <strong>{s.empresa}</strong>
+            </Link>{" "}
+            ·{" "}
+          </>
+        )}
+        <span className="chip neutro">{ESTADO_SOLICITUD[s.estado]}</span> <span className="sec">hace {s.dias_en_estado} días en este estado</span>
+      </p>
+      <p className="sec sin-margen">
+        {s.contacto_nombre} · {s.contacto_correo}
+        {s.contacto_telefono ? ` · ${s.contacto_telefono}` : ""} · {s.origen === "desde_abasto" ? "Desde Abasto" : "Contacto directo"} · creada el{" "}
+        {fecha(s.creado_en)}
+        {s.sucursales_estimadas ? ` · ${s.sucursales_estimadas} sucursales estimadas` : ""}
+        {s.fecha_llamada ? ` · llamada el ${fecha(s.fecha_llamada)}` : ""}
+      </p>
+      {s.notas_cliente && <p className="sec sin-margen">Nota del cliente: {s.notas_cliente}</p>}
+      {(s.estado === "solicitada" || s.estado === "llamada_agendada") && (
+        <form action={paso("agendar")}>
+          <div className="campo">
+            <label htmlFor={`f-${s.id}`}>{s.estado === "solicitada" ? "Fecha de la llamada" : "Cambiar la fecha"}</label>
+            <input id={`f-${s.id}`} name="fecha_llamada" type="date" required defaultValue={s.fecha_llamada ?? ""} />
+          </div>
+          <button className="btn sec2 peq" type="submit">
+            {s.estado === "solicitada" ? "Agendar llamada" : "Cambiar fecha"}
+          </button>
+        </form>
+      )}
+      {s.estado === "llamada_agendada" && (
+        <form action={paso("integrar")}>
+          <button className="btn peq" type="submit">
+            Pasar a integrando
+          </button>
+        </form>
+      )}
+      {s.estado === "integrando" && (
+        <form action={paso("activar")} aria-label="Activar plan Pago">
+          <div className="campo">
+            <label htmlFor={`p-${s.id}`}>Precio acordado (CLP sin IVA)</label>
+            <input id={`p-${s.id}`} name="precio_acordado_clp" type="number" min={0} step={1} required />
+          </div>
+          <div className="campo">
+            <label htmlFor={`c-${s.id}`}>Forma de cobro</label>
+            <select id={`c-${s.id}`} name="forma_cobro" required defaultValue="transferencia">
+              <option value="transferencia">Transferencia</option>
+              <option value="factura">Factura</option>
+            </select>
+          </div>
+          <div className="campo">
+            <label htmlFor={`ls-${s.id}`}>Sucursales (opcional)</label>
+            <input id={`ls-${s.id}`} name="limite_sucursales" type="number" min={1} />
+          </div>
+          <div className="campo">
+            <label htmlFor={`m-${s.id}`}>Motivo (si el precio es 0)</label>
+            <input id={`m-${s.id}`} name="motivo" type="text" maxLength={300} placeholder="Piloto" />
+          </div>
+          <button className="btn peq" type="submit">
+            Activar plan Pago
+          </button>
+        </form>
+      )}
+      {abierta && (
+        <details>
+          <summary className="sec">Descartar o anotar</summary>
+          <form action={paso("descartar")}>
+            <div className="campo">
+              <label htmlFor={`d-${s.id}`}>Motivo</label>
+              <select id={`d-${s.id}`} name="motivo_descarte" required>
+                {Object.entries(MOTIVO_DESCARTE).map(([valor, texto]) => (
+                  <option key={valor} value={valor}>
+                    {texto}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="campo">
+              <label htmlFor={`dt-${s.id}`}>Detalle (con «Otro»)</label>
+              <input id={`dt-${s.id}`} name="motivo_descarte_texto" type="text" maxLength={300} />
+            </div>
+            <button className="btn sec2 peq" type="submit">
+              Descartar
+            </button>
+          </form>
+          <form action={anotarSolicitud.bind(null, s.id, s.revision, destino)}>
+            <div className="campo">
+              <label htmlFor={`n-${s.id}`}>Notas internas</label>
+              <textarea id={`n-${s.id}`} name="notas" rows={2} maxLength={1000} defaultValue={s.notas ?? ""} />
+            </div>
+            <button className="btn fantasma peq" type="submit">
+              Guardar notas
+            </button>
+          </form>
+        </details>
+      )}
+    </article>
+  );
+}

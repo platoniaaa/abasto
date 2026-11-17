@@ -1,0 +1,204 @@
+import { randomUUID } from "node:crypto";
+
+import { redirect } from "next/navigation";
+import { Fragment } from "react";
+
+import { llamarApi } from "../../../lib/api";
+import { sesionActual } from "../../../lib/auth/sesion";
+import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
+
+type Solicitud = { id: string; estado: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
+type Plan = {
+  plan_codigo: string;
+  codigo_asignado: string | null;
+  por_integracion: boolean;
+  limites: Record<string, number>;
+  uso: Record<string, number> | null;
+  solicitud_abierta: Solicitud | null;
+  puede_pedir_pago: boolean;
+};
+type Acceso = {
+  id: string;
+  estado: string;
+  alcance: string;
+  motivo: string;
+  duracion_horas: number;
+  vence_en: string | null;
+  creado_en: string;
+  vigente: boolean;
+  lecturas: number;
+  revision: number;
+};
+
+const texto = (d: FormData, n: string) => String(d.get(n) ?? "").trim() || null;
+
+function volver(r: { ok: boolean; error?: { mensaje: string; campos?: { mensaje: string }[] } }, ok: string): never {
+  redirect(r.ok ? `/plan?ok=${encodeURIComponent(ok)}` : `/plan?error=${encodeURIComponent(r.error?.campos?.[0]?.mensaje ?? r.error?.mensaje ?? "Algo falló.")}`);
+}
+
+async function pedirPago(datos: FormData) {
+  "use server";
+  const r = await llamarApi("/api/v1/solicitudes_plan_pago", {
+    metodo: "POST",
+    idempotencia: randomUUID(),
+    cuerpo: {
+      contacto_nombre: texto(datos, "contacto_nombre"),
+      contacto_correo: texto(datos, "contacto_correo"),
+      contacto_telefono: texto(datos, "contacto_telefono"),
+      sucursales_estimadas: texto(datos, "sucursales_estimadas") ? Number(texto(datos, "sucursales_estimadas")) : undefined,
+      notas_cliente: texto(datos, "notas_cliente"),
+    },
+  });
+  volver(r, `¡Listo! Te escribiremos a ${texto(datos, "contacto_correo")} para coordinar la llamada.`);
+}
+
+async function retirar(id: string, revision: number) {
+  "use server";
+  volver(await llamarApi(`/api/v1/solicitudes_plan_pago/${id}/retirar`, { metodo: "POST", revision, idempotencia: randomUUID() }), "Retiramos tu solicitud.");
+}
+
+async function decidir(id: string, revision: number, paso: "autorizar" | "rechazar" | "revocar", datos: FormData) {
+  "use server";
+  const cuerpo = paso === "autorizar" ? { alcance: texto(datos, "alcance") ?? undefined } : undefined;
+  const listo = { autorizar: "Autorizaste el acceso.", rechazar: "Rechazaste el pedido.", revocar: "Cortaste el acceso." }[paso];
+  volver(await llamarApi(`/api/v1/accesos_soporte/${id}/${paso}`, { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() }), listo);
+}
+
+const RECURSOS: [string, string][] = [
+  ["limite_sucursales", "Sucursales activas"],
+  ["limite_usuarios", "Usuarios"],
+  ["limite_productos", "Productos"],
+];
+
+/** "Plan y uso" con la solicitud de Pago (01 RF-PLAT-065, 070, 071) y "Seguridad › Acceso de soporte" (RF-PLAT-090). */
+export default async function PlanYSoporte({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const { ok, error } = await searchParams;
+  const [sesion, p, a] = await Promise.all([sesionActual(), llamarApi<Plan>("/api/v1/plan"), llamarApi<Acceso[]>("/api/v1/accesos_soporte")]);
+  if (!p.ok) return <div className="aviso error" role="alert"><p>{p.error.mensaje}</p></div>;
+  const plan = p.datos;
+  const s = plan.solicitud_abierta;
+  const accesos = a.ok ? a.datos : [];
+  const pedido = accesos.find((x) => x.estado === "solicitado");
+  return (
+    <>
+      <div className="encabezado">
+        <div>
+          <h1>Plan y soporte</h1>
+          <p className="sec sin-margen">
+            Plan {plan.codigo_asignado === "pago" ? "Pago" : "Gratis"}
+            {plan.por_integracion && " · estamos configurando tu cuenta: ya tienes las funciones de Pago"}
+          </p>
+        </div>
+      </div>
+      {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+      {pedido && (
+        <div className="aviso alerta" role="status">
+          <p>
+            El equipo de Abasto pide acceso a los datos de tu empresa: {pedido.motivo}. Alcance: {ALCANCE[pedido.alcance]}. Duración: {pedido.duracion_horas} horas.
+          </p>
+        </div>
+      )}
+      <section className="tarjeta mb" aria-labelledby="t-uso">
+        <h2 id="t-uso">Uso</h2>
+        <dl className="dato-lista">
+          {RECURSOS.map(([clave, nombre]) => (
+            <Fragment key={clave}>
+              <dt>{nombre}</dt>
+              <dd>
+                {plan.uso?.[clave]?.toLocaleString("es-CL") ?? "—"} de {plan.limites[clave]?.toLocaleString("es-CL")}
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      </section>
+      <section className="tarjeta mb" aria-labelledby="t-pago">
+        <h2 id="t-pago">Plan Pago</h2>
+        <p className="sec">Varias sucursales, bodega central, traslados entre ellas y Abastin todo el día. Lo activamos contigo en una llamada.</p>
+        {s?.estado === "solicitada" && <p>Recibimos tu solicitud. Falta agendar la llamada.</p>}
+        {s?.estado === "llamada_agendada" && <p>Tu llamada con Abasto es el {fecha(s.fecha_llamada)}.</p>}
+        {s?.estado === "integrando" && <p>Estamos configurando tu cuenta para el plan Pago. Si ya no quieres seguir, escríbenos.</p>}
+        {s && s.estado !== "integrando" && (
+          <form action={retirar.bind(null, s.id, s.revision)}>
+            <button className="btn sec2 peq" type="submit">
+              Retirar la solicitud
+            </button>
+          </form>
+        )}
+        {plan.puede_pedir_pago && (
+          <form className="form-grid" action={pedirPago}>
+            <div className="campo">
+              <label htmlFor="cn">Nombre de contacto</label>
+              <input id="cn" name="contacto_nombre" required minLength={2} maxLength={80} defaultValue={sesion?.nombre ?? ""} />
+            </div>
+            <div className="campo">
+              <label htmlFor="cc">Correo de contacto</label>
+              <input id="cc" name="contacto_correo" type="email" required defaultValue={sesion?.correo ?? ""} />
+            </div>
+            <div className="campo">
+              <label htmlFor="ct">Teléfono (opcional)</label>
+              <input id="ct" name="contacto_telefono" type="tel" maxLength={30} />
+            </div>
+            <div className="campo">
+              <label htmlFor="cs">Sucursales que tendrías (opcional)</label>
+              <input id="cs" name="sucursales_estimadas" type="number" min={1} />
+            </div>
+            <div className="campo">
+              <label htmlFor="cno">Notas (opcional)</label>
+              <textarea id="cno" name="notas_cliente" rows={2} maxLength={1000} />
+            </div>
+            <div>
+              <button className="btn" type="submit">
+                Quiero el plan Pago
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+      <section className="tarjeta" aria-labelledby="t-sop">
+        <h2 id="t-sop">Acceso de soporte</h2>
+        <p className="sec">El equipo de Abasto solo ve tus datos si tú lo autorizas. Todo lo que revise queda registrado y puedes cortarlo cuando quieras.</p>
+        {accesos.length === 0 && <p className="sec">Nadie ha pedido acceso.</p>}
+        {accesos.map((x) => (
+          <div key={x.id} className="ficha-solicitud">
+            <p className="sin-margen">
+              <strong>{ESTADO_ACCESO[x.estado] ?? x.estado}</strong> · {ALCANCE[x.alcance]} · {x.motivo}
+            </p>
+            <p className="sec sin-margen">
+              Pedido el {fechaHora(x.creado_en)}
+              {x.vence_en && ` · vence el ${fechaHora(x.vence_en)}`} · revisó {x.lecturas} pantallas
+            </p>
+            {x.estado === "solicitado" && (
+              <>
+                <form action={decidir.bind(null, x.id, x.revision, "autorizar")}>
+                  <div className="campo">
+                    <label htmlFor={`al-${x.id}`}>Alcance</label>
+                    <select id={`al-${x.id}`} name="alcance" defaultValue={x.alcance}>
+                      <option value="lectura">Solo ver</option>
+                      {x.alcance === "lectura_escritura" && <option value="lectura_escritura">Ver y cambiar</option>}
+                    </select>
+                  </div>
+                  <button className="btn peq" type="submit">
+                    Autorizar
+                  </button>
+                </form>
+                <form action={decidir.bind(null, x.id, x.revision, "rechazar")}>
+                  <button className="btn sec2 peq" type="submit">
+                    Rechazar
+                  </button>
+                </form>
+              </>
+            )}
+            {x.vigente && (
+              <form action={decidir.bind(null, x.id, x.revision, "revocar")}>
+                <button className="btn sec2 peq" type="submit">
+                  Cortar el acceso
+                </button>
+              </form>
+            )}
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}

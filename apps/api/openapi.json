@@ -1,6 +1,37 @@
 {
   "components": {
     "schemas": {
+      "AccesoDirecto": {
+        "additionalProperties": false,
+        "properties": {
+          "alcance": {
+            "default": "lectura",
+            "enum": [
+              "lectura",
+              "lectura_escritura"
+            ],
+            "title": "Alcance",
+            "type": "string"
+          },
+          "duracion_horas": {
+            "default": 72,
+            "minimum": 1.0,
+            "title": "Duracion Horas",
+            "type": "integer"
+          },
+          "motivo": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "AccesoDirecto",
+        "type": "object"
+      },
       "AceptarTerminos": {
         "additionalProperties": false,
         "properties": {
@@ -13,6 +44,85 @@
           "terminos_version"
         ],
         "title": "AceptarTerminos",
+        "type": "object"
+      },
+      "Activar": {
+        "additionalProperties": false,
+        "properties": {
+          "forma_cobro": {
+            "enum": [
+              "transferencia",
+              "factura"
+            ],
+            "title": "Forma Cobro",
+            "type": "string"
+          },
+          "limite_productos": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Productos"
+          },
+          "limite_sucursales": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Sucursales"
+          },
+          "limite_usuarios": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Usuarios"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "precio_acordado_clp": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Precio Acordado Clp"
+          }
+        },
+        "required": [
+          "precio_acordado_clp",
+          "forma_cobro"
+        ],
+        "title": "Activar",
         "type": "object"
       },
       "ActualizarEmpresa": {
@@ -202,6 +312,21 @@
         "title": "ActualizarSucursal",
         "type": "object"
       },
+      "Agendar": {
+        "additionalProperties": false,
+        "properties": {
+          "fecha_llamada": {
+            "format": "date",
+            "title": "Fecha Llamada",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fecha_llamada"
+        ],
+        "title": "Agendar",
+        "type": "object"
+      },
       "AjusteEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -252,6 +377,40 @@
           }
         },
         "title": "ArmarEntrada",
+        "type": "object"
+      },
+      "Autorizar": {
+        "additionalProperties": false,
+        "properties": {
+          "alcance": {
+            "anyOf": [
+              {
+                "enum": [
+                  "lectura",
+                  "lectura_escritura"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alcance"
+          },
+          "duracion_horas": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duracion Horas"
+          }
+        },
+        "title": "Autorizar",
         "type": "object"
       },
       "CalculoEntrada": {
@@ -417,6 +576,79 @@
           "limite_productos"
         ],
         "title": "CifrasPlan",
+        "type": "object"
+      },
+      "ContactoDirecto": {
+        "additionalProperties": false,
+        "properties": {
+          "contacto_correo": {
+            "maxLength": 254,
+            "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Contacto Correo",
+            "type": "string"
+          },
+          "contacto_nombre": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Contacto Nombre",
+            "type": "string"
+          },
+          "contacto_telefono": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contacto Telefono"
+          },
+          "empresa_id": {
+            "format": "uuid",
+            "title": "Empresa Id",
+            "type": "string"
+          },
+          "fecha_llamada": {
+            "format": "date",
+            "title": "Fecha Llamada",
+            "type": "string"
+          },
+          "notas": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notas"
+          },
+          "sucursales_estimadas": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursales Estimadas"
+          }
+        },
+        "required": [
+          "empresa_id",
+          "contacto_nombre",
+          "contacto_correo",
+          "fecha_llamada"
+        ],
+        "title": "ContactoDirecto",
         "type": "object"
       },
       "ConversacionDetalle": {
@@ -593,6 +825,15 @@
             ],
             "title": "Region Codigo"
           },
+          "rol": {
+            "default": "sucursal",
+            "enum": [
+              "sucursal",
+              "bodega_central"
+            ],
+            "title": "Rol",
+            "type": "string"
+          },
           "vende_al_publico": {
             "default": true,
             "title": "Vende Al Publico",
@@ -640,6 +881,39 @@
           "nombre_fantasia"
         ],
         "title": "DatosRegistro",
+        "type": "object"
+      },
+      "Descartar": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo_descarte": {
+            "enum": [
+              "no_responde",
+              "no_califica",
+              "precio",
+              "prefiere_gratis",
+              "otro"
+            ],
+            "title": "Motivo Descarte",
+            "type": "string"
+          },
+          "motivo_descarte_texto": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Descarte Texto"
+          }
+        },
+        "required": [
+          "motivo_descarte"
+        ],
+        "title": "Descartar",
         "type": "object"
       },
       "EmpresaActiva": {
@@ -1128,6 +1402,37 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Integracion": {
+        "additionalProperties": false,
+        "properties": {
+          "estado": {
+            "enum": [
+              "pendiente",
+              "en_curso",
+              "lista"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "notas": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notas"
+          }
+        },
+        "required": [
+          "estado"
+        ],
+        "title": "Integracion",
+        "type": "object"
+      },
       "InvitacionAceptada": {
         "properties": {
           "empresa_id": {
@@ -1484,6 +1789,86 @@
         "title": "MotivoEntrada",
         "type": "object"
       },
+      "Notas": {
+        "additionalProperties": false,
+        "properties": {
+          "notas": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notas"
+          }
+        },
+        "title": "Notas",
+        "type": "object"
+      },
+      "NuevaSolicitud": {
+        "additionalProperties": false,
+        "properties": {
+          "contacto_correo": {
+            "maxLength": 254,
+            "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Contacto Correo",
+            "type": "string"
+          },
+          "contacto_nombre": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Contacto Nombre",
+            "type": "string"
+          },
+          "contacto_telefono": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contacto Telefono"
+          },
+          "notas_cliente": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notas Cliente"
+          },
+          "sucursales_estimadas": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursales Estimadas"
+          }
+        },
+        "required": [
+          "contacto_nombre",
+          "contacto_correo"
+        ],
+        "title": "NuevaSolicitud",
+        "type": "object"
+      },
       "Onboarding": {
         "properties": {
           "estado": {
@@ -1826,6 +2211,42 @@
           "total"
         ],
         "title": "Pagina",
+        "type": "object"
+      },
+      "PedirAcceso": {
+        "additionalProperties": false,
+        "properties": {
+          "alcance": {
+            "default": "lectura",
+            "enum": [
+              "lectura",
+              "lectura_escritura"
+            ],
+            "title": "Alcance",
+            "type": "string"
+          },
+          "duracion_horas": {
+            "default": 72,
+            "title": "Duracion Horas",
+            "type": "integer"
+          },
+          "empresa_id": {
+            "format": "uuid",
+            "title": "Empresa Id",
+            "type": "string"
+          },
+          "motivo": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "empresa_id",
+          "motivo"
+        ],
+        "title": "PedirAcceso",
         "type": "object"
       },
       "PersonaBreve": {
@@ -3041,6 +3462,309 @@
         "summary": "Preguntar",
         "tags": [
           "abastin"
+        ]
+      }
+    },
+    "/api/v1/accesos_soporte": {
+      "get": {
+        "description": "Seguridad › Acceso de soporte: la historia, con cuántas lecturas hizo cada acceso (RF-PLAT-090.CA6).",
+        "operationId": "listar_accesos_api_v1_accesos_soporte_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Listar Accesos Api V1 Accesos Soporte Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar Accesos",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      },
+      "post": {
+        "operationId": "dar_acceso_api_v1_accesos_soporte_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccesoDirecto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "title": "Response Dar Acceso Api V1 Accesos Soporte Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dar Acceso",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/accesos_soporte/{acceso_id}/autorizar": {
+      "post": {
+        "operationId": "autorizar_api_v1_accesos_soporte__acceso_id__autorizar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "acceso_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Acceso Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Autorizar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Autorizar",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/accesos_soporte/{acceso_id}/rechazar": {
+      "post": {
+        "operationId": "rechazar_api_v1_accesos_soporte__acceso_id__rechazar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "acceso_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Acceso Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rechazar",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/accesos_soporte/{acceso_id}/revocar": {
+      "post": {
+        "operationId": "revocar_api_v1_accesos_soporte__acceso_id__revocar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "acceso_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Acceso Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revocar",
+        "tags": [
+          "plan_y_soporte"
         ]
       }
     },
@@ -4721,6 +5445,939 @@
         ]
       }
     },
+    "/api/v1/plan": {
+      "get": {
+        "description": "01 RF-PLAT-065: plan, funciones, límites, uso y la solicitud de Pago en curso.",
+        "operationId": "ver_plan_api_v1_plan_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ver Plan Api V1 Plan Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Plan",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/plataforma/accesos_soporte": {
+      "get": {
+        "operationId": "listar_accesos_api_v1_plataforma_accesos_soporte_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "empresa_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Empresa Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Listar Accesos Api V1 Plataforma Accesos Soporte Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Accesos",
+        "tags": [
+          "plataforma"
+        ]
+      },
+      "post": {
+        "description": "01 RF-ADM-040: pide el acceso; lo autoriza un Administrador de la empresa.",
+        "operationId": "pedir_acceso_api_v1_plataforma_accesos_soporte_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedirAcceso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "title": "Response Pedir Acceso Api V1 Plataforma Accesos Soporte Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pedir Acceso",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/accesos_soporte/{acceso_id}/terminar": {
+      "post": {
+        "operationId": "terminar_acceso_api_v1_plataforma_accesos_soporte__acceso_id__terminar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "acceso_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Acceso Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Terminar Acceso",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/empresas": {
+      "get": {
+        "description": "01 RF-ADM-002: empresas con plan, estado, uso frente a límite, solicitud, alertas y soporte vigente.",
+        "operationId": "listar_empresas_api_v1_plataforma_empresas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plan_codigo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan Codigo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          },
+          {
+            "in": "query",
+            "name": "con_solicitud_abierta",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Con Solicitud Abierta",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sobre_limite",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Sobre Limite",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Listar Empresas Api V1 Plataforma Empresas Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Empresas",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/empresas/{empresa_id}": {
+      "get": {
+        "description": "01 RF-ADM-003: la ficha, sin datos comerciales.",
+        "operationId": "ver_empresa_api_v1_plataforma_empresas__empresa_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ver Empresa Api V1 Plataforma Empresas  Empresa Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Empresa",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/empresas/{empresa_id}/integracion": {
+      "put": {
+        "description": "La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea.",
+        "operationId": "guardar_integracion_api_v1_plataforma_empresas__empresa_id__integracion_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Integracion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Guardar Integracion Api V1 Plataforma Empresas  Empresa Id  Integracion Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Integracion",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/solicitudes_plan_pago": {
+      "get": {
+        "description": "01 RF-ADM-010: la bandeja, con días en el estado actual.",
+        "operationId": "listar_solicitudes_api_v1_plataforma_solicitudes_plan_pago_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Listar Solicitudes Api V1 Plataforma Solicitudes Plan Pago Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Solicitudes",
+        "tags": [
+          "plataforma"
+        ]
+      },
+      "post": {
+        "description": "01 RF-ADM-011.CA1: contacto directo de una empresa en Gratis; nace en `llamada_agendada`.",
+        "operationId": "contacto_directo_api_v1_plataforma_solicitudes_plan_pago_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactoDirecto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "title": "Response Contacto Directo Api V1 Plataforma Solicitudes Plan Pago Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contacto Directo",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}": {
+      "patch": {
+        "description": "Las notas del fundador sobre la solicitud.",
+        "operationId": "anotar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solicitud_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Solicitud Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Notas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Anotar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/activar": {
+      "post": {
+        "description": "01 RF-ADM-012: activa Pago a mano con precio, forma de cobro y límites propios opcionales.",
+        "operationId": "activar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__activar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solicitud_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Solicitud Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Activar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "title": "Response Activar Api V1 Plataforma Solicitudes Plan Pago  Solicitud Id  Activar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/agendar": {
+      "post": {
+        "operationId": "agendar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__agendar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solicitud_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Solicitud Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agendar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Agendar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/descartar": {
+      "post": {
+        "operationId": "descartar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__descartar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solicitud_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Solicitud Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Descartar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Descartar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/integrar": {
+      "post": {
+        "operationId": "integrar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__integrar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solicitud_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Solicitud Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Integrar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
     "/api/v1/recepciones": {
       "post": {
         "description": "Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`.",
@@ -4942,6 +6599,214 @@
         "summary": "Fijar Activa",
         "tags": [
           "sesion"
+        ]
+      }
+    },
+    "/api/v1/solicitudes_plan_pago": {
+      "get": {
+        "operationId": "listar_solicitudes_api_v1_solicitudes_plan_pago_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Listar Solicitudes Api V1 Solicitudes Plan Pago Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar Solicitudes",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      },
+      "post": {
+        "description": "01 RF-PLAT-070: \"Quiero el plan Pago\". TODO(definitiva): `enlace_agenda` desde `configuracion_plataforma`.",
+        "operationId": "pedir_pago_api_v1_solicitudes_plan_pago_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuevaSolicitud"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pedir Pago Api V1 Solicitudes Plan Pago Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pedir Pago",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/solicitudes_plan_pago/{solicitud_id}/retirar": {
+      "post": {
+        "operationId": "retirar_api_v1_solicitudes_plan_pago__solicitud_id__retirar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solicitud_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Solicitud Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retirar",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/soporte/entrar": {
+      "post": {
+        "description": "RF-ADM-041.CA1: registra `soporte.sesion_iniciada`.",
+        "operationId": "entrar_api_v1_soporte_entrar_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Entrar",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/soporte/salir": {
+      "post": {
+        "description": "RF-ADM-041.CA7: registra `soporte.sesion_terminada`.",
+        "operationId": "salir_api_v1_soporte_salir_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Salir",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/soporte/sesion": {
+      "get": {
+        "description": "La franja del modo soporte: empresa, alcance y vencimiento (RF-ADM-041.CA2).",
+        "operationId": "sesion_de_soporte_api_v1_soporte_sesion_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sesion De Soporte Api V1 Soporte Sesion Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sesion De Soporte",
+        "tags": [
+          "plan_y_soporte"
         ]
       }
     },
@@ -5322,6 +7187,29 @@
         "summary": "Ajustar",
         "tags": [
           "compras"
+        ]
+      }
+    },
+    "/api/v1/traslados_sugeridos": {
+      "get": {
+        "operationId": "traslados_sugeridos_api_v1_traslados_sugeridos_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Traslados Sugeridos Api V1 Traslados Sugeridos Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Traslados Sugeridos",
+        "tags": [
+          "traslados"
         ]
       }
     },

@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { llamarApi } from "../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { sesionActual } from "../../../lib/auth/sesion";
-import type { SesionApi } from "../../../lib/entrada";
+import { type SesionApi, cookieDe, llamarApiConCookie } from "../../../lib/entrada";
 import { COOKIE_PLAN_INTERES } from "../../../lib/planes";
 
 function conError(mensaje: string): never {
@@ -33,16 +33,27 @@ async function registrar(datos: FormData) {
   if (!empresa.ok) conError(empresa.error.campos?.[0]?.mensaje ?? empresa.error.mensaje);
   const activa = await llamarAuth("/organization/set-active", { cuerpo: { organizationId: empresa.datos.id }, cabeceras: new Headers(await headers()) });
   if (!activa.ok) conError("Tu empresa quedó creada, pero no pudimos abrirla. Vuelve a entrar.");
-  copiarCookies(activa, await cookies());
+  const galletas = await cookies();
+  copiarCookies(activa, galletas);
+  if (galletas.get(COOKIE_PLAN_INTERES)?.value === "pago") {
+    // La portada con ?plan=pago deja la solicitud real de 01 RF-PLAT-070, con el contacto de quien se registra.
+    const cookie = [cookieDe(activa), (await headers()).get("cookie") ?? ""].filter(Boolean).join("; ");
+    const solicitud = await llamarApiConCookie(cookie, "/api/v1/solicitudes_plan_pago", {
+      metodo: "POST",
+      idempotencia: randomUUID(),
+      cuerpo: { contacto_nombre: sesion.datos.usuario.nombre || "Administrador", contacto_correo: sesion.datos.usuario.correo },
+    });
+    if (solicitud.ok) galletas.delete(COOKIE_PLAN_INTERES);
+  }
   redirect("/arranque");
 }
 
 export default async function CrearEmpresa({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
+  if (sesion.esSuperAdmin) redirect("/plataforma");
   if (sesion.empresaActivaId) redirect("/inicio");
   const { error } = await searchParams;
-  // TODO(definitiva): con la solicitud de paso a Pago (01), mostrar su estado y cómo los contactamos, no solo este aviso.
   const quierePago = (await cookies()).get(COOKIE_PLAN_INTERES)?.value === "pago";
   return (
     <>
@@ -50,7 +61,7 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
       <p className="sec">Hola, {sesion.nombre}. Parte con el plan Gratis; el resto de los datos los vemos con Abastin.</p>
       {quierePago && (
         <div className="aviso info" role="status">
-          <p>Anotamos que te interesa el plan Pago. Partes en Gratis y, cuando lo conversemos, pasas a Pago con todos tus datos.</p>
+          <p>Al crear tu empresa te dejamos pedido el plan Pago. Partes en Gratis y, cuando lo conversemos, pasas a Pago con todos tus datos.</p>
         </div>
       )}
       <form className="form-col" action={registrar}>

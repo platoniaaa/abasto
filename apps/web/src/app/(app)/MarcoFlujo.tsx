@@ -27,8 +27,36 @@ function Icono({ trazo }: { trazo: string }) {
   );
 }
 
-export function MarcoFlujo({ empresa, detalle, rol, avisoAbastin, usoAbastin, children }: { empresa: string; detalle: string; rol: Actor; avisoAbastin: string | null; usoAbastin: Uso | null; children: ReactNode }) {
+export type Enlace = { ruta: string; texto: string; trazo: string };
+/** Las entradas del menú que dependen del plan o del rol (B2 y B8): Traslados con la red, Plan y soporte para el Administrador. */
+export const TRAZO_TRASLADOS = "M4 7h13l-3-3M20 17H7l3 3";
+export const TRAZO_PLAN = "M4 5h16v14H4zM8 9h8M8 13h5";
+
+export function MarcoFlujo({
+  empresa,
+  detalle,
+  rol = null,
+  avisoAbastin,
+  usoAbastin = null,
+  extras = [],
+  soporte = null,
+  aviso = null,
+  children,
+}: {
+  empresa: string;
+  detalle: string;
+  /** Sin rol (modo soporte del equipo de Abasto) se ve el menú completo; la API igual aplica el alcance. */
+  rol?: Actor | null;
+  avisoAbastin: string | null;
+  usoAbastin?: Uso | null;
+  extras?: Enlace[];
+  soporte?: ReactNode;
+  aviso?: ReactNode;
+  children: ReactNode;
+}) {
   const actual = usePathname();
+  const base = ENLACES.filter((e) => rol === null || puede(e.accion, rol));
+  const enlaces = [...base.filter((e) => e.ruta !== "/indicadores" && e.ruta !== "/configuracion"), ...extras.filter((e) => e.ruta === "/traslados"), ...base.filter((e) => e.ruta === "/indicadores"), ...extras.filter((e) => e.ruta !== "/traslados"), ...base.filter((e) => e.ruta === "/configuracion")];
   const [abierto, setAbierto] = useState(false);
   return (
     <div className="app">
@@ -41,7 +69,7 @@ export function MarcoFlujo({ empresa, detalle, rol, avisoAbastin, usoAbastin, ch
           <img src="/marca/abasto-logo-horizontal-crema.png" alt="" width={720} height={152} />
         </Link>
         <ul className="menu">
-          {ENLACES.filter((e) => puede(e.accion, rol)).map((e) => (
+          {enlaces.map((e) => (
             <li key={e.ruta}>
               <Link href={e.ruta} aria-current={actual.startsWith(e.ruta) ? "page" : undefined} onClick={() => setAbierto(false)}>
                 <Icono trazo={e.trazo} />
@@ -79,6 +107,8 @@ export function MarcoFlujo({ empresa, detalle, rol, avisoAbastin, usoAbastin, ch
             </form>
           </div>
         </header>
+        {soporte}
+        {aviso}
         <main id="contenido" tabIndex={-1}>
           {children}
         </main>

@@ -55,6 +55,7 @@ POLITICAS_ESPECIALES: Mapping[str, tuple[str, ...]] = {
     "alerta_plataforma": ("alerta_plataforma_lectura", "alerta_plataforma_cambia", "alerta_plataforma_inserta"),
     "auditoria": ("auditoria_empresa", "auditoria_plataforma", "auditoria_cuenta", "auditoria_soporte"),
     "clave_idempotencia": ("clave_idempotencia_usuario",),
+    "integracion_plan_pago": ("integracion_plan_pago_plataforma",),  # B2: solo de la plataforma, nunca de la empresa
 }
 
 _TABLAS_Y_VISTAS = ("r", "p", "v", "m", "f")
@@ -405,7 +406,8 @@ _COLUMNAS_DE_MATRIZ = ("rol", "esquema", "objeto", "tipo", "privilegio")
 _ESQUEMAS_DE_DUENOS = (*ESQUEMAS_ABASTO, "public")
 
 
-_TABLAS_TECNICAS_DE_ESTADO = frozenset({"respaldo_ejecucion", "clave_idempotencia"})
+_TABLAS_TECNICAS_DE_ESTADO = frozenset({"respaldo_ejecucion", "clave_idempotencia", "resumen_empresa"})
+# `resumen_empresa.estado` es la copia del estado de la empresa para el panel (07 §3.4; B2), no una máquina propia.
 """Tablas con `estado` técnico que no son una máquina de 00 §6 (07 RF-BD-002; `clave_idempotencia`: Tarea 4 de B1)."""
 _ASIGNA_EMPRESA_ID = re.compile(r'\bNEW\s*\.\s*"?empresa_id"?\s*:=|INTO\s+NEW\s*\.\s*"?empresa_id"?', re.IGNORECASE)
 

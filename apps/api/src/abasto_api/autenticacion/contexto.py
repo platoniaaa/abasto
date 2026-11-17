@@ -36,6 +36,7 @@ from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
+from abasto_api.plataforma import soporte
 from abasto_api.registros import empresa_actual, usuario_actual
 from abasto_api.solicitud import solicitud_o_nueva
 
@@ -352,10 +353,30 @@ async def _resolver(
             es_plataforma=True,
             actor_tipo=ActorTipo.SUPER_ADMIN,
         )
+    elif ambito == "empresa" and lectura.es_super_admin and solicitud.headers.get(soporte.CABECERA):
+        # Modo soporte (B2; 01 RF-ADM-041; 07 RF-API-002.CA3): empresa y alcance salen del acceso autorizado, no del token.
+        acceso = await soporte.resolver(
+            motor,
+            _contexto_c7(
+                empresa_id=None,
+                usuario_id=usuario_id,
+                rol=RolContexto.PLATAFORMA,
+                sucursal_ids=TODAS,
+                es_plataforma=True,
+                actor_tipo=ActorTipo.SUPER_ADMIN,
+            ),
+            usuario_id,
+            solicitud.headers[soporte.CABECERA],
+        )
+        contexto = soporte.contexto_de_soporte(acceso, usuario_id, solicitud_o_nueva())
+        empresa_estado = "activa"
+        empresa_actual.set(str(acceso.empresa_id))
+        if solicitud.method in ("GET", "HEAD"):
+            await soporte.registrar_lectura(motor, contexto, solicitud.method, solicitud.url.path)
     elif ambito == "empresa":
         if claims.emp is None:
             raise ErrorAbasto(CodigoError.SIN_EMPRESA_ACTIVA)
-        # El super-admin no es miembro de ninguna empresa; el modo soporte (X-Abasto-Acceso-Soporte) llega en B2 (T12-9).
+        # El super-admin no es miembro de ninguna empresa: entra solo en modo soporte, con su encabezado.
         if claims.sa:
             raise ErrorAbasto(
                 CodigoError.SIN_PERMISO,
