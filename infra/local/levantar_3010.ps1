@@ -7,6 +7,8 @@ Set-Location $raiz
 $cambios = @{
   PORT = "8010"; BETTER_AUTH_URL = "http://localhost:3010"; API_URL = "http://localhost:8010"; ABASTO_WEB_URL = "http://localhost:3010"
   ABASTO_WEB_ORIGEN = "http://localhost:3010"; ABASTO_WEB_JWKS_URL = "http://localhost:3010/api/auth/jwks"; ABASTO_VERSION = "local"
+  # Sin clave, Abastin responde con el cliente simulado de ambiente local: el recorrido no llama a la API real.
+  ABASTO_ABASTIN_SIMULADO = $(if ($env:ANTHROPIC_API_KEY) { "0" } else { "1" })
 }
 foreach ($linea in Get-Content .env) {
   if ($linea -match '^([A-Z0-9_]+)=(.*)$' -and $Matches[1] -ne 'ANTHROPIC_API_KEY') {
@@ -24,4 +26,6 @@ if ($Construir) {
   if ($resultado -ne 0) { Get-Content .local\logs\build.log -Tail 30; exit 1 }
 }
 Start-Process -WindowStyle Hidden -FilePath "$raiz\.venv\Scripts\python.exe" -ArgumentList '-c', '"from abasto_api.principal import iniciar_api; iniciar_api()"' -RedirectStandardOutput .local\logs\api.log -RedirectStandardError .local\logs\api.err
+# El trabajador manda los correos (invitaciones) al buzón local; con TRABAJADOR_EN_PROCESO=no corre aparte.
+Start-Process -WindowStyle Hidden -FilePath "$raiz\.venv\Scripts\python.exe" -ArgumentList '-c', '"from abasto_api.principal import iniciar_trabajador; iniciar_trabajador()"' -RedirectStandardOutput .local\logs\trabajador.log -RedirectStandardError .local\logs\trabajador.err
 Start-Process -WindowStyle Hidden -WorkingDirectory "$raiz\apps\web" -FilePath $node -ArgumentList "$raiz\node_modules\next\dist\bin\next", 'start', '-p', '3010' -RedirectStandardOutput .local\logs\web.log -RedirectStandardError .local\logs\web.err

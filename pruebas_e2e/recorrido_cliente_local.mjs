@@ -19,7 +19,8 @@ const correoEquipo = `equipo-${sello}@abasto.test`;
 const claveEquipo = `Equipo-largo-${sello}-z`;
 
 mkdirSync(CAPTURAS, { recursive: true });
-const navegador = await chromium.launch();
+// Sin navegadores de Playwright descargados se puede usar el instalado: CANAL=msedge o CANAL=chrome.
+const navegador = await chromium.launch(process.env.CANAL ? { channel: process.env.CANAL } : {});
 const errores = [];
 async function nuevaPagina() {
   const contexto = await navegador.newContext({ viewport: { width: 1360, height: 900 } });

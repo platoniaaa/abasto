@@ -19,7 +19,8 @@ const PLANILLAS = [
   ["4. Stock", "4_stock"],
 ];
 
-const navegador = await chromium.launch();
+// Sin navegadores de Playwright descargados se puede usar el instalado: CANAL=msedge o CANAL=chrome.
+const navegador = await chromium.launch(process.env.CANAL ? { channel: process.env.CANAL } : {});
 const salida = mkdtempSync(path.join(tmpdir(), "abasto-e2e-"));
 for (const [nombre, carpeta] of EMPRESAS) {
   const contexto = await navegador.newContext({ acceptDownloads: true });

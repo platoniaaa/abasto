@@ -131,7 +131,7 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
         )}
         <form action={crearSucursal} className="filtros mt">
           <div className="campo"><label htmlFor="nombre">Nueva sucursal</label><input id="nombre" name="nombre" type="text" required minLength={2} maxLength={80} /></div>
-          <div className="campo"><label htmlFor="rol-suc">Tipo</label><select id="rol-suc" name="rol" defaultValue="sucursal"><option value="sucursal">Sucursal</option><option value="bodega_central">Bodega central (plan Pago)</option></select></div>
+          <div className="campo"><label htmlFor="tipo-suc">Tipo</label><select id="tipo-suc" name="rol" defaultValue="sucursal"><option value="sucursal">Sucursal</option><option value="bodega_central">Bodega central (plan Multisucursal)</option></select></div>
           <button className="btn sec2" type="submit">Agregar</button>
         </form>
       </section>
