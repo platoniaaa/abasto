@@ -304,15 +304,14 @@ MENSAJE_PRUEBA_VENCIDA = (
 
 
 async def _exigir_prueba_vigente(motor: AsyncEngine, contexto: ContextoC7) -> None:
-    """403 `FUNCION_NO_HABILITADA` si la prueba terminó y la empresa aún no tiene plan de pago.
+    """403 `PRUEBA_VENCIDA` si la prueba terminó y la empresa aún no tiene plan de pago (07 §catálogo de errores).
 
-    TODO(definitiva): un código propio (`PRUEBA_VENCIDA`) en el catálogo de 07, y leerlo en la misma transacción de membresía.
+    TODO(definitiva): leerlo en la misma transacción de membresía.
     """
     async with adaptador.sesion_de_empresa(motor, contexto) as sesion:
         vencida = await prueba_vencida(sesion)
     if vencida:
-        detalle = {"funcion": "prueba_vencida"}
-        raise ErrorAbasto(CodigoError.FUNCION_NO_HABILITADA, mensaje=MENSAJE_PRUEBA_VENCIDA, detalle=detalle)
+        raise ErrorAbasto(CodigoError.PRUEBA_VENCIDA, mensaje=MENSAJE_PRUEBA_VENCIDA)
 
 
 Ambito = Literal["usuario", "sesion", "empresa", "plataforma"]

@@ -1045,6 +1045,7 @@ Toda clave de retención sigue el patrón `retencion_<dato>_<unidad>`. El mecani
 | `retencion_conversacion_dias_corridos` | Contenido de las conversaciones de Abastin (antes `conversacion_retencion_dias_corridos` en 05; 06 proponía 12 meses) | 180 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
 | `retencion_auditoria_meses` | `auditoria` (antes `auditoria_retencion_meses`), salvo el registro mínimo de una empresa eliminada | 24 [PROPUESTA] | meses | 06 (RF-SEG-031) |
 | `prueba_dias` | Duración de la prueba con todo de una empresa nueva (decisión del fundador, 17-11-2026; §7.2) | 30 | días corridos | 01 (RF-PLAT-060) |
+| `prueba_extension_max_dias` | Máximo de días con que el fundador extiende de una vez la prueba de una empresa (decisión del fundador, 17-11-2026; §7.2) | 90 | días corridos | 01 (RF-ADM-012) |
 | `retencion_invitacion_dias_corridos` | Invitaciones vencidas, revocadas o aceptadas | 30 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
 | `retencion_solicitud_plan_pago_meses` | Solicitudes de plan de pago terminadas (datos de contacto) | 24 [PROPUESTA] | meses | 06 (RF-SEG-031) |
 | `retencion_sesion_vencida_dias_corridos` | Sesiones vencidas (antes `sesion_purga_dias_corridos`) | 30 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |

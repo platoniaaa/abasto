@@ -67,8 +67,8 @@ class Activar(ModeloEntrada):
 
 
 class ExtenderPrueba(ModeloEntrada):
-    # TODO(definitiva): el máximo sale de `configuracion_plataforma`, como `prueba_dias`.
-    dias: Annotated[int, Field(ge=1, le=90)]
+    # El máximo es `prueba_extension_max_dias` de `configuracion_plataforma`: lo comprueba `planes.extender_prueba`.
+    dias: Annotated[int, Field(ge=1)]
     motivo: Annotated[str, Field(min_length=3, max_length=300)]
 
 

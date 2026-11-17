@@ -25,6 +25,7 @@ class CodigoError(StrEnum):
     EMPRESA_SUSPENDIDA = "EMPRESA_SUSPENDIDA"
     EMPRESA_POR_ELIMINAR = "EMPRESA_POR_ELIMINAR"
     FUNCION_NO_HABILITADA = "FUNCION_NO_HABILITADA"
+    PRUEBA_VENCIDA = "PRUEBA_VENCIDA"
     SIN_PERMISO = "SIN_PERMISO"
     SUCURSAL_NO_PERMITIDA = "SUCURSAL_NO_PERMITIDA"
     SOPORTE_SOLO_LECTURA = "SOPORTE_SOLO_LECTURA"
@@ -91,6 +92,7 @@ ESTADO_HTTP: Mapping[CodigoError, int] = MappingProxyType(
         CodigoError.EMPRESA_SUSPENDIDA: 403,
         CodigoError.EMPRESA_POR_ELIMINAR: 403,
         CodigoError.FUNCION_NO_HABILITADA: 403,
+        CodigoError.PRUEBA_VENCIDA: 403,
         CodigoError.SIN_PERMISO: 403,
         CodigoError.SUCURSAL_NO_PERMITIDA: 403,
         CodigoError.SOPORTE_SOLO_LECTURA: 403,
@@ -170,6 +172,9 @@ MENSAJE_POR_DEFECTO: Mapping[CodigoError, str] = MappingProxyType(
         CodigoError.REVISION_REQUERIDA: "Falta la versión de lo que estás editando. Vuelve a cargar la pantalla.",
         CodigoError.REVISION_DESACTUALIZADA: "Alguien cambió esto mientras lo editabas. Vuelve a cargarlo para ver los cambios.",
         CodigoError.FUNCION_NO_HABILITADA: "Tu plan no incluye esta función.",
+        CodigoError.PRUEBA_VENCIDA: (
+            "Tu prueba de Abasto terminó. Puedes ver todo, pero para seguir cambiando datos elige un plan en Plan y soporte."
+        ),
         CodigoError.YA_TIENE_EMPRESA: "Ya eres parte de una empresa en Abasto, así que no puedes crear otra.",
         CodigoError.ULTIMO_ADMINISTRADOR: "Tu empresa necesita al menos un Administrador activo.",
         CodigoError.ENCARGADO_SIN_SUCURSAL: "Elige al menos una sucursal para este Encargado.",

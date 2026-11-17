@@ -159,6 +159,9 @@ def huella_de_referencia(conexion: Connection) -> str:
 
 CARPETA_B1_AVISOS = RUTA_DATOS / "20261102_b1_avisos"
 VIGENTE_DESDE_B1 = "2026-11-02T00:00:00-03:00"
+CARPETA_PRUEBA_30_DIAS = RUTA_DATOS / "20261117_prueba_30_dias"
+CARPETA_PRUEBA_EXTENSION = RUTA_DATOS / "20261117_prueba_extension"
+VIGENTE_DESDE_PRUEBA = "2026-11-17T00:00:00-03:00"
 
 
 def lotes[T](filas: Sequence[T], tamano: int) -> Iterator[Sequence[T]]:

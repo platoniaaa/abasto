@@ -1,4 +1,5 @@
-"""El comando `abasto-admin otorgar-super-admin <correo>` (07 RF-BD-026.CA6; 01 RF-ADM-001.CA1 y CA4; 06 RF-SEG-009.CA6).
+"""Los comandos de `abasto-admin`: `otorgar-super-admin <correo>` (07 RF-BD-026.CA6; 01 RF-ADM-001.CA1 y CA4; 06
+RF-SEG-009.CA6) y `pasar-gratis-a-prueba` (decisión del fundador del 17-11-2026, 00 §7.2).
 
 Es la única forma de fijar la marca de super-admin: corre con el rol `abasto_migraciones` (`BD_MIGRACIONES_URL`), el único que la
 guarda de `app.espejo_usuario` deja escribir `better_auth."user".role = 'admin'`. Este módulo es el único de `abasto_api`
@@ -17,6 +18,7 @@ import os
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Final, Literal
 from uuid import UUID, uuid4
 
@@ -37,6 +39,8 @@ from abasto_api.bd.adaptador import (
     sesion_de_plataforma,
     verificar_rol_de_comando,
 )
+from abasto_api.planes import FILA_PLAN_ASIGNADO, PLAN_DE_ALTA, asignar_plan, dias_de_prueba, empresas_en_plan
+from abasto_api.plataforma import resumen
 
 VARIABLE_DE_URL: Final = "BD_MIGRACIONES_URL"
 CLAVE_MAXIMO: Final = "super_admin_max"
@@ -146,6 +150,59 @@ async def otorgar_super_admin(url_migraciones: str, correo: str) -> ResultadoOto
         await motor.dispose()
 
 
+# --- pasar las empresas en Gratis a la prueba (decisión del fundador del 17-11-2026)
+
+PLAN_ANTIGUO: Final = "gratis"
+MOTIVO_PASO_A_PRUEBA: Final = "Paso de Gratis a la prueba de 30 días (decisión del fundador, 17-11-2026)"
+
+
+@dataclass(frozen=True)
+class ResultadoPaso:
+    """Las empresas que pasaron (o pasarían, con `simular`) a la prueba, y su término."""
+
+    empresas: tuple[UUID, ...]
+    vence_en: datetime | None
+    simulado: bool
+
+
+async def pasar_gratis_a_prueba(url_migraciones: str, *, dias: int | None = None, simular: bool = False) -> ResultadoPaso:
+    """Pasa cada empresa con plan `gratis` vigente a la prueba, con término en `dias` (por defecto `prueba_dias`) desde hoy.
+
+    Una sola transacción de plataforma: cierra el plan Gratis, abre el de la prueba con `vence_en` y deja la auditoría
+    `plan_asignado.creado` del sistema por empresa. Correrlo otra vez no hace nada (ya no quedan empresas en Gratis). Con
+    `simular`, solo cuenta. Lanza `ErrorRolIndebido` si la conexión no es de `abasto_migraciones`.
+    """
+    motor = crear_motor_de_comando(url_migraciones)
+    try:
+        await verificar_rol_de_comando(motor)
+        contexto = _contexto()
+        async with sesion_de_plataforma(motor, contexto) as sesion:
+            ids = await empresas_en_plan(sesion, PLAN_ANTIGUO)
+            if simular or not ids:
+                return ResultadoPaso(ids, None, simulado=simular)
+            plazo = dias if dias is not None else await dias_de_prueba(sesion)
+            vence_en = datetime.now(UTC) + timedelta(days=plazo)
+            for empresa_id in ids:
+                plan_id = await asignar_plan(
+                    sesion, empresa_id, PLAN_DE_ALTA, MOTIVO_PASO_A_PRUEBA, precio_acordado_clp=None, vence_en=vence_en
+                )
+                await registrar_auditoria(
+                    sesion,
+                    Accion.PLAN_ASIGNADO_CREADO,
+                    FILA_PLAN_ASIGNADO,
+                    plan_id,
+                    None,
+                    {"plan": PLAN_DE_ALTA, "vence_en": vence_en.isoformat()},
+                    {"empresa_id": str(empresa_id), "motivo": MOTIVO_PASO_A_PRUEBA, "desde": PLAN_ANTIGUO},
+                    sin_empresa=True,
+                )
+        for empresa_id in ids:
+            await resumen.refrescar_una(motor, empresa_id, contexto.solicitud_id)
+        return ResultadoPaso(ids, vence_en, simulado=False)
+    finally:
+        await motor.dispose()
+
+
 def _correo(valor: str) -> str:
     limpio = valor.strip().lower()
     if "@" not in limpio:
@@ -160,6 +217,11 @@ def _parser() -> argparse.ArgumentParser:
         "otorgar-super-admin", help="Marca como super-admin una cuenta que ya existe, con correo verificado y sin empresas."
     )
     otorgar.add_argument("correo", type=_correo, help="correo de la cuenta")
+    pasar = subcomandos.add_parser(
+        "pasar-gratis-a-prueba", help="Pasa las empresas que siguen en el plan Gratis a la prueba de 30 días con todo."
+    )
+    pasar.add_argument("--dias", type=int, default=None, help="días de la prueba desde hoy (por defecto, prueba_dias)")
+    pasar.add_argument("--simular", action="store_true", help="solo cuenta las empresas, sin cambiar nada")
     return parser
 
 
@@ -175,6 +237,8 @@ def principal(argv: Sequence[str] | None = None, entorno: Mapping[str, str] = os
             f"Falta {VARIABLE_DE_URL}. Corre: uv run --env-file .env abasto-admin otorgar-super-admin <correo>", file=sys.stderr
         )
         return 2
+    if argumentos.comando == "pasar-gratis-a-prueba":
+        return _principal_paso(url, argumentos.dias, simular=argumentos.simular)
     try:
         resultado = asyncio.run(otorgar_super_admin(url, argumentos.correo), loop_factory=fabrica_de_bucle)
     except ErrorOtorgamiento as error:
@@ -190,6 +254,29 @@ def principal(argv: Sequence[str] | None = None, entorno: Mapping[str, str] = os
         print(f"La cuenta {resultado.correo} ya era super-admin. No cambié nada.")
     else:
         print(f"Listo: {resultado.correo} ahora es super-admin ({resultado.total} de {resultado.maximo}).")
+    return 0
+
+
+def _principal_paso(url: str, dias: int | None, *, simular: bool) -> int:
+    if dias is not None and dias < 1:
+        print("--dias debe ser 1 o más.", file=sys.stderr)
+        return 2
+    try:
+        resultado = asyncio.run(pasar_gratis_a_prueba(url, dias=dias, simular=simular), loop_factory=fabrica_de_bucle)
+    except ErrorRolIndebido:
+        print(f"Este comando corre solo con el rol abasto_migraciones ({VARIABLE_DE_URL}).", file=sys.stderr)
+        return 2
+    except (ErrorConfiguracionBase, ErrorBaseInalcanzable) as error:
+        print(f"No pude conectarme a la base: {error}", file=sys.stderr)
+        return 2
+    total = len(resultado.empresas)
+    if resultado.simulado:
+        print(f"Hay {total} empresas en Gratis. No cambié nada (--simular).")
+    elif total == 0:
+        print("No quedan empresas en Gratis. No cambié nada.")
+    else:
+        assert resultado.vence_en is not None
+        print(f"Listo: {total} empresas pasaron a la prueba, que termina el {resultado.vence_en:%d-%m-%Y}.")
     return 0
 
 

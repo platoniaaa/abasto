@@ -1372,7 +1372,6 @@
         "additionalProperties": false,
         "properties": {
           "dias": {
-            "maximum": 90.0,
             "minimum": 1.0,
             "title": "Dias",
             "type": "integer"

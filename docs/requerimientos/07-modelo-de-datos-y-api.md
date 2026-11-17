@@ -678,8 +678,8 @@ La tabla `better_auth.invitation` no se usa en la etapa 1 (RF-BD-026.CA5).
 | `limite_sucursales`, `limite_usuarios`, `limite_productos` | `integer` | no | CHECK ≥ 1. Valores de 00 §7.2 |
 | `ia_tope_mensual_usd` | `numeric(10,2)` | no | CHECK ≥ 0 |
 | `red_multisucursal`, `abastin_permanente`, `conectores`, `canales_mensajeria`, `cobro_en_linea` | `boolean` | no | Funciones de 00 §7.1 |
-| `onboarding_conversacional` | `boolean` | no | Función de 05 RF-ABA-003: Gratis `true`, Pago `false` (00 §7.1: en Pago el alta es la llamada; 01 RF-PLAT-060.CA1 y CA3) |
-| `precio_mensual_clp` | `monto_clp` | sí | Gratis 0; Pago nulo (se acuerda por empresa) |
+| `onboarding_conversacional` | `boolean` | no | Función de 05 RF-ABA-003: `prueba` `true`, `una_sucursal` y `pago` (Multisucursal) `false` (00 §7.1: en los planes de pago el alta es la llamada; 01 RF-PLAT-060.CA1 y CA3); `gratis`, solo para las empresas anteriores al 17-11-2026, `true` |
+| `precio_mensual_clp` | `monto_clp` | sí | `prueba` y `gratis` (histórico) 0; `una_sucursal` y `pago` nulo (precio a conversar, se acuerda por empresa) |
 | `vigente_desde` | `timestamptz` | no | La versión vigente de un `codigo` es la de mayor `vigente_desde` ≤ ahora, leída solo con `app.plan_vigente(codigo)` (RF-BD-020.CA3) |
 | `motivo` | `text` | sí | |
 | [AI] | | | |
@@ -2154,11 +2154,11 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** los datos que la plataforma necesita para funcionar (planes, configuración de plataforma, transiciones, feriados) entran por revisiones de datos; los de cada empresa nueva los crea la API al crear la empresa. Los datos de prueba nunca van en las migraciones.
 - **Criterios de aceptación:**
-  1. **CA1 (ubicuo).** Una revisión de datos debe insertar por clave natural la primera versión de los planes `gratis` y `pago` con los valores de 00 §7.2 y de 01 RF-PLAT-060.CA3, las claves P de 00 §8 y de §3.7.1 en `configuracion_plataforma`, todas las transiciones de RF-BD-002.CA1 en `transicion_permitida` y los feriados de Chile desde el 1 de enero del año de (hoy − `historia_ideal_meses`) hasta el 31 de diciembre del año siguiente (02 RF-DAT-021.CA3; contenido y fuente: 02).
-  2. **CA2 (por evento).** Cuando se crea una empresa (registro o alta asistida), la API debe crear en la misma transacción: la fila de `empresa`, la versión 1 de `configuracion_motor` con los valores por defecto de 00 §8, el `calendario` de la empresa, los `correlativo`, el `resumen_empresa`, el `onboarding` (`no_iniciado` en el registro, `no_aplica` en el alta asistida), el `plan_asignado` Gratis y la sucursal inicial y, en el registro, la membresía del Administrador (01 RF-PLAT-010.CA2 y RF-ADM-004.CA1).
+  1. **CA1 (ubicuo).** Una revisión de datos debe insertar por clave natural la primera versión de los planes `gratis` y `pago` con los valores de 00 §7.2 (y la revisión de la prueba de 30 días, la de `prueba`, `una_sucursal` y `pago` Multisucursal, desde `datos/20261117_prueba_30_dias/planes.json`) y de 01 RF-PLAT-060.CA3, las claves P de 00 §8 y de §3.7.1 en `configuracion_plataforma`, todas las transiciones de RF-BD-002.CA1 en `transicion_permitida` y los feriados de Chile desde el 1 de enero del año de (hoy − `historia_ideal_meses`) hasta el 31 de diciembre del año siguiente (02 RF-DAT-021.CA3; contenido y fuente: 02).
+  2. **CA2 (por evento).** Cuando se crea una empresa (registro o alta asistida), la API debe crear en la misma transacción: la fila de `empresa`, la versión 1 de `configuracion_motor` con los valores por defecto de 00 §8, el `calendario` de la empresa, los `correlativo`, el `resumen_empresa`, el `onboarding` (`no_iniciado` en el registro, `no_aplica` en el alta asistida), el `plan_asignado` de la prueba con su término y la sucursal inicial y, en el registro, la membresía del Administrador (01 RF-PLAT-010.CA2 y RF-ADM-004.CA1).
   3. **CA3 (si no deseado).** Si una revisión de datos se aplica dos veces, entonces el resultado debe ser el mismo que aplicarla una vez.
   4. **CA4 (ubicuo).** Los datos de prueba (incluidas las dos empresas que usan las pruebas de aislamiento) deben vivir en `apps/api/pruebas/datos/` (decisión 1 del plan de B0: las rutas de 06 RF-ARQ-002 mandan sobre las de 07) y no deben aplicarse en pruebas ni en producción por una migración.
-- **Fuentes:** [ESP Planes] ("límites y precios guardados como configuración"); [ESP Recorrido] (registro en plan Gratis); [00 §7.2]; [00 §8].
+- **Fuentes:** [ESP Planes] ("límites y precios guardados como configuración"); [ESP Recorrido] (registro en la prueba de 30 días, decisión del fundador del 17-11-2026); [00 §7.2]; [00 §8].
 - **Relacionados:** RF-API-008; 02 (feriados).
 
 ### 3.10 Borrado de una empresa: soporte de datos
@@ -2244,6 +2244,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `EMPRESA_SUSPENDIDA` | 403 | Empresa `suspendida` | `estado` |
 | `EMPRESA_POR_ELIMINAR` | 403 | Empresa `por_eliminar` | `estado`, `eliminacion_programada_en` |
 | `FUNCION_NO_HABILITADA` | 403 | Función del plan apagada | `funcion` |
+| `PRUEBA_VENCIDA` | 403 | La prueba de 30 días terminó y la empresa no tiene plan de pago: queda en solo lectura; solo se puede pedir plan (`/api/v1/solicitudes_plan_pago`) o autorizar soporte (decisión del fundador, 17-11-2026; 00 §7.2) | — |
 | `SIN_PERMISO` | 403 | El rol no puede hacer esto | `accion` |
 | `SUCURSAL_NO_PERMITIDA` | 403 | Encargado con una sucursal que no es suya en el cuerpo | `sucursal_id` |
 | `SOPORTE_SOLO_LECTURA` | 403 | Escritura con acceso de soporte de lectura | — |
@@ -2395,7 +2396,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/cambios_correo/{id}/confirmar`, `POST /api/v1/cambios_correo/{id}/rechazar` | A (de una empresa del usuario, distinto del usuario) | — | — | Confirmación o rechazo del Administrador (01 RF-ADM-044); aplica con funciones de puerta | Idem |
 | `GET /api/v1/usuarios/yo/datos` | U | — | — | JSON con perfil, membresías, sesiones activas y aceptaciones de términos (06 RF-SEG-029.CA1) | — |
 | `POST /api/v1/usuarios/yo/eliminar` | U (no super-admin) | — | Reautenticación según 06 RF-SEG-012 (D15 del plan B1) | 202 `{usuario_id, eliminado_en}` sin `Location`; aplica 01 RF-PLAT-008 (409 `ULTIMO_ADMINISTRADOR` con `detalle.empresa_id` si es el único Administrador activo de alguna empresa; 403 `SIN_PERMISO` si es super-admin; 503 `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "correo"` y sin cambios si el aviso «Tu cuenta de Abasto fue eliminada» no sale). Orden: sesión, rol, reautenticación, `Idempotency-Key`, último Administrador, correo, borrado | Idem |
-| `POST /api/v1/registro` | U (no super-admin) | Crea la empresa en Gratis (409 `YA_TIENE_EMPRESA` si ya tiene una membresía activa) | `nombre_fantasia` (2 a 80 caracteres); `razon_social`, `rut`, `rubro` y `sucursal_nombre` se rechazan con 422 `CAMPO_NO_PERMITIDO` (01 RF-PLAT-010.CA2 y CA6) y la sucursal se llama «Sucursal principal» | 201 `empresa` con `Location: /api/v1/empresa` | Idem |
+| `POST /api/v1/registro` | U (no super-admin) | Crea la empresa en la prueba de 30 días, con término en `plan_asignado.vence_en` (409 `YA_TIENE_EMPRESA` si ya tiene una membresía activa) | `nombre_fantasia` (2 a 80 caracteres); `razon_social`, `rut`, `rubro` y `sucursal_nombre` se rechazan con 422 `CAMPO_NO_PERMITIDO` (01 RF-PLAT-010.CA2 y CA6) y la sucursal se llama «Sucursal principal» | 201 `empresa` con `Location: /api/v1/empresa` | Idem |
 | `GET /api/v1/empresa` | A, C, S-L | — | — | `empresa` (sin columnas de borrado ni `motivo_suspension_texto`; para C sin `contrato_encargo_*`). El Encargado no ve los datos de la empresa (01 RF-PLAT-011.CA5) | — |
 | `PATCH /api/v1/empresa` | A, S-E | — | `razon_social`, `nombre_fantasia`, `rut`, `rubro`, `sistema_ventas`, `sistema_ventas_detalle` (`dolor_principal` lo llena 05, B7; decisión T11-8) | `empresa` (422 `RUT_INVALIDO` si el dígito no corresponde) | Rev |
 | `POST /api/v1/empresa/solicitar_eliminacion` | A | — | `confirmacion_nombre` (igual a `nombre_fantasia`) y 2FA reciente según 06 | `empresa` en `por_eliminar` con `eliminacion_programada_en` | Idem, Rev |
@@ -2416,7 +2417,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/invitaciones/{id}/reenviar` | A | `limite_usuarios` si estaba vencida | — | 200 con la misma invitación y `vence_en` nuevo o, si estaba `vencida` en la base, 201 con la invitación nueva y su `Location`; el token nuevo solo viaja en el correo | Idem, Rev |
 | `POST /api/v1/invitaciones/aceptar` | U | — | `token` | 201 `{membresia, empresa_id}` con `Location: /api/v1/sesion` | Idem |
 | `POST /api/v1/invitaciones/consultar` | Público (token) | — | `token` en el cuerpo, nunca en la URL | `{correo, rol, empresa_nombre, invitada_por_nombre, vence_en}`; 409 `INVITACION_NO_VIGENTE` si el token no sirve | — |
-| `GET /api/v1/plan` | A, S-L | — | — | `{plan_codigo, nombre, desde, funciones, limites, uso, precio_acordado_clp, forma_cobro}` y la comparación con Pago si está en Gratis (01 RF-PLAT-065; C y E reciben 403 `SIN_PERMISO`, RF-PLAT-065.CA6) | — |
+| `GET /api/v1/plan` | A, S-L | — | — | `{plan_codigo, nombre, desde, funciones, limites, uso, precio_acordado_clp, forma_cobro}` con `prueba_vence_en` y `prueba_vencida`, y los dos planes para elegir ("1 sucursal" y "Multisucursal") si está en prueba (01 RF-PLAT-065; C y E reciben 403 `SIN_PERMISO`, RF-PLAT-065.CA6) | — |
 | `GET /api/v1/solicitudes_plan_pago` | A | — | — | Lista con `notas_cliente` (sin `notas` internas) | — |
 | `POST /api/v1/solicitudes_plan_pago` | A | Solo con plan `gratis` o `prueba` | `contacto_nombre`, `contacto_correo`, `contacto_telefono`, `sucursales_estimadas`, `notas_cliente` (hasta 1.000 caracteres), `plan_codigo` (`una_sucursal` o `pago`, 17-11-2026) | 201 `{solicitud, enlace_agenda}` (de `configuracion_plataforma`) | Idem |
 | `POST /api/v1/solicitudes_plan_pago/{id}/retirar` | A | — | — | Solicitud `descartada` | Idem, Rev |
@@ -2711,6 +2712,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/plataforma/empresas/{id}/suspender` | P | `motivo_suspension`, `motivo_suspension_texto` | Empresa `suspendida` | Idem, Rev |
 | `POST /api/v1/plataforma/empresas/{id}/reactivar` | P | — | Empresa `activa` | Idem, Rev |
 | `POST /api/v1/plataforma/empresas/{id}/cambiar_a_gratis` | P | `motivo`, `sucursal_activa_id`, `membresia_ids_activas` | `plan_asignado` Gratis y efectos de 01 RF-PLAT-072 (CA5) | Idem, Rev |
+| `POST /api/v1/plataforma/empresas/{id}/prueba/extender` | P | `dias` (1 a `prueba_extension_max_dias`, si no 422 `DURACION_FUERA_DE_RANGO`), `motivo` | `plan_asignado` nuevo de la prueba con el término alargado (decisión del fundador, 17-11-2026) | Idem |
 | `POST /api/v1/plataforma/empresas/{id}/cambiar_condiciones` | P | `limites_propios`, `precio_acordado_clp`, `forma_cobro`, `motivo`, `confirmar_sobre_limite` | `plan_asignado` nuevo del mismo plan (01 RF-ADM-014; en Gratis solo `limites_propios`); 409 `CONFIRMACION_REQUERIDA` si un límite queda bajo el uso y no viene la confirmación, sin desactivar nada | Idem, Rev |
 | `POST /api/v1/plataforma/empresas/{id}/solicitar_eliminacion` | P | `motivo`, `referencia_pedido_escrito`, `confirmacion_nombre` | Empresa `por_eliminar` (422 `NOMBRE_NO_COINCIDE` si el nombre no coincide) | Idem, Rev |
 | `POST /api/v1/plataforma/empresas/{id}/cancelar_eliminacion` | P | — | Empresa en `estado_antes_de_eliminar` (01 RF-PLAT-082) | Idem, Rev |

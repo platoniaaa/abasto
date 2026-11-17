@@ -82,6 +82,8 @@ PLAN_DE_ALTA: Final = "prueba"
 PLANES_ELEGIBLES: Final = ("una_sucursal", PLAN_DE_INTEGRACION)
 """Los dos planes de pago que se eligen al terminar la prueba: "1 sucursal" y "Multisucursal" (el Pago con bodega central)."""
 CLAVE_DIAS_DE_PRUEBA: Final = "prueba_dias"
+CLAVE_EXTENSION_MAXIMA: Final = "prueba_extension_max_dias"
+"""Máximo de días con que el fundador extiende la prueba de una vez (`configuracion_plataforma`)."""
 _AVISO_DE_USUARIOS: Final = ", contando las invitaciones pendientes"
 
 
@@ -539,8 +541,18 @@ async def extender_prueba(
     """El fundador alarga la prueba de `empresa_id` en `dias` días, contados desde su término o desde hoy si ya venció.
 
     Cierra la fila vigente y abre otra con el nuevo término, así queda la historia. 409 `TRANSICION_NO_PERMITIDA` si la empresa
-    no está en prueba. Desde el contexto de plataforma. Devuelve la fila nueva y el nuevo término.
+    no está en prueba; 422 `DURACION_FUERA_DE_RANGO` si `dias` pasa de `prueba_extension_max_dias`. Desde el contexto de
+    plataforma. Devuelve la fila nueva y el nuevo término.
     """
+    maximo = (await sesion.execute(_DIAS_DE_PRUEBA, {"clave": CLAVE_EXTENSION_MAXIMA})).scalar()
+    if maximo is None:
+        raise RuntimeError(f"Falta la clave {CLAVE_EXTENSION_MAXIMA} en configuracion_plataforma")
+    if not 1 <= dias <= maximo:
+        raise ErrorAbasto(
+            CodigoError.DURACION_FUERA_DE_RANGO,
+            mensaje=f"La prueba se extiende entre 1 y {maximo} días de una vez.",
+            detalle={"maximo": maximo},
+        )
     actual = (await sesion.execute(_PRUEBA_VIGENTE_DE, {"empresa_id": empresa_id, "codigo": PLAN_DE_ALTA})).first()
     if actual is None:
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta empresa ya no está en prueba.")
@@ -550,6 +562,18 @@ async def extender_prueba(
         sesion, empresa_id, PLAN_DE_ALTA, motivo, activado_por=activado_por, precio_acordado_clp=Decimal(0), vence_en=vence_en
     )
     return nuevo, vence_en
+
+
+_EN_PLAN = text(
+    "SELECT pa.empresa_id FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "JOIN abasto.empresa e ON e.id = pa.empresa_id "
+    "WHERE pa.hasta IS NULL AND p.codigo = :codigo AND e.estado <> 'eliminada' ORDER BY e.creado_en, e.id"
+)
+
+
+async def empresas_en_plan(sesion: AsyncSession, codigo: str) -> tuple[UUID, ...]:
+    """Las empresas no eliminadas cuyo plan vigente es `codigo` (desde el contexto de plataforma)."""
+    return tuple(UUID(str(f.empresa_id)) for f in (await sesion.execute(_EN_PLAN, {"codigo": codigo})).all())
 
 
 _CATALOGO = text(

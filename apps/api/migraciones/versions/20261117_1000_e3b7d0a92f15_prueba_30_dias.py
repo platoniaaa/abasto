@@ -18,28 +18,27 @@ una prueba con todo completo y fecha de término; al vencer queda en solo lectur
 - `configuracion_plataforma.prueba_dias`: los días de la prueba (30), configurable sin tocar el código.
 - Las empresas que ya estaban en Gratis siguen en Gratis (sin vencimiento); las nuevas parten en la prueba.
 
-TODO(definitiva): llevar los planes nuevos a `datos/…/planes.json` en una semilla versionada y a 07 §3.2.
+Los tres planes y `prueba_dias` salen de la semilla versionada `datos/20261117_prueba_30_dias/` (`planes.json` y
+`configuracion_plataforma.json`), con `vigente_desde` fijo, como la referencia de 20261101.
 """
 
+import json
 from collections.abc import Sequence
 
 from alembic import op
-from migraciones.utiles import ROL_DUENO
+from migraciones.utiles import (
+    CARPETA_PRUEBA_30_DIAS,
+    ROL_DUENO,
+    VIGENTE_DESDE_PRUEBA,
+    insertar_si_no_existe,
+    sembrar_configuracion,
+)
 
 revision: str = "e3b7d0a92f15"
 down_revision: str | Sequence[str] | None = "c5a8e2f71d43"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_COLUMNAS = (
-    "limite_usuarios, limite_productos, ia_tope_mensual_usd, abastin_permanente, onboarding_conversacional, conectores, "
-    "canales_mensajeria, cobro_en_linea, precio_mensual_clp"
-)
-# La prueba va con todo: también enciende el onboarding conversacional, que Pago no trae.
-_SELECCION = ", ".join(
-    f"(p.{c} OR v.codigo = 'prueba')" if c == "onboarding_conversacional" else f"p.{c}"
-    for c in (x.strip() for x in _COLUMNAS.split(","))
-)
 _MOTIVO = "Prueba de 30 días y dos planes de pago (decisión del fundador, 17-11-2026)"
 
 
@@ -60,21 +59,12 @@ def upgrade() -> None:
 
     # Los datos van con `abasto_migraciones` (BYPASSRLS), como la semilla de referencia: con `abasto_owner` la RLS los rechaza.
     # Solo se siembra referencia (`plan` y `configuracion_plataforma`): las empresas que ya estaban en Gratis siguen en Gratis.
-    # TODO(definitiva): pasar esas empresas a la prueba con un comando de `abasto-admin`, no con una migración.
+    # Pasarlas a la prueba es el comando `abasto-admin pasar-gratis-a-prueba`, no una migración.
     op.execute("RESET ROLE")
     try:
-        op.execute(
-            f"""
-            INSERT INTO abasto.plan (codigo, nombre, limite_sucursales, red_multisucursal, {_COLUMNAS}, vigente_desde, motivo)
-            SELECT v.codigo, v.nombre, CASE WHEN v.codigo = 'una_sucursal' THEN 1 ELSE p.limite_sucursales END,
-                   v.codigo <> 'una_sucursal', {_SELECCION}, now(), '{_MOTIVO}'
-              FROM app.plan_vigente('pago') p
-             CROSS JOIN (VALUES ('prueba', 'Prueba 30 días'), ('una_sucursal', '1 sucursal'), ('pago', 'Multisucursal')) AS v (codigo, nombre)
-            """
-        )
-        op.execute(
-            f"INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) VALUES ('prueba_dias', '30'::jsonb, now(), '{_MOTIVO}')"
-        )
+        planes = json.loads((CARPETA_PRUEBA_30_DIAS / "planes.json").read_text(encoding="utf-8"))
+        insertar_si_no_existe(op.get_bind(), "plan", planes)
+        sembrar_configuracion(op.get_bind(), CARPETA_PRUEBA_30_DIAS, VIGENTE_DESDE_PRUEBA)
     finally:
         op.execute(f"SET ROLE {ROL_DUENO}")
 
