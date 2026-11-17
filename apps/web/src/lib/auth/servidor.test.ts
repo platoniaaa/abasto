@@ -57,8 +57,10 @@ describe("RF-SEG-009.CA1 · opciones de Better Auth en el servidor de la web", (
   });
 
   it("RF-SEG-017.CA1 límite de tasa en la base con las reglas de la tabla de 06 (sin 2FA, C3)", () => {
-    const tasa = instancia().options.rateLimit;
+    const tasa = instancia({ ambiente: "produccion" }).options.rateLimit;
     expect(tasa?.enabled).toBe(true);
+    // TODO(definitiva): en local no hay tope (76f4bf4), para registrar empresas de prueba seguidas.
+    expect(instancia({ ambiente: "local" }).options.rateLimit?.enabled).toBe(false);
     expect(tasa?.storage).toBe("database");
     expect(tasa?.customRules).toEqual(REGLAS_TASA_BETTER_AUTH);
     const tabla = readFileSync(new URL("../../../../../docs/requerimientos/06-arquitectura-seguridad-y-rnf.md", import.meta.url), "utf8");
