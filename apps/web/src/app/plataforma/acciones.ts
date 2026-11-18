@@ -128,6 +128,7 @@ export async function guardarPrecios(datos: FormData) {
       enlace_agenda: texto(datos, "enlace_agenda"),
       motivo: texto(datos, "motivo") ?? "",
     },
+    revision: entero(datos, "revision") ?? 0,
   });
   volver("/plataforma/precios", r, "Guardé los precios. Rigen desde ya en la portada y en /plan.");
 }

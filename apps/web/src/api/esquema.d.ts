@@ -35,7 +35,7 @@ export interface paths {
         get: operations["ver_configuracion_api_v1_abastin_aprobacion_get"];
         /**
          * Guardar Configuracion
-         * @description El dueño elige canal, aprobadores, monto máximo, días y hora. TODO(definitiva): PATCH con If-Match (07).
+         * @description El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).
          */
         put: operations["guardar_configuracion_api_v1_abastin_aprobacion_put"];
         post?: never;
@@ -2134,6 +2134,8 @@ export interface components {
             monto_maximo_clp: number | null;
             /** Personas */
             personas: components["schemas"]["PersonaAprobadora"][];
+            /** Revision */
+            revision: number;
             /** Whatsapp Simulado */
             whatsapp_simulado: boolean;
         };
@@ -3488,7 +3490,9 @@ export interface operations {
     guardar_configuracion_api_v1_abastin_aprobacion_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -5469,7 +5473,9 @@ export interface operations {
     guardar_precios_api_v1_plataforma_precios_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

@@ -47,6 +47,26 @@ def test_las_excepciones_a_exclude_newer_son_solo_los_parches_de_seguridad() -> 
         assert any(f"| {nombre} | {version} |" in linea and aviso in linea for linea in versiones.splitlines()), nombre
 
 
+# En npm no hay techo por paquete: la excepción es la versión exacta en el `package.json` y en `package-lock.json`, con su
+# nota «Excepción de seguridad» y el aviso en docs/operacion/versiones.md; `.npmrc` sigue con el corte de uv.
+EXCEPCIONES_NPM: dict[str, tuple[str, str]] = {
+    "next": ("16.4.5", "GHSA-mfr8-8qww-v76h"),
+    "eslint-config-next": ("16.4.5", "GHSA-mfr8-8qww-v76h"),
+}
+
+
+@pytest.mark.criterio("RF-ARQ-003.CA3")
+def test_excepciones_de_seguridad_npm_registradas_y_bloqueadas() -> None:
+    bloqueo = json.loads((RAIZ_REPO / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    versiones = (RAIZ_REPO / "docs/operacion/versiones.md").read_text(encoding="utf-8")
+    for nombre, (version, aviso) in EXCEPCIONES_NPM.items():
+        assert bloqueo[f"node_modules/{nombre}"]["version"] == version, nombre
+        assert any(
+            f"| {nombre} | {version} |" in linea and "Excepción de seguridad" in linea and aviso in linea
+            for linea in versiones.splitlines()
+        ), nombre
+
+
 @pytest.mark.criterio("RF-ARQ-003.CA1", "RF-ARQ-003.CA3")
 def test_ningun_paquete_del_bloqueo_pasa_su_techo_de_fecha() -> None:
     """Todo paquete de `uv.lock` se publicó antes de `exclude-newer`, salvo los de `exclude-newer-package`, con su techo."""

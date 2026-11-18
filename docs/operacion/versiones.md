@@ -33,7 +33,7 @@ Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Pro
 |---|---|---|---|---|
 | Node.js | 24.22.2 | 27-10-2026 | 5 | Runtime: `.nvmrc` y `"engines": {"node": "24.x"}` en la raíz. Igual a 06. Por decisión 8 se mantiene el valor de la tabla de 06; cumple los 14 días el 10-11-2026, antes de B1 |
 | npm | 11.19.1 | 26-08-2026 | 66 | Viene en el zip de Node. Desde esta versión npm no ejecuta los scripts de instalación de las dependencias sin una aprobación en `allowScripts`: la raíz deniega `esbuild` y `unrs-resolver`, que no los necesitan (traen su binario por dependencias opcionales) |
-| next | 16.4.5 | 03-11-2026 | 15 | 06 trae 16.4.3. Subida el 18-11-2026 por los avisos GHSA-mfr8-8qww-v76h (16.3.0 a 16.4.4) y GHSA-vc7v-qv4w-wrv8 (16.2.0 a 16.4.4), ambos moderados y parchados en 16.4.5; la web no usa `unstable_cache` ni `use cache`. `.npmrc` pasa a `before=2026-11-04` (fecha de fijación menos 14 días); solo cambiaron los paquetes `next` y `@next/*`. Verificado: `next build`, `eslint .`, `tsc --noEmit` y vitest (39 archivos, 176 pruebas). El `proxy.ts` de Next 16 reemplaza a `middleware.ts` |
+| next | 16.4.5 | 03-11-2026 | 15 | 06 trae 16.4.3. Subida el 18-11-2026 por los avisos GHSA-mfr8-8qww-v76h (16.3.0 a 16.4.4) y GHSA-vc7v-qv4w-wrv8 (16.2.0 a 16.4.4), ambos moderados y parchados en 16.4.5; la web no usa `unstable_cache` ni `use cache`. Es una excepción de seguridad a la regla de 14 días: `.npmrc` queda en `before=2026-10-19`, el corte de uv (ver «Excepciones»); solo cambiaron los paquetes `next` y `@next/*`. Verificado: `next build`, `eslint .`, `tsc --noEmit` y vitest (39 archivos, 176 pruebas). El `proxy.ts` de Next 16 reemplaza a `middleware.ts` |
 | react, react-dom | 19.3.1 | 14-10-2026 | 17 | Igual a 06 |
 | @sentry/nextjs | 11.8.0 | 15-10-2026 | 16 | 06 trae 11.10.0. La serie 11 ya no lee `sendDefaultPii` y recoge cookies, cabeceras, cuerpos y variables locales si no se le dice lo contrario: la web lo apaga con `dataCollection` (`opcionesSentryWeb`) |
 | typescript | 7.0.2 | 08-07-2026 | 115 | Igual a 06. Resultado con Next 16.4.2 y typescript-eslint: ver abajo |
@@ -83,7 +83,9 @@ Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de f
 
 Excepciones explícitas y acotadas a la regla de 14 días: cada una sube un solo paquete a la versión que corrige un aviso, con su techo en `exclude-newer-package` del `pyproject.toml` de la raíz; `exclude-newer` y las demás versiones no se mueven. El PR lleva la etiqueta `parche-seguridad` y la línea `<paquete> <versión>: <aviso>` en su cuerpo (`infra/ci/antiguedad.py`). Lo prueba `apps/api/pruebas/calidad/test_versiones.py`.
 
-Sin excepciones vigentes desde la segunda fijación: certifi 2026.10.18 (aviso PYSEC-2026-4320, publicada el 18-10-2026) ya cumple los 14 días con el corte del 19-10-2026, así que se borró su techo `exclude-newer-package` (T1-c).
+Excepción vigente en npm (18-11-2026): `next` y `eslint-config-next` 16.4.5 por GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8 (moderados, 16.2.0 a 16.4.4). npm no tiene un techo por paquete como `exclude-newer-package`, así que `.npmrc` sigue en `before=2026-10-19`, el mismo corte de uv, y la excepción vive en las versiones exactas de los `package.json` y en `package-lock.json` (solo cambiaron `next` y `@next/*`). `npm ci` instala lo bloqueado sin mirar `before`; un `npm install` que necesite resolver `next` de nuevo hay que correrlo con `--before=2026-11-04` y revisar que el bloqueo no cambie otra cosa. Lo prueba `EXCEPCIONES_NPM` en `apps/api/pruebas/calidad/test_versiones.py`. TODO(definitiva): sacar la excepción en la próxima fijación, cuando 16.4.5 quede antes del corte.
+
+En uv, sin excepciones vigentes desde la segunda fijación: certifi 2026.10.18 (aviso PYSEC-2026-4320, publicada el 18-10-2026) ya cumple los 14 días con el corte del 19-10-2026, así que se borró su techo `exclude-newer-package` (T1-c).
 
 ## Segunda fijación
 
@@ -102,9 +104,9 @@ Segunda fijación: 2026-11-02 · corte 2026-10-19
 | @types/react-dom | 19.3.0 | 09-09-2026 | 54 | |
 | better-auth | 1.7.10 | 15-10-2026 | 18 | Nueva en B1. Identidad de la web (06 RF-SEG-009): plugins `organization`, `admin` y `jwt`, sin `twoFactor` (C3). Verificación de rutas: `apps/web/pruebas/rutas_better_auth_1.7.10.txt` |
 | eslint | 10.13.0 | 16-10-2026 | 17 | |
-| eslint-config-next | 16.4.5 | 03-11-2026 | 15 | |
+| eslint-config-next | 16.4.5 | 03-11-2026 | 15 | Excepción de seguridad (18-11-2026): va con `next`, por GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8. Los días se cuentan al 18-11-2026 |
 | jsdom | 30.1.3 | 15-10-2026 | 18 | |
-| next | 16.4.5 | 03-11-2026 | 15 | |
+| next | 16.4.5 | 03-11-2026 | 15 | Excepción de seguridad (18-11-2026): GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8, parchados en 16.4.5. Publicada después del corte; los días se cuentan al 18-11-2026 |
 | openapi-typescript | 7.13.0 | 11-02-2026 | 264 | |
 | pg | 8.23.1 | 30-09-2026 | 33 | Nueva en B1. Cliente de PostgreSQL de Better Auth y de la CLI |
 | react | 19.3.1 | 14-10-2026 | 19 | |

@@ -13,6 +13,14 @@ PRECIOS = {
     "motivo": "Ajuste de precios",
 }
 
+_CLAVES = "('precios_planes', 'transferencia_datos', 'transferencia_plazo_confirmacion_dias', 'enlace_agenda_externa')"
+
+
+def _put(cuentas: Any, cuerpo: dict[str, Any], cab: dict[str, str]) -> Any:
+    """`PUT /plataforma/precios` con el `If-Match` de la revisión vigente (lo que haría la web tras su GET)."""
+    revision = cuentas.valor(f"SELECT count(*) FROM abasto.configuracion_plataforma WHERE clave IN {_CLAVES}")
+    return cuentas.cliente.put("/api/v1/plataforma/precios", json=cuerpo, headers={**cab, "If-Match": f'"{revision}"'})
+
 
 @pytest.mark.bd
 def test_precios_desde_configuracion_y_solo_el_fundador_los_cambia(cuentas: Any) -> None:
@@ -28,7 +36,7 @@ def test_precios_desde_configuracion_y_solo_el_fundador_los_cambia(cuentas: Any)
     assert "transferencia_datos" not in publico.json()
 
     _, cab = _empresa(cuentas, "Precios Uno", "precios1@abasto.test")
-    assert cuentas.cliente.put("/api/v1/plataforma/precios", json=PRECIOS, headers=cab).status_code == 403
+    assert _put(cuentas, PRECIOS, cab).status_code == 403
 
     fundador = cuentas.persona("fundador.precios@abasto.test", "Fundador", super_admin=True)
     cab_f = cuentas.cabeceras(fundador)
@@ -37,7 +45,7 @@ def test_precios_desde_configuracion_y_solo_el_fundador_los_cambia(cuentas: Any)
         "transferencia_datos": "Banco Prueba, cuenta corriente 123",
         "enlace_agenda": "https://agenda.abasto.test/fundador",
     }
-    r = cuentas.cliente.put("/api/v1/plataforma/precios", json=nuevo, headers=cab_f)
+    r = _put(cuentas, nuevo, cab_f)
     assert r.status_code == 200, r.text
     assert r.json()["precios"]["planes"]["una_sucursal"]["mensual_uf"] == 2.5
     assert r.json()["transferencia_datos"] == "Banco Prueba, cuenta corriente 123"
@@ -49,12 +57,9 @@ def test_precios_desde_configuracion_y_solo_el_fundador_los_cambia(cuentas: Any)
     assert cuentas.valor("SELECT count(*) FROM abasto.auditoria WHERE accion = 'precios_planes.cambiados'") >= 1
 
     # Validaciones: enlace sin https y plazo fuera de rango.
-    assert (
-        cuentas.cliente.put("/api/v1/plataforma/precios", json=nuevo | {"enlace_agenda": "http://x"}, headers=cab_f).status_code
-        == 422
-    )
+    assert _put(cuentas, nuevo | {"enlace_agenda": "http://x"}, cab_f).status_code == 422
     malo = nuevo | {"transferencia_plazo_confirmacion_dias": 0}
-    assert cuentas.cliente.put("/api/v1/plataforma/precios", json=malo, headers=cab_f).status_code == 422
+    assert _put(cuentas, malo, cab_f).status_code == 422
 
 
 @pytest.mark.bd
@@ -63,17 +68,35 @@ def test_auditoria_de_condiciones_completa_y_solo_si_cambian(cuentas: Any) -> No
     cab_f = cuentas.cabeceras(fundador)
     contar = "SELECT count(*) FROM abasto.auditoria WHERE accion = 'precios_planes.cambiados'"
     nuevo = PRECIOS | {"transferencia_datos": "Banco Uno, cuenta 1"}
-    assert cuentas.cliente.put("/api/v1/plataforma/precios", json=nuevo, headers=cab_f).status_code == 200
+    assert _put(cuentas, nuevo, cab_f).status_code == 200
     antes = cuentas.valor(contar)
     # Guardar sin cambios no deja entrada.
-    assert cuentas.cliente.put("/api/v1/plataforma/precios", json=nuevo, headers=cab_f).status_code == 200
+    assert _put(cuentas, nuevo, cab_f).status_code == 200
     assert cuentas.valor(contar) == antes
     # Cambiar solo la cuenta de transferencia queda en el antes y el después.
     otra = nuevo | {"transferencia_datos": "Banco Dos, cuenta 2"}
-    assert cuentas.cliente.put("/api/v1/plataforma/precios", json=otra, headers=cab_f).status_code == 200
+    assert _put(cuentas, otra, cab_f).status_code == 200
     assert cuentas.valor(contar) == antes + 1
     fila = cuentas.filas(
         "SELECT antes->>'transferencia_datos', despues->>'transferencia_datos' FROM abasto.auditoria "
         "WHERE accion = 'precios_planes.cambiados' ORDER BY instante DESC LIMIT 1"
     )[0]
     assert tuple(fila) == ("Banco Uno, cuenta 1", "Banco Dos, cuenta 2")
+
+
+@pytest.mark.bd
+def test_precios_exigen_if_match_vigente(cuentas: Any) -> None:
+    fundador = cuentas.persona("fundador.precios3@abasto.test", "Fundador", super_admin=True)
+    cab_f = cuentas.cabeceras(fundador)
+    assert cuentas.cliente.put("/api/v1/plataforma/precios", json=PRECIOS, headers=cab_f).status_code == 428
+    vista = cuentas.cliente.get("/api/v1/plataforma/precios", headers=cab_f)
+    assert vista.headers.get("ETag") is None or vista.headers["ETag"] == f'"{vista.json()["revision"]}"'
+    revision = vista.json()["revision"]
+    cambio = PRECIOS | {"transferencia_datos": f"Banco If-Match {revision}"}
+    r = cuentas.cliente.put("/api/v1/plataforma/precios", json=cambio, headers={**cab_f, "If-Match": f'"{revision}"'})
+    assert r.status_code == 200, r.text
+    assert r.json()["revision"] > revision
+    # Otra persona guardó entre medio: la revisión vista ya no es la vigente.
+    viejo = cuentas.cliente.put("/api/v1/plataforma/precios", json=PRECIOS, headers={**cab_f, "If-Match": f'"{revision}"'})
+    assert viejo.status_code == 412
+    assert viejo.json()["error"]["detalle"]["revision_actual"] == r.json()["revision"]

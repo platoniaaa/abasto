@@ -364,7 +364,9 @@ async def ver_precios(solicitud: Request) -> dict[str, Any]:
 
 
 @enrutador.put("/precios", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
-async def guardar_precios(solicitud: Request, cuerpo: PreciosEntrada) -> dict[str, Any]:
+async def guardar_precios(
+    solicitud: Request, cuerpo: PreciosEntrada, revision: Annotated[int, Depends(exigir_if_match)]
+) -> dict[str, Any]:
     """Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         return await precios.guardar(
@@ -374,4 +376,5 @@ async def guardar_precios(solicitud: Request, cuerpo: PreciosEntrada) -> dict[st
             plazo_dias=cuerpo.transferencia_plazo_confirmacion_dias,
             enlace_agenda=cuerpo.enlace_agenda,
             motivo=cuerpo.motivo.strip(),
+            revision_vista=revision,
         )

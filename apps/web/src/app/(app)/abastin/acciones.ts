@@ -77,6 +77,7 @@ export async function guardarAprobacion(datos: FormData) {
       dias: datos.getAll("dias").map(Number),
       hora: hora === "" ? null : Number(hora),
     },
+    revision: Number(datos.get("revision") ?? 0),
   });
   volver(r, "Guardé cómo apruebas las propuestas de Abastin.");
 }

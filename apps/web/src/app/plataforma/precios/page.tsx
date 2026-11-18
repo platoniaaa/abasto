@@ -10,6 +10,7 @@ type Condiciones = {
   transferencia_datos: string | null;
   transferencia_plazo_confirmacion_dias: number;
   enlace_agenda: string | null;
+  revision: number;
 };
 
 const NOMBRES: [CodigoPlan, string][] = [
@@ -28,6 +29,7 @@ export default async function PreciosPanel({ searchParams }: { searchParams: Pro
       {error && <Aviso variante="error">{error}</Aviso>}
       {ok && <Aviso variante="exito">{ok}</Aviso>}
       <form className="tarjeta form-grid" action={guardarPrecios}>
+        <input type="hidden" name="revision" value={c.revision} />
         {NOMBRES.map(([codigo, nombre]) => {
           const p = c.precios.planes[codigo];
           return (

@@ -26,6 +26,7 @@ from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import comprador, ordenes
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.permisos import MATRIZ, Accion
+from abasto_api.revision_fila import comprobar_revision
 
 Canal = Literal["app", "correo", "whatsapp"]
 CANALES: Final = ("app", "correo", "whatsapp")
@@ -51,6 +52,7 @@ class ConfigAprobacion:
     dias: tuple[int, ...]
     hora: int | None
     ultima_en: datetime | None
+    revision: int = 1
 
 
 async def leer(sesion: AsyncSession) -> ConfigAprobacion:
@@ -59,7 +61,8 @@ async def leer(sesion: AsyncSession) -> ConfigAprobacion:
             text(
                 "SELECT abastin_canal_aprobacion AS canal, abastin_aprobadores AS aprobadores, "
                 "abastin_monto_maximo_clp AS monto, abastin_dias_revision AS dias, abastin_revision_hora AS hora, "
-                "abastin_revision_ultima_en AS ultima_en FROM abasto.empresa WHERE id = app.empresa_actual()"
+                "abastin_revision_ultima_en AS ultima_en, abastin_aprobacion_revision AS revision "
+                "FROM abasto.empresa WHERE id = app.empresa_actual()"
             )
         )
     ).one()
@@ -70,6 +73,7 @@ async def leer(sesion: AsyncSession) -> ConfigAprobacion:
         tuple(sorted(f.dias)),
         f.hora,
         f.ultima_en,
+        f.revision,
     )
 
 
@@ -95,6 +99,7 @@ async def guardar(
     monto_maximo_clp: Decimal | None,
     dias: Sequence[int],
     hora: int | None,
+    revision: int | None = None,
 ) -> ConfigAprobacion:
     """Guarda la configuración del dueño, auditada. Los aprobadores deben tener el permiso de aprobar hoy."""
     if canal not in CANALES:
@@ -108,9 +113,12 @@ async def guardar(
                 CodigoError.VALIDACION, mensaje="Solo pueden aprobar personas de tu empresa con permiso para aprobar órdenes."
             )
     antes = await leer(sesion)
+    if revision is not None:
+        comprobar_revision(antes.revision, revision)
     await sesion.execute(
         text(
-            "UPDATE abasto.empresa SET abastin_canal_aprobacion = :canal, abastin_aprobadores = CAST(:apr AS uuid[]), "
+            "UPDATE abasto.empresa SET abastin_aprobacion_revision = abastin_aprobacion_revision + 1, "
+            "abastin_canal_aprobacion = :canal, abastin_aprobadores = CAST(:apr AS uuid[]), "
             "abastin_monto_maximo_clp = :monto, abastin_dias_revision = CAST(:dias AS smallint[]), "
             "abastin_revision_hora = :hora WHERE id = app.empresa_actual()"
         ),

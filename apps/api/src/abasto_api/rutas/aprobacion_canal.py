@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
@@ -24,6 +24,7 @@ from abasto_api.correo.opciones import WEB_URL_DEFECTO, opciones_de_correo
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.permisos import Accion
+from abasto_api.revision_fila import exigir_if_match
 from abasto_api.rutas.comprador import EnvioSalida, _responder_envio
 
 enrutador = APIRouter(tags=["comprador digital"])
@@ -46,6 +47,8 @@ class ConfigAprobacionSalida(BaseModel):
     personas: list[PersonaAprobadora]
     whatsapp_simulado: bool
     """`True` en local: el canal WhatsApp escribe en la bandeja `/dev/whatsapp` en vez de enviar."""
+    revision: int
+    """La del `If-Match` de `PUT /abastin/aprobacion`."""
 
 
 class ConfigAprobacionEntrada(ModeloEntrada):
@@ -122,6 +125,7 @@ async def _salida(solicitud: Request, config: aprobacion.ConfigAprobacion) -> Co
         hora=config.hora,
         personas=[PersonaAprobadora(id=p.id, nombre=p.nombre) for p in personas],
         whatsapp_simulado=_ambiente(solicitud) == "local",
+        revision=config.revision,
     )
 
 
@@ -137,8 +141,10 @@ async def ver_configuracion(solicitud: Request) -> ConfigAprobacionSalida:
 @enrutador.put(
     "/abastin/aprobacion", response_model=ConfigAprobacionSalida, dependencies=dependencias_de_empresa(Accion.EMPRESA_EDITAR)
 )
-async def guardar_configuracion(solicitud: Request, cuerpo: ConfigAprobacionEntrada) -> ConfigAprobacionSalida:
-    """El dueño elige canal, aprobadores, monto máximo, días y hora. TODO(definitiva): PATCH con If-Match (07)."""
+async def guardar_configuracion(
+    solicitud: Request, cuerpo: ConfigAprobacionEntrada, revision: Annotated[int, Depends(exigir_if_match)]
+) -> ConfigAprobacionSalida:
+    """El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         config = await aprobacion.guardar(
             sesion,
@@ -147,6 +153,7 @@ async def guardar_configuracion(solicitud: Request, cuerpo: ConfigAprobacionEntr
             monto_maximo_clp=cuerpo.monto_maximo_clp,
             dias=cuerpo.dias,
             hora=cuerpo.hora,
+            revision=revision,
         )
     return await _salida(solicitud, config)
 

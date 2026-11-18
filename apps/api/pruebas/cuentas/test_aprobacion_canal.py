@@ -30,7 +30,7 @@ def whatsapp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> WhatsAppSimulad
 def _config(cuentas: Any, cab: dict[str, str], **cambios: Any) -> Any:
     actual = cuentas.cliente.get(RUTA, headers=cab).json()
     cuerpo = {k: actual[k] for k in ("canal", "aprobadores", "monto_maximo_clp", "dias", "hora")} | cambios
-    return cuentas.cliente.put(RUTA, json=cuerpo, headers=cab)
+    return cuentas.cliente.put(RUTA, json=cuerpo, headers={**cab, "If-Match": f'"{actual.get("revision", 1)}"'})
 
 
 def _con_correo_pv1(cuentas: Any, cab: dict[str, str]) -> None:
@@ -205,3 +205,17 @@ def test_ajuste_del_comprador_anula_el_enlace_y_respeta_el_maximo(cuentas: Any, 
     r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{orden_id}/aprobar", json={"confirmacion": "dale"}, headers=cab)
     assert r.status_code == 409, r.text
     assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) != "aprobada"
+
+
+@pytest.mark.bd
+def test_configuracion_exige_if_match_vigente(cuentas: Any) -> None:
+    _, cab = _empresa(cuentas, "Aprobación If-Match", "aprob.ifmatch@abasto.test")
+    actual = cuentas.cliente.get(RUTA, headers=cab).json()
+    cuerpo = {k: actual[k] for k in ("canal", "aprobadores", "monto_maximo_clp", "dias", "hora")}
+    assert cuentas.cliente.put(RUTA, json=cuerpo, headers=cab).status_code == 428
+    r = cuentas.cliente.put(RUTA, json=cuerpo, headers={**cab, "If-Match": f'"{actual["revision"]}"'})
+    assert r.status_code == 200, r.text
+    assert r.json()["revision"] == actual["revision"] + 1
+    viejo = cuentas.cliente.put(RUTA, json=cuerpo, headers={**cab, "If-Match": f'"{actual["revision"]}"'})
+    assert viejo.status_code == 412
+    assert viejo.json()["error"]["detalle"]["revision_actual"] == actual["revision"] + 1

@@ -975,6 +975,9 @@ Cada umbral tiene un solo valor, igual en todos los módulos. Los capítulos los
 | `eliminacion_gracia_dias_corridos` | Plazo entre el pedido de borrado y el borrado | 14 [PROPUESTA] | días corridos | P | [LEY 21.719] |
 | `propuesta_vigencia_dias_corridos` | Vencimiento de una propuesta pendiente | 7 [PROPUESTA] | días corridos | P | — |
 | `enlace_agenda_externa` | Enlace que ve el Administrador para agendar la llamada | Vacío hasta que el fundador lo cargue | URL `https://` | P | [ESP Planes]; 01 §5.3 |
+| `precios_planes` | Precios visibles de «1 sucursal» y «Multisucursal» en UF + IVA: mensual, sucursal adicional, puesta en marcha y si es gratis con contrato anual (jsonb) | 1 sucursal: 2 UF/mes, sin instalación; Multisucursal: 4 UF/mes, 1 UF por sucursal adicional, 5 UF de puesta en marcha, gratis con contrato anual | 0 a 1000 UF por monto | P | Decisión del fundador del 18-11-2026; 01 §6.4 |
+| `transferencia_datos` | Datos bancarios que ve el cliente al contratar «1 sucursal» con pago por transferencia | Vacío hasta que el fundador lo cargue | Texto, hasta 500 caracteres | P | Decisión del fundador del 18-11-2026; 01 §6.4 |
+| `transferencia_plazo_confirmacion_dias` | Días corridos que tiene el fundador para confirmar la transferencia antes del aviso | 5 | 1 a 60 | P | Decisión del fundador del 18-11-2026; 01 §6.4 |
 | `correo_contacto_plataforma` | Correo que muestran los mensajes de contacto | El correo exclusivo que crea el fundador (08) | correo | P | 01 §5.3 |
 | `terminos_version_vigente` | Versión vigente de los Términos y la Política de privacidad | "1" | texto | P | 01 §5.3 |
 | `correo_cambio_espera_horas` | Espera mínima entre el pedido de un cambio de correo asistido y su aplicación | 72 [PROPUESTA] | horas | P | 01 RF-ADM-044 |

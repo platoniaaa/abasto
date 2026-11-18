@@ -14,6 +14,8 @@ export type ConfigAprobacion = {
   hora: number | null;
   personas: { id: string; nombre: string }[];
   whatsapp_simulado: boolean;
+  /** La del `If-Match` del PUT: si otra persona guardó antes, la API responde 412 y no pisa su cambio. */
+  revision: number;
 };
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -29,6 +31,7 @@ export async function ConfigAprobacionAbastin() {
   const c = r.datos;
   return (
     <form className="tarjeta mt" action={guardarAprobacion} aria-labelledby="t-aprobacion">
+      <input type="hidden" name="revision" value={c.revision} />
       <h2 id="t-aprobacion">Cómo apruebas lo que propone Abastin</h2>
       <p className="sec">Nada se envía al proveedor sin tu «dale». Elige por dónde te aviso y quién puede aprobar.</p>
       <fieldset className="campo">

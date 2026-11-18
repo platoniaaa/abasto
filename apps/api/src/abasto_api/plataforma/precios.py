@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.revision_fila import comprobar_revision
 
 CLAVE_PRECIOS: Final = "precios_planes"
 CLAVE_TRANSFERENCIA: Final = "transferencia_datos"
@@ -41,7 +42,21 @@ async def vigentes(sesion: AsyncSession) -> dict[str, Any]:
         "transferencia_datos": await valor(sesion, CLAVE_TRANSFERENCIA),
         "transferencia_plazo_confirmacion_dias": await valor(sesion, CLAVE_PLAZO_TRANSFERENCIA),
         "enlace_agenda": await valor(sesion, CLAVE_AGENDA),
+        "revision": await revision(sesion),
     }
+
+
+async def revision(sesion: AsyncSession) -> int:
+    """La del `If-Match` de `PUT /plataforma/precios`: cuántas filas tienen sus claves. La tabla solo crece, así que sube con
+    cada cambio guardado."""
+    return int(
+        (
+            await sesion.execute(
+                text("SELECT count(*) FROM abasto.configuracion_plataforma WHERE clave = ANY(:claves)"),
+                {"claves": [CLAVE_PRECIOS, CLAVE_TRANSFERENCIA, CLAVE_PLAZO_TRANSFERENCIA, CLAVE_AGENDA]},
+            )
+        ).scalar_one()
+    )
 
 
 def _uf(dato: object, campo: str, *, nulo: bool) -> float | None:
@@ -89,6 +104,7 @@ async def guardar(
     plazo_dias: int,
     enlace_agenda: str | None,
     motivo: str,
+    revision_vista: int | None = None,
 ) -> dict[str, Any]:
     """El fundador cambia precios y condiciones de contratación: filas nuevas, auditadas con el antes y el después."""
     if not 1 <= plazo_dias <= 60:
@@ -96,6 +112,8 @@ async def guardar(
     if enlace_agenda and not enlace_agenda.startswith("https://"):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="El enlace de agenda debe empezar con https://.")
     antes = await vigentes(sesion)
+    if revision_vista is not None:
+        comprobar_revision(antes["revision"], revision_vista)
     precios = validar_precios(planes)
     cambios = {
         CLAVE_PRECIOS: precios,

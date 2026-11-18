@@ -974,6 +974,10 @@
             "title": "Personas",
             "type": "array"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "whatsapp_simulado": {
             "title": "Whatsapp Simulado",
             "type": "boolean"
@@ -986,7 +990,8 @@
           "dias",
           "hora",
           "personas",
-          "whatsapp_simulado"
+          "whatsapp_simulado",
+          "revision"
         ],
         "title": "ConfigAprobacionSalida",
         "type": "object"
@@ -4707,8 +4712,26 @@
         ]
       },
       "put": {
-        "description": "El dueño elige canal, aprobadores, monto máximo, días y hora. TODO(definitiva): PATCH con If-Match (07).",
+        "description": "El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).",
         "operationId": "guardar_configuracion_api_v1_abastin_aprobacion_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -7786,6 +7809,24 @@
       "put": {
         "description": "Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas.",
         "operationId": "guardar_precios_api_v1_plataforma_precios_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
