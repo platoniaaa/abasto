@@ -3,7 +3,9 @@
 # Uso: powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m pytest apps/api/tests/cuentas
 # Para lanzar procesos aparte: . infra/local/py.ps1 -SoloPreparar deja $AbastoPython y el entorno listos.
 # TODO(definitiva): solo existe por el equipo del fundador; en CI el .venv corre normal.
-param([switch]$SoloPreparar, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Resto)
+# Sin param(): un script avanzado toma -p, -o, -e... de pytest como parámetros comunes de PowerShell (-PipelineVariable).
+$SoloPreparar = $args -contains "-SoloPreparar"
+$Resto = @($args | Where-Object { $_ -ne "-SoloPreparar" })
 $raizPy = (Resolve-Path "$PSScriptRoot\..\..").Path
 $venvPy = "$raizPy\.venv\Scripts\python.exe"
 $AbastoPython = $venvPy
