@@ -768,6 +768,105 @@
         "title": "CambiarNombre",
         "type": "object"
       },
+      "CambiarPlan": {
+        "additionalProperties": false,
+        "description": "Bajar de plan o cambiar las condiciones. Lo que no viene queda como está.",
+        "properties": {
+          "forma_cobro": {
+            "anyOf": [
+              {
+                "enum": [
+                  "transferencia",
+                  "factura"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forma Cobro"
+          },
+          "limite_productos": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Productos"
+          },
+          "limite_sucursales": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Sucursales"
+          },
+          "limite_usuarios": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Usuarios"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "plan_codigo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "una_sucursal",
+                  "pago",
+                  "corporativo"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Codigo"
+          },
+          "precio_acordado_clp": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precio Acordado Clp"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "CambiarPlan",
+        "type": "object"
+      },
       "CargaSalida": {
         "properties": {
           "aceptada": {
@@ -1102,6 +1201,98 @@
         "title": "ContactoDirecto",
         "type": "object"
       },
+      "Contratar": {
+        "additionalProperties": false,
+        "description": "«Contratar» (01 RF-PLAT-073.CA4): «1 sucursal» queda activa al confirmar; «Multisucursal» pide la puesta en marcha.",
+        "properties": {
+          "contacto_correo": {
+            "maxLength": 254,
+            "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Contacto Correo",
+            "type": "string"
+          },
+          "contacto_nombre": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Contacto Nombre",
+            "type": "string"
+          },
+          "contacto_telefono": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contacto Telefono"
+          },
+          "fecha_puesta_en_marcha": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Puesta En Marcha"
+          },
+          "notas_cliente": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notas Cliente"
+          },
+          "periodicidad": {
+            "enum": [
+              "mensual",
+              "anual"
+            ],
+            "title": "Periodicidad",
+            "type": "string"
+          },
+          "plan_codigo": {
+            "enum": [
+              "pago",
+              "corporativo",
+              "una_sucursal"
+            ],
+            "title": "Plan Codigo",
+            "type": "string"
+          },
+          "sucursales_estimadas": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursales Estimadas"
+          }
+        },
+        "required": [
+          "plan_codigo",
+          "periodicidad",
+          "contacto_nombre",
+          "contacto_correo"
+        ],
+        "title": "Contratar",
+        "type": "object"
+      },
       "ConversacionDetalle": {
         "properties": {
           "id": {
@@ -1421,7 +1612,8 @@
               "gratis",
               "prueba",
               "una_sucursal",
-              "pago"
+              "pago",
+              "corporativo"
             ],
             "title": "Plan Codigo",
             "type": "string"
@@ -2588,7 +2780,8 @@
             "default": "pago",
             "enum": [
               "una_sucursal",
-              "pago"
+              "pago",
+              "corporativo"
             ],
             "title": "Plan Codigo",
             "type": "string"
@@ -3090,9 +3283,72 @@
         "title": "PersonaBreve",
         "type": "object"
       },
+      "PreciosCorporativo": {
+        "additionalProperties": false,
+        "properties": {
+          "mensual_uf": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensual Uf"
+          },
+          "puesta_en_marcha_gratis_anual": {
+            "default": false,
+            "title": "Puesta En Marcha Gratis Anual",
+            "type": "boolean"
+          },
+          "puesta_en_marcha_uf": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Puesta En Marcha Uf"
+          },
+          "sucursal_adicional_uf": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal Adicional Uf"
+          }
+        },
+        "required": [
+          "puesta_en_marcha_uf"
+        ],
+        "title": "PreciosCorporativo",
+        "type": "object"
+      },
       "PreciosEntrada": {
         "additionalProperties": false,
         "properties": {
+          "corporativo": {
+            "$ref": "#/components/schemas/PreciosCorporativo"
+          },
           "enlace_agenda": {
             "anyOf": [
               {
@@ -3133,12 +3389,19 @@
             "type": "integer"
           },
           "una_sucursal": {
-            "$ref": "#/components/schemas/PreciosPlan"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreciosPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
-          "una_sucursal",
           "pago",
+          "corporativo",
           "transferencia_plazo_confirmacion_dias",
           "motivo"
         ],
@@ -4441,6 +4704,38 @@
           "sugerencias"
         ],
         "title": "SugerenciasSalida",
+        "type": "object"
+      },
+      "Suspender": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo_suspension": {
+            "enum": [
+              "falta_de_pago",
+              "pedido_del_cliente",
+              "uso_indebido",
+              "otro"
+            ],
+            "title": "Motivo Suspension",
+            "type": "string"
+          },
+          "motivo_suspension_texto": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Suspension Texto"
+          }
+        },
+        "required": [
+          "motivo_suspension"
+        ],
+        "title": "Suspender",
         "type": "object"
       },
       "TokenInvitacion": {
@@ -7490,6 +7785,32 @@
         ]
       }
     },
+    "/api/v1/plataforma/avisos_contratacion": {
+      "get": {
+        "description": "Cuántas transferencias pasaron el plazo sin confirmar (el aviso del inicio del panel).",
+        "operationId": "avisos_contratacion_api_v1_plataforma_avisos_contratacion_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Avisos Contratacion Api V1 Plataforma Avisos Contratacion Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Avisos Contratacion",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
     "/api/v1/plataforma/empresas": {
       "get": {
         "description": "01 RF-ADM-002: empresas con plan, estado, uso frente a límite, solicitud, alertas y soporte vigente.",
@@ -7712,6 +8033,81 @@
         ]
       }
     },
+    "/api/v1/plataforma/empresas/{empresa_id}/plan": {
+      "post": {
+        "description": "Bajar de plan o cambiar precio, cobro o límites: plan asignado nuevo, auditado `empresa.condiciones_cambiadas`.",
+        "operationId": "cambiar_plan_api_v1_plataforma_empresas__empresa_id__plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambiarPlan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "title": "Response Cambiar Plan Api V1 Plataforma Empresas  Empresa Id  Plan Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Plan",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
     "/api/v1/plataforma/empresas/{empresa_id}/prueba/extender": {
       "post": {
         "description": "Decisión del fundador del 17-11-2026: alarga la prueba de una empresa (desde su término, o desde hoy si ya venció).",
@@ -7779,6 +8175,120 @@
           }
         },
         "summary": "Extender Prueba",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/empresas/{empresa_id}/reactivar": {
+      "post": {
+        "operationId": "reactivar_api_v1_plataforma_empresas__empresa_id__reactivar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reactivar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/empresas/{empresa_id}/suspender": {
+      "post": {
+        "operationId": "suspender_api_v1_plataforma_empresas__empresa_id__suspender_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Suspender"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suspender",
         "tags": [
           "plataforma"
         ]
@@ -8217,6 +8727,75 @@
           }
         },
         "summary": "Agendar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/confirmar_transferencia": {
+      "post": {
+        "description": "El fundador confirma que llegó la transferencia de una contratación directa.",
+        "operationId": "confirmar_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__confirmar_transferencia_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solicitud_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Solicitud Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirmar Transferencia",
         "tags": [
           "plataforma"
         ]
@@ -8775,6 +9354,68 @@
           }
         },
         "summary": "Pedir Pago",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/solicitudes_plan_pago/contratar": {
+      "post": {
+        "description": "01 RF-PLAT-073.CA4. Responde con los datos de transferencia («1 sucursal») o el enlace de agenda («Multisucursal»).",
+        "operationId": "contratar_api_v1_solicitudes_plan_pago_contratar_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Contratar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Contratar Api V1 Solicitudes Plan Pago Contratar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contratar",
         "tags": [
           "plan_y_soporte"
         ]

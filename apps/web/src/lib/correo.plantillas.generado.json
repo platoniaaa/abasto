@@ -38,6 +38,16 @@
     "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">Tu contraseña cambió</h1><p style=\"margin:0 0 16px 0\">Hola {nombre}:</p><p style=\"margin:0 0 16px 0\">La contraseña de tu cuenta de Abasto acaba de cambiar. Si fuiste tú, no necesitas hacer nada.</p><p style=\"margin:0 0 16px 0\"><a href=\"{enlace_recuperar}\" style=\"display:inline-block;padding:12px 20px;background:#0E5A74;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold\">Crear una contraseña nueva</a></p><p style=\"margin:0 0 16px 0\">Si el botón no funciona, copia este enlace en tu navegador:<br><a href=\"{enlace_recuperar}\" style=\"color:#0E5A74;word-break:break-all\">{enlace_recuperar}</a></p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Si no fuiste tú, crea una contraseña nueva de inmediato.</p></div></body></html>",
     "texto": "Hola {nombre}:\n\nLa contraseña de tu cuenta de Abasto acaba de cambiar.\n\nSi fuiste tú, no necesitas hacer nada. Si no fuiste tú, crea una contraseña nueva de inmediato en este enlace:\n{enlace_recuperar}\n\nEquipo Abasto\n"
   },
+  "contratacion": {
+    "asunto": "[Abasto] {titulo}: {empresa}",
+    "campos": [
+      "detalle",
+      "empresa",
+      "titulo"
+    ],
+    "html": "<!doctype html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#F7F3EA;color:#12262E;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5\"><div style=\"max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px\"><h1 style=\"margin:0 0 16px 0;font-size:20px;color:#12262E\">{titulo}</h1><p style=\"margin:0 0 16px 0\">Empresa: {empresa}</p><p style=\"margin:0 0 16px 0\">{detalle}</p><p style=\"margin:24px 0 0 0;font-size:13px;color:#12262E\">Te escribimos porque hubo un cambio en el plan o la contratación de Abasto.</p></div></body></html>",
+    "texto": "Hola:\n\n{titulo}.\n\nEmpresa: {empresa}\n\n{detalle}\n\nEquipo Abasto\n"
+  },
   "cuenta_eliminada": {
     "asunto": "Tu cuenta de Abasto fue eliminada",
     "campos": [

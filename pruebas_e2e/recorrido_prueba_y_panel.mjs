@@ -1,5 +1,5 @@
 // Recorrido de la prueba de 30 días y del panel del fundador (decisión del fundador, 17-11-2026), con API y web ya levantadas.
-// Registro con la prueba y su aviso de días, menú en el celular, prueba vencida en solo lectura, elección del plan "1 sucursal",
+// Registro con la prueba y su aviso de días, menú en el celular, prueba vencida en solo lectura, contratación del plan Premium (decisión del fundador, 18-11-2026),
 // panel con el estado de la prueba, extensión, modo soporte autorizado por la empresa y activación del plan elegido.
 // Uso: CANAL=msedge BASE=http://localhost:3010 node pruebas_e2e/recorrido_prueba_y_panel.mjs
 // Vencer la prueba es preparación de la prueba, no una función: corre `infra/local/vencer_prueba.py` con el Python del repo.
@@ -54,7 +54,7 @@ async function salir() {
 
 // 1. Registro: la empresa parte en la prueba y ve los días que le quedan.
 await pagina.goto(`${BASE}/`);
-exigir((await texto()).includes("Prueba 30 días gratis") && (await texto()).includes("Multisucursal") && (await texto()).includes("1 sucursal"), "Portada sin la prueba ni los dos planes");
+exigir((await texto()).includes("Prueba 30 días gratis") && (await texto()).includes("Premium") && (await texto()).includes("Corporativo"), "Portada sin la prueba ni los planes");
 await foto("01-portada-planes");
 await pagina.goto(`${BASE}/registro`);
 await pagina.fill("#nombre", "Dueño Prueba");
@@ -105,13 +105,14 @@ if (await formSucursal.count()) {
 }
 paso("prueba vencida en solo lectura");
 await pagina.goto(`${BASE}/plan`);
-await pagina.check("input[name=plan_codigo][value=una_sucursal]");
+await pagina.check("input[name=plan_codigo][value=pago]");
+await pagina.fill("#fpm", new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
 await foto("06-elegir-plan");
-await pagina.click("button:has-text('Elegir este plan')");
+await pagina.click("button:has-text('Contratar')");
 await pagina.waitForURL("**/plan?ok=*");
-exigir((await texto()).includes("Elegiste el plan 1 sucursal"), "No quedó elegido el plan 1 sucursal");
+exigir((await texto()).includes("Contrataste el plan Premium"), "No quedó contratado el plan Premium");
 await foto("07-plan-elegido");
-paso("plan 1 sucursal elegido: solicitud creada");
+paso("plan Premium contratado: solicitud con puesta en marcha");
 
 // 4. Panel del fundador: estado de la prueba, extensión y pedido de acceso de soporte.
 await salir();
@@ -128,7 +129,7 @@ await clicConAviso("button:has-text('Extender la prueba')");
 exigir((await texto()).includes("Prueba extendida en 15 días") && /Vence el .*\(15 días\)/.test(await texto()), "La prueba no quedó extendida");
 await foto("09-prueba-extendida");
 paso("panel con estado de la prueba y extensión");
-exigir((await texto()).includes("1 sucursal"), "La solicitud no muestra el plan elegido");
+exigir((await texto()).includes("Premium"), "La solicitud no muestra el plan elegido");
 await pagina.fill("#am", "Revisar la carga del recorrido de prueba");
 await clicConAviso("button:has-text('Pedir acceso')");
 const ficha = pagina.url().split("?")[0];
@@ -152,21 +153,18 @@ paso("modo soporte con la franja fija");
 
 // 6. El fundador agenda, integra y activa el plan elegido.
 await pagina.goto(ficha);
-const hoy = new Date().toISOString().slice(0, 10);
-await pagina.fill("input[name=fecha_llamada]", hoy);
-await clicConAviso("button:has-text('Agendar llamada')");
 await clicConAviso("button:has-text('Pasar a integrando')");
 await pagina.fill("input[name=precio_acordado_clp]", "0");
 await pagina.fill("form[aria-label='Activar el plan elegido'] input[name=motivo]", "Piloto del recorrido");
-await clicConAviso("button:has-text('Activar el plan 1 sucursal')");
+await clicConAviso("button:has-text('Activar el plan Premium')");
 await foto("11-plan-activado");
-exigir((await texto()).includes("Plan 1 sucursal"), `La ficha no quedó con el plan 1 sucursal: ${pagina.url()} ${(await pagina.textContent(".encabezado"))}`);
+exigir((await texto()).includes("Plan Premium"), `La ficha no quedó con el plan Premium: ${pagina.url()} ${(await pagina.textContent(".encabezado"))}`);
 await foto("11-plan-activado");
-paso("plan 1 sucursal activado desde el panel");
+paso("plan Premium activado desde el panel");
 await salir();
 await entrar(correo, clave);
 await pagina.goto(`${BASE}/inicio`);
-exigir((await pagina.locator(".franja-prueba").count()) === 0 && (await texto()).includes("Plan 1 sucursal"), "La empresa sigue en prueba");
+exigir((await pagina.locator(".franja-prueba").count()) === 0 && (await texto()).includes("Plan Premium"), "La empresa sigue en prueba");
 await foto("12-empresa-con-plan");
 paso("la empresa sale de la prueba con su plan");
 

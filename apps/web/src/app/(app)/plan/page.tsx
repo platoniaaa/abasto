@@ -9,7 +9,17 @@ import { type CodigoPlan, NOMBRE_PLAN, type Precios, diasRestantes, textoPrecio 
 import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
 
 type Solicitud = { id: string; estado: string; plan_codigo: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
-type PlanElegible = { codigo: string; nombre: string; limite_sucursales: number; limite_usuarios: number; limite_productos: number; red_multisucursal: boolean };
+type PlanElegible = {
+  codigo: string;
+  nombre: string;
+  limite_sucursales: number;
+  limite_usuarios: number;
+  limite_productos: number;
+  red_multisucursal: boolean;
+  canales_mensajeria: boolean;
+  conectores: boolean;
+};
+type Pendiente = { id: string; plan_codigo: string; periodicidad: string; transferencia_confirmar_antes_de: string };
 type Plan = {
   plan_codigo: string;
   codigo_asignado: string | null;
@@ -23,6 +33,8 @@ type Plan = {
   planes_elegibles: PlanElegible[];
   precios: Precios | null;
   enlace_agenda: string | null;
+  transferencia_pendiente: Pendiente | null;
+  transferencia_datos: string | null;
 };
 type Acceso = {
   id: string;
@@ -43,21 +55,25 @@ function volver(r: { ok: boolean; error?: { mensaje: string; campos?: { mensaje:
   redirect(r.ok ? `/plan?ok=${encodeURIComponent(ok)}` : `/plan?error=${encodeURIComponent(r.error?.campos?.[0]?.mensaje ?? r.error?.mensaje ?? "Algo falló.")}`);
 }
 
-async function pedirPago(datos: FormData) {
+/** «Contratar» (01 RF-PLAT-073.CA4): Premium y Corporativo piden la fecha de la puesta en marcha; mensual o anual. */
+async function contratar(datos: FormData) {
   "use server";
-  const r = await llamarApi("/api/v1/solicitudes_plan_pago", {
+  const codigo = texto(datos, "plan_codigo") ?? "pago";
+  const r = await llamarApi<{ estado: string }>("/api/v1/solicitudes_plan_pago/contratar", {
     metodo: "POST",
     idempotencia: randomUUID(),
     cuerpo: {
+      plan_codigo: codigo,
+      periodicidad: texto(datos, "periodicidad") ?? "mensual",
+      fecha_puesta_en_marcha: texto(datos, "fecha_puesta_en_marcha"),
       contacto_nombre: texto(datos, "contacto_nombre"),
       contacto_correo: texto(datos, "contacto_correo"),
       contacto_telefono: texto(datos, "contacto_telefono"),
       sucursales_estimadas: texto(datos, "sucursales_estimadas") ? Number(texto(datos, "sucursales_estimadas")) : undefined,
       notas_cliente: texto(datos, "notas_cliente"),
-      plan_codigo: texto(datos, "plan_codigo") ?? "pago",
     },
   });
-  volver(r, `¡Listo! Elegiste el plan ${NOMBRE_PLAN[texto(datos, "plan_codigo") ?? "pago"]}. Te escribiremos a ${texto(datos, "contacto_correo")} para coordinar la llamada.`);
+  volver(r, `¡Listo! Contrataste el plan ${NOMBRE_PLAN[codigo] ?? codigo}. Te mandamos un correo a ${texto(datos, "contacto_correo")} con los pasos.`);
 }
 
 async function retirar(id: string, revision: number) {
@@ -132,7 +148,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         )}
         {s && <p className="sin-margen">Elegiste el plan {NOMBRE_PLAN[s.plan_codigo] ?? s.plan_codigo}.</p>}
         {s?.estado === "solicitada" && <p>Recibimos tu solicitud. Falta agendar la llamada.</p>}
-        {s?.estado === "llamada_agendada" && <p>Tu llamada con Abasto es el {fecha(s.fecha_llamada)}.</p>}
+        {s?.estado === "llamada_agendada" && <p>Tu puesta en marcha con Abasto es el {fecha(s.fecha_llamada)}.</p>}
         {s?.estado === "integrando" && <p>Estamos configurando tu cuenta para el plan. Si ya no quieres seguir, escríbenos.</p>}
         {s && s.estado !== "integrando" && (
           <form action={retirar.bind(null, s.id, s.revision)}>
@@ -141,8 +157,17 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
             </button>
           </form>
         )}
+        {plan.transferencia_pendiente && (
+          <div className="aviso info" role="status">
+            <p>
+              Tu plan {NOMBRE_PLAN[plan.transferencia_pendiente.plan_codigo] ?? plan.transferencia_pendiente.plan_codigo} ya está activo. Falta que confirmemos tu transferencia
+              (antes del {fecha(plan.transferencia_pendiente.transferencia_confirmar_antes_de)}).
+            </p>
+            {plan.transferencia_datos && <p className="pre-linea">{plan.transferencia_datos}</p>}
+          </div>
+        )}
         {plan.puede_pedir_pago && (
-          <form className="form-grid" action={pedirPago}>
+          <form className="form-grid" action={contratar} aria-label="Contratar un plan">
             <fieldset className="opciones-plan">
               <legend className="oculto-visual">Plan</legend>
               {plan.planes_elegibles.map((x) => (
@@ -152,12 +177,32 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
                   <span className="sec">
                     {" "}
                     · {x.limite_sucursales === 1 ? "1 sucursal" : `hasta ${x.limite_sucursales} sucursales`}
-                    {x.red_multisucursal && ", bodega central y traslados"} · {x.limite_usuarios} usuarios · hasta {x.limite_productos.toLocaleString("es-CL")} productos ·{" "}
+                    {x.red_multisucursal && ", bodega central y traslados"}
+                    {x.canales_mensajeria && ", aprobaciones por WhatsApp o Teams"}
+                    {x.conectores && ", pedidos en los portales B2B de tus proveedores e integraciones (se coordinan en la puesta en marcha)"} · {x.limite_usuarios} usuarios · hasta {x.limite_productos.toLocaleString("es-CL")} productos ·{" "}
                     <strong>{textoPrecio(plan.precios, x.codigo as CodigoPlan).precio}</strong> ({textoPrecio(plan.precios, x.codigo as CodigoPlan).detalle})
                   </span>
                 </label>
               ))}
             </fieldset>
+            <fieldset className="opciones-plan">
+              <legend>¿Cómo quieres pagar?</legend>
+              <label>
+                <input type="radio" name="periodicidad" value="mensual" defaultChecked /> Mes a mes
+              </label>
+              <label>
+                <input type="radio" name="periodicidad" value="anual" /> Contrato anual (la puesta en marcha es gratis)
+              </label>
+            </fieldset>
+            <div className="campo">
+              <label htmlFor="fpm">Fecha para la puesta en marcha</label>
+              <input id="fpm" name="fecha_puesta_en_marcha" type="date" required min={new Date().toISOString().slice(0, 10)} />
+              {plan.enlace_agenda && (
+                <p className="sec sin-margen">
+                  Mira los horarios libres en <a href={plan.enlace_agenda} target="_blank" rel="noreferrer">la agenda del fundador</a>.
+                </p>
+              )}
+            </div>
             <div className="campo">
               <label htmlFor="cn">Nombre de contacto</label>
               <input id="cn" name="contacto_nombre" required minLength={2} maxLength={80} defaultValue={sesion?.nombre ?? ""} />
@@ -180,7 +225,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
             </div>
             <div>
               <button className="btn" type="submit">
-                Elegir este plan
+                Contratar
               </button>
             </div>
           </form>

@@ -1137,6 +1137,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/avisos_contratacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Avisos Contratacion
+         * @description Cuántas transferencias pasaron el plazo sin confirmar (el aviso del inicio del panel).
+         */
+        get: operations["avisos_contratacion_api_v1_plataforma_avisos_contratacion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/empresas": {
         parameters: {
             query?: never;
@@ -1197,6 +1217,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/empresas/{empresa_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambiar Plan
+         * @description Bajar de plan o cambiar precio, cobro o límites: plan asignado nuevo, auditado `empresa.condiciones_cambiadas`.
+         */
+        post: operations["cambiar_plan_api_v1_plataforma_empresas__empresa_id__plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/empresas/{empresa_id}/prueba/extender": {
         parameters: {
             query?: never;
@@ -1211,6 +1251,40 @@ export interface paths {
          * @description Decisión del fundador del 17-11-2026: alarga la prueba de una empresa (desde su término, o desde hoy si ya venció).
          */
         post: operations["extender_prueba_api_v1_plataforma_empresas__empresa_id__prueba_extender_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/empresas/{empresa_id}/reactivar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reactivar */
+        post: operations["reactivar_api_v1_plataforma_empresas__empresa_id__reactivar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/empresas/{empresa_id}/suspender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspender */
+        post: operations["suspender_api_v1_plataforma_empresas__empresa_id__suspender_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1313,6 +1387,26 @@ export interface paths {
         put?: never;
         /** Agendar */
         post: operations["agendar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__agendar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/confirmar_transferencia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirmar Transferencia
+         * @description El fundador confirma que llegó la transferencia de una contratación directa.
+         */
+        post: operations["confirmar_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__confirmar_transferencia_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1542,6 +1636,26 @@ export interface paths {
          * @description 01 RF-PLAT-070: "Quiero el plan Pago". `enlace_agenda` es `enlace_agenda_externa` de `configuracion_plataforma`.
          */
         post: operations["pedir_pago_api_v1_solicitudes_plan_pago_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes_plan_pago/contratar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Contratar
+         * @description 01 RF-PLAT-073.CA4. Responde con los datos de transferencia («1 sucursal») o el enlace de agenda («Multisucursal»).
+         */
+        post: operations["contratar_api_v1_solicitudes_plan_pago_contratar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2074,6 +2188,26 @@ export interface components {
             /** Nombre */
             nombre: string;
         };
+        /**
+         * CambiarPlan
+         * @description Bajar de plan o cambiar las condiciones. Lo que no viene queda como está.
+         */
+        CambiarPlan: {
+            /** Forma Cobro */
+            forma_cobro?: ("transferencia" | "factura") | null;
+            /** Limite Productos */
+            limite_productos?: number | null;
+            /** Limite Sucursales */
+            limite_sucursales?: number | null;
+            /** Limite Usuarios */
+            limite_usuarios?: number | null;
+            /** Motivo */
+            motivo: string;
+            /** Plan Codigo */
+            plan_codigo?: ("una_sucursal" | "pago" | "corporativo") | null;
+            /** Precio Acordado Clp */
+            precio_acordado_clp?: number | string | null;
+        };
         /** CargaSalida */
         CargaSalida: {
             /** Aceptada */
@@ -2166,6 +2300,34 @@ export interface components {
             fecha_llamada: string;
             /** Notas */
             notas?: string | null;
+            /** Sucursales Estimadas */
+            sucursales_estimadas?: number | null;
+        };
+        /**
+         * Contratar
+         * @description «Contratar» (01 RF-PLAT-073.CA4): «1 sucursal» queda activa al confirmar; «Multisucursal» pide la puesta en marcha.
+         */
+        Contratar: {
+            /** Contacto Correo */
+            contacto_correo: string;
+            /** Contacto Nombre */
+            contacto_nombre: string;
+            /** Contacto Telefono */
+            contacto_telefono?: string | null;
+            /** Fecha Puesta En Marcha */
+            fecha_puesta_en_marcha?: string | null;
+            /** Notas Cliente */
+            notas_cliente?: string | null;
+            /**
+             * Periodicidad
+             * @enum {string}
+             */
+            periodicidad: "mensual" | "anual";
+            /**
+             * Plan Codigo
+             * @enum {string}
+             */
+            plan_codigo: "pago" | "corporativo" | "una_sucursal";
             /** Sucursales Estimadas */
             sucursales_estimadas?: number | null;
         };
@@ -2317,7 +2479,7 @@ export interface components {
              * Plan Codigo
              * @enum {string}
              */
-            plan_codigo: "gratis" | "prueba" | "una_sucursal" | "pago";
+            plan_codigo: "gratis" | "prueba" | "una_sucursal" | "pago" | "corporativo";
             /** Prueba Vence En */
             prueba_vence_en?: string | null;
             /**
@@ -2747,7 +2909,7 @@ export interface components {
              * @default pago
              * @enum {string}
              */
-            plan_codigo: "una_sucursal" | "pago";
+            plan_codigo: "una_sucursal" | "pago" | "corporativo";
             /** Sucursales Estimadas */
             sucursales_estimadas?: number | null;
         };
@@ -2916,8 +3078,23 @@ export interface components {
             /** Nombre */
             nombre: string | null;
         };
+        /** PreciosCorporativo */
+        PreciosCorporativo: {
+            /** Mensual Uf */
+            mensual_uf?: number | string | null;
+            /**
+             * Puesta En Marcha Gratis Anual
+             * @default false
+             */
+            puesta_en_marcha_gratis_anual: boolean;
+            /** Puesta En Marcha Uf */
+            puesta_en_marcha_uf: number | string;
+            /** Sucursal Adicional Uf */
+            sucursal_adicional_uf?: number | string | null;
+        };
         /** PreciosEntrada */
         PreciosEntrada: {
+            corporativo: components["schemas"]["PreciosCorporativo"];
             /** Enlace Agenda */
             enlace_agenda?: string | null;
             /** Motivo */
@@ -2927,7 +3104,7 @@ export interface components {
             transferencia_datos?: string | null;
             /** Transferencia Plazo Confirmacion Dias */
             transferencia_plazo_confirmacion_dias: number;
-            una_sucursal: components["schemas"]["PreciosPlan"];
+            una_sucursal?: components["schemas"]["PreciosPlan"] | null;
         };
         /** PreciosPlan */
         PreciosPlan: {
@@ -3348,6 +3525,16 @@ export interface components {
             corrida: components["schemas"]["Corrida"] | null;
             /** Sugerencias */
             sugerencias: components["schemas"]["Sugerencia"][];
+        };
+        /** Suspender */
+        Suspender: {
+            /**
+             * Motivo Suspension
+             * @enum {string}
+             */
+            motivo_suspension: "falta_de_pago" | "pedido_del_cliente" | "uso_indebido" | "otro";
+            /** Motivo Suspension Texto */
+            motivo_suspension_texto?: string | null;
         };
         /**
          * TokenInvitacion
@@ -5300,6 +5487,28 @@ export interface operations {
             };
         };
     };
+    avisos_contratacion_api_v1_plataforma_avisos_contratacion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+        };
+    };
     listar_empresas_api_v1_plataforma_empresas_get: {
         parameters: {
             query?: {
@@ -5409,6 +5618,45 @@ export interface operations {
             };
         };
     };
+    cambiar_plan_api_v1_plataforma_empresas__empresa_id__plan_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarPlan"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     extender_prueba_api_v1_plataforma_empresas__empresa_id__prueba_extender_post: {
         parameters: {
             query?: never;
@@ -5436,6 +5684,72 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reactivar_api_v1_plataforma_empresas__empresa_id__reactivar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suspender_api_v1_plataforma_empresas__empresa_id__suspender_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Suspender"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -5671,6 +5985,38 @@ export interface operations {
                 "application/json": components["schemas"]["Agendar"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirmar_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__confirmar_transferencia_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {
@@ -6020,6 +6366,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NuevaSolicitud"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contratar_api_v1_solicitudes_plan_pago_contratar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Contratar"];
             };
         };
         responses: {

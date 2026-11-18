@@ -18,20 +18,38 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
             ·{" "}
           </>
         )}
-        <span className="chip neutro">{ESTADO_SOLICITUD[s.estado]}</span> <span className="chip gris">{plan(s.plan_codigo)}</span> <span className="sec">hace {s.dias_en_estado} días en este estado</span>
+        <span className="chip neutro">{ESTADO_SOLICITUD[s.estado]}</span> <span className="chip gris">{plan(s.plan_codigo)}</span> <span className="chip gris">{s.periodicidad === "anual" ? "Anual" : "Mensual"}</span>{" "}
+        {s.transferencia_atrasada && <span className="chip rojo">Transferencia atrasada</span>} <span className="sec">hace {s.dias_en_estado} días en este estado</span>
       </p>
       <p className="sec sin-margen">
         {s.contacto_nombre} · {s.contacto_correo}
         {s.contacto_telefono ? ` · ${s.contacto_telefono}` : ""} · {s.origen === "desde_abasto" ? "Desde Abasto" : "Contacto directo"} · creada el{" "}
         {fecha(s.creado_en)}
         {s.sucursales_estimadas ? ` · ${s.sucursales_estimadas} sucursales estimadas` : ""}
-        {s.fecha_llamada ? ` · llamada el ${fecha(s.fecha_llamada)}` : ""}
+        {s.fecha_llamada ? ` · puesta en marcha el ${fecha(s.fecha_llamada)}` : ""}
       </p>
       {s.notas_cliente && <p className="sec sin-margen">Nota del cliente: {s.notas_cliente}</p>}
+      {s.condiciones && (
+        <p className="sec sin-margen">
+          Condiciones al contratar: {s.condiciones.mensual_uf === null ? "precio a conversar" : `${s.condiciones.mensual_uf} UF/mes + IVA`}
+          {s.condiciones.puesta_en_marcha_a_pagar_uf ? ` · puesta en marcha ${s.condiciones.puesta_en_marcha_a_pagar_uf} UF` : ""}
+        </p>
+      )}
+      {s.plan_codigo === "corporativo" && abierta && (
+        <p className="sec sin-margen">Corporativo: coordina en la puesta en marcha la carga de pedidos en los portales B2B de sus proveedores y las integraciones.</p>
+      )}
+      {s.transferencia_pendiente && (
+        <form action={paso("confirmar_transferencia")}>
+          <p className="sec sin-margen">Plan activo; transferencia por confirmar antes del {fecha(s.transferencia_confirmar_antes_de)}.</p>
+          <button className="btn peq" type="submit">
+            Confirmar transferencia
+          </button>
+        </form>
+      )}
       {(s.estado === "solicitada" || s.estado === "llamada_agendada") && (
         <form action={paso("agendar")}>
           <div className="campo">
-            <label htmlFor={`f-${s.id}`}>{s.estado === "solicitada" ? "Fecha de la llamada" : "Cambiar la fecha"}</label>
+            <label htmlFor={`f-${s.id}`}>{s.estado === "solicitada" ? "Fecha de la llamada" : "Cambiar la fecha de la puesta en marcha"}</label>
             <input id={`f-${s.id}`} name="fecha_llamada" type="date" required defaultValue={s.fecha_llamada ?? ""} />
           </div>
           <button className="btn sec2 peq" type="submit">

@@ -25,6 +25,7 @@ const LISTO: Record<string, string> = {
   integrar: "Solicitud en integración: la empresa ya funciona con las funciones de Pago.",
   activar: "Plan activado.",
   descartar: "Solicitud descartada.",
+  confirmar_transferencia: "Transferencia confirmada. Le avisamos al cliente.",
 };
 
 /** Avanza una solicitud: agendar, integrar, activar o descartar (01 RF-ADM-011 y RF-ADM-012). */
@@ -121,8 +122,8 @@ export async function guardarPrecios(datos: FormData) {
   const r = await llamarApi("/api/v1/plataforma/precios", {
     metodo: "PUT",
     cuerpo: {
-      una_sucursal: plan("una_sucursal"),
       pago: plan("pago"),
+      corporativo: plan("corporativo"),
       transferencia_datos: texto(datos, "transferencia_datos"),
       transferencia_plazo_confirmacion_dias: entero(datos, "transferencia_plazo_confirmacion_dias") ?? 5,
       enlace_agenda: texto(datos, "enlace_agenda"),
@@ -131,4 +132,37 @@ export async function guardarPrecios(datos: FormData) {
     revision: entero(datos, "revision") ?? 0,
   });
   volver("/plataforma/precios", r, "Guardé los precios. Rigen desde ya en la portada y en /plan.");
+}
+
+/** Suspender o reactivar una empresa (01 RF-PLAT-073.CA4; decisión del fundador del 18-11-2026), auditado. */
+export async function suspenderEmpresa(empresaId: string, datos: FormData) {
+  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/suspender`, {
+    metodo: "POST",
+    idempotencia: randomUUID(),
+    cuerpo: { motivo_suspension: texto(datos, "motivo_suspension"), motivo_suspension_texto: texto(datos, "motivo_suspension_texto") },
+  });
+  volver(`/plataforma/empresas/${empresaId}`, r, "Empresa suspendida. Le avisamos por correo.");
+}
+
+export async function reactivarEmpresa(empresaId: string) {
+  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/reactivar`, { metodo: "POST", idempotencia: randomUUID() });
+  volver(`/plataforma/empresas/${empresaId}`, r, "Empresa reactivada.");
+}
+
+/** Bajar de plan o cambiar las condiciones: plan asignado nuevo, auditado `empresa.condiciones_cambiadas`. */
+export async function cambiarPlanEmpresa(empresaId: string, datos: FormData) {
+  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/plan`, {
+    metodo: "POST",
+    idempotencia: randomUUID(),
+    cuerpo: {
+      plan_codigo: texto(datos, "plan_codigo") ?? undefined,
+      precio_acordado_clp: texto(datos, "precio_acordado_clp") ?? undefined,
+      forma_cobro: texto(datos, "forma_cobro") ?? undefined,
+      limite_sucursales: entero(datos, "limite_sucursales"),
+      limite_usuarios: entero(datos, "limite_usuarios"),
+      limite_productos: entero(datos, "limite_productos"),
+      motivo: texto(datos, "motivo") ?? "",
+    },
+  });
+  volver(`/plataforma/empresas/${empresaId}`, r, "Plan y condiciones guardados.");
 }

@@ -27,6 +27,8 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
   const r = await llamarApi<{ datos: EmpresaPanel[]; solicitudes_abiertas: number }>(`/api/v1/plataforma/empresas?${q.toString()}`);
   if (!r.ok) return <div className="aviso error" role="alert"><p>{r.error.mensaje}</p></div>;
   const empresas = r.datos.datos;
+  const avisos = await llamarApi<{ transferencias_atrasadas: number }>("/api/v1/plataforma/avisos_contratacion");
+  const atrasadas = avisos.ok ? avisos.datos.transferencias_atrasadas : 0;
   return (
     <>
       <div className="encabezado">
@@ -38,6 +40,14 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
           </p>
         </div>
       </div>
+      {atrasadas > 0 && (
+        <div className="aviso alerta" role="alert">
+          <p>
+            {atrasadas === 1 ? "Una transferencia pasó" : `${atrasadas} transferencias pasaron`} el plazo sin confirmar.{" "}
+            <Link href="/plataforma/solicitudes">Revisar</Link>
+          </p>
+        </div>
+      )}
       {filtros.error && (
         <div className="aviso error" role="alert">
           <p>{filtros.error}</p>

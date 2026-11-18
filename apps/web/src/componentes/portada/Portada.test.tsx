@@ -12,16 +12,17 @@ test("la portada lleva a entrar y a crear cuenta desde la cabecera", () => {
   expect(html).toContain("Crear cuenta");
 });
 
-test("la portada ofrece la prueba de 30 días y los dos planes de pago (decisión del fundador, 17-11-2026)", () => {
-  const una = PLANES.find((p) => p.codigo === "una_sucursal");
+test("la portada ofrece Gratis, Premium y Corporativo, sin «1 sucursal» (decisión del fundador, 18-11-2026)", () => {
+  expect(PLANES.map((p) => p.codigo)).toEqual(["pago", "corporativo"]);
   const multi = PLANES.find((p) => p.codigo === "pago");
-  expect(una?.nombre).toBe("1 sucursal");
-  expect(multi?.nombre).toBe("Multisucursal");
+  expect(multi?.nombre).toBe("Premium");
+  expect(PLANES.find((p) => p.codigo === "corporativo")?.incluye.join(" ")).toMatch(/portales B2B/);
   expect(multi?.incluye.join(" ")).toMatch(/16 sucursales.*bodega central.*30 usuarios.*50\.000 productos/);
   expect(html).not.toContain("A conversar");
   expect(html).toContain("Prueba 30 días gratis");
   expect(html).toContain('href="/registro?plan=pago"');
-  expect(html).toContain('href="/registro?plan=una_sucursal"');
+  expect(html).toContain('href="/registro?plan=corporativo"');
+  expect(html).not.toContain('href="/registro?plan=una_sucursal"');
   expect(html).not.toContain("Gratis</h3>");
 });
 
@@ -52,6 +53,7 @@ const PRECIOS: Precios = {
   planes: {
     una_sucursal: { mensual_uf: 2, sucursal_adicional_uf: null, puesta_en_marcha_uf: 0, puesta_en_marcha_gratis_anual: false },
     pago: { mensual_uf: 4, sucursal_adicional_uf: 1, puesta_en_marcha_uf: 5, puesta_en_marcha_gratis_anual: true },
+    corporativo: { mensual_uf: null, sucursal_adicional_uf: null, puesta_en_marcha_uf: 5, puesta_en_marcha_gratis_anual: true },
   },
 };
 
@@ -62,6 +64,7 @@ test("los precios visibles salen de la configuración, en UF + IVA (decisión de
     detalle: "+ 1 UF por sucursal adicional · puesta en marcha 5 UF (gratis con contrato anual)",
   });
   const conPrecios = renderToStaticMarkup(<Portada precios={PRECIOS} />);
-  expect(conPrecios).toContain("2 UF/mes + IVA");
+  expect(textoPrecio(PRECIOS, "corporativo").precio).toBe("A conversar");
+  expect(conPrecios).toContain("A conversar");
   expect(conPrecios).toContain("4 UF/mes + IVA");
 });

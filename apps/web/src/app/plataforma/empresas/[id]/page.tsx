@@ -16,7 +16,17 @@ import {
   haceDias,
   plan,
 } from "../../../../lib/plataforma";
-import { entrarEnSoporte, extenderPrueba, guardarIntegracion, pedirAcceso, registrarContactoDirecto, terminarAcceso } from "../../acciones";
+import {
+  cambiarPlanEmpresa,
+  entrarEnSoporte,
+  extenderPrueba,
+  guardarIntegracion,
+  pedirAcceso,
+  reactivarEmpresa,
+  registrarContactoDirecto,
+  suspenderEmpresa,
+  terminarAcceso,
+} from "../../acciones";
 import { Solicitud } from "../../Solicitud";
 
 const clp = (n: number | null) => (n === null ? "—" : `$${Math.round(n).toLocaleString("es-CL")}`);
@@ -33,7 +43,8 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
   const abierta = f.solicitudes.find((s) => ["solicitada", "llamada_agendada", "integrando"].includes(s.estado));
   const vigente = f.accesos_soporte.find((a) => a.vigente);
   const pedido = f.accesos_soporte.find((a) => a.estado === "solicitado");
-  const enPago = e.plan_codigo === "pago" || e.plan_codigo === "una_sucursal" || abierta?.estado === "integrando";
+  const enPago = ["pago", "corporativo", "una_sucursal"].includes(e.plan_codigo ?? "") || abierta?.estado === "integrando";
+  const deDePago = ["pago", "corporativo", "una_sucursal"].includes(e.plan_codigo ?? "");
   const prueba = estadoPrueba(e.prueba_vence_en);
   const usos = [
     ["Sucursales activas", e.sucursales_activas, e.limite_sucursales],
@@ -298,6 +309,76 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+
+      <section className="tarjeta mb" aria-labelledby="t-cuenta">
+        <h2 id="t-cuenta">Cuenta y condiciones</h2>
+        {deDePago && (
+          <form className="form-grid" action={cambiarPlanEmpresa.bind(null, id)} aria-label="Bajar de plan o cambiar condiciones">
+            <div className="campo">
+              <label htmlFor="cp-plan">Plan</label>
+              <select id="cp-plan" name="plan_codigo" defaultValue="">
+                <option value="">Mismo plan ({plan(e.plan_codigo)})</option>
+                {e.plan_codigo === "corporativo" && <option value="pago">Bajar a Premium</option>}
+                {e.plan_codigo !== "una_sucursal" && <option value="una_sucursal">Bajar a 1 sucursal</option>}
+              </select>
+            </div>
+            <div className="campo">
+              <label htmlFor="cp-precio">Precio acordado (CLP sin IVA, vacío = igual)</label>
+              <input id="cp-precio" name="precio_acordado_clp" type="number" min={0} step={1} />
+            </div>
+            <div className="campo">
+              <label htmlFor="cp-cobro">Forma de cobro</label>
+              <select id="cp-cobro" name="forma_cobro" defaultValue="">
+                <option value="">Igual</option>
+                <option value="transferencia">Transferencia</option>
+                <option value="factura">Factura</option>
+              </select>
+            </div>
+            <div className="campo">
+              <label htmlFor="cp-us">Usuarios (vacío = igual)</label>
+              <input id="cp-us" name="limite_usuarios" type="number" min={1} />
+            </div>
+            <div className="campo">
+              <label htmlFor="cp-mo">Motivo</label>
+              <input id="cp-mo" name="motivo" required minLength={3} maxLength={300} />
+            </div>
+            <div>
+              <button className="btn sec2 peq" type="submit">
+                Guardar plan y condiciones
+              </button>
+            </div>
+          </form>
+        )}
+        {e.estado === "activa" && (
+          <form className="form-grid" action={suspenderEmpresa.bind(null, id)} aria-label="Suspender la empresa">
+            <div className="campo">
+              <label htmlFor="su-m">Motivo de la suspensión</label>
+              <select id="su-m" name="motivo_suspension" required>
+                <option value="falta_de_pago">Falta de pago</option>
+                <option value="pedido_del_cliente">Pedido del cliente</option>
+                <option value="uso_indebido">Uso indebido</option>
+                <option value="otro">Otro</option>
+              </select>
+            </div>
+            <div className="campo">
+              <label htmlFor="su-t">Detalle (con «Otro»)</label>
+              <input id="su-t" name="motivo_suspension_texto" maxLength={300} />
+            </div>
+            <div>
+              <button className="btn sec2 peq" type="submit">
+                Suspender la empresa
+              </button>
+            </div>
+          </form>
+        )}
+        {e.estado === "suspendida" && (
+          <form action={reactivarEmpresa.bind(null, id)}>
+            <button className="btn peq" type="submit">
+              Reactivar la empresa
+            </button>
+          </form>
         )}
       </section>
 

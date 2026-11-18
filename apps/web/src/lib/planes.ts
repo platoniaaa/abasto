@@ -1,9 +1,11 @@
 // Los planes que muestra la portada (00 §7.2, decisiones del fundador del 17-11-2026 y del 18-11-2026): una prueba de 30 días
 // con todo y, al terminarla, dos planes de pago con precio visible en UF + IVA. Los precios salen de `GET /api/v1/precios`
 // (clave `precios_planes` de `configuracion_plataforma`, que el fundador edita en el panel). La API manda con los límites.
+// Cambio del fundador del 18-11-2026: se ofrecen Gratis (la prueba), Premium (`pago`) y Corporativo. «1 sucursal» queda en la
+// base sin ofrecerse. TODO(definitiva): volver a ofrecer «1 sucursal» si el fundador lo decide.
 // TODO(definitiva): leerlos del catálogo `plan` vigente (00 §5.1) a través de la API, en vez de repetirlos aquí.
 
-export type CodigoPlan = "una_sucursal" | "pago";
+export type CodigoPlan = "una_sucursal" | "pago" | "corporativo";
 
 export type PlanPublico = {
   codigo: CodigoPlan;
@@ -22,35 +24,41 @@ export const PRUEBA = {
 
 export const PLANES: readonly PlanPublico[] = [
   {
-    codigo: "una_sucursal",
-    nombre: "1 sucursal",
-    resumen: "Para el local que quiere dejar de comprar a ojo.",
-    incluye: ["1 sucursal", "30 usuarios", "Hasta 50.000 productos", "Abastin de forma permanente"],
-    accion: { texto: "Prueba 30 días gratis", href: "/registro?plan=una_sucursal" },
-  },
-  {
     codigo: "pago",
-    nombre: "Multisucursal",
+    nombre: "Premium",
     resumen: "Para la pyme con varias sucursales y una bodega que las abastece.",
     incluye: [
       "Hasta 16 sucursales, con bodega central y traslados entre ellas",
-      "30 usuarios",
-      "Hasta 50.000 productos",
+      "Aprobaciones por WhatsApp o Teams",
+      "30 usuarios · hasta 50.000 productos",
       "Abastin de forma permanente",
     ],
     accion: { texto: "Prueba 30 días gratis", href: "/registro?plan=pago" },
+  },
+  {
+    codigo: "corporativo",
+    nombre: "Corporativo",
+    resumen: "Todo Premium, y Abasto carga tus pedidos en los portales de tus proveedores.",
+    incluye: [
+      "Todo lo de Premium",
+      "Carga de pedidos en los portales B2B de tus proveedores",
+      "Integraciones con tus sistemas",
+      "Puesta en marcha acompañada",
+    ],
+    accion: { texto: "Prueba 30 días gratis", href: "/registro?plan=corporativo" },
   },
 ];
 
 /** Los precios de un plan, como los guarda `configuracion_plataforma.precios_planes`. */
 export type PrecioPlan = {
-  mensual_uf: number;
+  /** Nulo: «a conversar» (Corporativo sin precio fijado). */
+  mensual_uf: number | null;
   sucursal_adicional_uf: number | null;
   puesta_en_marcha_uf: number;
   puesta_en_marcha_gratis_anual: boolean;
 };
 
-export type Precios = { moneda: "UF"; iva_incluido: boolean; planes: Record<CodigoPlan, PrecioPlan> };
+export type Precios = { moneda: "UF"; iva_incluido: boolean; planes: Partial<Record<CodigoPlan, PrecioPlan>> };
 
 const uf = (n: number) => `${n.toLocaleString("es-CL", { maximumFractionDigits: 2 })} UF`;
 
@@ -58,6 +66,7 @@ const uf = (n: number) => `${n.toLocaleString("es-CL", { maximumFractionDigits: 
 export function textoPrecio(precios: Precios | null | undefined, codigo: CodigoPlan): { precio: string; detalle: string } {
   const p = precios?.planes[codigo];
   if (!p) return { precio: "Precio en UF", detalle: "consulta el valor vigente" };
+  if (p.mensual_uf === null) return { precio: "A conversar", detalle: "te armamos una propuesta" };
   const iva = precios.iva_incluido ? "" : " + IVA";
   const partes: string[] = [];
   if (p.sucursal_adicional_uf) partes.push(`+ ${uf(p.sucursal_adicional_uf)} por sucursal adicional`);
@@ -70,15 +79,16 @@ export function textoPrecio(precios: Precios | null | undefined, codigo: CodigoP
 }
 
 export const NOMBRE_PLAN: Record<string, string> = {
-  prueba: "Prueba",
+  prueba: "Gratis",
   una_sucursal: "1 sucursal",
-  pago: "Multisucursal",
+  pago: "Premium",
+  corporativo: "Corporativo",
   gratis: "Gratis (anterior)",
 };
 
 /** El plan que alguien eligió en la portada, si es uno conocido. */
 export function planElegido(valor: string | undefined | null): CodigoPlan | null {
-  return valor === "una_sucursal" || valor === "pago" ? valor : null;
+  return valor === "una_sucursal" || valor === "pago" || valor === "corporativo" ? valor : null;
 }
 
 /** Días que faltan para un término (redondeado hacia arriba; 0 si ya pasó). */

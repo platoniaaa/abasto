@@ -13,9 +13,10 @@ type Condiciones = {
   revision: number;
 };
 
+// «1 sucursal» no se ofrece (cambio del fundador del 18-11-2026): su precio se conserva y no se edita aquí.
 const NOMBRES: [CodigoPlan, string][] = [
-  ["una_sucursal", "1 sucursal"],
-  ["pago", "Multisucursal"],
+  ["pago", "Premium"],
+  ["corporativo", "Corporativo"],
 ];
 
 export default async function PreciosPanel({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
@@ -31,12 +32,12 @@ export default async function PreciosPanel({ searchParams }: { searchParams: Pro
       <form className="tarjeta form-grid" action={guardarPrecios}>
         <input type="hidden" name="revision" value={c.revision} />
         {NOMBRES.map(([codigo, nombre]) => {
-          const p = c.precios.planes[codigo];
+          const p = c.precios.planes[codigo] ?? { mensual_uf: null, sucursal_adicional_uf: null, puesta_en_marcha_uf: 0, puesta_en_marcha_gratis_anual: false };
           return (
             <fieldset key={codigo} className="campo">
               <legend>{nombre} (UF + IVA)</legend>
-              <label htmlFor={`${codigo}-m`}>Mensual (UF)</label>
-              <input id={`${codigo}-m`} name={`${codigo}_mensual_uf`} type="number" min={0} step="0.01" required defaultValue={p.mensual_uf} />
+              <label htmlFor={`${codigo}-m`}>Mensual (UF{codigo === "corporativo" ? ", vacío = a conversar" : ""})</label>
+              <input id={`${codigo}-m`} name={`${codigo}_mensual_uf`} type="number" min={0} step="0.01" required={codigo !== "corporativo"} defaultValue={p.mensual_uf ?? ""} />
               <label htmlFor={`${codigo}-s`}>Por sucursal adicional (UF, vacío si no aplica)</label>
               <input id={`${codigo}-s`} name={`${codigo}_sucursal_adicional_uf`} type="number" min={0} step="0.01" defaultValue={p.sucursal_adicional_uf ?? ""} />
               <label htmlFor={`${codigo}-p`}>Puesta en marcha (UF, 0 = sin instalación)</label>

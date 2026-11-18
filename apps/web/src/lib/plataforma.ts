@@ -36,8 +36,13 @@ export type EmpresaPanel = {
 
 export type SolicitudPanel = {
   id: string;
-  /** El plan que eligió la empresa: `una_sucursal` o `pago` (Multisucursal). */
+  /** El plan que eligió la empresa: `pago` (Premium), `corporativo` o `una_sucursal`. */
   plan_codigo: string;
+  periodicidad: string;
+  condiciones: { mensual_uf: number | null; puesta_en_marcha_a_pagar_uf?: number } | null;
+  transferencia_pendiente: boolean;
+  transferencia_atrasada: boolean;
+  transferencia_confirmar_antes_de: string | null;
   empresa_id: string;
   empresa: string;
   estado: string;

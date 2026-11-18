@@ -12,7 +12,7 @@ import type { SesionApi } from "../../lib/entrada";
 import { type Actor, puede } from "../../lib/permisos";
 import { type Enlace, MarcoFlujo, TRAZO_PLAN, TRAZO_TRASLADOS } from "./MarcoFlujo";
 import type { Uso } from "./PanelAbastin";
-import { NOMBRE_PLAN, diasRestantes } from "../../lib/planes";
+import { diasRestantes, NOMBRE_PLAN, PLANES, type Precios, textoPrecio } from "../../lib/planes";
 import { salirDeSoporte } from "./soporte";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
@@ -49,7 +49,7 @@ async function marcoDeSoporte(children: ReactNode, nombre: string) {
 }
 
 /** Decisión del fundador del 17-11-2026: cuántos días quedan de prueba y, al vencer, que hay que elegir plan (solo lectura). */
-function AvisoPrueba({ venceEn, vencida, esAdmin }: { venceEn: string | null; vencida: boolean; esAdmin: boolean }) {
+function AvisoPrueba({ venceEn, vencida, esAdmin, precios }: { venceEn: string | null; vencida: boolean; esAdmin: boolean; precios: Precios | null }) {
   if (!venceEn) return null;
   const elegir = esAdmin ? (
     <Link href="/plan" className="btn peq">
@@ -63,6 +63,9 @@ function AvisoPrueba({ venceEn, vencida, esAdmin }: { venceEn: string | null; ve
       <div className="aviso alerta franja-prueba" role="alert">
         <p>
           <strong>Tu prueba terminó.</strong> Tus datos siguen aquí y puedes verlos, pero para seguir cargando y comprando hay que elegir un plan.
+        </p>
+        <p className="sin-margen">
+          {PLANES.map((x) => `${x.nombre}: ${textoPrecio(precios, x.codigo).precio}`).join(" · ")}
         </p>
         {elegir}
       </div>
@@ -98,6 +101,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   if (!datos.ok || !datos.datos.empresa_activa) redirect("/entrar?error=sesion");
   const empresa: EmpresaConFunciones = datos.datos.empresa_activa;
   const abastin = await llamarApi<{ aviso: string | null; uso: Uso }>("/api/v1/abastin/estado");
+  const publicos = empresa.prueba_vencida ? await llamarApi<{ precios: Precios }>("/api/v1/precios") : null;
   const plan = `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
   const esAdmin = puede("soporte.autorizar", empresa.rol as Actor);
   const extras: Enlace[] = [];
@@ -111,7 +115,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
       avisoAbastin={abastin.ok ? abastin.datos.aviso : null}
       usoAbastin={abastin.ok ? abastin.datos.uso : null}
       extras={extras}
-      aviso={<AvisoPrueba venceEn={empresa.prueba_vence_en ?? null} vencida={empresa.prueba_vencida ?? false} esAdmin={esAdmin} />}
+      aviso={<AvisoPrueba venceEn={empresa.prueba_vence_en ?? null} vencida={empresa.prueba_vencida ?? false} esAdmin={esAdmin} precios={publicos?.ok ? publicos.datos.precios : null} />}
     >
       {children}
     </MarcoFlujo>
