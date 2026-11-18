@@ -33,6 +33,13 @@ const exigir = (c, m) => {
 };
 const texto = async () => (await pagina.textContent("body")) ?? "";
 
+// Tras una acción del panel la ficha vuelve con ?ok=…; si la URL ya traía un ok= anterior, esperar «**ok=*» se cumple
+// al tiro y la comprobación lee la ficha vieja. Se espera una URL distinta de la de antes del clic.
+async function clicConAviso(selector) {
+  const antes = pagina.url();
+  await pagina.click(selector);
+  await pagina.waitForURL((u) => u.href !== antes && u.searchParams.has("ok"));
+}
 async function entrar(c, k) {
   await pagina.goto(`${BASE}/entrar`);
   await pagina.fill("#correo", c);
@@ -117,15 +124,13 @@ await pagina.click(`a:has-text("${empresa}")`);
 await pagina.waitForSelector("#t-prueba");
 await pagina.fill("#pd", "15");
 await pagina.fill("#pm", "Prueba del recorrido");
-await pagina.click("button:has-text('Extender la prueba')");
-await pagina.waitForURL("**ok=*");
+await clicConAviso("button:has-text('Extender la prueba')");
 exigir((await texto()).includes("Prueba extendida en 15 días") && /Vence el .*\(15 días\)/.test(await texto()), "La prueba no quedó extendida");
 await foto("09-prueba-extendida");
 paso("panel con estado de la prueba y extensión");
 exigir((await texto()).includes("1 sucursal"), "La solicitud no muestra el plan elegido");
 await pagina.fill("#am", "Revisar la carga del recorrido de prueba");
-await pagina.click("button:has-text('Pedir acceso')");
-await pagina.waitForURL("**ok=*");
+await clicConAviso("button:has-text('Pedir acceso')");
 const ficha = pagina.url().split("?")[0];
 await salir();
 
@@ -149,14 +154,11 @@ paso("modo soporte con la franja fija");
 await pagina.goto(ficha);
 const hoy = new Date().toISOString().slice(0, 10);
 await pagina.fill("input[name=fecha_llamada]", hoy);
-await pagina.click("button:has-text('Agendar llamada')");
-await pagina.waitForURL("**ok=*");
-await pagina.click("button:has-text('Pasar a integrando')");
-await pagina.waitForURL("**ok=*");
+await clicConAviso("button:has-text('Agendar llamada')");
+await clicConAviso("button:has-text('Pasar a integrando')");
 await pagina.fill("input[name=precio_acordado_clp]", "0");
 await pagina.fill("form[aria-label='Activar el plan elegido'] input[name=motivo]", "Piloto del recorrido");
-await pagina.click("button:has-text('Activar el plan 1 sucursal')");
-await pagina.waitForURL("**ok=*");
+await clicConAviso("button:has-text('Activar el plan 1 sucursal')");
 await foto("11-plan-activado");
 exigir((await texto()).includes("Plan 1 sucursal"), `La ficha no quedó con el plan 1 sucursal: ${pagina.url()} ${(await pagina.textContent(".encabezado"))}`);
 await foto("11-plan-activado");

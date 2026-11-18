@@ -73,7 +73,8 @@ await pagina.getByRole("button", { name: "Guardar hora" }).click();
 await esperarAviso("cada día a las");
 exigir((await avisoOk()).includes("cada día a las 0:00"), `Hora: ${await avisoOk()}`);
 sql(`UPDATE abasto.empresa SET abastin_revision_ultima_en = NULL WHERE id = '${empresaId}'`);
-sql(`UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = 'Limpieza del recorrido' WHERE empresa_id = '${empresaId}' AND estado IN ('borrador', 'por_aprobar', 'aprobada')`);
+// También las enviadas: una corrida cortada a medias deja su OC en tránsito y el motor ya no propone esos productos.
+sql(`UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = 'Limpieza del recorrido' WHERE empresa_id = '${empresaId}' AND estado IN ('borrador', 'por_aprobar', 'aprobada', 'enviada', 'recepcion_parcial')`);
 paso("hora de la revisión guardada desde la bandeja");
 
 // 2. Revisión automática: el trabajador (pasada cada 10 minutos) corre el motor y deja las propuestas.
@@ -149,7 +150,9 @@ await pagina.getByRole("button", { name: "Revisar ahora" }).click();
 await esperarAviso("Revisé tus datos");
 await pagina.goto(`${BASE}/inicio`);
 exigir((await texto()).includes(`La OC N° ${numero}`) && (await texto()).includes("está atrasada"), "Inicio no avisa la OC atrasada");
-const avisos = sql(`SELECT count(*) FROM abasto.notificacion WHERE evento = 'oc.atrasada' AND entidad_id = '${ordenId}'`);
+// Los avisos se agrupan por (evento, proceso_id) y el proceso es el día (RF-PLAT-112): si otra corrida de hoy ya dejó un
+// oc.atrasada, este suma a ese aviso, que conserva la entidad_id de la primera OC. Por eso se busca por empresa y día.
+const avisos = sql(`SELECT count(*) FROM abasto.notificacion WHERE evento = 'oc.atrasada' AND empresa_id = '${empresaId}' AND (entidad_id = '${ordenId}' OR agrupacion_clave = 'seguimiento:' || current_date)`);
 exigir(Number(avisos) >= 1, "No se emitió el aviso oc.atrasada");
 await foto("04-inicio-atrasada");
 await pagina.goto(`${BASE}/abastin#t-seguimiento`);
