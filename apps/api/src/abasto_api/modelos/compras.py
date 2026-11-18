@@ -45,6 +45,9 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
         CheckConstraint("plazo_declarado_dias_corridos >= 0", name="plazo_positivo"),
         CheckConstraint("moq_defecto >= 0", name="moq_no_negativo"),
         CheckConstraint("multiplo_defecto > 0", name="multiplo_positivo"),
+        CheckConstraint("canal_pedido IN ('correo', 'whatsapp', 'portal')", name="canal_pedido_valido"),
+        CheckConstraint("whatsapp_pedidos ~ '^\\+[1-9][0-9]{7,14}$'", name="whatsapp_pedidos_formato"),
+        CheckConstraint("portal_url ~ '^https?://' AND char_length(portal_url) <= 500", name="portal_url_formato"),
         Index("uq_proveedor_codigo", "empresa_id", "codigo", unique=True, postgresql_where=text("eliminado_en IS NULL")),
         _MAESTROS,
     )
@@ -56,6 +59,10 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
     moq_defecto: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
     multiplo_defecto: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("1"))
     correo_pedidos: Mapped[str | None] = mapped_column(CORREO)
+    canal_pedido: Mapped[str] = mapped_column(Text, server_default=text("'correo'"))
+    """`correo`, `whatsapp` o `portal`: por dónde sale la OC aprobada (decisión del fundador del 18-11-2026)."""
+    whatsapp_pedidos: Mapped[str | None] = mapped_column(Text)
+    portal_url: Mapped[str | None] = mapped_column(Text)
 
 
 class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
@@ -256,7 +263,11 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
             "'anulada')",
             name="estado_valido",
         ),
-        CheckConstraint("medio_envio IN ('pdf', 'excel', 'correo', 'externo')", name="medio_envio_valido"),
+        CheckConstraint("medio_envio IN ('pdf', 'excel', 'correo', 'externo', 'whatsapp', 'portal')", name="medio_envio_valido"),
+        CheckConstraint(
+            "(proveedor_confirmada_en IS NULL) = (proveedor_fecha_entrega IS NULL)", name="proveedor_confirmacion_completa"
+        ),
+        CheckConstraint("proveedor_despachada_en IS NULL OR proveedor_confirmada_en IS NOT NULL", name="despacho_tras_confirmar"),
         CheckConstraint("origen IN ('abasto', 'abastin', 'externa')", name="origen_valido"),
         CheckConstraint("correo_estado IN ('pendiente', 'enviado', 'fallido', 'rebotado')", name="correo_estado_valido"),
         CheckConstraint("char_length(seguimiento_nota) <= 500", name="seguimiento_nota_largo"),
@@ -302,6 +313,12 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
     aprobacion_token_hash: Mapped[str | None] = mapped_column(Text)
     """SHA-256 del enlace de aprobación de un solo uso (05 §3.15.2); nunca el token."""
     aprobacion_token_vence_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    proveedor_enlace_hash: Mapped[str | None] = mapped_column(Text)
+    """SHA-256 del nonce del último enlace firmado que recibió el proveedor; nunca el enlace."""
+    proveedor_confirmada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    proveedor_fecha_entrega: Mapped[date | None]
+    proveedor_despachada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    portal_cargada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
 
 
 class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
