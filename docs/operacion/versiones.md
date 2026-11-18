@@ -33,14 +33,14 @@ Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Pro
 |---|---|---|---|---|
 | Node.js | 24.22.2 | 27-10-2026 | 5 | Runtime: `.nvmrc` y `"engines": {"node": "24.x"}` en la raíz. Igual a 06. Por decisión 8 se mantiene el valor de la tabla de 06; cumple los 14 días el 10-11-2026, antes de B1 |
 | npm | 11.19.1 | 26-08-2026 | 66 | Viene en el zip de Node. Desde esta versión npm no ejecuta los scripts de instalación de las dependencias sin una aprobación en `allowScripts`: la raíz deniega `esbuild` y `unrs-resolver`, que no los necesitan (traen su binario por dependencias opcionales) |
-| next | 16.4.2 | 15-10-2026 | 16 | 06 trae 16.4.3 (23-10-2026, con menos de 14 días): la regla manda sobre el techo. El `proxy.ts` de Next 16 reemplaza a `middleware.ts` y lo reconoce esta versión. Aviso GHSA-mfr8-8qww-v76h (moderado, 16.3.0 a 16.4.4, parche 16.4.5 del 03-11-2026): al 17-11-2026 el parche aún no cumple los 14 días (los cumple el 17-11-2026 a las 15:01 de Santiago), así que no se sube todavía. La web no usa `unstable_cache` ni `use cache`, que es la mitigación completa del aviso. TODO: subir next y eslint-config-next a 16.4.5 desde el 18-11-2026 |
+| next | 16.4.5 | 03-11-2026 | 15 | 06 trae 16.4.3. Subida el 18-11-2026 por los avisos GHSA-mfr8-8qww-v76h (16.3.0 a 16.4.4) y GHSA-vc7v-qv4w-wrv8 (16.2.0 a 16.4.4), ambos moderados y parchados en 16.4.5; la web no usa `unstable_cache` ni `use cache`. `.npmrc` pasa a `before=2026-11-04` (fecha de fijación menos 14 días); solo cambiaron los paquetes `next` y `@next/*`. Verificado: `next build`, `eslint .`, `tsc --noEmit` y vitest (39 archivos, 176 pruebas). El `proxy.ts` de Next 16 reemplaza a `middleware.ts` |
 | react, react-dom | 19.3.1 | 14-10-2026 | 17 | Igual a 06 |
 | @sentry/nextjs | 11.8.0 | 15-10-2026 | 16 | 06 trae 11.10.0. La serie 11 ya no lee `sendDefaultPii` y recoge cookies, cabeceras, cuerpos y variables locales si no se le dice lo contrario: la web lo apaga con `dataCollection` (`opcionesSentryWeb`) |
 | typescript | 7.0.2 | 08-07-2026 | 115 | Igual a 06. Resultado con Next 16.4.2 y typescript-eslint: ver abajo |
 | vitest | 5.0.5 | 15-10-2026 | 16 | Igual a 06 |
 | jsdom | 30.1.3 | 15-10-2026 | 16 | Ambiente DOM de las pruebas de Vitest. No está en la tabla de 06 |
 | eslint | 10.13.0 | 16-10-2026 | 15 | No está en la tabla de 06. Los complementos de eslint-config-next declaran compatibilidad hasta ESLint 9, y npm les resuelve la 9.39.5 (marcada como sin soporte) en la raíz; `eslint .` de la web corre con la 10.13.0, carga la configuración y detecta errores (comprobado con un error a propósito el 01-11-2026) |
-| eslint-config-next | 16.4.2 | 15-10-2026 | 16 | Misma versión que `next`. Trae typescript-eslint 8.71.2 (12-10-2026) y los complementos de React |
+| eslint-config-next | 16.4.5 | 03-11-2026 | 15 | Misma versión que `next`. Trae typescript-eslint 8.71.2 (12-10-2026) y los complementos de React |
 | @types/node | 24.19.2 | 09-10-2026 | 22 | De la rama 24, como el runtime |
 | @types/react, @types/react-dom | 19.3.0 | 09-09-2026 | 52 | |
 | vercel | 64.5.0 | 16-10-2026 | 15 | CLI de despliegue, `devDependency` de la raíz. Se usa con `npx --no-install` (Tarea 22). No está en la tabla de 06 |
@@ -102,9 +102,9 @@ Segunda fijación: 2026-11-02 · corte 2026-10-19
 | @types/react-dom | 19.3.0 | 09-09-2026 | 54 | |
 | better-auth | 1.7.10 | 15-10-2026 | 18 | Nueva en B1. Identidad de la web (06 RF-SEG-009): plugins `organization`, `admin` y `jwt`, sin `twoFactor` (C3). Verificación de rutas: `apps/web/pruebas/rutas_better_auth_1.7.10.txt` |
 | eslint | 10.13.0 | 16-10-2026 | 17 | |
-| eslint-config-next | 16.4.2 | 15-10-2026 | 18 | |
+| eslint-config-next | 16.4.5 | 03-11-2026 | 15 | |
 | jsdom | 30.1.3 | 15-10-2026 | 18 | |
-| next | 16.4.2 | 15-10-2026 | 18 | |
+| next | 16.4.5 | 03-11-2026 | 15 | |
 | openapi-typescript | 7.13.0 | 11-02-2026 | 264 | |
 | pg | 8.23.1 | 30-09-2026 | 33 | Nueva en B1. Cliente de PostgreSQL de Better Auth y de la CLI |
 | react | 19.3.1 | 14-10-2026 | 19 | |
