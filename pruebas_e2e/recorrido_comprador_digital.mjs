@@ -69,9 +69,10 @@ await pagina.getByRole("button", { name: `Entrar a ${EMPRESA}` }).click();
 await pagina.waitForLoadState("networkidle");
 await pagina.goto(`${BASE}/abastin`);
 await pagina.selectOption("#hora-revision", "0");
-await pagina.getByRole("button", { name: "Guardar hora" }).click();
-await esperarAviso("cada día a las");
-exigir((await avisoOk()).includes("cada día a las 0:00"), `Hora: ${await avisoOk()}`);
+await pagina.check('input[name="canal"][value="app"]');
+await pagina.getByRole("button", { name: "Guardar", exact: true }).click();
+await esperarAviso("cómo apruebas");
+exigir(sql(`SELECT abastin_revision_hora FROM abasto.empresa WHERE id = '${empresaId}'`) === "0", "La hora no quedó en 0");
 sql(`UPDATE abasto.empresa SET abastin_revision_ultima_en = NULL WHERE id = '${empresaId}'`);
 // También las enviadas: una corrida cortada a medias deja su OC en tránsito y el motor ya no propone esos productos.
 sql(`UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = 'Limpieza del recorrido' WHERE empresa_id = '${empresaId}' AND estado IN ('borrador', 'por_aprobar', 'aprobada', 'enviada', 'recepcion_parcial')`);
