@@ -53,7 +53,8 @@ def _uf(dato: object, campo: str, *, nulo: bool) -> float | None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje=f"{campo} debe ser un número en UF.") from None
     if not Decimal(0) <= numero <= UF_MAXIMO:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje=f"{campo} va de 0 a {UF_MAXIMO} UF.")
-    return float(numero)
+    # jsonb guarda el número como numeric: json.dumps de un float ya cuantizado escribe "2.15", sin error binario.
+    return float(numero.quantize(Decimal("0.0001")))
 
 
 def validar_precios(planes: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -108,17 +109,28 @@ async def guardar(
         CLAVE_PLAZO_TRANSFERENCIA: antes["transferencia_plazo_confirmacion_dias"],
         CLAVE_AGENDA: antes["enlace_agenda"],
     }
-    for clave, nuevo in cambios.items():
-        if nuevo != actuales[clave]:
-            await _insertar(sesion, clave, nuevo, motivo)
+    cambiadas = [clave for clave, nuevo in cambios.items() if nuevo != actuales[clave]]
+    for clave in cambiadas:
+        await _insertar(sesion, clave, cambios[clave], motivo)
     despues = await vigentes(sesion)
-    await registrar_auditoria(
-        sesion,
-        AccionAuditada.PRECIOS_PLANES_CAMBIADOS,
-        "configuracion_plataforma",
-        None,
-        {"precios": antes["precios"], "plazo": antes["transferencia_plazo_confirmacion_dias"]},
-        {"precios": despues["precios"], "plazo": despues["transferencia_plazo_confirmacion_dias"]},
-        sin_empresa=True,
-    )
+    if cambiadas:
+        await registrar_auditoria(
+            sesion,
+            AccionAuditada.PRECIOS_PLANES_CAMBIADOS,
+            "configuracion_plataforma",
+            None,
+            _auditable(antes),
+            _auditable(despues),
+            sin_empresa=True,
+        )
     return despues
+
+
+def _auditable(v: dict[str, Any]) -> dict[str, Any]:
+    """Las cuatro condiciones, con los datos de transferencia y la agenda que ve el cliente al contratar."""
+    return {
+        "precios": v["precios"],
+        "transferencia_datos": v["transferencia_datos"],
+        "plazo": v["transferencia_plazo_confirmacion_dias"],
+        "enlace_agenda": v["enlace_agenda"],
+    }

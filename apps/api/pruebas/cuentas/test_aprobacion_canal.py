@@ -178,3 +178,30 @@ def test_bandeja_whatsapp_solo_en_local(cuentas: Any, whatsapp: WhatsAppSimulado
     # Fuera del ambiente local la bandeja simulada no existe.
     monkeypatch.setattr(aprobacion_canal, "_ambiente", lambda _s: "produccion")
     assert cuentas.cliente.get("/api/v1/dev/whatsapp", headers=cab).status_code == 404
+
+
+@pytest.mark.bd
+def test_ajuste_del_comprador_anula_el_enlace_y_respeta_el_maximo(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:
+    """Revisión de seguridad del 18-11-2026: el mensaje mostró un monto; si el Comprador cambia la propuesta, ese enlace ya
+    no sirve, y una propuesta subida por sobre el máximo del dueño no se aprueba por ningún camino."""
+    from cuentas.test_ciclo_orden import _con_revision
+
+    empresa, cab = _empresa(cuentas, "Canal Ajuste", "canalajuste@abasto.test")
+    assert _config(cuentas, cab, canal="whatsapp", monto_maximo_clp=100_000_000).status_code == 200
+    _revisar(cuentas, cab)
+    (msj, *_) = whatsapp.leer(empresa)
+    orden_id = msj["orden_id"]
+    (linea,) = cuentas.filas(
+        "SELECT id FROM abasto.orden_compra_linea WHERE orden_compra_id = %(o)s ORDER BY id LIMIT 1", o=orden_id
+    )[0:1]
+    ruta = f"/api/v1/ordenes/{orden_id}/lineas/{linea[0]}"
+    r = cuentas.cliente.patch(
+        ruta, json={"cantidad": "999999", "motivo": "Viene la temporada"}, headers=_con_revision(cuentas, ruta, cab)
+    )
+    assert r.status_code == 204, r.text
+    # El enlace del mensaje quedó sin efecto.
+    assert _responder(cuentas, cab, _token(msj)).status_code == 404
+    # Y por la app tampoco se aprueba sobre el máximo.
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{orden_id}/aprobar", json={"confirmacion": "dale"}, headers=cab)
+    assert r.status_code == 409, r.text
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) != "aprobada"

@@ -269,6 +269,9 @@ async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> Env
     `aprobada` y la respuesta pide completarlo; nada sale.
     """
     await _propuesta_bloqueada(sesion, orden_id)
+    from abasto_api.compras import aprobacion  # evita el ciclo comprador ↔ aprobacion
+
+    await aprobacion.exigir_bajo_maximo(sesion, orden_id)
     await ordenes.aprobar(sesion, orden_id, usuario_id)
     await _quemar_enlace(sesion, orden_id)
     return await preparar_envio(sesion, orden_id)

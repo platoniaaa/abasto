@@ -102,6 +102,20 @@ async def _volver_a_borrador_si_aprobada(sesion: AsyncSession, orden: Any) -> No
     )
 
 
+async def anular_enlace_aprobacion(sesion: AsyncSession, orden_id: UUID) -> None:
+    """Si la propuesta cambia, el enlace que ya salió por el canal muestra otro monto: se anula (05 §3.15.2).
+
+    La persona aprueba desde la app, que lee el monto vigente.
+    """
+    await sesion.execute(
+        text(
+            "UPDATE abasto.orden_compra SET aprobacion_token_hash = NULL, aprobacion_token_vence_en = NULL "
+            "WHERE id = :id AND aprobacion_token_hash IS NOT NULL"
+        ),
+        {"id": orden_id},
+    )
+
+
 def _exigir_editable(orden: Any) -> None:
     if orden.estado not in ESTADOS_EDITABLES:
         raise _transicion(_TEXTO_NO_EDITABLE.get(orden.estado, "Esta OC ya no se puede cambiar."))
@@ -135,6 +149,7 @@ async def cambiar_linea(
         {"c": cantidad, "m": nuevo_motivo, "l": linea_id},
     )
     await recalcular_total(sesion, orden_id)
+    await anular_enlace_aprobacion(sesion, orden_id)
     await registrar_auditoria(
         sesion,
         AccionAuditada.ORDEN_COMPRA_LINEA_CAMBIADA,
@@ -167,6 +182,7 @@ async def quitar_linea(sesion: AsyncSession, orden_id: UUID, linea_id: UUID, rev
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     await _volver_a_borrador_si_aprobada(sesion, orden)
     await recalcular_total(sesion, orden_id)
+    await anular_enlace_aprobacion(sesion, orden_id)
     await registrar_auditoria(
         sesion,
         AccionAuditada.ORDEN_COMPRA_LINEA_QUITADA,

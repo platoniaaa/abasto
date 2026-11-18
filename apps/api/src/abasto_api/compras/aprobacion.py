@@ -156,6 +156,21 @@ async def aplicar_monto_maximo(sesion: AsyncSession, armadas: Sequence[UUID]) ->
     return [x for x in armadas if x not in sobre]
 
 
+async def exigir_bajo_maximo(sesion: AsyncSession, orden_id: UUID) -> None:
+    """Una propuesta que el Comprador subió por sobre el monto máximo del dueño no se aprueba, por ningún camino."""
+    config = await leer(sesion)
+    if config.monto_maximo_clp is None:
+        return
+    monto = (
+        await sesion.execute(text("SELECT monto_total_clp FROM abasto.orden_compra WHERE id = :id"), {"id": orden_id})
+    ).scalar()
+    if monto is not None and monto > config.monto_maximo_clp:
+        raise ErrorAbasto(
+            CodigoError.TRANSICION_NO_PERMITIDA,
+            mensaje="Esta OC supera el monto máximo que fijó el dueño para Abastin. Ajústala o sube el máximo.",
+        )
+
+
 @dataclass(frozen=True)
 class Aviso:
     """Un aviso por enviar después de confirmar: a quién, por qué canal y con qué enlace (el token viaja solo aquí)."""

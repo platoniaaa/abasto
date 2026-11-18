@@ -55,3 +55,25 @@ def test_precios_desde_configuracion_y_solo_el_fundador_los_cambia(cuentas: Any)
     )
     malo = nuevo | {"transferencia_plazo_confirmacion_dias": 0}
     assert cuentas.cliente.put("/api/v1/plataforma/precios", json=malo, headers=cab_f).status_code == 422
+
+
+@pytest.mark.bd
+def test_auditoria_de_condiciones_completa_y_solo_si_cambian(cuentas: Any) -> None:
+    fundador = cuentas.persona("fundador.precios2@abasto.test", "Fundador", super_admin=True)
+    cab_f = cuentas.cabeceras(fundador)
+    contar = "SELECT count(*) FROM abasto.auditoria WHERE accion = 'precios_planes.cambiados'"
+    nuevo = PRECIOS | {"transferencia_datos": "Banco Uno, cuenta 1"}
+    assert cuentas.cliente.put("/api/v1/plataforma/precios", json=nuevo, headers=cab_f).status_code == 200
+    antes = cuentas.valor(contar)
+    # Guardar sin cambios no deja entrada.
+    assert cuentas.cliente.put("/api/v1/plataforma/precios", json=nuevo, headers=cab_f).status_code == 200
+    assert cuentas.valor(contar) == antes
+    # Cambiar solo la cuenta de transferencia queda en el antes y el después.
+    otra = nuevo | {"transferencia_datos": "Banco Dos, cuenta 2"}
+    assert cuentas.cliente.put("/api/v1/plataforma/precios", json=otra, headers=cab_f).status_code == 200
+    assert cuentas.valor(contar) == antes + 1
+    fila = cuentas.filas(
+        "SELECT antes->>'transferencia_datos', despues->>'transferencia_datos' FROM abasto.auditoria "
+        "WHERE accion = 'precios_planes.cambiados' ORDER BY instante DESC LIMIT 1"
+    )[0]
+    assert tuple(fila) == ("Banco Uno, cuenta 1", "Banco Dos, cuenta 2")
