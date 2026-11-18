@@ -57,8 +57,8 @@ async def revisar_empresas(motor: AsyncEngine, trabajo_id: str, opciones: Opcion
             async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
                 revision = await comprador.revisar(sesion, "automatica")
             revisadas += 1
-            if opciones is not None and revision.avisos:
-                await _entregar(opciones, empresa_id, revision.avisos)
+            if opciones is not None and (revision.avisos or revision.novedades):
+                await _entregar(opciones, empresa_id, revision.avisos, revision.novedades)
         except Exception as error:  # noqa: BLE001 -- una empresa no detiene a las demás; el error va al monitoreo
             fallidas += 1
             capturar_excepcion(error, trabajo_id)
@@ -68,7 +68,7 @@ async def revisar_empresas(motor: AsyncEngine, trabajo_id: str, opciones: Opcion
     return {"revisadas": revisadas, "fallidas": fallidas}
 
 
-async def _entregar(opciones: OpcionesCorreo, empresa_id: UUID, avisos: tuple[Any, ...]) -> None:
+async def _entregar(opciones: OpcionesCorreo, empresa_id: UUID, avisos: tuple[Any, ...], novedades: tuple[Any, ...] = ()) -> None:
     from abasto_api.canales import entrega  # noqa: PLC0415
     from abasto_api.canales.mensajeria import CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp  # noqa: PLC0415
     from abasto_api.correo.adaptador import AdaptadorCorreo, crear_adaptador_correo  # noqa: PLC0415
@@ -82,6 +82,7 @@ async def _entregar(opciones: OpcionesCorreo, empresa_id: UUID, avisos: tuple[An
     except Exception:  # noqa: BLE001 -- sin proveedor de correo, el aviso por correo no sale; la bandeja sigue
         correo = None
     await entrega.entregar(avisos, empresa_id, opciones.web_url_base, correo, whatsapp)
+    await entrega.entregar_al_dueno(novedades, empresa_id, opciones.web_url_base, correo, whatsapp)
 
 
 def registrar_revision_diaria(app: procrastinate.App, motor: AsyncEngine, opciones: OpcionesCorreo | None = None) -> None:

@@ -258,7 +258,7 @@ _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 async def _preparar_oc(
-    sesion: AsyncSession, argumentos: ArgumentosCorreo, empresa_activa: bool
+    sesion: AsyncSession, argumentos: ArgumentosCorreo, empresa_activa: bool, opciones: OpcionesCorreo | None = None
 ) -> _Preparado | ResultadoTrabajoCorreo:
     """La OC aprobada con su PDF y su Excel (04 RF-COM-011), o el seguimiento de una atrasada (05 RF-ABA-143).
 
@@ -271,6 +271,8 @@ async def _preparar_oc(
     if not empresa_activa:
         return ResultadoTrabajoCorreo.OMITIDO_EMPRESA_NO_DISPONIBLE
     adjuntos: tuple[Adjunto, ...] = ()
+    plantilla: str = argumentos.tipo
+    enlaces: tuple[str, ...] = ()
     if argumentos.tipo == "oc_seguimiento":
         vigente = await seguimiento.fila_para_correo(sesion, argumentos.referencia_id)
         if vigente is None or not vigente.es_atrasada:
@@ -314,18 +316,31 @@ async def _preparar_oc(
         }
         destinatario = str(fila.correo_para)
         responder = fila.correo_firmante
+        if opciones is not None and opciones.clave_enlaces is not None:
+            # El enlace firmado para que el proveedor confirme y marque «despachado»: reemplaza al anterior (un reintento
+            # del correo emite uno nuevo y el viejo deja de servir).
+            from abasto_api.compras import enlace_proveedor, proveedor_confirma  # noqa: PLC0415
+
+            token, enlace = enlace_proveedor.emitir(
+                enlace_proveedor.clave_de(opciones.clave_enlaces), argumentos.empresa_id, argumentos.referencia_id
+            )
+            await proveedor_confirma.guardar_enlace(sesion, enlace)
+            datos["enlace"] = enlace_proveedor.url_de(opciones.web_url_base, token)
+            plantilla = "oc_proveedor_con_enlace"
+            enlaces = (datos["enlace"],)
         adjuntos = (
             Adjunto(f"orden_compra_{fila.numero}.pdf", "application/pdf", orden_a_pdf(documento)),
             Adjunto(f"orden_compra_{fila.numero}.xlsx", _XLSX, orden_a_excel(documento)),
         )
     envio_id = await _abrir_envio(sesion, argumentos, argumentos.tipo, destinatario)
-    asunto, texto_correo, html = renderizar(argumentos.tipo, datos)
+    asunto, texto_correo, html = renderizar(plantilla, datos)
     mensaje = MensajeCorreo(
         plantilla=argumentos.tipo,
         destinatario=destinatario,
         asunto=asunto,
         texto=texto_correo,
         html=html,
+        enlaces=enlaces,
         entidad="orden_compra",
         entidad_id=argumentos.referencia_id,
         empresa_id=argumentos.empresa_id,
@@ -467,7 +482,7 @@ async def _preparar(
         if argumentos.tipo == "invitacion":
             return await _preparar_invitacion(sesion, opciones, argumentos, str(empresa.nombre_fantasia), activa)
         if argumentos.tipo in _TIPOS_DE_OC:
-            return await _preparar_oc(sesion, argumentos, activa)
+            return await _preparar_oc(sesion, argumentos, activa, opciones)
         return await _preparar_aviso(sesion, motor, opciones, argumentos, str(empresa.nombre_fantasia), activa, trabajo_id)
 
 

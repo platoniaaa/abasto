@@ -36,6 +36,11 @@ ACCIONES_DE_04 = frozenset(
         "abastin.aprobacion_por_canal",
         "empresa.condiciones_cambiadas",
         "precios_planes.cambiados",
+        # Canal de pedido y confirmación del proveedor (04 RF-COM-011, 05 RF-ABA-147, decisión del fundador del 18-11-2026).
+        "proveedor.canal_cambiado",
+        "orden_compra.confirmada_por_proveedor",
+        "orden_compra.despachada_por_proveedor",
+        "orden_compra.cargada_en_portal",
     }
 )
 

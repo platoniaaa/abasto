@@ -89,6 +89,10 @@ class Accion(StrEnum):
     ABASTIN_REVISION_HECHA = "abastin.revision_hecha"
     ABASTIN_APROBACION_CONFIGURADA = "abastin.aprobacion_configurada"
     ABASTIN_APROBACION_POR_CANAL = "abastin.aprobacion_por_canal"
+    PROVEEDOR_CANAL_CAMBIADO = "proveedor.canal_cambiado"
+    ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR = "orden_compra.confirmada_por_proveedor"
+    ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR = "orden_compra.despachada_por_proveedor"
+    ORDEN_COMPRA_CARGADA_EN_PORTAL = "orden_compra.cargada_en_portal"
     EMPRESA_CONDICIONES_CAMBIADAS = "empresa.condiciones_cambiadas"
     PRECIOS_PLANES_CAMBIADOS = "precios_planes.cambiados"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
@@ -193,6 +197,10 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.ABASTIN_REVISION_HECHA: "Abastin revisó los datos y armó sus propuestas de órdenes de compra",
     Accion.ABASTIN_APROBACION_CONFIGURADA: "Cambió cómo se aprueban las propuestas de Abastin",
     Accion.ABASTIN_APROBACION_POR_CANAL: "Respondió una propuesta de Abastin por correo o WhatsApp",
+    Accion.PROVEEDOR_CANAL_CAMBIADO: "Cambió el canal de pedido de un proveedor",
+    Accion.ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR: "El proveedor confirmó la fecha de entrega de una orden de compra",
+    Accion.ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR: "El proveedor marcó despachada una orden de compra",
+    Accion.ORDEN_COMPRA_CARGADA_EN_PORTAL: "Cargó una orden de compra en el portal del proveedor",
     Accion.EMPRESA_CONDICIONES_CAMBIADAS: "Cambió el plan o las condiciones de una empresa",
     Accion.PRECIOS_PLANES_CAMBIADOS: "Cambió los precios de los planes",
 }

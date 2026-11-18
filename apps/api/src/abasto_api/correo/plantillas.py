@@ -252,6 +252,27 @@ def _todas() -> dict[str, Plantilla]:
             "Este correo lo envió {empresa} con Abasto.",
         ),
         _plantilla(
+            "oc_proveedor_con_enlace",
+            "Orden de compra N° {numero} · {empresa}",
+            ("proveedor", "numero", "empresa", "sucursal", "total", "firmante", "correo_firmante", "enlace"),
+            "Hola, {proveedor}:\n\nTe enviamos la orden de compra N° {numero} de {empresa}, para despachar a {sucursal}.\n\n"
+            "Total neto: {total}.\nAdjuntamos el detalle en PDF y en Excel.\n\n"
+            "Confirma la fecha de entrega (o propón otra) y avísanos cuando despaches en este enlace, sin crear cuenta:\n"
+            "{enlace}\n\nEl enlace vence en 30 días.\n\n{firmante}\n{correo_firmante}\n\n"
+            "--\nEste correo lo envió {empresa} con Abasto.\n",
+            "Orden de compra N° {numero}",
+            [
+                "Hola, {proveedor}:",
+                "Te enviamos la orden de compra N° {numero} de {empresa}, para despachar a {sucursal}.",
+                "Total neto: {total}. Adjuntamos el detalle en PDF y en Excel.",
+                "Confirma la fecha de entrega (o propón otra) y avísanos cuando despaches, sin crear cuenta. "
+                "El enlace vence en 30 días.",
+                "{firmante} · {correo_firmante}",
+            ],
+            ("Confirmar la entrega", "enlace"),
+            "Este correo lo envió {empresa} con Abasto.",
+        ),
+        _plantilla(
             "oc_seguimiento",
             "Seguimiento de la orden de compra N° {numero} · {empresa}",
             (

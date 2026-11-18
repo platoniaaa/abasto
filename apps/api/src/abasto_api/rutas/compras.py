@@ -150,6 +150,14 @@ class OrdenResumen(BaseModel):
     correo_estado: str | None
     correo_pedidos: str | None
     """El correo de pedidos del proveedor: el destinatario del envío por correo (04 RF-COM-011)."""
+    canal_pedido: Literal["correo", "whatsapp", "portal"] = "correo"
+    portal_url: str | None = None
+    estado_proveedor: Literal["confirmada", "en_camino"] | None = None
+    """Lo que marcó el proveedor en su enlace: `confirmada` (dio fecha) o `en_camino` (despachó)."""
+    proveedor_fecha_entrega: date | None = None
+    proveedor_confirmada_en: datetime | None = None
+    proveedor_despachada_en: datetime | None = None
+    portal_cargada_en: datetime | None = None
 
 
 class OrdenLinea(BaseModel):
