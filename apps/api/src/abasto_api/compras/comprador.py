@@ -57,6 +57,8 @@ class Revision:
     atrasadas: tuple[UUID, ...] = ()
     motivo: str | None = None
     """Por qué no hubo cálculo (faltan datos), en palabras."""
+    avisos: tuple[Any, ...] = ()
+    """Los `aprobacion.Aviso` por entregar después de confirmar (canal correo o WhatsApp)."""
 
 
 async def parametros_de_la_empresa(sesion: AsyncSession) -> Parametros:
@@ -120,8 +122,12 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
     for orden_id in propias:
         if orden_id not in armadas:
             await ordenes.anular(sesion, orden_id, MOTIVO_SIN_COMPRA)
+    from abasto_api.compras import aprobacion  # evita el ciclo comprador ↔ aprobacion
+
+    armadas = await aprobacion.aplicar_monto_maximo(sesion, armadas)
+    avisos = await aprobacion.preparar_avisos(sesion, armadas)
     await _cerrar_revision(sesion, disparo, corrida_id, armadas)
-    return Revision(corrida_id, tuple(armadas), atrasadas)
+    return Revision(corrida_id, tuple(armadas), atrasadas, avisos=tuple(avisos))
 
 
 async def _cerrar_revision(sesion: AsyncSession, disparo: Disparo, corrida_id: UUID | None, armadas: Sequence[UUID]) -> None:
@@ -264,7 +270,16 @@ async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> Env
     """
     await _propuesta_bloqueada(sesion, orden_id)
     await ordenes.aprobar(sesion, orden_id, usuario_id)
+    await _quemar_enlace(sesion, orden_id)
     return await preparar_envio(sesion, orden_id)
+
+
+async def _quemar_enlace(sesion: AsyncSession, orden_id: UUID) -> None:
+    """Aprobar o descartar por cualquier camino deja sin efecto el enlace del canal (un solo uso, 05 §3.15.2)."""
+    await sesion.execute(
+        text("UPDATE abasto.orden_compra SET aprobacion_token_hash = NULL, aprobacion_token_vence_en = NULL WHERE id = :id"),
+        {"id": orden_id},
+    )
 
 
 async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
@@ -296,6 +311,7 @@ async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
 async def rechazar(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
     """La persona descarta la propuesta: la OC queda anulada con su motivo, que Abastin muestra en la actividad."""
     await _propuesta_bloqueada(sesion, orden_id)
+    await _quemar_enlace(sesion, orden_id)
     await ordenes.anular(sesion, orden_id, motivo)
 
 

@@ -563,6 +563,10 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `contrato_encargo_version` | `text` | sí | Versión del contrato de encargo aceptado (06 RF-SEG-027) |
 | `contrato_encargo_aceptado_en` | `timestamptz` | sí | |
 | `contrato_encargo_aceptado_por` | `uuid` | sí | FK `usuario` |
+| `abastin_canal_aprobacion` | `text` | no | `app`, `correo` o `whatsapp` (05 RF-ABA-146); por defecto `app` |
+| `abastin_aprobadores` | `uuid[]` | sí | Quiénes aprueban por enlace; nulo = todas las personas con `ordenes_compra.aprobar` |
+| `abastin_monto_maximo_clp` | `monto_clp` | sí | Monto máximo de una OC que Abastin puede proponer; nulo = sin tope |
+| `abastin_dias_revision` | `smallint[]` | no | Días ISO de la revisión diaria; por defecto los siete |
 | [AE] | | | |
 
 Índices: `(estado)`, `(ultima_actividad_en)`, `(rut) WHERE estado <> 'eliminada'` (marca "RUT repetido" del panel, 01 RF-ADM-002.CA1). Al quedar `eliminada` solo se conservan `id`, `estado`, `creado_en`, `eliminacion_pedida_en`, `eliminacion_programada_en`, `eliminada_en` y `eliminacion_pedida_por_tipo` (06 RF-SEG-028.CA3), más el conteo de filas borradas por tabla en el `detalle` de la auditoría `empresa.eliminada`; el resto se anula (RF-BD-030). El estado del onboarding no va aquí: vive en `onboarding` (§3.4.6).
@@ -1189,6 +1193,8 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `correo_estado` | `text` | sí | Enum 00 §5.3: `pendiente`, `enviado`, `fallido`, `rebotado`. `rebotado` reemplaza a `tiene_rebote_correo` de 04 (RF-COM-011.CA6) |
 | `correo_enviado_en` | `timestamptz` | sí | |
 | `correo_error` | `text` | sí | Código y texto del proveedor de correo, sin datos personales |
+| `aprobacion_token_hash` | `text` | sí | SHA-256 del enlace de aprobación de un solo uso (05 RF-ABA-146); nunca el token. Único si no es nulo |
+| `aprobacion_token_vence_en` | `timestamptz` | sí | Vencimiento del enlace; nulo junto con el hash |
 
 Índices: `(empresa_id, estado)`, `(empresa_id, proveedor_id, estado)`, `(empresa_id, sucursal_destino_id, estado)`, parcial `(empresa_id) WHERE es_atrasada`.
 

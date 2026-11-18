@@ -836,6 +836,161 @@
         "title": "CifrasPlan",
         "type": "object"
       },
+      "ConfigAprobacionEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "aprobadores": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aprobadores"
+          },
+          "canal": {
+            "enum": [
+              "app",
+              "correo",
+              "whatsapp"
+            ],
+            "title": "Canal",
+            "type": "string"
+          },
+          "dias": {
+            "items": {
+              "maximum": 7.0,
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Dias",
+            "type": "array"
+          },
+          "hora": {
+            "anyOf": [
+              {
+                "maximum": 23.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hora"
+          },
+          "monto_maximo_clp": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 999999999999.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monto Maximo Clp"
+          }
+        },
+        "required": [
+          "canal",
+          "dias",
+          "hora"
+        ],
+        "title": "ConfigAprobacionEntrada",
+        "type": "object"
+      },
+      "ConfigAprobacionSalida": {
+        "properties": {
+          "aprobadores": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aprobadores"
+          },
+          "canal": {
+            "enum": [
+              "app",
+              "correo",
+              "whatsapp"
+            ],
+            "title": "Canal",
+            "type": "string"
+          },
+          "dias": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Dias",
+            "type": "array"
+          },
+          "hora": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hora"
+          },
+          "monto_maximo_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monto Maximo Clp"
+          },
+          "personas": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaAprobadora"
+            },
+            "title": "Personas",
+            "type": "array"
+          },
+          "whatsapp_simulado": {
+            "title": "Whatsapp Simulado",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canal",
+          "aprobadores",
+          "monto_maximo_clp",
+          "dias",
+          "hora",
+          "personas",
+          "whatsapp_simulado"
+        ],
+        "title": "ConfigAprobacionSalida",
+        "type": "object"
+      },
       "ConfiguracionComprador": {
         "properties": {
           "hora": {
@@ -1612,6 +1767,35 @@
         "title": "EmpresaSalida",
         "type": "object"
       },
+      "EnlaceSalida": {
+        "properties": {
+          "monto_texto": {
+            "title": "Monto Texto",
+            "type": "string"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "orden_id",
+          "numero",
+          "proveedor",
+          "monto_texto"
+        ],
+        "title": "EnlaceSalida",
+        "type": "object"
+      },
       "EnvioEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -2281,6 +2465,44 @@
         "title": "MensajeGuardado",
         "type": "object"
       },
+      "MensajeWhatsApp": {
+        "properties": {
+          "creado_en": {
+            "title": "Creado En",
+            "type": "string"
+          },
+          "enlace": {
+            "title": "Enlace",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "creado_en",
+          "nombre",
+          "texto",
+          "enlace",
+          "token"
+        ],
+        "title": "MensajeWhatsApp",
+        "type": "object"
+      },
       "MotivoEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -2818,6 +3040,25 @@
         "title": "PedirAcceso",
         "type": "object"
       },
+      "PersonaAprobadora": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "title": "PersonaAprobadora",
+        "type": "object"
+      },
       "PersonaBreve": {
         "properties": {
           "id": {
@@ -3198,6 +3439,50 @@
         "title": "RespuestaAbastin",
         "type": "object"
       },
+      "RespuestaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "canal": {
+            "default": "correo",
+            "enum": [
+              "correo",
+              "whatsapp"
+            ],
+            "title": "Canal",
+            "type": "string"
+          },
+          "confirmacion": {
+            "anyOf": [
+              {
+                "const": "dale",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmacion"
+          },
+          "respuesta": {
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Respuesta",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 100,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "respuesta"
+        ],
+        "title": "RespuestaEntrada",
+        "type": "object"
+      },
       "RespuestaLista_InvitacionSalida_": {
         "properties": {
           "datos": {
@@ -3278,6 +3563,49 @@
           "valor"
         ],
         "title": "RespuestaOnboarding",
+        "type": "object"
+      },
+      "RespuestaSalida": {
+        "properties": {
+          "estado_envio": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en_cola",
+                  "falta_correo"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado Envio"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "resultado": {
+            "enum": [
+              "aprobada",
+              "rechazada"
+            ],
+            "title": "Resultado",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resultado",
+          "numero",
+          "estado_envio",
+          "mensaje"
+        ],
+        "title": "RespuestaSalida",
         "type": "object"
       },
       "RespuestaSalud": {
@@ -4245,6 +4573,150 @@
         ]
       }
     },
+    "/api/v1/abastin/aprobacion": {
+      "get": {
+        "operationId": "ver_configuracion_api_v1_abastin_aprobacion_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigAprobacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Configuracion",
+        "tags": [
+          "comprador digital"
+        ]
+      },
+      "put": {
+        "description": "El dueño elige canal, aprobadores, monto máximo, días y hora. TODO(definitiva): PATCH con If-Match (07).",
+        "operationId": "guardar_configuracion_api_v1_abastin_aprobacion_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigAprobacionEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigAprobacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Configuracion",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/aprobacion/enlace/{token}": {
+      "get": {
+        "operationId": "ver_enlace_api_v1_abastin_aprobacion_enlace__token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnlaceSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Enlace",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/aprobacion/responder": {
+      "post": {
+        "operationId": "responder_api_v1_abastin_aprobacion_responder_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespuestaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Responder",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
     "/api/v1/abastin/configuracion": {
       "post": {
         "description": "La hora de la revisión diaria de la empresa; nula la apaga (los botones siguen funcionando).",
@@ -5121,6 +5593,32 @@
         "summary": "Cargar Ventas",
         "tags": [
           "compras"
+        ]
+      }
+    },
+    "/api/v1/dev/whatsapp": {
+      "get": {
+        "description": "Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa.",
+        "operationId": "bandeja_whatsapp_api_v1_dev_whatsapp_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MensajeWhatsApp"
+                  },
+                  "title": "Response Bandeja Whatsapp Api V1 Dev Whatsapp Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Bandeja Whatsapp",
+        "tags": [
+          "comprador digital"
         ]
       }
     },

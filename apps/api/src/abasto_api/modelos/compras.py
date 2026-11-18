@@ -260,6 +260,15 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
         CheckConstraint("origen IN ('abasto', 'abastin', 'externa')", name="origen_valido"),
         CheckConstraint("correo_estado IN ('pendiente', 'enviado', 'fallido', 'rebotado')", name="correo_estado_valido"),
         CheckConstraint("char_length(seguimiento_nota) <= 500", name="seguimiento_nota_largo"),
+        CheckConstraint(
+            "(aprobacion_token_hash IS NULL) = (aprobacion_token_vence_en IS NULL)", name="aprobacion_token_completo"
+        ),
+        Index(
+            "ux_orden_compra_aprobacion_token_hash",
+            "aprobacion_token_hash",
+            unique=True,
+            postgresql_where=text("aprobacion_token_hash IS NOT NULL"),
+        ),
         Index("ix_orden_compra_empresa_id_estado", "empresa_id", "estado"),
         Index("ix_orden_compra_empresa_id_origen_estado", "empresa_id", "origen", "estado"),
         Index("ix_orden_compra_empresa_id_proveedor_id_estado", "empresa_id", "proveedor_id", "estado"),
@@ -290,6 +299,9 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
     es_atrasada: Mapped[bool] = mapped_column(server_default=text("false"))
     seguimiento_nota: Mapped[str | None] = mapped_column(Text)
     seguimiento_enviado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    aprobacion_token_hash: Mapped[str | None] = mapped_column(Text)
+    """SHA-256 del enlace de aprobación de un solo uso (05 §3.15.2); nunca el token."""
+    aprobacion_token_vence_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
 
 
 class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):

@@ -24,6 +24,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/abastin/aprobacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Configuracion */
+        get: operations["ver_configuracion_api_v1_abastin_aprobacion_get"];
+        /**
+         * Guardar Configuracion
+         * @description El dueño elige canal, aprobadores, monto máximo, días y hora. TODO(definitiva): PATCH con If-Match (07).
+         */
+        put: operations["guardar_configuracion_api_v1_abastin_aprobacion_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/aprobacion/enlace/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Enlace */
+        get: operations["ver_enlace_api_v1_abastin_aprobacion_enlace__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/aprobacion/responder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Responder */
+        post: operations["responder_api_v1_abastin_aprobacion_responder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/configuracion": {
         parameters: {
             query?: never;
@@ -424,6 +479,26 @@ export interface paths {
          * @description Sube la planilla de ventas; reemplaza el período que trae.
          */
         post: operations["cargar_ventas_api_v1_cargas_ventas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dev/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bandeja Whatsapp
+         * @description Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa.
+         */
+        get: operations["bandeja_whatsapp_api_v1_dev_whatsapp_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1988,6 +2063,42 @@ export interface components {
             /** Limite Usuarios */
             limite_usuarios: number;
         };
+        /** ConfigAprobacionEntrada */
+        ConfigAprobacionEntrada: {
+            /** Aprobadores */
+            aprobadores?: string[] | null;
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "app" | "correo" | "whatsapp";
+            /** Dias */
+            dias: number[];
+            /** Hora */
+            hora: number | null;
+            /** Monto Maximo Clp */
+            monto_maximo_clp?: number | string | null;
+        };
+        /** ConfigAprobacionSalida */
+        ConfigAprobacionSalida: {
+            /** Aprobadores */
+            aprobadores: string[] | null;
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "app" | "correo" | "whatsapp";
+            /** Dias */
+            dias: number[];
+            /** Hora */
+            hora: number | null;
+            /** Monto Maximo Clp */
+            monto_maximo_clp: number | null;
+            /** Personas */
+            personas: components["schemas"]["PersonaAprobadora"][];
+            /** Whatsapp Simulado */
+            whatsapp_simulado: boolean;
+        };
         /** ConfiguracionComprador */
         ConfiguracionComprador: {
             /** Hora */
@@ -2300,6 +2411,20 @@ export interface components {
              */
             zona_horaria: "America/Santiago";
         };
+        /** EnlaceSalida */
+        EnlaceSalida: {
+            /** Monto Texto */
+            monto_texto: string;
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Proveedor */
+            proveedor: string;
+        };
         /** EnvioEntrada */
         EnvioEntrada: {
             /**
@@ -2542,6 +2667,21 @@ export interface components {
             /** Texto */
             texto: string;
         };
+        /** MensajeWhatsApp */
+        MensajeWhatsApp: {
+            /** Creado En */
+            creado_en: string;
+            /** Enlace */
+            enlace: string;
+            /** Id */
+            id: string;
+            /** Nombre */
+            nombre: string;
+            /** Texto */
+            texto: string;
+            /** Token */
+            token: string;
+        };
         /** MotivoEntrada */
         MotivoEntrada: {
             /** Motivo */
@@ -2716,6 +2856,16 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** PersonaAprobadora */
+        PersonaAprobadora: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+        };
         /** PersonaBreve */
         PersonaBreve: {
             /**
@@ -2851,6 +3001,21 @@ export interface components {
             tope_alcanzado: boolean;
             uso: components["schemas"]["UsoAbastin"] | null;
         };
+        /** RespuestaEntrada */
+        RespuestaEntrada: {
+            /**
+             * Canal
+             * @default correo
+             * @enum {string}
+             */
+            canal: "correo" | "whatsapp";
+            /** Confirmacion */
+            confirmacion?: "dale" | null;
+            /** Respuesta */
+            respuesta: string;
+            /** Token */
+            token: string;
+        };
         /** RespuestaLista[InvitacionSalida] */
         RespuestaLista_InvitacionSalida_: {
             /** Datos */
@@ -2871,6 +3036,20 @@ export interface components {
             valor: {
                 [key: string]: string | number | boolean | string[] | null;
             };
+        };
+        /** RespuestaSalida */
+        RespuestaSalida: {
+            /** Estado Envio */
+            estado_envio: ("en_cola" | "falta_correo") | null;
+            /** Mensaje */
+            mensaje: string;
+            /** Numero */
+            numero: number;
+            /**
+             * Resultado
+             * @enum {string}
+             */
+            resultado: "aprobada" | "rechazada";
         };
         /**
          * RespuestaSalud
@@ -3208,6 +3387,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActividadSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_configuracion_api_v1_abastin_aprobacion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAprobacionSalida"];
+                };
+            };
+        };
+    };
+    guardar_configuracion_api_v1_abastin_aprobacion_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigAprobacionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAprobacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_enlace_api_v1_abastin_aprobacion_enlace__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    responder_api_v1_abastin_aprobacion_responder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespuestaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaSalida"];
                 };
             };
             /** @description Validation Error */
@@ -3822,6 +4118,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CargaSalida"];
+                };
+            };
+        };
+    };
+    bandeja_whatsapp_api_v1_dev_whatsapp_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MensajeWhatsApp"][];
                 };
             };
         };

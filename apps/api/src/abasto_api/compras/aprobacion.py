@@ -1,0 +1,259 @@
+"""Aprobación de las propuestas de Abastin por canal: app, correo o WhatsApp (05 §3.15.2, decisión del fundador del 18-11-2026).
+
+El dueño configura en `/abastin` por dónde le llega el aviso, quiénes aprueban, el monto máximo de una OC que Abastin puede
+proponer y los días y la hora de la revisión. Con `correo` o `whatsapp`, cada propuesta nueva lleva un enlace firmado de un solo
+uso con vencimiento. Responder «dale» por ese enlace aprueba con el mismo control que el botón: la ruta exige la sesión de la
+persona, `ordenes_compra.aprobar`, que sea una de las aprobadoras y la misma marca `confirmacion = "dale"`. La RLS de
+`orden_compra` hace que un enlace de otra empresa no se encuentre. Nada sale al proveedor sin esa aprobación.
+
+Se guarda solo el SHA-256 del token; aprobar o rechazar lo borra, así que un enlace usado no vuelve a servir.
+"""
+
+import hashlib
+import secrets
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any, Final, Literal
+from uuid import UUID
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from abasto_api.auditoria.acciones import Accion as AccionAuditada
+from abasto_api.auditoria.registro import registrar_auditoria
+from abasto_api.compras import comprador, ordenes
+from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.permisos import MATRIZ, Accion
+
+Canal = Literal["app", "correo", "whatsapp"]
+CANALES: Final = ("app", "correo", "whatsapp")
+VIGENCIA_ENLACE: Final = timedelta(hours=48)
+"""TODO(definitiva): clave `abastin_enlace_aprobacion_horas` de `configuracion_plataforma`."""
+MOTIVO_SOBRE_MAXIMO: Final = "Abastin no la propone: supera el monto máximo por pedido que fijó el dueño."
+RESPUESTAS_SI: Final = frozenset({"dale", "si", "sí", "ok"})
+RESPUESTAS_NO: Final = frozenset({"no"})
+MOTIVO_NO_POR_CANAL: Final = "La persona respondió «no» al aviso de Abastin."
+ROLES_APROBADORES: Final = tuple(sorted(a.value for a in MATRIZ[Accion.ORDENES_COMPRA_APROBAR]))
+TEXTO_ENLACE_INVALIDO: Final = "Este enlace de aprobación ya no sirve: se usó, venció o no es de tu empresa. Revisa la bandeja."
+
+
+def hash_de(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class ConfigAprobacion:
+    canal: Canal
+    aprobadores: tuple[UUID, ...] | None
+    monto_maximo_clp: Decimal | None
+    dias: tuple[int, ...]
+    hora: int | None
+    ultima_en: datetime | None
+
+
+async def leer(sesion: AsyncSession) -> ConfigAprobacion:
+    f = (
+        await sesion.execute(
+            text(
+                "SELECT abastin_canal_aprobacion AS canal, abastin_aprobadores AS aprobadores, "
+                "abastin_monto_maximo_clp AS monto, abastin_dias_revision AS dias, abastin_revision_hora AS hora, "
+                "abastin_revision_ultima_en AS ultima_en FROM abasto.empresa WHERE id = app.empresa_actual()"
+            )
+        )
+    ).one()
+    return ConfigAprobacion(
+        f.canal,
+        None if f.aprobadores is None else tuple(f.aprobadores),
+        f.monto,
+        tuple(sorted(f.dias)),
+        f.hora,
+        f.ultima_en,
+    )
+
+
+async def personas_que_aprueban(sesion: AsyncSession) -> Sequence[Any]:
+    """Las personas activas de la empresa con `ordenes_compra.aprobar` (la matriz de 00 §9), con su correo."""
+    return (
+        await sesion.execute(
+            text(
+                "SELECT u.id, coalesce(u.nombre, u.correo) AS nombre, u.correo FROM abasto.membresia m "
+                "JOIN abasto.usuario u ON u.id = m.usuario_id "
+                "WHERE m.estado = 'activa' AND m.rol = ANY(CAST(:roles AS text[])) AND u.eliminado_en IS NULL ORDER BY 2"
+            ),
+            {"roles": list(ROLES_APROBADORES)},
+        )
+    ).all()
+
+
+async def guardar(
+    sesion: AsyncSession,
+    *,
+    canal: Canal,
+    aprobadores: Sequence[UUID] | None,
+    monto_maximo_clp: Decimal | None,
+    dias: Sequence[int],
+    hora: int | None,
+) -> ConfigAprobacion:
+    """Guarda la configuración del dueño, auditada. Los aprobadores deben tener el permiso de aprobar hoy."""
+    if canal not in CANALES:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige app, correo o WhatsApp.")
+    if not dias or any(d not in range(1, 8) for d in dias):
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige al menos un día de revisión.")
+    if aprobadores is not None:
+        validos = {p.id for p in await personas_que_aprueban(sesion)}
+        if not aprobadores or any(a not in validos for a in aprobadores):
+            raise ErrorAbasto(
+                CodigoError.VALIDACION, mensaje="Solo pueden aprobar personas de tu empresa con permiso para aprobar órdenes."
+            )
+    antes = await leer(sesion)
+    await sesion.execute(
+        text(
+            "UPDATE abasto.empresa SET abastin_canal_aprobacion = :canal, abastin_aprobadores = CAST(:apr AS uuid[]), "
+            "abastin_monto_maximo_clp = :monto, abastin_dias_revision = CAST(:dias AS smallint[]), "
+            "abastin_revision_hora = :hora WHERE id = app.empresa_actual()"
+        ),
+        {
+            "canal": canal,
+            "apr": None if aprobadores is None else [str(a) for a in dict.fromkeys(aprobadores)],
+            "monto": monto_maximo_clp,
+            "dias": sorted(set(dias)),
+            "hora": hora,
+        },
+    )
+    despues = await leer(sesion)
+    await registrar_auditoria(
+        sesion, AccionAuditada.ABASTIN_APROBACION_CONFIGURADA, "empresa", None, _detalle(antes), _detalle(despues)
+    )
+    return despues
+
+
+def _detalle(c: ConfigAprobacion) -> dict[str, Any]:
+    return {
+        "canal": c.canal,
+        "aprobadores": None if c.aprobadores is None else [str(a) for a in c.aprobadores],
+        "monto_maximo_clp": None if c.monto_maximo_clp is None else str(c.monto_maximo_clp),
+        "dias": list(c.dias),
+        "hora": c.hora,
+    }
+
+
+async def aplicar_monto_maximo(sesion: AsyncSession, armadas: Sequence[UUID]) -> list[UUID]:
+    """Anula las OC armadas que superan el monto máximo del dueño (el monto lo calculó el motor) y devuelve las que quedan."""
+    config = await leer(sesion)
+    if config.monto_maximo_clp is None or not armadas:
+        return list(armadas)
+    sobre = [
+        f.id
+        for f in await sesion.execute(
+            text("SELECT id FROM abasto.orden_compra WHERE id = ANY(CAST(:ids AS uuid[])) AND monto_total_clp > :m"),
+            {"ids": [str(x) for x in armadas], "m": config.monto_maximo_clp},
+        )
+    ]
+    for orden_id in sobre:
+        await ordenes.anular(sesion, orden_id, MOTIVO_SOBRE_MAXIMO)
+    return [x for x in armadas if x not in sobre]
+
+
+@dataclass(frozen=True)
+class Aviso:
+    """Un aviso por enviar después de confirmar: a quién, por qué canal y con qué enlace (el token viaja solo aquí)."""
+
+    canal: Literal["correo", "whatsapp"]
+    usuario_id: UUID
+    nombre: str
+    correo: str
+    orden_id: UUID
+    numero: int
+    proveedor: str
+    monto_texto: str
+    token: str
+
+
+async def preparar_avisos(sesion: AsyncSession, ordenes_ids: Sequence[UUID]) -> list[Aviso]:
+    """Deja un enlace de un solo uso en cada propuesta y arma los avisos para el canal del dueño (nada si es `app`)."""
+    config = await leer(sesion)
+    if config.canal == "app" or not ordenes_ids:
+        return []
+    personas = [p for p in await personas_que_aprueban(sesion) if config.aprobadores is None or p.id in config.aprobadores]
+    if not personas:
+        return []
+    avisos: list[Aviso] = []
+    for propuesta in await comprador.propuestas(sesion):
+        if propuesta.id not in ordenes_ids or propuesta.estado not in comprador.ESTADOS_PROPUESTA:
+            continue
+        token = secrets.token_urlsafe(32)
+        await sesion.execute(
+            text(
+                "UPDATE abasto.orden_compra SET aprobacion_token_hash = :h, aprobacion_token_vence_en = now() + :v WHERE id = :id"
+            ),
+            {"h": hash_de(token), "v": VIGENCIA_ENLACE, "id": propuesta.id},
+        )
+        for p in personas:
+            avisos.append(
+                Aviso(
+                    config.canal,
+                    p.id,
+                    p.nombre,
+                    p.correo,
+                    propuesta.id,
+                    propuesta.numero,
+                    propuesta.proveedor,
+                    comprador.texto_clp(propuesta.monto_total_clp),
+                    token,
+                )
+            )
+    return avisos
+
+
+@dataclass(frozen=True)
+class EnlaceVigente:
+    orden_id: UUID
+    numero: int
+    proveedor: str
+    monto_texto: str
+
+
+async def buscar_enlace(sesion: AsyncSession, token: str, usuario_id: UUID) -> EnlaceVigente:
+    """La propuesta del enlace, si sigue vigente y la persona puede aprobarla. La RLS deja fuera las de otras empresas."""
+    fila = (
+        await sesion.execute(
+            text(
+                "SELECT o.id, o.numero, o.monto_total_clp, pv.nombre AS proveedor FROM abasto.orden_compra o "
+                "JOIN abasto.proveedor pv ON pv.id = o.proveedor_id "
+                "WHERE o.aprobacion_token_hash = :h AND o.aprobacion_token_vence_en > now() AND o.origen = 'abastin' "
+                "AND o.estado = ANY(CAST(:estados AS text[])) FOR UPDATE OF o"
+            ),
+            {"h": hash_de(token), "estados": list(comprador.ESTADOS_PROPUESTA)},
+        )
+    ).first()
+    if fila is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=TEXTO_ENLACE_INVALIDO)
+    config = await leer(sesion)
+    if config.aprobadores is not None and usuario_id not in config.aprobadores:
+        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje="El dueño no te dejó como persona que aprueba los pedidos de Abastin.")
+    return EnlaceVigente(fila.id, fila.numero, fila.proveedor, comprador.texto_clp(fila.monto_total_clp))
+
+
+async def responder(
+    sesion: AsyncSession, token: str, respuesta: str, usuario_id: UUID, canal: str
+) -> tuple[Literal["aprobada", "rechazada"], comprador.Envio | None, EnlaceVigente]:
+    """«dale» aprueba (mismo camino que el botón); «no» descarta. El enlace queda usado en los dos casos."""
+    palabra = respuesta.strip().lower()
+    if palabra not in RESPUESTAS_SI | RESPUESTAS_NO:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Responde «dale» para aprobar o «no» para descartar.")
+    enlace = await buscar_enlace(sesion, token, usuario_id)
+    await registrar_auditoria(
+        sesion,
+        AccionAuditada.ABASTIN_APROBACION_POR_CANAL,
+        "orden_compra",
+        enlace.orden_id,
+        None,
+        {"canal": canal, "respuesta": "dale" if palabra in RESPUESTAS_SI else "no"},
+    )
+    if palabra in RESPUESTAS_NO:
+        await comprador.rechazar(sesion, enlace.orden_id, MOTIVO_NO_POR_CANAL)
+        return "rechazada", None, enlace
+    envio = await comprador.aprobar(sesion, enlace.orden_id, usuario_id)
+    return "aprobada", envio, enlace

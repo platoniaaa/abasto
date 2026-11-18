@@ -106,7 +106,7 @@ def _ids_al_azar() -> dict[str, str]:
         "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id"
         " solicitud_id acceso_id proveedor_id"
     )
-    return {"tipo": "productos", **{n: str(uuid4()) for n in nombres.split()}}
+    return {"tipo": "productos", "token": uuid4().hex, **{n: str(uuid4()) for n in nombres.split()}}
 
 
 @pytest.mark.criterio("RNF-PLAT-003.CA2")
@@ -196,8 +196,17 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
     def de(tabla: str) -> str:
         return str(cuentas.valor(f"SELECT id FROM abasto.{tabla} WHERE empresa_id = %(e)s LIMIT 1", e=a))  # noqa: S608
 
+    # El enlace de aprobación de una OC de A (05 §3.15.2): Beto no debe encontrarlo.
+    token = "barrido-" + uuid4().hex
+    cuentas.ejecutar(
+        "UPDATE abasto.orden_compra SET aprobacion_token_hash = encode(sha256(convert_to(%(t)s, 'UTF8')), 'hex'), "
+        "aprobacion_token_vence_en = now() + interval '1 day' WHERE id = %(o)s",
+        t=token,
+        o=de("orden_compra"),
+    )
     return {
         "tipo": "productos",
+        "token": token,
         "invitacion_id": invitacion.json()["id"],
         "membresia_id": str(mundo["membresia_carla"]),
         "id_sucursal": str(mundo["sucursal_a"]),

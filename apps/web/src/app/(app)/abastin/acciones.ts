@@ -63,3 +63,29 @@ export async function fijarHora(datos: FormData) {
   const r = await llamarApi("/api/v1/abastin/configuracion", { metodo: "POST", cuerpo: { hora: valor === "" ? null : Number(valor) } });
   volver(r, valor === "" ? "Apagaste la revisión diaria. «Revisar ahora» sigue disponible." : `Abastin revisará tus datos cada día a las ${valor}:00.`);
 }
+
+export async function guardarAprobacion(datos: FormData) {
+  const hora = String(datos.get("hora") ?? "");
+  const monto = String(datos.get("monto_maximo_clp") ?? "").trim();
+  const todos = datos.get("todos") === "1";
+  const r = await llamarApi("/api/v1/abastin/aprobacion", {
+    metodo: "PUT",
+    cuerpo: {
+      canal: String(datos.get("canal") ?? "app"),
+      aprobadores: todos ? null : datos.getAll("aprobadores").map(String),
+      monto_maximo_clp: monto === "" ? null : Number(monto),
+      dias: datos.getAll("dias").map(Number),
+      hora: hora === "" ? null : Number(hora),
+    },
+  });
+  volver(r, "Guardé cómo apruebas las propuestas de Abastin.");
+}
+
+/** «dale» o «no» desde un enlace (correo o WhatsApp). La API exige tu sesión, tu permiso de aprobar y la misma marca que el botón. */
+export async function responderEnlace(token: string, respuesta: "dale" | "no", canal: "correo" | "whatsapp", destino: string) {
+  const r = await llamarApi<{ mensaje: string }>("/api/v1/abastin/aprobacion/responder", {
+    metodo: "POST",
+    cuerpo: { token, respuesta, canal, confirmacion: respuesta === "dale" ? "dale" : null },
+  });
+  volver(r, r.ok ? r.datos.mensaje : "", destino);
+}

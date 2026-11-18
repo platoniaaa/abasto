@@ -23,8 +23,9 @@ def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma, mot
     """
     app = App(connector=crear_conector_procrastinate(config, claves))
     if motor_trabajador is not None:
-        registrar_correo_enviar(app, motor_trabajador, claves, opciones=opciones_de_correo(config))
-        registrar_revision_diaria(app, motor_trabajador)
+        opciones = opciones_de_correo(config)
+        registrar_correo_enviar(app, motor_trabajador, claves, opciones=opciones)
+        registrar_revision_diaria(app, motor_trabajador, opciones)
     return app
 
 

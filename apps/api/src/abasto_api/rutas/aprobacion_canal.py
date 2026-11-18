@@ -1,0 +1,206 @@
+"""Rutas de la aprobación por canal (05 §3.15.2): configuración del dueño, respuesta por enlace y bandeja local de WhatsApp.
+
+- `GET/PUT /abastin/aprobacion`: canal, aprobadores, monto máximo, días y hora. Ver: `productos.ver`; cambiar: `empresa.editar`.
+- `GET /abastin/aprobacion/enlace/{token}`: qué propuesta trae el enlace (sin aprobar nada).
+- `POST /abastin/aprobacion/responder`: «dale» o «no» con el token. Exige la sesión de la persona y `ordenes_compra.aprobar`,
+  igual que el botón; «dale» además exige la marca `confirmacion = "dale"`. El enlace es de un solo uso y vence.
+- `GET /dev/whatsapp`: los mensajes simulados de la persona en su empresa. Solo existe en el ambiente local (404 en los demás).
+"""
+
+from decimal import Decimal
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
+from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.canales import entrega
+from abasto_api.canales.mensajeria import CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp
+from abasto_api.compras import aprobacion
+from abasto_api.controles import dependencias_de_empresa
+from abasto_api.correo.dependencias import adaptador_de_correo
+from abasto_api.correo.opciones import WEB_URL_DEFECTO, opciones_de_correo
+from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.permisos import Accion
+from abasto_api.rutas.comprador import EnvioSalida, _responder_envio
+
+enrutador = APIRouter(tags=["comprador digital"])
+
+TEXTO_RECHAZADA = "Listo, descarté la OC N° {numero}. No se envía nada al proveedor."
+
+
+class PersonaAprobadora(BaseModel):
+    id: UUID
+    nombre: str
+
+
+class ConfigAprobacionSalida(BaseModel):
+    canal: Literal["app", "correo", "whatsapp"]
+    aprobadores: list[UUID] | None
+    """Nula = todas las personas con permiso de aprobar."""
+    monto_maximo_clp: float | None
+    dias: list[int]
+    hora: int | None
+    personas: list[PersonaAprobadora]
+    whatsapp_simulado: bool
+    """`True` en local: el canal WhatsApp escribe en la bandeja `/dev/whatsapp` en vez de enviar."""
+
+
+class ConfigAprobacionEntrada(ModeloEntrada):
+    canal: Literal["app", "correo", "whatsapp"]
+    aprobadores: list[UUID] | None = None
+    monto_maximo_clp: Annotated[Decimal | None, Field(gt=0, le=Decimal("999999999999"))] = None
+    dias: Annotated[list[Annotated[int, Field(ge=1, le=7)]], Field(min_length=1, max_length=7)]
+    hora: Annotated[int | None, Field(ge=0, le=23)]
+
+
+class EnlaceSalida(BaseModel):
+    orden_id: UUID
+    numero: int
+    proveedor: str
+    monto_texto: str
+
+
+class RespuestaEntrada(ModeloEntrada):
+    token: Annotated[str, Field(min_length=20, max_length=100)]
+    respuesta: Annotated[str, Field(min_length=1, max_length=10)]
+    confirmacion: Literal["dale"] | None = None
+    """«dale» exige la misma marca que el botón «Dale, aprobar y enviar»."""
+    canal: Literal["correo", "whatsapp"] = "correo"
+
+
+class RespuestaSalida(BaseModel):
+    resultado: Literal["aprobada", "rechazada"]
+    numero: int
+    estado_envio: Literal["en_cola", "falta_correo"] | None
+    mensaje: str
+
+
+class MensajeWhatsApp(BaseModel):
+    id: str
+    creado_en: str
+    nombre: str
+    texto: str
+    enlace: str
+    token: str
+
+
+def _identidad(solicitud: Request) -> ContextoSolicitud:
+    identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
+    return identidad
+
+
+def _ambiente(solicitud: Request) -> str:
+    return str(solicitud.app.state.config.ambiente)
+
+
+async def entregar_avisos(solicitud: Request, avisos: tuple[aprobacion.Aviso, ...], empresa_id: UUID | None) -> int:
+    """Después de confirmar: manda los avisos de una revisión manual por su canal."""
+    if not avisos or empresa_id is None:
+        return 0
+    try:
+        web = opciones_de_correo(solicitud.app.state.config).web_url_base
+    except Exception:  # noqa: BLE001 -- sin opciones de correo el enlace usa la web por defecto
+        web = WEB_URL_DEFECTO
+    try:
+        whatsapp: WhatsAppSimulado | None = crear_canal_whatsapp(_ambiente(solicitud))
+    except CanalNoDisponible:
+        whatsapp = None
+    return await entrega.entregar(avisos, empresa_id, web, adaptador_de_correo(solicitud), whatsapp)
+
+
+async def _salida(solicitud: Request, config: aprobacion.ConfigAprobacion) -> ConfigAprobacionSalida:
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        personas = await aprobacion.personas_que_aprueban(sesion)
+    return ConfigAprobacionSalida(
+        canal=config.canal,
+        aprobadores=None if config.aprobadores is None else list(config.aprobadores),
+        monto_maximo_clp=None if config.monto_maximo_clp is None else float(config.monto_maximo_clp),
+        dias=list(config.dias),
+        hora=config.hora,
+        personas=[PersonaAprobadora(id=p.id, nombre=p.nombre) for p in personas],
+        whatsapp_simulado=_ambiente(solicitud) == "local",
+    )
+
+
+@enrutador.get(
+    "/abastin/aprobacion", response_model=ConfigAprobacionSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER)
+)
+async def ver_configuracion(solicitud: Request) -> ConfigAprobacionSalida:
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        config = await aprobacion.leer(sesion)
+    return await _salida(solicitud, config)
+
+
+@enrutador.put(
+    "/abastin/aprobacion", response_model=ConfigAprobacionSalida, dependencies=dependencias_de_empresa(Accion.EMPRESA_EDITAR)
+)
+async def guardar_configuracion(solicitud: Request, cuerpo: ConfigAprobacionEntrada) -> ConfigAprobacionSalida:
+    """El dueño elige canal, aprobadores, monto máximo, días y hora. TODO(definitiva): PATCH con If-Match (07)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        config = await aprobacion.guardar(
+            sesion,
+            canal=cuerpo.canal,
+            aprobadores=cuerpo.aprobadores,
+            monto_maximo_clp=cuerpo.monto_maximo_clp,
+            dias=cuerpo.dias,
+            hora=cuerpo.hora,
+        )
+    return await _salida(solicitud, config)
+
+
+@enrutador.get(
+    "/abastin/aprobacion/enlace/{token}",
+    response_model=EnlaceSalida,
+    dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_APROBAR),
+)
+async def ver_enlace(solicitud: Request, token: str) -> EnlaceSalida:
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        enlace = await aprobacion.buscar_enlace(sesion, token, identidad.usuario_id)
+    return EnlaceSalida(**enlace.__dict__)
+
+
+@enrutador.post(
+    "/abastin/aprobacion/responder",
+    response_model=RespuestaSalida,
+    dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_APROBAR),
+)
+async def responder(solicitud: Request, cuerpo: RespuestaEntrada) -> RespuestaSalida:
+    palabra = cuerpo.respuesta.strip().lower()
+    if palabra in aprobacion.RESPUESTAS_SI and cuerpo.confirmacion != "dale":
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Para aprobar falta la confirmación «dale».")
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        resultado, envio, enlace = await aprobacion.responder(sesion, cuerpo.token, palabra, identidad.usuario_id, cuerpo.canal)
+    if envio is None:
+        return RespuestaSalida(
+            resultado=resultado, numero=enlace.numero, estado_envio=None, mensaje=TEXTO_RECHAZADA.format(numero=enlace.numero)
+        )
+    salida: EnvioSalida = await _responder_envio(identidad, envio)
+    return RespuestaSalida(resultado=resultado, numero=salida.numero, estado_envio=salida.estado, mensaje=salida.mensaje)
+
+
+@enrutador.get("/dev/whatsapp", response_model=list[MensajeWhatsApp], dependencies=dependencias_de_empresa(Accion.CUENTA_PROPIA))
+async def bandeja_whatsapp(solicitud: Request) -> list[MensajeWhatsApp]:
+    """Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa."""
+    if _ambiente(solicitud) != "local":
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    identidad = _identidad(solicitud)
+    empresa_id = identidad.contexto.empresa_id
+    if empresa_id is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    canal = crear_canal_whatsapp("local")
+    return [
+        MensajeWhatsApp(
+            id=m["id"],
+            creado_en=m["creado_en"],
+            nombre=m["nombre"],
+            texto=m["texto"],
+            enlace=m["enlace"],
+            token=m["enlace"].rsplit("/", 1)[-1],
+        )
+        for m in canal.leer(empresa_id, identidad.usuario_id)
+    ]

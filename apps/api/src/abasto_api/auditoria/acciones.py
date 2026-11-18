@@ -87,6 +87,10 @@ class Accion(StrEnum):
     ORDEN_COMPRA_SEGUIMIENTO_ENVIADO = "orden_compra.seguimiento_enviado"
     PROVEEDOR_CORREO_CAMBIADO = "proveedor.correo_cambiado"
     ABASTIN_REVISION_HECHA = "abastin.revision_hecha"
+    ABASTIN_APROBACION_CONFIGURADA = "abastin.aprobacion_configurada"
+    ABASTIN_APROBACION_POR_CANAL = "abastin.aprobacion_por_canal"
+    EMPRESA_CONDICIONES_CAMBIADAS = "empresa.condiciones_cambiadas"
+    PRECIOS_PLANES_CAMBIADOS = "precios_planes.cambiados"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -187,6 +191,10 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.ORDEN_COMPRA_SEGUIMIENTO_ENVIADO: "Envió al proveedor el correo de seguimiento de una orden de compra atrasada",
     Accion.PROVEEDOR_CORREO_CAMBIADO: "Cambió el correo de pedidos de un proveedor",
     Accion.ABASTIN_REVISION_HECHA: "Abastin revisó los datos y armó sus propuestas de órdenes de compra",
+    Accion.ABASTIN_APROBACION_CONFIGURADA: "Cambió cómo se aprueban las propuestas de Abastin",
+    Accion.ABASTIN_APROBACION_POR_CANAL: "Respondió una propuesta de Abastin por correo o WhatsApp",
+    Accion.EMPRESA_CONDICIONES_CAMBIADAS: "Cambió el plan o las condiciones de una empresa",
+    Accion.PRECIOS_PLANES_CAMBIADOS: "Cambió los precios de los planes",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
 

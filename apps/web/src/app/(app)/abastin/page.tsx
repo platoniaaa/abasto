@@ -5,7 +5,8 @@ import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
 import { puedo } from "../../../lib/rol";
 
-import { ajustarLinea, aprobar, enviarCorreo, enviarSeguimiento, fijarHora, guardarCorreo, rechazar, revisarAhora } from "./acciones";
+import { ajustarLinea, aprobar, enviarCorreo, enviarSeguimiento, guardarCorreo, rechazar, revisarAhora } from "./acciones";
+import { ConfigAprobacionAbastin } from "./ConfigAprobacion";
 import { type Actividad, type Bandeja, type Propuesta, type Seguimiento, esperaAprobacion, fechaCl, fechaHoraCl } from "./tipos";
 
 const ESTADOS: Record<string, string> = {
@@ -290,25 +291,7 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
         </ul>
       </section>
       {actividad.ok && <ActividadAbastin a={actividad.datos} />}
-      {empresa && (
-        <form className="tarjeta filtros mt" action={fijarHora}>
-          <div className="campo">
-            <label htmlFor="hora-revision">Hora de la revisión diaria</label>
-            <select id="hora-revision" name="hora" defaultValue={hora === null ? "" : String(hora)}>
-              <option value="">Sin revisión automática</option>
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={String(h)}>
-                  {String(h).padStart(2, "0")}:00
-                </option>
-              ))}
-            </select>
-          </div>
-          <button className="btn sec2" type="submit">Guardar hora</button>
-          <p className="sec sin-margen">
-            Los correos de pedidos de tus proveedores están en <Link href="/proveedores">Proveedores</Link>.
-          </p>
-        </form>
-      )}
+      {empresa && <ConfigAprobacionAbastin />}
     </>
   );
 }

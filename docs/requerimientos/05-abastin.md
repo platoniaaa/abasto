@@ -944,6 +944,18 @@ Las herramientas son funciones del servidor que Abastin puede pedir. Se agrupan 
   2. **CA2 (ubicuo).** `preparar_aprobacion` no debe aprobar ni enviar: devuelve la tarjeta de la OC y la web muestra el botón "Dale, aprobar y enviar"; aprobar sigue siendo RF-ABA-141.CA2. Ninguna herramienta escribe (transacción de solo lectura).
   3. **CA3 (ubicuo).** Las pruebas usan un cliente simulado de Claude; nunca llaman a la API real.
 
+#### RF-ABA-146 · Aprobación por canal: app, correo o WhatsApp
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** Abastin contacta al proveedor y hace el pedido solo después de la aprobación del dueño, que llega por el canal que la empresa configura en "Abastin propone": `app` (solo la bandeja), `correo` (un correo con enlace) o `whatsapp` (un mensaje al que se responde "dale" o "no"). El dueño elige también quién aprueba (personas con `ordenes_compra.aprobar`; vacío = todas), el monto máximo por pedido que Abastin puede proponer y los días y la hora de la revisión. Columnas `empresa.abastin_canal_aprobacion`, `abastin_aprobadores`, `abastin_monto_maximo_clp`, `abastin_dias_revision` y `abastin_revision_hora`.
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando la revisión deja propuestas y el canal es `correo` o `whatsapp`, Abasto debe dejar en cada OC un enlace de un solo uso que vence en 48 horas (se guarda solo el SHA-256 en `orden_compra.aprobacion_token_hash`) y avisar a cada aprobador por el canal, después de confirmar la transacción.
+  2. **CA2 (por evento).** Cuando una persona responde "dale" por el enlace, Abasto debe aprobar con el mismo control que el botón de RF-ABA-141.CA2: sesión de la persona, `ordenes_compra.aprobar`, que sea aprobadora y la marca `confirmacion = "dale"`. "no" descarta la OC con su motivo. Las dos respuestas quedan auditadas (`abastin.aprobacion_por_canal`) y queman el enlace; aprobar o descartar en la app también lo quema.
+  3. **CA3 (no deseado).** Un enlace usado, vencido o de otra empresa (la RLS de `orden_compra` lo deja fuera) debe responder 404 sin datos; nada se envía al proveedor sin aprobación.
+  4. **CA4 (no deseado).** Si una OC armada supera `abastin_monto_maximo_clp`, Abastin no debe proponerla: la anula con el motivo "supera el monto máximo por pedido que fijó el dueño" y no avisa.
+  5. **CA5 (ubicuo).** WhatsApp pasa por la interfaz `CanalMensajeria`. En local, CI y pruebas rige la implementación simulada (archivos en `ABASTO_WHATSAPP_DIR`) y la bandeja `/dev/whatsapp`, que existe solo en el ambiente local. TODO(definitiva): WhatsApp Business Cloud API con plantilla aprobada y webhook firmado; las claves van al gestor de secretos.
+  6. **CA6 (por evento).** La revisión diaria corre solo los días de `abastin_dias_revision` (ISO, 1 = lunes), a la hora de `abastin_revision_hora`. Cambiar la configuración exige `empresa.editar` y queda auditado (`abastin.aprobacion_configurada`).
+
 ## 4. Requisitos no funcionales propios
 
 #### RNF-ABA-001 · Abasto funciona completo sin Abastin

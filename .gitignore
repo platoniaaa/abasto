@@ -27,6 +27,7 @@ next-env.d.ts
 
 # Buzón de correo local por worktree (ABASTO_BUZON_DIR, D16)
 .buzon/
+.whatsapp/
 
 # Resultados de Playwright (pruebas_e2e)
 test-results/

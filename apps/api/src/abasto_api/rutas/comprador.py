@@ -212,6 +212,9 @@ async def revisar_ahora(solicitud: Request) -> RevisionSalida:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         revision = await comprador.revisar(sesion, "manual")
         lista = await comprador.propuestas(sesion)
+    from abasto_api.rutas.aprobacion_canal import entregar_avisos  # noqa: PLC0415 -- evita el ciclo entre rutas
+
+    await entregar_avisos(solicitud, revision.avisos, _identidad(solicitud).contexto.empresa_id)
     mensaje = revision.motivo or comprador.resumen(lista)
     return RevisionSalida(ordenes=len(revision.ordenes), atrasadas=len(revision.atrasadas), mensaje=mensaje)
 

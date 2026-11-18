@@ -6,7 +6,8 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Numeric, SmallInteger, Text, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import UUID as UUID_PG
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP
 
@@ -125,6 +126,9 @@ class Empresa(BloqueAutoriaEditable, Base):
         ),
         CheckConstraint("char_length(razon_social) BETWEEN 2 AND 120", name="razon_social_largo"),
         CheckConstraint("abastin_revision_hora BETWEEN 0 AND 23", name="abastin_revision_hora_valida"),
+        CheckConstraint("abastin_canal_aprobacion IN ('app', 'correo', 'whatsapp')", name="abastin_canal_aprobacion_valido"),
+        CheckConstraint("abastin_monto_maximo_clp > 0", name="abastin_monto_maximo_positivo"),
+        CheckConstraint("abastin_dias_revision <@ '{1,2,3,4,5,6,7}'::smallint[]", name="abastin_dias_revision_validos"),
         CheckConstraint("char_length(nombre_fantasia) BETWEEN 2 AND 80", name="nombre_fantasia_largo"),
         CheckConstraint("char_length(sistema_ventas_detalle) <= 80", name="sistema_ventas_detalle_largo"),
         CheckConstraint(
@@ -173,3 +177,11 @@ class Empresa(BloqueAutoriaEditable, Base):
     abastin_revision_hora: Mapped[int | None] = mapped_column(SmallInteger, server_default=text("7"))
     """Hora de Santiago de la revisión diaria de Abastin (05 RF-ABA-140); nula = sin revisión automática."""
     abastin_revision_ultima_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    abastin_canal_aprobacion: Mapped[str] = mapped_column(Text, server_default=text("'app'"))
+    """`app`, `correo` o `whatsapp`: por dónde llega el aviso de aprobación de las propuestas (05 §3.15.2)."""
+    abastin_aprobadores: Mapped[list[UUID] | None] = mapped_column(ARRAY(UUID_PG(as_uuid=True)))
+    """Quiénes reciben el aviso; nula = todas las personas con `ordenes_compra.aprobar`."""
+    abastin_monto_maximo_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    abastin_dias_revision: Mapped[list[int]] = mapped_column(
+        ARRAY(SmallInteger), server_default=text("'{1,2,3,4,5,6,7}'::smallint[]")
+    )
