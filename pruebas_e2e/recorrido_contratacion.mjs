@@ -3,7 +3,7 @@
 // vencer la prueba y en /plan, «Contratar» con fecha de puesta en marcha, el fundador integra y activa, y los correos al
 // fundador y al cliente caen en el buzón local. Al final el fundador baja el Corporativo a Premium, suspende y reactiva.
 // Uso: CANAL=msedge BASE=http://localhost:3010 node pruebas_e2e/recorrido_contratacion.mjs
-// Vencer la prueba es preparación (`infra/local/vencer_prueba.py`); el buzón es `ABASTO_BUZON_DIR` (por defecto `.local/buzon`).
+// Vencer la prueba es preparación (`infra/local/vencer_prueba.py`); el buzón es `ABASTO_BUZON_DIR` (del entorno o de `.env`).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -13,7 +13,8 @@ import { chromium } from "@playwright/test";
 const BASE = process.env.BASE ?? "http://localhost:3010";
 const CAPTURAS = process.env.CAPTURAS ?? path.join(".local", "capturas", "contratacion");
 const PYTHON = process.env.PYTHON ?? path.join(".venv", "Scripts", "python.exe");
-const BUZON = process.env.ABASTO_BUZON_DIR ?? path.join(".local", "buzon");
+const delEnv = (readFileSync(".env", "utf-8").match(/^ABASTO_BUZON_DIR=(.*)$/m)?.[1] ?? "").trim().replace(/^"|"$/g, "");
+const BUZON = process.env.ABASTO_BUZON_DIR ?? (delEnv || ".buzon");
 const fundador = JSON.parse(readFileSync(".local/credenciales_prueba.json", "utf-8"))["fundador@abasto.test"];
 if (!fundador) throw new Error("Falta fundador@abasto.test en .local/credenciales_prueba.json (infra/seeds/fundador_local.py)");
 
