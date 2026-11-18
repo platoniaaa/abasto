@@ -53,6 +53,9 @@ RUTAS_PUBLICAS: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/v1/openapi.json"),
         ("GET", "/api/v1/docs"),
         ("GET", "/api/v1/docs/oauth2-redirect"),
+        # Precios de los planes y enlace de agenda para la página pública: solo lectura, sin datos de empresas.
+        # TODO(definitiva): agregarla a la lista de rutas públicas de 07 RF-API-002.CA1.
+        ("GET", "/api/v1/precios"),
     }
 )
 """Las rutas que no piden token (07 RF-API-002.CA1). Las "Público (token)" de 07 §3.12 se agregan con
