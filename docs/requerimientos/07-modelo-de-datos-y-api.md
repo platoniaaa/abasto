@@ -870,6 +870,9 @@ La integración a mano del sistema de ventas que hace el fundador mientras la so
 | `nombre` | `text` | no | |
 | `rut` | `rut` | sí | |
 | `correo_pedidos` | `correo` | sí | Destino del correo de la OC |
+| `canal_pedido` | `text` | no | Enum: `correo`, `whatsapp`, `portal`; por defecto `correo`. Por dónde sale la OC aprobada (04 RF-COM-025, decisión del fundador del 18-11-2026) |
+| `whatsapp_pedidos` | `text` | sí | WhatsApp de pedidos en E.164. CHECK `~ '^\+[1-9][0-9]{7,14}$'` |
+| `portal_url` | `text` | sí | Portal B2B del proveedor. CHECK `~ '^https?://'` y hasta 500 caracteres. Abasto no entra al portal (TODO(definitiva): servicio aparte) |
 | `telefono` | `text` | sí | |
 | `es_importado` | `boolean` | no | Defecto `false` |
 | `monto_minimo_clp`, `costo_flete_clp` | `monto_clp` | sí | CHECK ≥ 0 |
@@ -1182,7 +1185,7 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `carga_id` | `uuid` | sí | FK `carga_archivo` (OC externa) |
 | `monto_total_clp` | `monto_clp` | no | Defecto 0. Trigger (CA7) |
 | `fecha_envio`, `fecha_confirmada` | `date` | sí | |
-| `medio_envio` | `text` | sí | Enum: `pdf`, `excel`, `correo`, `externo` |
+| `medio_envio` | `text` | sí | Enum: `pdf`, `excel`, `correo`, `externo`, `whatsapp`, `portal` (04 RF-COM-025) |
 | `enviada_por`, `aprobada_por` | `uuid` | sí | FK `usuario` |
 | `enviada_en`, `aprobada_en`, `cerrada_en`, `anulada_en` | `timestamptz` | sí | |
 | `motivo_rechazo`, `motivo_anulacion` | `text` | sí | |
@@ -1195,6 +1198,11 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `correo_error` | `text` | sí | Código y texto del proveedor de correo, sin datos personales |
 | `aprobacion_token_hash` | `text` | sí | SHA-256 del enlace de aprobación de un solo uso (05 RF-ABA-146); nunca el token. Único si no es nulo |
 | `aprobacion_token_vence_en` | `timestamptz` | sí | Vencimiento del enlace; nulo junto con el hash |
+| `proveedor_enlace_hash` | `text` | sí | SHA-256 del nonce del último enlace firmado que recibió el proveedor (04 RF-COM-026); nunca el enlace. El enlace solo sirve si su nonce es este |
+| `proveedor_confirmada_en` | `timestamptz` | sí | El proveedor confirmó la fecha por su enlace. CHECK: nulo junto con `proveedor_fecha_entrega` |
+| `proveedor_fecha_entrega` | `date` | sí | La fecha que confirmó o propuso el proveedor. No cambia cantidades ni saldo |
+| `proveedor_despachada_en` | `timestamptz` | sí | El proveedor marcó "despachado". CHECK: solo con `proveedor_confirmada_en` |
+| `portal_cargada_en` | `timestamptz` | sí | La persona pulsó "Ya lo cargué" en una OC de un proveedor con portal (04 RF-COM-025.CA3) |
 
 Índices: `(empresa_id, estado)`, `(empresa_id, proveedor_id, estado)`, `(empresa_id, sucursal_destino_id, estado)`, parcial `(empresa_id) WHERE es_atrasada`.
 
@@ -2205,7 +2213,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** antes de leer cualquier dato, la API comprueba el token firmado que manda el servidor de la web (06 RF-ARQ-005), resuelve quién llama y en qué empresa trabaja, arma C7 y fija el contexto en la base. El super-admin trabaja en una empresa solo con un acceso de soporte vigente que indica en un encabezado; la empresa sale de ese acceso, nunca de lo que mande el cliente. Quien debe tener 2FA no pasa sin haber dado el segundo factor en esa sesión, aunque haya entrado con Google.
 - **Criterios de aceptación:**
-  1. **CA1 (si no deseado).** Si una solicitud a cualquier ruta distinta de `GET /api/v1/salud`, `/salud/lista`, `/salud/trabajador` y de las rutas Público (token) no trae el token EdDSA de 06 RF-ARQ-005, entonces la API debe responder 401 `NO_AUTENTICADO`; y si lo trae pero falla su firma, `iss`, `aud` o `exp`, o `app.sesion_vigente(sid)` no devuelve fila o devuelve otra empresa activa que la de `emp`, debe responder 401 `SESION_INVALIDA`. La web nunca debe enviar a la API el token de sesión de Better Auth ni su cookie.
+  1. **CA1 (si no deseado).** Si una solicitud a cualquier ruta distinta de `GET /api/v1/salud`, `/salud/lista`, `/salud/trabajador` y de las rutas Público (token) (entre ellas `POST /api/v1/proveedor/pedido/consultar`, `/confirmar` y `/despachar`, 04 RF-COM-026) no trae el token EdDSA de 06 RF-ARQ-005, entonces la API debe responder 401 `NO_AUTENTICADO`; y si lo trae pero falla su firma, `iss`, `aud` o `exp`, o `app.sesion_vigente(sid)` no devuelve fila o devuelve otra empresa activa que la de `emp`, debe responder 401 `SESION_INVALIDA`. La web nunca debe enviar a la API el token de sesión de Better Auth ni su cookie.
   2. **CA2 (por evento).** Cuando llega una solicitud a una ruta de empresa, la API debe resolver el usuario (`usuario.auth_user_id` = `sub`), la empresa activa (`emp`), la membresía `activa`, el rol y las sucursales permitidas, y llamar a `app.fijar_contexto` (RF-BD-004) antes de la primera consulta; si no hay membresía activa en esa empresa, debe responder 403 `SIN_EMPRESA_ACTIVA` (o `MEMBRESIA_DESACTIVADA` si la membresía existe desactivada).
   3. **CA3 (opcional).** Donde la solicitud de un super-admin con `mfa` verdadero traiga el encabezado `X-Abasto-Acceso-Soporte: <acceso_soporte_id>`, la API debe resolverlo con `app.resolver_acceso_soporte`, tomar de ahí la empresa y el alcance, y fijar el contexto con rol `soporte_lectura` o `soporte_escritura`; si la función no devuelve fila, o el usuario no es super-admin, debe responder 403 `ACCESO_SOPORTE_INVALIDO` (o `ACCESO_SOPORTE_TERMINADO` si el acceso venció o fue revocado, 01 RF-ADM-041.CA6). En contexto de soporte, toda ruta que llama al modelo (`POST /api/v1/conversaciones`, `POST /api/v1/conversaciones/{id}/mensajes`, `POST /api/v1/cargas/{id}/proponer_mapeo_abastin`) y la confirmación de propuestas deben responder 403 `SIN_PERMISO` (00 §9; 05 RF-ABA-003.CA2).
   4. **CA4 (si no deseado).** Si una ruta de `/api/v1/plataforma/` la llama un usuario que no es super-admin, entonces la API debe responder 403 `SIN_PERMISO`; si lo es pero su token trae `mfa` falso, 403 `SEGUNDO_FACTOR_REQUERIDO`; si no, debe fijar el contexto de plataforma (`es_plataforma`, rol `plataforma`, sin empresa).
@@ -2473,6 +2481,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 |---|---|---|---|---|---|
 | `POST /api/v1/ventas/marcar_especial` | A, C, S-E | — | `sucursal_id`, `tipo_documento_origen`, `numero_documento`, `producto_id` | Filas marcadas; pide una corrida (02 RF-DAT-103.CA1 y CA3) | Idem |
 | `POST /api/v1/ventas/quitar_especial` | A, C, S-E | — | Mismos campos | Filas desmarcadas; pide una corrida (02 RF-DAT-103.CA4) | Idem |
+| `PATCH /api/v1/proveedores/{id}/canal` | A | — | `canal_pedido` (`correo`, `whatsapp`, `portal`), `whatsapp_pedidos`, `portal_url`; el canal elegido exige su dato (04 RF-COM-025.CA4) | Proveedor con su canal; auditado `proveedor.canal_cambiado` sin el número ni la dirección. Prototipo: `POST /api/v1/proveedores/{id}/canal` (TODO(definitiva): PATCH con If-Match) | Rev |
 | `PUT /api/v1/comprometido_fuente` | A, S-E | — | `comprometido_fuente` (02 RF-DAT-110.CA1) | Versión nueva de `configuracion_motor` con solo esa clave cambiada, sin vista previa [PROPUESTA; 03 confirma la excepción a RF-MOT-141.CA4]; pide una corrida (02 RF-DAT-110.CA5) | Idem, Rev (versión vigente) |
 
 #### RF-API-010 · Recursos de cargas y subida de archivos en dos pasos
@@ -2595,6 +2604,11 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/ordenes_compra/{id}/retirar` | C (quien la creó) | — | — | OC `borrador` | Idem, Rev |
 | `POST /api/v1/ordenes_compra/{id}/enviar_correo` | A, C | — | Solo `cc_usuario_ids` (usuarios activos de la empresa, hasta `oc_correo_copias_max`); se rechazan `para`, `mensaje` y todo destinatario escrito a mano (422 `VALIDACION`); el único destinatario es `proveedor.correo_pedidos` (04 RF-COM-011.CA1) | 202 OC con `correo_estado = 'pendiente'` | Idem, Rev |
 | `POST /api/v1/ordenes_compra/{id}/reenviar_correo` | A, C | — | Solo `cc_usuario_ids` | 202 OC `enviada` con `correo_estado = 'pendiente'` (CA4) | Idem, Rev |
+| `POST /api/v1/ordenes_compra/{id}/portal_cargado` | A, C | — | — | OC `enviada` con `medio_envio = 'portal'` (04 RF-COM-025.CA3); 409 si la OC no está `aprobada` o el proveedor no tiene canal `portal`. Prototipo: `/api/v1/ordenes/{id}/portal_cargado` | Idem, Rev |
+| `GET /api/v1/ordenes_compra/{id}/csv` | A, C, E | — | — | `código;descripción;unidad;cantidad` para cargar en el portal del proveedor. Prototipo: `/api/v1/ordenes/{id}/csv` | — |
+| `POST /api/v1/proveedor/pedido/consultar` | Público (token) | — | `token` en el cuerpo (enlace firmado del proveedor, 04 RF-COM-026) | `{numero, empresa, sucursal, fecha_envio, fecha_esperada, fecha_entrega, estado_proveedor, puede_confirmar, puede_despachar, lineas [{codigo, descripcion, unidad, cantidad}]}`: solo lo que trae la OC; 404 `NO_ENCONTRADO` si la firma no calza, venció, no es el vigente o es de otra empresa | — |
+| `POST /api/v1/proveedor/pedido/confirmar` | Público (token) | — | `token`, `fecha_entrega` (desde hoy y dentro de un año) | `{mensaje, pedido}`; 409 `TRANSICION_NO_PERMITIDA` la segunda vez | — |
+| `POST /api/v1/proveedor/pedido/despachar` | Público (token) | — | `token` | `{mensaje, pedido}`; 409 antes de confirmar o la segunda vez | — |
 | `POST /api/v1/ordenes_compra/{id}/marcar_enviada` | A, C | — | `medio_envio` (`pdf`, `excel` o `externo`), `fecha_envio` (ni futura ni anterior a la aprobación) | OC `enviada` | Idem, Rev |
 | `PATCH /api/v1/ordenes_compra/{id}/fecha_envio` | A, C | — | `fecha_envio` | OC `enviada` con fechas esperadas recalculadas; 409 `TRANSICION_NO_PERMITIDA` si ya tiene recepciones (04 RF-COM-012.CA4 y CA5) | Rev |
 | `POST /api/v1/ordenes_compra/{id}/registrar_confirmacion` | A, C | — | `fecha_confirmada`, `lineas [{linea_id, cantidad_confirmada}]` | OC | Idem, Rev |

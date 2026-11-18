@@ -589,6 +589,34 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
 
 > **Comprador digital (decisión del fundador del 13-11-2026; 05 §3.15).** Las OC que arma Abastin llevan `orden_compra.origen` = `abastin` (valor nuevo junto a `abasto` y `externa`) y siguen este mismo ciclo: las aprueba un Administrador ("Dale, aprobar y enviar", 05 RF-ABA-141) y salen por el envío de RF-COM-011. El prototipo calcula la fecha esperada como `fecha_envio` + plazo declarado en días corridos y marca la atrasada sin gracia; TODO(definitiva): días hábiles y la gracia de RF-COM-020.CA2. El correo de seguimiento de una OC atrasada (05 RF-ABA-143) tiene texto fijo y solo admite una nota corta, como pide RF-COM-024.CA1.
 
+#### RF-COM-025 · Canal de pedido por proveedor: correo, WhatsApp o portal B2B
+
+- **Etapa:** 1 · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** cada proveedor tiene su canal de pedido (`proveedor.canal_pedido`): `correo` (el envío de RF-COM-011, que se mantiene), `whatsapp` (`proveedor.whatsapp_pedidos`, en E.164) o `portal` (`proveedor.portal_url`, el portal B2B donde el proveedor recibe los pedidos). Se edita en Proveedores y en la planilla de proveedores (columnas "Canal de pedido", "WhatsApp de pedidos" y "Portal B2B"). Al aprobar, la OC sale por el canal del proveedor.
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando se aprueba una OC de un proveedor con canal `correo`, Abasto debe enviarla como en RF-COM-011, y el correo debe llevar además el enlace del proveedor de RF-COM-026.
+  2. **CA2 (por evento).** Cuando se aprueba una OC de un proveedor con canal `whatsapp`, Abasto debe mandarle un mensaje con el detalle y el enlace de RF-COM-026, y pasar la OC a `enviada` con `medio_envio = 'whatsapp'`. En local, CI y pruebas el mensaje es simulado (bandeja `/dev/whatsapp`, igual que 05 RF-ABA-146.CA5). TODO(definitiva): WhatsApp Business Cloud API.
+  3. **CA3 (por evento).** Cuando se aprueba una OC de un proveedor con canal `portal`, Abasto debe dejarla `aprobada`, ofrecer el Excel y un CSV (`código;descripción;unidad;cantidad`) para cargar en el portal y avisar al dueño por su canal (05 RF-ABA-146) "Carga este pedido en el portal de X". Cuando la persona pulsa "Ya lo cargué", la OC pasa a `enviada` con `medio_envio = 'portal'` y `portal_cargada_en` (auditado `orden_compra.cargada_en_portal`).
+  4. **CA4 (no deseado).** Si el canal elegido no tiene su dato (correo, WhatsApp o dirección del portal), entonces Abasto debe rechazar el cambio con "Para pedir por (canal) falta (dato)." y, al aprobar, dejar la OC `aprobada` pidiendo completarlo.
+  5. **CA5 (ubicuo).** Abasto no debe entrar a ningún portal de proveedor ni automatizar su carga. TODO(definitiva): la carga automática en portales B2B es un servicio aparte, que se cobra aparte.
+- **Fuentes:** decisión del fundador del 18-11-2026; [EXP §11 pregunta 29] (cómo envía hoy las OC la pyme).
+- **Relacionados:** RF-COM-011, RF-COM-012, RF-COM-026; 05 RF-ABA-147; acción auditada `proveedor.canal_cambiado`.
+
+#### RF-COM-026 · Confirmación del proveedor por enlace público
+
+- **Etapa:** 1 · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** el correo o el WhatsApp de la OC lleva un enlace firmado a una página pública mínima (`/proveedor/(token)`) donde el proveedor, sin cuenta, confirma la fecha de entrega o propone otra y después marca "despachado". La OC muestra "confirmada" o "en camino".
+- **Criterios de aceptación:**
+  1. **CA1 (ubicuo).** El enlace debe llevar la empresa, la OC, el vencimiento (30 días) y un nonce, firmados con HMAC-SHA256; la OC guarda solo el SHA-256 del nonce vigente (`orden_compra.proveedor_enlace_hash`). Reenviar la OC emite un enlace nuevo y el anterior deja de servir.
+  2. **CA2 (por evento).** Cuando el proveedor confirma, Abasto debe guardar `proveedor_confirmada_en` y `proveedor_fecha_entrega` (desde hoy y dentro de un año), auditar `orden_compra.confirmada_por_proveedor` (con si propuso otra fecha) y avisar al dueño. Cuando marca "despachado" (solo después de confirmar), debe guardar `proveedor_despachada_en`, auditar `orden_compra.despachada_por_proveedor` y avisar al dueño.
+  3. **CA3 (no deseado).** Si la firma no calza, el enlace venció, no es el vigente, la OC ya no está `enviada` o `recepcion_parcial`, o la empresa del enlace no es la de la OC, entonces la API debe responder 404 sin datos. Cada acción sirve una sola vez: la segunda responde 409.
+  4. **CA4 (ubicuo).** La página debe mostrar solo lo que trae la OC que el proveedor recibió: número, empresa, sucursal de destino, fechas y productos con su cantidad y unidad. Nunca ids, correos, montos ni datos de otras OC.
+  5. **CA5 (ubicuo).** Confirmar o despachar no cambia cantidades, saldo ni tránsito: las cantidades son las de la OC (del motor y del ajuste de la persona).
+- **Fuentes:** decisión del fundador del 18-11-2026; 00 §6.1 (fecha confirmada por el proveedor).
+- **Relacionados:** RF-COM-013 (`fecha_confirmada` que anota una persona); 07 RF-API-002.CA1 (rutas Público (token)); 05 RF-ABA-147.
+
+> **Prototipo.** La firma se deriva hoy de `CURSOR_CLAVE_HMAC` con una etiqueta propia; TODO(definitiva): clave `ABASTO_ENLACES_CLAVE` propia, vigencia en `configuracion_plataforma` y límite de tasa por IP en las rutas públicas.
+
 #### RF-COM-012 · Marcar como enviada después de descargar
 
 - **Etapa:** 1 · **Plan:** Ambos
@@ -1315,7 +1343,8 @@ Además de toda transición de estado hecha por una persona (00 §6), quedan en 
 | `recepcion` | Registrar, corregir (con motivo), confirmar o rechazar una recepción inferida |
 | `traslado` y `traslado_linea` | Crear, cambiar cantidad (con motivo), enviar, recibir, anular |
 | `linea_base` | Iniciar modo sombra, congelar (con las definiciones confirmadas), descartar, crear desde historia |
-| `proveedor` | Guardar el correo de pedidos desde el envío (RF-COM-011.CA4) |
+| `proveedor` | Guardar el correo de pedidos desde el envío (RF-COM-011.CA4); cambiar el canal de pedido (`proveedor.canal_cambiado`, sin guardar el número ni la dirección; RF-COM-025) |
+| `orden_compra` (proveedor y portal) | Confirmación y despacho del proveedor por su enlace (`orden_compra.confirmada_por_proveedor`, `orden_compra.despachada_por_proveedor`; RF-COM-026) y "Ya lo cargué" en el portal (`orden_compra.cargada_en_portal`; RF-COM-025.CA3) |
 | `empresa` | Pausar el envío de OC por correo (sistema, RF-COM-024.CA4) y reanudarlo (super-admin, 01) |
 
 Las acciones del super-admin con acceso de soporte quedan con su `acceso_soporte_id` (00 §6.6).
