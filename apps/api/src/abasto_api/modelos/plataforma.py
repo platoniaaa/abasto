@@ -185,3 +185,5 @@ class Empresa(BloqueAutoriaEditable, Base):
     abastin_dias_revision: Mapped[list[int]] = mapped_column(
         ARRAY(SmallInteger), server_default=text("'{1,2,3,4,5,6,7}'::smallint[]")
     )
+    abastin_aprobacion_revision: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    """La del `If-Match` de `PUT /abastin/aprobacion`; sube solo al guardar esa configuración."""
