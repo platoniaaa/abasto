@@ -1,6 +1,6 @@
 import { llamarApiCruda } from "../../../../lib/flujo";
 
-const PERMITIDAS = [/^cargas\/plantillas\/(productos|proveedores|ventas|stock)$/, /^ordenes\/[0-9a-f-]{36}\/(excel|pdf)$/];
+const PERMITIDAS = [/^cargas\/plantillas\/(productos|proveedores|ventas|stock)$/, /^ordenes\/[0-9a-f-]{36}\/(excel|pdf|csv)$/];
 
 /** Baja una plantilla o una orden: la API exige el token, que no sale del servidor. */
 export async function GET(_: Request, { params }: { params: Promise<{ ruta: string[] }> }) {

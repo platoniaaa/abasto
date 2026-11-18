@@ -93,13 +93,24 @@ function TarjetaPropuesta({ p, permisos }: { p: Propuesta; permisos: Permisos })
           <p className="sec sin-margen">
             {p.sucursal} · {p.lineas.length} {p.lineas.length === 1 ? "producto" : "productos"} · total neto <strong>{clp(p.monto_total_clp)}</strong>
           </p>
-          <p className="sec sin-margen">{p.correo_pedidos ? `Se envía a ${p.correo_pedidos}` : "Sin correo de pedidos"}</p>
+          <p className="sec sin-margen">
+            {p.canal_pedido === "portal"
+              ? "Se carga en el portal del proveedor"
+              : p.canal_pedido === "whatsapp"
+                ? "Se envía por WhatsApp"
+                : p.correo_pedidos
+                  ? `Se envía a ${p.correo_pedidos}`
+                  : "Sin correo de pedidos"}
+          </p>
         </div>
         <span className={`chip ${espera ? "neutro" : "amarillo"}`}>{ESTADOS[p.estado]}</span>
       </div>
       {p.estado === "aprobada" && p.correo_estado === "pendiente" && <Aviso variante="info">La estoy enviando al proveedor…</Aviso>}
       {p.estado === "aprobada" && p.correo_estado === "fallido" && <Aviso variante="error">No pude enviar el correo. La OC sigue aprobada: intenta de nuevo o envíala por otro medio.</Aviso>}
-      {!p.correo_pedidos && <CorreoProveedor p={p} permisos={permisos} />}
+      {p.estado === "aprobada" && p.canal_pedido === "portal" && (
+        <Aviso variante="atencion">Carga este pedido en el portal de {p.proveedor}. En la OC están el Excel, el CSV y el botón «Ya lo cargué».</Aviso>
+      )}
+      {p.canal_pedido === "correo" && !p.correo_pedidos && <CorreoProveedor p={p} permisos={permisos} />}
       <div className="tabla-cont" role="region" aria-label={`Líneas de la OC N° ${p.numero}`} tabIndex={0}>
         <table>
           <thead>
@@ -125,7 +136,7 @@ function TarjetaPropuesta({ p, permisos }: { p: Propuesta; permisos: Permisos })
           </form>
         )}
         {espera && !permisos.aprobar && <p className="sec sin-margen">Solo un Administrador puede aprobarla.</p>}
-        {p.estado === "aprobada" && p.correo_pedidos && p.correo_estado !== "pendiente" && permisos.enviar && (
+        {p.estado === "aprobada" && p.canal_pedido !== "portal" && (p.correo_pedidos || p.canal_pedido === "whatsapp") && p.correo_estado !== "pendiente" && permisos.enviar && (
           <form action={enviarCorreo.bind(null, p.id)}>
             <button className="btn" type="submit">Enviar al proveedor</button>
           </form>
@@ -280,6 +291,21 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
       {b.propuestas.map((p) => (
         <TarjetaPropuesta key={p.id} p={p} permisos={permisos} />
       ))}
+      {b.novedades.length > 0 && (
+        <section className="mt" aria-labelledby="t-novedades">
+          <h2 id="t-novedades">Novedades de proveedores</h2>
+          <ul className="lista-limpia">
+            {b.novedades.map((n) => (
+              <li className="fila-dato" key={n.id}>
+                <span>
+                  <Link href={`/ordenes/${n.id}`}>OC N° {n.numero}</Link> · {n.proveedor}
+                </span>
+                <span>{n.estado_proveedor === "en_camino" ? "En camino" : `Confirmada: entrega el ${fechaCl(n.fecha_entrega)}`}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="mt" aria-labelledby="t-seguimiento">
         <h2 id="t-seguimiento">Seguimiento de lo enviado</h2>
         {b.seguimiento.length === 0 && <p className="sec">No hay órdenes atrasadas ni que lleguen hoy.</p>}

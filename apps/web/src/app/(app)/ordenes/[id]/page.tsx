@@ -24,6 +24,11 @@ type Detalle = {
     motivo_rechazo: string | null;
     medio_envio: string | null;
     motivo_cierre_texto: string | null;
+    canal_pedido: "correo" | "whatsapp" | "portal";
+    portal_url: string | null;
+    estado_proveedor: "confirmada" | "en_camino" | null;
+    proveedor_fecha_entrega: string | null;
+    portal_cargada_en: string | null;
   };
   detalle: {
     id: string;
@@ -42,7 +47,7 @@ type Detalle = {
   recepciones: { id: string; fecha_recepcion: string; numero_documento: string | null; registrada_por: string | null; unidades: number }[];
 };
 
-const MEDIOS: Record<string, string> = { pdf: "PDF", excel: "Excel", correo: "correo", externo: "otro medio" };
+const MEDIOS: Record<string, string> = { pdf: "PDF", excel: "Excel", correo: "correo", externo: "otro medio", whatsapp: "WhatsApp", portal: "el portal del proveedor" };
 const EDITABLES = new Set(["borrador", "aprobada"]);
 const ABIERTAS = new Set(["enviada", "recepcion_parcial"]);
 
@@ -62,6 +67,12 @@ async function transicion(id: string, accion: string, ok: string, datos?: FormDa
   const medio = datos ? String(datos.get("medio_envio") ?? "") : "";
   const cuerpo = motivo ? { motivo } : medio ? { medio_envio: medio } : undefined;
   volver(id, await llamarApi(`/api/v1/ordenes/${id}/${accion}`, { metodo: "POST", cuerpo }), ok);
+}
+
+async function enviarAlProveedor(id: string) {
+  "use server";
+  const r = await llamarApi<{ mensaje: string }>(`/api/v1/ordenes/${id}/enviar_correo`, { metodo: "POST" });
+  volver(id, r, r.ok ? r.datos.mensaje : undefined);
 }
 
 async function cambiarLinea(id: string, linea: string, revision: number, datos: FormData) {
@@ -156,6 +167,38 @@ export default async function Orden({ params, searchParams }: { params: Promise<
       )}
       {estado === "aprobada" && puedeEditar && (
         <div className="aviso info" role="status"><p>Si cambias esta OC, vuelve a borrador y hay que aprobarla de nuevo.</p></div>
+      )}
+      {orden.estado_proveedor && (
+        <div className="aviso exito" role="status">
+          <p>
+            {orden.estado_proveedor === "en_camino"
+              ? `En camino: ${orden.proveedor} la despachó${orden.proveedor_fecha_entrega ? ` y la entrega el ${fechaCl(orden.proveedor_fecha_entrega)}` : ""}.`
+              : `Confirmada por ${orden.proveedor}: entrega el ${fechaCl(orden.proveedor_fecha_entrega)}.`}
+          </p>
+        </div>
+      )}
+      {estado === "aprobada" && orden.canal_pedido === "portal" && (
+        <section className="tarjeta mb" aria-labelledby="t-portal">
+          <h2 id="t-portal">Carga este pedido en el portal de {orden.proveedor}</h2>
+          <p className="sec">Te dejé el pedido listo para subirlo. Abastin no entra al portal: lo cargas tú y me avisas.</p>
+          <div className="acciones">
+            {orden.portal_url && (
+              <a className="btn sec2" href={orden.portal_url} target="_blank" rel="noopener noreferrer">Abrir el portal</a>
+            )}
+            <a className="btn sec2" href={`/flujo/archivo/ordenes/${id}/excel`}>Excel para el portal</a>
+            <a className="btn sec2" href={`/flujo/archivo/ordenes/${id}/csv`}>CSV para el portal</a>
+            {puedeEnviar && (
+              <form action={transicion.bind(null, id, "portal_cargado", "Anoté que la cargaste en el portal: la OC quedó enviada.")}>
+                <button className="btn" type="submit">Ya lo cargué</button>
+              </form>
+            )}
+          </div>
+        </section>
+      )}
+      {estado === "aprobada" && orden.canal_pedido !== "portal" && puedeEnviar && (
+        <form className="mb" action={enviarAlProveedor.bind(null, id)}>
+          <button className="btn" type="submit">Enviar al proveedor por {orden.canal_pedido === "whatsapp" ? "WhatsApp" : "correo"}</button>
+        </form>
       )}
       {estado === "por_aprobar" && !puedeAprobar && (
         <div className="aviso info" role="status"><p>La OC espera que un Administrador la apruebe. Mientras tanto no se puede cambiar.</p></div>

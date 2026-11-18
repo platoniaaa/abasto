@@ -28,7 +28,21 @@ export type Propuesta = {
   correo_pedidos: string | null;
   correo_estado: string | null;
   creado_en: string;
+  canal_pedido: CanalPedido;
   lineas: LineaPropuesta[];
+};
+
+export type CanalPedido = "correo" | "whatsapp" | "portal";
+
+/** Lo que el proveedor marcó en su enlace (confirmó la fecha o despachó): el aviso del canal «app». */
+export type Novedad = {
+  id: string;
+  numero: number;
+  proveedor: string;
+  estado_proveedor: "confirmada" | "en_camino";
+  fecha_entrega: string | null;
+  confirmada_en: string | null;
+  despachada_en: string | null;
 };
 
 export type Seguimiento = {
@@ -48,7 +62,7 @@ export type Seguimiento = {
 
 export type Configuracion = { hora: number | null; ultima_en: string | null };
 
-export type Bandeja = { resumen: string; propuestas: Propuesta[]; seguimiento: Seguimiento[]; configuracion: Configuracion };
+export type Bandeja = { resumen: string; propuestas: Propuesta[]; seguimiento: Seguimiento[]; configuracion: Configuracion; novedades: Novedad[] };
 
 export type Actividad = {
   desde: string;
@@ -70,7 +84,11 @@ export type Actividad = {
   }[];
 };
 
-export type Envio = { estado: "en_cola" | "falta_correo"; numero: number; mensaje: string };
+export type Envio = {
+  estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal";
+  numero: number;
+  mensaje: string;
+};
 
 export const esperaAprobacion = (p: Propuesta) => p.estado === "borrador" || p.estado === "por_aprobar";
 
