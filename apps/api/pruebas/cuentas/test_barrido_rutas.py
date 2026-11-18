@@ -37,6 +37,10 @@ _SIN_PERMISO_DE_MATRIZ = {
     ("POST", "/registro"),
     ("POST", "/invitaciones/consultar"),
     ("POST", "/invitaciones/aceptar"),
+    # Enlace firmado del proveedor (decisión del fundador del 18-11-2026): Público (token), sin cuenta.
+    ("POST", "/proveedor/pedido/consultar"),
+    ("POST", "/proveedor/pedido/confirmar"),
+    ("POST", "/proveedor/pedido/despachar"),
 }
 """Rutas de sesión, de cuenta propia (contexto `usuario`) y públicas: no son de la matriz de 01 §3.5."""
 

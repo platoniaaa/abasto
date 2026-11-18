@@ -32,6 +32,23 @@
         "title": "AccesoDirecto",
         "type": "object"
       },
+      "AccionProveedorSalida": {
+        "properties": {
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "pedido": {
+            "$ref": "#/components/schemas/PedidoProveedor"
+          }
+        },
+        "required": [
+          "mensaje",
+          "pedido"
+        ],
+        "title": "AccionProveedorSalida",
+        "type": "object"
+      },
       "AceptarTerminos": {
         "additionalProperties": false,
         "properties": {
@@ -643,6 +660,14 @@
           "configuracion": {
             "$ref": "#/components/schemas/ConfiguracionComprador"
           },
+          "novedades": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NovedadProveedor"
+            },
+            "title": "Novedades",
+            "type": "array"
+          },
           "propuestas": {
             "items": {
               "$ref": "#/components/schemas/PropuestaSalida"
@@ -766,6 +791,49 @@
           "nombre"
         ],
         "title": "CambiarNombre",
+        "type": "object"
+      },
+      "CanalEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "canal_pedido": {
+            "enum": [
+              "correo",
+              "whatsapp",
+              "portal"
+            ],
+            "title": "Canal Pedido",
+            "type": "string"
+          },
+          "portal_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Url"
+          },
+          "whatsapp_pedidos": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp Pedidos"
+          }
+        },
+        "required": [
+          "canal_pedido"
+        ],
+        "title": "CanalEntrada",
         "type": "object"
       },
       "CargaSalida": {
@@ -1027,6 +1095,29 @@
           "ultima_en"
         ],
         "title": "ConfiguracionComprador",
+        "type": "object"
+      },
+      "ConfirmarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "fecha_entrega": {
+            "format": "date",
+            "title": "Fecha Entrega",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 200,
+            "minLength": 40,
+            "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "fecha_entrega"
+        ],
+        "title": "ConfirmarEntrada",
         "type": "object"
       },
       "ContactoDirecto": {
@@ -1823,7 +1914,11 @@
           "estado": {
             "enum": [
               "en_cola",
-              "falta_correo"
+              "falta_correo",
+              "whatsapp",
+              "falta_whatsapp",
+              "portal",
+              "falta_portal"
             ],
             "title": "Estado",
             "type": "string"
@@ -2245,6 +2340,34 @@
         "title": "LineaEntrada",
         "type": "object"
       },
+      "LineaPedido": {
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "descripcion": {
+            "title": "Descripcion",
+            "type": "string"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "descripcion",
+          "unidad",
+          "cantidad"
+        ],
+        "title": "LineaPedido",
+        "type": "object"
+      },
       "LineaPropuestaSalida": {
         "properties": {
           "cantidad": {
@@ -2544,6 +2667,79 @@
         "title": "Notas",
         "type": "object"
       },
+      "NovedadProveedor": {
+        "description": "Una OC que el proveedor confirmó o despachó por su enlace (el aviso del canal `app`).",
+        "properties": {
+          "confirmada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmada En"
+          },
+          "despachada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Despachada En"
+          },
+          "estado_proveedor": {
+            "enum": [
+              "confirmada",
+              "en_camino"
+            ],
+            "title": "Estado Proveedor",
+            "type": "string"
+          },
+          "fecha_entrega": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Entrega"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "proveedor",
+          "estado_proveedor",
+          "fecha_entrega",
+          "confirmada_en",
+          "despachada_en"
+        ],
+        "title": "NovedadProveedor",
+        "type": "object"
+      },
       "NuevaSolicitud": {
         "additionalProperties": false,
         "properties": {
@@ -2798,6 +2994,16 @@
             ],
             "title": "Aprobada Por"
           },
+          "canal_pedido": {
+            "default": "correo",
+            "enum": [
+              "correo",
+              "whatsapp",
+              "portal"
+            ],
+            "title": "Canal Pedido",
+            "type": "string"
+          },
           "cerrada_en": {
             "anyOf": [
               {
@@ -2844,6 +3050,21 @@
           "estado": {
             "title": "Estado",
             "type": "string"
+          },
+          "estado_proveedor": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmada",
+                  "en_camino"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado Proveedor"
           },
           "estado_texto": {
             "title": "Estado Texto",
@@ -2915,9 +3136,68 @@
             "title": "Origen",
             "type": "string"
           },
+          "portal_cargada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Cargada En"
+          },
+          "portal_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Url"
+          },
           "proveedor": {
             "title": "Proveedor",
             "type": "string"
+          },
+          "proveedor_confirmada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Confirmada En"
+          },
+          "proveedor_despachada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Despachada En"
+          },
+          "proveedor_fecha_entrega": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Fecha Entrega"
           },
           "revision": {
             "title": "Revision",
@@ -3007,6 +3287,103 @@
           "total"
         ],
         "title": "Pagina",
+        "type": "object"
+      },
+      "PedidoProveedor": {
+        "description": "Solo lo que ya trae la OC que recibió el proveedor: sin ids, correos, montos ni datos de otras OC.",
+        "properties": {
+          "empresa": {
+            "title": "Empresa",
+            "type": "string"
+          },
+          "estado_proveedor": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmada",
+                  "en_camino"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado Proveedor"
+          },
+          "fecha_entrega": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Entrega"
+          },
+          "fecha_envio": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Envio"
+          },
+          "fecha_esperada": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Esperada"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/LineaPedido"
+            },
+            "title": "Lineas",
+            "type": "array"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "puede_confirmar": {
+            "title": "Puede Confirmar",
+            "type": "boolean"
+          },
+          "puede_despachar": {
+            "title": "Puede Despachar",
+            "type": "boolean"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "numero",
+          "empresa",
+          "sucursal",
+          "fecha_envio",
+          "fecha_esperada",
+          "fecha_entrega",
+          "estado_proveedor",
+          "puede_confirmar",
+          "puede_despachar",
+          "lineas"
+        ],
+        "title": "PedidoProveedor",
         "type": "object"
       },
       "PedirAcceso": {
@@ -3257,6 +3634,16 @@
       },
       "PropuestaSalida": {
         "properties": {
+          "canal_pedido": {
+            "default": "correo",
+            "enum": [
+              "correo",
+              "whatsapp",
+              "portal"
+            ],
+            "title": "Canal Pedido",
+            "type": "string"
+          },
           "correo_estado": {
             "anyOf": [
               {
@@ -3345,6 +3732,15 @@
       },
       "ProveedorSalida": {
         "properties": {
+          "canal_pedido": {
+            "enum": [
+              "correo",
+              "whatsapp",
+              "portal"
+            ],
+            "title": "Canal Pedido",
+            "type": "string"
+          },
           "codigo": {
             "title": "Codigo",
             "type": "string"
@@ -3372,6 +3768,28 @@
           "plazo_dias": {
             "title": "Plazo Dias",
             "type": "integer"
+          },
+          "portal_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Url"
+          },
+          "whatsapp_pedidos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp Pedidos"
           }
         },
         "required": [
@@ -3379,7 +3797,10 @@
           "codigo",
           "nombre",
           "plazo_dias",
-          "correo_pedidos"
+          "correo_pedidos",
+          "canal_pedido",
+          "whatsapp_pedidos",
+          "portal_url"
         ],
         "title": "ProveedorSalida",
         "type": "object"
@@ -3690,7 +4111,11 @@
               {
                 "enum": [
                   "en_cola",
-                  "falta_correo"
+                  "falta_correo",
+                  "whatsapp",
+                  "falta_whatsapp",
+                  "portal",
+                  "falta_portal"
                 ],
                 "type": "string"
               },
@@ -4441,6 +4866,23 @@
           "sugerencias"
         ],
         "title": "SugerenciasSalida",
+        "type": "object"
+      },
+      "TokenEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 200,
+            "minLength": 40,
+            "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "TokenEntrada",
         "type": "object"
       },
       "TokenInvitacion": {
@@ -5734,7 +6176,7 @@
     },
     "/api/v1/dev/whatsapp": {
       "get": {
-        "description": "Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa.",
+        "description": "Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa y a los proveedores de la empresa.",
         "operationId": "bandeja_whatsapp_api_v1_dev_whatsapp_get",
         "responses": {
           "200": {
@@ -6843,6 +7285,48 @@
         ]
       }
     },
+    "/api/v1/ordenes/{orden_id}/csv": {
+      "get": {
+        "description": "La lista para cargar en el portal del proveedor: código;descripción;unidad;cantidad.",
+        "operationId": "descargar_csv_api_v1_ordenes__orden_id__csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Descargar Csv",
+        "tags": [
+          "proveedor"
+        ]
+      }
+    },
     "/api/v1/ordenes/{orden_id}/enviar_correo": {
       "post": {
         "description": "Envía por correo una OC aprobada (04 RF-COM-011): después de completar el correo del proveedor o si el envío falló.",
@@ -7193,6 +7677,43 @@
         "summary": "Pedir Aprobacion",
         "tags": [
           "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/portal_cargado": {
+      "post": {
+        "description": "«Ya lo cargué»: la persona cargó la OC en el portal del proveedor; desde aquí su saldo cuenta como en camino.",
+        "operationId": "portal_cargado_api_v1_ordenes__orden_id__portal_cargado_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portal Cargado",
+        "tags": [
+          "proveedor"
         ]
       }
     },
@@ -8391,6 +8912,129 @@
         ]
       }
     },
+    "/api/v1/proveedor/pedido/confirmar": {
+      "post": {
+        "operationId": "confirmar_api_v1_proveedor_pedido_confirmar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccionProveedorSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirmar",
+        "tags": [
+          "proveedor"
+        ]
+      }
+    },
+    "/api/v1/proveedor/pedido/consultar": {
+      "post": {
+        "operationId": "consultar_api_v1_proveedor_pedido_consultar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidoProveedor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultar",
+        "tags": [
+          "proveedor"
+        ]
+      }
+    },
+    "/api/v1/proveedor/pedido/despachar": {
+      "post": {
+        "operationId": "despachar_api_v1_proveedor_pedido_despachar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccionProveedorSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Despachar",
+        "tags": [
+          "proveedor"
+        ]
+      }
+    },
     "/api/v1/proveedores": {
       "get": {
         "operationId": "proveedores_api_v1_proveedores_get",
@@ -8411,6 +9055,60 @@
           }
         },
         "summary": "Proveedores",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/proveedores/{proveedor_id}/canal": {
+      "post": {
+        "description": "Por dónde se le pide a este proveedor: correo, WhatsApp o su portal B2B (decisión del fundador del 18-11-2026).",
+        "operationId": "cambiar_canal_api_v1_proveedores__proveedor_id__canal_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proveedor Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanalEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProveedorSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Canal",
         "tags": [
           "comprador digital"
         ]
