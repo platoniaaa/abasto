@@ -1,0 +1,53 @@
+[
+  {
+    "codigo": "prueba",
+    "nombre": "Gratis",
+    "limite_sucursales": 16,
+    "limite_usuarios": 30,
+    "limite_productos": 50000,
+    "ia_tope_mensual_usd": "30.00",
+    "red_multisucursal": true,
+    "abastin_permanente": true,
+    "conectores": false,
+    "canales_mensajeria": false,
+    "cobro_en_linea": false,
+    "onboarding_conversacional": true,
+    "precio_mensual_clp": null,
+    "vigente_desde": "2026-11-18T13:00:00-03:00",
+    "motivo": "Gratis, Premium y Corporativo (decisión del fundador, 18-11-2026)"
+  },
+  {
+    "codigo": "pago",
+    "nombre": "Premium",
+    "limite_sucursales": 16,
+    "limite_usuarios": 30,
+    "limite_productos": 50000,
+    "ia_tope_mensual_usd": "30.00",
+    "red_multisucursal": true,
+    "abastin_permanente": true,
+    "conectores": false,
+    "canales_mensajeria": true,
+    "cobro_en_linea": false,
+    "onboarding_conversacional": false,
+    "precio_mensual_clp": null,
+    "vigente_desde": "2026-11-18T13:00:00-03:00",
+    "motivo": "Gratis, Premium y Corporativo (decisión del fundador, 18-11-2026)"
+  },
+  {
+    "codigo": "corporativo",
+    "nombre": "Corporativo",
+    "limite_sucursales": 16,
+    "limite_usuarios": 30,
+    "limite_productos": 50000,
+    "ia_tope_mensual_usd": "30.00",
+    "red_multisucursal": true,
+    "abastin_permanente": true,
+    "conectores": true,
+    "canales_mensajeria": true,
+    "cobro_en_linea": false,
+    "onboarding_conversacional": false,
+    "precio_mensual_clp": null,
+    "vigente_desde": "2026-11-18T13:00:00-03:00",
+    "motivo": "Gratis, Premium y Corporativo (decisión del fundador, 18-11-2026)"
+  }
+]

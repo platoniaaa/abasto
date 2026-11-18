@@ -26,7 +26,7 @@ class Plan(Base):
     __tablename__ = "plan"
     __table_args__ = (
         UniqueConstraint("codigo", "vigente_desde"),
-        CheckConstraint("codigo IN ('gratis', 'prueba', 'una_sucursal', 'pago')", name="codigo_valido"),
+        CheckConstraint("codigo IN ('gratis', 'prueba', 'una_sucursal', 'pago', 'corporativo')", name="codigo_valido"),
         CheckConstraint("limite_sucursales >= 1 AND limite_usuarios >= 1 AND limite_productos >= 1", name="limites_minimos"),
         CheckConstraint("ia_tope_mensual_usd >= 0", name="ia_tope_no_negativo"),
         {"info": {"modulo": "plataforma"}},

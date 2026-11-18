@@ -21,7 +21,16 @@ CLAVE_PRECIOS: Final = "precios_planes"
 CLAVE_TRANSFERENCIA: Final = "transferencia_datos"
 CLAVE_PLAZO_TRANSFERENCIA: Final = "transferencia_plazo_confirmacion_dias"
 CLAVE_AGENDA: Final = "enlace_agenda_externa"
-PLANES_CON_PRECIO: Final = ("una_sucursal", "pago")
+PLANES_CON_PRECIO: Final = ("una_sucursal", "pago", "corporativo")
+PLANES_OBLIGATORIOS: Final = ("pago", "corporativo")
+"""Cambio del fundador del 18-11-2026: se ofrecen Premium (`pago`) y Corporativo; «1 sucursal» queda guardado, no se ofrece."""
+SIN_PRECIO: Final = {
+    "mensual_uf": None,
+    "sucursal_adicional_uf": None,
+    "puesta_en_marcha_uf": 0,
+    "puesta_en_marcha_gratis_anual": False,
+}
+"""Lo que se muestra de un plan sin precio fijado: Corporativo «a conversar»."""
 CAMPOS_PLAN: Final = ("mensual_uf", "sucursal_adicional_uf", "puesta_en_marcha_uf", "puesta_en_marcha_gratis_anual")
 UF_MAXIMO: Final = Decimal(1000)
 
@@ -37,6 +46,7 @@ async def vigentes(sesion: AsyncSession) -> dict[str, Any]:
     precios = await valor(sesion, CLAVE_PRECIOS)
     if precios is None:
         raise RuntimeError(f"Falta la clave {CLAVE_PRECIOS} en configuracion_plataforma")
+    precios = {**precios, "planes": {codigo: dict(SIN_PRECIO) for codigo in PLANES_OBLIGATORIOS} | precios["planes"]}
     return {
         "precios": precios,
         "transferencia_datos": await valor(sesion, CLAVE_TRANSFERENCIA),
@@ -73,12 +83,13 @@ def _uf(dato: object, campo: str, *, nulo: bool) -> float | None:
 
 
 def validar_precios(planes: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    if set(planes) != set(PLANES_CON_PRECIO):
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Se fijan los precios de «1 sucursal» y «Multisucursal».")
+    if not set(PLANES_OBLIGATORIOS) <= set(planes) <= set(PLANES_CON_PRECIO):
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Se fijan los precios de Premium y Corporativo.")
     limpio: dict[str, dict[str, Any]] = {}
     for codigo, datos in planes.items():
         limpio[codigo] = {
-            "mensual_uf": _uf(datos.get("mensual_uf"), "El precio mensual", nulo=False),
+            # Corporativo sin precio mensual es «a conversar».
+            "mensual_uf": _uf(datos.get("mensual_uf"), "El precio mensual", nulo=codigo == "corporativo"),
             "sucursal_adicional_uf": _uf(datos.get("sucursal_adicional_uf"), "La sucursal adicional", nulo=True),
             "puesta_en_marcha_uf": _uf(datos.get("puesta_en_marcha_uf"), "La puesta en marcha", nulo=False),
             "puesta_en_marcha_gratis_anual": bool(datos.get("puesta_en_marcha_gratis_anual")),
@@ -114,6 +125,8 @@ async def guardar(
     antes = await vigentes(sesion)
     if revision_vista is not None:
         comprobar_revision(antes["revision"], revision_vista)
+    # «1 sucursal» no se ofrece pero se guarda: si el formulario no lo trae, sigue el precio vigente.
+    planes = {"una_sucursal": antes["precios"]["planes"].get("una_sucursal") or dict(SIN_PRECIO, mensual_uf=0)} | planes
     precios = validar_precios(planes)
     cambios = {
         CLAVE_PRECIOS: precios,

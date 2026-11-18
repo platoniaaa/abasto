@@ -86,8 +86,9 @@ class SolicitudPlanPago(BloqueEmpresa, BloqueAutoriaEditable, Base):
         CheckConstraint(en_lista("origen", OrigenSolicitudPlanPago), name="origen_valido"),
         CheckConstraint(en_lista("motivo_descarte", MotivoDescarte), name="motivo_descarte_valido"),
         CheckConstraint("sucursales_estimadas >= 1", name="sucursales_estimadas_positivas"),
-        CheckConstraint("plan_codigo IN ('una_sucursal', 'pago')", name="plan_codigo_valido"),
+        CheckConstraint("plan_codigo IN ('una_sucursal', 'pago', 'corporativo')", name="plan_codigo_valido"),
         CheckConstraint("char_length(notas_cliente) <= 1000", name="notas_cliente_largo"),
+        CheckConstraint("periodicidad IN ('mensual', 'anual')", name="periodicidad_valida"),
         CheckConstraint("estado <> 'descartada' OR motivo_descarte IS NOT NULL", name="descarte_con_motivo"),
         CheckConstraint("motivo_descarte IS DISTINCT FROM 'otro' OR motivo_descarte_texto IS NOT NULL", name="otro_con_texto"),
         Index(
@@ -120,6 +121,13 @@ class SolicitudPlanPago(BloqueEmpresa, BloqueAutoriaEditable, Base):
     activada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     descartada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     descartada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    periodicidad: Mapped[str] = mapped_column(Text, server_default=text("'mensual'"))
+    """`mensual` o `anual` (contratación directa, decisión del fundador del 18-11-2026; 01 RF-PLAT-073)."""
+    condiciones: Mapped[Any | None] = mapped_column(JSONB)
+    """El precio en UF que vio el cliente al contratar (copia de `precios_planes` para su plan)."""
+    transferencia_confirmar_antes_de: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    transferencia_confirmada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    transferencia_confirmada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
 
 
 class AccesoSoporte(BloqueEmpresa, BloqueAutoriaEditable, Base):

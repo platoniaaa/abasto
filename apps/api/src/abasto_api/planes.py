@@ -79,8 +79,14 @@ FILA_PLAN_ASIGNADO: Final = "plan_asignado"
 PLAN_DE_INTEGRACION: Final = "pago"
 PLAN_DE_ALTA: Final = "prueba"
 """Decisión del fundador del 17-11-2026 (00 §7.2): toda empresa nueva parte en la prueba, con todo y fecha de término."""
-PLANES_ELEGIBLES: Final = ("una_sucursal", PLAN_DE_INTEGRACION)
-"""Los dos planes de pago que se eligen al terminar la prueba: "1 sucursal" y "Multisucursal" (el Pago con bodega central)."""
+PLAN_CORPORATIVO: Final = "corporativo"
+PLANES_ELEGIBLES: Final = ("una_sucursal", PLAN_DE_INTEGRACION, PLAN_CORPORATIVO)
+"""Los planes de pago que se pueden asignar. Cambio del fundador del 18-11-2026: Gratis (la prueba), Premium (`pago`) y
+Corporativo; «1 sucursal» sigue en la base."""
+PLANES_OFRECIDOS: Final = (PLAN_DE_INTEGRACION, PLAN_CORPORATIVO)
+"""Los que se ofrecen en la portada y en /plan. TODO(definitiva): «1 sucursal» vuelve si el fundador lo decide."""
+PLANES_CON_INTEGRACION: Final = (PLAN_DE_INTEGRACION, PLAN_CORPORATIVO)
+"""Los que se contratan con puesta en marcha y pasan por la integración (RF-PLAT-070)."""
 CLAVE_DIAS_DE_PRUEBA: Final = "prueba_dias"
 CLAVE_EXTENSION_MAXIMA: Final = "prueba_extension_max_dias"
 """Máximo de días con que el fundador extiende la prueba de una vez (`configuracion_plataforma`)."""
@@ -507,7 +513,7 @@ async def activar_plan_pago(
     *,
     activado_por: UUID,
     solicitud_plan_pago_id: UUID,
-    precio_acordado_clp: Decimal,
+    precio_acordado_clp: Decimal | None,
     forma_cobro: str,
     limites_propios: Mapping[str, Valor] | None,
     motivo: str,
@@ -577,12 +583,13 @@ async def empresas_en_plan(sesion: AsyncSession, codigo: str) -> tuple[UUID, ...
 
 
 _CATALOGO = text(
-    "SELECT v.codigo, v.nombre, v.limite_sucursales, v.limite_usuarios, v.limite_productos, v.red_multisucursal "
+    "SELECT v.codigo, v.nombre, v.limite_sucursales, v.limite_usuarios, v.limite_productos, v.red_multisucursal, "
+    "v.canales_mensajeria, v.conectores "
     "FROM unnest(CAST(:codigos AS text[])) WITH ORDINALITY AS c (codigo, orden) "
     "CROSS JOIN LATERAL app.plan_vigente(c.codigo) v ORDER BY c.orden"
 )
 
 
 async def planes_elegibles(sesion: AsyncSession) -> list[dict[str, Any]]:
-    """Los dos planes de pago para elegir, con su versión vigente (nombre y límites salen de la base, no del código)."""
-    return [dict(f) for f in (await sesion.execute(_CATALOGO, {"codigos": list(PLANES_ELEGIBLES)})).mappings()]
+    """Los planes de pago que se ofrecen, con su versión vigente (nombre y límites salen de la base, no del código)."""
+    return [dict(f) for f in (await sesion.execute(_CATALOGO, {"codigos": list(PLANES_OFRECIDOS)})).mappings()]

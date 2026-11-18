@@ -49,7 +49,7 @@ class EmpresaActiva(ModeloSalida):
     estado: Literal["activa", "suspendida", "por_eliminar"]
     rol: Literal["administrador", "comprador", "encargado_sucursal"]
     sucursal_ids: list[UUID]
-    plan_codigo: Literal["gratis", "prueba", "una_sucursal", "pago"]
+    plan_codigo: Literal["gratis", "prueba", "una_sucursal", "pago", "corporativo"]
     funciones: FuncionesPlan
     limites: CifrasPlan
     uso: CifrasPlan | None

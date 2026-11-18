@@ -9,6 +9,7 @@ from cuentas.test_ciclo_orden import _empresa
 PRECIOS = {
     "una_sucursal": {"mensual_uf": 2, "puesta_en_marcha_uf": 0},
     "pago": {"mensual_uf": 4, "sucursal_adicional_uf": 1, "puesta_en_marcha_uf": 5, "puesta_en_marcha_gratis_anual": True},
+    "corporativo": {"mensual_uf": None, "puesta_en_marcha_uf": 5},
     "transferencia_plazo_confirmacion_dias": 5,
     "motivo": "Ajuste de precios",
 }

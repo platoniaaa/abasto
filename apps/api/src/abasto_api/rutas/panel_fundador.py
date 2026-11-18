@@ -22,7 +22,7 @@ from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
-from abasto_api.plataforma import panel, precios, resumen
+from abasto_api.plataforma import correos, panel, precios, resumen
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 
 enrutador = APIRouter(prefix="/plataforma", tags=["plataforma"])
@@ -224,6 +224,14 @@ async def agendar(
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
         await panel.agendar(sesion, solicitud_id, cuerpo.fecha_llamada)
+    fecha = cuerpo.fecha_llamada.strftime("%d-%m-%Y")
+    await correos.avisar_solicitud(
+        solicitud,
+        solicitud_id,
+        al_fundador="Agendaste la puesta en marcha",
+        al_cliente="Agendamos tu puesta en marcha",
+        detalle=f"La puesta en marcha queda para el {fecha}.",
+    )
 
 
 @enrutador.post(
@@ -240,6 +248,13 @@ async def integrar(
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
         await panel.integrar(sesion, solicitud_id)
+    await correos.avisar_solicitud(
+        solicitud,
+        solicitud_id,
+        al_fundador="Empezó la integración",
+        al_cliente="Estamos configurando tu cuenta",
+        detalle="Ya tienes las funciones del plan mientras terminamos la puesta en marcha.",
+    )
 
 
 @enrutador.post(
@@ -275,6 +290,13 @@ async def activar(
             limites_propios=limites or None,
             motivo=(cuerpo.motivo or "").strip() or None,
         )
+    await correos.avisar_solicitud(
+        solicitud,
+        solicitud_id,
+        al_fundador="Activaste el plan",
+        al_cliente="Tu plan de Abasto está activo",
+        detalle="Terminamos la puesta en marcha: tu plan quedó activo.",
+    )
     return {"plan_asignado_id": plan_id}
 
 
@@ -296,6 +318,13 @@ async def descartar(
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
         await panel.descartar(sesion, solicitud_id, identidad.usuario_id, cuerpo.motivo_descarte, cuerpo.motivo_descarte_texto)
+    await correos.avisar_solicitud(
+        solicitud,
+        solicitud_id,
+        al_fundador="Descartaste una solicitud",
+        al_cliente="Cerramos tu solicitud de plan",
+        detalle="Si quieres retomarla, contrata de nuevo desde Plan y soporte.",
+    )
 
 
 @enrutador.get("/accesos_soporte", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOPORTE_PEDIR))
@@ -348,9 +377,16 @@ class PreciosPlan(BaseModel):
     puesta_en_marcha_gratis_anual: bool = False
 
 
+class PreciosCorporativo(PreciosPlan):
+    mensual_uf: Annotated[Decimal | None, Field(ge=0, le=1000)] = None  # type: ignore[assignment]
+    """Nulo: «a conversar»."""
+
+
 class PreciosEntrada(ModeloEntrada):
-    una_sucursal: PreciosPlan
     pago: PreciosPlan
+    corporativo: PreciosCorporativo
+    una_sucursal: PreciosPlan | None = None
+    """No se ofrece (cambio del fundador del 18-11-2026); si no viene, sigue el vigente."""
     transferencia_datos: Annotated[str | None, Field(max_length=500)] = None
     transferencia_plazo_confirmacion_dias: Annotated[int, Field(ge=1, le=60)]
     enlace_agenda: Annotated[str | None, Field(max_length=300)] = None
@@ -371,10 +407,157 @@ async def guardar_precios(
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         return await precios.guardar(
             sesion,
-            planes={"una_sucursal": cuerpo.una_sucursal.model_dump(), "pago": cuerpo.pago.model_dump()},
+            planes={
+                "pago": cuerpo.pago.model_dump(),
+                "corporativo": cuerpo.corporativo.model_dump(),
+                **({"una_sucursal": cuerpo.una_sucursal.model_dump()} if cuerpo.una_sucursal else {}),
+            },
             transferencia_datos=cuerpo.transferencia_datos,
             plazo_dias=cuerpo.transferencia_plazo_confirmacion_dias,
             enlace_agenda=cuerpo.enlace_agenda,
             motivo=cuerpo.motivo.strip(),
             revision_vista=revision,
         )
+
+
+# --- contratación directa y condiciones (01 RF-PLAT-073.CA4; decisión del fundador del 18-11-2026)
+
+
+@enrutador.post(
+    "/solicitudes_plan_pago/{solicitud_id}/confirmar_transferencia",
+    status_code=204,
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR),
+)
+async def confirmar_transferencia(
+    solicitud: Request,
+    solicitud_id: UUID,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_idem)],
+) -> None:
+    """El fundador confirma que llegó la transferencia de una contratación directa."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
+        await panel.confirmar_transferencia(sesion, solicitud_id, identidad.usuario_id)
+    await correos.avisar_solicitud(
+        solicitud,
+        solicitud_id,
+        al_fundador="Confirmaste la transferencia",
+        al_cliente="Recibimos tu pago",
+        detalle="Confirmamos tu transferencia. ¡Gracias!",
+    )
+
+
+class Suspender(ModeloEntrada):
+    motivo_suspension: Literal["falta_de_pago", "pedido_del_cliente", "uso_indebido", "otro"]
+    motivo_suspension_texto: Annotated[str, Field(max_length=300)] | None = None
+
+
+class CambiarPlan(ModeloEntrada):
+    """Bajar de plan o cambiar las condiciones. Lo que no viene queda como está."""
+
+    plan_codigo: Literal["una_sucursal", "pago", "corporativo"] | None = None
+    precio_acordado_clp: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=0)] | None = None
+    forma_cobro: Literal["transferencia", "factura"] | None = None
+    limite_sucursales: Annotated[int, Field(ge=1)] | None = None
+    limite_usuarios: Annotated[int, Field(ge=1)] | None = None
+    limite_productos: Annotated[int, Field(ge=1)] | None = None
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+_NOMBRE_PLAN = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": "Corporativo"}
+
+
+@enrutador.post(
+    "/empresas/{empresa_id}/suspender",
+    status_code=204,
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
+)
+async def suspender(
+    solicitud: Request, empresa_id: UUID, cuerpo: Suspender, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
+) -> None:
+    if cuerpo.motivo_suspension == "otro" and not (cuerpo.motivo_suspension_texto or "").strip():
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Con «otro», escribe el motivo.")
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await panel.suspender(
+            sesion, empresa_id, cuerpo.motivo_suspension, (cuerpo.motivo_suspension_texto or "").strip() or None
+        )
+    await resumen.refrescar_una(solicitud.app.state.motores.api, empresa_id, identidad.contexto.solicitud_id)
+    await correos.avisar(
+        solicitud,
+        empresa_id,
+        al_fundador="Suspendiste una empresa",
+        al_cliente="Suspendimos tu cuenta de Abasto",
+        detalle="Tus datos se conservan. Escríbenos para reactivarla.",
+        entidad="empresa",
+        entidad_id=empresa_id,
+    )
+
+
+@enrutador.post(
+    "/empresas/{empresa_id}/reactivar",
+    status_code=204,
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
+)
+async def reactivar(solicitud: Request, empresa_id: UUID, _clave: Annotated[ClaveRegistrada, Depends(_idem)]) -> None:
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await panel.reactivar(sesion, empresa_id)
+    await resumen.refrescar_una(solicitud.app.state.motores.api, empresa_id, identidad.contexto.solicitud_id)
+    await correos.avisar(
+        solicitud,
+        empresa_id,
+        al_fundador="Reactivaste una empresa",
+        al_cliente="Tu cuenta de Abasto está activa otra vez",
+        detalle="Ya puedes entrar y seguir como antes.",
+        entidad="empresa",
+        entidad_id=empresa_id,
+    )
+
+
+@enrutador.post("/empresas/{empresa_id}/plan", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
+async def cambiar_plan(
+    solicitud: Request, empresa_id: UUID, cuerpo: CambiarPlan, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
+) -> dict[str, UUID]:
+    """Bajar de plan o cambiar precio, cobro o límites: plan asignado nuevo, auditado `empresa.condiciones_cambiadas`."""
+    identidad = _identidad(solicitud)
+    limites = {
+        clave: valor
+        for clave, valor in (
+            ("limite_sucursales", cuerpo.limite_sucursales),
+            ("limite_usuarios", cuerpo.limite_usuarios),
+            ("limite_productos", cuerpo.limite_productos),
+        )
+        if valor is not None
+    }
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        nuevo = await panel.cambiar_plan(
+            sesion,
+            empresa_id,
+            identidad.usuario_id,
+            plan_codigo=cuerpo.plan_codigo,
+            precio_acordado_clp=cuerpo.precio_acordado_clp,
+            forma_cobro=cuerpo.forma_cobro,
+            limites_propios=limites or None,
+            motivo=cuerpo.motivo.strip(),
+        )
+    await resumen.refrescar_una(solicitud.app.state.motores.api, empresa_id, identidad.contexto.solicitud_id)
+    plan = f"Plan {_NOMBRE_PLAN[cuerpo.plan_codigo]}. " if cuerpo.plan_codigo else ""
+    await correos.avisar(
+        solicitud,
+        empresa_id,
+        al_fundador="Cambiaste el plan o las condiciones",
+        al_cliente="Cambiaron las condiciones de tu plan",
+        detalle=f"{plan}{cuerpo.motivo.strip()}",
+        entidad="plan_asignado",
+        entidad_id=nuevo,
+    )
+    return {"plan_asignado_id": nuevo}
+
+
+@enrutador.get("/avisos_contratacion", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOLICITUDES_GESTIONAR))
+async def avisos_contratacion(solicitud: Request) -> dict[str, int]:
+    """Cuántas transferencias pasaron el plazo sin confirmar (el aviso del inicio del panel)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return {"transferencias_atrasadas": await panel.transferencias_atrasadas(sesion)}

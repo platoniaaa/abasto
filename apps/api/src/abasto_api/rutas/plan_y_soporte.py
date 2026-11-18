@@ -4,7 +4,7 @@
 soporte para saber dónde está y dejar el inicio y el término de su sesión en la auditoría.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -22,7 +22,7 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
-from abasto_api.plataforma import de_la_empresa, precios
+from abasto_api.plataforma import correos, de_la_empresa, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 
 enrutador = APIRouter(tags=["plan_y_soporte"])
@@ -36,7 +36,35 @@ class NuevaSolicitud(ModeloEntrada):
     sucursales_estimadas: Annotated[int, Field(ge=1)] | None = None
     notas_cliente: Annotated[str, Field(max_length=1000)] | None = None
     # Decisión del fundador del 17-11-2026: se elige entre "1 sucursal" y "Multisucursal" (el Pago con bodega central).
-    plan_codigo: Literal["una_sucursal", "pago"] = "pago"
+    plan_codigo: Literal["una_sucursal", "pago", "corporativo"] = "pago"
+
+
+class Contratar(ModeloEntrada):
+    """«Contratar» (01 RF-PLAT-073.CA4): «1 sucursal» queda activa al confirmar; «Multisucursal» pide la puesta en marcha."""
+
+    plan_codigo: Literal["pago", "corporativo", "una_sucursal"]
+    """La web ofrece Premium (`pago`) y Corporativo; «1 sucursal» queda en la API hasta que el fundador decida."""
+    periodicidad: Literal["mensual", "anual"]
+    contacto_nombre: Annotated[str, Field(min_length=2, max_length=80)]
+    contacto_correo: CorreoInvitado
+    contacto_telefono: Annotated[str, Field(max_length=30)] | None = None
+    sucursales_estimadas: Annotated[int, Field(ge=1)] | None = None
+    fecha_puesta_en_marcha: date | None = None
+    notas_cliente: Annotated[str, Field(max_length=1000)] | None = None
+
+
+NOMBRE_PLAN = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": "Corporativo"}
+
+
+def texto_condiciones(plan_codigo: str, periodicidad: str, condiciones: dict[str, Any]) -> str:
+    """«Mensual · 2 UF/mes + IVA · sin instalación»: lo que dicen los correos y el panel de lo contratado."""
+    mensual = condiciones.get("mensual_uf")
+    partes = [periodicidad.capitalize(), "precio a conversar" if mensual is None else f"{mensual} UF/mes + IVA"]
+    if condiciones.get("sucursal_adicional_uf"):
+        partes.append(f"{condiciones['sucursal_adicional_uf']} UF por sucursal adicional")
+    if condiciones.get("puesta_en_marcha_uf"):
+        partes.append(f"puesta en marcha {condiciones.get('puesta_en_marcha_a_pagar_uf')} UF")
+    return f"Plan {NOMBRE_PLAN.get(plan_codigo, plan_codigo)} · " + " · ".join(partes)
 
 
 class Autorizar(ModeloEntrada):
@@ -76,6 +104,14 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         catalogo = await planes_elegibles(sesion)
         condiciones = await precios.vigentes(sesion)
     abierta = next((s for s in solicitudes if s["estado"] in ("solicitada", "llamada_agendada", "integrando")), None)
+    pendiente = next(
+        (
+            s
+            for s in solicitudes
+            if s["estado"] == "activo" and s["transferencia_confirmar_antes_de"] and not s["transferencia_confirmada_en"]
+        ),
+        None,
+    )
     return {
         "plan_codigo": c6.plan_codigo,
         "codigo_asignado": efectivo.codigo_asignado,
@@ -90,6 +126,8 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         "planes_elegibles": catalogo,
         "precios": condiciones["precios"],
         "enlace_agenda": condiciones["enlace_agenda"],
+        "transferencia_pendiente": pendiente,
+        "transferencia_datos": condiciones["transferencia_datos"] if pendiente else None,
     }
 
 
@@ -119,6 +157,53 @@ async def pedir_pago(
 
 
 @enrutador.post(
+    "/solicitudes_plan_pago/contratar", status_code=201, dependencies=dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR)
+)
+async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[ClaveRegistrada, Depends(_idem)]) -> dict[str, Any]:
+    """01 RF-PLAT-073.CA4. Responde con los datos de transferencia («1 sucursal») o el enlace de agenda («Multisucursal»)."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        hecha = await de_la_empresa.contratar(
+            sesion,
+            identidad.usuario_id,
+            plan_codigo=cuerpo.plan_codigo,
+            periodicidad=cuerpo.periodicidad,
+            contacto_nombre=cuerpo.contacto_nombre.strip(),
+            contacto_correo=str(cuerpo.contacto_correo),
+            contacto_telefono=cuerpo.contacto_telefono,
+            sucursales_estimadas=cuerpo.sucursales_estimadas,
+            fecha_puesta_en_marcha=cuerpo.fecha_puesta_en_marcha,
+            notas_cliente=cuerpo.notas_cliente,
+        )
+    resumen = texto_condiciones(cuerpo.plan_codigo, cuerpo.periodicidad, hecha["condiciones"])
+    if hecha["estado"] == "activo":
+        detalle = f"{resumen}. El plan ya está activo; falta confirmar el pago por transferencia."
+        if hecha["transferencia_datos"]:
+            detalle += f"\n\nDatos para transferir:\n{hecha['transferencia_datos']}"
+        titulos = ("Nueva contratación por confirmar", "Contrataste Abasto")
+    else:
+        fecha = cuerpo.fecha_puesta_en_marcha.strftime("%d-%m-%Y") if cuerpo.fecha_puesta_en_marcha else ""
+        detalle = f"{resumen}. Puesta en marcha propuesta para el {fecha}."
+        if cuerpo.plan_codigo == "corporativo":
+            detalle += (
+                " La carga de pedidos en los portales de tus proveedores y las integraciones se coordinan en la puesta en marcha."
+            )
+        titulos = (f"Nueva contratación {NOMBRE_PLAN[cuerpo.plan_codigo]}", "Recibimos tu contratación")
+    empresa_id = identidad.contexto.empresa_id
+    if empresa_id is not None:
+        await correos.avisar(
+            solicitud,
+            empresa_id,
+            al_fundador=titulos[0],
+            al_cliente=titulos[1],
+            detalle=detalle,
+            correo_cliente=str(cuerpo.contacto_correo),
+            entidad_id=hecha["id"],
+        )
+    return hecha
+
+
+@enrutador.post(
     "/solicitudes_plan_pago/{solicitud_id}/retirar",
     status_code=204,
     dependencies=dependencias_de_empresa(Accion.SOLICITUD_PLAN_GESTIONAR),
@@ -132,7 +217,17 @@ async def retirar(
     await _revision(solicitud, "solicitud_plan_pago", solicitud_id, revision)
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        await de_la_empresa.retirar_solicitud(sesion, solicitud_id, identidad.usuario_id)
+        fila = await de_la_empresa.retirar_solicitud(sesion, solicitud_id, identidad.usuario_id)
+    if identidad.contexto.empresa_id is not None:
+        await correos.avisar(
+            solicitud,
+            identidad.contexto.empresa_id,
+            al_fundador="El cliente retiró su solicitud",
+            al_cliente="Retiraste tu solicitud de plan",
+            detalle=f"Plan {NOMBRE_PLAN.get(str(fila['plan_codigo']), fila['plan_codigo'])}.",
+            correo_cliente=str(fila["contacto_correo"]),
+            entidad_id=solicitud_id,
+        )
 
 
 @enrutador.get("/accesos_soporte", dependencies=dependencias_de_empresa(Accion.SOPORTE_AUTORIZAR))

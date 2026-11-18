@@ -24,8 +24,10 @@ from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.planes import (
     FILA_PLAN_ASIGNADO,
+    PLANES_ELEGIBLES,
     Valor,
     activar_plan_pago,
+    asignar_plan,
     es_plan_sin_pago,
     extender_prueba,
     historial_de_planes,
@@ -143,7 +145,13 @@ _SOLICITUDES = """
     SELECT s.id, s.empresa_id, e.nombre_fantasia AS empresa, s.estado, s.origen, s.plan_codigo, s.contacto_nombre,
            s.contacto_correo,
            s.contacto_telefono, s.sucursales_estimadas, s.fecha_llamada, s.notas_cliente, s.notas, s.motivo_descarte,
-           s.creado_en, s.estado_cambiado_en, (current_date - (s.estado_cambiado_en AT TIME ZONE 'America/Santiago')::date)
+           s.creado_en, s.estado_cambiado_en, s.periodicidad, s.condiciones, s.transferencia_confirmar_antes_de,
+           s.transferencia_confirmada_en,
+           (s.estado = 'activo' AND s.transferencia_confirmar_antes_de IS NOT NULL AND s.transferencia_confirmada_en IS NULL)
+               AS transferencia_pendiente,
+           (s.estado = 'activo' AND s.transferencia_confirmada_en IS NULL AND s.transferencia_confirmar_antes_de < now())
+               AS transferencia_atrasada,
+           (current_date - (s.estado_cambiado_en AT TIME ZONE 'America/Santiago')::date)
            AS dias_en_estado, s.revision
       FROM abasto.solicitud_plan_pago s JOIN abasto.empresa e ON e.id = s.empresa_id
 """
@@ -573,3 +581,170 @@ async def extender_prueba_de(sesion: AsyncSession, empresa_id: UUID, dias: int, 
         sin_empresa=True,
     )
     return vence_en
+
+
+# --- contratación directa (01 RF-PLAT-073.CA4; decisión del fundador del 18-11-2026)
+
+
+async def confirmar_transferencia(sesion: AsyncSession, solicitud_id: UUID, usuario_id: UUID) -> RowMapping:
+    """El fundador confirma que llegó la transferencia de una contratación directa."""
+    fila = await _solicitud(sesion, solicitud_id)
+    if fila["estado"] != "activo" or fila["transferencia_confirmar_antes_de"] is None or fila["transferencia_confirmada_en"]:
+        raise ErrorAbasto(
+            CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta contratación no tiene una transferencia por confirmar."
+        )
+    await sesion.execute(
+        text(
+            "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmada_en = now(), transferencia_confirmada_por = :u "
+            "WHERE id = :id"
+        ),
+        {"u": usuario_id, "id": solicitud_id},
+    )
+    await registrar_auditoria(
+        sesion,
+        Accion.EMPRESA_CONDICIONES_CAMBIADAS,
+        "solicitud_plan_pago",
+        solicitud_id,
+        {"id": solicitud_id, "transferencia_confirmada": False},
+        {"id": solicitud_id, "transferencia_confirmada": True},
+        {"empresa_id": str(fila["empresa_id"])},
+        sin_empresa=True,
+    )
+    return fila
+
+
+async def transferencias_atrasadas(sesion: AsyncSession) -> int:
+    """El aviso al fundador: contrataciones cuya transferencia no confirmó en `transferencia_plazo_confirmacion_dias`.
+
+    TODO(definitiva): una alerta de plataforma y un correo del trabajador al vencer el plazo; hoy el panel lo calcula al abrir.
+    """
+    return int(
+        (
+            await sesion.execute(
+                text(
+                    "SELECT count(*) FROM abasto.solicitud_plan_pago WHERE estado = 'activo' "
+                    "AND transferencia_confirmada_en IS NULL AND transferencia_confirmar_antes_de < now()"
+                )
+            )
+        ).scalar_one()
+    )
+
+
+_ESTADO_EMPRESA = text("SELECT estado, motivo_suspension FROM abasto.empresa WHERE id = :id FOR UPDATE")
+
+
+async def suspender(sesion: AsyncSession, empresa_id: UUID, motivo: str, texto_motivo: str | None) -> None:
+    """Suspende una empresa activa (00 §6.1). Su gente no entra hasta que el fundador la reactive; no se borra nada."""
+    actual = (await sesion.execute(_ESTADO_EMPRESA, {"id": empresa_id})).mappings().first()
+    if actual is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    if actual["estado"] != "activa":
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Solo se suspende una empresa activa.")
+    await sesion.execute(
+        text(
+            "UPDATE abasto.empresa SET estado = 'suspendida', motivo_suspension = :m, motivo_suspension_texto = :t, "
+            "suspendida_en = now() WHERE id = :id"
+        ),
+        {"m": motivo, "t": texto_motivo, "id": empresa_id},
+    )
+    await registrar_auditoria(
+        sesion,
+        Accion.EMPRESA_SUSPENDIDA,
+        "empresa",
+        empresa_id,
+        {"id": empresa_id, "estado": "activa"},
+        {"id": empresa_id, "estado": "suspendida", "motivo_suspension": motivo},
+        {"empresa_id": str(empresa_id)},
+        sin_empresa=True,
+    )
+
+
+async def reactivar(sesion: AsyncSession, empresa_id: UUID) -> None:
+    actual = (await sesion.execute(_ESTADO_EMPRESA, {"id": empresa_id})).mappings().first()
+    if actual is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    if actual["estado"] != "suspendida":
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="La empresa no está suspendida.")
+    await sesion.execute(
+        text(
+            "UPDATE abasto.empresa SET estado = 'activa', motivo_suspension = NULL, motivo_suspension_texto = NULL, "
+            "suspendida_en = NULL WHERE id = :id"
+        ),
+        {"id": empresa_id},
+    )
+    await registrar_auditoria(
+        sesion,
+        Accion.EMPRESA_REACTIVADA,
+        "empresa",
+        empresa_id,
+        {"id": empresa_id, "estado": "suspendida", "motivo_suspension": actual["motivo_suspension"]},
+        {"id": empresa_id, "estado": "activa"},
+        {"empresa_id": str(empresa_id)},
+        sin_empresa=True,
+    )
+
+
+_ORDEN_DE_PLAN: Final = {"una_sucursal": 0, "pago": 1, "corporativo": 2}
+_PLAN_VIGENTE = text(
+    "SELECT pa.id, p.codigo, pa.precio_acordado_clp, pa.forma_cobro, pa.limites_propios "
+    "FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = :e AND pa.hasta IS NULL FOR UPDATE OF pa"
+)
+
+
+def _clp(valor: Decimal | None) -> int | None:
+    return None if valor is None else int(valor)
+
+
+async def cambiar_plan(
+    sesion: AsyncSession,
+    empresa_id: UUID,
+    usuario_id: UUID,
+    *,
+    plan_codigo: str | None,
+    precio_acordado_clp: Decimal | None,
+    forma_cobro: str | None,
+    limites_propios: Mapping[str, Valor] | None,
+    motivo: str,
+) -> UUID:
+    """Bajar de plan o cambiar las condiciones (precio, cobro, límites): cierra el plan vigente y abre otro, auditado.
+
+    `plan_codigo` nulo deja el mismo plan. Solo baja (Corporativo → Premium → 1 sucursal); subir es una contratación.
+    TODO(definitiva): al bajar a «1 sucursal» con varias sucursales activas, elegir cuál queda (RF-ADM-013).
+    """
+    await _empresa(sesion, empresa_id)
+    actual = (await sesion.execute(_PLAN_VIGENTE, {"e": empresa_id})).mappings().first()
+    if actual is None or actual["codigo"] not in PLANES_ELEGIBLES:
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="La empresa no tiene un plan de pago.")
+    destino = plan_codigo or str(actual["codigo"])
+    if _ORDEN_DE_PLAN[destino] > _ORDEN_DE_PLAN[str(actual["codigo"])]:
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Para subir de plan, la empresa contrata desde Abasto.")
+    precio = precio_acordado_clp if precio_acordado_clp is not None else actual["precio_acordado_clp"]
+    cobro = forma_cobro or actual["forma_cobro"]
+    limites = dict(limites_propios) if limites_propios is not None else dict(actual["limites_propios"] or {})
+    nuevo = await asignar_plan(
+        sesion,
+        empresa_id,
+        destino,
+        motivo,
+        limites_propios=limites,
+        activado_por=usuario_id,
+        precio_acordado_clp=precio,
+        forma_cobro=cobro,
+    )
+    await registrar_auditoria(
+        sesion,
+        Accion.EMPRESA_CONDICIONES_CAMBIADAS,
+        FILA_PLAN_ASIGNADO,
+        nuevo,
+        {
+            "plan_codigo": actual["codigo"],
+            "precio_acordado_clp": _clp(actual["precio_acordado_clp"]),
+            "forma_cobro": actual["forma_cobro"],
+            "limites_propios": actual["limites_propios"],
+        },
+        {"plan_codigo": destino, "precio_acordado_clp": _clp(precio), "forma_cobro": cobro, "limites_propios": limites},
+        {"empresa_id": str(empresa_id), "motivo": motivo},
+        sin_empresa=True,
+    )
+    return nuevo

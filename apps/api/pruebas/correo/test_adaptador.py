@@ -182,6 +182,10 @@ def test_plantillas_de_cuenta() -> None:
             "Bloqueamos tu entrada a Abasto por unos minutos",
             {"minutos": "15", "enlace_recuperar": recuperar},
         ),
+        "contratacion": (
+            "[Abasto] Contrataste el plan 1 sucursal: Ferretería Uno",
+            {"titulo": "Contrataste el plan 1 sucursal", "empresa": "Ferretería Uno", "detalle": "Mensual, 2 UF/mes + IVA."},
+        ),
     }
     otras = {"invitacion", "aviso", "aviso_obligatorio", "oc_proveedor", "oc_seguimiento"}  # las de OC: comprador digital
     assert set(esperados) | otras == set(PLANTILLAS)

@@ -281,12 +281,23 @@ def _todas() -> dict[str, Plantilla]:
             None,
             "Este correo lo envió {empresa} con Abasto.",
         ),
+        _plantilla(
+            "contratacion",
+            "[Abasto] {titulo}: {empresa}",
+            ("titulo", "empresa", "detalle"),
+            "Hola:\n\n{titulo}.\n\nEmpresa: {empresa}\n\n{detalle}\n\nEquipo Abasto\n",
+            "{titulo}",
+            ["Empresa: {empresa}", "{detalle}"],
+            None,
+            "Te escribimos porque hubo un cambio en el plan o la contratación de Abasto.",
+        ),
     ]
     return {p.codigo: p for p in lista}
 
 
 PLANTILLAS: Mapping[str, Plantilla] = _todas()
-"""Las nueve plantillas de la Tarea 7 y las dos del correo al proveedor (comprador digital, 05 RF-ABA-142 y RF-ABA-143)."""
+"""Las nueve plantillas de la Tarea 7, las dos del correo al proveedor (comprador digital, 05 RF-ABA-142 y RF-ABA-143) y la de
+la contratación directa (01 RF-PLAT-073.CA4)."""
 
 
 # ----------------------------------------------------------------------------------------------------------- reemplazo

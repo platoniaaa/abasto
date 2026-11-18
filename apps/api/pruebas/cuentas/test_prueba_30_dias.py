@@ -20,8 +20,8 @@ def test_la_empresa_nueva_parte_en_prueba_con_todo_y_su_termino(cuentas: Any) ->
     vence = datetime.fromisoformat(sesion["prueba_vence_en"])
     assert timedelta(days=29, hours=23) < vence - datetime.now(UTC) <= timedelta(days=30)
     plan = cuentas.cliente.get("/api/v1/plan", headers=cuentas.cabeceras(ana, a, con_clave=False)).json()
-    assert [p["codigo"] for p in plan["planes_elegibles"]] == ["una_sucursal", "pago"]
-    assert [p["nombre"] for p in plan["planes_elegibles"]] == ["1 sucursal", "Multisucursal"]
+    assert [p["codigo"] for p in plan["planes_elegibles"]] == ["pago", "corporativo"]
+    assert [p["nombre"] for p in plan["planes_elegibles"]] == ["Premium", "Corporativo"]
     assert plan["puede_pedir_pago"] is True
 
 

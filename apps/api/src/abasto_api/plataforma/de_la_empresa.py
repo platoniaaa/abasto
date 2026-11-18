@@ -5,7 +5,9 @@ TODO(definitiva): avisos y correo de confirmación con `enlace_agenda_externa` (
 (RF-PLAT-090.CA2, B10) y el vencimiento por el trabajador (RF-ADM-040.CA5, RF-ADM-042.CA2).
 """
 
-from typing import Any, Final
+import json
+from datetime import date
+from typing import Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import RowMapping, text
@@ -14,7 +16,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.errores import CodigoError, ErrorAbasto
-from abasto_api.planes import PLAN_DE_INTEGRACION, es_plan_sin_pago, plan_efectivo
+from abasto_api.planes import (
+    FILA_PLAN_ASIGNADO,
+    PLAN_DE_INTEGRACION,
+    PLANES_CON_INTEGRACION,
+    activar_plan_pago,
+    es_plan_sin_pago,
+    plan_efectivo,
+)
+from abasto_api.plataforma import precios
 from abasto_api.plataforma.panel import ABIERTAS, validar_duracion_soporte
 
 ORDEN_DE_ALCANCE: Final = {"lectura": 0, "lectura_escritura": 1}
@@ -22,8 +32,8 @@ ORDEN_DE_ALCANCE: Final = {"lectura": 0, "lectura_escritura": 1}
 _MIS_SOLICITUDES = text(
     """
     SELECT id, estado, origen, plan_codigo, contacto_nombre, contacto_correo, contacto_telefono, sucursales_estimadas,
-           fecha_llamada,
-           notas_cliente, creado_en, estado_cambiado_en, revision
+           fecha_llamada, notas_cliente, creado_en, estado_cambiado_en, revision, periodicidad, condiciones,
+           transferencia_confirmar_antes_de, transferencia_confirmada_en
       FROM abasto.solicitud_plan_pago ORDER BY creado_en DESC
     """
 )
@@ -104,6 +114,135 @@ async def crear_solicitud(
         {"id": nueva, "estado": "solicitada", "origen": "desde_abasto", "plan_codigo": plan_codigo},
     )
     return nueva
+
+
+Periodicidad = Literal["mensual", "anual"]
+
+
+async def _abierta_o_error(sesion: AsyncSession) -> None:
+    if not await puede_pedir_pago(sesion):
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Tu empresa no puede contratar un plan ahora.")
+    await sesion.execute(text("SELECT id FROM abasto.empresa WHERE id = app.empresa_actual() FOR UPDATE"))
+    abierta = (
+        await sesion.execute(
+            text("SELECT id, estado FROM abasto.solicitud_plan_pago WHERE estado = ANY(:a)"), {"a": list(ABIERTAS)}
+        )
+    ).first()
+    if abierta is not None:
+        raise ErrorAbasto(
+            CodigoError.SOLICITUD_ABIERTA,
+            mensaje="Tu empresa ya tiene una contratación en curso.",
+            detalle={"solicitud_id": str(abierta.id), "estado": abierta.estado},
+        )
+
+
+async def contratar(
+    sesion: AsyncSession,
+    usuario_id: UUID,
+    *,
+    plan_codigo: str,
+    periodicidad: Periodicidad,
+    contacto_nombre: str,
+    contacto_correo: str,
+    contacto_telefono: str | None,
+    sucursales_estimadas: int | None,
+    fecha_puesta_en_marcha: date | None,
+    notas_cliente: str | None,
+) -> dict[str, Any]:
+    """«Contratar» (01 RF-PLAT-073.CA4; decisión del fundador del 18-11-2026).
+
+    «1 sucursal» queda activa al confirmar: la solicitud nace `activo`, el plan se asigna en la misma transacción con cobro por
+    transferencia y el fundador tiene `transferencia_plazo_confirmacion_dias` para confirmar el pago (hoy no se ofrece en la web,
+    cambio del fundador del 18-11-2026, pero la API lo admite). Premium (`pago`) y Corporativo nacen en `llamada_agendada` con la
+    fecha de puesta en marcha elegida y siguen la integración de RF-PLAT-070 y RF-ADM-011; en Corporativo la carga de pedidos en
+    los portales B2B se coordina en la puesta en marcha (TODO(definitiva): la carga real en portales).
+    TODO(definitiva): precio en pesos con la UF del día al facturar; hoy `precio_acordado_clp` queda nulo y manda la UF.
+    """
+    await _abierta_o_error(sesion)
+    condiciones = await precios.vigentes(sesion)
+    # Sin precio fijado (Corporativo «a conversar»), la copia queda con `mensual_uf` nulo.
+    precio_plan = dict(condiciones["precios"]["planes"].get(plan_codigo) or {"mensual_uf": None, "puesta_en_marcha_uf": 0})
+    gratis = bool(precio_plan.get("puesta_en_marcha_gratis_anual")) and periodicidad == "anual"
+    precio_plan["puesta_en_marcha_a_pagar_uf"] = 0 if gratis else precio_plan.get("puesta_en_marcha_uf", 0)
+    precio_plan["iva_incluido"] = condiciones["precios"].get("iva_incluido", False)
+    directo = plan_codigo not in PLANES_CON_INTEGRACION
+    if not directo and fecha_puesta_en_marcha is None:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige la fecha de la puesta en marcha.")
+    if fecha_puesta_en_marcha is not None and fecha_puesta_en_marcha < date.today():
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="La fecha de la puesta en marcha no puede ser pasada.")
+    plazo = int(condiciones["transferencia_plazo_confirmacion_dias"] or 5)
+    nueva: UUID = (
+        await sesion.execute(
+            text(
+                """
+                INSERT INTO abasto.solicitud_plan_pago
+                    (estado, origen, plan_codigo, contacto_nombre, contacto_correo, contacto_telefono, sucursales_estimadas,
+                     notas_cliente, periodicidad, condiciones, fecha_llamada, agendada_en, activada_en,
+                     transferencia_confirmar_antes_de)
+                VALUES (:estado, 'desde_abasto', :plan, :nombre, :correo, :telefono, :sucursales, :notas, :periodicidad,
+                        CAST(:condiciones AS jsonb), :fecha,
+                        CASE WHEN :directo THEN NULL ELSE now() END,
+                        CASE WHEN :directo THEN now() END,
+                        CASE WHEN :directo THEN now() + make_interval(days => :plazo) END)
+                RETURNING id
+                """
+            ),
+            {
+                "estado": "activo" if directo else "llamada_agendada",
+                "plan": plan_codigo,
+                "nombre": contacto_nombre,
+                "correo": contacto_correo,
+                "telefono": contacto_telefono,
+                "sucursales": sucursales_estimadas,
+                "notas": notas_cliente,
+                "periodicidad": periodicidad,
+                "condiciones": json.dumps(precio_plan),
+                "fecha": None if directo else fecha_puesta_en_marcha,
+                "directo": directo,
+                "plazo": plazo,
+            },
+        )
+    ).scalar_one()
+    estado = "activo" if directo else "llamada_agendada"
+    await registrar_auditoria(
+        sesion,
+        Accion.SOLICITUD_PLAN_CREADA,
+        "solicitud_plan_pago",
+        nueva,
+        None,
+        {"id": nueva, "estado": estado, "origen": "desde_abasto", "plan_codigo": plan_codigo, "periodicidad": periodicidad},
+    )
+    if directo:
+        empresa_id = (await sesion.execute(text("SELECT app.empresa_actual()"))).scalar_one()
+        plan_id = await activar_plan_pago(
+            sesion,
+            empresa_id,
+            activado_por=usuario_id,
+            solicitud_plan_pago_id=nueva,
+            precio_acordado_clp=None,
+            forma_cobro="transferencia",
+            limites_propios=None,
+            motivo=f"Contratación directa ({periodicidad})",
+            codigo=plan_codigo,
+        )
+        await registrar_auditoria(
+            sesion,
+            Accion.PLAN_ASIGNADO_CREADO,
+            FILA_PLAN_ASIGNADO,
+            plan_id,
+            None,
+            {"id": plan_id, "plan_codigo": plan_codigo, "forma_cobro": "transferencia", "periodicidad": periodicidad},
+            {"solicitud_plan_pago_id": str(nueva)},
+        )
+    return {
+        "id": nueva,
+        "estado": estado,
+        "plan_codigo": plan_codigo,
+        "periodicidad": periodicidad,
+        "condiciones": precio_plan,
+        "transferencia_datos": condiciones["transferencia_datos"] if directo else None,
+        "enlace_agenda": condiciones["enlace_agenda"],
+    }
 
 
 async def _fila(sesion: AsyncSession, tabla: str, fila_id: UUID) -> RowMapping:
