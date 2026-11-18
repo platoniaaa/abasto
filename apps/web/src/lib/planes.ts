@@ -1,5 +1,6 @@
-// Los planes que muestra la portada (00 §7.2, decisión del fundador del 17-11-2026): una prueba de 30 días con todo, y al
-// terminarla, dos planes de pago con precio a conversar. La API manda con los límites reales (tabla `plan`).
+// Los planes que muestra la portada (00 §7.2, decisiones del fundador del 17-11-2026 y del 18-11-2026): una prueba de 30 días
+// con todo y, al terminarla, dos planes de pago con precio visible en UF + IVA. Los precios salen de `GET /api/v1/precios`
+// (clave `precios_planes` de `configuracion_plataforma`, que el fundador edita en el panel). La API manda con los límites.
 // TODO(definitiva): leerlos del catálogo `plan` vigente (00 §5.1) a través de la API, en vez de repetirlos aquí.
 
 export type CodigoPlan = "una_sucursal" | "pago";
@@ -7,8 +8,6 @@ export type CodigoPlan = "una_sucursal" | "pago";
 export type PlanPublico = {
   codigo: CodigoPlan;
   nombre: string;
-  precio: string;
-  detallePrecio: string;
   resumen: string;
   incluye: string[];
   accion: { texto: string; href: string };
@@ -25,8 +24,6 @@ export const PLANES: readonly PlanPublico[] = [
   {
     codigo: "una_sucursal",
     nombre: "1 sucursal",
-    precio: "A conversar",
-    detallePrecio: "según tu operación",
     resumen: "Para el local que quiere dejar de comprar a ojo.",
     incluye: ["1 sucursal", "30 usuarios", "Hasta 50.000 productos", "Abastin de forma permanente"],
     accion: { texto: "Prueba 30 días gratis", href: "/registro?plan=una_sucursal" },
@@ -34,8 +31,6 @@ export const PLANES: readonly PlanPublico[] = [
   {
     codigo: "pago",
     nombre: "Multisucursal",
-    precio: "A conversar",
-    detallePrecio: "según tu operación",
     resumen: "Para la pyme con varias sucursales y una bodega que las abastece.",
     incluye: [
       "Hasta 16 sucursales, con bodega central y traslados entre ellas",
@@ -46,6 +41,33 @@ export const PLANES: readonly PlanPublico[] = [
     accion: { texto: "Prueba 30 días gratis", href: "/registro?plan=pago" },
   },
 ];
+
+/** Los precios de un plan, como los guarda `configuracion_plataforma.precios_planes`. */
+export type PrecioPlan = {
+  mensual_uf: number;
+  sucursal_adicional_uf: number | null;
+  puesta_en_marcha_uf: number;
+  puesta_en_marcha_gratis_anual: boolean;
+};
+
+export type Precios = { moneda: "UF"; iva_incluido: boolean; planes: Record<CodigoPlan, PrecioPlan> };
+
+const uf = (n: number) => `${n.toLocaleString("es-CL", { maximumFractionDigits: 2 })} UF`;
+
+/** «2 UF/mes + IVA» y su detalle («sin instalación», «+ 1 UF por sucursal adicional · …»). Sin precios: el texto anterior. */
+export function textoPrecio(precios: Precios | null | undefined, codigo: CodigoPlan): { precio: string; detalle: string } {
+  const p = precios?.planes[codigo];
+  if (!p) return { precio: "Precio en UF", detalle: "consulta el valor vigente" };
+  const iva = precios.iva_incluido ? "" : " + IVA";
+  const partes: string[] = [];
+  if (p.sucursal_adicional_uf) partes.push(`+ ${uf(p.sucursal_adicional_uf)} por sucursal adicional`);
+  if (p.puesta_en_marcha_uf > 0) {
+    partes.push(`puesta en marcha ${uf(p.puesta_en_marcha_uf)}${p.puesta_en_marcha_gratis_anual ? " (gratis con contrato anual)" : ""}`);
+  } else {
+    partes.push("sin instalación");
+  }
+  return { precio: `${uf(p.mensual_uf)}/mes${iva}`, detalle: partes.join(" · ") };
+}
 
 export const NOMBRE_PLAN: Record<string, string> = {
   prueba: "Prueba",

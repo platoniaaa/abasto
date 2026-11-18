@@ -22,7 +22,7 @@ from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
-from abasto_api.plataforma import panel, resumen
+from abasto_api.plataforma import panel, precios, resumen
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 
 enrutador = APIRouter(prefix="/plataforma", tags=["plataforma"])
@@ -337,3 +337,41 @@ async def terminar_acceso(
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await _revision(sesion, "acceso_soporte", acceso_id, revision)
         await panel.terminar_acceso(sesion, acceso_id, identidad.usuario_id)
+
+
+class PreciosPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mensual_uf: Annotated[Decimal, Field(ge=0, le=1000)]
+    sucursal_adicional_uf: Annotated[Decimal | None, Field(ge=0, le=1000)] = None
+    puesta_en_marcha_uf: Annotated[Decimal, Field(ge=0, le=1000)]
+    puesta_en_marcha_gratis_anual: bool = False
+
+
+class PreciosEntrada(ModeloEntrada):
+    una_sucursal: PreciosPlan
+    pago: PreciosPlan
+    transferencia_datos: Annotated[str | None, Field(max_length=500)] = None
+    transferencia_plazo_confirmacion_dias: Annotated[int, Field(ge=1, le=60)]
+    enlace_agenda: Annotated[str | None, Field(max_length=300)] = None
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+@enrutador.get("/precios", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
+async def ver_precios(solicitud: Request) -> dict[str, Any]:
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return await precios.vigentes(sesion)
+
+
+@enrutador.put("/precios", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
+async def guardar_precios(solicitud: Request, cuerpo: PreciosEntrada) -> dict[str, Any]:
+    """Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return await precios.guardar(
+            sesion,
+            planes={"una_sucursal": cuerpo.una_sucursal.model_dump(), "pago": cuerpo.pago.model_dump()},
+            transferencia_datos=cuerpo.transferencia_datos,
+            plazo_dias=cuerpo.transferencia_plazo_confirmacion_dias,
+            enlace_agenda=cuerpo.enlace_agenda,
+            motivo=cuerpo.motivo.strip(),
+        )

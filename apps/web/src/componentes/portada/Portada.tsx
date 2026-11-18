@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { PLANES, PRUEBA } from "../../lib/planes";
+import { PLANES, type Precios, PRUEBA, textoPrecio } from "../../lib/planes";
 
 const PROBLEMAS = [
   {
@@ -66,7 +66,7 @@ const PREGUNTAS = [
 ];
 
 /** La portada pública: qué es Abasto, cómo funciona, Abastin, los planes y el acceso. No lee la sesión. */
-export function Portada() {
+export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
   return (
     <div className="pt">
       <a className="saltar" href="#contenido">
@@ -238,7 +238,7 @@ export function Portada() {
                   <h3>{plan.nombre}</h3>
                   <p className="pt-plan__resumen">{plan.resumen}</p>
                   <p className="pt-plan__precio">
-                    <strong>{plan.precio}</strong> <span>{plan.detallePrecio}</span>
+                    <strong>{textoPrecio(precios, plan.codigo).precio}</strong> <span>{textoPrecio(precios, plan.codigo).detalle}</span>
                   </p>
                   <ul className="pt-plan__incluye">
                     {plan.incluye.map((item) => (
@@ -251,7 +251,7 @@ export function Portada() {
                 </li>
               ))}
             </ul>
-            <p className="pt-nota">Valores de referencia; pueden cambiar antes del lanzamiento.</p>
+            <p className="pt-nota">Precios en UF más IVA, por mes. Puedes pagar mes a mes o con contrato anual.</p>
           </div>
         </section>
 

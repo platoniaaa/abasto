@@ -1182,6 +1182,16 @@ Las demás claves de plataforma que usa este capítulo ya están en 00 §8.6: `a
 
 ---
 
+#### RF-PLAT-073 · Precios visibles y contratación directa
+
+- **Etapa:** B1 · **Decisión del fundador:** 18-11-2026 (00 §7.2)
+- **Descripción:** los planes se muestran con precio en UF + IVA leído de `configuracion_plataforma.precios_planes`; el fundador lo edita en el panel sin tocar código. El cliente contrata directo: 1 sucursal queda activa al confirmar (pago por transferencia que el fundador confirma); Multisucursal pide fecha de puesta en marcha y sigue la integración (RF-PLAT-070). Mensual o anual.
+- **Criterios de aceptación:**
+  1. **CA1 (ubicuo).** La portada (`GET /api/v1/precios`, sin sesión, solo `precios_planes` y `enlace_agenda_externa`), `/plan` y el aviso de fin de prueba deben mostrar el precio vigente de cada plan; ningún texto dice "a conversar".
+  2. **CA2 (por evento).** Cuando el fundador guarda precios o condiciones (`PUT /api/v1/plataforma/precios`, `plataforma.planes.gestionar`), Abasto debe insertar filas nuevas de `configuracion_plataforma` que rigen desde ese momento y auditar `precios_planes.cambiados` con el antes y el después.
+  3. **CA3 (no deseado).** Un precio fuera de 0 a 1.000 UF, un plazo de confirmación fuera de 1 a 60 días o un enlace de agenda sin `https://` se rechazan con 422; nadie que no sea el super-admin cambia precios (403).
+  4. **CA4 (por evento).** [PENDIENTE en el prototipo] "Contratar" 1 sucursal deja el plan activo y la transferencia por confirmar; si el fundador no la confirma en `transferencia_plazo_confirmacion_dias`, aviso. Multisucursal pide fecha de puesta en marcha. Correo al fundador y al cliente en cada cambio de solicitud o contratación. En el panel: suspender, bajar de plan y cambiar condiciones, auditado (`empresa.condiciones_cambiadas`).
+
 ## 6. Interfaces
 
 ### 6.1 Lo que define este capítulo

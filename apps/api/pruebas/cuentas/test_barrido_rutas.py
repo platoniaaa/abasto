@@ -27,6 +27,7 @@ from abasto_api.permisos import MATRIZ, Accion, Actor
 _PREFIJO = "/api/v1"
 _SIN_PERMISO_DE_MATRIZ = {
     ("GET", "/salud"),
+    ("GET", "/precios"),
     ("GET", "/salud/lista"),
     ("GET", "/sesion"),
     ("POST", "/sesion/empresa_activa"),

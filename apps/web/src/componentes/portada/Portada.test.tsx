@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
-import { diasRestantes, planElegido, PLANES } from "../../lib/planes";
+import { diasRestantes, planElegido, PLANES, type Precios, textoPrecio } from "../../lib/planes";
 import { Portada } from "./Portada";
 
 const html = renderToStaticMarkup(<Portada />);
@@ -18,7 +18,7 @@ test("la portada ofrece la prueba de 30 días y los dos planes de pago (decisió
   expect(una?.nombre).toBe("1 sucursal");
   expect(multi?.nombre).toBe("Multisucursal");
   expect(multi?.incluye.join(" ")).toMatch(/16 sucursales.*bodega central.*30 usuarios.*50\.000 productos/);
-  expect(PLANES.every((p) => p.precio === "A conversar")).toBe(true);
+  expect(html).not.toContain("A conversar");
   expect(html).toContain("Prueba 30 días gratis");
   expect(html).toContain('href="/registro?plan=pago"');
   expect(html).toContain('href="/registro?plan=una_sucursal"');
@@ -44,4 +44,24 @@ test("los días restantes de la prueba se redondean hacia arriba y no bajan de c
   expect(diasRestantes("2026-11-18T11:00:00-03:00", ahora)).toBe(1);
   expect(diasRestantes("2026-12-17T12:00:00-03:00", ahora)).toBe(30);
   expect(diasRestantes("2026-11-10T12:00:00-03:00", ahora)).toBe(0);
+});
+
+const PRECIOS: Precios = {
+  moneda: "UF",
+  iva_incluido: false,
+  planes: {
+    una_sucursal: { mensual_uf: 2, sucursal_adicional_uf: null, puesta_en_marcha_uf: 0, puesta_en_marcha_gratis_anual: false },
+    pago: { mensual_uf: 4, sucursal_adicional_uf: 1, puesta_en_marcha_uf: 5, puesta_en_marcha_gratis_anual: true },
+  },
+};
+
+test("los precios visibles salen de la configuración, en UF + IVA (decisión del fundador, 18-11-2026)", () => {
+  expect(textoPrecio(PRECIOS, "una_sucursal")).toEqual({ precio: "2 UF/mes + IVA", detalle: "sin instalación" });
+  expect(textoPrecio(PRECIOS, "pago")).toEqual({
+    precio: "4 UF/mes + IVA",
+    detalle: "+ 1 UF por sucursal adicional · puesta en marcha 5 UF (gratis con contrato anual)",
+  });
+  const conPrecios = renderToStaticMarkup(<Portada precios={PRECIOS} />);
+  expect(conPrecios).toContain("2 UF/mes + IVA");
+  expect(conPrecios).toContain("4 UF/mes + IVA");
 });

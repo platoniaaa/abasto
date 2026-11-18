@@ -104,3 +104,30 @@ export async function entrarEnSoporte(empresaId: string, accesoId: string) {
   (await cookies()).set(COOKIE_ACCESO_SOPORTE, accesoId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 12 * 3600 });
   redirect("/inicio");
 }
+
+const uf = (d: FormData, n: string) => {
+  const v = texto(d, n);
+  return v === null ? null : Number(v.replace(",", "."));
+};
+
+/** Precios en UF + IVA y condiciones de contratación (decisión del fundador del 18-11-2026): filas nuevas de configuración. */
+export async function guardarPrecios(datos: FormData) {
+  const plan = (c: string) => ({
+    mensual_uf: uf(datos, `${c}_mensual_uf`),
+    sucursal_adicional_uf: uf(datos, `${c}_sucursal_adicional_uf`),
+    puesta_en_marcha_uf: uf(datos, `${c}_puesta_en_marcha_uf`) ?? 0,
+    puesta_en_marcha_gratis_anual: datos.get(`${c}_gratis_anual`) === "1",
+  });
+  const r = await llamarApi("/api/v1/plataforma/precios", {
+    metodo: "PUT",
+    cuerpo: {
+      una_sucursal: plan("una_sucursal"),
+      pago: plan("pago"),
+      transferencia_datos: texto(datos, "transferencia_datos"),
+      transferencia_plazo_confirmacion_dias: entero(datos, "transferencia_plazo_confirmacion_dias") ?? 5,
+      enlace_agenda: texto(datos, "enlace_agenda"),
+      motivo: texto(datos, "motivo") ?? "",
+    },
+  });
+  volver("/plataforma/precios", r, "Guardé los precios. Rigen desde ya en la portada y en /plan.");
+}

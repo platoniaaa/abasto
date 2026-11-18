@@ -5,7 +5,7 @@ import { Fragment } from "react";
 
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
-import { NOMBRE_PLAN, diasRestantes } from "../../../lib/planes";
+import { type CodigoPlan, NOMBRE_PLAN, type Precios, diasRestantes, textoPrecio } from "../../../lib/planes";
 import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
 
 type Solicitud = { id: string; estado: string; plan_codigo: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
@@ -21,6 +21,8 @@ type Plan = {
   prueba_vence_en: string | null;
   prueba_vencida: boolean;
   planes_elegibles: PlanElegible[];
+  precios: Precios | null;
+  enlace_agenda: string | null;
 };
 type Acceso = {
   id: string;
@@ -122,7 +124,12 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
       </section>
       <section className="tarjeta mb" aria-labelledby="t-pago">
         <h2 id="t-pago">Elige tu plan</h2>
-        <p className="sec">Dos planes, con precio a conversar según tu operación. Lo activamos contigo en una llamada y no pierdes nada de lo que cargaste.</p>
+        <p className="sec">Dos planes con precio en UF más IVA, mes a mes o con contrato anual. No pierdes nada de lo que cargaste.</p>
+        {plan.enlace_agenda && (
+          <p className="sec">
+            ¿Dudas? <a href={plan.enlace_agenda} target="_blank" rel="noreferrer">Agenda una llamada con el fundador</a>.
+          </p>
+        )}
         {s && <p className="sin-margen">Elegiste el plan {NOMBRE_PLAN[s.plan_codigo] ?? s.plan_codigo}.</p>}
         {s?.estado === "solicitada" && <p>Recibimos tu solicitud. Falta agendar la llamada.</p>}
         {s?.estado === "llamada_agendada" && <p>Tu llamada con Abasto es el {fecha(s.fecha_llamada)}.</p>}
@@ -145,8 +152,8 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
                   <span className="sec">
                     {" "}
                     · {x.limite_sucursales === 1 ? "1 sucursal" : `hasta ${x.limite_sucursales} sucursales`}
-                    {x.red_multisucursal && ", bodega central y traslados"} · {x.limite_usuarios} usuarios · hasta {x.limite_productos.toLocaleString("es-CL")} productos ·
-                    precio a conversar
+                    {x.red_multisucursal && ", bodega central y traslados"} · {x.limite_usuarios} usuarios · hasta {x.limite_productos.toLocaleString("es-CL")} productos ·{" "}
+                    <strong>{textoPrecio(plan.precios, x.codigo as CodigoPlan).precio}</strong> ({textoPrecio(plan.precios, x.codigo as CodigoPlan).detalle})
                   </span>
                 </label>
               ))}

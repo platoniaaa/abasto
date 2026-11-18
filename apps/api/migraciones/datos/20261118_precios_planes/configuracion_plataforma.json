@@ -1,0 +1,21 @@
+{
+  "precios_planes": {
+    "valor": {
+      "moneda": "UF",
+      "iva_incluido": false,
+      "planes": {
+        "una_sucursal": {"mensual_uf": 2, "sucursal_adicional_uf": null, "puesta_en_marcha_uf": 0, "puesta_en_marcha_gratis_anual": false},
+        "pago": {"mensual_uf": 4, "sucursal_adicional_uf": 1, "puesta_en_marcha_uf": 5, "puesta_en_marcha_gratis_anual": true}
+      }
+    },
+    "motivo": "Precios visibles de los dos planes, en UF + IVA (decisión del fundador, 18-11-2026); el fundador los edita en el panel"
+  },
+  "transferencia_datos": {
+    "valor": null,
+    "motivo": "Datos de transferencia para el pago del plan 1 sucursal; los carga el fundador en el panel (18-11-2026)"
+  },
+  "transferencia_plazo_confirmacion_dias": {
+    "valor": 5,
+    "motivo": "Días para que el fundador confirme la transferencia antes del aviso (decisión del fundador, 18-11-2026)"
+  }
+}

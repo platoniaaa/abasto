@@ -13,6 +13,7 @@ export function MarcoPlataforma({ nombre, abiertas, children }: { nombre: string
   const enlaces = [
     { ruta: "/plataforma", texto: "Empresas", activo: actual === "/plataforma" || actual.startsWith("/plataforma/empresas") },
     { ruta: "/plataforma/solicitudes", texto: "Solicitudes", activo: actual.startsWith("/plataforma/solicitudes") },
+    { ruta: "/plataforma/precios", texto: "Precios", activo: actual.startsWith("/plataforma/precios") },
   ];
   return (
     <div className="app">

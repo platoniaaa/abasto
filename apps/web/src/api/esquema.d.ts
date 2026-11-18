@@ -1217,6 +1217,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/precios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Precios */
+        get: operations["ver_precios_api_v1_plataforma_precios_get"];
+        /**
+         * Guardar Precios
+         * @description Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas.
+         */
+        put: operations["guardar_precios_api_v1_plataforma_precios_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/solicitudes_plan_pago": {
         parameters: {
             query?: never;
@@ -1326,6 +1347,23 @@ export interface paths {
         put?: never;
         /** Integrar */
         post: operations["integrar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__integrar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/precios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Precios */
+        get: operations["ver_precios_api_v1_precios_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2875,6 +2913,33 @@ export interface components {
             id: string;
             /** Nombre */
             nombre: string | null;
+        };
+        /** PreciosEntrada */
+        PreciosEntrada: {
+            /** Enlace Agenda */
+            enlace_agenda?: string | null;
+            /** Motivo */
+            motivo: string;
+            pago: components["schemas"]["PreciosPlan"];
+            /** Transferencia Datos */
+            transferencia_datos?: string | null;
+            /** Transferencia Plazo Confirmacion Dias */
+            transferencia_plazo_confirmacion_dias: number;
+            una_sucursal: components["schemas"]["PreciosPlan"];
+        };
+        /** PreciosPlan */
+        PreciosPlan: {
+            /** Mensual Uf */
+            mensual_uf: number | string;
+            /**
+             * Puesta En Marcha Gratis Anual
+             * @default false
+             */
+            puesta_en_marcha_gratis_anual: boolean;
+            /** Puesta En Marcha Uf */
+            puesta_en_marcha_uf: number | string;
+            /** Sucursal Adicional Uf */
+            sucursal_adicional_uf?: number | string | null;
         };
         /** PreguntaAbastin */
         PreguntaAbastin: {
@@ -5379,6 +5444,63 @@ export interface operations {
             };
         };
     };
+    ver_precios_api_v1_plataforma_precios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    guardar_precios_api_v1_plataforma_precios_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreciosEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listar_solicitudes_api_v1_plataforma_solicitudes_plan_pago_get: {
         parameters: {
             query?: {
@@ -5626,6 +5748,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_precios_api_v1_precios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

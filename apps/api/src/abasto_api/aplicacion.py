@@ -45,6 +45,7 @@ from abasto_api.rutas import (
     onboarding,
     panel_fundador,
     plan_y_soporte,
+    precios,
     registro,
     salud,
     sesion,
@@ -269,6 +270,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(abastin.enrutador)
     enrutador.include_router(comprador.enrutador)
     enrutador.include_router(aprobacion_canal.enrutador)
+    enrutador.include_router(precios.enrutador)
     enrutador.include_router(onboarding.enrutador)
     enrutador.include_router(enrutador_de_plataforma())
     enrutador.include_router(panel_fundador.enrutador)

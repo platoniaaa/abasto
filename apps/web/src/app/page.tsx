@@ -4,7 +4,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { Portada } from "../componentes/portada/Portada";
+import { llamarApiPublica } from "../lib/api";
 import { sesionActual } from "../lib/auth/sesion";
+import type { Precios } from "../lib/planes";
 
 export const metadata: Metadata = {
   title: "Abasto · Qué comprar, cuánto y cuándo",
@@ -14,5 +16,6 @@ export const metadata: Metadata = {
 /** "/": con sesión sigue llevando a la app, como antes; sin sesión muestra la portada pública. */
 export default async function Inicio() {
   if (await sesionActual()) redirect("/inicio");
-  return <Portada />;
+  const r = await llamarApiPublica<{ precios: Precios }>("/api/v1/precios");
+  return <Portada precios={r?.precios ?? null} />;
 }

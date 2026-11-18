@@ -3085,6 +3085,119 @@
         "title": "PersonaBreve",
         "type": "object"
       },
+      "PreciosEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "enlace_agenda": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enlace Agenda"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "pago": {
+            "$ref": "#/components/schemas/PreciosPlan"
+          },
+          "transferencia_datos": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transferencia Datos"
+          },
+          "transferencia_plazo_confirmacion_dias": {
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Transferencia Plazo Confirmacion Dias",
+            "type": "integer"
+          },
+          "una_sucursal": {
+            "$ref": "#/components/schemas/PreciosPlan"
+          }
+        },
+        "required": [
+          "una_sucursal",
+          "pago",
+          "transferencia_plazo_confirmacion_dias",
+          "motivo"
+        ],
+        "title": "PreciosEntrada",
+        "type": "object"
+      },
+      "PreciosPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "mensual_uf": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Mensual Uf"
+          },
+          "puesta_en_marcha_gratis_anual": {
+            "default": false,
+            "title": "Puesta En Marcha Gratis Anual",
+            "type": "boolean"
+          },
+          "puesta_en_marcha_uf": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Puesta En Marcha Uf"
+          },
+          "sucursal_adicional_uf": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal Adicional Uf"
+          }
+        },
+        "required": [
+          "mensual_uf",
+          "puesta_en_marcha_uf"
+        ],
+        "title": "PreciosPlan",
+        "type": "object"
+      },
       "PreguntaAbastin": {
         "additionalProperties": false,
         "properties": {
@@ -7648,6 +7761,71 @@
         ]
       }
     },
+    "/api/v1/plataforma/precios": {
+      "get": {
+        "operationId": "ver_precios_api_v1_plataforma_precios_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ver Precios Api V1 Plataforma Precios Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Precios",
+        "tags": [
+          "plataforma"
+        ]
+      },
+      "put": {
+        "description": "Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas.",
+        "operationId": "guardar_precios_api_v1_plataforma_precios_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreciosEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Guardar Precios Api V1 Plataforma Precios Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Precios",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
     "/api/v1/plataforma/solicitudes_plan_pago": {
       "get": {
         "description": "01 RF-ADM-010: la bandeja, con días en el estado actual.",
@@ -8146,6 +8324,29 @@
         "summary": "Integrar",
         "tags": [
           "plataforma"
+        ]
+      }
+    },
+    "/api/v1/precios": {
+      "get": {
+        "operationId": "ver_precios_api_v1_precios_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ver Precios Api V1 Precios Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Precios",
+        "tags": [
+          "plan"
         ]
       }
     },

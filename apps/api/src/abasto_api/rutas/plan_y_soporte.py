@@ -22,7 +22,7 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
-from abasto_api.plataforma import de_la_empresa
+from abasto_api.plataforma import de_la_empresa, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 
 enrutador = APIRouter(tags=["plan_y_soporte"])
@@ -74,6 +74,7 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         solicitudes = await de_la_empresa.mis_solicitudes(sesion)
         puede = await de_la_empresa.puede_pedir_pago(sesion)
         catalogo = await planes_elegibles(sesion)
+        condiciones = await precios.vigentes(sesion)
     abierta = next((s for s in solicitudes if s["estado"] in ("solicitada", "llamada_agendada", "integrando")), None)
     return {
         "plan_codigo": c6.plan_codigo,
@@ -87,6 +88,8 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         "prueba_vence_en": efectivo.prueba_vence_en,
         "prueba_vencida": efectivo.prueba_vencida,
         "planes_elegibles": catalogo,
+        "precios": condiciones["precios"],
+        "enlace_agenda": condiciones["enlace_agenda"],
     }
 
 

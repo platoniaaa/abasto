@@ -116,3 +116,14 @@ export async function llamarApi<T>(ruta: string, opciones?: OpcionesLlamada): Pr
   });
   return llamar<T>(ruta, opciones);
 }
+
+/** Las rutas públicas de la API (hoy solo `GET /api/v1/precios`): sin sesión. `null` si la API no responde. */
+export async function llamarApiPublica<T>(ruta: "/api/v1/precios"): Promise<T | null> {
+  try {
+    const { config } = obtenerAuth();
+    const respuesta = await fetch(`${config.urlApi}${ruta}`, { headers: { Accept: "application/json" }, cache: "no-store" });
+    return respuesta.ok ? ((await respuesta.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
