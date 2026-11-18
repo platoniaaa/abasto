@@ -127,6 +127,15 @@ Corre en local el equivalente de las 9 verificaciones de `verificaciones.yml`, s
 
 Las pruebas sueltas: `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`, y para la web `npm run prueba -w apps/web`, `npm run lint -w apps/web` y `npm run tipos -w apps/web`.
 
+**Si Windows bloquea el Python del `.venv`.** En el equipo del fundador, el Control inteligente de aplicaciones de Windows bloquea `.venv/Scripts/python.exe` y `uv run python` falla con «Una directiva de Control de aplicaciones bloqueó este archivo». No se toca esa protección: `infra/local/py.sh` (Git Bash) y `infra/local/py.ps1` (PowerShell) corren el intérprete base de uv que nombra `.venv/pyvenv.cfg`, con los paquetes del `.venv` por `PYTHONPATH`, y usan el del `.venv` cuando sí corre. Reemplazan a `uv run python` (antes, `uv sync --frozen`):
+
+```bash
+sh infra/local/py.sh -m pytest -p no:xdist apps/api/tests/cuentas   # una carpeta, sin paralelismo
+sh infra/local/py.sh -m infra.local.levantar
+```
+
+Los ganchos de Git, `levantar_3010.ps1` y `levantar_abasto.ps1` ya lo usan. `ABASTO_PY_BASE=1` fuerza el intérprete base.
+
 ## Prototipo del flujo de compra (solo local)
 
 Con la base levantada (sección 2), en Git Bash:
@@ -143,6 +152,8 @@ Abre `http://localhost:3000/entrar-local` (404 fuera del ambiente local) y sube,
 ## Recorrido de un cliente nuevo (solo local)
 
 Con la base levantada, en PowerShell: `powershell -ExecutionPolicy Bypass -File infra/local/levantar_3010.ps1 -Construir` deja la API en 8010 y la web en 3010 (`BETTER_AUTH_URL` coherente). Abre `http://localhost:3010/registro`. En local, el enlace de verificación aparece en pantalla. `/entrar-local` sigue como atajo.
+
+**Lanzador de doble clic.** `infra/local/levantar_abasto.cmd` abre su propia ventana y levanta, en orden, el PostgreSQL de este worktree (`postgres.exe` directo, en el `BD_PUERTO` de `.env`), la API en 8010, el trabajador y la web en 3010; compila la web si no hay compilación. Lo que ya escucha no se vuelve a levantar. Como no dependen de la sesión de Claude ni de otra terminal, siguen corriendo al cerrar la ventana. Para recompilar: `levantar_abasto.cmd -Construir` desde una terminal. Registros en `.local/logs` y `.local/pg`.
 
 **Abastin.** Lee `ANTHROPIC_API_KEY` del entorno de la API; la clave nunca va en un archivo. En esa misma terminal: `$env:ANTHROPIC_API_KEY = "<tu clave>"`, detén el proceso de 8010 y vuelve a correr el script. Sin clave, el panel muestra un aviso y el resto funciona.
 

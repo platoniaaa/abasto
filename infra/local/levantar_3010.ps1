@@ -18,6 +18,8 @@ foreach ($linea in Get-Content .env) {
 foreach ($par in $cambios.GetEnumerator()) { [Environment]::SetEnvironmentVariable($par.Key, $par.Value, 'Process') }
 New-Item -ItemType Directory -Force .local\logs | Out-Null
 $node = (Get-Command node).Source
+# Python con los paquetes del .venv; si el python.exe del .venv está bloqueado, el intérprete base de uv (infra/local/py.ps1).
+. "$PSScriptRoot\py.ps1" -SoloPreparar
 if ($Construir) {
   Push-Location apps\web
   cmd /c "`"$node`" ..\..\node_modules\next\dist\bin\next build > ..\..\.local\logs\build.log 2>&1"
@@ -25,7 +27,7 @@ if ($Construir) {
   Pop-Location
   if ($resultado -ne 0) { Get-Content .local\logs\build.log -Tail 30; exit 1 }
 }
-Start-Process -WindowStyle Hidden -FilePath "$raiz\.venv\Scripts\python.exe" -ArgumentList '-c', '"from abasto_api.principal import iniciar_api; iniciar_api()"' -RedirectStandardOutput .local\logs\api.log -RedirectStandardError .local\logs\api.err
+Start-Process -WindowStyle Hidden -FilePath $AbastoPython -ArgumentList '-c', '"from abasto_api.principal import iniciar_api; iniciar_api()"' -RedirectStandardOutput .local\logs\api.log -RedirectStandardError .local\logs\api.err
 # El trabajador manda los correos (invitaciones) al buzón local; con TRABAJADOR_EN_PROCESO=no corre aparte.
-Start-Process -WindowStyle Hidden -FilePath "$raiz\.venv\Scripts\python.exe" -ArgumentList '-c', '"from abasto_api.principal import iniciar_trabajador; iniciar_trabajador()"' -RedirectStandardOutput .local\logs\trabajador.log -RedirectStandardError .local\logs\trabajador.err
+Start-Process -WindowStyle Hidden -FilePath $AbastoPython -ArgumentList '-c', '"from abasto_api.principal import iniciar_trabajador; iniciar_trabajador()"' -RedirectStandardOutput .local\logs\trabajador.log -RedirectStandardError .local\logs\trabajador.err
 Start-Process -WindowStyle Hidden -WorkingDirectory "$raiz\apps\web" -FilePath $node -ArgumentList "$raiz\node_modules\next\dist\bin\next", 'start', '-p', '3010' -RedirectStandardOutput .local\logs\web.log -RedirectStandardError .local\logs\web.err
