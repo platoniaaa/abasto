@@ -49,12 +49,20 @@ const resultado = (nombre) => pagina.locator(".aviso", { hasText: `«${nombre}»
 // 1. Productos con columnas desconocidas: la persona elige y usa la propuesta por parecido.
 const productos = "01_productos_titulo_y_totales.xlsx";
 await subir(productos, "productos");
+// Repetible: si una corrida anterior dejó el mapeo recordado, se vuelve a "No usar" para partir como la primera vez.
+if ((await pagina.textContent("body")).includes("Como la vez anterior")) {
+  for (const col of ["#col-0", "#col-1"]) await pagina.selectOption(col, "");
+  await pagina.getByRole("button", { name: "Revisar con estos cambios" }).click();
+  await pagina.getByRole("button", { name: "Revisar con estos cambios" }).waitFor();
+}
 exigir(await confirmar().isDisabled(), "Con campos obligatorios sin columna no se debe poder confirmar");
 exigir((await pagina.textContent("body")).includes("Falta elegir la columna de: Código producto, Descripción"), "Debe nombrar lo que falta");
 await foto("01-columnas-sin-reconocer");
 await pagina.selectOption("#col-0", "codigo_producto");
 await pagina.selectOption("#col-1", "descripcion");
-await pagina.getByRole("button", { name: "Usar Unidad" }).click();
+const usarUnidad = pagina.getByRole("button", { name: "Usar Unidad" });
+if (await usarUnidad.count()) await usarUnidad.click();
+else await pagina.selectOption("#col-3", "unidad"); // ya recordada de una corrida anterior
 await pagina.getByRole("button", { name: "Revisar con estos cambios" }).click();
 await confirmar().waitFor();
 const limpieza = await pagina.getByRole("list", { name: "Qué limpiamos" }).textContent();
@@ -95,8 +103,11 @@ paso("duplicados fusionados con confirmación");
 // 4. Ventas por mes en CSV Latin-1 con punto y coma.
 const mensual = "03_ventas_mensuales_latin1.csv";
 await subir(mensual, "ventas");
-await pagina.getByRole("button", { name: "Usar Cantidad" }).click();
-await pagina.getByRole("button", { name: "Revisar con estos cambios" }).click();
+const usarCantidad = pagina.getByRole("button", { name: "Usar Cantidad" });
+if (await usarCantidad.count()) {
+  await usarCantidad.click();
+  await pagina.getByRole("button", { name: "Revisar con estos cambios" }).click();
+}
 await confirmar().waitFor();
 const texto = await pagina.textContent("body");
 exigir(texto.includes("ventas resumidas por mes") && texto.includes("Latin-1"), "Debe leer el CSV Latin-1 como ventas por mes");
@@ -110,7 +121,8 @@ paso("ventas mensuales");
 const stock = "04_stock_bom_coma.csv";
 await subir(stock, "stock");
 await pagina.selectOption("#col-2", "stock");
-await pagina.getByRole("button", { name: "Revisar con estos cambios" }).click();
+const revisarStock = pagina.getByRole("button", { name: "Revisar con estos cambios" });
+if (await revisarStock.count()) await revisarStock.click();
 await confirmar().waitFor();
 await confirmar().click();
 await resultado(stock).waitFor({ timeout: 60000 });
