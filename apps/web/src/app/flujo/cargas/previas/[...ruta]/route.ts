@@ -4,7 +4,7 @@ import { reenviar } from "../reenviar";
 
 const ID = "[0-9a-f-]{36}";
 const ACCIONES = new RegExp(`^${ID}/(analizar|confirmar|descartar)$`);
-const PARTE = new RegExp(`^${ID}/partes/\d{1,3}$`);
+const PARTE = new RegExp(`^${ID}/partes/[0-9]{1,3}$`);
 const ESTADO = new RegExp(`^${ID}$`);
 
 type Params = { params: Promise<{ ruta: string[] }> };
