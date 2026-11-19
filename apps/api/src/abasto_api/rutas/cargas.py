@@ -66,7 +66,7 @@ async def crear(solicitud: Request, cuerpo: CargaNueva) -> dict[str, Any]:
         return await cargas_previas.crear(sesion, cuerpo.tipo, cuerpo.nombre_archivo, cuerpo.tamano_bytes)
 
 
-@enrutador.put("/cargas/previas/{carga_id}/partes/{numero}", dependencies=_EDITAR)
+@enrutador.post("/cargas/previas/{carga_id}/partes/{numero}", dependencies=_EDITAR)
 async def subir_parte(solicitud: Request, carga_id: UUID, numero: int) -> dict[str, Any]:
     """Una parte del archivo (hasta 1 MB); el cuerpo son los bytes. Repetir una parte la reemplaza."""
     identidad = _identidad(solicitud)

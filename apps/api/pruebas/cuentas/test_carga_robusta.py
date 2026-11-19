@@ -24,7 +24,7 @@ def _subir(cuentas: Any, cab: dict[str, str], tipo: str, nombre: str, contenido:
     tope = creada["parte_max_bytes"]
     for numero in range(creada["partes"]):
         parte = contenido[numero * tope : (numero + 1) * tope]
-        r = cuentas.cliente.put(f"/api/v1/cargas/previas/{creada['id']}/partes/{numero}", content=parte, headers=cab)
+        r = cuentas.cliente.post(f"/api/v1/cargas/previas/{creada['id']}/partes/{numero}", content=parte, headers=cab)
         assert r.status_code == 200, r.text
     assert r.json() == {"recibidas": creada["partes"], "partes": creada["partes"]}
     return str(creada["id"])
@@ -112,9 +112,9 @@ def test_el_mapeo_recordado_y_las_cargas_son_de_cada_empresa(cuentas: Any) -> No
         ("post", f"/api/v1/cargas/previas/{carga_a}/analizar"),
         ("post", f"/api/v1/cargas/previas/{carga_a}/confirmar"),
         ("post", f"/api/v1/cargas/previas/{carga_a}/descartar"),
-        ("put", f"/api/v1/cargas/previas/{carga_a}/partes/0"),
+        ("post", f"/api/v1/cargas/previas/{carga_a}/partes/0"),
     ):
-        r = getattr(cuentas.cliente, metodo)(ruta, headers=cab_b, **({"content": b"x"} if metodo == "put" else {}))
+        r = getattr(cuentas.cliente, metodo)(ruta, headers=cab_b, **({"content": b"x"} if ruta.endswith("/0") else {}))
         assert r.status_code == 404, (ruta, r.text)
         assert "Tornillo" not in r.text
 

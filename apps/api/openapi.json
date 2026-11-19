@@ -7476,9 +7476,9 @@
       }
     },
     "/api/v1/cargas/previas/{carga_id}/partes/{numero}": {
-      "put": {
+      "post": {
         "description": "Una parte del archivo (hasta 1 MB); el cuerpo son los bytes. Repetir una parte la reemplaza.",
-        "operationId": "subir_parte_api_v1_cargas_previas__carga_id__partes__numero__put",
+        "operationId": "subir_parte_api_v1_cargas_previas__carga_id__partes__numero__post",
         "parameters": [
           {
             "in": "path",
@@ -7506,7 +7506,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Subir Parte Api V1 Cargas Previas  Carga Id  Partes  Numero  Put",
+                  "title": "Response Subir Parte Api V1 Cargas Previas  Carga Id  Partes  Numero  Post",
                   "type": "object"
                 }
               }

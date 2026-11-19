@@ -21,7 +21,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from abasto_api.bd.adaptador import ContextoC7, sesion_de_empresa
+from abasto_api.bd.adaptador import ContextoC7, punto_de_guardado, sesion_de_empresa
 from abasto_api.compras import lector, servicio
 from abasto_api.compras.planillas import CAMPOS, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -154,7 +154,7 @@ async def _probar_guardado(sesion: AsyncSession, tipo: TipoPlanilla, lectura: Le
     """Corre el guardado de `servicio`. Sin `quedarse`, o con errores, lo deshace: la base queda como estaba."""
     guardadas = 0
     try:
-        async with sesion.begin_nested():
+        async with punto_de_guardado(sesion):
             resultado = await servicio.cargar(sesion, tipo, lectura)
             guardadas = resultado.filas_guardadas
             if resultado.errores or not quedarse:

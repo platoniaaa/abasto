@@ -13,7 +13,7 @@ export const num = (n: number | null, decimales = 2) => (n === null ? "—" : n.
 /** Llama a la API y devuelve la respuesta sin interpretar: para subir y bajar archivos. `null` si no hay sesión. */
 export async function llamarApiCruda(
   ruta: string,
-  init: { metodo: "GET" | "POST" | "PUT"; cuerpo?: ArrayBuffer | string; tipo?: string } = { metodo: "GET" },
+  init: { metodo: "GET" | "POST"; cuerpo?: ArrayBuffer | string; tipo?: string } = { metodo: "GET" },
 ): Promise<Response | null> {
   const { auth, config } = obtenerAuth();
   let token: string;

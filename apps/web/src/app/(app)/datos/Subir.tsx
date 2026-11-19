@@ -105,7 +105,7 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
       if (!r.ok) throw new Error(creada.error?.mensaje ?? "No pudimos empezar a subir el archivo.");
       const trozos = partes(actual.size, creada.parte_max_bytes);
       for (const trozo of trozos) {
-        const parte = await fetch(`/flujo/cargas/previas/${creada.id}/partes/${trozo.numero}`, { method: "PUT", body: actual.slice(trozo.desde, trozo.hasta) });
+        const parte = await fetch(`/flujo/cargas/previas/${creada.id}/partes/${trozo.numero}`, { method: "POST", body: actual.slice(trozo.desde, trozo.hasta) });
         if (!parte.ok) throw new Error((await json(parte)).error?.mensaje ?? "Se cortó la subida. Inténtalo de nuevo.");
         setAvance(Math.round(((trozo.numero + 1) / trozos.length) * 100));
       }

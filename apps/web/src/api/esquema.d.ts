@@ -513,12 +513,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
         /**
          * Subir Parte
          * @description Una parte del archivo (hasta 1 MB); el cuerpo son los bytes. Repetir una parte la reemplaza.
          */
-        put: operations["subir_parte_api_v1_cargas_previas__carga_id__partes__numero__put"];
-        post?: never;
+        post: operations["subir_parte_api_v1_cargas_previas__carga_id__partes__numero__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5353,7 +5353,7 @@ export interface operations {
             };
         };
     };
-    subir_parte_api_v1_cargas_previas__carga_id__partes__numero__put: {
+    subir_parte_api_v1_cargas_previas__carga_id__partes__numero__post: {
         parameters: {
             query?: never;
             header?: never;
