@@ -371,3 +371,19 @@ def test_portal_no_disponible_fuera_del_plan_corporativo(cuentas: Any, encolador
     assert r.status_code == 200 and r.json()["estado"] == "portal_no_disponible"
     assert "plan Corporativo" in r.json()["mensaje"] and encolador.llamadas == []
     _ = empresa
+
+
+@pytest.mark.bd
+def test_enlace_publico_con_limite_de_tasa_por_token_y_por_ip(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from abasto_api.autenticacion.tasa import LimitadorTasa, LimiteTasa  # noqa: PLC0415
+    from abasto_api.rutas import proveedor_publico  # noqa: PLC0415
+
+    token = "a" * 43 + "." + "b" * 43
+    estados = [_publica(cuentas, "consultar", token).status_code for _ in range(21)]
+    assert estados == [404] * 20 + [429]
+    r = _publica(cuentas, "consultar", token)
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
+    monkeypatch.setattr(cuentas.cliente.app.state, "limitador", LimitadorTasa())
+    monkeypatch.setattr(proveedor_publico, "TASA_PROVEEDOR_POR_IP", LimiteTasa("proveedor_publico_por_ip_por_minuto", 3, 60))
+    otros = [_publica(cuentas, "consultar", f"{n}" * 43 + "." + "c" * 43).status_code for n in range(4)]
+    assert otros == [404, 404, 404, 429]

@@ -15,6 +15,7 @@ De empresa, con permiso de la matriz:
 TODO(definitiva): límite de tasa por IP en las públicas (`tasa_enlace_proveedor_por_minuto`).
 """
 
+import hashlib
 from collections.abc import Sequence
 from datetime import date
 from typing import Annotated, Literal
@@ -24,6 +25,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, registrar_ruta_publica_con_token
+from abasto_api.autenticacion.tasa import LimiteTasa
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
 from abasto_api.canales.mensajeria import nuevo_mensaje
 from abasto_api.compras import enlace_proveedor, proveedor_confirma
@@ -45,6 +47,11 @@ RUTA_CONFIRMAR = "/api/v1/proveedor/pedido/confirmar"
 RUTA_DESPACHAR = "/api/v1/proveedor/pedido/despachar"
 for _ruta in (RUTA_CONSULTAR, RUTA_CONFIRMAR, RUTA_DESPACHAR):
     registrar_ruta_publica_con_token("POST", _ruta)
+
+TASA_PROVEEDOR_POR_IP = LimiteTasa("proveedor_publico_por_ip_por_minuto", 60, 60)
+"""Consultas al enlace público por IP y minuto. TODO(definitiva): clave `tasa_*` de `configuracion_plataforma` (06 RF-SEG-017)."""
+TASA_PROVEEDOR_POR_TOKEN = LimiteTasa("proveedor_publico_por_token_por_minuto", 20, 60)
+"""Consultas por enlace (token) y minuto: un enlace filtrado no sirve para martillar la API."""
 
 PROVEEDOR_SIN_USUARIO = UUID(int=0)
 """El «usuario» de un mensaje simulado a un proveedor: el proveedor no tiene cuenta."""
@@ -89,7 +96,15 @@ def _clave(solicitud: Request) -> bytes:
     return enlace_proveedor.clave_de(solicitud.app.state.config.cursor_clave_hmac)
 
 
+def _limitar(solicitud: Request, token: str) -> None:
+    """Cuenta la petición por IP y por token (huella SHA-256, el token no queda en memoria) o responde 429."""
+    limitador = solicitud.app.state.limitador
+    limitador.consumir(TASA_PROVEEDOR_POR_IP, solicitud.client.host if solicitud.client is not None else "desconocido")
+    limitador.consumir(TASA_PROVEEDOR_POR_TOKEN, hashlib.sha256(token.encode()).hexdigest())
+
+
 def _enlace(solicitud: Request, token: str) -> Enlace:
+    _limitar(solicitud, token)
     try:
         return enlace_proveedor.verificar(_clave(solicitud), token)
     except EnlaceInvalido:
