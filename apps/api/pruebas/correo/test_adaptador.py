@@ -187,7 +187,14 @@ def test_plantillas_de_cuenta() -> None:
             {"titulo": "Contrataste el plan 1 sucursal", "empresa": "Ferretería Uno", "detalle": "Mensual, 2 UF/mes + IVA."},
         ),
     }
-    otras = {"invitacion", "aviso", "aviso_obligatorio", "oc_proveedor", "oc_seguimiento"}  # las de OC: comprador digital
+    otras = {
+        "invitacion",
+        "aviso",
+        "aviso_obligatorio",
+        "oc_proveedor",
+        "oc_proveedor_con_enlace",
+        "oc_seguimiento",
+    }  # las de OC: comprador digital
     assert set(esperados) | otras == set(PLANTILLAS)
     for codigo, (asunto_esperado, datos) in esperados.items():
         asunto, texto, _html = renderizar(codigo, datos)
