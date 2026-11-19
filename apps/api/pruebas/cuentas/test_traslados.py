@@ -190,7 +190,7 @@ def test_traslado_de_punta_a_punta_con_permisos_por_rol_y_sucursal(cuentas: Any,
     assert (r.status_code, r.json()["estado"]) == (200, "recibido_parcial"), r.text
     resto = {"lineas": [{"traslado_linea_id": linea["id"], "cantidad": "6"}]}
     assert _codigo(_post(cuentas, cab("dora"), traslado, "recibir", resto)) == (422, "VALIDACION")  # 30 + 6 > 35
-    resto = {"lineas": [{"traslado_linea_id": linea["id"], "cantidad": "3"}], "terminar": True}
+    resto: dict[str, Any] = {"lineas": [{"traslado_linea_id": linea["id"], "cantidad": "3"}], "terminar": True}
     r = _post(cuentas, cab("dora"), traslado, "recibir", resto)
     assert (r.status_code, r.json()["estado"]) == (200, "recibido"), r.text
     assert _codigo(_post(cuentas, cab("ana"), traslado, "anular", {"motivo": "Tarde"})) == (409, "TRANSICION_NO_PERMITIDA")
