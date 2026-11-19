@@ -188,10 +188,10 @@ def test_traslado_de_punta_a_punta_con_permisos_por_rol_y_sucursal(cuentas: Any,
     assert _codigo(_post(cuentas, cab("carla"), traslado, "recibir", parte)) == (403, "SIN_PERMISO")
     r = _post(cuentas, cab("dora"), traslado, "recibir", parte)
     assert (r.status_code, r.json()["estado"]) == (200, "recibido_parcial"), r.text
-    resto = {"lineas": [{"traslado_linea_id": linea["id"], "cantidad": "6"}]}
+    resto: dict[str, Any] = {"lineas": [{"traslado_linea_id": linea["id"], "cantidad": "6"}]}
     assert _codigo(_post(cuentas, cab("dora"), traslado, "recibir", resto)) == (422, "VALIDACION")  # 30 + 6 > 35
-    resto: dict[str, Any] = {"lineas": [{"traslado_linea_id": linea["id"], "cantidad": "3"}], "terminar": True}
-    r = _post(cuentas, cab("dora"), traslado, "recibir", resto)
+    terminado = {"lineas": [{"traslado_linea_id": linea["id"], "cantidad": "3"}], "terminar": True}
+    r = _post(cuentas, cab("dora"), traslado, "recibir", terminado)
     assert (r.status_code, r.json()["estado"]) == (200, "recibido"), r.text
     assert _codigo(_post(cuentas, cab("ana"), traslado, "anular", {"motivo": "Tarde"})) == (409, "TRANSICION_NO_PERMITIDA")
     final = cuentas.cliente.get(f"/api/v1/traslados/{traslado}", headers=cab("dora")).json()
