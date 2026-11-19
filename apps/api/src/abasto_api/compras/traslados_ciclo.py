@@ -25,6 +25,7 @@ from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import servicio
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.revision_fila import comprobar_revision
+from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos, registrar_comprobacion_de_pendientes
 
 TEXTO_ESTADO: Final = {
     "borrador": "Borrador",
@@ -39,6 +40,28 @@ ABIERTOS: Final = frozenset({"borrador", "aprobado", "en_preparacion"})
 """Los que todavía no salen: sus productos quedan marcados en la vista de sugeridos (RF-TRA-001.CA4)."""
 A_DESPACHAR: Final = frozenset({"aprobado", "en_preparacion"})
 EN_CAMINO: Final = frozenset({"enviado", "recibido_parcial"})
+
+
+async def _tiene_traslados(sesion: AsyncSession, sucursal_id: UUID) -> bool:
+    consulta = "SELECT EXISTS (SELECT 1 FROM abasto.traslado WHERE :s IN (sucursal_origen_id, sucursal_destino_id))"
+    return bool((await sesion.execute(text(consulta), {"s": sucursal_id})).scalar())
+
+
+async def _traslados_pendientes(sesion: AsyncSession, sucursal_id: UUID) -> dict[str, list[str]]:
+    """Los traslados que todavía no terminan impiden desactivar la sucursal (07 `SUCURSAL_CON_PENDIENTES`)."""
+    filas = await sesion.execute(
+        text(
+            "SELECT numero FROM abasto.traslado WHERE :s IN (sucursal_origen_id, sucursal_destino_id) "
+            "AND estado NOT IN ('recibido', 'anulado') ORDER BY numero"
+        ),
+        {"s": sucursal_id},
+    )
+    numeros = [f"TR N° {f.numero}" for f in filas]
+    return {"traslados": numeros} if numeros else {}
+
+
+registrar_comprobacion_de_datos("traslado", _tiene_traslados)
+registrar_comprobacion_de_pendientes("traslados", _traslados_pendientes)
 
 
 @dataclass(frozen=True)

@@ -769,7 +769,9 @@ El pie es fijo y nadie lo edita. `correo_contacto_plataforma` es la dirección d
 
 ### 3.8 Traslados (plan Pago)
 
-Ruta web: vista "Traslados" de `/sugerencias` (sugeridos) y `/traslados` (documentos). La máquina de estados es la de 00 §6.2. El número del traslado es correlativo por empresa, independiente del de las OC, y nunca se reutiliza. Cuánto y entre quiénes trasladar lo calcula 03 (`resultado_traslado`); este capítulo convierte esa sugerencia en un documento y lo sigue.
+Ruta web: vista "Traslados" de `/sugerencias` (sugeridos) y `/traslados` (documentos). La máquina de estados es la de 00 §6.2.
+
+**Decisión del fundador del 18-11-2026 (lo que promete el video).** Cuando a una sucursal le sobra y a otra le falta, Abasto sugiere el traslado antes de comprar y lo descuenta de la compra, sin dejar al origen bajo su nivel (03 RF-MOT-115.CA4 a CA7). Nada se traslada sin aprobación: el Comprador o el Administrador arma el borrador, el Administrador lo aprueba (RF-TRA-010), el Encargado de la sucursal de origen lo prepara y lo despacha con el documento de traslado en PDF (RF-TRA-003 y RF-TRA-007), y el de destino lo recibe, total o parcial (RF-TRA-004). Desde la aprobación, lo aprobado está comprometido en el origen y es tránsito para el destino. Cada paso queda en la auditoría (`traslado.creado`, `traslado.linea_cambiada`, `traslado.aprobado`, `traslado.preparado`, `traslado.enviado`, `traslado.recibido`, `traslado.anulado`). Los indicadores "venta perdida estimada" y "plata liberada de la bodega" se muestran en `/traslados` cuando hay datos para calcularlos (RF-TRA-009). El número del traslado es correlativo por empresa, independiente del de las OC, y nunca se reutiliza. Cuánto y entre quiénes trasladar lo calcula 03 (`resultado_traslado`); este capítulo convierte esa sugerencia en un documento y lo sigue.
 
 #### RF-TRA-001 · Vista de traslados sugeridos
 
@@ -805,8 +807,8 @@ Ruta web: vista "Traslados" de `/sugerencias` (sugeridos) y `/traslados` (docume
 - **Etapa:** 1 · **Plan:** Pago
 - **Descripción:** cuando la mercadería sale del origen, se marca enviada con lo que realmente salió. Desde ahí cuenta como "en camino" para el destino, que recibe un aviso.
 - **Criterios de aceptación:**
-  1. **CA1 (por evento).** Cuando un Comprador, un Administrador o un Encargado de la sucursal de origen pulsa "Marcar enviado" en un traslado `borrador`, Abasto debe pedir las cantidades enviadas (prellenadas con las del borrador) y la fecha de envío (por defecto hoy), quitar las líneas con cantidad 0, pasarlo a `enviado`, guardar `fecha_envio` y emitir `traslado.enviado` a los Encargados de la sucursal de destino.
-  2. **CA2 (no deseado).** Si ninguna línea queda con cantidad > 0 o la fecha es futura, entonces la API debe rechazar el envío.
+  1. **CA1 (por evento).** Cuando un Administrador o un Encargado de la sucursal de origen pulsa "Marcar como despachado" en un traslado `aprobado` o `en_preparacion` (decisión del fundador del 18-11-2026; antes, `borrador`), Abasto debe pedir las cantidades enviadas (prellenadas con las del borrador) y la fecha de envío (por defecto hoy), quitar las líneas con cantidad 0, pasarlo a `enviado`, guardar `fecha_envio` y emitir `traslado.enviado` a los Encargados de la sucursal de destino.
+  2. **CA2 (no deseado).** Si ninguna línea queda con cantidad > 0, la fecha es futura o una línea supera lo aprobado, entonces la API debe rechazar el envío; si el traslado no está aprobado, con 409 `TRANSICION_NO_PERMITIDA`, y si el Encargado no es del origen, con 403 `SUCURSAL_NO_PERMITIDA`.
   3. **CA3 (ubicuo).** Abasto debe contar desde `enviado` el saldo de cada línea (`cantidad_enviada` − `cantidad_recibida`) como tránsito hacia el destino en C5 (RF-COM-023.CA1).
   4. **CA4 (ubicuo).** Abasto debe mostrar al marcarlo enviado la ayuda "Registra también este traslado en tu sistema de ventas, para que tu próxima carga de stock ya lo muestre fuera de {origen}."
 - **Fuentes:** 00 §6.2 (`borrador` → `enviado`; desde aquí cuenta como tránsito para el destino); 00 §11 punto 8; [ESP Recorrido 7].
@@ -817,11 +819,12 @@ Ruta web: vista "Traslados" de `/sugerencias` (sugeridos) y `/traslados` (docume
 - **Etapa:** 1 · **Plan:** Pago
 - **Descripción:** el destino anota lo que llegó. Si no calza con lo enviado, el traslado queda con diferencia y se avisa al Comprador y a los Administradores.
 - **Criterios de aceptación:**
-  1. **CA1 (por evento).** Cuando un Comprador, un Administrador o un Encargado de la sucursal de destino pulsa "Marcar recibido" en un traslado `enviado`, Abasto debe pedir la cantidad recibida de cada línea (prellenada con la enviada) y la fecha de recepción (por defecto hoy), pasarlo a `recibido` y guardar `fecha_recepcion`.
+  1. **CA1 (por evento).** Cuando un Administrador o un Encargado de la sucursal de destino pulsa "Guardar recepción" en un traslado `enviado` o `recibido_parcial`, Abasto debe pedir la cantidad recibida de cada línea (prellenada con lo que falta), la fecha de recepción (por defecto hoy) y si se da por terminado; guardar cada recepción con su fecha en `traslado_recepcion`; y dejarlo `recibido` si llegó todo o se dio por terminado, o `recibido_parcial` si falta y se sigue esperando (decisión del fundador del 18-11-2026: recepción total o parcial). Si el Encargado no es del destino, la API debe responder 403 `SUCURSAL_NO_PERMITIDA`.
   2. **CA2 (no deseado).** Si la fecha de recepción es futura o anterior a la `fecha_envio`, entonces la API debe rechazarla.
   3. **CA3 (no deseado).** Si alguna cantidad recibida difiere de la enviada, entonces Abasto debe marcar `tiene_diferencia` y emitir `traslado.con_diferencia` al Comprador que lo creó y a los Administradores con el texto "El traslado TR N° {numero} de {origen} a {destino} llegó con diferencias: {producto}: enviadas {x} u, recibidas {y} u; …".
   4. **CA4 (ubicuo).** Abasto debe permitir recibir un traslado que no llegó registrando cantidad 0 en todas sus líneas, lo que lo deja `recibido` con diferencia; un traslado `enviado` no se anula.
-  5. **CA5 (por evento).** Cuando el traslado queda `recibido`, Abasto debe dejar de contar sus saldos como tránsito.
+  5. **CA5 (por evento).** Cuando el traslado queda `recibido`, Abasto debe dejar de contar sus saldos como tránsito; mientras está `recibido_parcial`, lo que falta sigue en camino. Lo recibido después de la última foto de stock del destino sigue contando como tránsito hasta la foto siguiente.
+  6. **CA6 (no deseado).** Si lo recibido de una línea supera lo enviado, entonces la API debe rechazar la recepción.
 - **Fuentes:** 00 §6.2 (`enviado` → `recibido`; con diferencia, `tiene_diferencia` y aviso; un traslado enviado no se anula).
 - **Relacionados:** evento `traslado.con_diferencia`.
 
@@ -830,8 +833,8 @@ Ruta web: vista "Traslados" de `/sugerencias` (sugeridos) y `/traslados` (docume
 - **Etapa:** 1 · **Plan:** Pago
 - **Descripción:** un borrador que no se va a despachar se anula con motivo y deja de marcar sus productos.
 - **Criterios de aceptación:**
-  1. **CA1 (por evento).** Cuando un Comprador o un Administrador pulsa "Anular" en un traslado `borrador`, Abasto debe exigir un motivo del catálogo de §3.0, pasarlo a `anulado`, guardar el motivo en `motivo_anulacion` y quitar la marca de RF-TRA-001.CA4 de sus productos.
-  2. **CA2 (no deseado).** Si el traslado no está en `borrador`, entonces la API debe rechazar la anulación con "Un traslado enviado no se anula: si no llegó, recíbelo con cantidad 0."
+  1. **CA1 (por evento).** Cuando un Comprador o un Administrador pulsa "Anular" en un traslado `borrador`, o un Administrador en uno `aprobado` o `en_preparacion`, Abasto debe exigir un motivo del catálogo de §3.0, pasarlo a `anulado`, guardar el motivo en `motivo_anulacion` y quitar la marca de RF-TRA-001.CA4 de sus productos.
+  2. **CA2 (no deseado).** Si el traslado ya salió (`enviado`, `recibido_parcial` o `recibido`), entonces la API debe rechazar la anulación con "Un traslado enviado no se anula: si no llegó, recíbelo con cantidad 0."; si un Comprador intenta anular uno aprobado, con 403.
 - **Fuentes:** 00 §6.2 (`borrador` → `anulado` con motivo obligatorio).
 - **Relacionados:** campo nuevo `traslado.motivo_anulacion`.
 
@@ -852,10 +855,10 @@ Ruta web: vista "Traslados" de `/sugerencias` (sugeridos) y `/traslados` (docume
 - **Etapa:** 1 · **Plan:** Pago
 - **Descripción:** los traslados tienen su propia lista y un documento interno imprimible para preparar el despacho y firmar la entrega.
 - **Criterios de aceptación:**
-  1. **CA1 (ubicuo).** Abasto debe mostrar en `/traslados` las pestañas "Borradores", "En camino" (`enviado`), "Atrasados" (`es_atrasado`), "Con diferencia" (`tiene_diferencia`) y "Terminados" (`recibido` y `anulado`), con número, tipo, origen, destino, estado, número de líneas, valor (Σ cantidad × c), fecha de envío y fecha esperada.
+  1. **CA1 (ubicuo).** Abasto debe mostrar en `/traslados` las pestañas "Borradores", "Por despachar" (`aprobado`, `en_preparacion`; nuevo, 18-11-2026), "En camino" (`enviado`, `recibido_parcial`), "Atrasados" (`es_atrasado`), "Con diferencia" (`tiene_diferencia`) y "Terminados" (`recibido` y `anulado`), con número, tipo, origen, destino, estado, número de líneas, valor (Σ cantidad × c), fecha de envío y fecha esperada.
   2. **CA2 (ubicuo).** Abasto debe mostrar en el detalle de un traslado sus líneas con cantidad sugerida, enviada y recibida, y la línea de tiempo de sus cambios de estado con actor e instante.
-  3. **CA3 (por evento).** Cuando un usuario con acceso al traslado pulsa "Descargar documento" en un traslado `borrador`, `enviado` o `recibido`, Abasto debe generar un PDF "Traslado interno N° {numero}" con: empresa, origen y destino con sus direcciones, fecha de envío (o "por despachar"), una fila por línea con código, descripción, unidad base, cantidad a enviar o enviada y una columna "Recibido" en blanco, espacios para "Entregado por" y "Recibido por", y el pie "Documento interno de Abasto. No es un documento tributario."
-  4. **CA4 (ubicuo).** Abasto debe marcar el PDF de un traslado en `borrador` con el título "BORRADOR · para preparar el despacho".
+  3. **CA3 (por evento).** Cuando un usuario con acceso al traslado pulsa "Descargar documento de traslado" en un traslado `aprobado`, `en_preparacion`, `enviado`, `recibido_parcial` o `recibido`, Abasto debe generar un PDF "Traslado interno N° {numero}" con: empresa, origen y destino con sus direcciones, fecha de envío (o "por despachar"), una fila por línea con código, descripción, unidad base, cantidad a enviar o enviada y una columna "Recibido" en blanco, espacios para "Entregado por" y "Recibido por", y el pie "Documento interno de Abasto. No es un documento tributario."
+  4. **CA4 (ubicuo).** Abasto debe marcar el PDF de un traslado `aprobado` o `en_preparacion` con "APROBADO · para preparar el despacho"; un borrador no tiene documento, porque todavía no se puede despachar (decisión del fundador del 18-11-2026).
   5. **CA5 (por estado).** Mientras el usuario sea Encargado, Abasto debe mostrarle solo los traslados con origen o destino en sus sucursales, con las acciones de RF-TRA-003 (si es del origen) y RF-TRA-004 (si es del destino).
 - **Fuentes:** [ESP Recorrido 7] ("con documento propio (borrador, enviado, recibido)"); 00 §6.2 y §9.
 - **Relacionados:** campo nuevo `sucursal.direccion` (01).
@@ -869,6 +872,30 @@ Ruta web: vista "Traslados" de `/sugerencias` (sugeridos) y `/traslados` (docume
   2. **CA2 (no deseado).** Si la función se deshabilita mientras la empresa tiene traslados `enviado` o `borrador`, entonces Abasto debe seguir permitiendo recibir los enviados (RF-TRA-004) y anular los borradores (RF-TRA-005), y mostrarlos en `/traslados` hasta que no quede ninguno abierto [PROPUESTA].
 - **Fuentes:** 00 §7.1 ("Documento de traslado: Gratis No, Pago Sí"); 00 C6; 00 §11 punto 14 (bajar de Pago a Gratis lo define 01 con el fundador).
 - **Relacionados:** función `red_multisucursal`.
+
+#### RF-TRA-009 · Venta perdida estimada y plata liberada de la bodega
+
+- **Etapa:** 1 · **Plan:** Pago
+- **Descripción:** dos indicadores muestran lo que ganaste con los traslados, solo cuando hay datos para calcularlos y siempre con su explicación (decisión del fundador del 18-11-2026).
+- **Criterios de aceptación:**
+  1. **CA1 (ubicuo).** Abasto debe calcular la plata liberada de la bodega como Σ cantidad × `costo_unitario_clp` de las líneas de los traslados que ya salieron (`enviado` y `recibido_parcial`: lo enviado; `recibido`: lo recibido) [CLP], y decir cuántos traslados cuenta y cuántos productos sin costo deja fuera.
+  2. **CA2 (ubicuo).** Abasto debe estimar la venta perdida que se evitó por línea como mín(q; máx(0; DD_j × L_j − IP_j)) [u], con DD_j, L_j (plazo del proveedor del destino, días corridos) e IP_j del `resultado_motor` del destino en la corrida que sugirió el traslado, y mostrarla en unidades y a costo, marcada "Estimado". Con DD 4, L 9, IP 30 y 33 u recibidas, debe dar mín(33; 36 − 30) = 6 u y $6.000 a costo de $1.000.
+  3. **CA3 (no deseado).** Si no salió ningún traslado, ninguna línea tiene costo (plata liberada) o ninguna tiene plazo de proveedor ni la corrida que la sugirió (venta perdida), entonces Abasto debe mostrar el indicador con "Faltan datos" y el motivo en palabras, sin número (RF-IND-010.CA4).
+  4. **CA4 (ubicuo).** Abasto debe mostrar en cada indicador "¿Cómo se calcula?" con la fórmula en palabras.
+- **Fuentes:** decisión del fundador del 18-11-2026 (lo que promete el video). TODO(definitiva): la venta perdida en $ a precio de venta, con el rango de RF-IND-007, cuando haya precios.
+- **Relacionados:** `GET /api/v1/traslados/indicadores` (07 RF-API-013).
+
+#### RF-TRA-010 · Aprobar y preparar un traslado
+
+- **Etapa:** 1 · **Plan:** Pago
+- **Descripción:** nada se traslada sin aprobación: el Administrador aprueba el borrador y el origen lo prepara con el documento (decisión del fundador del 18-11-2026).
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando un Administrador pulsa "Aprobar traslado" en un `borrador` con al menos una línea con cantidad, Abasto debe pasarlo a `aprobado` y guardar `aprobado_por` y `aprobado_en`. Desde aquí lo aprobado está comprometido en el origen y es tránsito para el destino (03 RF-MOT-115.CA6).
+  2. **CA2 (no deseado).** Si quien aprueba no es Administrador, entonces la API debe responder 403 `SIN_PERMISO`.
+  3. **CA3 (por evento).** Cuando un Administrador o un Encargado de la sucursal de origen pulsa "Empezar a preparar" en un traslado `aprobado`, Abasto debe pasarlo a `en_preparacion` y guardar `preparado_por` y `preparado_en`; un Encargado de otra sucursal recibe 403 `SUCURSAL_NO_PERMITIDA`.
+  4. **CA4 (no deseado).** Si se pide preparar o despachar un traslado que no está aprobado, entonces la API debe responder 409 `TRANSICION_NO_PERMITIDA`.
+- **Fuentes:** decisión del fundador del 18-11-2026; 00 §6.2.
+- **Relacionados:** permisos `traslados.editar` (Administrador, Comprador), `traslados.aprobar` (Administrador), `traslados.despachar` y `traslados.recibir` (Administrador, Encargado de su sucursal).
 
 ### 3.9 Indicadores
 
@@ -1291,9 +1318,11 @@ Rutas como subrecurso en infinitivo con POST (00 §3.1). Las rutas finales son l
 | `POST /api/v1/ordenes_compra/{id}/cerrar_con_faltante` | → `cerrada_con_faltante` | RF-COM-018 |
 | `POST /api/v1/ordenes_compra/{id}/anular` | → `anulada` | RF-COM-019 |
 | `POST /api/v1/traslados/desde_sugeridos`, `POST /api/v1/traslados` | (nuevo) → `borrador` | RF-TRA-002 |
-| `POST /api/v1/traslados/{id}/enviar` | `borrador` → `enviado` | RF-TRA-003 |
-| `POST /api/v1/traslados/{id}/recibir` | `enviado` → `recibido` | RF-TRA-004 |
-| `POST /api/v1/traslados/{id}/anular` | `borrador` → `anulado` | RF-TRA-005 |
+| `POST /api/v1/traslados/{id}/aprobar` | `borrador` → `aprobado` | RF-TRA-010 |
+| `POST /api/v1/traslados/{id}/preparar` | `aprobado` → `en_preparacion` | RF-TRA-010 |
+| `POST /api/v1/traslados/{id}/enviar` | `aprobado`, `en_preparacion` → `enviado` | RF-TRA-003 |
+| `POST /api/v1/traslados/{id}/recibir` | `enviado`, `recibido_parcial` → `recibido_parcial`, `recibido` | RF-TRA-004 |
+| `POST /api/v1/traslados/{id}/anular` | `borrador`, `aprobado`, `en_preparacion` → `anulado` | RF-TRA-005 |
 | `POST /api/v1/lineas_base` | (nueva) → `en_sombra` con `origen` = `modo_sombra` | RF-IND-011 |
 | `POST /api/v1/lineas_base/desde_historia` | (nueva) → `en_sombra` con `origen` = `historia` | RF-IND-013 |
 | `POST /api/v1/lineas_base/{id}/congelar` | `en_sombra` → `congelada` | RF-IND-012 |

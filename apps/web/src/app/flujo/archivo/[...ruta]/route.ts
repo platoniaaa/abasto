@@ -1,8 +1,8 @@
 import { llamarApiCruda } from "../../../../lib/flujo";
 
-const PERMITIDAS = [/^cargas\/plantillas\/(productos|proveedores|ventas|stock)$/, /^ordenes\/[0-9a-f-]{36}\/(excel|pdf)$/];
+const PERMITIDAS = [/^cargas\/plantillas\/(productos|proveedores|ventas|stock)$/, /^ordenes\/[0-9a-f-]{36}\/(excel|pdf)$/, /^traslados\/[0-9a-f-]{36}\/pdf$/];
 
-/** Baja una plantilla o una orden: la API exige el token, que no sale del servidor. */
+/** Baja una plantilla, una orden o un documento de traslado: la API exige el token, que no sale del servidor. */
 export async function GET(_: Request, { params }: { params: Promise<{ ruta: string[] }> }) {
   const ruta = (await params).ruta.join("/");
   if (!PERMITIDAS.some((p) => p.test(ruta))) return new Response(null, { status: 404 });
