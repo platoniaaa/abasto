@@ -36,7 +36,7 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
         </p>
       )}
       {s.plan_codigo === "corporativo" && abierta && (
-        <p className="sec sin-margen">Corporativo: coordina en la puesta en marcha la carga de pedidos en los portales B2B de sus proveedores y las integraciones.</p>
+        <p className="sec sin-margen">Corporativo: además de la integración con su sistema de ventas y stock, coordina en la puesta en marcha la carga de pedidos en los portales B2B de sus proveedores.</p>
       )}
       {s.transferencia_pendiente && (
         <form action={paso("confirmar_transferencia")}>

@@ -29,6 +29,7 @@ export const PLANES: readonly PlanPublico[] = [
     resumen: "Para la pyme con varias sucursales y una bodega que las abastece.",
     incluye: [
       "Hasta 16 sucursales, con bodega central y traslados entre ellas",
+      "Integración con tu sistema de ventas y stock en la puesta en marcha",
       "Aprobaciones por WhatsApp o Teams",
       "30 usuarios · hasta 50.000 productos",
       "Abastin de forma permanente",
@@ -38,11 +39,10 @@ export const PLANES: readonly PlanPublico[] = [
   {
     codigo: "corporativo",
     nombre: "Corporativo",
-    resumen: "Todo Premium, y Abasto carga tus pedidos en los portales de tus proveedores.",
+    resumen: "Todo Premium, y Abasto carga tus pedidos en los portales B2B de tus proveedores.",
     incluye: [
       "Todo lo de Premium",
       "Carga de pedidos en los portales B2B de tus proveedores",
-      "Integraciones con tus sistemas",
       "Puesta en marcha acompañada",
     ],
     accion: { texto: "Prueba 30 días gratis", href: "/registro?plan=corporativo" },

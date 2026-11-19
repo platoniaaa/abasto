@@ -183,11 +183,9 @@ async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[Cla
         titulos = ("Nueva contratación por confirmar", "Contrataste Abasto")
     else:
         fecha = cuerpo.fecha_puesta_en_marcha.strftime("%d-%m-%Y") if cuerpo.fecha_puesta_en_marcha else ""
-        detalle = f"{resumen}. Puesta en marcha propuesta para el {fecha}."
+        detalle = f"{resumen}. Puesta en marcha propuesta para el {fecha}: ahí integramos tu sistema de ventas y stock."
         if cuerpo.plan_codigo == "corporativo":
-            detalle += (
-                " La carga de pedidos en los portales de tus proveedores y las integraciones se coordinan en la puesta en marcha."
-            )
+            detalle += " La carga de pedidos en los portales B2B de tus proveedores se coordina en la puesta en marcha."
         titulos = (f"Nueva contratación {NOMBRE_PLAN[cuerpo.plan_codigo]}", "Recibimos tu contratación")
     empresa_id = identidad.contexto.empresa_id
     if empresa_id is not None:

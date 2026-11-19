@@ -9,7 +9,7 @@ precio en UF que vio (las condiciones vigentes al contratar) y, en «1 sucursal�
 la transferencia y quién la confirmó.
 
 Cambio del fundador del mismo día: los planes ofrecidos son Gratis (la prueba de 30 días, `prueba`), Premium (`pago`, el
-Multisucursal de antes) y Corporativo (`corporativo`, nuevo: Premium más portales B2B de proveedores e integraciones). «1
+Multisucursal de antes) y Corporativo (`corporativo`, nuevo: Premium más carga de pedidos en portales B2B de proveedores). «1
 sucursal» queda en la base sin ofrecerse. Siembra `datos/20261118_premium_corporativo/`: versiones nuevas de los planes y
 `precios_planes` con Corporativo «a conversar» (`mensual_uf` nulo).
 """

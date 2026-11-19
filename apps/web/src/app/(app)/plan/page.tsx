@@ -179,7 +179,8 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
                     · {x.limite_sucursales === 1 ? "1 sucursal" : `hasta ${x.limite_sucursales} sucursales`}
                     {x.red_multisucursal && ", bodega central y traslados"}
                     {x.canales_mensajeria && ", aprobaciones por WhatsApp o Teams"}
-                    {x.conectores && ", pedidos en los portales B2B de tus proveedores e integraciones (se coordinan en la puesta en marcha)"} · {x.limite_usuarios} usuarios · hasta {x.limite_productos.toLocaleString("es-CL")} productos ·{" "}
+                    {x.red_multisucursal && ", integración con tu sistema de ventas y stock"}
+                    {x.conectores && ", carga de pedidos en los portales B2B de tus proveedores (se coordina en la puesta en marcha)"} · {x.limite_usuarios} usuarios · hasta {x.limite_productos.toLocaleString("es-CL")} productos ·{" "}
                     <strong>{textoPrecio(plan.precios, x.codigo as CodigoPlan).precio}</strong> ({textoPrecio(plan.precios, x.codigo as CodigoPlan).detalle})
                   </span>
                 </label>
