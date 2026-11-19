@@ -57,7 +57,7 @@ const PREGUNTAS = [
   },
   {
     pregunta: "¿Qué pasa cuando termina la prueba?",
-    respuesta: "Eliges entre 1 sucursal y Multisucursal y lo conversamos. No pierdes nada: hasta que elijas, puedes ver todo lo que cargaste.",
+    respuesta: "Eliges Premium o Corporativo y lo contratas desde tu cuenta. No pierdes nada: hasta que elijas, puedes ver todo lo que cargaste.",
   },
   {
     pregunta: "¿Quién ve mis datos?",
