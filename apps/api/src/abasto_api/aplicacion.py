@@ -174,7 +174,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
         faltante = "ABASTO_WEB_ORIGEN" if config.web_origen is None else "ABASTO_WEB_JWKS_URL"
         raise ErrorConfiguracion(faltante, f"Falta la variable de entorno {faltante}.")
     claves_iniciales = ClavesPlataforma.por_defecto()
-    es_produccion = config.ambiente == "produccion"
+    sin_contrato = config.ambiente != "local"  # contrato y /docs solo en local (revisión de seguridad B1)
 
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
@@ -242,10 +242,10 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
         title="Abasto",
         version=config.version,
         lifespan=ciclo_de_vida,
-        openapi_url=None if es_produccion else f"{PREFIJO_API}/openapi.json",
-        docs_url=None if es_produccion else f"{PREFIJO_API}/docs",
+        openapi_url=None if sin_contrato else f"{PREFIJO_API}/openapi.json",
+        docs_url=None if sin_contrato else f"{PREFIJO_API}/docs",
         redoc_url=None,
-        swagger_ui_oauth2_redirect_url=None if es_produccion else f"{PREFIJO_API}/docs/oauth2-redirect",
+        swagger_ui_oauth2_redirect_url=None if sin_contrato else f"{PREFIJO_API}/docs/oauth2-redirect",
     )
     app.state.config = config
     app.state.claves = claves_iniciales
