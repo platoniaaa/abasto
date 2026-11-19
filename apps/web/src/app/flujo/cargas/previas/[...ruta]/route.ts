@@ -1,3 +1,4 @@
+import { exigirOrigen } from "../../../../../lib/origen_flujo";
 import { llamarApiCruda } from "../../../../../lib/flujo";
 
 import { reenviar } from "../reenviar";
@@ -20,6 +21,8 @@ export async function GET(_: Request, contexto: Params) {
 
 /** Analizar, confirmar o descartar: el cuerpo son las opciones revisadas (hoja, encabezado, mapeo y fusiones). */
 export async function POST(peticion: Request, contexto: Params) {
+  const rechazo = exigirOrigen(peticion);
+  if (rechazo) return rechazo;
   const ruta = await camino(contexto);
   if (PARTE.test(ruta)) return parte(peticion, ruta);
   if (!ACCIONES.test(ruta)) return new Response(null, { status: 404 });
