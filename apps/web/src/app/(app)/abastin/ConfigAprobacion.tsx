@@ -7,7 +7,9 @@ import { llamarApi } from "../../../lib/api";
 import { guardarAprobacion } from "./acciones";
 
 export type ConfigAprobacion = {
-  canal: "app" | "correo" | "whatsapp";
+  canal: "app" | "correo" | "whatsapp" | "teams";
+  /** Los que el plan deja elegir: Gratis, prueba y «1 sucursal» solo la app; Premium y Corporativo, todos. */
+  canales_permitidos: string[];
   aprobadores: string[] | null;
   monto_maximo_clp: number | null;
   dias: number[];
@@ -23,6 +25,7 @@ const CANALES: { valor: ConfigAprobacion["canal"]; texto: string }[] = [
   { valor: "app", texto: "Solo en la app (bandeja «Abastin propone»)" },
   { valor: "correo", texto: "Correo con enlace para responder «dale»" },
   { valor: "whatsapp", texto: "WhatsApp: respondes «dale» o «no»" },
+  { valor: "teams", texto: "Teams: respondes «dale» o «no»" },
 ];
 
 export async function ConfigAprobacionAbastin() {
@@ -36,14 +39,19 @@ export async function ConfigAprobacionAbastin() {
       <p className="sec">Nada se envía al proveedor sin tu «dale». Elige por dónde te aviso y quién puede aprobar.</p>
       <fieldset className="campo">
         <legend>Canal de aprobación</legend>
-        {CANALES.map((x) => (
+        {CANALES.filter((x) => c.canales_permitidos.includes(x.valor)).map((x) => (
           <label key={x.valor} className="opcion">
             <input type="radio" name="canal" value={x.valor} defaultChecked={c.canal === x.valor} /> {x.texto}
           </label>
         ))}
-        {c.whatsapp_simulado && (
+        {c.canales_permitidos.length === 1 && (
           <p className="sec">
-            <strong>Solo ambiente local:</strong> WhatsApp está simulado. Mira los mensajes en <Link href="/dev/whatsapp">la bandeja de WhatsApp</Link>.
+            Tu plan aprueba en la app. Correo, WhatsApp y Teams vienen con Premium y Corporativo: <Link href="/plan">ver planes</Link>.
+          </p>
+        )}
+        {c.whatsapp_simulado && c.canales_permitidos.length > 1 && (
+          <p className="sec">
+            <strong>Solo ambiente local:</strong> WhatsApp y Teams están simulados. Mira los mensajes en <Link href="/dev/whatsapp">la bandeja simulada</Link>.
           </p>
         )}
       </fieldset>

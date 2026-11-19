@@ -96,7 +96,7 @@ export async function guardarAprobacion(datos: FormData) {
 }
 
 /** «dale» o «no» desde un enlace (correo o WhatsApp). La API exige tu sesión, tu permiso de aprobar y la misma marca que el botón. */
-export async function responderEnlace(token: string, respuesta: "dale" | "no", canal: "correo" | "whatsapp", destino: string) {
+export async function responderEnlace(token: string, respuesta: "dale" | "no", canal: "correo" | "whatsapp" | "teams", destino: string) {
   const r = await llamarApi<{ mensaje: string }>("/api/v1/abastin/aprobacion/responder", {
     metodo: "POST",
     cuerpo: { token, respuesta, canal, confirmacion: respuesta === "dale" ? "dale" : null },

@@ -167,3 +167,12 @@ export async function cambiarPlanEmpresa(empresaId: string, datos: FormData) {
   });
   volver(`/plataforma/empresas/${empresaId}`, r, "Plan y condiciones guardados.");
 }
+
+/** Tope mensual de gasto de IA de un plan (decisión del fundador del 18-11-2026): una versión nueva del plan, auditada. */
+export async function guardarTopeIa(codigo: string, datos: FormData) {
+  const r = await llamarApi("/api/v1/plataforma/topes_ia", {
+    metodo: "PUT",
+    cuerpo: { codigo, ia_tope_mensual_usd: uf(datos, "ia_tope_mensual_usd") ?? 0, motivo: texto(datos, "motivo") ?? "" },
+  });
+  volver("/plataforma/precios", r, "Guardé el tope de IA. Rige desde la próxima consulta de cada empresa del plan.");
+}

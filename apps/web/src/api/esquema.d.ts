@@ -153,6 +153,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/abastin/matutino": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Matutino
+         * @description La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastin (decisión del 18-11-2026).
+         */
+        get: operations["ver_matutino_api_v1_abastin_matutino_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/mensajes": {
         parameters: {
             query?: never;
@@ -1487,6 +1507,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/topes_ia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Topes Ia */
+        get: operations["ver_topes_ia_api_v1_plataforma_topes_ia_get"];
+        /**
+         * Guardar Tope Ia
+         * @description Una versión nueva del plan con el tope cambiado; rige desde la consulta siguiente de cada empresa, auditada.
+         */
+        put: operations["guardar_tope_ia_api_v1_plataforma_topes_ia_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/precios": {
         parameters: {
             query?: never;
@@ -2604,7 +2645,7 @@ export interface components {
              * Canal
              * @enum {string}
              */
-            canal: "app" | "correo" | "whatsapp";
+            canal: "app" | "correo" | "whatsapp" | "teams";
             /** Dias */
             dias: number[];
             /** Hora */
@@ -2620,7 +2661,9 @@ export interface components {
              * Canal
              * @enum {string}
              */
-            canal: "app" | "correo" | "whatsapp";
+            canal: "app" | "correo" | "whatsapp" | "teams";
+            /** Canales Permitidos */
+            canales_permitidos: string[];
             /** Dias */
             dias: number[];
             /** Hora */
@@ -2836,6 +2879,23 @@ export interface components {
         DesdeSugeridosEntrada: {
             /** Resultado Traslado Ids */
             resultado_traslado_ids?: string[] | null;
+        };
+        /** DestacadoSalida */
+        DestacadoSalida: {
+            /** Cantidad */
+            cantidad: number;
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string;
+            /** Dias Para Agotar */
+            dias_para_agotar: number | null;
+            /** Porque */
+            porque: string | null;
+            /** Proveedor */
+            proveedor: string;
+            /** Riesgo De Quiebre */
+            riesgo_de_quiebre: boolean;
         };
         /**
          * EmpresaActiva
@@ -3222,6 +3282,28 @@ export interface components {
              */
             linea_id: string;
         };
+        /** MatutinoSalida */
+        MatutinoSalida: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "app" | "correo" | "whatsapp" | "teams";
+            /** Destacados */
+            destacados: components["schemas"]["DestacadoSalida"][];
+            /** Hora */
+            hora: number | null;
+            /** Ordenes */
+            ordenes: number;
+            /** Proveedores */
+            proveedores: string[];
+            /** Revisado En */
+            revisado_en: string | null;
+            /** Texto */
+            texto: string;
+            /** Total Clp */
+            total_clp: number;
+        };
         /** MembresiaSalida */
         MembresiaSalida: {
             /** Creado En */
@@ -3263,6 +3345,11 @@ export interface components {
         };
         /** MensajeWhatsApp */
         MensajeWhatsApp: {
+            /**
+             * Canal
+             * @default whatsapp
+             */
+            canal: string;
             /** Creado En */
             creado_en: string;
             /** Enlace */
@@ -3736,7 +3823,7 @@ export interface components {
              * @default correo
              * @enum {string}
              */
-            canal: "correo" | "whatsapp";
+            canal: "correo" | "whatsapp" | "teams";
             /** Confirmacion */
             confirmacion?: "dale" | null;
             /** Respuesta */
@@ -4033,6 +4120,18 @@ export interface components {
         TokenInvitacion: {
             /** Token */
             token: string;
+        };
+        /** TopeIaEntrada */
+        TopeIaEntrada: {
+            /**
+             * Codigo
+             * @enum {string}
+             */
+            codigo: "prueba" | "gratis" | "una_sucursal" | "pago" | "corporativo";
+            /** Ia Tope Mensual Usd */
+            ia_tope_mensual_usd: number | string;
+            /** Motivo */
+            motivo: string;
         };
         /** TrasladoDetalle */
         TrasladoDetalle: {
@@ -4504,6 +4603,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EstadoAbastin"];
+                };
+            };
+        };
+    };
+    ver_matutino_api_v1_abastin_matutino_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatutinoSalida"];
                 };
             };
         };
@@ -6785,6 +6904,63 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_topes_ia_api_v1_plataforma_topes_ia_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    guardar_tope_ia_api_v1_plataforma_topes_ia_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopeIaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
             };
             /** @description Validation Error */
             422: {

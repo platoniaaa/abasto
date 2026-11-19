@@ -1053,7 +1053,8 @@
             "enum": [
               "app",
               "correo",
-              "whatsapp"
+              "whatsapp",
+              "teams"
             ],
             "title": "Canal",
             "type": "string"
@@ -1128,10 +1129,18 @@
             "enum": [
               "app",
               "correo",
-              "whatsapp"
+              "whatsapp",
+              "teams"
             ],
             "title": "Canal",
             "type": "string"
+          },
+          "canales_permitidos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Canales Permitidos",
+            "type": "array"
           },
           "dias": {
             "items": {
@@ -1185,6 +1194,7 @@
           "dias",
           "hora",
           "personas",
+          "canales_permitidos",
           "whatsapp_simulado",
           "revision"
         ],
@@ -1737,6 +1747,63 @@
           }
         },
         "title": "DesdeSugeridosEntrada",
+        "type": "object"
+      },
+      "DestacadoSalida": {
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "descripcion": {
+            "title": "Descripcion",
+            "type": "string"
+          },
+          "dias_para_agotar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Para Agotar"
+          },
+          "porque": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Porque"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "riesgo_de_quiebre": {
+            "title": "Riesgo De Quiebre",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "codigo",
+          "descripcion",
+          "cantidad",
+          "proveedor",
+          "dias_para_agotar",
+          "riesgo_de_quiebre",
+          "porque"
+        ],
+        "title": "DestacadoSalida",
         "type": "object"
       },
       "EmpresaActiva": {
@@ -2768,6 +2835,80 @@
         "title": "LineaRecibidaEntrada",
         "type": "object"
       },
+      "MatutinoSalida": {
+        "properties": {
+          "canal": {
+            "enum": [
+              "app",
+              "correo",
+              "whatsapp",
+              "teams"
+            ],
+            "title": "Canal",
+            "type": "string"
+          },
+          "destacados": {
+            "items": {
+              "$ref": "#/components/schemas/DestacadoSalida"
+            },
+            "title": "Destacados",
+            "type": "array"
+          },
+          "hora": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hora"
+          },
+          "ordenes": {
+            "title": "Ordenes",
+            "type": "integer"
+          },
+          "proveedores": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Proveedores",
+            "type": "array"
+          },
+          "revisado_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisado En"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          },
+          "total_clp": {
+            "title": "Total Clp",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ordenes",
+          "total_clp",
+          "proveedores",
+          "destacados",
+          "texto",
+          "canal",
+          "hora",
+          "revisado_en"
+        ],
+        "title": "MatutinoSalida",
+        "type": "object"
+      },
       "MembresiaSalida": {
         "properties": {
           "creado_en": {
@@ -2862,6 +3003,11 @@
       },
       "MensajeWhatsApp": {
         "properties": {
+          "canal": {
+            "default": "whatsapp",
+            "title": "Canal",
+            "type": "string"
+          },
           "creado_en": {
             "title": "Creado En",
             "type": "string"
@@ -4327,7 +4473,8 @@
             "default": "correo",
             "enum": [
               "correo",
-              "whatsapp"
+              "whatsapp",
+              "teams"
             ],
             "title": "Canal",
             "type": "string"
@@ -5275,6 +5422,48 @@
           "token"
         ],
         "title": "TokenInvitacion",
+        "type": "object"
+      },
+      "TopeIaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "enum": [
+              "prueba",
+              "gratis",
+              "una_sucursal",
+              "pago",
+              "corporativo"
+            ],
+            "title": "Codigo",
+            "type": "string"
+          },
+          "ia_tope_mensual_usd": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Ia Tope Mensual Usd"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "ia_tope_mensual_usd",
+          "motivo"
+        ],
+        "title": "TopeIaEntrada",
         "type": "object"
       },
       "TrasladoDetalle": {
@@ -6255,6 +6444,28 @@
         "summary": "Estado",
         "tags": [
           "abastin"
+        ]
+      }
+    },
+    "/api/v1/abastin/matutino": {
+      "get": {
+        "description": "La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastin (decisión del 18-11-2026).",
+        "operationId": "ver_matutino_api_v1_abastin_matutino_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatutinoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Matutino",
+        "tags": [
+          "comprador digital"
         ]
       }
     },
@@ -10031,6 +10242,77 @@
           }
         },
         "summary": "Integrar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/topes_ia": {
+      "get": {
+        "operationId": "ver_topes_ia_api_v1_plataforma_topes_ia_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Ver Topes Ia Api V1 Plataforma Topes Ia Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Topes Ia",
+        "tags": [
+          "plataforma"
+        ]
+      },
+      "put": {
+        "description": "Una versión nueva del plan con el tope cambiado; rige desde la consulta siguiente de cada empresa, auditada.",
+        "operationId": "guardar_tope_ia_api_v1_plataforma_topes_ia_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopeIaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Guardar Tope Ia Api V1 Plataforma Topes Ia Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Tope Ia",
         "tags": [
           "plataforma"
         ]
