@@ -46,6 +46,7 @@ class ClaveFuncion(StrEnum):
     CONECTORES = "conectores"
     CANALES_MENSAJERIA = "canales_mensajeria"
     COBRO_EN_LINEA = "cobro_en_linea"
+    PORTAL_B2B = "portal_b2b"
 
 
 class ClaveLimite(StrEnum):

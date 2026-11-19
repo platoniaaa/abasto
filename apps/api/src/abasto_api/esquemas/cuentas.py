@@ -31,6 +31,7 @@ class FuncionesPlan(ModeloSalida):
     canales_mensajeria: bool
     cobro_en_linea: bool
     onboarding_conversacional: bool
+    portal_b2b: bool
 
 
 class CifrasPlan(ModeloSalida):

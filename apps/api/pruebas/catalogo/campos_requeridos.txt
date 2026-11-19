@@ -15,6 +15,7 @@ plan.conectores
 plan.canales_mensajeria
 plan.cobro_en_linea
 plan.onboarding_conversacional
+plan.portal_b2b
 plan.precio_mensual_clp
 plan.vigente_desde
 

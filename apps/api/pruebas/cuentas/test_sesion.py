@@ -13,6 +13,7 @@ FUNCIONES_GRATIS = {
     "conectores": False,
     "canales_mensajeria": False,
     "cobro_en_linea": False,
+    "portal_b2b": False,
     "onboarding_conversacional": True,
 }
 

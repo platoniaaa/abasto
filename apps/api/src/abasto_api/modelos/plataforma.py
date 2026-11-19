@@ -45,6 +45,7 @@ class Plan(Base):
     canales_mensajeria: Mapped[bool]
     cobro_en_linea: Mapped[bool]
     onboarding_conversacional: Mapped[bool]
+    portal_b2b: Mapped[bool] = mapped_column(server_default=text("false"))
     precio_mensual_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
     vigente_desde: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True))
     motivo: Mapped[str | None] = mapped_column(Text)
