@@ -14,8 +14,8 @@ Lo que resuelve:
 - Códigos casi iguales (mayúsculas, espacios, guiones, ceros a la izquierda): se proponen para fusionar, nunca se fusionan solos.
 - Ventas por mes (`periodo`): cada mes cerrado se reparte en partes iguales en sus días (decisión de 02 §3.4.1, ver abajo).
 
-TODO(definitiva): .xls (RF-DAT-032.CA1) con `xlrd` o conversión; la propuesta de Abastin (RF-DAT-043) cuando el plan la incluya;
-ventas mensuales guardadas con `venta.granularidad = 'mes'` para que 03 las trate como tales en vez de repartirlas.
+TODO(definitiva): .xls (RF-DAT-032.CA1) con `xlrd` o conversión; la propuesta de Abastin (RF-DAT-043) cuando el plan la incluya.
+Las ventas mensuales repartidas se marcan `granularidad = 'mes'` y el motor no busca quiebres diarios en esos meses.
 """
 
 import calendar
@@ -449,7 +449,9 @@ def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
         limpieza.meses_repartidos += 1
         for dia in range(1, dias + 1):
             parte = None if cantidad is None else (Decimal(cantidad) / dias).quantize(Decimal("0.000001"))
-            nuevas.append((numero, {**fila, "fecha": date(periodo.year, periodo.month, dia), "cantidad": parte}))
+            nuevas.append(
+                (numero, {**fila, "fecha": date(periodo.year, periodo.month, dia), "cantidad": parte, "granularidad": "mes"})
+            )
     lectura.filas = nuevas
 
 

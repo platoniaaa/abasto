@@ -73,9 +73,9 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
         fecha_datos = limites.venta  # TODO(definitiva): el prototipo calcula hasta la última venta aunque la foto sea anterior
     desde = fecha_datos - timedelta(days=_DIAS_HISTORIA)
     cals = await calendarios(sesion)
-    # TODO(definitiva): las ventas por mes llegan repartidas en partes iguales en los días del mes (compras.lector) y el motor
-    # las depura día a día como cualquier otra. Usar la granularidad mensual de verdad pide guardar `venta.granularidad`
-    # (02 §3.4.1) y que `depurar` no busque quiebres dentro de un mes resumido; la serie mensual (RF-MOT-020) ya queda igual.
+    # Las ventas mensuales llegan repartidas en los días del mes con `granularidad = 'mes'` (02 §3.4.1): esos meses van en
+    # `meses_resumidos` y el motor no busca quiebres diarios en ellos.
+    resumidos: dict[tuple[str, str], set[tuple[int, int]]] = defaultdict(set)
     ventas: dict[tuple[str, str], dict[str, dict[date, float]]] = defaultdict(lambda: defaultdict(dict))
     for v in await sesion.execute(
         text(
@@ -83,13 +83,16 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
             SELECT producto_id, sucursal_id, fecha,
                    sum(cantidad) FILTER (WHERE cantidad > 0 AND NOT es_venta_especial) AS base,
                    sum(-cantidad) FILTER (WHERE cantidad < 0) AS devolucion,
-                   sum(cantidad) FILTER (WHERE cantidad > 0 AND es_venta_especial) AS especial
+                   sum(cantidad) FILTER (WHERE cantidad > 0 AND es_venta_especial) AS especial,
+                   bool_or(granularidad = 'mes') AS mensual
               FROM abasto.venta WHERE fecha BETWEEN :desde AND :hasta GROUP BY 1, 2, 3
             """
         ),
         {"desde": desde, "hasta": fecha_datos},
     ):
         clave = (str(v.producto_id), str(v.sucursal_id))
+        if v.mensual:
+            resumidos[clave].add((v.fecha.year, v.fecha.month))
         for campo in ("base", "devolucion", "especial"):
             valor = getattr(v, campo)
             if valor:
@@ -142,6 +145,7 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
             especiales=dict(venta_par.get("especial", {})),
             fotos=fotos.get(clave, {}),
             recepciones=dict(recepciones.get(clave, {})),
+            meses_resumidos=frozenset(resumidos.get(clave, ())),
         )
         moq = p.moq if p is not None and p.moq is not None else (p.moq_defecto if p is not None else None)
         multiplo = p.multiplo if p is not None and p.multiplo is not None else (p.multiplo_defecto if p is not None else None)

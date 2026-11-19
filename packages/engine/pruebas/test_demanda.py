@@ -73,6 +73,14 @@ def test_stock_negativo_deja_el_dia_desconocido() -> None:
     assert estados == {date(2026, 8, 27): DESCONOCIDO, date(2026, 8, 28): DESCONOCIDO, date(2026, 8, 31): DESCONOCIDO}
 
 
+def test_mes_resumido_no_busca_quiebres_diarios() -> None:
+    """02 §3.4.1: una venta mensual repartida no dice qué día faltó stock; sus días quedan DESCONOCIDO, los demás no."""
+    fotos = {date(2026, 7, 30): 5.0, date(2026, 7, 31): 0.0, date(2026, 8, 3): 0.0, date(2026, 8, 4): 0.0}
+    historia = HistoriaDia(fotos=fotos, meses_resumidos=frozenset({(2026, 8)}))
+    estados = estados_de_los_dias(LV, historia, date(2026, 7, 31), date(2026, 8, 4))
+    assert estados == {date(2026, 7, 31): CENSURADO, date(2026, 8, 3): DESCONOCIDO, date(2026, 8, 4): DESCONOCIDO}
+
+
 def test_cero_verdadero_y_quiebre_con_venta() -> None:
     historia = HistoriaDia(
         ventas_base={date(2026, 8, 28): 4.0},

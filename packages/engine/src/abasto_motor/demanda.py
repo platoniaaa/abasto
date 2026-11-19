@@ -72,6 +72,9 @@ class HistoriaDia:
     """Ventas confirmadas como especiales: no entran a la demanda; se guardan para la explicación."""
     fotos: Mapping[date, float] = field(default_factory=dict)
     recepciones: Mapping[date, float] = field(default_factory=dict)
+    meses_resumidos: frozenset[tuple[int, int]] = frozenset()
+    """(año, mes) cuya venta llegó como total mensual repartido en los días: sus días quedan DESCONOCIDO (no se buscan quiebres
+    diarios dentro de un mes resumido, 02 §3.4.1); la venta sí entra a la demanda."""
 
 
 @dataclass(frozen=True)
@@ -165,7 +168,7 @@ def estados_de_los_dias(cal: Calendario, historia: HistoriaDia, desde: date, has
     while d <= hasta:
         anterior = _dia_habil_anterior(cal, d)
         hoy, ayer = historia.fotos.get(d), historia.fotos.get(anterior)
-        if hoy is None or ayer is None or hoy < 0 or ayer < 0:
+        if (d.year, d.month) in historia.meses_resumidos or hoy is None or ayer is None or hoy < 0 or ayer < 0:
             estados[d] = DESCONOCIDO
         elif max(0.0, ayer) + historia.recepciones.get(d, 0.0) <= 0 or max(0.0, hoy) <= 0:
             estados[d] = CENSURADO

@@ -373,9 +373,9 @@ async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura) -> int:
     await sesion.execute(
         text(
             """
-            INSERT INTO abasto.venta (producto_id, sucursal_id, fecha, cantidad)
+            INSERT INTO abasto.venta (producto_id, sucursal_id, fecha, cantidad, granularidad)
             SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[]),
-                                 CAST(:cantidades AS numeric[]))
+                                 CAST(:cantidades AS numeric[]), CAST(:granularidades AS text[]))
             """
         ),
         {
@@ -383,6 +383,7 @@ async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura) -> int:
             "sucursales": [s for _, _, s in resueltas],
             "fechas": [f["fecha"] for f, _, _ in resueltas],
             "cantidades": [f["cantidad"] for f, _, _ in resueltas],
+            "granularidades": [f.get("granularidad", "dia") for f, _, _ in resueltas],
         },
     )
     return len(resueltas)

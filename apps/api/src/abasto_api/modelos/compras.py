@@ -165,6 +165,8 @@ class Venta(BloqueEmpresa, Base):
     cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)
     creado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
     es_venta_especial: Mapped[bool] = mapped_column(server_default=text("false"))
+    granularidad: Mapped[str] = mapped_column(Text, server_default=text("'dia'"))
+    """`dia` o `mes` (una venta mensual repartida en los días del mes, 02 §3.4.1)."""
 
 
 class FotoStock(BloqueEmpresa, Base):
