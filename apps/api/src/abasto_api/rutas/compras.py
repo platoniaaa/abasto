@@ -17,9 +17,9 @@ from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import indicadores, ordenes, servicio
+from abasto_api.compras import indicadores, lector, ordenes, servicio
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
-from abasto_api.compras.planillas import TipoPlanilla, leer_planilla, plantilla
+from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -239,9 +239,17 @@ def _adjunto(contenido: bytes, tipo: str, nombre: str) -> Response:
     return Response(contenido, media_type=tipo, headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
 
 
+def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
+    """La subida en un paso lee igual que la carga en dos pasos, sin mapeo elegido (el .xlsx de la plantilla)."""
+    try:
+        return lector.analizar(tipo, contenido, "archivo.xlsx").lectura
+    except lector.ArchivoInvalido as error:
+        return Lectura(errores=[ErrorFila(0, "", str(error))])
+
+
 async def _cargar(solicitud: Request, tipo: TipoPlanilla) -> CargaSalida:
     identidad = _identidad(solicitud)
-    lectura = leer_planilla(tipo, await solicitud.body())
+    lectura = _leer(tipo, await solicitud.body())
     async with abrir_transaccion(solicitud, identidad) as sesion:
         resultado = await servicio.cargar(sesion, tipo, lectura)
     errores = resultado.errores

@@ -118,7 +118,8 @@ class Duplicado:
     variantes: tuple[str, ...]
     filas: tuple[int, ...]
     propuesto: str
-    """El que se propone conservar: el que ya existe en Abasto o, si no, el más repetido."""
+    """El que se propone conservar: el que ya existe en Abasto o, si no, el más repetido (y entre iguales, el más largo:
+    conserva los ceros a la izquierda)."""
     existente: bool = False
 
 
@@ -536,7 +537,7 @@ def detectar_duplicados(tipo: TipoPlanilla, lectura: Lectura, existentes: Iterab
             variantes.add(existente)
         if len(variantes) < 2:
             continue
-        propuesto = existente if existente is not None else cuenta.most_common(1)[0][0]
+        propuesto = existente if existente is not None else max(cuenta, key=lambda v: (cuenta[v], len(v), v))
         salida.append(Duplicado(clave, tuple(sorted(variantes)), tuple(filas_de[clave][:20]), propuesto, existente is not None))
     return salida
 
@@ -552,7 +553,7 @@ def aplicar_fusiones(tipo: TipoPlanilla, lectura: Lectura, fusiones: Iterable[Fu
     for numero, fila in lectura.filas:
         valor = fila.get(campo)
         fusionada = isinstance(valor, str) and valor in reemplazo
-        if fusionada:
+        if isinstance(valor, str) and fusionada:
             fila = {**fila, campo: reemplazo[valor]}
         codigo = fila.get(campo)
         if tipo in ("productos", "proveedores") and isinstance(codigo, str):

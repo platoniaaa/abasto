@@ -188,9 +188,9 @@ def leer_periodo(valor: Any) -> date:
             if 1 <= mes <= 12 and 1900 < anio < 2200:
                 return date(anio, mes, 1)
     partes = re.fullmatch(r"([A-Za-zÁÉÍÓÚáéíóú]+)\.?[\s/-]*(?:de\s+)?(\d{2,4})", texto)
-    if partes and (mes := _mes_en_palabras(partes[1])) is not None:
+    if partes and (mes_texto := _mes_en_palabras(partes[1])) is not None:
         anio = int(partes[2]) + (2000 if len(partes[2]) == 2 else 0)
-        return date(anio, mes, 1)
+        return date(anio, mes_texto, 1)
     raise ValorInvalido(f"«{texto}» no es un mes; usa aaaa-mm, por ejemplo 2026-03")
 
 
