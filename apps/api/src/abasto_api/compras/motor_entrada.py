@@ -230,7 +230,7 @@ async def _proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fecha_
             nombre=p.nombre,
             plazo_declarado_dias_corridos=float(p.plazo_declarado_dias_corridos),
             dias_pedido=_iso_a_weekday(p.dias_pedido),
-            cada_dias_habiles=p.cada_dias_habiles,
+            cada_dias_habiles=int(p.cada_dias_habiles) if p.cada_dias_habiles else None,
             ultima_oc_enviada=dict(ultima.get(clave, {})),
             monto_minimo_clp=float(p.monto_minimo_clp),
             costo_flete_clp=_f(p.costo_flete_clp),

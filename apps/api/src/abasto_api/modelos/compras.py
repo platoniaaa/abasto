@@ -24,7 +24,7 @@ from sqlalchemy.types import TIMESTAMP
 
 from abasto_api.modelos.base import Base
 from abasto_api.modelos.bloques import BloqueAutoriaEditable, BloqueAutoriaInsercion, BloqueBorradoLogico, BloqueEmpresa
-from abasto_api.modelos.tipos import CANTIDAD, CORREO, FRACCION, MONTO_CLP
+from abasto_api.modelos.tipos import CANTIDAD, CORREO, DIAS_HABILES, FRACCION, MONTO_CLP
 
 _UUID_AUTOMATICO = text("gen_random_uuid()")
 _AHORA = text("now()")
@@ -71,7 +71,7 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
     costo_flete_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
     dias_pedido: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
     """Días de la semana en que toma pedidos, ISO (1 = lunes): R y E de 03 RF-MOT-013."""
-    cada_dias_habiles: Mapped[int | None] = mapped_column(SmallInteger)
+    cada_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
     es_importado: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
@@ -240,10 +240,10 @@ class ResultadoMotor(BloqueEmpresa, Base):
     exceso: Mapped[Decimal] = mapped_column(CANTIDAD)
     motivo: Mapped[str] = mapped_column(Text)
     explicacion: Mapped[list[str]] = mapped_column(ARRAY(Text))
-    plazo_dias_habiles: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    plazo_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
     fuente_plazo: Mapped[str | None] = mapped_column(Text)
-    revision_dias_habiles: Mapped[int | None] = mapped_column(SmallInteger)
-    espera_dias_habiles: Mapped[int | None] = mapped_column(SmallInteger)
+    revision_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
+    espera_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
     proximo_dia_pedido: Mapped[date | None]
     clase_frecuencia: Mapped[str | None] = mapped_column(Text)
     clase_valor: Mapped[str | None] = mapped_column(Text)

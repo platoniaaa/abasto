@@ -61,7 +61,7 @@ def upgrade() -> None:
             ADD COLUMN monto_minimo_clp abasto.monto_clp NOT NULL DEFAULT 0,
             ADD COLUMN costo_flete_clp abasto.monto_clp,
             ADD COLUMN dias_pedido smallint[],
-            ADD COLUMN cada_dias_habiles smallint,
+            ADD COLUMN cada_dias_habiles abasto.dias_habiles,
             ADD COLUMN es_importado boolean NOT NULL DEFAULT false,
             ADD CONSTRAINT ck_proveedor_dias_pedido_validos CHECK (dias_pedido <@ '{1,2,3,4,5,6,7}'::smallint[]),
             ADD CONSTRAINT ck_proveedor_cada_dias_habiles_positivo CHECK (cada_dias_habiles > 0)
@@ -72,10 +72,10 @@ def upgrade() -> None:
         """
         ALTER TABLE abasto.resultado_motor
             ALTER COLUMN punto_pedido DROP NOT NULL,
-            ADD COLUMN plazo_dias_habiles numeric(10,2),
+            ADD COLUMN plazo_dias_habiles abasto.dias_habiles,
             ADD COLUMN fuente_plazo text,
-            ADD COLUMN revision_dias_habiles smallint,
-            ADD COLUMN espera_dias_habiles smallint,
+            ADD COLUMN revision_dias_habiles abasto.dias_habiles,
+            ADD COLUMN espera_dias_habiles abasto.dias_habiles,
             ADD COLUMN proximo_dia_pedido date,
             ADD COLUMN clase_frecuencia text,
             ADD COLUMN clase_valor text,
