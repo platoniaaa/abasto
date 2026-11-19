@@ -30,7 +30,7 @@ from pydantic import SecretStr
 from utiles_correo import REMITENTE, EncoladorFalso
 
 from abasto_api.canales.mensajeria import WhatsAppSimulado
-from abasto_api.compras import enlace_proveedor
+from abasto_api.compras import enlace_proveedor, proveedor_confirma
 from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.trabajos.correo import ResultadoTrabajoCorreo
 
@@ -64,6 +64,16 @@ class _TrabajadorConEnlace(_Trabajador):
 @pytest.fixture
 def trabajador(cuentas: Any, tmp_path: Path) -> _TrabajadorConEnlace:
     return _TrabajadorConEnlace(cuentas, tmp_path / "buzon_trabajador")
+
+
+@pytest.fixture
+def corporativo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """El portal B2B es del plan Corporativo: estas pruebas lo simulan sin tocar los planes."""
+
+    async def si(_sesion: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(proveedor_confirma, "portal_disponible", si)
 
 
 def _clave(cuentas: Any) -> bytes:
@@ -107,7 +117,7 @@ def _manana() -> str:
 
 
 @pytest.mark.bd
-def test_canal_de_pedido_se_edita_con_permiso_y_validado(cuentas: Any) -> None:
+def test_canal_de_pedido_se_edita_con_permiso_y_validado(cuentas: Any, corporativo: None) -> None:
     empresa, cab, uno = _propuesta_pv1(cuentas, "Canal Pedido Uno", "canalp1@abasto.test")
     pv = uno["proveedor_id"]
     assert _canal(cuentas, cab, pv, canal_pedido="whatsapp").status_code == 422  # falta el número
@@ -129,7 +139,7 @@ def test_canal_de_pedido_se_edita_con_permiso_y_validado(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
-def test_planilla_de_proveedores_trae_el_canal(cuentas: Any) -> None:
+def test_planilla_de_proveedores_trae_el_canal(cuentas: Any, corporativo: None) -> None:
     empresa, cab = _empresa(cuentas, "Canal Planilla", "canalpl@abasto.test")
     encabezados = ["Código proveedor", "Razón social", "Lead time", "Canal de pedido", "WhatsApp", "Portal B2B"]
     malo = _subir(cuentas, cab, "proveedores", _xlsx(encabezados, [["PV1", "Proveedor Uno", 9, "portal", None, None]]))
@@ -278,7 +288,9 @@ def test_whatsapp_simulado_al_proveedor_con_enlace(cuentas: Any, encolador: Enco
 
 
 @pytest.mark.bd
-def test_portal_prepara_archivo_avisa_y_ya_lo_cargue(cuentas: Any, encolador: EncoladorFalso, whatsapp: WhatsAppSimulado) -> None:
+def test_portal_prepara_archivo_avisa_y_ya_lo_cargue(
+    cuentas: Any, encolador: EncoladorFalso, whatsapp: WhatsAppSimulado, corporativo: None
+) -> None:
     empresa, cab, uno = _propuesta_pv1(cuentas, "Confirma Cuatro", "confirma4@abasto.test")
     assert _config(cuentas, cab, canal="whatsapp").status_code == 200
     assert _canal(cuentas, cab, uno["proveedor_id"], canal_pedido="portal", portal_url=PORTAL_PV1).status_code == 200
@@ -328,3 +340,25 @@ def test_rutas_publicas_no_piden_sesion_y_no_aceptan_campos_de_mas(cuentas: Any)
     token = "A" * 60 + "." + "B" * 43
     assert _publica(cuentas, "consultar", token).status_code == 404
     assert _publica(cuentas, "consultar", token, empresa_id=str(uuid4())).status_code == 422
+
+
+@pytest.mark.bd
+def test_portal_no_disponible_fuera_del_plan_corporativo(cuentas: Any, encolador: EncoladorFalso) -> None:
+    empresa, cab, uno = _propuesta_pv1(cuentas, "Portal Sin Plan", "portalsp@abasto.test")
+    r = _canal(cuentas, cab, uno["proveedor_id"], canal_pedido="portal", portal_url=PORTAL_PV1)
+    assert r.status_code == 403 and r.json()["error"]["codigo"] == "FUNCION_NO_HABILITADA"
+    lista = cuentas.cliente.get("/api/v1/proveedores", headers=cab).json()
+    assert lista and not any(p["portal_disponible"] for p in lista)
+    encabezados = ["Código proveedor", "Razón social", "Lead time", "Canal de pedido", "Portal B2B"]
+    planilla = _xlsx(encabezados, [["PV1", "Proveedor Uno", 9, "portal", PORTAL_PV1]])
+    assert not _subir(cuentas, cab, "proveedores", planilla)["aceptada"]
+    # Un proveedor que quedó con portal (p. ej., al bajar de plan) no sale por portal: la OC queda aprobada y lo dice.
+    cuentas.ejecutar(
+        "UPDATE abasto.proveedor SET canal_pedido = 'portal', portal_url = %(u)s WHERE id = %(p)s",
+        u=PORTAL_PV1,
+        p=uno["proveedor_id"],
+    )
+    r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=cab)
+    assert r.status_code == 200 and r.json()["estado"] == "portal_no_disponible"
+    assert "plan Corporativo" in r.json()["mensaje"] and encolador.llamadas == []
+    _ = empresa
