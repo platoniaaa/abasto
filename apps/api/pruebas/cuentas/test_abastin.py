@@ -220,7 +220,7 @@ def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None
 
 @pytest.mark.bd
 def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Con 1,85 USD usados de 2, una pregunta en curso (0,10 reservado) deja sin espacio a la siguiente hasta que termina."""
+    """Con 1,95 USD usados de 2, una pregunta en curso (0,10 reservado) deja sin espacio a la siguiente hasta que termina."""
     from uuid import UUID  # noqa: PLC0415
 
     from abasto_api.abastin import conversaciones  # noqa: PLC0415
@@ -231,7 +231,7 @@ def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any, monke
     eco = _eco(cuentas)
     cuentas.ejecutar(
         "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
-        "VALUES (%(e)s, 'asesor', 'claude-opus-5-5', 0, 0, 1.85)",
+        "VALUES (%(e)s, 'asesor', 'claude-opus-5-5', 0, 0, 1.95)",
         e=empresa,
     )
     monkeypatch.setattr(conversaciones, "_RESERVAS", {UUID(str(empresa)): conversaciones.COSTO_RESERVADO_USD})

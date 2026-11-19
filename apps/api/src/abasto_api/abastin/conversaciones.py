@@ -85,12 +85,13 @@ _RESERVAS: dict[UUID, Decimal] = {}
 
 
 async def reservar(sesion: AsyncSession, empresa_id: UUID) -> Uso:
-    """Con un candado de la empresa (`pg_advisory_xact_lock`, hasta el fin de la transacción) mira el uso del mes más lo ya
-    reservado y, si cabe, reserva `COSTO_RESERVADO_USD`. Devuelve el uso con lo reservado sumado; `alcanzado` = no se reservó."""
+    """Con un candado de la empresa (`pg_advisory_xact_lock`, hasta el fin de la transacción) mira el uso del mes más lo que
+    reservan las preguntas en curso y, si no llega al tope, reserva `COSTO_RESERVADO_USD`.
+    Devuelve el uso con lo reservado sumado; `alcanzado` = no se reservó."""
     await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"abastin_tope:{empresa_id}"})
     actual = await uso(sesion)
     en_curso = _RESERVAS.get(empresa_id, Decimal(0))
-    if Decimal(str(actual.usado_usd)) + en_curso + COSTO_RESERVADO_USD > Decimal(str(actual.tope_usd)):
+    if Decimal(str(actual.usado_usd)) + en_curso >= Decimal(str(actual.tope_usd)):
         usado = float(Decimal(str(actual.usado_usd)) + en_curso)
         return Uso(round(usado, 6), actual.tope_usd, actual.fraccion, actual.aviso, True)
     _RESERVAS[empresa_id] = en_curso + COSTO_RESERVADO_USD
