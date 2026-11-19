@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Annotated, Any, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from abasto_api.abastin import conversaciones, herramientas
@@ -22,6 +22,7 @@ from abasto_api.abastin.instrucciones import SISTEMA
 from abasto_api.adaptadores.claude import simulado
 from abasto_api.adaptadores.claude.conversacion import ClaudeNoDisponibleError, ClienteClaude, conversar, crear_cliente, hay_clave
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -35,6 +36,8 @@ AVISO_SIN_CLAVE: Final = (
 VERSION_INSTRUCCIONES: Final = conversaciones.version_de(SISTEMA)
 VERSION_HERRAMIENTAS: Final = conversaciones.version_de(json.dumps(herramientas.DEFINICIONES, sort_keys=True, ensure_ascii=False))
 _USAR = dependencias_de_empresa(Accion.ABASTIN_USAR)
+_PREGUNTAR = [*_USAR, Depends(exigir_tasa("tasa_abastin_por_minuto")), Depends(exigir_tasa("tasa_abastin_por_dia"))]
+"""Preguntar a Abastin cuenta además sus límites por persona (06 RF-SEG-017)."""
 
 
 class PreguntaAbastin(ModeloEntrada):
@@ -154,7 +157,7 @@ async def ver(solicitud: Request, conversacion_id: UUID) -> ConversacionDetalle:
     return ConversacionDetalle(id=conversacion_id, mensajes=[MensajeGuardado(**t) for t in turnos])
 
 
-@enrutador.post("/mensajes", response_model=RespuestaAbastin, dependencies=_USAR)
+@enrutador.post("/mensajes", response_model=RespuestaAbastin, dependencies=_PREGUNTAR)
 async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAbastin:
     """Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo."""
     cliente = _cliente(solicitud)
@@ -162,11 +165,29 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
         return _sin_modelo(AVISO_SIN_CLAVE, None, disponible=False, uso=None)
     identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
     pregunta = cuerpo.texto.strip()
+    empresa_id = identidad.contexto.empresa_id
+    assert empresa_id is not None  # ruta de empresa: `contexto_de_empresa` la fija
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        uso = await conversaciones.uso(sesion)
+        uso = await conversaciones.reservar(sesion, empresa_id)
         if uso.alcanzado:
             texto = conversaciones.TEXTO_TOPE.format(usado=f"{uso.usado_usd:.2f}", tope=f"{uso.tope_usd:.2f}")
             return _sin_modelo(texto, cuerpo.conversacion_id, disponible=True, uso=uso)
+    try:
+        return await _responder(solicitud, identidad, cuerpo, cliente, pregunta, uso)
+    finally:
+        conversaciones.liberar(empresa_id)
+
+
+async def _responder(
+    solicitud: Request,
+    identidad: ContextoSolicitud,
+    cuerpo: PreguntaAbastin,
+    cliente: ClienteClaude,
+    pregunta: str,
+    uso: conversaciones.Uso,
+) -> RespuestaAbastin:
+    """El turno, con la reserva del tope ya hecha: abre o sigue la conversación, llama al modelo y guarda la respuesta."""
+    async with abrir_transaccion(solicitud, identidad) as sesion:
         anteriores: list[dict[str, Any]] = []
         if cuerpo.conversacion_id is None:
             contexto = None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}

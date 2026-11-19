@@ -216,3 +216,46 @@ def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None
         cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "Hola"}, headers=otra).json()["tope_alcanzado"] is False
     )
     assert len(eco.llamadas) == 1
+
+
+@pytest.mark.bd
+def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con 1,85 USD usados de 2, una pregunta en curso (0,10 reservado) deja sin espacio a la siguiente hasta que termina."""
+    from uuid import UUID  # noqa: PLC0415
+
+    from abasto_api.abastin import conversaciones  # noqa: PLC0415
+
+    admin = cuentas.persona("reserva@abasto.test")
+    empresa = cuentas.empresa(admin, "Reserva")
+    cab = cuentas.cabeceras(admin, empresa)
+    eco = _eco(cuentas)
+    cuentas.ejecutar(
+        "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
+        "VALUES (%(e)s, 'asesor', 'claude-opus-5-5', 0, 0, 1.85)",
+        e=empresa,
+    )
+    monkeypatch.setattr(conversaciones, "_RESERVAS", {UUID(str(empresa)): conversaciones.COSTO_RESERVADO_USD})
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+    assert r.json()["tope_alcanzado"] is True and eco.llamadas == []
+    monkeypatch.setattr(conversaciones, "_RESERVAS", {})
+    assert cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).json()["tope_alcanzado"] is False
+    assert len(eco.llamadas) == 1 and conversaciones._RESERVAS == {}
+
+
+@pytest.mark.bd
+def test_preguntar_cuenta_el_limite_de_tasa_por_persona(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
+
+    admin = cuentas.persona("tasa-abastin@abasto.test")
+    empresa = cuentas.empresa(admin, "Tasa Abastin")
+    cab = cuentas.cabeceras(admin, empresa)
+    _eco(cuentas)
+    claves = ClavesSolicitud.por_defecto().con_valores({"tasa_abastin_por_minuto": 1})
+
+    async def vigentes(_motor: Any) -> ClavesSolicitud:
+        return claves
+
+    monkeypatch.setattr(cuentas.cliente.app.state.claves_solicitud, "vigentes", vigentes)
+    assert cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).status_code == 200
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+    assert r.status_code == 429 and r.json()["error"]["codigo"] == "DEMASIADAS_SOLICITUDES"

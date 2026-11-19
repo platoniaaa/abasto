@@ -76,6 +76,36 @@ async def uso(sesion: AsyncSession) -> Uso:
     return Uso(round(usado, 6), tope, round(fraccion, 4), fraccion >= umbral, usado >= tope)
 
 
+COSTO_RESERVADO_USD: Final = Decimal("0.10")
+"""Lo que se aparta del tope por cada pregunta en curso, antes de llamar al modelo: dos preguntas en paralelo no pasan el tope
+juntas. TODO(definitiva): estimarlo con los tokens máximos del turno y guardar la reserva en la base cuando haya más de una
+instancia de la API (hoy una sola, D2 de B0)."""
+
+_RESERVAS: dict[UUID, Decimal] = {}
+
+
+async def reservar(sesion: AsyncSession, empresa_id: UUID) -> Uso:
+    """Con un candado de la empresa (`pg_advisory_xact_lock`, hasta el fin de la transacción) mira el uso del mes más lo ya
+    reservado y, si cabe, reserva `COSTO_RESERVADO_USD`. Devuelve el uso con lo reservado sumado; `alcanzado` = no se reservó."""
+    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"abastin_tope:{empresa_id}"})
+    actual = await uso(sesion)
+    en_curso = _RESERVAS.get(empresa_id, Decimal(0))
+    if Decimal(str(actual.usado_usd)) + en_curso + COSTO_RESERVADO_USD > Decimal(str(actual.tope_usd)):
+        usado = float(Decimal(str(actual.usado_usd)) + en_curso)
+        return Uso(round(usado, 6), actual.tope_usd, actual.fraccion, actual.aviso, True)
+    _RESERVAS[empresa_id] = en_curso + COSTO_RESERVADO_USD
+    return actual
+
+
+def liberar(empresa_id: UUID) -> None:
+    """Devuelve la reserva de una pregunta terminada (con respuesta o sin ella)."""
+    resto = _RESERVAS.get(empresa_id, Decimal(0)) - COSTO_RESERVADO_USD
+    if resto > 0:
+        _RESERVAS[empresa_id] = resto
+    else:
+        _RESERVAS.pop(empresa_id, None)
+
+
 async def costo_de(sesion: AsyncSession, llamada: Llamada) -> Decimal:
     """Costo con `precio_modelo_ia` (USD por millón de tokens).
 
