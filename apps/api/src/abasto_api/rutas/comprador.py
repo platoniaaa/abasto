@@ -17,7 +17,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
-from abasto_api.compras import comprador, seguimiento
+from abasto_api.compras import comprador, proveedor_confirma, seguimiento
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -35,6 +35,19 @@ _ENVIAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_ENVIAR)
 
 TEXTO_FALTA_CORREO = "La OC N° {numero} quedó aprobada, pero el proveedor no tiene correo de pedidos. Complétalo para enviarla."
 TEXTO_EN_COLA = "Aprobaste la OC N° {numero}. La estoy enviando al proveedor con el PDF y el Excel."
+TEXTO_WHATSAPP = "Aprobaste la OC N° {numero}. Se la mandé al proveedor por WhatsApp con el enlace para confirmar."
+TEXTO_FALTA_WHATSAPP = (
+    "La OC N° {numero} quedó aprobada, pero el proveedor no tiene WhatsApp de pedidos. Complétalo para enviarla."
+)
+TEXTO_PORTAL = (
+    "Aprobaste la OC N° {numero}. Carga este pedido en el portal de {proveedor}: te dejé el Excel y el CSV en la orden."
+)
+TEXTO_PORTAL_NO_DISPONIBLE = (
+    "La OC N° {numero} quedó aprobada, pero el pedido por portal es del plan Corporativo. Cambia el canal del proveedor."
+)
+TEXTO_FALTA_PORTAL = (
+    "La OC N° {numero} quedó aprobada, pero falta la dirección del portal del proveedor. Complétala en Proveedores."
+)
 
 
 class LineaPropuestaSalida(BaseModel):
@@ -66,6 +79,8 @@ class PropuestaSalida(BaseModel):
     correo_estado: str | None
     """`pendiente` mientras el trabajador la envía; `fallido` si el correo no salió (se puede reintentar)."""
     creado_en: datetime
+    canal_pedido: Literal["correo", "whatsapp", "portal"] = "correo"
+    """Con `portal`, la OC aprobada espera que la persona la cargue en el portal del proveedor («Ya lo cargué»)."""
     lineas: list[LineaPropuestaSalida]
 
 
@@ -90,11 +105,24 @@ class ConfiguracionComprador(BaseModel):
     ultima_en: datetime | None
 
 
+class NovedadProveedor(BaseModel):
+    """Una OC que el proveedor confirmó o despachó por su enlace (el aviso del canal `app`)."""
+
+    id: UUID
+    numero: int
+    proveedor: str
+    estado_proveedor: Literal["confirmada", "en_camino"]
+    fecha_entrega: date | None
+    confirmada_en: datetime | None
+    despachada_en: datetime | None
+
+
 class Bandeja(BaseModel):
     resumen: str
     propuestas: list[PropuestaSalida]
     seguimiento: list[SeguimientoSalida]
     configuracion: ConfiguracionComprador
+    novedades: list[NovedadProveedor] = []
 
 
 class RevisionSalida(BaseModel):
@@ -109,7 +137,7 @@ class AprobarEntrada(ModeloEntrada):
 
 
 class EnvioSalida(BaseModel):
-    estado: Literal["en_cola", "falta_correo"]
+    estado: comprador.EstadoEnvio
     numero: int
     mensaje: str
 
@@ -132,6 +160,17 @@ class ProveedorSalida(BaseModel):
     nombre: str
     plazo_dias: int
     correo_pedidos: str | None
+    canal_pedido: Literal["correo", "whatsapp", "portal"]
+    whatsapp_pedidos: str | None
+    portal_url: str | None
+    portal_disponible: bool = False
+    """El canal portal B2B es del plan Corporativo: en los demás se muestra como no disponible."""
+
+
+class CanalEntrada(ModeloEntrada):
+    canal_pedido: Literal["correo", "whatsapp", "portal"]
+    whatsapp_pedidos: Annotated[str | None, Field(max_length=30)] = None
+    portal_url: Annotated[str | None, Field(max_length=500)] = None
 
 
 class SeguimientoEntrada(ModeloEntrada):
@@ -198,11 +237,13 @@ async def bandeja(solicitud: Request) -> Bandeja:
         lista = await comprador.propuestas(sesion)
         pendientes = await seguimiento.seguimientos(sesion)
         config = await comprador.configuracion(sesion)
+        novedades = await proveedor_confirma.novedades_recientes(sesion)
     return Bandeja(
         resumen=comprador.resumen(lista),
         propuestas=[PropuestaSalida.model_validate(p, from_attributes=True) for p in lista],
         seguimiento=[SeguimientoSalida.model_validate(x, from_attributes=True) for x in pendientes],
         configuracion=ConfiguracionComprador(**config._mapping),
+        novedades=[NovedadProveedor(**n._mapping) for n in novedades],
     )
 
 
@@ -212,9 +253,10 @@ async def revisar_ahora(solicitud: Request) -> RevisionSalida:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         revision = await comprador.revisar(sesion, "manual")
         lista = await comprador.propuestas(sesion)
-    from abasto_api.rutas.aprobacion_canal import entregar_avisos  # noqa: PLC0415 -- evita el ciclo entre rutas
+    from abasto_api.rutas.aprobacion_canal import entregar_al_dueno, entregar_avisos  # noqa: PLC0415 -- evita el ciclo
 
     await entregar_avisos(solicitud, revision.avisos, _identidad(solicitud).contexto.empresa_id)
+    await entregar_al_dueno(solicitud, revision.novedades, _identidad(solicitud).contexto.empresa_id)
     mensaje = revision.motivo or comprador.resumen(lista)
     return RevisionSalida(ordenes=len(revision.ordenes), atrasadas=len(revision.atrasadas), mensaje=mensaje)
 
@@ -226,14 +268,32 @@ async def aprobar(solicitud: Request, orden_id: UUID, cuerpo: AprobarEntrada) ->
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         envio = await comprador.aprobar(sesion, orden_id, identidad.usuario_id)
-    return await _responder_envio(identidad, envio)
+    return await _responder_envio(solicitud, identidad, envio)
 
 
-async def _responder_envio(identidad: ContextoSolicitud, envio: comprador.Envio) -> EnvioSalida:
+async def _responder_envio(solicitud: Request, identidad: ContextoSolicitud, envio: comprador.Envio) -> EnvioSalida:
+    """Después de confirmar la aprobación: sigue por el canal del proveedor (correo, WhatsApp simulado o portal)."""
+    numero = envio.numero
     if envio.estado == "en_cola":
         await _encolar(identidad, "oc_proveedor", envio.orden_id)
-        return EnvioSalida(estado="en_cola", numero=envio.numero, mensaje=TEXTO_EN_COLA.format(numero=envio.numero))
-    return EnvioSalida(estado="falta_correo", numero=envio.numero, mensaje=TEXTO_FALTA_CORREO.format(numero=envio.numero))
+        return EnvioSalida(estado="en_cola", numero=numero, mensaje=TEXTO_EN_COLA.format(numero=numero))
+    if envio.estado == "whatsapp":
+        from abasto_api.rutas.proveedor_publico import enviar_por_whatsapp  # noqa: PLC0415 -- evita el ciclo entre rutas
+
+        await enviar_por_whatsapp(solicitud, identidad, envio.orden_id)
+        return EnvioSalida(estado="whatsapp", numero=numero, mensaje=TEXTO_WHATSAPP.format(numero=numero))
+    if envio.estado == "portal":
+        from abasto_api.rutas.proveedor_publico import avisar_portal  # noqa: PLC0415
+
+        proveedor = await avisar_portal(solicitud, identidad, envio.orden_id)
+        return EnvioSalida(estado="portal", numero=numero, mensaje=TEXTO_PORTAL.format(numero=numero, proveedor=proveedor))
+    textos = {
+        "falta_correo": TEXTO_FALTA_CORREO,
+        "falta_whatsapp": TEXTO_FALTA_WHATSAPP,
+        "falta_portal": TEXTO_FALTA_PORTAL,
+        "portal_no_disponible": TEXTO_PORTAL_NO_DISPONIBLE,
+    }
+    return EnvioSalida(estado=envio.estado, numero=numero, mensaje=textos[envio.estado].format(numero=numero))
 
 
 @enrutador.post("/abastin/propuestas/{orden_id}/rechazar", status_code=204, dependencies=_EDITAR)
@@ -249,13 +309,14 @@ async def enviar_correo(solicitud: Request, orden_id: UUID) -> EnvioSalida:
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         envio = await comprador.preparar_envio(sesion, orden_id)
-    return await _responder_envio(identidad, envio)
+    return await _responder_envio(solicitud, identidad, envio)
 
 
 @enrutador.get("/proveedores", response_model=list[ProveedorSalida], dependencies=dependencias_de_empresa(Accion.PROVEEDORES_VER))
 async def proveedores(solicitud: Request) -> list[ProveedorSalida]:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        return [ProveedorSalida(**f._mapping) for f in await comprador.proveedores(sesion)]
+        portal = await proveedor_confirma.portal_disponible(sesion)
+        return [ProveedorSalida(**f._mapping, portal_disponible=portal) for f in await comprador.proveedores(sesion)]
 
 
 @enrutador.post(
@@ -267,6 +328,23 @@ async def cambiar_correo(solicitud: Request, proveedor_id: UUID, cuerpo: CorreoE
     """El correo de pedidos del proveedor, el único destinatario de sus OC (04 RF-COM-011.CA4)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         await comprador.cambiar_correo_proveedor(sesion, proveedor_id, (cuerpo.correo_pedidos or "").strip() or None)
+        fila = next((f for f in await comprador.proveedores(sesion) if f.id == proveedor_id), None)
+    if fila is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    return ProveedorSalida(**fila._mapping)
+
+
+@enrutador.post(
+    "/proveedores/{proveedor_id}/canal",
+    response_model=ProveedorSalida,
+    dependencies=dependencias_de_empresa(Accion.PROVEEDORES_EDITAR),
+)
+async def cambiar_canal(solicitud: Request, proveedor_id: UUID, cuerpo: CanalEntrada) -> ProveedorSalida:
+    """Por dónde se le pide a este proveedor: correo, WhatsApp o su portal B2B (decisión del fundador del 18-11-2026)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await proveedor_confirma.cambiar_canal(
+            sesion, proveedor_id, cuerpo.canal_pedido, cuerpo.whatsapp_pedidos, cuerpo.portal_url
+        )
         fila = next((f for f in await comprador.proveedores(sesion) if f.id == proveedor_id), None)
     if fila is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)

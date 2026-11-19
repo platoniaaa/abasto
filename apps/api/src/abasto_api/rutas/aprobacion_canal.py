@@ -7,6 +7,7 @@
 - `GET /dev/whatsapp`: los mensajes simulados de la persona en su empresa. Solo existe en el ambiente local (404 en los demás).
 """
 
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -17,7 +18,8 @@ from pydantic import BaseModel, Field
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.canales import entrega
 from abasto_api.canales.mensajeria import CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp
-from abasto_api.compras import aprobacion
+from abasto_api.compras import aprobacion, comprador
+from abasto_api.compras.proveedor_confirma import AvisoDueno
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.correo.dependencias import adaptador_de_correo
 from abasto_api.correo.opciones import WEB_URL_DEFECTO, opciones_de_correo
@@ -77,7 +79,7 @@ class RespuestaEntrada(ModeloEntrada):
 class RespuestaSalida(BaseModel):
     resultado: Literal["aprobada", "rechazada"]
     numero: int
-    estado_envio: Literal["en_cola", "falta_correo"] | None
+    estado_envio: comprador.EstadoEnvio | None
     mensaje: str
 
 
@@ -99,19 +101,36 @@ def _ambiente(solicitud: Request) -> str:
     return str(solicitud.app.state.config.ambiente)
 
 
+def web_url_base(solicitud: Request) -> str:
+    try:
+        return opciones_de_correo(solicitud.app.state.config).web_url_base
+    except Exception:  # noqa: BLE001 -- sin opciones de correo el enlace usa la web por defecto
+        return WEB_URL_DEFECTO
+
+
+def canal_whatsapp(solicitud: Request) -> WhatsAppSimulado | None:
+    try:
+        return crear_canal_whatsapp(_ambiente(solicitud))
+    except CanalNoDisponible:
+        return None
+
+
 async def entregar_avisos(solicitud: Request, avisos: tuple[aprobacion.Aviso, ...], empresa_id: UUID | None) -> int:
     """Después de confirmar: manda los avisos de una revisión manual por su canal."""
     if not avisos or empresa_id is None:
         return 0
-    try:
-        web = opciones_de_correo(solicitud.app.state.config).web_url_base
-    except Exception:  # noqa: BLE001 -- sin opciones de correo el enlace usa la web por defecto
-        web = WEB_URL_DEFECTO
-    try:
-        whatsapp: WhatsAppSimulado | None = crear_canal_whatsapp(_ambiente(solicitud))
-    except CanalNoDisponible:
-        whatsapp = None
-    return await entrega.entregar(avisos, empresa_id, web, adaptador_de_correo(solicitud), whatsapp)
+    return await entrega.entregar(
+        avisos, empresa_id, web_url_base(solicitud), adaptador_de_correo(solicitud), canal_whatsapp(solicitud)
+    )
+
+
+async def entregar_al_dueno(solicitud: Request, avisos: Sequence[AvisoDueno], empresa_id: UUID | None) -> int:
+    """Después de confirmar: los avisos de Abastin al dueño sobre sus OC, por su canal."""
+    if not avisos or empresa_id is None:
+        return 0
+    return await entrega.entregar_al_dueno(
+        avisos, empresa_id, web_url_base(solicitud), adaptador_de_correo(solicitud), canal_whatsapp(solicitud)
+    )
 
 
 async def _salida(solicitud: Request, config: aprobacion.ConfigAprobacion) -> ConfigAprobacionSalida:
@@ -186,13 +205,13 @@ async def responder(solicitud: Request, cuerpo: RespuestaEntrada) -> RespuestaSa
         return RespuestaSalida(
             resultado=resultado, numero=enlace.numero, estado_envio=None, mensaje=TEXTO_RECHAZADA.format(numero=enlace.numero)
         )
-    salida: EnvioSalida = await _responder_envio(identidad, envio)
+    salida: EnvioSalida = await _responder_envio(solicitud, identidad, envio)
     return RespuestaSalida(resultado=resultado, numero=salida.numero, estado_envio=salida.estado, mensaje=salida.mensaje)
 
 
 @enrutador.get("/dev/whatsapp", response_model=list[MensajeWhatsApp], dependencies=dependencias_de_empresa(Accion.CUENTA_PROPIA))
 async def bandeja_whatsapp(solicitud: Request) -> list[MensajeWhatsApp]:
-    """Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa."""
+    """Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa y a los proveedores de la empresa."""
     if _ambiente(solicitud) != "local":
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     identidad = _identidad(solicitud)
@@ -209,5 +228,9 @@ async def bandeja_whatsapp(solicitud: Request) -> list[MensajeWhatsApp]:
             enlace=m["enlace"],
             token=m["enlace"].rsplit("/", 1)[-1],
         )
-        for m in canal.leer(empresa_id, identidad.usuario_id)
+        for m in sorted(
+            [*canal.leer(empresa_id, identidad.usuario_id), *canal.leer(empresa_id, UUID(int=0))],
+            key=lambda m: m["creado_en"],
+            reverse=True,
+        )
     ]

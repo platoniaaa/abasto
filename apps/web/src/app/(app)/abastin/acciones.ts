@@ -52,6 +52,19 @@ export async function guardarCorreo(proveedor: string, destino: string, datos: F
   volver(r, correo ? "Guardé el correo de pedidos del proveedor." : "Borré el correo de pedidos del proveedor.", destino);
 }
 
+/** Por dónde se le pide al proveedor: correo, WhatsApp o su portal B2B. */
+export async function guardarCanal(proveedor: string, destino: string, datos: FormData) {
+  const canal = String(datos.get("canal_pedido") ?? "correo");
+  const whatsapp = String(datos.get("whatsapp_pedidos") ?? "").trim();
+  const portal = String(datos.get("portal_url") ?? "").trim();
+  const r = await llamarApi(`/api/v1/proveedores/${proveedor}/canal`, {
+    metodo: "POST",
+    cuerpo: { canal_pedido: canal, whatsapp_pedidos: whatsapp || null, portal_url: portal || null },
+  });
+  const textos: Record<string, string> = { correo: "por correo", whatsapp: "por WhatsApp", portal: "en su portal" };
+  volver(r, `Listo: a este proveedor se le pide ${textos[canal] ?? canal}.`, destino);
+}
+
 export async function enviarSeguimiento(orden: string, datos: FormData) {
   const nota = String(datos.get("nota") ?? "").trim();
   const r = await llamarApi<{ mensaje: string }>(`/api/v1/abastin/seguimiento/${orden}/enviar`, { metodo: "POST", cuerpo: { nota: nota || null } });

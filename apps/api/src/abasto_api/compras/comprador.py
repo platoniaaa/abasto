@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
-from abasto_api.compras import ordenes, servicio
+from abasto_api.compras import ordenes, proveedor_confirma, servicio
 from abasto_api.correo.lista_permitida import validar_destinatario
 from abasto_api.correo.mensaje import ErrorDestinatario
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -59,6 +59,8 @@ class Revision:
     """Por qué no hubo cálculo (faltan datos), en palabras."""
     avisos: tuple[Any, ...] = ()
     """Los `aprobacion.Aviso` por entregar después de confirmar (canal correo o WhatsApp)."""
+    novedades: tuple[Any, ...] = ()
+    """Los `proveedor_confirma.AvisoDueno` de atraso por WhatsApp, también después de confirmar."""
 
 
 async def parametros_de_la_empresa(sesion: AsyncSession) -> Parametros:
@@ -99,13 +101,14 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
     from abasto_api.compras import seguimiento  # evita el ciclo comprador ↔ seguimiento
 
     atrasadas = await seguimiento.marcar_atrasadas(sesion)
+    novedades = tuple(await proveedor_confirma.avisos_de_atraso(sesion, atrasadas))
     try:
         corrida_id = await servicio.correr_calculo(sesion, await parametros_de_la_empresa(sesion))
     except ErrorAbasto as error:
         if error.codigo is not CodigoError.VALIDACION:
             raise
         await _cerrar_revision(sesion, disparo, None, ())
-        return Revision(None, (), atrasadas, error.mensaje)
+        return Revision(None, (), atrasadas, error.mensaje, novedades=novedades)
     propias = [
         f.id
         for f in await sesion.execute(
@@ -127,7 +130,7 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
     armadas = await aprobacion.aplicar_monto_maximo(sesion, armadas)
     avisos = await aprobacion.preparar_avisos(sesion, armadas)
     await _cerrar_revision(sesion, disparo, corrida_id, armadas)
-    return Revision(corrida_id, tuple(armadas), atrasadas, avisos=tuple(avisos))
+    return Revision(corrida_id, tuple(armadas), atrasadas, avisos=tuple(avisos), novedades=novedades)
 
 
 async def _cerrar_revision(sesion: AsyncSession, disparo: Disparo, corrida_id: UUID | None, armadas: Sequence[UUID]) -> None:
@@ -174,13 +177,14 @@ class Propuesta:
     correo_pedidos: str | None
     correo_estado: str | None
     creado_en: datetime
+    canal_pedido: str = "correo"
     lineas: list[LineaPropuesta] = field(default_factory=list)
 
 
 _PROPUESTAS = text(
     """
     SELECT o.id, o.revision, o.numero, o.estado, o.proveedor_id, pv.nombre AS proveedor, s.nombre AS sucursal,
-           o.monto_total_clp, pv.correo_pedidos, o.correo_estado, o.creado_en
+           o.monto_total_clp, pv.correo_pedidos, o.correo_estado, o.creado_en, pv.canal_pedido
       FROM abasto.orden_compra o
       JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
       JOIN abasto.sucursal s ON s.id = o.sucursal_destino_id
@@ -252,7 +256,8 @@ async def _propuesta_bloqueada(sesion: AsyncSession, orden_id: UUID) -> Any:
     return fila
 
 
-EstadoEnvio = Literal["en_cola", "falta_correo"]
+EstadoEnvio = Literal["en_cola", "falta_correo", "whatsapp", "falta_whatsapp", "portal", "falta_portal", "portal_no_disponible"]
+"""`en_cola`: el correo va al trabajador. `whatsapp` y `portal`: sigue la ruta. `falta_*`: falta el dato."""
 
 
 @dataclass(frozen=True)
@@ -286,11 +291,13 @@ async def _quemar_enlace(sesion: AsyncSession, orden_id: UUID) -> None:
 
 
 async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
-    """Deja `correo_estado = 'pendiente'` y `correo_para` del maestro; nadie escribe el destinatario (RF-COM-024)."""
+    """Según el canal del proveedor. Correo: deja `correo_estado = 'pendiente'` y `correo_para` del maestro; nadie escribe el
+    destinatario (RF-COM-024). WhatsApp y portal: la OC sigue `aprobada` y la ruta continúa por ese canal."""
     fila = (
         await sesion.execute(
             text(
-                "SELECT o.numero, o.estado, o.correo_estado, pv.correo_pedidos FROM abasto.orden_compra o "
+                "SELECT o.numero, o.estado, o.correo_estado, pv.correo_pedidos, pv.canal_pedido, pv.whatsapp_pedidos, "
+                "pv.portal_url FROM abasto.orden_compra o "
                 "JOIN abasto.proveedor pv ON pv.id = o.proveedor_id WHERE o.id = :id FOR UPDATE OF o"
             ),
             {"id": orden_id},
@@ -300,6 +307,12 @@ async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     if fila.estado != "aprobada":
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Solo una OC aprobada se envía al proveedor.")
+    if fila.canal_pedido == "whatsapp":
+        return Envio("whatsapp" if fila.whatsapp_pedidos else "falta_whatsapp", orden_id, fila.numero)
+    if fila.canal_pedido == "portal":
+        if not await proveedor_confirma.portal_disponible(sesion):
+            return Envio("portal_no_disponible", orden_id, fila.numero)
+        return Envio("portal" if fila.portal_url else "falta_portal", orden_id, fila.numero)
     if fila.correo_estado == "pendiente":
         return Envio("en_cola", orden_id, fila.numero)
     if fila.correo_pedidos is None:
@@ -353,7 +366,8 @@ async def proveedores(sesion: AsyncSession) -> Sequence[Any]:
     return (
         await sesion.execute(
             text(
-                "SELECT id, codigo, nombre, plazo_declarado_dias_corridos AS plazo_dias, correo_pedidos FROM abasto.proveedor "
+                "SELECT id, codigo, nombre, plazo_declarado_dias_corridos AS plazo_dias, correo_pedidos, canal_pedido, "
+                "whatsapp_pedidos, portal_url FROM abasto.proveedor "
                 "WHERE eliminado_en IS NULL ORDER BY nombre, codigo"
             )
         )

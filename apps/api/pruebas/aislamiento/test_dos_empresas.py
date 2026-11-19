@@ -55,7 +55,7 @@ class Resultado:
 @dataclass(frozen=True)
 class Contexto:
     empresa_id: UUID
-    usuario_id: UUID
+    usuario_id: UUID | None
     rol: str
     sucursal_ids: str = "todas"
     acceso_soporte_id: UUID | None = None
@@ -333,3 +333,30 @@ def test_soporte_de_lectura_no_escribe_en_a(mundo: Mundo, tabla: str) -> None:
         assert inserta.sqlstate is not None, f"{tabla}: el soporte de lectura insertó"
     assert _sin_efecto(intentar(url, ctx, sql.SQL("UPDATE abasto.{t} SET {c} = {c} WHERE {c} = %s").format(t=t, c=c), a))
     assert _sin_efecto(intentar(url, ctx, sql.SQL("DELETE FROM abasto.{t} WHERE {c} = %s").format(t=t, c=c), a))
+
+
+# ------------------------------------------------- enlace público del proveedor (rol `sistema` sin persona, en la API)
+
+
+def _ctx_enlace_proveedor_a(mundo: Mundo) -> Contexto:
+    """El contexto de `rutas/proveedor_publico.py`: la empresa del enlace firmado, rol `sistema`, sin persona."""
+    return Contexto(mundo.datos.semilla.empresa_a, None, "sistema", actor_tipo="sistema")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-PRU-002.CA2")
+@pytest.mark.parametrize("tabla", TABLAS)
+def test_enlace_del_proveedor_de_a_no_lee_ni_toca_b(mundo: Mundo, tabla: str) -> None:
+    c, t = sql.Identifier(_columna(tabla)), sql.Identifier(tabla)
+    ctx = _ctx_enlace_proveedor_a(mundo)
+    lee = intentar(
+        mundo.url("api"),
+        ctx,
+        sql.SQL("SELECT count(*) FILTER (WHERE {c} <> %s) FROM abasto.{t}").format(t=t, c=c),
+        (mundo.datos.a.id,),
+    )
+    assert lee.sqlstate in (None, "42501") and lee.valor in (0, None)
+    actualiza = intentar(
+        mundo.url("api"), ctx, sql.SQL("UPDATE abasto.{t} SET {c} = {c} WHERE {c} = %s").format(t=t, c=c), (mundo.datos.b.id,)
+    )
+    assert _sin_efecto(actualiza), actualiza

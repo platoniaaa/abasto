@@ -109,22 +109,41 @@ def _repetidos(lectura: Lectura, campo: str, columna: str) -> list[ErrorFila]:
     return errores
 
 
+def _canal_sin_dato(lectura: Lectura) -> list[ErrorFila]:
+    """Un canal WhatsApp o portal pide su dato en la misma fila: sin él, la OC aprobada no tendría por dónde salir."""
+    dato = {"whatsapp": ("whatsapp", "WhatsApp de pedidos"), "portal": ("portal", "Portal B2B")}
+    errores = []
+    for numero, fila in lectura.filas:
+        canal = fila.get("canal")
+        if canal in dato and fila.get(dato[canal][0]) is None:
+            errores.append(ErrorFila(numero, dato[canal][1], f"Para pedir por {canal} falta la columna «{dato[canal][1]}»."))
+    return errores
+
+
 async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
     filas = [f for _, f in lectura.filas]
     await sesion.execute(
         text(
             """
             INSERT INTO abasto.proveedor (codigo, nombre, plazo_declarado_dias_corridos, moq_defecto, multiplo_defecto,
-                                          correo_pedidos)
-            SELECT * FROM unnest(CAST(:codigos AS text[]), CAST(:nombres AS text[]), CAST(:plazos AS integer[]),
-                                 CAST(:minimos AS numeric[]), CAST(:multiplos AS numeric[]), CAST(:correos AS text[]))
+                                          correo_pedidos, canal_pedido, whatsapp_pedidos, portal_url)
+            SELECT c, n, p, mi, mu, co, coalesce(ca, 'correo'), w, po
+              FROM unnest(CAST(:codigos AS text[]), CAST(:nombres AS text[]), CAST(:plazos AS integer[]),
+                          CAST(:minimos AS numeric[]), CAST(:multiplos AS numeric[]), CAST(:correos AS text[]),
+                          CAST(:canales AS text[]), CAST(:whatsapps AS text[]), CAST(:portales AS text[]))
+                   AS t(c, n, p, mi, mu, co, ca, w, po)
             ON CONFLICT (empresa_id, codigo) WHERE eliminado_en IS NULL DO UPDATE SET
                 nombre = EXCLUDED.nombre,
                 plazo_declarado_dias_corridos = EXCLUDED.plazo_declarado_dias_corridos,
                 moq_defecto = EXCLUDED.moq_defecto,
                 multiplo_defecto = EXCLUDED.multiplo_defecto,
                 -- Una planilla sin la columna no borra el correo que la persona escribió en pantalla.
-                correo_pedidos = coalesce(EXCLUDED.correo_pedidos, proveedor.correo_pedidos)
+                correo_pedidos = coalesce(EXCLUDED.correo_pedidos, proveedor.correo_pedidos),
+                canal_pedido = CASE WHEN (CAST(:con_canal AS boolean[]))[
+                                             array_position(CAST(:codigos AS text[]), EXCLUDED.codigo)]
+                                    THEN EXCLUDED.canal_pedido ELSE proveedor.canal_pedido END,
+                whatsapp_pedidos = coalesce(EXCLUDED.whatsapp_pedidos, proveedor.whatsapp_pedidos),
+                portal_url = coalesce(EXCLUDED.portal_url, proveedor.portal_url)
             """
         ),
         {
@@ -134,6 +153,10 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
             "minimos": [f.get("minimo") or Decimal(0) for f in filas],
             "multiplos": [f.get("multiplo") or Decimal(1) for f in filas],
             "correos": [f.get("correo") for f in filas],
+            "canales": [f.get("canal") for f in filas],
+            "con_canal": [f.get("canal") is not None for f in filas],
+            "whatsapps": [f.get("whatsapp") for f in filas],
+            "portales": [f.get("portal") for f in filas],
         },
     )
     return len(filas)
@@ -141,6 +164,15 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
 
 async def _cargar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
     lectura.errores.extend(_repetidos(lectura, "codigo", "Código proveedor"))
+    lectura.errores.extend(_canal_sin_dato(lectura))
+    from abasto_api.compras import proveedor_confirma  # noqa: PLC0415 -- proveedor_confirma importa planes
+
+    if not await proveedor_confirma.portal_disponible(sesion):
+        lectura.errores.extend(
+            ErrorFila(n, "Canal de pedido", proveedor_confirma.TEXTO_PORTAL_NO_DISPONIBLE)
+            for n, f in lectura.filas
+            if f.get("canal") == "portal"
+        )
     return 0 if lectura.errores else await _guardar_proveedores(sesion, lectura)
 
 
@@ -627,7 +659,11 @@ _ORDENES = """
            o.monto_total_clp, o.creado_en, o.fecha_envio, pv.nombre AS proveedor, s.nombre AS sucursal,
            (SELECT count(*) FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id) AS lineas,
            o.creado_por, o.aprobada_en, ua.nombre AS aprobada_por, o.motivo_rechazo, o.medio_envio, o.cerrada_en,
-           o.motivo_cierre_texto, o.origen, o.es_atrasada, o.correo_estado, o.correo_para, pv.correo_pedidos
+           o.motivo_cierre_texto, o.origen, o.es_atrasada, o.correo_estado, o.correo_para, pv.correo_pedidos,
+           pv.canal_pedido, pv.portal_url, o.proveedor_fecha_entrega, o.proveedor_confirmada_en, o.proveedor_despachada_en,
+           o.portal_cargada_en,
+           CASE WHEN o.proveedor_despachada_en IS NOT NULL THEN 'en_camino'
+                WHEN o.proveedor_confirmada_en IS NOT NULL THEN 'confirmada' END AS estado_proveedor
       FROM abasto.orden_compra o
       LEFT JOIN abasto.usuario ua ON ua.id = o.aprobada_por
       JOIN abasto.proveedor pv ON pv.id = o.proveedor_id

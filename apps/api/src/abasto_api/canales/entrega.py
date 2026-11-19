@@ -10,11 +10,13 @@ from uuid import UUID
 
 from abasto_api.canales.mensajeria import CanalMensajeria, nuevo_mensaje
 from abasto_api.compras.aprobacion import Aviso
+from abasto_api.compras.proveedor_confirma import AvisoDueno
 from abasto_api.correo.adaptador import AdaptadorCorreo
 from abasto_api.correo.mensaje import MensajeCorreo
 from abasto_api.registros import obtener_registrador
 
 PLANTILLA_CORREO = "abastin_aprobacion"
+PLANTILLA_NOVEDAD = "abastin_novedad_oc"
 
 
 def enlace_de(web_url_base: str, token: str) -> str:
@@ -66,5 +68,47 @@ async def entregar(
             obtener_registrador("api").error(
                 f"no salió el aviso de aprobación por {aviso.canal} ({type(error).__name__})",
                 extra={"empresa_id": str(empresa_id)},
+            )
+    return salidos
+
+
+def enlace_de_orden(web_url_base: str, orden_id: UUID) -> str:
+    return f"{web_url_base.rstrip('/')}/ordenes/{orden_id}"
+
+
+async def entregar_al_dueno(
+    avisos: Sequence[AvisoDueno],
+    empresa_id: UUID,
+    web_url_base: str,
+    correo: AdaptadorCorreo | None,
+    whatsapp: CanalMensajeria | None,
+) -> int:
+    """Los avisos de Abastin al dueño sobre sus OC (proveedor confirmó, despachó, se atrasó o hay que cargar en el portal)."""
+    salidos = 0
+    for aviso in avisos:
+        enlace = enlace_de_orden(web_url_base, aviso.orden_id)
+        texto = f"Hola {aviso.nombre}, soy Abastin. {aviso.texto} Ver la orden: {enlace}"
+        try:
+            if aviso.canal == "whatsapp" and whatsapp is not None:
+                await whatsapp.enviar(nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id))
+                salidos += 1
+            elif aviso.canal == "correo" and correo is not None:
+                await correo.enviar(
+                    MensajeCorreo(
+                        plantilla=PLANTILLA_NOVEDAD,
+                        destinatario=aviso.correo,
+                        asunto=aviso.asunto,
+                        texto=texto,
+                        html=f'<p>{escape(aviso.texto)}</p><p><a href="{escape(enlace)}">Ver la orden</a></p>',
+                        enlaces=(enlace,),
+                        entidad="orden_compra",
+                        entidad_id=aviso.orden_id,
+                        empresa_id=empresa_id,
+                    )
+                )
+                salidos += 1
+        except Exception as error:  # noqa: BLE001 -- el aviso es un atajo: la OC muestra el estado igual
+            obtener_registrador("api").error(
+                f"no salió el aviso de Abastin por {aviso.canal} ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
             )
     return salidos

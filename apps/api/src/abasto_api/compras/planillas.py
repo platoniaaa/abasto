@@ -138,6 +138,41 @@ def leer_correo(valor: Any) -> str:
         raise ValorInvalido(f"«{valor}» no es un correo; escribe uno solo, por ejemplo pedidos@proveedor.cl") from None
 
 
+_CANALES: Final = {
+    "correo": "correo",
+    "email": "correo",
+    "mail": "correo",
+    "whatsapp": "whatsapp",
+    "wsp": "whatsapp",
+    "portal": "portal",
+    "portal b2b": "portal",
+    "b2b": "portal",
+}
+
+
+def leer_canal(valor: Any) -> str:
+    """Correo, WhatsApp o portal: por dónde se le manda la OC al proveedor (decisión del fundador del 18-11-2026)."""
+    canal = _CANALES.get(normalizar(valor))
+    if canal is None:
+        raise ValorInvalido(f"«{valor}» no es un canal; escribe correo, whatsapp o portal")
+    return canal
+
+
+def leer_whatsapp(valor: Any) -> str:
+    texto = str(valor).strip()
+    limpio = "".join(c for c in texto if c.isdigit() or c == "+")
+    if not limpio.startswith("+") or not 9 <= len(limpio) <= 16 or not limpio[1:].isdigit() or limpio[1] == "0":
+        raise ValorInvalido(f"«{texto}» no es un WhatsApp; escríbelo con código de país, por ejemplo +56 9 1234 5678")
+    return limpio
+
+
+def leer_portal(valor: Any) -> str:
+    texto = str(valor).strip()
+    if not texto.startswith(("https://", "http://")) or len(texto) > 500 or any(c.isspace() for c in texto):
+        raise ValorInvalido(f"«{texto}» no es una dirección; escríbela completa, por ejemplo https://b2b.proveedor.cl")
+    return texto
+
+
 _CODIGO_PRODUCTO = Campo("codigo_producto", "Código producto", leer_texto, alias=("producto", "codigo", "sku", "item"))
 _SUCURSAL = Campo(
     "sucursal",
@@ -178,6 +213,30 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             obligatorio=False,
             alias=("correo", "email", "e-mail", "mail", "correo pedidos", "correo proveedor", "correo electronico", "contacto"),
             ayuda="A este correo Abastin le envía las órdenes aprobadas.",
+        ),
+        Campo(
+            "canal",
+            "Canal de pedido",
+            leer_canal,
+            obligatorio=False,
+            alias=("canal", "canal pedido", "medio de pedido", "como pedir"),
+            ayuda="correo, whatsapp o portal. Si lo dejas vacío, queda el que tenía (correo al empezar).",
+        ),
+        Campo(
+            "whatsapp",
+            "WhatsApp de pedidos",
+            leer_whatsapp,
+            obligatorio=False,
+            alias=("whatsapp", "wsp", "celular pedidos", "whatsapp pedidos"),
+            ayuda="Con código de país, por ejemplo +56 9 1234 5678.",
+        ),
+        Campo(
+            "portal",
+            "Portal B2B",
+            leer_portal,
+            obligatorio=False,
+            alias=("portal", "url portal", "portal b2b", "portal proveedor"),
+            ayuda="La dirección donde se cargan los pedidos de este proveedor.",
         ),
     ),
     "productos": (

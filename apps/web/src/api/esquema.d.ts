@@ -494,7 +494,7 @@ export interface paths {
         };
         /**
          * Bandeja Whatsapp
-         * @description Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa.
+         * @description Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa y a los proveedores de la empresa.
          */
         get: operations["bandeja_whatsapp_api_v1_dev_whatsapp_get"];
         put?: never;
@@ -915,6 +915,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/{orden_id}/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar Csv
+         * @description La lista para cargar en el portal del proveedor: código;descripción;unidad;cantidad.
+         */
+        get: operations["descargar_csv_api_v1_ordenes__orden_id__csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{orden_id}/enviar_correo": {
         parameters: {
             query?: never;
@@ -1033,6 +1053,26 @@ export interface paths {
          * @description `borrador` → `por_aprobar` (04 RF-COM-006).
          */
         post: operations["pedir_aprobacion_api_v1_ordenes__orden_id__pedir_aprobacion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/portal_cargado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Portal Cargado
+         * @description «Ya lo cargué»: la persona cargó la OC en el portal del proveedor; desde aquí su saldo cuenta como en camino.
+         */
+        post: operations["portal_cargado_api_v1_ordenes__orden_id__portal_cargado_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1464,6 +1504,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proveedor/pedido/confirmar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirmar */
+        post: operations["confirmar_api_v1_proveedor_pedido_confirmar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedor/pedido/consultar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consultar */
+        post: operations["consultar_api_v1_proveedor_pedido_consultar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedor/pedido/despachar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Despachar */
+        post: operations["despachar_api_v1_proveedor_pedido_despachar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/proveedores": {
         parameters: {
             query?: never;
@@ -1475,6 +1566,26 @@ export interface paths {
         get: operations["proveedores_api_v1_proveedores_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/canal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambiar Canal
+         * @description Por dónde se le pide a este proveedor: correo, WhatsApp o su portal B2B (decisión del fundador del 18-11-2026).
+         */
+        post: operations["cambiar_canal_api_v1_proveedores__proveedor_id__canal_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1961,6 +2072,12 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** AccionProveedorSalida */
+        AccionProveedorSalida: {
+            /** Mensaje */
+            mensaje: string;
+            pedido: components["schemas"]["PedidoProveedor"];
+        };
         /** AceptarTerminos */
         AceptarTerminos: {
             /** Terminos Version */
@@ -2140,6 +2257,11 @@ export interface components {
         /** Bandeja */
         Bandeja: {
             configuracion: components["schemas"]["ConfiguracionComprador"];
+            /**
+             * Novedades
+             * @default []
+             */
+            novedades: components["schemas"]["NovedadProveedor"][];
             /** Propuestas */
             propuestas: components["schemas"]["PropuestaSalida"][];
             /** Resumen */
@@ -2207,6 +2329,18 @@ export interface components {
             plan_codigo?: ("una_sucursal" | "pago" | "corporativo") | null;
             /** Precio Acordado Clp */
             precio_acordado_clp?: number | string | null;
+        };
+        /** CanalEntrada */
+        CanalEntrada: {
+            /**
+             * Canal Pedido
+             * @enum {string}
+             */
+            canal_pedido: "correo" | "whatsapp" | "portal";
+            /** Portal Url */
+            portal_url?: string | null;
+            /** Whatsapp Pedidos */
+            whatsapp_pedidos?: string | null;
         };
         /** CargaSalida */
         CargaSalida: {
@@ -2279,6 +2413,16 @@ export interface components {
             hora: number | null;
             /** Ultima En */
             ultima_en: string | null;
+        };
+        /** ConfirmarEntrada */
+        ConfirmarEntrada: {
+            /**
+             * Fecha Entrega
+             * Format: date
+             */
+            fecha_entrega: string;
+            /** Token */
+            token: string;
         };
         /** ContactoDirecto */
         ContactoDirecto: {
@@ -2642,7 +2786,7 @@ export interface components {
              * Estado
              * @enum {string}
              */
-            estado: "en_cola" | "falta_correo";
+            estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible";
             /** Mensaje */
             mensaje: string;
             /** Numero */
@@ -2687,6 +2831,8 @@ export interface components {
             conectores: boolean;
             /** Onboarding Conversacional */
             onboarding_conversacional: boolean;
+            /** Portal B2B */
+            portal_b2b: boolean;
             /** Red Multisucursal */
             red_multisucursal: boolean;
         };
@@ -2787,6 +2933,17 @@ export interface components {
             cantidad: number | string;
             /** Motivo */
             motivo?: string | null;
+        };
+        /** LineaPedido */
+        LineaPedido: {
+            /** Cantidad */
+            cantidad: number;
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string;
+            /** Unidad */
+            unidad: string;
         };
         /** LineaPropuestaSalida */
         LineaPropuestaSalida: {
@@ -2894,6 +3051,32 @@ export interface components {
             /** Notas */
             notas?: string | null;
         };
+        /**
+         * NovedadProveedor
+         * @description Una OC que el proveedor confirmó o despachó por su enlace (el aviso del canal `app`).
+         */
+        NovedadProveedor: {
+            /** Confirmada En */
+            confirmada_en: string | null;
+            /** Despachada En */
+            despachada_en: string | null;
+            /**
+             * Estado Proveedor
+             * @enum {string}
+             */
+            estado_proveedor: "confirmada" | "en_camino";
+            /** Fecha Entrega */
+            fecha_entrega: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Numero */
+            numero: number;
+            /** Proveedor */
+            proveedor: string;
+        };
         /** NuevaSolicitud */
         NuevaSolicitud: {
             /** Contacto Correo */
@@ -2975,6 +3158,12 @@ export interface components {
             aprobada_en: string | null;
             /** Aprobada Por */
             aprobada_por: string | null;
+            /**
+             * Canal Pedido
+             * @default correo
+             * @enum {string}
+             */
+            canal_pedido: "correo" | "whatsapp" | "portal";
             /** Cerrada En */
             cerrada_en: string | null;
             /** Correo Estado */
@@ -2990,6 +3179,8 @@ export interface components {
             es_atrasada: boolean;
             /** Estado */
             estado: string;
+            /** Estado Proveedor */
+            estado_proveedor?: ("confirmada" | "en_camino") | null;
             /** Estado Texto */
             estado_texto: string;
             /** Fecha Envio */
@@ -3013,8 +3204,18 @@ export interface components {
             numero: number;
             /** Origen */
             origen: string;
+            /** Portal Cargada En */
+            portal_cargada_en?: string | null;
+            /** Portal Url */
+            portal_url?: string | null;
             /** Proveedor */
             proveedor: string;
+            /** Proveedor Confirmada En */
+            proveedor_confirmada_en?: string | null;
+            /** Proveedor Despachada En */
+            proveedor_despachada_en?: string | null;
+            /** Proveedor Fecha Entrega */
+            proveedor_fecha_entrega?: string | null;
             /** Revision */
             revision: number;
             /** Sucursal */
@@ -3036,6 +3237,32 @@ export interface components {
             siguiente_cursor: string | null;
             /** Total */
             total: number | null;
+        };
+        /**
+         * PedidoProveedor
+         * @description Solo lo que ya trae la OC que recibió el proveedor: sin ids, correos, montos ni datos de otras OC.
+         */
+        PedidoProveedor: {
+            /** Empresa */
+            empresa: string;
+            /** Estado Proveedor */
+            estado_proveedor: ("confirmada" | "en_camino") | null;
+            /** Fecha Entrega */
+            fecha_entrega: string | null;
+            /** Fecha Envio */
+            fecha_envio: string | null;
+            /** Fecha Esperada */
+            fecha_esperada: string | null;
+            /** Lineas */
+            lineas: components["schemas"]["LineaPedido"][];
+            /** Numero */
+            numero: number;
+            /** Puede Confirmar */
+            puede_confirmar: boolean;
+            /** Puede Despachar */
+            puede_despachar: boolean;
+            /** Sucursal */
+            sucursal: string;
         };
         /** PedirAcceso */
         PedirAcceso: {
@@ -3133,6 +3360,12 @@ export interface components {
         };
         /** PropuestaSalida */
         PropuestaSalida: {
+            /**
+             * Canal Pedido
+             * @default correo
+             * @enum {string}
+             */
+            canal_pedido: "correo" | "whatsapp" | "portal";
             /** Correo Estado */
             correo_estado: string | null;
             /** Correo Pedidos */
@@ -3169,6 +3402,11 @@ export interface components {
         };
         /** ProveedorSalida */
         ProveedorSalida: {
+            /**
+             * Canal Pedido
+             * @enum {string}
+             */
+            canal_pedido: "correo" | "whatsapp" | "portal";
             /** Codigo */
             codigo: string;
             /** Correo Pedidos */
@@ -3182,6 +3420,15 @@ export interface components {
             nombre: string;
             /** Plazo Dias */
             plazo_dias: number;
+            /**
+             * Portal Disponible
+             * @default false
+             */
+            portal_disponible: boolean;
+            /** Portal Url */
+            portal_url: string | null;
+            /** Whatsapp Pedidos */
+            whatsapp_pedidos: string | null;
         };
         /** RecepcionEntrada */
         RecepcionEntrada: {
@@ -3284,7 +3531,7 @@ export interface components {
         /** RespuestaSalida */
         RespuestaSalida: {
             /** Estado Envio */
-            estado_envio: ("en_cola" | "falta_correo") | null;
+            estado_envio: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible") | null;
             /** Mensaje */
             mensaje: string;
             /** Numero */
@@ -3535,6 +3782,11 @@ export interface components {
             motivo_suspension: "falta_de_pago" | "pedido_del_cliente" | "uso_indebido" | "otro";
             /** Motivo Suspension Texto */
             motivo_suspension_texto?: string | null;
+        };
+        /** TokenEntrada */
+        TokenEntrada: {
+            /** Token */
+            token: string;
         };
         /**
          * TokenInvitacion
@@ -5078,6 +5330,37 @@ export interface operations {
             };
         };
     };
+    descargar_csv_api_v1_ordenes__orden_id__csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     enviar_correo_api_v1_ordenes__orden_id__enviar_correo_post: {
         parameters: {
             query?: never;
@@ -5273,6 +5556,35 @@ export interface operations {
         };
     };
     pedir_aprobacion_api_v1_ordenes__orden_id__pedir_aprobacion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portal_cargado_api_v1_ordenes__orden_id__portal_cargado_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -6126,6 +6438,105 @@ export interface operations {
             };
         };
     };
+    confirmar_api_v1_proveedor_pedido_confirmar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmarEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccionProveedorSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consultar_api_v1_proveedor_pedido_consultar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PedidoProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    despachar_api_v1_proveedor_pedido_despachar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccionProveedorSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     proveedores_api_v1_proveedores_get: {
         parameters: {
             query?: never;
@@ -6142,6 +6553,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProveedorSalida"][];
+                };
+            };
+        };
+    };
+    cambiar_canal_api_v1_proveedores__proveedor_id__canal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanalEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProveedorSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

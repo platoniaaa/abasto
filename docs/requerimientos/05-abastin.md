@@ -54,6 +54,7 @@
 | Ley 21.719: datos personales mínimos, borrado de la empresa a pedido [ESP Arquitectura] | RF-ABA-020.CA2, RF-ABA-061.CA3, RF-ABA-100.CA8, RF-ABA-101 |
 | Pruebas antes de unir; demo por bloque [ESP Etapas] | RF-ABA-120, RF-ABA-121 |
 | "Abasto es un empleado más": Abastin arma la orden, pide aprobación ("dale") y la envía; autonomía por etapas (1 asesor, 2 con aprobación, 3 autónomo con límites); los números siempre del motor (decisión del fundador, 13-11-2026) | RF-ABA-140 a RF-ABA-145 |
+| Canal de pedido por proveedor (correo, WhatsApp o portal B2B) y confirmación del proveedor por enlace; Abastin avisa al dueño al confirmar, al despachar y si se atrasa (decisión del fundador, 18-11-2026) | RF-ABA-147; 04 RF-COM-025, RF-COM-026 |
 
 ## 3. Requisitos funcionales
 
@@ -955,6 +956,18 @@ Las herramientas son funciones del servidor que Abastin puede pedir. Se agrupan 
   4. **CA4 (no deseado).** Si una OC armada supera `abastin_monto_maximo_clp`, Abastin no debe proponerla: la anula con el motivo "supera el monto máximo por pedido que fijó el dueño" y no avisa.
   5. **CA5 (ubicuo).** WhatsApp pasa por la interfaz `CanalMensajeria`. En local, CI y pruebas rige la implementación simulada (archivos en `ABASTO_WHATSAPP_DIR`) y la bandeja `/dev/whatsapp`, que existe solo en el ambiente local. TODO(definitiva): WhatsApp Business Cloud API con plantilla aprobada y webhook firmado; las claves van al gestor de secretos.
   6. **CA6 (por evento).** La revisión diaria corre solo los días de `abastin_dias_revision` (ISO, 1 = lunes), a la hora de `abastin_revision_hora`. Cambiar la configuración exige `empresa.editar` y queda auditado (`abastin.aprobacion_configurada`).
+
+#### RF-ABA-147 · Abastin avisa lo que hace el proveedor
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** después de enviar la OC por el canal del proveedor (04 RF-COM-025), Abastin le cuenta al dueño lo que pasa: el proveedor confirmó la fecha (o propuso otra), la despachó o se atrasó. Si el proveedor recibe por portal B2B, Abastin le avisa "carga este pedido en el portal de X" con el archivo listo y el botón "Ya lo cargué".
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando el proveedor confirma o despacha por su enlace (04 RF-COM-026), Abastin debe avisar a los aprobadores de RF-ABA-146 por el canal del dueño (`correo` o `whatsapp`), después de confirmar la transacción; con `app`, la novedad debe quedar en "Novedades de proveedores" de la bandeja (últimos 7 días).
+  2. **CA2 (por evento).** Cuando una OC pasa a atrasada y el canal del dueño es `whatsapp`, Abastin debe avisar por WhatsApp una sola vez; con `correo` y `app` ya avisa `oc.atrasada` (04 RF-COM-020), así no llega dos veces.
+  3. **CA3 (por evento).** Cuando se aprueba una OC de un proveedor con canal `portal`, Abastin debe avisar por el canal del dueño "Carga este pedido en el portal de X" con la dirección del portal; con `app`, la propuesta aprobada lo muestra en la bandeja y la OC trae el Excel, el CSV y "Ya lo cargué".
+  4. **CA4 (ubicuo).** Los avisos no cambian cantidades ni montos y no envían nada al proveedor: solo cuentan lo que ya pasó. Un aviso que no sale va al registro sin el enlace ni el destinatario; la OC muestra el estado igual.
+- **Fuentes:** decisión del fundador del 18-11-2026.
+- **Relacionados:** RF-ABA-142, RF-ABA-143, RF-ABA-146; 04 RF-COM-025 y RF-COM-026.
 
 ## 4. Requisitos no funcionales propios
 
