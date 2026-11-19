@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     Numeric,
     SmallInteger,
     Text,
@@ -88,6 +89,7 @@ class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
         ),
         CheckConstraint("precio_venta_clp >= 0", name="precio_no_negativo"),
         CheckConstraint("piso >= 0", name="piso_no_negativo"),
+        CheckConstraint("vida_util_dias_corridos > 0", name="vida_util_positiva"),
         Index("uq_producto_codigo", "empresa_id", "codigo", unique=True, postgresql_where=text("eliminado_en IS NULL")),
         Index("ix_producto_empresa_id_codigo_normalizado", "empresa_id", "codigo_normalizado"),
         _MAESTROS,
@@ -108,6 +110,7 @@ class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
     precio_venta_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
     venta_mensual_esperada: Mapped[Decimal | None] = mapped_column(CANTIDAD)
     piso: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    vida_util_dias_corridos: Mapped[int | None] = mapped_column(Integer)
 
 
 class ProductoProveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):

@@ -15,7 +15,7 @@ from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import motor_entrada, traslados
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
-from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, normalizar
+from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos
@@ -161,7 +161,40 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
             "portales": [f.get("portal") for f in filas],
         },
     )
+    await _condiciones_de_pedido(sesion, filas)
     return len(filas)
+
+
+def _arreglo_pg(valores: tuple[int, ...]) -> str:
+    return "{" + ",".join(str(v) for v in valores) + "}"
+
+
+async def _condiciones_de_pedido(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
+    """Monto mínimo y días de pedido (03 §unidades de compra y calendario): sin la columna, queda lo que tenía."""
+    con_dato = [f for f in filas if f.get("monto_minimo") is not None or f.get("dias_pedido") is not None]
+    if not con_dato:
+        return
+    dias: list[DiasPedido | None] = [f.get("dias_pedido") for f in con_dato]
+    await sesion.execute(
+        text(
+            """
+            UPDATE abasto.proveedor p SET
+                monto_minimo_clp = coalesce(t.monto, p.monto_minimo_clp),
+                dias_pedido = CASE WHEN t.con_dias THEN CAST(t.dias AS smallint[]) ELSE p.dias_pedido END,
+                cada_dias_habiles = CASE WHEN t.con_dias THEN t.cada ELSE p.cada_dias_habiles END
+              FROM unnest(CAST(:codigos AS text[]), CAST(:montos AS numeric[]), CAST(:con_dias AS boolean[]),
+                          CAST(:dias AS text[]), CAST(:cadas AS integer[])) AS t(codigo, monto, con_dias, dias, cada)
+             WHERE p.codigo = t.codigo AND p.eliminado_en IS NULL
+            """
+        ),
+        {
+            "codigos": [_codigo(f["codigo"]) for f in con_dato],
+            "montos": [f.get("monto_minimo") for f in con_dato],
+            "con_dias": [d is not None for d in dias],
+            "dias": [_arreglo_pg(d.dias) if d is not None and d.dias else None for d in dias],
+            "cadas": [d.cada if d is not None else None for d in dias],
+        },
+    )
 
 
 async def _cargar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
@@ -210,17 +243,21 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
             "unidades": [f.get("unidad") or "unidad" for f in filas],
         },
     )
+    await _marcas_de_producto(sesion, filas)
     ids = await _productos(sesion)
     con_proveedor = [f for f in filas if f.get("proveedor") is not None]
     if con_proveedor:
         await sesion.execute(
             text(
                 """
-                INSERT INTO abasto.producto_proveedor (producto_id, proveedor_id, moq, multiplo)
+                INSERT INTO abasto.producto_proveedor (producto_id, proveedor_id, moq, multiplo, factor, unidad_compra)
                 SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:proveedores AS uuid[]), CAST(:minimos AS numeric[]),
-                                     CAST(:multiplos AS numeric[]))
+                                     CAST(:multiplos AS numeric[]), CAST(:factores AS numeric[]), CAST(:unidades AS text[]))
                 ON CONFLICT (empresa_id, producto_id) WHERE es_principal AND eliminado_en IS NULL DO UPDATE SET
-                    proveedor_id = EXCLUDED.proveedor_id, moq = EXCLUDED.moq, multiplo = EXCLUDED.multiplo
+                    proveedor_id = EXCLUDED.proveedor_id, moq = EXCLUDED.moq, multiplo = EXCLUDED.multiplo,
+                    -- Sin la columna, la unidad de compra que ya tenía se queda.
+                    factor = coalesce(EXCLUDED.factor, producto_proveedor.factor),
+                    unidad_compra = coalesce(EXCLUDED.unidad_compra, producto_proveedor.unidad_compra)
                 """
             ),
             {
@@ -228,9 +265,69 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
                 "proveedores": [proveedores[_codigo(f["proveedor"])] for f in con_proveedor],
                 "minimos": [f.get("minimo") for f in con_proveedor],
                 "multiplos": [f.get("multiplo") for f in con_proveedor],
+                "factores": [f.get("factor") for f in con_proveedor],
+                "unidades": [f.get("unidad_compra") for f in con_proveedor],
             },
         )
     return len(filas)
+
+
+_MARCAS: tuple[str, ...] = ("critico", "estado", "vida_util", "fraccionable")
+
+
+async def _marcas_de_producto(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
+    """Crítico, estado, vida útil y fraccionable (02 T3): una celda vacía deja la marca que tenía."""
+    con_dato = [f for f in filas if any(f.get(m) is not None for m in _MARCAS)]
+    if not con_dato:
+        return
+    await sesion.execute(
+        text(
+            """
+            UPDATE abasto.producto p SET
+                es_critico = coalesce(t.critico, p.es_critico),
+                estado_ciclo_vida = coalesce(t.estado, p.estado_ciclo_vida),
+                vida_util_dias_corridos = coalesce(t.vida, p.vida_util_dias_corridos),
+                es_fraccionable = coalesce(t.fraccionable, p.es_fraccionable)
+              FROM unnest(CAST(:codigos AS text[]), CAST(:criticos AS boolean[]), CAST(:estados AS text[]),
+                          CAST(:vidas AS integer[]), CAST(:fraccionables AS boolean[]))
+                       AS t(codigo, critico, estado, vida, fraccionable)
+             WHERE p.codigo_normalizado = t.codigo AND p.eliminado_en IS NULL
+            """
+        ),
+        {
+            "codigos": [_codigo(f["codigo_producto"]) for f in con_dato],
+            "criticos": [f.get("critico") for f in con_dato],
+            "estados": [f.get("estado") for f in con_dato],
+            "vidas": [f.get("vida_util") for f in con_dato],
+            "fraccionables": [f.get("fraccionable") for f in con_dato],
+        },
+    )
+
+
+async def _ubicacion_de_sucursales(sesion: AsyncSession, resueltas: list[tuple[dict[str, Any], UUID, UUID]]) -> None:
+    """Región y comuna de la sucursal desde la planilla de stock (02 RF-DAT-022.CA5): la última fila de cada una manda."""
+    ubicaciones: dict[UUID, tuple[str | None, str | None]] = {}
+    for fila, _, sucursal in resueltas:
+        if fila.get("region") is not None or fila.get("comuna") is not None:
+            ubicaciones[sucursal] = (fila.get("region"), fila.get("comuna"))
+    if not ubicaciones:
+        return
+    await sesion.execute(
+        text(
+            """
+            UPDATE abasto.sucursal s SET
+                region_codigo = coalesce(t.region, s.region_codigo),
+                comuna = coalesce(t.comuna, s.comuna)
+              FROM unnest(CAST(:ids AS uuid[]), CAST(:regiones AS text[]), CAST(:comunas AS text[])) AS t(id, region, comuna)
+             WHERE s.id = t.id
+            """
+        ),
+        {
+            "ids": list(ubicaciones),
+            "regiones": [r for r, _ in ubicaciones.values()],
+            "comunas": [c for _, c in ubicaciones.values()],
+        },
+    )
 
 
 async def _resolver_hechos(sesion: AsyncSession, lectura: Lectura) -> list[tuple[dict[str, Any], UUID, UUID]]:
@@ -295,6 +392,7 @@ async def _cargar_stock(sesion: AsyncSession, lectura: Lectura) -> int:
     resueltas = await _resolver_hechos(sesion, lectura)
     if lectura.errores:
         return 0
+    await _ubicacion_de_sucursales(sesion, resueltas)
     # Varias bodegas internas del mismo producto se suman (02 RF-DAT-071).
     sumas: dict[tuple[UUID, UUID, date], Decimal] = {}
     for fila, producto, sucursal in resueltas:

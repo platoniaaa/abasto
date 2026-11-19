@@ -240,6 +240,108 @@ def leer_portal(valor: Any) -> str:
     return texto
 
 
+_SI: Final = frozenset({"si", "s", "x", "1", "verdadero", "true", "yes"})
+_NO: Final = frozenset({"no", "n", "0", "falso", "false"})
+
+
+def leer_si_no(valor: Any) -> bool:
+    """Sí o No (también x, 1 y 0): las marcas del producto (02 T3)."""
+    if isinstance(valor, bool):
+        return valor
+    texto = normalizar(leer_texto(valor))
+    if texto in _SI:
+        return True
+    if texto in _NO:
+        return False
+    raise ValorInvalido(f"«{valor}» no es Sí ni No")
+
+
+_ESTADOS: Final = {
+    "activo": "activo",
+    "descontinuado": "descontinuado",
+    "discontinuado": "descontinuado",
+    "liquidacion": "liquidacion",
+    "enliquidacion": "liquidacion",
+    "soloapedido": "solo_a_pedido",
+    "apedido": "solo_a_pedido",
+}
+
+
+def leer_estado_ciclo_vida(valor: Any) -> str:
+    """Activo, Descontinuado, En liquidación o Solo a pedido (02 RF-DAT-011)."""
+    estado = _ESTADOS.get(normalizar(valor))
+    if estado is None:
+        raise ValorInvalido(f"«{valor}» no es un estado; escribe Activo, Descontinuado, En liquidación o Solo a pedido")
+    return estado
+
+
+def _vida_util(valor: Any) -> int:
+    dias = _dias(valor)
+    if dias < 1:
+        raise ValorInvalido("debe ser de al menos 1 día")
+    return dias
+
+
+_DIAS_SEMANA: Final = {"lu": 1, "ma": 2, "mi": 3, "ju": 4, "vi": 5, "sa": 6, "do": 7}
+
+
+@dataclass(frozen=True)
+class DiasPedido:
+    """Los días ISO (1 = lunes) en que se le pide al proveedor, o «cada N» días hábiles; sin días ni N es cualquier día."""
+
+    dias: tuple[int, ...] = ()
+    cada: int | None = None
+
+
+def leer_dias_pedido(valor: Any) -> DiasPedido:
+    """«lun, mié, vie», «cualquier día» o «cada N» (02 RF-DAT-017.CA5)."""
+    texto = leer_texto(valor)
+    plano = normalizar(texto)
+    if plano in ("cualquierdia", "todoslosdias", "todos", "diario"):
+        return DiasPedido()
+    cada = re.fullmatch(r"cada(\d+)(dias?|diashabiles)?", plano)
+    if cada:
+        if int(cada.group(1)) < 1:
+            raise ValorInvalido("«cada N» pide un N de al menos 1")
+        return DiasPedido(cada=int(cada.group(1)))
+    dias: list[int] = []
+    for parte in re.split(r"[,;/\s]+|\by\b", texto.lower()):
+        clave = normalizar(parte)[:2]
+        if not clave:
+            continue
+        if clave not in _DIAS_SEMANA:
+            raise ValorInvalido(f"«{texto}» no son días de pedido; escribe por ejemplo «lun, mié», «cualquier día» o «cada 7»")
+        if _DIAS_SEMANA[clave] not in dias:
+            dias.append(_DIAS_SEMANA[clave])
+    if not dias:
+        raise ValorInvalido(f"«{texto}» no son días de pedido")
+    return DiasPedido(dias=tuple(sorted(dias)))
+
+
+_REGIONES: Final = {
+    "aricayparinacota": "CL-AP", "tarapaca": "CL-TA", "antofagasta": "CL-AN", "atacama": "CL-AT", "coquimbo": "CL-CO",
+    "valparaiso": "CL-VS", "metropolitana": "CL-RM", "metropolitanadesantiago": "CL-RM", "santiago": "CL-RM", "rm": "CL-RM",
+    "ohiggins": "CL-LI", "libertadorgeneralbernardoohiggins": "CL-LI", "maule": "CL-ML", "nuble": "CL-NB", "biobio": "CL-BI",
+    "araucania": "CL-AR", "laaraucania": "CL-AR", "losrios": "CL-LR", "loslagos": "CL-LL", "aysen": "CL-AI",
+    "magallanes": "CL-MA", "magallanesyantartica": "CL-MA",
+}  # fmt: skip
+
+
+def leer_region(valor: Any) -> str:
+    """El código ISO 3166-2:CL (CL-RM) o el nombre de la región (00 §5.1)."""
+    codigo = leer_texto(valor).upper().replace(" ", "")
+    if codigo in _REGIONES.values():
+        return codigo
+    plano = normalizar(valor)
+    for prefijo in ("regiondela", "regiondel", "regionde", "region"):
+        if plano.startswith(prefijo) and plano[len(prefijo) :] in _REGIONES:
+            plano = plano[len(prefijo) :]
+            break
+    if plano not in _REGIONES:
+        raise ValorInvalido(f"«{valor}» no es una región de Chile; escribe su nombre o su código, por ejemplo CL-RM")
+    return _REGIONES[plano]
+
+
 _CODIGO_PRODUCTO = Campo("codigo_producto", "Código producto", leer_texto, alias=("producto", "codigo", "sku", "item"))
 _SUCURSAL = Campo(
     "sucursal",
@@ -305,6 +407,22 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             alias=("portal", "url portal", "portal b2b", "portal proveedor"),
             ayuda="La dirección donde se cargan los pedidos de este proveedor.",
         ),
+        Campo(
+            "monto_minimo",
+            "Monto mínimo de pedido",
+            _no_negativo,
+            obligatorio=False,
+            alias=("monto minimo", "monto minimo pedido", "pedido minimo clp", "minimo clp", "compra minima"),
+            ayuda="CLP sin IVA, por orden. Si lo dejas vacío, queda el que tenía.",
+        ),
+        Campo(
+            "dias_pedido",
+            "Días de pedido",
+            leer_dias_pedido,
+            obligatorio=False,
+            alias=("dias pedido", "dias de compra", "dia de pedido", "frecuencia pedido", "frecuencia"),
+            ayuda="«lun, mié», «cualquier día» o «cada 7» (días hábiles). Si lo dejas vacío, queda el que tenía.",
+        ),
     ),
     "productos": (
         _CODIGO_PRODUCTO,
@@ -332,8 +450,56 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             "Múltiplo",
             _positivo,
             obligatorio=False,
-            alias=("multiplo compra", "caja", "unidades por caja"),
+            alias=("multiplo compra", "caja"),
             ayuda="Si lo dejas vacío, vale el del proveedor.",
+        ),
+        Campo(
+            "unidad_compra",
+            "Unidad de compra",
+            leer_texto,
+            obligatorio=False,
+            alias=("unidad de compra", "um compra", "formato compra", "envase"),
+            ayuda="Caja, rollo, saco. Si la dejas vacía, se compra en la unidad.",
+        ),
+        Campo(
+            "factor",
+            "Unidades por unidad de compra",
+            _positivo,
+            obligatorio=False,
+            alias=("factor", "factor compra", "unidades por caja", "unidades por envase", "contenido"),
+            ayuda="Cuántas unidades trae la unidad de compra (1 si la dejas vacía).",
+        ),
+        Campo(
+            "critico",
+            "Crítico",
+            leer_si_no,
+            obligatorio=False,
+            alias=("critico", "es critico", "producto critico", "no puede faltar", "imprescindible"),
+            ayuda="Sí o No: «no me puede faltar nunca».",
+        ),
+        Campo(
+            "estado",
+            "Estado",
+            leer_estado_ciclo_vida,
+            obligatorio=False,
+            alias=("estado", "estado ciclo vida", "ciclo de vida", "estado producto", "vigencia"),
+            ayuda="Activo, Descontinuado, En liquidación o Solo a pedido.",
+        ),
+        Campo(
+            "vida_util",
+            "Vida útil (días)",
+            _vida_util,
+            obligatorio=False,
+            alias=("vida util", "vida util dias", "duracion", "dias de vencimiento", "caducidad"),
+            ayuda="Días corridos que dura el producto; vacía si no vence.",
+        ),
+        Campo(
+            "fraccionable",
+            "Se vende fraccionado",
+            leer_si_no,
+            obligatorio=False,
+            alias=("fraccionable", "es fraccionable", "venta fraccionada", "a granel"),
+            ayuda="Sí o No: metro, kilo, litro.",
         ),
     ),
     "ventas": (
@@ -382,6 +548,22 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             obligatorio=False,
             alias=("fecha stock", "fecha datos"),
             ayuda="Si la dejas vacía, vale la de hoy.",
+        ),
+        Campo(
+            "region",
+            "Región",
+            leer_region,
+            obligatorio=False,
+            alias=("region sucursal", "codigo region"),
+            ayuda="De la sucursal, para sus feriados regionales. Si la dejas vacía, queda la que tenía.",
+        ),
+        Campo(
+            "comuna",
+            "Comuna",
+            leer_texto,
+            obligatorio=False,
+            alias=("comuna sucursal",),
+            ayuda="De la sucursal. Si la dejas vacía, queda la que tenía.",
         ),
     ),
 }

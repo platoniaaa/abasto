@@ -73,6 +73,9 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
         fecha_datos = limites.venta  # TODO(definitiva): el prototipo calcula hasta la última venta aunque la foto sea anterior
     desde = fecha_datos - timedelta(days=_DIAS_HISTORIA)
     cals = await calendarios(sesion)
+    # TODO(definitiva): las ventas por mes llegan repartidas en partes iguales en los días del mes (compras.lector) y el motor
+    # las depura día a día como cualquier otra. Usar la granularidad mensual de verdad pide guardar `venta.granularidad`
+    # (02 §3.4.1) y que `depurar` no busque quiebres dentro de un mes resumido; la serie mensual (RF-MOT-020) ya queda igual.
     ventas: dict[tuple[str, str], dict[str, dict[date, float]]] = defaultdict(lambda: defaultdict(dict))
     for v in await sesion.execute(
         text(
@@ -116,7 +119,7 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
             text(
                 """
                 SELECT p.id, p.es_critico, p.estado_ciclo_vida, p.es_estacional_declarado, p.es_fraccionable, p.es_kit_virtual,
-                       p.es_importado, p.precio_venta_clp, p.venta_mensual_esperada, p.piso,
+                       p.es_importado, p.precio_venta_clp, p.venta_mensual_esperada, p.piso, p.vida_util_dias_corridos,
                        pp.factor, pp.unidad_compra, pp.costo_compra_clp, pp.moq, pp.multiplo, pv.moq_defecto, pv.multiplo_defecto
                   FROM abasto.producto p
                   LEFT JOIN abasto.producto_proveedor pp ON pp.producto_id = p.id AND pp.es_principal AND pp.eliminado_en IS NULL
@@ -166,6 +169,7 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
                 es_estacional_declarado=bool(p and p.es_estacional_declarado),
                 venta_mensual_esperada=_f(p.venta_mensual_esperada) if p else None,
                 piso=_f(p.piso) if p else None,
+                vida_util_dias_corridos=p.vida_util_dias_corridos if p else None,
             )
         )
     configuracion = Configuracion(tabla_csl=tabla_desde_nivel(TABLA_CSL, nivel_servicio))
