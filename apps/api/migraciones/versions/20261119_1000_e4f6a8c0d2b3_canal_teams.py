@@ -20,13 +20,15 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # Ampliar una enumeración: NOT VALID y luego VALIDATE, para no bloquear la tabla mientras se revisan las filas (RF-BD-028.CA6).
     op.execute(
         """
         ALTER TABLE abasto.empresa
             DROP CONSTRAINT ck_empresa_abastin_canal_aprobacion_valido,
-            ADD CONSTRAINT ck_empresa_abastin_canal_aprobacion_valido CHECK (abastin_canal_aprobacion IN ('app', 'correo', 'whatsapp', 'teams'))
+            ADD CONSTRAINT ck_empresa_abastin_canal_aprobacion_valido CHECK (abastin_canal_aprobacion IN ('app', 'correo', 'whatsapp', 'teams')) NOT VALID
         """
     )
+    op.execute("ALTER TABLE abasto.empresa VALIDATE CONSTRAINT ck_empresa_abastin_canal_aprobacion_valido")
 
 
 def downgrade() -> None:

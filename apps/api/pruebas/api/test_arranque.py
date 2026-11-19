@@ -219,10 +219,12 @@ def test_abasto_api_sirve_la_salud_en_el_puerto_indicado(config_puerto_cerrado: 
         "ABASTO_WEB_JWKS_URL": config_puerto_cerrado.web_jwks_url or "",
     }
     ejecutable = shutil.which("abasto-api", path=str(Path(sys.executable).parent))
-    assert ejecutable is not None, "abasto-api no está instalado en el entorno"
+    # Con el intérprete base de uv (infra/local/py.ps1) no hay script `abasto-api` junto a sys.executable: se llama la misma
+    # función de entrada con ese intérprete, que hereda el PYTHONPATH del entorno.
+    orden = [ejecutable] if ejecutable else [sys.executable, "-c", "from abasto_api.principal import iniciar_api; iniciar_api()"]
     salida = tmp_path / "abasto-api.log"
     with salida.open("wb") as archivo:
-        proceso = subprocess.Popen([ejecutable], env=entorno, stdout=archivo, stderr=subprocess.STDOUT)  # noqa: S603
+        proceso = subprocess.Popen(orden, env=entorno, stdout=archivo, stderr=subprocess.STDOUT)  # noqa: S603
 
     def log() -> str:
         return salida.read_text(encoding="utf-8", errors="replace")[-2000:]

@@ -87,8 +87,9 @@ def revocar(base: UrlsBase, invitacion_id: UUID) -> None:
 @pytest.mark.bd
 @pytest.mark.criterio("RF-PLAT-060.CA1", "RF-PLAT-060.CA3")
 async def test_catalogo_de_dos_planes_con_sus_valores_iniciales(entorno_c6: EntornoC6, abrir: Abrir) -> None:
-    # Decisión del fundador del 17-11-2026: a Gratis y Pago se suman `prueba` y `una_sucursal` (Pago se llama "Multisucursal").
-    assert contar(entorno_c6.base, "SELECT count(DISTINCT codigo) FROM abasto.plan") == 4
+    # Decisión del fundador del 17-11-2026: a Gratis y Pago se suman `prueba` y `una_sucursal` (Pago se llama "Multisucursal");
+    # la del 18-11-2026 (contratación directa, a3e5c7d9b1f2) agrega `corporativo`.
+    assert contar(entorno_c6.base, "SELECT count(DISTINCT codigo) FROM abasto.plan") == 5
     empresa = crear_empresa_c6(entorno_c6.base)
     async with abrir(empresa) as s:
         efectivo = await plan_efectivo(s)
@@ -111,10 +112,15 @@ async def test_catalogo_de_dos_planes_con_sus_valores_iniciales(entorno_c6: Ento
         efectivo.limites[ClaveLimite.LIMITE_PRODUCTOS],
         efectivo.limites[ClaveLimite.IA_TOPE_MENSUAL_USD],
     ) == (16, 30, 50000, Decimal("30.00"))
-    assert {c for c, v in efectivo.funciones.items() if v} == {ClaveFuncion.RED_MULTISUCURSAL, ClaveFuncion.ABASTIN_PERMANENTE}
+    # Desde e11008e (canales de Abastín por plan) Premium también trae los canales de mensajería (WhatsApp y Teams).
+    assert {c for c, v in efectivo.funciones.items() if v} == {
+        ClaveFuncion.RED_MULTISUCURSAL,
+        ClaveFuncion.ABASTIN_PERMANENTE,
+        ClaveFuncion.CANALES_MENSAJERIA,
+    }
     assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'gratis' AND precio_mensual_clp = 0") == 1
-    # Dos versiones de Pago: la inicial y "Multisucursal" (17-11-2026), las dos sin precio de lista.
-    assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'pago' AND precio_mensual_clp IS NULL") == 2
+    # Tres versiones de Pago: la inicial, "Multisucursal" (17-11-2026) y "Premium" (18-11-2026), las tres sin precio de lista.
+    assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'pago' AND precio_mensual_clp IS NULL") == 3
 
 
 @pytest.mark.bd

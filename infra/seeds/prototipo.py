@@ -230,17 +230,35 @@ def escribir_planillas(ficticia: Ficticia, ayer: date) -> None:
     _guardar(carpeta / "4_stock.xlsx", ["Producto", "Sucursal", "Existencia", "Fecha"], stock)
 
 
+_TABLAS_CARGADAS = (
+    "orden_compra_linea", "orden_compra", "ajuste_manual", "resultado_motor", "corrida_motor", "foto_stock", "venta",
+    "producto_proveedor", "producto", "proveedor",
+)  # fmt: skip
+
+
+def _limpiar(con: psycopg.Connection[Any]) -> None:
+    """Borra lo cargado y todo lo que cuelga de ello por llave foránea (recepciones, traslados...), sin CASCADE a ciegas."""
+    filas = con.execute(
+        """
+        WITH RECURSIVE r(tabla) AS (
+            SELECT ('abasto.' || t)::regclass FROM unnest(%s::text[]) AS t
+            UNION
+            SELECT c.conrelid::regclass FROM pg_constraint c JOIN r ON c.confrelid = r.tabla WHERE c.contype = 'f'
+        )
+        SELECT tabla::text FROM r
+        """,
+        (list(_TABLAS_CARGADAS),),
+    ).fetchall()
+    con.execute("TRUNCATE " + ", ".join(f[0] for f in filas))
+
+
 def principal() -> None:
     _exigir_local()
     guardadas = _credenciales()
     with psycopg.connect(os.environ["BD_ADMIN_URL"]) as con:
         cuentas = [_sembrar(con, ficticia, guardadas) for ficticia in EMPRESAS]
         if "--limpiar" in sys.argv:
-            con.execute(
-                "TRUNCATE abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
-                "abasto.corrida_motor, abasto.foto_stock, abasto.venta, abasto.producto_proveedor, abasto.producto, "
-                "abasto.proveedor"
-            )
+            _limpiar(con)
     RUTA_CREDENCIALES.parent.mkdir(exist_ok=True)
     RUTA_CREDENCIALES.write_text(json.dumps({c["correo"]: c for c in cuentas}, ensure_ascii=False, indent=2), encoding="utf-8")
     ayer = date.today() - timedelta(days=1)  # noqa: DTZ011 -- fecha local del equipo
