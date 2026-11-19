@@ -352,7 +352,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
           </form>
         )}
         {e.estado === "activa" && (
-          <form className="form-grid" action={suspenderEmpresa.bind(null, id)} aria-label="Suspender la empresa">
+          <form className="form-grid" action={suspenderEmpresa.bind(null, id, e.revision)} aria-label="Suspender la empresa">
             <div className="campo">
               <label htmlFor="su-m">Motivo de la suspensión</label>
               <select id="su-m" name="motivo_suspension" required>
@@ -374,7 +374,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
           </form>
         )}
         {e.estado === "suspendida" && (
-          <form action={reactivarEmpresa.bind(null, id)}>
+          <form action={reactivarEmpresa.bind(null, id, e.revision)}>
             <button className="btn peq" type="submit">
               Reactivar la empresa
             </button>

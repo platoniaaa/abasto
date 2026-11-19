@@ -27,12 +27,14 @@ from abasto_api.planes import (
     PLANES_ELEGIBLES,
     Valor,
     activar_plan_pago,
+    asignado_vigente_para_cambiar,
     asignar_plan,
     es_plan_sin_pago,
     extender_prueba,
     historial_de_planes,
     plan_asignado_de,
 )
+from abasto_api.revision_fila import comprobar_revision
 
 ABIERTAS: Final = ("solicitada", "llamada_agendada", "integrando")
 SOPORTE_DURACION_DEFECTO_HORAS: Final = 72
@@ -58,7 +60,7 @@ async def validar_duracion_soporte(sesion: AsyncSession, horas: int) -> None:
 
 _LISTA = """
     SELECT e.id, e.nombre_fantasia, e.razon_social, e.rut, e.estado, e.origen_alta, e.creado_en, e.ultima_actividad_en,
-           e.sistema_ventas,
+           e.revision, e.sistema_ventas,
            EXISTS (SELECT 1 FROM abasto.empresa o WHERE o.rut = e.rut AND o.id <> e.id AND o.estado <> 'eliminada')
                AS rut_repetido,
            r.plan_codigo, r.prueba_vence_en, r.productos, r.limite_productos, r.sucursales_activas, r.limite_sucursales,
@@ -630,14 +632,18 @@ async def transferencias_atrasadas(sesion: AsyncSession) -> int:
     )
 
 
-_ESTADO_EMPRESA = text("SELECT estado, motivo_suspension FROM abasto.empresa WHERE id = :id FOR UPDATE")
+_ESTADO_EMPRESA = text("SELECT estado, motivo_suspension, revision FROM abasto.empresa WHERE id = :id FOR UPDATE")
 
 
-async def suspender(sesion: AsyncSession, empresa_id: UUID, motivo: str, texto_motivo: str | None) -> None:
+async def suspender(
+    sesion: AsyncSession, empresa_id: UUID, motivo: str, texto_motivo: str | None, revision: int | None = None
+) -> None:
     """Suspende una empresa activa (00 §6.1). Su gente no entra hasta que el fundador la reactive; no se borra nada."""
     actual = (await sesion.execute(_ESTADO_EMPRESA, {"id": empresa_id})).mappings().first()
     if actual is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    if revision is not None:
+        comprobar_revision(int(actual["revision"]), revision)
     if actual["estado"] != "activa":
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Solo se suspende una empresa activa.")
     await sesion.execute(
@@ -659,10 +665,12 @@ async def suspender(sesion: AsyncSession, empresa_id: UUID, motivo: str, texto_m
     )
 
 
-async def reactivar(sesion: AsyncSession, empresa_id: UUID) -> None:
+async def reactivar(sesion: AsyncSession, empresa_id: UUID, revision: int | None = None) -> None:
     actual = (await sesion.execute(_ESTADO_EMPRESA, {"id": empresa_id})).mappings().first()
     if actual is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    if revision is not None:
+        comprobar_revision(int(actual["revision"]), revision)
     if actual["estado"] != "suspendida":
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="La empresa no está suspendida.")
     await sesion.execute(
@@ -685,11 +693,6 @@ async def reactivar(sesion: AsyncSession, empresa_id: UUID) -> None:
 
 
 _ORDEN_DE_PLAN: Final = {"una_sucursal": 0, "pago": 1, "corporativo": 2}
-_PLAN_VIGENTE = text(
-    "SELECT pa.id, p.codigo, pa.precio_acordado_clp, pa.forma_cobro, pa.limites_propios "
-    "FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
-    "WHERE pa.empresa_id = :e AND pa.hasta IS NULL FOR UPDATE OF pa"
-)
 
 
 def _clp(valor: Decimal | None) -> int | None:
@@ -713,7 +716,7 @@ async def cambiar_plan(
     TODO(definitiva): al bajar a «1 sucursal» con varias sucursales activas, elegir cuál queda (RF-ADM-013).
     """
     await _empresa(sesion, empresa_id)
-    actual = (await sesion.execute(_PLAN_VIGENTE, {"e": empresa_id})).mappings().first()
+    actual = await asignado_vigente_para_cambiar(sesion, empresa_id)
     if actual is None or actual["codigo"] not in PLANES_ELEGIBLES:
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="La empresa no tiene un plan de pago.")
     destino = plan_codigo or str(actual["codigo"])

@@ -275,6 +275,18 @@ async def exigir_funcion(sesion: AsyncSession, clave: ClaveFuncion) -> None:
         raise ErrorAbasto(CodigoError.FUNCION_NO_HABILITADA, detalle={"funcion": clave.value})
 
 
+_ASIGNADO_PARA_CAMBIAR = text(
+    "SELECT pa.id, p.codigo, pa.precio_acordado_clp, pa.forma_cobro, pa.limites_propios "
+    "FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = :e AND pa.hasta IS NULL FOR UPDATE OF pa"
+)
+
+
+async def asignado_vigente_para_cambiar(sesion: AsyncSession, empresa_id: UUID) -> RowMapping | None:
+    """El plan asignado vigente de la empresa (código, precio, cobro y límites propios), bloqueado para que el panel lo cambie."""
+    return (await sesion.execute(_ASIGNADO_PARA_CAMBIAR, {"e": empresa_id})).mappings().first()
+
+
 async def contador_cero(sesion: AsyncSession) -> Valor:
     """El contador de lo que aún no existe (D32): `limite_productos` e `ia_tope_mensual_usd` hasta que B3 y B7 registren el
     suyo."""

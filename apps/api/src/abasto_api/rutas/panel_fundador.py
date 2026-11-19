@@ -22,6 +22,7 @@ from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
+from abasto_api.planes import FILA_PLAN_ASIGNADO
 from abasto_api.plataforma import correos, panel, precios, resumen
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 
@@ -474,14 +475,22 @@ _NOMBRE_PLAN = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": 
     dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
 )
 async def suspender(
-    solicitud: Request, empresa_id: UUID, cuerpo: Suspender, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
+    solicitud: Request,
+    empresa_id: UUID,
+    cuerpo: Suspender,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_idem)],
 ) -> None:
     if cuerpo.motivo_suspension == "otro" and not (cuerpo.motivo_suspension_texto or "").strip():
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Con «otro», escribe el motivo.")
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await panel.suspender(
-            sesion, empresa_id, cuerpo.motivo_suspension, (cuerpo.motivo_suspension_texto or "").strip() or None
+            sesion,
+            empresa_id,
+            cuerpo.motivo_suspension,
+            (cuerpo.motivo_suspension_texto or "").strip() or None,
+            revision,
         )
     await resumen.refrescar_una(solicitud.app.state.motores.api, empresa_id, identidad.contexto.solicitud_id)
     await correos.avisar(
@@ -500,10 +509,15 @@ async def suspender(
     status_code=204,
     dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
 )
-async def reactivar(solicitud: Request, empresa_id: UUID, _clave: Annotated[ClaveRegistrada, Depends(_idem)]) -> None:
+async def reactivar(
+    solicitud: Request,
+    empresa_id: UUID,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_idem)],
+) -> None:
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        await panel.reactivar(sesion, empresa_id)
+        await panel.reactivar(sesion, empresa_id, revision)
     await resumen.refrescar_una(solicitud.app.state.motores.api, empresa_id, identidad.contexto.solicitud_id)
     await correos.avisar(
         solicitud,
@@ -550,7 +564,7 @@ async def cambiar_plan(
         al_fundador="Cambiaste el plan o las condiciones",
         al_cliente="Cambiaron las condiciones de tu plan",
         detalle=f"{plan}{cuerpo.motivo.strip()}",
-        entidad="plan_asignado",
+        entidad=FILA_PLAN_ASIGNADO,
         entidad_id=nuevo,
     )
     return {"plan_asignado_id": nuevo}

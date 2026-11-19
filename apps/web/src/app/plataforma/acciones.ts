@@ -135,17 +135,18 @@ export async function guardarPrecios(datos: FormData) {
 }
 
 /** Suspender o reactivar una empresa (01 RF-PLAT-073.CA4; decisión del fundador del 18-11-2026), auditado. */
-export async function suspenderEmpresa(empresaId: string, datos: FormData) {
+export async function suspenderEmpresa(empresaId: string, revision: number, datos: FormData) {
   const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/suspender`, {
     metodo: "POST",
+    revision,
     idempotencia: randomUUID(),
     cuerpo: { motivo_suspension: texto(datos, "motivo_suspension"), motivo_suspension_texto: texto(datos, "motivo_suspension_texto") },
   });
   volver(`/plataforma/empresas/${empresaId}`, r, "Empresa suspendida. Le avisamos por correo.");
 }
 
-export async function reactivarEmpresa(empresaId: string) {
-  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/reactivar`, { metodo: "POST", idempotencia: randomUUID() });
+export async function reactivarEmpresa(empresaId: string, revision: number) {
+  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/reactivar`, { metodo: "POST", revision, idempotencia: randomUUID() });
   volver(`/plataforma/empresas/${empresaId}`, r, "Empresa reactivada.");
 }
 

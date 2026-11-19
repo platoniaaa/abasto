@@ -13,6 +13,7 @@ export type EmpresaPanel = {
   sistema_ventas: string | null;
   creado_en: string;
   ultima_actividad_en: string | null;
+  revision: number;
   plan_codigo: string | null;
   /** Término de la prueba (decisión del fundador, 17-11-2026); nulo si la empresa no está en prueba. */
   prueba_vence_en: string | null;

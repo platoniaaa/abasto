@@ -128,7 +128,10 @@ def test_el_panel_suspende_baja_de_plan_y_cambia_condiciones_auditado(cuentas: A
     cuentas.cambiar_plan(a, "corporativo")
 
     def post(ruta: str, cuerpo: dict[str, Any] | None = None) -> Any:
-        return cuentas.cliente.post(f"/api/v1/plataforma/empresas/{a}/{ruta}", json=cuerpo, headers=cuentas.cabeceras(fundador))
+        cab = cuentas.cabeceras(fundador)
+        if ruta in ("suspender", "reactivar"):
+            cab = {**cab, **_rev(cuentas, "empresa", a)}
+        return cuentas.cliente.post(f"/api/v1/plataforma/empresas/{a}/{ruta}", json=cuerpo, headers=cab)
 
     # Subir no se hace desde aquí; bajar sí.
     assert post("plan", {"plan_codigo": "corporativo", "motivo": "Igual"}).status_code == 200
@@ -167,7 +170,9 @@ def test_el_panel_suspende_baja_de_plan_y_cambia_condiciones_auditado(cuentas: A
     assert r.status_code == 403
     assert post("plan", {"motivo": "x"}).status_code == 422
     assert (
-        cuentas.cliente.post(f"/api/v1/plataforma/empresas/{uuid4()}/reactivar", headers=cuentas.cabeceras(fundador)).status_code
+        cuentas.cliente.post(
+            f"/api/v1/plataforma/empresas/{uuid4()}/reactivar", headers={**cuentas.cabeceras(fundador), "If-Match": "1"}
+        ).status_code
         == 404
     )
 
