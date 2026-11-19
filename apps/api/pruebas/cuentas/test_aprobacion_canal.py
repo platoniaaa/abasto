@@ -227,3 +227,20 @@ def test_configuracion_exige_if_match_vigente(cuentas: Any) -> None:
     viejo = cuentas.cliente.put(RUTA, json=cuerpo, headers={**cab, "If-Match": f'"{actual["revision"]}"'})
     assert viejo.status_code == 412
     assert viejo.json()["error"]["detalle"]["revision_actual"] == actual["revision"] + 1
+
+
+@pytest.mark.bd
+def test_la_ruta_de_oc_respeta_el_maximo_y_quema_el_enlace_de_una_propuesta(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:
+    """Aprobar una propuesta de Abastin desde la pantalla de OC no salta el monto máximo y deja el enlace del canal sin uso."""
+    empresa, cab = _empresa(cuentas, "Canal Ruta OC", "canalruta@abasto.test")
+    assert _config(cuentas, cab, canal="whatsapp").status_code == 200
+    _revisar(cuentas, cab)
+    (primero, *_) = whatsapp.leer(empresa)
+    orden = primero["orden_id"]
+    cuentas.ejecutar("UPDATE abasto.empresa SET abastin_monto_maximo_clp = 1 WHERE id = %(e)s", e=empresa)
+    r = cuentas.cliente.post(f"/api/v1/ordenes/{orden}/aprobar", headers=cab)
+    assert r.status_code == 409 and "monto máximo" in r.json()["error"]["mensaje"]
+    cuentas.ejecutar("UPDATE abasto.empresa SET abastin_monto_maximo_clp = NULL WHERE id = %(e)s", e=empresa)
+    assert cuentas.cliente.post(f"/api/v1/ordenes/{orden}/aprobar", headers=cab).status_code == 204
+    assert cuentas.valor("SELECT aprobacion_token_hash FROM abasto.orden_compra WHERE id = %(o)s", o=orden) is None
+    assert _responder(cuentas, cab, _token(primero)).status_code == 404

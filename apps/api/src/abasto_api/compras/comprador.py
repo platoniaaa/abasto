@@ -274,15 +274,11 @@ async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> Env
     `aprobada` y la respuesta pide completarlo; nada sale.
     """
     await _propuesta_bloqueada(sesion, orden_id)
-    from abasto_api.compras import aprobacion  # evita el ciclo comprador ↔ aprobacion
-
-    await aprobacion.exigir_bajo_maximo(sesion, orden_id)
-    await ordenes.aprobar(sesion, orden_id, usuario_id)
-    await _quemar_enlace(sesion, orden_id)
+    await ordenes.aprobar(sesion, orden_id, usuario_id)  # exige el monto máximo y quema el enlace (origen `abastin`)
     return await preparar_envio(sesion, orden_id)
 
 
-async def _quemar_enlace(sesion: AsyncSession, orden_id: UUID) -> None:
+async def quemar_enlace(sesion: AsyncSession, orden_id: UUID) -> None:
     """Aprobar o descartar por cualquier camino deja sin efecto el enlace del canal (un solo uso, 05 §3.15.2)."""
     await sesion.execute(
         text("UPDATE abasto.orden_compra SET aprobacion_token_hash = NULL, aprobacion_token_vence_en = NULL WHERE id = :id"),
@@ -327,7 +323,7 @@ async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
 async def rechazar(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
     """La persona descarta la propuesta: la OC queda anulada con su motivo, que Abastin muestra en la actividad."""
     await _propuesta_bloqueada(sesion, orden_id)
-    await _quemar_enlace(sesion, orden_id)
+    await quemar_enlace(sesion, orden_id)
     await ordenes.anular(sesion, orden_id, motivo)
 
 

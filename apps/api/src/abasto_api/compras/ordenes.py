@@ -48,7 +48,8 @@ async def _bloquear(sesion: AsyncSession, orden_id: UUID) -> Any:
     fila = (
         await sesion.execute(
             text(
-                "SELECT id, numero, estado, fecha_envio, creado_por, revision FROM abasto.orden_compra WHERE id = :id FOR UPDATE"
+                "SELECT id, numero, estado, origen, fecha_envio, creado_por, revision FROM abasto.orden_compra "
+                "WHERE id = :id FOR UPDATE"
             ),
             {"id": orden_id},
         )
@@ -227,10 +228,19 @@ async def retirar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID, es_adm
 
 
 async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> None:
-    """RF-COM-007.CA3 desde `por_aprobar`, o directa desde `borrador` (RF-COM-006.CA5)."""
+    """RF-COM-007.CA3 desde `por_aprobar`, o directa desde `borrador` (RF-COM-006.CA5).
+
+    Una propuesta de Abastin (`origen = 'abastin'`) respeta el monto máximo del dueño y deja sin efecto su enlace de aprobación
+    por cualquier camino (pantalla de OC, canal o Abastin), no solo desde el comprador digital (05 §3.15.2).
+    """
     orden = await _bloquear(sesion, orden_id)
     if orden.estado not in ("borrador", "por_aprobar"):
         raise _transicion("Esta OC ya fue aprobada." if orden.estado == "aprobada" else "Esta OC ya no se puede aprobar.")
+    de_abastin = orden.origen == "abastin"
+    if de_abastin:
+        from abasto_api.compras import aprobacion  # evita el ciclo ordenes ↔ aprobacion
+
+        await aprobacion.exigir_bajo_maximo(sesion, orden_id)
     await _quitar_lineas_en_cero(sesion, orden_id)
     await _cambiar_estado(
         sesion,
@@ -240,6 +250,10 @@ async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> Non
         ", aprobada_por = :u, aprobada_en = now(), motivo_rechazo = NULL",
         u=usuario_id,
     )
+    if de_abastin:
+        from abasto_api.compras import comprador  # evita el ciclo ordenes ↔ comprador
+
+        await comprador.quemar_enlace(sesion, orden_id)
 
 
 async def rechazar(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
