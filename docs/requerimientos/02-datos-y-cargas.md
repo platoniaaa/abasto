@@ -590,6 +590,21 @@ Los alias propios de cada sistema de ventas (perfiles por ERP) los agrega el fun
 - **Fuentes:** [PIF §4 punto 5] ("recordar el mapeo por empresa y fuente"); [PMD §3.6] (`plantilla_mapeo`); 00 §6.3 (`recibida → validando` si hay un mapeo que calza).
 - **Relacionados:** entidad `mapeo_columnas`.
 
+#### Decisiones del prototipo para §3.5 (carga en dos pasos) [PROPUESTA]
+
+Lo que 02 no dice y el prototipo decidió (19-11-2026); cada punto es `TODO(definitiva)` donde se aparta del texto de arriba:
+
+- **Nada se guarda sin confirmar, siempre.** Aunque el mapeo calce entero con uno recordado (RF-DAT-046.CA2), la persona ve el resumen "Qué limpiamos" y confirma con un clic. Analizar prueba el guardado dentro de un punto de guardado que se deshace, para mostrar antes de confirmar también los errores que dependen de la base (un producto que no existe).
+- **Mapeo recordado por encabezado**, no por firma: `mapeo_columna` guarda, por empresa y tipo, cada encabezado normalizado que la persona eligió (también "No usar esta columna"). Así una exportación con una columna nueva conserva lo demás (RF-DAT-046.CA4). Lo que reconoce el alias no se guarda.
+- **Propuesta por similitud**: para un encabezado sin alias se propone el campo libre más parecido (difflib o inclusión de un alias de 4+ letras, desde 0,72); nunca se asigna solo. La propuesta de Abastin (RF-DAT-043) queda fuera del prototipo.
+- **Hoja propuesta**: la que tiene más encabezados reconocidos (no la de más filas, RF-DAT-041.CA1): una hoja de resumen suele ser más larga que el detalle.
+- **Filas omitidas y avisadas**: vacías, y de totales (una celda de texto que empieza con "total" o "subtotal" y el código vacío). Las celdas combinadas se separan copiando el valor a todo el rango (en .xlsx de más de 15 MB, que se leen por partes, no; se avisa).
+- **Números**: cada valor se lee por sí solo con la regla de RF-DAT-044.CA3 (a); `(1.234)` es negativo. El formato por columna y la pregunta "Leí 1.234 como…" quedan para la definitiva. **Fechas**: día antes que mes siempre; también `dd.mm.aaaa`, `dd-mm-aa`, `5 nov 2026` y número de serie de Excel.
+- **Ventas por mes**: cada fila con `periodo` (mes cerrado) se reparte en partes iguales en los días del mes, porque `venta` del prototipo no tiene granularidad; en la definitiva va `venta.granularidad = 'mes'`.
+- **Duplicados casi iguales** (sin mayúsculas, espacios, guiones ni ceros a la izquierda, en el archivo o contra lo ya cargado): se proponen con un destino (el que ya existe; si no, el más repetido; entre números, el más largo) y solo se fusionan los que la persona marca. En maestros queda la primera fila de cada código fusionado.
+- **Archivos grandes**: hasta `carga_tamano_max_mb` (100 MB), subidos en partes de 1 MB con avance; sobre 2 MB el análisis y la confirmación corren en segundo plano (en el prototipo, una tarea de fondo de la API, no el trabajador) y la web consulta el estado.
+- **Formatos**: .xlsx, .xlsm sin macros, .csv y .txt (coma, punto y coma, tabulación o barra; UTF-8 con o sin BOM, o Latin-1). .xls queda fuera, con el mensaje de guardarlo como .xlsx.
+
 #### RF-DAT-047 · Lista y detalle de cargas
 
 - **Etapa:** 1 · **Plan:** Ambos
