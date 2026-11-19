@@ -305,3 +305,15 @@ abasto_worker,abasto,orden_compra,tabla,UPDATE
 abasto_worker,abasto,orden_compra_linea,tabla,INSERT
 abasto_worker,abasto,orden_compra_linea,tabla,UPDATE
 abasto_worker,abasto,orden_compra_linea,tabla,DELETE
+abasto_api,abasto,traslado,tabla,SELECT
+abasto_api,abasto,traslado,tabla,INSERT
+abasto_api,abasto,traslado,tabla,UPDATE
+abasto_worker,abasto,traslado,tabla,SELECT
+abasto_api,abasto,traslado_linea,tabla,SELECT
+abasto_api,abasto,traslado_linea,tabla,INSERT
+abasto_api,abasto,traslado_linea,tabla,UPDATE
+abasto_api,abasto,traslado_linea,tabla,DELETE
+abasto_worker,abasto,traslado_linea,tabla,SELECT
+abasto_api,abasto,traslado_recepcion,tabla,SELECT
+abasto_api,abasto,traslado_recepcion,tabla,INSERT
+abasto_worker,abasto,traslado_recepcion,tabla,SELECT
