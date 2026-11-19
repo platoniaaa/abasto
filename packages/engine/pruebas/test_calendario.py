@@ -109,8 +109,8 @@ def test_h_anio_con_los_meses_cerrados() -> None:
 @pytest.mark.criterio("RNF-MOT-003.CA2")
 def test_lunes_a_jueves_no_coincide_con_dias_corridos() -> None:
     cuatro = Calendario(dias_semana=frozenset({0, 1, 2, 3}))
-    assert cuatro.duracion(date(2026, 9, 14), date(2026, 9, 22)) == 5 != 8
-    assert cuatro.dias_habiles_mes(2026, 9) == 18 != 30
+    assert cuatro.duracion(date(2026, 9, 14), date(2026, 9, 22)) == 5  # 8 en días corridos
+    assert cuatro.dias_habiles_mes(2026, 9) == 18  # 30 días corridos
     assert plazo_habil_desde_corridos(cuatro, date(2026, 9, 14), 7) == 4
 
 
