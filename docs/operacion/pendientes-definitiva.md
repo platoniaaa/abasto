@@ -45,3 +45,37 @@ comprador digital (`proto/comprador-digital`) y llevan su propia lista. Se busca
 | Dónde | Pendiente |
 | --- | --- |
 | `docs/requerimientos/00-convenciones-y-glosario.md` §7.2 | Llevar la prueba de 30 días a §7.1, 01, 05 y 07 en todo el texto: esta rama cambió registro, planes, `/plan`, la extensión y `PRUEBA_VENCIDA`; quedan las bajadas a Gratis (RF-ADM-013, RF-PLAT-072), la comparación de RF-PLAT-065 y las tablas de trazabilidad, que siguen válidas para las empresas anteriores |
+
+## Rama `proto/flujo-compra` (19-11-2026)
+
+### Resueltos
+
+| Dónde | Qué se hizo |
+| --- | --- |
+| `apps/web/src/lib/auth/tasa.bd.test.ts` | La prueba enciende el límite de tasa con `limiteTasa: true` (local lo apaga desde 76f4bf4) y espera la cabecera `sin-ip` del manejador |
+| `compras/motor_entrada.py`, `compras/lector.py`, revisión `c2e4a6b8d0f1` | `venta.granularidad` (`dia` o `mes`); las ventas mensuales repartidas se guardan con `mes` y el motor deja esos días `DESCONOCIDO` (`HistoriaDia.meses_resumidos`): no busca quiebres diarios en un mes resumido |
+| `compras/lector.py`, `compras/planillas.py` | Tope de 200 MB descomprimidos y razón 100:1 antes de abrir el .xlsx; lectura cortada por filas y columnas; `defusedxml` |
+| `compras/documentos.py` | El Excel de la OC guarda como texto lo que empieza con `= + - @` tab o CR |
+| `rutas/proveedor_publico.py` | Límite de tasa por IP y por token (constantes en código) |
+| `rutas/abastin.py`, `abastin/conversaciones.py` | Reserva de costo con `pg_advisory_xact_lock` por empresa antes de llamar al modelo; `tasa_abastin_por_minuto` y `tasa_abastin_por_dia` por persona |
+| `compras/ordenes.py` (`aprobar`) | Una OC `origen = 'abastin'` exige el monto máximo y quema su enlace por cualquier ruta |
+| `rutas/aprobacion_canal.py` | `POST /abastin/aprobacion/enlace` con el token en el cuerpo, no en la ruta |
+| `aplicacion.py` | `openapi.json` y `/docs` solo en ambiente `local` (RF-API-001.CA6 decía «salvo en producción»: ajustar 07) |
+| `apps/web/src/app/flujo/**` | Las rutas POST exigen el `Origin` de la web (`lib/origen_flujo.ts`) |
+
+### Quedan (requiere nube/decisión)
+
+| Dónde | Pendiente | Por qué |
+| --- | --- | --- |
+| `rutas/proveedor_publico.py` | Pasar los topes a claves `tasa_*` de `configuracion_plataforma`; la IP real del proveedor (hoy llega la del servidor web) | Requiere nube (proxy con `X-Forwarded-For` de confianza) y semilla de 07 |
+| `abastin/conversaciones.py` (`COSTO_RESERVADO_USD`) | Reserva en la base y estimada por tokens | Solo hace falta con más de una instancia (B10, nube) |
+| `canales/mensajeria.py`, revisiones `a3c8e5f1b207`, `e4f6a8c0d2b3` | WhatsApp Business Cloud y Microsoft Graph reales | Requiere nube/cuentas reales |
+| `plataforma/correos.py`, `plataforma/panel.py`, `plataforma/de_la_empresa.py` | Cola `correo.enviar`, avisos y correos, 2FA, UF del día | Requiere correo real, B10 o decisión del fundador |
+| `compras/cargas_previas.py`, `modelos/cargas.py`, revisión `d1a3c5e7f9b2` | Archivo en almacenamiento de objetos y trabajo `cargas.procesar` | Requiere nube |
+| `compras/enlace_proveedor.py` | Clave propia `ABASTO_ENLACES_CLAVE` en el gestor de secretos | Requiere nube |
+| `compras/proveedor_confirma.py`, `plataforma/de_la_empresa.py` | Carga en portales B2B | Servicio aparte, se cobra: decisión del fundador |
+| `planes.py` | «1 sucursal» en la portada | Decisión del fundador |
+| `compras/seguimiento.py`, `compras/ordenes.py`, revisión `b6d2f8a4c931` | Días hábiles, gracia de 04 RF-COM-020.CA2, plazo medido | Local, pero toca el ciclo de OC y sus recorridos: siguiente rama |
+| `compras/motor_entrada.py`, `compras/comprador.py`, `compras/servicio.py` | Comprometido, equivalencias, `politica_asignada`, configuración versionada de 03 §3.16 | Local, de tamaño de módulo: siguiente rama |
+| `compras/traslados*.py`, revisión `b7e2c4a9d351` | Lógica de red completa y documento de traslado | Local, de tamaño de módulo |
+| `compras/lector.py` | .xls y celdas combinadas en modo solo lectura | Local; .xls pide una dependencia nueva |
