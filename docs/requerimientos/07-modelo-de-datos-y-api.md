@@ -683,6 +683,7 @@ La tabla `better_auth.invitation` no se usa en la etapa 1 (RF-BD-026.CA5).
 | `ia_tope_mensual_usd` | `numeric(10,2)` | no | CHECK ≥ 0 |
 | `red_multisucursal`, `abastin_permanente`, `conectores`, `canales_mensajeria`, `cobro_en_linea` | `boolean` | no | Funciones de 00 §7.1 |
 | `onboarding_conversacional` | `boolean` | no | Función de 05 RF-ABA-003: `prueba` `true`, `una_sucursal` y `pago` (Multisucursal) `false` (00 §7.1: en los planes de pago el alta es la llamada; 01 RF-PLAT-060.CA1 y CA3); `gratis`, solo para las empresas anteriores al 17-11-2026, `true` |
+| `portal_b2b` | `boolean` | no | Defecto `false`. Carga de pedidos en portales B2B de proveedores (canal `portal` de 04 RF-COM-011): solo `corporativo` `true` (decisión del fundador, 18-11-2026) |
 | `precio_mensual_clp` | `monto_clp` | sí | `prueba` y `gratis` (histórico) 0; `una_sucursal` y `pago` nulo (precio a conversar, se acuerda por empresa) |
 | `vigente_desde` | `timestamptz` | no | La versión vigente de un `codigo` es la de mayor `vigente_desde` ≤ ahora, leída solo con `app.plan_vigente(codigo)` (RF-BD-020.CA3) |
 | `motivo` | `text` | sí | |
@@ -717,7 +718,12 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `sucursales_estimadas` | `smallint` | sí | CHECK ≥ 1 |
 | `fecha_llamada` | `date` | sí | La hora va en `notas` |
 | `notas_cliente` | `text` | sí | Hasta 1.000 caracteres. Las escribe el Administrador al pedir el plan (01 RF-PLAT-070.CA1); visibles para A y P |
-| `plan_codigo` | `text` | no | `una_sucursal` o `pago` (Multisucursal), por defecto `pago`. El plan que eligió la empresa (decisión del fundador, 17-11-2026; 00 §7.2) |
+| `plan_codigo` | `text` | no | `una_sucursal`, `pago` (Premium) o `corporativo`, por defecto `pago`. El plan que eligió la empresa (decisiones del fundador del 17-11-2026 y del 18-11-2026; 00 §7.2) |
+| `periodicidad` | `text` | no | Enum: `mensual`, `anual`. Defecto `mensual` (01 RF-PLAT-073.CA4) |
+| `condiciones` | `jsonb` | sí | El precio en UF que vio la empresa al contratar (copia de `precios_planes` del plan) |
+| `transferencia_confirmar_antes_de` | `timestamptz` | sí | En «1 sucursal»: hasta cuándo tiene el fundador para confirmar la transferencia |
+| `transferencia_confirmada_en` | `timestamptz` | sí | |
+| `transferencia_confirmada_por` | `uuid` | sí | FK `usuario` |
 | `notas` | `text` | sí | Nota interna del super-admin (la API no la devuelve a la empresa) |
 | `motivo_descarte` | `text` | sí | Enum 00 §5.1: `no_responde`, `no_califica`, `precio`, `prefiere_gratis`, `retirada_por_cliente`, `otro`. CHECK: no nulo si `estado = 'descartada'` |
 | `motivo_descarte_texto` | `text` | sí | CHECK: no nulo si `motivo_descarte = 'otro'` (01 RF-ADM-011.CA5) |
