@@ -257,6 +257,11 @@ def depurar(
     while m <= ultimo:
         meses.append(m)
         m = sumar_meses(*m, 1)
+    # Sin ningún mes cerrado (la empresa recién empieza), el mes en curso hasta D hace de mes provisional: así hay DD
+    # mientras se junta historia, con la fila en rojo por historia corta (RF-MOT-125). TODO(definitiva): 03 no lo define.
+    parcial = not meses
+    if parcial:
+        meses.append((fecha_datos.year, fecha_datos.month))
     desde = date(meses[0][0], meses[0][1], 1) if meses else fecha_datos
     estados = estados_de_los_dias(cal, historia, min(desde, fecha_datos - timedelta(days=400)), fecha_datos)
     reconstruccion, sumas = reconstruir(cal, historia, fecha_datos, estados, p)
@@ -269,6 +274,8 @@ def depurar(
         espec = sum(q for d, q in historia.especiales.items() if (d.year, d.month) == (anio, mes))
         h = cal.dias_habiles_mes(anio, mes)
         h_disp = cal.dias_habiles_mes(anio, mes, desde=primera_disp)
+        if parcial:
+            h_disp = cal.dh(primera_disp - timedelta(days=1), fecha_datos)
         n_cen = sum(1 for d, e in estados.items() if e == CENSURADO and (d.year, d.month) == (anio, mes))
         censurado = h > 0 and Fraction(n_cen) >= fraccion(p.mes_censurado_fraccion_quiebre) * h
         filas.append((anio, mes, h, h_disp, venta, extra, devol, espec, venta + extra - devol, censurado, n_cen))

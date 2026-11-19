@@ -53,6 +53,10 @@ class Sucursal(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
         CheckConstraint(en_lista("rol", RolSucursal), name="rol_valido"),
         CheckConstraint("prioridad_reparto >= 1", name="prioridad_reparto_positiva"),
         CheckConstraint("region_codigo ~ '^CL-[A-Z]{2,3}$'", name="region_codigo_valido"),
+        CheckConstraint(
+            "cardinality(dias_semana_atencion) > 0 AND dias_semana_atencion <@ '{1,2,3,4,5,6,7}'::smallint[]",
+            name="dias_semana_atencion_validos",
+        ),
         Index(
             "uq_sucursal_codigo", "empresa_id", text("lower(codigo)"), unique=True, postgresql_where=text("eliminado_en IS NULL")
         ),
@@ -80,6 +84,9 @@ class Sucursal(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
     comuna: Mapped[str | None] = mapped_column(Text)
     fecha_apertura: Mapped[date | None]
     direccion: Mapped[str | None] = mapped_column(Text)
+    dias_semana_atencion: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger), server_default=text("'{1,2,3,4,5}'"))
+    """Días de atención, ISO (1 = lunes): la base del calendario hábil de 03 §3.2."""
+    abre_feriados: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class Membresia(BloqueEmpresa, BloqueAutoriaEditable, Base):

@@ -1,5 +1,6 @@
 """Cargas, cálculo y órdenes del prototipo. Todo corre en la transacción de la ruta, con su contexto: la RLS aísla la empresa."""
 
+import json
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -7,20 +8,20 @@ from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
 
-import polars as pl
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
-from abasto_api.compras import traslados
+from abasto_api.compras import motor_entrada, traslados
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos
+from abasto_motor.motor import calcular as calcular_motor
 from abasto_motor.red import numero as numero_motor
-from abasto_motor.reposicion import Parametros, calcular, dias_de_ventana, explicar
+from abasto_motor.reposicion import Parametros, dias_de_ventana
 
 MAX_ERRORES: Final = 200
 """Los errores que se devuelven; el total siempre se informa."""
@@ -407,32 +408,30 @@ _INSERTAR_RESULTADO = text(
     """
     INSERT INTO abasto.resultado_motor
         (corrida_id, producto_id, sucursal_id, proveedor_id, dd, sigma, plazo_dias_corridos, stock_fisico, transito,
-         posicion_inventario,
-         stock_seguridad, punto_pedido, nivel_objetivo, q_bruta, sugerido, moq, multiplo, costo_unitario_clp, es_riesgo_quiebre,
-         dias_para_agotar, exceso, motivo, explicacion)
+         posicion_inventario, stock_seguridad, punto_pedido, nivel_objetivo, q_bruta, sugerido, moq, multiplo, costo_unitario_clp,
+         es_riesgo_quiebre, dias_para_agotar, exceso, motivo, explicacion,
+         plazo_dias_habiles, fuente_plazo, revision_dias_habiles, espera_dias_habiles, proximo_dia_pedido, clase_frecuencia,
+         clase_valor, patron_demanda, semaforo, es_referencial, paso_arbol, modo, variante, origen_politica, csl_objetivo,
+         factor_seguridad, distribucion, quiebres_esperados_anio, fill_rate_estimado, sugerido_unidades_compra, factor_compra,
+         unidad_compra, redondeo_aplicado, cantidad_relleno, motivos, banderas, explicacion_pasos)
     VALUES (:corrida_id, :producto_id, :sucursal_id, :proveedor_id, :dd, :sigma, :plazo_dias, :stock_fisico, :transito, :posicion,
             :stock_seguridad, :punto_pedido, :nivel_objetivo, :q_bruta, :sugerido, :moq, :multiplo, :costo, :riesgo,
-            :dias_para_agotar, :exceso, :motivo, CAST(:explicacion AS text[]))
+            :dias_para_agotar, :exceso, :motivo, CAST(:explicacion AS text[]),
+            :plazo_dias_habiles, :fuente_plazo, :revision, :espera, :proximo_dia_pedido, :clase_frecuencia, :clase_valor,
+            :patron_demanda, :semaforo, :es_referencial, :paso_arbol, :modo, :variante, :origen_politica, :csl_objetivo,
+            :factor_seguridad, :distribucion, :quiebres, :fill_rate, :sugerido_compra, :factor_compra, :unidad_compra,
+            :redondeo_aplicado, :cantidad_relleno, CAST(:motivos AS text[]), CAST(:banderas AS text[]),
+            CAST(:explicacion_pasos AS jsonb))
     """
 )
-_ESQUEMA_ITEMS = {
-    "producto_id": pl.String,
-    "sucursal_id": pl.String,
-    "stock": pl.Float64,
-    "transito": pl.Float64,
-    "plazo": pl.Float64,
-    "minimo": pl.Float64,
-    "multiplo": pl.Float64,
-}
-_ESQUEMA_VENTAS = {"producto_id": pl.String, "sucursal_id": pl.String, "fecha": pl.Date, "cantidad": pl.Float64}
 
 
 def _f(valor: Any) -> float | None:
     return None if valor is None else float(valor)
 
 
-def _d(valor: float | None) -> Decimal | None:
-    return None if valor is None else Decimal(str(round(valor, 4)))
+def _d(valor: float | None, decimales: int = 4) -> Decimal | None:
+    return None if valor is None else Decimal(str(round(valor, decimales)))
 
 
 def _pasos_saliente(item: Any) -> list[str]:
@@ -444,47 +443,30 @@ def _pasos_saliente(item: Any) -> list[str]:
     ]
 
 
+def _json(valor: Any) -> Any:
+    if isinstance(valor, date):
+        return valor.isoformat()
+    if isinstance(valor, tuple | list):
+        return [_json(v) for v in valor]
+    if isinstance(valor, dict):
+        return {k: _json(v) for k, v in valor.items()}
+    return valor
+
+
 async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
-    """Calcula con lo cargado y deja una corrida nueva, que pasa a ser la vigente."""
+    """Calcula con lo cargado (el motor de 03, etapa 1) y deja una corrida nueva, que pasa a ser la vigente.
+
+    El nivel de servicio de `parametros` (OB15) es la base de la tabla de CSL por segmento; `dias_recientes` y
+    `dias_cobertura` quedan en la corrida solo como registro (TODO(definitiva): la configuración versionada de 03 §3.16).
+    """
     limites = (await sesion.execute(text("SELECT min(fecha) AS desde, max(fecha) AS hasta FROM abasto.venta"))).one()
     if limites.hasta is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Sube la planilla de ventas antes de calcular.")
-    corte: date = limites.hasta
-    dias = dias_de_ventana(corte, limites.desde, parametros)
     base = (await sesion.execute(_ITEMS)).all()
-    datos_items = [
-        {
-            "producto_id": str(f.producto_id),
-            "sucursal_id": str(f.sucursal_id),
-            # El disponible: lo que ya salió o está comprometido en un traslado no se cuenta dos veces.
-            "stock": None if f.stock is None else float(f.stock - f.saliente),
-            "transito": _f(f.transito),
-            "plazo": _f(f.plazo),
-            "minimo": _f(f.minimo),
-            "multiplo": _f(f.multiplo),
-        }
-        for f in base
-    ]
-    ventas = (
-        await sesion.execute(
-            text(
-                "SELECT producto_id, sucursal_id, fecha, sum(cantidad) AS cantidad FROM abasto.venta "
-                "WHERE fecha > CAST(:corte AS date) - CAST(:dias AS integer) GROUP BY 1, 2, 3"
-            ),
-            {"corte": corte, "dias": dias},
-        )
-    ).all()
-    datos_ventas = [
-        {"producto_id": str(v.producto_id), "sucursal_id": str(v.sucursal_id), "fecha": v.fecha, "cantidad": float(v.cantidad)}
-        for v in ventas
-    ]
-    resultado = calcular(
-        pl.DataFrame(datos_items, schema=_ESQUEMA_ITEMS),
-        pl.DataFrame(datos_ventas, schema=_ESQUEMA_VENTAS),
-        corte,
-        dias,
-        parametros,
-    )
+    entrada = await motor_entrada.leer_entrada(sesion, list(base), parametros.nivel_servicio)
+    corte = entrada.fecha_datos
+    dias = dias_de_ventana(corte, limites.desde, parametros)
+    filas_motor = calcular_motor(entrada)
     corrida_id: UUID = (
         await sesion.execute(
             text(
@@ -501,11 +483,13 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
         )
     ).scalar_one()
     por_par = {(str(f.producto_id), str(f.sucursal_id)): f for f in base}
-    filas_motor = resultado.to_dicts()
     red = await traslados.aplicar_red(sesion, filas_motor)  # B8: cambia la compra de los destinos antes de guardarla
     filas = []
     for r in filas_motor:
         origen = por_par[(r["producto_id"], r["sucursal_id"])]
+        if r.get("traslado_recibido"):
+            # El traslado bajó la compra: la cantidad en unidades de compra sigue al sugerido nuevo.
+            r["sugerido_unidades_compra"] = r["sugerido"] / (r["factor_compra"] or 1)
         filas.append(
             {
                 "corrida_id": corrida_id,
@@ -513,24 +497,51 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
                 "sucursal_id": origen.sucursal_id,
                 "proveedor_id": origen.proveedor_id,
                 "dd": _d(r["dd"]),
-                "sigma": _d(r["sigma"]),
+                "sigma": _d(r["sigma_mensual"]),
                 "plazo_dias": origen.plazo,
                 "stock_fisico": origen.stock,
                 "transito": _d(r["transito"]),
                 "posicion": _d(r["posicion"]),
                 "stock_seguridad": _d(r["stock_seguridad"]),
-                "punto_pedido": _d(r["punto_reorden"]),
+                "punto_pedido": _d(r["punto_pedido"]),
                 "nivel_objetivo": _d(r["nivel_objetivo"]),
-                "q_bruta": _d(r["cantidad_bruta"]),
+                "q_bruta": _d(r["q_bruta"]),
                 "sugerido": _d(r["sugerido"]),
                 "moq": _d(r["minimo"]),
                 "multiplo": _d(r["multiplo"]),
                 "costo": origen.costo,
                 "riesgo": r["riesgo_quiebre"],
-                "dias_para_agotar": None if r["dias_para_agotar"] is None else round(Decimal(str(r["dias_para_agotar"])), 2),
+                "dias_para_agotar": _d(r["dias_para_agotar"], 2),
                 "exceso": _d(r["exceso"]),
                 "motivo": r["motivo"],
-                "explicacion": explicar(r, dias, parametros) + _pasos_saliente(origen) + traslados.pasos_de_red(r, red),
+                "explicacion": r["explicacion"] + _pasos_saliente(origen) + traslados.pasos_de_red(r, red),
+                "plazo_dias_habiles": _d(r["plazo_dias_habiles"], 2),
+                "fuente_plazo": r["fuente_plazo"],
+                "revision": r["revision_dias_habiles"],
+                "espera": r["espera_dias_habiles"],
+                "proximo_dia_pedido": r["proximo_dia_pedido"],
+                "clase_frecuencia": r["clase_frecuencia"],
+                "clase_valor": r["clase_valor"],
+                "patron_demanda": r["patron_demanda"],
+                "semaforo": r["semaforo"],
+                "es_referencial": r["es_referencial"],
+                "paso_arbol": r["paso_arbol"],
+                "modo": r["modo"],
+                "variante": r["variante"],
+                "origen_politica": r["origen_politica"],
+                "csl_objetivo": _d(r["csl_objetivo"]),
+                "factor_seguridad": _d(r["factor_seguridad"], 3),
+                "distribucion": r["distribucion"],
+                "quiebres": _d(r["quiebres_esperados_anio"], 2),
+                "fill_rate": _d(r["fill_rate_estimado"]),
+                "sugerido_compra": _d(r["sugerido_unidades_compra"]),
+                "factor_compra": _d(r["factor_compra"]),
+                "unidad_compra": r["unidad_compra"],
+                "redondeo_aplicado": r["redondeo_aplicado"],
+                "cantidad_relleno": _d(r["cantidad_relleno"]),
+                "motivos": r["motivos"],
+                "banderas": r["banderas"],
+                "explicacion_pasos": json.dumps(_json(r["explicacion_pasos"]), ensure_ascii=False),
             }
         )
     if filas:
@@ -550,7 +561,9 @@ _SUGERENCIAS = text(
            r.transito, r.stock_seguridad, r.punto_pedido, r.nivel_objetivo, r.sugerido, r.moq, r.multiplo,
            r.costo_unitario_clp, r.es_riesgo_quiebre, r.dias_para_agotar, r.exceso, r.motivo, r.explicacion,
            a.cantidad AS cantidad_ajustada, a.motivo AS motivo_ajuste,
-           coalesce(a.cantidad, r.sugerido) AS cantidad_final
+           coalesce(a.cantidad, r.sugerido) AS cantidad_final,
+           r.plazo_dias_habiles, r.modo, r.clase_frecuencia, r.clase_valor, r.csl_objetivo, r.semaforo, r.es_referencial,
+           r.sugerido_unidades_compra, r.unidad_compra, r.banderas, r.quiebres_esperados_anio
       FROM abasto.resultado_motor r
       JOIN abasto.producto p ON p.id = r.producto_id
       JOIN abasto.sucursal s ON s.id = r.sucursal_id

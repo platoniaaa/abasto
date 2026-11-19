@@ -25,6 +25,16 @@ export type Sugerencia = {
   cantidad_ajustada: number | null;
   motivo_ajuste: string | null;
   cantidad_final: number;
+  modo?: string | null;
+  clase_frecuencia?: string | null;
+  clase_valor?: string | null;
+  csl_objetivo?: number | null;
+  quiebres_esperados_anio?: number | null;
+  semaforo?: string | null;
+  es_referencial?: boolean;
+  plazo_dias_habiles?: number | null;
+  sugerido_unidades_compra?: number | null;
+  unidad_compra?: string | null;
 };
 
 const n = (v: number, d = 0) => v.toLocaleString("es-CL", { maximumFractionDigits: d });

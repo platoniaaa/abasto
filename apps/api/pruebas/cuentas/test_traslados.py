@@ -7,10 +7,12 @@ la auditoría y los dos indicadores, con números a mano.
 """
 
 import io
+import math
 from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from cuentas.caso_a1 import caso_a1
 from openpyxl import Workbook
 
 AYER = date.today() - timedelta(days=1)
@@ -47,7 +49,8 @@ def _datos(cuentas: Any, cab: dict[str, str], stock_norte: float) -> None:
     _subir(cuentas, cab, "productos", _xlsx(["SKU", "Glosa", "Costo", "Proveedor"], [["A1", "Producto A", 1000, "PV1"]]))
     ventas = [[local, AYER - timedelta(days=i), 3 if i % 2 == 0 else 5] for i in range(10) for local in ("", "N1")]
     _subir(cuentas, cab, "ventas", _xlsx(["Producto", "Local", "Fecha", "Unidades"], [["A1", *v] for v in ventas]))
-    stock = [["A1", "", 30, AYER], ["A1", "N1", stock_norte, AYER]]
+    # La principal queda 39 bajo su S en días hábiles (caso_a1): el traslado de 39 la completa y no compra.
+    stock = [["A1", "", round(caso_a1(cuentas).nivel - 39, 4), AYER], ["A1", "N1", stock_norte, AYER]]
     _subir(cuentas, cab, "stock", _xlsx(["Producto", "Local", "Existencia", "Fecha"], stock))
 
 
@@ -103,20 +106,22 @@ def red(cuentas: Any) -> dict[str, Any]:
 @pytest.mark.criterio("RF-MOT-115.CA2", "RF-MOT-115.CA4", "RF-TRA-001", "RF-TRA-002.CA1")
 def test_la_sucursal_que_le_sobra_traslada_antes_de_comprar_con_numeros_a_mano(cuentas: Any, red: dict[str, Any]) -> None:
     cab = red["cab"]
-    # Norte: IP 120, S 69,2019 → le sobran 50,7981; en bodega hay 120: despachable 50,7981.
-    # Principal: le faltan 39,2019 → traslado = piso(mín(50,7981; 39,2019)) = 39. Le quedan 0,2019 → sube al MOQ: compra 24
-    # (sin red, 48). Norte queda con 120 − 39 = 81 ≥ 69,2019: no baja de su nivel ni compra.
+    # Norte: IP 120 y S de caso_a1: le sobra 120 − S. Principal: le faltan 39 → traslado = piso(mín(120 − S; 39)) = 39 y
+    # no compra. Norte queda con 120 − 39 ≥ S: no baja de su nivel ni compra.
     _datos(cuentas, cab("ana"), stock_norte=120)
     _calcular(cuentas, cab("ana"))
     sugerencias = {s["sucursal"]: s for s in cuentas.cliente.get("/api/v1/sugerencias", headers=cab("ana")).json()["sugerencias"]}
     assert sugerencias["Sucursal Norte"]["sugerido"] == 0
     principal = next(s for nombre, s in sugerencias.items() if nombre != "Sucursal Norte")
-    assert principal["sugerido"] == 24
-    assert any("trae 39 u desde Sucursal Norte" in paso for paso in principal["explicacion"])
-    assert any("Sucursal Norte queda con al menos 69,2 u" in paso for paso in principal["explicacion"])
+    # 03 en días hábiles: S de cada sucursal es el de caso_a1; traslado = piso(mín(120 − S; S − 30)).
+    esperado = caso_a1(cuentas, round(caso_a1(cuentas).nivel - 39, 4))
+    traslado = math.floor(min(120 - esperado.nivel, esperado.falta) + 1e-9)
+    resto = esperado.falta - traslado
+    assert principal["sugerido"] == (0 if resto <= 1e-9 else 12 * math.ceil(max(resto, 24) / 12 - 1e-9))
+    assert any(f"trae {traslado} u desde Sucursal Norte" in paso for paso in principal["explicacion"])
     sugeridos = cuentas.cliente.get("/api/v1/traslados_sugeridos", headers=cab("ana")).json()
     assert [(t["origen"], t["tipo"], t["cantidad"], t["valor_clp"], t["en_traslado"]) for t in sugeridos["datos"]] == [
-        ("Sucursal Norte", "entre_sucursales", 39, 39000, None)
+        ("Sucursal Norte", "entre_sucursales", traslado, traslado * 1000, None)
     ]
 
 
@@ -163,19 +168,24 @@ def test_traslado_de_punta_a_punta_con_permisos_por_rol_y_sucursal(cuentas: Any,
     assert pdf.content.startswith(b"%PDF-1.4") and b"Traslado interno N\xb0 1" in pdf.content
     assert b"Sucursal Norte" in pdf.content and b"No es un documento tributario" in pdf.content
 
-    # Aprobado y en preparación ya cuenta: la principal tiene 30 + 39 en camino = 69 ≥ s (41,2): no compra; Norte tiene
-    # disponibles 120 − 39 = 81, le sobran 11,8 y nadie las necesita: el nuevo cálculo no sugiere otro traslado.
+    # Aprobado y en preparación ya cuenta: la principal tiene S − 39 + 39 = S: no compra; a Norte le sobra y nadie lo necesita.
     _calcular(cuentas, cab("ana"))
     sugerencias = cuentas.cliente.get("/api/v1/sugerencias", headers=cab("ana")).json()["sugerencias"]
     assert {s["sucursal"]: (s["transito"], s["sugerido"]) for s in sugerencias} == {
         "Sucursal Norte": (0, 0),
-        "Sucursal principal": (39, 0),
+        "Sucursal principal": (
+            math.floor(min(120 - caso_a1(cuentas).nivel, caso_a1(cuentas, round(caso_a1(cuentas).nivel - 39, 4)).falta) + 1e-9),
+            0,
+        ),
     }
     assert cuentas.cliente.get("/api/v1/traslados_sugeridos", headers=cab("ana")).json()["datos"] == []
 
+    traslado_a1 = math.floor(
+        min(120 - caso_a1(cuentas).nivel, caso_a1(cuentas, round(caso_a1(cuentas).nivel - 39, 4)).falta) + 1e-9
+    )
     detalle = cuentas.cliente.get(f"/api/v1/traslados/{traslado}", headers=cab("elsa")).json()
     (linea,) = detalle["lineas"]
-    assert (linea["cantidad_sugerida"], linea["cantidad_enviada"]) == (39, 39)
+    assert (linea["cantidad_sugerida"], linea["cantidad_enviada"]) == (traslado_a1, traslado_a1)
     demasiado = {"lineas": [{"traslado_linea_id": linea["id"], "cantidad": "40"}]}
     assert _codigo(_post(cuentas, cab("elsa"), traslado, "enviar", demasiado)) == (422, "VALIDACION")
     envio = {"fecha_envio": str(date.today()), "lineas": [{"traslado_linea_id": linea["id"], "cantidad": "35"}]}
@@ -213,13 +223,16 @@ def test_traslado_de_punta_a_punta_con_permisos_por_rol_y_sucursal(cuentas: Any,
     ]
 
     # Indicadores con números a mano: llegaron 33 u a $1.000 → $33.000 liberados. Venta perdida, con los números del primer
-    # cálculo: DD 4 × plazo 9 − IP 30 = 6 u que la principal no habría vendido esperando la compra;
-    # mín(33; 6) = 6, $6.000 a costo.
+    # cálculo (03, días hábiles): DD × L − IP, con IP = DD × (5 + L) − 39, da 39 − 5 × DD u que la principal no habría
+    # vendido esperando la compra; mín(33; eso), a $1.000 cada una.
+    perdida = min(33, max(0.0, 39 - 5 * caso_a1(cuentas).dd))
     respuesta = cuentas.cliente.get("/api/v1/traslados/indicadores", headers=cab("ana")).json()
     indicadores = {i["clave"]: i for i in respuesta["datos"]}
     assert (indicadores["plata_liberada"]["estado"], indicadores["plata_liberada"]["valor"]) == ("calculado", 33000)
     venta = indicadores["venta_perdida_evitada"]
-    assert (venta["estado"], venta["valor"], venta["unidad"], venta["detalle"]["a_costo_clp"]) == ("calculado", 6, "u", 6000)
+    assert (venta["estado"], venta["valor"], venta["unidad"], venta["detalle"]["a_costo_clp"]) == pytest.approx(
+        ("calculado", perdida, "u", perdida * 1000), abs=0.01
+    )
 
 
 @pytest.mark.bd

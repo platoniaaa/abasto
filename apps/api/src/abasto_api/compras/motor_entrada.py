@@ -1,0 +1,241 @@
+"""La foto de entrada del motor (03 RF-MOT-001) leída de la base, dentro de la transacción de la ruta (la RLS aísla la empresa).
+
+El motor no toca la base (RNF-MOT-005): esto lee ventas, fotos de stock, recepciones, OC, maestros, feriados y el calendario
+de cada sucursal, y arma `abasto_motor.motor.Entrada`.
+
+TODO(definitiva): comprometido (02 `comprometido`), equivalencias, días especiales, `politica_asignada` y la configuración
+versionada de 03 §3.16; el prototipo usa sus valores por defecto y el nivel de OB15 como base de la tabla de CSL.
+"""
+
+from collections import defaultdict
+from datetime import date, timedelta
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from abasto_motor.arbol import Configuracion
+from abasto_motor.calendario import Calendario, Feriado, feriados_de_sucursal
+from abasto_motor.demanda import HistoriaDia
+from abasto_motor.motor import Entrada, Item, Proveedor
+from abasto_motor.plazo import lt_oc
+from abasto_motor.servicio import TABLA_CSL, tabla_desde_nivel
+
+_DIAS_HISTORIA = 760
+"""24 meses cerrados más el mes en curso."""
+
+
+def _f(valor: Any) -> float | None:
+    return None if valor is None else float(valor)
+
+
+def _iso_a_weekday(dias: list[int] | None) -> frozenset[int] | None:
+    return None if not dias else frozenset(d - 1 for d in dias)
+
+
+async def calendarios(sesion: AsyncSession) -> dict[str, Calendario]:
+    """El calendario hábil de cada sucursal: días de atención, feriados de Chile que le aplican (02 RF-DAT-021.CA2)."""
+    feriados = [
+        Feriado(f.fecha, f.tipo, f.region_codigo, f.comuna)
+        for f in await sesion.execute(text("SELECT fecha, tipo, region_codigo, comuna FROM abasto.feriado"))
+    ]
+    anios = frozenset(f.fecha.year for f in feriados)
+    sucursales = await sesion.execute(
+        text(
+            "SELECT id, region_codigo, comuna, dias_semana_atencion, abre_feriados FROM abasto.sucursal "
+            "WHERE eliminado_en IS NULL"
+        )
+    )
+    return {
+        str(s.id): Calendario(
+            dias_semana=_iso_a_weekday(list(s.dias_semana_atencion)) or frozenset({0, 1, 2, 3, 4}),
+            feriados=feriados_de_sucursal(feriados, s.region_codigo, s.comuna),
+            abre_feriados=s.abre_feriados,
+            anios_con_feriados=anios,
+        )
+        for s in sucursales
+    }
+
+
+async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: float) -> Entrada:
+    """`base`: las filas de `servicio._ITEMS` (una por producto × sucursal con su stock disponible y su tránsito)."""
+    limites = (
+        await sesion.execute(
+            text(
+                "SELECT (SELECT max(fecha_datos) FROM abasto.foto_stock) AS foto, "
+                "(SELECT max(fecha) FROM abasto.venta) AS venta, "
+                "(SELECT min(fecha) FROM abasto.venta) AS inicio"
+            )
+        )
+    ).one()
+    fecha_datos: date = limites.foto or limites.venta  # RF-MOT-001.CA4
+    if limites.venta is not None and limites.venta > fecha_datos:
+        fecha_datos = limites.venta  # TODO(definitiva): el prototipo calcula hasta la última venta aunque la foto sea anterior
+    desde = fecha_datos - timedelta(days=_DIAS_HISTORIA)
+    cals = await calendarios(sesion)
+    ventas: dict[tuple[str, str], dict[str, dict[date, float]]] = defaultdict(lambda: defaultdict(dict))
+    for v in await sesion.execute(
+        text(
+            """
+            SELECT producto_id, sucursal_id, fecha,
+                   sum(cantidad) FILTER (WHERE cantidad > 0 AND NOT es_venta_especial) AS base,
+                   sum(-cantidad) FILTER (WHERE cantidad < 0) AS devolucion,
+                   sum(cantidad) FILTER (WHERE cantidad > 0 AND es_venta_especial) AS especial
+              FROM abasto.venta WHERE fecha BETWEEN :desde AND :hasta GROUP BY 1, 2, 3
+            """
+        ),
+        {"desde": desde, "hasta": fecha_datos},
+    ):
+        clave = (str(v.producto_id), str(v.sucursal_id))
+        for campo in ("base", "devolucion", "especial"):
+            valor = getattr(v, campo)
+            if valor:
+                ventas[clave][campo][v.fecha] = float(valor)
+    fotos: dict[tuple[str, str], dict[date, float]] = defaultdict(dict)
+    for f in await sesion.execute(
+        text("SELECT producto_id, sucursal_id, fecha_datos, stock_fisico FROM abasto.foto_stock WHERE fecha_datos >= :desde"),
+        {"desde": desde},
+    ):
+        fotos[(str(f.producto_id), str(f.sucursal_id))][f.fecha_datos] = float(f.stock_fisico)
+    recepciones: dict[tuple[str, str], dict[date, float]] = defaultdict(lambda: defaultdict(float))
+    for r in await sesion.execute(
+        text(
+            """
+            SELECT rl.producto_id, r.sucursal_id, r.fecha_recepcion, sum(rl.cantidad) AS cantidad
+              FROM abasto.recepcion r JOIN abasto.recepcion_linea rl ON rl.recepcion_id = r.id
+             WHERE r.fecha_recepcion >= :desde GROUP BY 1, 2, 3
+            """
+        ),
+        {"desde": desde},
+    ):
+        recepciones[(str(r.producto_id), str(r.sucursal_id))][r.fecha_recepcion] += float(r.cantidad)
+    proveedores = await _proveedores(sesion, cals, fecha_datos)
+    productos = {
+        str(p.id): p
+        for p in await sesion.execute(
+            text(
+                """
+                SELECT p.id, p.es_critico, p.estado_ciclo_vida, p.es_estacional_declarado, p.es_fraccionable, p.es_kit_virtual,
+                       p.es_importado, p.precio_venta_clp, p.venta_mensual_esperada, p.piso,
+                       pp.factor, pp.unidad_compra, pp.costo_compra_clp, pp.moq, pp.multiplo, pv.moq_defecto, pv.multiplo_defecto
+                  FROM abasto.producto p
+                  LEFT JOIN abasto.producto_proveedor pp ON pp.producto_id = p.id AND pp.es_principal AND pp.eliminado_en IS NULL
+                  LEFT JOIN abasto.proveedor pv ON pv.id = pp.proveedor_id AND pv.eliminado_en IS NULL
+                 WHERE p.eliminado_en IS NULL
+                """
+            )
+        )
+    }
+    nombres = {str(s.id): s.nombre for s in await sesion.execute(text("SELECT id, nombre FROM abasto.sucursal"))}
+    codigos = {str(p.id): p.codigo for p in await sesion.execute(text("SELECT id, codigo FROM abasto.producto"))}
+    items = []
+    for fila in base:
+        clave = (str(fila.producto_id), str(fila.sucursal_id))
+        p = productos.get(clave[0])
+        venta_par = ventas.get(clave, {})
+        historia = HistoriaDia(
+            ventas_base=dict(venta_par.get("base", {})),
+            devoluciones=dict(venta_par.get("devolucion", {})),
+            especiales=dict(venta_par.get("especial", {})),
+            fotos=fotos.get(clave, {}),
+            recepciones=dict(recepciones.get(clave, {})),
+        )
+        moq = p.moq if p is not None and p.moq is not None else (p.moq_defecto if p is not None else None)
+        multiplo = p.multiplo if p is not None and p.multiplo is not None else (p.multiplo_defecto if p is not None else None)
+        items.append(
+            Item(
+                producto_id=clave[0],
+                sucursal_id=clave[1],
+                codigo=codigos.get(clave[0], clave[0]),
+                historia=historia,
+                stock=None if fila.stock is None else float(fila.stock - fila.saliente),
+                transito=float(fila.transito or 0),
+                proveedor_id=None if fila.proveedor_id is None else str(fila.proveedor_id),
+                factor=_f(p.factor) if p else None,
+                multiplo=_f(multiplo),
+                moq=_f(moq),
+                unidad_compra=p.unidad_compra if p else None,
+                costo=_f(fila.costo),
+                costo_compra=_f(p.costo_compra_clp) if p else None,
+                precio_venta=_f(p.precio_venta_clp) if p else None,
+                es_critico=bool(p and p.es_critico),
+                estado_ciclo_vida=p.estado_ciclo_vida if p else "activo",
+                es_kit_virtual=bool(p and p.es_kit_virtual),
+                es_fraccionable=bool(p and p.es_fraccionable),
+                es_importado=bool(p and p.es_importado),
+                es_estacional_declarado=bool(p and p.es_estacional_declarado),
+                venta_mensual_esperada=_f(p.venta_mensual_esperada) if p else None,
+                piso=_f(p.piso) if p else None,
+            )
+        )
+    configuracion = Configuracion(tabla_csl=tabla_desde_nivel(TABLA_CSL, nivel_servicio))
+    return Entrada(fecha_datos, items, proveedores, cals, limites.inicio, configuracion, nombres_sucursal=nombres)
+
+
+async def _proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fecha_datos: date) -> dict[str, Proveedor]:
+    """Los proveedores con su plazo medido en días hábiles de la sucursal de destino (03 RF-MOT-050 a RF-MOT-052)."""
+    observados: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    abiertas: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
+    ultima: dict[str, dict[str, date]] = defaultdict(dict)
+    por_oc: dict[Any, list[tuple[float, int]]] = defaultdict(list)
+    ocs = (
+        await sesion.execute(
+            text(
+                """
+                SELECT o.id, o.proveedor_id, o.sucursal_destino_id, o.fecha_envio, o.estado
+                  FROM abasto.orden_compra o
+                 WHERE o.fecha_envio IS NOT NULL AND o.fecha_envio >= :desde AND o.estado <> 'anulada'
+                """
+            ),
+            {"desde": fecha_datos - timedelta(days=730)},
+        )
+    ).all()
+    recibido = await sesion.execute(
+        text(
+            """
+            SELECT r.orden_compra_id, r.fecha_recepcion, sum(rl.cantidad) AS cantidad
+              FROM abasto.recepcion r JOIN abasto.recepcion_linea rl ON rl.recepcion_id = r.id
+             WHERE r.origen IN ('marcada', 'carga', 'inferida_confirmada') GROUP BY 1, 2
+            """
+        )
+    )
+    fechas_rec: dict[Any, list[tuple[date, float]]] = defaultdict(list)
+    for r in recibido:
+        fechas_rec[r.orden_compra_id].append((r.fecha_recepcion, float(r.cantidad)))
+    for o in ocs:
+        prov, suc = str(o.proveedor_id), str(o.sucursal_destino_id)
+        cal = cals.get(suc, Calendario())
+        if o.fecha_envio > ultima[prov].get(suc, date.min):
+            ultima[prov][suc] = o.fecha_envio
+        for fecha, q in fechas_rec.get(o.id, []):
+            por_oc[o.id].append((q, cal.duracion(o.fecha_envio, fecha)))
+        lt = lt_oc(por_oc[o.id]) if por_oc[o.id] else None
+        if lt is not None:
+            observados[prov][suc].append(lt)
+        elif not fechas_rec.get(o.id) and o.estado in ("enviada", "recepcion_parcial"):
+            abiertas[prov][suc].append(cal.duracion(o.fecha_envio, fecha_datos))
+    salida = {}
+    for p in await sesion.execute(
+        text(
+            """
+            SELECT id, nombre, plazo_declarado_dias_corridos, dias_pedido, cada_dias_habiles, monto_minimo_clp, costo_flete_clp,
+                   es_importado
+              FROM abasto.proveedor WHERE eliminado_en IS NULL
+            """
+        )
+    ):
+        clave = str(p.id)
+        salida[clave] = Proveedor(
+            id=clave,
+            nombre=p.nombre,
+            plazo_declarado_dias_corridos=float(p.plazo_declarado_dias_corridos),
+            dias_pedido=_iso_a_weekday(p.dias_pedido),
+            cada_dias_habiles=p.cada_dias_habiles,
+            ultima_oc_enviada=dict(ultima.get(clave, {})),
+            monto_minimo_clp=float(p.monto_minimo_clp),
+            costo_flete_clp=_f(p.costo_flete_clp),
+            es_importado=p.es_importado,
+            plazos_observados={k: list(v) for k, v in observados.get(clave, {}).items()},
+            edades_abiertas={k: list(v) for k, v in abiertas.get(clave, {}).items()},
+        )
+    return salida

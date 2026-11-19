@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from cuentas.caso_a1 import caso_a1
 from openpyxl import Workbook, load_workbook
 
 AYER = date.today() - timedelta(days=1)
@@ -69,9 +70,12 @@ def test_flujo_completo_con_numeros_a_mano(cuentas: Any) -> None:
     cab = _empresa_con_datos(cuentas, "Flujo", "flujo@abasto.test")
     _calcular(cuentas, cab)
     fila = cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"][0]
-    assert (fila["dd"], fila["sugerido"], fila["es_riesgo_quiebre"]) == (4, 48, True)
-    assert fila["punto_pedido"] == pytest.approx(41.2019, abs=1e-3)
-    assert any("se piden 48 u" in paso for paso in fila["explicacion"])
+    esperado = caso_a1(cuentas)  # 03: días hábiles, S = DD × (R + L) sin colchón con menos de 2 meses
+    assert fila["dd"] == pytest.approx(esperado.dd, abs=1e-4)
+    assert (fila["sugerido"], fila["es_riesgo_quiebre"]) == (esperado.compra, True)
+    assert fila["punto_pedido"] is None  # periódico (R,S): sin punto de pedido (RF-MOT-070.CA4)
+    assert fila["plazo_dias_habiles"] == esperado.plazo
+    assert any(f"→ {esperado.compra:g} unidades" in paso for paso in fila["explicacion"])
 
     r = cuentas.cliente.post(f"/api/v1/sugerencias/{fila['id']}/ajuste", json={"cantidad": "60", "motivo": "Oferta"}, headers=cab)
     assert r.status_code == 204, r.text

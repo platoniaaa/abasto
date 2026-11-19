@@ -80,7 +80,7 @@ class Sugerencia(BaseModel):
     stock_fisico: float | None
     transito: float
     stock_seguridad: float
-    punto_pedido: float
+    punto_pedido: float | None
     nivel_objetivo: float
     sugerido: float
     moq: float
@@ -95,6 +95,18 @@ class Sugerencia(BaseModel):
     cantidad_ajustada: float | None
     motivo_ajuste: str | None
     cantidad_final: float
+    plazo_dias_habiles: float | None = None
+    modo: str | None = None
+    """Política efectiva de 03 §3.8: `periodico`, `minimo_maximo`, `contra_pedido`, `minimo_fijo` o `no_comprar`."""
+    clase_frecuencia: str | None = None
+    clase_valor: str | None = None
+    csl_objetivo: float | None = None
+    semaforo: str | None = None
+    es_referencial: bool = False
+    sugerido_unidades_compra: float | None = None
+    unidad_compra: str | None = None
+    banderas: list[str] = []
+    quiebres_esperados_anio: float | None = None
 
 
 class VentaMes(BaseModel):

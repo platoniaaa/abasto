@@ -23,6 +23,8 @@ from typing import Any, Final
 
 import polars as pl
 
+from abasto_motor.arbol import TEXTO_MOTIVO as TEXTO_MOTIVO_03
+
 _TOLERANCIA: Final = 1e-9
 """Evita que 48,0000000001 / 12 suba un múltiplo por un error de coma flotante."""
 
@@ -33,7 +35,7 @@ MOTIVO_SIN_VENTAS: Final = "SIN_VENTAS_RECIENTES"
 MOTIVO_SIN_STOCK: Final = "FALTA_STOCK"
 MOTIVO_SIN_PROVEEDOR: Final = "FALTA_PROVEEDOR"
 
-TEXTO_MOTIVO: Final = {
+_TEXTO_MOTIVO_PROTOTIPO: Final = {
     MOTIVO_COMPRAR: "Bajo el punto de reorden",
     MOTIVO_SUFICIENTE: "Stock suficiente",
     MOTIVO_SOBRESTOCK: "Sobrestock",
@@ -41,6 +43,8 @@ TEXTO_MOTIVO: Final = {
     MOTIVO_SIN_STOCK: "Falta el stock",
     MOTIVO_SIN_PROVEEDOR: "Falta el proveedor o su plazo",
 }
+TEXTO_MOTIVO: Final = {**_TEXTO_MOTIVO_PROTOTIPO, **TEXTO_MOTIVO_03}
+"""Los motivos de 03 RF-MOT-131 (los que da `abasto_motor.motor`) y los del prototipo delgado."""
 
 
 @dataclass(frozen=True)
