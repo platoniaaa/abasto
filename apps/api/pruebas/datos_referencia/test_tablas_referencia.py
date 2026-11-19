@@ -142,6 +142,9 @@ def test_modelos_declaran_su_modulo() -> None:
         "ajuste_manual": {"modulo": "motor"},
         "corrida_motor": {"modulo": "motor"},
         "resultado_motor": {"modulo": "motor"},
+        "traslado": {"modulo": "compras"},
+        "traslado_linea": {"modulo": "compras"},
+        "traslado_recepcion": {"modulo": "compras"},
     }
 
 

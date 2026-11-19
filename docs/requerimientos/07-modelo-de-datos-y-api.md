@@ -388,7 +388,7 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `recepcion` | Sí | E, Sp, S | |
 | `recepcion_linea` | Sí | E, Sp, H (`recepcion`) | |
 | `traslado`, `resultado_traslado` | Sí | E, Sp, S (`sucursal_permitida(sucursal_origen_id) OR sucursal_permitida(sucursal_destino_id)`) | |
-| `traslado_linea` | Sí | E, Sp, H (`traslado`) | |
+| `traslado_linea`, `traslado_recepcion` | Sí | E, Sp, H (`traslado`) | Qué hace el Encargado en cada traslado (despachar si el origen es suyo, recibir si el destino es suyo) lo decide la API (RF-API-013.CA4) |
 | `configuracion_motor`, `politica_asignada`, `plazo_medido`, `corrida_motor` | Sí | E, Sp | |
 | `clasificacion`, `resultado_motor`, `resultado_motor_explicacion`, `ajuste_manual`, `regla_recurrente` | Sí | E, Sp, S | En `regla_recurrente` de grupo (`sucursal_id` nulo) solo la ven los roles con `todas` |
 | `episodio_sugerencia` | Sí | E, Sp, S | Escribe solo `abasto_worker` |
@@ -1264,13 +1264,13 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 |---|---|---|---|
 | `numero` | `integer` | no | Correlativo por empresa. Único `(empresa_id, numero)` |
 | `sucursal_origen_id`, `sucursal_destino_id` | `uuid` | no | FK `sucursal`. CHECK distintos |
-| `estado` | `text` | no | Enum 00 §6.2: `borrador`, `enviado`, `recibido`, `anulado` |
+| `estado` | `text` | no | Enum 00 §6.2: `borrador`, `aprobado`, `en_preparacion`, `enviado`, `recibido_parcial`, `recibido`, `anulado` (decisión del fundador del 18-11-2026) |
 | `tipo` | `text` | no | Enum: `reparto_central`, `entre_sucursales` |
 | `corrida_id` | `uuid` | sí | FK `corrida_motor` |
 | `fecha_envio`, `fecha_recepcion` | `date` | sí | |
 | `tiene_diferencia`, `es_atrasado` | `boolean` | no | Defecto `false` |
-| `enviado_por`, `recibido_por` | `uuid` | sí | FK `usuario` |
-| `enviado_en`, `recibido_en` | `timestamptz` | sí | |
+| `aprobado_por`, `preparado_por`, `enviado_por`, `recibido_por` | `uuid` | sí | FK `usuario`. Nuevos `aprobado_por` y `preparado_por` (18-11-2026) |
+| `aprobado_en`, `preparado_en`, `enviado_en`, `recibido_en` | `timestamptz` | sí | |
 | `motivo_anulacion`, `notas` | `text` | sí | |
 
 Índices: `(empresa_id, estado)`, `(empresa_id, sucursal_destino_id, estado)`, `(empresa_id, sucursal_origen_id, estado)`.
@@ -1282,10 +1282,23 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `traslado_id` | `uuid` | no | FK `traslado`. Único `(traslado_id, producto_id)` |
 | `producto_id` | `uuid` | no | FK `producto` |
 | `cantidad_sugerida` | `cantidad` | sí | Lo que sugirió 03 (nombre canónico de 00 §5.3; reemplaza a `cantidad_propuesta`) |
-| `cantidad_enviada`, `cantidad_recibida` | `cantidad` | sí | CHECK ≥ 0 |
+| `cantidad_enviada`, `cantidad_recibida` | `cantidad` | sí | CHECK ≥ 0. `cantidad_enviada` es lo que se va a mandar hasta `enviado` y lo que salió desde ahí; `cantidad_recibida` suma las filas de `traslado_recepcion` |
+| `costo_unitario_clp` | `monto_clp` | sí | Nuevo (18-11-2026): el costo del producto al crear la línea, para el valor del traslado y la plata liberada de 04 RF-TRA-009 |
 | `motivo_cambio` | `text` | sí | Catálogo de motivos de cambio de 04 §3.0 |
 | `motivo_cambio_texto` | `text` | sí | CHECK: no nulo si `motivo_cambio = 'OTRO'` |
 | `resultado_traslado_id` | `uuid` | sí | FK `resultado_traslado` |
+
+**`traslado_recepcion`** · [T] [AI] · RLS: E, Sp, H · Nueva (decisión del fundador del 18-11-2026)
+
+Cada recepción de una línea con su fecha: un traslado se puede recibir en partes (`recibido_parcial`), y lo recibido después de la última foto de stock del destino sigue contando como tránsito, igual que en la OC (00 §4.3).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `traslado_id` | `uuid` | no | FK `traslado` |
+| `traslado_linea_id` | `uuid` | no | FK `traslado_linea` |
+| `producto_id` | `uuid` | no | FK `producto`. Igual al de la línea |
+| `fecha_recepcion` | `date` | no | No futura ni anterior a `fecha_envio` |
+| `cantidad` | `cantidad` | no | CHECK > 0 |
 
 ##### RF-BD-015 · Vistas del contrato C5 (estado de compras)
 
@@ -1293,7 +1306,7 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 - **Descripción:** el motor lee el estado de compras y traslados solo por vistas fijas, para que tránsito y "ya en borrador" tengan una sola definición física, igual a la de 00 §4.3.
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Abasto debe crear `abasto.v_oc_linea_en_transito` con las líneas de OC en estado `enviada` o `recepcion_parcial` con `saldo > 0`, con `producto_id`, `sucursal_destino_id`, `proveedor_id`, `saldo`, `fecha_envio`, `fecha_esperada`, `es_atrasada` y `orden_compra_id`.
-  2. **CA2 (ubicuo).** Abasto debe crear `abasto.v_traslado_en_transito` con las líneas de traslados `enviado` (cantidad enviada por recibir hacia el destino).
+  2. **CA2 (ubicuo).** Abasto debe crear `abasto.v_traslado_en_transito` con las líneas de traslados `aprobado` y `en_preparacion` (cantidad a enviar, comprometida en el origen) y `enviado` y `recibido_parcial` (cantidad enviada por recibir hacia el destino), con origen, destino, producto y cantidad (decisión del fundador del 18-11-2026).
   3. **CA3 (ubicuo).** Abasto debe crear `abasto.v_producto_ya_en_borrador` con los pares producto × sucursal de destino que tienen una línea con cantidad > 0 en una OC `borrador`, `por_aprobar` o `aprobada`.
   4. **CA4 (si no deseado).** Si una OC está en `borrador`, `por_aprobar`, `aprobada`, `cerrada`, `cerrada_con_faltante` o `anulada`, entonces sus líneas no deben aparecer en `v_oc_linea_en_transito`.
   5. **CA5 (ubicuo).** Las tres vistas deben tener `security_invoker = true`.
@@ -2611,13 +2624,14 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 #### RF-API-013 · Recursos de traslados
 
 - **Etapa:** 1 · **Plan:** Ambos
-- **Descripción:** rutas del documento de traslado entre sucursales (borrador, enviado, recibido), creado a mano o desde los traslados y repartos que sugiere el motor.
+- **Descripción:** rutas del documento de traslado entre sucursales, creado a mano o desde los traslados y repartos que sugiere el motor. Decisión del fundador del 18-11-2026: el Administrador aprueba; el Encargado del origen prepara y despacha con el documento de traslado en PDF; el del destino recibe total o parcial.
 - **Criterios de aceptación:**
   1. **CA1 (opcional).** Donde la empresa no tenga `red_multisucursal`, la API debe responder 403 `FUNCION_NO_HABILITADA` en todas las rutas de esta tabla.
   2. **CA2 (por evento).** Cuando se pide `desde_sugeridos`, la API debe crear un traslado `borrador` por cada par origen × destino de las filas elegidas de la corrida vigente, con `cantidad_enviada` y `cantidad_sugerida` = la cantidad de `resultado_traslado`, y `resultado_traslado_id` (04 RF-TRA-002.CA1).
   3. **CA3 (por evento).** Cuando se marca `recibir` con alguna cantidad recibida distinta de la enviada, la API debe fijar `tiene_diferencia = true` y crear los avisos de `traslado.con_diferencia` en la misma transacción.
-  4. **CA4 (si no deseado).** Si un Encargado marca `enviar` en un traslado cuyo origen no es suyo, o `recibir` en uno cuyo destino no es suyo, entonces la API debe responder 403 `SUCURSAL_NO_PERMITIDA`.
+  4. **CA4 (si no deseado).** Si un Encargado marca `preparar` o `enviar` en un traslado cuyo origen no es suyo, o `recibir` en uno cuyo destino no es suyo, entonces la API debe responder 403 `SUCURSAL_NO_PERMITIDA`.
   5. **CA5 (si no deseado).** Si se pide anular un traslado `enviado`, entonces la API debe responder 409 `TRANSICION_NO_PERMITIDA` (00 §6.2: se recibe con cantidad 0 y diferencia).
+  6. **CA6 (si no deseado).** Si se pide `preparar` o `enviar` un traslado que no está `aprobado` (o `en_preparacion`, para `enviar`), entonces la API debe responder 409 `TRANSICION_NO_PERMITIDA`: nada se traslada sin aprobación.
 - **Fuentes:** [ESP Recorrido] (reparto de la bodega central y traslados, con documento propio: borrador, enviado, recibido); [00 §6.2].
 - **Relacionados:** 04.
 
@@ -2628,9 +2642,13 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/traslados` | A, C | `red_multisucursal` | `sucursal_origen_id`, `sucursal_destino_id`, `tipo`, `notas`, `lineas [{producto_id, cantidad_enviada, motivo_cambio, motivo_cambio_texto}]` | 201 `borrador` | Idem |
 | `POST /api/v1/traslados/desde_sugeridos` | A, C | `red_multisucursal` | `resultado_traslado_ids` | 201 `{traslados, omitidos}` | Idem |
 | `PATCH /api/v1/traslados/{id}` | A, C | `red_multisucursal` | `notas`, `lineas` (solo en `borrador`) | Traslado | Rev |
-| `POST /api/v1/traslados/{id}/enviar` | A, C, E (origen) | `red_multisucursal` | `fecha_envio`, `lineas [{traslado_linea_id, cantidad_enviada}]` | `enviado` | Idem, Rev |
-| `POST /api/v1/traslados/{id}/recibir` | A, C, E (destino) | `red_multisucursal` | `fecha_recepcion`, `lineas [{traslado_linea_id, cantidad_recibida}]` | `recibido` | Idem, Rev |
-| `POST /api/v1/traslados/{id}/anular` | A, C | `red_multisucursal` | `motivo` | `anulado` | Idem, Rev |
+| `POST /api/v1/traslados/{id}/aprobar` | A | `red_multisucursal` | — | `aprobado` | Rev |
+| `POST /api/v1/traslados/{id}/preparar` | A, E (origen) | `red_multisucursal` | — | `en_preparacion` | Rev |
+| `POST /api/v1/traslados/{id}/enviar` | A, E (origen) | `red_multisucursal` | `fecha_envio`, `lineas [{traslado_linea_id, cantidad_enviada}]` | `enviado` | Idem, Rev |
+| `POST /api/v1/traslados/{id}/recibir` | A, E (destino) | `red_multisucursal` | `fecha_recepcion`, `lineas [{traslado_linea_id, cantidad_recibida}]`, `terminar` | `recibido_parcial` o `recibido` | Idem, Rev |
+| `POST /api/v1/traslados/{id}/anular` | A, C (solo `borrador`) | `red_multisucursal` | `motivo` | `anulado` | Idem, Rev |
+| `GET /api/v1/traslados/{id}/pdf` | A, C, E, S-L | `red_multisucursal` | — | Documento de traslado (04 RF-TRA-007.CA3) | — |
+| `GET /api/v1/traslados/indicadores` | A, C, E, S-L | `red_multisucursal` | — | Venta perdida estimada y plata liberada de la bodega (04 RF-TRA-009), o `faltan_datos` con motivo | — |
 
 #### RF-API-014 · Recursos de indicadores, salud de datos y línea base
 
