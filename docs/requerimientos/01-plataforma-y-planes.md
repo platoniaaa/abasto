@@ -592,6 +592,8 @@ Esta sección desarrolla la matriz de 00 §9. Para las acciones de los capítulo
   3. **CA3 (por evento).** Cuando la empresa cambia de plan o el fundador cambia su límite propio a mitad de mes, Abasto debe conservar el consumo ya hecho en el mes y aplicar el tope nuevo desde la siguiente llamada a Abastin.
   4. **CA4 (ubicuo).** Abastin debe emitir `ia.tope_cercano` e `ia.tope_alcanzado` y aplicar la conducta al tope que define 05 usando C6, y Abasto debe mantener funcionando el formulario común y las pantallas con el tope alcanzado [05, tope de IA].
 - **Fuentes:** [ESP Planes] ("Abastin como asesor de configuracion con tope de uso"); [ESP Arquitectura] ("consumo medido por empresa con tope por plan").
+  5. **CA5 (por evento; decisión del fundador del 18-11-2026).** Cuando el fundador guarda el tope de un plan en `/plataforma/precios` (`PUT /api/v1/plataforma/topes_ia`, `plataforma.planes.gestionar`, `If-Match` con la `revision` del plan), Abasto debe insertar una versión nueva del plan con el tope nuevo (de 0 a 10.000 USD), que rige desde la siguiente llamada de cada empresa del plan, y auditar `plan.tope_ia_cambiado` con el antes y el después. El tope no está fijo en el código.
+  6. **CA6 (por evento).** Cuando una respuesta de Abastín hace cruzar el 80 % (`ia_tope_aviso_fraccion`) o el 100 % del tope del mes, la API debe emitir `ia.tope_cercano` o `ia.tope_alcanzado` a los Administradores una sola vez por cruce y por mes; con el tope alcanzado Abastín no llama al modelo y lo explica.
 - **Relacionados:** clave `ia_tope_mensual_usd`; alerta `tope_ia` (RF-ADM-030).
 
 ### 3.8 Cambio de plan

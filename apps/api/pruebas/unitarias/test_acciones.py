@@ -49,6 +49,8 @@ ACCIONES_DE_04 = frozenset(
         "traslado.enviado",
         "traslado.recibido",
         "traslado.anulado",
+        # Tope mensual de IA por plan desde /plataforma (00 §7.2, decisión del fundador del 18-11-2026).
+        "plan.tope_ia_cambiado",
     }
 )
 

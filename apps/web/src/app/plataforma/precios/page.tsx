@@ -5,7 +5,7 @@ import { llamarApi } from "../../../lib/api";
 import type { CodigoPlan, Precios } from "../../../lib/planes";
 import { guardarPrecios, guardarTopeIa } from "../acciones";
 
-type TopeIa = { codigo: string; nombre: string; ia_tope_mensual_usd: number };
+type TopeIa = { codigo: string; nombre: string; ia_tope_mensual_usd: number; revision: number };
 
 type Condiciones = {
   precios: Precios;
@@ -75,7 +75,7 @@ export default async function PreciosPanel({ searchParams }: { searchParams: Pro
         <p className="sec">Al 80 % y al 100 % se avisa a los Administradores de la empresa; con el tope alcanzado Abastin no consulta el modelo hasta el mes siguiente.</p>
         {rt.ok &&
           rt.datos.map((t) => (
-            <form key={t.codigo} className="form-grid mb" action={guardarTopeIa.bind(null, t.codigo)} aria-label={`Tope de IA de ${t.nombre}`}>
+            <form key={t.codigo} className="form-grid mb" action={guardarTopeIa.bind(null, t.codigo, t.revision)} aria-label={`Tope de IA de ${t.nombre}`}>
               <div className="campo">
                 <label htmlFor={`tope-${t.codigo}`}>{t.nombre}</label>
                 <input id={`tope-${t.codigo}`} name="ia_tope_mensual_usd" type="number" min={0} max={10000} step="0.01" required defaultValue={t.ia_tope_mensual_usd} />

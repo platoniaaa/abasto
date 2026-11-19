@@ -834,6 +834,8 @@ Ningún capítulo pregunta "¿es Pago?": pregunta si la función está habilitad
 
 Los valores viven en `plan`. El fundador puede cambiarlos para una empresa en `plan_asignado.limites_propios`. Quien pasa de Gratis a Pago conserva todos sus datos y su configuración.
 
+> **Cambio, decisión del fundador del 18-11-2026: canales de Abastín y tope de IA por plan.** `canales_mensajeria` queda **encendida en Premium (`pago`) y Corporativo** y apagada en Gratis (`prueba`), `gratis` y «1 sucursal»: sin ella, Abastín avisa y se aprueba solo en la app (botón); con ella, además por correo, WhatsApp o Teams (Teams simulado como WhatsApp en local; TODO(definitiva): Microsoft Graph y WhatsApp Business Cloud API). La API rechaza un canal no permitido con `FUNCION_NO_HABILITADA` y, si la empresa baja de plan (o vence la prueba), el canal efectivo vuelve a `app` sin borrar la elección guardada. El `ia_tope_mensual_usd` de cada plan lo cambia el fundador en `/plataforma/precios` (`PUT /api/v1/plataforma/topes_ia`, con `If-Match`): inserta una versión nueva del plan que rige desde la consulta siguiente, auditada con `plan.tope_ia_cambiado`. Estado en el prototipo: hecho.
+
 ---
 
 ## 8. Umbrales y valores por defecto

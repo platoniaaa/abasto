@@ -1519,6 +1519,8 @@ export interface paths {
         /**
          * Guardar Tope Ia
          * @description Una versión nueva del plan con el tope cambiado; rige desde la consulta siguiente de cada empresa, auditada.
+         *
+         *     `If-Match` con la `revision` del plan que vio el fundador (412 si otro lo cambió antes).
          */
         put: operations["guardar_tope_ia_api_v1_plataforma_topes_ia_put"];
         post?: never;
@@ -6941,7 +6943,9 @@ export interface operations {
     guardar_tope_ia_api_v1_plataforma_topes_ia_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

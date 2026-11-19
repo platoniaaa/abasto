@@ -438,10 +438,16 @@ async def ver_topes_ia(solicitud: Request) -> list[dict[str, Any]]:
 
 
 @enrutador.put("/topes_ia", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
-async def guardar_tope_ia(solicitud: Request, cuerpo: TopeIaEntrada) -> list[dict[str, Any]]:
-    """Una versión nueva del plan con el tope cambiado; rige desde la consulta siguiente de cada empresa, auditada."""
+async def guardar_tope_ia(
+    solicitud: Request, cuerpo: TopeIaEntrada, revision: Annotated[int, Depends(exigir_if_match)]
+) -> list[dict[str, Any]]:
+    """Una versión nueva del plan con el tope cambiado; rige desde la consulta siguiente de cada empresa, auditada.
+
+    `If-Match` con la `revision` del plan que vio el fundador (412 si otro lo cambió antes)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        return await planes.cambiar_tope_ia(sesion, cuerpo.codigo, cuerpo.ia_tope_mensual_usd, cuerpo.motivo.strip())
+        return await planes.cambiar_tope_ia(
+            sesion, cuerpo.codigo, cuerpo.ia_tope_mensual_usd, cuerpo.motivo.strip(), revision_vista=revision
+        )
 
 
 # --- contratación directa y condiciones (01 RF-PLAT-073.CA4; decisión del fundador del 18-11-2026)

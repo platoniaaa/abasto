@@ -969,6 +969,29 @@ Las herramientas son funciones del servidor que Abastin puede pedir. Se agrupan 
 - **Fuentes:** decisión del fundador del 18-11-2026.
 - **Relacionados:** RF-ABA-142, RF-ABA-143, RF-ABA-146; 04 RF-COM-025 y RF-COM-026.
 
+#### RF-ABA-148 · Canales de Abastín según el plan
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** por dónde Abastín avisa y se aprueba depende del plan (función `canales_mensajeria`, 00 §7). Gratis (prueba de 30 días), `gratis` y «1 sucursal»: solo la app, con el botón. Premium y Corporativo: además correo, WhatsApp y Teams.
+- **Criterios de aceptación:**
+  1. **CA1 (ubicuo).** `GET /abastin/aprobacion` debe devolver `canales_permitidos`, y la configuración de `/abastin` debe mostrar solo esos canales.
+  2. **CA2 (no deseado).** Si una empresa sin `canales_mensajeria` pide `correo`, `whatsapp` o `teams` en `PUT /abastin/aprobacion`, la API debe responder 403 `FUNCION_NO_HABILITADA` sin guardar nada.
+  3. **CA3 (por estado).** Mientras el plan efectivo no permita el canal guardado (bajó de plan o venció la prueba), el canal efectivo debe ser `app`: no sale nada por correo, WhatsApp ni Teams. Si vuelve a un plan con canales, rige otra vez la elección guardada.
+  4. **CA4 (ubicuo).** Teams pasa por la misma interfaz `CanalMensajeria` que WhatsApp y en local se simula igual (bandeja `/dev/whatsapp`, marcada «Teams»). TODO(definitiva): Microsoft Graph con un bot aprobado por el cliente.
+- **Fuentes:** decisión del fundador del 18-11-2026.
+- **Relacionados:** RF-ABA-146; 00 §7; 01 RF-PLAT-061.
+
+#### RF-ABA-149 · Mensaje matutino de Abastín
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** a la hora de revisión que fijó el dueño (`abastin_revision_hora`, días de `abastin_dias_revision`), después de la revisión automática, Abastín manda un resumen de lo que conviene pedir: cuántas OC, el total, los proveedores y las líneas principales (riesgo de quiebre primero) con la cantidad, los días para agotar y la primera línea de la explicación del motor, más el enlace «Revisar y aprobar» a `/abastin`.
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando la revisión automática termina y el canal efectivo es `correo`, `whatsapp` o `teams`, Abastín debe enviar el mensaje a cada aprobador por ese canal, después de confirmar la transacción. Con `app`, no se envía nada: el resumen es la tarjeta «Tu mensaje de Abastin de hoy» de Inicio (`GET /abastin/matutino`, `productos.ver`).
+  2. **CA2 (ubicuo).** El texto se arma con plantillas, no con el modelo: no llama a Claude ni gasta tope de IA, y cada número sale de `resultado_motor` y de las OC que armó el motor.
+  3. **CA3 (ubicuo).** El mensaje no aprueba ni envía nada: las OC siguen esperando el «dale» (RF-ABA-146). Cada empresa ve solo su resumen (RLS).
+- **Fuentes:** decisión del fundador del 18-11-2026.
+- **Relacionados:** RF-ABA-140, RF-ABA-146, RF-ABA-148.
+
 ## 4. Requisitos no funcionales propios
 
 #### RNF-ABA-001 · Abasto funciona completo sin Abastin

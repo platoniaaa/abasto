@@ -617,7 +617,9 @@ _COLUMNAS_PLAN: Final = (
     "canales_mensajeria, cobro_en_linea, onboarding_conversacional, portal_b2b, precio_mensual_clp"
 )
 _TOPES = text(
-    "SELECT c.codigo, v.nombre, v.ia_tope_mensual_usd FROM unnest(CAST(:codigos AS text[])) WITH ORDINALITY AS c (codigo, orden) "
+    "SELECT c.codigo, v.nombre, v.ia_tope_mensual_usd, "
+    "(SELECT count(*) FROM abasto.plan p WHERE p.codigo = c.codigo) AS revision "
+    "FROM unnest(CAST(:codigos AS text[])) WITH ORDINALITY AS c (codigo, orden) "
     "CROSS JOIN LATERAL app.plan_vigente(c.codigo) v WHERE v.id IS NOT NULL ORDER BY c.orden"
 )
 _NUEVA_VERSION_TOPE = text(
@@ -627,14 +629,24 @@ _NUEVA_VERSION_TOPE = text(
 
 
 async def topes_ia(sesion: AsyncSession) -> list[dict[str, Any]]:
-    """El tope mensual de IA (USD) de la versión vigente de cada plan, desde el contexto de plataforma."""
+    """El tope mensual de IA (USD) de la versión vigente de cada plan, desde el contexto de plataforma.
+
+    `revision` (la del `If-Match`) es cuántas versiones tiene el plan: la tabla solo crece, así que sube con cada cambio.
+    """
     return [
-        {"codigo": f.codigo, "nombre": f.nombre, "ia_tope_mensual_usd": float(f.ia_tope_mensual_usd)}
+        {
+            "codigo": f.codigo,
+            "nombre": f.nombre,
+            "ia_tope_mensual_usd": float(f.ia_tope_mensual_usd),
+            "revision": int(f.revision),
+        }
         for f in await sesion.execute(_TOPES, {"codigos": list(PLANES_CON_TOPE_IA)})
     ]
 
 
-async def cambiar_tope_ia(sesion: AsyncSession, codigo: str, tope: Decimal, motivo: str) -> list[dict[str, Any]]:
+async def cambiar_tope_ia(
+    sesion: AsyncSession, codigo: str, tope: Decimal, motivo: str, revision_vista: int | None = None
+) -> list[dict[str, Any]]:
     """Una versión nueva del plan con el tope cambiado (la tabla es de solo inserción) y la auditoría con el antes y el después.
 
     Rige en la consulta siguiente de cada empresa del plan; los `limites_propios` de una empresa siguen encima.
@@ -646,13 +658,18 @@ async def cambiar_tope_ia(sesion: AsyncSession, codigo: str, tope: Decimal, moti
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Ese plan no existe.")
     if not Decimal(0) <= tope <= TOPE_IA_MAXIMO_USD:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje=f"El tope va de 0 a {TOPE_IA_MAXIMO_USD} USD al mes.")
-    antes = {t["codigo"]: t["ia_tope_mensual_usd"] for t in await topes_ia(sesion)}
+    vigentes = {t["codigo"]: t for t in await topes_ia(sesion)}
+    if revision_vista is not None and codigo in vigentes:
+        from abasto_api.revision_fila import comprobar_revision  # noqa: PLC0415
+
+        comprobar_revision(vigentes[codigo]["revision"], revision_vista)
+    antes = {c: t["ia_tope_mensual_usd"] for c, t in vigentes.items()}
     nuevo = float(tope.quantize(Decimal("0.01")))
     if antes.get(codigo) != nuevo:
         await sesion.execute(_NUEVA_VERSION_TOPE, {"codigo": codigo, "tope": tope.quantize(Decimal("0.01")), "motivo": motivo})
         await registrar_auditoria(
             sesion,
-            AccionAuditada.TOPE_IA_CAMBIADO,
+            AccionAuditada.PLAN_TOPE_IA_CAMBIADO,
             "plan",
             None,
             {"codigo": codigo, "ia_tope_mensual_usd": antes.get(codigo)},

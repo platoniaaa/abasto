@@ -10273,8 +10273,26 @@
         ]
       },
       "put": {
-        "description": "Una versión nueva del plan con el tope cambiado; rige desde la consulta siguiente de cada empresa, auditada.",
+        "description": "Una versión nueva del plan con el tope cambiado; rige desde la consulta siguiente de cada empresa, auditada.\n\n`If-Match` con la `revision` del plan que vio el fundador (412 si otro lo cambió antes).",
         "operationId": "guardar_tope_ia_api_v1_plataforma_topes_ia_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

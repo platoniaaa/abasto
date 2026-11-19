@@ -27,6 +27,15 @@ from abasto_api.trabajos import abastin as trabajo_abastin
 TOPES = "/api/v1/plataforma/topes_ia"
 
 
+def _put_tope(cuentas: Any, cuerpo: dict[str, Any], cab: dict[str, str]) -> Any:
+    """`PUT` con el `If-Match` de la revisión vigente del plan (lo que haría la web tras su GET)."""
+    vigentes = cuentas.cliente.get(TOPES, headers=cab)
+    revision = (
+        next((t["revision"] for t in vigentes.json() if t["codigo"] == cuerpo["codigo"]), 1) if vigentes.status_code == 200 else 1
+    )
+    return cuentas.cliente.put(TOPES, json=cuerpo, headers={**cab, "If-Match": f'"{revision}"'})
+
+
 @pytest.fixture
 def whatsapp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> WhatsAppSimulado:
     carpeta = tmp_path / "whatsapp"
@@ -93,13 +102,14 @@ def test_tope_de_ia_desde_plataforma_con_permisos_y_auditoria(cuentas: Any) -> N
     # Una persona de empresa no ve ni cambia los topes.
     assert cuentas.cliente.get(TOPES, headers=cab).status_code == 403
     cuerpo = {"codigo": "una_sucursal", "ia_tope_mensual_usd": 0.05, "motivo": "Prueba del tope"}
-    assert cuentas.cliente.put(TOPES, json=cuerpo, headers=cab).status_code == 403
+    assert _put_tope(cuentas, cuerpo, cab).status_code == 403
     topes = {t["codigo"]: t["ia_tope_mensual_usd"] for t in cuentas.cliente.get(TOPES, headers=cab_f).json()}
     assert set(topes) == {"prueba", "gratis", "una_sucursal", "pago", "corporativo"}
     original = topes["una_sucursal"]
     try:
-        assert cuentas.cliente.put(TOPES, json=cuerpo | {"ia_tope_mensual_usd": -1}, headers=cab_f).status_code == 422
-        r = cuentas.cliente.put(TOPES, json=cuerpo, headers=cab_f)
+        assert _put_tope(cuentas, cuerpo | {"ia_tope_mensual_usd": -1}, cab_f).status_code == 422
+        assert cuentas.cliente.put(TOPES, json=cuerpo, headers={**cab_f, "If-Match": '"999"'}).status_code == 412
+        r = _put_tope(cuentas, cuerpo, cab_f)
         assert r.status_code == 200, r.text
         assert {t["codigo"]: t["ia_tope_mensual_usd"] for t in r.json()}["una_sucursal"] == 0.05
         assert cuentas.valor("SELECT count(*) FROM abasto.auditoria WHERE accion = 'plan.tope_ia_cambiado'") >= 1
@@ -115,7 +125,7 @@ def test_tope_de_ia_desde_plataforma_con_permisos_y_auditoria(cuentas: Any) -> N
         assert r.json()["tope_alcanzado"] is True and "tope de Abastin" in r.json()["texto"]
         assert eco.llamadas == []
     finally:
-        cuentas.cliente.put(TOPES, json=cuerpo | {"ia_tope_mensual_usd": original, "motivo": "Vuelve"}, headers=cab_f)
+        _put_tope(cuentas, cuerpo | {"ia_tope_mensual_usd": original, "motivo": "Vuelve"}, cab_f)
 
 
 @pytest.mark.bd
