@@ -2,7 +2,7 @@
 """carga en dos pasos: archivo por partes, análisis con mapeo y limpieza, y mapeo de columnas recordado por empresa
 
 Revision ID: d1a3c5e7f9b2
-Revises: e4f6a8c0d2b3
+Revises: d9c1e5a7b3f2
 Create Date: 2026-11-19 16:00:00
 
 02 RF-DAT-040 a RF-DAT-046: la persona sube el archivo (por partes de hasta 1 MB, con avance), revisa el mapeo de columnas, la
@@ -23,7 +23,7 @@ from alembic import op
 from migraciones.utiles import ROL_DUENO
 
 revision: str = "d1a3c5e7f9b2"
-down_revision: str | Sequence[str] | None = "e4f6a8c0d2b3"
+down_revision: str | Sequence[str] | None = "d9c1e5a7b3f2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

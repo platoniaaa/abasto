@@ -17,7 +17,10 @@ def test_el_envoltorio_llama_al_gancho_de_python(archivo: str, subcomando: str) 
     assert b"\r" not in contenido, "un gancho con fin de línea de Windows no corre en sh"
     lineas = contenido.decode("utf-8").splitlines()
     assert lineas[0] == "#!/bin/sh"
-    assert f"exec uv run --frozen python -m infra.ci.ganchos {subcomando}" in lineas
+    # Desde c89014a el envoltorio sincroniza con `uv sync --frozen` y corre con infra/local/py.sh (intérprete base si
+    # Windows bloquea el python.exe del .venv).
+    assert "uv sync --frozen --quiet || exit 1" in lineas
+    assert f'exec sh "$(git rev-parse --show-toplevel)/infra/local/py.sh" -m infra.ci.ganchos {subcomando}' in lineas
 
 
 @pytest.mark.criterio("RF-PRU-009.CA1", "RF-PRU-006.CA3")

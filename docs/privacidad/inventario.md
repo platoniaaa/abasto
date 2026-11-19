@@ -15,6 +15,7 @@ guardan datos de referencia de la plataforma.
 | `carga_previa.nombre_archivo` | Nombre del archivo que subió la persona (puede traer un nombre propio) | Mostrar qué archivo se está revisando | Hasta confirmar o descartar la carga; TODO(definitiva): purga de cargas previas viejas |
 | `feriado.nombre` | Nombre del feriado legal | Calcular días hábiles y mostrar el feriado | Mientras el feriado esté en el calendario; no es dato de una persona |
 | `configuracion_plataforma.valor` | Valor de un parámetro de la plataforma | Configurar umbrales y límites sin cambiar el código | Cada cambio queda como una fila nueva con su `vigente_desde`; no es dato de una persona |
+| `resultado_motor.clase_valor` | Clase ABC del producto por valor vendido (03 RF-MOT-041) | Priorizar el nivel de servicio en el cálculo | Mientras exista la corrida del motor; no es dato de una persona |
 | `proveedor.nombre` | Nombre del proveedor de la pyme | Armar y enviar sus órdenes de compra | Mientras el proveedor exista; se borra con la empresa (06 RF-SEG-028) |
 | `proveedor.correo_pedidos` | Correo de pedidos del proveedor (puede ser de una persona) | Único destinatario de las OC que se envían por correo (04 RF-COM-011, 05 RF-ABA-142) | Mientras el proveedor exista; se borra con la empresa (06 RF-SEG-028) |
 | `orden_compra.correo_para` | Correo al que salió la OC | Registrar a quién se envió la OC (04 RF-COM-011.CA3) | Lo que la OC; se borra con la empresa (06 RF-SEG-028) |

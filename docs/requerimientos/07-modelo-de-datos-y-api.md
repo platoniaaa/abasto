@@ -587,6 +587,8 @@ Nota: cambiar solo `ultima_actividad_en` no sube `revision` ni toca `actualizado
 | `comuna` | `text` | sí | Feriados de algunas comunas (02 RF-DAT-021.CA2) |
 | `fecha_apertura` | `date` | sí | Historia mínima de una sucursal nueva (02) |
 | `direccion` | `text` | sí | Dirección de despacho que va en la OC |
+| `dias_semana_atencion` | `smallint[]` | no | Defecto `{1,2,3,4,5}`. CHECK no vacío y dentro de `{1..7}` (ISO, 1 = lunes). Prototipo: el calendario hábil de la sucursal vive aquí mientras no exista `calendario` (03 etapa 1) |
+| `abre_feriados` | `boolean` | no | Defecto `false`. Prototipo, igual que la anterior |
 
 Índices: `(empresa_id, activa)`. La unicidad de `codigo` y de `nombre` sin distinguir mayúsculas la comprueba además la API, con `casefold()` (que sí pliega la `Ñ`, a diferencia de `lower()` en una base con ordenación `C`) y bajo el candado de la fila de `empresa` (decisión T11-3); los únicos con `lower()` de esta tabla son su respaldo.
 
