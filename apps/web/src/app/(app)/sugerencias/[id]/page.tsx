@@ -6,7 +6,16 @@ import { BotonAbastin } from "../../PanelAbastin";
 import type { Sugerencia } from "../Lista";
 import { Ajustar } from "./Ajustar";
 
-type Detalle = { sugerencia: Sugerencia; ventas: { mes: string; unidades: number }[] };
+// La política efectiva en palabras (03 RF-MOT-047.CA5: las clases se ven solo en el detalle).
+const TEXTO_MODO: Record<string, string> = {
+  periodico: "Reposición periódica",
+  minimo_maximo: "Mínimo y máximo revisado a diario",
+  contra_pedido: "Se compra contra pedido",
+  minimo_fijo: "Mínimo fijo",
+  no_comprar: "No comprar",
+};
+
+type Detalle ={ sugerencia: Sugerencia; ventas: { mes: string; unidades: number }[] };
 
 function Grafico({ ventas }: { ventas: Detalle["ventas"] }) {
   const alto = Math.max(...ventas.map((v) => v.unidades), 1);
@@ -63,10 +72,26 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
             <h2 id="d-pos">Lo que tienes</h2>
             <p>
               {num(disponible, 0)} para vender + {num(s.transito, 0)} en camino.{" "}
-              {s.dd > 0 ? `Vendes ${num(s.dd, 2)} u al día${s.dias_para_agotar === null ? "." : `, así que te alcanza para ${num(s.dias_para_agotar, 1)} días.`}` : "No tiene venta registrada."}
+              {s.dd > 0 ? `Vendes ${num(s.dd, 2)} u por día hábil${s.dias_para_agotar === null ? "." : `, así que te alcanza para ${num(s.dias_para_agotar, 1)} días.`}` : "No tiene venta registrada."}
             </p>
             {(s.stock_fisico ?? 0) < 0 && <p className="sec">Tu archivo de stock dice {num(s.stock_fisico, 0)} u; lo cuento como 0.</p>}
           </section>
+          {s.modo && (
+            <section className="tarjeta" aria-labelledby="d-politica">
+              <h2 id="d-politica">Política</h2>
+              <p>
+                {TEXTO_MODO[s.modo] ?? s.modo}
+                {s.csl_objetivo != null && ` · nivel de servicio ${num(s.csl_objetivo * 100, 1)}%`}
+                {s.quiebres_esperados_anio != null && ` · unos ${num(s.quiebres_esperados_anio, 1)} quiebres al año`}
+              </p>
+              <p className="sec sin-margen">
+                Frecuencia {s.clase_frecuencia ?? "—"} · valor {s.clase_valor ?? "—"}
+                {s.plazo_dias_habiles != null && ` · plazo ${num(s.plazo_dias_habiles, 0)} días hábiles`}
+                {s.sugerido_unidades_compra != null && s.sugerido > 0 && ` · ${num(s.sugerido_unidades_compra, 2)} ${s.unidad_compra ?? "unidades de compra"}`}
+              </p>
+              {s.es_referencial && <p className="aviso">Número referencial: confírmalo antes de pedir.</p>}
+            </section>
+          )}
         </div>
         <div className="grid">
           <section className="tarjeta" aria-labelledby="d-pasos">

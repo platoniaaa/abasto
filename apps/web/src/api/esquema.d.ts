@@ -4185,20 +4185,36 @@ export interface components {
         };
         /** Sugerencia */
         Sugerencia: {
+            /**
+             * Banderas
+             * @default []
+             */
+            banderas: string[];
             /** Cantidad Ajustada */
             cantidad_ajustada: number | null;
             /** Cantidad Final */
             cantidad_final: number;
+            /** Clase Frecuencia */
+            clase_frecuencia?: string | null;
+            /** Clase Valor */
+            clase_valor?: string | null;
             /** Codigo */
             codigo: string;
             /** Costo Unitario Clp */
             costo_unitario_clp: number | null;
+            /** Csl Objetivo */
+            csl_objetivo?: number | null;
             /** Dd */
             dd: number;
             /** Descripcion */
             descripcion: string | null;
             /** Dias Para Agotar */
             dias_para_agotar: number | null;
+            /**
+             * Es Referencial
+             * @default false
+             */
+            es_referencial: boolean;
             /** Es Riesgo Quiebre */
             es_riesgo_quiebre: boolean;
             /** Exceso */
@@ -4210,6 +4226,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Modo */
+            modo?: string | null;
             /** Moq */
             moq: number;
             /** Motivo */
@@ -4224,10 +4242,16 @@ export interface components {
             nivel_objetivo: number;
             /** Plazo Dias */
             plazo_dias: number | null;
+            /** Plazo Dias Habiles */
+            plazo_dias_habiles?: number | null;
             /** Proveedor */
             proveedor: string | null;
             /** Punto Pedido */
-            punto_pedido: number;
+            punto_pedido: number | null;
+            /** Quiebres Esperados Anio */
+            quiebres_esperados_anio?: number | null;
+            /** Semaforo */
+            semaforo?: string | null;
             /** Stock Fisico */
             stock_fisico: number | null;
             /** Stock Seguridad */
@@ -4236,8 +4260,12 @@ export interface components {
             sucursal: string;
             /** Sugerido */
             sugerido: number;
+            /** Sugerido Unidades Compra */
+            sugerido_unidades_compra?: number | null;
             /** Transito */
             transito: number;
+            /** Unidad Compra */
+            unidad_compra?: string | null;
         };
         /** SugerenciaDetalle */
         SugerenciaDetalle: {

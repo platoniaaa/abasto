@@ -5236,6 +5236,14 @@
       },
       "Sugerencia": {
         "properties": {
+          "banderas": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Banderas",
+            "type": "array"
+          },
           "cantidad_ajustada": {
             "anyOf": [
               {
@@ -5251,6 +5259,28 @@
             "title": "Cantidad Final",
             "type": "number"
           },
+          "clase_frecuencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clase Frecuencia"
+          },
+          "clase_valor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clase Valor"
+          },
           "codigo": {
             "title": "Codigo",
             "type": "string"
@@ -5265,6 +5295,17 @@
               }
             ],
             "title": "Costo Unitario Clp"
+          },
+          "csl_objetivo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csl Objetivo"
           },
           "dd": {
             "title": "Dd",
@@ -5292,6 +5333,11 @@
             ],
             "title": "Dias Para Agotar"
           },
+          "es_referencial": {
+            "default": false,
+            "title": "Es Referencial",
+            "type": "boolean"
+          },
           "es_riesgo_quiebre": {
             "title": "Es Riesgo Quiebre",
             "type": "boolean"
@@ -5311,6 +5357,17 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "modo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modo"
           },
           "moq": {
             "title": "Moq",
@@ -5354,6 +5411,17 @@
             ],
             "title": "Plazo Dias"
           },
+          "plazo_dias_habiles": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plazo Dias Habiles"
+          },
           "proveedor": {
             "anyOf": [
               {
@@ -5366,8 +5434,37 @@
             "title": "Proveedor"
           },
           "punto_pedido": {
-            "title": "Punto Pedido",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Punto Pedido"
+          },
+          "quiebres_esperados_anio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiebres Esperados Anio"
+          },
+          "semaforo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semaforo"
           },
           "stock_fisico": {
             "anyOf": [
@@ -5392,9 +5489,31 @@
             "title": "Sugerido",
             "type": "number"
           },
+          "sugerido_unidades_compra": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sugerido Unidades Compra"
+          },
           "transito": {
             "title": "Transito",
             "type": "number"
+          },
+          "unidad_compra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad Compra"
           }
         },
         "required": [

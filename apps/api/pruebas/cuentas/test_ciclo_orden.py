@@ -1,18 +1,21 @@
 """El ciclo de la OC por HTTP (00 §6.1; 04 RF-COM-001 a RF-COM-018): selección parcial, edición, aprobación por rol, envío,
 recepción total o parcial con su efecto en el tránsito, y aislamiento entre empresas y entre sucursales."""
 
+import math
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from cuentas.caso_a1 import caso_a1
 from cuentas.test_flujo_compra import AYER, _subir, _xlsx
 
 HOY = date.today()
 
 
 def _empresa(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, str]]:
-    """Dos productos con proveedores distintos; A1 es el caso de test_flujo_compra (sugerido 48 u)."""
+    """Dos productos con proveedores distintos; A1 es el caso de test_flujo_compra
+    (sugerido 48 u, con el stock ajustado a los días hábiles)."""
     admin = cuentas.persona(correo)
     empresa = cuentas.empresa(admin, nombre)
     cab = cuentas.cabeceras(admin, empresa)
@@ -25,7 +28,8 @@ def _empresa(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, st
     ventas = [["A1", "", AYER - timedelta(days=i), 3 if i % 2 == 0 else 5] for i in range(10)]
     ventas += [["B1", "", AYER - timedelta(days=i), 2] for i in range(10)]
     assert _subir(cuentas, cab, "ventas", _xlsx(["Producto", "Local", "Fecha", "Unidades"], ventas))["aceptada"]
-    stock = [["A1", 30, AYER], ["B1", 0, AYER]]
+    # El stock deja a A1 con 36 < S − stock ≤ 48 en días hábiles (caso_a1): la compra es 48, cualquiera sea el día.
+    stock = [["A1", math.floor(caso_a1(cuentas).nivel - 42), AYER], ["B1", 0, AYER]]
     assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], stock))["aceptada"]
     _calcular(cuentas, cab)
     return empresa, cab

@@ -1,0 +1,59 @@
+"""El caso A1 de las pruebas de compras (10 días alternando 3 y 5 u hasta AYER, stock 30, PV1 con plazo 9, MOQ 24 y
+múltiplo 12), calculado a mano con las reglas de 03 en días hábiles.
+
+Como AYER depende del día en que corre la prueba, los días hábiles se cuentan aquí con lunes a viernes y los feriados
+sembrados (no regionales): DD = unidades / días hábiles desde la primera venta (o el promedio de los meses cerrados, si los
+10 días cruzan un fin de mes), L = días hábiles de (D, D + 9], R = 5 por defecto, σ = 0 (menos de 2 meses) y
+S = DD × (R + L). Sin red, Q = S − 30 y se redondea al MOQ y al múltiplo.
+"""
+
+import math
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any
+
+AYER = date.today() - timedelta(days=1)
+VENTAS = {AYER - timedelta(days=i): (3 if i % 2 == 0 else 5) for i in range(10)}
+
+
+@dataclass(frozen=True)
+class CasoA1:
+    dd: float
+    plazo: int
+    nivel: float
+    falta: float
+    compra: float
+
+
+def _ultimo_dia(d: date) -> date:
+    siguiente = date(d.year + d.month // 12, d.month % 12 + 1, 1)
+    return siguiente - timedelta(days=1)
+
+
+def caso_a1(cuentas: Any, stock: float = 30) -> CasoA1:
+    feriados = {f for (f,) in cuentas.filas("SELECT fecha FROM abasto.feriado WHERE tipo <> 'regional'")}
+
+    def habil(d: date) -> bool:
+        return d.weekday() < 5 and d not in feriados
+
+    def habiles(desde: date, hasta: date) -> int:
+        return sum(1 for i in range((hasta - desde).days + 1) if habil(desde + timedelta(days=i)))
+
+    d = AYER
+    primera = min(VENTAS)
+    cerrados = sorted({(x.year, x.month) for x in VENTAS if _ultimo_dia(x) <= d})
+    if cerrados:
+        dds = []
+        for anio, mes in cerrados:
+            inicio = max(primera, date(anio, mes, 1))
+            unidades = sum(q for x, q in VENTAS.items() if (x.year, x.month) == (anio, mes))
+            dds.append(unidades / habiles(inicio, _ultimo_dia(inicio)))
+        dd = sum(dds) / len(dds)
+    else:
+        dd = sum(VENTAS.values()) / habiles(primera, d)
+    plazo = habiles(d + timedelta(days=1), d + timedelta(days=9))
+    nivel = dd * (5 + plazo)
+    falta = max(0.0, nivel - stock)
+    # Con u > 0 el redondeo bajaría, pero IP + q quedaría bajo S − SS = S: sube al múltiplo (03 §3.10).
+    compra = 0.0 if falta <= 0 else 12.0 * math.ceil(max(falta, 24.0) / 12 - 1e-9)
+    return CasoA1(dd, plazo, nivel, falta, compra)

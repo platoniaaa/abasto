@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -12,6 +13,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Numeric,
+    SmallInteger,
     Text,
     UniqueConstraint,
     text,
@@ -22,7 +24,7 @@ from sqlalchemy.types import TIMESTAMP
 
 from abasto_api.modelos.base import Base
 from abasto_api.modelos.bloques import BloqueAutoriaEditable, BloqueAutoriaInsercion, BloqueBorradoLogico, BloqueEmpresa
-from abasto_api.modelos.tipos import CANTIDAD, CORREO, FRACCION, MONTO_CLP
+from abasto_api.modelos.tipos import CANTIDAD, CORREO, DIAS_HABILES, FRACCION, MONTO_CLP
 
 _UUID_AUTOMATICO = text("gen_random_uuid()")
 _AHORA = text("now()")
@@ -48,6 +50,8 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
         CheckConstraint("canal_pedido IN ('correo', 'whatsapp', 'portal')", name="canal_pedido_valido"),
         CheckConstraint("whatsapp_pedidos ~ '^\\+[1-9][0-9]{7,14}$'", name="whatsapp_pedidos_formato"),
         CheckConstraint("portal_url ~ '^https?://' AND char_length(portal_url) <= 500", name="portal_url_formato"),
+        CheckConstraint("dias_pedido <@ '{1,2,3,4,5,6,7}'::smallint[]", name="dias_pedido_validos"),
+        CheckConstraint("cada_dias_habiles > 0", name="cada_dias_habiles_positivo"),
         Index("uq_proveedor_codigo", "empresa_id", "codigo", unique=True, postgresql_where=text("eliminado_en IS NULL")),
         _MAESTROS,
     )
@@ -63,6 +67,12 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
     """`correo`, `whatsapp` o `portal`: por dónde sale la OC aprobada (decisión del fundador del 18-11-2026)."""
     whatsapp_pedidos: Mapped[str | None] = mapped_column(Text)
     portal_url: Mapped[str | None] = mapped_column(Text)
+    monto_minimo_clp: Mapped[Decimal] = mapped_column(MONTO_CLP, server_default=text("0"))
+    costo_flete_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    dias_pedido: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
+    """Días de la semana en que toma pedidos, ISO (1 = lunes): R y E de 03 RF-MOT-013."""
+    cada_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
+    es_importado: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
@@ -72,6 +82,12 @@ class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
     __table_args__ = (
         UniqueConstraint("empresa_id", "id"),
         CheckConstraint("costo_unitario_clp >= 0", name="costo_no_negativo"),
+        CheckConstraint(
+            "estado_ciclo_vida IN ('activo', 'descontinuado', 'liquidacion', 'reemplazado', 'solo_a_pedido')",
+            name="estado_ciclo_vida_valido",
+        ),
+        CheckConstraint("precio_venta_clp >= 0", name="precio_no_negativo"),
+        CheckConstraint("piso >= 0", name="piso_no_negativo"),
         Index("uq_producto_codigo", "empresa_id", "codigo", unique=True, postgresql_where=text("eliminado_en IS NULL")),
         Index("ix_producto_empresa_id_codigo_normalizado", "empresa_id", "codigo_normalizado"),
         _MAESTROS,
@@ -83,6 +99,15 @@ class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
     descripcion: Mapped[str | None] = mapped_column(Text)
     unidad_base: Mapped[str] = mapped_column(Text, server_default=text("'unidad'"))
     costo_unitario_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    es_critico: Mapped[bool] = mapped_column(server_default=text("false"))
+    estado_ciclo_vida: Mapped[str] = mapped_column(Text, server_default=text("'activo'"))
+    es_estacional_declarado: Mapped[bool] = mapped_column(server_default=text("false"))
+    es_fraccionable: Mapped[bool] = mapped_column(server_default=text("false"))
+    es_kit_virtual: Mapped[bool] = mapped_column(server_default=text("false"))
+    es_importado: Mapped[bool] = mapped_column(server_default=text("false"))
+    precio_venta_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    venta_mensual_esperada: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    piso: Mapped[Decimal | None] = mapped_column(CANTIDAD)
 
 
 class ProductoProveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
@@ -95,6 +120,7 @@ class ProductoProveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogic
         _fk("proveedor_id", "proveedor"),
         CheckConstraint("moq >= 0", name="moq_no_negativo"),
         CheckConstraint("multiplo > 0", name="multiplo_positivo"),
+        CheckConstraint("factor > 0", name="factor_positivo"),
         Index(
             "uq_producto_proveedor_principal",
             "empresa_id",
@@ -112,6 +138,9 @@ class ProductoProveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogic
     moq: Mapped[Decimal | None] = mapped_column(CANTIDAD)
     multiplo: Mapped[Decimal | None] = mapped_column(CANTIDAD)
     es_principal: Mapped[bool] = mapped_column(server_default=text("true"))
+    factor: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    unidad_compra: Mapped[str | None] = mapped_column(Text)
+    costo_compra_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
 
 
 class Venta(BloqueEmpresa, Base):
@@ -132,6 +161,7 @@ class Venta(BloqueEmpresa, Base):
     fecha: Mapped[date]
     cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)
     creado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
+    es_venta_especial: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class FotoStock(BloqueEmpresa, Base):
@@ -198,7 +228,7 @@ class ResultadoMotor(BloqueEmpresa, Base):
     transito: Mapped[Decimal] = mapped_column(CANTIDAD)
     posicion_inventario: Mapped[Decimal] = mapped_column(CANTIDAD)
     stock_seguridad: Mapped[Decimal] = mapped_column(CANTIDAD)
-    punto_pedido: Mapped[Decimal] = mapped_column(CANTIDAD)
+    punto_pedido: Mapped[Decimal | None] = mapped_column(CANTIDAD)
     nivel_objetivo: Mapped[Decimal] = mapped_column(CANTIDAD)
     q_bruta: Mapped[Decimal] = mapped_column(CANTIDAD)
     sugerido: Mapped[Decimal] = mapped_column(CANTIDAD)
@@ -210,6 +240,33 @@ class ResultadoMotor(BloqueEmpresa, Base):
     exceso: Mapped[Decimal] = mapped_column(CANTIDAD)
     motivo: Mapped[str] = mapped_column(Text)
     explicacion: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    plazo_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
+    fuente_plazo: Mapped[str | None] = mapped_column(Text)
+    revision_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
+    espera_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
+    proximo_dia_pedido: Mapped[date | None]
+    clase_frecuencia: Mapped[str | None] = mapped_column(Text)
+    clase_valor: Mapped[str | None] = mapped_column(Text)
+    patron_demanda: Mapped[str | None] = mapped_column(Text)
+    semaforo: Mapped[str | None] = mapped_column(Text)
+    es_referencial: Mapped[bool] = mapped_column(server_default=text("false"))
+    paso_arbol: Mapped[int | None] = mapped_column(SmallInteger)
+    modo: Mapped[str | None] = mapped_column(Text)
+    variante: Mapped[str | None] = mapped_column(Text)
+    origen_politica: Mapped[str | None] = mapped_column(Text)
+    csl_objetivo: Mapped[Decimal | None] = mapped_column(FRACCION)
+    factor_seguridad: Mapped[Decimal | None] = mapped_column(Numeric(6, 3))
+    distribucion: Mapped[str | None] = mapped_column(Text)
+    quiebres_esperados_anio: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    fill_rate_estimado: Mapped[Decimal | None] = mapped_column(FRACCION)
+    sugerido_unidades_compra: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    factor_compra: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    unidad_compra: Mapped[str | None] = mapped_column(Text)
+    redondeo_aplicado: Mapped[str | None] = mapped_column(Text)
+    cantidad_relleno: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
+    motivos: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    banderas: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    explicacion_pasos: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
 
 
 class AjusteManual(BloqueEmpresa, BloqueAutoriaEditable, Base):

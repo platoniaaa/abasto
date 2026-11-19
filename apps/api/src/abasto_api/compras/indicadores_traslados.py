@@ -31,7 +31,7 @@ _LINEAS = text(
     """
     SELECT t.numero, t.corrida_id, t.sucursal_destino_id, l.producto_id, l.costo_unitario_clp AS costo,
            CASE WHEN t.estado = 'recibido' THEN l.cantidad_recibida ELSE l.cantidad_enviada END AS cantidad,
-           r.dd, r.plazo_dias_corridos AS plazo, r.posicion_inventario AS posicion
+           r.dd, coalesce(r.plazo_dias_habiles, r.plazo_dias_corridos) AS plazo, r.posicion_inventario AS posicion
       FROM abasto.traslado t
       JOIN abasto.traslado_linea l ON l.traslado_id = t.id
       LEFT JOIN abasto.resultado_motor r
