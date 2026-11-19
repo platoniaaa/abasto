@@ -38,11 +38,15 @@ def test_planes_sembrados(conexion_migrada) -> None:
         pago.ia_tope_mensual_usd,
         pago.precio_mensual_clp,
     ) == (16, 30, 50000, Decimal("30.00"), None)
+    # Premium del 18-11-2026: aprobaciones por WhatsApp o Teams (canales); el portal B2B es solo de Corporativo.
     assert (
         pago.red_multisucursal
         and pago.abastin_permanente
-        and not any((pago.onboarding_conversacional, pago.conectores, pago.canales_mensajeria, pago.cobro_en_linea))
+        and pago.canales_mensajeria
+        and not any((pago.onboarding_conversacional, pago.conectores, pago.cobro_en_linea, pago.portal_b2b))
     )
+    corporativo = plan_vigente(conexion_migrada, "corporativo")
+    assert corporativo.portal_b2b and corporativo.canales_mensajeria and corporativo.conectores
 
 
 @pytest.mark.bd
