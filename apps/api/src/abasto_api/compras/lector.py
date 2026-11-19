@@ -118,8 +118,8 @@ class Duplicado:
     variantes: tuple[str, ...]
     filas: tuple[int, ...]
     propuesto: str
-    """El que se propone conservar: el que ya existe en Abasto o, si no, el más repetido (y entre iguales, el más largo:
-    conserva los ceros a la izquierda)."""
+    """El que se propone conservar: el que ya existe en Abasto o, si no, el más repetido; entre iguales, el primero del archivo
+    (y si todos son números, el más largo: conserva los ceros a la izquierda)."""
     existente: bool = False
 
 
@@ -537,7 +537,13 @@ def detectar_duplicados(tipo: TipoPlanilla, lectura: Lectura, existentes: Iterab
             variantes.add(existente)
         if len(variantes) < 2:
             continue
-        propuesto = existente if existente is not None else max(cuenta, key=lambda v: (cuenta[v], len(v), v))
+        orden = list(cuenta)
+        numericos = all(v.isdigit() for v in orden)
+        propuesto = (
+            existente
+            if existente is not None
+            else max(orden, key=lambda v: (cuenta[v], len(v) if numericos else 0, -orden.index(v)))
+        )
         salida.append(Duplicado(clave, tuple(sorted(variantes)), tuple(filas_de[clave][:20]), propuesto, existente is not None))
     return salida
 

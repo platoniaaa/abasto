@@ -23,7 +23,7 @@ def _archivo(nombre: str) -> bytes:
 
 def _xlsx(*hojas: tuple[str, list[list[object]]]) -> bytes:
     libro = Workbook()
-    libro.remove(libro.active)  # type: ignore[arg-type]
+    libro.remove(libro.active)
     for nombre, filas in hojas:
         hoja = libro.create_sheet(nombre)
         for fila in filas:

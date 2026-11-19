@@ -109,9 +109,9 @@ def _codigo(respuesta: Any) -> str | None:
 def _ids_al_azar() -> dict[str, str]:
     nombres = (
         "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id"
-        " solicitud_id acceso_id proveedor_id traslado_id"
+        " solicitud_id acceso_id proveedor_id traslado_id carga_id"
     )
-    return {"tipo": "productos", "token": uuid4().hex, **{n: str(uuid4()) for n in nombres.split()}}
+    return {"tipo": "productos", "token": uuid4().hex, "numero": "0", **{n: str(uuid4()) for n in nombres.split()}}
 
 
 @pytest.mark.criterio("RNF-PLAT-003.CA2")
@@ -209,8 +209,16 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
         t=token,
         o=de("orden_compra"),
     )
+    # Una carga en dos pasos de A, a medio subir (02 RF-DAT-040): Beto no debe verla, analizarla ni subirle partes.
+    carga = cuentas.valor(
+        "INSERT INTO abasto.carga_previa (empresa_id, tipo, nombre_archivo, tamano_bytes, partes_esperadas) "
+        "VALUES (%(e)s, 'productos', 'productos.xlsx', 10, 1) RETURNING id",
+        e=a,
+    )
     return {
         "tipo": "productos",
+        "numero": "0",
+        "carga_id": str(carga),
         "token": token,
         "invitacion_id": invitacion.json()["id"],
         "membresia_id": str(mundo["membresia_carla"]),
@@ -231,7 +239,10 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
 @pytest.mark.criterio("RNF-PLAT-003.CA2", "RF-PLAT-040.CA2")
 def test_una_persona_de_otra_empresa_no_ve_ni_toca_a(cuentas: Any, mundo: dict[str, Any]) -> None:
     ids = _ids_de_a(cuentas, mundo)
-    huellas = {*ids.values(), "Ferretería Prueba Uno", "ana@abasto.test", "carla@abasto.test", "dora@abasto.test"} - {"productos"}
+    huellas = {*ids.values(), "Ferretería Prueba Uno", "ana@abasto.test", "carla@abasto.test", "dora@abasto.test"} - {
+        "productos",
+        "0",
+    }
     antes = cuentas.valor("SELECT md5(string_agg(t::text, '' ORDER BY t::text)) FROM abasto.membresia t")
     errores = []
     for ruta in _rutas_con_permiso(cuentas.app):
