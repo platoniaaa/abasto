@@ -118,3 +118,16 @@ traslado,en_preparacion,anulado
 traslado,enviado,recibido_parcial
 traslado,enviado,recibido
 traslado,recibido_parcial,recibido
+carga_previa,_nueva,subiendo
+carga_previa,subiendo,analizando
+carga_previa,subiendo,descartada
+carga_previa,analizando,lista
+carga_previa,analizando,rechazada
+carga_previa,lista,analizando
+carga_previa,lista,confirmando
+carga_previa,lista,descartada
+carga_previa,confirmando,confirmada
+carga_previa,confirmando,rechazada
+carga_previa,confirmando,lista
+carga_previa,rechazada,analizando
+carga_previa,rechazada,descartada

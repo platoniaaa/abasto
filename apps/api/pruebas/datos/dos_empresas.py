@@ -299,6 +299,27 @@ def _conversaciones(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
     )
 
 
+def _cargas_previas(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Cargas en dos pasos a medio subir, con una parte cada una, y un mapeo recordado por cada una."""
+    for i in range(n):
+        carga = _uno(
+            con,
+            "INSERT INTO abasto.carga_previa (empresa_id, tipo, nombre_archivo, tamano_bytes, partes_esperadas) "
+            "VALUES (%s, 'productos', %s, 3, 1) RETURNING id",
+            e.id,
+            f"productos_{i}.csv",
+        )
+        con.execute(
+            "INSERT INTO abasto.carga_parte (empresa_id, carga_previa_id, numero, contenido) VALUES (%s, %s, 0, 'a;b')",
+            (e.id, carga),
+        )
+        con.execute(
+            "INSERT INTO abasto.mapeo_columna (empresa_id, tipo, encabezado, campo) "
+            "VALUES (%s, 'productos', %s, 'codigo_producto')",
+            (e.id, f"columna{i}"),
+        )
+
+
 # El orden importa: las fábricas de compras, motor y conversaciones leen lo que dejó `_catalogo`.
 _ORDEN: tuple[Fabrica, ...] = (
     _catalogo,
@@ -306,6 +327,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _motor,
     _compras,
     _traslados,
+    _cargas_previas,
     _conversaciones,
     _auditoria,
     _notificacion,
@@ -316,6 +338,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _resumen_empresa,
     _onboarding,
 )
+
 
 FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(
@@ -337,6 +360,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea"), _compras),
     **dict.fromkeys(("conversacion", "mensaje", "consumo_ia"), _conversaciones),
     **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),
+    **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),
 }
 """Qué fábrica deja las filas de cada tabla con `empresa_id` (más `empresa`)."""
 

@@ -99,6 +99,11 @@ await pagina.waitForURL("**/datos");
 paso("arranque terminado");
 
 await pagina.setInputFiles("#archivo", ["1_proveedores", "2_productos", "3_ventas", "4_stock"].map((n) => `${CARPETA}/${n}.xlsx`));
+// Cada archivo se revisa antes de guardarse (02 RF-DAT-044): el tipo sale del nombre y las columnas son las de la plantilla.
+for (let i = 0; i < 4; i++) {
+  await pagina.getByRole("button", { name: "Subir y revisar" }).click();
+  await pagina.getByRole("button", { name: "Confirmar y guardar" }).click({ timeout: 60000 });
+}
 await pagina.waitForSelector("button:has-text('Calcular y ver Inicio')", { timeout: 60000 });
 await foto("06-carga");
 await pagina.click("button:has-text('Calcular y ver Inicio')");

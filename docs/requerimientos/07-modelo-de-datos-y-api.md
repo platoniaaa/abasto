@@ -1076,6 +1076,41 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `activo` | `boolean` | no | Defecto `true` |
 | `ultimo_uso_en` | `timestamptz` | sí | |
 
+**`carga_previa`** · [T] [AE] · RLS: E, Sp · [PROPUESTA, prototipo; TODO(definitiva): pasa a ser `carga_archivo` con el archivo en el almacenamiento]
+
+Carga en dos pasos del prototipo (02 RF-DAT-040 a RF-DAT-046): el archivo espera aquí mientras la persona revisa el mapeo, la limpieza y los duplicados; nada se guarda en los hechos sin confirmar. Máquina: `subiendo → analizando → lista → confirmando → confirmada | rechazada`, `lista | rechazada → analizando`, `confirmando → lista`, y `subiendo | lista | rechazada → descartada`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `tipo` | `text` | no | `proveedores`, `productos`, `ventas`, `stock` |
+| `nombre_archivo` | `text` | no | ≤ 255 |
+| `tamano_bytes` | `bigint` | no | > 0 y ≤ `carga_tamano_max_mb` |
+| `partes_esperadas` | `integer` | no | 1 a 1000 |
+| `estado` | `text` | no | Máquina de arriba |
+| `progreso` | `smallint` | no | 0 a 100 |
+| `analisis` | `jsonb` | sí | Último análisis sin las filas: hojas, columnas con origen, limpieza, duplicados, errores, vista previa |
+| `resultado` | `jsonb` | sí | Lo que dejó la confirmación |
+| `mensaje_error` | `text` | sí | Por qué no se pudo leer |
+
+**`carga_parte`** · [T] · RLS: E, Sp, H (su `carga_previa`) · [PROPUESTA, prototipo]
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `carga_previa_id` | `uuid` | no | FK `carga_previa`, borrado en cascada |
+| `numero` | `integer` | no | ≥ 0; único `(carga_previa_id, numero)` |
+| `contenido` | `bytea` | no | Hasta 1 MB (el tope de cuerpo de 06 RF-SEG-018.CA4) |
+| `creado_en` | `timestamptz` | no | |
+
+**`mapeo_columna`** · [T] [AE] · RLS: E, Sp · [PROPUESTA, prototipo; TODO(definitiva): `mapeo_columnas` con `firma_encabezados`]
+
+Un encabezado confirmado por la empresa, para proponerlo en la próxima carga aunque cambien las demás columnas (02 RF-DAT-046.CA4).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `tipo` | `text` | no | Igual que `carga_previa.tipo` |
+| `encabezado` | `text` | no | Normalizado (02 §3.4.2), `^[a-z0-9]{1,200}$`; único `(empresa_id, tipo, encabezado)` |
+| `campo` | `text` | sí | Campo canónico de 02 §3.4.1; nulo = "No usar esta columna" |
+
 **`mapeo_documento`** · [T] [AE] [BL] · RLS: E, Sp
 
 | Columna | Tipo | Nulo | Regla |

@@ -37,6 +37,7 @@ from abasto_api.registros import configurar_registros
 from abasto_api.rutas import (
     abastin,
     aprobacion_canal,
+    cargas,
     comprador,
     compras,
     empresa,
@@ -269,6 +270,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(empresa.enrutador)
     enrutador.include_router(sucursales.enrutador)
     enrutador.include_router(compras.enrutador)
+    enrutador.include_router(cargas.enrutador)
     enrutador.include_router(abastin.enrutador)
     enrutador.include_router(comprador.enrutador)
     enrutador.include_router(aprobacion_canal.enrutador)

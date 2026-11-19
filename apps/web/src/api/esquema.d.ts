@@ -405,6 +405,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cargas/previas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear
+         * @description Declara el archivo que se va a subir; responde el id y en cuántas partes mandarlo.
+         */
+        post: operations["crear_api_v1_cargas_previas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/previas/{carga_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description Estado, avance, último análisis y resultado de la confirmación.
+         */
+        get: operations["ver_api_v1_cargas_previas__carga_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/previas/{carga_id}/analizar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analizar
+         * @description Lee el archivo con las opciones (hoja, fila de encabezados, mapeo, fusiones) y muestra qué se guardaría. No guarda.
+         */
+        post: operations["analizar_api_v1_cargas_previas__carga_id__analizar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/previas/{carga_id}/confirmar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirmar
+         * @description Guarda los datos con las opciones revisadas, si ninguna fila tiene errores, y recuerda el mapeo de la empresa.
+         */
+        post: operations["confirmar_api_v1_cargas_previas__carga_id__confirmar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/previas/{carga_id}/descartar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Descartar
+         * @description Descarta la carga y borra el archivo; no se guardó nada.
+         */
+        post: operations["descartar_api_v1_cargas_previas__carga_id__descartar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/previas/{carga_id}/partes/{numero}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subir Parte
+         * @description Una parte del archivo (hasta 1 MB); el cuerpo son los bytes. Repetir una parte la reemplaza.
+         */
+        post: operations["subir_parte_api_v1_cargas_previas__carga_id__partes__numero__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cargas/productos": {
         parameters: {
             query?: never;
@@ -2612,6 +2732,18 @@ export interface components {
              */
             traslado_linea_id: string;
         };
+        /** CargaNueva */
+        CargaNueva: {
+            /** Nombre Archivo */
+            nombre_archivo: string;
+            /** Tamano Bytes */
+            tamano_bytes: number;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "proveedores" | "productos" | "ventas" | "stock";
+        };
         /** CargaSalida */
         CargaSalida: {
             /** Aceptada */
@@ -3133,6 +3265,13 @@ export interface components {
             /** Red Multisucursal */
             red_multisucursal: boolean;
         };
+        /** FusionEntrada */
+        FusionEntrada: {
+            /** Destino */
+            destino: string;
+            /** Variantes */
+            variantes: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3433,6 +3572,19 @@ export interface components {
             };
             /** Revision */
             revision: number;
+        };
+        /** OpcionesCarga */
+        OpcionesCarga: {
+            /** Fila Encabezado */
+            fila_encabezado?: number | null;
+            /** Fusiones */
+            fusiones?: components["schemas"]["FusionEntrada"][];
+            /** Hoja */
+            hoja?: string | null;
+            /** Mapeo */
+            mapeo?: {
+                [key: string]: string | null;
+            };
         };
         /** OrdenDetalle */
         OrdenDetalle: {
@@ -5017,6 +5169,211 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    crear_api_v1_cargas_previas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CargaNueva"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_api_v1_cargas_previas__carga_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                carga_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analizar_api_v1_cargas_previas__carga_id__analizar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                carga_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OpcionesCarga"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirmar_api_v1_cargas_previas__carga_id__confirmar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                carga_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OpcionesCarga"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    descartar_api_v1_cargas_previas__carga_id__descartar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                carga_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    subir_parte_api_v1_cargas_previas__carga_id__partes__numero__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                carga_id: string;
+                numero: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

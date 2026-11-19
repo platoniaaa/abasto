@@ -9,7 +9,7 @@ import unicodedata
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final, Literal
 
@@ -71,14 +71,21 @@ def leer_texto(valor: Any) -> str:
 
 
 def leer_numero(valor: Any) -> Decimal:
-    """Un número de Excel o escrito a la chilena: `1.200,5`, `1200.5` o `$ 1.200`."""
+    """Un número de Excel o escrito a la chilena: `1.200,5`, `1200.5`, `$ 1.200`, `-1.234` o `(1.234)` (negativo contable).
+
+    Con punto y coma a la vez manda el último como decimal (`1,234.5` también se lee). Una coma sola es decimal (02 RF-DAT-052).
+    """
     if isinstance(valor, bool):
         raise ValorInvalido("debe ser un número")
     if isinstance(valor, int | float | Decimal):
         numero = Decimal(str(valor))
     else:
-        texto = re.sub(r"[\s$]", "", str(valor))
-        if "," in texto:
+        texto = re.sub(r"[\s$ ]|CLP|clp", "", str(valor))
+        negativo = texto.startswith("(") and texto.endswith(")")
+        texto = texto.strip("()")
+        if "," in texto and "." in texto and texto.rfind(".") > texto.rfind(","):
+            texto = texto.replace(",", "")
+        elif "," in texto:
             texto = texto.replace(".", "").replace(",", ".")
         elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", texto):
             texto = texto.replace(".", "")
@@ -86,6 +93,8 @@ def leer_numero(valor: Any) -> Decimal:
             numero = Decimal(texto)
         except InvalidOperation:
             raise ValorInvalido(f"«{valor}» no es un número") from None
+        if negativo:
+            numero = -numero
     if not numero.is_finite():
         raise ValorInvalido(f"«{valor}» no es un número")
     return numero
@@ -112,19 +121,77 @@ def _dias(valor: Any) -> int:
     return int(numero)
 
 
+_FORMATOS_FECHA: Final = (
+    "%d-%m-%Y",
+    "%d/%m/%Y",
+    "%d.%m.%Y",
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%d-%m-%y",
+    "%d/%m/%y",
+    "%Y%m%d",
+    "%d-%m-%Y %H:%M:%S",
+    "%d/%m/%Y %H:%M:%S",
+    "%d-%m-%Y %H:%M",
+    "%d/%m/%Y %H:%M",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%dT%H:%M:%S",
+)
+_MESES: Final = {
+    "ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8, "sep": 9, "set": 9, "oct": 10, "nov": 11,
+    "dic": 12,
+}  # fmt: skip
+_EXCEL_CERO: Final = date(1899, 12, 30)
+
+
+def _mes_en_palabras(texto: str) -> int | None:
+    clave = normalizar(texto)[:3]
+    return _MESES.get(clave)
+
+
 def leer_fecha(valor: Any) -> date:
-    """Una fecha de Excel, `dd-mm-aaaa`, `dd/mm/aaaa` o `aaaa-mm-dd`."""
+    """Una fecha de Excel (también su número de serie), `dd-mm-aaaa`, `dd/mm/aa`, `aaaa-mm-dd`, `dd.mm.aaaa` o `5 mar 2026`.
+
+    El día va antes que el mes, como en Chile: `03/04/2026` es el 3 de abril (02 RF-DAT-052).
+    """
     if isinstance(valor, datetime):
         return valor.date()
     if isinstance(valor, date):
         return valor
+    if isinstance(valor, int | float) and not isinstance(valor, bool) and 20000 <= valor <= 80000:
+        return _EXCEL_CERO + timedelta(days=int(valor))
     texto = str(valor).strip()
-    for formato in ("%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d"):
+    for formato in _FORMATOS_FECHA:
         try:
             return datetime.strptime(texto, formato).date()  # noqa: DTZ007 -- es una fecha sin hora
         except ValueError:
             continue
+    partes = re.fullmatch(r"(\d{1,2})[\s/-]+([A-Za-zÁÉÍÓÚáéíóú]+)\.?[\s/-]+(\d{2,4})", texto)
+    if partes and (mes := _mes_en_palabras(partes[2])) is not None:
+        anio = int(partes[3]) + (2000 if len(partes[3]) == 2 else 0)
+        try:
+            return date(anio, mes, int(partes[1]))
+        except ValueError:
+            pass
     raise ValorInvalido(f"«{texto}» no es una fecha; usa dd-mm-aaaa")
+
+
+def leer_periodo(valor: Any) -> date:
+    """Un mes, como su primer día: `2026-03`, `03-2026`, `03/2026`, `202603`, `mar-2026`, `marzo 2026` o una fecha de Excel."""
+    if isinstance(valor, datetime | date):
+        return date(valor.year, valor.month, 1)
+    texto = leer_texto(valor)
+    for patron, orden in ((r"(\d{4})[-/.](\d{1,2})", "am"), (r"(\d{1,2})[-/.](\d{4})", "ma"), (r"(\d{4})(\d{2})", "am")):
+        partes = re.fullmatch(patron, texto)
+        if partes:
+            anio, mes = (int(partes[1]), int(partes[2])) if orden == "am" else (int(partes[2]), int(partes[1]))
+            if 1 <= mes <= 12 and 1900 < anio < 2200:
+                return date(anio, mes, 1)
+    partes = re.fullmatch(r"([A-Za-zÁÉÍÓÚáéíóú]+)\.?[\s/-]*(?:de\s+)?(\d{2,4})", texto)
+    if partes and (mes_texto := _mes_en_palabras(partes[1])) is not None:
+        anio = int(partes[2]) + (2000 if len(partes[2]) == 2 else 0)
+        return date(anio, mes_texto, 1)
+    raise ValorInvalido(f"«{texto}» no es un mes; usa aaaa-mm, por ejemplo 2026-03")
 
 
 def leer_correo(valor: Any) -> str:
@@ -272,7 +339,30 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
     "ventas": (
         _CODIGO_PRODUCTO,
         _SUCURSAL,
-        Campo("fecha", "Fecha", leer_fecha, alias=("fecha documento", "fecha emision", "dia")),
+        Campo(
+            "fecha",
+            "Fecha",
+            leer_fecha,
+            obligatorio=False,
+            alias=("fecha documento", "fecha emision", "dia", "fecha venta"),
+            ayuda="Obligatoria si no viene la columna Mes.",
+        ),
+        Campo(
+            "periodo",
+            "Mes",
+            leer_periodo,
+            obligatorio=False,
+            alias=("periodo", "mes", "anio mes", "ano mes", "mes venta"),
+            ayuda="En lugar de Fecha, para ventas resumidas por mes (aaaa-mm). Solo meses ya terminados.",
+        ),
+        Campo(
+            "numero_documento",
+            "N° documento",
+            leer_texto,
+            obligatorio=False,
+            alias=("n documento", "no documento", "numero documento", "folio", "nro documento", "boleta", "factura"),
+            ayuda="Opcional: con él la venta queda por documento.",
+        ),
         Campo(
             "cantidad",
             "Cantidad",
@@ -295,6 +385,14 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
         ),
     ),
 }
+
+
+def campos_faltantes(tipo: TipoPlanilla, asignados: set[str]) -> list[str]:
+    """Los encabezados de los campos obligatorios sin columna; en ventas hace falta Fecha o Mes (02 §3.4.1)."""
+    faltantes = [c.encabezado for c in CAMPOS[tipo] if c.obligatorio and c.nombre not in asignados]
+    if tipo == "ventas" and not {"fecha", "periodo"} & asignados:
+        faltantes.append("Fecha (o Mes)")
+    return faltantes
 
 
 def _alias_de(tipo: TipoPlanilla) -> dict[str, Campo]:
@@ -351,7 +449,7 @@ def leer_planilla(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
             lectura.columnas_ignoradas.append(str(celda))
         else:
             columnas[posicion] = campo
-    faltantes = [c.encabezado for c in CAMPOS[tipo] if c.obligatorio and c not in columnas.values()]
+    faltantes = campos_faltantes(tipo, {c.nombre for c in columnas.values()})
     if faltantes:
         lectura.errores.append(ErrorFila(indice + 1, "", f"Falta la columna: {', '.join(faltantes)}."))
         return lectura

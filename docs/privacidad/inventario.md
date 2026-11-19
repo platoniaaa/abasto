@@ -12,6 +12,7 @@ guardan datos de referencia de la plataforma.
 | Columna | Dato | Finalidad | Retención |
 |---|---|---|---|
 | `plan.nombre` | Nombre comercial del plan | Mostrar el plan en la plataforma | Mientras el plan exista; no es dato de una persona |
+| `carga_previa.nombre_archivo` | Nombre del archivo que subió la persona (puede traer un nombre propio) | Mostrar qué archivo se está revisando | Hasta confirmar o descartar la carga; TODO(definitiva): purga de cargas previas viejas |
 | `feriado.nombre` | Nombre del feriado legal | Calcular días hábiles y mostrar el feriado | Mientras el feriado esté en el calendario; no es dato de una persona |
 | `configuracion_plataforma.valor` | Valor de un parámetro de la plataforma | Configurar umbrales y límites sin cambiar el código | Cada cambio queda como una fila nueva con su `vigente_desde`; no es dato de una persona |
 | `proveedor.nombre` | Nombre del proveedor de la pyme | Armar y enviar sus órdenes de compra | Mientras el proveedor exista; se borra con la empresa (06 RF-SEG-028) |

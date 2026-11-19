@@ -963,6 +963,39 @@
         "title": "CantidadLinea",
         "type": "object"
       },
+      "CargaNueva": {
+        "additionalProperties": false,
+        "properties": {
+          "nombre_archivo": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Nombre Archivo",
+            "type": "string"
+          },
+          "tamano_bytes": {
+            "minimum": 1.0,
+            "title": "Tamano Bytes",
+            "type": "integer"
+          },
+          "tipo": {
+            "enum": [
+              "proveedores",
+              "productos",
+              "ventas",
+              "stock"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tipo",
+          "nombre_archivo",
+          "tamano_bytes"
+        ],
+        "title": "CargaNueva",
+        "type": "object"
+      },
       "CargaSalida": {
         "properties": {
           "aceptada": {
@@ -2387,6 +2420,33 @@
         "title": "FuncionesPlan",
         "type": "object"
       },
+      "FusionEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "destino": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Destino",
+            "type": "string"
+          },
+          "variantes": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 2,
+            "title": "Variantes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "variantes",
+          "destino"
+        ],
+        "title": "FusionEntrada",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3252,6 +3312,62 @@
           "revision"
         ],
         "title": "Onboarding",
+        "type": "object"
+      },
+      "OpcionesCarga": {
+        "additionalProperties": false,
+        "properties": {
+          "fila_encabezado": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fila Encabezado"
+          },
+          "fusiones": {
+            "items": {
+              "$ref": "#/components/schemas/FusionEntrada"
+            },
+            "maxItems": 500,
+            "title": "Fusiones",
+            "type": "array"
+          },
+          "hoja": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hoja"
+          },
+          "mapeo": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxProperties": 500,
+            "title": "Mapeo",
+            "type": "object"
+          }
+        },
+        "title": "OpcionesCarga",
         "type": "object"
       },
       "OrdenDetalle": {
@@ -7103,6 +7219,314 @@
         "summary": "Descargar Plantilla",
         "tags": [
           "compras"
+        ]
+      }
+    },
+    "/api/v1/cargas/previas": {
+      "post": {
+        "description": "Declara el archivo que se va a subir; responde el id y en cuántas partes mandarlo.",
+        "operationId": "crear_api_v1_cargas_previas_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CargaNueva"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Crear Api V1 Cargas Previas Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Crear",
+        "tags": [
+          "cargas"
+        ]
+      }
+    },
+    "/api/v1/cargas/previas/{carga_id}": {
+      "get": {
+        "description": "Estado, avance, último análisis y resultado de la confirmación.",
+        "operationId": "ver_api_v1_cargas_previas__carga_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "carga_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Carga Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ver Api V1 Cargas Previas  Carga Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "cargas"
+        ]
+      }
+    },
+    "/api/v1/cargas/previas/{carga_id}/analizar": {
+      "post": {
+        "description": "Lee el archivo con las opciones (hoja, fila de encabezados, mapeo, fusiones) y muestra qué se guardaría. No guarda.",
+        "operationId": "analizar_api_v1_cargas_previas__carga_id__analizar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "carga_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Carga Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OpcionesCarga"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cuerpo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Analizar Api V1 Cargas Previas  Carga Id  Analizar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analizar",
+        "tags": [
+          "cargas"
+        ]
+      }
+    },
+    "/api/v1/cargas/previas/{carga_id}/confirmar": {
+      "post": {
+        "description": "Guarda los datos con las opciones revisadas, si ninguna fila tiene errores, y recuerda el mapeo de la empresa.",
+        "operationId": "confirmar_api_v1_cargas_previas__carga_id__confirmar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "carga_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Carga Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OpcionesCarga"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cuerpo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Confirmar Api V1 Cargas Previas  Carga Id  Confirmar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirmar",
+        "tags": [
+          "cargas"
+        ]
+      }
+    },
+    "/api/v1/cargas/previas/{carga_id}/descartar": {
+      "post": {
+        "description": "Descarta la carga y borra el archivo; no se guardó nada.",
+        "operationId": "descartar_api_v1_cargas_previas__carga_id__descartar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "carga_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Carga Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Descartar",
+        "tags": [
+          "cargas"
+        ]
+      }
+    },
+    "/api/v1/cargas/previas/{carga_id}/partes/{numero}": {
+      "post": {
+        "description": "Una parte del archivo (hasta 1 MB); el cuerpo son los bytes. Repetir una parte la reemplaza.",
+        "operationId": "subir_parte_api_v1_cargas_previas__carga_id__partes__numero__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "carga_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Carga Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "numero",
+            "required": true,
+            "schema": {
+              "title": "Numero",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Subir Parte Api V1 Cargas Previas  Carga Id  Partes  Numero  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Subir Parte",
+        "tags": [
+          "cargas"
         ]
       }
     },
