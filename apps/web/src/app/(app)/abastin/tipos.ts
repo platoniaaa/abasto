@@ -85,7 +85,7 @@ export type Actividad = {
 };
 
 export type Envio = {
-  estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal";
+  estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible";
   numero: number;
   mensaje: string;
 };

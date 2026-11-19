@@ -13,6 +13,7 @@ type Proveedor = {
   canal_pedido: CanalPedido;
   whatsapp_pedidos: string | null;
   portal_url: string | null;
+  portal_disponible: boolean;
 };
 
 const CANALES: Record<CanalPedido, string> = { correo: "Correo", whatsapp: "WhatsApp", portal: "Portal B2B" };
@@ -36,6 +37,9 @@ export default async function Proveedores({ searchParams }: { searchParams: Prom
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
       {sinCorreo > 0 && <Aviso variante="atencion">{sinCorreo === 1 ? "1 proveedor no tiene" : `${sinCorreo} proveedores no tienen`} correo de pedidos: sus órdenes no se pueden enviar desde Abasto.</Aviso>}
+      {r.datos.length > 0 && !r.datos[0].portal_disponible && (
+        <Aviso variante="info">El pedido por portal B2B es del plan Corporativo: en tu plan aparece como no disponible.</Aviso>
+      )}
       {!editar && <Aviso variante="info">Solo un Administrador puede cambiar los correos de pedidos.</Aviso>}
       <div className="tabla-cont" role="region" aria-label="Proveedores" tabIndex={0}>
         <table>
@@ -71,7 +75,9 @@ export default async function Proveedores({ searchParams }: { searchParams: Prom
                       <label className="oculto-visual" htmlFor={`canal-${p.id}`}>Canal de pedido de {p.nombre}</label>
                       <select id={`canal-${p.id}`} name="canal_pedido" defaultValue={p.canal_pedido}>
                         {Object.entries(CANALES).map(([valor, texto]) => (
-                          <option key={valor} value={valor}>{texto}</option>
+                          <option key={valor} value={valor} disabled={valor === "portal" && !p.portal_disponible && p.canal_pedido !== "portal"}>
+                            {valor === "portal" && !p.portal_disponible ? `${texto} (no disponible: plan Corporativo)` : texto}
+                          </option>
                         ))}
                       </select>
                       <label className="oculto-visual" htmlFor={`wsp-${p.id}`}>WhatsApp de pedidos de {p.nombre}</label>
