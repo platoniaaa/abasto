@@ -40,7 +40,8 @@ _SOLICITABLES = "('una_sucursal', 'pago', 'corporativo')"
 
 def upgrade() -> None:
     op.execute("ALTER TABLE abasto.plan DROP CONSTRAINT ck_plan_codigo_valido")
-    op.execute(f"ALTER TABLE abasto.plan ADD CONSTRAINT ck_plan_codigo_valido CHECK (codigo IN {_CODIGOS})")
+    op.execute(f"ALTER TABLE abasto.plan ADD CONSTRAINT ck_plan_codigo_valido CHECK (codigo IN {_CODIGOS}) NOT VALID")
+    op.execute("ALTER TABLE abasto.plan VALIDATE CONSTRAINT ck_plan_codigo_valido")
     op.execute("ALTER TABLE abasto.solicitud_plan_pago DROP CONSTRAINT ck_solicitud_plan_pago_plan_codigo_valido")
     op.execute(
         f"ALTER TABLE abasto.solicitud_plan_pago ADD CONSTRAINT ck_solicitud_plan_pago_plan_codigo_valido "

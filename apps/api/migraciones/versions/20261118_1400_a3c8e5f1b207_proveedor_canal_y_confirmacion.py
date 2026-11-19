@@ -44,7 +44,7 @@ def upgrade() -> None:
         """
         ALTER TABLE abasto.orden_compra
             DROP CONSTRAINT ck_orden_compra_medio_envio_valido,
-            ADD CONSTRAINT ck_orden_compra_medio_envio_valido CHECK (medio_envio IN ('pdf', 'excel', 'correo', 'externo', 'whatsapp', 'portal')),
+            ADD CONSTRAINT ck_orden_compra_medio_envio_valido CHECK (medio_envio IN ('pdf', 'excel', 'correo', 'externo', 'whatsapp', 'portal')) NOT VALID,
             ADD COLUMN proveedor_enlace_hash text,
             ADD COLUMN proveedor_confirmada_en timestamptz,
             ADD COLUMN proveedor_fecha_entrega date,
@@ -54,6 +54,7 @@ def upgrade() -> None:
             ADD CONSTRAINT ck_orden_compra_despacho_tras_confirmar CHECK (proveedor_despachada_en IS NULL OR proveedor_confirmada_en IS NOT NULL)
         """
     )
+    op.execute("ALTER TABLE abasto.orden_compra VALIDATE CONSTRAINT ck_orden_compra_medio_envio_valido")
 
 
 def downgrade() -> None:
