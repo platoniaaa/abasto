@@ -15,7 +15,8 @@ from uuid import UUID, uuid4
 
 import pytest
 from cuentas.test_aprobacion_canal import _config, whatsapp  # noqa: F401
-from cuentas.test_ciclo_orden import _empresa, _orden
+from cuentas.test_ciclo_orden import _empresa as _empresa_gratis
+from cuentas.test_ciclo_orden import _orden
 from cuentas.test_comprador_digital import (  # noqa: F401
     CORREO_PV1,
     DALE,
@@ -33,6 +34,14 @@ from abasto_api.canales.mensajeria import WhatsAppSimulado
 from abasto_api.compras import enlace_proveedor, proveedor_confirma
 from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.trabajos.correo import ResultadoTrabajoCorreo
+
+
+def _empresa(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, str]]:
+    """En Premium: los canales correo y WhatsApp son de Premium y Corporativo (decisión del fundador del 18-11-2026)."""
+    empresa, cab = _empresa_gratis(cuentas, nombre, correo)
+    cuentas.cambiar_plan(empresa, "pago")
+    return empresa, cab
+
 
 PUBLICA = "/api/v1/proveedor/pedido"
 WSP_PV1 = "+56 9 1234 5678"

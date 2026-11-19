@@ -362,7 +362,7 @@ async def novedades_recientes(sesion: AsyncSession, dias: int = 7) -> Sequence[A
 class AvisoDueno:
     """Un aviso de Abastin al dueño por su canal (correo o WhatsApp), para entregar después de confirmar."""
 
-    canal: Literal["correo", "whatsapp"]
+    canal: Literal["correo", "whatsapp", "teams"]
     usuario_id: UUID
     nombre: str
     correo: str
@@ -390,7 +390,7 @@ async def avisos_de_atraso(sesion: AsyncSession, atrasadas: Sequence[UUID]) -> l
         return []
     from abasto_api.compras import aprobacion  # noqa: PLC0415
 
-    if (await aprobacion.leer(sesion)).canal != "whatsapp":
+    if (await aprobacion.leer(sesion)).canal not in ("whatsapp", "teams"):
         return []
     avisos: list[AvisoDueno] = []
     for f in await sesion.execute(

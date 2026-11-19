@@ -32,7 +32,9 @@ class MensajeCanal:
     nombre: str
     texto: str
     enlace: str
-    orden_id: UUID
+    orden_id: UUID | None
+    canal: str = "whatsapp"
+    """`whatsapp` o `teams`: Teams va simulado igual que WhatsApp (TODO(definitiva): Microsoft Graph)."""
 
 
 class CanalMensajeria(Protocol):
@@ -68,8 +70,10 @@ class WhatsAppSimulado:
         return salida
 
 
-def nuevo_mensaje(empresa_id: UUID, usuario_id: UUID, nombre: str, texto: str, enlace: str, orden_id: UUID) -> MensajeCanal:
-    return MensajeCanal(uuid4(), datetime.now(UTC), empresa_id, usuario_id, nombre, texto, enlace, orden_id)
+def nuevo_mensaje(
+    empresa_id: UUID, usuario_id: UUID, nombre: str, texto: str, enlace: str, orden_id: UUID | None, canal: str = "whatsapp"
+) -> MensajeCanal:
+    return MensajeCanal(uuid4(), datetime.now(UTC), empresa_id, usuario_id, nombre, texto, enlace, orden_id, canal)
 
 
 def carpeta_whatsapp(entorno: Mapping[str, str] = os.environ) -> Path:

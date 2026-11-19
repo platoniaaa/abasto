@@ -26,7 +26,7 @@ MENSAJES_DE_HISTORIA: Final = 40
 
 TEXTO_TOPE: Final = (
     "Tu empresa usó todo el tope de Abastin de este mes en su plan ({usado} de {tope} USD). Vuelve el próximo mes o pide el plan"
-    " Pago. El resto de Abasto funciona igual."
+    " Premium. El resto de Abasto funciona igual."
 )
 
 _USO_DEL_MES = text(
@@ -204,3 +204,34 @@ async def listar(sesion: AsyncSession) -> Sequence[Any]:
             )
         )
     ).all()
+
+
+EVENTO_TOPE_CERCANO: Final = "ia.tope_cercano"
+EVENTO_TOPE_ALCANZADO: Final = "ia.tope_alcanzado"
+
+
+async def avisar_cruce(sesion: AsyncSession, antes: Uso, despues: Uso) -> str | None:
+    """Avisa a los Administradores al cruzar el 80 % (umbral de configuración) y el 100 % del tope del mes, una vez por cruce.
+
+    Sin estado guardado: el cruce solo ocurre una vez en el mes, porque el uso del mes no baja. Devuelve el evento emitido.
+    """
+    from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415
+
+    mes = (await sesion.execute(text("SELECT to_char(now() AT TIME ZONE 'America/Santiago', 'YYYY-MM')"))).scalar_one()
+    porcentaje = round(despues.fraccion * 100)
+    if despues.alcanzado and not antes.alcanzado:
+        evento, texto = (
+            EVENTO_TOPE_ALCANZADO,
+            f"Abastin llegó al 100 % del tope de IA de este mes ({despues.usado_usd:.2f} de {despues.tope_usd:.2f} USD). "
+            "Hasta el próximo mes no consulta el modelo; el resto de Abasto funciona igual.",
+        )
+    elif despues.aviso and not antes.aviso:
+        evento, texto = (
+            EVENTO_TOPE_CERCANO,
+            f"Abastin ya usó el {porcentaje} % del tope de IA de este mes "
+            f"({despues.usado_usd:.2f} de {despues.tope_usd:.2f} USD).",
+        )
+    else:
+        return None
+    await emitir_evento(sesion, evento, ContenidoEvento(proceso_id=f"{evento}:{mes}", texto=texto))
+    return evento

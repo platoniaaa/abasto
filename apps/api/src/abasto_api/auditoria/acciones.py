@@ -102,6 +102,7 @@ class Accion(StrEnum):
     ORDEN_COMPRA_CARGADA_EN_PORTAL = "orden_compra.cargada_en_portal"
     EMPRESA_CONDICIONES_CAMBIADAS = "empresa.condiciones_cambiadas"
     PRECIOS_PLANES_CAMBIADOS = "precios_planes.cambiados"
+    TOPE_IA_CAMBIADO = "plan.tope_ia_cambiado"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -217,6 +218,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.ORDEN_COMPRA_CARGADA_EN_PORTAL: "Cargó una orden de compra en el portal del proveedor",
     Accion.EMPRESA_CONDICIONES_CAMBIADAS: "Cambió el plan o las condiciones de una empresa",
     Accion.PRECIOS_PLANES_CAMBIADOS: "Cambió los precios de los planes",
+    Accion.TOPE_IA_CAMBIADO: "Cambió el tope mensual de gasto de IA de un plan",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
 

@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api import planes
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_plataforma
 from abasto_api.controles import dependencias_de_plataforma
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -419,6 +420,28 @@ async def guardar_precios(
             motivo=cuerpo.motivo.strip(),
             revision_vista=revision,
         )
+
+
+# --- tope mensual de gasto de IA por plan (decisión del fundador del 18-11-2026)
+
+
+class TopeIaEntrada(ModeloEntrada):
+    codigo: Literal["prueba", "gratis", "una_sucursal", "pago", "corporativo"]
+    ia_tope_mensual_usd: Annotated[Decimal, Field(ge=0, le=10000, decimal_places=2)]
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+@enrutador.get("/topes_ia", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
+async def ver_topes_ia(solicitud: Request) -> list[dict[str, Any]]:
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return await planes.topes_ia(sesion)
+
+
+@enrutador.put("/topes_ia", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
+async def guardar_tope_ia(solicitud: Request, cuerpo: TopeIaEntrada) -> list[dict[str, Any]]:
+    """Una versión nueva del plan con el tope cambiado; rige desde la consulta siguiente de cada empresa, auditada."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return await planes.cambiar_tope_ia(sesion, cuerpo.codigo, cuerpo.ia_tope_mensual_usd, cuerpo.motivo.strip())
 
 
 # --- contratación directa y condiciones (01 RF-PLAT-073.CA4; decisión del fundador del 18-11-2026)

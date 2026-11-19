@@ -9,13 +9,21 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from cuentas.test_ciclo_orden import _empresa
+from cuentas.test_ciclo_orden import _empresa as _empresa_gratis
 from cuentas.test_comprador_digital import CORREO_PV1, _bandeja, _por_proveedor, _revisar, encolador  # noqa: F401
 from cuentas.test_flujo_compra import _subir, _xlsx
 from utiles_correo import EncoladorFalso
 
 from abasto_api.canales.mensajeria import WhatsAppSimulado
 from abasto_api.rutas import aprobacion_canal
+
+
+def _empresa(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, str]]:
+    """En Premium: los canales correo y WhatsApp son de Premium y Corporativo (decisión del fundador del 18-11-2026)."""
+    empresa, cab = _empresa_gratis(cuentas, nombre, correo)
+    cuentas.cambiar_plan(empresa, "pago")
+    return empresa, cab
+
 
 RUTA = "/api/v1/abastin/aprobacion"
 

@@ -28,8 +28,11 @@ from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.permisos import MATRIZ, Accion
 from abasto_api.revision_fila import comprobar_revision
 
-Canal = Literal["app", "correo", "whatsapp"]
-CANALES: Final = ("app", "correo", "whatsapp")
+Canal = Literal["app", "correo", "whatsapp", "teams"]
+CANALES: Final = ("app", "correo", "whatsapp", "teams")
+CANALES_SOLO_APP: Final = ("app",)
+"""Gratis, prueba de 30 días y «1 sucursal»: solo la app. `canales_mensajeria` del plan (Premium, Corporativo) suma el resto."""
+TEXTO_CANAL_NO_HABILITADO: Final = "Tu plan aprueba solo en la app. Correo, WhatsApp y Teams vienen con Premium y Corporativo."
 VIGENCIA_ENLACE: Final = timedelta(hours=48)
 """TODO(definitiva): clave `abastin_enlace_aprobacion_horas` de `configuracion_plataforma`."""
 MOTIVO_SOBRE_MAXIMO: Final = "Abastin no la propone: supera el monto máximo por pedido que fijó el dueño."
@@ -55,7 +58,15 @@ class ConfigAprobacion:
     revision: int = 1
 
 
+async def canales_permitidos(sesion: AsyncSession) -> tuple[str, ...]:
+    """Los canales que el plan efectivo deja elegir (decisión del fundador del 18-11-2026)."""
+    from abasto_api.planes import ClaveFuncion, funcion_habilitada  # noqa: PLC0415 -- planes importa avisos
+
+    return CANALES if await funcion_habilitada(sesion, ClaveFuncion.CANALES_MENSAJERIA) else CANALES_SOLO_APP
+
+
 async def leer(sesion: AsyncSession) -> ConfigAprobacion:
+    """La configuración vigente. Si el plan ya no permite el canal guardado (bajó de plan o venció la prueba), rige `app`."""
     f = (
         await sesion.execute(
             text(
@@ -67,7 +78,7 @@ async def leer(sesion: AsyncSession) -> ConfigAprobacion:
         )
     ).one()
     return ConfigAprobacion(
-        f.canal,
+        f.canal if f.canal in await canales_permitidos(sesion) else "app",
         None if f.aprobadores is None else tuple(f.aprobadores),
         f.monto,
         tuple(sorted(f.dias)),
@@ -103,7 +114,11 @@ async def guardar(
 ) -> ConfigAprobacion:
     """Guarda la configuración del dueño, auditada. Los aprobadores deben tener el permiso de aprobar hoy."""
     if canal not in CANALES:
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige app, correo o WhatsApp.")
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige app, correo, WhatsApp o Teams.")
+    if canal not in await canales_permitidos(sesion):
+        raise ErrorAbasto(
+            CodigoError.FUNCION_NO_HABILITADA, mensaje=TEXTO_CANAL_NO_HABILITADO, detalle={"funcion": "canales_mensajeria"}
+        )
     if not dias or any(d not in range(1, 8) for d in dias):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige al menos un día de revisión.")
     if aprobadores is not None:
@@ -183,7 +198,7 @@ async def exigir_bajo_maximo(sesion: AsyncSession, orden_id: UUID) -> None:
 class Aviso:
     """Un aviso por enviar después de confirmar: a quién, por qué canal y con qué enlace (el token viaja solo aquí)."""
 
-    canal: Literal["correo", "whatsapp"]
+    canal: Literal["correo", "whatsapp", "teams"]
     usuario_id: UUID
     nombre: str
     correo: str

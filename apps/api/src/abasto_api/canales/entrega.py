@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from html import escape
 from uuid import UUID
 
+from abasto_api.abastin.matutino import AvisoMatutino
 from abasto_api.canales.mensajeria import CanalMensajeria, nuevo_mensaje
 from abasto_api.compras.aprobacion import Aviso
 from abasto_api.compras.proveedor_confirma import AvisoDueno
@@ -43,8 +44,10 @@ async def entregar(
         enlace = enlace_de(web_url_base, aviso.token)
         texto = texto_del_aviso(aviso, enlace)
         try:
-            if aviso.canal == "whatsapp" and whatsapp is not None:
-                await whatsapp.enviar(nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id))
+            if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
+                await whatsapp.enviar(
+                    nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id, aviso.canal)
+                )
                 salidos += 1
             elif aviso.canal == "correo" and correo is not None:
                 await correo.enviar(
@@ -89,8 +92,10 @@ async def entregar_al_dueno(
         enlace = enlace_de_orden(web_url_base, aviso.orden_id)
         texto = f"Hola {aviso.nombre}, soy Abastin. {aviso.texto} Ver la orden: {enlace}"
         try:
-            if aviso.canal == "whatsapp" and whatsapp is not None:
-                await whatsapp.enviar(nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id))
+            if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
+                await whatsapp.enviar(
+                    nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id, aviso.canal)
+                )
                 salidos += 1
             elif aviso.canal == "correo" and correo is not None:
                 await correo.enviar(
@@ -110,5 +115,50 @@ async def entregar_al_dueno(
         except Exception as error:  # noqa: BLE001 -- el aviso es un atajo: la OC muestra el estado igual
             obtener_registrador("api").error(
                 f"no salió el aviso de Abastin por {aviso.canal} ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
+            )
+    return salidos
+
+
+PLANTILLA_MATUTINO = "abastin_matutino"
+
+
+def enlace_de_revision(web_url_base: str) -> str:
+    return f"{web_url_base.rstrip('/')}/abastin"
+
+
+async def entregar_matutino(
+    avisos: Sequence[AvisoMatutino],
+    empresa_id: UUID,
+    web_url_base: str,
+    correo: AdaptadorCorreo | None,
+    whatsapp: CanalMensajeria | None,
+) -> int:
+    """El mensaje matutino de Abastin por su canal, con el enlace para revisar y aprobar en «Abastin propone»."""
+    salidos = 0
+    enlace = enlace_de_revision(web_url_base)
+    for aviso in avisos:
+        texto = f"{aviso.texto} Revisa y aprueba: {enlace}"
+        try:
+            if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
+                await whatsapp.enviar(nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, None, aviso.canal))
+                salidos += 1
+            elif aviso.canal == "correo" and correo is not None:
+                await correo.enviar(
+                    MensajeCorreo(
+                        plantilla=PLANTILLA_MATUTINO,
+                        destinatario=aviso.correo,
+                        asunto="Abastin: lo que conviene pedir hoy",
+                        texto=texto,
+                        html=f'<p>{escape(aviso.texto)}</p><p><a href="{escape(enlace)}">Revisar y aprobar</a></p>',
+                        enlaces=(enlace,),
+                        entidad="empresa",
+                        entidad_id=empresa_id,
+                        empresa_id=empresa_id,
+                    )
+                )
+                salidos += 1
+        except Exception as error:  # noqa: BLE001 -- el mensaje es un atajo: la tarjeta de Inicio sigue
+            obtener_registrador("api").error(
+                f"no salió el mensaje matutino por {aviso.canal} ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
             )
     return salidos

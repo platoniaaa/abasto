@@ -49,6 +49,7 @@ async def revisar_empresas(motor: AsyncEngine, trabajo_id: str, opciones: Opcion
 
     Con `opciones`, después de confirmar cada empresa entrega los avisos de aprobación de su canal (correo o WhatsApp).
     """
+    from abasto_api.abastin import matutino  # noqa: PLC0415
     from abasto_api.compras import comprador  # noqa: PLC0415 -- el trabajador carga el motor solo al usarlo
 
     revisadas = fallidas = 0
@@ -56,9 +57,10 @@ async def revisar_empresas(motor: AsyncEngine, trabajo_id: str, opciones: Opcion
         try:
             async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
                 revision = await comprador.revisar(sesion, "automatica")
+                matutinos = tuple(await matutino.avisos(sesion))
             revisadas += 1
-            if opciones is not None and (revision.avisos or revision.novedades):
-                await _entregar(opciones, empresa_id, revision.avisos, revision.novedades)
+            if opciones is not None and (revision.avisos or revision.novedades or matutinos):
+                await _entregar(opciones, empresa_id, revision.avisos, revision.novedades, matutinos)
         except Exception as error:  # noqa: BLE001 -- una empresa no detiene a las demás; el error va al monitoreo
             fallidas += 1
             capturar_excepcion(error, trabajo_id)
@@ -68,7 +70,13 @@ async def revisar_empresas(motor: AsyncEngine, trabajo_id: str, opciones: Opcion
     return {"revisadas": revisadas, "fallidas": fallidas}
 
 
-async def _entregar(opciones: OpcionesCorreo, empresa_id: UUID, avisos: tuple[Any, ...], novedades: tuple[Any, ...] = ()) -> None:
+async def _entregar(
+    opciones: OpcionesCorreo,
+    empresa_id: UUID,
+    avisos: tuple[Any, ...],
+    novedades: tuple[Any, ...] = (),
+    matutinos: tuple[Any, ...] = (),
+) -> None:
     from abasto_api.canales import entrega  # noqa: PLC0415
     from abasto_api.canales.mensajeria import CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp  # noqa: PLC0415
     from abasto_api.correo.adaptador import AdaptadorCorreo, crear_adaptador_correo  # noqa: PLC0415
@@ -83,6 +91,7 @@ async def _entregar(opciones: OpcionesCorreo, empresa_id: UUID, avisos: tuple[An
         correo = None
     await entrega.entregar(avisos, empresa_id, opciones.web_url_base, correo, whatsapp)
     await entrega.entregar_al_dueno(novedades, empresa_id, opciones.web_url_base, correo, whatsapp)
+    await entrega.entregar_matutino(matutinos, empresa_id, opciones.web_url_base, correo, whatsapp)
 
 
 def registrar_revision_diaria(app: procrastinate.App, motor: AsyncEngine, opciones: OpcionesCorreo | None = None) -> None:

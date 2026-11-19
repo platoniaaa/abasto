@@ -127,7 +127,9 @@ class Empresa(BloqueAutoriaEditable, Base):
         ),
         CheckConstraint("char_length(razon_social) BETWEEN 2 AND 120", name="razon_social_largo"),
         CheckConstraint("abastin_revision_hora BETWEEN 0 AND 23", name="abastin_revision_hora_valida"),
-        CheckConstraint("abastin_canal_aprobacion IN ('app', 'correo', 'whatsapp')", name="abastin_canal_aprobacion_valido"),
+        CheckConstraint(
+            "abastin_canal_aprobacion IN ('app', 'correo', 'whatsapp', 'teams')", name="abastin_canal_aprobacion_valido"
+        ),
         CheckConstraint("abastin_monto_maximo_clp > 0", name="abastin_monto_maximo_positivo"),
         CheckConstraint("abastin_dias_revision <@ '{1,2,3,4,5,6,7}'::smallint[]", name="abastin_dias_revision_validos"),
         CheckConstraint("char_length(nombre_fantasia) BETWEEN 2 AND 80", name="nombre_fantasia_largo"),

@@ -4,6 +4,7 @@
 - `GET /abastin/aprobacion/enlace/{token}`: qué propuesta trae el enlace (sin aprobar nada).
 - `POST /abastin/aprobacion/responder`: «dale» o «no» con el token. Exige la sesión de la persona y `ordenes_compra.aprobar`,
   igual que el botón; «dale» además exige la marca `confirmacion = "dale"`. El enlace es de un solo uso y vence.
+- `GET /abastin/matutino`: el resumen matutino de lo que conviene pedir (tarjeta de Inicio). Ver: `productos.ver`.
 - `GET /dev/whatsapp`: los mensajes simulados de la persona en su empresa. Solo existe en el ambiente local (404 en los demás).
 """
 
@@ -15,6 +16,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from abasto_api.abastin import matutino
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.canales import entrega
 from abasto_api.canales.mensajeria import CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp
@@ -40,13 +42,15 @@ class PersonaAprobadora(BaseModel):
 
 
 class ConfigAprobacionSalida(BaseModel):
-    canal: Literal["app", "correo", "whatsapp"]
+    canal: Literal["app", "correo", "whatsapp", "teams"]
     aprobadores: list[UUID] | None
     """Nula = todas las personas con permiso de aprobar."""
     monto_maximo_clp: float | None
     dias: list[int]
     hora: int | None
     personas: list[PersonaAprobadora]
+    canales_permitidos: list[str]
+    """Los que el plan deja elegir: Gratis, prueba y «1 sucursal» solo `app`; Premium y Corporativo, todos."""
     whatsapp_simulado: bool
     """`True` en local: el canal WhatsApp escribe en la bandeja `/dev/whatsapp` en vez de enviar."""
     revision: int
@@ -54,7 +58,7 @@ class ConfigAprobacionSalida(BaseModel):
 
 
 class ConfigAprobacionEntrada(ModeloEntrada):
-    canal: Literal["app", "correo", "whatsapp"]
+    canal: Literal["app", "correo", "whatsapp", "teams"]
     aprobadores: list[UUID] | None = None
     monto_maximo_clp: Annotated[Decimal | None, Field(gt=0, le=Decimal("999999999999"))] = None
     dias: Annotated[list[Annotated[int, Field(ge=1, le=7)]], Field(min_length=1, max_length=7)]
@@ -73,7 +77,7 @@ class RespuestaEntrada(ModeloEntrada):
     respuesta: Annotated[str, Field(min_length=1, max_length=10)]
     confirmacion: Literal["dale"] | None = None
     """«dale» exige la misma marca que el botón «Dale, aprobar y enviar»."""
-    canal: Literal["correo", "whatsapp"] = "correo"
+    canal: Literal["correo", "whatsapp", "teams"] = "correo"
 
 
 class RespuestaSalida(BaseModel):
@@ -90,6 +94,7 @@ class MensajeWhatsApp(BaseModel):
     texto: str
     enlace: str
     token: str
+    canal: str = "whatsapp"
 
 
 def _identidad(solicitud: Request) -> ContextoSolicitud:
@@ -136,6 +141,7 @@ async def entregar_al_dueno(solicitud: Request, avisos: Sequence[AvisoDueno], em
 async def _salida(solicitud: Request, config: aprobacion.ConfigAprobacion) -> ConfigAprobacionSalida:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         personas = await aprobacion.personas_que_aprueban(sesion)
+        permitidos = await aprobacion.canales_permitidos(sesion)
     return ConfigAprobacionSalida(
         canal=config.canal,
         aprobadores=None if config.aprobadores is None else list(config.aprobadores),
@@ -143,6 +149,7 @@ async def _salida(solicitud: Request, config: aprobacion.ConfigAprobacion) -> Co
         dias=list(config.dias),
         hora=config.hora,
         personas=[PersonaAprobadora(id=p.id, nombre=p.nombre) for p in personas],
+        canales_permitidos=list(permitidos),
         whatsapp_simulado=_ambiente(solicitud) == "local",
         revision=config.revision,
     )
@@ -209,6 +216,57 @@ async def responder(solicitud: Request, cuerpo: RespuestaEntrada) -> RespuestaSa
     return RespuestaSalida(resultado=resultado, numero=salida.numero, estado_envio=salida.estado, mensaje=salida.mensaje)
 
 
+class DestacadoSalida(BaseModel):
+    codigo: str
+    descripcion: str
+    cantidad: float
+    proveedor: str
+    dias_para_agotar: float | None
+    riesgo_de_quiebre: bool
+    porque: str | None
+
+
+class MatutinoSalida(BaseModel):
+    ordenes: int
+    total_clp: float
+    proveedores: list[str]
+    destacados: list[DestacadoSalida]
+    texto: str
+    """El mismo resumen que llega por el canal: números del motor, sin el modelo."""
+    canal: Literal["app", "correo", "whatsapp", "teams"]
+    hora: int | None
+    revisado_en: str | None
+
+
+@enrutador.get("/abastin/matutino", response_model=MatutinoSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_matutino(solicitud: Request) -> MatutinoSalida:
+    """La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastin (decisión del 18-11-2026)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        resumen = await matutino.armar(sesion)
+        config = await aprobacion.leer(sesion)
+    return MatutinoSalida(
+        ordenes=resumen.ordenes,
+        total_clp=float(resumen.total_clp),
+        proveedores=list(resumen.proveedores),
+        destacados=[
+            DestacadoSalida(
+                codigo=d.codigo,
+                descripcion=d.descripcion,
+                cantidad=float(d.cantidad),
+                proveedor=d.proveedor,
+                dias_para_agotar=None if d.dias_para_agotar is None else float(d.dias_para_agotar),
+                riesgo_de_quiebre=d.riesgo_de_quiebre,
+                porque=d.porque,
+            )
+            for d in resumen.destacados
+        ],
+        texto=matutino.texto(resumen),
+        canal=config.canal,
+        hora=config.hora,
+        revisado_en=None if config.ultima_en is None else config.ultima_en.isoformat(),
+    )
+
+
 @enrutador.get("/dev/whatsapp", response_model=list[MensajeWhatsApp], dependencies=dependencias_de_empresa(Accion.CUENTA_PROPIA))
 async def bandeja_whatsapp(solicitud: Request) -> list[MensajeWhatsApp]:
     """Solo en local: lo que «WhatsApp» le mandó a esta persona en esta empresa y a los proveedores de la empresa."""
@@ -227,6 +285,7 @@ async def bandeja_whatsapp(solicitud: Request) -> list[MensajeWhatsApp]:
             texto=m["texto"],
             enlace=m["enlace"],
             token=m["enlace"].rsplit("/", 1)[-1],
+            canal=m.get("canal", "whatsapp"),
         )
         for m in sorted(
             [*canal.leer(empresa_id, identidad.usuario_id), *canal.leer(empresa_id, UUID(int=0))],

@@ -204,7 +204,8 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
         await conversaciones.guardar_respuesta(
             sesion, conversacion_id, identidad.usuario_id, respuesta.texto, respuesta.herramientas, respuesta.llamadas
         )
-        uso = await conversaciones.uso(sesion)
+        antes, uso = uso, await conversaciones.uso(sesion)
+        await conversaciones.avisar_cruce(sesion, antes, uso)
     return RespuestaAbastin(
         disponible=True,
         texto=respuesta.texto,

@@ -606,3 +606,58 @@ _CATALOGO = text(
 async def planes_elegibles(sesion: AsyncSession) -> list[dict[str, Any]]:
     """Los planes de pago que se ofrecen, con su versión vigente (nombre y límites salen de la base, no del código)."""
     return [dict(f) for f in (await sesion.execute(_CATALOGO, {"codigos": list(PLANES_OFRECIDOS)})).mappings()]
+
+
+# --- tope mensual de gasto de IA por plan, configurable desde /plataforma (decisión del fundador del 18-11-2026)
+
+PLANES_CON_TOPE_IA: Final = ("prueba", "gratis", "una_sucursal", "pago", "corporativo")
+TOPE_IA_MAXIMO_USD: Final = Decimal(10000)
+_COLUMNAS_PLAN: Final = (
+    "codigo, nombre, limite_sucursales, limite_usuarios, limite_productos, red_multisucursal, abastin_permanente, conectores, "
+    "canales_mensajeria, cobro_en_linea, onboarding_conversacional, portal_b2b, precio_mensual_clp"
+)
+_TOPES = text(
+    "SELECT c.codigo, v.nombre, v.ia_tope_mensual_usd FROM unnest(CAST(:codigos AS text[])) WITH ORDINALITY AS c (codigo, orden) "
+    "CROSS JOIN LATERAL app.plan_vigente(c.codigo) v WHERE v.id IS NOT NULL ORDER BY c.orden"
+)
+_NUEVA_VERSION_TOPE = text(
+    f"INSERT INTO abasto.plan ({_COLUMNAS_PLAN}, ia_tope_mensual_usd, vigente_desde, motivo) "
+    f"SELECT {_COLUMNAS_PLAN}, :tope, now(), :motivo FROM app.plan_vigente(:codigo)"
+)
+
+
+async def topes_ia(sesion: AsyncSession) -> list[dict[str, Any]]:
+    """El tope mensual de IA (USD) de la versión vigente de cada plan, desde el contexto de plataforma."""
+    return [
+        {"codigo": f.codigo, "nombre": f.nombre, "ia_tope_mensual_usd": float(f.ia_tope_mensual_usd)}
+        for f in await sesion.execute(_TOPES, {"codigos": list(PLANES_CON_TOPE_IA)})
+    ]
+
+
+async def cambiar_tope_ia(sesion: AsyncSession, codigo: str, tope: Decimal, motivo: str) -> list[dict[str, Any]]:
+    """Una versión nueva del plan con el tope cambiado (la tabla es de solo inserción) y la auditoría con el antes y el después.
+
+    Rige en la consulta siguiente de cada empresa del plan; los `limites_propios` de una empresa siguen encima.
+    """
+    from abasto_api.auditoria.acciones import Accion as AccionAuditada  # noqa: PLC0415
+    from abasto_api.auditoria.registro import registrar_auditoria  # noqa: PLC0415
+
+    if codigo not in PLANES_CON_TOPE_IA:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Ese plan no existe.")
+    if not Decimal(0) <= tope <= TOPE_IA_MAXIMO_USD:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=f"El tope va de 0 a {TOPE_IA_MAXIMO_USD} USD al mes.")
+    antes = {t["codigo"]: t["ia_tope_mensual_usd"] for t in await topes_ia(sesion)}
+    nuevo = float(tope.quantize(Decimal("0.01")))
+    if antes.get(codigo) != nuevo:
+        await sesion.execute(_NUEVA_VERSION_TOPE, {"codigo": codigo, "tope": tope.quantize(Decimal("0.01")), "motivo": motivo})
+        await registrar_auditoria(
+            sesion,
+            AccionAuditada.TOPE_IA_CAMBIADO,
+            "plan",
+            None,
+            {"codigo": codigo, "ia_tope_mensual_usd": antes.get(codigo)},
+            {"codigo": codigo, "ia_tope_mensual_usd": nuevo},
+            {"codigo": codigo, "motivo": motivo},
+            sin_empresa=True,
+        )
+    return await topes_ia(sesion)
