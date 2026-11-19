@@ -129,6 +129,21 @@
       "comprador",
       "encargado_sucursal"
     ],
+    "traslados.aprobar": [
+      "administrador"
+    ],
+    "traslados.despachar": [
+      "administrador",
+      "encargado_sucursal"
+    ],
+    "traslados.editar": [
+      "administrador",
+      "comprador"
+    ],
+    "traslados.recibir": [
+      "administrador",
+      "encargado_sucursal"
+    ],
     "usuarios.confirmar_cambio_correo": [
       "administrador"
     ],
@@ -171,6 +186,10 @@
     "soporte.autorizar": "autorizar el acceso de soporte",
     "sucursales.gestionar": "cambiar las sucursales",
     "sucursales.ver": "ver las sucursales",
+    "traslados.aprobar": "aprobar traslados",
+    "traslados.despachar": "preparar y despachar traslados",
+    "traslados.editar": "armar o anular traslados",
+    "traslados.recibir": "recibir traslados",
     "usuarios.confirmar_cambio_correo": "confirmar el cambio de correo",
     "usuarios.gestionar": "gestionar los usuarios y las invitaciones",
     "usuarios.ver": "ver los usuarios y las invitaciones"

@@ -19,6 +19,7 @@ from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, norma
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos
+from abasto_motor.red import numero as numero_motor
 from abasto_motor.reposicion import Parametros, calcular, dias_de_ventana, explicar
 
 MAX_ERRORES: Final = 200
@@ -343,7 +344,25 @@ _ITEMS = text(
            + coalesce((SELECT sum(rl.cantidad)
                          FROM abasto.recepcion r JOIN abasto.recepcion_linea rl ON rl.recepcion_id = r.id
                         WHERE rl.producto_id = par.producto_id AND r.sucursal_id = par.sucursal_id
-                          AND r.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0) AS transito
+                          AND r.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0)
+           -- Traslados (00 §6.2, decisión del 18-11-2026): lo aprobado que todavía no sale y el saldo de lo enviado vienen
+           -- en camino al destino, más lo recibido después de la última foto.
+           + coalesce((SELECT sum(CASE WHEN t.estado IN ('aprobado', 'en_preparacion') THEN tl.cantidad_enviada
+                                       ELSE greatest(0, tl.cantidad_enviada - tl.cantidad_recibida) END)
+                         FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
+                        WHERE t.estado IN ('aprobado', 'en_preparacion', 'enviado', 'recibido_parcial')
+                          AND tl.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id), 0)
+           + coalesce((SELECT sum(tr.cantidad)
+                         FROM abasto.traslado_recepcion tr JOIN abasto.traslado t ON t.id = tr.traslado_id
+                        WHERE tr.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id
+                          AND tr.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0) AS transito,
+           -- Y salen del origen: lo aprobado queda comprometido, y lo despachado después de la última foto todavía está en ella.
+           coalesce((SELECT sum(tl.cantidad_enviada)
+                       FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
+                      WHERE tl.producto_id = par.producto_id AND t.sucursal_origen_id = par.sucursal_id
+                        AND (t.estado IN ('aprobado', 'en_preparacion')
+                             OR (t.estado IN ('enviado', 'recibido_parcial', 'recibido')
+                                 AND t.fecha_envio > coalesce(f.fecha_datos, '-infinity'::date)))), 0) AS saliente
       FROM pares par
       JOIN abasto.producto p ON p.id = par.producto_id AND p.eliminado_en IS NULL
       JOIN abasto.sucursal s ON s.id = par.sucursal_id AND s.activa AND s.eliminado_en IS NULL
@@ -384,6 +403,15 @@ def _d(valor: float | None) -> Decimal | None:
     return None if valor is None else Decimal(str(round(valor, 4)))
 
 
+def _pasos_saliente(item: Any) -> list[str]:
+    if not item.saliente or item.stock is None:
+        return []
+    return [
+        f"De tu stock, {numero_motor(float(item.saliente))} u ya están en traslados aprobados o despachados: no cuentan "
+        "como disponibles."
+    ]
+
+
 async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
     """Calcula con lo cargado y deja una corrida nueva, que pasa a ser la vigente."""
     limites = (await sesion.execute(text("SELECT min(fecha) AS desde, max(fecha) AS hasta FROM abasto.venta"))).one()
@@ -396,7 +424,8 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
         {
             "producto_id": str(f.producto_id),
             "sucursal_id": str(f.sucursal_id),
-            "stock": _f(f.stock),
+            # El disponible: lo que ya salió o está comprometido en un traslado no se cuenta dos veces.
+            "stock": None if f.stock is None else float(f.stock - f.saliente),
             "transito": _f(f.transito),
             "plazo": _f(f.plazo),
             "minimo": _f(f.minimo),
@@ -469,7 +498,7 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
                 "dias_para_agotar": None if r["dias_para_agotar"] is None else round(Decimal(str(r["dias_para_agotar"])), 2),
                 "exceso": _d(r["exceso"]),
                 "motivo": r["motivo"],
-                "explicacion": explicar(r, dias, parametros) + traslados.pasos_de_red(r, red),
+                "explicacion": explicar(r, dias, parametros) + _pasos_saliente(origen) + traslados.pasos_de_red(r, red),
             }
         )
     if filas:

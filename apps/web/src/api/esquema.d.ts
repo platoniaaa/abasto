@@ -1864,6 +1864,223 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/traslados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar
+         * @description Los traslados de la empresa (el Encargado, los que tocan sus sucursales).
+         */
+        get: operations["listar_api_v1_traslados_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traslados/desde_sugeridos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desde Sugeridos
+         * @description Un borrador por origen × destino con lo sugerido (04 RF-TRA-002.CA1). Las cantidades salen del motor.
+         */
+        post: operations["desde_sugeridos_api_v1_traslados_desde_sugeridos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traslados/indicadores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Indicadores
+         * @description Venta perdida estimada y plata liberada de la bodega, o `faltan_datos` con el motivo (04 RF-TRA-009).
+         */
+        get: operations["indicadores_api_v1_traslados_indicadores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traslados/{traslado_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalle */
+        get: operations["detalle_api_v1_traslados__traslado_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traslados/{traslado_id}/anular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Anular
+         * @description Anula un traslado que no ha salido; uno aprobado, solo el Administrador (04 RF-TRA-005).
+         */
+        post: operations["anular_api_v1_traslados__traslado_id__anular_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traslados/{traslado_id}/aprobar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aprobar
+         * @description `borrador` → `aprobado`, solo el Administrador.
+         */
+        post: operations["aprobar_api_v1_traslados__traslado_id__aprobar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traslados/{traslado_id}/enviar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enviar
+         * @description `aprobado` o `en_preparacion` → `enviado` con lo que salió (04 RF-TRA-003).
+         */
+        post: operations["enviar_api_v1_traslados__traslado_id__enviar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traslados/{traslado_id}/lineas/{linea_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar Linea
+         * @description Cambia la cantidad de una línea del borrador (04 RF-TRA-002.CA4).
+         */
+        patch: operations["cambiar_linea_api_v1_traslados__traslado_id__lineas__linea_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/traslados/{traslado_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documento
+         * @description El documento de traslado para preparar el despacho y firmar la entrega (04 RF-TRA-007.CA3).
+         */
+        get: operations["documento_api_v1_traslados__traslado_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traslados/{traslado_id}/preparar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preparar
+         * @description `aprobado` → `en_preparacion`, por el origen.
+         */
+        post: operations["preparar_api_v1_traslados__traslado_id__preparar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traslados/{traslado_id}/recibir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recibir
+         * @description Recepción total o parcial (04 RF-TRA-004); con `terminar`, deja de esperar lo que falta.
+         */
+        post: operations["recibir_api_v1_traslados__traslado_id__recibir_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/traslados_sugeridos": {
         parameters: {
             query?: never;
@@ -2208,6 +2425,16 @@ export interface components {
             /** Precio Acordado Clp */
             precio_acordado_clp?: number | string | null;
         };
+        /** CantidadLinea */
+        CantidadLinea: {
+            /** Cantidad */
+            cantidad: number | string;
+            /**
+             * Traslado Linea Id
+             * Format: uuid
+             */
+            traslado_linea_id: string;
+        };
         /** CargaSalida */
         CargaSalida: {
             /** Aceptada */
@@ -2387,6 +2614,11 @@ export interface components {
             /** Nivel Servicio */
             nivel_servicio: number;
         };
+        /** Creados */
+        Creados: {
+            /** Traslados */
+            traslados: string[];
+        };
         /**
          * CrearInvitacion
          * @description `POST /api/v1/invitaciones`.
@@ -2455,6 +2687,11 @@ export interface components {
             motivo_descarte: "no_responde" | "no_califica" | "precio" | "prefiere_gratis" | "otro";
             /** Motivo Descarte Texto */
             motivo_descarte_texto?: string | null;
+        };
+        /** DesdeSugeridosEntrada */
+        DesdeSugeridosEntrada: {
+            /** Resultado Traslado Ids */
+            resultado_traslado_ids?: string[] | null;
         };
         /**
          * EmpresaActiva
@@ -2627,15 +2864,6 @@ export interface components {
             /** Proveedor */
             proveedor: string;
         };
-        /** EnvioEntrada */
-        EnvioEntrada: {
-            /**
-             * Medio Envio
-             * @default externo
-             * @enum {string}
-             */
-            medio_envio: "pdf" | "excel" | "externo";
-        };
         /** EnvioSalida */
         EnvioSalida: {
             /**
@@ -2656,6 +2884,13 @@ export interface components {
             fila: number;
             /** Mensaje */
             mensaje: string;
+        };
+        /** Estado */
+        Estado: {
+            /** Estado */
+            estado: string;
+            /** Estado Texto */
+            estado_texto: string;
         };
         /** EstadoAbastin */
         EstadoAbastin: {
@@ -3183,23 +3418,6 @@ export interface components {
             /** Plazo Dias */
             plazo_dias: number;
         };
-        /** RecepcionEntrada */
-        RecepcionEntrada: {
-            /**
-             * Fecha Recepcion
-             * Format: date
-             */
-            fecha_recepcion: string;
-            /** Lineas */
-            lineas: components["schemas"]["LineaRecibidaEntrada"][];
-            /** Numero Documento */
-            numero_documento?: string | null;
-            /**
-             * Orden Compra Id
-             * Format: uuid
-             */
-            orden_compra_id: string;
-        };
         /** RecepcionRegistrada */
         RecepcionRegistrada: {
             /** Estado */
@@ -3225,6 +3443,25 @@ export interface components {
             registrada_por: string | null;
             /** Unidades */
             unidades: number;
+        };
+        /** RecepcionSalida */
+        RecepcionSalida: {
+            /** Cantidad */
+            cantidad: number;
+            /** Codigo */
+            codigo: string;
+            /**
+             * Fecha Recepcion
+             * Format: date
+             */
+            fecha_recepcion: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Registrada Por */
+            registrada_por: string | null;
         };
         /** RespuestaAbastin */
         RespuestaAbastin: {
@@ -3545,6 +3782,97 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** TrasladoDetalle */
+        TrasladoDetalle: {
+            /** Lineas */
+            lineas: components["schemas"]["TrasladoLineaSalida"][];
+            /** Recepciones */
+            recepciones: components["schemas"]["RecepcionSalida"][];
+            traslado: components["schemas"]["TrasladoResumen"];
+        };
+        /** TrasladoLineaSalida */
+        TrasladoLineaSalida: {
+            /** Cantidad Enviada */
+            cantidad_enviada: number;
+            /** Cantidad Recibida */
+            cantidad_recibida: number;
+            /** Cantidad Sugerida */
+            cantidad_sugerida: number | null;
+            /** Codigo */
+            codigo: string;
+            /** Costo Unitario Clp */
+            costo_unitario_clp: number | null;
+            /** Descripcion */
+            descripcion: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Motivo Cambio */
+            motivo_cambio: string | null;
+            /** Unidad Base */
+            unidad_base: string | null;
+        };
+        /** TrasladoResumen */
+        TrasladoResumen: {
+            /** Aprobado En */
+            aprobado_en: string | null;
+            /** Aprobado Por */
+            aprobado_por: string | null;
+            /**
+             * Creado En
+             * Format: date-time
+             */
+            creado_en: string;
+            /** Creado Por */
+            creado_por: string | null;
+            /** Destino */
+            destino: string;
+            /** Destino Mio */
+            destino_mio: boolean;
+            /** Enviado En */
+            enviado_en: string | null;
+            /** Enviado Por */
+            enviado_por: string | null;
+            /** Estado */
+            estado: string;
+            /** Estado Texto */
+            estado_texto: string;
+            /** Fecha Envio */
+            fecha_envio: string | null;
+            /** Fecha Recepcion */
+            fecha_recepcion: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lineas */
+            lineas: number;
+            /** Motivo Anulacion */
+            motivo_anulacion: string | null;
+            /** Numero */
+            numero: number;
+            /** Origen */
+            origen: string;
+            /** Origen Mio */
+            origen_mio: boolean;
+            /** Preparado En */
+            preparado_en: string | null;
+            /** Preparado Por */
+            preparado_por: string | null;
+            /** Recibido En */
+            recibido_en: string | null;
+            /** Revision */
+            revision: number;
+            /** Tiene Diferencia */
+            tiene_diferencia: boolean;
+            /** Tipo */
+            tipo: string;
+            /** Valor Clp */
+            valor_clp: number;
+        };
         /** UsoAbastin */
         UsoAbastin: {
             /** Alcanzado */
@@ -3613,6 +3941,57 @@ export interface components {
             mes: string;
             /** Unidades */
             unidades: number;
+        };
+        /** EnvioEntrada */
+        abasto_api__rutas__compras__EnvioEntrada: {
+            /**
+             * Medio Envio
+             * @default externo
+             * @enum {string}
+             */
+            medio_envio: "pdf" | "excel" | "externo";
+        };
+        /** RecepcionEntrada */
+        abasto_api__rutas__compras__RecepcionEntrada: {
+            /**
+             * Fecha Recepcion
+             * Format: date
+             */
+            fecha_recepcion: string;
+            /** Lineas */
+            lineas: components["schemas"]["LineaRecibidaEntrada"][];
+            /** Numero Documento */
+            numero_documento?: string | null;
+            /**
+             * Orden Compra Id
+             * Format: uuid
+             */
+            orden_compra_id: string;
+        };
+        /** EnvioEntrada */
+        abasto_api__rutas__traslados__EnvioEntrada: {
+            /** Fecha Envio */
+            fecha_envio?: string | null;
+            /**
+             * Lineas
+             * @default []
+             */
+            lineas: components["schemas"]["CantidadLinea"][];
+        };
+        /** RecepcionEntrada */
+        abasto_api__rutas__traslados__RecepcionEntrada: {
+            /** Fecha Recepcion */
+            fecha_recepcion?: string | null;
+            /**
+             * Lineas
+             * @default []
+             */
+            lineas: components["schemas"]["CantidadLinea"][];
+            /**
+             * Terminar
+             * @default false
+             */
+            terminar: boolean;
         };
     };
     responses: never;
@@ -5219,7 +5598,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["EnvioEntrada"] | null;
+                "application/json": components["schemas"]["abasto_api__rutas__compras__EnvioEntrada"] | null;
             };
         };
         responses: {
@@ -6193,7 +6572,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RecepcionEntrada"];
+                "application/json": components["schemas"]["abasto_api__rutas__compras__RecepcionEntrada"];
             };
         };
         responses: {
@@ -6747,6 +7126,357 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_api_v1_traslados_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["TrasladoResumen"][];
+                    };
+                };
+            };
+        };
+    };
+    desde_sugeridos_api_v1_traslados_desde_sugeridos_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DesdeSugeridosEntrada"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Creados"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    indicadores_api_v1_traslados_indicadores_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    detalle_api_v1_traslados__traslado_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                traslado_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrasladoDetalle"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anular_api_v1_traslados__traslado_id__anular_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                traslado_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MotivoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aprobar_api_v1_traslados__traslado_id__aprobar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                traslado_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enviar_api_v1_traslados__traslado_id__enviar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                traslado_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["abasto_api__rutas__traslados__EnvioEntrada"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Estado"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cambiar_linea_api_v1_traslados__traslado_id__lineas__linea_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                traslado_id: string;
+                linea_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    documento_api_v1_traslados__traslado_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                traslado_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preparar_api_v1_traslados__traslado_id__preparar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                traslado_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recibir_api_v1_traslados__traslado_id__recibir_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                traslado_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["abasto_api__rutas__traslados__RecepcionEntrada"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Estado"];
+                };
             };
             /** @description Validation Error */
             422: {

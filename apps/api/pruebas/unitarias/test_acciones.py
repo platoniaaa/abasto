@@ -36,6 +36,14 @@ ACCIONES_DE_04 = frozenset(
         "abastin.aprobacion_por_canal",
         "empresa.condiciones_cambiadas",
         "precios_planes.cambiados",
+        # Traslados con aprobación, despacho y recepción (00 §6.2, decisión del fundador del 18-11-2026).
+        "traslado.creado",
+        "traslado.linea_cambiada",
+        "traslado.aprobado",
+        "traslado.preparado",
+        "traslado.enviado",
+        "traslado.recibido",
+        "traslado.anulado",
     }
 )
 

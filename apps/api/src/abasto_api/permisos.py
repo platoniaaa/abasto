@@ -84,6 +84,10 @@ class Accion(StrEnum):
     ORDENES_COMPRA_APROBAR = "ordenes_compra.aprobar"
     ORDENES_COMPRA_ENVIAR = "ordenes_compra.enviar"
     RECEPCIONES_REGISTRAR = "recepciones.registrar"
+    TRASLADOS_EDITAR = "traslados.editar"
+    TRASLADOS_APROBAR = "traslados.aprobar"
+    TRASLADOS_DESPACHAR = "traslados.despachar"
+    TRASLADOS_RECIBIR = "traslados.recibir"
 
 
 FILA_DE_01: Mapping[Accion, str] = MappingProxyType(
@@ -138,6 +142,7 @@ TIPO: Mapping[Accion, TipoAccion] = MappingProxyType(
         Accion.EMPRESA_BORRADO_PEDIR: TipoAccion.BORRADO,
         Accion.EMPRESA_BORRADO_CANCELAR: TipoAccion.BORRADO,
         Accion.ORDENES_COMPRA_APROBAR: TipoAccion.APROBACION,
+        Accion.TRASLADOS_APROBAR: TipoAccion.APROBACION,
     }
 )
 """El tipo de las acciones que no son `OTRA`."""
@@ -176,6 +181,10 @@ TEXTO_DE_ACCION: Mapping[Accion, str] = MappingProxyType(
         Accion.ORDENES_COMPRA_APROBAR: "aprobar órdenes de compra",
         Accion.ORDENES_COMPRA_ENVIAR: "enviar órdenes de compra",
         Accion.RECEPCIONES_REGISTRAR: "registrar recepciones",
+        Accion.TRASLADOS_EDITAR: "armar o anular traslados",
+        Accion.TRASLADOS_APROBAR: "aprobar traslados",
+        Accion.TRASLADOS_DESPACHAR: "preparar y despachar traslados",
+        Accion.TRASLADOS_RECIBIR: "recibir traslados",
     }
 )
 
@@ -225,6 +234,12 @@ EXPLICITAS: Mapping[Accion, frozenset[Actor]] = MappingProxyType(
         Accion.ORDENES_COMPRA_APROBAR: frozenset({_ADM}),
         Accion.ORDENES_COMPRA_ENVIAR: frozenset({_ADM, _COM}),
         Accion.RECEPCIONES_REGISTRAR: frozenset({_ADM, _COM, _ENC}),
+        # Traslados (decisión del fundador del 18-11-2026): el Comprador y el Administrador los arman desde lo sugerido; solo el
+        # Administrador aprueba; el Encargado del origen prepara y despacha y el del destino recibe (la API revisa la sucursal).
+        Accion.TRASLADOS_EDITAR: frozenset({_ADM, _COM}),
+        Accion.TRASLADOS_APROBAR: frozenset({_ADM}),
+        Accion.TRASLADOS_DESPACHAR: frozenset({_ADM, _ENC}),
+        Accion.TRASLADOS_RECIBIR: frozenset({_ADM, _ENC}),
     }
 )
 """Los actores de cada acción, tal como los dan 01 §3.5 y 00 §9 (las seis columnas de la tabla del plan)."""
