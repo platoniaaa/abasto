@@ -1,0 +1,146 @@
+"use client";
+
+import { type Analisis, GRANULARIDAD, ORIGEN, type Opciones, faltantes, repetidos } from "./carga";
+
+type Props = {
+  archivo: string;
+  analisis: Analisis;
+  opciones: Opciones;
+  error: string | null;
+  alCambiar: (o: Opciones) => void;
+  alRevisar: (o: Opciones) => void;
+  alConfirmar: (o: Opciones) => void;
+  alDescartar: () => void;
+};
+
+/** La revisión antes de guardar (02 RF-DAT-041, 044 y 053): hoja, encabezados, mapeo, qué limpiamos, duplicados y vista previa. */
+export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alRevisar, alConfirmar, alDescartar }: Props) {
+  const nombreCampo = Object.fromEntries(a.campos.map((c) => [c.nombre, c.encabezado]));
+  const mapeoCambio = a.columnas.some((c) => (opciones.mapeo[String(c.posicion)] ?? null) !== c.campo);
+  const fusionesActuales = new Set(opciones.fusiones.map((f) => f.destino));
+  const fusionCambio = JSON.stringify(opciones.fusiones) !== JSON.stringify(a.opciones?.fusiones ?? []);
+  const hojaCambio = opciones.hoja !== a.hoja || opciones.fila_encabezado !== a.fila_encabezado;
+  const pendientes = faltantes(a.campos, opciones.mapeo, a.tipo);
+  const dobles = repetidos(opciones.mapeo);
+  const hayCambios = mapeoCambio || fusionCambio || hojaCambio;
+  const puedeConfirmar = a.lista_para_confirmar && !hayCambios && pendientes.length === 0 && dobles.length === 0;
+
+  function elegir(posicion: number, campo: string) {
+    alCambiar({ ...opciones, mapeo: { ...opciones.mapeo, [String(posicion)]: campo || null } });
+  }
+
+  function fusionar(variantes: string[], destino: string, si: boolean) {
+    const resto = opciones.fusiones.filter((f) => f.destino !== destino);
+    alCambiar({ ...opciones, fusiones: si ? [...resto, { variantes, destino }] : resto });
+  }
+
+  return (
+    <section className="tarjeta mb" aria-labelledby="t-revision">
+      <h2 id="t-revision">Revisa cómo leí «{archivo}»</h2>
+      <p className="sec">Nada se guarda hasta que confirmes. {a.granularidad ? `Lo leo como ${GRANULARIDAD[a.granularidad]}.` : ""}</p>
+      {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+
+      <div className="form-grid">
+        {a.hojas.length > 1 && (
+          <div className="campo">
+            <label htmlFor="hoja">Hoja</label>
+            <select id="hoja" value={opciones.hoja ?? a.hoja} onChange={(e) => alCambiar({ ...opciones, hoja: e.target.value, fila_encabezado: undefined, mapeo: {} })}>
+              {a.hojas.map((h) => <option key={h.nombre} value={h.nombre}>{h.nombre} ({h.filas.toLocaleString("es-CL")} filas)</option>)}
+            </select>
+          </div>
+        )}
+        <div className="campo">
+          <label htmlFor="fila-encabezado">Fila de los títulos</label>
+          <input id="fila-encabezado" type="number" min={1} value={opciones.fila_encabezado ?? a.fila_encabezado} onChange={(e) => alCambiar({ ...opciones, fila_encabezado: Number(e.target.value) || undefined, mapeo: {} })} />
+        </div>
+      </div>
+
+      <h3>Columnas</h3>
+      <div className="tabla-cont" role="region" aria-label="Columnas del archivo" tabIndex={0}>
+        <table>
+          <thead><tr><th scope="col">Columna del archivo</th><th scope="col">Es</th><th scope="col">Cómo la reconocí</th></tr></thead>
+          <tbody>
+            {a.columnas.map((c) => {
+              const valor = opciones.mapeo[String(c.posicion)] ?? "";
+              return (
+                <tr key={c.posicion}>
+                  <td>{c.encabezado}</td>
+                  <td>
+                    <label className="oculto-visual" htmlFor={`col-${c.posicion}`}>Campo de {c.encabezado}</label>
+                    <select id={`col-${c.posicion}`} value={valor} onChange={(e) => elegir(c.posicion, e.target.value)}>
+                      <option value="">No usar esta columna</option>
+                      {a.campos.map((campo) => <option key={campo.nombre} value={campo.nombre}>{campo.encabezado}{campo.obligatorio ? " *" : ""}</option>)}
+                    </select>
+                  </td>
+                  <td>
+                    {ORIGEN[c.origen]}
+                    {c.origen === "similitud" && c.propuesto && valor !== c.propuesto && (
+                      <> · se parece a {nombreCampo[c.propuesto]} ({Math.round((c.similitud ?? 0) * 100)}%){" "}
+                        <button type="button" className="btn sec" onClick={() => elegir(c.posicion, c.propuesto ?? "")}>Usar {nombreCampo[c.propuesto]}</button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {pendientes.length > 0 && <p className="error-campo" role="status">Falta elegir la columna de: {pendientes.join(", ")}.</p>}
+      {dobles.length > 0 && <p className="error-campo" role="status">Elegiste {dobles.map((d) => nombreCampo[d]).join(", ")} para dos columnas; deja solo una.</p>}
+
+      {a.resumen.length > 0 && (
+        <>
+          <h3>Qué limpiamos</h3>
+          <ul aria-label="Qué limpiamos">{a.resumen.map((frase) => <li key={frase}>{frase}</li>)}</ul>
+        </>
+      )}
+
+      {a.duplicados.length > 0 && (
+        <>
+          <h3>Códigos que parecen el mismo</h3>
+          <p className="sec">No los junto solo: marca los que quieras fusionar.</p>
+          <ul className="lista-limpia">
+            {a.duplicados.map((d) => (
+              <li key={d.clave} className="check">
+                <input id={`dup-${d.clave}`} type="checkbox" checked={fusionesActuales.has(d.propuesto)} onChange={(e) => fusionar(d.variantes, d.propuesto, e.target.checked)} />
+                <label htmlFor={`dup-${d.clave}`}>Fusionar {d.variantes.map((v) => `«${v}»`).join(", ")} en «{d.propuesto}»{d.existente ? " (ya está en Abasto)" : ""}</label>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {a.errores.length > 0 && (
+        <div className="aviso error" role="alert">
+          <div>
+            <p><strong>{a.total_errores.toLocaleString("es-CL")} problemas.</strong> Con errores no guardo ninguna fila.</p>
+            <ul>{a.errores.slice(0, 10).map((e) => <li key={`${e.fila}-${e.columna}-${e.mensaje}`}>{e.fila > 0 ? `Fila ${e.fila}: ` : ""}{e.mensaje}</li>)}</ul>
+          </div>
+        </div>
+      )}
+
+      {a.vista_previa.length > 0 && (
+        <>
+          <h3>Así quedan las primeras filas</h3>
+          <div className="tabla-cont" role="region" aria-label="Vista previa" tabIndex={0}>
+            <table>
+              <thead><tr><th scope="col">Fila</th>{Object.keys(a.vista_previa[0].valores).map((k) => <th scope="col" key={k}>{nombreCampo[k] ?? k}</th>)}</tr></thead>
+              <tbody>
+                {a.vista_previa.map((f) => <tr key={f.fila}><td>{f.fila}</td>{Object.entries(f.valores).map(([k, v]) => <td key={k}>{v}</td>)}</tr>)}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <div className="mt">
+        {hayCambios || !a.lista_para_confirmar ? (
+          <button className="btn" type="button" disabled={dobles.length > 0} onClick={() => alRevisar(opciones)}>Revisar con estos cambios</button>
+        ) : null}{" "}
+        <button className="btn" type="button" disabled={!puedeConfirmar} onClick={() => alConfirmar(opciones)}>Confirmar y guardar</button>{" "}
+        <button className="btn sec" type="button" onClick={alDescartar}>Descartar</button>
+      </div>
+    </section>
+  );
+}
