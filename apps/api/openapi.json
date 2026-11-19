@@ -1918,7 +1918,8 @@
               "whatsapp",
               "falta_whatsapp",
               "portal",
-              "falta_portal"
+              "falta_portal",
+              "portal_no_disponible"
             ],
             "title": "Estado",
             "type": "string"
@@ -3769,6 +3770,11 @@
             "title": "Plazo Dias",
             "type": "integer"
           },
+          "portal_disponible": {
+            "default": false,
+            "title": "Portal Disponible",
+            "type": "boolean"
+          },
           "portal_url": {
             "anyOf": [
               {
@@ -4115,7 +4121,8 @@
                   "whatsapp",
                   "falta_whatsapp",
                   "portal",
-                  "falta_portal"
+                  "falta_portal",
+                  "portal_no_disponible"
                 ],
                 "type": "string"
               },

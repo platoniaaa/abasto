@@ -25,12 +25,24 @@ from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import enlace_proveedor
 from abasto_api.compras.enlace_proveedor import Enlace
 from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.planes import plan_efectivo
 
 CanalPedido = Literal["correo", "whatsapp", "portal"]
 CANALES_PEDIDO: Final = ("correo", "whatsapp", "portal")
 ESTADOS_CON_ENLACE: Final = ("enviada", "recepcion_parcial")
 """El enlace sirve mientras la OC está en camino; cerrada o anulada ya no."""
 PLAZO_MAXIMO_FECHA: Final = timedelta(days=365)
+PLAN_CON_PORTAL: Final = "corporativo"
+"""El canal portal B2B es del plan Corporativo; en los demás planes se muestra como no disponible.
+TODO(definitiva): función `portal_b2b` de la versión del plan (ClaveFuncion) en vez del código."""
+TEXTO_PORTAL_NO_DISPONIBLE: Final = "El pedido por portal B2B es del plan Corporativo. Tu plan no lo incluye."
+
+
+async def portal_disponible(sesion: AsyncSession) -> bool:
+    """`True` si el plan efectivo de la empresa es el Corporativo."""
+    return (await plan_efectivo(sesion)).codigo == PLAN_CON_PORTAL
+
+
 TEXTO_ENLACE_NO_SIRVE: Final = "Este enlace ya no sirve: venció, se reemplazó por uno nuevo o la orden ya se cerró."
 
 
@@ -83,6 +95,10 @@ async def cambiar_canal(sesion: AsyncSession, proveedor_id: UUID, canal: str, wh
     ).first()
     if antes is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    if canal == "portal" and not await portal_disponible(sesion):
+        raise ErrorAbasto(
+            CodigoError.FUNCION_NO_HABILITADA, mensaje=TEXTO_PORTAL_NO_DISPONIBLE, detalle={"funcion": "portal_b2b"}
+        )
     numero, url = validar_canal(canal, antes.correo_pedidos, whatsapp, portal)
     await sesion.execute(
         text("UPDATE abasto.proveedor SET canal_pedido = :c, whatsapp_pedidos = :w, portal_url = :p WHERE id = :id"),

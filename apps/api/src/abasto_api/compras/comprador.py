@@ -256,7 +256,7 @@ async def _propuesta_bloqueada(sesion: AsyncSession, orden_id: UUID) -> Any:
     return fila
 
 
-EstadoEnvio = Literal["en_cola", "falta_correo", "whatsapp", "falta_whatsapp", "portal", "falta_portal"]
+EstadoEnvio = Literal["en_cola", "falta_correo", "whatsapp", "falta_whatsapp", "portal", "falta_portal", "portal_no_disponible"]
 """`en_cola`: el correo va al trabajador. `whatsapp` y `portal`: sigue la ruta. `falta_*`: falta el dato."""
 
 
@@ -310,6 +310,8 @@ async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
     if fila.canal_pedido == "whatsapp":
         return Envio("whatsapp" if fila.whatsapp_pedidos else "falta_whatsapp", orden_id, fila.numero)
     if fila.canal_pedido == "portal":
+        if not await proveedor_confirma.portal_disponible(sesion):
+            return Envio("portal_no_disponible", orden_id, fila.numero)
         return Envio("portal" if fila.portal_url else "falta_portal", orden_id, fila.numero)
     if fila.correo_estado == "pendiente":
         return Envio("en_cola", orden_id, fila.numero)

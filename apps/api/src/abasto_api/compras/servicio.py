@@ -165,6 +165,14 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
 async def _cargar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
     lectura.errores.extend(_repetidos(lectura, "codigo", "Código proveedor"))
     lectura.errores.extend(_canal_sin_dato(lectura))
+    from abasto_api.compras import proveedor_confirma  # noqa: PLC0415 -- proveedor_confirma importa planes
+
+    if not await proveedor_confirma.portal_disponible(sesion):
+        lectura.errores.extend(
+            ErrorFila(n, "Canal de pedido", proveedor_confirma.TEXTO_PORTAL_NO_DISPONIBLE)
+            for n, f in lectura.filas
+            if f.get("canal") == "portal"
+        )
     return 0 if lectura.errores else await _guardar_proveedores(sesion, lectura)
 
 

@@ -2624,7 +2624,7 @@ export interface components {
              * Estado
              * @enum {string}
              */
-            estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal";
+            estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible";
             /** Mensaje */
             mensaje: string;
             /** Numero */
@@ -3241,6 +3241,11 @@ export interface components {
             nombre: string;
             /** Plazo Dias */
             plazo_dias: number;
+            /**
+             * Portal Disponible
+             * @default false
+             */
+            portal_disponible: boolean;
             /** Portal Url */
             portal_url: string | null;
             /** Whatsapp Pedidos */
@@ -3347,7 +3352,7 @@ export interface components {
         /** RespuestaSalida */
         RespuestaSalida: {
             /** Estado Envio */
-            estado_envio: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal") | null;
+            estado_envio: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible") | null;
             /** Mensaje */
             mensaje: string;
             /** Numero */

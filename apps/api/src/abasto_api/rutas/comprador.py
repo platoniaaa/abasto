@@ -42,6 +42,9 @@ TEXTO_FALTA_WHATSAPP = (
 TEXTO_PORTAL = (
     "Aprobaste la OC N° {numero}. Carga este pedido en el portal de {proveedor}: te dejé el Excel y el CSV en la orden."
 )
+TEXTO_PORTAL_NO_DISPONIBLE = (
+    "La OC N° {numero} quedó aprobada, pero el pedido por portal es del plan Corporativo. Cambia el canal del proveedor."
+)
 TEXTO_FALTA_PORTAL = (
     "La OC N° {numero} quedó aprobada, pero falta la dirección del portal del proveedor. Complétala en Proveedores."
 )
@@ -160,6 +163,8 @@ class ProveedorSalida(BaseModel):
     canal_pedido: Literal["correo", "whatsapp", "portal"]
     whatsapp_pedidos: str | None
     portal_url: str | None
+    portal_disponible: bool = False
+    """El canal portal B2B es del plan Corporativo: en los demás se muestra como no disponible."""
 
 
 class CanalEntrada(ModeloEntrada):
@@ -282,7 +287,12 @@ async def _responder_envio(solicitud: Request, identidad: ContextoSolicitud, env
 
         proveedor = await avisar_portal(solicitud, identidad, envio.orden_id)
         return EnvioSalida(estado="portal", numero=numero, mensaje=TEXTO_PORTAL.format(numero=numero, proveedor=proveedor))
-    textos = {"falta_correo": TEXTO_FALTA_CORREO, "falta_whatsapp": TEXTO_FALTA_WHATSAPP, "falta_portal": TEXTO_FALTA_PORTAL}
+    textos = {
+        "falta_correo": TEXTO_FALTA_CORREO,
+        "falta_whatsapp": TEXTO_FALTA_WHATSAPP,
+        "falta_portal": TEXTO_FALTA_PORTAL,
+        "portal_no_disponible": TEXTO_PORTAL_NO_DISPONIBLE,
+    }
     return EnvioSalida(estado=envio.estado, numero=numero, mensaje=textos[envio.estado].format(numero=numero))
 
 
@@ -305,7 +315,8 @@ async def enviar_correo(solicitud: Request, orden_id: UUID) -> EnvioSalida:
 @enrutador.get("/proveedores", response_model=list[ProveedorSalida], dependencies=dependencias_de_empresa(Accion.PROVEEDORES_VER))
 async def proveedores(solicitud: Request) -> list[ProveedorSalida]:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        return [ProveedorSalida(**f._mapping) for f in await comprador.proveedores(sesion)]
+        portal = await proveedor_confirma.portal_disponible(sesion)
+        return [ProveedorSalida(**f._mapping, portal_disponible=portal) for f in await comprador.proveedores(sesion)]
 
 
 @enrutador.post(
