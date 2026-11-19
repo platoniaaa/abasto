@@ -3,7 +3,7 @@ import { claveCorreoCuenta } from "./tasa";
 import { borrarCuentas, consulta, correoDePrueba, instanciaDePrueba, ipDePrueba, leerBuzon, pedir, registrarYVerificar, type Instancia } from "./pruebas/utiles";
 
 let inst: Instancia;
-beforeAll(async () => { inst = await instanciaDePrueba(); });
+beforeAll(async () => { inst = await instanciaDePrueba({ limiteTasa: true }); });
 afterAll(async () => { await borrarCuentas(inst.pool, "t14-tasa-"); await inst.pool.end(); });
 
 describe("RF-SEG-017.CA1 · límites de tasa de Better Auth en la base", () => {
@@ -26,8 +26,8 @@ describe("RF-SEG-017.CA1 · límites de tasa de Better Auth en la base", () => {
   });
 
   it("RF-SEG-017.CA1 · una petición sin IP también cuenta, en un cubo compartido (decisión 14.7)", async () => {
-    // Fuera de test y desarrollo Better Auth no resuelve IP sin cabecera y usa `no-trusted-ip` (ver ip.test.ts); aquí, con NODE_ENV=test,
-    // usa `127.0.0.1`. En los dos casos es un solo cubo por ruta: el manejador no inventa ninguna IP.
+    // El manejador pone `sin-ip` en `x-forwarded-for` cuando falta: Better Auth no la acepta como IP
+    // y, con NODE_ENV=test, usa `127.0.0.1` (fuera de test, `no-trusted-ip`): un solo cubo por ruta.
     const vistas: (string | null)[] = [];
     const original = inst.auth.handler;
     inst.auth.handler = (peticion: Request) => { vistas.push(peticion.headers.get("x-forwarded-for")); return original(peticion); };
@@ -38,7 +38,7 @@ describe("RF-SEG-017.CA1 · límites de tasa de Better Auth en la base", () => {
       const estados: number[] = [];
       for (let i = 0; i < 6; i++) estados.push((await pedir(inst, "/sign-in/email", { metodo: "POST", ip: "", cuerpo: { email: correo, password: `x-${i}-0000000` } })).status);
       expect(estados).toEqual([401, 401, 401, 401, 401, 429]);
-      expect(vistas).toEqual(Array(6).fill(null));
+      expect(vistas).toEqual(Array(6).fill("sin-ip"));
       const [fila] = await consulta<{ count: number }>(inst.pool, 'SELECT count FROM "rateLimit" WHERE key = $1', ["127.0.0.1|/sign-in/email"]);
       expect(fila.count).toBe(5);
     } finally {

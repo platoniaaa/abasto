@@ -159,7 +159,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       },
     },
     // TODO(definitiva): en local no hay tope, para registrar empresas de prueba seguidas.
-    rateLimit: { enabled: config.ambiente !== "local", storage: "database", customRules: REGLAS_TASA_BETTER_AUTH },
+    rateLimit: { enabled: config.limiteTasa ?? config.ambiente !== "local", storage: "database", customRules: REGLAS_TASA_BETTER_AUTH },
     // 06 RF-SEG-010.CA2: HttpOnly, SameSite=Lax, sin Domain; Secure y `__Secure-` solo con HTTPS (decisión 14.9).
     advanced: {
       useSecureCookies: cookiesSeguras(config.ambiente),

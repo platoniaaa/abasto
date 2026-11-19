@@ -9,6 +9,8 @@ export type ConfiguracionAuth = {
   bdWebUrl: string;
   urlApi: string;
   google: { clientId: string; clientSecret: string } | null;
+  /** Fuerza el límite de tasa aunque el ambiente sea `local` (las pruebas de RF-SEG-017 lo encienden). */
+  limiteTasa?: boolean;
 };
 
 /** Largo mínimo del `secret` de Better Auth. */
