@@ -598,12 +598,20 @@ def _fila_de_encabezado(filas: list[tuple[Any, ...]], tipo: TipoPlanilla) -> int
 
 
 def _abrir(contenido: bytes) -> list[tuple[Any, ...]]:
+    # Import local: `lector` importa de este módulo.
+    from abasto_api.compras.lector import ArchivoInvalido, _revisar_zip, filas_acotadas
+
     try:
+        _revisar_zip(contenido)
         libro = load_workbook(io.BytesIO(contenido), read_only=True, data_only=True)
+    except ArchivoInvalido as error:
+        raise ValorInvalido(str(error)) from None
     except InvalidFileException, zipfile.BadZipFile, KeyError, OSError, ValueError:
         raise ValorInvalido("El archivo no se pudo abrir. Súbelo como Excel (.xlsx).") from None
     try:
-        return [tuple(fila) for fila in libro.worksheets[0].iter_rows(values_only=True)]
+        return filas_acotadas(libro.worksheets[0])
+    except ArchivoInvalido as error:
+        raise ValorInvalido(str(error)) from None
     finally:
         libro.close()
 

@@ -211,3 +211,26 @@ def test_elegir_hoja_y_fila_de_encabezado_a_mano() -> None:
     a = lector.analizar("stock", contenido, "s.xlsx", hoja="Dos", fila_encabezado=2)
     assert (a.hoja, a.fila_encabezado) == ("Dos", 2)
     assert a.lectura.filas == [(3, {"codigo_producto": "A1", "stock": Decimal(3)})]
+
+
+def test_bomba_de_zip_se_rechaza_sin_abrirla() -> None:
+    """Lo descomprimido se suma de `ZipInfo.file_size`: más de 100:1 o de 200 MB no se abre."""
+    import zipfile  # noqa: PLC0415
+
+    bomba = io.BytesIO()
+    with zipfile.ZipFile(bomba, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/worksheets/sheet1.xml", b"0" * (5 * 1024 * 1024))
+    with pytest.raises(lector.ArchivoInvalido) as error:
+        lector.analizar("ventas", bomba.getvalue(), "v.xlsx")
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+    lector.abrir(_xlsx(("Ventas", [["Producto", "Cantidad"], ["A1", 3]])), "v.xlsx")
+
+
+def test_la_lectura_se_corta_en_el_tope_de_filas_y_columnas(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lector, "MAX_COLUMNAS_HOJA", 2)
+    hojas, _ = lector.abrir(_xlsx(("V", [["a", "b", "c", "d"]])), "v.xlsx")
+    assert hojas[0].filas == [("a", "b")]
+    monkeypatch.setattr(lector, "MAX_FILAS_HOJA", 3)
+    with pytest.raises(lector.ArchivoInvalido) as error:
+        lector.abrir(_xlsx(("V", [["x"]] * 4)), "v.xlsx")
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"

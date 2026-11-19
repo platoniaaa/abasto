@@ -54,6 +54,14 @@ LIMITE_COMBINADAS_BYTES: Final = 15 * 1024 * 1024
 no se rellenan: openpyxl no las expone en ese modo. Se informa en la limpieza. TODO(definitiva): rellenarlas leyendo
 `mergeCells` del XML de la hoja."""
 FILAS_VISTA_PREVIA: Final = 15
+DESCOMPRIMIDO_MAX_BYTES: Final = 200 * 1024 * 1024
+"""Tope de lo que ocupa el .xlsx descomprimido (suma de `ZipInfo.file_size`): una bomba de zip se rechaza sin abrirla."""
+RAZON_COMPRESION_MAX: Final = 100
+"""Tope de la razón descomprimido / comprimido del .xlsx (100:1)."""
+MAX_FILAS_HOJA: Final = 1_048_576
+"""El máximo de filas de una hoja de Excel: la lectura se corta ahí, sin leer el resto."""
+MAX_COLUMNAS_HOJA: Final = 256
+"""Columnas que se leen de cada fila; las que siguen no se leen."""
 MAX_ERRORES_ANALISIS: Final = 100
 EXTENSIONES: Final = (".xlsx", ".xlsm", ".csv", ".txt")
 _PALABRAS_TOTAL: Final = ("total", "subtotal", "totales", "totalgeneral", "sumatotal", "granto")
@@ -224,14 +232,20 @@ def _abrir_csv(contenido: bytes, nombre: str) -> tuple[list[Hoja], str, str]:
 
 
 def _revisar_zip(contenido: bytes) -> None:
-    """Macros y vínculos externos se rechazan antes de abrir (RF-DAT-032.CA1)."""
+    """Macros, vínculos externos y bombas de zip se rechazan antes de abrir (RF-DAT-032.CA1)."""
     try:
         with zipfile.ZipFile(io.BytesIO(contenido)) as zip_:
             nombres = zip_.namelist()
+            descomprimido = sum(i.file_size for i in zip_.infolist())
     except zipfile.BadZipFile:
         raise ArchivoInvalido(
             "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no se pudo abrir como Excel. Súbelo como .xlsx o como .csv."
         ) from None
+    if descomprimido > DESCOMPRIMIDO_MAX_BYTES or descomprimido > RAZON_COMPRESION_MAX * max(1, len(contenido)):
+        raise ArchivoInvalido(
+            "ARCHIVO_DEMASIADO_GRANDE",
+            "El libro descomprimido es demasiado grande. Divídelo en archivos más chicos o súbelo como .csv.",
+        )
     if any(n == "xl/vbaProject.bin" or n.startswith(("xl/macrosheets/", "xl/dialogsheets/")) for n in nombres):
         raise ArchivoInvalido("ARCHIVO_CON_MACROS", "El libro trae macros. Guárdalo como .xlsx sin macros y súbelo de nuevo.")
     if any(n.startswith(("xl/externalLinks/", "xl/queryTables/")) or n == "xl/connections.xml" for n in nombres):
@@ -239,6 +253,18 @@ def _revisar_zip(contenido: bytes) -> None:
             "ARCHIVO_CON_VINCULOS",
             "El libro tiene vínculos a otros archivos o conexiones de datos. Copia y pega como valores y súbelo de nuevo.",
         )
+
+
+def filas_acotadas(hoja: Any) -> list[tuple[Any, ...]]:
+    """Las filas de la hoja, hasta `MAX_FILAS_HOJA` y `MAX_COLUMNAS_HOJA`: la iteración se corta, no se lee todo para cortar."""
+    filas: list[tuple[Any, ...]] = []
+    for fila in hoja.iter_rows(values_only=True, max_col=MAX_COLUMNAS_HOJA):
+        if len(filas) >= MAX_FILAS_HOJA:
+            raise ArchivoInvalido(
+                "ARCHIVO_DEMASIADO_GRANDE", f"La hoja tiene más de {MAX_FILAS_HOJA:,} filas. Divídela en archivos más chicos."
+            )
+        filas.append(tuple(fila))
+    return filas
 
 
 def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> list[Hoja]:
@@ -254,7 +280,7 @@ def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> lis
     try:
         visibles = [h for h in libro.worksheets if getattr(h, "sheet_state", "visible") == "visible"] or libro.worksheets
         for numero, hoja in enumerate(visibles):
-            filas = [tuple(f) for f in hoja.iter_rows(values_only=True)]
+            filas = filas_acotadas(hoja)
             rangos = 0
             if not solo_lectura:
                 for rango in list(getattr(hoja, "merged_cells", None) and hoja.merged_cells.ranges or ()):
