@@ -28,7 +28,8 @@ CONFTEST_AISLAMIENTO = RAIZ_REPO / "apps" / "api" / "pruebas" / "aislamiento" / 
 # Las tablas reales con `empresa_id` (Tareas 3 y 4 de B1) se borran antes que `empresa`, para que sus claves foráneas no cuenten.
 _SIN_TABLAS_DE_EMPRESA = (
     "DROP TABLE abasto.mensaje, abasto.consumo_ia, abasto.conversacion, abasto.recepcion_linea, abasto.recepcion, "
-    "abasto.integracion_plan_pago, abasto.resumen_empresa, abasto.resultado_traslado, "
+    "abasto.integracion_plan_pago, abasto.resumen_empresa, abasto.traslado_recepcion, abasto.traslado_linea, abasto.traslado, "
+    "abasto.resultado_traslado, "
     "abasto.onboarding, abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
     "abasto.corrida_motor, abasto.foto_stock, abasto.venta, abasto.producto_proveedor, abasto.producto, abasto.proveedor, "
     "abasto.envio_correo, abasto.clave_idempotencia, abasto.notificacion, abasto.auditoria, "
@@ -474,13 +475,13 @@ def test_aislamiento_convierte_en_error_un_salto_de_modulo(pytester, cuerpo: str
 @pytest.mark.criterio("RF-BD-002.CA2", "RF-BD-002.CA4")
 def test_tablas_de_estado_sin_validar_transicion_detecta_tabla_sin_disparador_y_maquina_sin_sembrar(conexion_desechable) -> None:
     conexion_desechable.execute(
-        "CREATE TABLE abasto.traslado (id uuid PRIMARY KEY, estado text);"
+        "CREATE TABLE abasto.carga_archivo (id uuid PRIMARY KEY, estado text);"
         "CREATE TABLE abasto.demo_estado (id uuid PRIMARY KEY, estado text)"
     )
     assert pares(tablas_de_estado_sin_validar_transicion(conexion_desechable)) == [
         ("maquina_sin_sembrar", "abasto.demo_estado"),
+        ("sin_validar_transicion", "abasto.carga_archivo"),
         ("sin_validar_transicion", "abasto.demo_estado"),
-        ("sin_validar_transicion", "abasto.traslado"),
     ]
 
 

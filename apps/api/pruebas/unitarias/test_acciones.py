@@ -41,6 +41,14 @@ ACCIONES_DE_04 = frozenset(
         "orden_compra.confirmada_por_proveedor",
         "orden_compra.despachada_por_proveedor",
         "orden_compra.cargada_en_portal",
+        # Traslados con aprobación, despacho y recepción (00 §6.2, decisión del fundador del 18-11-2026).
+        "traslado.creado",
+        "traslado.linea_cambiada",
+        "traslado.aprobado",
+        "traslado.preparado",
+        "traslado.enviado",
+        "traslado.recibido",
+        "traslado.anulado",
     }
 )
 

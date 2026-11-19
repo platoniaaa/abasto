@@ -1,10 +1,13 @@
-"""La red del plan Pago en la corrida: traslados sugeridos desde la bodega central (03 RF-MOT-110 y RF-MOT-115; 04 RF-TRA-001).
+"""La red del plan Pago en la corrida: traslados sugeridos desde la bodega central y entre sucursales (03 RF-MOT-110 y
+RF-MOT-115; 04 RF-TRA-001; decisión del fundador del 18-11-2026).
 
 `servicio.correr_calculo` llama a `aplicar_red` entre el cálculo y el guardado, y a `guardar_traslados` después de insertar los
-resultados. Sin `red_multisucursal` o sin bodega central activa no hace nada: la corrida queda sin filas de
-`resultado_traslado` (RF-MOT-110.CA1 y CA2).
+resultados. Sin `red_multisucursal` o con una sola sucursal activa no hace nada: la corrida queda sin filas de
+`resultado_traslado` (RF-MOT-110.CA1 y CA2). Con bodega central, primero reparte la central; después, lo que a una sucursal le
+sigue faltando sale de otra a la que le sobra. El documento que convierte la sugerencia en un traslado está en
+`traslados_ciclo`.
 
-TODO(definitiva): el documento `traslado` (04 RF-TRA-002 a 007: borrador, envío, recepción) y la lógica completa de red.
+TODO(definitiva): la lógica completa de red (escalón y reparto igualando cobertura, 03 RF-MOT-113 y 114).
 """
 
 from collections.abc import Sequence
@@ -16,14 +19,20 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.planes import ClaveFuncion, funcion_habilitada
-from abasto_motor.red import TIPO_ENTRE_SUCURSALES, TrasladoSugerido, explicar_traslado, numero, traslados_desde_central
+from abasto_motor.red import (
+    TrasladoSugerido,
+    explicar_traslado,
+    numero,
+    traslados_desde_central,
+    traslados_entre_sucursales,
+)
 
 _SUCURSALES = text("SELECT id, codigo, nombre, rol FROM abasto.sucursal WHERE activa AND eliminado_en IS NULL ORDER BY codigo")
 
 
 @dataclass
 class Red:
-    """Lo que la corrida sabe de la red: la central, los nombres y los traslados que sugirió."""
+    """Lo que la corrida sabe de la red: la central (si hay), los nombres y los traslados que sugirió."""
 
     central_id: str | None = None
     nombres: dict[str, str] = field(default_factory=dict)
@@ -36,13 +45,15 @@ async def aplicar_red(sesion: AsyncSession, filas: list[dict[str, Any]]) -> Red:
     if not await funcion_habilitada(sesion, ClaveFuncion.RED_MULTISUCURSAL):
         return red
     sucursales = (await sesion.execute(_SUCURSALES)).all()
-    central = next((s for s in sucursales if s.rol == "bodega_central"), None)
-    if central is None:
+    if len(sucursales) < 2:
         return red
-    red.central_id = str(central.id)
+    central = next((s for s in sucursales if s.rol == "bodega_central"), None)
     red.nombres = {str(s.id): s.nombre for s in sucursales}
     codigos = {str(s.id): s.codigo for s in sucursales}
-    red.traslados = traslados_desde_central(filas, red.central_id, codigos)
+    if central is not None:
+        red.central_id = str(central.id)
+        red.traslados = traslados_desde_central(filas, red.central_id, codigos)
+    red.traslados += traslados_entre_sucursales(filas, red.central_id, codigos)
     return red
 
 
@@ -51,7 +62,7 @@ def pasos_de_red(fila: dict[str, Any], red: Red) -> list[str]:
     pasos: list[str] = []
     for traslado in red.traslados:
         if traslado.destino_id == fila["sucursal_id"] and traslado.producto_id == fila["producto_id"]:
-            pasos.extend(explicar_traslado(traslado, red.nombres.get(traslado.origen_id, "la bodega central")))
+            pasos.extend(explicar_traslado(traslado, red.nombres.get(traslado.origen_id, "otra sucursal")))
             pasos.append(
                 f"Con eso te faltan {numero(fila['cantidad_bruta'])} u y la compra queda en {numero(fila['sugerido'])} u."
             )
@@ -77,10 +88,10 @@ async def guardar_traslados(sesion: AsyncSession, corrida_id: UUID, red: Red, id
                 "producto": ids_producto[t.producto_id],
                 "origen": UUID(t.origen_id),
                 "destino": UUID(t.destino_id),
-                "tipo": TIPO_ENTRE_SUCURSALES,
+                "tipo": t.tipo,
                 "cantidad": t.cantidad,
                 "motivo": t.motivo,
-                "explicacion": explicar_traslado(t, red.nombres.get(t.origen_id, "la bodega central")),
+                "explicacion": explicar_traslado(t, red.nombres.get(t.origen_id, "otra sucursal")),
             }
             for t in red.traslados
         ],
@@ -89,8 +100,9 @@ async def guardar_traslados(sesion: AsyncSession, corrida_id: UUID, red: Red, id
 
 _TRASLADOS = text(
     """
-    SELECT t.id, p.codigo, p.descripcion, o.nombre AS origen, d.nombre AS destino, t.sucursal_origen_id,
-           t.sucursal_destino_id, t.tipo, t.cantidad, t.motivo, t.explicacion
+    SELECT t.id, t.producto_id, p.codigo, p.descripcion, o.nombre AS origen, d.nombre AS destino, t.sucursal_origen_id,
+           t.sucursal_destino_id, t.tipo, t.cantidad, t.motivo, t.explicacion,
+           t.cantidad * p.costo_unitario_clp AS valor_clp
       FROM abasto.resultado_traslado t
       JOIN abasto.producto p ON p.id = t.producto_id
       JOIN abasto.sucursal o ON o.id = t.sucursal_origen_id

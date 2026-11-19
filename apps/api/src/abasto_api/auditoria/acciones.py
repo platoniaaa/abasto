@@ -85,6 +85,13 @@ class Accion(StrEnum):
     RECEPCION_REGISTRADA = "recepcion.registrada"
     ORDEN_COMPRA_ANULADA = "orden_compra.anulada"
     ORDEN_COMPRA_SEGUIMIENTO_ENVIADO = "orden_compra.seguimiento_enviado"
+    TRASLADO_CREADO = "traslado.creado"
+    TRASLADO_LINEA_CAMBIADA = "traslado.linea_cambiada"
+    TRASLADO_APROBADO = "traslado.aprobado"
+    TRASLADO_PREPARADO = "traslado.preparado"
+    TRASLADO_ENVIADO = "traslado.enviado"
+    TRASLADO_RECIBIDO = "traslado.recibido"
+    TRASLADO_ANULADO = "traslado.anulado"
     PROVEEDOR_CORREO_CAMBIADO = "proveedor.correo_cambiado"
     ABASTIN_REVISION_HECHA = "abastin.revision_hecha"
     ABASTIN_APROBACION_CONFIGURADA = "abastin.aprobacion_configurada"
@@ -193,6 +200,13 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.RECEPCION_REGISTRADA: "Registró una recepción",
     Accion.ORDEN_COMPRA_ANULADA: "Anuló una orden de compra",
     Accion.ORDEN_COMPRA_SEGUIMIENTO_ENVIADO: "Envió al proveedor el correo de seguimiento de una orden de compra atrasada",
+    Accion.TRASLADO_CREADO: "Armó un traslado desde lo sugerido",
+    Accion.TRASLADO_LINEA_CAMBIADA: "Cambió una línea de un traslado",
+    Accion.TRASLADO_APROBADO: "Aprobó un traslado",
+    Accion.TRASLADO_PREPARADO: "Empezó a preparar un traslado",
+    Accion.TRASLADO_ENVIADO: "Despachó un traslado",
+    Accion.TRASLADO_RECIBIDO: "Registró la recepción de un traslado",
+    Accion.TRASLADO_ANULADO: "Anuló un traslado",
     Accion.PROVEEDOR_CORREO_CAMBIADO: "Cambió el correo de pedidos de un proveedor",
     Accion.ABASTIN_REVISION_HECHA: "Abastin revisó los datos y armó sus propuestas de órdenes de compra",
     Accion.ABASTIN_APROBACION_CONFIGURADA: "Cambió cómo se aprueban las propuestas de Abastin",

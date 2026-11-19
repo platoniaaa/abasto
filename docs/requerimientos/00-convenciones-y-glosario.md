@@ -348,7 +348,7 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 | Stock físico | F | Unidades en la sucursal según la foto diaria. Negativo se usa como 0 y se marca |
 | Foto diaria de stock | — | Stock por producto × sucursal al cierre de un día, cargado por la pyme |
 | Comprometido | C | Unidades en bodega ya vendidas o reservadas que no se pueden vender (por retirar, notas de venta) |
-| Tránsito | T | Saldo de las líneas de OC enviadas o en recepción parcial, más los traslados enviados hacia la sucursal. Un borrador no es tránsito |
+| Tránsito | T | Saldo de las líneas de OC enviadas o en recepción parcial, más el saldo de los traslados aprobados, en preparación, enviados o en recepción parcial hacia la sucursal (decisión del fundador del 18-11-2026). Un borrador no es tránsito |
 | Saldo de línea | — | Cantidad pedida − recibida − cancelada |
 | Pedido pendiente de cliente (backorder) | B | Pedido de cliente aceptado sin stock. En la etapa 1 se trata dentro del comprometido |
 | Posición de inventario | IP | Lo que tienes, más lo que viene, menos lo prometido: IP = máx(0, F) − C + T. Toda decisión de compra usa IP, nunca el físico solo |
@@ -647,14 +647,17 @@ Se agregan `por_aprobar` y `aprobada` a la lista del fundador para cumplir su de
 
 ### 6.2 Traslado (plan Pago)
 
-`borrador → enviado → recibido`, y `borrador → anulado`.
+`borrador → aprobado → en_preparacion → enviado → recibido_parcial → recibido`, y `borrador`, `aprobado` o `en_preparacion → anulado`. Decisión del fundador del 18-11-2026: nada se traslada sin la aprobación de un Administrador; el Encargado de la sucursal de origen prepara y despacha, y el de destino recibe, total o parcial.
 
 | Desde | Hacia | Quién | Condición y efecto |
 |---|---|---|---|
 | (nuevo) | `borrador` | Comprador, Administrador | Desde un traslado o reparto sugerido (`resultado_traslado`) o a mano |
-| `borrador` | `enviado` | Comprador, Administrador, Encargado de la sucursal de origen | Registra cantidades enviadas y `fecha_envio`. Desde aquí cuenta como tránsito para el destino |
-| `borrador` | `anulado` | Comprador, Administrador | Motivo obligatorio |
-| `enviado` | `recibido` | Comprador, Administrador, Encargado de la sucursal de destino | Registra cantidades recibidas. Si difieren de lo enviado, `tiene_diferencia` y aviso |
+| `borrador` | `aprobado` | Administrador | Desde aquí lo aprobado se descuenta del disponible del origen (comprometido) y cuenta como tránsito para el destino |
+| `borrador`, `aprobado`, `en_preparacion` | `anulado` | Comprador o Administrador (`borrador`); Administrador (`aprobado`, `en_preparacion`) | Motivo obligatorio; deja de estar comprometido y de ser tránsito |
+| `aprobado` | `en_preparacion` | Administrador, Encargado de la sucursal de origen | Descarga el documento de traslado para armar el despacho |
+| `aprobado`, `en_preparacion` | `enviado` | Administrador, Encargado de la sucursal de origen | Registra cantidades enviadas y `fecha_envio`. El saldo (enviado − recibido) es tránsito para el destino |
+| `enviado` | `recibido_parcial`, `recibido` | Administrador, Encargado de la sucursal de destino | Registra cantidades recibidas. Si llega todo, o si se da por terminado con menos, `recibido`; si falta y se sigue esperando, `recibido_parcial` |
+| `recibido_parcial` | `recibido` | Administrador, Encargado de la sucursal de destino | Llega el resto o se da por terminado. Si lo recibido difiere de lo enviado, `tiene_diferencia` |
 
 - Terminales: `recibido`, `anulado`. Un traslado enviado no se anula: si no llega, se recibe con cantidad 0 y diferencia.
 - **Bandera `es_atrasado`**: enviado y no recibido después del plazo de la ruta más la misma gracia de la OC (§8.1).

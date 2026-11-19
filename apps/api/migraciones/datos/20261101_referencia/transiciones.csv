@@ -108,6 +108,13 @@ solicitud_plan_pago,llamada_agendada,integrando
 solicitud_plan_pago,solicitada,descartada
 solicitud_plan_pago,solicitada,llamada_agendada
 traslado,_nueva,borrador
+traslado,borrador,aprobado
 traslado,borrador,anulado
-traslado,borrador,enviado
+traslado,aprobado,en_preparacion
+traslado,aprobado,enviado
+traslado,aprobado,anulado
+traslado,en_preparacion,enviado
+traslado,en_preparacion,anulado
+traslado,enviado,recibido_parcial
 traslado,enviado,recibido
+traslado,recibido_parcial,recibido

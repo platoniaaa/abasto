@@ -306,6 +306,21 @@ def test_encargado_de_a1_ve_el_traslado_que_lo_toca(mundo: Mundo) -> None:
     assert r.valor == len(_ids_de(mundo, "resultado_traslado", mundo.datos.a.id))
 
 
+@pytest.mark.bd
+@pytest.mark.criterio("RF-PRU-002.CA3")
+@pytest.mark.parametrize("tabla", ["traslado", "traslado_linea", "traslado_recepcion"])
+def test_encargado_de_a1_ve_los_traslados_que_lo_tocan_y_nada_de_b(mundo: Mundo, tabla: str) -> None:
+    """El traslado y sus hijas los ven el origen y el destino (política `traslado_sucursal` y `padre`), nunca otra empresa.
+
+    Qué hace cada Encargado sobre el traslado (despachar el origen, recibir el destino) lo revisa la API
+    (cuentas/test_traslados.py).
+    """
+    r = intentar(
+        mundo.urls.api, _ctx_encargado_a1(mundo), sql.SQL("SELECT count(*) FROM abasto.{t}").format(t=sql.Identifier(tabla))
+    )
+    assert r.valor == len(_ids_de(mundo, tabla, mundo.datos.a.id)) > 0
+
+
 # ---------------------------------------------------------------- soporte de solo lectura
 
 

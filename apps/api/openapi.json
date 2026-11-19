@@ -935,6 +935,34 @@
         "title": "CanalEntrada",
         "type": "object"
       },
+      "CantidadLinea": {
+        "additionalProperties": false,
+        "properties": {
+          "cantidad": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cantidad"
+          },
+          "traslado_linea_id": {
+            "format": "uuid",
+            "title": "Traslado Linea Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "traslado_linea_id",
+          "cantidad"
+        ],
+        "title": "CantidadLinea",
+        "type": "object"
+      },
       "CargaSalida": {
         "properties": {
           "aceptada": {
@@ -1499,6 +1527,23 @@
         "title": "Corrida",
         "type": "object"
       },
+      "Creados": {
+        "properties": {
+          "traslados": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Traslados",
+            "type": "array"
+          }
+        },
+        "required": [
+          "traslados"
+        ],
+        "title": "Creados",
+        "type": "object"
+      },
       "CrearInvitacion": {
         "additionalProperties": false,
         "description": "`POST /api/v1/invitaciones`.",
@@ -1669,6 +1714,29 @@
           "motivo_descarte"
         ],
         "title": "Descartar",
+        "type": "object"
+      },
+      "DesdeSugeridosEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "resultado_traslado_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultado Traslado Ids"
+          }
+        },
+        "title": "DesdeSugeridosEntrada",
         "type": "object"
       },
       "EmpresaActiva": {
@@ -2084,23 +2152,6 @@
         "title": "EnlaceSalida",
         "type": "object"
       },
-      "EnvioEntrada": {
-        "additionalProperties": false,
-        "properties": {
-          "medio_envio": {
-            "default": "externo",
-            "enum": [
-              "pdf",
-              "excel",
-              "externo"
-            ],
-            "title": "Medio Envio",
-            "type": "string"
-          }
-        },
-        "title": "EnvioEntrada",
-        "type": "object"
-      },
       "EnvioSalida": {
         "properties": {
           "estado": {
@@ -2154,6 +2205,24 @@
           "mensaje"
         ],
         "title": "ErrorFilaSalida",
+        "type": "object"
+      },
+      "Estado": {
+        "properties": {
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "estado_texto": {
+            "title": "Estado Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estado",
+          "estado_texto"
+        ],
+        "title": "Estado",
         "type": "object"
       },
       "EstadoAbastin": {
@@ -4079,49 +4148,6 @@
         "title": "ProveedorSalida",
         "type": "object"
       },
-      "RecepcionEntrada": {
-        "additionalProperties": false,
-        "properties": {
-          "fecha_recepcion": {
-            "format": "date",
-            "title": "Fecha Recepcion",
-            "type": "string"
-          },
-          "lineas": {
-            "items": {
-              "$ref": "#/components/schemas/LineaRecibidaEntrada"
-            },
-            "maxItems": 2000,
-            "minItems": 1,
-            "title": "Lineas",
-            "type": "array"
-          },
-          "numero_documento": {
-            "anyOf": [
-              {
-                "maxLength": 60,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Numero Documento"
-          },
-          "orden_compra_id": {
-            "format": "uuid",
-            "title": "Orden Compra Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "orden_compra_id",
-          "fecha_recepcion",
-          "lineas"
-        ],
-        "title": "RecepcionEntrada",
-        "type": "object"
-      },
       "RecepcionRegistrada": {
         "properties": {
           "estado": {
@@ -4187,6 +4213,48 @@
           "unidades"
         ],
         "title": "RecepcionResumen",
+        "type": "object"
+      },
+      "RecepcionSalida": {
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "fecha_recepcion": {
+            "format": "date",
+            "title": "Fecha Recepcion",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "registrada_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrada Por"
+          }
+        },
+        "required": [
+          "id",
+          "fecha_recepcion",
+          "codigo",
+          "cantidad",
+          "registrada_por"
+        ],
+        "title": "RecepcionSalida",
         "type": "object"
       },
       "RespuestaAbastin": {
@@ -5209,6 +5277,341 @@
         "title": "TokenInvitacion",
         "type": "object"
       },
+      "TrasladoDetalle": {
+        "properties": {
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/TrasladoLineaSalida"
+            },
+            "title": "Lineas",
+            "type": "array"
+          },
+          "recepciones": {
+            "items": {
+              "$ref": "#/components/schemas/RecepcionSalida"
+            },
+            "title": "Recepciones",
+            "type": "array"
+          },
+          "traslado": {
+            "$ref": "#/components/schemas/TrasladoResumen"
+          }
+        },
+        "required": [
+          "traslado",
+          "lineas",
+          "recepciones"
+        ],
+        "title": "TrasladoDetalle",
+        "type": "object"
+      },
+      "TrasladoLineaSalida": {
+        "properties": {
+          "cantidad_enviada": {
+            "title": "Cantidad Enviada",
+            "type": "number"
+          },
+          "cantidad_recibida": {
+            "title": "Cantidad Recibida",
+            "type": "number"
+          },
+          "cantidad_sugerida": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidad Sugerida"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "costo_unitario_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Unitario Clp"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "motivo_cambio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Cambio"
+          },
+          "unidad_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad Base"
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "descripcion",
+          "unidad_base",
+          "cantidad_sugerida",
+          "cantidad_enviada",
+          "cantidad_recibida",
+          "costo_unitario_clp",
+          "motivo_cambio"
+        ],
+        "title": "TrasladoLineaSalida",
+        "type": "object"
+      },
+      "TrasladoResumen": {
+        "properties": {
+          "aprobado_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aprobado En"
+          },
+          "aprobado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aprobado Por"
+          },
+          "creado_en": {
+            "format": "date-time",
+            "title": "Creado En",
+            "type": "string"
+          },
+          "creado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Creado Por"
+          },
+          "destino": {
+            "title": "Destino",
+            "type": "string"
+          },
+          "destino_mio": {
+            "title": "Destino Mio",
+            "type": "boolean"
+          },
+          "enviado_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enviado En"
+          },
+          "enviado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enviado Por"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "estado_texto": {
+            "title": "Estado Texto",
+            "type": "string"
+          },
+          "fecha_envio": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Envio"
+          },
+          "fecha_recepcion": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Recepcion"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lineas": {
+            "title": "Lineas",
+            "type": "integer"
+          },
+          "motivo_anulacion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Anulacion"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "origen": {
+            "title": "Origen",
+            "type": "string"
+          },
+          "origen_mio": {
+            "title": "Origen Mio",
+            "type": "boolean"
+          },
+          "preparado_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparado En"
+          },
+          "preparado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparado Por"
+          },
+          "recibido_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recibido En"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "tiene_diferencia": {
+            "title": "Tiene Diferencia",
+            "type": "boolean"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          },
+          "valor_clp": {
+            "title": "Valor Clp",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "numero",
+          "estado",
+          "estado_texto",
+          "tipo",
+          "origen",
+          "destino",
+          "fecha_envio",
+          "fecha_recepcion",
+          "tiene_diferencia",
+          "motivo_anulacion",
+          "lineas",
+          "valor_clp",
+          "origen_mio",
+          "destino_mio",
+          "creado_por",
+          "creado_en",
+          "aprobado_por",
+          "aprobado_en",
+          "preparado_por",
+          "preparado_en",
+          "enviado_por",
+          "enviado_en",
+          "recibido_en"
+        ],
+        "title": "TrasladoResumen",
+        "type": "object"
+      },
       "UsoAbastin": {
         "properties": {
           "alcanzado": {
@@ -5384,6 +5787,127 @@
           "unidades"
         ],
         "title": "VentaMes",
+        "type": "object"
+      },
+      "abasto_api__rutas__compras__EnvioEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "medio_envio": {
+            "default": "externo",
+            "enum": [
+              "pdf",
+              "excel",
+              "externo"
+            ],
+            "title": "Medio Envio",
+            "type": "string"
+          }
+        },
+        "title": "EnvioEntrada",
+        "type": "object"
+      },
+      "abasto_api__rutas__compras__RecepcionEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "fecha_recepcion": {
+            "format": "date",
+            "title": "Fecha Recepcion",
+            "type": "string"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/LineaRecibidaEntrada"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Lineas",
+            "type": "array"
+          },
+          "numero_documento": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Documento"
+          },
+          "orden_compra_id": {
+            "format": "uuid",
+            "title": "Orden Compra Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "orden_compra_id",
+          "fecha_recepcion",
+          "lineas"
+        ],
+        "title": "RecepcionEntrada",
+        "type": "object"
+      },
+      "abasto_api__rutas__traslados__EnvioEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "fecha_envio": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Envio"
+          },
+          "lineas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CantidadLinea"
+            },
+            "maxItems": 2000,
+            "title": "Lineas",
+            "type": "array"
+          }
+        },
+        "title": "EnvioEntrada",
+        "type": "object"
+      },
+      "abasto_api__rutas__traslados__RecepcionEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "fecha_recepcion": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Recepcion"
+          },
+          "lineas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CantidadLinea"
+            },
+            "maxItems": 2000,
+            "title": "Lineas",
+            "type": "array"
+          },
+          "terminar": {
+            "default": false,
+            "title": "Terminar",
+            "type": "boolean"
+          }
+        },
+        "title": "RecepcionEntrada",
         "type": "object"
       }
     }
@@ -7876,7 +8400,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/EnvioEntrada"
+                    "$ref": "#/components/schemas/abasto_api__rutas__compras__EnvioEntrada"
                   },
                   {
                     "type": "null"
@@ -9801,7 +10325,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RecepcionEntrada"
+                "$ref": "#/components/schemas/abasto_api__rutas__compras__RecepcionEntrada"
               }
             }
           },
@@ -10630,6 +11154,655 @@
         "summary": "Ajustar",
         "tags": [
           "compras"
+        ]
+      }
+    },
+    "/api/v1/traslados": {
+      "get": {
+        "description": "Los traslados de la empresa (el Encargado, los que tocan sus sucursales).",
+        "operationId": "listar_api_v1_traslados_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "items": {
+                      "$ref": "#/components/schemas/TrasladoResumen"
+                    },
+                    "type": "array"
+                  },
+                  "title": "Response Listar Api V1 Traslados Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/desde_sugeridos": {
+      "post": {
+        "description": "Un borrador por origen × destino con lo sugerido (04 RF-TRA-002.CA1). Las cantidades salen del motor.",
+        "operationId": "desde_sugeridos_api_v1_traslados_desde_sugeridos_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DesdeSugeridosEntrada"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cuerpo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creados"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Desde Sugeridos",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/indicadores": {
+      "get": {
+        "description": "Venta perdida estimada y plata liberada de la bodega, o `faltan_datos` con el motivo (04 RF-TRA-009).",
+        "operationId": "indicadores_api_v1_traslados_indicadores_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Indicadores Api V1 Traslados Indicadores Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Indicadores",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/{traslado_id}": {
+      "get": {
+        "operationId": "detalle_api_v1_traslados__traslado_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "traslado_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Traslado Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrasladoDetalle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detalle",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/{traslado_id}/anular": {
+      "post": {
+        "description": "Anula un traslado que no ha salido; uno aprobado, solo el Administrador (04 RF-TRA-005).",
+        "operationId": "anular_api_v1_traslados__traslado_id__anular_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "traslado_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Traslado Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MotivoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Anular",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/{traslado_id}/aprobar": {
+      "post": {
+        "description": "`borrador` → `aprobado`, solo el Administrador.",
+        "operationId": "aprobar_api_v1_traslados__traslado_id__aprobar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "traslado_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Traslado Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aprobar",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/{traslado_id}/enviar": {
+      "post": {
+        "description": "`aprobado` o `en_preparacion` → `enviado` con lo que salió (04 RF-TRA-003).",
+        "operationId": "enviar_api_v1_traslados__traslado_id__enviar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "traslado_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Traslado Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/abasto_api__rutas__traslados__EnvioEntrada"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cuerpo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Estado"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enviar",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/{traslado_id}/lineas/{linea_id}": {
+      "patch": {
+        "description": "Cambia la cantidad de una línea del borrador (04 RF-TRA-002.CA4).",
+        "operationId": "cambiar_linea_api_v1_traslados__traslado_id__lineas__linea_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "traslado_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Traslado Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "linea_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Linea Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Linea",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/{traslado_id}/pdf": {
+      "get": {
+        "description": "El documento de traslado para preparar el despacho y firmar la entrega (04 RF-TRA-007.CA3).",
+        "operationId": "documento_api_v1_traslados__traslado_id__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "traslado_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Traslado Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Documento",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/{traslado_id}/preparar": {
+      "post": {
+        "description": "`aprobado` → `en_preparacion`, por el origen.",
+        "operationId": "preparar_api_v1_traslados__traslado_id__preparar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "traslado_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Traslado Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preparar",
+        "tags": [
+          "traslados"
+        ]
+      }
+    },
+    "/api/v1/traslados/{traslado_id}/recibir": {
+      "post": {
+        "description": "Recepción total o parcial (04 RF-TRA-004); con `terminar`, deja de esperar lo que falta.",
+        "operationId": "recibir_api_v1_traslados__traslado_id__recibir_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "traslado_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Traslado Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/abasto_api__rutas__traslados__RecepcionEntrada"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cuerpo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Estado"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recibir",
+        "tags": [
+          "traslados"
         ]
       }
     },

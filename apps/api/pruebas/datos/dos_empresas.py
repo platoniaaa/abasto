@@ -237,6 +237,48 @@ def _compras(con: Con, e: EmpresaDelConjunto, n: int) -> None:
         )
 
 
+def _traslados(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Un traslado enviado de la primera sucursal a otra de la empresa, con su línea y una recepción parcial."""
+    producto = _producto(con, e)
+    origen = e.sucursales[0]
+    otra = con.execute(
+        "SELECT id FROM abasto.sucursal WHERE empresa_id = %s AND id <> %s ORDER BY codigo LIMIT 1", (e.id, origen)
+    ).fetchone()
+    destino = (
+        otra[0]
+        if otra is not None
+        else _uno(
+            con,
+            "INSERT INTO abasto.sucursal (empresa_id, codigo, nombre) VALUES (%s, 'B8', 'Destino de traslado') RETURNING id",
+            e.id,
+        )
+    )
+    traslado = _uno(
+        con,
+        "INSERT INTO abasto.traslado (empresa_id, numero, sucursal_origen_id, sucursal_destino_id, estado, tipo, fecha_envio) "
+        "VALUES (%s, %s, %s, %s, 'borrador', 'entre_sucursales', current_date) RETURNING id",
+        e.id,
+        n * 100 + 1,
+        origen,
+        destino,
+    )
+    for estado in ("aprobado", "enviado", "recibido_parcial"):
+        con.execute("UPDATE abasto.traslado SET estado = %s WHERE id = %s", (estado, traslado))
+    linea = _uno(
+        con,
+        "INSERT INTO abasto.traslado_linea (empresa_id, traslado_id, producto_id, cantidad_sugerida, cantidad_enviada, "
+        "cantidad_recibida, costo_unitario_clp) VALUES (%s, %s, %s, 5, 5, 2, 1000) RETURNING id",
+        e.id,
+        traslado,
+        producto,
+    )
+    con.execute(
+        "INSERT INTO abasto.traslado_recepcion (empresa_id, traslado_id, traslado_linea_id, producto_id, fecha_recepcion, "
+        "cantidad) VALUES (%s, %s, %s, %s, current_date, 2)",
+        (e.id, traslado, linea, producto),
+    )
+
+
 def _conversaciones(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
     """Una conversación de Abastin del Administrador, con un mensaje y un consumo de IA."""
     conversacion = _uno(
@@ -263,6 +305,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _movimientos,
     _motor,
     _compras,
+    _traslados,
     _conversaciones,
     _auditoria,
     _notificacion,
@@ -293,6 +336,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("corrida_motor", "resultado_motor", "ajuste_manual", "resultado_traslado"), _motor),
     **dict.fromkeys(("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea"), _compras),
     **dict.fromkeys(("conversacion", "mensaje", "consumo_ia"), _conversaciones),
+    **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),
 }
 """Qué fábrica deja las filas de cada tabla con `empresa_id` (más `empresa`)."""
 
