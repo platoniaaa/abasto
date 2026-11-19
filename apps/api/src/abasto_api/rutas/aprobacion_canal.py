@@ -1,7 +1,8 @@
 """Rutas de la aprobación por canal (05 §3.15.2): configuración del dueño, respuesta por enlace y bandeja local de WhatsApp.
 
 - `GET/PUT /abastin/aprobacion`: canal, aprobadores, monto máximo, días y hora. Ver: `productos.ver`; cambiar: `empresa.editar`.
-- `GET /abastin/aprobacion/enlace/{token}`: qué propuesta trae el enlace (sin aprobar nada).
+- `POST /abastin/aprobacion/enlace` con `{token}` en el cuerpo: qué propuesta trae el enlace (sin aprobar nada). El token
+  no va en la ruta, para que no quede en registros de acceso ni de proxies.
 - `POST /abastin/aprobacion/responder`: «dale» o «no» con el token. Exige la sesión de la persona y `ordenes_compra.aprobar`,
   igual que el botón; «dale» además exige la marca `confirmacion = "dale"`. El enlace es de un solo uso y vence.
 - `GET /abastin/matutino`: el resumen matutino de lo que conviene pedir (tarjeta de Inicio). Ver: `productos.ver`.
@@ -184,15 +185,20 @@ async def guardar_configuracion(
     return await _salida(solicitud, config)
 
 
-@enrutador.get(
-    "/abastin/aprobacion/enlace/{token}",
+class EnlaceEntrada(ModeloEntrada):
+    token: Annotated[str, Field(min_length=20, max_length=100)]
+
+
+@enrutador.post(
+    "/abastin/aprobacion/enlace",
     response_model=EnlaceSalida,
     dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_APROBAR),
 )
-async def ver_enlace(solicitud: Request, token: str) -> EnlaceSalida:
+async def ver_enlace(solicitud: Request, cuerpo: EnlaceEntrada) -> EnlaceSalida:
+    """Solo lee: el token va en el cuerpo, no en la ruta."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        enlace = await aprobacion.buscar_enlace(sesion, token, identidad.usuario_id)
+        enlace = await aprobacion.buscar_enlace(sesion, cuerpo.token, identidad.usuario_id)
     return EnlaceSalida(**enlace.__dict__)
 
 

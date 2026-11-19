@@ -45,17 +45,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/abastin/aprobacion/enlace/{token}": {
+    "/api/v1/abastin/aprobacion/enlace": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Ver Enlace */
-        get: operations["ver_enlace_api_v1_abastin_aprobacion_enlace__token__get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Ver Enlace
+         * @description Solo lee: el token va en el cuerpo, no en la ruta.
+         */
+        post: operations["ver_enlace_api_v1_abastin_aprobacion_enlace_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3188,6 +3191,11 @@ export interface components {
              */
             zona_horaria: "America/Santiago";
         };
+        /** EnlaceEntrada */
+        EnlaceEntrada: {
+            /** Token */
+            token: string;
+        };
         /** EnlaceSalida */
         EnlaceSalida: {
             /** Monto Texto */
@@ -4621,16 +4629,18 @@ export interface operations {
             };
         };
     };
-    ver_enlace_api_v1_abastin_aprobacion_enlace__token__get: {
+    ver_enlace_api_v1_abastin_aprobacion_enlace_post: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                token: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceEntrada"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

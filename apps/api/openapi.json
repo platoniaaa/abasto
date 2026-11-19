@@ -2223,6 +2223,22 @@
         "title": "EmpresaSalida",
         "type": "object"
       },
+      "EnlaceEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 100,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "EnlaceEntrada",
+        "type": "object"
+      },
       "EnlaceSalida": {
         "properties": {
           "monto_texto": {
@@ -6467,20 +6483,20 @@
         ]
       }
     },
-    "/api/v1/abastin/aprobacion/enlace/{token}": {
-      "get": {
-        "operationId": "ver_enlace_api_v1_abastin_aprobacion_enlace__token__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "token",
-            "required": true,
-            "schema": {
-              "title": "Token",
-              "type": "string"
+    "/api/v1/abastin/aprobacion/enlace": {
+      "post": {
+        "description": "Solo lee: el token va en el cuerpo, no en la ruta.",
+        "operationId": "ver_enlace_api_v1_abastin_aprobacion_enlace_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnlaceEntrada"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

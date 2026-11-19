@@ -29,7 +29,7 @@ export default async function AprobarPorEnlace({
       </>
     );
   }
-  const r = await llamarApi<Enlace>(`/api/v1/abastin/aprobacion/enlace/${encodeURIComponent(token)}`);
+  const r = await llamarApi<Enlace>("/api/v1/abastin/aprobacion/enlace", { metodo: "POST", cuerpo: { token } });
   if (!r.ok) {
     return (
       <>

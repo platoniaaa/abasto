@@ -115,9 +115,11 @@ def test_whatsapp_dale_aprueba_y_el_enlace_es_de_un_solo_uso(
     # Otra empresa no encuentra el enlace (la RLS lo deja fuera).
     _, cab_otra = _empresa(cuentas, "Canal Dos Otra", "otra.canal2@abasto.test")
     assert _responder(cuentas, cab_otra, token).status_code == 404
-    assert cuentas.cliente.get(f"{RUTA}/enlace/{token}", headers=cab_otra).status_code == 404
+    assert cuentas.cliente.post(f"{RUTA}/enlace", json={"token": token}, headers=cab_otra).status_code == 404
 
-    assert cuentas.cliente.get(f"{RUTA}/enlace/{token}", headers=cab).json()["numero"] == uno["numero"]
+    assert cuentas.cliente.post(f"{RUTA}/enlace", json={"token": token}, headers=cab).json()["numero"] == uno["numero"]
+    # El token ya no se acepta en la ruta (quedaría en registros de acceso).
+    assert cuentas.cliente.get(f"{RUTA}/enlace/{token}", headers=cab).status_code in (404, 405)
     r = _responder(cuentas, cab, token)
     assert r.status_code == 200, r.text
     assert (r.json()["resultado"], r.json()["estado_envio"]) == ("aprobada", "en_cola")
