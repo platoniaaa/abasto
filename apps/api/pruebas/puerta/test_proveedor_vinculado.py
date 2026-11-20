@@ -48,6 +48,17 @@ def test_vincular_microsoft_a_una_cuenta_con_contrasena_dice_existente(conexione
 
 
 @pytest.mark.bd
+def test_vinculo_sin_usuario_vigente_igual_queda_en_auditoria(conexiones: Conexiones) -> None:
+    auth_id = insertar_usuario_ba(conexiones.auth, "eliminada.google@abasto.test")
+    u = usuario_por_auth(conexiones.admin, auth_id)
+    conexiones.admin.execute("UPDATE abasto.usuario SET eliminado_en = now() WHERE id = %s", (u.id,))
+    _cuenta(conexiones.auth, auth_id, "google")
+    [fila] = auditoria_de(conexiones.admin, Accion.USUARIO_PROVEEDOR_VINCULADO)
+    assert (fila.actor_tipo, fila.actor_usuario_id, fila.entidad_id) == ("sistema", None, None)
+    assert fila.detalle == {"proveedor": "google", "auth_user_id": auth_id, "sin_usuario": True}
+
+
+@pytest.mark.bd
 def test_el_disparador_no_se_puede_llamar_directo(conexiones: Conexiones) -> None:
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         conexiones.api.execute("SELECT app.registrar_proveedor_vinculado()")

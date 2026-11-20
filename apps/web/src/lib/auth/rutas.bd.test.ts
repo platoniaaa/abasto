@@ -57,6 +57,16 @@ describe("RF-SEG-033.CA1 · lo que no está en la lista responde 404 sin cambiar
     expect((await pedir(inst, "/sign-in/email", { metodo: "POST", cuerpo: {} })).status).not.toBe(404);
   });
 
+  it("RF-SEG-033.CA1 · sign-in/social con idToken responde 400 sin crear sesión (sin state ni PKCE)", async () => {
+    const antes = await huellaBetterAuth(inst.pool);
+    const r = await pedir(inst, "/sign-in/social", { metodo: "POST", cuerpo: { provider: "google", idToken: { token: "x" } } });
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatchObject({ codigo: "VALIDACION", detalle: { accion: "id_token_no_permitido" } });
+    expect(r.headers.getSetCookie()).toEqual([]);
+    expect(await huellaBetterAuth(inst.pool)).toEqual(antes);
+    expect((await pedir(inst, "/sign-in/social", { metodo: "POST", cuerpo: { provider: "google", disableRedirect: true } })).status).toBe(200);
+  });
+
   it("RF-SEG-018.CA2 · una escritura con otro Origin o sin Origin responde 403 sin cambiar filas", async () => {
     const antes = await huellaBetterAuth(inst.pool);
     for (const origen of ["https://otro.test", "http://localhost:3001", null]) {

@@ -43,6 +43,12 @@ def upgrade() -> None:
             SELECT u.id INTO v_usuario_id
               FROM abasto.usuario u WHERE u.auth_user_id = NEW."userId" AND u.eliminado_en IS NULL;
             IF NOT FOUND THEN
+                -- Sin fila espejo vigente el vínculo no se pierde en silencio: queda como evento del sistema.
+                INSERT INTO abasto.auditoria
+                    (empresa_id, actor_usuario_id, actor_tipo, accion, entidad, entidad_id, detalle, canal)
+                VALUES (NULL, NULL, 'sistema', 'usuario.proveedor_vinculado', 'usuario', NULL,
+                        jsonb_build_object('proveedor', NEW."providerId", 'auth_user_id', NEW."userId",
+                                           'sin_usuario', true), 'web');
                 RETURN NULL;
             END IF;
             SELECT EXISTS (SELECT 1 FROM better_auth.account a WHERE a."userId" = NEW."userId" AND a.id <> NEW.id)

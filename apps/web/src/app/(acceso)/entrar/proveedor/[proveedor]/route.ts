@@ -29,7 +29,9 @@ export async function GET(peticion: Request, { params }: { params: Promise<{ pro
     return volver("proveedor");
   }
   // Solo el proveedor (https) o, en local con el simulado, la propia web.
-  if (destino.protocol !== "https:" && destino.origin !== new URL(config.urlWeb).origin) return volver("proveedor");
+  const permitidos = new Set(["https://accounts.google.com", "https://login.microsoftonline.com"]);
+  if (config.oauthSimulado) permitidos.add(new URL(config.urlWeb).origin);
+  if (!permitidos.has(destino.origin)) return volver("proveedor");
   const salida = new Headers({ Location: destino.toString(), "Cache-Control": "no-store" });
   for (const galleta of respuesta.headers.getSetCookie()) salida.append("Set-Cookie", galleta);
   return new Response(null, { status: 302, headers: salida });

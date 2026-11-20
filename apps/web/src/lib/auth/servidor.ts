@@ -250,6 +250,8 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       },
       session: {
         create: {
+          // TODO(B10): cuando llegue la 2FA, exigirla también en `callback/:proveedor` (no solo en `/sign-in/email`); hoy una sesión
+          // con Google o Microsoft cuenta como reautenticada y se saltaría la 2FA. Agregar la prueba que lo exija.
           // D15: toda sesión nueva cuenta como reautenticada (acaba de escribir su contraseña o de volver con Google).
           // 14.11: la del super-admin dura `sesion_super_admin_vigencia_horas` desde que se crea.
           before: async (sesion) => {

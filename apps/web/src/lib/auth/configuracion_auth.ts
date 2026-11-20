@@ -76,6 +76,10 @@ export function leerConfiguracionAuth(entorno: Entorno): ConfiguracionAuth {
   if (pideSimulado && !oauthSimuladoPermitido(ambiente)) {
     throw new Error("La variable de entorno ABASTO_OAUTH_SIMULADO solo vale en el ambiente local");
   }
+  // Segunda barrera: aunque un servidor desplegado quede por error con `ABASTO_AMBIENTE=local`, el simulado exige que la web corra en localhost.
+  if (pideSimulado && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(urlWeb)) {
+    throw new Error("La variable de entorno ABASTO_OAUTH_SIMULADO solo vale con BETTER_AUTH_URL en localhost");
+  }
   return { ambiente, urlWeb, secreto, bdWebUrl, urlApi, google, microsoft, oauthSimulado: pideSimulado };
 }
 

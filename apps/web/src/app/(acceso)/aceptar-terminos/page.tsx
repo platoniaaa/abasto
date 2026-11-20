@@ -22,7 +22,7 @@ async function aceptar(datos: FormData) {
       cuerpo: { terminos_version: sesion.datos.terminos_version_vigente },
       idempotencia: randomUUID(),
     });
-    if (!r.ok) redirect(`/aceptar-terminos?error=${encodeURIComponent(r.error.mensaje)}`);
+    if (!r.ok) redirect("/aceptar-terminos?error=api");
   }
   const cabeceras = new Headers(await headers());
   const galletas = await cookies();
@@ -47,7 +47,7 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
         </label>
         {error && (
           <div className="error-campo" role="alert">
-            {error === "falta" ? "Para seguir tienes que aceptar los términos y la política de privacidad." : error}
+            {error === "falta" ? "Para seguir tienes que aceptar los términos y la política de privacidad." : "No pudimos registrar tu aceptación. Inténtalo de nuevo."}
           </div>
         )}
         <button className="btn" type="submit">

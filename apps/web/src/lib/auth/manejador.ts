@@ -123,6 +123,13 @@ export function crearManejador(
     }
     try {
       if (permitida.nombre === "signUpEmail") return await registrar(peticion, solicitudId);
+      // `sign-in/social` con `idToken` abriría sesión sin state, PKCE ni pantalla del proveedor: solo se acepta el camino con redirección.
+      if (permitida.nombre === "signInSocial") {
+        const cuerpo = (await peticion.clone().json().catch(() => null)) as Record<string, unknown> | null;
+        if (cuerpo === null || typeof cuerpo !== "object" || "idToken" in cuerpo) {
+          return respuestaError(400, "VALIDACION", { solicitudId, detalle: { accion: "id_token_no_permitido" } });
+        }
+      }
       const respuesta = await auth.handler(conIp(peticion, undefined));
       // Una cuenta de Google o Microsoft sin correo verificado no entra ni crea nada (06 RF-SEG-013.CA2): vuelve a la pantalla de entrada con el
       // código (01 RF-PLAT-002.CA4). Better Auth lo contesta con 401 porque `mapProfileToUser` lanza fuera de su tramo de redirección.

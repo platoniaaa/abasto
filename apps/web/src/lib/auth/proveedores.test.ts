@@ -33,6 +33,9 @@ describe("Entrar con Google y Microsoft (decisión del fundador del 20-11-2026)"
 
   it("el simulado solo vale en local: pedirlo en ci, pruebas o producción es un error de arranque", () => {
     expect(proveedoresActivos(leerConfiguracionAuth({ ...BASE, ABASTO_OAUTH_SIMULADO: "1" }))).toEqual(["google", "microsoft"]);
+    expect(() => leerConfiguracionAuth({ ...BASE, BETTER_AUTH_URL: "http://abasto.ejemplo.test", ABASTO_OAUTH_SIMULADO: "1" })).toThrow(
+      "ABASTO_OAUTH_SIMULADO solo vale con BETTER_AUTH_URL en localhost",
+    );
     for (const ambiente of ["ci", "pruebas", "produccion"]) {
       expect(() => leerConfiguracionAuth({ ...BASE, ...HTTPS, ABASTO_AMBIENTE: ambiente, ABASTO_OAUTH_SIMULADO: "1" })).toThrow(
         "ABASTO_OAUTH_SIMULADO solo vale en el ambiente local",
