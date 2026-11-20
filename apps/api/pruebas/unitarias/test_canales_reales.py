@@ -6,6 +6,7 @@ import json
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import httpx
@@ -173,7 +174,7 @@ def test_service_url_de_teams_solo_de_bot_framework() -> None:
 
 @pytest.mark.criterio(CRITERIO)
 def test_actividad_de_teams_solo_del_chat_personal() -> None:
-    base = {
+    base: dict[str, Any] = {
         "type": "message",
         "id": "act-1",
         "channelId": "msteams",
