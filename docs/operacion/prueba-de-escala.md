@@ -1,6 +1,7 @@
 # Prueba de escala: ¿aguanta Abasto 300 empresas?
 
-Fecha: 20-11-2026. Rama `proto/escala` (desde `proto/flujo-compra`, a3f7e13). Todo con datos sintéticos (`infra/escala/`),
+Fecha: 20-11-2026. Rama `proto/escala` (medida desde `proto/flujo-compra` en a3f7e13; después rebasada sobre la punta de
+`proto/flujo-compra` con los arreglos de la revisión, al final). Todo con datos sintéticos (`infra/escala/`),
 en un PostgreSQL 17 propio de la prueba (puerto 20990) y una API propia (puerto 8090). Nada de esto tocó la app del fundador.
 
 ## Resumen en una página
@@ -8,7 +9,8 @@ en un PostgreSQL 17 propio de la prueba (puerto 20990) y una API propia (puerto 
 - **Con los arreglos de esta rama, una empresa de cualquier tamaño ya calcula** (antes las medianas y grandes fallaban siempre).
   Pero **la flota de 300 todavía no cabe en una noche ni en un servidor chico**: el motor, la RLS por sucursal y las pantallas
   que devuelven la corrida entera son los tres límites. Abajo están medidos y con el arreglo propuesto.
-- Arreglos hechos (todos con prueba y con el motor dando exactamente lo mismo, comparado por huella SHA-256):
+- Arreglos hechos (todos con prueba; en la pequeña y la mediana el motor dio la misma huella SHA-256 antes y después, ver
+  «Pruebas» para lo que cubría esa huella y lo que no se comparó):
   1. El cálculo ya no muere a los 60 s: la conexión quedaba ociosa dentro de la transacción mientras Python armaba la foto de
      entrada y calculaba, y PostgreSQL la cortaba (`idle_in_transaction_session_timeout`). **Toda empresa con más de ~8.000
      pares producto × sucursal fallaba cada noche.**
@@ -26,9 +28,11 @@ en un PostgreSQL 17 propio de la prueba (puerto 20990) y una API propia (puerto 
 ## Cómo se midió
 
 **Equipo**: portátil Windows 11, Intel i9-8950HK (6 núcleos), 32 GB, compartido con otros agentes durante toda la prueba (CPU
-al ~50 % de base). Un `count(*)` de 3 millones de filas toma 1,2 s aquí; en un servidor actual toma ~0,25 s. **Para pasar los
-tiempos de aquí a un servidor, divide por 3** (conservador). PostgreSQL con `shared_buffers = 2GB`, `work_mem = 32MB`,
-`pg_stat_statements`.
+al ~50 % de base). Un `count(*)` de 3 millones de filas toma 1,2 s aquí; en un servidor actual tomaría ~0,25 s (estimado, no
+medido en un servidor). **Ese factor no vale para el motor**: el motor y la foto de entrada son Python de un solo hilo, y un
+núcleo de servidor actual rinde ~1,3 a 1,8 veces uno de este i9. Así que los tiempos de servidor de este informe son
+**estimaciones de orden de magnitud**: para la base, aquí ÷ 2 a 3; para el motor y la corrida nocturna, aquí ÷ 1,3 a 1,8.
+PostgreSQL con `shared_buffers = 2GB`, `work_mem = 32MB`, `pg_stat_statements`.
 
 **Flota sintética** (`infra/escala/flota.py`, semilla 20261120, reproducible): 300 empresas, 210 pequeñas (1 sucursal,
 ~2.000 productos), 75 medianas (3 a 5 sucursales, ~5.000 productos), 15 grandes (10 sucursales, ~15.000 productos), cada una
@@ -38,8 +42,11 @@ con 12 a 24 meses de ventas diarias de lunes a sábado. Rotación: 10 % rápida,
 **Cargadas en la base**: 228 empresas (las 210 pequeñas, 15 medianas y 3 grandes), **72 millones de filas de venta**, 0,9
 millones de fotos de stock. La tabla `venta` ocupa 30 GB (10 GB de datos y 18,5 GB de índices). Las 72 empresas que faltan se
 extrapolan: la carga con COPY va a ~15.000 filas por segundo por proceso en este equipo y la flota completa (244 millones de
-ventas, ~100 GB) no cabía en la jornada. El tamaño de los índices crece con el logaritmo de las filas, así que los planes y
-tiempos por empresa no cambian entre 72 y 244 millones.
+ventas, ~100 GB) no cabía en la jornada. Con índices por empresa la profundidad de un B-tree crece con el logaritmo de las
+filas, así que los planes no deberían cambiar; pero el tamaño de tablas e índices crece en forma lineal (30 GB → ~100 GB contra
+32 GB de RAM y `shared_buffers` de 2 GB): baja la tasa de aciertos en caché y los tiempos por empresa con la flota completa
+pueden ser peores que los medidos aquí. Las 75 medianas se extrapolan de una sola mediana medida (n.º 211): tómalo como un
+punto, no como un promedio.
 
 **Herramientas** (todas en `infra/escala/`, con `--help`):
 
@@ -79,8 +86,9 @@ calendario debería dejar el motor en la mitad. Está en `packages/engine` (de o
 | 4 procesos, un trabajo por empresa | 12 pequeñas | 163 s (2,8 veces más rápido; ~250 MB por proceso) |
 
 Extrapolado a la flota completa con los tiempos de arriba: 210 × 35 s + 75 × 190 s + 15 × ~1.400 s ≈ **42.600 s = 11,8 h en
-este equipo, ~4 h en un núcleo de servidor**, porque hoy es un solo bucle. Con 4 procesos, ~1,1 h en servidor. Las grandes
-necesitan ~5 GB cada una mientras calculan.
+este equipo; en servidor, ~6,6 a 9 h** (÷ 1,3 a 1,8: es casi todo motor de un solo hilo), porque hoy es un solo bucle. Con
+4 procesos, ~2,3 a 3,2 h en servidor. Son estimaciones de orden de magnitud (una sola mediana medida, ver «Cómo se midió»).
+Las grandes necesitan ~5 GB cada una mientras calculan.
 
 ### Carga de un Excel grande (ventas de 12 meses de una pequeña)
 
@@ -144,13 +152,14 @@ pruebas de aislamiento completa.
 
 ## Qué servidor se necesita
 
-Supuestos: los tiempos de servidor son los de aquí ÷ 3; mezcla de empresas como la de la prueba; cálculo una vez por noche;
+Supuestos: los tiempos de servidor son estimaciones de orden de magnitud (base: aquí ÷ 2 a 3; motor: aquí
+÷ 1,3 a 1,8); mezcla de empresas como la de la prueba; cálculo una vez por noche;
 el pool de la API en 10 por instancia; retención de `resultado_motor` de 30 días (hoy no existe, ver riesgos).
 
 | | 3 empresas (pilotos) | 50 empresas | 300 empresas |
 |---|---|---|---|
 | Ventas guardadas | ~3 millones (1–2 GB) | ~45 millones (~20 GB) | ~244 millones (~100 GB) |
-| Corrida nocturna (servidor) | minutos | ~50 min en un proceso | ~4 h en un proceso; ~1 h con 4 |
+| Corrida nocturna (servidor) | minutos | ~1,5 a 2 h en un proceso | ~6,6 a 9 h en un proceso; ~2,3 a 3,2 h con 4 |
 | API | 1 instancia, 2 vCPU, 4 GB | 2 instancias, 2 vCPU, 4 GB | 3–4 instancias, 2 vCPU, 4 GB, con PgBouncer |
 | Trabajador | dentro de la API sirve | aparte: 4 vCPU, 16 GB | aparte: 2 × (8 vCPU, 32 GB), 4 trabajos cada uno |
 | PostgreSQL | 2 vCPU, 4 GB, 20 GB SSD | 4 vCPU, 16 GB, 200 GB SSD | 8–16 vCPU, 64 GB, 1 TB NVMe |
@@ -181,14 +190,15 @@ el pool de la API en 10 por instancia; retención de `resultado_motor` de 30 dí
    escribe 3,3 millones de filas (~12 GB) por noche, unos 4 TB al año. Hace falta decidir cuántas corridas se guardan (las
    OC y los ajustes apuntan a sus filas) y borrar o resumir las viejas; el índice nuevo de `orden_compra_linea` ya deja ese
    borrado barato.
-8. **Índices en producción**: la migración los crea sin `CONCURRENTLY` (bloquea escrituras mientras los crea). Hoy las tablas
-   son chicas; con millones de filas conviene crearlos a mano con `CREATE INDEX CONCURRENTLY` antes de migrar. `venta` tiene
+8. **Índices en producción**: resuelto en la revisión: la migración los crea con `CREATE INDEX CONCURRENTLY IF NOT EXISTS`
+   fuera de la transacción (no bloquea escrituras) y rehace los que quedaron inválidos por un intento anterior. `venta` tiene
    además dos índices únicos sobre `id` (`pk_venta` y `uq_venta_empresa_id_id`) que pesan casi tanto como la tabla: revisar si
    el segundo hace falta.
-9. **`POST /calculos` desde la API** tiene `statement_timeout` de 15 s: el cálculo manual de una grande no cabe aunque el
-   nocturno sí. Conviene que el botón encole el cálculo en el trabajador.
-10. Choque de migraciones: en `C:/dev/abasto-wt/proto` hay una migración sin commit (`f3a5c7e9b1d4_entradas_del_motor`) que
-    probablemente también cuelga de `c2e4a6b8d0f1`. Al unir las ramas, una de las dos debe pasar a colgar de la otra.
+9. **`POST /calculos` desde la API** tiene `statement_timeout` de 15 s y, desde la revisión, una espera sin actividad de
+   5 min (la de 30 min queda solo para la revisión automática del trabajador): el cálculo manual de una grande no cabe aunque
+   el nocturno sí. Conviene que el botón encole el cálculo en el trabajador.
+10. Choque de migraciones: resuelto en la revisión. La rama se rebasó sobre `proto/flujo-compra` y la migración de índices
+    cuelga ahora de `a7c9e1b3d5f8` (una sola cabeza).
 
 ## Pruebas
 
@@ -202,4 +212,24 @@ el pool de la API en 10 por instancia; retención de `resultado_motor` de 30 dí
 - `test_flujo_compra.py::test_flujo_completo_con_numeros_a_mano` falla igual en `a3f7e13` sin ningún cambio de esta rama
   (espera riesgo de quiebre y el motor no lo marca): no es de esta rama.
 - Motor antes y después: misma huella SHA-256 de la corrida en la pequeña (`dacbd030…`) y la mediana (`64b0cfee…`) con cada
-  arreglo; la consulta de pares nueva devuelve las mismas filas que la vieja en ambas.
+  arreglo; la consulta de pares nueva devuelve las mismas filas que la vieja en ambas. **Alcance**: esa huella cubría 29 de las
+  ~50 columnas de `resultado_motor` (dejaba fuera, entre otras, proveedor, plazo, costo, factor y unidad de compra) y no los
+  traslados; y en la grande (n.º 296), donde más cambió la consulta de pares, no se comparó. Desde la revisión, `medir_motor`
+  hashea todas las columnas del modelo (proveedor por código) y los traslados de la corrida; falta repetir la comparación con
+  esa huella en la pequeña, la mediana y la n.º 296 antes de afirmar que el motor da exactamente lo mismo.
+
+## Arreglos de la revisión
+
+- Migración de índices rebasada (cuelga de `a7c9e1b3d5f8`) y con `CONCURRENTLY`.
+- La vista previa de la configuración del motor (`filas_de_prueba`) corre el motor en un hilo con la espera de la API: antes
+  congelaba el bucle con una mediana o una grande.
+- Topes por proceso (`compras/hilos.py`) con `cargas_concurrencia_por_instancia` y `motor_concurrencia_por_instancia`
+  alrededor de la lectura de planillas y del motor en hilos: al sacar el trabajo del bucle se perdía la fila implícita y varias
+  subidas o cálculos a la vez podían agotar la memoria. `correr_calculo` toma además un candado por empresa
+  (`pg_advisory_xact_lock` con llave propia, no la de `armar_ordenes`): dos cálculos de la misma empresa no corren a la vez.
+- La espera de 30 min solo en la revisión automática del trabajador; las rutas usan 5 min.
+- `_SUGERENCIA` falla al importar si cambia el filtro de corrida de `_SUGERENCIAS` (antes el reemplazo podía no ocurrir en
+  silencio y el detalle mostraba otra fila).
+- Los medidores (`infra/escala/resguardo.py`) exigen `ABASTO_AMBIENTE=local`, puerto explícito que no sea 20870, 8010 ni 3010
+  (leído con `urlsplit` y con el `port=`/`host=` de la consulta) y host local, en todas las `BD_*_URL` del entorno, antes de
+  conectarse. `medir_rutas` crea los usuarios de prueba en una transacción.
