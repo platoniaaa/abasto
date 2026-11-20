@@ -66,7 +66,9 @@ las últimas 26 h (`mantencion.respaldo_ausente`, solo en pruebas y producción)
 
 ## Archivos del almacenamiento
 
-Con `RESPALDO_ARCHIVOS_ORIGEN` (`s3://depósito/prefijo` con una credencial de solo lectura, o una carpeta local), el mismo cron
+Con `RESPALDO_ARCHIVOS_ORIGEN` (`s3://depósito/prefijo` con una credencial de solo lectura propia, `ALMACENAMIENTO_AWS_PROFILE` o
+`ALMACENAMIENTO_AWS_ACCESS_KEY_ID` y `ALMACENAMIENTO_AWS_SECRET_ACCESS_KEY`, distinta de la `AWS_*` que escribe los respaldos; sin
+ella el cron falla en vez de usar la misma; o una carpeta local), el mismo cron
 empaqueta los archivos, los cifra con la misma clave pública y los sube al prefijo `archivos/` (o a `RESPALDO_ARCHIVOS_DESTINO`).
 
 ## Pendiente (TODO(definitiva))

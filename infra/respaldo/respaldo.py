@@ -8,6 +8,7 @@
 (`BD_RESPALDO_URL`), cifrado con la clave PÚBLICA `RESPALDO_CLAVE_PUBLICA` (X25519 + AES-256-GCM; la privada nunca está en un
 servicio) y subido con su manifiesto (filas por tabla, revisión de Alembic, SHA-256) a `RESPALDO_DESTINO`: una carpeta local
 (simulacro) o `s3://depósito/bd` (AWS S3, o Cloudflare R2 con `RESPALDO_S3_ENDPOINT`), con la CLI `aws` y sus variables `AWS_*`.
+Los archivos del almacenamiento se leen con otra credencial, de solo lectura (`ALMACENAMIENTO_AWS_*`, `entorno_almacenamiento`).
 
 `probar-restauracion` (RF-OPS-008): trae el respaldo más nuevo (o `--archivo`), lo descifra en memoria con
 `RESPALDO_CLAVE_PRIVADA` directo hacia `pg_restore` (nunca queda una copia descifrada en disco), lo restaura en una base
@@ -385,13 +386,39 @@ def destino_de_archivos(entorno: Mapping[str, str]) -> Destino:
     return Destino(propio, entorno.get("RESPALDO_S3_ENDPOINT", "").strip() or None)
 
 
+CREDENCIAL_ALMACENAMIENTO: Final = {
+    "ALMACENAMIENTO_AWS_ACCESS_KEY_ID": "AWS_ACCESS_KEY_ID",
+    "ALMACENAMIENTO_AWS_SECRET_ACCESS_KEY": "AWS_SECRET_ACCESS_KEY",
+    "ALMACENAMIENTO_AWS_SESSION_TOKEN": "AWS_SESSION_TOKEN",
+    "ALMACENAMIENTO_AWS_DEFAULT_REGION": "AWS_DEFAULT_REGION",
+    "ALMACENAMIENTO_AWS_PROFILE": "AWS_PROFILE",
+}
+"""La credencial de SOLO LECTURA del almacenamiento de producción, aparte de la `AWS_*` que escribe los respaldos."""
+
+
+def entorno_almacenamiento(entorno: Mapping[str, str]) -> dict[str, str]:
+    """El entorno de `aws s3 sync` del origen: sin ninguna `AWS_*` (la credencial que escribe los respaldos) y con las
+    `ALMACENAMIENTO_AWS_*` puestas como `AWS_*`. Sin perfil ni par de claves propios, falla: una sola credencial que lea
+    producción y escriba los respaldos rompe la separación (revisión de seguridad A10)."""
+    propio = {destino: entorno.get(origen, "").strip() for origen, destino in CREDENCIAL_ALMACENAMIENTO.items()}
+    con_claves = bool(propio["AWS_ACCESS_KEY_ID"] and propio["AWS_SECRET_ACCESS_KEY"])
+    if not (con_claves or propio["AWS_PROFILE"]):
+        raise ErrorRespaldo(
+            "falta la credencial de solo lectura del almacenamiento: ALMACENAMIENTO_AWS_PROFILE o "
+            "ALMACENAMIENTO_AWS_ACCESS_KEY_ID y ALMACENAMIENTO_AWS_SECRET_ACCESS_KEY"
+        )
+    hijo = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
+    hijo.update({k: v for k, v in propio.items() if v})
+    return hijo
+
+
 def _traer_archivos(origen: str, a: Path, entorno: Mapping[str, str]) -> None:
-    """Copia el almacenamiento a `a`: con `s3://`, por `aws s3 sync` (credencial de solo lectura del almacenamiento); si no, una
-    carpeta local (simulacro y pruebas)."""
+    """Copia el almacenamiento a `a`: con `s3://`, por `aws s3 sync` con la credencial de solo lectura del almacenamiento
+    (`entorno_almacenamiento`), nunca con la que escribe los respaldos; si no, una carpeta local (simulacro y pruebas)."""
     if origen.startswith("s3://"):
         endpoint = entorno.get("ALMACENAMIENTO_S3_ENDPOINT", "").strip()
         orden = [shutil.which("aws") or "aws", "s3", "sync", origen, str(a), "--only-show-errors"]
-        correr([*orden, "--endpoint-url", endpoint] if endpoint else orden, os.environ, "aws s3 sync")
+        correr([*orden, "--endpoint-url", endpoint] if endpoint else orden, entorno_almacenamiento(entorno), "aws s3 sync")
         return
     carpeta = Path(origen)
     if not carpeta.is_dir():
@@ -465,6 +492,15 @@ def registrar_ejecucion(
     return True
 
 
+def _registrar(entorno: Mapping[str, str], fallas: list[str], **campos: object) -> None:
+    """`registrar_ejecucion` sin cortar el cron: si la base del registro falla, queda como una falla más (el cron termina con
+    código distinto de 0 y Render lo muestra), sin perder las fallas anteriores (revisión de seguridad A10)."""
+    try:
+        registrar_ejecucion(entorno, **campos)  # type: ignore[arg-type]
+    except (psycopg.Error, OSError) as error:
+        fallas.append(f"registro de {campos.get('tipo')}: {_motivo(error)}")
+
+
 def respaldar_y_registrar(entorno: Mapping[str, str] = os.environ, ahora: datetime | None = None) -> list[str]:
     """La orden `respaldar` del cron: base y archivos, cada uno registrado como `exitoso` o `fallido`. Devuelve las líneas de la
     salida; si algo falló, lanza `ErrorRespaldo` después de registrarlo, para que el cron termine con código distinto de 0."""
@@ -474,8 +510,13 @@ def respaldar_y_registrar(entorno: Mapping[str, str] = os.environ, ahora: dateti
     inicio = ahora or datetime.now(UTC)
     try:
         nombre, tamano = respaldar(entorno, ahora)
-        registrar_ejecucion(
+    except (ErrorRespaldo, OSError, psycopg.Error) as error:
+        _registrar(entorno, fallas, tipo="dump_bd", estado="fallido", iniciado_en=inicio, detalle={"error": _motivo(error)})
+        fallas.append(f"base: {_motivo(error)}")
+    else:
+        _registrar(
             entorno,
+            fallas,
             tipo="dump_bd",
             estado="exitoso",
             iniciado_en=inicio,
@@ -483,16 +524,20 @@ def respaldar_y_registrar(entorno: Mapping[str, str] = os.environ, ahora: dateti
             ubicacion=None if destino is None else f"{destino.rstrip('/')}/{nombre}",
         )
         lineas.append(f"Respaldo listo: {nombre} ({tamano / 1_048_576:.1f} MB cifrado).")
-    except (ErrorRespaldo, OSError, psycopg.Error) as error:
-        registrar_ejecucion(entorno, tipo="dump_bd", estado="fallido", iniciado_en=inicio, detalle={"error": _motivo(error)})
-        fallas.append(f"base: {_motivo(error)}")
     inicio_archivos = datetime.now(UTC)
     try:
         archivos = respaldar_archivos(entorno, ahora)
+    except (ErrorRespaldo, OSError, tarfile.TarError) as error:
+        _registrar(
+            entorno, fallas, tipo="archivos", estado="fallido", iniciado_en=inicio_archivos, detalle={"error": _motivo(error)}
+        )
+        fallas.append(f"archivos: {_motivo(error)}")
+    else:
         if archivos is not None:
             nombre, tamano, huella, cantidad = archivos
-            registrar_ejecucion(
+            _registrar(
                 entorno,
+                fallas,
                 tipo="archivos",
                 estado="exitoso",
                 iniciado_en=inicio_archivos,
@@ -502,11 +547,6 @@ def respaldar_y_registrar(entorno: Mapping[str, str] = os.environ, ahora: dateti
                 detalle={"archivos": cantidad},
             )
             lineas.append(f"Archivos listos: {nombre} ({cantidad} archivos, {tamano / 1_048_576:.1f} MB cifrado).")
-    except (ErrorRespaldo, OSError, tarfile.TarError) as error:
-        registrar_ejecucion(
-            entorno, tipo="archivos", estado="fallido", iniciado_en=inicio_archivos, detalle={"error": _motivo(error)}
-        )
-        fallas.append(f"archivos: {_motivo(error)}")
     if fallas:
         raise ErrorRespaldo("; ".join(fallas))
     return lineas

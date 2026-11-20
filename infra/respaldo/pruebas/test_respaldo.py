@@ -190,3 +190,46 @@ def test_registro_de_la_ejecucion_y_alerta_respaldo_fallido(tmp_path: Path) -> N
             trabajador.execute("SELECT count(*) FROM abasto.respaldo_ejecucion")
         con.execute("DELETE FROM abasto.respaldo_ejecucion WHERE iniciado_en >= %s", (desde,))
         con.execute("DELETE FROM abasto.alerta_plataforma WHERE empresa_id IS NULL AND tipo = 'respaldo_fallido'")
+
+
+@pytest.mark.criterio("RF-OPS-007.CA2")
+def test_el_sync_del_almacenamiento_usa_su_propia_credencial(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión A10: la credencial que escribe los respaldos (`AWS_*`) no llega al sync de producción, y sin una propia falla."""
+    from infra.respaldo.respaldo import entorno_almacenamiento  # noqa: PLC0415
+
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "escribe-respaldos")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secreto-que-escribe")
+    monkeypatch.setenv("AWS_PROFILE", "respaldos")
+    with pytest.raises(ErrorRespaldo, match="ALMACENAMIENTO_AWS_") as error:
+        entorno_almacenamiento({})
+    assert "escribe" not in str(error.value)
+    hijo = entorno_almacenamiento(
+        {"ALMACENAMIENTO_AWS_ACCESS_KEY_ID": "solo-lee", "ALMACENAMIENTO_AWS_SECRET_ACCESS_KEY": "secreto-que-lee"}
+    )
+    assert (hijo["AWS_ACCESS_KEY_ID"], hijo["AWS_SECRET_ACCESS_KEY"]) == ("solo-lee", "secreto-que-lee")
+    assert "AWS_PROFILE" not in hijo and "PATH" in {k.upper() for k in hijo}
+    assert entorno_almacenamiento({"ALMACENAMIENTO_AWS_PROFILE": "lectura"})["AWS_PROFILE"] == "lectura"
+    assert "AWS_ACCESS_KEY_ID" not in entorno_almacenamiento({"ALMACENAMIENTO_AWS_PROFILE": "lectura"})
+
+
+@pytest.mark.criterio("RF-OPS-007.CA6")
+def test_si_falla_el_registro_no_se_pierden_las_fallas(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión A10: una base de registro caída no hace escapar la excepción ni esconde la falla de la base o los archivos."""
+    import infra.respaldo.respaldo as modulo  # noqa: PLC0415
+
+    def registro_caido(*_a: object, **_k: object) -> bool:
+        raise psycopg.OperationalError("sin conexión")
+
+    monkeypatch.setattr(modulo, "registrar_ejecucion", registro_caido)
+    entorno = {
+        "BD_RESPALDO_URL": "postgresql://abasto_respaldo@127.0.0.1:1/no_existe",
+        "RESPALDO_CLAVE_PUBLICA": PUBLICA,
+        "RESPALDO_DESTINO": str(tmp_path / "bd"),
+        "RESPALDO_ARCHIVOS_ORIGEN": str(tmp_path / "no_es_carpeta"),
+        "ABASTO_PG_BIN": os.environ.get("ABASTO_PG_BIN", ""),
+    }
+    with pytest.raises(ErrorRespaldo) as error:
+        respaldar_y_registrar(entorno)
+    texto = str(error.value)
+    assert "base:" in texto and "archivos:" in texto and "registro de dump_bd: OperationalError" in texto
+    assert "registro de archivos: OperationalError" in texto and "postgresql://" not in texto
