@@ -12,19 +12,19 @@ const DEL_LISTADO = listado
   .map(([metodos, ruta, nombre]) => ({ metodos: metodos.split(","), ruta, nombre }));
 
 describe("RF-SEG-033.CA1 · lista cerrada de rutas de Better Auth (sin two-factor, C3)", () => {
-  it("RF-SEG-033.CA1, RF-BD-026.CA5 · son exactamente estas 18 rutas", () => {
+  it("RF-SEG-033.CA1, RF-BD-026.CA5 · son exactamente estas 19 rutas", () => {
     expect(RUTAS_PERMITIDAS.map((r) => `${r.metodo} ${r.ruta}`)).toEqual([
-      "POST /sign-up/email", "POST /sign-in/email", "POST /sign-in/social", "GET /callback/google", "POST /sign-out",
+      "POST /sign-up/email", "POST /sign-in/email", "POST /sign-in/social", "GET /callback/google", "GET /callback/microsoft", "POST /sign-out",
       "GET /get-session", "GET /verify-email", "POST /send-verification-email", "POST /request-password-reset",
       "GET /reset-password/:token", "POST /reset-password", "POST /change-password", "POST /organization/set-active",
       "GET /list-sessions", "POST /revoke-session", "POST /revoke-other-sessions", "POST /revoke-sessions", "GET /jwks",
     ]);
-    expect(RUTAS_PERMITIDAS.filter((r) => r.soloConGoogle).map((r) => r.ruta)).toEqual(["/sign-in/social", "/callback/google"]);
+    expect(RUTAS_PERMITIDAS.filter((r) => r.proveedor !== null).map((r) => r.ruta)).toEqual(["/sign-in/social", "/callback/google", "/callback/microsoft"]);
   });
 
   it("RF-SEG-033.CA2 · cada ruta permitida existe en la versión fijada con su método y su nombre", () => {
     for (const permitida of RUTAS_PERMITIDAS) {
-      const ruta = permitida.ruta === "/callback/google" ? "/callback/:id" : permitida.ruta;
+      const ruta = permitida.ruta.startsWith("/callback/") ? "/callback/:id" : permitida.ruta;
       const fila = DEL_LISTADO.find((f) => f.ruta === ruta);
       expect(fila, permitida.ruta).toBeDefined();
       expect(fila?.metodos).toContain(permitida.metodo);
@@ -40,7 +40,7 @@ describe("RF-SEG-033.CA1 · lista cerrada de rutas de Better Auth (sin two-facto
   });
 
   it("RF-SEG-033.CA1 · la comparación es exacta", () => {
-    const con = { google: true };
+    const con = { proveedores: ["google", "microsoft"] as const };
     expect(rutaPermitida("POST", "/sign-in/email", con)?.nombre).toBe("signInEmail");
     expect(rutaPermitida("GET", "/reset-password/abc_DEF-123", con)?.nombre).toBe("requestPasswordResetCallback");
     for (const [metodo, ruta] of [
@@ -50,7 +50,11 @@ describe("RF-SEG-033.CA1 · lista cerrada de rutas de Better Auth (sin two-facto
     ]) {
       expect(rutaPermitida(metodo, ruta, con), `${metodo} ${ruta}`).toBeNull();
     }
-    expect(rutaPermitida("POST", "/sign-in/social", { google: false })).toBeNull();
-    expect(rutaPermitida("GET", "/callback/google", { google: false })).toBeNull();
+    expect(rutaPermitida("POST", "/sign-in/social", { proveedores: [] })).toBeNull();
+    expect(rutaPermitida("GET", "/callback/google", { proveedores: [] })).toBeNull();
+    expect(rutaPermitida("GET", "/callback/microsoft", { proveedores: ["google"] })).toBeNull();
+    expect(rutaPermitida("GET", "/callback/google", { proveedores: ["microsoft"] })).toBeNull();
+    expect(rutaPermitida("POST", "/sign-in/social", { proveedores: ["microsoft"] })?.nombre).toBe("signInSocial");
+    expect(rutaPermitida("GET", "/callback/microsoft", { proveedores: ["microsoft"] })?.nombre).toBe("callbackOAuth");
   });
 });

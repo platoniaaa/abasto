@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { BotonesProveedor } from "../../../componentes/acceso/BotonesProveedor";
 import { llamarAuth } from "../../../lib/auth/manejador";
 import { COOKIE_PLAN_INTERES, NOMBRE_PLAN, planElegido } from "../../../lib/planes";
 
@@ -43,6 +44,7 @@ export default async function CrearCuenta({ searchParams }: { searchParams: Prom
           </p>
         </div>
       )}
+      <BotonesProveedor registro />
       <form className="form-col" action={crear}>
         {plan && <input type="hidden" name="plan" value={plan} />}
         <div className="campo">
