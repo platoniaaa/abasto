@@ -33,7 +33,8 @@ def principal() -> None:
         if existente is not None:
             # Ya existe: su clave queda igual a la del archivo de credenciales (que pudo perderse), o /entrar-local da 401.
             con.execute(
-                "UPDATE better_auth.account SET password = %s, \"updatedAt\" = now() WHERE \"userId\" = %s AND \"providerId\" = 'credential'",
+                'UPDATE better_auth.account SET password = %s, "updatedAt" = now() '
+                """WHERE "userId" = %s AND "providerId" = 'credential'""",
                 (hash_better_auth(contrasena), existente[0]),
             )
         else:

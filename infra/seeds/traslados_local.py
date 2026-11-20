@@ -51,7 +51,8 @@ def _usuario(con: psycopg.Connection[Any], correo: str, nombre: str, contrasena:
         auth_id = fila[0]
         # La cuenta ya existe: su clave queda igual a la del archivo de credenciales (que pudo perderse), o /entrar-local da 401.
         con.execute(
-            "UPDATE better_auth.account SET password = %s, \"updatedAt\" = now() WHERE \"userId\" = %s AND \"providerId\" = 'credential'",
+            'UPDATE better_auth.account SET password = %s, "updatedAt" = now() '
+            """WHERE "userId" = %s AND "providerId" = 'credential'""",
             (hash_better_auth(contrasena), auth_id),
         )
     usuario = con.execute("SELECT id FROM abasto.usuario WHERE auth_user_id = %s", (auth_id,)).fetchone()
