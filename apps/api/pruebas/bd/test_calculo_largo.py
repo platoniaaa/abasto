@@ -70,3 +70,28 @@ async def test_sin_ampliar_la_espera_postgres_corta_la_transaccion(base_desechab
                 await sesion.execute(text("SELECT 2"))
     finally:
         await motor.dispose()
+
+
+@pytest.mark.bd
+async def test_toda_la_transaccion_del_calculo_amplia_la_espera(base_desechable, monkeypatch) -> None:
+    """La espera se amplía antes de leer nada: en una empresa grande, armar la foto de entrada también pasa del minuto."""
+    vistas: list[str] = []
+    motor = _motor_con_espera_corta(base_desechable.trabajador)
+
+    async def leer_entrada(sesion: Any, *_: Any) -> Any:
+        vistas.append((await sesion.execute(text("SHOW idle_in_transaction_session_timeout"))).scalar_one())
+        await asyncio.to_thread(time.sleep, ESPERA_MOTOR_SEGUNDOS)  # Python armando la foto sin hablar con la base
+        raise LookupError("basta con llegar aquí")
+
+    monkeypatch.setattr(servicio.motor_entrada, "leer_entrada", leer_entrada)
+    monkeypatch.setattr(servicio, "_ITEMS", text("SELECT 1"))
+    monkeypatch.setattr(servicio, "text", lambda sql: text("SELECT DATE '2026-01-01' AS desde, DATE '2026-01-02' AS hasta")
+                        if sql.startswith("SELECT min(fecha)") else text(sql))  # fmt: skip
+    try:
+        async with AsyncSession(motor) as sesion, sesion.begin():
+            with pytest.raises(LookupError):
+                await servicio.correr_calculo(sesion, servicio.Parametros(0.95, 90, 14))
+            assert (await sesion.execute(text("SELECT 3"))).scalar_one() == 3  # la conexión siguió viva
+    finally:
+        await motor.dispose()
+    assert vistas == [servicio.ESPERA_DURANTE_EL_MOTOR]

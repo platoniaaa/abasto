@@ -586,13 +586,22 @@ ESPERA_DURANTE_EL_MOTOR: Final = "30min"
 PostgreSQL cortaba la conexión y el guardado fallaba (docs/operacion/prueba-de-escala.md)."""
 
 
+async def ampliar_espera_del_calculo(sesion: AsyncSession) -> None:
+    """La espera sin actividad de esta transacción (`SET LOCAL`): vuelve a la de la conexión al terminarla.
+
+    No solo el motor deja la conexión callada: en una empresa grande, armar la foto de entrada con millones de ventas ya
+    leídas también pasa del minuto sin enviar nada a la base.
+    """
+    await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{ESPERA_DURANTE_EL_MOTOR}'"))
+
+
 async def calcular_sin_bloquear(sesion: AsyncSession, entrada: Any) -> list[dict[str, Any]]:
-    """El motor en un hilo aparte, con la espera de la transacción ampliada solo para esta transacción (`SET LOCAL`).
+    """El motor en un hilo aparte, con la espera de la transacción ampliada.
 
     El motor es CPU puro y no toca la base (RNF-MOT-005): en un hilo, el bucle de la API y del trabajador sigue atendiendo
     mientras calcula, y el resultado es el mismo. La conexión queda ociosa dentro de la transacción mientras tanto.
     """
-    await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{ESPERA_DURANTE_EL_MOTOR}'"))
+    await ampliar_espera_del_calculo(sesion)
     return await asyncio.to_thread(calcular_motor, entrada)
 
 
@@ -603,6 +612,7 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
     `dias_cobertura` quedan en la corrida solo como registro. La versión vigente de `configuracion_motor` (03 §3.16) reemplaza
     los valores por defecto y la corrida guarda cuál usó (RF-MOT-140.CA5).
     """
+    await ampliar_espera_del_calculo(sesion)
     limites = (await sesion.execute(text("SELECT min(fecha) AS desde, max(fecha) AS hasta FROM abasto.venta"))).one()
     if limites.hasta is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Sube la planilla de ventas antes de calcular.")
