@@ -336,7 +336,7 @@ def test_atraso_avisa_al_dueno_por_whatsapp(
     assert _config(cuentas, cab, canal="whatsapp").status_code == 200
     _enviar_por_correo(cuentas, cab, uno, encolador, trabajador)
     cuentas.ejecutar(
-        "UPDATE abasto.orden_compra_linea SET fecha_esperada = current_date - 3 WHERE orden_compra_id = %(o)s", o=uno["id"]
+        "UPDATE abasto.orden_compra_linea SET fecha_esperada = current_date - 15 WHERE orden_compra_id = %(o)s", o=uno["id"]
     )
     _revisar(cuentas, cab)
     _revisar(cuentas, cab)

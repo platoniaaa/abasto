@@ -115,7 +115,7 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
         {"desde": desde},
     ):
         recepciones[(str(r.producto_id), str(r.sucursal_id))][r.fecha_recepcion] += float(r.cantidad)
-    proveedores = await _proveedores(sesion, cals, fecha_datos)
+    proveedores = await leer_proveedores(sesion, cals, fecha_datos)
     productos = {
         str(p.id): p
         for p in await sesion.execute(
@@ -180,7 +180,7 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
     return Entrada(fecha_datos, items, proveedores, cals, limites.inicio, configuracion, nombres_sucursal=nombres)
 
 
-async def _proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fecha_datos: date) -> dict[str, Proveedor]:
+async def leer_proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fecha_datos: date) -> dict[str, Proveedor]:
     """Los proveedores con su plazo medido en días hábiles de la sucursal de destino (03 RF-MOT-050 a RF-MOT-052)."""
     observados: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     abiertas: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))

@@ -145,7 +145,7 @@ exigir(correoOc.includes(`orden_compra_${numero}.pdf`) && correoOc.includes(`ord
 paso(`correo en el buzón para ${correoProveedor} con orden_compra_${numero}.pdf y .xlsx`);
 
 // 5. OC atrasada: se corre la fecha esperada al pasado y «Revisar ahora» la marca, avisa y deja el seguimiento listo.
-sql(`UPDATE abasto.orden_compra_linea SET fecha_esperada = current_date - 2 WHERE orden_compra_id = '${ordenId}'`);
+sql(`UPDATE abasto.orden_compra_linea SET fecha_esperada = current_date - 15 WHERE orden_compra_id = '${ordenId}'`);
 await pagina.goto(`${BASE}/inicio`);
 await pagina.getByRole("button", { name: "Revisar ahora" }).click();
 await esperarAviso("Revisé tus datos");

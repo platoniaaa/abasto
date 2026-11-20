@@ -266,19 +266,22 @@ async def rechazar(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
 
 
 async def fijar_fechas_esperadas(sesion: AsyncSession, orden_id: UUID, fecha_envio: date) -> None:
-    """La fecha esperada de cada línea: el envío más el plazo declarado del proveedor (04 RF-COM-020.CA1).
+    """La fecha esperada de cada línea: el envío más el plazo vigente L del proveedor para la sucursal de destino, en días
+    hábiles del calendario de esa sucursal (04 RF-COM-020.CA1)."""
+    from abasto_api.compras.plazo_oc import leer_plazos  # noqa: PLC0415 -- lee el motor solo al enviar
 
-    TODO(definitiva): días hábiles con el calendario de la sucursal y el plazo vigente medido (03), no el declarado en corridos.
-    """
+    orden = (
+        await sesion.execute(
+            text("SELECT proveedor_id, sucursal_destino_id FROM abasto.orden_compra WHERE id = :o"), {"o": orden_id}
+        )
+    ).first()
+    if orden is None:
+        return
+    plazos = await leer_plazos(sesion, fecha_envio)
+    esperada = plazos.fecha_esperada(orden.proveedor_id, orden.sucursal_destino_id, fecha_envio)
     await sesion.execute(
-        text(
-            """
-            UPDATE abasto.orden_compra_linea l SET fecha_esperada = CAST(:envio AS date) + pv.plazo_declarado_dias_corridos
-              FROM abasto.orden_compra o JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
-             WHERE o.id = :o AND l.orden_compra_id = o.id
-            """
-        ),
-        {"o": orden_id, "envio": fecha_envio},
+        text("UPDATE abasto.orden_compra_linea SET fecha_esperada = :f WHERE orden_compra_id = :o"),
+        {"o": orden_id, "f": esperada},
     )
 
 

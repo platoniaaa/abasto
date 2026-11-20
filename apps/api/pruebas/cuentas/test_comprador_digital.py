@@ -297,7 +297,7 @@ def test_oc_atrasada_avisa_y_deja_el_correo_de_seguimiento(
     assert cuentas.valor("SELECT es_atrasada FROM abasto.orden_compra WHERE id = %(o)s", o=uno["id"]) is False
     # Pasa la fecha esperada (la prueba mueve la fecha en vez del reloj) y la revisión marca el atraso y avisa una vez.
     cuentas.ejecutar(
-        "UPDATE abasto.orden_compra_linea SET fecha_esperada = current_date - 3 WHERE orden_compra_id = %(o)s", o=uno["id"]
+        "UPDATE abasto.orden_compra_linea SET fecha_esperada = current_date - 15 WHERE orden_compra_id = %(o)s", o=uno["id"]
     )
     _revisar(cuentas, cab)
     _revisar(cuentas, cab)

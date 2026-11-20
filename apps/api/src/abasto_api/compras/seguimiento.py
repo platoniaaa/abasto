@@ -1,10 +1,9 @@
 """Seguimiento de las OC enviadas: atrasos, aviso, seguimiento y recordatorio de recepción (04 RF-COM-020, 05 RF-ABA-143).
 
-Una línea con saldo cuya fecha esperada ya pasó queda atrasada, y su OC también. La marca no cambia el estado ni saca el saldo del
-tránsito. Al pasar a atrasada, la OC emite `oc.atrasada` una sola vez y Abastin deja listo un correo de seguimiento al proveedor,
-con texto fijo: la persona lo revisa, puede agregar una nota corta y lo envía; nada sale solo.
-
-TODO(definitiva): la gracia de 04 RF-COM-020.CA2 (`oc_gracia_min_dias_habiles`, `oc_gracia_fraccion_plazo`) en días hábiles.
+Una línea con saldo cuya fecha esperada (la confirmada por el proveedor, si la hay) más la gracia de RF-COM-020.CA2 ya pasó queda
+atrasada, y su OC también; la gracia y la fecha cuentan días hábiles de la sucursal de destino (`plazo_oc`). La marca no cambia el
+estado ni saca el saldo del tránsito. Al pasar a atrasada, la OC emite `oc.atrasada` una sola vez y Abastin deja listo un correo
+de seguimiento al proveedor, con texto fijo: la persona lo revisa, puede agregar una nota corta y lo envía; nada sale solo.
 """
 
 from dataclasses import dataclass
@@ -19,6 +18,7 @@ from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.avisos.emision import ContenidoEvento, emitir_evento
 from abasto_api.compras.comprador import texto_fecha
+from abasto_api.compras.plazo_oc import leer_plazos
 from abasto_api.compras.servicio import hoy
 from abasto_api.correo.plantillas import renderizar
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -29,16 +29,16 @@ NOTA_MAX: Final = 500
 NADIE: Final = UUID(int=0)
 """Causante de un aviso que no causó ninguna persona (01 RF-PLAT-113.CA2 quita al causante de los destinatarios)."""
 
-_LINEAS = text(
+_CANDIDATAS = text(
     """
-    UPDATE abasto.orden_compra_linea l
-       SET es_atrasada = (o.estado = ANY(CAST(:abiertas AS text[])) AND l.saldo > 0 AND coalesce(l.fecha_esperada < :hoy, false))
-      FROM abasto.orden_compra o
-     WHERE o.id = l.orden_compra_id
-       AND l.es_atrasada IS DISTINCT FROM
-           (o.estado = ANY(CAST(:abiertas AS text[])) AND l.saldo > 0 AND coalesce(l.fecha_esperada < :hoy, false))
+    SELECT l.id, l.es_atrasada, o.proveedor_id, o.sucursal_destino_id,
+           (o.estado = ANY(CAST(:abiertas AS text[])) AND l.saldo > 0) AS abierta,
+           coalesce(o.proveedor_fecha_entrega, l.fecha_esperada) AS base
+      FROM abasto.orden_compra_linea l JOIN abasto.orden_compra o ON o.id = l.orden_compra_id
+     WHERE l.es_atrasada OR (o.estado = ANY(CAST(:abiertas AS text[])) AND l.saldo > 0)
     """
 )
+_LINEAS = text("UPDATE abasto.orden_compra_linea SET es_atrasada = :a WHERE id = ANY(CAST(:ids AS uuid[]))")
 _ORDENES = text(
     """
     WITH calculo AS (
@@ -58,7 +58,21 @@ _ORDENES = text(
 async def marcar_atrasadas(sesion: AsyncSession) -> tuple[UUID, ...]:
     """Marca y desmarca atrasos con la fecha de hoy; emite `oc.atrasada` por cada OC que recién pasó a atrasada."""
     dia = hoy()
-    await sesion.execute(_LINEAS, {"abiertas": list(ESTADOS_EN_CAMINO), "hoy": dia})
+    candidatas = (await sesion.execute(_CANDIDATAS, {"abiertas": list(ESTADOS_EN_CAMINO)})).all()
+    plazos = await leer_plazos(sesion, dia) if candidatas else None
+    marcar, desmarcar = [], []
+    for c in candidatas:
+        debe = bool(
+            c.abierta
+            and c.base is not None
+            and plazos is not None
+            and plazos.es_atrasada(c.proveedor_id, c.sucursal_destino_id, c.base, dia)
+        )
+        if debe != c.es_atrasada:
+            (marcar if debe else desmarcar).append(str(c.id))
+    for ids, valor in ((marcar, True), (desmarcar, False)):
+        if ids:
+            await sesion.execute(_LINEAS, {"ids": ids, "a": valor})
     cambios = (await sesion.execute(_ORDENES)).all()
     nuevas = [c for c in cambios if c.atrasada]
     for c in nuevas:
