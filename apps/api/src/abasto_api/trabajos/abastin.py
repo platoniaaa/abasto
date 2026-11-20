@@ -78,11 +78,11 @@ async def _entregar(
     matutinos: tuple[Any, ...] = (),
 ) -> None:
     from abasto_api.canales import entrega  # noqa: PLC0415
-    from abasto_api.canales.mensajeria import CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp  # noqa: PLC0415
+    from abasto_api.canales.mensajeria import CanalMensajeria, CanalNoDisponible, crear_canal_whatsapp  # noqa: PLC0415
     from abasto_api.correo.adaptador import AdaptadorCorreo, crear_adaptador_correo  # noqa: PLC0415
 
     try:
-        whatsapp: WhatsAppSimulado | None = crear_canal_whatsapp(opciones.ambiente)
+        whatsapp: CanalMensajeria | None = crear_canal_whatsapp(opciones.ambiente)
     except CanalNoDisponible:
         whatsapp = None
     try:

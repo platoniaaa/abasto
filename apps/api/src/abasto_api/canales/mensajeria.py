@@ -4,9 +4,13 @@
 cada mensaje es un `.json` en una carpeta (`ABASTO_WHATSAPP_DIR`, por defecto `.whatsapp/` en la raíz), que la bandeja
 `/dev/whatsapp` de la web muestra solo en el ambiente local. No llama a ningún servicio externo ni guarda claves.
 
-TODO(definitiva): `WhatsAppCloud`, contra WhatsApp Business Cloud API (plantilla aprobada con botón «Dale», número de la persona
-verificado, webhook firmado que entrega la respuesta a `aprobacion.responder`). Las claves van al gestor de secretos, nunca a la
-base ni al repositorio.
+En la nube (B10), con `ABASTO_CANALES_PROVEEDOR=real`, `crear_canal_whatsapp` devuelve `CanalReal`: WhatsApp Business Cloud API
+de Meta (`canales/whatsapp_cloud.py`) y Microsoft Teams por Bot Framework (`canales/teams.py`), cada uno solo si están sus
+variables. Las claves van al gestor de secretos del proveedor de nube, nunca a la base ni al repositorio.
+
+TODO(definitiva): el número de WhatsApp verificado de cada persona y la referencia de conversación de Teams no existen todavía
+en la base (necesitan una migración de `usuario`/`membresia`); sin `destino`, el aviso a una persona no sale por el canal real y
+la propuesta sigue en la bandeja de la app. El mensaje al proveedor sí lleva su número (`proveedor.whatsapp`).
 """
 
 import json
@@ -34,7 +38,9 @@ class MensajeCanal:
     enlace: str
     orden_id: UUID | None
     canal: str = "whatsapp"
-    """`whatsapp` o `teams`: Teams va simulado igual que WhatsApp (TODO(definitiva): Microsoft Graph)."""
+    """`whatsapp` o `teams`."""
+    destino: str | None = None
+    """WhatsApp: número E.164 (`+56912345678`). Teams: `service_url|conversacion_id` de Bot Framework. El simulado no lo usa."""
 
 
 class CanalMensajeria(Protocol):
@@ -71,9 +77,16 @@ class WhatsAppSimulado:
 
 
 def nuevo_mensaje(
-    empresa_id: UUID, usuario_id: UUID, nombre: str, texto: str, enlace: str, orden_id: UUID | None, canal: str = "whatsapp"
+    empresa_id: UUID,
+    usuario_id: UUID,
+    nombre: str,
+    texto: str,
+    enlace: str,
+    orden_id: UUID | None,
+    canal: str = "whatsapp",
+    destino: str | None = None,
 ) -> MensajeCanal:
-    return MensajeCanal(uuid4(), datetime.now(UTC), empresa_id, usuario_id, nombre, texto, enlace, orden_id, canal)
+    return MensajeCanal(uuid4(), datetime.now(UTC), empresa_id, usuario_id, nombre, texto, enlace, orden_id, canal, destino)
 
 
 def carpeta_whatsapp(entorno: Mapping[str, str] = os.environ) -> Path:
@@ -82,10 +95,41 @@ def carpeta_whatsapp(entorno: Mapping[str, str] = os.environ) -> Path:
 
 
 class CanalNoDisponible(RuntimeError):  # noqa: N818 -- se lee como estado, igual que `AdaptadorNoDisponible`
-    """Fuera de los ambientes simulados todavía no hay WhatsApp real (TODO(definitiva): `WhatsAppCloud`)."""
+    """El canal no está configurado en este ambiente, o el mensaje no trae `destino`. El texto nunca lleva datos personales."""
 
 
-def crear_canal_whatsapp(ambiente: str) -> WhatsAppSimulado:
-    if ambiente in AMBIENTES_SIMULADOS:
-        return WhatsAppSimulado(carpeta_whatsapp())
-    raise CanalNoDisponible("WhatsApp Business Cloud API queda para la versión definitiva")
+class ErrorCanal(RuntimeError):  # noqa: N818 -- igual que `ErrorCorreo`
+    """El proveedor del canal rechazó o no respondió el envío. Solo lleva un código, nunca el número ni el texto."""
+
+
+class CanalReal:
+    """Reparte cada mensaje por su `canal` al adaptador real que esté configurado."""
+
+    def __init__(self, whatsapp: CanalMensajeria | None, teams: CanalMensajeria | None) -> None:
+        self.whatsapp = whatsapp
+        self.teams = teams
+
+    async def enviar(self, mensaje: MensajeCanal) -> None:
+        adaptador = self.teams if mensaje.canal == "teams" else self.whatsapp
+        if adaptador is None:
+            raise CanalNoDisponible(f"el canal {mensaje.canal} no está configurado")
+        if not mensaje.destino:
+            raise CanalNoDisponible("el mensaje no tiene destino")
+        await adaptador.enviar(mensaje)
+
+
+def crear_canal_whatsapp(ambiente: str, entorno: Mapping[str, str] = os.environ) -> CanalMensajeria:
+    """Simulado en `local`, `ci` y `pruebas` salvo `ABASTO_CANALES_PROVEEDOR=real` (no en local/ci); real en la nube."""
+    real = entorno.get("ABASTO_CANALES_PROVEEDOR", "").strip().lower() == "real"
+    if ambiente in ("local", "ci") or (ambiente in AMBIENTES_SIMULADOS and not real):
+        return WhatsAppSimulado(carpeta_whatsapp(entorno))
+    if not real:
+        raise CanalNoDisponible("ABASTO_CANALES_PROVEEDOR no es real")
+    from abasto_api.canales.teams import TeamsBot  # noqa: PLC0415 -- solo en la nube
+    from abasto_api.canales.whatsapp_cloud import WhatsAppCloud  # noqa: PLC0415
+
+    whatsapp = WhatsAppCloud.del_entorno(entorno)
+    teams = TeamsBot.del_entorno(entorno)
+    if whatsapp is None and teams is None:
+        raise CanalNoDisponible("faltan las variables de WhatsApp y de Teams")
+    return CanalReal(whatsapp, teams)

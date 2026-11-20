@@ -198,9 +198,9 @@ def texto_whatsapp(datos: proveedor_confirma.DatosEnvio, lineas: Sequence[object
 
 
 async def enviar_por_whatsapp(solicitud: Request, identidad: ContextoSolicitud, orden_id: UUID) -> None:
-    """La OC aprobada sale por WhatsApp (simulado) con el enlace de confirmación y queda `enviada` por WhatsApp.
+    """La OC aprobada sale por WhatsApp con el enlace de confirmación y queda `enviada` por WhatsApp.
 
-    TODO(definitiva): WhatsApp Business Cloud API con plantilla aprobada; hoy el mensaje queda en la bandeja `/dev/whatsapp`.
+    En local va a la bandeja `/dev/whatsapp`; en la nube, por WhatsApp Cloud al número del proveedor (`whatsapp_cloud.py`).
     """
     empresa_id = identidad.contexto.empresa_id
     if empresa_id is None:
@@ -219,7 +219,15 @@ async def enviar_por_whatsapp(solicitud: Request, identidad: ContextoSolicitud, 
     url = enlace_proveedor.url_de(web_url_base(solicitud), token)
     try:
         await canal.enviar(
-            nuevo_mensaje(empresa_id, PROVEEDOR_SIN_USUARIO, datos.proveedor, texto_whatsapp(datos, lineas, url), url, orden_id)
+            nuevo_mensaje(
+                empresa_id,
+                PROVEEDOR_SIN_USUARIO,
+                datos.proveedor,
+                texto_whatsapp(datos, lineas, url),
+                url,
+                orden_id,
+                destino=datos.whatsapp,
+            )
         )
     except Exception as error:  # noqa: BLE001 -- simulado: la OC ya quedó enviada; el error va al registro sin el enlace
         obtener_registrador("api").error(

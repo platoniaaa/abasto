@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from abasto_api.abastin import matutino
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.canales import entrega
-from abasto_api.canales.mensajeria import CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp
+from abasto_api.canales.mensajeria import CanalMensajeria, CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp
 from abasto_api.compras import aprobacion, comprador
 from abasto_api.compras.proveedor_confirma import AvisoDueno
 from abasto_api.controles import dependencias_de_empresa
@@ -114,7 +114,7 @@ def web_url_base(solicitud: Request) -> str:
         return WEB_URL_DEFECTO
 
 
-def canal_whatsapp(solicitud: Request) -> WhatsAppSimulado | None:
+def canal_whatsapp(solicitud: Request) -> CanalMensajeria | None:
     try:
         return crear_canal_whatsapp(_ambiente(solicitud))
     except CanalNoDisponible:
@@ -283,6 +283,7 @@ async def bandeja_whatsapp(solicitud: Request) -> list[MensajeWhatsApp]:
     if empresa_id is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     canal = crear_canal_whatsapp("local")
+    assert isinstance(canal, WhatsAppSimulado)  # en local siempre es el simulado
     return [
         MensajeWhatsApp(
             id=m["id"],
