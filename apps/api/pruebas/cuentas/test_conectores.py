@@ -16,7 +16,7 @@ from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import crear_motores
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.compras.servicio import hoy as hoy_de_santiago
-from abasto_api.conectores import servicio as servicio_conectores
+from abasto_api.conectores import normalizar as normalizar_conectores
 from abasto_api.conectores import webhook
 from abasto_api.conectores.cifrado import ClaveCifrado
 from abasto_api.conectores.http import ClienteGrabado, Grabada
@@ -370,7 +370,7 @@ def test_el_http_va_sin_transaccion_abierta(cuentas: Any, http: ClienteGrabado) 
     [(RuntimeError("falla de Abasto"), "error interno"), (KeyError("id"), "formato que Abasto no esperaba")],
 )
 def test_una_falla_inesperada_queda_en_la_bitacora_y_el_turno_avanza(
-    cuentas: Any, http: ClienteGrabado, error: Exception, mensaje: str
+    cuentas: Any, http: ClienteGrabado, error: Exception, mensaje: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cab, empresa = _empresa(cuentas, "inesperada@abasto.test", "Falla Inesperada")
     conector = _bsale(cuentas, cab)
@@ -391,16 +391,11 @@ def test_una_falla_inesperada_queda_en_la_bitacora_y_el_turno_avanza(
     assert _correr_trabajador(cuentas, vigilado) == {}  # no se le vuelve a pegar al sistema en la pasada siguiente
 
     # Una falla al guardar (no del HTTP) deshace lo guardado y también queda en la bitácora.
-    original = servicio_conectores.norm.cargar_registros
-
     async def rompe(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("falla al guardar")
 
-    servicio_conectores.norm.cargar_registros = rompe  # type: ignore[assignment]
-    try:
-        r = _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab))
-    finally:
-        servicio_conectores.norm.cargar_registros = original  # type: ignore[assignment]
+    monkeypatch.setattr(normalizar_conectores, "cargar_registros", rompe)
+    r = _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab))
     assert r["resultado"] == "fallida" and "error interno" in r["mensaje_error"]
     assert cuentas.valor("SELECT fallas_seguidas FROM abasto.conector WHERE id = %(c)s", c=conector["id"]) == 2
     assert cuentas.valor("SELECT count(*) FROM abasto.producto WHERE empresa_id = %(e)s", e=empresa) == 0
