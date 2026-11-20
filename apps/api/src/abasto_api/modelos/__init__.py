@@ -3,6 +3,7 @@
 from abasto_api.modelos import (
     abastin,
     auditoria,
+    canales,
     cargas,
     compras,
     equipo,
@@ -48,6 +49,7 @@ __all__ = [
     "Usuario",
     "abastin",
     "auditoria",
+    "canales",
     "cargas",
     "compras",
     "equipo",

@@ -302,6 +302,22 @@ def _conversaciones(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
     )
 
 
+def _canales(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """El WhatsApp verificado del Administrador y un aviso de aprobación pendiente de una de sus OC."""
+    destino = f"canal-{n}-{e.id.hex[:8]}"
+    con.execute(
+        "INSERT INTO abasto.canal_persona (empresa_id, usuario_id, canal, destino, destino_hash, verificado_en) "
+        "VALUES (%s, %s, 'whatsapp', %s, %s, now())",
+        (e.id, e.administrador, f"+5691234567{n}", destino),
+    )
+    oc = _uno(con, "SELECT id FROM abasto.orden_compra WHERE empresa_id = %s ORDER BY numero LIMIT 1", e.id)
+    con.execute(
+        "INSERT INTO abasto.aviso_canal (empresa_id, usuario_id, orden_compra_id, canal, destino_hash, referencia_hash, "
+        "vence_en) VALUES (%s, %s, %s, 'whatsapp', %s, %s, now() + interval '1 day')",
+        (e.id, e.administrador, oc, destino, f"ref-{destino}"),
+    )
+
+
 def _cargas_previas(con: Con, e: EmpresaDelConjunto, n: int) -> None:
     """Cargas en dos pasos a medio subir, con una parte cada una, y un mapeo recordado por cada una."""
     for i in range(n):
@@ -332,6 +348,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _traslados,
     _cargas_previas,
     _conversaciones,
+    _canales,
     _auditoria,
     _notificacion,
     _envio_correo,
@@ -364,6 +381,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("conversacion", "mensaje", "consumo_ia", "reserva_ia"), _conversaciones),
     **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),
     **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),
+    **dict.fromkeys(("canal_persona", "aviso_canal"), _canales),
 }
 """Qué fábrica deja las filas de cada tabla con `empresa_id` (más `empresa`)."""
 
