@@ -468,16 +468,17 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
         _plantilla(
             "recordatorio_pago",
             "Recordatorio: falta registrar el pago de tu plan {plan}",
-            ("nombre", "empresa", "plan", "monto", "referencia", "vence", "enlace"),
+            ("nombre", "empresa", "plan", "monto", "referencia", "vence", "correo_comprobante", "enlace"),
             "Hola {nombre}:\n\nTodavía no registramos el pago del plan {plan} de {empresa} por {monto} "
             "(referencia {referencia}). Vence el {vence}.\n\n"
-            "Si ya pagaste, responde con el comprobante y lo revisamos. Los datos para transferir están aquí: {enlace}" + firma,
+            "Si ya pagaste, envía el comprobante a {correo_comprobante} y lo revisamos. "
+            "Los datos para transferir están aquí: {enlace}" + firma,
             "Falta registrar tu pago",
             [
                 "Hola {nombre}:",
                 "Todavía no registramos el pago del plan {plan} de {empresa} por {monto} (referencia {referencia}). "
                 "Vence el {vence}.",
-                "Si ya pagaste, responde con el comprobante y lo revisamos.",
+                "Si ya pagaste, envía el comprobante a {correo_comprobante} y lo revisamos.",
             ],
             ("Ver los datos para transferir", "enlace"),
         ),
@@ -627,6 +628,10 @@ def _escapar_html(valor: str) -> str:
     return valor
 
 
+_ENLACE_SEGURO = re.compile(r"^(https://|http://(localhost|127\.0\.0\.1)(:\d+)?(/|$))", re.IGNORECASE)
+"""Todo campo `enlace*` se exige https (o localhost en local): nunca `javascript:` ni otro esquema, venga de donde venga."""
+
+
 def renderizar(codigo: str, datos: Mapping[str, str]) -> tuple[str, str, str]:
     """(asunto, texto, html) de la plantilla con `datos`. Un campo que falta o que sobra lanza `ErrorPlantilla`."""
     plantilla = PLANTILLAS.get(codigo)
@@ -637,6 +642,9 @@ def renderizar(codigo: str, datos: Mapping[str, str]) -> tuple[str, str, str]:
         faltan, sobran = sorted(plantilla.campos - nombres), sorted(nombres - plantilla.campos)
         raise ErrorPlantilla(f"{codigo}: faltan {faltan} y sobran {sobran}")
     limpios = {nombre: limpiar_linea(valor) for nombre, valor in datos.items()}
+    for nombre, valor in limpios.items():
+        if nombre.startswith("enlace") and not _ENLACE_SEGURO.match(valor):
+            raise ErrorPlantilla(f"{codigo}: {nombre} debe ser https:// (o http://localhost en local)")
     asunto = _CAMPO.sub(lambda m: limpios[m.group(1)], plantilla.asunto)
     texto = _CAMPO.sub(lambda m: limpios[m.group(1)], plantilla.texto)
     html = _CAMPO.sub(lambda m: _escapar_html(limpios[m.group(1)]), plantilla.html)

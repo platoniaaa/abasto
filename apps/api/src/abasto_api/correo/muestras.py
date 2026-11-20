@@ -104,6 +104,7 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
         "monto": "$95.200 IVA incluido",
         "referencia": "AB-2026-0042",
         "vence": "27-11-2026",
+        "correo_comprobante": "pagos@abasto.example",
         "enlace": f"{_WEB}/administracion/plan",
     },
     "pago_recibido": {

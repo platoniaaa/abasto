@@ -14,7 +14,7 @@ from uuid import UUID
 
 from pydantic import SecretStr
 
-from abasto_api.correo.plantillas import CATEGORIAS
+from abasto_api.correo.plantillas import CATEGORIA_OPCIONAL, CATEGORIAS
 
 VIGENCIA = timedelta(days=365)
 """Un enlace de baja sirve un año: un correo viejo en la bandeja sigue funcionando."""
@@ -45,10 +45,15 @@ def _desb64(texto: str) -> bytes:
     return base64.urlsafe_b64decode(texto + "=" * (-len(texto) % 4))
 
 
-def firmar_baja(clave: bytes, usuario_id: UUID, categoria: str, ahora: datetime) -> str:
-    """El token de baja de `categoria` para `usuario_id`. Lanza `ValueError` si la categoría no es opcional."""
-    if categoria not in CATEGORIAS:
-        raise ValueError(f"La categoría {categoria} no es opcional.")
+def firmar_baja(clave: bytes, usuario_id: UUID, plantilla: str, ahora: datetime) -> str:
+    """El token de baja de la categoría de `plantilla` para `usuario_id`. Lanza `ValueError` si la plantilla es esencial.
+
+    Recibe la plantilla y no la categoría suelta: la categoría sale de `CATEGORIA_OPCIONAL`, así que no se puede firmar una baja
+    para un correo esencial por error.
+    """
+    categoria = CATEGORIA_OPCIONAL.get(plantilla)
+    if categoria is None or categoria not in CATEGORIAS:
+        raise ValueError(f"La plantilla {plantilla} es esencial.")
     carga = f"{usuario_id}|{categoria}|{int(ahora.timestamp())}".encode("ascii")
     firma = hmac.new(clave, carga, hashlib.sha256).digest()
     return f"{_b64(carga)}.{_b64(firma)}"
@@ -79,5 +84,8 @@ def evento_de_preferencia(categoria: str) -> str:
     return f"correo.{categoria}"
 
 
+# TODO(definitiva): antes de enviar correos reales, la ruta /correo/baja debe aceptar POST sin sesión ni CSRF y responder 200
+# (RFC 8058). Escribe `preferencia_aviso` fijando `app.usuario_actual` al usuario del token solo dentro de esa transacción (la RLS
+# no se relaja); el trabajador lee las preferencias fijándolo por destinatario. Mientras no exista, solo el buzón local emite.
 def enlace_de_baja(web_url_base: str, token: str) -> str:
     return f"{web_url_base.rstrip('/')}/correo/baja?token={token}"

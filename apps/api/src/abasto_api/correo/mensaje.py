@@ -38,6 +38,12 @@ class MensajeCorreo:
     baja: str | None = None
     """El enlace firmado de «dejar de recibir este tipo»: va en `List-Unsubscribe` (RFC 8058). Solo los correos no esenciales."""
 
+    def __post_init__(self) -> None:
+        from abasto_api.correo.plantillas import CATEGORIA_OPCIONAL  # noqa: PLC0415 -- evita un ciclo de importación
+
+        if self.baja is not None and self.plantilla not in CATEGORIA_OPCIONAL:
+            raise ValueError(f"La plantilla {self.plantilla} es esencial: no lleva enlace de baja.")
+
 
 @dataclass(frozen=True)
 class ResultadoEnvio:
