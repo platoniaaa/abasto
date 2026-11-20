@@ -89,3 +89,28 @@ services:
     startCommand: .venv/bin/abasto-trabajador
     envVars:
       - fromGroup: abasto-produccion-comun
+  # Respaldo externo nocturno (RF-OPS-007.CA2): 05:00 UTC = 02:00 en Santiago con horario de verano (03:00 en invierno).
+  # Solo tiene la clave PÚBLICA y una credencial de S3/R2 que solo escribe objetos nuevos (CA4).
+  - type: cron
+    name: abasto-respaldo
+    runtime: docker
+    plan: starter
+    region: virginia
+    schedule: "0 5 * * *"
+    dockerfilePath: ./infra/docker/respaldo.Dockerfile
+    dockerContext: .
+    envVars:
+      - key: BD_RESPALDO_URL
+        sync: false
+      - key: RESPALDO_CLAVE_PUBLICA
+        sync: false
+      - key: RESPALDO_DESTINO
+        sync: false
+      - key: RESPALDO_S3_ENDPOINT
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_DEFAULT_REGION
+        value: us-east-1

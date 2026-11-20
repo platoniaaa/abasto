@@ -62,6 +62,7 @@ def test_blueprint_de_produccion() -> None:
     for v in variables:
         if v["key"] in secretos:
             assert v.get("sync") is False and "value" not in v, v["key"]
+    assert "RESPALDO_CLAVE_PRIVADA" not in {v["key"] for v in variables}  # RF-OPS-007.CA5: ningún servicio la tiene
     comunes = {v["key"]: v for v in datos["envVarGroups"][0]["envVars"]}
     assert comunes["PYTHON_VERSION"]["value"] == (RAIZ_REPO / ".python-version").read_text(encoding="utf-8").strip()
     assert comunes["TRABAJADOR_EN_PROCESO"]["value"] == "no"
