@@ -29,7 +29,14 @@ def principal() -> None:
     with psycopg.connect(os.environ["BD_ADMIN_URL"]) as con:
         vigente = con.execute("SELECT coalesce(app.configuracion_vigente('terminos_version_vigente') #>> '{}', '')").fetchone()
         assert vigente is not None
-        if con.execute('SELECT 1 FROM better_auth."user" WHERE email = %s', (CORREO,)).fetchone() is None:
+        existente = con.execute('SELECT id FROM better_auth."user" WHERE email = %s', (CORREO,)).fetchone()
+        if existente is not None:
+            # Ya existe: su clave queda igual a la del archivo de credenciales (que pudo perderse), o /entrar-local da 401.
+            con.execute(
+                "UPDATE better_auth.account SET password = %s, \"updatedAt\" = now() WHERE \"userId\" = %s AND \"providerId\" = 'credential'",
+                (hash_better_auth(contrasena), existente[0]),
+            )
+        else:
             auth_id = uuid4().hex
             ahora = datetime.now(UTC)
             con.execute(

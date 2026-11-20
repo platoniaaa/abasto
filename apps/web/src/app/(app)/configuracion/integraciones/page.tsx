@@ -155,6 +155,10 @@ async function Mapear({ conector }: { conector: Conector }) {
       </section>
     );
   }
+  // La prueba anota `conexion_probada_en` y eso sube la revisión del conector: el formulario lleva la revisión de después de
+  // probar, o el PATCH del mapeo choca siempre con «Alguien cambió esto mientras lo editabas».
+  const fresco = await llamarApi<Conector>(`/api/v1/conectores/${conector.id}`);
+  const revision = fresco.ok ? fresco.datos.revision : conector.revision;
   const sucursales = conector.sucursales_abasto ?? [];
   return (
     <section className="tarjeta mb" aria-labelledby="t-mapear">
@@ -164,7 +168,7 @@ async function Mapear({ conector }: { conector: Conector }) {
         Elige a qué sucursal de Abasto corresponde cada sucursal o bodega del sistema. Ya propusimos las que se parecen por nombre; lo que quede en «No
         traer» no se sincroniza.
       </p>
-      <form action={mapearYActivar.bind(null, conector.id, conector.revision, p.datos.sucursales_externas.map((s) => s.id))} className="form-grid">
+      <form action={mapearYActivar.bind(null, conector.id, revision, p.datos.sucursales_externas.map((s) => s.id))} className="form-grid">
         {p.datos.sucursales_externas.map((s) => (
           <div className="campo" key={s.id}>
             <label htmlFor={`suc_${s.id}`}>
