@@ -235,7 +235,9 @@ async function escribirAtomico(ruta: string, contenido: string): Promise<void> {
 export async function enviarCorreoDeCuenta(mensaje: MensajeDeCuenta, config?: ConfiguracionCorreo): Promise<ResultadoEnvio> {
   const configuracion = config ?? leerConfiguracionCorreo(process.env);
   const destinatario = validarDestinatario(mensaje.destinatario);
-  if (!destinatarioPermitido(destinatario, configuracion.ambiente)) {
+  // En `local` el buzón es solo una carpeta del equipo y nunca sale nada: se escribe cualquier destinatario, para que el fundador
+  // pueda confirmar una cuenta con su correo real. En `ci` y `pruebas` la lista sigue suprimiendo.
+  if (configuracion.ambiente !== "local" && !destinatarioPermitido(destinatario, configuracion.ambiente)) {
     return { estado: "suprimido_en_pruebas", proveedorMensajeId: null };
   }
   if (!AMBIENTES_SIN_PROVEEDOR.includes(configuracion.ambiente)) throw new ErrorEnvioCorreo("PROVEEDOR_NO_DISPONIBLE");
