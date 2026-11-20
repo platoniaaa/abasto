@@ -431,12 +431,11 @@ ACCIONES_EXCLUIDAS_C3: frozenset[str] = frozenset(
     {
         "usuario.2fa_activada",
         "usuario.2fa_desactivada",
-        "usuario.2fa_restablecida",
         "usuario.2fa_bloqueo",
         "usuario.codigos_respaldo_regenerados",
     }
 )
-"""Acciones de la 2FA: la 2FA de Abasto queda fuera hasta B10 (C3)."""
+"""Acciones de la 2FA que la web registra (Better Auth) y aún no audita la API; `usuario.2fa_restablecida` llegó en B10."""
 
 _COLUMNA_ACCION_DE_01 = "`accion`"
 _TITULO_ACCIONES_DE_01 = "7.1 Acciones auditadas de este capítulo"

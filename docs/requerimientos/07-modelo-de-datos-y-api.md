@@ -327,7 +327,7 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 |---|---|---|---|
 | `app.soporte_vigente()` | Política Sp | booleano (§3.2) | `abasto_api`, `abasto_worker` |
 | `app.es_super_admin(p_usuario_id uuid)` | Control de `app.fijar_contexto` (RF-BD-004.CA4) | booleano: `usuario.es_super_admin` de ese usuario | `abasto_api`, `abasto_worker` |
-| `app.sesion_vigente(p_sid text)` | Comprobar el `sid` del token de 06 RF-ARQ-005 (RF-API-002.CA1) | Solo `auth_user_id`, `organizacion_activa_id`, `expira_en`, `reautenticado_en` y `usuario_id` (el `abasto.usuario.id` de esa cuenta, nulo si está eliminada; D33 del plan B1, decisión 5.11) de la fila vigente de `better_auth.session` con ese id (D15; en B10 se suma el instante del segundo factor); 0 filas si no existe o venció | `abasto_api` |
+| `app.sesion_vigente(p_sid text)` | Comprobar el `sid` del token de 06 RF-ARQ-005 (RF-API-002.CA1) | Solo `auth_user_id`, `organizacion_activa_id`, `expira_en`, `reautenticado_en` y `usuario_id` (el `abasto.usuario.id` de esa cuenta, nulo si está eliminada; D33 del plan B1, decisión 5.11) de la fila vigente de `better_auth.session` con ese id (D15; en B10 se suma el instante del segundo factor, revisión `d5f7b9c1e3a4`, y si la cuenta tiene la segunda clave encendida, `segundo_factor_activo`, revisión `c0e2f4a6b8d1`); 0 filas si no existe o venció | `abasto_api` |
 | `app.empresas_del_usuario(p_usuario_id uuid)` | `GET /api/v1/sesion`; búsqueda de usuarios del panel | Ver RF-BD-007.CA5 | `abasto_api` |
 | `app.buscar_invitacion(p_token_hash text)` | Aceptar una invitación y mostrar su página (01 RF-PLAT-031.CA1) | `invitacion_id`, `empresa_id`, `correo`, `rol`, `empresa_nombre`, `invitada_por_nombre` y `vence_en`, solo de una invitación `pendiente` y vigente | `abasto_api` |
 | `app.resolver_acceso_soporte(p_acceso_id uuid, p_usuario_id uuid)` | Modo soporte del super-admin | `empresa_id`, `alcance`, `vence_en` | `abasto_api` |
@@ -346,6 +346,10 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.cambiar_correo_usuario(p_cambio_correo_id uuid)` | Aplicar un cambio de correo asistido (01 RF-ADM-044.CA8) | Cambia el correo en `better_auth."user"`, fija `usuario.correo_cambiado_en`, cierra las sesiones y deja el `cambio_correo` `aplicado` | `abasto_worker` |
 | `app.borrar_cuenta_usuario(p_usuario_id uuid)` | Baja de una cuenta (01 RF-PLAT-008; 06 RF-SEG-029.CA3) y usuarios sin otra empresa al borrar una (06 RF-SEG-028) | Borra métodos de entrada y sesiones (la 2FA, desde B10, C3), y anonimiza el nombre y el correo conservando el `id` | `abasto_api`, `abasto_worker` |
 | `app.purgar_better_auth(p_limite integer)` | Retención de sesiones y verificaciones vencidas (06 RF-SEG-031) | Borra hasta `p_limite` filas vencidas de `session` y `verification`; devuelve filas borradas | `abasto_worker` |
+| `app.canal_avisos_pendientes(p_canal text, p_destino_hash text)` | Webhook entrante de WhatsApp o Teams (B10, revisión `c4e6a8b0d2f3`) | `aviso_id`, `empresa_id`, `usuario_id`, `orden_compra_id` y `referencia_hash` de los `aviso_canal` sin responder y vigentes de ese destino, solo si el `canal_persona` sigue verificado con ese destino y la membresía está `activa` | `abasto_api` |
+| `app.canal_por_codigo(p_canal text, p_codigo_hash text)` | Vincular la conversación de Teams con el código que la persona escribe al bot (B10) | `empresa_id` y `usuario_id` del `canal_persona` con ese código vigente, menos de 5 intentos y membresía `activa` | `abasto_api` |
+| `app.registrar_respaldo(p_tipo text, p_estado text, p_iniciado_en timestamptz, p_terminado_en timestamptz, p_tamano_bytes bigint, p_sha256 text, p_ubicacion text, p_detalle jsonb)` | Cron de respaldo (06 RF-OPS-007.CA6 y CA7) | Inserta `respaldo_ejecucion`; si falló, abre o suma `respaldo_fallido` (plataforma); un `dump_bd` exitoso la cierra | `abasto_worker` |
+| `app.revisar_respaldo_ausente(p_horas integer)` | Trabajador (06 RF-OPS-007.CA7) | Abre `respaldo_fallido` si no hay un `dump_bd` exitoso en `p_horas`; devuelve si la abrió | `abasto_worker` |
 | `app.espejo_usuario()` | Trigger sobre `better_auth."user"` | Crea o actualiza `abasto.usuario` (RF-BD-026) | (trigger) |
 | `app.espejo_organizacion()` | Trigger sobre `abasto.empresa` | Crea o actualiza `better_auth.organization` | (trigger) |
 | `app.espejo_miembro()` | Trigger sobre `abasto.membresia` | Crea, actualiza o borra `better_auth.member` | (trigger) |
@@ -396,6 +400,9 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `mensaje` | Sí | E, Sp, H (`conversacion`), Ns | |
 | `propuesta` | Sí | E, Sp, S | Una propuesta sin sucursal solo la ven los roles con `todas` |
 | `consumo_ia` | Sí | E, Sp | Solo inserción; el panel no la lee: usa los agregados de `resumen_empresa_ia`, que calcula el trabajador en el contexto de cada empresa (01 RF-ADM-003.CA7; la función de puerta de consumo de IA quedó retirada) |
+| `reserva_ia` | Sí | E, Sp | Reserva del tope de IA por pregunta en curso; se borra al terminar (B10) |
+| `canal_persona` | Sí | E, Sp y restrictivas de escritura propia | WhatsApp verificado o conversación de Teams de cada persona (B10) |
+| `aviso_canal` | Sí | E, Sp | Aviso de aprobación por WhatsApp o Teams con referencia de un solo uso (B10) |
 | `onboarding`, `pregunta_caso` | Sí | E, Sp | |
 | `evaluacion_abastin` | No | Pu | |
 | `linea_base` | Sí | E, Sp | |
@@ -635,6 +642,26 @@ Solo escriben el trigger `app.espejo_usuario` y la API en `ultimo_acceso_en`, `u
 | `usuario_id` | `uuid` | no | FK `usuario`. Único `(usuario_id, evento)` |
 | `evento` | `text` | no | Uno de 00 §10.3 o de 01 §7.2. La API rechaza los marcados "Obligatorio" en 01 §7.2 |
 | `por_correo` | `boolean` | no | Sin fila, rige el "Correo por defecto" de 01 §7.2 |
+
+**`canal_persona`** · [T] · RLS: E, Sp y restrictivas «solo la propia persona escribe» · Revisión `c4e6a8b0d2f3` (B10)
+
+El destino real de los avisos de Abastín a una persona en una empresa: su número de WhatsApp verificado o su conversación de Teams.
+WhatsApp se verifica con un código que Abasto manda por el canal y la persona escribe en la app; Teams, con un código que la app
+muestra y la persona le escribe al bot. Leen todos los roles de la empresa (para mandar los avisos); escribe solo `usuario_id =
+app.usuario_actual()`. El webhook la busca entre empresas solo con `app.canal_avisos_pendientes` y `app.canal_por_codigo`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia`. Único `(empresa_id, usuario_id, canal)` |
+| `canal` | `text` | no | Enum: `whatsapp`, `teams` |
+| `destino` | `text` | sí | WhatsApp: E.164. Teams: la `serviceUrl` y el id de la conversación, separados por una barra vertical. Dato personal (inventario) |
+| `destino_hash` | `text` | sí | SHA-256 de `canal:clave` (número o id de la conversación): lo que busca el webhook |
+| `codigo_hash` | `text` | sí | SHA-256 del código vigente; nunca el código. Con `codigo_vence_en` |
+| `codigo_vence_en` | `timestamptz` | sí | 10 minutos |
+| `intentos` | `smallint` | no | Códigos equivocados; a los 5 hay que pedir otro |
+| `verificado_en` | `timestamptz` | sí | Nulo: el destino no recibe avisos. CHECK: con destino |
+
+Índices: `(canal, destino_hash)` de las verificadas y `(canal, codigo_hash)` con código.
 
 **`membresia`** · [T] [AE] · RLS: E, Sp, Pl-L
 
@@ -1741,6 +1768,39 @@ La versión 1 se crea al crear la empresa, con los valores por defecto de 00 §8
 | `instante` | `timestamptz` | no | Defecto `now()`. Nombre canónico de 00 |
 
 Índices: `(empresa_id, instante)`.
+
+**`reserva_ia`** · [T] · RLS: E, Sp · Revisión `a7c9e1b3d5f0` (B10)
+
+Lo que aparta del tope de IA cada pregunta en curso antes de llamar al modelo; se borra al terminar. La comparten todas las copias
+de la API (reemplaza la reserva en memoria). Solo `SELECT`, `INSERT` y `DELETE` para `abasto_api`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `monto_usd` | `numeric(12,6)` | no | CHECK > 0 |
+| `creado_en` | `timestamptz` | no | Defecto `now()` |
+| `vence_en` | `timestamptz` | no | CHECK > `creado_en`. Una reserva vencida no cuenta (la copia se cayó a mitad de la llamada) |
+
+Índices: `(empresa_id, vence_en)`.
+
+**`aviso_canal`** · [T] · RLS: E, Sp · Revisión `c4e6a8b0d2f3` (B10)
+
+Cada aviso de aprobación de Abastín que salió por WhatsApp o Teams a un destino verificado, con su referencia de un solo uso (va
+en los botones «Dale» y «No»). La respuesta del webhook se aplica con `UPDATE ... WHERE respondido_en IS NULL`: un mensaje
+reenviado o un reintento de Meta no aprueba dos veces. `abasto_api` solo actualiza `respondido_en`, `respuesta` y `mensaje_externo`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia` |
+| `orden_compra_id` | `uuid` | no | FK `(empresa_id, orden_compra_id)` a `orden_compra` |
+| `canal` | `text` | no | Enum: `whatsapp`, `teams` |
+| `destino_hash` | `text` | no | El de `canal_persona` al enviar |
+| `referencia_hash` | `text` | no | SHA-256 de la referencia del botón. Único |
+| `vence_en` | `timestamptz` | no | La vigencia del enlace de aprobación (48 h). CHECK > `creado_en` |
+| `respondido_en` | `timestamptz` | sí | Con `respuesta` |
+| `respuesta` | `text` | sí | Enum: `dale`, `no` |
+| `mensaje_externo` | `text` | sí | Id del mensaje en Meta (`wamid`) o de la actividad de Teams |
+
+Índices: `(canal, destino_hash)` sin responder, `(empresa_id, orden_compra_id)`.
 
 **`onboarding`** · [T] [AE] · RLS: E, Sp · PK `empresa_id` · Dueño del significado: 05 RF-ABA-012
 

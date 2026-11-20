@@ -38,6 +38,8 @@ from abasto_api.registros import configurar_registros
 from abasto_api.rutas import (
     abastin,
     aprobacion_canal,
+    canales_persona,
+    canales_webhook,
     cargas,
     comprador,
     compras,
@@ -290,6 +292,8 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(motor.enrutador)
     enrutador.include_router(conectores.enrutador)
     enrutador.include_router(conectores.enrutador_plataforma)
+    enrutador.include_router(canales_webhook.enrutador)
+    enrutador.include_router(canales_persona.enrutador)
     app.include_router(enrutador)
 
     # El último que se agrega queda por fuera: el id de solicitud envuelve a la actividad, al límite de cuerpo y a la guarda de

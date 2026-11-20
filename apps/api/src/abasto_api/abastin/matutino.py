@@ -113,6 +113,7 @@ class AvisoMatutino:
     nombre: str
     correo: str
     texto: str
+    destino: str | None = None
 
 
 async def avisos(sesion: AsyncSession) -> list[AvisoMatutino]:
@@ -123,9 +124,11 @@ async def avisos(sesion: AsyncSession) -> list[AvisoMatutino]:
     config = await aprobacion.leer(sesion)
     if config.canal == "app":
         return []
+    from abasto_api.canales import personas as canales_persona  # noqa: PLC0415
+
     resumen = await armar(sesion)
-    return [
-        AvisoMatutino(config.canal, p.id, p.nombre, p.correo, texto(resumen, p.nombre))
-        for p in await aprobacion.personas_que_aprueban(sesion)
-        if config.aprobadores is None or p.id in config.aprobadores
+    personas = [
+        p for p in await aprobacion.personas_que_aprueban(sesion) if config.aprobadores is None or p.id in config.aprobadores
     ]
+    destinos = await canales_persona.destinos(sesion, config.canal, [p.id for p in personas])
+    return [AvisoMatutino(config.canal, p.id, p.nombre, p.correo, texto(resumen, p.nombre), destinos.get(p.id)) for p in personas]

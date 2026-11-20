@@ -168,14 +168,15 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
     empresa_id = identidad.contexto.empresa_id
     assert empresa_id is not None  # ruta de empresa: `contexto_de_empresa` la fija
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        uso = await conversaciones.reservar(sesion, empresa_id)
-        if uso.alcanzado:
+        uso, reserva_id = await conversaciones.reservar(sesion, empresa_id)
+        if uso.alcanzado or reserva_id is None:
             texto = conversaciones.TEXTO_TOPE.format(usado=f"{uso.usado_usd:.2f}", tope=f"{uso.tope_usd:.2f}")
             return _sin_modelo(texto, cuerpo.conversacion_id, disponible=True, uso=uso)
     try:
         return await _responder(solicitud, identidad, cuerpo, cliente, pregunta, uso)
     finally:
-        conversaciones.liberar(empresa_id)
+        async with abrir_transaccion(solicitud, identidad) as sesion:
+            await conversaciones.liberar(sesion, reserva_id)
 
 
 async def _responder(

@@ -10,6 +10,7 @@ Se guarda solo el SHA-256 del token; aprobar o rechazar lo borra, así que un en
 """
 
 import hashlib
+import re
 import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -207,6 +208,10 @@ class Aviso:
     proveedor: str
     monto_texto: str
     token: str
+    destino: str | None = None
+    """El número verificado o la conversación de Teams de la persona (`canal_persona`); sin él, el canal real no lo envía."""
+    referencia: str | None = None
+    """La referencia de un solo uso de `aviso_canal` que va en los botones «Dale» y «No» del mensaje."""
 
 
 async def preparar_avisos(sesion: AsyncSession, ordenes_ids: Sequence[UUID]) -> list[Aviso]:
@@ -217,6 +222,9 @@ async def preparar_avisos(sesion: AsyncSession, ordenes_ids: Sequence[UUID]) -> 
     personas = [p for p in await personas_que_aprueban(sesion) if config.aprobadores is None or p.id in config.aprobadores]
     if not personas:
         return []
+    from abasto_api.canales import personas as canales_persona  # noqa: PLC0415 -- canales importa compras
+
+    destinos = await canales_persona.destinos(sesion, config.canal, [p.id for p in personas])
     avisos: list[Aviso] = []
     for propuesta in await comprador.propuestas(sesion):
         if propuesta.id not in ordenes_ids or propuesta.estado not in comprador.ESTADOS_PROPUESTA:
@@ -229,6 +237,8 @@ async def preparar_avisos(sesion: AsyncSession, ordenes_ids: Sequence[UUID]) -> 
             {"h": hash_de(token), "v": VIGENCIA_ENLACE, "id": propuesta.id},
         )
         for p in personas:
+            destino = destinos.get(p.id)
+            referencia = None if destino is None else await _nuevo_aviso_canal(sesion, config.canal, p.id, propuesta.id, destino)
             avisos.append(
                 Aviso(
                     config.canal,
@@ -240,6 +250,8 @@ async def preparar_avisos(sesion: AsyncSession, ordenes_ids: Sequence[UUID]) -> 
                     propuesta.proveedor,
                     comprador.texto_clp(propuesta.monto_total_clp),
                     token,
+                    destino,
+                    referencia,
                 )
             )
     return avisos
@@ -293,5 +305,122 @@ async def responder(
     if palabra in RESPUESTAS_NO:
         await comprador.rechazar(sesion, enlace.orden_id, MOTIVO_NO_POR_CANAL)
         return "rechazada", None, enlace
+    envio = await comprador.aprobar(sesion, enlace.orden_id, usuario_id)
+    return "aprobada", envio, enlace
+
+
+# -------------------------------------------------------------------------- B10: respuesta por el webhook de WhatsApp o Teams
+
+TEXTO_SIN_RESPUESTA: Final = (
+    "No entendí tu respuesta. Usa los botones «Dale» o «No» del aviso, escribe «dale» o «no» con el número de la OC "
+    "(por ejemplo «dale 12»), o revisa la app."
+)
+
+
+async def _nuevo_aviso_canal(sesion: AsyncSession, canal: str, usuario_id: UUID, orden_id: UUID, destino: str) -> str:
+    """Deja el `aviso_canal` de este aviso con su referencia de un solo uso (va en los botones) y la devuelve."""
+    from abasto_api.canales import personas as canales_persona  # noqa: PLC0415
+
+    referencia = secrets.token_urlsafe(16)
+    await sesion.execute(
+        text(
+            "INSERT INTO abasto.aviso_canal (usuario_id, orden_compra_id, canal, destino_hash, referencia_hash, vence_en) "
+            "VALUES (:u, :o, :c, :dh, :rh, now() + :v)"
+        ),
+        {
+            "u": usuario_id,
+            "o": orden_id,
+            "c": canal,
+            "dh": canales_persona.hash_de_destino(canal, destino),
+            "rh": hash_de(referencia),
+            "v": VIGENCIA_ENLACE,
+        },
+    )
+    return referencia
+
+
+async def buscar_por_orden(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> EnlaceVigente:
+    """Como `buscar_enlace`, pero por la OC del `aviso_canal`: la propuesta debe seguir con su enlace vigente (no usada)."""
+    fila = (
+        await sesion.execute(
+            text(
+                "SELECT o.id, o.numero, o.monto_total_clp, pv.nombre AS proveedor FROM abasto.orden_compra o "
+                "JOIN abasto.proveedor pv ON pv.id = o.proveedor_id "
+                "WHERE o.id = :id AND o.aprobacion_token_hash IS NOT NULL AND o.aprobacion_token_vence_en > now() "
+                "AND o.origen = 'abastin' AND o.estado = ANY(CAST(:estados AS text[])) FOR UPDATE OF o"
+            ),
+            {"id": orden_id, "estados": list(comprador.ESTADOS_PROPUESTA)},
+        )
+    ).first()
+    if fila is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=TEXTO_ENLACE_INVALIDO)
+    config = await leer(sesion)
+    if config.aprobadores is not None and usuario_id not in config.aprobadores:
+        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje="El dueño no te dejó como persona que aprueba los pedidos de Abastín.")
+    return EnlaceVigente(fila.id, fila.numero, fila.proveedor, comprador.texto_clp(fila.monto_total_clp))
+
+
+def palabra_de(respuesta: str) -> Literal["dale", "no"] | None:
+    """La palabra de un botón (`dale` o `no`); cualquier otra cosa, `None`.
+
+    Por el webhook, «sí», «ok» o un «dale» suelto no aprueban nada (revisión de seguridad A3): pueden ser la respuesta casual a
+    otro mensaje. Escrito a mano vale solo con el número de la OC (`respuesta_escrita`)."""
+    palabra = respuesta.strip().lower()
+    if palabra == "dale":
+        return "dale"
+    return "no" if palabra == "no" else None
+
+
+_RESPUESTA_ESCRITA = re.compile(r"(dale|no)\s+(?:(?:la\s+)?oc\s*)?(?:n[°º.o]?\s*)?#?\s*(\d{1,9})")
+
+
+def respuesta_escrita(texto: str) -> tuple[Literal["dale", "no"], int] | None:
+    """«dale 12», «Dale OC 12», «no N° 12» → `("dale", 12)` o `("no", 12)`; sin el número de la OC, `None`."""
+    encontrada = _RESPUESTA_ESCRITA.fullmatch(texto.strip().lower().rstrip(".!¡?"))
+    if encontrada is None:
+        return None
+    palabra: Literal["dale", "no"] = "dale" if encontrada.group(1) == "dale" else "no"
+    return palabra, int(encontrada.group(2))
+
+
+async def responder_por_aviso(
+    sesion: AsyncSession,
+    aviso_id: UUID,
+    orden_id: UUID,
+    respuesta: Literal["dale", "no"],
+    usuario_id: UUID,
+    canal: str,
+    mensaje_externo: str | None,
+) -> tuple[Literal["aprobada", "rechazada"], comprador.Envio | None, EnlaceVigente] | None:
+    """La respuesta del webhook, en el contexto de la persona dueña del número o de la conversación.
+
+    El `aviso_canal` se marca respondido con un `UPDATE ... WHERE respondido_en IS NULL`: si otro mensaje (un reintento de Meta o
+    un reenvío) llegó antes, no hace nada y devuelve `None`. Después exige lo mismo que el botón: la propuesta con su enlace
+    vigente, que la persona sea aprobadora y el monto máximo; aprobar o descartar quema el enlace.
+    """
+    marcado = (
+        await sesion.execute(
+            text(
+                "UPDATE abasto.aviso_canal SET respondido_en = now(), respuesta = :r, mensaje_externo = :m "
+                "WHERE id = :id AND usuario_id = :u AND respondido_en IS NULL AND vence_en > now() RETURNING id"
+            ),
+            {"id": aviso_id, "u": usuario_id, "r": respuesta, "m": mensaje_externo},
+        )
+    ).first()
+    if marcado is None:
+        return None
+    enlace = await buscar_por_orden(sesion, orden_id, usuario_id)
+    await registrar_auditoria(
+        sesion,
+        AccionAuditada.ABASTIN_APROBACION_POR_CANAL,
+        "orden_compra",
+        enlace.orden_id,
+        None,
+        {"canal": canal, "respuesta": respuesta, "via": "webhook"},
+    )
+    if respuesta == "no":
+        await comprador.rechazar(sesion, enlace.orden_id, MOTIVO_NO_POR_CANAL)
+        return "rechazada", None, enlace
+    await exigir_bajo_maximo(sesion, enlace.orden_id)
     envio = await comprador.aprobar(sesion, enlace.orden_id, usuario_id)
     return "aprobada", envio, enlace

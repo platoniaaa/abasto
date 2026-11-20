@@ -107,6 +107,7 @@ jobs:
           infra/seeds/pruebas
           infra/local/pruebas
           infra/escala/pruebas
+          infra/respaldo/pruebas
           --ignore=infra/ci/pruebas/seguridad
       - run: npm run lint -w apps/web
       - run: npm run tipos -w apps/web

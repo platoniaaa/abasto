@@ -8,5 +8,7 @@ export const CAMPOS_ADICIONALES = {
   },
   session: {
     reautenticado_en: { type: "date", required: false, input: false },
+    // B10 (06 RF-SEG-011.CA9): instante del último código de la segunda clave verificado en esta sesión; viaja como `mfa` y `mfa_en`.
+    segundo_factor_verificado_en: { type: "date", required: false, input: false },
   },
 } as const;

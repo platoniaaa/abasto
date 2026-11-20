@@ -17,7 +17,7 @@ from abasto_api.autenticacion.contexto import (
     contexto_de_usuario,
     contexto_de_usuario_con_terminos_pendientes,
 )
-from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion
+from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion_con_codigo
 from abasto_api.correo.adaptador import AdaptadorCorreo
 from abasto_api.correo.dependencias import adaptador_de_correo
 from abasto_api.cuentas.baja import eliminar_cuenta
@@ -130,7 +130,7 @@ async def cambiar_nombre(
     dependencies=[
         Depends(_contexto_de_baja),
         Depends(exigir_que_no_sea_super_admin),
-        Depends(exigir_reautenticacion()),
+        Depends(exigir_reautenticacion_con_codigo()),
     ],
 )
 async def eliminar(

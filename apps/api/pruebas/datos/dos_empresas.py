@@ -297,6 +297,25 @@ def _conversaciones(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
         "tokens_salida, costo_usd_estimado) VALUES (%s, %s, %s, 'asesor', 'modelo-prueba', 10, 5, 0.001)",
         (e.id, e.administrador, conversacion),
     )
+    con.execute(
+        "INSERT INTO abasto.reserva_ia (empresa_id, monto_usd, vence_en) VALUES (%s, 0.1, now() + interval '1 day')", (e.id,)
+    )
+
+
+def _canales(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """El WhatsApp verificado del Administrador y un aviso de aprobación pendiente de una de sus OC."""
+    destino = f"canal-{n}-{e.id.hex[:8]}"
+    con.execute(
+        "INSERT INTO abasto.canal_persona (empresa_id, usuario_id, canal, destino, destino_hash, verificado_en) "
+        "VALUES (%s, %s, 'whatsapp', %s, %s, now())",
+        (e.id, e.administrador, f"+5691234567{n}", destino),
+    )
+    oc = _uno(con, "SELECT id FROM abasto.orden_compra WHERE empresa_id = %s ORDER BY numero LIMIT 1", e.id)
+    con.execute(
+        "INSERT INTO abasto.aviso_canal (empresa_id, usuario_id, orden_compra_id, canal, destino_hash, referencia_hash, "
+        "vence_en) VALUES (%s, %s, %s, 'whatsapp', %s, %s, now() + interval '1 day')",
+        (e.id, e.administrador, oc, destino, f"ref-{destino}"),
+    )
 
 
 def _cargas_previas(con: Con, e: EmpresaDelConjunto, n: int) -> None:
@@ -381,6 +400,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _cargas_previas,
     _conectores,
     _conversaciones,
+    _canales,
     _auditoria,
     _notificacion,
     _envio_correo,
@@ -411,10 +431,11 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("corrida_motor", "resultado_motor", "ajuste_manual", "resultado_traslado"), _motor),
     **dict.fromkeys(("comprometido", "producto_equivalencia", "politica_asignada", "configuracion_motor"), _entradas_motor),
     **dict.fromkeys(("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea"), _compras),
-    **dict.fromkeys(("conversacion", "mensaje", "consumo_ia"), _conversaciones),
+    **dict.fromkeys(("conversacion", "mensaje", "consumo_ia", "reserva_ia"), _conversaciones),
     **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),
     **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),
     **dict.fromkeys(("conector", "conector_ejecucion"), _conectores),
+    **dict.fromkeys(("canal_persona", "aviso_canal"), _canales),
 }
 """Qué fábrica deja las filas de cada tabla con `empresa_id` (más `empresa`)."""
 

@@ -17,6 +17,7 @@ from abasto_api.registros import obtener_registrador
 from abasto_api.trabajos.abastin import registrar_revision_diaria
 from abasto_api.trabajos.conectores import registrar_sincronizacion
 from abasto_api.trabajos.correo import registrar_correo_enviar
+from abasto_api.trabajos.respaldo import registrar_respaldo_ausente
 
 
 def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma, motor_trabajador: AsyncEngine | None = None) -> App:
@@ -40,6 +41,7 @@ def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma, mot
             )
         else:
             registrar_sincronizacion(app, motor_trabajador, clave, cliente_para_ambiente(config.ambiente))
+        registrar_respaldo_ausente(app, motor_trabajador, str(config.ambiente))
     return app
 
 

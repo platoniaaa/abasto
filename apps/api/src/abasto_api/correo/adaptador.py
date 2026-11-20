@@ -1,13 +1,16 @@
-"""El adaptador único de correo de la API y del trabajador (06 RF-ARQ-010.CA2; Tarea 7 de B1, T7-l).
+"""El adaptador único de correo de la API y del trabajador (06 RF-ARQ-010.CA2; Tarea 7 de B1, T7-l; B10).
 
-En B1 solo existe el buzón de archivos. El proveedor real se escribe en la fase nube contra la interfaz `AdaptadorCorreo`.
+- `local` y `ci`: siempre el buzón de archivos.
+- `pruebas` y `produccion`: Resend si `ABASTO_CORREO_PROVEEDOR=resend` (con `CORREO_CLAVE_TRABAJADOR`); sin proveedor elegido
+  lanza `ErrorProveedorNoDisponible`, como antes de B10.
 """
 
 from typing import Protocol
 
 from abasto_api.correo.buzon import BuzonArchivos
 from abasto_api.correo.mensaje import ErrorProveedorNoDisponible, MensajeCorreo, ResultadoEnvio
-from abasto_api.correo.opciones import AMBIENTES_SIN_PROVEEDOR, OpcionesCorreo
+from abasto_api.correo.opciones import AMBIENTES_SIN_PROVEEDOR, PROVEEDOR_RESEND, OpcionesCorreo
+from abasto_api.correo.resend import CorreoResend
 
 
 class AdaptadorCorreo(Protocol):
@@ -17,7 +20,9 @@ class AdaptadorCorreo(Protocol):
 
 
 def crear_adaptador_correo(opciones: OpcionesCorreo) -> AdaptadorCorreo:
-    """El buzón de archivos en `local` y `ci`; en los demás ambientes lanza `ErrorProveedorNoDisponible`."""
+    """El buzón en `local` y `ci`; Resend donde se eligió; si no, `ErrorProveedorNoDisponible`."""
     if opciones.ambiente in AMBIENTES_SIN_PROVEEDOR:
         return BuzonArchivos(opciones.carpeta_buzon, opciones.remitente, opciones.ambiente)
+    if opciones.proveedor == PROVEEDOR_RESEND and opciones.clave_proveedor is not None:
+        return CorreoResend(opciones.clave_proveedor, opciones.remitente, opciones.ambiente)
     raise ErrorProveedorNoDisponible

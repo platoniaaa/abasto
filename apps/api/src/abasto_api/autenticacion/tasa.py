@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from abasto_api.bd.adaptador import ErrorBaseInalcanzable, leer_claves_plataforma
 from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.ip_cliente import ip_del_cliente
 
 if TYPE_CHECKING:
     from abasto_api.claves import ClavesSolicitud
@@ -32,7 +33,7 @@ VENTANA_POR_SUFIJO: Mapping[str, int] = {"_por_minuto": 60, "_por_hora": 3600, "
 CLAVE_DE_LA_WEB = "tasa_correo_cuenta_por_destinatario_hora"
 """La única clave `tasa_*` que no cuenta la API sino la web (contador en la base de la web)."""
 
-SUJETO_POR_CLAVE: Mapping[str, Literal["usuario", "empresa", "origen"]] = {
+SUJETO_POR_CLAVE: Mapping[str, Literal["usuario", "empresa", "origen", "remitente", "destino", "plataforma"]] = {
     "tasa_api_lectura_por_minuto": "usuario",
     "tasa_api_escritura_por_minuto": "usuario",
     "tasa_cargas_por_hora": "empresa",
@@ -45,8 +46,17 @@ SUJETO_POR_CLAVE: Mapping[str, Literal["usuario", "empresa", "origen"]] = {
     "tasa_correos_oc_por_dia": "empresa",
     "tasa_correos_oc_nueva_por_dia": "empresa",
     "tasa_webhooks_por_minuto": "origen",
+    "tasa_enlace_proveedor_por_minuto": "origen",
+    "tasa_enlace_proveedor_token_por_minuto": "origen",
+    "tasa_codigos_canal_por_hora": "usuario",
+    "tasa_vinculos_teams_por_hora": "remitente",
+    "tasa_codigos_whatsapp_empresa_por_dia": "empresa",
+    "tasa_codigos_whatsapp_destino_por_dia": "destino",
+    "tasa_codigos_whatsapp_plataforma_por_dia": "plataforma",
+    "tasa_webhooks_remitente_por_minuto": "remitente",
 }
-"""La columna "Clave del conteo" de 06 RF-SEG-017, por clave de configuración."""
+"""La columna "Clave del conteo" de 06 RF-SEG-017, por clave de configuración. `remitente` es el número de WhatsApp o la persona
+de Teams que manda el mensaje; `destino`, el SHA-256 del número al que va; `plataforma`, un solo contador para todas."""
 
 _REGISTRO = logging.getLogger("abasto_api.autenticacion.tasa")
 
@@ -145,7 +155,7 @@ def exigir_tasa(clave: str) -> Callable[[Request], Awaitable[None]]:
         elif sujeto_de == "empresa":
             sujeto = str(resuelto.contexto.empresa_id)
         else:
-            sujeto = solicitud.client.host if solicitud.client is not None else "desconocido"
+            sujeto = ip_del_cliente(solicitud)
         claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
         solicitud.app.state.limitador.consumir(claves.limite(clave), sujeto)
 

@@ -36,6 +36,10 @@ export interface paths {
         /**
          * Guardar Configuracion
          * @description El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).
+         *
+         *     Cambiar el canal, el monto máximo o quiénes aprueban (sumar a otra persona, sacar al dueño o volver a «todos») es una acción
+         *     delicada (B10; revisión de seguridad A5): pide el código de la segunda clave (o la contraseña de quien no la tiene ni la
+         *     necesita) de hace `reautenticacion_vigencia_minutos` o menos. Los días y la hora de la revisión no la piden.
          */
         put: operations["guardar_configuracion_api_v1_abastin_aprobacion_put"];
         post?: never;
@@ -190,6 +194,91 @@ export interface paths {
          * @description Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo.
          */
         post: operations["preguntar_api_v1_abastin_mensajes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mis_canales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver */
+        get: operations["ver_api_v1_abastin_mis_canales_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mis_canales/quitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Quitar */
+        post: operations["quitar_api_v1_abastin_mis_canales_quitar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mis_canales/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Iniciar Teams */
+        post: operations["iniciar_teams_api_v1_abastin_mis_canales_teams_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mis_canales/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Iniciar Whatsapp */
+        post: operations["iniciar_whatsapp_api_v1_abastin_mis_canales_whatsapp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mis_canales/whatsapp/confirmar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirmar Whatsapp */
+        post: operations["confirmar_whatsapp_api_v1_abastin_mis_canales_whatsapp_confirmar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1676,7 +1765,7 @@ export interface paths {
         get?: never;
         /**
          * Guardar Integracion
-         * @description La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea.
+         * @description La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea. Pide el código (B10).
          */
         put: operations["guardar_integracion_api_v1_plataforma_empresas__empresa_id__integracion_put"];
         post?: never;
@@ -1771,10 +1860,36 @@ export interface paths {
         get: operations["ver_precios_api_v1_plataforma_precios_get"];
         /**
          * Guardar Precios
-         * @description Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas.
+         * @description Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas. Pide el código
+         *     de la segunda clave del fundador (B10).
          */
         put: operations["guardar_precios_api_v1_plataforma_precios_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/segunda_clave/restablecer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restablecer Segunda Clave
+         * @description Borra el secreto y los códigos de respaldo de la persona, cierra sus sesiones y la deja configurar la 2FA de nuevo.
+         *
+         *     Pide el código de la segunda clave del fundador. Nunca sobre un super-admin (ese se restablece por comando de servidor) ni
+         *     si a la cuenta se le cambió el correo hace menos de `recuperacion_reciente_dias_corridos` días (CA6). Audita
+         *     `usuario.2fa_restablecida` con el motivo en la auditoría de plataforma.
+         *     TODO(definitiva): el aviso y la fila de auditoría sin motivo en cada empresa de la persona (CA5) y el correo de seguridad.
+         */
+        post: operations["restablecer_segunda_clave_api_v1_plataforma_segunda_clave_restablecer_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3095,6 +3210,20 @@ export interface components {
             /** Whatsapp Pedidos */
             whatsapp_pedidos?: string | null;
         };
+        /** CanalSalida */
+        CanalSalida: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "whatsapp" | "teams";
+            /** Destino */
+            destino: string | null;
+            /** Pendiente */
+            pendiente: boolean;
+            /** Verificado */
+            verificado: boolean;
+        };
         /** CantidadLinea */
         CantidadLinea: {
             /** Cantidad */
@@ -3143,6 +3272,16 @@ export interface components {
             limite_sucursales: number;
             /** Limite Usuarios */
             limite_usuarios: number;
+        };
+        /** CodigoEntrada */
+        CodigoEntrada: {
+            /** Codigo */
+            codigo: string;
+        };
+        /** CodigoTeamsSalida */
+        CodigoTeamsSalida: {
+            /** Codigo */
+            codigo: string;
         };
         /** ConectorNuevo */
         ConectorNuevo: {
@@ -3945,6 +4084,13 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** MisCanalesSalida */
+        MisCanalesSalida: {
+            /** Canales */
+            canales: components["schemas"]["CanalSalida"][];
+            /** Simulado */
+            simulado: boolean;
+        };
         /** MotivoEntrada */
         MotivoEntrada: {
             /** Motivo */
@@ -3999,6 +4145,11 @@ export interface components {
             plan_codigo: "una_sucursal" | "pago" | "corporativo";
             /** Sucursales Estimadas */
             sucursales_estimadas?: number | null;
+        };
+        /** NumeroEntrada */
+        NumeroEntrada: {
+            /** Numero */
+            numero: string;
         };
         /** Onboarding */
         Onboarding: {
@@ -4470,6 +4621,14 @@ export interface components {
             /** Whatsapp Pedidos */
             whatsapp_pedidos: string | null;
         };
+        /** QuitarEntrada */
+        QuitarEntrada: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "whatsapp" | "teams";
+        };
         /** RecepcionRegistrada */
         RecepcionRegistrada: {
             /** Estado */
@@ -4643,6 +4802,13 @@ export interface components {
             pagina: components["schemas"]["Pagina"];
             /** Uso Sucursales */
             uso_sucursales: number | null;
+        };
+        /** RestablecerSegundaClaveEntrada */
+        RestablecerSegundaClaveEntrada: {
+            /** Correo */
+            correo: string;
+            /** Motivo */
+            motivo: string;
         };
         /** ResumenDatos */
         ResumenDatos: {
@@ -5443,6 +5609,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaAbastin"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_api_v1_abastin_mis_canales_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MisCanalesSalida"];
+                };
+            };
+        };
+    };
+    quitar_api_v1_abastin_mis_canales_quitar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuitarEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MisCanalesSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    iniciar_teams_api_v1_abastin_mis_canales_teams_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodigoTeamsSalida"];
+                };
+            };
+        };
+    };
+    iniciar_whatsapp_api_v1_abastin_mis_canales_whatsapp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NumeroEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MisCanalesSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirmar_whatsapp_api_v1_abastin_mis_canales_whatsapp_confirmar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodigoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MisCanalesSalida"];
                 };
             };
             /** @description Validation Error */
@@ -8167,6 +8472,37 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restablecer_segunda_clave_api_v1_plataforma_segunda_clave_restablecer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestablecerSegundaClaveEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

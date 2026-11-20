@@ -377,3 +377,40 @@ abasto_worker,abasto,sucursal,tabla,UPDATE(comuna)
 abasto_worker,abasto,comprometido,tabla,INSERT
 abasto_worker,abasto,comprometido,tabla,UPDATE
 abasto_worker,abasto,comprometido,tabla,DELETE
+abasto_api,abasto,reserva_ia,tabla,SELECT
+abasto_api,abasto,reserva_ia,tabla,INSERT
+abasto_api,abasto,reserva_ia,tabla,DELETE
+abasto_api,abasto,canal_persona,tabla,SELECT
+abasto_api,abasto,canal_persona,tabla,INSERT
+abasto_api,abasto,canal_persona,tabla,UPDATE
+abasto_api,abasto,canal_persona,tabla,DELETE
+abasto_worker,abasto,canal_persona,tabla,SELECT
+abasto_api,abasto,aviso_canal,tabla,SELECT
+abasto_api,abasto,aviso_canal,tabla,INSERT
+abasto_api,abasto,aviso_canal,tabla,UPDATE(respondido_en)
+abasto_api,abasto,aviso_canal,tabla,UPDATE(respuesta)
+abasto_api,abasto,aviso_canal,tabla,UPDATE(mensaje_externo)
+abasto_worker,abasto,aviso_canal,tabla,SELECT
+abasto_worker,abasto,aviso_canal,tabla,INSERT
+abasto_puerta,abasto,canal_persona,tabla,SELECT
+abasto_puerta,abasto,aviso_canal,tabla,SELECT
+abasto_api,app,"canal_avisos_pendientes(text, text)",funcion,EXECUTE
+abasto_api,app,"canal_por_codigo(text, text)",funcion,EXECUTE
+abasto_api,app,restablecer_segundo_factor(uuid),funcion,EXECUTE
+abasto_puerta,better_auth,twoFactor,tabla,SELECT
+abasto_puerta,better_auth,twoFactor,tabla,DELETE
+abasto_puerta,better_auth,user,tabla,UPDATE(twoFactorEnabled)
+abasto_puerta,abasto,usuario,tabla,UPDATE(segundo_factor_restablecido_en)
+abasto_api,abasto,respaldo_ejecucion,tabla,SELECT
+abasto_puerta,abasto,respaldo_ejecucion,tabla,SELECT
+abasto_puerta,abasto,respaldo_ejecucion,tabla,INSERT
+abasto_puerta,abasto,alerta_plataforma,tabla,SELECT
+abasto_puerta,abasto,alerta_plataforma,tabla,INSERT
+abasto_puerta,abasto,alerta_plataforma,tabla,UPDATE(estado)
+abasto_puerta,abasto,alerta_plataforma,tabla,UPDATE(atendida_en)
+abasto_puerta,abasto,alerta_plataforma,tabla,UPDATE(nota)
+abasto_puerta,abasto,alerta_plataforma,tabla,UPDATE(ocurrencias)
+abasto_puerta,abasto,alerta_plataforma,tabla,UPDATE(ultima_ocurrencia_en)
+abasto_puerta,abasto,alerta_plataforma,tabla,UPDATE(detalle)
+abasto_worker,app,"registrar_respaldo(text, text, timestamp with time zone, timestamp with time zone, bigint, text, text, jsonb)",funcion,EXECUTE
+abasto_worker,app,revisar_respaldo_ausente(integer),funcion,EXECUTE

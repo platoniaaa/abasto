@@ -109,6 +109,9 @@ class Accion(StrEnum):
     EMPRESA_CONDICIONES_CAMBIADAS = "empresa.condiciones_cambiadas"
     PRECIOS_PLANES_CAMBIADOS = "precios_planes.cambiados"
     PLAN_TOPE_IA_CAMBIADO = "plan.tope_ia_cambiado"
+    USUARIO_2FA_RESTABLECIDA = "usuario.2fa_restablecida"
+    CANAL_PERSONA_VERIFICADO = "canal_persona.verificado"
+    CANAL_PERSONA_QUITADO = "canal_persona.quitado"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -131,9 +134,10 @@ ACCIONES_DE_SEGURIDAD: Final[frozenset[Accion]] = frozenset(
         Accion.USUARIO_TERMINOS_ACEPTADOS,
         Accion.CONTRATO_ENCARGO_ACEPTADO,
         Accion.PRIVACIDAD_SOLICITUD_ATENDIDA,
+        Accion.USUARIO_2FA_RESTABLECIDA,
     }
 )
-"""Las 17 acciones de seguridad de 06 RF-SEG-023.CA6 sin las de la 2FA: solo estas llevan `detalle.ip_origen`."""
+"""Las 18 acciones de seguridad de 06 RF-SEG-023.CA6 sin las de la 2FA que registra la web: solo estas llevan `ip_origen`."""
 
 TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.EMPRESA_CREADA: "Creó la empresa",
@@ -223,7 +227,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.PROVEEDOR_CORREO_CAMBIADO: "Cambió el correo de pedidos de un proveedor",
     Accion.ABASTIN_REVISION_HECHA: "Abastin revisó los datos y armó sus propuestas de órdenes de compra",
     Accion.ABASTIN_APROBACION_CONFIGURADA: "Cambió cómo se aprueban las propuestas de Abastin",
-    Accion.ABASTIN_APROBACION_POR_CANAL: "Respondió una propuesta de Abastin por correo o WhatsApp",
+    Accion.ABASTIN_APROBACION_POR_CANAL: "Respondió una propuesta de Abastin por correo, WhatsApp o Teams",
     Accion.PROVEEDOR_CANAL_CAMBIADO: "Cambió el canal de pedido de un proveedor",
     Accion.ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR: "El proveedor confirmó la fecha de entrega de una orden de compra",
     Accion.ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR: "El proveedor marcó despachada una orden de compra",
@@ -231,6 +235,9 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.EMPRESA_CONDICIONES_CAMBIADAS: "Cambió el plan o las condiciones de una empresa",
     Accion.PRECIOS_PLANES_CAMBIADOS: "Cambió los precios de los planes",
     Accion.PLAN_TOPE_IA_CAMBIADO: "Cambió el tope mensual de gasto de IA de un plan",
+    Accion.USUARIO_2FA_RESTABLECIDA: "El equipo de Abasto restableció la segunda clave de una persona",
+    Accion.CANAL_PERSONA_VERIFICADO: "Verificó su WhatsApp o su conversación de Teams para los avisos de Abastin",
+    Accion.CANAL_PERSONA_QUITADO: "Quitó su WhatsApp o su conversación de Teams de los avisos de Abastin",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
 

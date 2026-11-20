@@ -4,6 +4,7 @@ import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
 import type { CodigoPlan, Precios } from "../../../lib/planes";
 import { guardarPrecios, guardarTopeIa } from "../acciones";
+import { CampoCodigo } from "../../CampoCodigo";
 
 type TopeIa = { codigo: string; nombre: string; ia_tope_mensual_usd: number; revision: number };
 
@@ -66,6 +67,7 @@ export default async function PreciosPanel({ searchParams }: { searchParams: Pro
           <label htmlFor="mo">Motivo del cambio</label>
           <input id="mo" name="motivo" required minLength={3} maxLength={300} />
         </div>
+        <CampoCodigo id="codigo-precios" ayuda="Cambiar los precios pide el código de tu segunda clave." />
         <div>
           <button className="btn" type="submit">Guardar precios</button>
         </div>

@@ -1044,6 +1044,45 @@
         "title": "CanalEntrada",
         "type": "object"
       },
+      "CanalSalida": {
+        "properties": {
+          "canal": {
+            "enum": [
+              "whatsapp",
+              "teams"
+            ],
+            "title": "Canal",
+            "type": "string"
+          },
+          "destino": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destino"
+          },
+          "pendiente": {
+            "title": "Pendiente",
+            "type": "boolean"
+          },
+          "verificado": {
+            "title": "Verificado",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canal",
+          "destino",
+          "verificado",
+          "pendiente"
+        ],
+        "title": "CanalSalida",
+        "type": "object"
+      },
       "CantidadLinea": {
         "additionalProperties": false,
         "properties": {
@@ -1171,6 +1210,34 @@
           "limite_productos"
         ],
         "title": "CifrasPlan",
+        "type": "object"
+      },
+      "CodigoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "pattern": "^\\s*\\d{6}\\s*$",
+            "title": "Codigo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo"
+        ],
+        "title": "CodigoEntrada",
+        "type": "object"
+      },
+      "CodigoTeamsSalida": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo"
+        ],
+        "title": "CodigoTeamsSalida",
         "type": "object"
       },
       "ConectorNuevo": {
@@ -3421,6 +3488,27 @@
         "title": "MensajeWhatsApp",
         "type": "object"
       },
+      "MisCanalesSalida": {
+        "properties": {
+          "canales": {
+            "items": {
+              "$ref": "#/components/schemas/CanalSalida"
+            },
+            "title": "Canales",
+            "type": "array"
+          },
+          "simulado": {
+            "title": "Simulado",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canales",
+          "simulado"
+        ],
+        "title": "MisCanalesSalida",
+        "type": "object"
+      },
       "MotivoEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -3598,6 +3686,22 @@
           "contacto_correo"
         ],
         "title": "NuevaSolicitud",
+        "type": "object"
+      },
+      "NumeroEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "numero": {
+            "maxLength": 24,
+            "minLength": 8,
+            "title": "Numero",
+            "type": "string"
+          }
+        },
+        "required": [
+          "numero"
+        ],
+        "title": "NumeroEntrada",
         "type": "object"
       },
       "Onboarding": {
@@ -5232,6 +5336,24 @@
         "title": "ProveedorSalida",
         "type": "object"
       },
+      "QuitarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "canal": {
+            "enum": [
+              "whatsapp",
+              "teams"
+            ],
+            "title": "Canal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "canal"
+        ],
+        "title": "QuitarEntrada",
+        "type": "object"
+      },
       "RecepcionRegistrada": {
         "properties": {
           "estado": {
@@ -5738,6 +5860,30 @@
           "limite_sucursales"
         ],
         "title": "RespuestaSucursales",
+        "type": "object"
+      },
+      "RestablecerSegundaClaveEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "correo": {
+            "maxLength": 254,
+            "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Correo",
+            "type": "string"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 10,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "correo",
+          "motivo"
+        ],
+        "title": "RestablecerSegundaClaveEntrada",
         "type": "object"
       },
       "ResumenDatos": {
@@ -7364,7 +7510,7 @@
         ]
       },
       "put": {
-        "description": "El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).",
+        "description": "El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).\n\nCambiar el canal, el monto máximo o quiénes aprueban (sumar a otra persona, sacar al dueño o volver a «todos») es una acción\ndelicada (B10; revisión de seguridad A5): pide el código de la segunda clave (o la contraseña de quien no la tiene ni la\nnecesita) de hace `reautenticacion_vigencia_minutos` o menos. Los días y la hora de la revisión no la piden.",
         "operationId": "guardar_configuracion_api_v1_abastin_aprobacion_put",
         "parameters": [
           {
@@ -7698,6 +7844,171 @@
         "summary": "Preguntar",
         "tags": [
           "abastin"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales": {
+      "get": {
+        "operationId": "ver_api_v1_abastin_mis_canales_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MisCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/quitar": {
+      "post": {
+        "operationId": "quitar_api_v1_abastin_mis_canales_quitar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuitarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MisCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quitar",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/teams": {
+      "post": {
+        "operationId": "iniciar_teams_api_v1_abastin_mis_canales_teams_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigoTeamsSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Iniciar Teams",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/whatsapp": {
+      "post": {
+        "operationId": "iniciar_whatsapp_api_v1_abastin_mis_canales_whatsapp_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumeroEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MisCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Iniciar Whatsapp",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/whatsapp/confirmar": {
+      "post": {
+        "operationId": "confirmar_whatsapp_api_v1_abastin_mis_canales_whatsapp_confirmar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodigoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MisCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirmar Whatsapp",
+        "tags": [
+          "comprador digital"
         ]
       }
     },
@@ -11529,7 +11840,7 @@
     },
     "/api/v1/plataforma/empresas/{empresa_id}/integracion": {
       "put": {
-        "description": "La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea.",
+        "description": "La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea. Pide el código (B10).",
         "operationId": "guardar_integracion_api_v1_plataforma_empresas__empresa_id__integracion_put",
         "parameters": [
           {
@@ -11915,7 +12226,7 @@
         ]
       },
       "put": {
-        "description": "Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas.",
+        "description": "Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas. Pide el código\nde la segunda clave del fundador (B10).",
         "operationId": "guardar_precios_api_v1_plataforma_precios_put",
         "parameters": [
           {
@@ -11970,6 +12281,41 @@
           }
         },
         "summary": "Guardar Precios",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/segunda_clave/restablecer": {
+      "post": {
+        "description": "Borra el secreto y los códigos de respaldo de la persona, cierra sus sesiones y la deja configurar la 2FA de nuevo.\n\nPide el código de la segunda clave del fundador. Nunca sobre un super-admin (ese se restablece por comando de servidor) ni\nsi a la cuenta se le cambió el correo hace menos de `recuperacion_reciente_dias_corridos` días (CA6). Audita\n`usuario.2fa_restablecida` con el motivo en la auditoría de plataforma.\nTODO(definitiva): el aviso y la fila de auditoría sin motivo en cada empresa de la persona (CA5) y el correo de seguridad.",
+        "operationId": "restablecer_segunda_clave_api_v1_plataforma_segunda_clave_restablecer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestablecerSegundaClaveEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restablecer Segunda Clave",
         "tags": [
           "plataforma"
         ]

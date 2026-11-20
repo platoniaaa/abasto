@@ -78,33 +78,38 @@ async def uso(sesion: AsyncSession) -> Uso:
 
 COSTO_RESERVADO_USD: Final = Decimal("0.10")
 """Lo que se aparta del tope por cada pregunta en curso, antes de llamar al modelo: dos preguntas en paralelo no pasan el tope
-juntas. TODO(definitiva): estimarlo con los tokens máximos del turno y guardar la reserva en la base cuando haya más de una
-instancia de la API (hoy una sola, D2 de B0)."""
+juntas. TODO(definitiva): estimarlo con los tokens máximos del turno."""
+VIGENCIA_RESERVA_SEGUNDOS: Final = 300
+"""Una reserva que no se devolvió (la copia de la API se cayó a mitad de la llamada) deja de contar pasado este plazo."""
 
-_RESERVAS: dict[UUID, Decimal] = {}
+_EN_CURSO = text("SELECT coalesce(sum(monto_usd), 0) FROM abasto.reserva_ia WHERE vence_en > now()")
+_RESERVAR = text(
+    "INSERT INTO abasto.reserva_ia (monto_usd, vence_en) VALUES (:monto, now() + make_interval(secs => :segundos)) RETURNING id"
+)
 
 
-async def reservar(sesion: AsyncSession, empresa_id: UUID) -> Uso:
+async def reservar(sesion: AsyncSession, empresa_id: UUID) -> tuple[Uso, UUID | None]:
     """Con un candado de la empresa (`pg_advisory_xact_lock`, hasta el fin de la transacción) mira el uso del mes más lo que
-    reservan las preguntas en curso y, si no llega al tope, reserva `COSTO_RESERVADO_USD`.
-    Devuelve el uso con lo reservado sumado; `alcanzado` = no se reservó."""
+    reservan las preguntas en curso (`reserva_ia`, compartida por todas las copias de la API) y, si no llega al tope, reserva
+    `COSTO_RESERVADO_USD`. Devuelve el uso y el id de la reserva; `alcanzado` = no se reservó (id `None`)."""
     await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"abastin_tope:{empresa_id}"})
     actual = await uso(sesion)
-    en_curso = _RESERVAS.get(empresa_id, Decimal(0))
+    en_curso = Decimal(str((await sesion.execute(_EN_CURSO)).scalar_one()))
     if Decimal(str(actual.usado_usd)) + en_curso >= Decimal(str(actual.tope_usd)):
         usado = float(Decimal(str(actual.usado_usd)) + en_curso)
-        return Uso(round(usado, 6), actual.tope_usd, actual.fraccion, actual.aviso, True)
-    _RESERVAS[empresa_id] = en_curso + COSTO_RESERVADO_USD
-    return actual
+        return Uso(round(usado, 6), actual.tope_usd, actual.fraccion, actual.aviso, True), None
+    reserva = (
+        await sesion.execute(_RESERVAR, {"monto": COSTO_RESERVADO_USD, "segundos": VIGENCIA_RESERVA_SEGUNDOS})
+    ).scalar_one()
+    return actual, reserva
 
 
-def liberar(empresa_id: UUID) -> None:
-    """Devuelve la reserva de una pregunta terminada (con respuesta o sin ella)."""
-    resto = _RESERVAS.get(empresa_id, Decimal(0)) - COSTO_RESERVADO_USD
-    if resto > 0:
-        _RESERVAS[empresa_id] = resto
-    else:
-        _RESERVAS.pop(empresa_id, None)
+async def liberar(sesion: AsyncSession, reserva_id: UUID) -> None:
+    """Devuelve la reserva de una pregunta terminada (con respuesta o sin ella) y borra las vencidas de la empresa."""
+    await sesion.execute(
+        text("DELETE FROM abasto.reserva_ia WHERE id = :id OR vence_en <= now()"),
+        {"id": reserva_id},
+    )
 
 
 async def costo_de(sesion: AsyncSession, llamada: Llamada) -> Decimal:

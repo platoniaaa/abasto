@@ -43,6 +43,10 @@ _SIN_PERMISO_DE_MATRIZ = {
     ("POST", "/proveedor/pedido/despachar"),
     # Receptor de conectores (02 RF-DAT-200): Público (firma HMAC del conector), sin cuenta.
     ("POST", "/integraciones/entrada/{receptor}/{tipo}"),
+    # Webhooks de WhatsApp Cloud y Teams (B10): Público, con firma de Meta o JWT de Bot Framework.
+    ("GET", "/canales/whatsapp/webhook"),
+    ("POST", "/canales/whatsapp/webhook"),
+    ("POST", "/canales/teams/mensajes"),
 }
 """Rutas de sesión, de cuenta propia (contexto `usuario`) y públicas: no son de la matriz de 01 §3.5."""
 

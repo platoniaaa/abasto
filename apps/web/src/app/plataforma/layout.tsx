@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { llamarApi } from "../../lib/api";
+import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../lib/auth/segunda_clave";
 import { sesionActual } from "../../lib/auth/sesion";
 import { MarcoPlataforma } from "./MarcoPlataforma";
 
@@ -23,6 +24,7 @@ export default async function LayoutPlataforma({ children }: { children: ReactNo
       </main>
     );
   }
+  if (debeActivarSegundaClave(sesion)) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=plataforma`);
   const r = await llamarApi<{ estado: string }[]>("/api/v1/plataforma/solicitudes_plan_pago");
   const abiertas = r.ok ? r.datos.filter((s) => ["solicitada", "llamada_agendada", "integrando"].includes(s.estado)).length : 0;
   return (

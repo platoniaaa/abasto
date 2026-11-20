@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { COOKIE_ACCESO_SOPORTE, llamarApi } from "../../lib/api";
+import { verificarCodigoDeLaSesion } from "../../lib/auth/codigo_sesion";
 
 const texto = (d: FormData, n: string) => String(d.get(n) ?? "").trim() || null;
 const entero = (d: FormData, n: string) => {
@@ -18,6 +19,12 @@ type Resultado = { ok: boolean; error?: { mensaje: string; campos?: { mensaje: s
 function volver(destino: string, r: Resultado, ok: string): never {
   const q = r.ok ? `ok=${encodeURIComponent(ok)}` : `error=${encodeURIComponent(r.error?.campos?.[0]?.mensaje ?? r.error?.mensaje ?? "Algo falló.")}`;
   redirect(`${destino}${destino.includes("?") ? "&" : "?"}${q}`);
+}
+
+/** B10: las acciones delicadas del panel (precios, integración, restablecer la 2FA) verifican antes el código del fundador. */
+async function exigirCodigo(datos: FormData, destino: string): Promise<void> {
+  const codigo = await verificarCodigoDeLaSesion(String(datos.get("codigo_2fa") ?? ""));
+  if (codigo && !codigo.ok) volver(destino, { ok: false, error: { mensaje: codigo.error } }, "");
 }
 
 const LISTO: Record<string, string> = {
@@ -90,6 +97,7 @@ export async function terminarAcceso(empresaId: string, accesoId: string, revisi
 }
 
 export async function guardarIntegracion(empresaId: string, revision: number, datos: FormData) {
+  await exigirCodigo(datos, `/plataforma/empresas/${empresaId}`);
   const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/integracion`, {
     metodo: "PUT",
     revision,
@@ -113,6 +121,7 @@ const uf = (d: FormData, n: string) => {
 
 /** Precios en UF + IVA y condiciones de contratación (decisión del fundador del 18-11-2026): filas nuevas de configuración. */
 export async function guardarPrecios(datos: FormData) {
+  await exigirCodigo(datos, "/plataforma/precios");
   const plan = (c: string) => ({
     mensual_uf: uf(datos, `${c}_mensual_uf`),
     sucursal_adicional_uf: uf(datos, `${c}_sucursal_adicional_uf`),
@@ -176,4 +185,14 @@ export async function guardarTopeIa(codigo: string, revision: number, datos: For
     revision,
   });
   volver("/plataforma/precios", r, "Guardé el tope de IA. Rige desde la próxima consulta de cada empresa del plan.");
+}
+
+/** Restablecer la segunda clave de una persona que perdió el celular (01 RF-ADM-043; B10): correo exacto, motivo y tu código. */
+export async function restablecerSegundaClave(datos: FormData) {
+  await exigirCodigo(datos, "/plataforma");
+  const r = await llamarApi("/api/v1/plataforma/segunda_clave/restablecer", {
+    metodo: "POST",
+    cuerpo: { correo: texto(datos, "correo") ?? "", motivo: texto(datos, "motivo") ?? "" },
+  });
+  volver("/plataforma", r, "Restablecí la segunda clave. La persona la configura de nuevo al entrar; sus sesiones se cerraron.");
 }

@@ -1,6 +1,8 @@
 import Link from "next/link";
 
 import { llamarApi } from "../../lib/api";
+import { CampoCodigo } from "../CampoCodigo";
+import { restablecerSegundaClave } from "./acciones";
 import { ALCANCE, ESTADO_EMPRESA, ESTADO_SOLICITUD, type EmpresaPanel, estadoPrueba, fecha, fechaHora, haceDias, plan } from "../../lib/plataforma";
 
 type Filtros = { q?: string; plan_codigo?: string; estado?: string; con_solicitud_abierta?: string; sobre_limite?: string; error?: string };
@@ -163,6 +165,27 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
         </table>
       </div>
       {empresas[0]?.resumen_actualizado_en && <p className="sec mt">Resumen actualizado al {fechaHora(empresas[0].resumen_actualizado_en)}.</p>}
+      <form className="tarjeta mt form-grid" action={restablecerSegundaClave} aria-labelledby="t-restablecer">
+        <h2 id="t-restablecer">Restablecer la segunda clave de una persona</h2>
+        <p className="sec">
+          Solo si perdió el celular y sus códigos de respaldo, y verificaste su identidad fuera de Abasto (por ejemplo, en una
+          videollamada). Se cierran sus sesiones y la configura de nuevo al entrar. Queda en la auditoría de plataforma.
+        </p>
+        <div className="campo">
+          <label htmlFor="rs-correo">Correo exacto de la cuenta</label>
+          <input id="rs-correo" name="correo" type="email" required />
+        </div>
+        <div className="campo">
+          <label htmlFor="rs-motivo">Cómo verificaste su identidad</label>
+          <input id="rs-motivo" name="motivo" required minLength={10} maxLength={300} />
+        </div>
+        <CampoCodigo id="rs-codigo" ayuda="Tu propio código: restablecer la segunda clave de otra persona es una acción delicada." />
+        <div>
+          <button className="btn peq" type="submit">
+            Restablecer segunda clave
+          </button>
+        </div>
+      </form>
     </>
   );
 }

@@ -1,11 +1,13 @@
 import "../../../maqueta.css";
 
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { Aviso } from "../../../../componentes/Aviso";
 import { obtenerAuth } from "../../../../lib/auth/servidor";
 import { num } from "../../../../lib/flujo";
+import { cabecerasDeIp } from "../../../../lib/ip_cliente";
 
 export const metadata: Metadata = { title: "Tu pedido · Abasto", robots: { index: false, follow: false } };
 
@@ -36,7 +38,7 @@ async function llamar<T>(accion: "consultar" | "confirmar" | "despachar", cuerpo
     const { config } = obtenerAuth();
     const r = await fetch(`${config.urlApi}/api/v1/proveedor/pedido/${accion}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...cabecerasDeIp(await headers()) },
       body: JSON.stringify(cuerpo),
       cache: "no-store",
     });

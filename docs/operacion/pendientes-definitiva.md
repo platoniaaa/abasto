@@ -115,3 +115,36 @@ comprador digital (`proto/comprador-digital`) y llevan su propia lista. Se busca
 | Base del fundador, «Ferretería Red de Prueba» | La versión 7 de `configuracion_motor` se insertó por SQL al restituir la empresa después del recorrido: no la creó un usuario y no tiene auditoría | Dato de operación, no de código; no tomarla como cambio de alguien |
 | `abasto_motor/red.py` | Compra de la central por escalón (RF-MOT-113), regla única de abastecimiento (RF-MOT-111), prueba de costo con `ruta_traslado` (RF-MOT-115), bandera REPARTO_INSUFICIENTE en la explicación (hoy solo `reparto_insuficiente` en la fila de la central) | De tamaño de módulo: cambia la fila de la central y necesita `ruta_traslado` |
 | `compras/xls.py` | Fórmulas compartidas o de matriz sin resultado guardado, cadenas RSTRING/fechas antes de 1900-03-01 | Raro en exportaciones de ERP; se leen como vacío |
+
+## Rama `proto/nube` (20-11-2026): código de B10 sin cuentas
+
+Lo listo y las variables de cada servicio están en `docs/operacion/despliegue-nube.md`; los respaldos, en `respaldos.md`.
+
+### Resueltos
+
+| Dónde | Qué se hizo |
+| --- | --- |
+| `correo/resend.py`, `apps/web/src/lib/correo.ts` | Resend real detrás de la interfaz de correo, con `ABASTO_CORREO_PROVEEDOR=resend`; en local sigue el buzón |
+| `canales/whatsapp_cloud.py`, `canales/teams.py`, `rutas/canales_webhook.py` | WhatsApp Cloud y Teams reales con `ABASTO_CANALES_PROVEEDOR=real`; webhooks con firma de Meta y JWT de Bot Framework |
+| `abastin/conversaciones.py`, revisión `a7c9e1b3d5f0` | Reserva del tope de IA en `reserva_ia` (varias copias de la API) |
+| `ip_cliente.py`, `lib/ip_cliente.ts` | IP real detrás del proxy para los límites de tasa (cabecera de confianza y clave compartida web-API) |
+| `infra/render.produccion.yaml`, `infra/docker/`, `migraciones/desplegar.py` | Blueprint de producción, imágenes y migraciones con candado antes de publicar |
+| `infra/respaldo/respaldo.py` | Respaldo cifrado con clave pública, manifiesto y simulacro sin copia descifrada |
+| Revisión `b3d5f7a9c1e4`, `/segunda-clave`, `/entrar/segunda-clave` | 2FA TOTP obligatoria para Administradores y /plataforma (`ABASTO_2FA_OBLIGATORIA`) |
+| `/borradores/*` | Borradores de términos, privacidad y acuerdo de tratamiento, marcados «BORRADOR — revisar con abogado» |
+| `canales/personas.py`, `rutas/canales_persona.py`, revisión `c4e6a8b0d2f3` | WhatsApp verificado (código por el canal) y conversación de Teams (código al bot) por persona; los avisos de Abastín salen al destino real |
+| `canales/entrante.py`, `rutas/canales_webhook.py` | Webhook de WhatsApp y Teams → `aprobacion.responder_por_aviso`: aprobador verificado de esa empresa, monto máximo, canal vigente, una sola vez (`aviso_canal`) |
+| `autenticacion/contexto.py`, `reautenticacion.py`, revisión `d5f7b9c1e3a4` | `mfa` y `mfa_en` en el token; `SEGUNDO_FACTOR_REQUERIDO` para Administradores y `/plataforma`; código para canales, monto máximo, integración y precios; restablecimiento asistido por el fundador, auditado |
+| `infra/respaldo/respaldo.py`, `trabajos/respaldo.py`, revisión `e6a8c0d2f4b5` | `respaldo_ejecucion`, alerta `respaldo_fallido` (también por ausencia en 26 h) y copia cifrada de los archivos |
+| `rutas/proveedor_publico.py`, revisión `f7b9d1e3a5c6` | Topes como `tasa_enlace_proveedor_por_minuto` y `tasa_enlace_proveedor_token_por_minuto` |
+| `compras/seguimiento.py` | Tipos de `marcar` y `desmarcar` (mypy) |
+
+### Quedan
+
+| Dónde | Pendiente | Por qué |
+| --- | --- | --- |
+| `canales/whatsapp_cloud.py`, `canales/teams.py` | Plantilla con botones «Dale»/«No» aprobada por Meta y bot publicado en Teams | Cuentas reales |
+| `rutas/panel_fundador.py` (`restablecer_segunda_clave`) | Aviso y auditoría en cada empresa de la persona (01 RF-ADM-043.CA5) y correo de seguridad | Correo real y plantilla del aviso |
+| `infra/docker/*.Dockerfile` | Imágenes por digest | Necesita red |
+| `infra/respaldo/respaldo.py` | Copiar solo los archivos nuevos o cambiados (RF-OPS-007.CA3) | Almacenamiento de objetos |
+| `aviso_canal`, `canal_persona` | Purga de avisos respondidos o vencidos y de códigos vencidos | Mantención (B3) |
