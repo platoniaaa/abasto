@@ -7,6 +7,8 @@
 //      `infra.seeds.traslados_local` y `infra.seeds.fundador_local` corridas:
 //      CANAL=msedge BASE=http://localhost:3030 node pruebas_e2e/recorrido_integraciones.mjs
 // Es repetible: si la empresa ya tiene Bsale conectado, el recorrido lo elimina desde la pantalla antes de empezar.
+// La sincronización trae stock y ventas simulados a Ferretería Red de Prueba, la misma de recorrido_traslados.mjs: antes de ese
+// recorrido corre otra vez `infra.seeds.traslados_local`, o el cálculo ya no sugiere el traslado de Norte.
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 

@@ -64,6 +64,10 @@ exigir(empresaId, `No existe la empresa ${EMPRESA}`);
 sql(`UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = 'Limpieza del recorrido', aprobacion_token_hash = NULL, aprobacion_token_vence_en = NULL WHERE empresa_id = '${empresaId}' AND estado IN ('borrador', 'por_aprobar', 'aprobada')`);
 sql(`UPDATE abasto.proveedor SET correo_pedidos = ${literal(correoProveedor)}, canal_pedido = 'correo' WHERE empresa_id = '${empresaId}'`);
 sql(`UPDATE abasto.empresa SET abastin_canal_aprobacion = 'whatsapp', abastin_aprobadores = NULL, abastin_monto_maximo_clp = NULL WHERE id = '${empresaId}'`);
+// WhatsApp es de Premium y Corporativo (decisión del fundador del 18-11-2026): con otro plan rige «app» y no sale ningún aviso.
+// El recorrido corre en Premium y al final vuelve al plan de antes, como recorrido_aprobacion_whatsapp.mjs.
+const planAntes = sql(`SELECT plan_id FROM abasto.plan_asignado WHERE empresa_id = '${empresaId}' AND hasta IS NULL`);
+sql(`UPDATE abasto.plan_asignado SET plan_id = (SELECT id FROM app.plan_vigente('pago')) WHERE empresa_id = '${empresaId}' AND hasta IS NULL`);
 
 // 1. El dueño revisa y aprueba la primera propuesta con «Dale».
 await dueno.goto(`${BASE}/entrar-local`);
@@ -132,6 +136,7 @@ paso("Abastin avisó al dueño al confirmar y al despachar; la OC muestra «en c
 
 // Deja el canal en la app para los demás recorridos.
 sql(`UPDATE abasto.empresa SET abastin_canal_aprobacion = 'app' WHERE id = '${empresaId}'`);
+sql(`UPDATE abasto.plan_asignado SET plan_id = '${planAntes}' WHERE empresa_id = '${empresaId}' AND hasta IS NULL`);
 exigir(errores.length === 0, `Errores en la página: ${errores.join(" | ")}`);
 await navegador.close();
 console.log("Recorrido completo.");
