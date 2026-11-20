@@ -6,6 +6,7 @@ Administrador) aprueba o rechaza, `ordenes_compra.enviar` marca la enviada y `re
 empresa sale siempre de la sesión. TODO(definitiva): las rutas de 07 son `/ordenes_compra/...` y `/recepciones`.
 """
 
+import asyncio
 from dataclasses import asdict
 from datetime import date, datetime
 from decimal import Decimal
@@ -263,7 +264,8 @@ def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
 
 async def _cargar(solicitud: Request, tipo: TipoPlanilla) -> CargaSalida:
     identidad = _identidad(solicitud)
-    lectura = _leer(tipo, await solicitud.body())
+    # Leer el .xlsx es CPU puro (minutos con decenas de miles de filas): en un hilo, la API sigue atendiendo a los demás.
+    lectura = await asyncio.to_thread(_leer, tipo, await solicitud.body())
     async with abrir_transaccion(solicitud, identidad) as sesion:
         resultado = await servicio.cargar(sesion, tipo, lectura)
     errores = resultado.errores
