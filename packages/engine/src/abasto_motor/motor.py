@@ -96,6 +96,8 @@ class Item:
     politica: Politica | None = None
     """Ya resuelta; si es `None`, se resuelve con `asignadas` y el segmento del ítem (RF-MOT-075)."""
     asignadas: tuple[Asignada, ...] = ()
+    banderas_entrada: tuple[str, ...] = ()
+    """Banderas que el ítem trae de antes del cálculo (REEMPLAZO_CICLO de `equivalencias.aplicar`)."""
 
 
 @dataclass(frozen=True)
@@ -182,7 +184,7 @@ def calcular(entrada: Entrada) -> list[dict[str, Any]]:
             dias_censurados=demanda.dias_censurados,
             estacional_fuera_de_temporada=temporada is not None and not temporada.en_ventana,
         )
-        banderas = []
+        banderas = list(item.banderas_entrada)
         if demanda.reconstruccion.censura_alta:
             banderas.append("CENSURA_ALTA")
         if demanda.winsor.sin_base and demanda.meses:

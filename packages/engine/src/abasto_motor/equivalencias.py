@@ -66,11 +66,20 @@ def _historia(b: HistoriaDia, a: HistoriaDia, r: float) -> HistoriaDia:
     )
 
 
+def productos_en_ciclo(equivalencias: Sequence[Equivalencia]) -> set[str]:
+    """Los productos cuyas relaciones forman un ciclo (CA4): esas relaciones no se aplican y llevan REEMPLAZO_CICLO."""
+    return _destinos(equivalencias)[1]
+
+
+def _marcar_ciclo(items: Sequence[Item], ciclo: set[str]) -> list[Item]:
+    return [replace(i, banderas_entrada=(*i.banderas_entrada, "REEMPLAZO_CICLO")) if i.producto_id in ciclo else i for i in items]
+
+
 def aplicar(items: Sequence[Item], equivalencias: Sequence[Equivalencia]) -> tuple[list[Item], set[str]]:
-    """Los ítems con las equivalencias aplicadas y los productos en un ciclo (para REEMPLAZO_CICLO)."""
+    """Los ítems con las equivalencias aplicadas y los productos en un ciclo, que quedan con REEMPLAZO_CICLO (CA4)."""
     destinos, ciclo = _destinos(equivalencias)
     if not destinos:
-        return list(items), ciclo
+        return _marcar_ciclo(items, ciclo), ciclo
     por_clave = {(i.producto_id, i.sucursal_id): i for i in items}
     nuevos: dict[tuple[str, str], Item] = {}
     reemplazados: set[tuple[str, str]] = set()
@@ -99,4 +108,4 @@ def aplicar(items: Sequence[Item], equivalencias: Sequence[Equivalencia]) -> tup
             salida.append(replace(item, estado_ciclo_vida="reemplazado"))
         else:
             salida.append(nuevos.get(clave, item))
-    return salida, ciclo
+    return _marcar_ciclo(salida, ciclo), ciclo

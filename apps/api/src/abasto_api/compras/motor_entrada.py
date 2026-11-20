@@ -5,7 +5,8 @@ de cada sucursal, y arma `abasto_motor.motor.Entrada`.
 
 También lee el comprometido (02 RF-DAT-110), las equivalencias (03 RF-MOT-031), las políticas asignadas (RF-MOT-075) y la
 versión vigente de `configuracion_motor` (RF-MOT-140), que reemplaza los valores por defecto sobre la tabla de CSL de OB15.
-TODO(definitiva): días especiales; la bandera REEMPLAZO_CICLO en la fila (hoy un ciclo solo deja las relaciones sin aplicar).
+Un ciclo de equivalencias no se aplica y sus productos llevan REEMPLAZO_CICLO (RF-MOT-031.CA4).
+TODO(definitiva): días especiales.
 """
 
 from collections import defaultdict

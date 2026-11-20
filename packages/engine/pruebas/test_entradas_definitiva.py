@@ -3,9 +3,10 @@
 from datetime import date
 
 from abasto_motor.arbol import Asignada, Configuracion, configuracion_desde, resolver_politica, segmento
+from abasto_motor.calendario import Calendario
 from abasto_motor.demanda import HistoriaDia
-from abasto_motor.equivalencias import Equivalencia, aplicar
-from abasto_motor.motor import Item
+from abasto_motor.equivalencias import Equivalencia, aplicar, productos_en_ciclo
+from abasto_motor.motor import Entrada, Item, calcular
 
 
 def test_cada_campo_sale_del_alcance_mas_especifico() -> None:
@@ -62,3 +63,16 @@ def test_cadena_se_acumula_en_el_ultimo_y_el_ciclo_se_ignora() -> None:
     items, ciclo = aplicar([_item("a", 1, 1), _item("b", 1, 1)], [Equivalencia("a", "b"), Equivalencia("b", "a")])
     assert ciclo == {"a", "b"}
     assert [i.estado_ciclo_vida for i in items] == ["activo", "activo"]
+
+
+def test_ciclo_marca_reemplazo_ciclo_en_la_fila_y_su_explicacion() -> None:
+    """RF-MOT-031.CA4: a → b → a no se aplica, y los dos llevan REEMPLAZO_CICLO hasta que se corrija; c → d sí se aplica."""
+    equivalencias = [Equivalencia("a", "b"), Equivalencia("b", "a"), Equivalencia("c", "d")]
+    assert productos_en_ciclo(equivalencias) == {"a", "b"}
+    items, _ = aplicar([_item("a", 1, 1), _item("b", 1, 1), _item("c", 1, 1), _item("d", 1, 1)], equivalencias)
+    assert [i.banderas_entrada for i in items] == [("REEMPLAZO_CICLO",), ("REEMPLAZO_CICLO",), (), ()]
+    entrada = Entrada(date(2026, 10, 31), items, {}, {"s": Calendario()}, date(2026, 1, 15))
+    filas = {f["producto_id"]: f for f in calcular(entrada)}
+    assert "REEMPLAZO_CICLO" in filas["a"]["banderas"] and "REEMPLAZO_CICLO" in filas["b"]["banderas"]
+    assert "REEMPLAZO_CICLO" not in filas["d"]["banderas"]
+    assert any("forman un ciclo" in paso for paso in filas["a"]["explicacion"])

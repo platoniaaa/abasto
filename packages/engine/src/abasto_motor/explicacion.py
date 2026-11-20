@@ -44,6 +44,7 @@ TEXTO_BANDERA: Final = {
     "CLASE_EN_OBSERVACION": "Todavía no hay meses confiables para clasificarlo: lo trato como de venta poco frecuente.",
     "NUEVO_SIN_REFERENCIA": "Dime cuánto esperas vender de este producto.",
     "FRACCIONABLE_NORMAL": "Se vende por medida: uso la fórmula normal.",
+    "REEMPLAZO_CICLO": "Los reemplazos de este código forman un ciclo.",
 }
 
 
