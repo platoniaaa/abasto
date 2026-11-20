@@ -15,6 +15,8 @@ Create Date: 2026-11-20 10:00:00
   intentos y detalle por tipo; `clave_idempotencia` hace que el mismo envío no se procese dos veces. RLS E, Sp y H (su conector).
 - `plan`: Premium (`pago`) recibe una versión con `conectores` encendida; Corporativo ya la tenía.
 - `alerta_plataforma.tipo` suma `conector_fallando` (RF-DAT-204.CA2).
+- `abasto_worker` puede escribir proveedores, productos, condiciones, ventas y stock: la sincronización programada los
+  guarda con el mismo `compras.servicio.cargar` que la carga manual.
 
 Sin columna `estado`: el conector usa `activo` y la ejecución `resultado` (estado técnico, como `respaldo_ejecucion`).
 """
@@ -36,6 +38,15 @@ _TIPOS_ALERTA = (
     "'sin_carga', 'corrida_fallida', 'tope_ia', 'limite_alcanzado', 'borrado_solicitado', 'borrado_fallido', "
     "'feriados_faltantes', 'precio_ia_faltante', 'cola_atrasada', 'respaldo_fallido', 'disco_alto', 'ia_sin_saldo', "
     "'gasto_ia_alto', 'correo_oc_pausado'"
+)
+
+
+_ESCRITURA_DEL_TRABAJADOR = (
+    ("proveedor", "INSERT, UPDATE"),
+    ("producto", "INSERT, UPDATE"),
+    ("producto_proveedor", "INSERT, UPDATE"),
+    ("venta", "INSERT, DELETE"),
+    ("foto_stock", "INSERT, UPDATE"),
 )
 
 
@@ -172,6 +183,11 @@ def upgrade() -> None:
         f"ALTER TABLE abasto.alerta_plataforma ADD CONSTRAINT ck_alerta_plataforma_tipo_valido CHECK (tipo IN ({_TIPOS_ALERTA}, 'conector_fallando'))"
     )
 
+    # El trabajador guarda lo que trae el conector con el mismo `compras.servicio.cargar` de la API (06 RF-ARQ-007:
+    # `cargas.procesar` es del trabajador). La RLS de cada tabla ya incluye a `abasto_worker`.
+    for tabla, privilegios in _ESCRITURA_DEL_TRABAJADOR:
+        op.execute(f"GRANT {privilegios} ON abasto.{tabla} TO abasto_worker")
+
     op.execute("RESET ROLE")
     try:
         planes = json.loads((CARPETA / "planes.json").read_text(encoding="utf-8"))
@@ -194,5 +210,7 @@ def downgrade() -> None:
     op.execute(
         f"ALTER TABLE abasto.alerta_plataforma ADD CONSTRAINT ck_alerta_plataforma_tipo_valido CHECK (tipo IN ({_TIPOS_ALERTA}))"
     )
+    for tabla, privilegios in _ESCRITURA_DEL_TRABAJADOR:
+        op.execute(f"REVOKE {privilegios} ON abasto.{tabla} FROM abasto_worker")
     op.execute("DROP TABLE abasto.conector_ejecucion")
     op.execute("DROP TABLE abasto.conector")

@@ -362,3 +362,13 @@ abasto_api,abasto,conector_ejecucion,tabla,DELETE
 abasto_worker,abasto,conector_ejecucion,tabla,SELECT
 abasto_worker,abasto,conector_ejecucion,tabla,INSERT
 abasto_worker,abasto,conector_ejecucion,tabla,UPDATE
+abasto_worker,abasto,proveedor,tabla,INSERT
+abasto_worker,abasto,proveedor,tabla,UPDATE
+abasto_worker,abasto,producto,tabla,INSERT
+abasto_worker,abasto,producto,tabla,UPDATE
+abasto_worker,abasto,producto_proveedor,tabla,INSERT
+abasto_worker,abasto,producto_proveedor,tabla,UPDATE
+abasto_worker,abasto,venta,tabla,INSERT
+abasto_worker,abasto,venta,tabla,DELETE
+abasto_worker,abasto,foto_stock,tabla,INSERT
+abasto_worker,abasto,foto_stock,tabla,UPDATE

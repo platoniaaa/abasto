@@ -2431,7 +2431,8 @@ Ejemplo de mensaje: `LIMITE_PLAN_EXCEDIDO` con `clave = limite_usuarios` → "Tu
 | `red_multisucursal` | Sucursal con rol `bodega_central` (`POST /api/v1/sucursales`); rutas de `rutas_traslado`, `traslados` y `traslados_sugeridos` (`GET /api/v1/traslados_sugeridos`, `GET /api/v1/traslados` y las demás de RF-API-013); el motor apaga la red si es falsa |
 | `abastin_permanente` | No bloquea la creación de conversaciones: `asesor` existe en ambos planes, con tope. Decide, al crear una conversación `asesor`, si se le da el grupo de herramientas Operación (lectura L12 a L16 y propuestas P08 a P10), y los avisos del asesor permanente (05 RF-ABA-003.CA1, RF-ABA-061.CA5, RF-ABA-062.CA6) |
 | `onboarding_conversacional` | `POST /api/v1/conversaciones` con `tipo = 'onboarding'` responde 403 `FUNCION_NO_HABILITADA` si es falsa, si el `onboarding` de la empresa está en `no_aplica` o si `empresa.origen_alta` = `asistida` (05 RF-ABA-003.CA4) |
-| `conectores`, `canales_mensajeria`, `cobro_en_linea` | Rutas de las etapas 2, 3 y 4 (§8) |
+| `conectores` | `GET /api/v1/conectores`, `POST /api/v1/conectores` y las demás rutas de conectores, y el receptor firmado `POST /api/v1/integraciones/entrada/{receptor}/{tipo}` (02 RF-DAT-200 a RF-DAT-204; adelantado en el prototipo el 20-11-2026); trabajo `conectores.sincronizar` |
+| `canales_mensajeria`, `cobro_en_linea` | Rutas de las etapas 3 y 4 (§8) |
 | Solicitud en `integrando` | Toda la tabla: una prueba debe crear una bodega central y una ruta de traslado en una empresa Gratis con su solicitud en `integrando` y comprobar que pasan, y que fallan con `FUNCION_NO_HABILITADA` al descartar la solicitud (CA2) |
 
 ### 3.12 API: mapa de recursos

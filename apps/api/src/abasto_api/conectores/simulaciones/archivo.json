@@ -1,0 +1,6 @@
+{
+  "_nota": "Un archivo de exportación sintético para probar el conector genérico por URL en local.",
+  "respuestas": [
+    {"metodo": "GET", "ruta": "/exportaciones/stock.csv", "cuerpo": "Código producto;Sucursal;Stock\nTOR-001;Casa Matriz;95\nMAR-010;Casa Matriz;7\n"}
+  ]
+}
