@@ -1,11 +1,12 @@
 """Rutas que la prueba de escala cambió: el detalle de una sugerencia lee una fila y la planilla se lee fuera del bucle."""
 
 import asyncio
+from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
 import pytest
-from cuentas.test_flujo_compra import _calcular, _empresa_con_datos
+from cuentas.test_flujo_compra import AYER, _calcular, _empresa_con_datos, _subir, _xlsx
 
 from abasto_api.compras import lector
 
@@ -49,3 +50,20 @@ def test_la_planilla_se_lee_fuera_del_bucle(cuentas: Any, monkeypatch: pytest.Mo
     assert hilos == [True, True, True, True]  # proveedores, productos, ventas y stock
     resumen = cuentas.cliente.get("/api/v1/cargas/resumen", headers=cab).json()
     assert (resumen["productos"], resumen["ventas"], resumen["stock"]) == (1, 10, 1)
+
+
+@pytest.mark.bd
+def test_pares_y_ultima_foto_del_calculo(cuentas: Any) -> None:
+    """Los pares salen de las ventas y de las fotos (un producto solo con stock también se calcula) y el stock es el de la
+    foto más reciente, aunque haya fotos anteriores (la consulta de pares cambió en la prueba de escala)."""
+    cab = _empresa_con_datos(cuentas, "Pares", "pares@abasto.test")
+    productos = _xlsx(
+        ["SKU", "Glosa", "Costo", "Proveedor"], [["A1", "Producto A", 1000, "PV1"], ["B1", "Producto B", 500, "PV1"]]
+    )
+    assert _subir(cuentas, cab, "productos", productos)["aceptada"]
+    antiguas = [["A1", 99, AYER - timedelta(days=5)], ["B1", 7, AYER - timedelta(days=3)], ["B1", 4, AYER - timedelta(days=1)]]
+    assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], antiguas))["aceptada"]
+    _calcular(cuentas, cab)
+    filas = {f["codigo"]: f for f in cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"]}
+    assert set(filas) == {"A1", "B1"}
+    assert (filas["A1"]["stock_fisico"], filas["B1"]["stock_fisico"]) == (30, 4)

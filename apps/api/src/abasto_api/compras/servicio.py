@@ -479,13 +479,13 @@ async def resumen_de_datos(sesion: AsyncSession) -> dict[str, Any]:
 
 _ITEMS = text(
     """
+    -- Prueba de escala (docs/operacion/prueba-de-escala.md): con la RLS el planificador no sabe cuántas filas tiene la empresa
+    -- (el filtro es un parámetro) y con un UNION de todas las ventas y un DISTINCT ON de todas las fotos elegía un bucle anidado
+    -- que en una empresa de 10 sucursales tardaba más de 30 min. Los pares y la última foto se buscan por índice, par por par.
     WITH pares AS (
-        SELECT producto_id, sucursal_id FROM abasto.venta
-        UNION
-        SELECT producto_id, sucursal_id FROM abasto.foto_stock
-    ), foto AS (
-        SELECT DISTINCT ON (producto_id, sucursal_id) producto_id, sucursal_id, stock_fisico, fecha_datos
-          FROM abasto.foto_stock ORDER BY producto_id, sucursal_id, fecha_datos DESC
+        SELECT p.id AS producto_id, s.id AS sucursal_id FROM abasto.producto p CROSS JOIN abasto.sucursal s
+         WHERE EXISTS (SELECT 1 FROM abasto.venta v WHERE v.producto_id = p.id AND v.sucursal_id = s.id)
+            OR EXISTS (SELECT 1 FROM abasto.foto_stock fs WHERE fs.producto_id = p.id AND fs.sucursal_id = s.id)
     )
     SELECT par.producto_id, par.sucursal_id, f.stock_fisico AS stock, pv.id AS proveedor_id,
            pv.plazo_declarado_dias_corridos AS plazo,
@@ -522,7 +522,11 @@ _ITEMS = text(
       FROM pares par
       JOIN abasto.producto p ON p.id = par.producto_id AND p.eliminado_en IS NULL
       JOIN abasto.sucursal s ON s.id = par.sucursal_id AND s.activa AND s.eliminado_en IS NULL
-      LEFT JOIN foto f ON f.producto_id = par.producto_id AND f.sucursal_id = par.sucursal_id
+      LEFT JOIN LATERAL (
+          SELECT fs.stock_fisico, fs.fecha_datos FROM abasto.foto_stock fs
+           WHERE fs.producto_id = par.producto_id AND fs.sucursal_id = par.sucursal_id
+           ORDER BY fs.fecha_datos DESC LIMIT 1
+      ) f ON true
       LEFT JOIN abasto.producto_proveedor pp ON pp.producto_id = p.id AND pp.es_principal AND pp.eliminado_en IS NULL
       LEFT JOIN abasto.proveedor pv ON pv.id = pp.proveedor_id AND pv.eliminado_en IS NULL
     """
