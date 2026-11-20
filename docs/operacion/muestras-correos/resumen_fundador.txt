@@ -1,0 +1,15 @@
+Asunto: [Abasto] Resumen del 20-11-2026
+
+Resumen del 20-11-2026:
+
+- Contrataciones nuevas (últimas 24 h): 1
+- Pruebas que vencen en 7 días: 3
+- Pagos por registrar: 2
+- Alertas abiertas: 0
+- Reuniones de hoy: sin agenda todavía
+
+Abrir /plataforma: http://localhost:3040/plataforma
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

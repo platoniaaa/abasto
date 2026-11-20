@@ -141,6 +141,9 @@ def _armar_eml(
     correo["X-Abasto-Tipo"] = mensaje.plantilla
     if mensaje.responder_a is not None:
         correo["Reply-To"] = validar_destinatario(mensaje.responder_a)
+    if mensaje.baja is not None:
+        correo["List-Unsubscribe"] = f"<{limpiar_linea(mensaje.baja)}>"
+        correo["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     correo.set_content(mensaje.texto, charset="utf-8", cte="base64")
     correo.add_alternative(mensaje.html, subtype="html", charset="utf-8", cte="base64")
     for adjunto in mensaje.adjuntos:

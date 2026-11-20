@@ -1,0 +1,13 @@
+Asunto: [Abasto] Cambió el plan de tu empresa a Crecimiento.
+
+Cambió el plan de tu empresa a Crecimiento.
+
+Empresa: Ferretería Los Aromos SpA
+
+Ver en Abasto: http://localhost:3040/avisos
+
+Este aviso es parte del servicio y no se puede desactivar.
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

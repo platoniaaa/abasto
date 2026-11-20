@@ -1,0 +1,14 @@
+Asunto: Bloqueamos tu entrada a Abasto por unos minutos
+
+Hola:
+
+Detectamos varios intentos fallidos de entrar a tu cuenta de Abasto, así que bloqueamos la entrada por 15 minutos.
+
+Si fuiste tú, espera ese tiempo y vuelve a intentarlo. Si no fuiste tú, crea una contraseña nueva aquí:
+http://localhost:3040/recuperar-contrasena
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

@@ -1,0 +1,13 @@
+Asunto: Entraste a Abasto desde un dispositivo nuevo
+
+Hola Ana:
+
+El 20-11-2026 09:14 entraste a Abasto desde Edge en Windows, cerca de Santiago, Chile.
+
+Si fuiste tú, no necesitas hacer nada. Si no, cierra las sesiones y cambia tu contraseña aquí: http://localhost:3040/perfil/seguridad
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

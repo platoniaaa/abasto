@@ -1,0 +1,15 @@
+Asunto: Tu prueba de Abasto vence en 7 días
+
+Hola Ana:
+
+La prueba gratis de Ferretería Los Aromos SpA vence en 7 días (el 20-12-2026).
+
+Para seguir usando Abasto sin cortes, elige un plan aquí: http://localhost:3040/planes
+
+Si no eliges un plan, tus datos se guardan y puedes volver cuando quieras.
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

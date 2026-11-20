@@ -35,6 +35,8 @@ class MensajeCorreo:
     adjuntos: tuple[Adjunto, ...] = ()
     responder_a: str | None = None
     """El correo de quien envía la OC: las respuestas del proveedor le llegan a esa persona (04 RF-COM-011.CA2)."""
+    baja: str | None = None
+    """El enlace firmado de «dejar de recibir este tipo»: va en `List-Unsubscribe` (RFC 8058). Solo los correos no esenciales."""
 
 
 @dataclass(frozen=True)
