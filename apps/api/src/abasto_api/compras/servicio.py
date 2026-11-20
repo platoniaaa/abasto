@@ -556,7 +556,8 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
     """Calcula con lo cargado (el motor de 03, etapa 1) y deja una corrida nueva, que pasa a ser la vigente.
 
     El nivel de servicio de `parametros` (OB15) es la base de la tabla de CSL por segmento; `dias_recientes` y
-    `dias_cobertura` quedan en la corrida solo como registro (TODO(definitiva): la configuración versionada de 03 §3.16).
+    `dias_cobertura` quedan en la corrida solo como registro. La versión vigente de `configuracion_motor` (03 §3.16) reemplaza
+    los valores por defecto y la corrida guarda cuál usó (RF-MOT-140.CA5).
     """
     limites = (await sesion.execute(text("SELECT min(fecha) AS desde, max(fecha) AS hasta FROM abasto.venta"))).one()
     if limites.hasta is None:
@@ -566,13 +567,15 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
     corte = entrada.fecha_datos
     dias = dias_de_ventana(corte, limites.desde, parametros)
     filas_motor = calcular_motor(entrada)
+    vigente = await motor_entrada.configuracion_vigente(sesion)
     corrida_id: UUID = (
         await sesion.execute(
             text(
-                "INSERT INTO abasto.corrida_motor (fecha_corte, dias_ventana, nivel_servicio, dias_recientes, dias_cobertura) "
-                "VALUES (:corte, :dias, :nivel, :recientes, :cobertura) RETURNING id"
+                "INSERT INTO abasto.corrida_motor (fecha_corte, dias_ventana, nivel_servicio, dias_recientes, dias_cobertura, "
+                "configuracion_version) VALUES (:corte, :dias, :nivel, :recientes, :cobertura, :version) RETURNING id"
             ),
             {
+                "version": None if vigente is None else vigente[0],
                 "corte": corte,
                 "dias": dias,
                 "nivel": Decimal(str(parametros.nivel_servicio)),

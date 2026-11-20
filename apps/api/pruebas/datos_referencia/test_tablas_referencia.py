@@ -148,6 +148,10 @@ def test_modelos_declaran_su_modulo() -> None:
         "carga_parte": {"modulo": "cargas"},
         "mapeo_columna": {"modulo": "cargas"},
         "traslado_recepcion": {"modulo": "compras"},
+        "comprometido": {"modulo": "cargas"},
+        "producto_equivalencia": {"modulo": "maestros"},
+        "politica_asignada": {"modulo": "motor"},
+        "configuracion_motor": {"modulo": "motor"},
     }
 
 

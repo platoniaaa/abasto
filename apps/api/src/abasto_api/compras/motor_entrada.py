@@ -3,8 +3,9 @@
 El motor no toca la base (RNF-MOT-005): esto lee ventas, fotos de stock, recepciones, OC, maestros, feriados y el calendario
 de cada sucursal, y arma `abasto_motor.motor.Entrada`.
 
-TODO(definitiva): comprometido (02 `comprometido`), equivalencias, días especiales, `politica_asignada` y la configuración
-versionada de 03 §3.16; el prototipo usa sus valores por defecto y el nivel de OB15 como base de la tabla de CSL.
+También lee el comprometido (02 RF-DAT-110), las equivalencias (03 RF-MOT-031), las políticas asignadas (RF-MOT-075) y la
+versión vigente de `configuracion_motor` (RF-MOT-140), que reemplaza los valores por defecto sobre la tabla de CSL de OB15.
+TODO(definitiva): días especiales; la bandera REEMPLAZO_CICLO en la fila (hoy un ciclo solo deja las relaciones sin aplicar).
 """
 
 from collections import defaultdict
@@ -14,9 +15,10 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_motor.arbol import Configuracion
+from abasto_motor.arbol import Asignada, Configuracion, configuracion_desde
 from abasto_motor.calendario import Calendario, Feriado, feriados_de_sucursal
 from abasto_motor.demanda import HistoriaDia
+from abasto_motor.equivalencias import Equivalencia, aplicar
 from abasto_motor.motor import Entrada, Item, Proveedor
 from abasto_motor.plazo import lt_oc
 from abasto_motor.servicio import TABLA_CSL, tabla_desde_nivel
@@ -132,6 +134,8 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
             )
         )
     }
+    comprometidos = await _comprometidos(sesion, fecha_datos)
+    asignadas = await _politicas(sesion)
     nombres = {str(s.id): s.nombre for s in await sesion.execute(text("SELECT id, nombre FROM abasto.sucursal"))}
     codigos = {str(p.id): p.codigo for p in await sesion.execute(text("SELECT id, codigo FROM abasto.producto"))}
     items = []
@@ -174,10 +178,91 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
                 venta_mensual_esperada=_f(p.venta_mensual_esperada) if p else None,
                 piso=_f(p.piso) if p else None,
                 vida_util_dias_corridos=p.vida_util_dias_corridos if p else None,
+                comprometido=comprometidos.get(clave, 0.0),
+                comprometido_informado=clave in comprometidos,
+                asignadas=_asignadas_del_item(asignadas, clave[0], clave[1], fila.proveedor_id),
             )
         )
+    items, _ciclo = aplicar(items, await _equivalencias(sesion))
     configuracion = Configuracion(tabla_csl=tabla_desde_nivel(TABLA_CSL, nivel_servicio))
+    vigente = await configuracion_vigente(sesion)
+    if vigente is not None:
+        configuracion = configuracion_desde(vigente[1], configuracion)
     return Entrada(fecha_datos, items, proveedores, cals, limites.inicio, configuracion, nombres_sucursal=nombres)
+
+
+async def configuracion_vigente(sesion: AsyncSession) -> tuple[int, dict[str, Any]] | None:
+    """La última versión de `configuracion_motor` ya vigente (RF-MOT-140): (versión, parámetros)."""
+    fila = (
+        await sesion.execute(
+            text(
+                "SELECT version, parametros FROM abasto.configuracion_motor WHERE vigente_desde <= now() "
+                "ORDER BY version DESC LIMIT 1"
+            )
+        )
+    ).first()
+    return None if fila is None else (int(fila.version), dict(fila.parametros))
+
+
+async def _comprometidos(sesion: AsyncSession, fecha_datos: date) -> dict[tuple[str, str], float]:
+    """El comprometido de la última fecha de datos de cada producto × sucursal, hasta la fecha de la corrida."""
+    filas = await sesion.execute(
+        text(
+            "SELECT DISTINCT ON (producto_id, sucursal_id) producto_id, sucursal_id, cantidad FROM abasto.comprometido "
+            "WHERE fecha_datos <= :d ORDER BY producto_id, sucursal_id, fecha_datos DESC"
+        ),
+        {"d": fecha_datos},
+    )
+    return {(str(f.producto_id), str(f.sucursal_id)): float(f.cantidad) for f in filas}
+
+
+async def _equivalencias(sesion: AsyncSession) -> list[Equivalencia]:
+    filas = await sesion.execute(
+        text("SELECT producto_antiguo_id, producto_nuevo_id, factor FROM abasto.producto_equivalencia WHERE eliminado_en IS NULL")
+    )
+    return [Equivalencia(str(f.producto_antiguo_id), str(f.producto_nuevo_id), float(f.factor)) for f in filas]
+
+
+async def _politicas(sesion: AsyncSession) -> list[Any]:
+    return list(
+        await sesion.execute(
+            text(
+                "SELECT alcance, sucursal_id, segmento_codigo, proveedor_id, producto_id, modo, csl_objetivo, minimo_fijo, "
+                "piso, motivo FROM abasto.politica_asignada WHERE eliminado_en IS NULL"
+            )
+        )
+    )
+
+
+def _asignadas_del_item(politicas: list[Any], producto_id: str, sucursal_id: str, proveedor_id: Any) -> tuple[Asignada, ...]:
+    """Las políticas que pueden aplicar al ítem, con el alcance de RF-MOT-075 (con o sin sucursal)."""
+    salida = []
+    for p in politicas:
+        suc = None if p.sucursal_id is None else str(p.sucursal_id)
+        if suc is not None and suc != sucursal_id:
+            continue
+        if p.alcance == "producto":
+            if str(p.producto_id) != producto_id:
+                continue
+            alcance = "producto_sucursal" if suc else "producto"
+        elif p.alcance == "proveedor":
+            if proveedor_id is None or str(p.proveedor_id) != str(proveedor_id):
+                continue
+            alcance = "proveedor_sucursal" if suc else "proveedor"
+        else:
+            alcance = p.alcance
+        salida.append(
+            Asignada(
+                alcance=alcance,
+                modo=p.modo,
+                csl=_f(p.csl_objetivo),
+                piso=_f(p.piso),
+                minimo_fijo=_f(p.minimo_fijo),
+                motivo=p.motivo,
+                segmento_codigo=p.segmento_codigo,
+            )
+        )
+    return tuple(salida)
 
 
 async def leer_proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fecha_datos: date) -> dict[str, Proveedor]:

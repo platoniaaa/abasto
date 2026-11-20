@@ -268,9 +268,11 @@ def _ids_de_sucursal(mundo: Mundo, tabla: str, sucursal: UUID) -> list[Any]:
 
 
 _TABLAS_ENCARGADO = (
+    "comprometido",
     "foto_stock",
     "membresia_sucursal",
     "orden_compra",
+    "politica_asignada",
     "recepcion",
     "resultado_motor",
     "venta",

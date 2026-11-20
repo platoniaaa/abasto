@@ -205,6 +205,8 @@ class CorridaMotor(BloqueEmpresa, BloqueAutoriaInsercion, Base):
     nivel_servicio: Mapped[Decimal] = mapped_column(FRACCION)
     dias_recientes: Mapped[int]
     dias_cobertura: Mapped[int]
+    configuracion_version: Mapped[int | None]
+    """La versión de `configuracion_motor` que usó (03 RF-MOT-140.CA5)."""
 
 
 class ResultadoMotor(BloqueEmpresa, Base):

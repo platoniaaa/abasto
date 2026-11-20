@@ -321,10 +321,44 @@ def _cargas_previas(con: Con, e: EmpresaDelConjunto, n: int) -> None:
 
 
 # El orden importa: las fábricas de compras, motor y conversaciones leen lo que dejó `_catalogo`.
+def _entradas_motor(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Comprometido por sucursal, una equivalencia (con un segundo producto), una política y la versión 1 de la configuración."""
+    producto = _producto(con, e)
+    for sucursal in e.sucursales:
+        con.execute(
+            "INSERT INTO abasto.comprometido (empresa_id, sucursal_id, producto_id, fecha_datos, cantidad) "
+            "VALUES (%s, %s, %s, current_date, 1)",
+            (e.id, sucursal, producto),
+        )
+    nuevo = _uno(
+        con,
+        "INSERT INTO abasto.producto (empresa_id, codigo, descripcion) VALUES (%s, %s, 'Sucesor') RETURNING id",
+        e.id,
+        f"ZZ-NUEVO-{n}",
+    )
+    con.execute(
+        "INSERT INTO abasto.producto_equivalencia (empresa_id, producto_antiguo_id, producto_nuevo_id, factor) "
+        "VALUES (%s, %s, %s, 1)",
+        (e.id, producto, nuevo),
+    )
+    for sucursal in e.sucursales:
+        con.execute(
+            "INSERT INTO abasto.politica_asignada (empresa_id, alcance, producto_id, sucursal_id, csl_objetivo, motivo) "
+            "VALUES (%s, 'producto', %s, %s, 0.97, 'prueba')",
+            (e.id, producto, sucursal),
+        )
+    con.execute(
+        "INSERT INTO abasto.configuracion_motor (empresa_id, version, parametros, motivo) "
+        "VALUES (%s, 1, '{}'::jsonb, 'valores iniciales')",
+        (e.id,),
+    )
+
+
 _ORDEN: tuple[Fabrica, ...] = (
     _catalogo,
     _movimientos,
     _motor,
+    _entradas_motor,
     _compras,
     _traslados,
     _cargas_previas,
@@ -357,6 +391,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("proveedor", "producto", "producto_proveedor"), _catalogo),
     **dict.fromkeys(("venta", "foto_stock"), _movimientos),
     **dict.fromkeys(("corrida_motor", "resultado_motor", "ajuste_manual", "resultado_traslado"), _motor),
+    **dict.fromkeys(("comprometido", "producto_equivalencia", "politica_asignada", "configuracion_motor"), _entradas_motor),
     **dict.fromkeys(("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea"), _compras),
     **dict.fromkeys(("conversacion", "mensaje", "consumo_ia"), _conversaciones),
     **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),

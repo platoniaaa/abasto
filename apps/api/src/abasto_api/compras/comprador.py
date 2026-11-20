@@ -66,7 +66,7 @@ class Revision:
 async def parametros_de_la_empresa(sesion: AsyncSession) -> Parametros:
     """El nivel de servicio que eligió la persona en el arranque (OB15); sin respuesta rige el 95% (el mismo de la web).
 
-    TODO(definitiva): los parámetros de 03 por segmento (`politica_asignada`) en vez de un solo nivel para toda la empresa.
+    Las políticas por segmento, proveedor o producto (`politica_asignada`) las resuelve el motor sobre este nivel (RF-MOT-075).
     """
     fila = (await sesion.execute(text("SELECT respuestas FROM abasto.onboarding LIMIT 1"))).first()
     nivel = NIVEL_SERVICIO_DEFECTO
