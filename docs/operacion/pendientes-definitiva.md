@@ -75,7 +75,27 @@ comprador digital (`proto/comprador-digital`) y llevan su propia lista. Se busca
 | `compras/enlace_proveedor.py` | Clave propia `ABASTO_ENLACES_CLAVE` en el gestor de secretos | Requiere nube |
 | `compras/proveedor_confirma.py`, `plataforma/de_la_empresa.py` | Carga en portales B2B | Servicio aparte, se cobra: decisión del fundador |
 | `planes.py` | «1 sucursal» en la portada | Decisión del fundador |
-| `compras/seguimiento.py`, `compras/ordenes.py`, revisión `b6d2f8a4c931` | Días hábiles, gracia de 04 RF-COM-020.CA2, plazo medido | Local, pero toca el ciclo de OC y sus recorridos: siguiente rama |
-| `compras/motor_entrada.py`, `compras/comprador.py`, `compras/servicio.py` | Comprometido, equivalencias, `politica_asignada`, configuración versionada de 03 §3.16 | Local, de tamaño de módulo: siguiente rama |
-| `compras/traslados*.py`, revisión `b7e2c4a9d351` | Lógica de red completa y documento de traslado | Local, de tamaño de módulo |
 | `compras/lector.py` | .xls y celdas combinadas en modo solo lectura | Local; .xls pide una dependencia nueva |
+
+## Trabajo nocturno 20-11-2026 (rama `proto/flujo-compra`)
+
+### Resueltos
+
+| Dónde | Qué se hizo |
+| --- | --- |
+| `compras/plazo_oc.py`, `compras/ordenes.py`, `compras/seguimiento.py` | Fecha esperada = envío + L vigente (jerarquía de RF-MOT-052) en días hábiles del calendario de la sucursal de destino; atraso con la gracia máx(3; 0,2 × L) días hábiles de RF-COM-020.CA2 sobre la fecha confirmada por el proveedor o la esperada |
+| Revisión `f3a5c7e9b1d4`, `modelos/motor_entradas.py` | Tablas `comprometido`, `producto_equivalencia`, `politica_asignada` y `configuracion_motor` con RLS (E, Sp y S donde hay sucursal) y `corrida_motor.configuracion_version` |
+| `abasto_motor/arbol.py`, `abasto_motor/equivalencias.py`, `compras/motor_entrada.py` | El motor resuelve la política campo por campo por alcance (RF-MOT-075, con segmento `F?_V?` o `CRITICO`), aplica las equivalencias (RF-MOT-031, cadenas y ciclos), usa el comprometido y la versión vigente de la configuración (RF-MOT-140.CA5) |
+| `abasto_motor/red.py`, `compras/traslados.py` | Reparto igualando cobertura cuando a la central no le alcanza, por `prioridad_reparto` (RF-MOT-114, GD-37); la central también es origen en el paso entre sucursales con lo que le quedó |
+| `compras/xls.py`, `compras/lector.py`, `apps/web/src/app/(app)/datos/carga.ts` | Lectura de .xls (BIFF8) propia, sin dependencias nuevas, con los mismos topes del .xlsx (tamaño, filas, columnas); rechaza cifrados, con macros y BIFF5. Celdas combinadas del .xlsx grande (modo de solo lectura) leídas de `<mergeCell>` por trozos |
+
+### Quedan
+
+| Dónde | Pendiente | Por qué |
+| --- | --- | --- |
+| `compras/plazo_oc.py` | `oc_gracia_min_dias_habiles` y `oc_gracia_fraccion_plazo` por empresa (nivel E) | Hoy son constantes con el valor por defecto de 00 §8.1; necesita la pantalla de configuración |
+| Revisión `f3a5c7e9b1d4` | Pantallas y rutas para crear políticas (RF-MOT-076), equivalencias (02 RF-DAT-140), versiones de configuración con vista previa (RF-MOT-141 y 142) y la columna `comprometido` en la carga de stock (02 RF-DAT-110) | El motor ya las lee; falta la entrada de datos (UI y API) |
+| `empresas/crear.py` | Crear la versión 1 de `configuracion_motor` al crear la empresa (RF-MOT-140.CA1) | Sin versión el motor usa los valores por defecto, igual que antes |
+| `compras/motor_entrada.py` | Bandera REEMPLAZO_CICLO en la fila y días especiales | El ciclo hoy deja las relaciones sin aplicar, en silencio |
+| `abasto_motor/red.py` | Compra de la central por escalón (RF-MOT-113), regla única de abastecimiento (RF-MOT-111), prueba de costo con `ruta_traslado` (RF-MOT-115), bandera REPARTO_INSUFICIENTE en la explicación (hoy solo `reparto_insuficiente` en la fila de la central) | De tamaño de módulo: cambia la fila de la central y necesita `ruta_traslado` |
+| `compras/xls.py` | Fórmulas compartidas o de matriz sin resultado guardado, cadenas RSTRING/fechas antes de 1900-03-01 | Raro en exportaciones de ERP; se leen como vacío |
