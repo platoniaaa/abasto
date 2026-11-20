@@ -554,7 +554,9 @@ _INSERTAR_RESULTADO = text(
 
 
 FILAS_POR_INSERT: Final = 400
-"""Filas de resultado por sentencia: 400 × 50 columnas = 20.000 parámetros, bajo el tope de 65.535 de PostgreSQL."""
+"""Filas de resultado por sentencia: 400 × 50 columnas = 20.000 parámetros, bajo el tope de 65.535 del protocolo de
+PostgreSQL que aplica psycopg (el controlador de la API). Con asyncpg el tope sería 32.767: revisar si cambia el
+controlador."""
 
 _COLUMNAS_RESULTADO, _, _FILA_RESULTADO = _INSERTAR_RESULTADO.text.partition("VALUES")
 
