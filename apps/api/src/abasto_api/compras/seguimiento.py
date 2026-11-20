@@ -60,7 +60,8 @@ async def marcar_atrasadas(sesion: AsyncSession) -> tuple[UUID, ...]:
     dia = hoy()
     candidatas = (await sesion.execute(_CANDIDATAS, {"abiertas": list(ESTADOS_EN_CAMINO)})).all()
     plazos = await leer_plazos(sesion, dia) if candidatas else None
-    marcar, desmarcar = [], []
+    marcar: list[str] = []
+    desmarcar: list[str] = []
     for c in candidatas:
         debe = bool(
             c.abierta
