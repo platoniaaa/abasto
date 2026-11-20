@@ -9,7 +9,9 @@ from abasto_motor.red import (
     MOTIVO_REACTIVO,
     TIPO_ENTRE_SUCURSALES,
     TIPO_REPARTO_CENTRAL,
+    Participante,
     explicar_traslado,
+    repartir,
     traslados_desde_central,
     traslados_entre_sucursales,
 )
@@ -46,33 +48,45 @@ def _fila(
     }
 
 
-def test_la_central_reparte_su_exceso_primero_al_que_tiene_menos_cobertura() -> None:
+def test_si_a_la_central_no_le_alcanza_reparte_igualando_cobertura() -> None:
     # Central sin venta propia: S_CD = 0, así que le sobran sus 30 u (E = 30, despachable = mín(30, 30) = 30).
-    # S1: IP 2, DD 1 → cobertura 2; le faltan 19 − 2 = 17. S2: IP 6, DD 2 → cobertura 3; le faltan 38 − 6 = 32, múltiplo 10.
-    # S1 va primero: recibe 17 y no compra. A S2 le quedan 30 − 17 = 13: le faltan 32 − 13 = 19 → compra 20 (múltiplo 10).
+    # S1: IP 2, DD 1, N 17. S2: IP 6, DD 2, N 32, múltiplo 10. Σ N = 49 > 30 → T con (T − 2) + (2T − 6) = 30: T = 12,667,
+    # x = 10,667 y 19,333 → pisos 10 y 19 (29); la que sobra va al mayor resto (S1): 11 y 19. Las dos quedan con ~12,7 días.
     central = _fila("cd", stock=30, posicion=30, dd=0, nivel=0, bruta=0)
     s1 = _fila("s1", stock=2, posicion=2, dd=1, nivel=19, bruta=17, riesgo=True)
     s2 = _fila("s2", stock=6, posicion=6, dd=2, nivel=38, bruta=32, multiplo=10)
     assert s2["sugerido"] == 40  # antes del traslado
     traslados = traslados_desde_central([s2, central, s1], "cd", CODIGOS)
     assert [(t.destino_id, t.cantidad, t.motivo) for t in traslados] == [
-        ("s1", 17, MOTIVO_REACTIVO),
-        ("s2", 13, MOTIVO_PROACTIVO),
+        ("s1", 11, MOTIVO_REACTIVO),
+        ("s2", 19, MOTIVO_PROACTIVO),
     ]
-    assert (s1["cantidad_bruta"], s1["sugerido"]) == (0, 0)
-    assert (s2["cantidad_bruta"], s2["sugerido"]) == (19, 20)
+    assert (s1["cantidad_bruta"], s1["sugerido"]) == (6, 6)
+    assert (s2["cantidad_bruta"], s2["sugerido"]) == (13, 20)
     assert central["traslado_enviado"] == 30
+    assert central["reparto_insuficiente"]
 
 
 def test_nunca_deja_a_la_central_bajo_su_nivel_objetivo() -> None:
-    # Central con venta propia: S_CD = 12 e IP 30 → E = 18. S1 pide 17 (queda 1) y S2 recibe ese 1: 32 − 1 = 31 → compra 40.
+    # Central con venta propia: S_CD = 12 e IP 30 → E = 18. (T − 2) + (2T − 6) = 18: T = 8,667 → 6,667 y 11,333 → 7 y 11.
     central = _fila("cd", stock=30, posicion=30, dd=0.5, nivel=12, bruta=0)
     s1 = _fila("s1", stock=2, posicion=2, dd=1, nivel=19, bruta=17)
     s2 = _fila("s2", stock=6, posicion=6, dd=2, nivel=38, bruta=32, multiplo=10)
     traslados = traslados_desde_central([central, s1, s2], "cd", CODIGOS)
-    assert [t.cantidad for t in traslados] == [17, 1]
+    assert [t.cantidad for t in traslados] == [7, 11]
     assert sum(t.cantidad for t in traslados) == 30 - 12
-    assert s2["sugerido"] == 40
+    assert s2["sugerido"] == 30
+
+
+def test_gd37_reparto_igualando_cobertura() -> None:
+    reparto = repartir([Participante("a", 6, 2, 1, "A"), Participante("b", 9, 1, 2, "B"), Participante("c", 4, 0, 0.5, "C")], 10)
+    assert reparto == {"a": 2, "b": 6, "c": 2}
+
+
+def test_con_stock_suficiente_cada_una_recibe_su_necesidad_y_la_prioridad_va_primero() -> None:
+    assert repartir([Participante("a", 3, 0, 1), Participante("b", 4, 0, 1)], 10) == {"a": 3, "b": 4}
+    reparto = repartir([Participante("a", 5, 0, 1, prioridad=2), Participante("b", 5, 0, 1, prioridad=1)], 6)
+    assert reparto == {"a": 1, "b": 5}
 
 
 def test_lo_que_viene_en_camino_no_se_despacha() -> None:

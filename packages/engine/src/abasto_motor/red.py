@@ -9,16 +9,18 @@ bodega central activa (03 RF-MOT-110). Por producto:
       despachable   = mín(E_CD, máx(0, F_CD))           (F = stock físico; sin comprometido en el prototipo)
     Destino j (toda sucursal que no es la central):
       N_j           = Q_bruta de j (lo que le falta para llegar a su nivel objetivo, solo si está bajo su punto de reorden)
-    Orden de destinos: cobertura IP_j / DD_j ascendente (el que se queda antes sin stock primero); empate por código.
-      q_j           = piso(mín(despachable restante, N_j))
-      Q_bruta_j    ← N_j − q_j, y la compra de j se vuelve a redondear con su mínimo y múltiplo (RF-MOT-115.CA2)
-      despachable  ← despachable − q_j
+    Si Σ N_j ≤ despachable: q_j = piso(N_j) (RF-MOT-114.CA4).
+    Si no, reparto igualando cobertura (RF-MOT-114), por nivel de `prioridad_reparto` ascendente (sin prioridad, al final):
+      buscar T ≥ 0 con Σ_j mín(N_j, máx(0, T × DD_j − IP_j)) = lo que queda   (bisección de 100 iteraciones)
+      x_j = mín(N_j, máx(0, T × DD_j − IP_j));  los de DD_j = 0 reciben después, por código, mín(N_j, lo que quede)
+      enteros por mayores restos (empate: menor cobertura (IP_j + piso(x_j)) / DD_j, luego código), sin superar N_j
+    Q_bruta_j ← N_j − q_j, y la compra de j se vuelve a redondear con su mínimo y múltiplo (RF-MOT-115.CA2)
 
 Nunca deja a la central bajo su S_CD (RF-MOT-115.CA4): solo reparte lo que le sobra.
 
 Después, entre sucursales (`traslados_entre_sucursales`), con lo que a cada destino le sigue faltando:
 
-    Origen i (toda sucursal que no es la central y no compra el producto):
+    Origen i (toda sucursal que no compra el producto, también la central con lo que le quedó después de repartir):
       E_i           = máx(0, IP_i − S_i)                (lo que le sobra sobre su nivel objetivo)
       despachable_i = mín(E_i, máx(0, F_i))             (F = disponible: stock físico menos lo ya comprometido en traslados)
     Destinos en el mismo orden de cobertura; cada uno toma primero del origen con más despachable (empate por código):
@@ -27,9 +29,9 @@ Después, entre sucursales (`traslados_entre_sucursales`), con lo que a cada des
 Como q_ij ≤ E_i, el origen queda con IP_i − q_ij ≥ S_i: nunca bajo su nivel objetivo y, por eso, nunca bajo su punto de
 reorden (s ≤ S), así que el traslado no le dispara una compra.
 
-TODO(definitiva): la compra de la central por escalón (RF-MOT-113), el reparto igualando cobertura cuando a la central no le
-alcanza (RF-MOT-114), la regla única de abastecimiento (RF-MOT-111) y la prueba de costo del flete con `ruta_traslado`
-(RF-MOT-115, reactivo y proactivo). Aquí todo traslado con exceso real conviene.
+TODO(definitiva): la compra de la central por escalón (RF-MOT-113), la regla única de abastecimiento (RF-MOT-111) y la prueba
+de costo del flete con `ruta_traslado` (RF-MOT-115, reactivo y proactivo). Aquí todo traslado con exceso real conviene. La venta
+propia de la central no participa del reparto como en RF-MOT-114: ya está protegida porque solo se reparte lo que supera su S_CD.
 """
 
 import math
@@ -65,8 +67,78 @@ def _cobertura(fila: Mapping[str, Any]) -> float:
     return math.inf if fila["dd"] <= 0 else float(fila["posicion"]) / float(fila["dd"])
 
 
+@dataclass(frozen=True)
+class Participante:
+    id: str
+    necesidad: float
+    posicion: float
+    dd: float
+    codigo: str = ""
+    prioridad: int | None = None
+
+
+def _nivel(participantes: list[Participante], disponible: float) -> dict[str, float]:
+    """x_j de un nivel con la bisección de RF-MOT-114 (sin redondear)."""
+    if sum(p.necesidad for p in participantes) <= disponible + _TOLERANCIA:
+        return {p.id: p.necesidad for p in participantes}
+    con_venta = [p for p in participantes if p.dd > 0]
+    x = {p.id: 0.0 for p in participantes}
+    if con_venta:
+
+        def total(t: float) -> float:
+            return sum(min(p.necesidad, max(0.0, t * p.dd - p.posicion)) for p in con_venta)
+
+        bajo, alto = 0.0, max((p.necesidad + p.posicion) / p.dd for p in con_venta)
+        for _ in range(100):
+            medio = (bajo + alto) / 2
+            if total(medio) > disponible:
+                alto = medio
+            else:
+                bajo = medio
+        for p in con_venta:
+            x[p.id] = min(p.necesidad, max(0.0, bajo * p.dd - p.posicion))
+    queda = disponible - sum(x.values())
+    for p in sorted((p for p in participantes if p.dd <= 0), key=lambda p: p.codigo):
+        x[p.id] = min(p.necesidad, max(0.0, queda))
+        queda -= x[p.id]
+    return x
+
+
+def repartir(participantes: list[Participante], disponible: float) -> dict[str, int]:
+    """El reparto igualando cobertura de RF-MOT-114, en unidades enteras por mayores restos."""
+    niveles: dict[float, list[Participante]] = {}
+    for p in participantes:
+        if p.necesidad > 0:
+            niveles.setdefault(math.inf if p.prioridad is None else p.prioridad, []).append(p)
+    crudo: dict[str, float] = {}
+    queda = max(0.0, disponible)
+    for clave in sorted(niveles):
+        x = _nivel(niveles[clave], queda)
+        crudo.update(x)
+        queda -= sum(x.values())
+    enteros = {i: math.floor(v + _TOLERANCIA) for i, v in crudo.items()}
+    sobran = math.floor(max(0.0, disponible) + _TOLERANCIA) - sum(enteros.values())
+    por_id = {p.id: p for p in participantes}
+
+    def orden(i: str) -> tuple[float, float, str]:
+        p = por_id[i]
+        cobertura = math.inf if p.dd <= 0 else (p.posicion + enteros[i]) / p.dd
+        return (-(crudo[i] - enteros[i]), cobertura, p.codigo)
+
+    for i in sorted(crudo, key=orden):
+        if sobran <= 0:
+            break
+        if crudo[i] - enteros[i] > _TOLERANCIA and enteros[i] + 1 <= por_id[i].necesidad + _TOLERANCIA:
+            enteros[i] += 1
+            sobran -= 1
+    return enteros
+
+
 def traslados_desde_central(
-    filas: Iterable[dict[str, Any]], central_id: str, codigo_de: Mapping[str, str]
+    filas: Iterable[dict[str, Any]],
+    central_id: str,
+    codigo_de: Mapping[str, str],
+    prioridad_de: Mapping[str, int | None] | None = None,
 ) -> list[TrasladoSugerido]:
     """Sugiere los traslados y ajusta en el lugar `cantidad_bruta` y `sugerido` de cada destino.
 
@@ -88,12 +160,25 @@ def traslados_desde_central(
             (f for f in grupo if f["sucursal_id"] != central_id and f["cantidad_bruta"] > 0),
             key=lambda f: (_cobertura(f), codigo_de.get(f["sucursal_id"], f["sucursal_id"])),
         )
+        reparto = repartir(
+            [
+                Participante(
+                    f["sucursal_id"],
+                    float(f["cantidad_bruta"]),
+                    float(f["posicion"]),
+                    float(f["dd"]),
+                    codigo_de.get(f["sucursal_id"], f["sucursal_id"]),
+                    (prioridad_de or {}).get(f["sucursal_id"]),
+                )
+                for f in destinos
+            ],
+            despachable,
+        )
         enviado = 0.0
         for destino in destinos:
-            q = math.floor(min(despachable, float(destino["cantidad_bruta"])) + _TOLERANCIA)
+            q = reparto.get(destino["sucursal_id"], 0)
             if q <= 0:
-                break
-            despachable -= q
+                continue
             enviado += q
             _recibir(destino, q)
             motivo = MOTIVO_REACTIVO if destino["riesgo_quiebre"] else MOTIVO_PROACTIVO
@@ -104,6 +189,8 @@ def traslados_desde_central(
             )
         if enviado:
             central["traslado_enviado"] = enviado
+        if destinos and sum(float(f["cantidad_bruta"]) + reparto.get(f["sucursal_id"], 0) for f in destinos) > despachable:
+            central["reparto_insuficiente"] = True  # RF-MOT-114.CA3: no alcanzó para todas
     return traslados
 
 
@@ -130,22 +217,23 @@ def traslados_entre_sucursales(
     """
     por_producto: dict[str, list[dict[str, Any]]] = {}
     for fila in filas:
-        if fila["sucursal_id"] != central_id:
-            por_producto.setdefault(fila["producto_id"], []).append(fila)
+        por_producto.setdefault(fila["producto_id"], []).append(fila)
     traslados: list[TrasladoSugerido] = []
     for producto, grupo in sorted(por_producto.items()):
         origenes: list[_Origen] = []
         for fila in grupo:
             if fila["stock"] is None or fila["cantidad_bruta"] > 0:
                 continue
-            exceso = max(0.0, float(fila["posicion"]) - float(fila["nivel_objetivo"]))
-            despachable = min(exceso, max(0.0, float(fila["stock"])))
+            # La central también es origen, con lo que le quedó después de repartir (RF-MOT-115: «o la central»).
+            ya = float(fila.get("traslado_enviado", 0.0))
+            exceso = max(0.0, float(fila["posicion"]) - ya - float(fila["nivel_objetivo"]))
+            despachable = min(exceso, max(0.0, float(fila["stock"]) - ya))
             if despachable >= 1 - _TOLERANCIA:
                 origenes.append(_Origen(fila, exceso, despachable))
         if not origenes:
             continue
         destinos = sorted(
-            (f for f in grupo if f["cantidad_bruta"] > 0),
+            (f for f in grupo if f["cantidad_bruta"] > 0 and f["sucursal_id"] != central_id),
             key=lambda f: (_cobertura(f), codigo_de.get(f["sucursal_id"], f["sucursal_id"])),
         )
         for destino in destinos:
@@ -166,7 +254,7 @@ def traslados_entre_sucursales(
                         float(q),
                         motivo,
                         origen.exceso,
-                        TIPO_ENTRE_SUCURSALES,
+                        TIPO_REPARTO_CENTRAL if fila_origen["sucursal_id"] == central_id else TIPO_ENTRE_SUCURSALES,
                         float(fila_origen["nivel_objetivo"]),
                     )
                 )

@@ -7,7 +7,9 @@ resultados. Sin `red_multisucursal` o con una sola sucursal activa no hace nada:
 sigue faltando sale de otra a la que le sobra. El documento que convierte la sugerencia en un traslado está en
 `traslados_ciclo`.
 
-TODO(definitiva): la lógica completa de red (escalón y reparto igualando cobertura, 03 RF-MOT-113 y 114).
+Si a la central no le alcanza, reparte igualando cobertura por `prioridad_reparto` (03 RF-MOT-114); lo que le queda puede
+salir hacia cualquier sucursal en el paso entre sucursales. TODO(definitiva): la compra de la central por escalón (RF-MOT-113),
+la regla única de abastecimiento (RF-MOT-111) y la prueba de costo con `ruta_traslado`.
 """
 
 from collections.abc import Sequence
@@ -27,7 +29,9 @@ from abasto_motor.red import (
     traslados_entre_sucursales,
 )
 
-_SUCURSALES = text("SELECT id, codigo, nombre, rol FROM abasto.sucursal WHERE activa AND eliminado_en IS NULL ORDER BY codigo")
+_SUCURSALES = text(
+    "SELECT id, codigo, nombre, rol, prioridad_reparto FROM abasto.sucursal WHERE activa AND eliminado_en IS NULL ORDER BY codigo"
+)
 
 
 @dataclass
@@ -52,7 +56,9 @@ async def aplicar_red(sesion: AsyncSession, filas: list[dict[str, Any]]) -> Red:
     codigos = {str(s.id): s.codigo for s in sucursales}
     if central is not None:
         red.central_id = str(central.id)
-        red.traslados = traslados_desde_central(filas, red.central_id, codigos)
+        red.traslados = traslados_desde_central(
+            filas, red.central_id, codigos, {str(s.id): s.prioridad_reparto for s in sucursales}
+        )
     red.traslados += traslados_entre_sucursales(filas, red.central_id, codigos)
     return red
 
