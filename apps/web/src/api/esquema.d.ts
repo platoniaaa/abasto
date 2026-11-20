@@ -37,8 +37,9 @@ export interface paths {
          * Guardar Configuracion
          * @description El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).
          *
-         *     Cambiar el canal o el monto máximo es una acción delicada (B10): pide el código de la segunda clave (o la contraseña de quien
-         *     no la tiene ni la necesita) de hace `reautenticacion_vigencia_minutos` o menos.
+         *     Cambiar el canal, el monto máximo o quiénes aprueban (sumar a otra persona, sacar al dueño o volver a «todos») es una acción
+         *     delicada (B10; revisión de seguridad A5): pide el código de la segunda clave (o la contraseña de quien no la tiene ni la
+         *     necesita) de hace `reautenticacion_vigencia_minutos` o menos. Los días y la hora de la revisión no la piden.
          */
         put: operations["guardar_configuracion_api_v1_abastin_aprobacion_put"];
         post?: never;
