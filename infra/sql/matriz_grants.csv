@@ -349,3 +349,16 @@ abasto_worker,abasto,politica_asignada,tabla,SELECT
 abasto_api,abasto,configuracion_motor,tabla,SELECT
 abasto_api,abasto,configuracion_motor,tabla,INSERT
 abasto_worker,abasto,configuracion_motor,tabla,SELECT
+abasto_api,abasto,conector,tabla,SELECT
+abasto_api,abasto,conector,tabla,INSERT
+abasto_api,abasto,conector,tabla,UPDATE
+abasto_api,abasto,conector,tabla,DELETE
+abasto_worker,abasto,conector,tabla,SELECT
+abasto_worker,abasto,conector,tabla,UPDATE
+abasto_api,abasto,conector_ejecucion,tabla,SELECT
+abasto_api,abasto,conector_ejecucion,tabla,INSERT
+abasto_api,abasto,conector_ejecucion,tabla,UPDATE
+abasto_api,abasto,conector_ejecucion,tabla,DELETE
+abasto_worker,abasto,conector_ejecucion,tabla,SELECT
+abasto_worker,abasto,conector_ejecucion,tabla,INSERT
+abasto_worker,abasto,conector_ejecucion,tabla,UPDATE

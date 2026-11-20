@@ -84,6 +84,8 @@ class TipoAlerta(StrEnum):
     IA_SIN_SALDO = "ia_sin_saldo"
     GASTO_IA_ALTO = "gasto_ia_alto"
     CORREO_OC_PAUSADO = "correo_oc_pausado"
+    CONECTOR_FALLANDO = "conector_fallando"
+    """Un conector falló `conector_fallas_seguidas_alerta` veces seguidas (02 RF-DAT-204.CA2)."""
 
 
 class EstadoAlerta(StrEnum):

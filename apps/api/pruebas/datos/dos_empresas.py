@@ -320,6 +320,22 @@ def _cargas_previas(con: Con, e: EmpresaDelConjunto, n: int) -> None:
         )
 
 
+def _conectores(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Un conector de archivo (sin credenciales reales: unos bytes cualquiera) con una ejecución en su bitácora."""
+    conector = _uno(
+        con,
+        "INSERT INTO abasto.conector (empresa_id, tipo, nombre, credenciales_cifradas) VALUES (%s, 'archivo', %s, 'x') "
+        "RETURNING id",
+        e.id,
+        f"Archivo {n}",
+    )
+    con.execute(
+        "INSERT INTO abasto.conector_ejecucion (empresa_id, conector_id, disparo, resultado, clave_idempotencia) "
+        "VALUES (%s, %s, 'manual', 'exitosa', %s)",
+        (e.id, conector, f"clave-{n}"),
+    )
+
+
 # El orden importa: las fábricas de compras, motor y conversaciones leen lo que dejó `_catalogo`.
 def _entradas_motor(con: Con, e: EmpresaDelConjunto, n: int) -> None:
     """Comprometido por sucursal, una equivalencia (con un segundo producto), una política y una versión de la configuración
@@ -363,6 +379,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _compras,
     _traslados,
     _cargas_previas,
+    _conectores,
     _conversaciones,
     _auditoria,
     _notificacion,
@@ -397,6 +414,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("conversacion", "mensaje", "consumo_ia"), _conversaciones),
     **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),
     **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),
+    **dict.fromkeys(("conector", "conector_ejecucion"), _conectores),
 }
 """Qué fábrica deja las filas de cada tabla con `empresa_id` (más `empresa`)."""
 
