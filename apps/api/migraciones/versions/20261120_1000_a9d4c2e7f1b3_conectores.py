@@ -2,7 +2,7 @@
 """conectores: sistema de ventas y stock del cliente conectado, con credenciales cifradas y bitácora de sincronizaciones
 
 Revision ID: a9d4c2e7f1b3
-Revises: c2e4a6b8d0f1
+Revises: a7c9e1b3d5f8
 Create Date: 2026-11-20 10:00:00
 
 02 RF-DAT-200 a RF-DAT-204 [E2], adelantado por el fundador para la puesta en marcha de Premium y Corporativo:
