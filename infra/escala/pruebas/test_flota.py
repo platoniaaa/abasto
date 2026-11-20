@@ -45,3 +45,21 @@ def test_ventas_y_stock_reproducibles_sin_domingos() -> None:
     fotos = stock(e, todos)
     assert fotos.height == todos.height == e.productos  # una sola sucursal: todo el catálogo
     assert fotos.select((pl.col("stock_fisico") >= 0).all()).item()
+
+
+def test_la_huella_del_motor_cubre_todas_las_columnas_del_resultado() -> None:
+    """La huella con que se compara el motor antes y después de un arreglo no deja columnas fuera (revisión de la escala)."""
+    from abasto_api.modelos.compras import ResultadoMotor  # noqa: PLC0415
+    from abasto_api.modelos.panel_y_red import ResultadoTraslado  # noqa: PLC0415
+    from infra.escala.medir_motor import columnas_de_huella  # noqa: PLC0415
+
+    resultado = set(columnas_de_huella(ResultadoMotor.__table__))
+    esperadas = {"plazo_dias_corridos", "costo_unitario_clp", "fuente_plazo", "proximo_dia_pedido", "factor_compra",
+                 "unidad_compra", "fill_rate_estimado", "quiebres_esperados_anio", "origen_politica", "distribucion",
+                 "factor_seguridad", "sugerido", "explicacion_pasos"}  # fmt: skip
+    assert esperadas <= resultado
+    assert not resultado & {"id", "corrida_id", "empresa_id", "producto_id", "proveedor_id", "creado_en", "revision"}
+    sin_meta = {c.name for c in ResultadoMotor.__table__.columns} - {"id", "empresa_id", "corrida_id", "creado_en",
+                                                                      "actualizado_en", "revision"}  # fmt: skip
+    assert sin_meta - resultado == {"producto_id", "sucursal_id", "proveedor_id"}  # estas van por su código
+    assert {"tipo", "cantidad", "motivo", "explicacion"} <= set(columnas_de_huella(ResultadoTraslado.__table__))

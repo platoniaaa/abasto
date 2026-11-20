@@ -4,7 +4,8 @@ Uso: `py -m infra.escala.medir_motor 296 [--revision] [--sin-guardar] [--huella 
 
 Cada empresa se mide en su propio proceso (la memoria pico es la del proceso entero: Python, Polars y el resultado). Reporta
 el tiempo por fase (lectura de pares, foto de entrada, motor, red de traslados, guardado) y la huella de la corrida: un
-SHA-256 de los números de cada fila (ordenados), para comparar el motor antes y después de un arreglo sin mirar los ids.
+SHA-256 de todas las columnas de cada fila del resultado y de los traslados (ordenados), para comparar el motor antes y
+después de un arreglo sin mirar los ids.
 
 Con `--revision` corre `comprador.revisar` (lo mismo que `abastin.revision_diaria`) en vez de solo `servicio.correr_calculo`.
 """
@@ -33,12 +34,16 @@ from abasto_api.url_conexion import url_sqlalchemy
 from infra.escala.flota import SEMILLA_DEFECTO, armar_flota
 from infra.escala.resguardo import exigir_base_propia
 
-_COLUMNAS_HUELLA = (
-    "dd", "sigma", "stock_fisico", "transito", "posicion_inventario", "stock_seguridad", "punto_pedido", "nivel_objetivo",
-    "q_bruta", "sugerido", "moq", "multiplo", "es_riesgo_quiebre", "dias_para_agotar", "exceso", "motivo", "explicacion",
-    "plazo_dias_habiles", "clase_frecuencia", "clase_valor", "patron_demanda", "semaforo", "modo", "csl_objetivo",
-    "sugerido_unidades_compra", "cantidad_relleno", "motivos", "banderas", "explicacion_pasos",
-)  # fmt: skip
+_SIN_HUELLA = frozenset({"id", "empresa_id", "corrida_id", "creado_en", "actualizado_en", "revision"})
+"""Ids y columnas de auditoría: cambian en cada corrida. Las llaves a producto, sucursal y proveedor entran por su código."""
+
+
+def columnas_de_huella(tabla: Any) -> list[str]:
+    """Todas las columnas de `tabla` (un `Table` de SQLAlchemy) salvo las de `_SIN_HUELLA` y las llaves `*_id`.
+
+    Sale del modelo y no de una lista a mano: una columna nueva del resultado entra sola en la huella.
+    """
+    return [c.name for c in tabla.columns if c.name not in _SIN_HUELLA and not c.name.endswith("_id")]
 
 
 class _Memoria(ctypes.Structure):
@@ -127,23 +132,43 @@ def _instrumentar(cronometro: Cronometro) -> None:
     envolver_async(traslados, "guardar_traslados", "guardar_traslados")
 
 
-async def huella(sesion: Any, corrida_id: UUID) -> tuple[str, int]:
-    """SHA-256 de las filas de la corrida, con producto y sucursal por código (no por id) y en orden fijo."""
-    columnas = ", ".join(f"r.{c}" for c in _COLUMNAS_HUELLA)
+async def huella(sesion: Any, corrida_id: UUID) -> tuple[str, int, int]:
+    """SHA-256 de la corrida entera: cada columna de `resultado_motor` y de `resultado_traslado`, con producto, sucursales y
+    proveedor por código (no por id) y en orden fijo. Devuelve (huella, filas del resultado, traslados)."""
+    from abasto_api.modelos.compras import ResultadoMotor  # noqa: PLC0415
+    from abasto_api.modelos.panel_y_red import ResultadoTraslado  # noqa: PLC0415
+
+    resumen = hashlib.sha256()
+    columnas = ", ".join(f"r.{c}" for c in columnas_de_huella(ResultadoMotor.__table__))
     filas = await sesion.execute(
         text(
-            f"SELECT p.codigo, s.codigo AS sucursal, {columnas} FROM abasto.resultado_motor r "  # noqa: S608 -- columnas fijas
-            "JOIN abasto.producto p ON p.id = r.producto_id JOIN abasto.sucursal s ON s.id = r.sucursal_id "
+            f"SELECT p.codigo, s.codigo AS sucursal, pr.codigo AS proveedor, {columnas} "  # noqa: S608 -- columnas del modelo
+            "FROM abasto.resultado_motor r JOIN abasto.producto p ON p.id = r.producto_id "
+            "JOIN abasto.sucursal s ON s.id = r.sucursal_id LEFT JOIN abasto.proveedor pr ON pr.id = r.proveedor_id "
             "WHERE r.corrida_id = :c ORDER BY p.codigo, s.codigo"
         ),
         {"c": corrida_id},
     )
-    resumen = hashlib.sha256()
     n = 0
     for fila in filas:
         resumen.update(json.dumps([str(v) for v in fila], ensure_ascii=False).encode())
         n += 1
-    return resumen.hexdigest(), n
+    resumen.update(b"traslados")
+    columnas = ", ".join(f"t.{c}" for c in columnas_de_huella(ResultadoTraslado.__table__))
+    traslados = await sesion.execute(
+        text(
+            f"SELECT p.codigo, o.codigo AS origen, d.codigo AS destino, {columnas} "  # noqa: S608 -- columnas del modelo
+            "FROM abasto.resultado_traslado t JOIN abasto.producto p ON p.id = t.producto_id "
+            "JOIN abasto.sucursal o ON o.id = t.sucursal_origen_id JOIN abasto.sucursal d ON d.id = t.sucursal_destino_id "
+            "WHERE t.corrida_id = :c ORDER BY p.codigo, o.codigo, d.codigo, t.tipo"
+        ),
+        {"c": corrida_id},
+    )
+    m = 0
+    for fila in traslados:
+        resumen.update(json.dumps([str(v) for v in fila], ensure_ascii=False).encode())
+        m += 1
+    return resumen.hexdigest(), n, m
 
 
 async def medir(empresa_id: UUID, revision: bool, guardar: bool) -> dict[str, Any]:
@@ -163,10 +188,12 @@ async def medir(empresa_id: UUID, revision: bool, guardar: bool) -> dict[str, An
             if revision:
                 corrida_id = (await comprador.revisar(sesion, "automatica")).corrida_id
             else:
-                corrida_id = await servicio.correr_calculo(sesion, Parametros(0.95, 90, 14))
+                # Como el trabajador: la espera larga del motor, no la de una ruta.
+                parametros = Parametros(0.95, 90, 14)
+                corrida_id = await servicio.correr_calculo(sesion, parametros, espera=servicio.ESPERA_DURANTE_EL_MOTOR)
             total = time.perf_counter() - inicio
             assert corrida_id is not None
-            firma, filas = await huella(sesion, corrida_id)
+            firma, filas, traslados = await huella(sesion, corrida_id)
             if not guardar:
                 await sesion.rollback()
     finally:
@@ -176,6 +203,7 @@ async def medir(empresa_id: UUID, revision: bool, guardar: bool) -> dict[str, An
         "empresa_id": str(empresa_id),
         "segundos": round(total, 2),
         "filas": filas,
+        "traslados": traslados,
         "memoria_pico_mb": round(pico),
         "memoria_final_mb": round(actual),
         "fases": {k: round(v, 2) for k, v in cronometro.fases.items()},
