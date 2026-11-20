@@ -27,6 +27,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from collections.abc import Mapping
@@ -366,6 +367,156 @@ def _restaurar(pg_restore: str, pg_env: Mapping[str, str], base: str, cifrado: P
         raise ErrorRespaldo(f"pg_restore terminó con código {codigo}")
 
 
+# ------------------------------------------------------------------------------- archivos del almacenamiento (RF-OPS-007.CA3)
+
+SUFIJO_ARCHIVOS: Final = ".archivos.tar.cifrado"
+
+
+def destino_de_archivos(entorno: Mapping[str, str]) -> Destino:
+    """`RESPALDO_ARCHIVOS_DESTINO`, o el prefijo hermano `archivos/` del de la base (`s3://dep/bd` → `s3://dep/archivos`)."""
+    propio = entorno.get("RESPALDO_ARCHIVOS_DESTINO", "").strip()
+    if not propio:
+        base = exigir(entorno, "RESPALDO_DESTINO").rstrip("/")
+        if base.startswith("s3://"):
+            propio = base[: -len("/bd")] + "/archivos" if base.endswith("/bd") else base + "/archivos"
+        else:
+            carpeta = Path(base)
+            propio = str(carpeta.parent / "archivos" if carpeta.name == "bd" else carpeta / "archivos")
+    return Destino(propio, entorno.get("RESPALDO_S3_ENDPOINT", "").strip() or None)
+
+
+def _traer_archivos(origen: str, a: Path, entorno: Mapping[str, str]) -> None:
+    """Copia el almacenamiento a `a`: con `s3://`, por `aws s3 sync` (credencial de solo lectura del almacenamiento); si no, una
+    carpeta local (simulacro y pruebas)."""
+    if origen.startswith("s3://"):
+        endpoint = entorno.get("ALMACENAMIENTO_S3_ENDPOINT", "").strip()
+        orden = [shutil.which("aws") or "aws", "s3", "sync", origen, str(a), "--only-show-errors"]
+        correr([*orden, "--endpoint-url", endpoint] if endpoint else orden, os.environ, "aws s3 sync")
+        return
+    carpeta = Path(origen)
+    if not carpeta.is_dir():
+        raise ErrorRespaldo("RESPALDO_ARCHIVOS_ORIGEN no es una carpeta")
+    shutil.copytree(carpeta, a, dirs_exist_ok=True)
+
+
+def respaldar_archivos(
+    entorno: Mapping[str, str] = os.environ, ahora: datetime | None = None
+) -> tuple[str, int, str, int] | None:
+    """Empaqueta en `.tar`, cifra con la misma clave pública y sube los archivos del almacenamiento. Devuelve nombre, tamaño
+    cifrado, SHA-256 y cuántos archivos; `None` sin `RESPALDO_ARCHIVOS_ORIGEN` (todavía no hay almacenamiento de objetos).
+
+    TODO(definitiva): solo los objetos nuevos o cambiados desde la ejecución anterior (CA3), cuando haya almacenamiento real.
+    """
+    origen = entorno.get("RESPALDO_ARCHIVOS_ORIGEN", "").strip()
+    if not origen:
+        return None
+    publica = exigir(entorno, "RESPALDO_CLAVE_PUBLICA")
+    _publica_de(publica)
+    destino = destino_de_archivos(entorno)
+    marca = (ahora or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
+    nombre = f"{PREFIJO}{marca}{SUFIJO_ARCHIVOS}"
+    with tempfile.TemporaryDirectory(prefix="abasto-archivos-") as carpeta:
+        copia = Path(carpeta) / "archivos"
+        copia.mkdir()
+        _traer_archivos(origen, copia, entorno)
+        cantidad = sum(1 for p in copia.rglob("*") if p.is_file())
+        paquete = Path(carpeta) / "archivos.tar"
+        with tarfile.open(paquete, "w") as tar:
+            tar.add(copia, arcname="archivos")
+        shutil.rmtree(copia)
+        cifrado = Path(carpeta) / nombre
+        with paquete.open("rb") as entrada, cifrado.open("wb") as salida:
+            cifrar(entrada, salida, publica)
+        paquete.unlink()
+        huella = hashlib.sha256(cifrado.read_bytes()).hexdigest()
+        tamano = cifrado.stat().st_size
+        destino.subir(cifrado)
+        return nombre, tamano, huella, cantidad
+
+
+# ------------------------------------------------------------------------------------- registro en la base (RF-OPS-007.CA6)
+
+
+def registrar_ejecucion(
+    entorno: Mapping[str, str],
+    *,
+    tipo: str,
+    estado: str,
+    iniciado_en: datetime,
+    tamano_bytes: int | None = None,
+    sha256: str | None = None,
+    ubicacion: str | None = None,
+    detalle: Mapping[str, object] | None = None,
+) -> bool:
+    """Deja la fila `respaldo_ejecucion` con `app.registrar_respaldo` (y la alerta `respaldo_fallido` si falló).
+
+    El cron corre con `abasto_respaldo`, que solo lee: registra con la URL del trabajador (`BD_RESPALDO_REGISTRO_URL`, rol
+    `abasto_worker`), que solo puede ejecutar esa función. Sin la variable devuelve `False` y el cron sigue (Render muestra el
+    código de salida). La ubicación nunca lleva credenciales.
+    """
+    url = entorno.get("BD_RESPALDO_REGISTRO_URL", "").strip()
+    if not url:
+        return False
+    with psycopg.connect(url, autocommit=True, application_name="abasto-respaldo") as con:
+        con.execute(
+            "SELECT app.registrar_respaldo(%s, %s, %s, now(), %s, %s, %s, %s::jsonb)",
+            (tipo, estado, iniciado_en, tamano_bytes, sha256, ubicacion, json.dumps(dict(detalle or {}), ensure_ascii=False)),
+        )
+    return True
+
+
+def respaldar_y_registrar(entorno: Mapping[str, str] = os.environ, ahora: datetime | None = None) -> list[str]:
+    """La orden `respaldar` del cron: base y archivos, cada uno registrado como `exitoso` o `fallido`. Devuelve las líneas de la
+    salida; si algo falló, lanza `ErrorRespaldo` después de registrarlo, para que el cron termine con código distinto de 0."""
+    lineas: list[str] = []
+    fallas: list[str] = []
+    destino = entorno.get("RESPALDO_DESTINO", "").strip() or None
+    inicio = ahora or datetime.now(UTC)
+    try:
+        nombre, tamano = respaldar(entorno, ahora)
+        registrar_ejecucion(
+            entorno,
+            tipo="dump_bd",
+            estado="exitoso",
+            iniciado_en=inicio,
+            tamano_bytes=tamano,
+            ubicacion=None if destino is None else f"{destino.rstrip('/')}/{nombre}",
+        )
+        lineas.append(f"Respaldo listo: {nombre} ({tamano / 1_048_576:.1f} MB cifrado).")
+    except (ErrorRespaldo, OSError, psycopg.Error) as error:
+        registrar_ejecucion(entorno, tipo="dump_bd", estado="fallido", iniciado_en=inicio, detalle={"error": _motivo(error)})
+        fallas.append(f"base: {_motivo(error)}")
+    inicio_archivos = datetime.now(UTC)
+    try:
+        archivos = respaldar_archivos(entorno, ahora)
+        if archivos is not None:
+            nombre, tamano, huella, cantidad = archivos
+            registrar_ejecucion(
+                entorno,
+                tipo="archivos",
+                estado="exitoso",
+                iniciado_en=inicio_archivos,
+                tamano_bytes=tamano,
+                sha256=huella,
+                ubicacion=f"{destino_de_archivos(entorno).texto.rstrip('/')}/{nombre}",
+                detalle={"archivos": cantidad},
+            )
+            lineas.append(f"Archivos listos: {nombre} ({cantidad} archivos, {tamano / 1_048_576:.1f} MB cifrado).")
+    except (ErrorRespaldo, OSError, tarfile.TarError) as error:
+        registrar_ejecucion(
+            entorno, tipo="archivos", estado="fallido", iniciado_en=inicio_archivos, detalle={"error": _motivo(error)}
+        )
+        fallas.append(f"archivos: {_motivo(error)}")
+    if fallas:
+        raise ErrorRespaldo("; ".join(fallas))
+    return lineas
+
+
+def _motivo(error: BaseException) -> str:
+    """El mensaje si es nuestro (nunca lleva una URL ni una clave); de los demás, solo el tipo."""
+    return str(error) if isinstance(error, ErrorRespaldo) else type(error).__name__
+
+
 def principal(argumentos: list[str] | None = None) -> int:
     lector = argparse.ArgumentParser(description="Respaldo externo de Abasto y simulacro de restauración.")
     ordenes = lector.add_subparsers(dest="orden", required=True)
@@ -381,8 +532,8 @@ def principal(argumentos: list[str] | None = None) -> int:
             print(f"RESPALDO_CLAVE_PRIVADA={privada}")  # noqa: T201
             print("Guarda la privada SOLO en tu gestor de contraseñas y en una copia fuera de línea.")  # noqa: T201
         elif opciones.orden == "respaldar":
-            nombre, tamano = respaldar()
-            print(f"Respaldo listo: {nombre} ({tamano / 1_048_576:.1f} MB cifrado).")  # noqa: T201
+            for linea in respaldar_y_registrar():
+                print(linea)  # noqa: T201
         else:
             r = probar_restauracion(archivo=opciones.archivo)
             estado = "APROBADO" if r.aprobada else f"FALLÓ (tablas distintas: {sorted(r.diferencias)})"

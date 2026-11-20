@@ -4,10 +4,13 @@ La prueba completa respalda la base local `abasto` (que `levantar` deja migrada;
 base desechable del mismo clúster local.
 """
 
+import hashlib
 import io
 import json
 import os
 import secrets
+import tarfile
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote, urlsplit, urlunsplit
 
@@ -23,7 +26,10 @@ from infra.respaldo.respaldo import (
     generar_claves,
     principal,
     probar_restauracion,
+    registrar_ejecucion,
     respaldar,
+    respaldar_archivos,
+    respaldar_y_registrar,
 )
 
 PUBLICA, PRIVADA = generar_claves()
@@ -103,3 +109,84 @@ def test_sin_variables_falla_sin_mostrar_valores(monkeypatch: pytest.MonkeyPatch
     monkeypatch.delenv("BD_RESPALDO_URL", raising=False)
     assert principal(["respaldar"]) == 1
     assert "BD_RESPALDO_URL" in capsys.readouterr().err
+
+
+@pytest.mark.criterio("RF-OPS-007.CA3")
+def test_archivos_del_almacenamiento_cifrados_y_sin_copia_en_claro(tmp_path: Path) -> None:
+    origen = tmp_path / "almacenamiento"
+    (origen / "cargas" / "e1").mkdir(parents=True)
+    (origen / "cargas" / "e1" / "ventas.csv").write_bytes(b"codigo;cantidad\nA1;3\n")
+    (origen / "documentos.txt").write_text("oc", encoding="utf-8")
+    destino = tmp_path / "bd"
+    entorno = {"RESPALDO_CLAVE_PUBLICA": PUBLICA, "RESPALDO_DESTINO": str(destino), "RESPALDO_ARCHIVOS_ORIGEN": str(origen)}
+    resultado = respaldar_archivos(entorno)
+    assert resultado is not None
+    nombre, tamano, huella, cantidad = resultado
+    subido = tmp_path / "archivos" / nombre  # prefijo hermano `archivos/` del de la base
+    assert cantidad == 2 and subido.stat().st_size == tamano and hashlib.sha256(subido.read_bytes()).hexdigest() == huella
+    assert b"codigo;cantidad" not in subido.read_bytes()
+    claro = io.BytesIO()
+    descifrar(io.BytesIO(subido.read_bytes()), claro, PRIVADA)
+    with tarfile.open(fileobj=io.BytesIO(claro.getvalue())) as tar:
+        assert sorted(n for n in tar.getnames() if n.endswith((".csv", ".txt"))) == [
+            "archivos/cargas/e1/ventas.csv",
+            "archivos/documentos.txt",
+        ]
+    assert respaldar_archivos({"RESPALDO_CLAVE_PUBLICA": PUBLICA, "RESPALDO_DESTINO": str(destino)}) is None
+
+
+@pytest.mark.criterio("RF-OPS-007.CA6")
+def test_sin_url_de_registro_no_registra() -> None:
+    assert registrar_ejecucion({}, tipo="dump_bd", estado="exitoso", iniciado_en=datetime.now(UTC)) is False
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-OPS-007.CA6", "RF-OPS-007.CA7")
+def test_registro_de_la_ejecucion_y_alerta_respaldo_fallido(tmp_path: Path) -> None:
+    url_admin, url_trabajador = os.environ.get("BD_ADMIN_URL", ""), os.environ.get("BD_TRABAJADOR_URL", "")
+    if not url_admin or not url_trabajador:
+        pytest.skip("sin el clúster local (BD_ADMIN_URL y BD_TRABAJADOR_URL)")
+    entorno = {
+        "BD_RESPALDO_REGISTRO_URL": url_trabajador,
+        "BD_RESPALDO_URL": "postgresql://abasto_respaldo@127.0.0.1:1/no_existe",
+        "RESPALDO_CLAVE_PUBLICA": PUBLICA,
+        "RESPALDO_DESTINO": str(tmp_path / "bd"),
+        "ABASTO_PG_BIN": os.environ.get("ABASTO_PG_BIN", ""),
+    }
+    with psycopg.connect(url_admin, autocommit=True) as con:
+        desde = con.execute("SELECT now()").fetchone()[0]  # type: ignore[index]
+        con.execute("DELETE FROM abasto.alerta_plataforma WHERE empresa_id IS NULL AND tipo = 'respaldo_fallido'")
+        # Falla la base (no hay servidor en el puerto 1): queda `fallido` y se abre la alerta; un segundo fallo la suma.
+        for _ in range(2):
+            with pytest.raises(ErrorRespaldo, match="base"):
+                respaldar_y_registrar(entorno)
+        filas = con.execute(
+            "SELECT tipo, estado, detalle::text FROM abasto.respaldo_ejecucion WHERE iniciado_en >= %s ORDER BY iniciado_en",
+            (desde,),
+        ).fetchall()
+        assert [(t, e) for t, e, _ in filas] == [("dump_bd", "fallido"), ("dump_bd", "fallido")]
+        assert all("postgresql://" not in d for _, _, d in filas)
+        alerta = con.execute(
+            "SELECT estado, ocurrencias FROM abasto.alerta_plataforma WHERE empresa_id IS NULL AND tipo = 'respaldo_fallido'"
+        ).fetchall()
+        assert alerta == [("abierta", 2)]
+        # Un respaldo de la base exitoso cierra la alerta (06 RF-OPS-006.CA4).
+        assert registrar_ejecucion(
+            entorno, tipo="dump_bd", estado="exitoso", iniciado_en=datetime.now(UTC), tamano_bytes=10, ubicacion="s3://dep/bd/x"
+        )
+        assert con.execute(
+            "SELECT estado FROM abasto.alerta_plataforma WHERE empresa_id IS NULL AND tipo = 'respaldo_fallido'"
+        ).fetchall() == [("atendida",)]
+        # El trabajador vigila la ausencia (CA7): con un exitoso reciente no abre nada; sin uno en la ventana, sí.
+        with psycopg.connect(url_trabajador, autocommit=True) as trabajador:
+            assert trabajador.execute("SELECT app.revisar_respaldo_ausente(26)").fetchone() == (False,)
+            assert trabajador.execute("SELECT app.revisar_respaldo_ausente(0)").fetchone() == (True,)
+        assert con.execute(
+            "SELECT count(*) FROM abasto.alerta_plataforma "
+            "WHERE empresa_id IS NULL AND tipo = 'respaldo_fallido' AND estado = 'abierta'"
+        ).fetchone() == (1,)
+        # El trabajador no lee la tabla: solo ejecuta la función de registro.
+        with psycopg.connect(url_trabajador) as trabajador, pytest.raises(psycopg.errors.InsufficientPrivilege):
+            trabajador.execute("SELECT count(*) FROM abasto.respaldo_ejecucion")
+        con.execute("DELETE FROM abasto.respaldo_ejecucion WHERE iniciado_en >= %s", (desde,))
+        con.execute("DELETE FROM abasto.alerta_plataforma WHERE empresa_id IS NULL AND tipo = 'respaldo_fallido'")
