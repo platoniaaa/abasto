@@ -1,4 +1,4 @@
-"""El DDL de Better Auth en el esquema `better_auth` y la tabla propia `bloqueo_ingreso` (D15, D29; C3)."""
+"""El DDL de Better Auth en el esquema `better_auth`, la tabla propia `bloqueo_ingreso` (D15, D29) y la 2FA de B10."""
 
 import os
 import re
@@ -15,8 +15,10 @@ from infra.rutas import RAIZ_REPO
 
 TABLAS = {
     "account", "bloqueo_ingreso", "invitation", "jwks", "member",
-    "organization", "rateLimit", "session", "user", "verification",
+    "organization", "rateLimit", "session", "twoFactor", "user", "verification",
 }  # fmt: skip
+ESQUEMA_VIGENTE = "better_auth_1.7.10_esquema_2fa.sql"
+"""El DDL que la CLI genera hoy sobre `esquema.ts` (con `twoFactor`): `c8d41f6a0e92` más la diferencia de `b3d5f7a9c1e4`."""
 TS = "timestamp with time zone"
 REVISION_ANTERIOR = "9c4e2a7f1b53"
 
@@ -26,6 +28,7 @@ COLUMNAS_QUE_USA_ABASTO = {
     "user": {
         "id": "text", "name": "text", "email": "text", "emailVerified": "boolean", "role": "text", "banned": "boolean",
         "banReason": "text", "banExpires": TS, "terminos_version": "text", "terminos_aceptados_en": TS,
+        "twoFactorEnabled": "boolean",
     },
     "session": {
         "id": "text", "token": "text", "userId": "text", "expiresAt": TS, "activeOrganizationId": "text",
@@ -37,6 +40,10 @@ COLUMNAS_QUE_USA_ABASTO = {
     "member": {"id": "text", "organizationId": "text", "userId": "text", "role": "text"},
     "jwks": {"id": "text", "publicKey": "text", "privateKey": "text", "createdAt": TS},
     "rateLimit": {"key": "text", "count": "integer", "lastRequest": "bigint"},
+    "twoFactor": {
+        "id": "text", "secret": "text", "backupCodes": "text", "userId": "text", "verified": "boolean",
+        "failedVerificationCount": "integer", "lockedUntil": TS,
+    },
 }  # fmt: skip
 
 
@@ -57,7 +64,7 @@ def test_tablas_de_better_auth_en_su_esquema(conexion_migrada) -> None:
         "SELECT c.relname, pg_get_userbyid(c.relowner) FROM pg_class c WHERE c.relnamespace = 'better_auth'::regnamespace "
         "AND c.relkind IN ('r', 'p')"
     ).fetchall()
-    assert {str(f[0]) for f in filas} == TABLAS  # sin la tabla de la 2FA (C3) y con jwks, rateLimit y bloqueo_ingreso
+    assert {str(f[0]) for f in filas} == TABLAS  # con la 2FA (B10), jwks, rateLimit y bloqueo_ingreso
     assert {str(f[1]) for f in filas} == {"abasto_owner"}
     assert conexion_migrada.execute(
         "SELECT count(*) FROM pg_class WHERE relnamespace = 'better_auth'::regnamespace AND relkind = 'S'"
@@ -74,7 +81,6 @@ def test_columnas_de_better_auth_que_citan_los_requisitos(conexion_migrada) -> N
     for tabla, esperadas in COLUMNAS_QUE_USA_ABASTO.items():
         reales = _columnas(conexion_migrada, tabla)
         assert {c: reales.get(c, ("falta", ""))[0] for c in esperadas} == esperadas, tabla
-    assert "twoFactorEnabled" not in _columnas(conexion_migrada, "user")  # C3: sin el plugin twoFactor
 
 
 @pytest.mark.bd
@@ -159,11 +165,12 @@ def test_la_unica_diferencia_conocida_con_get_migrations_es_un_indice_redundante
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-027.CA8", "RF-BD-026.CA1")
 def test_el_ddl_fijado_es_el_que_genera_la_cli(conexion_admin) -> None:
-    version = version_en_package_lock(RAIZ_REPO / "package-lock.json", "better-auth")
-    fijado = (RUTA_DATOS_MIGRACIONES / f"better_auth_{version}_esquema.sql").read_text(encoding="utf-8")
+    fijado = (RUTA_DATOS_MIGRACIONES / ESQUEMA_VIGENTE).read_text(encoding="utf-8")
     assert generar_ddl(os.environ["BD_ADMIN_URL"]) == fijado
-    assert len(re.findall(r"create table", fijado, flags=re.IGNORECASE)) == 9  # TABLAS menos bloqueo_ingreso
-    assert "twoFactor" not in fijado
+    assert len(re.findall(r"create table", fijado, flags=re.IGNORECASE)) == 10  # TABLAS menos bloqueo_ingreso
+    # La revisión base no cambia: la 2FA llega como diferencia en b3d5f7a9c1e4.
+    base = (RUTA_DATOS_MIGRACIONES / "better_auth_1.7.10_esquema.sql").read_text(encoding="utf-8")
+    assert "twoFactor" not in base and '"twoFactorEnabled" boolean' in fijado
 
 
 @pytest.mark.bd

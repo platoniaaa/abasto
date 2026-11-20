@@ -36,7 +36,7 @@ const permitida = (metodo: string, ruta: string) =>
 describe("RF-SEG-033.CA1 · lo que no está en la lista responde 404 sin cambiar filas", () => {
   it("RF-SEG-033.CA1, RF-SEG-033.CA2, RF-BD-026.CA5 · test_rutas_fuera_de_la_lista_responden_404", async () => {
     const extra = ["/admin/ban-user", "/admin/impersonate-user", "/admin/set-role", "/organization/create", "/organization/invite-member",
-      "/organization/accept-invitation", "/update-user", "/change-email", "/delete-user", "/verify-password", "/two-factor/enable",
+      "/organization/accept-invitation", "/update-user", "/change-email", "/delete-user", "/verify-password", "/two-factor/disable",
       "/token", "/error", "/ok", "/Sign-In/Email", "/sign-in/email/", "//sign-in/email", "/sign-in/%65mail"];
     const casos = [...rutasRegistradas().filter((r) => !permitida(r.metodo, r.ruta)), ...extra.flatMap((ruta) => ["GET", "POST"].map((metodo) => ({ metodo, ruta })))];
     for (const ruta of ["/sign-in/email", "/jwks", "/get-session"]) for (const metodo of ["PUT", "PATCH", "DELETE"]) casos.push({ metodo, ruta });

@@ -1,13 +1,13 @@
 import "server-only";
 
 // Better Auth en el servidor de la web (06 RF-SEG-009, RF-SEG-010, RF-ARQ-005). Es la única configuración que corre: `esquema.ts`
-// solo genera el DDL. Los plugins y los campos adicionales son los mismos que los de `esquema.ts`, sin `twoFactor` (C3).
+// solo genera el DDL. Los plugins y los campos adicionales son los mismos que los de `esquema.ts`, con `twoFactor` desde B10.
 import { randomUUID } from "node:crypto";
 
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { admin, jwt, organization } from "better-auth/plugins";
+import { admin, jwt, organization, twoFactor } from "better-auth/plugins";
 import { Pool, types } from "pg";
 
 import { cuentaBloqueada, limpiarIntentos, registrarIntentoFallido } from "./bloqueo";
@@ -327,6 +327,14 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
         },
         // 06 RF-ARQ-005.CA2: `get-session` no devuelve la cabecera `set-auth-jwt`; el token se pide con `auth.api.getToken` (decisión 14.1).
         disableSettingJwtHeader: true,
+      }),
+      // B10: segunda clave TOTP (6 dígitos, 30 s) con 10 códigos de respaldo. Activarla pide la contraseña y un primer código
+      // (no se salta la verificación). Sin «recordar este equipo»: cada ingreso pide el código. El secreto queda cifrado.
+      twoFactor({
+        issuer: "Abasto",
+        skipVerificationOnEnable: false,
+        totpOptions: { digits: 6, period: 30 },
+        backupCodeOptions: { amount: 10, length: 10 },
       }),
       nextCookies(),
     ],

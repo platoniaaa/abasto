@@ -13,6 +13,8 @@ export type SesionWeb = {
   correoVerificado: boolean;
   empresaActivaId: string | null;
   esSuperAdmin: boolean;
+  /** La segunda clave (2FA) está activa (B10). */
+  segundaClave: boolean;
 };
 
 export async function sesionActual(): Promise<SesionWeb | null> {
@@ -28,5 +30,6 @@ export async function sesionActual(): Promise<SesionWeb | null> {
     correoVerificado: user.emailVerified,
     empresaActivaId: (session as { activeOrganizationId?: string | null }).activeOrganizationId ?? null,
     esSuperAdmin: (user as { role?: string | null }).role === "admin",
+    segundaClave: (user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true,
   };
 }

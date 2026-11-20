@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { COOKIE_ACCESO_SOPORTE, llamarApi } from "../../lib/api";
+import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../lib/auth/segunda_clave";
 import { sesionActual } from "../../lib/auth/sesion";
 import type { SesionApi } from "../../lib/entrada";
 import { type Actor, puede } from "../../lib/permisos";
@@ -93,6 +94,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) {
+    if (debeActivarSegundaClave(sesion)) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=plataforma`);
     if (!(await cookies()).get(COOKIE_ACCESO_SOPORTE)?.value) redirect("/plataforma");
     return marcoDeSoporte(children, sesion.nombre);
   }
@@ -104,6 +106,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   const publicos = empresa.prueba_vencida ? await llamarApi<{ precios: Precios }>("/api/v1/precios") : null;
   const plan = `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
   const esAdmin = puede("soporte.autorizar", empresa.rol as Actor);
+  if (debeActivarSegundaClave({ ...sesion, esAdministrador: esAdmin })) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`);
   const extras: Enlace[] = [];
   if (empresa.funciones?.red_multisucursal) extras.push({ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS });
   if (esAdmin) extras.push({ ruta: "/plan", texto: "Plan y soporte", trazo: TRAZO_PLAN });

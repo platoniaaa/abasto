@@ -13,10 +13,10 @@ const buzonNulo = { enviar: async () => ({ estado: "suprimido_en_pruebas" as con
 const instancia = (cambios = {}) => crearAuth(configDePrueba(cambios), { pool: sinBase(), correo: buzonNulo });
 
 describe("RF-SEG-009.CA1 · opciones de Better Auth en el servidor de la web", () => {
-  it("RF-SEG-009.CA1 organization, admin, jwt y next-cookies, sin twoFactor (C3), igual que esquema.ts", () => {
+  it("RF-SEG-009.CA1 organization, admin, jwt, two-factor (B10) y next-cookies, igual que esquema.ts", () => {
     const ids = instancia().options.plugins?.map((p) => p.id);
-    expect(ids).toEqual(["organization", "admin", "jwt", "next-cookies"]);
-    expect(esquema.options.plugins?.map((p) => p.id)).toEqual(ids?.slice(0, 3));
+    expect(ids).toEqual(["organization", "admin", "jwt", "two-factor", "next-cookies"]);
+    expect(esquema.options.plugins?.map((p) => p.id)).toEqual(ids?.slice(0, 4));
     expect(instancia().options.user?.additionalFields).toEqual(CAMPOS_ADICIONALES.user);
     expect(instancia().options.session?.additionalFields).toEqual(CAMPOS_ADICIONALES.session);
   });

@@ -79,3 +79,29 @@ comprador digital (`proto/comprador-digital`) y llevan su propia lista. Se busca
 | `compras/motor_entrada.py`, `compras/comprador.py`, `compras/servicio.py` | Comprometido, equivalencias, `politica_asignada`, configuración versionada de 03 §3.16 | Local, de tamaño de módulo: siguiente rama |
 | `compras/traslados*.py`, revisión `b7e2c4a9d351` | Lógica de red completa y documento de traslado | Local, de tamaño de módulo |
 | `compras/lector.py` | .xls y celdas combinadas en modo solo lectura | Local; .xls pide una dependencia nueva |
+
+## Rama `proto/nube` (20-11-2026): código de B10 sin cuentas
+
+Lo listo y las variables de cada servicio están en `docs/operacion/despliegue-nube.md`; los respaldos, en `respaldos.md`.
+
+### Resueltos
+
+| Dónde | Qué se hizo |
+| --- | --- |
+| `correo/resend.py`, `apps/web/src/lib/correo.ts` | Resend real detrás de la interfaz de correo, con `ABASTO_CORREO_PROVEEDOR=resend`; en local sigue el buzón |
+| `canales/whatsapp_cloud.py`, `canales/teams.py`, `rutas/canales_webhook.py` | WhatsApp Cloud y Teams reales con `ABASTO_CANALES_PROVEEDOR=real`; webhooks con firma de Meta y JWT de Bot Framework |
+| `abastin/conversaciones.py`, revisión `a7c9e1b3d5f0` | Reserva del tope de IA en `reserva_ia` (varias copias de la API) |
+| `ip_cliente.py`, `lib/ip_cliente.ts` | IP real detrás del proxy para los límites de tasa (cabecera de confianza y clave compartida web-API) |
+| `infra/render.produccion.yaml`, `infra/docker/`, `migraciones/desplegar.py` | Blueprint de producción, imágenes y migraciones con candado antes de publicar |
+| `infra/respaldo/respaldo.py` | Respaldo cifrado con clave pública, manifiesto y simulacro sin copia descifrada |
+| Revisión `b3d5f7a9c1e4`, `/segunda-clave`, `/entrar/segunda-clave` | 2FA TOTP obligatoria para Administradores y /plataforma (`ABASTO_2FA_OBLIGATORIA`) |
+| `/borradores/*` | Borradores de términos, privacidad y acuerdo de tratamiento, marcados «BORRADOR — revisar con abogado» |
+
+### Quedan
+
+| Dónde | Pendiente | Por qué |
+| --- | --- | --- |
+| `canales/mensajeria.py` | Número de WhatsApp y conversación de Teams por persona; webhook entrante → `aprobacion.responder` | Migración de `usuario`/`membresia` y decisión del fundador |
+| API | Exigir la 2FA también en la API (`mfa` en el token) y reautenticar con código | Defensa en profundidad; hoy la exige la web |
+| Respaldo | `respaldo_ejecucion`, alerta `respaldo_fallido`, copia de archivos | Migración y almacenamiento de objetos |
+| `rutas/proveedor_publico.py` | Topes como claves `tasa_*` de `configuracion_plataforma` | Semilla de 07 |
