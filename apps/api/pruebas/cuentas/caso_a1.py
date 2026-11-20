@@ -1,10 +1,13 @@
 """El caso A1 de las pruebas de compras (10 días alternando 3 y 5 u hasta AYER, stock 30, PV1 con plazo 9, MOQ 24 y
 múltiplo 12), calculado a mano con las reglas de 03 en días hábiles.
 
-Como AYER depende del día en que corre la prueba, los días hábiles se cuentan aquí con lunes a viernes y los feriados
-sembrados (no regionales): DD = unidades / días hábiles desde la primera venta (o el promedio de los meses cerrados, si los
-10 días cruzan un fin de mes), L = días hábiles de (D, D + 9], R = 5 por defecto, σ = 0 (menos de 2 meses) y
-S = DD × (R + L). Sin red, Q = S − 30 y se redondea al MOQ y al múltiplo.
+AYER es una fecha fija de los datos (el motor corta en la última fecha de los datos, no en el reloj): miércoles
+18-03-2026, sin feriados en la ventana de ventas ni en la del plazo, así la corrida no cambia con el día de la semana en que
+corre la prueba (antes, un plazo que cruzaba un fin de semana cambiaba L y con él S y el riesgo de quiebre). Los días
+hábiles se cuentan igual aquí con lunes a viernes y los feriados sembrados (no regionales): DD = unidades / días hábiles
+desde la primera venta (o el promedio de los meses cerrados, si los 10 días cruzan un fin de mes), L = días hábiles de
+(D, D + 9], R = 5 por defecto, σ = 0 (menos de 2 meses) y S = DD × (R + L). Sin red, Q = S − 30 y se redondea al MOQ y al
+múltiplo. Con la fecha fija: DD = 40 / 8 = 5, L = 7, S = 60, Q = 30 → 36 y riesgo de quiebre (30 / 5 = 6 < 7).
 """
 
 import math
@@ -12,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-AYER = date.today() - timedelta(days=1)
+AYER = date(2026, 3, 18)  # miércoles; ventas del lunes 9 al miércoles 18 (8 días hábiles), L = 7 días hábiles
 VENTAS = {AYER - timedelta(days=i): (3 if i % 2 == 0 else 5) for i in range(10)}
 
 

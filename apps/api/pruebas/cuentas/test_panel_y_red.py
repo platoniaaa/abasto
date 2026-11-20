@@ -11,9 +11,9 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from cuentas.caso_a1 import AYER, caso_a1
 from openpyxl import Workbook
 
-AYER = date.today() - timedelta(days=1)
 SECRETOS_COMERCIALES = ("A1", "Producto A", "PV1", "Proveedor Uno")
 
 
@@ -36,8 +36,8 @@ def _subir(cuentas: Any, cab: dict[str, str], tipo: str, contenido: bytes) -> No
 def _datos(cuentas: Any, cab: dict[str, str], stock_central: float | None = None) -> None:
     """Proveedor PV1 (plazo 9, MOQ 24, múltiplo 12), producto A1 y 10 días alternando 3 y 5 en la sucursal principal.
 
-    Es el caso de test_flujo_compra.py: DD 4, σ 1,054093, s = 41,2019, S = 69,2019 con 7 días de cobertura; con stock 30 pide
-    39,2019 → 48 (4 múltiplos de 12).
+    Es el caso de test_flujo_compra.py con la fecha fija de caso_a1.py: DD 5, L 7 días hábiles, S = 5 × (5 + 7) = 60; con
+    stock 30 le faltan 30 (→ 36 sin red).
     """
     _subir(
         cuentas,
@@ -303,8 +303,9 @@ def test_traslado_desde_la_bodega_central_con_numeros_a_mano(cuentas: Any) -> No
     )
     assert r.status_code == 409
 
-    # La central tiene 25 y no vende: le sobran 25. La principal pide 39,2019 (→ 48 sin red).
-    # Traslado = piso(mín(25; 39,2019)) = 25. Le faltan 39,2019 − 25 = 14,2019 → sube al MOQ 24, múltiplo 12: compra 24.
+    # La central tiene 25 y no vende: le sobran 25. A la principal le faltan S − 30 = 30 (caso_a1; → 36 sin red).
+    # Traslado = piso(mín(25; 30)) = 25. Le faltan 30 − 25 = 5 → sube al MOQ 24, múltiplo 12: compra 24.
+    assert caso_a1(cuentas).falta == 30
     _datos(cuentas, cuentas.cabeceras(ana, a), stock_central=25)
     _calcular(cuentas, cuentas.cabeceras(ana, a))
     sugerencias = cuentas.cliente.get("/api/v1/sugerencias", headers=cuentas.cabeceras(ana, a)).json()["sugerencias"]

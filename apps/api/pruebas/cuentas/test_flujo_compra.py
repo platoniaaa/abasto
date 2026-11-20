@@ -1,14 +1,12 @@
 """El flujo de compra por HTTP sobre la base real: carga, cálculo, ajuste, orden, descargas y aislamiento entre empresas."""
 
 import io
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any
 
 import pytest
-from cuentas.caso_a1 import caso_a1
+from cuentas.caso_a1 import AYER, caso_a1
 from openpyxl import Workbook, load_workbook
-
-AYER = date.today() - timedelta(days=1)
 
 
 def _xlsx(encabezados: list[str], filas: list[list[Any]]) -> bytes:
@@ -71,6 +69,7 @@ def test_flujo_completo_con_numeros_a_mano(cuentas: Any) -> None:
     _calcular(cuentas, cab)
     fila = cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"][0]
     esperado = caso_a1(cuentas)  # 03: días hábiles, S = DD × (R + L) sin colchón con menos de 2 meses
+    assert (esperado.dd, esperado.plazo, esperado.compra) == (5, 7, 36)  # la fecha fija de AYER (caso_a1.py)
     assert fila["dd"] == pytest.approx(esperado.dd, abs=1e-4)
     assert (fila["sugerido"], fila["es_riesgo_quiebre"]) == (esperado.compra, True)
     assert fila["punto_pedido"] is None  # periódico (R,S): sin punto de pedido (RF-MOT-070.CA4)

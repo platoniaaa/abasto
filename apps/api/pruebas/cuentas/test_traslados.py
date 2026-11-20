@@ -12,10 +12,8 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from cuentas.caso_a1 import caso_a1
+from cuentas.caso_a1 import AYER, caso_a1
 from openpyxl import Workbook
-
-AYER = date.today() - timedelta(days=1)
 
 
 def _xlsx(encabezados: list[str], filas: list[list[Any]]) -> bytes:
@@ -37,8 +35,8 @@ def _subir(cuentas: Any, cab: dict[str, str], tipo: str, contenido: bytes) -> No
 def _datos(cuentas: Any, cab: dict[str, str], stock_norte: float) -> None:
     """PV1 (plazo 9, MOQ 24, múltiplo 12), A1 a $1.000 y 10 días alternando 3 y 5 en la principal y en Norte.
 
-    Es el caso de test_flujo_compra.py en las dos: DD 4, s = 41,2019 y S = 69,2019 con 7 días de cobertura. La principal tiene
-    30 y le faltan 39,2019 (sin red compra 48); Norte tiene `stock_norte`.
+    Es el caso de test_flujo_compra.py en las dos, con la fecha fija de caso_a1.py: DD 5 y S = 60. La principal queda 39 bajo
+    su S; Norte tiene `stock_norte`.
     """
     _subir(
         cuentas,
