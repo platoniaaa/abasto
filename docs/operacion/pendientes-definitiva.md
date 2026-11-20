@@ -89,13 +89,23 @@ comprador digital (`proto/comprador-digital`) y llevan su propia lista. Se busca
 | `abasto_motor/red.py`, `compras/traslados.py` | Reparto igualando cobertura cuando a la central no le alcanza, por `prioridad_reparto` (RF-MOT-114, GD-37); la central también es origen en el paso entre sucursales con lo que le quedó |
 | `compras/xls.py`, `compras/lector.py`, `apps/web/src/app/(app)/datos/carga.ts` | Lectura de .xls (BIFF8) propia, sin dependencias nuevas, con los mismos topes del .xlsx (tamaño, filas, columnas); rechaza cifrados, con macros y BIFF5. Celdas combinadas del .xlsx grande (modo de solo lectura) leídas de `<mergeCell>` por trozos |
 
+### Resueltos (segunda parte, 20-11)
+
+| Dónde | Qué se hizo |
+| --- | --- |
+| `rutas/motor.py`, `compras/politicas.py`, `compras/equivalencias.py`, `compras/configuracion_motor.py` | API de políticas por alcance (RF-MOT-076); equivalencias que rechazan el ciclo y marcan REEMPLAZO_CICLO en la lista y en la fila del motor (RF-MOT-031.CA4); versiones de configuración con rango, historial, vista previa sin guardar, huella de la prueba, aviso de datos nuevos y vuelta a una versión (RF-MOT-140 a 142). Permisos `motor.ver`, `motor.editar` y `equivalencias.editar` |
+| `apps/web/src/app/(app)/configuracion/{politicas,equivalencias,motor}` | Pantallas en el estilo de Configuración; el Encargado no ve reglas ni configuración |
+| `empresas/crear.py`, `compras/plazo_oc.py` | Versión 1 de `configuracion_motor` al crear la empresa (RF-MOT-140.CA1); la gracia de las OC sale de la versión vigente |
+| `compras/planillas.py`, `compras/servicio.py` | Columna opcional Comprometido en la planilla de stock (02 RF-DAT-110) |
+| `pruebas/cuentas/caso_a1.py` | Las pruebas con números a mano usan una fecha de datos fija: ya no dependen del día de la semana |
+
 ### Quedan
 
 | Dónde | Pendiente | Por qué |
 | --- | --- | --- |
-| `compras/plazo_oc.py` | `oc_gracia_min_dias_habiles` y `oc_gracia_fraccion_plazo` por empresa (nivel E) | Hoy son constantes con el valor por defecto de 00 §8.1; necesita la pantalla de configuración |
-| Revisión `f3a5c7e9b1d4` | Pantallas y rutas para crear políticas (RF-MOT-076), equivalencias (02 RF-DAT-140), versiones de configuración con vista previa (RF-MOT-141 y 142) y la columna `comprometido` en la carga de stock (02 RF-DAT-110) | El motor ya las lee; falta la entrada de datos (UI y API) |
-| `empresas/crear.py` | Crear la versión 1 de `configuracion_motor` al crear la empresa (RF-MOT-140.CA1) | Sin versión el motor usa los valores por defecto, igual que antes |
-| `compras/motor_entrada.py` | Bandera REEMPLAZO_CICLO en la fila y días especiales | El ciclo hoy deja las relaciones sin aplicar, en silencio |
+| `compras/motor_entrada.py` | Días especiales | Falta la tabla y su carga |
+| `compras/configuracion_motor.py` | Tabla de CSL por segmento, probabilidades de pérdida y las demás claves de 03 §3.16 que el motor todavía no lee; matriz de cambios de clase por eje en la vista previa (RF-MOT-142.CA2) | Se agregan como filas de `PARAMETROS` cuando el motor las use |
+| `compras/politicas.py`, `compras/configuracion_motor.py` | Encolar la corrida `manual` al guardar una regla o una versión (RF-MOT-076.CA4, RF-MOT-142.CA3); buscador «¿De dónde sale la política?» | Hoy se recalcula con «Calcular» |
+| `infra/seeds`, base del fundador | Las empresas creadas por SQL antes de esto no tenían versión 1: las siembras la crean si falta. No hay migración de datos para empresas viejas (sin versión el motor usa los valores por defecto) | Decidir si vale una migración |
 | `abasto_motor/red.py` | Compra de la central por escalón (RF-MOT-113), regla única de abastecimiento (RF-MOT-111), prueba de costo con `ruta_traslado` (RF-MOT-115), bandera REPARTO_INSUFICIENTE en la explicación (hoy solo `reparto_insuficiente` en la fila de la central) | De tamaño de módulo: cambia la fila de la central y necesita `ruta_traslado` |
 | `compras/xls.py` | Fórmulas compartidas o de matriz sin resultado guardado, cadenas RSTRING/fechas antes de 1900-03-01 | Raro en exportaciones de ERP; se leen como vacío |
