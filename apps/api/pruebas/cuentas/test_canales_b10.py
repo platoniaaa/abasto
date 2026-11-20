@@ -421,8 +421,18 @@ def test_acciones_delicadas_piden_el_codigo_reciente(cuentas: Any, monkeypatch: 
     assert cuentas.cliente.get("/api/v1/abastin/aprobacion", headers=viejo).status_code == 200
     r = _config(cuentas, viejo, canal="whatsapp")
     assert r.status_code == 403 and r.json()["error"]["detalle"] == {"metodo": "codigo"}
-    assert _config(cuentas, viejo, dias=[1, 2]).status_code == 200  # sin cambiar canal ni monto, no pide nada
+    assert _config(cuentas, viejo, dias=[1, 2], hora=9).status_code == 200  # solo días y hora: no pide nada
+    # Quiénes aprueban, sí (revisión A5): sumar a otra persona, sacar al dueño o volver a «todos».
+    otro = cuentas.persona("otra.dosclaves@abasto.test", "Otra Dueña")
+    cuentas.miembro(empresa, otro, "administrador")
+    for aprobadores in ([str(otro.usuario_id)], [str(admin.usuario_id)]):
+        r = _config(cuentas, viejo, aprobadores=aprobadores)
+        assert r.status_code == 403 and r.json()["error"]["detalle"] == {"metodo": "codigo"}, aprobadores
     reciente = cuentas.cabeceras(admin, empresa, segundo_factor_hace=timedelta(minutes=1))
+    assert _config(cuentas, reciente, aprobadores=[str(admin.usuario_id)]).status_code == 200
+    r = _config(cuentas, viejo, aprobadores=None)  # de vuelta a «todos»
+    assert r.status_code == 403 and r.json()["error"]["detalle"] == {"metodo": "codigo"}
+    assert _config(cuentas, viejo, aprobadores=[str(admin.usuario_id)], dias=[3]).status_code == 200  # mismos aprobadores
     assert _config(cuentas, reciente, canal="whatsapp", monto_maximo_clp=90000).status_code == 200
     assert cuentas.cliente.post(f"{CANALES}/teams", headers=viejo).status_code == 403
     assert cuentas.cliente.post(f"{CANALES}/teams", headers=reciente).status_code == 200

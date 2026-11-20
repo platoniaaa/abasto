@@ -166,6 +166,11 @@ async def ver_configuracion(solicitud: Request) -> ConfigAprobacionSalida:
     return await _salida(solicitud, config)
 
 
+def _como_conjunto(aprobadores: Sequence[UUID] | None) -> frozenset[UUID] | None:
+    """`None` es «todos los que aprueban»; una lista, esas personas sin importar el orden."""
+    return None if aprobadores is None else frozenset(aprobadores)
+
+
 @enrutador.put(
     "/abastin/aprobacion", response_model=ConfigAprobacionSalida, dependencies=dependencias_de_empresa(Accion.EMPRESA_EDITAR)
 )
@@ -174,13 +179,18 @@ async def guardar_configuracion(
 ) -> ConfigAprobacionSalida:
     """El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).
 
-    Cambiar el canal o el monto máximo es una acción delicada (B10): pide el código de la segunda clave (o la contraseña de quien
-    no la tiene ni la necesita) de hace `reautenticacion_vigencia_minutos` o menos.
+    Cambiar el canal, el monto máximo o quiénes aprueban (sumar a otra persona, sacar al dueño o volver a «todos») es una acción
+    delicada (B10; revisión de seguridad A5): pide el código de la segunda clave (o la contraseña de quien no la tiene ni la
+    necesita) de hace `reautenticacion_vigencia_minutos` o menos. Los días y la hora de la revisión no la piden.
     """
     claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         antes = await aprobacion.leer(sesion)
-        if antes.canal != cuerpo.canal or antes.monto_maximo_clp != cuerpo.monto_maximo_clp:
+        if (
+            antes.canal != cuerpo.canal
+            or antes.monto_maximo_clp != cuerpo.monto_maximo_clp
+            or _como_conjunto(antes.aprobadores) != _como_conjunto(cuerpo.aprobadores)
+        ):
             verificar_reautenticacion_con_codigo(
                 _identidad(solicitud),
                 claves.reautenticacion_vigencia_minutos,
