@@ -705,9 +705,10 @@ Se agrega `solicitada` a la lista del fundador: la agenda es un enlace externo, 
 | Desde | Hacia | Quién | Condición y efecto |
 |---|---|---|---|
 | (nueva) | `solicitada` | Administrador de la empresa | Desde Abasto. Se le muestra el enlace de agenda externa (`configuracion_plataforma`). Avisa al fundador |
-| (nueva) | `llamada_agendada` | super-admin; Administrador de la empresa | Super-admin: el cliente contactó directo (si la empresa no existe, el super-admin la crea e invita a su primer Administrador). Administrador: «Contratar» Premium o Corporativo con fecha de puesta en marcha y mensual o anual (decisión del fundador del 18-11-2026). Correo al fundador y al cliente |
+| (nueva) | `llamada_agendada` | super-admin; Administrador de la empresa | Super-admin: el cliente contactó directo (si la empresa no existe, el super-admin la crea e invita a su primer Administrador). Administrador: agenda su reunión en la agenda propia (01 RF-PLAT-074). Correo al fundador y al cliente |
 | (nueva) | `activo` | Administrador de la empresa | «Contratar» 1 sucursal (hoy no se ofrece en la web): asigna el plan al confirmar, con cobro por transferencia y `transferencia_confirmar_antes_de` = ahora + `transferencia_plazo_confirmacion_dias`; el super-admin confirma la transferencia en el panel (decisión del fundador del 18-11-2026) |
-| `solicitada` | `llamada_agendada` | super-admin | Registra `fecha_llamada` |
+| `solicitada` | `llamada_agendada` | super-admin; Administrador de la empresa | Super-admin: registra `fecha_llamada`. Administrador: agenda la reunión de puesta en marcha en la agenda propia de Abasto, y `fecha_llamada` es su día (decisión del fundador del 20-11-2026, 01 RF-PLAT-074) |
+| `llamada_agendada` | `solicitada` | Administrador de la empresa; super-admin | Se canceló la reunión de puesta en marcha: falta volver a agendarla (01 RF-PLAT-074.CA6) |
 | `llamada_agendada` | `integrando` | super-admin | Después de la llamada; las integraciones se configuran con un acceso de soporte autorizado |
 | `integrando` | `activo` | super-admin | Activación manual: crea el `plan_asignado` de Pago con precio y forma de cobro. La empresa conserva todos sus datos y su configuración |
 | `solicitada`, `llamada_agendada`, `integrando` | `descartada` | super-admin (motivo); Administrador (retira su solicitud antes de `integrando`) | — |
@@ -767,6 +768,7 @@ Se agrega `por_eliminar` [PROPUESTA] como plazo de arrepentimiento antes de un b
 | `envio_correo` | `en_cola → enviado \| fallido \| suprimido_en_pruebas`; `enviado → rebotado` | Las hace el sistema. `suprimido_en_pruebas` es el correo que el ambiente de pruebas no envía (06) |
 | `alerta_plataforma` | `abierta → atendida` | La atiende el super-admin, o el sistema cuando su condición desaparece (01 RF-ADM-030.CA4) |
 | `cambio_correo` | `pendiente → aplicado \| cancelado` | Lo pide el super-admin; lo aplica el sistema al cumplirse la confirmación de la dirección nueva, la espera de `correo_cambio_espera_horas` y, si la persona es Administrador, la confirmación de otro Administrador de su empresa (si es el único, bastan la espera y el aviso); lo cancelan el titular ("No fui yo"), un Administrador (rechaza), el super-admin o el vencimiento del enlace (01 RF-ADM-044) |
+| `reunion` | `agendada → cancelada` | Reunión de puesta en marcha de una contratación Premium o Corporativo (01 RF-PLAT-074, decisión del fundador del 20-11-2026). La agenda y la reprograma o cancela el Administrador hasta `cambio_hasta_horas` antes, y el super-admin con motivo; reprogramar no cambia el estado. Se cancela sola al retirar o descartar la solicitud |
 | `exportacion` | `en_cola → lista \| fallida`; `lista → vencida` | Las hace el sistema; vence a los `retencion_exportacion_dias_corridos` (06 RF-SEG-016) |
 
 Estas transiciones, igual que las de §6.1 a §6.7, son las que 07 siembra en `transicion_permitida`.

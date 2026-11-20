@@ -1,7 +1,7 @@
 """Auditoría de las cuentas de Google y Microsoft unidas a una persona.
 
 Revision ID: c3e5a7b9d1f4
-Revises: b4d6f8a0c2e5
+Revises: c6e8a0b2d4f7
 Create Date: 2026-11-20 16:00
 
 Entrar con Google y con Microsoft (decisión del fundador del 20-11-2026). Corre como `abasto_owner` (`SET ROLE` de env.py).
@@ -23,7 +23,7 @@ from alembic import op
 from migraciones.utiles import dar_a_la_puerta
 
 revision: str = "c3e5a7b9d1f4"
-down_revision: str | Sequence[str] | None = "b4d6f8a0c2e5"
+down_revision: str | Sequence[str] | None = "c6e8a0b2d4f7"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

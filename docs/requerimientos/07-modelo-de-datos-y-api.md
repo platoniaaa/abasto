@@ -332,6 +332,7 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.buscar_invitacion(p_token_hash text)` | Aceptar una invitación y mostrar su página (01 RF-PLAT-031.CA1) | `invitacion_id`, `empresa_id`, `correo`, `rol`, `empresa_nombre`, `invitada_por_nombre` y `vence_en`, solo de una invitación `pendiente` y vigente | `abasto_api` |
 | `app.resolver_acceso_soporte(p_acceso_id uuid, p_usuario_id uuid)` | Modo soporte del super-admin | `empresa_id`, `alcance`, `vence_en` | `abasto_api` |
 | `app.preferencias_correo(p_evento text, p_usuario_ids uuid[])` | Calcular `notificacion.requiere_correo` | `usuario_id`, `por_correo` de `preferencia_aviso`, solo de usuarios con membresía `activa` en `app.empresa_actual()` (o super-admins, en contexto de plataforma) | `abasto_api`, `abasto_worker` |
+| `app.agenda_ocupados(p_desde timestamptz, p_hasta timestamptz)` | Horarios libres de la reunión de puesta en marcha (01 RF-PLAT-074.CA2) | Solo los rangos `tstzrange` ocupados entre los dos instantes: el `bloqueo` de las reuniones `agendada` de todas las empresas y los días de `agenda_bloqueo` en hora de Santiago; nunca empresa, persona ni motivo | `abasto_api` |
 | `app.auditoria_soporte_resumen(p_desde timestamptz, p_hasta timestamptz, p_empresa_id uuid)` | Auditoría de plataforma (01 RF-ADM-050) | Aborta si no es contexto de plataforma. Devuelve solo `instante`, `empresa_id`, `acceso_soporte_id`, `actor_tipo`, `accion`, `entidad` y `entidad_id` de las filas con `empresa_id` no nulo hechas por el super-admin o con una acción de 01 §7.1 (planes, solicitudes, suspensiones, borrados, accesos y sesiones de soporte, 2FA); nunca `antes`, `despues` ni `detalle` | `abasto_api` |
 | `app.empresas_para_mantencion()` | Tareas diaria y de reconciliación | `empresa_id`, `estado` de empresas no `eliminada` | `abasto_worker` |
 | `app.purgar_idempotencia()` | Tarea periódica | Borra `clave_idempotencia` con `vence_en < now()`; devuelve el número de filas | `abasto_worker` |
@@ -813,6 +814,53 @@ La integración a mano del sistema de ventas que hace el fundador mientras la so
 | `notas` | `text` | sí | Hasta 2.000 caracteres; nunca va a la auditoría |
 | `avance_cambiado_en` | `timestamptz` | no | |
 | [AE] | | | |
+
+**`agenda_configuracion`** · [AE] · RLS: escribe solo plataforma (`agenda_configuracion_plataforma`); la lee cualquier contexto (`agenda_configuracion_lee`: no es de ninguna empresa y el cliente la necesita para sus horarios) · Sin `empresa_id` · Una fila (`id = 1`) [PROPUESTA, prototipo, 20-11-2026]
+
+La agenda propia del fundador para la reunión de puesta en marcha (01 RF-PLAT-074). TODO(definitiva): sincronizar con su Google Calendar u Outlook.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `id` | `smallint` | no | PK, siempre 1 |
+| `duracion_minutos` | `smallint` | no | 15 a 240; por defecto 45 |
+| `margen_minutos` | `smallint` | no | 0 a 120; por defecto 15. Tiempo libre después de cada reunión |
+| `anticipacion_minima_horas` | `smallint` | no | 0 a 720; por defecto 24 |
+| `anticipacion_maxima_dias_corridos` | `integer` | no | 1 a 90; por defecto 21 |
+| `cambio_hasta_horas` | `smallint` | no | 0 a 168; por defecto 12. Hasta cuántas horas antes el cliente reprograma o cancela |
+| `enlace_videollamada` | `text` | sí | `https://`, hasta 300 caracteres. Fijo (Meet, Teams o Zoom); se copia a cada reunión |
+| `zona_horaria` | `text` | no | Siempre `America/Santiago` |
+
+**`agenda_franja`** · [AI] · RLS: escribe solo plataforma; la lee cualquier contexto (`agenda_franja_lee`) · Sin `empresa_id`
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `dia_semana` | `smallint` | no | ISO, 1 (lunes) a 7 (domingo) |
+| `hora_inicio`, `hora_fin` | `time` | no | Hora de Santiago; `hora_fin` > `hora_inicio`. Único `(dia_semana, hora_inicio)`; la API rechaza franjas que se pisan |
+
+**`agenda_bloqueo`** · [AI] · RLS: solo plataforma · Sin `empresa_id`
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `fecha_desde`, `fecha_hasta` | `date` | no | `fecha_hasta` ≥ `fecha_desde`. Días sin reuniones (vacaciones); los feriados nacionales e irrenunciables de `feriado` se saltan solos |
+| `motivo` | `text` | sí | Hasta 200 caracteres |
+
+**`reunion`** · [T] [AE] · RLS: E, Sp, Pl (y `reunion_plataforma_lee` para el trabajador) · Máquina `agendada → cancelada` (00 §6.8)
+
+La reunión de puesta en marcha de una contratación Premium o Corporativo (01 RF-PLAT-074).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `solicitud_plan_pago_id` | `uuid` | no | FK `(empresa_id, solicitud_plan_pago_id)`. Único parcial `uq_reunion_vigente (solicitud_plan_pago_id) WHERE estado = 'agendada'` |
+| `estado` | `text` | no | `agendada`, `cancelada` |
+| `inicia_en`, `termina_en` | `timestamptz` | no | `termina_en` > `inicia_en` |
+| `bloqueo` | `tstzrange` | no | `[inicia_en, termina_en + margen)`. `ex_reunion_sin_choque EXCLUDE USING gist (bloqueo WITH &&) WHERE estado = 'agendada'`: dos reuniones agendadas nunca se pisan, también entre empresas y con dos clientes a la vez (23P01 → 409 `HORARIO_NO_DISPONIBLE`). Los horarios libres no leen `reunion` con la RLS del cliente: usan `app.agenda_ocupados` (§3.3.4), que solo devuelve rangos |
+| `persona_nombre`, `persona_correo` | `text`, `correo` | no | Quién asiste por la empresa |
+| `enlace_videollamada` | `text` | sí | Copia del de la agenda al agendar |
+| `secuencia` | `integer` | no | `SEQUENCE` del `.ics`: sube al reprogramar y al cancelar (el `UID` es `reunion-<id>@abasto`) |
+| `recordatorio_enviado_en` | `timestamptz` | sí | Lo marca el trabajador `agenda.recordatorios` 24 horas antes; reprogramar lo borra |
+| `reprogramada_en`, `cancelada_en` | `timestamptz` | sí | |
+| `cancelada_por` | `uuid` | sí | FK `usuario` |
+| `motivo_cancelacion` | `text` | sí | Hasta 300 caracteres |
 
 #### 3.4.2 Maestros
 
@@ -2354,6 +2402,9 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `SUCURSAL_CON_DATOS` | 409 | No se puede eliminar una sucursal con datos | — |
 | `BODEGA_CENTRAL_EXISTE` | 409 | La empresa ya tiene una bodega central | — |
 | `SOLICITUD_ABIERTA` | 409 | Ya hay una solicitud de plan de pago no terminal (01 RF-PLAT-070.CA4) | `solicitud_id`, `estado` |
+| `HORARIO_NO_DISPONIBLE` | 409 | El horario elegido para la reunión de puesta en marcha ya no está libre: otro cliente lo tomó o dejó de estar en la agenda (01 RF-PLAT-074.CA3) | — |
+| `CAMBIO_FUERA_DE_PLAZO` | 409 | El cliente quiere cambiar o cancelar su reunión con menos de `cambio_hasta_horas` de anticipación (01 RF-PLAT-074.CA6) | `horas` |
+| `LIMITE_DE_CAMBIOS` | 409 | El cliente llegó al tope de reprogramaciones de su reunión (3) o de reuniones canceladas en la misma solicitud (3): lo ve con el fundador (01 RF-PLAT-074.CA6) | — |
 | `OPERACION_DE_RECUPERACION_RECIENTE` | 409 | Se pide un cambio de correo o un restablecimiento de 2FA dentro de `recuperacion_reciente_dias_corridos` del otro (01 RF-ADM-043.CA6, RF-ADM-044.CA6) | — |
 | `ACCESO_SOPORTE_VIGENTE` | 409 | Ya hay un acceso de soporte `solicitado` o `autorizado` (01 RF-ADM-040.CA3) | `acceso_soporte_id` |
 | `ARCHIVO_DEMASIADO_GRANDE` | 413 | Más de `carga_tamano_max_mb` | `maximo_mb` |
@@ -2492,6 +2543,11 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `GET /api/v1/solicitudes_plan_pago` | A | — | — | Lista con `notas_cliente` (sin `notas` internas) | — |
 | `POST /api/v1/solicitudes_plan_pago` | A | Solo con plan `gratis` o `prueba` | `contacto_nombre`, `contacto_correo`, `contacto_telefono`, `sucursales_estimadas`, `notas_cliente` (hasta 1.000 caracteres), `plan_codigo` (`una_sucursal` o `pago`, 17-11-2026) | 201 `{solicitud, enlace_agenda}` (de `configuracion_plataforma`) | Idem |
 | `POST /api/v1/solicitudes_plan_pago/{id}/retirar` | A | — | — | Solicitud `descartada` | Idem, Rev |
+| `GET /api/v1/reunion_puesta_en_marcha` | A | — | — | `{habilitada, solicitud, reunion, pendiente_agendar, puede_cambiar, cambio_hasta_horas}`; `habilitada: false` sin contratación de Premium o Corporativo (01 RF-PLAT-074, 20-11-2026) | — |
+| `GET /api/v1/reunion_puesta_en_marcha/horarios` | A | Contratación Premium o Corporativo abierta (si no, 403 `FUNCION_NO_HABILITADA`) | — | `{zona_horaria, duracion_minutos, cambio_hasta_horas, horarios: [{inicia_en, termina_en}]}`: solo instantes libres, nunca de quién son los ocupados | — |
+| `POST /api/v1/reunion_puesta_en_marcha` | A | Idem | `inicia_en` (uno de los horarios), `persona_nombre`, `persona_correo` (por defecto el contacto de la solicitud) | 201 reunión `agendada`; la solicitud pasa a `llamada_agendada`; correo con `.ics` al cliente y al fundador. 409 `HORARIO_NO_DISPONIBLE` si otro lo tomó (también a la vez, `ex_reunion_sin_choque`) | Idem |
+| `POST /api/v1/reunion_puesta_en_marcha/{id}/reprogramar` | A | Idem | `inicia_en` | Reunión con el horario nuevo y `secuencia` + 1. 409 `CAMBIO_FUERA_DE_PLAZO` con menos de `cambio_hasta_horas` | Idem, Rev |
+| `POST /api/v1/reunion_puesta_en_marcha/{id}/cancelar` | A | Idem | `motivo` (opcional) | Reunión `cancelada`; la solicitud vuelve a `solicitada`; `.ics` con `METHOD:CANCEL`. 409 `CAMBIO_FUERA_DE_PLAZO` | Idem, Rev |
 | `GET /api/v1/accesos_soporte` | A | — | Filtro `estado` | Lista | — |
 | `POST /api/v1/accesos_soporte` | A | — | `alcance`, `duracion_horas`, `motivo` (autorización directa) | 201 acceso `autorizado` | Idem |
 | `POST /api/v1/accesos_soporte/{id}/autorizar` | A | — | `alcance`, `duracion_horas` (máximo `soporte_duracion_max_dias_corridos` × 24) | Acceso `autorizado` | Idem, Rev |
@@ -2805,6 +2861,12 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/plataforma/solicitudes_plan_pago/{id}/integrar` | P | — | `integrando` | Idem, Rev |
 | `POST /api/v1/plataforma/solicitudes_plan_pago/{id}/activar` | P | `precio_acordado_clp`, `forma_cobro`, `limites_propios` | `activo` (CA3) | Idem, Rev |
 | `POST /api/v1/plataforma/solicitudes_plan_pago/{id}/descartar` | P | `motivo_descarte`, `motivo_descarte_texto`, y si estaba en `integrando` y la empresa queda sobre un límite de Gratis, `sucursal_activa_id` y `membresia_ids_activas` (01 RF-ADM-011.CA6) | `descartada` | Idem, Rev |
+| `GET /api/v1/plataforma/agenda` | P | — | Configuración, `franjas`, `bloqueos`, `revision` y los próximos horarios libres (01 RF-PLAT-074.CA1) | — |
+| `PUT /api/v1/plataforma/agenda` | P | `duracion_minutos`, `margen_minutos`, `anticipacion_minima_horas`, `anticipacion_maxima_dias_corridos`, `cambio_hasta_horas`, `enlace_videollamada` (`https://`), `franjas` `[{dia_semana, hora_inicio, hora_fin}]`, `bloqueos` `[{fecha_desde, fecha_hasta, motivo}]` | Reemplaza todo; audita `agenda.configuracion_cambiada` (422 si dos franjas del mismo día se pisan) | Rev |
+| `GET /api/v1/plataforma/reuniones` | P | Filtro `incluir_canceladas` | «Próximas reuniones»: empresa, plan, persona, hora y estado (01 RF-PLAT-074.CA8) | — |
+| `GET /api/v1/plataforma/reuniones/{id}/horarios` | P | — | Horarios libres para mover esa reunión (sin la anticipación mínima del cliente) | — |
+| `POST /api/v1/plataforma/reuniones/{id}/reprogramar` | P | `inicia_en`, `motivo` | Reunión con el horario nuevo; correo con `.ics` | Idem, Rev |
+| `POST /api/v1/plataforma/reuniones/{id}/cancelar` | P | `motivo` | Reunión `cancelada`; la solicitud vuelve a `solicitada`; `.ics` con `METHOD:CANCEL` | Idem, Rev |
 | `GET /api/v1/plataforma/accesos_soporte` | P | Filtros `estado`, `empresa_id` | Lista | — |
 | `POST /api/v1/plataforma/accesos_soporte` | P | `empresa_id`, `alcance`, `duracion_horas`, `motivo` | 201 `solicitado`; avisa a los Administradores (409 `ACCESO_SOPORTE_VIGENTE`; 422 `DURACION_FUERA_DE_RANGO`) | Idem |
 | `POST /api/v1/plataforma/accesos_soporte/{id}/terminar` | P | — | `revocado` | Idem, Rev |

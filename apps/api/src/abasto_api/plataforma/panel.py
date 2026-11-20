@@ -34,6 +34,7 @@ from abasto_api.planes import (
     historial_de_planes,
     plan_asignado_de,
 )
+from abasto_api.plataforma import agenda
 from abasto_api.revision_fila import comprobar_revision
 
 ABIERTAS: Final = ("solicitada", "llamada_agendada", "integrando")
@@ -417,7 +418,9 @@ async def activar(
     return plan_id
 
 
-async def descartar(sesion: AsyncSession, solicitud_id: UUID, usuario_id: UUID, motivo: str, texto_motivo: str | None) -> None:
+async def descartar(
+    sesion: AsyncSession, solicitud_id: UUID, usuario_id: UUID, motivo: str, texto_motivo: str | None
+) -> UUID | None:
     """Descarta una solicitud no terminal (RF-ADM-011.CA5). TODO(definitiva): la selección de RF-ADM-013 si queda sobre Gratis."""
     fila = await _solicitud(sesion, solicitud_id)
     _exigir_estado(fila, *ABIERTAS)
@@ -429,6 +432,8 @@ async def descartar(sesion: AsyncSession, solicitud_id: UUID, usuario_id: UUID, 
         {"m": motivo, "t": texto_motivo, "u": usuario_id, "id": solicitud_id},
     )
     await _auditar_solicitud(sesion, fila, "descartada", {"motivo_descarte": motivo})
+    # Con la solicitud cerrada, su reunión de puesta en marcha agendada se cancela (RF-PLAT-074.CA6). Devuelve su id.
+    return await agenda.cancelar_de_la_solicitud(sesion, solicitud_id, usuario_id, motivo="El fundador cerró la solicitud")
 
 
 async def anotar(sesion: AsyncSession, solicitud_id: UUID, notas: str | None) -> None:

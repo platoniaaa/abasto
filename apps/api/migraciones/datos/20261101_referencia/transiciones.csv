@@ -99,12 +99,15 @@ propuesta,_nueva,pendiente
 propuesta,pendiente,aplicada
 propuesta,pendiente,rechazada
 propuesta,pendiente,vencida
+reunion,_nueva,agendada
+reunion,agendada,cancelada
 solicitud_plan_pago,_nueva,llamada_agendada
 solicitud_plan_pago,_nueva,solicitada
 solicitud_plan_pago,integrando,activo
 solicitud_plan_pago,integrando,descartada
 solicitud_plan_pago,llamada_agendada,descartada
 solicitud_plan_pago,llamada_agendada,integrando
+solicitud_plan_pago,llamada_agendada,solicitada
 solicitud_plan_pago,solicitada,descartada
 solicitud_plan_pago,solicitada,llamada_agendada
 traslado,_nueva,borrador

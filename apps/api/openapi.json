@@ -504,21 +504,6 @@
         "title": "ActualizarSucursal",
         "type": "object"
       },
-      "Agendar": {
-        "additionalProperties": false,
-        "properties": {
-          "fecha_llamada": {
-            "format": "date",
-            "title": "Fecha Llamada",
-            "type": "string"
-          }
-        },
-        "required": [
-          "fecha_llamada"
-        ],
-        "title": "Agendar",
-        "type": "object"
-      },
       "AjusteEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -694,6 +679,39 @@
           "configuracion"
         ],
         "title": "Bandeja",
+        "type": "object"
+      },
+      "Bloqueo": {
+        "additionalProperties": false,
+        "properties": {
+          "fecha_desde": {
+            "format": "date",
+            "title": "Fecha Desde",
+            "type": "string"
+          },
+          "fecha_hasta": {
+            "format": "date",
+            "title": "Fecha Hasta",
+            "type": "string"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "required": [
+          "fecha_desde",
+          "fecha_hasta"
+        ],
+        "title": "Bloqueo",
         "type": "object"
       },
       "CalculoEntrada": {
@@ -959,6 +977,42 @@
           "canal_pedido"
         ],
         "title": "CanalEntrada",
+        "type": "object"
+      },
+      "Cancelar": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "title": "Cancelar",
+        "type": "object"
+      },
+      "CancelarPanel": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "CancelarPanel",
         "type": "object"
       },
       "CantidadLinea": {
@@ -1258,6 +1312,78 @@
           "revision"
         ],
         "title": "ConfigAprobacionSalida",
+        "type": "object"
+      },
+      "ConfiguracionAgenda": {
+        "additionalProperties": false,
+        "properties": {
+          "anticipacion_maxima_dias_corridos": {
+            "default": 21,
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Anticipacion Maxima Dias Corridos",
+            "type": "integer"
+          },
+          "anticipacion_minima_horas": {
+            "default": 24,
+            "maximum": 720.0,
+            "minimum": 0.0,
+            "title": "Anticipacion Minima Horas",
+            "type": "integer"
+          },
+          "bloqueos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Bloqueo"
+            },
+            "maxItems": 100,
+            "title": "Bloqueos",
+            "type": "array"
+          },
+          "cambio_hasta_horas": {
+            "default": 12,
+            "maximum": 168.0,
+            "minimum": 0.0,
+            "title": "Cambio Hasta Horas",
+            "type": "integer"
+          },
+          "duracion_minutos": {
+            "default": 45,
+            "maximum": 240.0,
+            "minimum": 15.0,
+            "title": "Duracion Minutos",
+            "type": "integer"
+          },
+          "enlace_videollamada": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enlace Videollamada"
+          },
+          "franjas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Franja"
+            },
+            "maxItems": 50,
+            "title": "Franjas",
+            "type": "array"
+          },
+          "margen_minutos": {
+            "default": 15,
+            "maximum": 120.0,
+            "minimum": 0.0,
+            "title": "Margen Minutos",
+            "type": "integer"
+          }
+        },
+        "title": "ConfiguracionAgenda",
         "type": "object"
       },
       "ConfiguracionComprador": {
@@ -2524,6 +2650,34 @@
           "motivo"
         ],
         "title": "ExtenderPrueba",
+        "type": "object"
+      },
+      "Franja": {
+        "additionalProperties": false,
+        "properties": {
+          "dia_semana": {
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Dia Semana",
+            "type": "integer"
+          },
+          "hora_fin": {
+            "format": "time",
+            "title": "Hora Fin",
+            "type": "string"
+          },
+          "hora_inicio": {
+            "format": "time",
+            "title": "Hora Inicio",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dia_semana",
+          "hora_inicio",
+          "hora_fin"
+        ],
+        "title": "Franja",
         "type": "object"
       },
       "FuncionesPlan": {
@@ -5174,6 +5328,43 @@
         "title": "RecepcionSalida",
         "type": "object"
       },
+      "Reprogramar": {
+        "additionalProperties": false,
+        "properties": {
+          "inicia_en": {
+            "format": "date-time",
+            "title": "Inicia En",
+            "type": "string"
+          }
+        },
+        "required": [
+          "inicia_en"
+        ],
+        "title": "Reprogramar",
+        "type": "object"
+      },
+      "ReprogramarPanel": {
+        "additionalProperties": false,
+        "properties": {
+          "inicia_en": {
+            "format": "date-time",
+            "title": "Inicia En",
+            "type": "string"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "inicia_en",
+          "motivo"
+        ],
+        "title": "ReprogramarPanel",
+        "type": "object"
+      },
       "RespuestaAbastin": {
         "properties": {
           "aprobaciones": {
@@ -7001,6 +7192,42 @@
         "title": "VersionSalida",
         "type": "object"
       },
+      "abasto_api__rutas__agenda__Agendar": {
+        "additionalProperties": false,
+        "properties": {
+          "inicia_en": {
+            "format": "date-time",
+            "title": "Inicia En",
+            "type": "string"
+          },
+          "persona_correo": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "minLength": 3,
+                "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona Correo"
+          },
+          "persona_nombre": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Persona Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "inicia_en",
+          "persona_nombre"
+        ],
+        "title": "Agendar",
+        "type": "object"
+      },
       "abasto_api__rutas__compras__EnvioEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -7059,6 +7286,21 @@
           "lineas"
         ],
         "title": "RecepcionEntrada",
+        "type": "object"
+      },
+      "abasto_api__rutas__panel_fundador__Agendar": {
+        "additionalProperties": false,
+        "properties": {
+          "fecha_llamada": {
+            "format": "date",
+            "title": "Fecha Llamada",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fecha_llamada"
+        ],
+        "title": "Agendar",
         "type": "object"
       },
       "abasto_api__rutas__traslados__EnvioEntrada": {
@@ -10643,6 +10885,88 @@
         ]
       }
     },
+    "/api/v1/plataforma/agenda": {
+      "get": {
+        "operationId": "ver_agenda_api_v1_plataforma_agenda_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ver Agenda Api V1 Plataforma Agenda Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Agenda",
+        "tags": [
+          "plataforma"
+        ]
+      },
+      "put": {
+        "operationId": "guardar_agenda_api_v1_plataforma_agenda_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfiguracionAgenda"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Guardar Agenda Api V1 Plataforma Agenda Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Agenda",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
     "/api/v1/plataforma/avisos_contratacion": {
       "get": {
         "description": "Cuántas transferencias pasaron el plazo sin confirmar (el aviso del inicio del panel).",
@@ -11267,6 +11591,255 @@
         ]
       }
     },
+    "/api/v1/plataforma/reuniones": {
+      "get": {
+        "operationId": "reuniones_api_v1_plataforma_reuniones_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "incluir_canceladas",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Incluir Canceladas",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Reuniones Api V1 Plataforma Reuniones Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reuniones",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/reuniones/{reunion_id}/cancelar": {
+      "post": {
+        "operationId": "cancelar_panel_api_v1_plataforma_reuniones__reunion_id__cancelar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reunion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Reunion Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelarPanel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancelar Panel",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/reuniones/{reunion_id}/horarios": {
+      "get": {
+        "operationId": "horarios_panel_api_v1_plataforma_reuniones__reunion_id__horarios_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reunion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Reunion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Horarios Panel Api V1 Plataforma Reuniones  Reunion Id  Horarios Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Horarios Panel",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/reuniones/{reunion_id}/reprogramar": {
+      "post": {
+        "operationId": "reprogramar_panel_api_v1_plataforma_reuniones__reunion_id__reprogramar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reunion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Reunion Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReprogramarPanel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reprogramar Panel",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
     "/api/v1/plataforma/solicitudes_plan_pago": {
       "get": {
         "description": "01 RF-ADM-010: la bandeja, con días en el estado actual.",
@@ -11595,7 +12168,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Agendar"
+                "$ref": "#/components/schemas/abasto_api__rutas__panel_fundador__Agendar"
               }
             }
           },
@@ -12566,6 +13139,276 @@
         "summary": "Registrar",
         "tags": [
           "registro"
+        ]
+      }
+    },
+    "/api/v1/reunion_puesta_en_marcha": {
+      "get": {
+        "operationId": "ver_api_v1_reunion_puesta_en_marcha_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ver Api V1 Reunion Puesta En Marcha Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "agenda"
+        ]
+      },
+      "post": {
+        "operationId": "agendar_api_v1_reunion_puesta_en_marcha_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/abasto_api__rutas__agenda__Agendar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Agendar Api V1 Reunion Puesta En Marcha Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Agendar",
+        "tags": [
+          "agenda"
+        ]
+      }
+    },
+    "/api/v1/reunion_puesta_en_marcha/horarios": {
+      "get": {
+        "operationId": "horarios_api_v1_reunion_puesta_en_marcha_horarios_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Horarios Api V1 Reunion Puesta En Marcha Horarios Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Horarios",
+        "tags": [
+          "agenda"
+        ]
+      }
+    },
+    "/api/v1/reunion_puesta_en_marcha/{reunion_id}/cancelar": {
+      "post": {
+        "operationId": "cancelar_api_v1_reunion_puesta_en_marcha__reunion_id__cancelar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reunion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Reunion Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cancelar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancelar",
+        "tags": [
+          "agenda"
+        ]
+      }
+    },
+    "/api/v1/reunion_puesta_en_marcha/{reunion_id}/reprogramar": {
+      "post": {
+        "operationId": "reprogramar_api_v1_reunion_puesta_en_marcha__reunion_id__reprogramar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reunion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Reunion Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reprogramar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Reprogramar Api V1 Reunion Puesta En Marcha  Reunion Id  Reprogramar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reprogramar",
+        "tags": [
+          "agenda"
         ]
       }
     },
