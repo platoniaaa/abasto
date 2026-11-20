@@ -473,3 +473,32 @@ def test_el_fundador_restablece_la_segunda_clave_con_su_codigo_y_queda_auditado(
     )
     r = cuentas.cliente.post(ruta, json=cuerpo, headers=con_codigo)
     assert r.status_code == 409 and r.json()["error"]["codigo"] == "OPERACION_DE_RECUPERACION_RECIENTE"
+
+
+@pytest.mark.bd
+def test_el_webhook_limita_por_remitente_despues_de_la_firma(
+    cuentas: Any, whatsapp: WhatsAppSimulado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Revisión A9: un número que manda de más se ignora (200, sin aplicar) sin cortar al resto."""
+    from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
+
+    def _con_tasas(cliente: Any, monkeypatch: pytest.MonkeyPatch, **tasas: int) -> None:
+        base = ClavesSolicitud.por_defecto()
+        claves = base.model_copy(update={"tasas": {**base.tasas, **tasas}})
+
+        async def vigentes(_motor: object) -> ClavesSolicitud:
+            return claves
+
+        monkeypatch.setattr(cliente.app.state.claves_solicitud, "vigentes", vigentes)
+
+    empresa, cab = _empresa(cuentas, "Canal Remitente", "canalremitente@abasto.test")
+    _verificar_whatsapp(cuentas, whatsapp, empresa, _admin(cuentas, empresa), cab)
+    assert _config(cuentas, cab, canal="whatsapp").status_code == 200
+    _revisar(cuentas, cab)
+    (aviso, *_) = [m for m in whatsapp.leer(empresa) if "Responde «dale»" in m["texto"]]
+    _con_tasas(cuentas.cliente, monkeypatch, tasa_webhooks_remitente_por_minuto=2)
+    assert _webhook(cuentas, [_texto("hola"), _texto("hola de nuevo")]).json() == {"recibidos": 2, "aplicados": 0}
+    assert _webhook(cuentas, [_boton(aviso["referencia"])]).json() == {"recibidos": 1, "aplicados": 0}  # sobre el tope
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=aviso["orden_id"]) != "aprobada"
+    # Otro número no se ve afectado (aquí no tiene aviso, pero se procesa).
+    assert _webhook(cuentas, [_texto("dale 1", numero="56911112222")]).json() == {"recibidos": 1, "aplicados": 0}
