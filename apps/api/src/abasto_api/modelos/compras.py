@@ -155,6 +155,7 @@ class Venta(BloqueEmpresa, Base):
         _fk("sucursal_id", "sucursal"),
         _fk("producto_id", "producto"),
         Index("ix_venta_empresa_id_sucursal_id_producto_id_fecha", "empresa_id", "sucursal_id", "producto_id", "fecha"),
+        Index("ix_venta_empresa_id_fecha", "empresa_id", "fecha"),
         _CARGAS,
     )
 
@@ -176,6 +177,7 @@ class FotoStock(BloqueEmpresa, Base):
     __table_args__ = (
         UniqueConstraint("empresa_id", "id"),
         UniqueConstraint("empresa_id", "sucursal_id", "producto_id", "fecha_datos"),
+        Index("ix_foto_stock_empresa_id_fecha_datos", "empresa_id", "fecha_datos"),
         _fk("sucursal_id", "sucursal"),
         _fk("producto_id", "producto"),
         _CARGAS,
@@ -395,6 +397,7 @@ class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
         _fk("orden_compra_id", "orden_compra"),
         _fk("producto_id", "producto"),
         _fk("resultado_motor_id", "resultado_motor"),
+        Index("ix_orden_compra_linea_empresa_id_resultado_motor_id", "empresa_id", "resultado_motor_id"),
         CheckConstraint("cantidad >= 0", name="cantidad_no_negativa"),
         CheckConstraint("costo_unitario_clp >= 0", name="costo_no_negativo"),
         CheckConstraint("cantidad_recibida >= 0", name="recibida_no_negativa"),
