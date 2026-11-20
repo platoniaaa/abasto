@@ -30,7 +30,7 @@ from abasto_api.modelos.bloques import BloqueAutoriaEditable, BloqueAutoriaInser
 _UUID_AUTOMATICO = text("gen_random_uuid()")
 _AHORA = text("now()")
 _VACIO = text("'{}'::jsonb")
-_CONECTORES = {"info": {"modulo": "conectores"}}
+_CONECTORES = {"info": {"modulo": "cargas"}}
 
 
 class Conector(BloqueEmpresa, BloqueAutoriaEditable, Base):

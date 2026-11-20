@@ -50,34 +50,6 @@ _ESCRITURA_DEL_TRABAJADOR = (
 )
 
 
-def _politicas(tabla: str) -> None:
-    op.execute(f"ALTER TABLE abasto.{tabla} ENABLE ROW LEVEL SECURITY")
-    op.execute(f"ALTER TABLE abasto.{tabla} FORCE ROW LEVEL SECURITY")
-    op.execute(
-        f"""
-        CREATE POLICY {tabla}_empresa ON abasto.{tabla}
-          FOR ALL TO abasto_api, abasto_worker
-          USING (empresa_id = (SELECT app.empresa_actual()))
-          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
-        """
-    )
-    op.execute(
-        f"""
-        CREATE POLICY {tabla}_soporte ON abasto.{tabla} AS RESTRICTIVE
-          FOR ALL TO abasto_api, abasto_worker
-          USING ((SELECT app.soporte_vigente()))
-          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
-        """
-    )
-    op.execute(
-        f"""
-        CREATE POLICY {tabla}_soporte_borra ON abasto.{tabla} AS RESTRICTIVE
-          FOR DELETE TO abasto_api, abasto_worker
-          USING ((SELECT app.puede_escribir()))
-        """
-    )
-
-
 def upgrade() -> None:
     op.execute(
         """
@@ -120,7 +92,31 @@ def upgrade() -> None:
         """
     )
     op.execute("CREATE INDEX ix_conector_proxima_ejecucion_en ON abasto.conector (proxima_ejecucion_en) WHERE activo")
-    _politicas("conector")
+    op.execute("ALTER TABLE abasto.conector ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.conector FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY conector_empresa ON abasto.conector
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY conector_soporte ON abasto.conector AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY conector_soporte_borra ON abasto.conector AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
     op.execute(
         """
         CREATE POLICY conector_plataforma_lectura ON abasto.conector FOR SELECT TO abasto_api, abasto_worker
@@ -166,7 +162,31 @@ def upgrade() -> None:
     op.execute(
         "CREATE INDEX ix_conector_ejecucion_empresa_id_conector_id_iniciada_en ON abasto.conector_ejecucion (empresa_id, conector_id, iniciada_en DESC)"
     )
-    _politicas("conector_ejecucion")
+    op.execute("ALTER TABLE abasto.conector_ejecucion ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.conector_ejecucion FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY conector_ejecucion_empresa ON abasto.conector_ejecucion
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY conector_ejecucion_soporte ON abasto.conector_ejecucion AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY conector_ejecucion_soporte_borra ON abasto.conector_ejecucion AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
     op.execute(
         """
         CREATE POLICY conector_ejecucion_padre ON abasto.conector_ejecucion AS RESTRICTIVE
@@ -180,8 +200,9 @@ def upgrade() -> None:
 
     op.execute("ALTER TABLE abasto.alerta_plataforma DROP CONSTRAINT ck_alerta_plataforma_tipo_valido")
     op.execute(
-        f"ALTER TABLE abasto.alerta_plataforma ADD CONSTRAINT ck_alerta_plataforma_tipo_valido CHECK (tipo IN ({_TIPOS_ALERTA}, 'conector_fallando'))"
+        f"ALTER TABLE abasto.alerta_plataforma ADD CONSTRAINT ck_alerta_plataforma_tipo_valido CHECK (tipo IN ({_TIPOS_ALERTA}, 'conector_fallando')) NOT VALID"
     )
+    op.execute("ALTER TABLE abasto.alerta_plataforma VALIDATE CONSTRAINT ck_alerta_plataforma_tipo_valido")
 
     # El trabajador guarda lo que trae el conector con el mismo `compras.servicio.cargar` de la API (06 RF-ARQ-007:
     # `cargas.procesar` es del trabajador). La RLS de cada tabla ya incluye a `abasto_worker`.
