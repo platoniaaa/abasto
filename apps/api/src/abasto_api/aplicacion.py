@@ -26,6 +26,7 @@ from abasto_api.autenticacion.tasa import CacheClavesSolicitud, LimitadorTasa
 from abasto_api.autenticacion.token import ESPERA_JWKS_SEGUNDOS, VerificadorToken
 from abasto_api.bd.adaptador import ErrorBaseInalcanzable, ErrorRolIndebido, Motores, crear_motores, leer_claves_plataforma
 from abasto_api.claves import ClavesPlataforma
+from abasto_api.compras.hilos import configurar_topes
 from abasto_api.config import Configuracion, ErrorConfiguracion, cargar_configuracion
 from abasto_api.errores import CodigoError, ErrorAbasto, registrar_manejadores
 from abasto_api.errores.manejadores import respuesta_de_error
@@ -162,6 +163,7 @@ async def _vigilar_y_releer_claves(
     """Vigila el arranque y, cuando la base queda lista, vuelve a leer las claves (arrancó con las de la semilla)."""
     await vigilar_arranque(motores, estado, con_trabajador, intervalo_segundos=intervalo_segundos)
     app.state.claves = await leer_claves(motores, app.state.claves)
+    configurar_topes(app.state.claves)
 
 
 def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[], float] = time.monotonic) -> FastAPI:
@@ -191,6 +193,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
         try:
             claves = await leer_claves(motores, claves_iniciales)
             app.state.claves = claves
+            configurar_topes(claves)
             estado: EstadoArranque = app.state.arranque
             try:
                 await comprobar_arranque(motores, estado, config.trabajador_en_proceso)
