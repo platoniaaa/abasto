@@ -146,6 +146,7 @@ def test_modelos_declaran_su_modulo() -> None:
         "traslado_linea": {"modulo": "compras"},
         "carga_previa": {"modulo": "cargas"},
         "carga_parte": {"modulo": "cargas"},
+        "reserva_ia": {"modulo": "abastin"},
         "mapeo_columna": {"modulo": "cargas"},
         "traslado_recepcion": {"modulo": "compras"},
     }

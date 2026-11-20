@@ -297,6 +297,9 @@ def _conversaciones(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
         "tokens_salida, costo_usd_estimado) VALUES (%s, %s, %s, 'asesor', 'modelo-prueba', 10, 5, 0.001)",
         (e.id, e.administrador, conversacion),
     )
+    con.execute(
+        "INSERT INTO abasto.reserva_ia (empresa_id, monto_usd, vence_en) VALUES (%s, 0.1, now() + interval '1 day')", (e.id,)
+    )
 
 
 def _cargas_previas(con: Con, e: EmpresaDelConjunto, n: int) -> None:
@@ -358,7 +361,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("venta", "foto_stock"), _movimientos),
     **dict.fromkeys(("corrida_motor", "resultado_motor", "ajuste_manual", "resultado_traslado"), _motor),
     **dict.fromkeys(("orden_compra", "orden_compra_linea", "recepcion", "recepcion_linea"), _compras),
-    **dict.fromkeys(("conversacion", "mensaje", "consumo_ia"), _conversaciones),
+    **dict.fromkeys(("conversacion", "mensaje", "consumo_ia", "reserva_ia"), _conversaciones),
     **dict.fromkeys(("traslado", "traslado_linea", "traslado_recepcion"), _traslados),
     **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),
 }

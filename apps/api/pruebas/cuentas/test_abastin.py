@@ -221,7 +221,6 @@ def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None
 @pytest.mark.bd
 def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Con 1,95 USD usados de 2, una pregunta en curso (0,10 reservado) deja sin espacio a la siguiente hasta que termina."""
-    from uuid import UUID  # noqa: PLC0415
 
     from abasto_api.abastin import conversaciones  # noqa: PLC0415
 
@@ -234,12 +233,24 @@ def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any, monke
         "VALUES (%(e)s, 'asesor', 'claude-opus-5-5', 0, 0, 1.95)",
         e=empresa,
     )
-    monkeypatch.setattr(conversaciones, "_RESERVAS", {UUID(str(empresa)): conversaciones.COSTO_RESERVADO_USD})
+    # La reserva vive en la base (`reserva_ia`): la ve cualquier copia de la API. Una vencida no cuenta.
+    cuentas.ejecutar(
+        "INSERT INTO abasto.reserva_ia (empresa_id, monto_usd, creado_en, vence_en) "
+        "VALUES (%(e)s, %(m)s, now() - interval '1 hour', now() - interval '1 minute')",
+        e=empresa,
+        m=conversaciones.COSTO_RESERVADO_USD,
+    )
+    cuentas.ejecutar(
+        "INSERT INTO abasto.reserva_ia (empresa_id, monto_usd, vence_en) VALUES (%(e)s, %(m)s, now() + interval '5 minutes')",
+        e=empresa,
+        m=conversaciones.COSTO_RESERVADO_USD,
+    )
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
     assert r.json()["tope_alcanzado"] is True and eco.llamadas == []
-    monkeypatch.setattr(conversaciones, "_RESERVAS", {})
+    cuentas.ejecutar("DELETE FROM abasto.reserva_ia WHERE empresa_id = %(e)s AND vence_en > now()", e=empresa)
     assert cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).json()["tope_alcanzado"] is False
-    assert len(eco.llamadas) == 1 and conversaciones._RESERVAS == {}
+    assert len(eco.llamadas) == 1
+    assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE empresa_id = %(e)s", e=empresa) == (0,)
 
 
 @pytest.mark.bd

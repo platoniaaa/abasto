@@ -396,6 +396,7 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `mensaje` | Sí | E, Sp, H (`conversacion`), Ns | |
 | `propuesta` | Sí | E, Sp, S | Una propuesta sin sucursal solo la ven los roles con `todas` |
 | `consumo_ia` | Sí | E, Sp | Solo inserción; el panel no la lee: usa los agregados de `resumen_empresa_ia`, que calcula el trabajador en el contexto de cada empresa (01 RF-ADM-003.CA7; la función de puerta de consumo de IA quedó retirada) |
+| `reserva_ia` | Sí | E, Sp | Reserva del tope de IA por pregunta en curso; se borra al terminar (B10) |
 | `onboarding`, `pregunta_caso` | Sí | E, Sp | |
 | `evaluacion_abastin` | No | Pu | |
 | `linea_base` | Sí | E, Sp | |
@@ -1707,6 +1708,19 @@ La versión 1 se crea al crear la empresa, con los valores por defecto de 00 §8
 | `instante` | `timestamptz` | no | Defecto `now()`. Nombre canónico de 00 |
 
 Índices: `(empresa_id, instante)`.
+
+**`reserva_ia`** · [T] · RLS: E, Sp · Revisión `a7c9e1b3d5f0` (B10)
+
+Lo que aparta del tope de IA cada pregunta en curso antes de llamar al modelo; se borra al terminar. La comparten todas las copias
+de la API (reemplaza la reserva en memoria). Solo `SELECT`, `INSERT` y `DELETE` para `abasto_api`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `monto_usd` | `numeric(12,6)` | no | CHECK > 0 |
+| `creado_en` | `timestamptz` | no | Defecto `now()` |
+| `vence_en` | `timestamptz` | no | CHECK > `creado_en`. Una reserva vencida no cuenta (la copia se cayó a mitad de la llamada) |
+
+Índices: `(empresa_id, vence_en)`.
 
 **`onboarding`** · [T] [AE] · RLS: E, Sp · PK `empresa_id` · Dueño del significado: 05 RF-ABA-012
 

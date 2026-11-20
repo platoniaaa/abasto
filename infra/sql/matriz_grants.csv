@@ -333,3 +333,6 @@ abasto_api,abasto,mapeo_columna,tabla,INSERT
 abasto_api,abasto,mapeo_columna,tabla,UPDATE
 abasto_api,abasto,mapeo_columna,tabla,DELETE
 abasto_worker,abasto,mapeo_columna,tabla,SELECT
+abasto_api,abasto,reserva_ia,tabla,SELECT
+abasto_api,abasto,reserva_ia,tabla,INSERT
+abasto_api,abasto,reserva_ia,tabla,DELETE
