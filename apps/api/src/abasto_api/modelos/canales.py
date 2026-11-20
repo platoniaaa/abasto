@@ -38,6 +38,13 @@ class CanalPersona(BloqueEmpresa, Base):
             postgresql_where=text("verificado_en IS NOT NULL"),
         ),
         Index("ix_canal_persona_canal_codigo_hash", "canal", "codigo_hash", postgresql_where=text("codigo_hash IS NOT NULL")),
+        # Revisión A1 (`b9d1f3a5c7e0`): dos códigos de Teams vigentes nunca son iguales.
+        Index(
+            "canal_persona_codigo_teams_unico",
+            "codigo_hash",
+            unique=True,
+            postgresql_where=text("canal = 'teams' AND codigo_hash IS NOT NULL"),
+        ),
         {"info": {"modulo": "plataforma"}},
     )
 
