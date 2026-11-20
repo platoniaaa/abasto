@@ -73,9 +73,9 @@ class PoliticaEntrada(ModeloEntrada):
     proveedor_codigo: Annotated[str | None, Field(max_length=80)] = None
     producto_codigo: Annotated[str | None, Field(max_length=80)] = None
     modo: Annotated[str | None, Field(max_length=20)] = None
-    csl_objetivo: Annotated[Decimal | None, _NUMERO, Field(max_digits=6, decimal_places=4)] = None
-    piso: Annotated[Decimal | None, _NUMERO, _CANTIDAD] = None
-    minimo_fijo: Annotated[Decimal | None, _NUMERO, _CANTIDAD] = None
+    csl_objetivo: Annotated[Decimal | None, Field(max_digits=6, decimal_places=4), _NUMERO] = None
+    piso: Annotated[Decimal | None, _CANTIDAD, _NUMERO] = None
+    minimo_fijo: Annotated[Decimal | None, _CANTIDAD, _NUMERO] = None
     revisar_en: datetime | None = None
     motivo: Annotated[str, Field(max_length=300)] = ""
     confirmar_cobertura: bool = False
@@ -83,9 +83,9 @@ class PoliticaEntrada(ModeloEntrada):
 
 class PoliticaCambio(ModeloEntrada):
     modo: Annotated[str | None, Field(max_length=20)] = None
-    csl_objetivo: Annotated[Decimal | None, _NUMERO, Field(max_digits=6, decimal_places=4)] = None
-    piso: Annotated[Decimal | None, _NUMERO, _CANTIDAD] = None
-    minimo_fijo: Annotated[Decimal | None, _NUMERO, _CANTIDAD] = None
+    csl_objetivo: Annotated[Decimal | None, Field(max_digits=6, decimal_places=4), _NUMERO] = None
+    piso: Annotated[Decimal | None, _CANTIDAD, _NUMERO] = None
+    minimo_fijo: Annotated[Decimal | None, _CANTIDAD, _NUMERO] = None
     revisar_en: datetime | None = None
     motivo: Annotated[str | None, Field(max_length=300)] = None
     confirmar_cobertura: bool = False
@@ -154,7 +154,7 @@ async def borrar_politica(solicitud: Request, politica_id: UUID, revision: Annot
 class EquivalenciaEntrada(ModeloEntrada):
     producto_antiguo_codigo: Annotated[str, Field(min_length=1, max_length=80)]
     producto_nuevo_codigo: Annotated[str, Field(min_length=1, max_length=80)]
-    factor: Annotated[Decimal, _NUMERO, Field(gt=0, max_digits=14, decimal_places=6)] = Decimal(1)
+    factor: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=6), _NUMERO] = Decimal(1)
     es_intercambiable: bool = False
     fecha_desde: date | None = None
 
