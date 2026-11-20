@@ -713,10 +713,15 @@ El flujo que ve el usuario (registro, inicio de sesión, invitaciones, cuándo s
 | Exportaciones y documentos | 30 por hora | Usuario | `tasa_exportaciones_por_hora` |
 | Correos de OC | 200 por día | Empresa | `tasa_correos_oc_por_dia` |
 | Correos de OC de una empresa nueva (menos de `correo_oc_antiguedad_min_dias_corridos` (14) días o sin cargas de ventas aceptadas), además del anterior | 10 por día | Empresa | `tasa_correos_oc_nueva_por_dia` (04 RF-COM-024) |
-| Webhooks entrantes | 600 por minuto | Origen | `tasa_webhooks_por_minuto` |
+| Webhooks entrantes sin firma o JWT válidos (B10: el tráfico válido no gasta este cupo, que comparten todos los usuarios) | 600 por minuto | Origen | `tasa_webhooks_por_minuto` |
+| Mensajes de webhooks con firma o JWT válidos, por número de WhatsApp o persona de Teams (B10) | 30 por minuto | Remitente | `tasa_webhooks_remitente_por_minuto` |
 | Enlace público del proveedor (B10), por IP | 60 por minuto | Origen | `tasa_enlace_proveedor_por_minuto` |
 | Enlace público del proveedor (B10), por enlace | 20 por minuto | Origen | `tasa_enlace_proveedor_token_por_minuto` |
 | Códigos de verificación de WhatsApp o Teams (B10) | 5 por hora | Usuario | `tasa_codigos_canal_por_hora` |
+| Códigos de verificación de WhatsApp de una empresa (B10) | 30 por día | Empresa | `tasa_codigos_whatsapp_empresa_por_dia` |
+| Códigos de verificación de WhatsApp a un mismo número (B10; se cuenta el SHA-256 del número) | 5 por día | Destino | `tasa_codigos_whatsapp_destino_por_dia` |
+| Códigos de verificación de WhatsApp de toda la plataforma (B10) | 1000 por día | Plataforma | `tasa_codigos_whatsapp_plataforma_por_dia` |
+| Intentos de vincular Teams con el código de la app, por persona de Teams (`from.aadObjectId`) (B10) | 10 por hora | Remitente | `tasa_vinculos_teams_por_hora` |
 
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Better Auth debe aplicar sus límites con almacenamiento en base de datos (la memoria no sirve en funciones *serverless*), con las reglas por ruta de la tabla.
