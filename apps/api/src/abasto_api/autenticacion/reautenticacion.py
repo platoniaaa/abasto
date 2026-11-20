@@ -82,19 +82,22 @@ def verificar_reautenticacion_con_codigo(
     )
 
 
+def segunda_clave_obligatoria(solicitud: Request) -> bool:
+    """Si la configuración de la API exige la segunda clave (`ABASTO_2FA_OBLIGATORIA`)."""
+    return bool(getattr(getattr(solicitud.app.state, "config", None), "segunda_clave_obligatoria", False))
+
+
 def exigir_reautenticacion_con_codigo() -> Callable[[Request], Awaitable[datetime]]:
     """Dependencia de FastAPI de las acciones delicadas de B10: cambiar canales, monto máximo, credenciales de integraciones,
     precios del panel y restablecer la segunda clave de otra persona. Deja el método en `solicitud.state.reautenticado_con`."""
 
     async def dependencia(solicitud: Request) -> datetime:
         claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
-        config = getattr(solicitud.app.state, "config", None)
         instante, metodo = verificar_reautenticacion_con_codigo(
-            solicitud.state.contexto_solicitud,
-            claves.reautenticacion_vigencia_minutos,
-            bool(getattr(config, "segunda_clave_obligatoria", False)),
+            solicitud.state.contexto_solicitud, claves.reautenticacion_vigencia_minutos, segunda_clave_obligatoria(solicitud)
         )
         solicitud.state.reautenticado_con = metodo
+        solicitud.state.reautenticado_en = instante
         return instante
 
     return dependencia

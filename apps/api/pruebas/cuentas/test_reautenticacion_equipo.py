@@ -90,3 +90,21 @@ def test_baja_de_la_cuenta_exige_reautenticacion(cuentas) -> None:
     )
     assert error(r) == (403, "REAUTENTICACION_REQUERIDA")
     assert cuentas.valor("SELECT eliminado_en FROM abasto.usuario WHERE id = %(u)s", u=ana.usuario_id) is None
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-SEG-012.CA1")
+def test_con_segunda_clave_activa_dar_rol_administrador_pide_el_codigo(cuentas) -> None:
+    """B10: quien tiene la segunda clave encendida confirma el cambio de rol con el código de su app, no con la contraseña."""
+    ana, a = admin_y_empresa(cuentas)
+    beto = cuentas.persona("beto@abasto.test", "Beto Prueba")
+    cuentas.miembro(a, beto, "comprador")
+    m = membresia_de(cuentas, a, beto)
+    cuentas.ejecutar('UPDATE better_auth."user" SET "twoFactorEnabled" = true WHERE id = %(u)s', u=ana.auth_user_id)
+    r = cambiar(cuentas, ana, a, m, {"rol": "administrador"}, reautenticado_hace=timedelta(minutes=1))
+    assert error(r) == (403, "REAUTENTICACION_REQUERIDA") and r.json()["error"]["detalle"] == {"metodo": "codigo"}
+    assert cuentas.valor("SELECT rol FROM abasto.membresia WHERE id = %(m)s", m=m) == "comprador"
+    r = cambiar(cuentas, ana, a, m, {"rol": "administrador"}, reautenticado_hace=None, segundo_factor_hace=timedelta(minutes=1))
+    assert (r.status_code, r.json()["rol"]) == (200, "administrador")
+    [fila] = [f for f in cuentas.auditoria(a) if f.accion == "membresia.rol_cambiado"]
+    assert set(fila.detalle) >= {"reautenticado_en"}

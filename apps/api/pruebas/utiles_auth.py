@@ -582,7 +582,7 @@ def enrutador_de_pruebas() -> APIRouter:
                 AccionAuditoria.MEMBRESIA_ROL_CAMBIADO,
                 "membresia",
                 resuelto.membresia_id,
-                detalle=detalle_reautenticacion(resuelto.reauth_en),
+                detalle=detalle_reautenticacion(solicitud.state.reautenticado_en),
             )
         return {"ok": True}
 
