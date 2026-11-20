@@ -22,7 +22,14 @@ from abasto_api.canales.mensajeria import (
     WhatsAppSimulado,
     crear_canal_whatsapp,
 )
-from abasto_api.canales.teams import EMISOR_BOT_FRAMEWORK, TeamsBot, verificar_token_entrante
+from abasto_api.canales.teams import (
+    EMISOR_BOT_FRAMEWORK,
+    TeamsBot,
+    actividad_de,
+    separar_destino,
+    service_url_permitida,
+    verificar_token_entrante,
+)
 from abasto_api.canales.whatsapp_cloud import (
     WhatsAppCloud,
     firma_valida,
@@ -113,20 +120,84 @@ def test_token_entrante_de_teams() -> None:
     clave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     publica = clave.public_key()
     ahora = int(time.time())
-    reclamos = {"iss": EMISOR_BOT_FRAMEWORK, "aud": "app-id", "exp": ahora + 600, "serviceurl": "https://smba.test/"}
+    url = "https://smba.trafficmanager.net/amer/"
+    reclamos = {"iss": EMISOR_BOT_FRAMEWORK, "aud": "app-id", "exp": ahora + 600, "serviceurl": url}
     bueno = jwt.encode(reclamos, clave, algorithm="RS256")
     otro_aud = jwt.encode(reclamos | {"aud": "otra-app"}, clave, algorithm="RS256")
     vencido = jwt.encode(reclamos | {"exp": ahora - 3600}, clave, algorithm="RS256")
     otra_clave = jwt.encode(reclamos, rsa.generate_private_key(public_exponent=65537, key_size=2048), algorithm="RS256")
+    sin_reclamo = jwt.encode({k: v for k, v in reclamos.items() if k != "serviceurl"}, clave, algorithm="RS256")
+    ajeno = jwt.encode(reclamos | {"serviceurl": "https://malo.test/"}, clave, algorithm="RS256")
 
     def resolver(_: str) -> object:
         return publica
 
-    assert verificar_token_entrante(f"Bearer {bueno}", "app-id", "https://smba.test", resolver) is not None
-    assert verificar_token_entrante(f"Bearer {bueno}", "app-id", "https://malo.test", resolver) is None
+    assert verificar_token_entrante(f"Bearer {bueno}", "app-id", url.rstrip("/"), resolver) is not None
+    assert verificar_token_entrante(f"Bearer {bueno}", "app-id", "https://smba.trafficmanager.net/emea", resolver) is None
+    # Revisión A4: sin el reclamo `serviceurl` no se acepta cualquier URL, ni una URL fuera de Bot Framework aunque calce.
+    assert verificar_token_entrante(f"Bearer {sin_reclamo}", "app-id", url, resolver) is None
+    assert verificar_token_entrante(f"Bearer {ajeno}", "app-id", "https://malo.test/", resolver) is None
     for malo in (otro_aud, vencido, otra_clave):
-        assert verificar_token_entrante(f"Bearer {malo}", "app-id", None, resolver) is None
-    assert verificar_token_entrante(None, "app-id", None, resolver) is None
+        assert verificar_token_entrante(f"Bearer {malo}", "app-id", url, resolver) is None
+    assert verificar_token_entrante(f"Bearer {bueno}", "app-id", None, resolver) is None
+    assert verificar_token_entrante(None, "app-id", url, resolver) is None
+
+
+@pytest.mark.criterio(CRITERIO)
+def test_service_url_de_teams_solo_de_bot_framework() -> None:
+    for buena in (
+        "https://smba.trafficmanager.net/amer/",
+        "https://smba.trafficmanager.net:443/emea",
+        "https://europe.webchat.botframework.com/",
+        "https://smba.infra.gov.teams.microsoft.us/",
+    ):
+        assert service_url_permitida(buena), buena
+    for mala in (
+        "http://smba.trafficmanager.net/amer/",
+        "https://smba.trafficmanager.net.malo.test/",
+        "https://malo.test/?x=smba.trafficmanager.net",
+        "https://usuario@smba.trafficmanager.net/",
+        "https://smba.trafficmanager.net:8443/",
+        "https://botframework.com.malo.test/",
+        "https://.botframework.com/",
+        "https://169.254.169.254/",
+    ):
+        assert not service_url_permitida(mala), mala
+    assert separar_destino("https://smba.trafficmanager.net/amer/|a:conv|aad|tenant") == (
+        "https://smba.trafficmanager.net/amer",
+        "a:conv",
+    )
+    with pytest.raises(CanalNoDisponible):
+        separar_destino("https://malo.test/|a:conv|aad|tenant")
+
+
+@pytest.mark.criterio(CRITERIO)
+def test_actividad_de_teams_solo_del_chat_personal() -> None:
+    base = {
+        "type": "message",
+        "id": "act-1",
+        "channelId": "msteams",
+        "serviceUrl": "https://smba.trafficmanager.net/amer/",
+        "conversation": {"id": "a:conv", "conversationType": "personal", "tenantId": "t1"},
+        "from": {"id": "29:x", "aadObjectId": "aad-1"},
+        "channelData": {"tenant": {"id": "t1"}},
+        "text": " dale ",
+    }
+    actividad = actividad_de(base)
+    assert actividad is not None and (actividad.clave, actividad.texto) == ("a:conv|aad-1|t1", "dale")
+    for cambio in (
+        {"channelId": "webchat"},
+        {"channelId": "directline"},
+        {"conversation": base["conversation"] | {"conversationType": "groupChat"}},
+        {"conversation": base["conversation"] | {"conversationType": "channel"}},
+        {"conversation": base["conversation"] | {"isGroup": True}},
+        {"conversation": base["conversation"] | {"tenantId": "t2"}},  # inquilinos que no calzan
+        {"conversation": base["conversation"] | {"id": "a:conv|otro"}},
+        {"from": {"id": "29:x"}},
+        {"channelData": {}, "conversation": {"id": "a:conv", "conversationType": "personal"}},
+        {"type": "conversationUpdate"},
+    ):
+        assert actividad_de(base | cambio) is None, cambio
 
 
 @pytest.mark.criterio(CRITERIO)
@@ -148,3 +219,18 @@ async def test_fabrica_y_reparto(tmp_path: Path) -> None:
         await real.enviar(_mensaje("teams", "https://x|y"))
     with pytest.raises(CanalNoDisponible):
         await real.enviar(_mensaje("whatsapp", None))
+
+
+@pytest.mark.criterio(CRITERIO)
+def test_respuesta_escrita_pide_el_numero_de_la_oc() -> None:
+    """Revisión A3: «ok», «sí» o un «dale» suelto no aprueban; escrito a mano vale solo con el número de la OC."""
+    from abasto_api.compras.aprobacion import palabra_de, respuesta_escrita  # noqa: PLC0415
+
+    for casual in ("ok", "sí", "si", "dale", "Dale!", "no", "ok 12", "sí 12", "dale a la 12 y la 13", ""):
+        assert respuesta_escrita(casual) is None, casual
+    assert respuesta_escrita("dale 12") == ("dale", 12)
+    assert respuesta_escrita(" Dale OC 12. ") == ("dale", 12)
+    assert respuesta_escrita("dale la OC N° 7") == ("dale", 7)
+    assert respuesta_escrita("no n°12") == ("no", 12)
+    assert respuesta_escrita("NO #3") == ("no", 3)
+    assert [palabra_de(p) for p in ("dale", "no", "ok", "sí", "")] == ["dale", "no", None, None, None]

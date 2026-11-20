@@ -10,6 +10,7 @@ Se guarda solo el SHA-256 del token; aprobar o rechazar lo borra, así que un en
 """
 
 import hashlib
+import re
 import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -310,7 +311,10 @@ async def responder(
 
 # -------------------------------------------------------------------------- B10: respuesta por el webhook de WhatsApp o Teams
 
-TEXTO_SIN_RESPUESTA: Final = "No entendí tu respuesta. Responde «dale» para aprobar o «no» para descartar, o revisa la app."
+TEXTO_SIN_RESPUESTA: Final = (
+    "No entendí tu respuesta. Usa los botones «Dale» o «No» del aviso, escribe «dale» o «no» con el número de la OC "
+    "(por ejemplo «dale 12»), o revisa la app."
+)
 
 
 async def _nuevo_aviso_canal(sesion: AsyncSession, canal: str, usuario_id: UUID, orden_id: UUID, destino: str) -> str:
@@ -357,13 +361,26 @@ async def buscar_por_orden(sesion: AsyncSession, orden_id: UUID, usuario_id: UUI
 
 
 def palabra_de(respuesta: str) -> Literal["dale", "no"] | None:
-    """«dale», «sí», «ok» → `dale`; «no» → `no`; cualquier otra cosa, `None` (no se aplica nada)."""
-    palabra = respuesta.strip().lower().strip(".!¡¿?")
-    if palabra in RESPUESTAS_SI:
+    """La palabra de un botón (`dale` o `no`); cualquier otra cosa, `None`.
+
+    Por el webhook, «sí», «ok» o un «dale» suelto no aprueban nada (revisión de seguridad A3): pueden ser la respuesta casual a
+    otro mensaje. Escrito a mano vale solo con el número de la OC (`respuesta_escrita`)."""
+    palabra = respuesta.strip().lower()
+    if palabra == "dale":
         return "dale"
-    if palabra in RESPUESTAS_NO:
-        return "no"
-    return None
+    return "no" if palabra == "no" else None
+
+
+_RESPUESTA_ESCRITA = re.compile(r"(dale|no)\s+(?:(?:la\s+)?oc\s*)?(?:n[°º.o]?\s*)?#?\s*(\d{1,9})")
+
+
+def respuesta_escrita(texto: str) -> tuple[Literal["dale", "no"], int] | None:
+    """«dale 12», «Dale OC 12», «no N° 12» → `("dale", 12)` o `("no", 12)`; sin el número de la OC, `None`."""
+    encontrada = _RESPUESTA_ESCRITA.fullmatch(texto.strip().lower().rstrip(".!¡?"))
+    if encontrada is None:
+        return None
+    palabra: Literal["dale", "no"] = "dale" if encontrada.group(1) == "dale" else "no"
+    return palabra, int(encontrada.group(2))
 
 
 async def responder_por_aviso(

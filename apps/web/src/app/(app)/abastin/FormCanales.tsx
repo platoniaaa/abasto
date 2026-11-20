@@ -78,7 +78,8 @@ export function FormCanales({ canales, simulado }: { canales: CanalPersona[]; si
         </button>
         {teams.codigoTeams && (
           <p role="status">
-            Escríbele este código al bot de Abasto en Teams: <code id="codigo-teams">{teams.codigoTeams}</code>. Vence en 10 minutos.
+            Escríbele este código al bot de Abasto en un chat personal de Teams (no en un grupo ni en un canal):{" "}
+            <code id="codigo-teams">{teams.codigoTeams}</code>. Vence en 10 minutos.
           </p>
         )}
         <Mensaje estado={teams} />

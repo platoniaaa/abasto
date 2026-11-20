@@ -15,6 +15,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import jwt
+import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cuentas.test_aprobacion_canal import _config, _empresa
@@ -165,7 +166,7 @@ def test_el_aviso_sale_al_numero_verificado_y_el_boton_dale_aprueba_una_sola_vez
     (aviso_uno,) = [m for m in avisos if m["orden_id"] == uno["id"]]
     (aviso_otro,) = [m for m in avisos if m["orden_id"] != uno["id"]]
 
-    # Un «dale» escrito a mano con dos avisos pendientes no adivina cuál: no aprueba nada.
+    # Un «dale» escrito a mano sin el número de la OC no aprueba nada.
     assert _webhook(cuentas, [_texto("Dale")]).json() == {"recibidos": 1, "aplicados": 0}
     # Un número que no es el verificado no aprueba aunque traiga la referencia.
     assert _webhook(cuentas, [_boton(aviso_uno["referencia"], numero="56911112222")]).json()["aplicados"] == 0
@@ -186,8 +187,16 @@ def test_el_aviso_sale_al_numero_verificado_y_el_boton_dale_aprueba_una_sola_vez
     assert _webhook(cuentas, [mensaje, mensaje]).json() == {"recibidos": 2, "aplicados": 0}
     assert len(encolador.llamadas) == 1
 
-    # Queda un solo aviso pendiente: ahora «no» escrito a mano lo descarta.
-    assert _webhook(cuentas, [_texto("no")]).json()["aplicados"] == 1
+    # Queda un solo aviso pendiente: «ok», «sí», «dale» o «no» sueltos (la respuesta casual a otro mensaje) no hacen nada
+    # (revisión de seguridad A3); tampoco el número de otra OC.
+    otro_estado = cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=aviso_otro["orden_id"])
+    for casual in ("ok", "Sí", "si", "dale", "no", "dale!"):
+        assert _webhook(cuentas, [_texto(casual)]).json()["aplicados"] == 0, casual
+    numero_otro = cuentas.valor("SELECT numero FROM abasto.orden_compra WHERE id = %(o)s", o=aviso_otro["orden_id"])
+    assert _webhook(cuentas, [_texto(f"no {numero_otro + 1000}")]).json()["aplicados"] == 0
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=aviso_otro["orden_id"]) == otro_estado
+    # Escrito con el número de la OC, sí: «no N° 12» la descarta.
+    assert _webhook(cuentas, [_texto(f"No N° {numero_otro}")]).json()["aplicados"] == 1
     assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=aviso_otro["orden_id"]) == "anulada"
     assert len(encolador.llamadas) == 1
     assert sum(1 for f in cuentas.auditoria(empresa) if f.accion == "abastin.aprobacion_por_canal") == 2
@@ -250,36 +259,114 @@ def _actividad_teams(cuentas: Any, clave: Any, cuerpo: dict[str, Any]) -> Any:
     return cuentas.cliente.post(RUTA_TEAMS, json=cuerpo, headers={"Authorization": f"Bearer {token}"})
 
 
-@pytest.mark.bd
-def test_teams_vincula_la_conversacion_con_el_codigo_y_responde_con_el_boton(
-    cuentas: Any, whatsapp: WhatsAppSimulado, monkeypatch: pytest.MonkeyPatch
-) -> None:
+SERVICE_URL = "https://smba.trafficmanager.net/amer/"
+
+
+def _base_teams(conversacion: str = "a:conv-dueno", aad: str = "aad-dueno", tenant: str = "tenant-uno") -> dict[str, Any]:
+    """Una actividad de la conversación personal de Teams, como la manda Bot Framework."""
+    return {
+        "type": "message",
+        "channelId": "msteams",
+        "serviceUrl": SERVICE_URL,
+        "conversation": {"id": conversacion, "conversationType": "personal", "tenantId": tenant},
+        "from": {"id": f"29:{aad}", "aadObjectId": aad},
+        "channelData": {"tenant": {"id": tenant}},
+    }
+
+
+@pytest.fixture
+def bot_teams(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setenv("TEAMS_APP_ID", "app-de-prueba")
     clave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     cuentas.cliente.app.state.resolver_clave_teams = lambda _token: clave.public_key()
+    return clave
+
+
+@pytest.mark.bd
+def test_teams_vincula_la_conversacion_con_el_codigo_y_responde_con_el_boton(
+    cuentas: Any, whatsapp: WhatsAppSimulado, bot_teams: Any
+) -> None:
+    clave = bot_teams
     empresa, cab = _empresa(cuentas, "Canal Teams", "canalteams@abasto.test")
     codigo = cuentas.cliente.post(f"{CANALES}/teams", headers=cab).json()["codigo"]
-    base = {"type": "message", "serviceUrl": "https://smba.test/amer", "conversation": {"id": "19:conv-dueno"}}
-    # Un código equivocado no vincula nada.
-    malo = "000000" if codigo != "000000" else "111111"
-    r = _actividad_teams(cuentas, clave, base | {"id": "a0", "text": malo})
-    assert r.status_code == 200 and r.json()["aplicados"] == 0
-    r = _actividad_teams(cuentas, clave, base | {"id": "a1", "text": f" {codigo} "})
+    # 12 caracteres al azar (revisión A1): un código de 6 dígitos se adivinaba entre todas las empresas.
+    assert re.fullmatch(r"[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}", codigo), codigo
+    base = _base_teams()
+    # Un código equivocado (o uno de 6 dígitos) no vincula nada.
+    for malo in ("000000", "BBBB-BBBB-BBBB" if codigo == "AAAA-AAAA-AAAA" else "AAAA-AAAA-AAAA"):
+        r = _actividad_teams(cuentas, clave, base | {"id": "a0", "text": malo})
+        assert r.status_code == 200 and r.json()["aplicados"] == 0
+    # En un chat grupal o un canal no se vincula (cualquier miembro respondería por el dueño); tampoco desde Web Chat ni sin
+    # la persona de Entra ID.
+    grupo = base | {"conversation": base["conversation"] | {"conversationType": "groupChat", "isGroup": True}}
+    assert _actividad_teams(cuentas, clave, grupo | {"id": "g1", "text": codigo}).json()["recibidos"] == 0
+    assert _actividad_teams(cuentas, clave, base | {"id": "w1", "channelId": "webchat", "text": codigo}).json()["recibidos"] == 0
+    sin_persona = {k: v for k, v in base.items() if k != "from"}
+    assert _actividad_teams(cuentas, clave, sin_persona | {"id": "s1", "text": codigo}).json()["recibidos"] == 0
+    # Una serviceUrl que no es de Bot Framework no pasa (ahí iría el token del bot), ni un JWT sin el reclamo `serviceurl`.
+    ajena = base | {"serviceUrl": "https://atacante.example/amer/"}
+    assert _actividad_teams(cuentas, clave, ajena | {"id": "x1", "text": codigo}).status_code == 401
+    sin_reclamo = jwt.encode(
+        {"iss": EMISOR_BOT_FRAMEWORK, "aud": "app-de-prueba", "exp": int(time.time()) + 600}, clave, algorithm="RS256"
+    )
+    r = cuentas.cliente.post(
+        RUTA_TEAMS, json=base | {"id": "x2", "text": codigo}, headers={"Authorization": f"Bearer {sin_reclamo}"}
+    )
+    assert r.status_code == 401
+
+    correos_antes = len(cuentas.correos())
+    r = _actividad_teams(cuentas, clave, base | {"id": "a1", "text": f" {codigo.lower().replace('-', ' ')} "})
     assert r.json() == {"recibidos": 1, "aplicados": 1}
     (estado,) = cuentas.cliente.get(CANALES, headers=cab).json()["canales"]
     assert (estado["canal"], estado["verificado"]) == ("teams", True)
+    # La persona recibe un correo: si no fue ella, lo ve y quita Teams.
+    assert [c["asunto"] for c in cuentas.correos()[correos_antes:]] == ["Abasto: tu Microsoft Teams quedó vinculado"]
+    # El código no sirve dos veces.
+    assert _actividad_teams(cuentas, clave, base | {"id": "a1b", "text": codigo}).json()["aplicados"] == 0
 
     assert _config(cuentas, cab, canal="teams").status_code == 200
     _revisar(cuentas, cab)
     avisos = [m for m in whatsapp.leer(empresa) if m.get("canal") == "teams" and "Responde «dale»" in m["texto"]]
-    assert avisos and all(m["destino"] == "https://smba.test/amer|19:conv-dueno" for m in avisos)
+    destino = "https://smba.trafficmanager.net/amer|a:conv-dueno|aad-dueno|tenant-uno"
+    assert avisos and all(m["destino"] == destino for m in avisos)
     valor = {"abasto_ref": avisos[0]["referencia"], "respuesta": "dale"}
+    # Otra persona u otro inquilino en esa conversación no aprueba: el remitente es parte del canal verificado.
+    for intruso in (_base_teams(aad="aad-intruso"), _base_teams(tenant="tenant-dos")):
+        assert _actividad_teams(cuentas, clave, intruso | {"id": "i1", "text": "dale", "value": valor}).json()["aplicados"] == 0
     r = _actividad_teams(cuentas, clave, base | {"id": "a2", "text": "dale", "value": valor})
     assert r.json()["aplicados"] == 1
     assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=avisos[0]["orden_id"]) == "aprobada"
     # Otra conversación con la misma referencia no aprueba (la conversación es la verificada).
-    r = _actividad_teams(cuentas, clave, base | {"id": "a3", "conversation": {"id": "19:otra"}, "value": valor})
+    r = _actividad_teams(cuentas, clave, _base_teams(conversacion="a:otra") | {"id": "a3", "value": valor})
     assert r.json()["aplicados"] == 0
+
+
+@pytest.mark.bd
+def test_teams_tope_de_intentos_de_vinculo_por_persona_de_teams(cuentas: Any, bot_teams: Any) -> None:
+    """Probar códigos se corta por persona de Teams (`tasa_vinculos_teams_por_hora` = 10), no por la IP de Microsoft."""
+    clave = bot_teams
+    _, cab = _empresa(cuentas, "Canal Teams Tope", "canalteamstope@abasto.test")
+    codigo = cuentas.cliente.post(f"{CANALES}/teams", headers=cab).json()["codigo"]
+    otro = "ZZZZ-ZZZZ-ZZZZ" if codigo != "ZZZZ-ZZZZ-ZZZZ" else "YYYY-YYYY-YYYY"
+    atacante = _base_teams(conversacion="a:conv-atacante", aad="aad-atacante")
+    for i in range(10):
+        assert _actividad_teams(cuentas, clave, atacante | {"id": f"t{i}", "text": otro}).json()["aplicados"] == 0
+    # Agotado su cupo, ni el código correcto le sirve; la dueña, con su propia cuenta de Teams, sí vincula.
+    assert _actividad_teams(cuentas, clave, atacante | {"id": "t10", "text": codigo}).json()["aplicados"] == 0
+    assert _actividad_teams(cuentas, clave, _base_teams() | {"id": "t11", "text": codigo}).json()["aplicados"] == 1
+
+
+@pytest.mark.bd
+def test_dos_codigos_de_teams_vigentes_no_pueden_ser_iguales(cuentas: Any) -> None:
+    a, _ = _empresa(cuentas, "Teams Unico A", "teamsunico.a@abasto.test")
+    b, _ = _empresa(cuentas, "Teams Unico B", "teamsunico.b@abasto.test")
+    insertar = (
+        "INSERT INTO abasto.canal_persona (empresa_id, usuario_id, canal, codigo_hash, codigo_vence_en, intentos) "
+        "VALUES (%(e)s, %(u)s, 'teams', 'mismo-hash', now() + interval '10 minutes', 0)"
+    )
+    cuentas.ejecutar(insertar, e=a, u=_admin(cuentas, a).usuario_id)
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        cuentas.ejecutar(insertar, e=b, u=_admin(cuentas, b).usuario_id)
 
 
 # ------------------------------------------------------------------------------------------------------- 2FA en la API

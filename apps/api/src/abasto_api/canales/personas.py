@@ -2,12 +2,14 @@
 
 - WhatsApp: la persona escribe su número; Abasto le manda un código de 6 dígitos por WhatsApp (en local, a la bandeja simulada
   `/dev/whatsapp`) y la persona lo escribe en la app. Hasta confirmarlo, el número no recibe avisos.
-- Teams: la app le muestra un código y la persona se lo escribe al bot de Abasto en Teams; el webhook lo reconoce
-  (`app.canal_por_codigo`) y guarda la conversación (`service_url|conversacion_id`) de esa persona en esa empresa.
+- Teams: la app le muestra un código de 12 caracteres (unos 59 bits al azar, `XXXX-XXXX-XXXX`; único entre los vigentes) y la
+  persona se lo escribe al bot de Abasto en su chat personal de Teams; el webhook lo reconoce (`app.canal_por_codigo`) y guarda
+  la conversación, la persona de Entra ID y el inquilino (`service_url|conversacion_id|aad_object_id|tenant_id`) de esa persona
+  en esa empresa. Un código de 6 dígitos se adivinaba por fuerza bruta entre todas las empresas (revisión de seguridad A1).
 
 Solo la propia persona escribe su fila (RLS restrictiva). Se guarda el SHA-256 del código, nunca el código. `destino_hash` es el
-SHA-256 de `canal:clave` (el número E.164 o el id de la conversación),
-lo único que busca el webhook entrante, que no tiene empresa.
+SHA-256 de `canal:clave` (el número E.164, o `conversacion_id|aad_object_id|tenant_id` en Teams), lo único que busca el webhook
+entrante, que no tiene empresa: una respuesta de otra persona u otro inquilino en la misma conversación no calza.
 """
 
 import hashlib
@@ -56,7 +58,7 @@ def numero_normalizado(numero: str) -> str:
 
 
 def clave_de_destino(canal: str, destino: str) -> str:
-    """La parte del destino que identifica a la persona en el canal: el número, o el id de la conversación de Teams."""
+    """La parte del destino que identifica a la persona en el canal: el número, o `conversacion|aad|tenant` en Teams."""
     if canal == "teams":
         return destino.partition("|")[2] or destino
     return re.sub(r"\D", "", destino)
@@ -68,6 +70,24 @@ def hash_de_destino(canal: str, destino: str) -> str:
 
 def nuevo_codigo() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
+
+
+ALFABETO_TEAMS: Final = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+"""Sin `I`, `L`, `O`, `0` ni `1`, que se confunden al copiarlos a mano."""
+LARGO_CODIGO_TEAMS: Final = 12
+_CODIGO_TEAMS = re.compile(rf"[{ALFABETO_TEAMS}]{{{LARGO_CODIGO_TEAMS}}}")
+
+
+def nuevo_codigo_teams() -> str:
+    """`XXXX-XXXX-XXXX` con 12 caracteres al azar de `ALFABETO_TEAMS` (31^12, unos 59 bits)."""
+    crudo = "".join(secrets.choice(ALFABETO_TEAMS) for _ in range(LARGO_CODIGO_TEAMS))
+    return "-".join(crudo[i : i + 4] for i in range(0, LARGO_CODIGO_TEAMS, 4))
+
+
+def codigo_teams_normalizado(texto: str) -> str | None:
+    """El código sin espacios ni guiones y en mayúsculas, si tiene la forma de un código de Teams; si no, `None`."""
+    limpio = re.sub(r"[\s\-]", "", texto).upper()
+    return limpio if _CODIGO_TEAMS.fullmatch(limpio) else None
 
 
 def enmascarar(canal: str, destino: str | None) -> str | None:
@@ -134,8 +154,10 @@ async def iniciar_whatsapp(sesion: AsyncSession, usuario_id: UUID, numero: str) 
 
 async def iniciar_teams(sesion: AsyncSession, usuario_id: UUID) -> str:
     """Un código para escribirle al bot de Teams. La conversación anterior, si había, sigue hasta que llegue la nueva."""
-    codigo = nuevo_codigo()
-    await _guardar_codigo(sesion, usuario_id, "teams", codigo, None)
+    codigo = nuevo_codigo_teams()
+    normalizado = codigo_teams_normalizado(codigo)
+    assert normalizado is not None
+    await _guardar_codigo(sesion, usuario_id, "teams", normalizado, None)
     return codigo
 
 
@@ -171,17 +193,24 @@ async def confirmar(sesion: AsyncSession, usuario_id: UUID, canal: str, codigo: 
     return next(e for e in await listar(sesion, usuario_id) if e.canal == canal)
 
 
-async def vincular_teams(sesion: AsyncSession, usuario_id: UUID, service_url: str, conversacion_id: str) -> None:
-    """El webhook de Teams, ya en el contexto de la persona dueña del código: guarda su conversación como verificada."""
-    destino = f"{service_url.rstrip('/')}|{conversacion_id}"
-    await sesion.execute(
-        text(
-            "UPDATE abasto.canal_persona SET destino = :d, destino_hash = :dh, verificado_en = now(), codigo_hash = NULL, "
-            "codigo_vence_en = NULL, intentos = 0, actualizado_en = now() WHERE usuario_id = :u AND canal = 'teams'"
-        ),
-        {"u": usuario_id, "d": destino, "dh": hash_de_destino("teams", destino)},
-    )
+async def vincular_teams(sesion: AsyncSession, usuario_id: UUID, service_url: str, clave: str, codigo_hash: str) -> bool:
+    """El webhook de Teams, ya en el contexto de la persona dueña del código: guarda su conversación personal (con su persona
+    de Entra ID y su inquilino, `clave`) como verificada. `False` si el código ya no es el vigente (pidió otro o venció)."""
+    destino = f"{service_url.rstrip('/')}|{clave}"
+    hecho = (
+        await sesion.execute(
+            text(
+                "UPDATE abasto.canal_persona SET destino = :d, destino_hash = :dh, verificado_en = now(), codigo_hash = NULL, "
+                "codigo_vence_en = NULL, intentos = 0, actualizado_en = now() "
+                "WHERE usuario_id = :u AND canal = 'teams' AND codigo_hash = :h AND codigo_vence_en > now() RETURNING id"
+            ),
+            {"u": usuario_id, "d": destino, "dh": hash_de_destino("teams", destino), "h": codigo_hash},
+        )
+    ).first()
+    if hecho is None:
+        return False
     await registrar_auditoria(sesion, AccionAuditada.CANAL_PERSONA_VERIFICADO, "usuario", usuario_id, None, {"canal": "teams"})
+    return True
 
 
 async def quitar(sesion: AsyncSession, usuario_id: UUID, canal: str) -> None:
