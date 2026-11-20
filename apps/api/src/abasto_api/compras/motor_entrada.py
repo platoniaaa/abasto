@@ -192,14 +192,9 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
 
 
 async def configuracion_vigente(sesion: AsyncSession) -> tuple[int, dict[str, Any]] | None:
-    """La última versión de `configuracion_motor` ya vigente (RF-MOT-140): (versión, parámetros)."""
+    """La última versión de `configuracion_motor` (RF-MOT-140): (versión, parámetros). Cada versión rige desde que se crea."""
     fila = (
-        await sesion.execute(
-            text(
-                "SELECT version, parametros FROM abasto.configuracion_motor WHERE vigente_desde <= now() "
-                "ORDER BY version DESC LIMIT 1"
-            )
-        )
+        await sesion.execute(text("SELECT version, parametros FROM abasto.configuracion_motor ORDER BY version DESC LIMIT 1"))
     ).first()
     return None if fila is None else (int(fila.version), dict(fila.parametros))
 

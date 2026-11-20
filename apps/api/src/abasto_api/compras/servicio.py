@@ -44,6 +44,9 @@ registrar_comprobacion_de_datos(
 registrar_comprobacion_de_datos(
     "recepcion", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.recepcion WHERE sucursal_id = :s)")
 )
+registrar_comprobacion_de_datos(
+    "comprometido", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.comprometido WHERE sucursal_id = :s)")
+)
 
 
 TEXTO_ESTADO_ORDEN: Final = {
