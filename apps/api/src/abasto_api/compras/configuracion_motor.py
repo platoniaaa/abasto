@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import motor_entrada, servicio
+from abasto_api.compras.planillas import ValorInvalido, leer_numero
 from abasto_api.compras.plazo_oc import GRACIA_FRACCION_PLAZO, GRACIA_MIN_DIAS_HABILES
 from abasto_api.errores import CampoInvalido, CodigoCampo, CodigoError, ErrorAbasto
 from abasto_api.sucursales.servicio import bloquear_empresa
@@ -234,9 +235,9 @@ def validar(cambios: Mapping[str, Any]) -> dict[str, Any]:
             else:
                 salida[clave] = valor
             continue
-        try:
-            numero = float(str(valor).replace(",", ".")) if not isinstance(valor, bool) else None
-        except ValueError:
+        try:  # a la chilena, como en las planillas: «10.000» es diez mil, no diez
+            numero = float(leer_numero(valor))
+        except ValorInvalido:
             numero = None
         rango = f"El valor de {clave} debe estar entre {_numero(p.minimo or 0)} y {_numero(p.maximo or 0)}."
         if numero is None or numero != numero:  # noqa: PLR0124 -- NaN
@@ -274,8 +275,12 @@ async def versiones(sesion: AsyncSession) -> list[Version]:
 
 
 def completos(parametros: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Los parámetros de una versión con los que le faltan en su valor por defecto (las versiones viejas no traen todos)."""
-    return {**valores_iniciales(), **{k: v for k, v in (parametros or {}).items() if k in POR_CLAVE}}
+    """Los parámetros de una versión con los que le faltan en su valor por defecto (las versiones viejas no traen todos).
+
+    Conserva las claves que la pantalla no edita (por ejemplo `tabla_csl` o `p_perdida`, que `configuracion_desde` sí lee): una
+    versión nueva creada desde la pantalla no las borra y el «antes» de la vista previa es lo mismo que usa la corrida.
+    """
+    return {**valores_iniciales(), **(parametros or {})}
 
 
 def diferencias(antes: Mapping[str, Any], despues: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -310,30 +315,54 @@ def _huella(*partes: Any) -> str:
     return hashlib.sha256(json.dumps(partes, sort_keys=True, default=str).encode()).hexdigest()
 
 
+_EDITABLES_LEIDAS: Final = (
+    "producto",
+    "producto_proveedor",
+    "proveedor",
+    "sucursal",
+    "orden_compra",
+    "orden_compra_linea",
+    "recepcion",
+    "recepcion_linea",
+    "traslado",
+    "traslado_linea",
+    "politica_asignada",
+    "producto_equivalencia",
+    "comprometido",
+)
+"""Tablas que lee el motor (o la red de traslados) con `actualizado_en`: un cambio en cualquier fila mueve su máximo."""
+
+
+def _parte(tabla: str, columnas: str) -> str:
+    return f"(SELECT concat_ws('/', count(*), {columnas}) FROM abasto.{tabla}) AS {tabla}"
+
+
+_HUELLA_DATOS = text(
+    "SELECT "
+    + ", ".join(
+        [
+            *(_parte(t, "max(actualizado_en)") for t in _EDITABLES_LEIDAS),
+            # Subir de nuevo un período de ventas borra e inserta: `creado_en` cambia. La foto de stock se reescribe en su lugar,
+            # así que entra fila por fila: la misma suma repartida distinto entre productos también cambia la huella.
+            _parte("venta", "sum(cantidad), max(fecha), max(creado_en)"),
+            _parte(
+                "foto_stock",
+                "md5(string_agg(concat_ws(':', producto_id, sucursal_id, fecha_datos, stock_fisico), ',' "
+                "ORDER BY producto_id, sucursal_id, fecha_datos))",
+            ),
+            _parte("traslado_recepcion", "max(creado_en)"),
+            "(SELECT concat_ws('/', count(*), max(actualizado_en)) FROM abasto.carga_previa "
+            "WHERE estado = 'confirmada') AS cargas",
+            "(SELECT concat_ws('/', count(*), max(fecha)) FROM abasto.feriado) AS feriados",
+        ]
+    )
+)
+
+
 async def huella_de_datos(sesion: AsyncSession) -> str:
-    """Una huella de los datos que lee el motor: cambia si llegan ventas, stock, comprometido, OC, políticas o equivalencias."""
-    fila = (
-        await sesion.execute(
-            text(
-                """
-                SELECT (SELECT count(*) || '/' || coalesce(sum(cantidad)::text, '') || '/' || coalesce(max(fecha)::text, '')
-                          FROM abasto.venta) AS venta,
-                       (SELECT count(*) || '/' || coalesce(sum(stock_fisico)::text, '') || '/'
-                               || coalesce(max(fecha_datos)::text, '') FROM abasto.foto_stock) AS stock,
-                       (SELECT count(*) || '/' || coalesce(sum(cantidad)::text, '') || '/'
-                               || coalesce(max(actualizado_en)::text, '')
-                          FROM abasto.comprometido) AS comprometido,
-                       (SELECT count(*) FROM abasto.recepcion) AS recepciones,
-                       (SELECT count(*) || '/' || coalesce(max(actualizado_en)::text, '') FROM abasto.orden_compra) AS oc,
-                       (SELECT count(*) || '/' || coalesce(max(actualizado_en)::text, '')
-                          FROM abasto.politica_asignada) AS politica,
-                       (SELECT count(*) || '/' || coalesce(max(actualizado_en)::text, '')
-                          FROM abasto.producto_equivalencia) AS equivalencia
-                """
-            )
-        )
-    ).one()
-    return _huella(*fila)
+    """Una huella de todo lo que lee el motor (RF-MOT-142.CA4): ventas, stock, comprometido, maestros con costos y plazos,
+    sucursales y su calendario, feriados, OC, recepciones, traslados, políticas, equivalencias y cada carga aceptada."""
+    return _huella(*(await sesion.execute(_HUELLA_DATOS)).one())
 
 
 async def tiene_corrida(sesion: AsyncSession) -> bool:

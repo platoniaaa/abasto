@@ -208,11 +208,17 @@ async def configuracion_vigente(sesion: AsyncSession) -> tuple[int, dict[str, An
 
 
 async def _comprometidos(sesion: AsyncSession, fecha_datos: date) -> dict[tuple[str, str], float]:
-    """El comprometido de la última fecha de datos de cada producto × sucursal, hasta la fecha de la corrida."""
+    """El comprometido de la última fecha de datos de cada producto × sucursal, hasta la fecha de la corrida.
+
+    No vale uno anterior a la última foto de stock del par: una foto nueva sin comprometido queda sin ese dato
+    (02 RF-DAT-110.CA3), no hereda el de la foto anterior, que ya se pudo haber retirado.
+    """
     filas = await sesion.execute(
         text(
-            "SELECT DISTINCT ON (producto_id, sucursal_id) producto_id, sucursal_id, cantidad FROM abasto.comprometido "
-            "WHERE fecha_datos <= :d ORDER BY producto_id, sucursal_id, fecha_datos DESC"
+            "SELECT DISTINCT ON (c.producto_id, c.sucursal_id) c.producto_id, c.sucursal_id, c.cantidad "
+            "FROM abasto.comprometido c WHERE c.fecha_datos <= :d AND c.fecha_datos >= coalesce((SELECT max(f.fecha_datos) "
+            "FROM abasto.foto_stock f WHERE f.producto_id = c.producto_id AND f.sucursal_id = c.sucursal_id "
+            "AND f.fecha_datos <= :d), c.fecha_datos) ORDER BY c.producto_id, c.sucursal_id, c.fecha_datos DESC"
         ),
         {"d": fecha_datos},
     )
@@ -231,7 +237,7 @@ async def _politicas(sesion: AsyncSession) -> list[Any]:
         await sesion.execute(
             text(
                 "SELECT alcance, sucursal_id, segmento_codigo, proveedor_id, producto_id, modo, csl_objetivo, minimo_fijo, "
-                "piso, motivo FROM abasto.politica_asignada WHERE eliminado_en IS NULL"
+                "piso, motivo FROM abasto.politica_asignada WHERE eliminado_en IS NULL ORDER BY creado_en, id"
             )
         )
     )

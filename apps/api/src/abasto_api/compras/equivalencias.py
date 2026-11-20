@@ -128,7 +128,13 @@ async def crear(sesion: AsyncSession, d: DatosEquivalencia) -> UUID:
         "producto_equivalencia",
         fila.id,
         None,
-        {"producto_antiguo_id": antiguo.id, "producto_nuevo_id": nuevo.id, "factor": d.factor},
+        {
+            "producto_antiguo_id": antiguo.id,
+            "producto_nuevo_id": nuevo.id,
+            "factor": d.factor,
+            "es_intercambiable": d.es_intercambiable,
+            "fecha_desde": d.fecha_desde,
+        },
     )
     return UUID(str(fila.id))
 
@@ -151,6 +157,12 @@ async def borrar(sesion: AsyncSession, equivalencia_id: UUID, revision: int) -> 
         AccionAuditada.PRODUCTO_EQUIVALENCIA_BORRADA,
         "producto_equivalencia",
         equivalencia_id,
-        {"producto_antiguo_id": fila.producto_antiguo_id, "producto_nuevo_id": fila.producto_nuevo_id, "factor": fila.factor},
+        {
+            "producto_antiguo_id": fila.producto_antiguo_id,
+            "producto_nuevo_id": fila.producto_nuevo_id,
+            "factor": fila.factor,
+            "es_intercambiable": fila.es_intercambiable,
+            "fecha_desde": fila.fecha_desde,
+        },
         {"eliminada": True},
     )

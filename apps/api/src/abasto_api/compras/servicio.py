@@ -421,6 +421,20 @@ async def _cargar_stock(sesion: AsyncSession, lectura: Lectura) -> int:
             "stocks": list(sumas.values()),
         },
     )
+    sin_dato = [c for c in sumas if c not in comprometidos]
+    if sin_dato:
+        # Subir de nuevo la foto de un día sin el comprometido de un par lo deja sin ese dato (02 RF-DAT-110.CA3): el de la
+        # foto anterior del mismo día no sigue restando.
+        await sesion.execute(
+            text(
+                """
+                DELETE FROM abasto.comprometido c
+                 USING unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[])) AS x(p, s, f)
+                 WHERE c.producto_id = x.p AND c.sucursal_id = x.s AND c.fecha_datos = x.f
+                """
+            ),
+            {"productos": [c[0] for c in sin_dato], "sucursales": [c[1] for c in sin_dato], "fechas": [c[2] for c in sin_dato]},
+        )
     if comprometidos:
         await sesion.execute(
             text(

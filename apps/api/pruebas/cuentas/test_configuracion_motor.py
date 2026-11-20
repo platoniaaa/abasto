@@ -285,6 +285,21 @@ def test_la_planilla_de_stock_trae_el_comprometido(cuentas: Any) -> None:
     )
     assert not r.json()["aceptada"] and "negativo" in r.json()["errores"][0]["mensaje"]
 
+    # Subir de nuevo la foto del mismo día sin la columna la deja sin comprometido: el 15 ya no resta (RF-DAT-110.CA3).
+    assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], [["A1", 30, "2026-03-18"]]))["aceptada"]
+    assert cuentas.filas("SELECT cantidad FROM abasto.comprometido WHERE empresa_id = %(e)s", e=empresa) == []
+    _calcular(cuentas, cab)
+    fila = _fila(cuentas, cab)
+    assert fila["sugerido"] == 36 and "COMPROMETIDO_SIN_DATO" in fila["banderas"]
+    # Una foto posterior sin la columna no hereda el comprometido de la anterior.
+    assert _subir(cuentas, cab, "stock", planilla)["aceptada"]
+    _calcular(cuentas, cab)
+    assert "COMPROMETIDO_SIN_DATO" not in _fila(cuentas, cab)["banderas"]
+    assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], [["A1", 30, "2026-03-19"]]))["aceptada"]
+    _calcular(cuentas, cab)
+    assert "COMPROMETIDO_SIN_DATO" in _fila(cuentas, cab)["banderas"]
+    assert cuentas.filas("SELECT cantidad FROM abasto.comprometido WHERE empresa_id = %(e)s", e=empresa) == [(15,)]
+
 
 @pytest.mark.bd
 @pytest.mark.criterio("RNF-PLAT-003.CA2")
@@ -327,5 +342,127 @@ def test_una_empresa_no_ve_ni_toca_las_entradas_del_motor_de_otra(cuentas: Any) 
     # B no puede apuntar a productos de A por su código: no existen en B.
     r = _post(cuentas, cab_b, "politicas", {"alcance": "producto", "producto_codigo": "A1", "piso": "1", "motivo": "x"})
     assert (r.status_code, r.json()["error"]["campos"][0]["campo"]) == (422, "producto_codigo")
+    # Ni con el id de una sucursal de A.
+    sucursal_a = cuentas.sucursal_principal(empresa_a)
+    r = _post(
+        cuentas,
+        cab_b,
+        "politicas",
+        {"alcance": "proveedor", "proveedor_codigo": "PV1", "sucursal_id": str(sucursal_a), "piso": "1", "motivo": "x"},
+    )
+    assert r.status_code == 422, r.text
     assert len(cuentas.cliente.get("/api/v1/politicas", headers=cab_a).json()["datos"]) == 1
     assert cuentas.valor("SELECT max(version) FROM abasto.configuracion_motor WHERE empresa_id = %(e)s", e=empresa_a) == 2
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-MOT-075.CA1", "RF-MOT-076.CA3")
+def test_una_regla_por_alcance_numeros_a_la_chilena_y_cobertura(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Regla Unica")
+    sucursal = cuentas.sucursal_principal(empresa)
+    productos = [["A1", "Producto A", 1000, "PV1"], ["B1", "Producto B", 1000, "PV1"]]
+    assert _subir(cuentas, cab, "productos", _xlsx(["SKU", "Glosa", "Costo", "Proveedor"], productos))["aceptada"]
+    stock = [["A1", 30, "2026-03-18"], ["B1", 10, "2026-03-18"]]
+    assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], stock))["aceptada"]
+    _calcular(cuentas, cab)
+
+    # «1.000» escrito a la chilena es mil, no uno: CA3 avisa (200 días hábiles con DD 5).
+    regla = {"alcance": "producto", "producto_codigo": "A1", "modo": "minimo_fijo", "minimo_fijo": "1.000", "motivo": "pactado"}
+    r = _post(cuentas, cab, "politicas", regla)
+    assert (r.status_code, r.json()["error"]["mensaje"]) == (409, "Ojo: 1.000 unidades son 200 días hábiles de venta."), r.text
+    r = _post(cuentas, cab, "politicas", {**regla, "confirmar_cobertura": True})
+    assert r.status_code == 201, r.text
+    politica = r.json()["id"]
+    assert cuentas.cliente.get("/api/v1/politicas", headers=cab).json()["datos"][0]["minimo_fijo"] == 1000
+    r = _post(cuentas, cab, "politicas", {**regla, "minimo_fijo": "1.000.5"})
+    assert (r.status_code, r.json()["error"]["campos"][0]["campo"]) == (422, "minimo_fijo"), r.text
+
+    # Una sola regla vigente por alcance: la segunda se rechaza con su texto; con sucursal es otro alcance.
+    r = _post(cuentas, cab, "politicas", {**regla, "minimo_fijo": "50"})
+    assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["mensaje"]) == (
+        409,
+        "CONFLICTO_UNICIDAD",
+        "Ya hay una regla para el producto A1: cámbiala en vez de crear otra.",
+    ), r.text
+    assert _post(cuentas, cab, "politicas", {**regla, "minimo_fijo": "50", "sucursal_id": str(sucursal)}).status_code == 201
+    base = {"alcance": "empresa", "csl_objetivo": "0,9", "motivo": "base"}
+    assert _post(cuentas, cab, "politicas", base).status_code == 201
+    r = _post(cuentas, cab, "politicas", {**base, "csl_objetivo": "0,95"})
+    assert (r.status_code, r.json()["error"]["mensaje"]) == (
+        409,
+        "Ya hay una regla para toda la empresa: cámbiala en vez de crear otra.",
+    )
+    # La base también lo impide (dos altas a la vez no pasan las dos).
+    with pytest.raises(Exception, match="uq_politica_asignada_alcance_vigente"):
+        cuentas.ejecutar(
+            "INSERT INTO abasto.politica_asignada (empresa_id, alcance, csl_objetivo, motivo) "
+            "VALUES (%(e)s, 'empresa', 0.95, 'x')",
+            e=empresa,
+        )
+
+    # Cambiar solo el motivo no vuelve a pedir la confirmación de cobertura; cambiar el mínimo sí.
+    r = cuentas.cliente.patch(f"/api/v1/politicas/{politica}", json={"motivo": "con el cliente"}, headers=_con(cab, 1))
+    assert r.status_code == 204, r.text
+    r = cuentas.cliente.patch(f"/api/v1/politicas/{politica}", json={"minimo_fijo": "2.000"}, headers=_con(cab, 2))
+    assert (r.status_code, r.json()["error"]["mensaje"]) == (409, "Ojo: 2.000 unidades son 400 días hábiles de venta."), r.text
+    # Una regla borrada deja libre su alcance.
+    assert _post(cuentas, cab, f"politicas/{politica}/borrar", None, revision=2).status_code == 204
+    assert _post(cuentas, cab, "politicas", {**regla, "confirmar_cobertura": True}).status_code == 201
+
+    # Sin venta, cualquier mínimo es demasiado: también se avisa.
+    r = _post(cuentas, cab, "politicas", {"alcance": "producto", "producto_codigo": "B1", "piso": "10", "motivo": "x"})
+    assert (r.status_code, r.json()["error"]["codigo"]) == (409, "CONFIRMACION_REQUERIDA"), r.text
+    assert "no se alcanzan a vender" in r.json()["error"]["mensaje"]
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-MOT-140.CA3", "RF-MOT-142.CA4", "RF-MOT-141.CA1")
+def test_la_confirmacion_ve_los_datos_que_mueven_la_vista_previa(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Huella Uno")
+    carla = cuentas.persona("carla.huella@abasto.test", "Carla")
+    cuentas.miembro(empresa, carla, "comprador")
+    cab_c = cuentas.cabeceras(carla, empresa)
+    _calcular(cuentas, cab)
+
+    # «10.000» pesos son diez mil, y «1.000.001» queda fuera de rango (no es 1,000001).
+    fuera = {"parametros": {"contra_pedido_costo_extra_clp": "1.000.001"}, "motivo": "prueba"}
+    r = _post(cuentas, cab, "motor/configuracion/versiones", fuera)
+    assert (r.status_code, r.json()["error"]["campos"][0]["codigo"]) == (422, "FUERA_DE_RANGO"), r.text
+    cambio = {"contra_pedido_costo_extra_clp": "10.000"}
+
+    # El Comprador ve la configuración pero no prueba ni confirma.
+    assert cuentas.cliente.get("/api/v1/motor/configuracion", headers=cab_c).status_code == 200
+    r = cuentas.cliente.post("/api/v1/motor/configuracion/vista_previa", json={"parametros": cambio}, headers=cab_c)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SIN_PERMISO")
+    r = _post(cuentas, cab_c, "motor/configuracion/versiones", {"parametros": cambio, "motivo": "prueba"})
+    assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SIN_PERMISO")
+
+    def probar() -> dict[str, Any]:
+        previa = cuentas.cliente.post("/api/v1/motor/configuracion/vista_previa", json={"parametros": cambio}, headers=cab).json()
+        assert previa["parametros"]["contra_pedido_costo_extra_clp"] == 10000
+        return {"parametros": cambio, "motivo": "costos", "huella": previa["huella"], "huella_datos": previa["huella_datos"]}
+
+    # Un costo nuevo en la planilla de productos cambia los montos de la prueba: se pide confirmar.
+    confirmar = probar()
+    nuevo_costo = _xlsx(["SKU", "Glosa", "Costo", "Proveedor"], [["A1", "Producto A", 1200, "PV1"]])
+    assert _subir(cuentas, cab, "productos", nuevo_costo)["aceptada"]
+    r = _post(cuentas, cab, "motor/configuracion/versiones", confirmar)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (409, "CONFIRMACION_REQUERIDA"), r.text
+
+    # La misma foto de stock con el mismo total, repartido distinto entre productos, también.
+    assert _subir(cuentas, cab, "productos", _xlsx(["SKU", "Glosa", "Costo", "Proveedor"], [["B1", "B", 10, "PV1"]]))["aceptada"]
+    stock = _xlsx(["Producto", "Existencia", "Fecha"], [["A1", 30, "2026-03-18"], ["B1", 10, "2026-03-18"]])
+    assert _subir(cuentas, cab, "stock", stock)["aceptada"]
+    confirmar = probar()
+    stock = _xlsx(["Producto", "Existencia", "Fecha"], [["A1", 10, "2026-03-18"], ["B1", 30, "2026-03-18"]])
+    assert _subir(cuentas, cab, "stock", stock)["aceptada"]
+    r = _post(cuentas, cab, "motor/configuracion/versiones", confirmar)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (409, "CONFIRMACION_REQUERIDA"), r.text
+
+    # Sin cambios entre la prueba y la confirmación, se guarda el valor leído a la chilena.
+    r = _post(cuentas, cab, "motor/configuracion/versiones", probar())
+    assert (r.status_code, r.json()) == (201, {"version": 2}), r.text
+    parametros = cuentas.valor(
+        "SELECT parametros FROM abasto.configuracion_motor WHERE empresa_id = %(e)s AND version = 2", e=empresa
+    )
+    assert parametros["contra_pedido_costo_extra_clp"] == 10000
