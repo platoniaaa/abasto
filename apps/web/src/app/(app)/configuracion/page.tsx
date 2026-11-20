@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { llamarApi } from "../../../lib/api";
 import { enlaceDeInvitacionLocal } from "../../../lib/buzon_local";
 import { esRolAdministrador, rolConSucursales } from "../../../lib/permisos";
+import { puedo } from "../../../lib/rol";
 
 type Empresa = { revision: number; nombre_fantasia: string; razon_social: string | null; rut: string | null; rubro: string | null };
 type Sucursal = { id: string; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean; rol: string };
@@ -76,6 +77,7 @@ async function cambiarRol(id: string, revision: number, datos: FormData) {
 
 export default async function Configuracion({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { error, ok } = await searchParams;
+  const [verMotor, verProductos] = await Promise.all([puedo("motor.ver"), puedo("productos.ver")]);
   const [e, s, m, i] = await Promise.all([
     llamarApi<Empresa>("/api/v1/empresa"),
     llamarApi<Sucursales>("/api/v1/sucursales"),
@@ -96,6 +98,16 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      {(verMotor || verProductos) && (
+        <section className="tarjeta mb" aria-labelledby="t-calc">
+          <h2 id="t-calc">Cálculo de las sugerencias</h2>
+          <ul className="lista-limpia">
+            {verMotor && <li className="fila-dato"><Link href="/configuracion/politicas">Reglas del cálculo</Link><span className="sec">Excepciones por empresa, segmento, proveedor o producto</span></li>}
+            {verProductos && <li className="fila-dato"><Link href="/configuracion/equivalencias">Equivalencias de productos</Link><span className="sec">Códigos que reemplazan a otros</span></li>}
+            {verMotor && <li className="fila-dato"><Link href="/configuracion/motor">Configuración del cálculo</Link><span className="sec">Parámetros con versiones y vista previa</span></li>}
+          </ul>
+        </section>
+      )}
       <section className="tarjeta mb" aria-labelledby="t-emp">
         <h2 id="t-emp">Datos de la empresa</h2>
         <form action={guardarEmpresa.bind(null, empresa.revision)}>
