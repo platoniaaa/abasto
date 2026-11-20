@@ -180,7 +180,8 @@ export default async function ConfiguracionMotor({ searchParams }: { searchParam
       {previa?.ok && prueba && <ResultadoPrueba previa={previa.datos} prueba={prueba} datosNuevos={datos_nuevos === "1"} />}
       <section className="tarjeta mb" aria-labelledby="t-param">
         <h2 id="t-param">Parámetros{config.version_vigente !== null && <span className="sec"> · versión {config.version_vigente}</span>}</h2>
-        <form action={probar.bind(null, actuales)}>
+        {/* La clave vuelve a montar el formulario con cada versión: los campos muestran siempre lo vigente. */}
+        <form key={`v${config.version_vigente ?? 0}`} action={probar.bind(null, actuales)}>
           {grupos.map((g) => (
             <fieldset className="mb" key={g}>
               <legend>{g}</legend>
