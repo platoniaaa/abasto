@@ -6,7 +6,8 @@
     gracia     = ⌈máx(`oc_gracia_min_dias_habiles`; `oc_gracia_fraccion_plazo` × L)⌉                          [días hábiles]
     atrasada   ⇔ saldo > 0 ∧ sumar_habiles(base, gracia) < hoy, con base = fecha confirmada por el proveedor o la esperada
 
-TODO(definitiva): las dos claves de gracia por empresa (nivel E de 00 §8.1); hoy valen sus valores por defecto.
+Las dos claves de gracia son de la empresa (nivel E de 00 §8.1): salen de la versión vigente de `configuracion_motor` y, sin
+versión o sin la clave, valen sus valores por defecto.
 """
 
 import math
@@ -17,7 +18,7 @@ from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_api.compras.motor_entrada import calendarios, leer_proveedores
+from abasto_api.compras.motor_entrada import calendarios, configuracion_vigente, leer_proveedores
 from abasto_motor.calendario import Calendario, plazo_habil_desde_corridos
 from abasto_motor.motor import Proveedor
 from abasto_motor.plazo import plazo_medido, plazo_vigente
@@ -33,6 +34,8 @@ class Plazos:
     calendarios: Mapping[str, Calendario]
     proveedores: Mapping[str, Proveedor]
     dia: date
+    gracia_min_dias_habiles: float = GRACIA_MIN_DIAS_HABILES
+    gracia_fraccion_plazo: float = GRACIA_FRACCION_PLAZO
 
     def calendario(self, sucursal_id: object) -> Calendario:
         return self.calendarios.get(str(sucursal_id), Calendario())
@@ -57,13 +60,22 @@ class Plazos:
         return self.calendario(sucursal_id).sumar_habiles(envio, math.ceil(self.l_vigente(proveedor_id, sucursal_id)))
 
     def es_atrasada(self, proveedor_id: object, sucursal_id: object, base: date, hoy: date) -> bool:
-        return self.calendario(sucursal_id).sumar_habiles(base, gracia(self.l_vigente(proveedor_id, sucursal_id))) < hoy
+        dias = gracia(self.l_vigente(proveedor_id, sucursal_id), self.gracia_min_dias_habiles, self.gracia_fraccion_plazo)
+        return self.calendario(sucursal_id).sumar_habiles(base, dias) < hoy
 
 
-def gracia(l_dias_habiles: float) -> int:
-    return math.ceil(max(GRACIA_MIN_DIAS_HABILES, GRACIA_FRACCION_PLAZO * l_dias_habiles))
+def gracia(l_dias_habiles: float, minimo: float = GRACIA_MIN_DIAS_HABILES, fraccion: float = GRACIA_FRACCION_PLAZO) -> int:
+    return math.ceil(max(minimo, fraccion * l_dias_habiles))
 
 
 async def leer_plazos(sesion: AsyncSession, dia: date) -> Plazos:
     cals = await calendarios(sesion)
-    return Plazos(cals, await leer_proveedores(sesion, cals, dia), dia)
+    vigente = await configuracion_vigente(sesion)
+    parametros = {} if vigente is None else vigente[1]
+    return Plazos(
+        cals,
+        await leer_proveedores(sesion, cals, dia),
+        dia,
+        float(parametros.get("oc_gracia_min_dias_habiles", GRACIA_MIN_DIAS_HABILES)),
+        float(parametros.get("oc_gracia_fraccion_plazo", GRACIA_FRACCION_PLAZO)),
+    )

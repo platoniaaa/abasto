@@ -22,6 +22,7 @@ from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.avisos.emision import ContenidoEvento, emitir_evento
 from abasto_api.bd.adaptador import cambiar_contexto_a_sistema
+from abasto_api.compras.configuracion_motor import crear_version_inicial
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.planes import FILA_PLAN_ASIGNADO, PLAN_DE_ALTA, asignar_plan, dias_de_prueba
 
@@ -99,17 +100,21 @@ async def _membresia_administrador(sesion: AsyncSession, empresa: EmpresaNueva) 
     await sesion.execute(_INSERTAR_MEMBRESIA, {"empresa_id": empresa.id, "usuario_id": empresa.datos.administrador_id})
 
 
+async def _configuracion_motor(sesion: AsyncSession, _empresa: EmpresaNueva) -> None:
+    await crear_version_inicial(sesion)  # 03 RF-MOT-140.CA1: la versión 1 con los valores por defecto
+
+
 PASOS_AL_CREAR_EMPRESA: tuple[PasoAlCrearEmpresa, ...] = (
     PasoAlCrearEmpresa(FILA_PLAN_ASIGNADO, FILA_PLAN_ASIGNADO, _plan_asignado),
     PasoAlCrearEmpresa("sucursal_principal", "sucursal", _sucursal_principal),
     PasoAlCrearEmpresa("membresia_administrador", "membresia", _membresia_administrador),
+    PasoAlCrearEmpresa("configuracion_motor", "configuracion_motor", _configuracion_motor),
 )
 """Los pasos del alta, en orden. Cada bloque agrega el suyo (D21)."""
 
 FILAS_PENDIENTES: Final[Mapping[str, str]] = {
     "resumen_empresa": "B2",
     "calendario": "B3",
-    "configuracion_motor": "B4",
     "correlativo": "B6",
     "onboarding": "B7",
 }

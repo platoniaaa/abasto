@@ -92,6 +92,12 @@ class Accion(StrEnum):
     TRASLADO_ENVIADO = "traslado.enviado"
     TRASLADO_RECIBIDO = "traslado.recibido"
     TRASLADO_ANULADO = "traslado.anulado"
+    POLITICA_ASIGNADA_CREADA = "politica_asignada.creada"
+    POLITICA_ASIGNADA_CAMBIADA = "politica_asignada.cambiada"
+    POLITICA_ASIGNADA_BORRADA = "politica_asignada.borrada"
+    PRODUCTO_EQUIVALENCIA_CREADA = "producto_equivalencia.creada"
+    PRODUCTO_EQUIVALENCIA_BORRADA = "producto_equivalencia.borrada"
+    CONFIGURACION_MOTOR_VERSION_CREADA = "configuracion_motor.version_creada"
     PROVEEDOR_CORREO_CAMBIADO = "proveedor.correo_cambiado"
     ABASTIN_REVISION_HECHA = "abastin.revision_hecha"
     ABASTIN_APROBACION_CONFIGURADA = "abastin.aprobacion_configurada"
@@ -208,6 +214,12 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.TRASLADO_ENVIADO: "Despachó un traslado",
     Accion.TRASLADO_RECIBIDO: "Registró la recepción de un traslado",
     Accion.TRASLADO_ANULADO: "Anuló un traslado",
+    Accion.POLITICA_ASIGNADA_CREADA: "Creó una regla de política del motor",
+    Accion.POLITICA_ASIGNADA_CAMBIADA: "Cambió una regla de política del motor",
+    Accion.POLITICA_ASIGNADA_BORRADA: "Borró una regla de política del motor",
+    Accion.PRODUCTO_EQUIVALENCIA_CREADA: "Creó una equivalencia de productos",
+    Accion.PRODUCTO_EQUIVALENCIA_BORRADA: "Borró una equivalencia de productos",
+    Accion.CONFIGURACION_MOTOR_VERSION_CREADA: "Creó una versión de la configuración del motor",
     Accion.PROVEEDOR_CORREO_CAMBIADO: "Cambió el correo de pedidos de un proveedor",
     Accion.ABASTIN_REVISION_HECHA: "Abastin revisó los datos y armó sus propuestas de órdenes de compra",
     Accion.ABASTIN_APROBACION_CONFIGURADA: "Cambió cómo se aprueban las propuestas de Abastin",

@@ -88,6 +88,9 @@ class Accion(StrEnum):
     TRASLADOS_APROBAR = "traslados.aprobar"
     TRASLADOS_DESPACHAR = "traslados.despachar"
     TRASLADOS_RECIBIR = "traslados.recibir"
+    MOTOR_VER = "motor.ver"
+    MOTOR_EDITAR = "motor.editar"
+    EQUIVALENCIAS_EDITAR = "equivalencias.editar"
 
 
 FILA_DE_01: Mapping[Accion, str] = MappingProxyType(
@@ -185,6 +188,9 @@ TEXTO_DE_ACCION: Mapping[Accion, str] = MappingProxyType(
         Accion.TRASLADOS_APROBAR: "aprobar traslados",
         Accion.TRASLADOS_DESPACHAR: "preparar y despachar traslados",
         Accion.TRASLADOS_RECIBIR: "recibir traslados",
+        Accion.MOTOR_VER: "ver las políticas y la configuración del motor",
+        Accion.MOTOR_EDITAR: "cambiar las políticas y la configuración del motor",
+        Accion.EQUIVALENCIAS_EDITAR: "cambiar las equivalencias de productos",
     }
 )
 
@@ -240,6 +246,12 @@ EXPLICITAS: Mapping[Accion, frozenset[Actor]] = MappingProxyType(
         Accion.TRASLADOS_APROBAR: frozenset({_ADM}),
         Accion.TRASLADOS_DESPACHAR: frozenset({_ADM, _ENC}),
         Accion.TRASLADOS_RECIBIR: frozenset({_ADM, _ENC}),
+        # Políticas (03 RF-MOT-076.CA1) y configuración del motor (RF-MOT-141.CA1): las cambia el Administrador (y el soporte LE),
+        # el Comprador las ve y el Encargado no ve esas pantallas. Equivalencias (02 RF-DAT-140): las cambia el Administrador (y
+        # el soporte LE); se ven con `productos.ver`.
+        Accion.MOTOR_VER: frozenset({_SL, _SLE, _ADM, _COM}),
+        Accion.MOTOR_EDITAR: frozenset({_SLE, _ADM}),
+        Accion.EQUIVALENCIAS_EDITAR: frozenset({_SLE, _ADM}),
     }
 )
 """Los actores de cada acción, tal como los dan 01 §3.5 y 00 §9 (las seis columnas de la tabla del plan)."""

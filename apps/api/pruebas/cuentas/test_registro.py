@@ -248,11 +248,11 @@ def test_pasos_al_crear_empresa_y_filas_pendientes() -> None:
         ("plan_asignado", "plan_asignado"),
         ("sucursal_principal", "sucursal"),
         ("membresia_administrador", "membresia"),
+        ("configuracion_motor", "configuracion_motor"),
     ]
     assert crear.FILAS_PENDIENTES == {
         "resumen_empresa": "B2",
         "calendario": "B3",
-        "configuracion_motor": "B4",
         "correlativo": "B6",
         "onboarding": "B7",
     }

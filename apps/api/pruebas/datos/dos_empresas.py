@@ -322,7 +322,8 @@ def _cargas_previas(con: Con, e: EmpresaDelConjunto, n: int) -> None:
 
 # El orden importa: las fábricas de compras, motor y conversaciones leen lo que dejó `_catalogo`.
 def _entradas_motor(con: Con, e: EmpresaDelConjunto, n: int) -> None:
-    """Comprometido por sucursal, una equivalencia (con un segundo producto), una política y la versión 1 de la configuración."""
+    """Comprometido por sucursal, una equivalencia (con un segundo producto), una política y una versión de la configuración
+    (la 1 si la empresa no nació por la API)."""
     producto = _producto(con, e)
     for sucursal in e.sucursales:
         con.execute(
@@ -349,8 +350,8 @@ def _entradas_motor(con: Con, e: EmpresaDelConjunto, n: int) -> None:
         )
     con.execute(
         "INSERT INTO abasto.configuracion_motor (empresa_id, version, parametros, motivo) "
-        "VALUES (%s, 1, '{}'::jsonb, 'valores iniciales')",
-        (e.id,),
+        "SELECT %s, coalesce(max(version), 0) + 1, '{}'::jsonb, 'prueba' FROM abasto.configuracion_motor WHERE empresa_id = %s",
+        (e.id, e.id),
     )
 
 

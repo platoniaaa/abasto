@@ -399,9 +399,12 @@ async def _cargar_stock(sesion: AsyncSession, lectura: Lectura) -> int:
     await _ubicacion_de_sucursales(sesion, resueltas)
     # Varias bodegas internas del mismo producto se suman (02 RF-DAT-071).
     sumas: dict[tuple[UUID, UUID, date], Decimal] = {}
+    comprometidos: dict[tuple[UUID, UUID, date], Decimal] = {}
     for fila, producto, sucursal in resueltas:
         clave = (producto, sucursal, fila.get("fecha") or hoy())
         sumas[clave] = sumas.get(clave, Decimal(0)) + fila["stock"]
+        if fila.get("comprometido") is not None:  # 02 RF-DAT-110: la columna de comprometido de la foto, si viene
+            comprometidos[clave] = comprometidos.get(clave, Decimal(0)) + fila["comprometido"]
     await sesion.execute(
         text(
             """
@@ -418,6 +421,23 @@ async def _cargar_stock(sesion: AsyncSession, lectura: Lectura) -> int:
             "stocks": list(sumas.values()),
         },
     )
+    if comprometidos:
+        await sesion.execute(
+            text(
+                """
+                INSERT INTO abasto.comprometido (producto_id, sucursal_id, fecha_datos, cantidad)
+                SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[]),
+                                     CAST(:cantidades AS numeric[]))
+                ON CONFLICT (empresa_id, sucursal_id, producto_id, fecha_datos) DO UPDATE SET cantidad = EXCLUDED.cantidad
+                """
+            ),
+            {
+                "productos": [c[0] for c in comprometidos],
+                "sucursales": [c[1] for c in comprometidos],
+                "fechas": [c[2] for c in comprometidos],
+                "cantidades": list(comprometidos.values()),
+            },
+        )
     return len(resueltas)
 
 
@@ -667,7 +687,8 @@ _SUGERENCIAS = text(
            r.costo_unitario_clp, r.es_riesgo_quiebre, r.dias_para_agotar, r.exceso, r.motivo, r.explicacion,
            a.cantidad AS cantidad_ajustada, a.motivo AS motivo_ajuste,
            coalesce(a.cantidad, r.sugerido) AS cantidad_final,
-           r.plazo_dias_habiles, r.modo, r.clase_frecuencia, r.clase_valor, r.csl_objetivo, r.semaforo, r.es_referencial,
+           r.plazo_dias_habiles, r.modo, r.origen_politica, r.clase_frecuencia, r.clase_valor, r.csl_objetivo, r.semaforo,
+           r.es_referencial,
            r.sugerido_unidades_compra, r.unidad_compra, r.banderas, r.quiebres_esperados_anio
       FROM abasto.resultado_motor r
       JOIN abasto.producto p ON p.id = r.producto_id
@@ -860,3 +881,18 @@ async def orden_para_documento(sesion: AsyncSession, orden_id: UUID) -> OrdenDoc
             LineaDocumento(x.codigo, x.descripcion, x.cantidad, x.costo_unitario_clp, x.monto_linea_clp) for x in lineas
         ),
     )
+
+
+async def filas_de_prueba(sesion: AsyncSession, parametros_propuestos: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Las filas del motor (con la red) para los datos de hoy, sin guardar nada: la vista previa de 03 RF-MOT-142.
+
+    Usa el nivel de servicio de la última corrida (o el por defecto) y `parametros_propuestos` en vez de la versión vigente
+    (con `None`, la vigente). Nunca crea una corrida ni cambia la vigente (RF-MOT-142.CA6).
+    """
+    ultima = (await sesion.execute(_CORRIDA_VIGENTE)).first()
+    nivel = float(ultima.nivel_servicio) if ultima is not None else Parametros().nivel_servicio
+    base = (await sesion.execute(_ITEMS)).all()
+    entrada = await motor_entrada.leer_entrada(sesion, list(base), nivel, parametros_propuestos)
+    filas = calcular_motor(entrada)
+    await traslados.aplicar_red(sesion, filas)
+    return filas

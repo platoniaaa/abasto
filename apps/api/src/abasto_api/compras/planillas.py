@@ -542,6 +542,14 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
         _SUCURSAL,
         Campo("stock", "Stock", leer_numero, alias=("stock fisico", "cantidad", "existencia", "saldo")),
         Campo(
+            "comprometido",
+            "Comprometido",
+            _no_negativo,
+            obligatorio=False,
+            alias=("stock comprometido", "reservado", "por retirar", "vendido por retirar", "por entregar"),
+            ayuda="Opcional: unidades vendidas por retirar o reservadas. Se restan del stock disponible (02 RF-DAT-110).",
+        ),
+        Campo(
             "fecha",
             "Fecha",
             leer_fecha,

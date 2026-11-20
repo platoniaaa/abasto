@@ -109,7 +109,7 @@ def _codigo(respuesta: Any) -> str | None:
 def _ids_al_azar() -> dict[str, str]:
     nombres = (
         "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id"
-        " solicitud_id acceso_id proveedor_id traslado_id carga_id"
+        " solicitud_id acceso_id proveedor_id traslado_id carga_id politica_id equivalencia_id"
     )
     return {"tipo": "productos", "token": uuid4().hex, "numero": "0", **{n: str(uuid4()) for n in nombres.split()}}
 
@@ -186,7 +186,7 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
     a: UUID = mundo["a"]
     empresa = EmpresaDelConjunto(a, mundo["ana"].usuario_id, (mundo["sucursal_a"],))
     hechas: set[Any] = set()
-    for tabla in ("producto", "resultado_motor", "orden_compra", "conversacion", "traslado"):
+    for tabla in ("producto", "resultado_motor", "orden_compra", "conversacion", "traslado", "politica_asignada"):
         if FABRICAS[tabla] not in hechas:
             FABRICAS[tabla](cuentas._admin, empresa, 7)
             hechas.add(FABRICAS[tabla])
@@ -229,6 +229,8 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
         "linea_id": de("orden_compra_linea"),
         "conversacion_id": de("conversacion"),
         "traslado_id": de("traslado"),
+        "politica_id": de("politica_asignada"),
+        "equivalencia_id": de("producto_equivalencia"),
         "empresa_id": str(a),
         "solicitud_id": str(solicitud),
         "acceso_id": str(cuentas._acceso_de_soporte(mundo["sa"], a, "lectura")),

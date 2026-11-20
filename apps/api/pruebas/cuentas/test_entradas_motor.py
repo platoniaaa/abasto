@@ -25,7 +25,7 @@ def test_politica_comprometido_y_version_de_configuracion(cuentas: Any) -> None:
     )
     cuentas.ejecutar(
         "INSERT INTO abasto.configuracion_motor (empresa_id, version, parametros, motivo) "
-        "VALUES (%(e)s, 1, %(j)s, 'valores iniciales')",
+        "VALUES (%(e)s, 2, %(j)s, 'cambio de prueba')",
         e=empresa,
         j=json.dumps({"poisson_lambda_max": 10}),
     )
@@ -38,7 +38,7 @@ def test_politica_comprometido_y_version_de_configuracion(cuentas: Any) -> None:
             "SELECT configuracion_version FROM abasto.corrida_motor WHERE empresa_id = %(e)s ORDER BY creado_en DESC LIMIT 1",
             e=empresa,
         )
-        == 1
+        == 2  # la versión 1 nace con la empresa (RF-MOT-140.CA1)
     )
 
     cuentas.ejecutar(

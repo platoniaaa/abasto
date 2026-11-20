@@ -41,6 +41,20 @@
       "administrador",
       "comprador"
     ],
+    "equivalencias.editar": [
+      "soporte_escritura",
+      "administrador"
+    ],
+    "motor.editar": [
+      "soporte_escritura",
+      "administrador"
+    ],
+    "motor.ver": [
+      "soporte_lectura",
+      "soporte_escritura",
+      "administrador",
+      "comprador"
+    ],
     "ordenes_compra.aprobar": [
       "administrador"
     ],
@@ -164,6 +178,9 @@
     "empresa.borrado_pedir": "pedir el borrado de la empresa",
     "empresa.editar": "editar los datos de la empresa",
     "empresa.ver": "ver los datos de la empresa",
+    "equivalencias.editar": "cambiar las equivalencias de productos",
+    "motor.editar": "cambiar las políticas y la configuración del motor",
+    "motor.ver": "ver las políticas y la configuración del motor",
     "ordenes_compra.aprobar": "aprobar órdenes de compra",
     "ordenes_compra.editar": "armar o cambiar órdenes de compra",
     "ordenes_compra.enviar": "enviar órdenes de compra",

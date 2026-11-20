@@ -10,6 +10,7 @@ TODO(definitiva): días especiales.
 """
 
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import date, timedelta
 from typing import Any
 
@@ -60,8 +61,13 @@ async def calendarios(sesion: AsyncSession) -> dict[str, Calendario]:
     }
 
 
-async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: float) -> Entrada:
-    """`base`: las filas de `servicio._ITEMS` (una por producto × sucursal con su stock disponible y su tránsito)."""
+async def leer_entrada(
+    sesion: AsyncSession, base: list[Any], nivel_servicio: float, parametros_propuestos: Mapping[str, Any] | None = None
+) -> Entrada:
+    """`base`: las filas de `servicio._ITEMS` (una por producto × sucursal con su stock disponible y su tránsito).
+
+    `parametros_propuestos` reemplaza la versión vigente de la configuración (la vista previa de RF-MOT-142).
+    """
     limites = (
         await sesion.execute(
             text(
@@ -187,8 +193,9 @@ async def leer_entrada(sesion: AsyncSession, base: list[Any], nivel_servicio: fl
     items, _ciclo = aplicar(items, await _equivalencias(sesion))
     configuracion = Configuracion(tabla_csl=tabla_desde_nivel(TABLA_CSL, nivel_servicio))
     vigente = await configuracion_vigente(sesion)
-    if vigente is not None:
-        configuracion = configuracion_desde(vigente[1], configuracion)
+    parametros = parametros_propuestos if parametros_propuestos is not None else (None if vigente is None else vigente[1])
+    if parametros is not None:
+        configuracion = configuracion_desde(parametros, configuracion)
     return Entrada(fecha_datos, items, proveedores, cals, limites.inicio, configuracion, nombres_sucursal=nombres)
 
 

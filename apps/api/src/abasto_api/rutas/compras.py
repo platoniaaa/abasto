@@ -98,6 +98,8 @@ class Sugerencia(BaseModel):
     plazo_dias_habiles: float | None = None
     modo: str | None = None
     """Política efectiva de 03 §3.8: `periodico`, `minimo_maximo`, `contra_pedido`, `minimo_fijo` o `no_comprar`."""
+    origen_politica: str | None = None
+    """De dónde sale el modo (03 RF-MOT-075.CA1): un alcance de `politica_asignada` o `arbol`."""
     clase_frecuencia: str | None = None
     clase_valor: str | None = None
     csl_objetivo: float | None = None

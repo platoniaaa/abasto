@@ -51,6 +51,13 @@ ACCIONES_DE_04 = frozenset(
         "traslado.anulado",
         # Tope mensual de IA por plan desde /plataforma (00 §7.2, decisión del fundador del 18-11-2026).
         "plan.tope_ia_cambiado",
+        # Entradas del motor (03 RF-MOT-076.CA4, RF-MOT-140.CA2; 02 RF-DAT-012), trabajo nocturno del 20-11-2026.
+        "politica_asignada.creada",
+        "politica_asignada.cambiada",
+        "politica_asignada.borrada",
+        "producto_equivalencia.creada",
+        "producto_equivalencia.borrada",
+        "configuracion_motor.version_creada",
     }
 )
 

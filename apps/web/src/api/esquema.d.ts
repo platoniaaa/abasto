@@ -672,6 +672,44 @@ export interface paths {
         patch: operations["actualizar_api_v1_empresa_patch"];
         trace?: never;
     };
+    "/api/v1/equivalencias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Equivalencias
+         * @description Las equivalencias vigentes; las que forman un ciclo vienen con REEMPLAZO_CICLO (03 RF-MOT-031.CA4).
+         */
+        get: operations["listar_equivalencias_api_v1_equivalencias_get"];
+        put?: never;
+        /** Crear Equivalencia */
+        post: operations["crear_equivalencia_api_v1_equivalencias_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equivalencias/{equivalencia_id}/borrar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Borrar Equivalencia */
+        post: operations["borrar_equivalencia_api_v1_equivalencias__equivalencia_id__borrar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indicadores/tablero": {
         parameters: {
             query?: never;
@@ -888,6 +926,66 @@ export interface paths {
          * @description Desactiva la membresía: la persona pierde el acceso desde su siguiente petición.
          */
         post: operations["desactivar_api_v1_membresias__membresia_id__desactivar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/motor/configuracion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Configuracion
+         * @description Los parámetros vigentes con su rango y el historial con lo que cambió cada versión (RF-MOT-141).
+         */
+        get: operations["ver_configuracion_api_v1_motor_configuracion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/motor/configuracion/versiones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear Version
+         * @description La versión nueva (RF-MOT-140.CA2); con `desde_version`, la vuelta a esa versión (CA4).
+         */
+        post: operations["crear_version_api_v1_motor_configuracion_versiones_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/motor/configuracion/vista_previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vista Previa
+         * @description Corre el motor con lo vigente y con lo propuesto sobre los mismos datos, sin guardar nada (RF-MOT-142).
+         */
+        post: operations["vista_previa_api_v1_motor_configuracion_vista_previa_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1647,6 +1745,61 @@ export interface paths {
          */
         put: operations["guardar_tope_ia_api_v1_plataforma_topes_ia_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/politicas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Politicas
+         * @description Las reglas propias de la empresa, de la más específica a la más general (RF-MOT-076).
+         */
+        get: operations["listar_politicas_api_v1_politicas_get"];
+        put?: never;
+        /** Crear Politica */
+        post: operations["crear_politica_api_v1_politicas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/politicas/{politica_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Cambiar Politica */
+        patch: operations["cambiar_politica_api_v1_politicas__politica_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/politicas/{politica_id}/borrar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Borrar Politica */
+        post: operations["borrar_politica_api_v1_politicas__politica_id__borrar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2713,6 +2866,18 @@ export interface components {
             /** Precio Acordado Clp */
             precio_acordado_clp?: number | string | null;
         };
+        /** CambioConfiguracion */
+        CambioConfiguracion: {
+            /** Desde Version */
+            desde_version?: number | null;
+            /**
+             * Parametros
+             * @default {}
+             */
+            parametros: {
+                [key: string]: unknown;
+            };
+        };
         /** CanalEntrada */
         CanalEntrada: {
             /**
@@ -2820,6 +2985,17 @@ export interface components {
             hora: number | null;
             /** Ultima En */
             ultima_en: string | null;
+        };
+        /** ConfiguracionSalida */
+        ConfiguracionSalida: {
+            /** Parametros */
+            parametros: components["schemas"]["ParametroSalida"][];
+            /** Tiene Corrida */
+            tiene_corrida: boolean;
+            /** Version Vigente */
+            version_vigente: number | null;
+            /** Versiones */
+            versiones: components["schemas"]["VersionSalida"][];
         };
         /** ConfirmarEntrada */
         ConfirmarEntrada: {
@@ -2937,6 +3113,14 @@ export interface components {
             id: string;
             /** Nivel Servicio */
             nivel_servicio: number;
+        };
+        /** Creado */
+        Creado: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** Creados */
         Creados: {
@@ -3221,6 +3405,25 @@ export interface components {
             mensaje: string;
             /** Numero */
             numero: number;
+        };
+        /** EquivalenciaEntrada */
+        EquivalenciaEntrada: {
+            /**
+             * Es Intercambiable
+             * @default false
+             */
+            es_intercambiable: boolean;
+            /**
+             * Factor
+             * @default 1
+             */
+            factor: number | string;
+            /** Fecha Desde */
+            fecha_desde?: string | null;
+            /** Producto Antiguo Codigo */
+            producto_antiguo_codigo: string;
+            /** Producto Nuevo Codigo */
+            producto_nuevo_codigo: string;
         };
         /** ErrorFilaSalida */
         ErrorFilaSalida: {
@@ -3722,6 +3925,29 @@ export interface components {
             /** Total */
             total: number | null;
         };
+        /** ParametroSalida */
+        ParametroSalida: {
+            /** Clave */
+            clave: string;
+            /** Defecto */
+            defecto: unknown;
+            /** Entero */
+            entero: boolean;
+            /** Grupo */
+            grupo: string;
+            /** Maximo */
+            maximo: number | null;
+            /** Minimo */
+            minimo: number | null;
+            /** Nombre */
+            nombre: string;
+            /** Opciones */
+            opciones: string[];
+            /** Unidad */
+            unidad: string;
+            /** Valor */
+            valor: unknown;
+        };
         /**
          * PedidoProveedor
          * @description Solo lo que ya trae la OC que recibió el proveedor: sin ids, correos, montos ni datos de otras OC.
@@ -3788,6 +4014,106 @@ export interface components {
             id: string;
             /** Nombre */
             nombre: string | null;
+        };
+        /** PoliticaCambio */
+        PoliticaCambio: {
+            /**
+             * Confirmar Cobertura
+             * @default false
+             */
+            confirmar_cobertura: boolean;
+            /** Csl Objetivo */
+            csl_objetivo?: number | string | null;
+            /** Minimo Fijo */
+            minimo_fijo?: number | string | null;
+            /** Modo */
+            modo?: string | null;
+            /** Motivo */
+            motivo?: string | null;
+            /** Piso */
+            piso?: number | string | null;
+            /** Revisar En */
+            revisar_en?: string | null;
+        };
+        /** PoliticaEntrada */
+        PoliticaEntrada: {
+            /** Alcance */
+            alcance: string;
+            /**
+             * Confirmar Cobertura
+             * @default false
+             */
+            confirmar_cobertura: boolean;
+            /** Csl Objetivo */
+            csl_objetivo?: number | string | null;
+            /** Minimo Fijo */
+            minimo_fijo?: number | string | null;
+            /** Modo */
+            modo?: string | null;
+            /**
+             * Motivo
+             * @default
+             */
+            motivo: string;
+            /** Piso */
+            piso?: number | string | null;
+            /** Producto Codigo */
+            producto_codigo?: string | null;
+            /** Proveedor Codigo */
+            proveedor_codigo?: string | null;
+            /** Revisar En */
+            revisar_en?: string | null;
+            /** Segmento Codigo */
+            segmento_codigo?: string | null;
+            /** Sucursal Id */
+            sucursal_id?: string | null;
+        };
+        /** PoliticaSalida */
+        PoliticaSalida: {
+            /**
+             * Actualizado En
+             * Format: date-time
+             */
+            actualizado_en: string;
+            /** Actualizado Por */
+            actualizado_por: string | null;
+            /** Alcance */
+            alcance: string;
+            /** Csl Objetivo */
+            csl_objetivo: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Minimo Fijo */
+            minimo_fijo: number | null;
+            /** Modo */
+            modo: string | null;
+            /** Motivo */
+            motivo: string;
+            /** Origen */
+            origen: string;
+            /** Piso */
+            piso: number | null;
+            /** Producto */
+            producto: string | null;
+            /** Producto Codigo */
+            producto_codigo: string | null;
+            /** Proveedor */
+            proveedor: string | null;
+            /** Proveedor Codigo */
+            proveedor_codigo: string | null;
+            /** Revisar En */
+            revisar_en: string | null;
+            /** Revision */
+            revision: number;
+            /** Segmento Codigo */
+            segmento_codigo: string | null;
+            /** Sucursal */
+            sucursal: string | null;
+            /** Sucursal Id */
+            sucursal_id: string | null;
         };
         /** PreciosCorporativo */
         PreciosCorporativo: {
@@ -4248,6 +4574,8 @@ export interface components {
             multiplo: number;
             /** Nivel Objetivo */
             nivel_objetivo: number;
+            /** Origen Politica */
+            origen_politica?: string | null;
             /** Plazo Dias */
             plazo_dias: number | null;
             /** Plazo Dias Habiles */
@@ -4482,6 +4810,52 @@ export interface components {
             mes: string;
             /** Unidades */
             unidades: number;
+        };
+        /** VersionCreada */
+        VersionCreada: {
+            /** Version */
+            version: number;
+        };
+        /** VersionEntrada */
+        VersionEntrada: {
+            /**
+             * Confirmar Con Datos Nuevos
+             * @default false
+             */
+            confirmar_con_datos_nuevos: boolean;
+            /** Desde Version */
+            desde_version?: number | null;
+            /** Huella */
+            huella?: string | null;
+            /** Huella Datos */
+            huella_datos?: string | null;
+            /** Motivo */
+            motivo: string;
+            /**
+             * Parametros
+             * @default {}
+             */
+            parametros: {
+                [key: string]: unknown;
+            };
+        };
+        /** VersionSalida */
+        VersionSalida: {
+            /** Cambios */
+            cambios: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Creado En
+             * Format: date-time
+             */
+            creado_en: string;
+            /** Creado Por */
+            creado_por: string | null;
+            /** Motivo */
+            motivo: string;
+            /** Version */
+            version: number;
         };
         /** EnvioEntrada */
         abasto_api__rutas__compras__EnvioEntrada: {
@@ -5600,6 +5974,94 @@ export interface operations {
             };
         };
     };
+    listar_equivalencias_api_v1_equivalencias_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    crear_equivalencia_api_v1_equivalencias_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EquivalenciaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Creado"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    borrar_equivalencia_api_v1_equivalencias__equivalencia_id__borrar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                equivalencia_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ver_tablero_api_v1_indicadores_tablero_get: {
         parameters: {
             query?: never;
@@ -5965,6 +6427,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembresiaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_configuracion_api_v1_motor_configuracion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfiguracionSalida"];
+                };
+            };
+        };
+    };
+    crear_version_api_v1_motor_configuracion_versiones_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionCreada"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vista_previa_api_v1_motor_configuracion_vista_previa_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioConfiguracion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -7360,6 +7912,140 @@ export interface operations {
                         [key: string]: unknown;
                     }[];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_politicas_api_v1_politicas_get: {
+        parameters: {
+            query?: {
+                alcance?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["PoliticaSalida"][];
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    crear_politica_api_v1_politicas_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoliticaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Creado"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cambiar_politica_api_v1_politicas__politica_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                politica_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoliticaCambio"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    borrar_politica_api_v1_politicas__politica_id__borrar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                politica_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

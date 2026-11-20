@@ -43,6 +43,7 @@ from abasto_api.rutas import (
     empresa,
     invitaciones,
     membresias,
+    motor,
     onboarding,
     panel_fundador,
     plan_y_soporte,
@@ -282,6 +283,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(plan_y_soporte.enrutador)
     enrutador.include_router(traslados_sugeridos.enrutador)
     enrutador.include_router(traslados.enrutador)
+    enrutador.include_router(motor.enrutador)
     app.include_router(enrutador)
 
     # El último que se agrega queda por fuera: el id de solicitud envuelve a la actividad, al límite de cuerpo y a la guarda de

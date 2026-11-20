@@ -1,7 +1,12 @@
 """Fecha esperada y gracia de RF-COM-020 en días hábiles (compras/plazo_oc.py)."""
 
+import asyncio
 from datetime import date
+from typing import Any
 
+import pytest
+
+from abasto_api.compras import plazo_oc
 from abasto_api.compras.plazo_oc import Plazos, gracia
 from abasto_motor.calendario import Calendario
 from abasto_motor.motor import Proveedor
@@ -39,3 +44,27 @@ def test_atrasada_solo_despues_de_la_gracia() -> None:
     base = date(2026, 11, 9)  # lunes; gracia 3 hábiles → jueves 12
     assert not p.es_atrasada("p", "s", base, date(2026, 11, 12))
     assert p.es_atrasada("p", "s", base, date(2026, 11, 13))
+
+
+def test_la_gracia_sale_de_la_configuracion_de_la_empresa(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`oc_gracia_min_dias_habiles` y `oc_gracia_fraccion_plazo` de la versión vigente (00 §8.1, nivel E); sin versión,
+    3 y 0,2."""
+
+    async def vacio(*_: Any) -> dict[str, Any]:
+        return {}
+
+    async def con(_: Any) -> tuple[int, dict[str, Any]]:
+        return 2, {"oc_gracia_min_dias_habiles": 7, "oc_gracia_fraccion_plazo": 0.5}
+
+    async def sin(_: Any) -> None:
+        return None
+
+    monkeypatch.setattr(plazo_oc, "calendarios", vacio)
+    monkeypatch.setattr(plazo_oc, "leer_proveedores", vacio)
+    monkeypatch.setattr(plazo_oc, "configuracion_vigente", con)
+    plazos = asyncio.run(plazo_oc.leer_plazos(None, LUNES))  # type: ignore[arg-type]
+    assert (plazos.gracia_min_dias_habiles, plazos.gracia_fraccion_plazo) == (7, 0.5)
+    assert gracia(20, 7, 0.5) == 10 and gracia(4, 7, 0.5) == 7
+    monkeypatch.setattr(plazo_oc, "configuracion_vigente", sin)
+    plazos = asyncio.run(plazo_oc.leer_plazos(None, LUNES))  # type: ignore[arg-type]
+    assert (plazos.gracia_min_dias_habiles, plazos.gracia_fraccion_plazo) == (3, 0.2)

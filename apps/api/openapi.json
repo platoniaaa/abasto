@@ -892,6 +892,32 @@
         "title": "CambiarPlan",
         "type": "object"
       },
+      "CambioConfiguracion": {
+        "additionalProperties": false,
+        "properties": {
+          "desde_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desde Version"
+          },
+          "parametros": {
+            "additionalProperties": true,
+            "default": {},
+            "maxProperties": 100,
+            "title": "Parametros",
+            "type": "object"
+          }
+        },
+        "title": "CambioConfiguracion",
+        "type": "object"
+      },
       "CanalEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -1267,6 +1293,47 @@
         "title": "ConfiguracionComprador",
         "type": "object"
       },
+      "ConfiguracionSalida": {
+        "properties": {
+          "parametros": {
+            "items": {
+              "$ref": "#/components/schemas/ParametroSalida"
+            },
+            "title": "Parametros",
+            "type": "array"
+          },
+          "tiene_corrida": {
+            "title": "Tiene Corrida",
+            "type": "boolean"
+          },
+          "version_vigente": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Vigente"
+          },
+          "versiones": {
+            "items": {
+              "$ref": "#/components/schemas/VersionSalida"
+            },
+            "title": "Versiones",
+            "type": "array"
+          }
+        },
+        "required": [
+          "version_vigente",
+          "tiene_corrida",
+          "parametros",
+          "versiones"
+        ],
+        "title": "ConfiguracionSalida",
+        "type": "object"
+      },
       "ConfirmarEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -1568,6 +1635,20 @@
           "creado_en"
         ],
         "title": "Corrida",
+        "type": "object"
+      },
+      "Creado": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "Creado",
         "type": "object"
       },
       "Creados": {
@@ -2298,6 +2379,59 @@
           "mensaje"
         ],
         "title": "EnvioSalida",
+        "type": "object"
+      },
+      "EquivalenciaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "es_intercambiable": {
+            "default": false,
+            "title": "Es Intercambiable",
+            "type": "boolean"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "1",
+            "title": "Factor"
+          },
+          "fecha_desde": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Desde"
+          },
+          "producto_antiguo_codigo": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Producto Antiguo Codigo",
+            "type": "string"
+          },
+          "producto_nuevo_codigo": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Producto Nuevo Codigo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "producto_antiguo_codigo",
+          "producto_nuevo_codigo"
+        ],
+        "title": "EquivalenciaEntrada",
         "type": "object"
       },
       "ErrorFilaSalida": {
@@ -3835,6 +3969,79 @@
         "title": "Pagina",
         "type": "object"
       },
+      "ParametroSalida": {
+        "properties": {
+          "clave": {
+            "title": "Clave",
+            "type": "string"
+          },
+          "defecto": {
+            "title": "Defecto"
+          },
+          "entero": {
+            "title": "Entero",
+            "type": "boolean"
+          },
+          "grupo": {
+            "title": "Grupo",
+            "type": "string"
+          },
+          "maximo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximo"
+          },
+          "minimo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimo"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "opciones": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Opciones",
+            "type": "array"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          },
+          "valor": {
+            "title": "Valor"
+          }
+        },
+        "required": [
+          "clave",
+          "grupo",
+          "nombre",
+          "unidad",
+          "valor",
+          "defecto",
+          "minimo",
+          "maximo",
+          "entero",
+          "opciones"
+        ],
+        "title": "ParametroSalida",
+        "type": "object"
+      },
       "PedidoProveedor": {
         "description": "Solo lo que ya trae la OC que recibió el proveedor: sin ids, correos, montos ni datos de otras OC.",
         "properties": {
@@ -4011,6 +4218,438 @@
           "nombre"
         ],
         "title": "PersonaBreve",
+        "type": "object"
+      },
+      "PoliticaCambio": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmar_cobertura": {
+            "default": false,
+            "title": "Confirmar Cobertura",
+            "type": "boolean"
+          },
+          "csl_objetivo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csl Objetivo"
+          },
+          "minimo_fijo": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimo Fijo"
+          },
+          "modo": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modo"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "piso": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Piso"
+          },
+          "revisar_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisar En"
+          }
+        },
+        "title": "PoliticaCambio",
+        "type": "object"
+      },
+      "PoliticaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "alcance": {
+            "maxLength": 20,
+            "title": "Alcance",
+            "type": "string"
+          },
+          "confirmar_cobertura": {
+            "default": false,
+            "title": "Confirmar Cobertura",
+            "type": "boolean"
+          },
+          "csl_objetivo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csl Objetivo"
+          },
+          "minimo_fijo": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimo Fijo"
+          },
+          "modo": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modo"
+          },
+          "motivo": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "piso": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Piso"
+          },
+          "producto_codigo": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto Codigo"
+          },
+          "proveedor_codigo": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Codigo"
+          },
+          "revisar_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisar En"
+          },
+          "segmento_codigo": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segmento Codigo"
+          },
+          "sucursal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal Id"
+          }
+        },
+        "required": [
+          "alcance"
+        ],
+        "title": "PoliticaEntrada",
+        "type": "object"
+      },
+      "PoliticaSalida": {
+        "properties": {
+          "actualizado_en": {
+            "format": "date-time",
+            "title": "Actualizado En",
+            "type": "string"
+          },
+          "actualizado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actualizado Por"
+          },
+          "alcance": {
+            "title": "Alcance",
+            "type": "string"
+          },
+          "csl_objetivo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csl Objetivo"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "minimo_fijo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimo Fijo"
+          },
+          "modo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modo"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "origen": {
+            "title": "Origen",
+            "type": "string"
+          },
+          "piso": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Piso"
+          },
+          "producto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto"
+          },
+          "producto_codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto Codigo"
+          },
+          "proveedor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor"
+          },
+          "proveedor_codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Codigo"
+          },
+          "revisar_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisar En"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "segmento_codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segmento Codigo"
+          },
+          "sucursal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal"
+          },
+          "sucursal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal Id"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "alcance",
+          "sucursal_id",
+          "sucursal",
+          "segmento_codigo",
+          "proveedor_codigo",
+          "proveedor",
+          "producto_codigo",
+          "producto",
+          "modo",
+          "csl_objetivo",
+          "piso",
+          "minimo_fijo",
+          "revisar_en",
+          "motivo",
+          "origen",
+          "actualizado_por",
+          "actualizado_en"
+        ],
+        "title": "PoliticaSalida",
         "type": "object"
       },
       "PreciosCorporativo": {
@@ -5416,6 +6055,17 @@
             "title": "Nivel Objetivo",
             "type": "number"
           },
+          "origen_politica": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origen Politica"
+          },
           "plazo_dias": {
             "anyOf": [
               {
@@ -6227,6 +6877,128 @@
           "unidades"
         ],
         "title": "VentaMes",
+        "type": "object"
+      },
+      "VersionCreada": {
+        "properties": {
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "VersionCreada",
+        "type": "object"
+      },
+      "VersionEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmar_con_datos_nuevos": {
+            "default": false,
+            "title": "Confirmar Con Datos Nuevos",
+            "type": "boolean"
+          },
+          "desde_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desde Version"
+          },
+          "huella": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Huella"
+          },
+          "huella_datos": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Huella Datos"
+          },
+          "motivo": {
+            "maxLength": 250,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "parametros": {
+            "additionalProperties": true,
+            "default": {},
+            "maxProperties": 100,
+            "title": "Parametros",
+            "type": "object"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "VersionEntrada",
+        "type": "object"
+      },
+      "VersionSalida": {
+        "properties": {
+          "cambios": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Cambios",
+            "type": "array"
+          },
+          "creado_en": {
+            "format": "date-time",
+            "title": "Creado En",
+            "type": "string"
+          },
+          "creado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Creado Por"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "motivo",
+          "creado_por",
+          "creado_en",
+          "cambios"
+        ],
+        "title": "VersionSalida",
         "type": "object"
       },
       "abasto_api__rutas__compras__EnvioEntrada": {
@@ -7881,6 +8653,139 @@
         ]
       }
     },
+    "/api/v1/equivalencias": {
+      "get": {
+        "description": "Las equivalencias vigentes; las que forman un ciclo vienen con REEMPLAZO_CICLO (03 RF-MOT-031.CA4).",
+        "operationId": "listar_equivalencias_api_v1_equivalencias_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Listar Equivalencias Api V1 Equivalencias Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar Equivalencias",
+        "tags": [
+          "motor"
+        ]
+      },
+      "post": {
+        "operationId": "crear_equivalencia_api_v1_equivalencias_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EquivalenciaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Crear Equivalencia",
+        "tags": [
+          "motor"
+        ]
+      }
+    },
+    "/api/v1/equivalencias/{equivalencia_id}/borrar": {
+      "post": {
+        "operationId": "borrar_equivalencia_api_v1_equivalencias__equivalencia_id__borrar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "equivalencia_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Equivalencia Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Borrar Equivalencia",
+        "tags": [
+          "motor"
+        ]
+      }
+    },
     "/api/v1/indicadores/tablero": {
       "get": {
         "description": "Inicio e Indicadores: semáforo, cuánto comprar, borradores y salud de los datos.",
@@ -8533,6 +9438,132 @@
         "summary": "Desactivar",
         "tags": [
           "membresias"
+        ]
+      }
+    },
+    "/api/v1/motor/configuracion": {
+      "get": {
+        "description": "Los parámetros vigentes con su rango y el historial con lo que cambió cada versión (RF-MOT-141).",
+        "operationId": "ver_configuracion_api_v1_motor_configuracion_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguracionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Configuracion",
+        "tags": [
+          "motor"
+        ]
+      }
+    },
+    "/api/v1/motor/configuracion/versiones": {
+      "post": {
+        "description": "La versión nueva (RF-MOT-140.CA2); con `desde_version`, la vuelta a esa versión (CA4).",
+        "operationId": "crear_version_api_v1_motor_configuracion_versiones_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionCreada"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Crear Version",
+        "tags": [
+          "motor"
+        ]
+      }
+    },
+    "/api/v1/motor/configuracion/vista_previa": {
+      "post": {
+        "description": "Corre el motor con lo vigente y con lo propuesto sobre los mismos datos, sin guardar nada (RF-MOT-142).",
+        "operationId": "vista_previa_api_v1_motor_configuracion_vista_previa_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioConfiguracion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Vista Previa Api V1 Motor Configuracion Vista Previa Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vista Previa",
+        "tags": [
+          "motor"
         ]
       }
     },
@@ -10892,6 +11923,234 @@
         "summary": "Guardar Tope Ia",
         "tags": [
           "plataforma"
+        ]
+      }
+    },
+    "/api/v1/politicas": {
+      "get": {
+        "description": "Las reglas propias de la empresa, de la más específica a la más general (RF-MOT-076).",
+        "operationId": "listar_politicas_api_v1_politicas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "alcance",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Alcance"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "items": {
+                      "$ref": "#/components/schemas/PoliticaSalida"
+                    },
+                    "type": "array"
+                  },
+                  "title": "Response Listar Politicas Api V1 Politicas Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Politicas",
+        "tags": [
+          "motor"
+        ]
+      },
+      "post": {
+        "operationId": "crear_politica_api_v1_politicas_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoliticaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Crear Politica",
+        "tags": [
+          "motor"
+        ]
+      }
+    },
+    "/api/v1/politicas/{politica_id}": {
+      "patch": {
+        "operationId": "cambiar_politica_api_v1_politicas__politica_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "politica_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Politica Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoliticaCambio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Politica",
+        "tags": [
+          "motor"
+        ]
+      }
+    },
+    "/api/v1/politicas/{politica_id}/borrar": {
+      "post": {
+        "operationId": "borrar_politica_api_v1_politicas__politica_id__borrar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "politica_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Politica Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Borrar Politica",
+        "tags": [
+          "motor"
         ]
       }
     },
