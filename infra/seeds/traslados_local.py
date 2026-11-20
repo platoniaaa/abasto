@@ -17,7 +17,9 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
+from psycopg.types.json import Jsonb
 
+from abasto_api.compras.configuracion_motor import valores_iniciales
 from infra.seeds.prototipo import RUTA_CREDENCIALES, _exigir_local, hash_better_auth
 
 EMPRESA = "Ferretería Red de Prueba"
@@ -108,6 +110,9 @@ def _datos(con: psycopg.Connection[Any], e: UUID, sucursales: dict[str, UUID]) -
         "corrida_motor",
         "foto_stock",
         "venta",
+        "comprometido",
+        "politica_asignada",
+        "producto_equivalencia",
         "producto_proveedor",
         "producto",
         "proveedor",
@@ -148,6 +153,13 @@ def principal() -> None:
     guardadas: dict[str, Any] = json.loads(RUTA_CREDENCIALES.read_text(encoding="utf-8")) if RUTA_CREDENCIALES.exists() else {}
     with psycopg.connect(os.environ["BD_ADMIN_URL"]) as con:
         empresa_id, sucursales = _empresa(con)
+        # 03 RF-MOT-140.CA1: toda empresa tiene su versión 1 de la configuración (la API la crea al registrarla).
+        con.execute(
+            "INSERT INTO abasto.configuracion_motor (empresa_id, version, parametros, motivo) "
+            "SELECT %s, 1, %s, 'valores iniciales' "
+            "WHERE NOT EXISTS (SELECT 1 FROM abasto.configuracion_motor WHERE empresa_id = %s)",
+            (empresa_id, Jsonb(valores_iniciales()), empresa_id),
+        )
         for correo, nombre, rol, sucursal, etiqueta in CUENTAS:
             contrasena = guardadas.get(correo, {}).get("contrasena") or secrets.token_urlsafe(18)
             usuario_id = _usuario(con, correo, nombre, contrasena)

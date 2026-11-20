@@ -25,7 +25,9 @@ from uuid import uuid4
 
 import psycopg
 from openpyxl import Workbook
+from psycopg.types.json import Jsonb
 
+from abasto_api.compras.configuracion_motor import valores_iniciales
 from infra.rutas import RAIZ_REPO
 
 RUTA_CREDENCIALES = RAIZ_REPO / ".local/credenciales_prueba.json"
@@ -186,6 +188,12 @@ def _sembrar(con: psycopg.Connection[Any], ficticia: Ficticia, guardadas: dict[s
         )
     else:
         empresa_id = empresa[0]
+    # 03 RF-MOT-140.CA1: toda empresa tiene su versión 1 de la configuración (la API la crea al registrarla).
+    con.execute(
+        "INSERT INTO abasto.configuracion_motor (empresa_id, version, parametros, motivo) SELECT %s, 1, %s, 'valores iniciales' "
+        "WHERE NOT EXISTS (SELECT 1 FROM abasto.configuracion_motor WHERE empresa_id = %s)",
+        (empresa_id, Jsonb(valores_iniciales()), empresa_id),
+    )
     return {"empresa": ficticia.nombre, "empresa_id": str(empresa_id), "correo": ficticia.correo, "contrasena": contrasena}
 
 
