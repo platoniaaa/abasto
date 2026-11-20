@@ -2,7 +2,7 @@ import { AVISO_TEXTO_DE_PRUEBA, type BloqueLegal, type DocumentoLegal, FECHA_VIG
 import { Aviso } from "../Aviso";
 import { Tabla } from "../Tabla";
 
-function Bloque({ bloque }: { bloque: BloqueLegal }) {
+export function Bloque({ bloque }: { bloque: BloqueLegal }) {
   if (bloque.tipo === "parrafo") return <p>{bloque.texto}</p>;
   if (bloque.tipo === "lista") {
     return (
