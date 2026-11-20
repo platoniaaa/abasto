@@ -5,7 +5,8 @@ Iniciar o quitar un canal es una acción delicada: pide la reautenticación con 
 
 - `GET /abastin/mis_canales`: el estado de WhatsApp y Teams de la persona, con el número enmascarado.
 - `POST /abastin/mis_canales/whatsapp` `{numero}`: guarda el número sin verificar y manda el código por WhatsApp (en local, a la
-  bandeja `/dev/whatsapp`). Límite `tasa_codigos_canal_por_hora` por persona.
+  bandeja `/dev/whatsapp`). Límites `tasa_codigos_canal_por_hora` por persona, `tasa_codigos_whatsapp_empresa_por_dia`,
+  `tasa_codigos_whatsapp_destino_por_dia` (por número) y `tasa_codigos_whatsapp_plataforma_por_dia`.
 - `POST /abastin/mis_canales/whatsapp/confirmar` `{codigo}`: verifica el número. 422 `CODIGO_2FA_INVALIDO` si no coincide.
 - `POST /abastin/mis_canales/teams`: un código para escribirle al bot de Abasto en Teams, que vincula la conversación.
 - `POST /abastin/mis_canales/quitar` `{canal}`: deja de recibir avisos por ese canal.
@@ -86,10 +87,17 @@ async def ver(solicitud: Request) -> MisCanalesSalida:
 @enrutador.post("/abastin/mis_canales/whatsapp", response_model=MisCanalesSalida, dependencies=_PROPIA)
 async def iniciar_whatsapp(solicitud: Request, cuerpo: NumeroEntrada, _reautenticado: _Reautenticado) -> MisCanalesSalida:
     identidad = _identidad(solicitud)
+    destino = personas.numero_normalizado(cuerpo.numero)
     claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
-    solicitud.app.state.limitador.consumir(claves.limite("tasa_codigos_canal_por_hora"), str(identidad.usuario_id))
+    limitador = solicitud.app.state.limitador
+    # Cada código es una plantilla pagada que llega a un número cualquiera (revisión A8): topes por persona, por empresa, por
+    # número de destino (su SHA-256, nunca el número) y de toda la plataforma.
+    limitador.consumir(claves.limite("tasa_codigos_canal_por_hora"), str(identidad.usuario_id))
+    limitador.consumir(claves.limite("tasa_codigos_whatsapp_empresa_por_dia"), str(identidad.contexto.empresa_id))
+    limitador.consumir(claves.limite("tasa_codigos_whatsapp_destino_por_dia"), personas.hash_de_destino("whatsapp", destino))
+    limitador.consumir(claves.limite("tasa_codigos_whatsapp_plataforma_por_dia"), "plataforma")
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        numero, codigo = await personas.iniciar_whatsapp(sesion, identidad.usuario_id, cuerpo.numero)
+        numero, codigo = await personas.iniciar_whatsapp(sesion, identidad.usuario_id, destino)
     canal = canal_whatsapp(solicitud)
     empresa_id = identidad.contexto.empresa_id
     if canal is None or empresa_id is None:

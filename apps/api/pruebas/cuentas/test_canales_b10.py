@@ -513,22 +513,55 @@ def test_el_fundador_restablece_la_segunda_clave_con_su_codigo_y_queda_auditado(
     assert r.status_code == 409 and r.json()["error"]["codigo"] == "OPERACION_DE_RECUPERACION_RECIENTE"
 
 
+def _con_tasas(cliente: Any, monkeypatch: pytest.MonkeyPatch, **tasas: int) -> None:
+    """Las claves de tasa de la semilla con estos límites encima, sin tocar la base."""
+    from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
+
+    base = ClavesSolicitud.por_defecto()
+    claves = base.model_copy(update={"tasas": {**base.tasas, **tasas}})
+
+    async def vigentes(_motor: object) -> ClavesSolicitud:
+        return claves
+
+    monkeypatch.setattr(cliente.app.state.claves_solicitud, "vigentes", vigentes)
+
+
+@pytest.mark.bd
+def test_los_codigos_de_whatsapp_tienen_tope_por_empresa_por_numero_y_de_la_plataforma(
+    cuentas: Any, whatsapp: WhatsAppSimulado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Revisión A8: cada código es una plantilla pagada a un número cualquiera; el tope por persona no basta."""
+    a, cab_a = _empresa(cuentas, "Canal Tope A", "canaltope.a@abasto.test")
+    b, cab_b = _empresa(cuentas, "Canal Tope B", "canaltope.b@abasto.test")
+    _con_tasas(
+        cuentas.cliente,
+        monkeypatch,
+        tasa_codigos_whatsapp_empresa_por_dia=3,
+        tasa_codigos_whatsapp_destino_por_dia=2,
+        tasa_codigos_whatsapp_plataforma_por_dia=4,
+    )
+
+    def pedir(cab: dict[str, str], numero: str) -> int:
+        return int(cuentas.cliente.post(f"{CANALES}/whatsapp", json={"numero": numero}, headers=cab).status_code)
+
+    # Al mismo número, a lo más 2 por día (aunque se escriba distinto).
+    assert [pedir(cab_a, "+56 9 1111 0001"), pedir(cab_a, "+56911110001"), pedir(cab_a, "56 9 1111 0001")] == [200, 200, 429]
+    # La empresa A ya gastó su cupo de 3, también para otro número.
+    assert pedir(cab_a, "+56 9 1111 0002") == 429
+    # Otra empresa sigue, hasta el tope de toda la plataforma (4).
+    assert [pedir(cab_b, "+56 9 1111 0003"), pedir(cab_b, "+56 9 1111 0004"), pedir(cab_b, "+56 9 1111 0005")] == [
+        200,
+        200,
+        429,
+    ]
+    assert len(whatsapp.leer(a)) + len(whatsapp.leer(b)) == 4
+
+
 @pytest.mark.bd
 def test_el_webhook_limita_por_remitente_despues_de_la_firma(
     cuentas: Any, whatsapp: WhatsAppSimulado, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Revisión A9: un número que manda de más se ignora (200, sin aplicar) sin cortar al resto."""
-    from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
-
-    def _con_tasas(cliente: Any, monkeypatch: pytest.MonkeyPatch, **tasas: int) -> None:
-        base = ClavesSolicitud.por_defecto()
-        claves = base.model_copy(update={"tasas": {**base.tasas, **tasas}})
-
-        async def vigentes(_motor: object) -> ClavesSolicitud:
-            return claves
-
-        monkeypatch.setattr(cliente.app.state.claves_solicitud, "vigentes", vigentes)
-
     empresa, cab = _empresa(cuentas, "Canal Remitente", "canalremitente@abasto.test")
     _verificar_whatsapp(cuentas, whatsapp, empresa, _admin(cuentas, empresa), cab)
     assert _config(cuentas, cab, canal="whatsapp").status_code == 200
