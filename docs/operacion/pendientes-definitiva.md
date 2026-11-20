@@ -98,6 +98,9 @@ comprador digital (`proto/comprador-digital`) y llevan su propia lista. Se busca
 | `empresas/crear.py`, `compras/plazo_oc.py` | Versión 1 de `configuracion_motor` al crear la empresa (RF-MOT-140.CA1); la gracia de las OC sale de la versión vigente |
 | `compras/planillas.py`, `compras/servicio.py` | Columna opcional Comprometido en la planilla de stock (02 RF-DAT-110) |
 | `pruebas/cuentas/caso_a1.py` | Las pruebas con números a mano usan una fecha de datos fija: ya no dependen del día de la semana |
+| `compras/politicas.py`, revisión `b4d6f8a0c2e5` | Una sola regla vigente por alcance (409 con el texto y un índice único con `NULLS NOT DISTINCT`); la alerta de cobertura mira la sucursal que menos vende y avisa sin venta; cambiar solo el motivo no la repite |
+| `compras/planillas.py`, `rutas/motor.py`, `compras/configuracion_motor.py` | Un solo lector de números a la chilena (`leer_numero`) para planillas, parámetros del motor, reglas y equivalencias: «10.000» es diez mil y «0.125» sigue siendo una fracción |
+| `compras/configuracion_motor.py` | La huella de datos de la vista previa incluye maestros con costos y plazos, sucursales, feriados, recepciones, traslados, cargas aceptadas y la foto de stock fila por fila; las versiones conservan las claves que la pantalla no edita |
 
 ### Quedan
 
@@ -107,5 +110,8 @@ comprador digital (`proto/comprador-digital`) y llevan su propia lista. Se busca
 | `compras/configuracion_motor.py` | Tabla de CSL por segmento, probabilidades de pérdida y las demás claves de 03 §3.16 que el motor todavía no lee; matriz de cambios de clase por eje en la vista previa (RF-MOT-142.CA2) | Se agregan como filas de `PARAMETROS` cuando el motor las use |
 | `compras/politicas.py`, `compras/configuracion_motor.py` | Encolar la corrida `manual` al guardar una regla o una versión (RF-MOT-076.CA4, RF-MOT-142.CA3); buscador «¿De dónde sale la política?» | Hoy se recalcula con «Calcular» |
 | `infra/seeds`, base del fundador | Las empresas creadas por SQL antes de esto no tenían versión 1: las siembras la crean si falta. No hay migración de datos para empresas viejas (sin versión el motor usa los valores por defecto) | Decidir si vale una migración |
+| `compras/configuracion_motor.py`, `configuracion/motor/page.tsx` | La vista previa corre el motor dos veces dentro de la solicitud, sin tope, y la página la vuelve a pedir en cada recarga mientras `?probar=` esté en la URL | Aceptable en el prototipo; con empresas grandes va a la cola junto con «encolar la corrida» |
+| `compras/motor_entrada.py`, `compras/servicio.py` | `comprometido_fuente` por empresa (02 RF-DAT-110.CA1), `COMPROMETIDO_FALTANTE` (CA3) y el archivo de comprometido aparte | Hoy el comprometido vale solo para su foto de stock: una foto posterior sin la columna queda «sin dato» |
+| Base del fundador, «Ferretería Red de Prueba» | La versión 7 de `configuracion_motor` se insertó por SQL al restituir la empresa después del recorrido: no la creó un usuario y no tiene auditoría | Dato de operación, no de código; no tomarla como cambio de alguien |
 | `abasto_motor/red.py` | Compra de la central por escalón (RF-MOT-113), regla única de abastecimiento (RF-MOT-111), prueba de costo con `ruta_traslado` (RF-MOT-115), bandera REPARTO_INSUFICIENTE en la explicación (hoy solo `reparto_insuficiente` en la fila de la central) | De tamaño de módulo: cambia la fila de la central y necesita `ruta_traslado` |
 | `compras/xls.py` | Fórmulas compartidas o de matriz sin resultado guardado, cadenas RSTRING/fechas antes de 1900-03-01 | Raro en exportaciones de ERP; se leen como vacío |
