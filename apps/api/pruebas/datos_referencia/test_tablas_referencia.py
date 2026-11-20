@@ -147,6 +147,8 @@ def test_modelos_declaran_su_modulo() -> None:
         "carga_previa": {"modulo": "cargas"},
         "carga_parte": {"modulo": "cargas"},
         "mapeo_columna": {"modulo": "cargas"},
+        "conector": {"modulo": "cargas"},
+        "conector_ejecucion": {"modulo": "cargas"},
         "traslado_recepcion": {"modulo": "compras"},
         "comprometido": {"modulo": "cargas"},
         "producto_equivalencia": {"modulo": "maestros"},

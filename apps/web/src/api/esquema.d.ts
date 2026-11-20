@@ -628,6 +628,152 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conectores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar */
+        get: operations["listar_api_v1_conectores_get"];
+        put?: never;
+        /**
+         * Crear
+         * @description Crea el conector. Las credenciales se guardan cifradas; el receptor trae `secreto_firma` solo en esta respuesta.
+         */
+        post: operations["crear_api_v1_conectores_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conectores/catalogo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Catalogo
+         * @description Los sistemas que se pueden conectar, con los pasos y los datos que pide cada uno (sin valores).
+         */
+        get: operations["catalogo_api_v1_conectores_catalogo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conectores/{conector_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver */
+        get: operations["ver_api_v1_conectores__conector_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Borrar
+         * @description Borra el conector, sus credenciales y su bitácora. Los datos que ya trajo quedan.
+         */
+        delete: operations["borrar_api_v1_conectores__conector_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Actualizar
+         * @description Mapeo de sucursales, frecuencia, configuración y activar o pausar. Activar programa la primera sincronización ya.
+         */
+        patch: operations["actualizar_api_v1_conectores__conector_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/conectores/{conector_id}/credenciales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Credenciales
+         * @description Reemplaza las credenciales. La respuesta trae solo su pista (los últimos 4 caracteres).
+         */
+        post: operations["credenciales_api_v1_conectores__conector_id__credenciales_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conectores/{conector_id}/probar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probar
+         * @description Prueba la conexión y propone el mapeo de sucursales. En local la respuesta del sistema es simulada.
+         */
+        post: operations["probar_api_v1_conectores__conector_id__probar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conectores/{conector_id}/rotar_secreto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotar Secreto
+         * @description El receptor recibe un secreto de firma nuevo (se muestra esta única vez); el anterior deja de servir.
+         */
+        post: operations["rotar_secreto_api_v1_conectores__conector_id__rotar_secreto_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conectores/{conector_id}/sincronizar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sincronizar
+         * @description Sincroniza ahora (también productos y proveedores) y devuelve la fila de la bitácora.
+         */
+        post: operations["sincronizar_api_v1_conectores__conector_id__sincronizar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dev/whatsapp": {
         parameters: {
             query?: never;
@@ -724,6 +870,28 @@ export interface paths {
         get: operations["ver_tablero_api_v1_indicadores_tablero_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integraciones/entrada/{receptor}/{tipo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Entrada
+         * @description El receptor genérico: un CSV, un Excel o `{"filas": [...]}` firmado con HMAC (`X-Abasto-Firma`). 401 si la firma no sirve.
+         *
+         *     `Idempotency-Key` (opcional) identifica el envío; sin ella, la huella del cuerpo. El mismo envío se procesa una sola vez.
+         */
+        post: operations["entrada_api_v1_integraciones_entrada__receptor___tipo__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1470,6 +1638,26 @@ export interface paths {
          * @description 01 RF-ADM-003: la ficha, sin datos comerciales.
          */
         get: operations["ver_empresa_api_v1_plataforma_empresas__empresa_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/empresas/{empresa_id}/conectores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conectores De La Empresa
+         * @description Para el fundador: tipo, si tiene credenciales, última sincronización, fallas y error. Nunca credenciales ni datos.
+         */
+        get: operations["conectores_de_la_empresa_api_v1_plataforma_empresas__empresa_id__conectores_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2878,6 +3066,23 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** CambiosConector */
+        CambiosConector: {
+            /** Activo */
+            activo?: boolean | null;
+            /** Configuracion */
+            configuracion?: {
+                [key: string]: unknown;
+            } | null;
+            /** Frecuencia Minutos */
+            frecuencia_minutos?: number | null;
+            /** Mapeo Sucursales */
+            mapeo_sucursales?: {
+                [key: string]: string | null;
+            } | null;
+            /** Nombre */
+            nombre?: string | null;
+        };
         /** CanalEntrada */
         CanalEntrada: {
             /**
@@ -2938,6 +3143,24 @@ export interface components {
             limite_sucursales: number;
             /** Limite Usuarios */
             limite_usuarios: number;
+        };
+        /** ConectorNuevo */
+        ConectorNuevo: {
+            /** Configuracion */
+            configuracion?: {
+                [key: string]: unknown;
+            };
+            /** Credenciales */
+            credenciales?: {
+                [key: string]: string;
+            };
+            /** Nombre */
+            nombre?: string | null;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "bsale" | "defontana" | "archivo" | "webhook";
         };
         /** ConfigAprobacionEntrada */
         ConfigAprobacionEntrada: {
@@ -3167,6 +3390,13 @@ export interface components {
              * @default true
              */
             vende_al_publico: boolean;
+        };
+        /** Credenciales */
+        Credenciales: {
+            /** Credenciales */
+            credenciales: {
+                [key: string]: string;
+            };
         };
         /** CuentaEliminada */
         CuentaEliminada: {
@@ -5899,6 +6129,310 @@ export interface operations {
             };
         };
     };
+    listar_api_v1_conectores_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    crear_api_v1_conectores_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConectorNuevo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    catalogo_api_v1_conectores_catalogo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    ver_api_v1_conectores__conector_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    borrar_api_v1_conectores__conector_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                conector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    actualizar_api_v1_conectores__conector_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                conector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiosConector"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    credenciales_api_v1_conectores__conector_id__credenciales_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Credenciales"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    probar_api_v1_conectores__conector_id__probar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotar_secreto_api_v1_conectores__conector_id__rotar_secreto_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sincronizar_api_v1_conectores__conector_id__sincronizar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bandeja_whatsapp_api_v1_dev_whatsapp_get: {
         parameters: {
             query?: never;
@@ -6080,6 +6614,38 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    entrada_api_v1_integraciones_entrada__receptor___tipo__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receptor: string;
+                tipo: "proveedores" | "productos" | "stock" | "ventas";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7325,6 +7891,37 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    conectores_de_la_empresa_api_v1_plataforma_empresas__empresa_id__conectores_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

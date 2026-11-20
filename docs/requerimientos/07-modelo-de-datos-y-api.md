@@ -1180,6 +1180,40 @@ Un encabezado confirmado por la empresa, para proponerlo en la próxima carga au
 
 Índices: `(empresa_id, sucursal_id, producto_id, fecha_datos) WHERE reemplazada_por_carga_id IS NULL`.
 
+**`conector`** · [T] [AE] · RLS: E, Sp, Pl-L · [PROPUESTA, prototipo: 02 RF-DAT-200 a RF-DAT-204]
+
+El sistema de ventas y stock del cliente conectado (uno por empresa y tipo). Lo que trae entra por el mismo camino de la carga de Excel.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `tipo` | `text` | no | `bsale`, `defontana`, `archivo`, `webhook`; único `(empresa_id, tipo)` |
+| `nombre` | `text` | no | 1 a 80 caracteres |
+| `activo` | `boolean` | no | Pausado = no se sincroniza ni recibe envíos; también al bajar a un plan sin `conectores` |
+| `credenciales_cifradas` | `bytea` | sí | AES-GCM con datos asociados `empresa:conector`; nunca sale de la API |
+| `credenciales_pista` | `text` | sí | Últimos 4 caracteres, ≤ 20 |
+| `configuracion`, `mapeo_sucursales`, `avance` | `jsonb` | no | Sin secretos; `avance` es el cursor por tipo de dato (`ventas_hasta` no pasa la venta omitida más antigua) |
+| `frecuencia_minutos` | `integer` | no | 15 a 1440 |
+| `proxima_ejecucion_en`, `ultima_ejecucion_en`, `ultima_exitosa_en`, `conexion_probada_en` | `timestamptz` | sí | |
+| `fallas_seguidas` | `smallint` | no | ≥ 0; desde `conector_fallas_seguidas_alerta` abre la alerta `conector_fallando` |
+| `ultimo_error` | `text` | sí | ≤ 500, en palabras para la persona |
+
+**`conector_ejecucion`** · [T] [AI] · RLS: E, Sp, H · [PROPUESTA, prototipo: 02 RF-DAT-204.CA1]
+
+La bitácora visible de cada sincronización, prueba o envío del receptor.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `conector_id` | `uuid` | no | FK `conector` (borrado en cascada) |
+| `disparo` | `text` | no | `programada`, `manual`, `webhook`, `prueba` |
+| `resultado` | `text` | no | `en_curso`, `exitosa`, `parcial`, `fallida`, `esperando_mapeo`; una `en_curso` de más de 30 minutos se cierra como `fallida` |
+| `intentos` | `smallint` | no | ≥ 1 |
+| `clave_idempotencia` | `text` | sí | ≤ 200; única `(conector_id, clave_idempotencia)`; un envío fallido la libera |
+| `iniciada_en`, `terminada_en` | `timestamptz` | no / sí | |
+| `detalle` | `jsonb` | no | Leídas, guardadas, omitidas y avisos por tipo de dato |
+| `mensaje_error` | `text` | sí | ≤ 500 |
+
+Índices: `(empresa_id, conector_id, iniciada_en DESC)`.
+
 ##### RF-BD-013 · Hechos versionados por carga y vistas del contrato C1
 
 - **Etapa:** 1 · **Plan:** Ambos
@@ -2431,7 +2465,8 @@ Ejemplo de mensaje: `LIMITE_PLAN_EXCEDIDO` con `clave = limite_usuarios` → "Tu
 | `red_multisucursal` | Sucursal con rol `bodega_central` (`POST /api/v1/sucursales`); rutas de `rutas_traslado`, `traslados` y `traslados_sugeridos` (`GET /api/v1/traslados_sugeridos`, `GET /api/v1/traslados` y las demás de RF-API-013); el motor apaga la red si es falsa |
 | `abastin_permanente` | No bloquea la creación de conversaciones: `asesor` existe en ambos planes, con tope. Decide, al crear una conversación `asesor`, si se le da el grupo de herramientas Operación (lectura L12 a L16 y propuestas P08 a P10), y los avisos del asesor permanente (05 RF-ABA-003.CA1, RF-ABA-061.CA5, RF-ABA-062.CA6) |
 | `onboarding_conversacional` | `POST /api/v1/conversaciones` con `tipo = 'onboarding'` responde 403 `FUNCION_NO_HABILITADA` si es falsa, si el `onboarding` de la empresa está en `no_aplica` o si `empresa.origen_alta` = `asistida` (05 RF-ABA-003.CA4) |
-| `conectores`, `canales_mensajeria`, `cobro_en_linea` | Rutas de las etapas 2, 3 y 4 (§8) |
+| `conectores` | `GET /api/v1/conectores`, `POST /api/v1/conectores` y las demás rutas de conectores, y el receptor firmado `POST /api/v1/integraciones/entrada/{receptor}/{tipo}` (02 RF-DAT-200 a RF-DAT-204; adelantado en el prototipo el 20-11-2026); trabajo `conectores.sincronizar` |
+| `canales_mensajeria`, `cobro_en_linea` | Rutas de las etapas 3 y 4 (§8) |
 | Solicitud en `integrando` | Toda la tabla: una prueba debe crear una bodega central y una ruta de traslado en una empresa Gratis con su solicitud en `integrando` y comprobar que pasan, y que fallan con `FUNCION_NO_HABILITADA` al descartar la solicitud (CA2) |
 
 ### 3.12 API: mapa de recursos

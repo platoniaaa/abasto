@@ -28,6 +28,7 @@ La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_mese
 | `BETTER_AUTH_SECRET` | Web (también cifra la clave privada de `jwks`) | Local, pruebas, producción | `preparar_env` (local), fundador (pruebas y producción) | Sin rotar |
 | `GOOGLE_CLIENT_SECRET` | Web (con `GOOGLE_CLIENT_ID`, que no es secreto) | Pruebas, producción | Fundador | Sin rotar |
 | `BD_CLAVE_ABASTO_RESPALDO` | Clave del rol abasto_respaldo | Local, pruebas | Fundador | Sin rotar |
+| `CONECTORES_CLAVE_CIFRADO` | API y trabajador (cifra las credenciales de los conectores; en local y CI se deriva de `CURSOR_CLAVE_HMAC`) | Pruebas, producción | Fundador | Sin rotar |
 
 Notas:
 
