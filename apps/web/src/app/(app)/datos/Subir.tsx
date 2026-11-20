@@ -174,7 +174,7 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
             <p><strong>Suelta aquí uno o varios archivos</strong></p>
             <p className="sec">Excel (.xlsx) o CSV, hasta 100 MB. Antes de guardar te muestro cómo los leí.</p>
             <label className="btn" htmlFor="archivo">Elegir archivos</label>
-            <input className="oculto-visual" id="archivo" type="file" multiple accept=".xlsx,.xlsm,.csv,.txt" onChange={(e) => { if (e.target.files?.length) empezar([...e.target.files]); e.target.value = ""; }} />
+            <input className="oculto-visual" id="archivo" type="file" multiple accept=".xlsx,.xlsm,.xls,.csv,.txt" onChange={(e) => { if (e.target.files?.length) empezar([...e.target.files]); e.target.value = ""; }} />
           </div>
         </section>
       )}

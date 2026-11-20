@@ -3,7 +3,7 @@
 export const TIPOS = ["proveedores", "productos", "ventas", "stock"] as const;
 export type Tipo = (typeof TIPOS)[number];
 export const NOMBRE: Record<Tipo, string> = { proveedores: "Proveedores", productos: "Productos", ventas: "Ventas", stock: "Stock" };
-export const EXTENSIONES = [".xlsx", ".xlsm", ".csv", ".txt"];
+export const EXTENSIONES = [".xlsx", ".xlsm", ".xls", ".csv", ".txt"];
 export const TAMANO_MAX_MB = 100;
 
 export type Columna = {
@@ -59,8 +59,7 @@ export function extension(nombre: string): string {
 /** Por qué no se puede subir el archivo, en palabras, o `null` si se puede. */
 export function problemaDeArchivo(nombre: string, tamano: number): string | null {
   const ext = extension(nombre);
-  if (ext === ".xls") return "Los .xls antiguos todavía no se leen. En Excel, Guardar como → .xlsx, y súbelo.";
-  if (!EXTENSIONES.includes(ext)) return "Sube un Excel (.xlsx) o un CSV (.csv o .txt).";
+  if (!EXTENSIONES.includes(ext)) return "Sube un Excel (.xlsx o .xls) o un CSV (.csv o .txt).";
   if (tamano === 0) return "El archivo está vacío.";
   if (tamano > TAMANO_MAX_MB * 1024 * 1024) return `El archivo pesa más de ${TAMANO_MAX_MB} MB. Divídelo por fechas y súbelo en partes.`;
   return null;

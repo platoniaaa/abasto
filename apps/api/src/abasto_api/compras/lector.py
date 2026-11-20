@@ -5,7 +5,8 @@ limpió y qué se propone fusionar. Nada se guarda aquí; la base la toca `compr
 
 Lo que resuelve:
 
-- Excel (.xlsx, .xlsm sin macros) con varias hojas: se elige la hoja; por omisión, la que tiene más encabezados reconocidos.
+- Excel (.xlsx, .xlsm sin macros, y .xls 97-2003 con `compras.xls`) con varias hojas: se elige la hoja; por omisión, la que
+  tiene más encabezados reconocidos. El .xls tiene los mismos topes que el .xlsx (tamaño, filas y columnas).
 - CSV y .txt delimitado: coma, punto y coma, tabulación o barra; UTF-8 con o sin BOM, o Latin-1 (Windows-1252).
 - Encabezado que no está en la fila 1 (título, logo o filtros arriba), filas vacías y filas de totales (se omiten y se informan).
 - Celdas combinadas: el valor de la celda de arriba a la izquierda se copia a todo el rango (una sucursal combinada en vertical).
@@ -14,7 +15,7 @@ Lo que resuelve:
 - Códigos casi iguales (mayúsculas, espacios, guiones, ceros a la izquierda): se proponen para fusionar, nunca se fusionan solos.
 - Ventas por mes (`periodo`): cada mes cerrado se reparte en partes iguales en sus días (decisión de 02 §3.4.1, ver abajo).
 
-TODO(definitiva): .xls (RF-DAT-032.CA1) con `xlrd` o conversión; la propuesta de Abastin (RF-DAT-043) cuando el plan la incluya.
+TODO(definitiva): la propuesta de Abastin (RF-DAT-043) cuando el plan la incluya.
 Las ventas mensuales repartidas se marcan `granularidad = 'mes'` y el motor no busca quiebres diarios en esos meses.
 """
 
@@ -34,6 +35,7 @@ from typing import Any, Final, Literal
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
+from abasto_api.compras import xls
 from abasto_api.compras.planillas import (
     CAMPOS,
     Campo,
@@ -50,9 +52,8 @@ FILAS_DE_BUSQUEDA: Final = 40
 SIMILITUD_MINIMA: Final = 0.72
 """Desde esta similitud (0 a 1) un encabezado desconocido trae un campo propuesto; la persona lo confirma."""
 LIMITE_COMBINADAS_BYTES: Final = 15 * 1024 * 1024
-"""Sobre este tamaño el .xlsx se lee en modo de solo lectura (por partes, sin cargar el libro entero) y las celdas combinadas
-no se rellenan: openpyxl no las expone en ese modo. Se informa en la limpieza. TODO(definitiva): rellenarlas leyendo
-`mergeCells` del XML de la hoja."""
+"""Sobre este tamaño el .xlsx se lee en modo de solo lectura (por partes, sin cargar el libro entero). openpyxl no expone las
+celdas combinadas en ese modo: se leen de los `<mergeCell>` del XML de la hoja, por trozos (`_combinadas_del_xml`)."""
 FILAS_VISTA_PREVIA: Final = 15
 DESCOMPRIMIDO_MAX_BYTES: Final = 200 * 1024 * 1024
 """Tope de lo que ocupa el .xlsx descomprimido (suma de `ZipInfo.file_size`): una bomba de zip se rechaza sin abrirla."""
@@ -63,7 +64,7 @@ MAX_FILAS_HOJA: Final = 1_048_576
 MAX_COLUMNAS_HOJA: Final = 256
 """Columnas que se leen de cada fila; las que siguen no se leen."""
 MAX_ERRORES_ANALISIS: Final = 100
-EXTENSIONES: Final = (".xlsx", ".xlsm", ".csv", ".txt")
+EXTENSIONES: Final = (".xlsx", ".xlsm", ".xls", ".csv", ".txt")
 _PALABRAS_TOTAL: Final = ("total", "subtotal", "totales", "totalgeneral", "sumatotal", "granto")
 _DELIMITADORES: Final = ";,\t|"
 
@@ -267,6 +268,44 @@ def filas_acotadas(hoja: Any) -> list[tuple[Any, ...]]:
     return filas
 
 
+_MERGE_CELL = re.compile(rb'<(?:\w+:)?mergeCell\b[^>]*\bref="([A-Z]{1,3})([0-9]{1,7})(?::([A-Z]{1,3})([0-9]{1,7}))?"')
+_TROZO_XML: Final = 1024 * 1024
+MAX_RANGOS_COMBINADOS: Final = 100_000
+"""Rangos combinados que se leen de una hoja en solo lectura; los que siguen se ignoran."""
+
+
+def _columna(letras: bytes) -> int:
+    n = 0
+    for b in letras:
+        n = n * 26 + (b - 64)
+    return n
+
+
+def _combinadas_del_xml(contenido: bytes, ruta: str) -> list[tuple[int, int, int, int]]:
+    """Los `<mergeCell ref>` de la hoja leídos por trozos del zip (sin cargar el XML entero): (fila, col, fila, col) desde 1.
+
+    El zip ya pasó `_revisar_zip`, así que lo descomprimido está acotado. Un `ref` partido entre dos trozos se conserva
+    porque cada trozo arrastra el final del anterior."""
+    rangos: list[tuple[int, int, int, int]] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(contenido)) as zip_, zip_.open(ruta.lstrip("/")) as xml:
+            cola = b""
+            while len(rangos) < MAX_RANGOS_COMBINADOS:
+                trozo = xml.read(_TROZO_XML)
+                if not trozo:
+                    break
+                datos = cola + trozo
+                ultimo = 0
+                for m in _MERGE_CELL.finditer(datos):
+                    c1, f1, c2, f2 = m.groups()
+                    rangos.append((int(f1), _columna(c1), int(f2 or f1), _columna(c2 or c1)))
+                    ultimo = m.end()
+                cola = datos[max(ultimo, len(datos) - 256) :]
+    except KeyError, zipfile.BadZipFile, OSError:
+        return []
+    return rangos[:MAX_RANGOS_COMBINADOS]
+
+
 def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> list[Hoja]:
     _revisar_zip(contenido)
     solo_lectura = len(contenido) > LIMITE_COMBINADAS_BYTES
@@ -281,18 +320,29 @@ def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> lis
         visibles = [h for h in libro.worksheets if getattr(h, "sheet_state", "visible") == "visible"] or libro.worksheets
         for numero, hoja in enumerate(visibles):
             filas = filas_acotadas(hoja)
-            rangos = 0
-            if not solo_lectura:
-                for rango in list(getattr(hoja, "merged_cells", None) and hoja.merged_cells.ranges or ()):
-                    rangos += 1
-                    valor = filas[rango.min_row - 1][rango.min_col - 1] if rango.min_row - 1 < len(filas) else None
-                    for fila in range(rango.min_row - 1, min(rango.max_row, len(filas))):
-                        lista = list(filas[fila])
-                        lista.extend([None] * (rango.max_col - len(lista)))
-                        for col in range(rango.min_col - 1, rango.max_col):
-                            lista[col] = valor
-                        filas[fila] = tuple(lista)
-            hojas.append(Hoja(hoja.title, filas, rangos, solo_lectura))
+            if solo_lectura:
+                rangos_hoja = _combinadas_del_xml(contenido, str(getattr(hoja, "_worksheet_path", "")))
+            else:
+                rangos_hoja = [
+                    (r.min_row, r.min_col, r.max_row, r.max_col)
+                    for r in list(getattr(hoja, "merged_cells", None) and hoja.merged_cells.ranges or ())
+                ]
+            for min_fila, min_col, max_fila, max_col in rangos_hoja:
+                min_col, max_col = min_col, min(max_col, MAX_COLUMNAS_HOJA)
+                if min_col > max_col:
+                    continue
+                valor = (
+                    filas[min_fila - 1][min_col - 1]
+                    if min_fila - 1 < len(filas) and min_col - 1 < len(filas[min_fila - 1])
+                    else None
+                )
+                for fila in range(min_fila - 1, min(max_fila, len(filas))):
+                    lista = list(filas[fila])
+                    lista.extend([None] * (max_col - len(lista)))
+                    for col in range(min_col - 1, max_col):
+                        lista[col] = valor
+                    filas[fila] = tuple(lista)
+            hojas.append(Hoja(hoja.title, filas, len(rangos_hoja)))
             if progreso is not None:
                 progreso(int(40 * (numero + 1) / len(visibles)))
     finally:
@@ -300,18 +350,34 @@ def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> lis
     return hojas
 
 
+def _abrir_xls(contenido: bytes, progreso: Callable[[int], None] | None) -> list[Hoja]:
+    if not contenido.startswith(xls.FIRMA):
+        raise ArchivoInvalido(
+            "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no se pudo abrir como Excel. Súbelo como .xlsx o como .csv."
+        )
+    try:
+        leidas = xls.leer(
+            contenido,
+            max_bytes=DESCOMPRIMIDO_MAX_BYTES,
+            max_filas=MAX_FILAS_HOJA,
+            max_columnas=MAX_COLUMNAS_HOJA,
+            progreso=progreso,
+        )
+    except xls.XlsInvalido as error:
+        raise ArchivoInvalido(error.codigo, str(error)) from None
+    return [Hoja(h.nombre, h.filas, h.rangos_combinados) for h in leidas]
+
+
 def abrir(contenido: bytes, nombre: str, progreso: Callable[[int], None] | None = None) -> tuple[list[Hoja], Limpieza]:
     """Las hojas del archivo y lo que se supo al abrirlo (codificación y separador del CSV)."""
     ext = extension(nombre)
     limpieza = Limpieza()
     if ext not in EXTENSIONES:
-        if ext == ".xls":
-            raise ArchivoInvalido(
-                "TIPO_ARCHIVO_NO_PERMITIDO", "Los .xls antiguos todavía no se leen. En Excel, Guardar como → .xlsx, y súbelo."
-            )
-        raise ArchivoInvalido("TIPO_ARCHIVO_NO_PERMITIDO", "Sube un Excel (.xlsx) o un CSV (.csv o .txt).")
+        raise ArchivoInvalido("TIPO_ARCHIVO_NO_PERMITIDO", "Sube un Excel (.xlsx o .xls) o un CSV (.csv o .txt).")
     if ext in (".csv", ".txt"):
         hojas, limpieza.codificacion, limpieza.delimitador = _abrir_csv(contenido, nombre)
+    elif ext == ".xls" or contenido.startswith(xls.FIRMA):
+        hojas = _abrir_xls(contenido, progreso)
     else:
         hojas = _abrir_xlsx(contenido, progreso)
     return hojas, limpieza

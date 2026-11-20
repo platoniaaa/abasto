@@ -17,7 +17,7 @@ describe("carga en dos pasos", () => {
   });
 
   test("formatos y tamaño antes de subir", () => {
-    expect(problemaDeArchivo("v.xls", 10)).toContain("Guardar como");
+    expect(problemaDeArchivo("v.xls", 10)).toBeNull();
     expect(problemaDeArchivo("v.pdf", 10)).toContain("CSV");
     expect(problemaDeArchivo("v.csv", 0)).toContain("vacío");
     expect(problemaDeArchivo("v.csv", 101 * 1024 * 1024)).toContain("100 MB");
