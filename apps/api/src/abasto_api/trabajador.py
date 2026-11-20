@@ -11,8 +11,9 @@ from abasto_api.bd.adaptador import crear_conector_procrastinate
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.conectores.cifrado import ClaveCifrado
 from abasto_api.conectores.http import cliente_para_ambiente
-from abasto_api.config import Configuracion
+from abasto_api.config import Configuracion, ErrorConfiguracion
 from abasto_api.correo.opciones import opciones_de_correo
+from abasto_api.registros import obtener_registrador
 from abasto_api.trabajos.abastin import registrar_revision_diaria
 from abasto_api.trabajos.conectores import registrar_sincronizacion
 from abasto_api.trabajos.correo import registrar_correo_enviar
@@ -29,7 +30,16 @@ def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma, mot
         opciones = opciones_de_correo(config)
         registrar_correo_enviar(app, motor_trabajador, claves, opciones=opciones)
         registrar_revision_diaria(app, motor_trabajador, opciones)
-        registrar_sincronizacion(app, motor_trabajador, ClaveCifrado.desde_config(config), cliente_para_ambiente(config.ambiente))
+        try:
+            clave = ClaveCifrado.desde_config(config)
+        except ErrorConfiguracion as error:
+            # Sin la clave de los conectores el trabajador sigue con el correo y la revisión diaria; solo no sincroniza.
+            obtener_registrador("trabajador").error(
+                "conectores.sincronizar no se registra: falta o es inválida la clave de cifrado",
+                extra={"variable": error.variable, "motivo": error.motivo},
+            )
+        else:
+            registrar_sincronizacion(app, motor_trabajador, clave, cliente_para_ambiente(config.ambiente))
     return app
 
 
