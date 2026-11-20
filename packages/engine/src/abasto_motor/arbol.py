@@ -24,7 +24,7 @@ Modos (todo en unidades base):
 import math
 import statistics
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from typing import Any, Final
 
 from abasto_motor.cantidades import DatosCompra, redondear, redondear_fraccionable, techo_a_multiplo, umbral
@@ -125,6 +125,87 @@ class Politica:
     piso: float | None = None
     minimo_fijo: float | None = None
     motivo: str | None = None
+
+
+def configuracion_desde(parametros: Mapping[str, Any], base: Configuracion | None = None) -> Configuracion:
+    """La `Configuracion` de una versión de `configuracion_motor` (03 RF-MOT-140): las claves que el árbol conoce reemplazan
+    su valor por defecto y el resto se ignora (las usan otras etapas). `tabla_csl` llega como {"F-A|V-A": 0,95, ...}."""
+    actual = base or Configuracion()
+    cambios: dict[str, Any] = {}
+    for f in fields(Configuracion):
+        if f.name not in parametros:
+            continue
+        valor = parametros[f.name]
+        if f.name == "tabla_csl":
+            tabla = dict(actual.tabla_csl)
+            for clave, csl in dict(valor).items():
+                frec, _, val = str(clave).partition("|")
+                tabla[(frec, val)] = float(csl)
+            cambios[f.name] = tabla
+        elif f.name == "p_perdida":
+            cambios[f.name] = {**actual.p_perdida, **{str(k): float(v) for k, v in dict(valor).items()}}
+        elif isinstance(getattr(actual, f.name), str):
+            cambios[f.name] = str(valor)
+        elif isinstance(getattr(actual, f.name), int):
+            cambios[f.name] = int(valor)
+        else:
+            cambios[f.name] = float(valor)
+    return replace(actual, **cambios)
+
+
+ALCANCES_POR_ESPECIFICIDAD: Final = (
+    "producto_sucursal",
+    "producto",
+    "proveedor_sucursal",
+    "proveedor",
+    "segmento",
+    "empresa",
+)
+"""Orden de RF-MOT-075, de más a menos específico."""
+
+
+@dataclass(frozen=True)
+class Asignada:
+    """Una `politica_asignada` que puede aplicar al ítem; `alcance` ya distingue con o sin sucursal."""
+
+    alcance: str
+    modo: str | None = None
+    csl: float | None = None
+    piso: float | None = None
+    minimo_fijo: float | None = None
+    motivo: str | None = None
+    segmento_codigo: str | None = None
+
+
+def segmento(clase_frecuencia: str, clase_valor: str | None, es_critico: bool) -> str:
+    """`segmento_codigo` de 00 §5: `CRITICO` o `F{A..D}_V{A..C}` (sin clase de valor, `V-C`)."""
+    if es_critico:
+        return "CRITICO"
+    return f"{clase_frecuencia.replace('-', '')}_{(clase_valor or 'V-C').replace('-', '')}"
+
+
+def resolver_politica(asignadas: Sequence[Asignada], codigo_segmento: str) -> Politica | None:
+    """RF-MOT-075: cada campo sale del alcance más específico que lo define; las de segmento valen solo para el suyo."""
+    validas = [a for a in asignadas if a.alcance != "segmento" or a.segmento_codigo == codigo_segmento]
+    if not validas:
+        return None
+    orden = {a: i for i, a in enumerate(ALCANCES_POR_ESPECIFICIDAD)}
+    validas.sort(key=lambda a: orden.get(a.alcance, len(orden)))
+
+    def primero(campo: str) -> Asignada | None:
+        return next((a for a in validas if getattr(a, campo) is not None), None)
+
+    modo, csl, piso = primero("modo"), primero("csl"), primero("piso")
+    minimo = modo if modo is not None and modo.minimo_fijo is not None else primero("minimo_fijo")
+    return Politica(
+        modo=modo.modo if modo else None,
+        origen_modo=modo.alcance if modo else None,
+        csl=csl.csl if csl else None,
+        origen_csl=csl.alcance if csl else None,
+        piso=piso.piso if piso else None,
+        minimo_fijo=minimo.minimo_fijo if minimo else None,
+        motivo=modo.motivo if modo else None,
+    )
 
 
 @dataclass(frozen=True)

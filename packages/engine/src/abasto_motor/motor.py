@@ -14,7 +14,16 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from abasto_motor.arbol import CONTRA_PEDIDO, Configuracion, EntradaFila, Politica, calcular_fila
+from abasto_motor.arbol import (
+    CONTRA_PEDIDO,
+    Asignada,
+    Configuracion,
+    EntradaFila,
+    Politica,
+    calcular_fila,
+    resolver_politica,
+    segmento,
+)
 from abasto_motor.calendario import Calendario, meses_cerrados, oportunidades, plazo_habil_desde_corridos
 from abasto_motor.cantidades import LineaProveedor, ciclo_minimo, datos_de_compra, relleno_monto_minimo
 from abasto_motor.clasificacion import (
@@ -85,6 +94,8 @@ class Item:
     vida_util_dias_corridos: int | None = None
     piso: float | None = None
     politica: Politica | None = None
+    """Ya resuelta; si es `None`, se resuelve con `asignadas` y el segmento del ítem (RF-MOT-075)."""
+    asignadas: tuple[Asignada, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -226,7 +237,12 @@ def calcular(entrada: Entrada) -> list[dict[str, Any]]:
             temporada=temporada,
             historia_meses=e.historia_meses,
             fraccion_quiebre=demanda.reconstruccion.fraccion_quiebre,
-            politica=item.politica,
+            politica=item.politica
+            or (
+                resolver_politica(item.asignadas, segmento(frec.clase, valor.get(item.producto_id), item.es_critico))
+                if item.asignadas
+                else None
+            ),
             piso=item.piso,
             banderas_entrada=tuple(banderas),
         )
