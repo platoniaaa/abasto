@@ -300,7 +300,11 @@ def _verificar_estado(lectura: _Lectura, admitir: Mapping[EstadoEmpresa, frozens
 
 # Decisión del fundador del 17-11-2026 (00 §7.2): con la prueba vencida la empresa queda en solo lectura, sin perder datos, hasta
 # elegir plan. Lo único que se puede cambiar es lo que lleva a elegirlo o a pedir ayuda.
-_RUTAS_CON_PRUEBA_VENCIDA: tuple[str, ...] = ("/api/v1/solicitudes_plan_pago", "/api/v1/accesos_soporte")
+_RUTAS_CON_PRUEBA_VENCIDA: tuple[str, ...] = (
+    "/api/v1/solicitudes_plan_pago",
+    "/api/v1/accesos_soporte",
+    "/api/v1/reunion_puesta_en_marcha",  # quien contrató con la prueba vencida agenda su reunión (01 RF-PLAT-074)
+)
 MENSAJE_PRUEBA_VENCIDA = (
     "Tu prueba de Abasto terminó. Puedes ver todo, pero para seguir cambiando datos elige un plan en Plan y soporte."
 )

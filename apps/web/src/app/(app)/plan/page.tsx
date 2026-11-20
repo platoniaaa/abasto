@@ -55,7 +55,7 @@ function volver(r: { ok: boolean; error?: { mensaje: string; campos?: { mensaje:
   redirect(r.ok ? `/plan?ok=${encodeURIComponent(ok)}` : `/plan?error=${encodeURIComponent(r.error?.campos?.[0]?.mensaje ?? r.error?.mensaje ?? "Algo falló.")}`);
 }
 
-/** «Contratar» (01 RF-PLAT-073.CA4): Premium y Corporativo piden la fecha de la puesta en marcha; mensual o anual. */
+/** «Contratar» (01 RF-PLAT-073.CA4): mensual o anual; Premium y Corporativo siguen a la agenda propia (RF-PLAT-074). */
 async function contratar(datos: FormData) {
   "use server";
   const codigo = texto(datos, "plan_codigo") ?? "pago";
@@ -65,7 +65,6 @@ async function contratar(datos: FormData) {
     cuerpo: {
       plan_codigo: codigo,
       periodicidad: texto(datos, "periodicidad") ?? "mensual",
-      fecha_puesta_en_marcha: texto(datos, "fecha_puesta_en_marcha"),
       contacto_nombre: texto(datos, "contacto_nombre"),
       contacto_correo: texto(datos, "contacto_correo"),
       contacto_telefono: texto(datos, "contacto_telefono"),
@@ -73,6 +72,8 @@ async function contratar(datos: FormData) {
       notas_cliente: texto(datos, "notas_cliente"),
     },
   });
+  // Premium y Corporativo: altiro a elegir la hora de la reunión de puesta en marcha (01 RF-PLAT-074.CA2).
+  if (r.ok && r.datos.estado === "solicitada") redirect(`/plan/agendar?ok=${encodeURIComponent(`¡Listo! Contrataste el plan ${NOMBRE_PLAN[codigo] ?? codigo}. Ahora elige la hora de tu reunión de puesta en marcha.`)}`);
   volver(r, `¡Listo! Contrataste el plan ${NOMBRE_PLAN[codigo] ?? codigo}. Te mandamos un correo a ${texto(datos, "contacto_correo")} con los pasos.`);
 }
 
@@ -147,8 +148,16 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
           </p>
         )}
         {s && <p className="sin-margen">Elegiste el plan {NOMBRE_PLAN[s.plan_codigo] ?? s.plan_codigo}.</p>}
-        {s?.estado === "solicitada" && <p>Recibimos tu solicitud. Falta agendar la llamada.</p>}
-        {s?.estado === "llamada_agendada" && <p>Tu puesta en marcha con Abasto es el {fecha(s.fecha_llamada)}.</p>}
+        {s?.estado === "solicitada" && (
+          <p>
+            Recibimos tu contratación. Falta <a href="/plan/agendar">agendar tu reunión de puesta en marcha</a>.
+          </p>
+        )}
+        {s?.estado === "llamada_agendada" && (
+          <p>
+            Tu reunión de puesta en marcha con Abasto es el {fecha(s.fecha_llamada)}. <a href="/plan/agendar">Ver o cambiar la hora</a>.
+          </p>
+        )}
         {s?.estado === "integrando" && <p>Estamos configurando tu cuenta para el plan. Si ya no quieres seguir, escríbenos.</p>}
         {s && s.estado !== "integrando" && (
           <form action={retirar.bind(null, s.id, s.revision)}>
@@ -195,15 +204,6 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
                 <input type="radio" name="periodicidad" value="anual" /> Contrato anual (la puesta en marcha es gratis)
               </label>
             </fieldset>
-            <div className="campo">
-              <label htmlFor="fpm">Fecha para la puesta en marcha</label>
-              <input id="fpm" name="fecha_puesta_en_marcha" type="date" required min={new Date().toISOString().slice(0, 10)} />
-              {plan.enlace_agenda && (
-                <p className="sec sin-margen">
-                  Mira los horarios libres en <a href={plan.enlace_agenda} target="_blank" rel="noreferrer">la agenda del fundador</a>.
-                </p>
-              )}
-            </div>
             <div className="campo">
               <label htmlFor="cn">Nombre de contacto</label>
               <input id="cn" name="contacto_nombre" required minLength={2} maxLength={80} defaultValue={sesion?.nombre ?? ""} />

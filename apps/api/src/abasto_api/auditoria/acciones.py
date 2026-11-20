@@ -109,6 +109,10 @@ class Accion(StrEnum):
     EMPRESA_CONDICIONES_CAMBIADAS = "empresa.condiciones_cambiadas"
     PRECIOS_PLANES_CAMBIADOS = "precios_planes.cambiados"
     PLAN_TOPE_IA_CAMBIADO = "plan.tope_ia_cambiado"
+    REUNION_AGENDADA = "reunion.agendada"
+    REUNION_REPROGRAMADA = "reunion.reprogramada"
+    REUNION_CANCELADA = "reunion.cancelada"
+    AGENDA_CONFIGURACION_CAMBIADA = "agenda.configuracion_cambiada"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -231,6 +235,10 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.EMPRESA_CONDICIONES_CAMBIADAS: "Cambió el plan o las condiciones de una empresa",
     Accion.PRECIOS_PLANES_CAMBIADOS: "Cambió los precios de los planes",
     Accion.PLAN_TOPE_IA_CAMBIADO: "Cambió el tope mensual de gasto de IA de un plan",
+    Accion.REUNION_AGENDADA: "Agendó la reunión de puesta en marcha",
+    Accion.REUNION_REPROGRAMADA: "Cambió el horario de la reunión de puesta en marcha",
+    Accion.REUNION_CANCELADA: "Canceló la reunión de puesta en marcha",
+    Accion.AGENDA_CONFIGURACION_CAMBIADA: "Cambió la disponibilidad de la agenda de reuniones",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
 

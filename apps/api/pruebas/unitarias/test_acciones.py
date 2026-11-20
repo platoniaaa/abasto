@@ -58,6 +58,11 @@ ACCIONES_DE_04 = frozenset(
         "producto_equivalencia.creada",
         "producto_equivalencia.borrada",
         "configuracion_motor.version_creada",
+        # Agenda propia de la reunión de puesta en marcha (01 RF-PLAT-074, decisión del fundador del 20-11-2026).
+        "reunion.agendada",
+        "reunion.reprogramada",
+        "reunion.cancelada",
+        "agenda.configuracion_cambiada",
     }
 )
 
