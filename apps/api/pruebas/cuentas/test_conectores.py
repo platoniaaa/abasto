@@ -46,7 +46,7 @@ def _ok(r: Any, estado: int = 200) -> Any:
     return r.json() if r.content else None
 
 
-def _bsale(cuentas: Any, cab: dict[str, str]) -> dict[str, Any]:
+def _bsale(cuentas: Any, cab: dict[str, str]) -> Any:
     creado = _ok(
         cuentas.cliente.post("/api/v1/conectores", json={"tipo": "bsale", "credenciales": {"access_token": TOKEN}}, headers=cab),
         201,
@@ -54,7 +54,7 @@ def _bsale(cuentas: Any, cab: dict[str, str]) -> dict[str, Any]:
     return creado["conector"]
 
 
-def _mapear(cuentas: Any, cab: dict[str, str], conector: dict[str, Any], mapeo: dict[str, str]) -> dict[str, Any]:
+def _mapear(cuentas: Any, cab: dict[str, str], conector: dict[str, Any], mapeo: dict[str, str]) -> Any:
     actual = _ok(cuentas.cliente.get(f"/api/v1/conectores/{conector['id']}", headers=cab))
     return _ok(
         cuentas.cliente.patch(
