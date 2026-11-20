@@ -7,8 +7,8 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from cuentas.caso_a1 import caso_a1
-from cuentas.test_flujo_compra import AYER, _subir, _xlsx
+from cuentas.caso_a1 import AYER, caso_a1
+from cuentas.test_flujo_compra import _subir, _xlsx
 
 HOY = date.today()
 

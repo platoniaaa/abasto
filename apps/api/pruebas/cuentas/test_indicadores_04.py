@@ -5,7 +5,8 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from cuentas.test_flujo_compra import AYER, _calcular, _empresa_con_datos
+from cuentas.caso_a1 import AYER
+from cuentas.test_flujo_compra import _calcular, _empresa_con_datos
 
 from abasto_api.compras.indicadores_04 import dias_habiles
 
