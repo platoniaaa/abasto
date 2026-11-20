@@ -15,7 +15,6 @@ import io
 import multiprocessing
 import os
 import random
-import sys
 import time
 from datetime import timedelta
 from typing import Any
@@ -34,19 +33,12 @@ from infra.escala.flota import (
     azar_entero,
     uniforme,
 )
+from infra.escala.resguardo import exigir_base_propia
 
-PUERTOS_PROHIBIDOS = ("20870", "8010", "3010")
 """Los de la app del fundador: esta carga nunca los toca."""
 
 DIAS_DE_ATENCION = "{1,2,3,4,5,6}"
 COBERTURAS = (0, 3, 8, 15, 30, 90)
-
-
-def _exigir_base_propia(url: str) -> None:
-    if os.environ.get("ABASTO_AMBIENTE") != "local":
-        sys.exit("La carga de escala solo corre con ABASTO_AMBIENTE=local.")
-    if any(f":{p}/" in url for p in PUERTOS_PROHIBIDOS):
-        sys.exit("Esa base es la de la app del fundador: la prueba de escala usa su propio PostgreSQL.")
 
 
 def tablas_de_maestros(e: EmpresaSintetica) -> dict[str, pl.DataFrame]:
@@ -227,7 +219,7 @@ def principal() -> None:
     parser.add_argument("--solo", help="números de empresa, por ejemplo 1-10,296")
     argumentos = parser.parse_args()
     url = os.environ["BD_ADMIN_URL"]
-    _exigir_base_propia(url)
+    exigir_base_propia(url)
     flota = armar_flota(argumentos.empresas, argumentos.semilla)
     elegidas = [e for e in flota if e.numero in _rango(argumentos.solo, len(flota))]
     elegidas.sort(key=lambda e: -e.productos * len(e.sucursales))  # las grandes primero: reparte mejor la carga

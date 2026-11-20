@@ -24,6 +24,7 @@ from abasto_api.url_conexion import url_sqlalchemy
 from infra.escala.flota import FECHA_FIN, armar_flota
 from infra.escala.generar import pares, tablas_de_maestros, ventas_de_sucursal
 from infra.escala.medir_motor import memoria_mb
+from infra.escala.resguardo import exigir_base_propia
 
 
 def planilla(numero: int, meses: int) -> tuple[bytes, int]:
@@ -82,6 +83,7 @@ def principal() -> None:
     parser.add_argument("--meses", type=int, default=12)
     parser.add_argument("--guardar", action="store_true")
     argumentos = parser.parse_args()
+    exigir_base_propia()
     e = next(x for x in armar_flota() if x.numero == argumentos.numero)
     inicio = time.perf_counter()
     contenido, filas = planilla(argumentos.numero, argumentos.meses)

@@ -30,6 +30,7 @@ from abasto_api.url_conexion import url_sqlalchemy
 from infra.escala.flota import armar_flota
 from infra.escala.generar import _rango
 from infra.escala.medir_motor import memoria_mb
+from infra.escala.resguardo import exigir_base_propia
 
 
 def _motor() -> Any:
@@ -91,6 +92,7 @@ def principal() -> None:
     parser.add_argument("--empresas", required=True, help="números de la flota, por ejemplo 2-21,296")
     parser.add_argument("--procesos", type=int, default=1)
     argumentos = parser.parse_args()
+    exigir_base_propia()
     elegidas = [e for e in armar_flota() if e.numero in _rango(argumentos.empresas, 300)]
     ids = [e.id for e in elegidas]
     dejar_pendientes(ids)

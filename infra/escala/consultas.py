@@ -17,6 +17,7 @@ import psycopg
 
 from abasto_api.bd.adaptador import ContextoC7
 from infra.escala.flota import armar_flota
+from infra.escala.resguardo import exigir_base_propia
 
 LIMITES = (
     "SELECT (SELECT max(fecha_datos) FROM abasto.foto_stock) AS foto, (SELECT max(fecha) FROM abasto.venta) AS venta, "
@@ -109,6 +110,7 @@ def principal() -> None:
     parser.add_argument("--sin-rls", action="store_true")
     parser.add_argument("--solo", help="nombres de consulta separados por coma")
     argumentos = parser.parse_args()
+    exigir_base_propia()
     e = next(x for x in armar_flota() if x.numero == argumentos.numero)
     salida: dict[str, Any] = {"numero": e.numero, "tramo": e.tramo}
     elegidas = consultas()

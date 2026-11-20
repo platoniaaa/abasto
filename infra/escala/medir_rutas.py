@@ -37,7 +37,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from abasto_api.bd.adaptador import fabrica_de_bucle
 from infra.escala.flota import SEMILLA_DEFECTO, EmpresaSintetica, armar_flota
-from infra.escala.generar import PUERTOS_PROHIBIDOS
+from infra.escala.resguardo import exigir_base_propia, exigir_puerto_propio
 from infra.rutas import RAIZ_REPO
 
 ORIGEN = "http://127.0.0.1:3990"
@@ -84,7 +84,9 @@ def servir_jwks(clave: Ed25519PrivateKey) -> tuple[ThreadingHTTPServer, str]:
 def preparar_usuarios(url_admin: str, empresas: list[EmpresaSintetica]) -> list[dict[str, Any]]:
     """Un Administrador con sesión vigente por empresa (reusa los que ya existen)."""
     usuarios = []
-    with psycopg.connect(url_admin, autocommit=True) as con:
+    # En una transacción: si algo falla a medio camino (por ejemplo, el disparador no dejó el usuario de Abasto), no quedan
+    # usuarios ni sesiones a medias en better_auth.
+    with psycopg.connect(url_admin) as con:
         vigente = con.execute("SELECT coalesce(app.configuracion_vigente('terminos_version_vigente') #>> '{}', '')").fetchone()
         assert vigente is not None
         for e in empresas:
@@ -142,8 +144,7 @@ def emitir(clave: Ed25519PrivateKey, usuario: dict[str, Any], minutos: int = 60)
 
 
 def levantar_api(puerto: int, jwks_url: str, registro: Path) -> subprocess.Popen[bytes]:
-    if str(puerto) in PUERTOS_PROHIBIDOS:
-        sys.exit("Ese puerto es de la app del fundador.")
+    exigir_puerto_propio(puerto)
     entorno = {**os.environ, "PORT": str(puerto), "ABASTO_WEB_ORIGEN": ORIGEN, "ABASTO_WEB_JWKS_URL": jwks_url}
     entorno["TRABAJADOR_EN_PROCESO"] = "no"
     codigo = "from abasto_api.principal import iniciar_api; iniciar_api()"
@@ -278,8 +279,8 @@ def principal() -> None:
     parser.add_argument("--preferir", type=lambda s: {int(x) for x in s.split(",")}, default=set(),
                         help="números de empresa que conviene incluir (las que ya tienen cálculo)")  # fmt: skip
     argumentos = parser.parse_args()
-    if os.environ.get("ABASTO_AMBIENTE") != "local":
-        sys.exit("La prueba de carga solo corre con ABASTO_AMBIENTE=local.")
+    exigir_base_propia()  # también las URL que leerá la API que levanta
+    exigir_puerto_propio(argumentos.puerto)
     resultado = asyncio.run(correr(argumentos), loop_factory=fabrica_de_bucle)
     print(json.dumps(resultado, ensure_ascii=False, indent=1))
 

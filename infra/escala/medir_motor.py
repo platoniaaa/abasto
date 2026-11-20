@@ -31,6 +31,7 @@ from abasto_api.bd.adaptador import ESPERA_EN_TRANSACCION, _con_tiempos, fabrica
 from abasto_api.trabajos.contexto import contexto_de_trabajo
 from abasto_api.url_conexion import url_sqlalchemy
 from infra.escala.flota import SEMILLA_DEFECTO, armar_flota
+from infra.escala.resguardo import exigir_base_propia
 
 _COLUMNAS_HUELLA = (
     "dd", "sigma", "stock_fisico", "transito", "posicion_inventario", "stock_seguridad", "punto_pedido", "nivel_objetivo",
@@ -190,6 +191,7 @@ def principal() -> None:
     parser.add_argument("--sin-guardar", action="store_true")
     parser.add_argument("--semilla", type=int, default=SEMILLA_DEFECTO)
     argumentos = parser.parse_args()
+    exigir_base_propia()
     empresa = next(e for e in armar_flota(300, argumentos.semilla) if e.numero == argumentos.numero)
     resultado = asyncio.run(medir(empresa.id, argumentos.revision, not argumentos.sin_guardar), loop_factory=fabrica_de_bucle)
     resultado |= {"numero": empresa.numero, "tramo": empresa.tramo, "sucursales": len(empresa.sucursales)}
