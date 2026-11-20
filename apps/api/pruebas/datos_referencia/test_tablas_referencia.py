@@ -149,7 +149,7 @@ def test_modelos_declaran_su_modulo() -> None:
         "reserva_ia": {"modulo": "abastin"},
         "canal_persona": {"modulo": "plataforma"},
         "aviso_canal": {"modulo": "abastin"},
-        "respaldo_ejecucion": {"modulo": "tecnicas"},
+        "respaldo_ejecucion": {"modulo": "operacion"},
         "mapeo_columna": {"modulo": "cargas"},
         "traslado_recepcion": {"modulo": "compras"},
     }

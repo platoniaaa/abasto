@@ -96,7 +96,7 @@ class RespaldoEjecucion(Base):
         CheckConstraint("terminado_en IS NULL OR terminado_en >= iniciado_en", name="termina_despues"),
         CheckConstraint("ubicacion !~ '://[^/]*@'", name="ubicacion_sin_credenciales"),
         Index("ix_respaldo_ejecucion_tipo_iniciado_en", "tipo", text("iniciado_en DESC")),
-        {"info": {"modulo": "tecnicas"}},
+        {"info": {"modulo": "operacion"}},
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)

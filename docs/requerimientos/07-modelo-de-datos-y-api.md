@@ -401,6 +401,8 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `propuesta` | Sí | E, Sp, S | Una propuesta sin sucursal solo la ven los roles con `todas` |
 | `consumo_ia` | Sí | E, Sp | Solo inserción; el panel no la lee: usa los agregados de `resumen_empresa_ia`, que calcula el trabajador en el contexto de cada empresa (01 RF-ADM-003.CA7; la función de puerta de consumo de IA quedó retirada) |
 | `reserva_ia` | Sí | E, Sp | Reserva del tope de IA por pregunta en curso; se borra al terminar (B10) |
+| `canal_persona` | Sí | E, Sp y restrictivas de escritura propia | WhatsApp verificado o conversación de Teams de cada persona (B10) |
+| `aviso_canal` | Sí | E, Sp | Aviso de aprobación por WhatsApp o Teams con referencia de un solo uso (B10) |
 | `onboarding`, `pregunta_caso` | Sí | E, Sp | |
 | `evaluacion_abastin` | No | Pu | |
 | `linea_base` | Sí | E, Sp | |
@@ -640,6 +642,26 @@ Solo escriben el trigger `app.espejo_usuario` y la API en `ultimo_acceso_en`, `u
 | `usuario_id` | `uuid` | no | FK `usuario`. Único `(usuario_id, evento)` |
 | `evento` | `text` | no | Uno de 00 §10.3 o de 01 §7.2. La API rechaza los marcados "Obligatorio" en 01 §7.2 |
 | `por_correo` | `boolean` | no | Sin fila, rige el "Correo por defecto" de 01 §7.2 |
+
+**`canal_persona`** · [T] · RLS: E, Sp y restrictivas «solo la propia persona escribe» · Revisión `c4e6a8b0d2f3` (B10)
+
+El destino real de los avisos de Abastín a una persona en una empresa: su número de WhatsApp verificado o su conversación de Teams.
+WhatsApp se verifica con un código que Abasto manda por el canal y la persona escribe en la app; Teams, con un código que la app
+muestra y la persona le escribe al bot. Leen todos los roles de la empresa (para mandar los avisos); escribe solo `usuario_id =
+app.usuario_actual()`. El webhook la busca entre empresas solo con `app.canal_avisos_pendientes` y `app.canal_por_codigo`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia`. Único `(empresa_id, usuario_id, canal)` |
+| `canal` | `text` | no | Enum: `whatsapp`, `teams` |
+| `destino` | `text` | sí | WhatsApp: E.164. Teams: la `serviceUrl` y el id de la conversación, separados por una barra vertical. Dato personal (inventario) |
+| `destino_hash` | `text` | sí | SHA-256 de `canal:clave` (número o id de la conversación): lo que busca el webhook |
+| `codigo_hash` | `text` | sí | SHA-256 del código vigente; nunca el código. Con `codigo_vence_en` |
+| `codigo_vence_en` | `timestamptz` | sí | 10 minutos |
+| `intentos` | `smallint` | no | Códigos equivocados; a los 5 hay que pedir otro |
+| `verificado_en` | `timestamptz` | sí | Nulo: el destino no recibe avisos. CHECK: con destino |
+
+Índices: `(canal, destino_hash)` de las verificadas y `(canal, codigo_hash)` con código.
 
 **`membresia`** · [T] [AE] · RLS: E, Sp, Pl-L
 
@@ -1725,6 +1747,26 @@ de la API (reemplaza la reserva en memoria). Solo `SELECT`, `INSERT` y `DELETE` 
 | `vence_en` | `timestamptz` | no | CHECK > `creado_en`. Una reserva vencida no cuenta (la copia se cayó a mitad de la llamada) |
 
 Índices: `(empresa_id, vence_en)`.
+
+**`aviso_canal`** · [T] · RLS: E, Sp · Revisión `c4e6a8b0d2f3` (B10)
+
+Cada aviso de aprobación de Abastín que salió por WhatsApp o Teams a un destino verificado, con su referencia de un solo uso (va
+en los botones «Dale» y «No»). La respuesta del webhook se aplica con `UPDATE ... WHERE respondido_en IS NULL`: un mensaje
+reenviado o un reintento de Meta no aprueba dos veces. `abasto_api` solo actualiza `respondido_en`, `respuesta` y `mensaje_externo`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia` |
+| `orden_compra_id` | `uuid` | no | FK `(empresa_id, orden_compra_id)` a `orden_compra` |
+| `canal` | `text` | no | Enum: `whatsapp`, `teams` |
+| `destino_hash` | `text` | no | El de `canal_persona` al enviar |
+| `referencia_hash` | `text` | no | SHA-256 de la referencia del botón. Único |
+| `vence_en` | `timestamptz` | no | La vigencia del enlace de aprobación (48 h). CHECK > `creado_en` |
+| `respondido_en` | `timestamptz` | sí | Con `respuesta` |
+| `respuesta` | `text` | sí | Enum: `dale`, `no` |
+| `mensaje_externo` | `text` | sí | Id del mensaje en Meta (`wamid`) o de la actividad de Teams |
+
+Índices: `(canal, destino_hash)` sin responder, `(empresa_id, orden_compra_id)`.
 
 **`onboarding`** · [T] [AE] · RLS: E, Sp · PK `empresa_id` · Dueño del significado: 05 RF-ABA-012
 

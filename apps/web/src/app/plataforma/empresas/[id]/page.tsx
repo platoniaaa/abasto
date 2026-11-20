@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 
 import { llamarApi } from "../../../../lib/api";
+import { CampoCodigo } from "../../../CampoCodigo";
 import {
   ACCION_HISTORIA,
   ALCANCE,
@@ -228,6 +229,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
               <label htmlFor="in">Notas de la integración</label>
               <textarea id="in" name="notas" rows={3} maxLength={2000} defaultValue={f.integracion?.notas ?? ""} />
             </div>
+            <CampoCodigo id="codigo-integracion" ayuda="Las credenciales y notas de la integración piden el código de tu segunda clave." />
             <div>
               <button className="btn peq" type="submit">
                 Guardar integración

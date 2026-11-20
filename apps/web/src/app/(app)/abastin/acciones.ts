@@ -5,6 +5,7 @@
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
+import { verificarCodigoDeLaSesion } from "../../../lib/auth/codigo_sesion";
 
 import type { Envio } from "./tipos";
 
@@ -78,6 +79,9 @@ export async function fijarHora(datos: FormData) {
 }
 
 export async function guardarAprobacion(datos: FormData) {
+  // Cambiar el canal o el monto máximo pide el código de la segunda clave (B10): se verifica antes de guardar.
+  const codigo = await verificarCodigoDeLaSesion(String(datos.get("codigo_2fa") ?? ""));
+  if (codigo && !codigo.ok) redirect(`/abastin?error=${encodeURIComponent(codigo.error)}`);
   const hora = String(datos.get("hora") ?? "");
   const monto = String(datos.get("monto_maximo_clp") ?? "").trim();
   const todos = datos.get("todos") === "1";

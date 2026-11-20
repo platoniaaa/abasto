@@ -102,11 +102,14 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   const datos = await llamarApi<SesionApi>("/api/v1/sesion");
   if (!datos.ok || !datos.datos.empresa_activa) redirect("/entrar?error=sesion");
   const empresa: EmpresaConFunciones = datos.datos.empresa_activa;
+  const esAdmin = puede("soporte.autorizar", empresa.rol as Actor);
+  // Antes de pedirle nada más a la API: sin la segunda clave, la API responde SEGUNDO_FACTOR_REQUERIDO a un Administrador (B10).
+  if (debeActivarSegundaClave({ ...sesion, esAdministrador: esAdmin })) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`);
   const abastin = await llamarApi<{ aviso: string | null; uso: Uso }>("/api/v1/abastin/estado");
+  // Una sesión abierta antes de activar la segunda clave no la verificó: hay que volver a entrar con el código.
+  if (!abastin.ok && abastin.error.codigo === "SEGUNDO_FACTOR_REQUERIDO") redirect("/entrar?error=sesion");
   const publicos = empresa.prueba_vencida ? await llamarApi<{ precios: Precios }>("/api/v1/precios") : null;
   const plan = `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
-  const esAdmin = puede("soporte.autorizar", empresa.rol as Actor);
-  if (debeActivarSegundaClave({ ...sesion, esAdministrador: esAdmin })) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`);
   const extras: Enlace[] = [];
   if (empresa.funciones?.red_multisucursal) extras.push({ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS });
   if (esAdmin) extras.push({ ruta: "/plan", texto: "Plan y soporte", trazo: TRAZO_PLAN });

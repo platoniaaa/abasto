@@ -31,32 +31,6 @@ depends_on: str | Sequence[str] | None = None
 FUNCIONES = ("app.canal_avisos_pendientes(text, text)", "app.canal_por_codigo(text, text)")
 
 
-def _politicas_de_empresa(tabla: str) -> None:
-    op.execute(
-        f"""
-        CREATE POLICY {tabla}_empresa ON abasto.{tabla}
-          FOR ALL TO abasto_api, abasto_worker
-          USING (empresa_id = (SELECT app.empresa_actual()))
-          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
-        """
-    )
-    op.execute(
-        f"""
-        CREATE POLICY {tabla}_soporte ON abasto.{tabla} AS RESTRICTIVE
-          FOR ALL TO abasto_api, abasto_worker
-          USING ((SELECT app.soporte_vigente()))
-          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
-        """
-    )
-    op.execute(
-        f"""
-        CREATE POLICY {tabla}_soporte_borra ON abasto.{tabla} AS RESTRICTIVE
-          FOR DELETE TO abasto_api, abasto_worker
-          USING ((SELECT app.puede_escribir()))
-        """
-    )
-
-
 def upgrade() -> None:
     op.execute(
         """
@@ -123,10 +97,56 @@ def upgrade() -> None:
         "CREATE INDEX ix_aviso_canal_canal_destino_hash ON abasto.aviso_canal (canal, destino_hash) WHERE respondido_en IS NULL"
     )
     op.execute("CREATE INDEX ix_aviso_canal_empresa_id_orden_compra_id ON abasto.aviso_canal (empresa_id, orden_compra_id)")
-    for tabla in ("canal_persona", "aviso_canal"):
-        op.execute(f"ALTER TABLE abasto.{tabla} ENABLE ROW LEVEL SECURITY")
-        op.execute(f"ALTER TABLE abasto.{tabla} FORCE ROW LEVEL SECURITY")
-        _politicas_de_empresa(tabla)
+    op.execute("ALTER TABLE abasto.canal_persona ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.canal_persona FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY canal_persona_empresa ON abasto.canal_persona
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY canal_persona_soporte ON abasto.canal_persona AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY canal_persona_soporte_borra ON abasto.canal_persona AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
+    op.execute("ALTER TABLE abasto.aviso_canal ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE abasto.aviso_canal FORCE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY aviso_canal_empresa ON abasto.aviso_canal
+          FOR ALL TO abasto_api, abasto_worker
+          USING (empresa_id = (SELECT app.empresa_actual()))
+          WITH CHECK (empresa_id = (SELECT app.empresa_actual()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY aviso_canal_soporte ON abasto.aviso_canal AS RESTRICTIVE
+          FOR ALL TO abasto_api, abasto_worker
+          USING ((SELECT app.soporte_vigente()))
+          WITH CHECK ((SELECT app.soporte_vigente()) AND (SELECT app.puede_escribir()))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY aviso_canal_soporte_borra ON abasto.aviso_canal AS RESTRICTIVE
+          FOR DELETE TO abasto_api, abasto_worker
+          USING ((SELECT app.puede_escribir()))
+        """
+    )
     # Solo la propia persona escribe su canal: nadie más de la empresa cambia el número o la conversación de otra persona.
     op.execute(
         """

@@ -17,8 +17,9 @@ TABLAS = {
     "account", "bloqueo_ingreso", "invitation", "jwks", "member",
     "organization", "rateLimit", "session", "twoFactor", "user", "verification",
 }  # fmt: skip
-ESQUEMA_VIGENTE = "better_auth_1.7.10_esquema_2fa.sql"
-"""El DDL que la CLI genera hoy sobre `esquema.ts` (con `twoFactor`): `c8d41f6a0e92` más la diferencia de `b3d5f7a9c1e4`."""
+ESQUEMA_VIGENTE = "better_auth_1.7.10_esquema_mfa.sql"
+"""El DDL que la CLI genera hoy sobre `esquema.ts`: `c8d41f6a0e92`, la 2FA de `b3d5f7a9c1e4` y `segundo_factor_verificado_en` de
+`d5f7b9c1e3a4`."""
 TS = "timestamp with time zone"
 REVISION_ANTERIOR = "9c4e2a7f1b53"
 
@@ -32,7 +33,7 @@ COLUMNAS_QUE_USA_ABASTO = {
     },
     "session": {
         "id": "text", "token": "text", "userId": "text", "expiresAt": TS, "activeOrganizationId": "text",
-        "impersonatedBy": "text", "reautenticado_en": TS,
+        "impersonatedBy": "text", "reautenticado_en": TS, "segundo_factor_verificado_en": TS,
     },
     "account": {"id": "text", "accountId": "text", "providerId": "text", "userId": "text", "password": "text"},
     "verification": {"id": "text", "identifier": "text", "value": "text", "expiresAt": TS},

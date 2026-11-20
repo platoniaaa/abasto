@@ -79,13 +79,19 @@ describe("RF-SEG-009.CA1 · opciones de Better Auth en el servidor de la web", (
     expect(instancia().options.onAPIError?.errorURL).toBe("http://localhost:3000/entrar");
   });
 
-  it("RF-ARQ-005.CA1 el token lleva sid, emp, sa, reauth_en y jti, y nada de correo, nombre ni rol", () => {
+  it("RF-ARQ-005.CA1 el token lleva sid, emp, sa, reauth_en, mfa, mfa_en y jti, y nada de correo, nombre ni rol", () => {
     const reautenticado = new Date("2026-11-02T13:05:00.000Z");
     const payload = payloadDelToken({ role: "admin" }, { id: "s1", activeOrganizationId: "e1", reautenticado_en: reautenticado });
-    expect(Object.keys(payload).sort()).toEqual(["emp", "jti", "reauth_en", "sa", "sid"]);
-    expect(payload).toMatchObject({ sid: "s1", emp: "e1", sa: true, reauth_en: 1793624700 });
+    expect(Object.keys(payload).sort()).toEqual(["emp", "jti", "mfa", "mfa_en", "reauth_en", "sa", "sid"]);
+    expect(payload).toMatchObject({ sid: "s1", emp: "e1", sa: true, reauth_en: 1793624700, mfa: false, mfa_en: null });
     expect(payload.jti).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(payloadDelToken({ role: "user" }, { id: "s2" })).toMatchObject({ emp: null, sa: false, reauth_en: null });
+    // B10: con un código verificado en la sesión, `mfa` y su instante.
+    const verificado = new Date("2026-11-20T12:00:00.000Z");
+    expect(payloadDelToken({ role: "user" }, { id: "s3", segundo_factor_verificado_en: verificado })).toMatchObject({
+      mfa: true,
+      mfa_en: Math.floor(verificado.getTime() / 1000),
+    });
     expect(AUDIENCIA_API).toBe("abasto-api");
   });
 });
