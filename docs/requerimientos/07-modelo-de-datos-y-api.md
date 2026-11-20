@@ -636,6 +636,16 @@ Solo escriben el trigger `app.espejo_usuario` y la API en `ultimo_acceso_en`, `u
 | `evento` | `text` | no | Uno de 00 §10.3 o de 01 §7.2. La API rechaza los marcados "Obligatorio" en 01 §7.2 |
 | `por_correo` | `boolean` | no | Sin fila, rige el "Correo por defecto" de 01 §7.2 |
 
+**`dispositivo_conocido`** · [AE] · RLS: Esp (Up, §3.3.5) · Sin `empresa_id`: los navegadores con que entró la persona (proto/correos; Ley 21.719, minimización)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `usuario` (borrado en cascada). Único `(usuario_id, huella)` |
+| `huella` | `text` | no | HMAC-SHA256 en hex (64) del navegador legible y la red amplia, con clave derivada de `CURSOR_CLAVE_HMAC`. Ni IP ni user agent en claro |
+| `visto_en` | `timestamptz` | no | Última entrada. Las de más de 180 días se purgan al entrar |
+
+Índice: `(visto_en)`. Solo la API con `app.usuario_actual()`; la usa el correo «entraste desde un dispositivo nuevo».
+
 **`membresia`** · [T] [AE] · RLS: E, Sp, Pl-L
 
 | Columna | Tipo | Nulo | Regla |

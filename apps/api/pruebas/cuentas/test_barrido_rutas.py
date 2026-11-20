@@ -41,6 +41,12 @@ _SIN_PERMISO_DE_MATRIZ = {
     ("POST", "/proveedor/pedido/consultar"),
     ("POST", "/proveedor/pedido/confirmar"),
     ("POST", "/proveedor/pedido/despachar"),
+    # Correos de la persona (proto/correos): cuenta propia y la baja con token, Público (token).
+    ("GET", "/usuarios/yo/correos_opcionales"),
+    ("POST", "/usuarios/yo/correos_opcionales"),
+    ("POST", "/sesion/dispositivo"),
+    ("POST", "/correo/baja/consultar"),
+    ("POST", "/correo/baja"),
 }
 """Rutas de sesión, de cuenta propia (contexto `usuario`) y públicas: no son de la matriz de 01 §3.5."""
 

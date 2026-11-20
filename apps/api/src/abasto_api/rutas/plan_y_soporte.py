@@ -24,6 +24,7 @@ from abasto_api.permisos import Accion
 from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
 from abasto_api.plataforma import correos, de_la_empresa, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
+from abasto_api.trabajos.correos_ciclo import avisar_evento
 
 enrutador = APIRouter(tags=["plan_y_soporte"])
 _idem = con_idempotencia(contexto_de_empresa)
@@ -189,6 +190,14 @@ async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[Cla
         titulos = (f"Nueva contratación {NOMBRE_PLAN[cuerpo.plan_codigo]}", "Recibimos tu contratación")
     empresa_id = identidad.contexto.empresa_id
     if empresa_id is not None:
+        if hecha["estado"] == "activo":
+            await avisar_evento(
+                getattr(solicitud.app.state, "cola", None),
+                "contratacion_transferencia",
+                empresa_id=empresa_id,
+                referencia_id=hecha["id"],
+                usuario_id=identidad.usuario_id,
+            )
         await correos.avisar(
             solicitud,
             empresa_id,

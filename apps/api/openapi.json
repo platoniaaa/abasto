@@ -655,6 +655,29 @@
         "title": "Autorizar",
         "type": "object"
       },
+      "BajaConsultada": {
+        "properties": {
+          "categoria": {
+            "title": "Categoria",
+            "type": "string"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "categoria",
+          "nombre",
+          "mensaje"
+        ],
+        "title": "BajaConsultada",
+        "type": "object"
+      },
       "Bandeja": {
         "properties": {
           "configuracion": {
@@ -736,6 +759,27 @@
           "corrida_id"
         ],
         "title": "CalculoSalida",
+        "type": "object"
+      },
+      "CambiarCorreosOpcionales": {
+        "additionalProperties": false,
+        "properties": {
+          "categorias": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "maxLength": 40
+            },
+            "title": "Categorias",
+            "type": "object"
+          }
+        },
+        "required": [
+          "categorias"
+        ],
+        "title": "CambiarCorreosOpcionales",
         "type": "object"
       },
       "CambiarMembresia": {
@@ -1064,6 +1108,29 @@
           "columnas_ignoradas"
         ],
         "title": "CargaSalida",
+        "type": "object"
+      },
+      "CategoriaCorreo": {
+        "properties": {
+          "activo": {
+            "title": "Activo",
+            "type": "boolean"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "nombre",
+          "activo"
+        ],
+        "title": "CategoriaCorreo",
         "type": "object"
       },
       "CifrasPlan": {
@@ -1596,6 +1663,22 @@
         "title": "CorreoEntrada",
         "type": "object"
       },
+      "CorreosOpcionales": {
+        "properties": {
+          "categorias": {
+            "items": {
+              "$ref": "#/components/schemas/CategoriaCorreo"
+            },
+            "title": "Categorias",
+            "type": "array"
+          }
+        },
+        "required": [
+          "categorias"
+        ],
+        "title": "CorreosOpcionales",
+        "type": "object"
+      },
       "Corrida": {
         "properties": {
           "creado_en": {
@@ -1918,6 +2001,25 @@
           "porque"
         ],
         "title": "DestacadoSalida",
+        "type": "object"
+      },
+      "Dispositivo": {
+        "additionalProperties": false,
+        "properties": {
+          "agente": {
+            "default": "",
+            "maxLength": 512,
+            "title": "Agente",
+            "type": "string"
+          },
+          "ip": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Ip",
+            "type": "string"
+          }
+        },
+        "title": "Dispositivo",
         "type": "object"
       },
       "EmpresaActiva": {
@@ -6291,6 +6393,23 @@
         "title": "Suspender",
         "type": "object"
       },
+      "TokenBaja": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 300,
+            "minLength": 20,
+            "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "TokenBaja",
+        "type": "object"
+      },
       "TokenEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -8544,6 +8663,90 @@
         "summary": "Cargar Ventas",
         "tags": [
           "compras"
+        ]
+      }
+    },
+    "/api/v1/correo/baja": {
+      "post": {
+        "description": "Apaga la categoría del token para su persona (RFC 8058: lo llama también el «un clic» del cliente de correo). Repetible.",
+        "operationId": "aplicar_baja_api_v1_correo_baja_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenBaja"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BajaConsultada"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aplicar Baja",
+        "tags": [
+          "correos"
+        ]
+      }
+    },
+    "/api/v1/correo/baja/consultar": {
+      "post": {
+        "description": "Qué categoría apaga el enlace, para la página de confirmación. No escribe nada.",
+        "operationId": "consultar_baja_api_v1_correo_baja_consultar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenBaja"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BajaConsultada"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultar Baja",
+        "tags": [
+          "correos"
         ]
       }
     },
@@ -12635,6 +12838,41 @@
         ]
       }
     },
+    "/api/v1/sesion/dispositivo": {
+      "post": {
+        "description": "Anota el navegador con que entró la persona (solo su HMAC) y, si es nuevo, encola el aviso por correo.",
+        "operationId": "anotar_dispositivo_api_v1_sesion_dispositivo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dispositivo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Anotar Dispositivo",
+        "tags": [
+          "correos"
+        ]
+      }
+    },
     "/api/v1/sesion/empresa_activa": {
       "post": {
         "description": "Guarda la empresa del token como la última usada. 403 `SIN_EMPRESA_ACTIVA` o `MEMBRESIA_DESACTIVADA` si no es suya.",
@@ -14096,6 +14334,68 @@
         "summary": "Aceptar Terminos",
         "tags": [
           "usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/yo/correos_opcionales": {
+      "get": {
+        "description": "Las categorías opcionales y si la persona las recibe (sin fila, sí). Los esenciales no aparecen: siempre llegan.",
+        "operationId": "ver_correos_opcionales_api_v1_usuarios_yo_correos_opcionales_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorreosOpcionales"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Correos Opcionales",
+        "tags": [
+          "correos"
+        ]
+      },
+      "post": {
+        "description": "Prende o apaga categorías opcionales. Una categoría que no existe es 422.",
+        "operationId": "cambiar_correos_opcionales_api_v1_usuarios_yo_correos_opcionales_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambiarCorreosOpcionales"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorreosOpcionales"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Correos Opcionales",
+        "tags": [
+          "correos"
         ]
       }
     },

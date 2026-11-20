@@ -84,8 +84,15 @@ def evento_de_preferencia(categoria: str) -> str:
     return f"correo.{categoria}"
 
 
-# TODO(definitiva): antes de enviar correos reales, la ruta /correo/baja debe aceptar POST sin sesión ni CSRF y responder 200
-# (RFC 8058). Escribe `preferencia_aviso` fijando `app.usuario_actual` al usuario del token solo dentro de esa transacción (la RLS
-# no se relaja); el trabajador lee las preferencias fijándolo por destinatario. Mientras no exista, solo el buzón local emite.
 def enlace_de_baja(web_url_base: str, token: str) -> str:
+    """La página de la web que muestra la confirmación (GET) y aplica la baja con su botón."""
     return f"{web_url_base.rstrip('/')}/correo/baja?token={token}"
+
+
+def enlace_de_baja_un_clic(web_url_base: str, token: str) -> str:
+    """Para `List-Unsubscribe`: admite el POST `List-Unsubscribe=One-Click` (RFC 8058) sin sesión ni CSRF: el token es el control.
+
+    La web lo reenvía a `POST /api/v1/correo/baja`, que escribe `preferencia_aviso` con `app.usuario_actual` fijado al usuario
+    del token solo en esa transacción (la RLS no se relaja).
+    """
+    return f"{web_url_base.rstrip('/')}/correo/baja/un-clic?token={token}"
