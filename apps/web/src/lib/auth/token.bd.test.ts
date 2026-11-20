@@ -16,12 +16,13 @@ afterAll(async () => { await borrarCuentas(inst.pool, "t14-token-"); await inst.
 const partes = (token: string) => token.split(".").map((p, i) => (i < 2 ? JSON.parse(Buffer.from(p, "base64url").toString("utf8")) : p));
 
 describe("RF-ARQ-005.CA1 · el token EdDSA de 5 min para la API", () => {
-  it("RF-ARQ-005.CA1 trae exactamente iss, aud, sub, sid, emp, sa, reauth_en, iat, exp y jti", async () => {
+  it("RF-ARQ-005.CA1 trae exactamente iss, aud, sub, sid, emp, sa, reauth_en, mfa, mfa_en, iat, exp y jti", async () => {
     const { token } = await inst.auth.api.getToken({ headers: new Headers({ cookie }) });
     const [cabecera, payload] = partes(token);
     expect(cabecera.alg).toBe("EdDSA");
-    expect(Object.keys(payload).sort()).toEqual(["aud", "emp", "exp", "iat", "iss", "jti", "reauth_en", "sa", "sid", "sub"]);
-    expect(payload).toMatchObject({ iss: "http://localhost:3000", aud: "abasto-api", sub: userId, emp: null, sa: false });
+    expect(Object.keys(payload).sort()).toEqual(["aud", "emp", "exp", "iat", "iss", "jti", "mfa", "mfa_en", "reauth_en", "sa", "sid", "sub"]);
+    // Sin código de la segunda clave verificado en la sesión, `mfa` es falso (B10).
+    expect(payload).toMatchObject({ iss: "http://localhost:3000", aud: "abasto-api", sub: userId, emp: null, sa: false, mfa: false, mfa_en: null });
     expect(payload.exp - payload.iat).toBe(300);
     expect(token).not.toContain(Buffer.from(CORREO).toString("base64url").slice(0, 12));
     expect(JSON.stringify(payload)).not.toMatch(/t14-token|Ana Prueba|"role"|"email"|"name"/);
