@@ -122,8 +122,19 @@ async def _revisar_cobertura(sesion: AsyncSession, producto_id: UUID | None, suc
         ),
         {"p": producto_id, "s": sucursal_id},
     )
-    dd = max((float(f.dd) for f in filas if f.dd is not None), default=0.0)
-    if dd > 0 and float(unidades) / dd > tope:
+    # Sin sucursal, la regla rige en todas: se mira la sucursal que menos vende, y una que no vende nunca termina el mínimo.
+    dds = [float(f.dd) for f in filas if f.dd is not None]
+    if not dds:
+        return
+    dd = min(dds)
+    if dd <= 0:
+        raise ErrorAbasto(
+            CodigoError.CONFIRMACION_REQUERIDA,
+            mensaje=f"Ojo: {numero_es(float(unidades))} unidades no se alcanzan a vender: este producto no tiene venta"
+            + (" en esa sucursal." if sucursal_id is not None else " en alguna sucursal."),
+            detalle={"dias_habiles": None},
+        )
+    if float(unidades) / dd > tope:
         dias = float(unidades) / dd
         raise ErrorAbasto(
             CodigoError.CONFIRMACION_REQUERIDA,
@@ -160,9 +171,35 @@ def _auditable(fila: Any) -> dict[str, Any]:
     return {c: getattr(fila, c) for c in campos}
 
 
+_MISMO_ALCANCE = text(
+    """
+    SELECT 1 FROM abasto.politica_asignada
+     WHERE eliminado_en IS NULL AND alcance = :alcance AND segmento_codigo IS NOT DISTINCT FROM CAST(:segmento_codigo AS text)
+       AND proveedor_id IS NOT DISTINCT FROM CAST(:proveedor_id AS uuid)
+       AND producto_id IS NOT DISTINCT FROM CAST(:producto_id AS uuid)
+       AND sucursal_id IS NOT DISTINCT FROM CAST(:sucursal_id AS uuid)
+    """
+)
+
+
+def _a_quien(d: DatosPolitica) -> str:
+    if d.alcance == "empresa":
+        return "toda la empresa"
+    if d.alcance == "segmento":
+        return f"el segmento {(d.segmento_codigo or '').strip().upper()}"
+    codigo = (d.proveedor_codigo if d.alcance == "proveedor" else d.producto_codigo) or ""
+    return f"el {d.alcance} {codigo.strip()}" + (" en esa sucursal" if d.sucursal_id is not None else "")
+
+
 async def crear(sesion: AsyncSession, d: DatosPolitica) -> UUID:
     _validar_valores(d)
     columnas = await _resolver_alcance(sesion, d)
+    # Una sola regla vigente por alcance: con dos, cuál gana dependería del orden en que el motor las lee. El índice único
+    # uq_politica_asignada_alcance_vigente cubre dos altas a la vez; esto da el mensaje.
+    if (await sesion.execute(_MISMO_ALCANCE, {**columnas, "alcance": d.alcance})).first() is not None:
+        raise ErrorAbasto(
+            CodigoError.CONFLICTO_UNICIDAD, mensaje=f"Ya hay una regla para {_a_quien(d)}: cámbiala en vez de crear otra."
+        )
     await _revisar_cobertura(sesion, columnas["producto_id"], columnas["sucursal_id"], d)
     fila = (
         await sesion.execute(
@@ -222,7 +259,9 @@ async def cambiar(sesion: AsyncSession, politica_id: UUID, revision: int, cambio
         confirmar_cobertura=bool(cambios.get("confirmar_cobertura")),
     )
     _validar_valores(d)
-    await _revisar_cobertura(sesion, antes.producto_id, antes.sucursal_id, d)
+    # CA3 mira las unidades: si el piso y el mínimo fijo no cambian (por ejemplo, solo el motivo), no se vuelve a preguntar.
+    if any(valores[c] != getattr(antes, c) for c in ("piso", "minimo_fijo")):
+        await _revisar_cobertura(sesion, antes.producto_id, antes.sucursal_id, d)
     valores["motivo"] = d.motivo.strip()[:300]
     despues = (
         await sesion.execute(

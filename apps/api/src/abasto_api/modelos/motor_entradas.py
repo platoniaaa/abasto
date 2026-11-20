@@ -114,6 +114,18 @@ class PoliticaAsignada(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico
             "alcance",
             postgresql_where=text("eliminado_en IS NULL"),
         ),
+        Index(
+            "uq_politica_asignada_alcance_vigente",
+            "empresa_id",
+            "alcance",
+            "segmento_codigo",
+            "proveedor_id",
+            "producto_id",
+            "sucursal_id",
+            unique=True,
+            postgresql_where=text("eliminado_en IS NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
         _info("motor"),
     )
 
