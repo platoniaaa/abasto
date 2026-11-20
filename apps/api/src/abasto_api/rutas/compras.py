@@ -345,8 +345,7 @@ async def ver_sugerencia(solicitud: Request, sugerencia_id: UUID) -> SugerenciaD
     """Una sugerencia de la corrida vigente y la venta de sus últimos meses."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         corrida = await servicio.corrida_vigente(sesion)
-        filas = [] if corrida is None else await servicio.sugerencias(sesion, corrida.id)
-        fila = next((f for f in filas if f.id == sugerencia_id), None)
+        fila = None if corrida is None else await servicio.sugerencia(sesion, corrida.id, sugerencia_id)
         if fila is None:
             raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
         ventas = await indicadores.venta_mensual(sesion, sugerencia_id)

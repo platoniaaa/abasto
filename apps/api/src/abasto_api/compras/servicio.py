@@ -1,5 +1,6 @@
 """Cargas, cálculo y órdenes del prototipo. Todo corre en la transacción de la ruta, con su contexto: la RLS aísla la empresa."""
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -575,6 +576,22 @@ def _json(valor: Any) -> Any:
     return valor
 
 
+ESPERA_DURANTE_EL_MOTOR: Final = "30min"
+"""Lo que la transacción del cálculo puede quedar sin enviar nada mientras el motor calcula (en vez de los 60 s de
+`ESPERA_EN_TRANSACCION`). Con la flota de la prueba de escala el motor de una empresa grande tarda varios minutos; con 60 s
+PostgreSQL cortaba la conexión y el guardado fallaba (docs/operacion/prueba-de-escala.md)."""
+
+
+async def calcular_sin_bloquear(sesion: AsyncSession, entrada: Any) -> list[dict[str, Any]]:
+    """El motor en un hilo aparte, con la espera de la transacción ampliada solo para esta transacción (`SET LOCAL`).
+
+    El motor es CPU puro y no toca la base (RNF-MOT-005): en un hilo, el bucle de la API y del trabajador sigue atendiendo
+    mientras calcula, y el resultado es el mismo. La conexión queda ociosa dentro de la transacción mientras tanto.
+    """
+    await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{ESPERA_DURANTE_EL_MOTOR}'"))
+    return await asyncio.to_thread(calcular_motor, entrada)
+
+
 async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
     """Calcula con lo cargado (el motor de 03, etapa 1) y deja una corrida nueva, que pasa a ser la vigente.
 
@@ -589,7 +606,7 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
     entrada = await motor_entrada.leer_entrada(sesion, list(base), parametros.nivel_servicio)
     corte = entrada.fecha_datos
     dias = dias_de_ventana(corte, limites.desde, parametros)
-    filas_motor = calcular_motor(entrada)
+    filas_motor = await calcular_sin_bloquear(sesion, entrada)
     vigente = await motor_entrada.configuracion_vigente(sesion)
     corrida_id: UUID = (
         await sesion.execute(
@@ -708,6 +725,14 @@ async def corrida_vigente(sesion: AsyncSession) -> Any | None:
 
 async def sugerencias(sesion: AsyncSession, corrida_id: UUID) -> Sequence[Any]:
     return (await sesion.execute(_SUGERENCIAS, {"corrida": corrida_id})).all()
+
+
+_SUGERENCIA = text(_SUGERENCIAS.text.replace("WHERE r.corrida_id = :corrida", "WHERE r.corrida_id = :corrida AND r.id = :id"))
+"""Una sola fila de `_SUGERENCIAS`: el detalle no lee la corrida entera (en una empresa grande son más de 100.000 filas)."""
+
+
+async def sugerencia(sesion: AsyncSession, corrida_id: UUID, resultado_id: UUID) -> Any | None:
+    return (await sesion.execute(_SUGERENCIA, {"corrida": corrida_id, "id": resultado_id})).first()
 
 
 async def ajustar(sesion: AsyncSession, resultado_id: UUID, cantidad: Decimal, motivo: str) -> None:
