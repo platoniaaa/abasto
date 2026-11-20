@@ -35,6 +35,7 @@ from abasto_api.compras.servicio import hoy
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.ip_cliente import ip_del_cliente
 from abasto_api.permisos import Accion
 from abasto_api.registros import obtener_registrador
 from abasto_api.rutas.aprobacion_canal import canal_whatsapp, entregar_al_dueno, web_url_base
@@ -99,7 +100,7 @@ def _clave(solicitud: Request) -> bytes:
 def _limitar(solicitud: Request, token: str) -> None:
     """Cuenta la petición por IP y por token (huella SHA-256, el token no queda en memoria) o responde 429."""
     limitador = solicitud.app.state.limitador
-    limitador.consumir(TASA_PROVEEDOR_POR_IP, solicitud.client.host if solicitud.client is not None else "desconocido")
+    limitador.consumir(TASA_PROVEEDOR_POR_IP, ip_del_cliente(solicitud))
     limitador.consumir(TASA_PROVEEDOR_POR_TOKEN, hashlib.sha256(token.encode()).hexdigest())
 
 

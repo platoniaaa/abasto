@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from abasto_api.bd.adaptador import ErrorBaseInalcanzable, leer_claves_plataforma
 from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.ip_cliente import ip_del_cliente
 
 if TYPE_CHECKING:
     from abasto_api.claves import ClavesSolicitud
@@ -145,7 +146,7 @@ def exigir_tasa(clave: str) -> Callable[[Request], Awaitable[None]]:
         elif sujeto_de == "empresa":
             sujeto = str(resuelto.contexto.empresa_id)
         else:
-            sujeto = solicitud.client.host if solicitud.client is not None else "desconocido"
+            sujeto = ip_del_cliente(solicitud)
         claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
         solicitud.app.state.limitador.consumir(claves.limite(clave), sujeto)
 
