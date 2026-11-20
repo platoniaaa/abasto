@@ -27,6 +27,7 @@ import {
   suspenderEmpresa,
   terminarAcceso,
 } from "../../acciones";
+import { type ConectorPanel, estadoConector, fechaHora as fechaHoraConector } from "../../../../lib/integraciones";
 import { Solicitud } from "../../Solicitud";
 
 const clp = (n: number | null) => (n === null ? "—" : `$${Math.round(n).toLocaleString("es-CL")}`);
@@ -35,7 +36,10 @@ const clp = (n: number | null) => (n === null ? "—" : `$${Math.round(n).toLoca
 export default async function FichaEmpresa({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { id } = await params;
   const { ok, error } = await searchParams;
-  const r = await llamarApi<Ficha>(`/api/v1/plataforma/empresas/${id}`);
+  const [r, conectores] = await Promise.all([
+    llamarApi<Ficha>(`/api/v1/plataforma/empresas/${id}`),
+    llamarApi<{ datos: ConectorPanel[] }>(`/api/v1/plataforma/empresas/${id}/conectores`),
+  ]);
   if (!r.ok) return <div className="aviso error" role="alert"><p>{r.error.mensaje}</p></div>;
   const f = r.datos;
   const e = f.empresa;
@@ -212,7 +216,33 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
             haces a mano mientras la empresa está integrando; solo tú ves esto.
             {f.integracion && ` Estado desde el ${fecha(f.integracion.estado_cambiado_en)}.`}
           </p>
-          {/* TODO(definitiva): el conector automático de la etapa 2 (07 RF-BD-040) reemplaza esta sección. */}
+          <h3>Conectores</h3>
+          {conectores.ok && conectores.datos.datos.length > 0 ? (
+            <ul className="lista-limpia">
+              {conectores.datos.datos.map((c) => {
+                const estado = estadoConector(c);
+                return (
+                  <li className="fila-dato" key={c.id}>
+                    <span>
+                      {c.nombre}
+                      <div className="sec">
+                        Última sincronización {fechaHoraConector(c.ultima_ejecucion_en)} · {c.sucursales_mapeadas} sucursales mapeadas
+                        {c.ultimo_error ? ` · ${c.ultimo_error}` : ""}
+                      </div>
+                    </span>
+                    <span className={`chip ${estado.chip}`}>{estado.texto}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="sec">Sin conectores todavía.</p>
+          )}
+          <p className="sec">
+            Para conectarla en minutos: pide acceso de soporte de <strong>ver y cambiar</strong>, entra en modo soporte y abre{" "}
+            <strong>Configuración → Integraciones</strong>. El asistente pide el sistema, las credenciales, prueba la conexión y mapea las sucursales. Guía:
+            docs/operacion/guia-integraciones.md.
+          </p>
           <form className="form-grid" action={guardarIntegracion.bind(null, id, f.integracion?.revision ?? 0)}>
             <div className="campo">
               <label htmlFor="ie">Estado de la integración</label>

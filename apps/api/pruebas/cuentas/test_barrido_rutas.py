@@ -41,10 +41,15 @@ _SIN_PERMISO_DE_MATRIZ = {
     ("POST", "/proveedor/pedido/consultar"),
     ("POST", "/proveedor/pedido/confirmar"),
     ("POST", "/proveedor/pedido/despachar"),
+    # Receptor de conectores (02 RF-DAT-200): Público (firma HMAC del conector), sin cuenta.
+    ("POST", "/integraciones/entrada/{receptor}/{tipo}"),
 }
 """Rutas de sesión, de cuenta propia (contexto `usuario`) y públicas: no son de la matriz de 01 §3.5."""
 
 _DENEGADO = {"SIN_PERMISO", "SOPORTE_SOLO_LECTURA"}
+_SOLO_PREMIUM = "/conectores"
+"""Rutas de la función `conectores` (Premium y Corporativo): A está en la prueba, que no la trae, así que un rol con permiso
+recibe 403 `FUNCION_NO_HABILITADA` después del permiso. El plan lo prueba `test_conectores.py`."""
 _SOLO_MODO_SOPORTE = "/soporte/"
 """Rutas del modo soporte: piden `empresa.ver` y además un acceso de soporte; un rol de empresa recibe 403 `SIN_PERMISO`."""
 
@@ -109,7 +114,7 @@ def _codigo(respuesta: Any) -> str | None:
 def _ids_al_azar() -> dict[str, str]:
     nombres = (
         "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id"
-        " solicitud_id acceso_id proveedor_id traslado_id carga_id politica_id equivalencia_id"
+        " solicitud_id acceso_id proveedor_id traslado_id carga_id politica_id equivalencia_id conector_id"
     )
     return {"tipo": "productos", "token": uuid4().hex, "numero": "0", **{n: str(uuid4()) for n in nombres.split()}}
 
@@ -160,7 +165,8 @@ def test_cada_rol_de_empresa_recibe_lo_que_dice_la_matriz(cuentas: Any, mundo: d
     for ruta in _rutas_con_permiso(cuentas.app):
         r = _llamar(cuentas.cliente_sin_relanzar, ruta, ids, cuentas.cabeceras(mundo[persona], mundo["a"]))
         if actor in MATRIZ[ruta.accion] and not ruta.camino.startswith(_SOLO_MODO_SOPORTE):
-            if r.status_code in (401, 403) or r.status_code >= 500:
+            fuera_del_plan = ruta.camino.startswith(_SOLO_PREMIUM) and _codigo(r) == "FUNCION_NO_HABILITADA"
+            if (r.status_code in (401, 403) and not fuera_del_plan) or r.status_code >= 500:
                 errores.append(f"{ruta.metodo} {ruta.camino}: {actor} debía pasar y recibió {r.status_code} {r.text[:200]}")
         elif r.status_code != 403 or _codigo(r) not in _DENEGADO or "datos" in r.json():
             errores.append(f"{ruta.metodo} {ruta.camino}: {actor} debía recibir 403 y recibió {r.status_code} {r.text[:200]}")
@@ -215,10 +221,15 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
         "VALUES (%(e)s, 'productos', 'productos.xlsx', 10, 1) RETURNING id",
         e=a,
     )
+    # Un conector de A (02 RF-DAT-202): Beto no debe verlo, probarlo ni sincronizarlo.
+    conector = cuentas.valor(
+        "INSERT INTO abasto.conector (empresa_id, tipo, nombre) VALUES (%(e)s, 'archivo', 'Archivo de A') RETURNING id", e=a
+    )
     return {
         "tipo": "productos",
         "numero": "0",
         "carga_id": str(carga),
+        "conector_id": str(conector),
         "token": token,
         "invitacion_id": invitacion.json()["id"],
         "membresia_id": str(mundo["membresia_carla"]),
