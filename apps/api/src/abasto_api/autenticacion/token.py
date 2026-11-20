@@ -50,6 +50,10 @@ class ClaimsToken:
     iat: datetime
     exp: datetime
     jti: str
+    mfa: bool = False
+    """B10 (06 RF-SEG-011.CA9): la sesión verificó el segundo factor. Sin el dato, falso."""
+    mfa_en: datetime | None = None
+    """Instante del último código verificado en la sesión: la reautenticación con código de las acciones delicadas."""
 
 
 def _sesion_invalida(motivo: str) -> ErrorAbasto:
@@ -80,6 +84,10 @@ def _claims_de(cuerpo: dict[str, Any]) -> ClaimsToken:
     if emp is not None and not isinstance(emp, str):
         raise ValueError("emp no es un texto")
     reauth = cuerpo.get("reauth_en")
+    mfa = cuerpo.get("mfa", False)
+    if not isinstance(mfa, bool):
+        raise ValueError("mfa no es booleano")
+    mfa_en = cuerpo.get("mfa_en")
     return ClaimsToken(
         sub=_texto(cuerpo, "sub"),
         sid=_texto(cuerpo, "sid"),
@@ -89,6 +97,8 @@ def _claims_de(cuerpo: dict[str, Any]) -> ClaimsToken:
         iat=_como_instante(cuerpo["iat"], "iat"),
         exp=_como_instante(cuerpo["exp"], "exp"),
         jti=_texto(cuerpo, "jti"),
+        mfa=mfa,
+        mfa_en=None if mfa_en is None else _como_instante(mfa_en, "mfa_en"),
     )
 
 

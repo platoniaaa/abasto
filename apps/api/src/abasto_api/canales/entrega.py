@@ -46,7 +46,17 @@ async def entregar(
         try:
             if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
                 await whatsapp.enviar(
-                    nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id, aviso.canal)
+                    nuevo_mensaje(
+                        empresa_id,
+                        aviso.usuario_id,
+                        aviso.nombre,
+                        texto,
+                        enlace,
+                        aviso.orden_id,
+                        aviso.canal,
+                        aviso.destino,
+                        aviso.referencia,
+                    )
                 )
                 salidos += 1
             elif aviso.canal == "correo" and correo is not None:
@@ -94,7 +104,9 @@ async def entregar_al_dueno(
         try:
             if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
                 await whatsapp.enviar(
-                    nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id, aviso.canal)
+                    nuevo_mensaje(
+                        empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id, aviso.canal, aviso.destino
+                    )
                 )
                 salidos += 1
             elif aviso.canal == "correo" and correo is not None:
@@ -140,7 +152,9 @@ async def entregar_matutino(
         texto = f"{aviso.texto} Revisa y aprueba: {enlace}"
         try:
             if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
-                await whatsapp.enviar(nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, None, aviso.canal))
+                await whatsapp.enviar(
+                    nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, None, aviso.canal, aviso.destino)
+                )
                 salidos += 1
             elif aviso.canal == "correo" and correo is not None:
                 await correo.enviar(

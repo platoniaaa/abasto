@@ -214,16 +214,28 @@ class Cuentas:
         *,
         reautenticado_hace: timedelta | None = timedelta(minutes=1),
         con_clave: bool = True,
+        segundo_factor_hace: timedelta | None = None,
     ) -> dict[str, str]:
-        """`Authorization` con la sesión de `persona` (activa en `empresa_id`) y, si se pide, una `Idempotency-Key` nueva."""
+        """`Authorization` con la sesión de `persona` (activa en `empresa_id`) y, si se pide, una `Idempotency-Key` nueva.
+
+        Con `segundo_factor_hace`, la sesión verificó el código TOTP hace ese tiempo (B10): `mfa` y `mfa_en` en el token y
+        `segundo_factor_verificado_en` en la base.
+        """
         reautenticado_en = None if reautenticado_hace is None else datetime.now(UTC) - reautenticado_hace
         sesion = crear_sesion_ba(self._auth, persona.usuario_ba, empresa_id, reautenticado_en=reautenticado_en)
+        mfa_en = None if segundo_factor_hace is None else (datetime.now(UTC) - segundo_factor_hace).replace(microsecond=0)
+        if mfa_en is not None:
+            self._auth.execute(
+                "UPDATE better_auth.session SET segundo_factor_verificado_en = %s WHERE id = %s", (mfa_en, sesion.sid)
+            )
         token = self._emisor.emitir(
             sub=persona.auth_user_id,
             sid=sesion.sid,
             emp=empresa_id,
             sa=persona.es_super_admin,
             reauth_en=None if reautenticado_en is None else reautenticado_en.replace(microsecond=0),
+            mfa=None if mfa_en is None else True,
+            mfa_en=mfa_en,
         )
         cabeceras = {"Authorization": f"Bearer {token}"}
         if con_clave:

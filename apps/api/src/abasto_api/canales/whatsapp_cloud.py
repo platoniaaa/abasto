@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, Final
 
 import httpx
@@ -53,6 +54,7 @@ class WhatsAppCloud:
         plantilla: str,
         idioma: str = "es",
         *,
+        con_botones: bool = False,
         url_base: str = URL_GRAPH,
         transporte: httpx.AsyncBaseTransport | None = None,
     ) -> None:
@@ -60,6 +62,7 @@ class WhatsAppCloud:
         self.numero_id = numero_id
         self.plantilla = plantilla
         self.idioma = idioma
+        self.con_botones = con_botones
         self._url = f"{url_base}/{VERSION_GRAPH}/{numero_id}/messages"
         self._transporte = transporte
 
@@ -71,7 +74,13 @@ class WhatsAppCloud:
         plantilla = entorno.get("WHATSAPP_PLANTILLA", "").strip()
         if not (token and numero and plantilla):
             return None
-        return cls(SecretStr(token), numero, plantilla, entorno.get("WHATSAPP_IDIOMA", "").strip() or "es")
+        return cls(
+            SecretStr(token),
+            numero,
+            plantilla,
+            entorno.get("WHATSAPP_IDIOMA", "").strip() or "es",
+            con_botones=entorno.get("WHATSAPP_PLANTILLA_BOTONES", "").strip().lower() == "si",
+        )
 
     def cuerpo(self, mensaje: MensajeCanal) -> dict[str, Any]:
         if not mensaje.destino:
@@ -83,9 +92,27 @@ class WhatsAppCloud:
             "template": {
                 "name": self.plantilla,
                 "language": {"code": self.idioma},
-                "components": [{"type": "body", "parameters": [{"type": "text", "text": parametro_de(mensaje.texto)}]}],
+                "components": self._componentes(mensaje),
             },
         }
+
+    def _componentes(self, mensaje: MensajeCanal) -> list[dict[str, Any]]:
+        """El cuerpo con el texto en `{{1}}` y, si la plantilla tiene los dos botones de respuesta rápida («Dale» y «No») y el
+        mensaje es un aviso de aprobación, la referencia de un solo uso en el `payload` de cada botón."""
+        componentes: list[dict[str, Any]] = [
+            {"type": "body", "parameters": [{"type": "text", "text": parametro_de(mensaje.texto)}]}
+        ]
+        if self.con_botones and mensaje.referencia:
+            for indice, palabra in enumerate(("dale", "no")):
+                componentes.append(
+                    {
+                        "type": "button",
+                        "sub_type": "quick_reply",
+                        "index": str(indice),
+                        "parameters": [{"type": "payload", "payload": f"{palabra}:{mensaje.referencia}"}],
+                    }
+                )
+        return componentes
 
     async def enviar(self, mensaje: MensajeCanal) -> None:
         cuerpo = self.cuerpo(mensaje)
@@ -126,4 +153,31 @@ def respuestas_del_webhook(datos: Mapping[str, Any]) -> list[tuple[str, str]]:
                 texto = (m.get("text") or {}).get("body") or (m.get("button") or {}).get("text") or ""
                 if m.get("from") and texto:
                     salida.append((str(m["from"]), str(texto)))
+    return salida
+
+
+@dataclass(frozen=True)
+class MensajeEntrante:
+    """Un mensaje que llegó al webhook: su id de Meta (`wamid`), el número que lo mandó, el texto y el `payload` del botón."""
+
+    id: str
+    numero: str
+    texto: str
+    payload: str | None
+
+
+def mensajes_del_webhook(datos: Mapping[str, Any]) -> list[MensajeEntrante]:
+    """Los mensajes de texto, de botón de plantilla (`button.payload`) o interactivos (`button_reply.id`) del webhook."""
+    salida: list[MensajeEntrante] = []
+    for entrada in datos.get("entry", []) or []:
+        for cambio in entrada.get("changes", []) or []:
+            for m in (cambio.get("value") or {}).get("messages", []) or []:
+                boton = m.get("button") or {}
+                interactivo = (m.get("interactive") or {}).get("button_reply") or {}
+                texto = (m.get("text") or {}).get("body") or boton.get("text") or interactivo.get("title") or ""
+                payload = boton.get("payload") or interactivo.get("id")
+                if m.get("from") and m.get("id") and (texto or payload):
+                    salida.append(
+                        MensajeEntrante(str(m["id"]), str(m["from"]), str(texto), None if payload is None else str(payload))
+                    )
     return salida

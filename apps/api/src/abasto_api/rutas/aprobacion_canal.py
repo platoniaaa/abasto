@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from abasto_api.abastin import matutino
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.reautenticacion import verificar_reautenticacion_con_codigo
 from abasto_api.canales import entrega
 from abasto_api.canales.mensajeria import CanalMensajeria, CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp
 from abasto_api.compras import aprobacion, comprador
@@ -171,8 +172,20 @@ async def ver_configuracion(solicitud: Request) -> ConfigAprobacionSalida:
 async def guardar_configuracion(
     solicitud: Request, cuerpo: ConfigAprobacionEntrada, revision: Annotated[int, Depends(exigir_if_match)]
 ) -> ConfigAprobacionSalida:
-    """El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió)."""
+    """El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).
+
+    Cambiar el canal o el monto máximo es una acción delicada (B10): pide el código de la segunda clave (o la contraseña de quien
+    no la tiene ni la necesita) de hace `reautenticacion_vigencia_minutos` o menos.
+    """
+    claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        antes = await aprobacion.leer(sesion)
+        if antes.canal != cuerpo.canal or antes.monto_maximo_clp != cuerpo.monto_maximo_clp:
+            verificar_reautenticacion_con_codigo(
+                _identidad(solicitud),
+                claves.reautenticacion_vigencia_minutos,
+                bool(getattr(solicitud.app.state.config, "segunda_clave_obligatoria", False)),
+            )
         config = await aprobacion.guardar(
             sesion,
             canal=cuerpo.canal,

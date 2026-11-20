@@ -28,14 +28,16 @@ def test_whatsapp_verifica_suscripcion_y_firma(cliente_migrado: TestClient, monk
     r = cliente_migrado.get(RUTA_WA, params=reto)
     assert (r.status_code, r.text) == (200, "1234")
     assert cliente_migrado.get(RUTA_WA, params=reto | {"hub.verify_token": "x"}).status_code == 403
-    cuerpo = json.dumps({"entry": [{"changes": [{"value": {"messages": [{"from": "569", "text": {"body": "dale"}}]}}]}]})
+    cuerpo = json.dumps(
+        {"entry": [{"changes": [{"value": {"messages": [{"from": "569", "id": "wamid.1", "text": {"body": "dale"}}]}}]}]}
+    )
     firma = "sha256=" + hmac.new(b"secreto-simulado", cuerpo.encode(), hashlib.sha256).hexdigest()
     sin_firma = cliente_migrado.post(RUTA_WA, content=cuerpo, headers={"Content-Type": "application/json"})
     assert sin_firma.status_code == 401
     con_firma = cliente_migrado.post(
         RUTA_WA, content=cuerpo, headers={"Content-Type": "application/json", "X-Hub-Signature-256": firma}
     )
-    assert (con_firma.status_code, con_firma.json()) == (200, {"recibidos": 1})
+    assert (con_firma.status_code, con_firma.json()) == (200, {"recibidos": 1, "aplicados": 0})
 
 
 @pytest.mark.criterio("RF-ARQ-010.CA2")

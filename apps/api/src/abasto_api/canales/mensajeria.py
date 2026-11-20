@@ -8,9 +8,9 @@ En la nube (B10), con `ABASTO_CANALES_PROVEEDOR=real`, `crear_canal_whatsapp` de
 de Meta (`canales/whatsapp_cloud.py`) y Microsoft Teams por Bot Framework (`canales/teams.py`), cada uno solo si están sus
 variables. Las claves van al gestor de secretos del proveedor de nube, nunca a la base ni al repositorio.
 
-TODO(definitiva): el número de WhatsApp verificado de cada persona y la referencia de conversación de Teams no existen todavía
-en la base (necesitan una migración de `usuario`/`membresia`); sin `destino`, el aviso a una persona no sale por el canal real y
-la propuesta sigue en la bandeja de la app. El mensaje al proveedor sí lleva su número (`proveedor.whatsapp`).
+El número verificado de cada persona y su conversación de Teams viven en `canal_persona` (`canales/personas.py`, revisión
+`c4e6a8b0d2f3`): los avisos de Abastín llevan ese `destino`. Sin él, el canal real no envía y la propuesta sigue en la bandeja de
+la app. El mensaje al proveedor lleva su número (`proveedor.whatsapp_pedidos`).
 """
 
 import json
@@ -41,6 +41,8 @@ class MensajeCanal:
     """`whatsapp` o `teams`."""
     destino: str | None = None
     """WhatsApp: número E.164 (`+56912345678`). Teams: `service_url|conversacion_id` de Bot Framework. El simulado no lo usa."""
+    referencia: str | None = None
+    """La referencia de un solo uso del aviso de aprobación (`aviso_canal`): va en los botones «Dale» y «No»."""
 
 
 class CanalMensajeria(Protocol):
@@ -85,8 +87,11 @@ def nuevo_mensaje(
     orden_id: UUID | None,
     canal: str = "whatsapp",
     destino: str | None = None,
+    referencia: str | None = None,
 ) -> MensajeCanal:
-    return MensajeCanal(uuid4(), datetime.now(UTC), empresa_id, usuario_id, nombre, texto, enlace, orden_id, canal, destino)
+    return MensajeCanal(
+        uuid4(), datetime.now(UTC), empresa_id, usuario_id, nombre, texto, enlace, orden_id, canal, destino, referencia
+    )
 
 
 def carpeta_whatsapp(entorno: Mapping[str, str] = os.environ) -> Path:

@@ -6,12 +6,13 @@ Variables (gestor de secretos del proveedor de nube):
 - `TEAMS_APP_SECRETO`: el secreto de cliente de esa app.
 - `TEAMS_TENANT`: el inquilino para un bot de un solo inquilino; por defecto `botframework.com` (multiinquilino).
 
-El destino de un mensaje es `service_url|conversacion_id`, que Teams entrega en la primera actividad que recibe el bot cuando la
-persona lo instala (`conversationUpdate`). Guardarlo por persona necesita una migración (ver `canales/mensajeria.py`).
+El destino de un mensaje es `service_url|conversacion_id`. Se guarda por persona en `canal_persona` cuando ella le escribe al bot
+el código que le muestra la app (`canales/personas.py`); el webhook lo reconoce con `app.canal_por_codigo`.
 """
 
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any, Final
 from urllib.parse import quote, urlsplit
 
@@ -86,7 +87,21 @@ class TeamsBot:
         if not mensaje.destino:
             raise CanalNoDisponible("el mensaje no tiene destino")
         url, conversacion = separar_destino(mensaje.destino)
-        actividad = {"type": "message", "text": mensaje.texto, "textFormat": "plain"}
+        actividad: dict[str, Any] = {"type": "message", "text": mensaje.texto, "textFormat": "plain"}
+        if mensaje.referencia:
+            # Botones de la conversación personal: cada uno devuelve su palabra y la referencia de un solo uso en `value`.
+            actividad["suggestedActions"] = {
+                "actions": [
+                    {
+                        "type": "messageBack",
+                        "title": titulo,
+                        "text": palabra,
+                        "displayText": titulo,
+                        "value": {"abasto_ref": mensaje.referencia, "respuesta": palabra},
+                    }
+                    for palabra, titulo in (("dale", "Dale"), ("no", "No"))
+                ]
+            }
         try:
             async with httpx.AsyncClient(transport=self._transporte, timeout=SEGUNDOS_ESPERA) as cliente:
                 token = await self._token_de_acceso(cliente)
@@ -132,3 +147,32 @@ def verificar_token_entrante(
     if service_url is not None and reclamos.get("serviceurl", service_url).rstrip("/") != service_url.rstrip("/"):
         return None
     return reclamos
+
+
+@dataclass(frozen=True)
+class ActividadEntrante:
+    """Lo que Abasto usa de un mensaje de Teams: su id, la conversación, el texto y la respuesta de un botón (`value`)."""
+
+    id: str
+    service_url: str
+    conversacion_id: str
+    texto: str
+    referencia: str | None
+    respuesta: str | None
+
+
+def actividad_de(datos: Mapping[str, Any]) -> ActividadEntrante | None:
+    """La actividad `message` con su conversación; cualquier otra (instalación, escritura, reacciones) da `None`."""
+    if datos.get("type") != "message":
+        return None
+    conversacion = datos.get("conversation") or {}
+    service_url, conversacion_id, actividad_id = datos.get("serviceUrl"), conversacion.get("id"), datos.get("id")
+    if not (isinstance(service_url, str) and isinstance(conversacion_id, str) and isinstance(actividad_id, str)):
+        return None
+    crudo = datos.get("value")
+    valor: Mapping[str, Any] = crudo if isinstance(crudo, dict) else {}
+    referencia = valor.get("abasto_ref") if isinstance(valor.get("abasto_ref"), str) else None
+    respuesta = valor.get("respuesta") if isinstance(valor.get("respuesta"), str) else None
+    escrito = datos.get("text")
+    texto = escrito if isinstance(escrito, str) else ""
+    return ActividadEntrante(actividad_id, service_url, conversacion_id, texto.strip(), referencia, respuesta)

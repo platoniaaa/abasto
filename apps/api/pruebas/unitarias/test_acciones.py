@@ -51,6 +51,9 @@ ACCIONES_DE_04 = frozenset(
         "traslado.anulado",
         # Tope mensual de IA por plan desde /plataforma (00 §7.2, decisión del fundador del 18-11-2026).
         "plan.tope_ia_cambiado",
+        # Canal de cada persona para los avisos de Abastín (B10, revisión `c4e6a8b0d2f3`).
+        "canal_persona.verificado",
+        "canal_persona.quitado",
     }
 )
 
@@ -75,7 +78,7 @@ def test_formato_y_nombre_de_cada_accion() -> None:
 @pytest.mark.criterio("RF-SEG-023.CA6")
 def test_acciones_de_seguridad_son_las_de_06() -> None:
     assert {a.value for a in ACCIONES_DE_SEGURIDAD} == acciones_de_seguridad_de_06(RUTA_06) - ACCIONES_EXCLUIDAS_C3
-    assert len(ACCIONES_DE_SEGURIDAD) == 17
+    assert len(ACCIONES_DE_SEGURIDAD) == 18
 
 
 def test_texto_de_cada_accion() -> None:
