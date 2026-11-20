@@ -439,6 +439,34 @@ def test_acciones_delicadas_piden_el_codigo_reciente(cuentas: Any, monkeypatch: 
 
 
 @pytest.mark.bd
+def test_rutas_de_usuario_piden_el_segundo_factor_a_quien_administra(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Revisión A6: un Administrador con una sesión sin la segunda clave (p. ej., entró con Google) no cambia su perfil, su
+    empresa activa ni elimina su cuenta; un Comprador sí cambia su perfil; aceptar los términos no la pide."""
+    empresa, _ = _empresa(cuentas, "Dos Claves Usuario", "dosclaves.usuario@abasto.test")
+    _obligar_2fa(cuentas, monkeypatch)
+    admin = _admin(cuentas, empresa)
+    perfil = {"nombre": "Dueña Prueba"}
+    for metodo, ruta, cuerpo in (
+        ("PATCH", "/api/v1/usuarios/yo", perfil),
+        ("POST", "/api/v1/sesion/empresa_activa", None),
+        ("POST", "/api/v1/usuarios/yo/eliminar", None),
+    ):
+        cab = {**cuentas.cabeceras(admin, empresa), "If-Match": '"1"'}
+        r = cuentas.cliente.request(metodo, ruta, json=cuerpo, headers=cab)
+        assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SEGUNDO_FACTOR_REQUERIDO"), ruta
+    con_mfa = {**cuentas.cabeceras(admin, empresa, segundo_factor_hace=timedelta(minutes=1)), "If-Match": '"1"'}
+    assert cuentas.cliente.patch("/api/v1/usuarios/yo", json=perfil, headers=con_mfa).status_code == 200
+    # Eliminar la cuenta pide el código reciente (no basta la contraseña) a quien debe tener la segunda clave.
+    viejo = cuentas.cabeceras(admin, empresa, segundo_factor_hace=timedelta(minutes=30))
+    r = cuentas.cliente.post("/api/v1/usuarios/yo/eliminar", headers=viejo)
+    assert r.status_code == 403 and r.json()["error"]["detalle"] == {"metodo": "codigo"}
+    comprador = cuentas.persona("carla.dosclavesusuario@abasto.test", "Carla Compras")
+    cuentas.miembro(empresa, comprador, "comprador")
+    cab_c = {**cuentas.cabeceras(comprador, empresa), "If-Match": '"1"'}
+    assert cuentas.cliente.patch("/api/v1/usuarios/yo", json={"nombre": "Carla C."}, headers=cab_c).status_code == 200
+
+
+@pytest.mark.bd
 def test_el_fundador_restablece_la_segunda_clave_con_su_codigo_y_queda_auditado(cuentas: Any) -> None:
     empresa, _ = _empresa(cuentas, "Celular Perdido", "celular.perdido@abasto.test")
     admin = _admin(cuentas, empresa)
@@ -512,3 +540,18 @@ def test_el_webhook_limita_por_remitente_despues_de_la_firma(
     assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=aviso["orden_id"]) != "aprobada"
     # Otro número no se ve afectado (aquí no tiene aviso, pero se procesa).
     assert _webhook(cuentas, [_texto("dale 1", numero="56911112222")]).json() == {"recibidos": 1, "aplicados": 0}
+
+
+@pytest.mark.bd
+def test_quien_activo_la_segunda_clave_confirma_con_el_codigo(cuentas: Any) -> None:
+    """Revisión A7: sin ser Administrador ni con la 2FA obligatoria, quien la encendió no confirma con la contraseña o Google."""
+    empresa, _ = _empresa(cuentas, "Dos Claves Propia", "dosclaves.propia@abasto.test")
+    comprador = cuentas.persona("carla.dosclavespropia@abasto.test", "Carla Compras")
+    cuentas.miembro(empresa, comprador, "comprador")
+    con_contrasena = cuentas.cabeceras(comprador, empresa)  # reautenticada con la contraseña hace 1 minuto, sin código
+    assert cuentas.cliente.post(f"{CANALES}/teams", headers=con_contrasena).status_code == 200
+    cuentas.ejecutar('UPDATE better_auth."user" SET "twoFactorEnabled" = true WHERE id = %(u)s', u=comprador.auth_user_id)
+    r = cuentas.cliente.post(f"{CANALES}/teams", headers=cuentas.cabeceras(comprador, empresa))
+    assert r.status_code == 403 and r.json()["error"]["detalle"] == {"metodo": "codigo"}
+    con_codigo = cuentas.cabeceras(comprador, empresa, segundo_factor_hace=timedelta(minutes=1))
+    assert cuentas.cliente.post(f"{CANALES}/teams", headers=con_codigo).status_code == 200

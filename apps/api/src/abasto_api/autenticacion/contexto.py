@@ -110,6 +110,8 @@ class ContextoSolicitud:
     """B10: el token trae `mfa` y la sesión tiene el segundo factor verificado en la base (06 RF-SEG-011.CA9)."""
     mfa_en: datetime | None = None
     """El instante del último código verificado en la sesión (de la base): la reautenticación con código."""
+    segundo_factor_activo: bool = False
+    """La persona tiene la segunda clave encendida (`twoFactorEnabled`, de la base): confirma con el código (revisión A7)."""
 
 
 @dataclass(frozen=True)
@@ -130,7 +132,7 @@ class _Lectura:
 
 
 _SESION_VIGENTE = text(
-    "SELECT auth_user_id, organizacion_activa_id, usuario_id, segundo_factor_verificado_en "
+    "SELECT auth_user_id, organizacion_activa_id, usuario_id, segundo_factor_verificado_en, segundo_factor_activo "
     "FROM app.sesion_vigente(CAST(:sid AS text))"
 )
 _LECTURA = text(
@@ -180,9 +182,9 @@ def _contexto_c7(
     )
 
 
-async def _consultar_sesion(solicitud: Request, claims: ClaimsToken) -> tuple[UUID, datetime | None]:
-    """Transacción "sesión": `app.sesion_vigente(sid)`. Devuelve el `usuario_id` y el instante del segundo factor verificado en
-    la sesión, o lanza 401 `SESION_INVALIDA`."""
+async def _consultar_sesion(solicitud: Request, claims: ClaimsToken) -> tuple[UUID, datetime | None, bool]:
+    """Transacción "sesión": `app.sesion_vigente(sid)`. Devuelve el `usuario_id`, el instante del segundo factor verificado en
+    la sesión y si la persona tiene la segunda clave encendida, o lanza 401 `SESION_INVALIDA`."""
     contexto = _contexto_c7(empresa_id=None, usuario_id=None, rol=RolContexto.USUARIO, sucursal_ids=TODAS)
     async with adaptador.sesion_de_empresa(solicitud.app.state.motores.api, contexto) as sesion:
         fila = (await sesion.execute(_SESION_VIGENTE, {"sid": claims.sid})).first()
@@ -199,7 +201,7 @@ async def _consultar_sesion(solicitud: Request, claims: ClaimsToken) -> tuple[UU
         _REGISTRO.warning("Sesión rechazada: %s", motivo)
         raise ErrorAbasto(CodigoError.SESION_INVALIDA)
     assert fila is not None
-    return UUID(str(fila.usuario_id)), fila.segundo_factor_verificado_en
+    return UUID(str(fila.usuario_id)), fila.segundo_factor_verificado_en, bool(fila.segundo_factor_activo)
 
 
 async def _consumir_tasa_general(solicitud: Request, usuario_id: UUID) -> None:
@@ -340,6 +342,33 @@ def _exigir_segundo_factor(solicitud: Request, mfa: bool) -> None:
         raise ErrorAbasto(CodigoError.SEGUNDO_FACTOR_REQUERIDO)
 
 
+RUTAS_DE_USUARIO_SIN_SEGUNDO_FACTOR: Final = frozenset({"/api/v1/usuarios/yo/aceptar_terminos"})
+"""Las mutaciones de usuario que un Administrador sin la segunda clave verificada puede hacer: aceptar los términos no cambia
+nada delicado y la web lo pide antes de la pantalla de la segunda clave."""
+_ADMINISTRA_ALGUNA = text(
+    "SELECT EXISTS (SELECT 1 FROM app.empresas_del_usuario(app.usuario_actual()) WHERE rol = :rol) AS administra"
+)
+
+
+async def _exigir_segundo_factor_en_mutacion_de_usuario(
+    solicitud: Request, motor: AsyncEngine, contexto: ContextoC7, es_super_admin: bool, mfa: bool
+) -> None:
+    """Revisión de seguridad A6: las rutas de usuario o de sesión no tienen empresa, pero quien administra alguna (o la
+    plataforma) no cambia su perfil, su empresa activa ni elimina su cuenta con una sesión sin la segunda clave (por ejemplo, un
+    ingreso con Google, que el plugin de Better Auth no detiene). Solo con la 2FA obligatoria y en métodos que escriben."""
+    config = getattr(solicitud.app.state, "config", None)
+    if not getattr(config, "segunda_clave_obligatoria", False) or mfa:
+        return
+    if solicitud.method in ("GET", "HEAD", "OPTIONS") or solicitud.url.path in RUTAS_DE_USUARIO_SIN_SEGUNDO_FACTOR:
+        return
+    if not es_super_admin:
+        async with adaptador.sesion_de_empresa(motor, contexto) as sesion:
+            administra = (await sesion.execute(_ADMINISTRA_ALGUNA, {"rol": ROL_CON_SEGUNDO_FACTOR})).scalar_one()
+        if not administra:
+            return
+    raise ErrorAbasto(CodigoError.SEGUNDO_FACTOR_REQUERIDO)
+
+
 Ambito = Literal["usuario", "sesion", "empresa", "plataforma"]
 
 
@@ -358,7 +387,7 @@ async def _resolver(
             raise RuntimeError("La ruta usa dos dependencias de contexto distintas.")
         return existente
     claims = await solicitud.app.state.verificador.verificar(token_de_la_solicitud(solicitud))
-    usuario_id, segundo_factor_en = await _consultar_sesion(solicitud, claims)
+    usuario_id, segundo_factor_en, segundo_factor_activo = await _consultar_sesion(solicitud, claims)
     mfa = claims.mfa and segundo_factor_en is not None
     empresa_actual.set(None if claims.emp is None else str(claims.emp))
     usuario_actual.set(str(usuario_id))
@@ -454,6 +483,7 @@ async def _resolver(
         contexto = _contexto_c7(
             empresa_id=None, usuario_id=usuario_id, rol=RolContexto.USUARIO, sucursal_ids=TODAS, actor_tipo=actor
         )
+        await _exigir_segundo_factor_en_mutacion_de_usuario(solicitud, motor, contexto, lectura.es_super_admin, mfa)
         if ambito == "sesion" and lectura.membresia_estado == "activa":
             membresia_id, empresa_estado, programada = (
                 lectura.membresia_id,
@@ -478,6 +508,7 @@ async def _resolver(
         sa=claims.sa,
         mfa=mfa,
         mfa_en=segundo_factor_en if mfa else None,
+        segundo_factor_activo=segundo_factor_activo,
     )
     solicitud.state.contexto_solicitud = resuelto
     solicitud.state.contexto_ambito = (ambito, terminos_pendientes)

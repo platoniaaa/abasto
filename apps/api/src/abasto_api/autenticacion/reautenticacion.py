@@ -50,8 +50,11 @@ TEXTO_PIDE_CODIGO = "Escribe el código de tu app de segunda clave para confirma
 
 
 def exige_codigo(contexto: ContextoSolicitud, obligatoria: bool) -> bool:
-    """Quien tiene la segunda clave (o debe tenerla) confirma con el código de su app, no con la contraseña (06 RF-SEG-012)."""
-    if contexto.mfa:
+    """Quien tiene la segunda clave (o debe tenerla) confirma con el código de su app, no con la contraseña (06 RF-SEG-012).
+
+    Tenerla es haber verificado un código en esta sesión (`mfa`) o tenerla encendida en la cuenta (`segundo_factor_activo`): quien
+    la activó por su cuenta y entró con Google, que no pide el código, tampoco confirma con la contraseña (revisión A7)."""
+    if contexto.mfa or contexto.segundo_factor_activo:
         return True
     return obligatoria and (contexto.es_super_admin or str(contexto.contexto.rol) == ROL_ADMINISTRADOR)
 
