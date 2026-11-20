@@ -1,7 +1,7 @@
 """índices de la prueba de escala: fechas de venta y stock por empresa, y líneas de OC por resultado del motor
 
 Revision ID: a7d3e5f1b9c2
-Revises: a7c9e1b3d5f8
+Revises: b4e6d8f0a2c3
 Create Date: 2026-11-20 09:00:00
 
 Con 300 empresas sintéticas (docs/operacion/prueba-de-escala.md), `min(fecha)`/`max(fecha)` de una empresa (el cálculo,
@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "a7d3e5f1b9c2"
-down_revision: str | Sequence[str] | None = "a7c9e1b3d5f8"
+down_revision: str | Sequence[str] | None = "b4e6d8f0a2c3"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
