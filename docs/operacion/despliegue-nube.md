@@ -75,13 +75,34 @@ hay que escribir en cada panel cuando existan las cuentas. Ningún valor secreto
 6. Respaldos (`respaldos.md`) y primer simulacro antes del primer piloto.
 7. WhatsApp y Teams cuando Meta y Microsoft aprueben (etapa 3).
 
-## Lo que falta (necesita decisión o una migración)
+## Imágenes por digest
 
-- Número de WhatsApp verificado y conversación de Teams **por persona** (migración de `usuario` o `membresia`): sin eso, los avisos
-  de Abastín a una persona no salen por el canal real (sí al proveedor, que tiene su número). Y conectar el webhook entrante con
-  `aprobacion.responder` («dale»/«no»).
-- La API no exige todavía la 2FA por sí misma: la exige la web (que es la única que emite el token). Llevar `mfa` al token y
-  pedirlo en las rutas de dueño es la defensa en profundidad pendiente; también la «reautenticación con código» de las acciones
-  delicadas y la recuperación asistida si alguien pierde el celular y los códigos.
-- `respaldo_ejecucion` y la alerta `respaldo_fallido` (RF-OPS-007.CA6 y CA7).
-- Fijar las imágenes Docker por su digest.
+Los `FROM` de `infra/docker/*.Dockerfile` van por etiqueta exacta (`python:3.14.10-slim-bookworm`, `node:24.11.1-bookworm-slim`,
+`ghcr.io/astral-sh/uv:0.13.6`). Fijarlos por digest pide red: `docker buildx imagetools inspect <imagen>` y escribir
+`FROM <imagen>@sha256:<digest>`. Queda como TODO en cada Dockerfile.
+
+## Listo en B10 sin cuentas (rama `proto/nube`)
+
+- WhatsApp y Teams **por persona** (`canal_persona`, revisión `c4e6a8b0d2f3`): en `/abastin`, «Dónde te llegan los avisos de
+  Abastín». WhatsApp se verifica con un código que llega por WhatsApp; Teams, con un código que la persona le escribe al bot. Los
+  avisos de Abastín salen al destino verificado; sin él, la propuesta queda en la bandeja.
+- Webhook entrante → aprobación: el botón «Dale»/«No» de la plantilla (`WHATSAPP_PLANTILLA_BOTONES=si`, con la referencia de un
+  solo uso) o «dale»/«no» escrito si hay un solo aviso pendiente. Exige número o conversación verificados de un aprobador de esa
+  empresa, el monto máximo y el canal vigente; un reenvío o un reintento de Meta no aprueba dos veces (`aviso_canal`).
+- 2FA también en la API (revisión `d5f7b9c1e3a4`): `mfa` y `mfa_en` en el token; `SEGUNDO_FACTOR_REQUERIDO` en las rutas de
+  Administradores y `/plataforma` con `ABASTO_2FA_OBLIGATORIA`; el código de la app reautentica las acciones delicadas (canales,
+  monto máximo, integración, precios). El fundador restablece la 2FA de quien perdió el celular en `/plataforma` (correo exacto,
+  motivo y su propio código), auditado como `usuario.2fa_restablecida`.
+- `respaldo_ejecucion` y `respaldo_fallido` (revisión `e6a8c0d2f4b5`) y la copia cifrada de los archivos: ver `respaldos.md`.
+- Topes del enlace del proveedor en `tasa_enlace_proveedor_por_minuto` y `tasa_enlace_proveedor_token_por_minuto` (revisión
+  `f7b9d1e3a5c6`).
+
+Variables nuevas: `WHATSAPP_PLANTILLA_BOTONES` (API y trabajador), `BD_RESPALDO_REGISTRO_URL` (cron de respaldo: URL de
+`abasto_worker`), `RESPALDO_ARCHIVOS_ORIGEN` y `ALMACENAMIENTO_S3_ENDPOINT` (cron, cuando exista el almacenamiento).
+
+## Lo que falta
+
+- La plantilla de WhatsApp con botones aprobada por Meta y el bot de Teams publicado en el inquilino (cuentas reales).
+- Avisar a los Administradores de cada empresa y escribir su auditoría cuando se restablece una 2FA (01 RF-ADM-043.CA5) y el
+  correo de seguridad.
+- Fijar las imágenes Docker por su digest (necesita red).

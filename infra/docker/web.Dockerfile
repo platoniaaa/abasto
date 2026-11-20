@@ -1,7 +1,8 @@
 # Imagen de la web (Next.js 16 + Better Auth) para correrla fuera de Vercel (B10, alternativa a Vercel Pro).
 # Se construye desde la raíz:  docker build -f infra/docker/web.Dockerfile -t abasto-web .
 # Las variables NEXT_PUBLIC_* se leen al compilar: pásalas con --build-arg. El resto se lee al arrancar.
-# TODO(definitiva): fijar la imagen base por su digest (@sha256:...).
+# TODO(definitiva): fijar la imagen base por su digest (@sha256:...). Sin red no se pudo obtener; con red,
+# `docker buildx imagetools inspect <imagen>` y `FROM <imagen>@sha256:<digest>` (docs/operacion/despliegue-nube.md).
 
 FROM node:24.11.1-bookworm-slim AS construir
 WORKDIR /app

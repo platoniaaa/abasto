@@ -42,6 +42,8 @@ envVarGroups:
         sync: false
       - key: WHATSAPP_PLANTILLA
         sync: false
+      - key: WHATSAPP_PLANTILLA_BOTONES
+        sync: false
       - key: TEAMS_APP_ID
         sync: false
       - key: TEAMS_APP_SECRETO
@@ -107,6 +109,12 @@ services:
       - key: RESPALDO_DESTINO
         sync: false
       - key: RESPALDO_S3_ENDPOINT
+        sync: false
+      - key: BD_RESPALDO_REGISTRO_URL
+        sync: false
+      - key: RESPALDO_ARCHIVOS_ORIGEN
+        sync: false
+      - key: ALMACENAMIENTO_S3_ENDPOINT
         sync: false
       - key: AWS_ACCESS_KEY_ID
         sync: false

@@ -57,9 +57,19 @@ publica nada a producción hasta que un simulacro apruebe. Después del ensayo, 
 
 Anota la fecha y el tiempo del simulacro en `docs/operacion/costos.md` o en el registro de operaciones.
 
+## Registro de cada corrida y alerta
+
+Con `BD_RESPALDO_REGISTRO_URL` (la URL de `abasto_worker`, que solo ejecuta `app.registrar_respaldo`), cada corrida deja una fila
+`respaldo_ejecucion` (tipo, estado, tamaño, SHA-256, ubicación sin credenciales). Si falla, se abre la alerta `respaldo_fallido`
+del panel (o suma una ocurrencia); un respaldo de la base exitoso la cierra. El trabajador revisa cada hora que haya uno exitoso en
+las últimas 26 h (`mantencion.respaldo_ausente`, solo en pruebas y producción).
+
+## Archivos del almacenamiento
+
+Con `RESPALDO_ARCHIVOS_ORIGEN` (`s3://depósito/prefijo` con una credencial de solo lectura, o una carpeta local), el mismo cron
+empaqueta los archivos, los cifra con la misma clave pública y los sube al prefijo `archivos/` (o a `RESPALDO_ARCHIVOS_DESTINO`).
+
 ## Pendiente (TODO(definitiva))
 
-- La tabla `respaldo_ejecucion` y la alerta `respaldo_fallido` (RF-OPS-007.CA6 y CA7) necesitan una migración y el trabajador;
-  hoy el cron falla con código distinto de 0 y Render lo muestra en el panel (y puede avisar por correo).
-- La copia de los archivos del almacenamiento (`archivos/`, RF-OPS-007.CA3) llega con el almacenamiento de objetos.
+- Copiar solo los objetos nuevos o cambiados desde la corrida anterior (RF-OPS-007.CA3); hoy se copian todos.
 - Correr las pruebas de aislamiento sobre la copia restaurada (RF-OPS-008.CA2).

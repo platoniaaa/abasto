@@ -1,7 +1,8 @@
 # Imagen del cron de respaldo externo (RF-OPS-007; docs/operacion/respaldos.md): cliente de PostgreSQL 17, la CLI de AWS y el
 # script infra/respaldo/respaldo.py. No lleva la clave privada ni ningún secreto: todo llega por variables de entorno.
 # docker build -f infra/docker/respaldo.Dockerfile -t abasto-respaldo .
-# TODO(definitiva): fijar la imagen base por su digest (@sha256:...).
+# TODO(definitiva): fijar la imagen base por su digest (@sha256:...). Sin red no se pudo obtener; con red,
+# `docker buildx imagetools inspect <imagen>` y `FROM <imagen>@sha256:<digest>` (docs/operacion/despliegue-nube.md).
 FROM python:3.14.10-slim-bookworm
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl gnupg \

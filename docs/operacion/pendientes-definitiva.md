@@ -96,12 +96,19 @@ Lo listo y las variables de cada servicio están en `docs/operacion/despliegue-n
 | `infra/respaldo/respaldo.py` | Respaldo cifrado con clave pública, manifiesto y simulacro sin copia descifrada |
 | Revisión `b3d5f7a9c1e4`, `/segunda-clave`, `/entrar/segunda-clave` | 2FA TOTP obligatoria para Administradores y /plataforma (`ABASTO_2FA_OBLIGATORIA`) |
 | `/borradores/*` | Borradores de términos, privacidad y acuerdo de tratamiento, marcados «BORRADOR — revisar con abogado» |
+| `canales/personas.py`, `rutas/canales_persona.py`, revisión `c4e6a8b0d2f3` | WhatsApp verificado (código por el canal) y conversación de Teams (código al bot) por persona; los avisos de Abastín salen al destino real |
+| `canales/entrante.py`, `rutas/canales_webhook.py` | Webhook de WhatsApp y Teams → `aprobacion.responder_por_aviso`: aprobador verificado de esa empresa, monto máximo, canal vigente, una sola vez (`aviso_canal`) |
+| `autenticacion/contexto.py`, `reautenticacion.py`, revisión `d5f7b9c1e3a4` | `mfa` y `mfa_en` en el token; `SEGUNDO_FACTOR_REQUERIDO` para Administradores y `/plataforma`; código para canales, monto máximo, integración y precios; restablecimiento asistido por el fundador, auditado |
+| `infra/respaldo/respaldo.py`, `trabajos/respaldo.py`, revisión `e6a8c0d2f4b5` | `respaldo_ejecucion`, alerta `respaldo_fallido` (también por ausencia en 26 h) y copia cifrada de los archivos |
+| `rutas/proveedor_publico.py`, revisión `f7b9d1e3a5c6` | Topes como `tasa_enlace_proveedor_por_minuto` y `tasa_enlace_proveedor_token_por_minuto` |
+| `compras/seguimiento.py` | Tipos de `marcar` y `desmarcar` (mypy) |
 
 ### Quedan
 
 | Dónde | Pendiente | Por qué |
 | --- | --- | --- |
-| `canales/mensajeria.py` | Número de WhatsApp y conversación de Teams por persona; webhook entrante → `aprobacion.responder` | Migración de `usuario`/`membresia` y decisión del fundador |
-| API | Exigir la 2FA también en la API (`mfa` en el token) y reautenticar con código | Defensa en profundidad; hoy la exige la web |
-| Respaldo | `respaldo_ejecucion`, alerta `respaldo_fallido`, copia de archivos | Migración y almacenamiento de objetos |
-| `rutas/proveedor_publico.py` | Topes como claves `tasa_*` de `configuracion_plataforma` | Semilla de 07 |
+| `canales/whatsapp_cloud.py`, `canales/teams.py` | Plantilla con botones «Dale»/«No» aprobada por Meta y bot publicado en Teams | Cuentas reales |
+| `rutas/panel_fundador.py` (`restablecer_segunda_clave`) | Aviso y auditoría en cada empresa de la persona (01 RF-ADM-043.CA5) y correo de seguridad | Correo real y plantilla del aviso |
+| `infra/docker/*.Dockerfile` | Imágenes por digest | Necesita red |
+| `infra/respaldo/respaldo.py` | Copiar solo los archivos nuevos o cambiados (RF-OPS-007.CA3) | Almacenamiento de objetos |
+| `aviso_canal`, `canal_persona` | Purga de avisos respondidos o vencidos y de códigos vencidos | Mantención (B3) |

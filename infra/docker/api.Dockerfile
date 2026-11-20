@@ -5,7 +5,9 @@
 # Se construye desde la raíz del repositorio:
 #   docker build -f infra/docker/api.Dockerfile --target api -t abasto-api .
 #   docker build -f infra/docker/api.Dockerfile --target trabajador -t abasto-trabajador .
-# TODO(definitiva): fijar las imágenes base por su digest (@sha256:...) al crear la cuenta del registro de contenedores.
+# TODO(definitiva): fijar las imágenes base por su digest (@sha256:...). Sin red en el equipo de desarrollo no se pudo obtener;
+# con red: `docker buildx imagetools inspect python:3.14.10-slim-bookworm` (y lo mismo para ghcr.io/astral-sh/uv:0.13.6) y
+# escribir `FROM python:3.14.10-slim-bookworm@sha256:<digest>` (docs/operacion/despliegue-nube.md, «Imágenes por digest»).
 
 FROM ghcr.io/astral-sh/uv:0.13.6 AS uv
 
