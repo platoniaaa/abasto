@@ -1,0 +1,91 @@
+# Blueprint de Render para producción con pilotos (B10; docs/operacion/plan-salida-nube.md §2 y docs/operacion/despliegue-nube.md).
+#
+# A diferencia de `infra/render.yaml` (pruebas, plan gratis, API y trabajador en un proceso), aquí:
+# - la API y el trabajador son servicios aparte en plan Starter (TRABAJADOR_EN_PROCESO=no);
+# - las migraciones corren en `preDeployCommand` con `apps/api/migraciones/desplegar.py` (rol abasto_migraciones, candado de sesión): si fallan,
+#   la versión nueva no se publica y la anterior sigue atendiendo. La API nunca migra al arrancar;
+# - la región es Virginia (RF-ARQ-004.CA1), como en pruebas.
+# Ningún valor secreto vive aquí: todo lo que dice `sync: false` lo escribe el fundador en el panel de Render.
+# En el panel: New > Blueprint > este repositorio > "Blueprint file path" = infra/render.produccion.yaml.
+envVarGroups:
+  - name: abasto-produccion-comun
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.10
+      - key: ABASTO_AMBIENTE
+        value: produccion
+      - key: TRABAJADOR_EN_PROCESO
+        value: "no"
+      - key: BD_API_URL
+        sync: false
+      - key: BD_TRABAJADOR_URL
+        sync: false
+      - key: CURSOR_CLAVE_HMAC
+        sync: false
+      - key: SENTRY_DSN_API
+        sync: false
+      - key: ABASTO_WEB_URL
+        sync: false
+      - key: ABASTO_CORREO_PROVEEDOR
+        value: resend
+      - key: ABASTO_CORREO_REMITENTE
+        sync: false
+      - key: CORREO_CLAVE_TRABAJADOR
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ABASTO_CANALES_PROVEEDOR
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_NUMERO_ID
+        sync: false
+      - key: WHATSAPP_PLANTILLA
+        sync: false
+      - key: TEAMS_APP_ID
+        sync: false
+      - key: TEAMS_APP_SECRETO
+        sync: false
+      - key: TEAMS_TENANT
+        sync: false
+services:
+  - type: web
+    name: abasto-api
+    runtime: python
+    plan: starter
+    region: virginia
+    autoDeployTrigger: "off"
+    buildCommand: pip install --require-hashes -r infra/render/requisitos-uv.txt && uv sync --frozen --no-dev --package abasto-api
+    preDeployCommand: .venv/bin/python apps/api/migraciones/desplegar.py
+    startCommand: .venv/bin/abasto-api
+    # Sin tocar la base: una base lenta no debe reiniciar la API en bucle. `/api/v1/salud/lista` la mira el despliegue.
+    healthCheckPath: /api/v1/salud
+    envVars:
+      - fromGroup: abasto-produccion-comun
+      - key: BD_MIGRACIONES_URL
+        sync: false
+      - key: ABASTO_WEB_ORIGEN
+        sync: false
+      - key: ABASTO_WEB_JWKS_URL
+        sync: false
+      # Render pone la IP real del visitante al final de X-Forwarded-For (un salto de confianza).
+      - key: ABASTO_IP_CABECERA
+        value: x-forwarded-for
+      - key: ABASTO_IP_SALTOS
+        value: "1"
+      - key: ABASTO_IP_CLAVE_WEB
+        sync: false
+      - key: WHATSAPP_SECRETO_APP
+        sync: false
+      - key: WHATSAPP_TOKEN_VERIFICACION
+        sync: false
+  - type: worker
+    name: abasto-trabajador
+    runtime: python
+    plan: starter
+    region: virginia
+    autoDeployTrigger: "off"
+    buildCommand: pip install --require-hashes -r infra/render/requisitos-uv.txt && uv sync --frozen --no-dev --package abasto-api
+    startCommand: .venv/bin/abasto-trabajador
+    envVars:
+      - fromGroup: abasto-produccion-comun
