@@ -44,3 +44,4 @@ guardan datos de referencia de la plataforma.
 | `notificacion.requiere_correo` | Si el aviso debe salir también por correo a la persona | Decidir qué avisos se envían por correo según su preferencia (01 RF-PLAT-111) | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `notificacion.enviada_por_correo_en` | Instante en que el aviso salió por correo | No enviar dos veces el mismo aviso | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `notificacion.correo_intentos` | Cuántas veces se intentó enviar el aviso por correo | Reintentar el envío con un tope (`correo_reintentos_max`) | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `conector.nombre` | Nombre que la empresa le pone a una integración (por ejemplo, "Bsale Casa Matriz") | Identificar la integración en Configuración y en su bitácora de sincronizaciones | Mientras la empresa exista; se borra con ella (06 RF-SEG-028) |

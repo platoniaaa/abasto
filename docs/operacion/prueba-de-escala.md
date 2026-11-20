@@ -124,7 +124,7 @@ fue `resumen_de_datos` (Inicio y Datos, 4,2 s de media por llamada, por los `cou
 | `resumen_de_datos` (Inicio, Datos) | 7,6 s → 1,0 s | 24 s → 7,1 s | 198 s → 60 s |
 | Pares del cálculo (`servicio._ITEMS`) | 1,9 s → 0,7 s | 41 s → 1,9 s | > 32 min → 37 s |
 
-- Índices nuevos (migración `a7d3e5f1b9c2`, `down_revision = c2e4a6b8d0f1`): `venta (empresa_id, fecha)`,
+- Índices nuevos (migración `a7d3e5f1b9c2`; en `proto/union-ensayo` cuelga de `b4e6d8f0a2c3`): `venta (empresa_id, fecha)`,
   `foto_stock (empresa_id, fecha_datos)` y `orden_compra_linea (empresa_id, resultado_motor_id)` (llave foránea sin índice que
   Inicio consulta por cada fila de la corrida y que un borrado de corridas viejas recorrería). Crear el de `venta` con 72
   millones de filas tomó 2,5 min.
@@ -198,7 +198,8 @@ el pool de la API en 10 por instancia; retención de `resultado_motor` de 30 dí
    5 min (la de 30 min queda solo para la revisión automática del trabajador): el cálculo manual de una grande no cabe aunque
    el nocturno sí. Conviene que el botón encole el cálculo en el trabajador.
 10. Choque de migraciones: resuelto en la revisión. La rama se rebasó sobre `proto/flujo-compra` y la migración de índices
-    cuelga ahora de `a7c9e1b3d5f8` (una sola cabeza).
+    cuelga ahora de `a7c9e1b3d5f8` (una sola cabeza). En `proto/union-ensayo` la cadena es `b4d6f8a0c2e5 → a9d4c2e7f1b3 →
+    b4e6d8f0a2c3 → a7d3e5f1b9c2`.
 
 ## Pruebas
 
