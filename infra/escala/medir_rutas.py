@@ -216,7 +216,9 @@ def resumir(medidas: dict[str, list[Any]], segundos: float) -> dict[str, Any]:
 async def correr(argumentos: argparse.Namespace) -> dict[str, Any]:
     flota = armar_flota(300, argumentos.semilla)
     azar = random.Random(argumentos.semilla)
-    por_tramo = {t: [e for e in flota if e.tramo == t] for t in ("pequena", "mediana", "grande")}
+    with psycopg.connect(os.environ["BD_ADMIN_URL"]) as con:  # solo las empresas que la carga dejó en la base
+        cargadas = {f[0] for f in con.execute("SELECT id FROM abasto.empresa").fetchall()}
+    por_tramo = {t: [e for e in flota if e.tramo == t and e.id in cargadas] for t in ("pequena", "mediana", "grande")}
     n = argumentos.usuarios
     cupos = {"grande": max(1, round(n * 0.05)), "mediana": round(n * 0.25)}
     cupos["pequena"] = n - cupos["grande"] - cupos["mediana"]

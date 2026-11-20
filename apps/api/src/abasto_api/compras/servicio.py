@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -553,6 +554,33 @@ _INSERTAR_RESULTADO = text(
 )
 
 
+FILAS_POR_INSERT: Final = 400
+"""Filas de resultado por sentencia: 400 × 50 columnas = 20.000 parámetros, bajo el tope de 65.535 de PostgreSQL."""
+
+_COLUMNAS_RESULTADO, _, _FILA_RESULTADO = _INSERTAR_RESULTADO.text.partition("VALUES")
+
+
+def _insert_de_varias_filas(cuantas: int) -> Any:
+    """`_INSERTAR_RESULTADO` con `cuantas` filas en un solo VALUES: cada parámetro `:x` de la fila `i` pasa a ser `:x_i`."""
+    filas = [re.sub(r"(?<![:\w]):(\w+)", rf":\1_{i}", _FILA_RESULTADO.strip()) for i in range(cuantas)]
+    return text(_COLUMNAS_RESULTADO + "VALUES " + ",\n".join(filas))
+
+
+async def insertar_resultados(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
+    """Guarda las filas de la corrida de a `FILAS_POR_INSERT` por sentencia, con las mismas columnas y conversiones.
+
+    Prueba de escala: una sentencia por fila (`executemany`) tardaba 2,8 ms por fila, más de 5 min en una empresa de 10
+    sucursales (114.000 filas). Con varias filas por sentencia PostgreSQL planifica y ejecuta una vez por lote.
+    """
+    sentencias: dict[int, Any] = {}
+    for inicio in range(0, len(filas), FILAS_POR_INSERT):
+        lote = filas[inicio : inicio + FILAS_POR_INSERT]
+        if len(lote) not in sentencias:
+            sentencias[len(lote)] = _insert_de_varias_filas(len(lote))
+        parametros = {f"{k}_{i}": v for i, fila in enumerate(lote) for k, v in fila.items()}
+        await sesion.execute(sentencias[len(lote)], parametros)
+
+
 def _f(valor: Any) -> float | None:
     return None if valor is None else float(valor)
 
@@ -700,8 +728,7 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
                 "explicacion_pasos": json.dumps(_json(r["explicacion_pasos"]), ensure_ascii=False),
             }
         )
-    if filas:
-        await sesion.execute(_INSERTAR_RESULTADO, filas)
+    await insertar_resultados(sesion, filas)
     await traslados.guardar_traslados(sesion, corrida_id, red, {str(f.producto_id): f.producto_id for f in base})
     return corrida_id
 
