@@ -58,6 +58,8 @@ ACCIONES_DE_04 = frozenset(
         "producto_equivalencia.creada",
         "producto_equivalencia.borrada",
         "configuracion_motor.version_creada",
+        # Entrar con Google y Microsoft (decisión del fundador del 20-11-2026): disparador sobre better_auth.account.
+        "usuario.proveedor_vinculado",
     }
 )
 

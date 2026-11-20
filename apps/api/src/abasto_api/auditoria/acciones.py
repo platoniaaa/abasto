@@ -109,6 +109,7 @@ class Accion(StrEnum):
     EMPRESA_CONDICIONES_CAMBIADAS = "empresa.condiciones_cambiadas"
     PRECIOS_PLANES_CAMBIADOS = "precios_planes.cambiados"
     PLAN_TOPE_IA_CAMBIADO = "plan.tope_ia_cambiado"
+    USUARIO_PROVEEDOR_VINCULADO = "usuario.proveedor_vinculado"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -195,6 +196,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.PRIVACIDAD_SOLICITUD_ATENDIDA: "Atendió una solicitud de privacidad",
     Accion.CONVERSACION_LEIDA_POR_SOPORTE: "Leyó una conversación en modo soporte",
     Accion.MANTENCION_MIGRACION_DATOS: "Aplicó una migración de datos",
+    Accion.USUARIO_PROVEEDOR_VINCULADO: "Unió su cuenta de Google o Microsoft",
     Accion.ORDEN_COMPRA_CREADA: "Creó una orden de compra",
     Accion.ORDEN_COMPRA_LINEA_CAMBIADA: "Cambió una línea de una orden de compra",
     Accion.ORDEN_COMPRA_LINEA_QUITADA: "Quitó una línea de una orden de compra",
