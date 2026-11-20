@@ -5,20 +5,30 @@ internet.
 """
 
 import asyncio
+import os
 from datetime import date
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
+import httpx
 import pytest
 from pydantic import SecretStr
 
 from abasto_api.conectores import webhook
+from abasto_api.conectores.archivo import VARIABLE_CARPETA, ConectorArchivo, validar_fuentes
 from abasto_api.conectores.base import ErrorConector, SucursalExterna
 from abasto_api.conectores.bsale import ConectorBsale
 from abasto_api.conectores.cifrado import ClaveCifrado, CredencialesIlegibles, pista
 from abasto_api.conectores.defontana import ConectorDefontana
-from abasto_api.conectores.http import ClienteGrabado, Grabada, Respuesta, con_reintentos
+from abasto_api.conectores.http import (
+    ClienteGrabado,
+    ClienteHttpx,
+    Grabada,
+    Respuesta,
+    con_reintentos,
+    revisar_url_publica,
+)
 from abasto_api.conectores.servicio import proponer_mapeo
 from abasto_api.config import ErrorConfiguracion
 
@@ -166,3 +176,108 @@ def test_propuesta_de_mapeo_por_nombre() -> None:
     propuesta = proponer_mapeo(externas, abasto, {"2": "norte"})
     assert propuesta == {"1": "matriz", "2": "norte"}
     assert proponer_mapeo([SucursalExterna("9", "X")], [{"codigo": "unica", "nombre": "Y"}], {}) == {"9": "unica"}
+
+
+# --- Revisión del 20-11-2026: redirecciones, SSRF, fuentes del conector por archivo y cursor de ventas
+
+
+def test_una_redireccion_es_error_y_no_se_lee_como_dato() -> None:
+    async def redirige() -> Respuesta:
+        return Respuesta(302, b"<html>moved</html>", {"location": "https://otro.test/"})
+
+    with pytest.raises(ErrorConector, match="redirección") as error:
+        correr(con_reintentos(redirige, dormir=_sin_espera))
+    assert not error.value.transitorio
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://exportaciones.cliente.cl/stock.csv",
+        "https://localhost/stock.csv",
+        "https://intranet/stock.csv",
+        "https://servidor.local/stock.csv",
+        "https://10.0.0.5/stock.csv",
+        "https://127.0.0.1/stock.csv",
+        "https://169.254.169.254/latest/meta-data",
+        "https://100.64.0.1/stock.csv",
+        "https://[::1]/stock.csv",
+        "https://exportaciones.cliente.cl:8443/stock.csv",
+        "https://usuario:clave@exportaciones.cliente.cl/stock.csv",
+    ],
+)
+def test_la_url_debe_ser_un_servidor_publico(url: str) -> None:
+    with pytest.raises(ErrorConector):
+        revisar_url_publica(url)
+
+
+def test_una_url_publica_pasa_la_revision() -> None:
+    assert revisar_url_publica("https://Exportaciones.Cliente.cl/stock.csv") == "exportaciones.cliente.cl"
+    assert revisar_url_publica("https://exportaciones.cliente.cl:443/stock.csv") == "exportaciones.cliente.cl"
+
+
+def test_el_cliente_real_no_se_conecta_si_el_nombre_resuelve_a_la_red_interna() -> None:
+    pedidos: list[httpx.Request] = []
+
+    def responder(pedido: httpx.Request) -> httpx.Response:
+        pedidos.append(pedido)
+        return httpx.Response(200, content=b"ok")
+
+    async def interno(_host: str) -> list[str]:
+        return ["93.184.216.34", "10.1.2.3"]  # basta una interna para rechazar
+
+    async def publico(_host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    async def probar() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+            with pytest.raises(ErrorConector, match="público"):
+                await ClienteHttpx(cliente, interno).pedir("GET", "https://exportaciones.cliente.cl/stock.csv")
+            assert pedidos == []
+            r = await ClienteHttpx(cliente, publico).pedir(
+                "GET", "https://exportaciones.cliente.cl/stock.csv", encabezados={"Authorization": "x"}
+            )
+            assert r.estado == 200
+            # Se conecta a la IP ya revisada, con el nombre en Host y en el SNI (el certificado se valida contra el nombre).
+            assert pedidos[0].url.host == "93.184.216.34"
+            assert pedidos[0].headers["host"] == "exportaciones.cliente.cl"
+            assert pedidos[0].extensions["sni_hostname"] == "exportaciones.cliente.cl"
+
+    correr(probar())
+
+
+@pytest.mark.parametrize(
+    "fuente",
+    [
+        {"tipo": "stock", "carpeta": "../otra_empresa"},
+        {"tipo": "stock", "carpeta": "a/../../b"},
+        {"tipo": "stock", "url": "http://exportaciones.cliente.cl/stock.csv"},
+        {"tipo": "stock", "url": "https://192.168.1.10/stock.csv"},
+        {"tipo": "compras", "carpeta": "x"},
+    ],
+)
+def test_validar_fuentes_rechaza_rutas_fuera_de_la_carpeta_y_urls_internas(fuente: dict[str, str]) -> None:
+    with pytest.raises(ErrorConector):
+        validar_fuentes([fuente])
+
+
+def test_validar_fuentes_acepta_subcarpeta_y_url_publica() -> None:
+    assert validar_fuentes([{"tipo": "ventas", "carpeta": "/ventas/", "patron": "*.csv"}]) == [
+        {"tipo": "ventas", "carpeta": "ventas", "patron": "*.csv"}
+    ]
+    assert validar_fuentes([{"tipo": "stock", "url": " https://exportaciones.cliente.cl/stock.csv "}]) == [
+        {"tipo": "stock", "url": "https://exportaciones.cliente.cl/stock.csv"}
+    ]
+
+
+def test_de_una_carpeta_el_stock_toma_solo_la_foto_mas_reciente(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    empresa = uuid4()
+    monkeypatch.setenv(VARIABLE_CARPETA, str(tmp_path))
+    carpeta = tmp_path / str(empresa) / "stock"
+    carpeta.mkdir(parents=True)
+    for n, nombre in enumerate(("stock_lunes.csv", "stock_martes.csv")):
+        ruta = carpeta / nombre
+        ruta.write_text(f"Código producto;Stock\nA;{n}\n", encoding="utf-8")
+        os.utime(ruta, (1_000_000 + n, 1_000_000 + n))
+    conector = ConectorArchivo(ClienteGrabado([]), empresa, [{"tipo": "stock", "carpeta": "stock", "patron": "*"}])
+    assert [a.nombre for a in correr(conector.archivos())] == ["stock_martes.csv"]

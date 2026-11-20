@@ -7,12 +7,14 @@ respuestas sintéticas de `simulaciones/` (nada sale a internet ni se crea una c
 """
 
 import asyncio
+import ipaddress
 import json
+import socket
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -61,7 +63,8 @@ async def con_reintentos(
 ) -> Respuesta:
     """La respuesta de `llamada`, repitiendo lo transitorio hasta `intentos` veces (1 s, 2 s, 4 s...).
 
-    401 y 403 son `ErrorConector` no transitorio con `credenciales=True`: no se reintentan. Otro 4xx tampoco.
+    401 y 403 son `ErrorConector` no transitorio con `credenciales=True`: no se reintentan. Otro 4xx tampoco, ni un 3xx (no
+    se siguen redirecciones).
     """
     ultimo: ErrorConector | None = None
     for intento in range(intentos):
@@ -76,6 +79,9 @@ async def con_reintentos(
                 ultimo = ErrorConector(f"El sistema respondió {respuesta.estado}; lo intentaremos de nuevo.", transitorio=True)
             elif respuesta.estado >= 400:
                 raise ErrorConector(f"El sistema respondió {respuesta.estado} a la consulta.")
+            elif respuesta.estado >= 300:
+                # No se siguen redirecciones (podrían llevar a otro servidor): la página de redirección no es el dato.
+                raise ErrorConector(f"El sistema respondió una redirección ({respuesta.estado}); usa la dirección final.")
             else:
                 return respuesta
         if intento + 1 < intentos:
@@ -84,11 +90,63 @@ async def con_reintentos(
     raise ultimo
 
 
-class ClienteHttpx:
-    """El cliente real. Solo HTTPS; sin redirecciones a otro dominio; tope de tamaño de la respuesta."""
+_SUFIJOS_INTERNOS: Final = (".localhost", ".local", ".internal", ".intranet", ".lan", ".home", ".corp", ".home.arpa")
+_NO_PUBLICA: Final = "La dirección debe ser un servidor público de internet (https, puerto 443), no una red interna."
 
-    def __init__(self, cliente: httpx.AsyncClient | None = None) -> None:
+Resolver = Callable[[str], Awaitable[list[str]]]
+
+
+def revisar_url_publica(url: str) -> str:
+    """El host de `url` si a primera vista es público: https, puerto 443, sin usuario ni contraseña, y ni una IP interna
+    (privada, loopback, link-local, reservada, CGNAT) ni un nombre local. Sin DNS: sirve al guardar la configuración; la
+    resolución se revisa en `ClienteHttpx` al pedir."""
+    partes = urlsplit(url)
+    if partes.scheme != "https":
+        raise ErrorConector("Solo nos conectamos por https.")
+    try:
+        puerto = partes.port
+    except ValueError:
+        raise ErrorConector(_NO_PUBLICA) from None
+    host = (partes.hostname or "").rstrip(".").lower()
+    if puerto not in (None, 443) or partes.username or partes.password or not host:
+        raise ErrorConector(_NO_PUBLICA)
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        if host == "localhost" or host.endswith(_SUFIJOS_INTERNOS) or "." not in host:
+            raise ErrorConector(_NO_PUBLICA) from None
+        return host
+    if not ip.is_global:
+        raise ErrorConector(_NO_PUBLICA)
+    return host
+
+
+async def resolver_dns(host: str) -> list[str]:
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        raise ErrorConector(f"No encontramos el servidor {host}.", transitorio=True) from None
+    return [str(i[4][0]) for i in infos]
+
+
+def _es_publica(direccion: str) -> bool:
+    try:
+        return ipaddress.ip_address(direccion.split("%", 1)[0]).is_global
+    except ValueError:
+        return False
+
+
+class ClienteHttpx:
+    """El cliente real. Solo HTTPS al puerto 443 de un servidor público; sin redirecciones; tope de tamaño de la respuesta.
+
+    Contra SSRF: resuelve el nombre, rechaza si alguna dirección no es pública y se conecta a esa IP ya revisada (con el
+    nombre en `Host` y en el SNI, así el certificado se valida contra el nombre): un DNS que cambia entre la revisión y la
+    conexión no lleva a la red interna.
+    """
+
+    def __init__(self, cliente: httpx.AsyncClient | None = None, resolver: Resolver = resolver_dns) -> None:
         self._cliente = cliente or httpx.AsyncClient(timeout=TIEMPO_ESPERA_SEGUNDOS, follow_redirects=False)
+        self._resolver = resolver
 
     async def pedir(
         self,
@@ -98,9 +156,19 @@ class ClienteHttpx:
         params: Mapping[str, str] | None = None,
         encabezados: Mapping[str, str] | None = None,
     ) -> Respuesta:
-        if urlsplit(url).scheme != "https":
-            raise ErrorConector("Solo nos conectamos por https.")
-        r = await self._cliente.request(metodo, url, params=dict(params or {}), headers=dict(encabezados or {}))
+        host = revisar_url_publica(url)
+        direcciones = [host] if _es_publica(host) else await self._resolver(host)
+        if not direcciones or not all(_es_publica(d) for d in direcciones):
+            raise ErrorConector(_NO_PUBLICA)
+        ip = direcciones[0].split("%", 1)[0]
+        fija = urlunsplit(urlsplit(url)._replace(netloc=f"[{ip}]" if ":" in ip else ip))
+        r = await self._cliente.request(
+            metodo,
+            fija,
+            params=dict(params or {}),
+            headers={**dict(encabezados or {}), "Host": host},
+            extensions={"sni_hostname": host},
+        )
         if len(r.content) > RESPUESTA_MAX_BYTES:
             raise ErrorConector("La respuesta del sistema es demasiado grande.")
         return Respuesta(r.status_code, r.content, dict(r.headers))

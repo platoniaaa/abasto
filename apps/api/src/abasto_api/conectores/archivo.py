@@ -22,7 +22,7 @@ from uuid import UUID
 
 from abasto_api.compras import lector
 from abasto_api.conectores.base import ErrorConector
-from abasto_api.conectores.http import RESPUESTA_MAX_BYTES, ClienteHttp, Dormir, con_reintentos
+from abasto_api.conectores.http import RESPUESTA_MAX_BYTES, ClienteHttp, Dormir, con_reintentos, revisar_url_publica
 from abasto_api.ubicaciones import RAIZ_REPO
 
 VARIABLE_CARPETA: Final = "ABASTO_CONECTORES_CARPETA"
@@ -58,6 +58,7 @@ def validar_fuentes(fuentes: Any) -> list[dict[str, str]]:
             url = str(f["url"]).strip()
             if not url.startswith("https://"):
                 raise ErrorConector("La URL de la exportación debe empezar con https://.")
+            revisar_url_publica(url)  # sin DNS; `ClienteHttpx` revisa también la dirección resuelta al pedir
             salida.append({"tipo": f["tipo"], "url": url})
         else:
             sub = str(f.get("carpeta") or "").strip().strip("/\\")
@@ -123,4 +124,7 @@ class ConectorArchivo:
             if lector.extension(p.name) not in lector.EXTENSIONES or p.stat().st_size > RESPUESTA_MAX_BYTES:
                 continue
             salida.append(ArchivoRecibido(fuente["tipo"], p.name[:255], p.read_bytes()))
+        if fuente["tipo"] == "stock":
+            # El stock es una foto: vale solo la más reciente, no las de días anteriores que quedan en la carpeta.
+            return salida[-1:]
         return salida
