@@ -15,10 +15,11 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.compras import configuracion_motor, equivalencias, politicas
+from abasto_api.compras.planillas import ValorInvalido, leer_numero
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
@@ -34,6 +35,19 @@ _EDITAR_EQUIVALENCIAS = dependencias_de_empresa(Accion.EQUIVALENCIAS_EDITAR)
 _control = con_idempotencia(contexto_de_empresa)
 
 _CANTIDAD = Field(ge=0, max_digits=14, decimal_places=4)
+
+
+def _a_la_chilena(valor: Any) -> Any:
+    """Un número escrito por una persona se lee como en las planillas: «1.000» es mil y «0,95» es 0,95 (02 RF-DAT-052)."""
+    if not isinstance(valor, str) or not valor.strip():
+        return None if isinstance(valor, str) else valor
+    try:
+        return leer_numero(valor)
+    except ValorInvalido as error:
+        raise ValueError(f"«{valor}» no es un número: usa punto para los miles y coma para los decimales.") from error
+
+
+_NUMERO = BeforeValidator(_a_la_chilena)
 
 
 def _identidad(solicitud: Request) -> ContextoSolicitud:
@@ -59,9 +73,9 @@ class PoliticaEntrada(ModeloEntrada):
     proveedor_codigo: Annotated[str | None, Field(max_length=80)] = None
     producto_codigo: Annotated[str | None, Field(max_length=80)] = None
     modo: Annotated[str | None, Field(max_length=20)] = None
-    csl_objetivo: Annotated[Decimal | None, Field(max_digits=6, decimal_places=4)] = None
-    piso: Annotated[Decimal | None, _CANTIDAD] = None
-    minimo_fijo: Annotated[Decimal | None, _CANTIDAD] = None
+    csl_objetivo: Annotated[Decimal | None, _NUMERO, Field(max_digits=6, decimal_places=4)] = None
+    piso: Annotated[Decimal | None, _NUMERO, _CANTIDAD] = None
+    minimo_fijo: Annotated[Decimal | None, _NUMERO, _CANTIDAD] = None
     revisar_en: datetime | None = None
     motivo: Annotated[str, Field(max_length=300)] = ""
     confirmar_cobertura: bool = False
@@ -69,9 +83,9 @@ class PoliticaEntrada(ModeloEntrada):
 
 class PoliticaCambio(ModeloEntrada):
     modo: Annotated[str | None, Field(max_length=20)] = None
-    csl_objetivo: Annotated[Decimal | None, Field(max_digits=6, decimal_places=4)] = None
-    piso: Annotated[Decimal | None, _CANTIDAD] = None
-    minimo_fijo: Annotated[Decimal | None, _CANTIDAD] = None
+    csl_objetivo: Annotated[Decimal | None, _NUMERO, Field(max_digits=6, decimal_places=4)] = None
+    piso: Annotated[Decimal | None, _NUMERO, _CANTIDAD] = None
+    minimo_fijo: Annotated[Decimal | None, _NUMERO, _CANTIDAD] = None
     revisar_en: datetime | None = None
     motivo: Annotated[str | None, Field(max_length=300)] = None
     confirmar_cobertura: bool = False
@@ -140,7 +154,7 @@ async def borrar_politica(solicitud: Request, politica_id: UUID, revision: Annot
 class EquivalenciaEntrada(ModeloEntrada):
     producto_antiguo_codigo: Annotated[str, Field(min_length=1, max_length=80)]
     producto_nuevo_codigo: Annotated[str, Field(min_length=1, max_length=80)]
-    factor: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=6)] = Decimal(1)
+    factor: Annotated[Decimal, _NUMERO, Field(gt=0, max_digits=14, decimal_places=6)] = Decimal(1)
     es_intercambiable: bool = False
     fecha_desde: date | None = None
 

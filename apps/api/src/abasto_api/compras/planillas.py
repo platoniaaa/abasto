@@ -74,6 +74,8 @@ def leer_numero(valor: Any) -> Decimal:
     """Un número de Excel o escrito a la chilena: `1.200,5`, `1200.5`, `$ 1.200`, `-1.234` o `(1.234)` (negativo contable).
 
     Con punto y coma a la vez manda el último como decimal (`1,234.5` también se lee). Una coma sola es decimal (02 RF-DAT-052).
+    Un punto seguido de grupos de tres dígitos es de miles (`1.000` es mil), salvo detrás de un cero (`0.125` es una fracción).
+    Es el lector de toda entrada escrita por una persona: planillas, parámetros del motor y reglas del cálculo.
     """
     if isinstance(valor, bool):
         raise ValorInvalido("debe ser un número")
@@ -87,7 +89,7 @@ def leer_numero(valor: Any) -> Decimal:
             texto = texto.replace(",", "")
         elif "," in texto:
             texto = texto.replace(".", "").replace(",", ".")
-        elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", texto):
+        elif re.fullmatch(r"-?[1-9]\d{0,2}(\.\d{3})+", texto):
             texto = texto.replace(".", "")
         try:
             numero = Decimal(texto)

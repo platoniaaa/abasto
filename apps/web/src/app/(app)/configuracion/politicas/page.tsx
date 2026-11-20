@@ -54,9 +54,10 @@ async function crear(datos: FormData) {
     proveedor_codigo: alcance === "proveedor" ? texto(datos, "codigo") : null,
     producto_codigo: alcance === "producto" ? texto(datos, "codigo") : null,
     modo: texto(datos, "modo"),
-    csl_objetivo: texto(datos, "csl_objetivo")?.replace(",", ".") ?? null,
-    piso: texto(datos, "piso")?.replace(",", ".") ?? null,
-    minimo_fijo: texto(datos, "minimo_fijo")?.replace(",", ".") ?? null,
+    // Tal como se escribieron: la API los lee a la chilena (1.000 es mil y 0,95 es 0,95), igual que en las planillas.
+    csl_objetivo: texto(datos, "csl_objetivo"),
+    piso: texto(datos, "piso"),
+    minimo_fijo: texto(datos, "minimo_fijo"),
     motivo: texto(datos, "motivo") ?? "",
     confirmar_cobertura: datos.get("confirmar_cobertura") === "si",
   };

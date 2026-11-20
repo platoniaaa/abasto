@@ -33,7 +33,7 @@ async function crear(datos: FormData) {
   const cuerpo = {
     producto_antiguo_codigo: String(datos.get("antiguo") ?? "").trim(),
     producto_nuevo_codigo: String(datos.get("nuevo") ?? "").trim(),
-    factor: String(datos.get("factor") ?? "1").trim().replace(",", ".") || "1",
+    factor: String(datos.get("factor") ?? "1").trim() || "1", // la API lo lee a la chilena
     es_intercambiable: datos.get("intercambiable") === "si",
   };
   const r = await llamarApi("/api/v1/equivalencias", { metodo: "POST", cuerpo, idempotencia: randomUUID() });

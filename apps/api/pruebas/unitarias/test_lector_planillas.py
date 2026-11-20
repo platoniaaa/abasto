@@ -46,7 +46,8 @@ def test_el_set_sintetico_esta_al_dia(tmp_path: Path, monkeypatch: pytest.Monkey
 @pytest.mark.criterio("RF-DAT-052.CA1")
 @pytest.mark.parametrize(
     ("texto", "esperado"),
-    [("1.234,5", "1234.5"), ("$ 2.990", "2990"), ("1,234.5", "1234.5"), ("(1.234)", "-1234"), ("3,5", "3.5"), ("1.000", "1000")],
+    [("1.234,5", "1234.5"), ("$ 2.990", "2990"), ("1,234.5", "1234.5"), ("(1.234)", "-1234"), ("3,5", "3.5"), ("1.000", "1000")]
+    + [("10.000", "10000"), ("1.000,5", "1000.5"), ("0.125", "0.125"), ("0.95", "0.95"), ("12.5", "12.5")],
 )
 def test_numeros_a_la_chilena(texto: str, esperado: str) -> None:
     assert leer_numero(texto) == Decimal(esperado)
