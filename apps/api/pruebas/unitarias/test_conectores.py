@@ -29,7 +29,8 @@ from abasto_api.conectores.http import (
     con_reintentos,
     revisar_url_publica,
 )
-from abasto_api.conectores.servicio import proponer_mapeo
+from abasto_api.conectores.normalizar import ResumenTipo
+from abasto_api.conectores.servicio import _ventas_hasta, proponer_mapeo
 from abasto_api.config import ErrorConfiguracion
 
 
@@ -281,3 +282,17 @@ def test_de_una_carpeta_el_stock_toma_solo_la_foto_mas_reciente(tmp_path: Any, m
         os.utime(ruta, (1_000_000 + n, 1_000_000 + n))
     conector = ConectorArchivo(ClienteGrabado([]), empresa, [{"tipo": "stock", "carpeta": "stock", "patron": "*"}])
     assert [a.nombre for a in correr(conector.archivos())] == ["stock_martes.csv"]
+
+
+def test_el_cursor_de_ventas_no_pasa_la_venta_omitida_mas_antigua() -> None:
+    hoy, desde = date(2026, 11, 20), date(2026, 11, 1)
+    limpio = ResumenTipo("ventas", guardadas=3)
+    assert _ventas_hasta(limpio, desde, hoy) == hoy
+    omitida = ResumenTipo("ventas", omitidas=2)
+    omitida.anotar_omitida(date(2026, 11, 15))
+    omitida.anotar_omitida(date(2026, 11, 12))
+    assert _ventas_hasta(omitida, desde, hoy) == date(2026, 11, 12)
+    assert "primera_omitida" not in omitida.a_json()
+    sin_fecha = ResumenTipo("ventas", omitidas=1)
+    sin_fecha.anotar_omitida(None)
+    assert _ventas_hasta(sin_fecha, desde, hoy) == date(2026, 11, 2)  # la próxima vuelve a pedir desde `desde`

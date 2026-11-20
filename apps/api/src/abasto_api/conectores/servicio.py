@@ -6,17 +6,17 @@ aquí descifradas, salvo hacia el conector que las usa.
 
 La sincronización:
 
-1. Bloquea la fila del conector y registra la ejecución con su clave de idempotencia (`ON CONFLICT DO NOTHING`): el mismo
-   turno programado o el mismo envío del receptor no se procesa dos veces.
-2. Pide cada tipo de dato en orden (proveedores y productos a lo más una vez al día; stock siempre; ventas desde el último día
-   traído, que se vuelve a pedir completo: `compras.servicio` reemplaza las ventas del rango, así que repetir no duplica).
-3. Lo lleva por `conectores.normalizar` al camino de la carga de Excel.
-4. Exitosa: limpia las fallas y programa la siguiente según `frecuencia_minutos`. Fallida: suma una falla, reintenta antes
-   (15, 30, 60… minutos, sin pasar la frecuencia) y, al llegar a `conector_fallas_seguidas_alerta`, abre la alerta
-   `conector_fallando` para el fundador (RF-DAT-204.CA2). Lo ya guardado de los tipos anteriores se conserva.
+1. Bloquea la fila del conector, exige la función del plan y registra la ejecución `en_curso` con su clave de idempotencia
+   (`ON CONFLICT DO NOTHING`): el mismo turno programado o el mismo envío del receptor no se procesa dos veces. Confirma.
+2. Sin transacción abierta, pide cada tipo de dato en orden (proveedores y productos a lo más una vez al día; stock siempre;
+   ventas desde el último día completo, que se vuelve a pedir: `compras.servicio` reemplaza las ventas del rango, así que
+   repetir no duplica). La base corta una transacción inactiva a los 60 s y un catálogo grande toma minutos.
+3. En otra transacción lo lleva por `conectores.normalizar` al camino de la carga de Excel.
+4. Exitosa: limpia las fallas y programa la siguiente según `frecuencia_minutos`. Fallida (por el sistema del cliente o por
+   Abasto): se deshace lo de esa transacción, suma una falla, reintenta antes (15, 30, 60… minutos, sin pasar la frecuencia)
+   y, desde `conector_fallas_seguidas_alerta`, pide la alerta `conector_fallando` para el fundador (RF-DAT-204.CA2).
 
-TODO(definitiva): el aviso al Administrador por la bandeja (evento nuevo en 00 §10.3); las llamadas HTTP fuera de la
-transacción de la base (hoy van dentro: un sistema lento alarga la transacción).
+TODO(definitiva): el aviso al Administrador por la bandeja (evento nuevo en 00 §10.3).
 """
 
 import hashlib
@@ -39,11 +39,13 @@ from abasto_api.compras.planillas import TipoPlanilla, normalizar
 from abasto_api.compras.servicio import hoy as hoy_de_santiago
 from abasto_api.conectores import normalizar as norm
 from abasto_api.conectores import registro, webhook
-from abasto_api.conectores.archivo import ConectorArchivo
+from abasto_api.conectores.archivo import ArchivoRecibido, ConectorArchivo
 from abasto_api.conectores.base import TIPOS_DATO, TIPOS_QUE_SE_CARGAN, ErrorConector
 from abasto_api.conectores.cifrado import ClaveCifrado, CredencialesIlegibles, pista
 from abasto_api.conectores.http import ClienteHttp, Dormir
 from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.monitoreo import capturar_excepcion
+from abasto_api.planes import ClaveFuncion, funcion_habilitada
 from abasto_api.registros import obtener_registrador
 
 _REGISTRO = obtener_registrador("api")
@@ -56,6 +58,13 @@ manual los pide siempre."""
 DIAS_HISTORIA_MAX: Final = 730
 REINTENTO_MINIMO_MINUTOS: Final = 15
 SIMILITUD_SUCURSAL: Final = 0.6
+EN_CURSO_VENCE_MINUTOS: Final = 30
+"""Una sincronización `en_curso` más vieja que esto se dio por interrumpida (el proceso se cayó a mitad): se cierra como fallida
+y cuenta como falla, para que el turno avance."""
+MENSAJE_INTERRUMPIDA: Final = "La sincronización anterior se interrumpió antes de terminar."
+MENSAJE_SIN_PLAN: Final = "El plan de la empresa ya no incluye integraciones: el conector quedó pausado."
+ERROR_FORMATO: Final = "El sistema respondió con un formato que Abasto no esperaba; revisa que la cuenta sea la correcta."
+ERROR_INTERNO: Final = "La sincronización falló por un error interno de Abasto; el equipo ya fue avisado."
 
 _COLUMNAS: Final = (
     "id, tipo, nombre, activo, credenciales_pista, (credenciales_cifradas IS NOT NULL) AS con_credenciales, configuracion, "
@@ -397,7 +406,10 @@ async def _umbral_alerta(sesion: AsyncSession) -> int:
     return int(valor or 2)
 
 
-async def _anotar_falla(sesion: AsyncSession, fila: RowMapping, mensaje: str) -> None:
+async def _anotar_falla(sesion: AsyncSession, conector_id: UUID, mensaje: str) -> None:
+    """Suma una falla, adelanta el reintento y, desde el umbral, pide la alerta (una sola abierta por empresa y tipo: si el
+    fundador la cierra y el conector sigue fallando, se vuelve a abrir en la falla siguiente)."""
+    fila = await _fila(sesion, conector_id, bloquear=True)
     fallas = int(fila["fallas_seguidas"]) + 1
     espera = min(int(fila["frecuencia_minutos"]), REINTENTO_MINIMO_MINUTOS * 2 ** (fallas - 1))
     await sesion.execute(
@@ -407,7 +419,7 @@ async def _anotar_falla(sesion: AsyncSession, fila: RowMapping, mensaje: str) ->
         ),
         {"f": fallas, "m": mensaje[:500], "e": espera, "id": fila["id"]},
     )
-    if fallas == await _umbral_alerta(sesion):
+    if fallas >= await _umbral_alerta(sesion):
         detalle = {"conector_id": str(fila["id"]), "tipo": fila["tipo"], "fallas_seguidas": fallas, "error": mensaje[:300]}
         try:
             async with punto_de_guardado(sesion):
@@ -418,6 +430,50 @@ async def _anotar_falla(sesion: AsyncSession, fila: RowMapping, mensaje: str) ->
         except IntegrityError:
             pass  # ya hay una alerta abierta de este tipo para la empresa (`uq_alerta_plataforma_abierta`)
         _REGISTRO.warning("conector con fallas seguidas", extra={"conector_id": str(fila["id"]), "fallas": fallas})
+
+
+_EN_CURSO: Final = text(
+    "SELECT id, disparo, resultado, intentos, iniciada_en, terminada_en, detalle, mensaje_error "
+    "FROM abasto.conector_ejecucion WHERE conector_id = :c AND resultado = 'en_curso' AND disparo IN ('programada', 'manual') "
+    "ORDER BY iniciada_en DESC LIMIT 1"
+)
+_INTERRUMPIDAS: Final = text(
+    "UPDATE abasto.conector_ejecucion SET resultado = 'fallida', terminada_en = now(), "
+    "mensaje_error = 'La sincronización se interrumpió antes de terminar.' "
+    "WHERE conector_id = :c AND resultado = 'en_curso' AND disparo IN ('programada', 'manual') "
+    "AND iniciada_en < now() - make_interval(mins => :v) RETURNING id"
+)
+
+
+def _mensaje_de_falla(sesion: AsyncSession, error: Exception) -> str:
+    """El texto para la bitácora. Lo del sistema del cliente va en sus palabras; un formato inesperado de su respuesta se dice
+    así; lo demás es un error de Abasto: va al monitoreo y la bitácora dice solo que falló."""
+    if isinstance(error, ErrorConector):
+        return error.mensaje
+    if isinstance(error, ErrorAbasto) and error.codigo is not CodigoError.ERROR_INTERNO and error.mensaje:
+        return error.mensaje[:500]
+    if isinstance(error, (KeyError, TypeError, ValueError, ArithmeticError, AttributeError, IndexError)):
+        _REGISTRO.warning("respuesta del sistema con formato inesperado", extra={"error": type(error).__name__})
+        return ERROR_FORMATO
+    capturar_excepcion(error, contexto_vigente(sesion).solicitud_id)
+    return ERROR_INTERNO
+
+
+async def _fallar(sesion: AsyncSession, conector_id: UUID, ejecucion: UUID, mensaje: str) -> dict[str, Any]:
+    """En la transacción en curso (nueva, sin lo que se deshizo): suma la falla y cierra la ejecución como fallida."""
+    await _anotar_falla(sesion, conector_id, mensaje)
+    return await _cerrar_ejecucion(sesion, ejecucion, "fallida", {}, mensaje)
+
+
+async def _pausar_sin_plan(sesion: AsyncSession, conector_id: UUID) -> dict[str, Any]:
+    """El plan ya no trae `conectores` (bajó de plan o venció la prueba): el conector se pausa y no se llama al sistema. Al
+    volver a un plan con la función, el Administrador lo reactiva desde el asistente."""
+    await sesion.execute(
+        text("UPDATE abasto.conector SET activo = false, proxima_ejecucion_en = NULL, ultimo_error = :m WHERE id = :id"),
+        {"m": MENSAJE_SIN_PLAN, "id": conector_id},
+    )
+    _REGISTRO.info("conector pausado: el plan no incluye conectores", extra={"conector_id": str(conector_id)})
+    return {"resultado": "pausada", "mensaje_error": MENSAJE_SIN_PLAN, "repetida": False}
 
 
 def _tipos_pedidos(conector: Any, fila: RowMapping) -> list[str]:
@@ -436,58 +492,115 @@ class _Corrida:
     avance: dict[str, Any]
 
 
-async def _correr_api(
-    sesion: AsyncSession, conector: Any, fila: RowMapping, disparo: str, hoy: date, ahora: datetime
+@dataclass
+class _Traido:
+    """Lo que respondió el sistema del cliente para un tipo de dato, antes de tocar la base."""
+
+    tipo: str
+    datos: list[Any]
+    desde: date | None = None
+
+
+def _desde(fila: RowMapping, avance: Mapping[str, Any], tipo: str, hoy: date) -> date:
+    dias = int(fila["configuracion"].get("dias_historia_inicial") or 90)
+    desde = hoy - timedelta(days=dias)
+    if avance.get(f"{tipo}_hasta"):
+        desde = max(desde, date.fromisoformat(avance[f"{tipo}_hasta"]) - timedelta(days=1))
+    return desde
+
+
+async def _traer_api(conector: Any, fila: RowMapping, disparo: str, hoy: date, ahora: datetime) -> list[_Traido]:
+    """Solo HTTP: corre sin transacción abierta (un catálogo grande toma minutos y la base corta a los 60 s sin actividad)."""
+    avance = dict(fila["avance"] or {})
+    traidos = []
+    for tipo in _tipos_pedidos(conector, fila):
+        if tipo in ("proveedores", "productos") and disparo == "programada" and _maestro_al_dia(avance, tipo, ahora):
+            continue
+        if tipo == "proveedores":
+            traidos.append(_Traido(tipo, list(await conector.proveedores())))
+        elif tipo == "productos":
+            traidos.append(_Traido(tipo, list(await conector.productos())))
+        elif tipo == "stock":
+            traidos.append(_Traido(tipo, list(await conector.stock(hoy))))
+        else:
+            desde = _desde(fila, avance, tipo, hoy)
+            pedir = conector.compras if tipo == "compras" else conector.ventas
+            traidos.append(_Traido(tipo, list(await pedir(desde, hoy)), desde))
+    return traidos
+
+
+def _ventas_hasta(resumen: norm.ResumenTipo, desde: date, hoy: date) -> date:
+    """Hasta dónde quedaron completas las ventas. Si se omitieron filas (producto que aún no está en Abasto, sucursal sin
+    mapear), el cursor no pasa la fecha más antigua omitida: la próxima sincronización vuelve a pedir desde ahí y esas ventas
+    entran cuando se complete lo que faltaba."""
+    if not resumen.omitidas and not resumen.errores:
+        return hoy
+    if resumen.primera_omitida is not None and not resumen.omitidas_sin_fecha:
+        return min(resumen.primera_omitida, hoy)
+    return min(desde + timedelta(days=1), hoy)
+
+
+async def _guardar_api(
+    sesion: AsyncSession, traidos: Sequence[_Traido], fila: RowMapping, hoy: date, ahora: datetime
 ) -> _Corrida:
     avance = dict(fila["avance"] or {})
     mapeo = dict(fila["mapeo_sucursales"] or {})
     resumenes = []
-    for tipo in _tipos_pedidos(conector, fila):
+    for traido in traidos:
+        tipo = traido.tipo
         resumen = norm.ResumenTipo(tipo)
-        if tipo in ("proveedores", "productos") and disparo == "programada" and _maestro_al_dia(avance, tipo, ahora):
-            continue
         if tipo == "proveedores":
-            filas = await norm.filas_de_proveedores(sesion, await conector.proveedores(), resumen)
+            filas = await norm.filas_de_proveedores(sesion, traido.datos, resumen)
         elif tipo == "productos":
-            filas = await norm.filas_de_productos(sesion, await conector.productos(), resumen)
+            filas = await norm.filas_de_productos(sesion, traido.datos, resumen)
         elif tipo == "stock":
-            filas = norm.filas_de_stock(await conector.stock(hoy), mapeo, resumen)
+            filas = norm.filas_de_stock(traido.datos, mapeo, resumen)
+        elif tipo == "compras":
+            resumen.leidas = len(traido.datos)
+            resumen.avisos.append("Las compras se leen y se cuentan; Abasto aún no las guarda como OC externas.")
+            resumenes.append(resumen)
+            continue
         else:
-            dias = int(fila["configuracion"].get("dias_historia_inicial") or 90)
-            desde = hoy - timedelta(days=dias)
-            if avance.get(f"{tipo}_hasta"):
-                desde = max(desde, date.fromisoformat(avance[f"{tipo}_hasta"]) - timedelta(days=1))
-            if tipo == "compras":
-                compras = await conector.compras(desde, hoy)
-                resumen.leidas = len(compras)
-                resumen.avisos.append("Las compras se leen y se cuentan; Abasto aún no las guarda como OC externas.")
-                resumenes.append(resumen)
-                continue
-            filas = norm.filas_de_ventas(await conector.ventas(desde, hoy), mapeo, resumen)
-            resumen.avisos.append(f"Ventas del {desde.strftime('%d-%m-%Y')} al {hoy.strftime('%d-%m-%Y')}.")
+            assert traido.desde is not None
+            filas = norm.filas_de_ventas(traido.datos, mapeo, resumen)
+            resumen.avisos.append(f"Ventas del {traido.desde.strftime('%d-%m-%Y')} al {hoy.strftime('%d-%m-%Y')}.")
         if tipo in TIPOS_QUE_SE_CARGAN:
             tipo_planilla: TipoPlanilla = tipo  # type: ignore[assignment]
             await norm.cargar_registros(sesion, tipo_planilla, filas, resumen, hoy)
         avance[f"{tipo}_en"] = ahora.isoformat()
         if tipo == "ventas":
-            avance["ventas_hasta"] = hoy.isoformat()
+            assert traido.desde is not None
+            hasta = _ventas_hasta(resumen, traido.desde, hoy)
+            avance["ventas_hasta"] = hasta.isoformat()
+            if hasta < hoy:
+                resumen.avisos.append(
+                    f"Las ventas desde el {hasta.strftime('%d-%m-%Y')} se vuelven a pedir en la próxima sincronización, "
+                    "para que entren las omitidas cuando estén sus productos o sucursales."
+                )
         resumenes.append(resumen)
     return _Corrida(resumenes, avance)
 
 
-async def _correr_archivos(sesion: AsyncSession, conector: ConectorArchivo, fila: RowMapping, hoy: date) -> _Corrida:
+def _clave_de_archivo(recibido: ArchivoRecibido, hoy: date) -> str:
+    """La huella con que un archivo se toma una sola vez. Una foto de stock sin fecha vale por el día en que llega: el mismo
+    archivo de stock de ayer (un fin de semana sin movimiento) hoy sí se guarda como la foto de hoy."""
+    return f"{recibido.huella}:{hoy.isoformat()}" if recibido.tipo == "stock" else recibido.huella
+
+
+async def _guardar_archivos(sesion: AsyncSession, archivos: Sequence[ArchivoRecibido], fila: RowMapping, hoy: date) -> _Corrida:
     avance = dict(fila["avance"] or {})
     vistas: list[str] = list(avance.get("archivos") or [])
     resumenes = []
-    for recibido in await conector.archivos():
-        if recibido.huella in vistas:
+    for recibido in archivos:
+        clave = _clave_de_archivo(recibido, hoy)
+        if clave in vistas:
             continue
         resumen = norm.ResumenTipo(recibido.tipo)
         resumen.avisos.append(f"Archivo {recibido.nombre}.")
         tipo_planilla: TipoPlanilla = recibido.tipo  # type: ignore[assignment]
         await norm.cargar_archivo(sesion, tipo_planilla, recibido.contenido, recibido.nombre, resumen, hoy)
         if not resumen.esperando_mapeo:
-            vistas.append(recibido.huella)  # un archivo sin mapeo se vuelve a intentar cuando la empresa lo enseñe
+            vistas.append(clave)  # un archivo sin mapeo se vuelve a intentar cuando la empresa lo enseñe
         resumenes.append(resumen)
     avance["archivos"] = vistas[-MAX_HUELLAS:]
     return _Corrida(resumenes, avance)
@@ -506,17 +619,17 @@ async def probar(
     fila = await _fila(sesion, conector_id, bloquear=True)
     ejecucion = await _registrar_ejecucion(sesion, conector_id, "prueba", None)
     assert ejecucion is not None
+    abasto = (await ver(sesion, conector_id))["sucursales_abasto"]
+    await sesion.commit()  # la prueba queda en la bitácora y lo que sigue es HTTP, sin transacción abierta
     try:
         conector = _construir(clave, fila, http, dormir)
         mensaje = await conector.probar()
         externas = await conector.sucursales() if hasattr(conector, "sucursales") else []
-    except ErrorConector as error:
-        await sesion.execute(
-            text("UPDATE abasto.conector SET ultimo_error = :m WHERE id = :id"), {"m": error.mensaje, "id": conector_id}
-        )
-        await _cerrar_ejecucion(sesion, ejecucion, "fallida", {}, error.mensaje)
-        return {"ok": False, "mensaje": error.mensaje, "sucursales_externas": [], "mapeo_propuesto": {}}
-    abasto = (await ver(sesion, conector_id))["sucursales_abasto"]
+    except Exception as error:  # noqa: BLE001 -- cualquier falla de la prueba queda en la bitácora
+        texto = _mensaje_de_falla(sesion, error)
+        await sesion.execute(text("UPDATE abasto.conector SET ultimo_error = :m WHERE id = :id"), {"m": texto, "id": conector_id})
+        await _cerrar_ejecucion(sesion, ejecucion, "fallida", {}, texto)
+        return {"ok": False, "mensaje": texto, "sucursales_externas": [], "mapeo_propuesto": {}}
     propuesta = proponer_mapeo(externas, abasto, fila["mapeo_sucursales"] or {})
     await sesion.execute(
         text("UPDATE abasto.conector SET conexion_probada_en = now(), ultimo_error = NULL WHERE id = :id"), {"id": conector_id}
@@ -541,25 +654,57 @@ async def sincronizar(
     dormir: Dormir | None = None,
     hoy: date | None = None,
 ) -> dict[str, Any]:
-    """Una sincronización completa, con su fila en la bitácora. Una clave ya usada devuelve esa ejecución (`repetida`)."""
+    """Una sincronización completa, con su fila en la bitácora. Una clave ya usada devuelve esa ejecución (`repetida`).
+
+    Tres transacciones: (1) bloquea el conector, exige la función del plan y deja la ejecución `en_curso`; (2) sin transacción,
+    pide todo al sistema del cliente; (3) bloquea de nuevo, guarda por el camino de la carga de Excel y cierra la ejecución.
+    Mientras hay una `en_curso` reciente, otra sincronización del mismo conector devuelve esa (`repetida`). Cualquier falla
+    (del sistema del cliente o de Abasto) queda como `fallida` en la bitácora, suma una falla y adelanta el reintento: el turno
+    programado avanza siempre y un conector roto no tapa a los demás.
+    """
     fila = await _fila(sesion, conector_id, bloquear=True)
     if fila["tipo"] == "webhook":
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="El receptor no se sincroniza: espera los envíos del sistema.")
+    if not await funcion_habilitada(sesion, ClaveFuncion.CONECTORES):
+        return await _pausar_sin_plan(sesion, conector_id)
+    interrumpidas = (await sesion.execute(_INTERRUMPIDAS, {"c": conector_id, "v": EN_CURSO_VENCE_MINUTOS})).all()
+    if interrumpidas:
+        await _anotar_falla(sesion, conector_id, MENSAJE_INTERRUMPIDA)
+    else:
+        en_curso = (await sesion.execute(_EN_CURSO, {"c": conector_id})).mappings().first()
+        if en_curso is not None:
+            return {**dict(en_curso), "repetida": True}
     ejecucion = await _registrar_ejecucion(sesion, conector_id, disparo, clave_idempotencia)
     if ejecucion is None:
         assert clave_idempotencia is not None
         return await _ejecucion_existente(sesion, conector_id, clave_idempotencia)
     dia = hoy or hoy_de_santiago()
     ahora = (await sesion.execute(text("SELECT now()"))).scalar_one()
+    await sesion.commit()  # (1) la ejecución queda en la bitácora y se suelta el bloqueo antes del HTTP
+
     try:
         conector = _construir(clave, fila, http, dormir)
         if isinstance(conector, ConectorArchivo):
-            corrida = await _correr_archivos(sesion, conector, fila, dia)
+            archivos = await conector.archivos()
         else:
-            corrida = await _correr_api(sesion, conector, fila, disparo, dia, ahora)
-    except ErrorConector as error:
-        await _anotar_falla(sesion, fila, error.mensaje)
-        return await _cerrar_ejecucion(sesion, ejecucion, "fallida", {}, error.mensaje)
+            traidos = await _traer_api(conector, fila, disparo, dia, ahora)
+    except Exception as error:  # noqa: BLE001 -- (2) toda falla queda en la bitácora; CancelledError no es Exception
+        return await _fallar(sesion, conector_id, ejecucion, _mensaje_de_falla(sesion, error))
+
+    try:
+        fila = await _fila(sesion, conector_id, bloquear=True)
+        if isinstance(conector, ConectorArchivo):
+            corrida = await _guardar_archivos(sesion, archivos, fila, dia)
+        else:
+            corrida = await _guardar_api(sesion, traidos, fila, dia, ahora)
+        return await _terminar(sesion, conector_id, ejecucion, corrida)
+    except Exception as error:  # noqa: BLE001 -- (3) lo guardado se deshace entero y la falla queda en la bitácora
+        texto = _mensaje_de_falla(sesion, error)
+        await sesion.rollback()
+        return await _fallar(sesion, conector_id, ejecucion, texto)
+
+
+async def _terminar(sesion: AsyncSession, conector_id: UUID, ejecucion: UUID, corrida: _Corrida) -> dict[str, Any]:
     resultado = _resultado(corrida.resumenes)
     aviso = None
     if resultado != "exitosa":
@@ -583,18 +728,24 @@ async def sincronizar(
 
 
 async def secreto_del_receptor(sesion: AsyncSession, clave: ClaveCifrado, conector_id: UUID) -> str | None:
-    """El secreto de firma del receptor activo, o `None` si no existe (en esta empresa), no es receptor o está pausado."""
+    """El secreto de firma del receptor activo, o `None` si no existe (en esta empresa), no es receptor, está pausado o la
+    empresa no está activa (suspendida o eliminada: como las rutas de empresa y el trabajador, el receptor no la atiende)."""
     fila = (
         (
             await sesion.execute(
-                text("SELECT id, empresa_id, tipo, activo, credenciales_cifradas FROM abasto.conector WHERE id = :c"),
+                text(
+                    "SELECT c.id, c.empresa_id, c.tipo, c.activo, c.credenciales_cifradas, e.estado "
+                    "FROM abasto.conector c JOIN abasto.empresa e ON e.id = c.empresa_id WHERE c.id = :c"
+                ),
                 {"c": conector_id},
             )
         )
         .mappings()
         .first()
     )
-    if fila is None or fila["tipo"] != "webhook" or not fila["activo"] or fila["credenciales_cifradas"] is None:
+    if fila is None or fila["estado"] != "activa":
+        return None
+    if fila["tipo"] != "webhook" or not fila["activo"] or fila["credenciales_cifradas"] is None:
         return None
     try:
         secreto = clave.descifrar(fila["empresa_id"], fila["id"], bytes(fila["credenciales_cifradas"])).get("secreto_firma")
@@ -623,20 +774,43 @@ async def recibir(
     clave_idempotencia: str | None,
     hoy: date | None = None,
 ) -> dict[str, Any]:
-    """Un envío ya verificado: JSON con filas canónicas o un archivo CSV/Excel. El mismo envío se procesa una sola vez."""
-    clave = (clave_idempotencia or "").strip()[:150] or hashlib.sha256(contenido).hexdigest()
+    """Un envío ya verificado: JSON con filas canónicas o un archivo CSV/Excel. El mismo envío se procesa una sola vez.
+
+    Bloquea el conector: dos envíos de ventas de la misma sucursal con rangos que se cruzan no se intercalan (cada uno borra
+    el rango y lo vuelve a insertar). Sin `Idempotency-Key` la clave es la huella del cuerpo, y en stock además el día: la
+    misma foto sin fecha que llegó ayer hoy vale como la de hoy. Un envío que falla queda `fallida` en la bitácora y su clave
+    se libera para que se pueda reenviar corregido.
+    """
+    await _fila(sesion, conector_id, bloquear=True)
+    dia = hoy or hoy_de_santiago()
+    clave = (clave_idempotencia or "").strip()[:150]
+    if not clave:
+        clave = hashlib.sha256(contenido).hexdigest() + (f":{dia.isoformat()}" if tipo == "stock" else "")
     ejecucion = await _registrar_ejecucion(sesion, conector_id, "webhook", f"webhook:{tipo}:{clave}")
     if ejecucion is None:
         return await _ejecucion_existente(sesion, conector_id, f"webhook:{tipo}:{clave}")
     resumen = norm.ResumenTipo(tipo)
-    dia = hoy or hoy_de_santiago()
-    if tipo_contenido.startswith("application/json"):
-        filas = _registros_json(contenido)
-        conocidos = [{k: v for k, v in f.items() if isinstance(k, str)} for f in filas]
-        await norm.cargar_registros(sesion, tipo, _con_texto(conocidos), resumen, dia)
-    else:
-        nombre = "envio.xlsx" if "spreadsheetml" in tipo_contenido else "envio.csv"
-        await norm.cargar_archivo(sesion, tipo, contenido, nombre, resumen, dia)
+    try:
+        async with punto_de_guardado(sesion):
+            if tipo_contenido.startswith("application/json"):
+                filas = _registros_json(contenido)
+                conocidos = [{k: v for k, v in f.items() if isinstance(k, str)} for f in filas]
+                await norm.cargar_registros(sesion, tipo, _con_texto(conocidos), resumen, dia)
+            else:
+                nombre = "envio.xlsx" if "spreadsheetml" in tipo_contenido else "envio.csv"
+                await norm.cargar_archivo(sesion, tipo, contenido, nombre, resumen, dia)
+    except ErrorAbasto as error:
+        texto = error.mensaje or "El envío no se pudo leer."
+        await _cerrar_ejecucion(sesion, ejecucion, "fallida", {}, texto)
+        await sesion.execute(
+            text("UPDATE abasto.conector_ejecucion SET clave_idempotencia = NULL WHERE id = :id"), {"id": ejecucion}
+        )
+        await sesion.execute(
+            text("UPDATE abasto.conector SET ultima_ejecucion_en = now(), ultimo_error = :m WHERE id = :id"),
+            {"m": texto[:500], "id": conector_id},
+        )
+        await sesion.commit()  # la falla queda en la bitácora (RF-DAT-204.CA1) aunque la ruta responda el error
+        raise
     resultado = _resultado([resumen])
     await sesion.execute(
         text("UPDATE abasto.conector SET ultima_ejecucion_en = now(), ultima_exitosa_en = now() WHERE id = :id"),

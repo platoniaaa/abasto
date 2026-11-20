@@ -15,9 +15,11 @@ import pytest
 from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import crear_motores
 from abasto_api.claves import ClavesPlataforma
+from abasto_api.compras.servicio import hoy as hoy_de_santiago
+from abasto_api.conectores import servicio as servicio_conectores
 from abasto_api.conectores import webhook
 from abasto_api.conectores.cifrado import ClaveCifrado
-from abasto_api.conectores.http import ClienteGrabado
+from abasto_api.conectores.http import ClienteGrabado, Grabada
 from abasto_api.trabajos.conectores import sincronizar_pendientes
 
 TOKEN = "token-sintetico-bsale-0001"
@@ -198,8 +200,8 @@ def test_receptor_firmado_idempotente_y_sin_firma_401(cuentas: Any, http: Client
         {"Content-Type": "application/json", webhook.CABECERA_FIRMA: webhook.firmar("whsec_otro", productos)},
         {"Content-Type": "application/json", webhook.CABECERA_FIRMA: webhook.firmar(secreto, productos, 1_000_000_000)},
     ]
-    for cabeceras in malos:
-        r = cuentas.cliente.post(f"{ruta}/productos", content=productos + b" ", headers=cabeceras)
+    for cabeceras in malos:  # el mismo cuerpo firmado: cada caso falla solo por lo que dice
+        r = cuentas.cliente.post(f"{ruta}/productos", content=productos, headers=cabeceras)
         assert (r.status_code, r.json()["error"]["codigo"]) == (401, "NO_AUTENTICADO")
     otra = cuentas.empresa(cuentas.persona("otra@abasto.test"), "Otra", plan="pago")
     r = cuentas.cliente.post(
@@ -233,12 +235,14 @@ def test_archivo_por_url_con_mapeo_recordado_una_sola_vez(cuentas: Any, http: Cl
     assert primera["resultado"] == "exitosa", primera
     segunda = _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab))
     assert segunda["detalle"]["tipos"] == []  # el mismo archivo no se toma dos veces
-    r = cuentas.cliente.post(
-        "/api/v1/conectores",
-        json={"tipo": "archivo", "configuracion": {"fuentes": [{"tipo": "stock", "carpeta": "../x"}]}},
-        headers=cab,
-    )
-    assert r.status_code in (409, 422)
+    visto = _ok(cuentas.cliente.get(f"/api/v1/conectores/{conector['id']}", headers=cab))
+    for mala in ({"tipo": "stock", "carpeta": "../x"}, {"tipo": "stock", "url": "https://127.0.0.1/stock.csv"}):
+        r = cuentas.cliente.patch(
+            f"/api/v1/conectores/{conector['id']}",
+            json={"configuracion": {"fuentes": [mala]}},
+            headers={**cab, "If-Match": f'"{visto["revision"]}"'},
+        )
+        assert (r.status_code, r.json()["error"]["codigo"]) == (422, "VALIDACION"), r.text
 
 
 @pytest.mark.bd
@@ -279,5 +283,261 @@ def test_otra_empresa_no_ve_ni_toca_el_conector(cuentas: Any, http: ClienteGraba
     cab_b, _ = _empresa(cuentas, "b@abasto.test", "Empresa B")
     conector = _bsale(cuentas, cab_a)
     assert cuentas.cliente.get(f"/api/v1/conectores/{conector['id']}", headers=cab_b).status_code == 404
-    assert cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab_b).status_code == 404
+    ruta = f"/api/v1/conectores/{conector['id']}"
+    revision = {"If-Match": f'"{conector["revision"]}"'}
+    intentos = [
+        cuentas.cliente.post(f"{ruta}/sincronizar", headers=cab_b),
+        cuentas.cliente.post(f"{ruta}/probar", headers=cab_b),
+        cuentas.cliente.post(f"{ruta}/credenciales", json={"credenciales": {"access_token": "otro"}}, headers=cab_b),
+        cuentas.cliente.post(f"{ruta}/rotar_secreto", headers=cab_b),
+        cuentas.cliente.patch(ruta, json={"nombre": "Ajeno"}, headers={**cab_b, **revision}),
+        cuentas.cliente.delete(ruta, headers={**cab_b, **revision}),
+    ]
+    assert [r.status_code for r in intentos] == [404] * len(intentos), [r.text for r in intentos]
     assert _ok(cuentas.cliente.get("/api/v1/conectores", headers=cab_b))["datos"] == []
+    fila = cuentas.fila("SELECT nombre, credenciales_pista FROM abasto.conector WHERE id = %(c)s", c=conector["id"])
+    assert fila == ("Bsale", "…0001")  # nada de lo que intentó B cambió el conector de A
+
+
+# --- Revisión del 20-11-2026: transacciones, fallas inesperadas, trabajador con archivos, ventas omitidas, plan y receptor
+
+
+class _Vigilado:
+    """Envuelve el cliente simulado: antes de cada pedido mira si la API o el trabajador tienen una transacción abierta, y
+    puede fallar a propósito en una ruta."""
+
+    def __init__(self, interno: ClienteGrabado, cuentas: Any, falla: dict[str, Exception] | None = None) -> None:
+        self.interno = interno
+        self.cuentas = cuentas
+        self.falla = falla or {}
+        self.abiertas: list[int] = []
+
+    async def pedir(self, metodo: str, url: str, **opciones: Any) -> Any:
+        self.abiertas.append(
+            self.cuentas.valor(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                "AND usename IN ('abasto_api', 'abasto_worker') AND left(state, 19) = 'idle in transaction'"
+            )
+        )
+        for ruta, error in self.falla.items():
+            if url.endswith(ruta):
+                raise error
+        return await self.interno.pedir(metodo, url, **opciones)
+
+
+def _correr_trabajador(cuentas: Any, http: Any) -> dict[str, int]:
+    clave = ClaveCifrado.desde_config(cuentas.config)
+
+    async def correr() -> dict[str, int]:
+        motores = crear_motores(cuentas.config, ClavesPlataforma.por_defecto())
+        try:
+            return await sincronizar_pendientes(motores.trabajador, "prueba", clave, http, _sin_espera)
+        finally:
+            await motores.api.dispose()
+            await motores.trabajador.dispose()
+
+    with asyncio.Runner(loop_factory=adaptador.fabrica_de_bucle) as ejecutor:
+        return ejecutor.run(correr())
+
+
+def _toca_ya(cuentas: Any, conector_id: str) -> None:
+    cuentas.ejecutar(
+        "UPDATE abasto.conector SET proxima_ejecucion_en = now() - interval '1 minute' WHERE id = %(c)s", c=conector_id
+    )
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-DAT-202.CA1")
+def test_el_http_va_sin_transaccion_abierta(cuentas: Any, http: ClienteGrabado) -> None:
+    cab, empresa = _empresa(cuentas, "sintx@abasto.test", "Sin Transacción")
+    principal = cuentas.valor("SELECT codigo FROM abasto.sucursal WHERE empresa_id = %(e)s", e=empresa)
+    vigilado = _Vigilado(http, cuentas)
+    cuentas.app.state.http_conectores = vigilado
+    conector = _bsale(cuentas, cab)
+    _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/probar", headers=cab))
+    _mapear(cuentas, cab, conector, {"1": principal})
+    manual = _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab))
+    assert manual["resultado"] != "fallida", manual
+    _toca_ya(cuentas, conector["id"])
+    assert "fallida" not in _correr_trabajador(cuentas, vigilado)
+    assert len(vigilado.abiertas) > 10 and set(vigilado.abiertas) == {0}, vigilado.abiertas
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-DAT-202.CA3", "RF-DAT-204.CA1")
+@pytest.mark.parametrize(
+    ("error", "mensaje"),
+    [(RuntimeError("falla de Abasto"), "error interno"), (KeyError("id"), "formato que Abasto no esperaba")],
+)
+def test_una_falla_inesperada_queda_en_la_bitacora_y_el_turno_avanza(
+    cuentas: Any, http: ClienteGrabado, error: Exception, mensaje: str
+) -> None:
+    cab, empresa = _empresa(cuentas, "inesperada@abasto.test", "Falla Inesperada")
+    conector = _bsale(cuentas, cab)
+    _mapear(cuentas, cab, conector, {})
+    _toca_ya(cuentas, conector["id"])
+    vigilado = _Vigilado(http, cuentas, {"/v1/variants.json": error})
+    assert _correr_trabajador(cuentas, vigilado) == {"fallida": 1}
+    fila = cuentas.fila(
+        "SELECT fallas_seguidas, proxima_ejecucion_en > now(), ultimo_error FROM abasto.conector WHERE id = %(c)s",
+        c=conector["id"],
+    )
+    assert fila[0] == 1 and fila[1] and mensaje in fila[2]
+    ejecucion = cuentas.fila(
+        "SELECT resultado, mensaje_error FROM abasto.conector_ejecucion WHERE conector_id = %(c)s AND disparo = 'programada'",
+        c=conector["id"],
+    )
+    assert ejecucion[0] == "fallida" and mensaje in ejecucion[1]
+    assert _correr_trabajador(cuentas, vigilado) == {}  # no se le vuelve a pegar al sistema en la pasada siguiente
+
+    # Una falla al guardar (no del HTTP) deshace lo guardado y también queda en la bitácora.
+    original = servicio_conectores.norm.cargar_registros
+
+    async def rompe(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("falla al guardar")
+
+    servicio_conectores.norm.cargar_registros = rompe  # type: ignore[assignment]
+    try:
+        r = _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab))
+    finally:
+        servicio_conectores.norm.cargar_registros = original  # type: ignore[assignment]
+    assert r["resultado"] == "fallida" and "error interno" in r["mensaje_error"]
+    assert cuentas.valor("SELECT fallas_seguidas FROM abasto.conector WHERE id = %(c)s", c=conector["id"]) == 2
+    assert cuentas.valor("SELECT count(*) FROM abasto.producto WHERE empresa_id = %(e)s", e=empresa) == 0
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-DAT-201.CA1", "RF-DAT-022.CA5")
+def test_el_trabajador_guarda_un_archivo_de_stock_con_region_comuna_y_comprometido(cuentas: Any, http: ClienteGrabado) -> None:
+    cab, empresa = _empresa(cuentas, "archtrab@abasto.test", "Archivo del Trabajador")
+    principal = cuentas.valor("SELECT nombre FROM abasto.sucursal WHERE empresa_id = %(e)s", e=empresa)
+    http.grabadas.append(
+        Grabada("GET", "/exportaciones/productos.csv", {}, 200, "Código producto;Descripción;Costo\nAT-1;Producto;10\n")
+    )
+    stock = next(g for g in http.grabadas if g.ruta == "/exportaciones/stock.csv")
+    stock.cuerpo = f"Código producto;Sucursal;Stock;Comprometido;Región;Comuna\nAT-1;{principal};95;5;Valparaíso;Viña del Mar\n"
+    fuentes = [
+        {"tipo": "productos", "url": "https://exportaciones.cliente.test/exportaciones/productos.csv"},
+        {"tipo": "stock", "url": "https://exportaciones.cliente.test/exportaciones/stock.csv"},
+    ]
+    conector = _ok(
+        cuentas.cliente.post("/api/v1/conectores", json={"tipo": "archivo", "configuracion": {"fuentes": fuentes}}, headers=cab),
+        201,
+    )["conector"]
+    _toca_ya(cuentas, conector["id"])
+    assert _correr_trabajador(cuentas, http) == {"exitosa": 1}
+    ubicacion = cuentas.fila("SELECT region_codigo, comuna FROM abasto.sucursal WHERE empresa_id = %(e)s", e=empresa)
+    assert ubicacion == ("CL-VS", "Viña del Mar")
+    assert float(cuentas.valor("SELECT cantidad FROM abasto.comprometido WHERE empresa_id = %(e)s", e=empresa)) == 5
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-DAT-202.CA1")
+def test_las_ventas_omitidas_se_vuelven_a_pedir_cuando_esta_el_producto(cuentas: Any, http: ClienteGrabado) -> None:
+    cab, empresa = _empresa(cuentas, "omitidas@abasto.test", "Ventas Omitidas")
+    principal = cuentas.valor("SELECT codigo FROM abasto.sucursal WHERE empresa_id = %(e)s", e=empresa)
+    cuentas.sucursal(empresa, "norte", "Sucursal Norte")
+    conector = _bsale(cuentas, cab)
+    _mapear(cuentas, cab, conector, {"1": principal, "2": "norte"})
+    cinta = (
+        "SELECT coalesce(sum(v.cantidad), 0) FROM abasto.venta v JOIN abasto.producto p ON p.id = v.producto_id "
+        "WHERE p.codigo = '7800000000013'"
+    )
+    hasta = "SELECT avance->>'ventas_hasta' FROM abasto.conector WHERE id = %(c)s"
+    primera = _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab))
+    ventas = next(t for t in primera["detalle"]["tipos"] if t["tipo"] == "ventas")
+    assert ventas["omitidas"] == 1 and any("se vuelven a pedir" in a for a in ventas["avisos"]), ventas
+    assert cuentas.valor(hasta, c=conector["id"]) < hoy_de_santiago().isoformat()  # no pasó la venta omitida
+    assert float(cuentas.valor(cinta)) == 0
+    # El sistema del cliente ya tiene el costo de la cinta: la siguiente sincronización la trae con sus ventas.
+    next(g for g in http.grabadas if g.ruta == "/v1/variants/103/costs.json").cuerpo = {"averageCost": 500, "history": []}
+    segunda = _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab))
+    assert segunda["resultado"] == "exitosa", segunda
+    assert float(cuentas.valor(cinta)) == 3
+    assert cuentas.valor(hasta, c=conector["id"]) == hoy_de_santiago().isoformat()
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-DAT-202.CA2")
+def test_al_bajar_de_plan_el_trabajador_pausa_el_conector_sin_llamar_al_sistema(cuentas: Any, http: ClienteGrabado) -> None:
+    cab, empresa = _empresa(cuentas, "baja@abasto.test", "Baja de Plan")
+    conector = _bsale(cuentas, cab)
+    _mapear(cuentas, cab, conector, {})
+    _toca_ya(cuentas, conector["id"])
+    cuentas.cambiar_plan(empresa, "gratis")
+    assert _correr_trabajador(cuentas, http) == {"pausada": 1}
+    assert http.pedidos == []
+    fila = cuentas.fila(
+        "SELECT activo, proxima_ejecucion_en, ultimo_error FROM abasto.conector WHERE id = %(c)s", c=conector["id"]
+    )
+    assert fila[0] is False and fila[1] is None and "plan" in fila[2]
+    assert _correr_trabajador(cuentas, http) == {}
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-DAT-204.CA2")
+def test_la_alerta_se_vuelve_a_abrir_si_sigue_fallando_despues_de_atenderla(cuentas: Any, http: ClienteGrabado) -> None:
+    cab, empresa = _empresa(cuentas, "reabre@abasto.test", "Alerta Otra Vez")
+    conector = _bsale(cuentas, cab)
+    _mapear(cuentas, cab, conector, {})
+    abiertas = "SELECT count(*) FROM abasto.alerta_plataforma WHERE empresa_id = %(e)s AND estado = 'abierta'"
+    for _ in range(2):
+        http.fallas["/v1/variants.json"] = [503, 503, 503]
+        _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab))
+    assert cuentas.valor(abiertas, e=empresa) == 1
+    cuentas.ejecutar(
+        "UPDATE abasto.alerta_plataforma SET estado = 'atendida', atendida_en = now() WHERE empresa_id = %(e)s", e=empresa
+    )
+    http.fallas["/v1/variants.json"] = [503, 503, 503]
+    _ok(cuentas.cliente.post(f"/api/v1/conectores/{conector['id']}/sincronizar", headers=cab))
+    assert cuentas.valor(abiertas, e=empresa) == 1
+
+
+def _receptor(cuentas: Any, cab: dict[str, str]) -> tuple[str, str, str]:
+    creado = _ok(cuentas.cliente.post("/api/v1/conectores", json={"tipo": "webhook"}, headers=cab), 201)
+    return creado["secreto_firma"], creado["conector"]["id"], creado["conector"]["receptor"]["ruta"].removesuffix("/{tipo}")
+
+
+def _firmado(secreto: str, cuerpo: bytes, tipo: str = "application/json") -> dict[str, str]:
+    return {"Content-Type": tipo, webhook.CABECERA_FIRMA: webhook.firmar(secreto, cuerpo)}
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-DAT-200.CA3")
+def test_el_receptor_no_atiende_a_una_empresa_suspendida(cuentas: Any, http: ClienteGrabado) -> None:
+    cab, empresa = _empresa(cuentas, "suspendida@abasto.test", "Receptor Suspendido")
+    secreto, conector_id, ruta = _receptor(cuentas, cab)
+    cuerpo = json.dumps({"filas": [{"codigo_producto": "SU-1", "descripcion": "Suspendida", "costo": 10}]}).encode()
+    cuentas.llevar_empresa_a(empresa, "suspendida")
+    r = cuentas.cliente.post(f"{ruta}/productos", content=cuerpo, headers=_firmado(secreto, cuerpo))
+    assert (r.status_code, r.json()["error"]["codigo"]) == (401, "NO_AUTENTICADO")
+    assert cuentas.valor("SELECT count(*) FROM abasto.conector_ejecucion WHERE conector_id = %(c)s", c=conector_id) == 0
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-DAT-200.CA3", "RF-DAT-204.CA1")
+def test_el_receptor_deja_rastro_de_un_envio_malo_y_el_stock_vale_por_dia(cuentas: Any, http: ClienteGrabado) -> None:
+    cab, empresa = _empresa(cuentas, "receptor2@abasto.test", "Receptor Bitácora")
+    secreto, conector_id, ruta = _receptor(cuentas, cab)
+    malo = b'{"filas": "no es una lista"}'
+    for _ in range(2):  # el mismo envío malo se puede reenviar: su clave se liberó
+        r = cuentas.cliente.post(f"{ruta}/productos", content=malo, headers=_firmado(secreto, malo))
+        assert (r.status_code, r.json()["error"]["codigo"]) == (422, "VALIDACION")
+    fallidas = cuentas.filas(
+        "SELECT resultado, clave_idempotencia, mensaje_error FROM abasto.conector_ejecucion WHERE conector_id = %(c)s",
+        c=conector_id,
+    )
+    assert len(fallidas) == 2 and all(f[0] == "fallida" and f[1] is None and "filas" in f[2] for f in fallidas)
+
+    productos = json.dumps({"filas": [{"codigo_producto": "DI-1", "descripcion": "Diario", "costo": 10}]}).encode()
+    _ok(cuentas.cliente.post(f"{ruta}/productos", content=productos, headers=_firmado(secreto, productos)))
+    principal = cuentas.valor("SELECT nombre FROM abasto.sucursal WHERE empresa_id = %(e)s", e=empresa)
+    csv = f"Código producto;Sucursal;Stock\nDI-1;{principal};4\n".encode()
+    r = _ok(cuentas.cliente.post(f"{ruta}/stock", content=csv, headers=_firmado(secreto, csv, "text/csv")))
+    assert r["resultado"] == "exitosa" and not r["repetida"]
+    clave = cuentas.valor(
+        "SELECT clave_idempotencia FROM abasto.conector_ejecucion WHERE conector_id = %(c)s "
+        "AND starts_with(clave_idempotencia, 'webhook:stock:')",
+        c=conector_id,
+    )
+    assert clave.endswith(f":{hoy_de_santiago().isoformat()}")  # mañana el mismo archivo vale como la foto de mañana

@@ -45,11 +45,21 @@ class ResumenTipo:
     errores: list[str] = field(default_factory=list)
     avisos: list[str] = field(default_factory=list)
     esperando_mapeo: bool = False
+    primera_omitida: date | None = None
+    """La fecha más antigua de una fila omitida (ventas): hasta ahí avanza el cursor `ventas_hasta`."""
+    omitidas_sin_fecha: bool = False
 
     def a_json(self) -> dict[str, Any]:
         datos = asdict(self)
         datos["errores"] = self.errores[:MAX_MENSAJES]
+        del datos["primera_omitida"], datos["omitidas_sin_fecha"]
         return datos
+
+    def anotar_omitida(self, fecha: Any) -> None:
+        if not isinstance(fecha, date):
+            self.omitidas_sin_fecha = True
+        elif self.primera_omitida is None or fecha < self.primera_omitida:
+            self.primera_omitida = fecha
 
     @property
     def con_problemas(self) -> bool:
@@ -154,7 +164,9 @@ def filas_de_ventas(ventas: Sequence[Venta], mapeo: Mapping[str, Any], resumen: 
     filas = []
     for v in ventas:
         sucursal = _sucursal(v.sucursal_externa, mapeo, sin_mapear)
-        if sucursal is not None:
+        if sucursal is None:
+            resumen.anotar_omitida(v.fecha)
+        else:
             filas.append(
                 {
                     "codigo_producto": v.codigo_producto,
@@ -218,6 +230,9 @@ async def guardar(sesion: AsyncSession, tipo: TipoPlanilla, lectura: Lectura, re
         resumen.guardadas += resultado.filas_guardadas
         break
     resumen.omitidas += len(malas)
+    fechas = {n: f.get("fecha") for n, f in lectura.filas}
+    for n in malas:
+        resumen.anotar_omitida(fechas.get(n))
 
 
 async def cargar_registros(
