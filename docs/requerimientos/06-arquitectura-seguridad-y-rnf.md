@@ -714,6 +714,9 @@ El flujo que ve el usuario (registro, inicio de sesión, invitaciones, cuándo s
 | Correos de OC | 200 por día | Empresa | `tasa_correos_oc_por_dia` |
 | Correos de OC de una empresa nueva (menos de `correo_oc_antiguedad_min_dias_corridos` (14) días o sin cargas de ventas aceptadas), además del anterior | 10 por día | Empresa | `tasa_correos_oc_nueva_por_dia` (04 RF-COM-024) |
 | Webhooks entrantes | 600 por minuto | Origen | `tasa_webhooks_por_minuto` |
+| Enlace público del proveedor (B10), por IP | 60 por minuto | Origen | `tasa_enlace_proveedor_por_minuto` |
+| Enlace público del proveedor (B10), por enlace | 20 por minuto | Origen | `tasa_enlace_proveedor_token_por_minuto` |
+| Códigos de verificación de WhatsApp o Teams (B10) | 5 por hora | Usuario | `tasa_codigos_canal_por_hora` |
 
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Better Auth debe aplicar sus límites con almacenamiento en base de datos (la memoria no sirve en funciones *serverless*), con las reglas por ruta de la tabla.

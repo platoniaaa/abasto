@@ -46,6 +46,9 @@ SUJETO_POR_CLAVE: Mapping[str, Literal["usuario", "empresa", "origen"]] = {
     "tasa_correos_oc_por_dia": "empresa",
     "tasa_correos_oc_nueva_por_dia": "empresa",
     "tasa_webhooks_por_minuto": "origen",
+    "tasa_enlace_proveedor_por_minuto": "origen",
+    "tasa_enlace_proveedor_token_por_minuto": "origen",
+    "tasa_codigos_canal_por_hora": "usuario",
 }
 """La columna "Clave del conteo" de 06 RF-SEG-017, por clave de configuración."""
 

@@ -1,0 +1,14 @@
+{
+  "tasa_enlace_proveedor_por_minuto": {
+    "valor": 60,
+    "motivo": "Consultas al enlace público del proveedor por IP y minuto; antes constante en rutas/proveedor_publico.py (B10)"
+  },
+  "tasa_enlace_proveedor_token_por_minuto": {
+    "valor": 20,
+    "motivo": "Consultas al enlace público del proveedor por enlace y minuto; antes constante en rutas/proveedor_publico.py (B10)"
+  },
+  "tasa_codigos_canal_por_hora": {
+    "valor": 5,
+    "motivo": "Códigos de verificación de WhatsApp o Teams que una persona pide por hora (B10): cada uno cuesta un mensaje"
+  }
+}

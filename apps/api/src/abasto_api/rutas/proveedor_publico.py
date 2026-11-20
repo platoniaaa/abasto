@@ -12,7 +12,7 @@ De empresa, con permiso de la matriz:
 - `GET /ordenes/{id}/csv` (`productos.ver`): la lista para cargar en el portal del proveedor.
 - `POST /ordenes/{id}/portal_cargado` (`ordenes_compra.enviar`): «Ya lo cargué»; la OC pasa a `enviada` por portal.
 
-TODO(definitiva): límite de tasa por IP en las públicas (`tasa_enlace_proveedor_por_minuto`).
+Las públicas cuentan por IP (`tasa_enlace_proveedor_por_minuto`) y por enlace (`tasa_enlace_proveedor_token_por_minuto`).
 """
 
 import hashlib
@@ -25,7 +25,6 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, registrar_ruta_publica_con_token
-from abasto_api.autenticacion.tasa import LimiteTasa
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
 from abasto_api.canales.mensajeria import nuevo_mensaje
 from abasto_api.compras import enlace_proveedor, proveedor_confirma
@@ -49,9 +48,9 @@ RUTA_DESPACHAR = "/api/v1/proveedor/pedido/despachar"
 for _ruta in (RUTA_CONSULTAR, RUTA_CONFIRMAR, RUTA_DESPACHAR):
     registrar_ruta_publica_con_token("POST", _ruta)
 
-TASA_PROVEEDOR_POR_IP = LimiteTasa("proveedor_publico_por_ip_por_minuto", 60, 60)
-"""Consultas al enlace público por IP y minuto. TODO(definitiva): clave `tasa_*` de `configuracion_plataforma` (06 RF-SEG-017)."""
-TASA_PROVEEDOR_POR_TOKEN = LimiteTasa("proveedor_publico_por_token_por_minuto", 20, 60)
+CLAVE_TASA_POR_IP = "tasa_enlace_proveedor_por_minuto"
+"""Consultas al enlace público por IP y minuto (`configuracion_plataforma`, 06 RF-SEG-017; revisión `f7b9d1e3a5c6`)."""
+CLAVE_TASA_POR_TOKEN = "tasa_enlace_proveedor_token_por_minuto"
 """Consultas por enlace (token) y minuto: un enlace filtrado no sirve para martillar la API."""
 
 PROVEEDOR_SIN_USUARIO = UUID(int=0)
@@ -97,15 +96,17 @@ def _clave(solicitud: Request) -> bytes:
     return enlace_proveedor.clave_de(solicitud.app.state.config.cursor_clave_hmac)
 
 
-def _limitar(solicitud: Request, token: str) -> None:
-    """Cuenta la petición por IP y por token (huella SHA-256, el token no queda en memoria) o responde 429."""
+async def _limitar(solicitud: Request, token: str) -> None:
+    """Cuenta la petición por IP y por token (huella SHA-256, el token no queda en memoria) o responde 429. Los topes son
+    claves `tasa_*` de `configuracion_plataforma`: el fundador los cambia sin código."""
+    claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
     limitador = solicitud.app.state.limitador
-    limitador.consumir(TASA_PROVEEDOR_POR_IP, ip_del_cliente(solicitud))
-    limitador.consumir(TASA_PROVEEDOR_POR_TOKEN, hashlib.sha256(token.encode()).hexdigest())
+    limitador.consumir(claves.limite(CLAVE_TASA_POR_IP), ip_del_cliente(solicitud))
+    limitador.consumir(claves.limite(CLAVE_TASA_POR_TOKEN), hashlib.sha256(token.encode()).hexdigest())
 
 
-def _enlace(solicitud: Request, token: str) -> Enlace:
-    _limitar(solicitud, token)
+async def _enlace(solicitud: Request, token: str) -> Enlace:
+    await _limitar(solicitud, token)
     try:
         return enlace_proveedor.verificar(_clave(solicitud), token)
     except EnlaceInvalido:
@@ -145,7 +146,7 @@ def _salida(p: proveedor_confirma.PedidoPublico) -> PedidoProveedor:
 
 @enrutador.post(RUTA_CONSULTAR.removeprefix("/api/v1"), response_model=PedidoProveedor)
 async def consultar(solicitud: Request, cuerpo: TokenEntrada) -> PedidoProveedor:
-    enlace = _enlace(solicitud, cuerpo.token)
+    enlace = await _enlace(solicitud, cuerpo.token)
     async with sesion_de_empresa(solicitud.app.state.motores.api, _contexto(enlace)) as sesion:
         return _salida(await proveedor_confirma.consultar(sesion, enlace))
 
@@ -156,7 +157,7 @@ async def _avisar(solicitud: Request, empresa_id: UUID, avisos: Sequence[AvisoDu
 
 @enrutador.post(RUTA_CONFIRMAR.removeprefix("/api/v1"), response_model=AccionProveedorSalida)
 async def confirmar(solicitud: Request, cuerpo: ConfirmarEntrada) -> AccionProveedorSalida:
-    enlace = _enlace(solicitud, cuerpo.token)
+    enlace = await _enlace(solicitud, cuerpo.token)
     async with sesion_de_empresa(solicitud.app.state.motores.api, _contexto(enlace)) as sesion:
         novedad = await proveedor_confirma.confirmar(sesion, enlace, cuerpo.fecha_entrega, hoy())
         avisos = await proveedor_confirma.avisos_al_dueno(
@@ -170,7 +171,7 @@ async def confirmar(solicitud: Request, cuerpo: ConfirmarEntrada) -> AccionProve
 
 @enrutador.post(RUTA_DESPACHAR.removeprefix("/api/v1"), response_model=AccionProveedorSalida)
 async def despachar(solicitud: Request, cuerpo: TokenEntrada) -> AccionProveedorSalida:
-    enlace = _enlace(solicitud, cuerpo.token)
+    enlace = await _enlace(solicitud, cuerpo.token)
     async with sesion_de_empresa(solicitud.app.state.motores.api, _contexto(enlace)) as sesion:
         novedad = await proveedor_confirma.despachar(sesion, enlace)
         avisos = await proveedor_confirma.avisos_al_dueno(
