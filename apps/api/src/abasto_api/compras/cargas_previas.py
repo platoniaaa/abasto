@@ -49,12 +49,7 @@ async def crear(sesion: AsyncSession, tipo: str, nombre: str, tamano: int) -> di
     if tipo not in _TIPOS:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Ese tipo de archivo no existe.")
     if lector.extension(nombre) not in lector.EXTENSIONES:
-        mensaje = (
-            "Los .xls antiguos todavía no se leen. En Excel, Guardar como → .xlsx, y súbelo."
-            if lector.extension(nombre) == ".xls"
-            else "Sube un Excel (.xlsx) o un CSV (.csv o .txt)."
-        )
-        raise ErrorAbasto(CodigoError.FORMATO_NO_SOPORTADO, mensaje=mensaje)
+        raise ErrorAbasto(CodigoError.FORMATO_NO_SOPORTADO, mensaje="Sube un Excel (.xlsx o .xls) o un CSV (.csv o .txt).")
     if tamano > TAMANO_MAX_BYTES:
         raise ErrorAbasto(CodigoError.ARCHIVO_DEMASIADO_GRANDE, detalle={"maximo_mb": TAMANO_MAX_MB})
     partes = max(1, -(-tamano // PARTE_MAX_BYTES))

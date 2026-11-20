@@ -130,7 +130,7 @@ def test_limites_de_formato_y_tamano(cuentas: Any) -> None:
     assert (r.status_code, r.json()["error"]["codigo"]) == (413, "ARCHIVO_DEMASIADO_GRANDE")
     assert r.json()["error"]["detalle"] == {"maximo_mb": 100}
     r = cuentas.cliente.post(
-        "/api/v1/cargas/previas", json={"tipo": "ventas", "nombre_archivo": "v.xls", "tamano_bytes": 10}, headers=cab
+        "/api/v1/cargas/previas", json={"tipo": "ventas", "nombre_archivo": "v.ods", "tamano_bytes": 10}, headers=cab
     )
     assert r.json()["error"]["codigo"] == "FORMATO_NO_SOPORTADO"
     assert ".xlsx" in r.json()["error"]["mensaje"]
