@@ -103,7 +103,9 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
     atrasadas = await seguimiento.marcar_atrasadas(sesion)
     novedades = tuple(await proveedor_confirma.avisos_de_atraso(sesion, atrasadas))
     try:
-        corrida_id = await servicio.correr_calculo(sesion, await parametros_de_la_empresa(sesion))
+        # La revisión automática corre en el trabajador y puede esperar al motor más que una ruta.
+        espera = servicio.ESPERA_DURANTE_EL_MOTOR if disparo == "automatica" else servicio.ESPERA_DEL_MOTOR_EN_LA_API
+        corrida_id = await servicio.correr_calculo(sesion, await parametros_de_la_empresa(sesion), espera=espera)
     except ErrorAbasto as error:
         if error.codigo is not CodigoError.VALIDACION:
             raise

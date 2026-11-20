@@ -6,7 +6,6 @@ Administrador) aprueba o rechaza, `ordenes_compra.enviar` marca la enviada y `re
 empresa sale siempre de la sesión. TODO(definitiva): las rutas de 07 son `/ordenes_compra/...` y `/recepciones`.
 """
 
-import asyncio
 from dataclasses import asdict
 from datetime import date, datetime
 from decimal import Decimal
@@ -18,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import indicadores, lector, ordenes, servicio
+from abasto_api.compras import hilos, indicadores, lector, ordenes, servicio
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
@@ -265,7 +264,7 @@ def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
 async def _cargar(solicitud: Request, tipo: TipoPlanilla) -> CargaSalida:
     identidad = _identidad(solicitud)
     # Leer el .xlsx es CPU puro (minutos con decenas de miles de filas): en un hilo, la API sigue atendiendo a los demás.
-    lectura = await asyncio.to_thread(_leer, tipo, await solicitud.body())
+    lectura = await hilos.en_hilo("cargas", _leer, tipo, await solicitud.body())
     async with abrir_transaccion(solicitud, identidad) as sesion:
         resultado = await servicio.cargar(sesion, tipo, lectura)
     errores = resultado.errores

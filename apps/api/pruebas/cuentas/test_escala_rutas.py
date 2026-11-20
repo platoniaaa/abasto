@@ -6,7 +6,8 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from cuentas.test_flujo_compra import AYER, _calcular, _empresa_con_datos, _subir, _xlsx
+from cuentas.caso_a1 import AYER
+from cuentas.test_flujo_compra import _calcular, _empresa_con_datos, _subir, _xlsx
 
 from abasto_api.compras import lector
 

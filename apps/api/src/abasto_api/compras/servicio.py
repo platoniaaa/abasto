@@ -1,6 +1,5 @@
 """Cargas, cálculo y órdenes del prototipo. Todo corre en la transacción de la ruta, con su contexto: la RLS aísla la empresa."""
 
-import asyncio
 import json
 import re
 from collections.abc import Awaitable, Callable, Sequence
@@ -15,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
-from abasto_api.compras import motor_entrada, traslados
+from abasto_api.compras import hilos, motor_entrada, traslados
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
 from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -609,39 +608,57 @@ def _json(valor: Any) -> Any:
 
 
 ESPERA_DURANTE_EL_MOTOR: Final = "30min"
-"""Lo que la transacción del cálculo puede quedar sin enviar nada mientras el motor calcula (en vez de los 60 s de
-`ESPERA_EN_TRANSACCION`). Con la flota de la prueba de escala el motor de una empresa grande tarda varios minutos; con 60 s
+"""Lo que la transacción del cálculo del trabajador puede quedar sin enviar nada mientras el motor calcula (en vez de los 60 s
+de `ESPERA_EN_TRANSACCION`). Con la flota de la prueba de escala el motor de una empresa grande tarda varios minutos; con 60 s
 PostgreSQL cortaba la conexión y el guardado fallaba (docs/operacion/prueba-de-escala.md)."""
 
+ESPERA_DEL_MOTOR_EN_LA_API: Final = "5min"
+"""La misma espera cuando el cálculo lo pide una ruta (`POST /calculos`, la revisión manual, la vista previa). Más corta que
+la del trabajador: una solicitud abandonada no retiene una conexión del pool de la API media hora. Una empresa grande que no
+alcanza a calcular en este plazo debe calcular en el trabajador (riesgo 9 del informe)."""
 
-async def ampliar_espera_del_calculo(sesion: AsyncSession) -> None:
+_CANDADO_DEL_CALCULO = text(
+    "SELECT pg_advisory_xact_lock(hashtext('abasto.calculo'), hashtext(CAST(app.empresa_actual() AS text)))"
+)
+"""Un cálculo a la vez por empresa. La llave de dos enteros no choca con la de `armar_ordenes` (una sola llave): armar órdenes
+no espera a que termine un cálculo largo."""
+
+_LIMITES = text("SELECT min(fecha) AS desde, max(fecha) AS hasta FROM abasto.venta")
+
+
+async def ampliar_espera_del_calculo(sesion: AsyncSession, espera: str = ESPERA_DEL_MOTOR_EN_LA_API) -> None:
     """La espera sin actividad de esta transacción (`SET LOCAL`): vuelve a la de la conexión al terminarla.
 
     No solo el motor deja la conexión callada: en una empresa grande, armar la foto de entrada con millones de ventas ya
     leídas también pasa del minuto sin enviar nada a la base.
     """
-    await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{ESPERA_DURANTE_EL_MOTOR}'"))
+    if espera not in (ESPERA_DURANTE_EL_MOTOR, ESPERA_DEL_MOTOR_EN_LA_API):
+        raise ValueError(f"Espera no prevista: {espera!r}")  # el valor va al SQL: solo las dos constantes
+    await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{espera}'"))
 
 
 async def calcular_sin_bloquear(sesion: AsyncSession, entrada: Any) -> list[dict[str, Any]]:
-    """El motor en un hilo aparte, con la espera de la transacción ampliada.
+    """El motor en un hilo aparte, sin pasar del tope de motores del proceso (`hilos`).
 
     El motor es CPU puro y no toca la base (RNF-MOT-005): en un hilo, el bucle de la API y del trabajador sigue atendiendo
-    mientras calcula, y el resultado es el mismo. La conexión queda ociosa dentro de la transacción mientras tanto.
+    mientras calcula, y el resultado es el mismo. La conexión queda ociosa dentro de la transacción mientras tanto, así que
+    quien llama amplía antes la espera (`ampliar_espera_del_calculo`).
     """
-    await ampliar_espera_del_calculo(sesion)
-    return await asyncio.to_thread(calcular_motor, entrada)
+    return await hilos.en_hilo("motor", calcular_motor, entrada)
 
 
-async def correr_calculo(sesion: AsyncSession, parametros: Parametros) -> UUID:
+async def correr_calculo(sesion: AsyncSession, parametros: Parametros, *, espera: str = ESPERA_DEL_MOTOR_EN_LA_API) -> UUID:
     """Calcula con lo cargado (el motor de 03, etapa 1) y deja una corrida nueva, que pasa a ser la vigente.
 
     El nivel de servicio de `parametros` (OB15) es la base de la tabla de CSL por segmento; `dias_recientes` y
     `dias_cobertura` quedan en la corrida solo como registro. La versión vigente de `configuracion_motor` (03 §3.16) reemplaza
-    los valores por defecto y la corrida guarda cuál usó (RF-MOT-140.CA5).
+    los valores por defecto y la corrida guarda cuál usó (RF-MOT-140.CA5). `espera` es la de la transacción mientras calcula:
+    la del trabajador (`ESPERA_DURANTE_EL_MOTOR`) o la de la API. Dos cálculos de la misma empresa no corren a la vez: el
+    segundo espera al primero.
     """
-    await ampliar_espera_del_calculo(sesion)
-    limites = (await sesion.execute(text("SELECT min(fecha) AS desde, max(fecha) AS hasta FROM abasto.venta"))).one()
+    await ampliar_espera_del_calculo(sesion, espera)
+    await sesion.execute(_CANDADO_DEL_CALCULO)
+    limites = (await sesion.execute(_LIMITES)).one()
     if limites.hasta is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Sube la planilla de ventas antes de calcular.")
     base = (await sesion.execute(_ITEMS)).all()
@@ -768,7 +785,15 @@ async def sugerencias(sesion: AsyncSession, corrida_id: UUID) -> Sequence[Any]:
     return (await sesion.execute(_SUGERENCIAS, {"corrida": corrida_id})).all()
 
 
-_SUGERENCIA = text(_SUGERENCIAS.text.replace("WHERE r.corrida_id = :corrida", "WHERE r.corrida_id = :corrida AND r.id = :id"))
+def _solo_una_fila(sql: str) -> str:
+    """`sql` con `AND r.id = :id` en su filtro de corrida; falla al importar si el filtro cambió y el reemplazo no ocurre."""
+    filtro = "WHERE r.corrida_id = :corrida"
+    if sql.count(filtro) != 1:
+        raise RuntimeError(f"_SUGERENCIAS debe tener una vez `{filtro}`: el detalle leería otra sugerencia.")
+    return sql.replace(filtro, f"{filtro} AND r.id = :id")
+
+
+_SUGERENCIA = text(_solo_una_fila(_SUGERENCIAS.text))
 """Una sola fila de `_SUGERENCIAS`: el detalle no lee la corrida entera (en una empresa grande son más de 100.000 filas)."""
 
 
@@ -958,7 +983,8 @@ async def filas_de_prueba(sesion: AsyncSession, parametros_propuestos: dict[str,
     ultima = (await sesion.execute(_CORRIDA_VIGENTE)).first()
     nivel = float(ultima.nivel_servicio) if ultima is not None else Parametros().nivel_servicio
     base = (await sesion.execute(_ITEMS)).all()
+    await ampliar_espera_del_calculo(sesion)  # la vista previa es una ruta: el motor corre en un hilo, con la espera de la API
     entrada = await motor_entrada.leer_entrada(sesion, list(base), nivel, parametros_propuestos)
-    filas = calcular_motor(entrada)
+    filas = await calcular_sin_bloquear(sesion, entrada)
     await traslados.aplicar_red(sesion, filas)
     return filas
