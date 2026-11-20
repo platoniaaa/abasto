@@ -27,7 +27,7 @@ from utiles_puerta import (
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-SEG-009.CA5", "RF-BD-007.CA1")
-def test_sesion_vigente_entrega_solo_cinco_columnas(conexiones: Conexiones) -> None:
+def test_sesion_vigente_entrega_solo_seis_columnas(conexiones: Conexiones) -> None:
     ana_auth = insertar_usuario_ba(conexiones.auth, "ana@abasto.test")
     ana = usuario_por_auth(conexiones.admin, ana_auth)
     empresa = crear_empresa(conexiones.admin, "Ferretería Prueba Uno SpA", ana.id)
@@ -40,8 +40,10 @@ def test_sesion_vigente_entrega_solo_cinco_columnas(conexiones: Conexiones) -> N
         "expira_en",
         "reautenticado_en",
         "usuario_id",
+        "segundo_factor_verificado_en",  # B10 (06 RF-SEG-011.CA9), revisión `d5f7b9c1e3a4`
     ]
-    [(auth_user_id, organizacion, _, reautenticado_en, usuario_id)] = cursor.fetchall()
+    [(auth_user_id, organizacion, _, reautenticado_en, usuario_id, segundo_factor)] = cursor.fetchall()
+    assert segundo_factor is None  # la sesión no verificó ningún código
     assert (auth_user_id, organizacion, reautenticado_en, usuario_id) == (
         ana_auth,
         str(empresa),
