@@ -59,3 +59,22 @@ export function rutaPermitida(metodo: string, ruta: string, opciones: { proveedo
   }
   return null;
 }
+
+/**
+ * Campos que `sign-in/social` acepta desde la web: solo el camino con redirección (state y PKCE en la cookie firmada de Better Auth).
+ * Fuera `idToken` (abriría sesión sin state, PKCE ni pantalla del proveedor), `scopes` y `additionalParams` (cambiarían lo que se pide
+ * al proveedor), `additionalData`, `requestSignUp` y `loginHint`.
+ */
+export const CAMPOS_SIGN_IN_SOCIAL = ["provider", "callbackURL", "errorCallbackURL", "newUserCallbackURL", "disableRedirect"] as const;
+
+/** `true` si el cuerpo ya leído como JSON es un objeto plano con solo campos de la lista y un proveedor activo. */
+export function cuerpoSocialPermitido(cuerpo: unknown, proveedores: readonly Proveedor[]): boolean {
+  if (cuerpo === null || typeof cuerpo !== "object" || Array.isArray(cuerpo)) return false;
+  if (Object.getPrototypeOf(cuerpo) !== Object.prototype) return false;
+  const campos = Object.keys(cuerpo);
+  if (!campos.every((c) => (CAMPOS_SIGN_IN_SOCIAL as readonly string[]).includes(c))) return false;
+  const { provider, callbackURL, errorCallbackURL, newUserCallbackURL, disableRedirect } = cuerpo as Record<string, unknown>;
+  if (typeof provider !== "string" || !(proveedores as readonly string[]).includes(provider)) return false;
+  for (const url of [callbackURL, errorCallbackURL, newUserCallbackURL]) if (url !== undefined && typeof url !== "string") return false;
+  return disableRedirect === undefined || typeof disableRedirect === "boolean";
+}

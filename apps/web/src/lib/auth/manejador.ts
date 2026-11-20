@@ -8,7 +8,7 @@ import {
   type CampoInvalido, CODIGO_PROVEEDOR_SIN_VERIFICAR, ESTADO_DEMASIADAS, codigoDeBetterAuth, respuestaError, traducirRespuestaAuth,
 } from "./errores";
 import { proveedoresActivos } from "./proveedores";
-import { rutaPermitida } from "./rutas";
+import { cuerpoSocialPermitido, rutaPermitida } from "./rutas";
 import { type AuthAbasto, type DependenciasAuth, obtenerAuth } from "./servidor";
 import { puedeEnviarCorreoCuenta } from "./tasa";
 import type { ConfiguracionAuth } from "./configuracion_auth";
@@ -123,14 +123,24 @@ export function crearManejador(
     }
     try {
       if (permitida.nombre === "signUpEmail") return await registrar(peticion, solicitudId);
-      // `sign-in/social` con `idToken` abriría sesión sin state, PKCE ni pantalla del proveedor: solo se acepta el camino con redirección.
+      // `sign-in/social` solo por el camino con redirección (state y PKCE): sin `idToken`, `scopes` ni otros campos (rutas.ts). Solo
+      // JSON, y a Better Auth le llega el mismo texto que se revisó, así no lee otra cosa por otro Content-Type.
+      let textoRevisado: string | undefined;
       if (permitida.nombre === "signInSocial") {
-        const cuerpo = (await peticion.clone().json().catch(() => null)) as Record<string, unknown> | null;
-        if (cuerpo === null || typeof cuerpo !== "object" || "idToken" in cuerpo) {
-          return respuestaError(400, "VALIDACION", { solicitudId, detalle: { accion: "id_token_no_permitido" } });
+        const tipo = (peticion.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        const texto = await peticion.clone().text();
+        let cuerpo: unknown = null;
+        try {
+          cuerpo = JSON.parse(texto);
+        } catch {
+          cuerpo = null;
         }
+        if (tipo !== "application/json" || !cuerpoSocialPermitido(cuerpo, proveedores)) {
+          return respuestaError(400, "VALIDACION", { solicitudId, detalle: { accion: "solo_flujo_con_redireccion" } });
+        }
+        textoRevisado = texto;
       }
-      const respuesta = await auth.handler(conIp(peticion, undefined));
+      const respuesta = await auth.handler(conIp(peticion, textoRevisado));
       // Una cuenta de Google o Microsoft sin correo verificado no entra ni crea nada (06 RF-SEG-013.CA2): vuelve a la pantalla de entrada con el
       // código (01 RF-PLAT-002.CA4). Better Auth lo contesta con 401 porque `mapProfileToUser` lanza fuera de su tramo de redirección.
       if (permitida.nombre === "callbackOAuth" && (await codigoDeBetterAuth(respuesta)) === CODIGO_PROVEEDOR_SIN_VERIFICAR) {

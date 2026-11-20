@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { RUTAS_PERMITIDAS, RUTAS_SOLO_SERVIDOR, rutaPermitida } from "./rutas";
+import { CAMPOS_SIGN_IN_SOCIAL, RUTAS_PERMITIDAS, RUTAS_SOLO_SERVIDOR, cuerpoSocialPermitido, rutaPermitida } from "./rutas";
 
 const paquetes = JSON.parse(readFileSync(new URL("../../../../../package-lock.json", import.meta.url), "utf8")).packages as Record<string, { version: string }>;
 const version = (paquetes["node_modules/better-auth"] ?? paquetes["apps/web/node_modules/better-auth"]).version;
@@ -56,5 +56,58 @@ describe("RF-SEG-033.CA1 · lista cerrada de rutas de Better Auth (sin two-facto
     expect(rutaPermitida("GET", "/callback/google", { proveedores: ["microsoft"] })).toBeNull();
     expect(rutaPermitida("POST", "/sign-in/social", { proveedores: ["microsoft"] })?.nombre).toBe("signInSocial");
     expect(rutaPermitida("GET", "/callback/microsoft", { proveedores: ["microsoft"] })?.nombre).toBe("callbackOAuth");
+  });
+});
+
+describe("RF-SEG-033.CA1 · sign-in/social solo por el camino con redirección (state y PKCE)", () => {
+  const activos = ["google", "microsoft"] as const;
+
+  it("acepta el cuerpo que arma /entrar/proveedor", () => {
+    expect(cuerpoSocialPermitido({ provider: "google", callbackURL: "/entrar/continuar", errorCallbackURL: "/entrar", disableRedirect: true }, activos)).toBe(true);
+    expect(cuerpoSocialPermitido({ provider: "microsoft" }, ["microsoft"])).toBe(true);
+    expect(CAMPOS_SIGN_IN_SOCIAL).toEqual(["provider", "callbackURL", "errorCallbackURL", "newUserCallbackURL", "disableRedirect"]);
+  });
+
+  it("rechaza idToken (aunque sea null o vacío) y todo campo fuera de la lista", () => {
+    for (const extra of [
+      { idToken: { token: "x" } }, { idToken: null }, { idToken: undefined }, { idToken: "x" },
+      { scopes: ["https://mail.google.com/"] }, { additionalParams: { prompt: "none" } }, { additionalData: { a: 1 } },
+      { requestSignUp: true }, { loginHint: "a@b.test" }, { __proto__x: 1 },
+    ]) {
+      expect(cuerpoSocialPermitido({ provider: "google", ...extra }, activos), JSON.stringify(Object.keys(extra))).toBe(false);
+    }
+  });
+
+  it("rechaza lo que no es un objeto plano, un proveedor inactivo y tipos raros", () => {
+    for (const cuerpo of [null, undefined, "x", 1, [], [{ provider: "google" }], Object.create({ provider: "google" }), {}]) {
+      expect(cuerpoSocialPermitido(cuerpo, activos)).toBe(false);
+    }
+    expect(cuerpoSocialPermitido(JSON.parse('{"provider":"google","\u0069dToken":{"token":"x"}}'), activos)).toBe(false);
+    expect(cuerpoSocialPermitido({ provider: "github" }, activos)).toBe(false);
+    expect(cuerpoSocialPermitido({ provider: "google" }, ["microsoft"])).toBe(false);
+    expect(cuerpoSocialPermitido({ provider: "google", disableRedirect: "true" }, activos)).toBe(false);
+    expect(cuerpoSocialPermitido({ provider: "google", callbackURL: 1 }, activos)).toBe(false);
+  });
+});
+
+describe("RF-SEG-033.CA1 · las otras rutas sociales de Better Auth quedan cerradas", () => {
+  const con = { proveedores: ["google", "microsoft"] as const };
+
+  it("link-social, callback por POST (form_post), one-tap, genericOAuth y cuentas responden 404", () => {
+    for (const [metodo, ruta] of [
+      ["POST", "/link-social"], ["POST", "/unlink-account"], ["GET", "/list-accounts"], ["GET", "/account-info"],
+      ["POST", "/get-access-token"], ["POST", "/refresh-token"],
+      ["POST", "/callback/google"], ["POST", "/callback/microsoft"],
+      ["POST", "/one-tap/callback"], ["POST", "/sign-in/oauth2"], ["GET", "/oauth2/callback/google"], ["POST", "/oauth2/link"],
+      ["POST", "/sign-in/id-token"], ["POST", "/sign-in/anonymous"],
+    ]) {
+      expect(rutaPermitida(metodo, ruta, con), `${metodo} ${ruta}`).toBeNull();
+    }
+  });
+
+  it("de las rutas con proveedor, solo POST sign-in/social y GET callback/:proveedor", () => {
+    expect(RUTAS_PERMITIDAS.filter((r) => r.proveedor !== null).map((r) => `${r.metodo} ${r.ruta}`)).toEqual([
+      "POST /sign-in/social", "GET /callback/google", "GET /callback/microsoft",
+    ]);
   });
 });

@@ -61,7 +61,7 @@ describe("RF-SEG-033.CA1 · lo que no está en la lista responde 404 sin cambiar
     const antes = await huellaBetterAuth(inst.pool);
     const r = await pedir(inst, "/sign-in/social", { metodo: "POST", cuerpo: { provider: "google", idToken: { token: "x" } } });
     expect(r.status).toBe(400);
-    expect((await r.json()).error).toMatchObject({ codigo: "VALIDACION", detalle: { accion: "id_token_no_permitido" } });
+    expect((await r.json()).error).toMatchObject({ codigo: "VALIDACION", detalle: { accion: "solo_flujo_con_redireccion" } });
     expect(r.headers.getSetCookie()).toEqual([]);
     expect(await huellaBetterAuth(inst.pool)).toEqual(antes);
     expect((await pedir(inst, "/sign-in/social", { metodo: "POST", cuerpo: { provider: "google", disableRedirect: true } })).status).toBe(200);
