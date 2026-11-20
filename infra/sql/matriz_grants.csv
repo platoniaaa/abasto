@@ -376,3 +376,4 @@ abasto_worker,abasto,sucursal,tabla,UPDATE(region_codigo)
 abasto_worker,abasto,sucursal,tabla,UPDATE(comuna)
 abasto_worker,abasto,comprometido,tabla,INSERT
 abasto_worker,abasto,comprometido,tabla,UPDATE
+abasto_worker,abasto,comprometido,tabla,DELETE
