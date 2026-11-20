@@ -134,4 +134,5 @@ def test_migraciones_solo_siembran_referencia() -> None:
         "configuracion_plataforma",
         "transicion_permitida",
         "feriado",
+        "agenda_configuracion",  # su única fila con los valores por defecto (01 RF-PLAT-074)
     }

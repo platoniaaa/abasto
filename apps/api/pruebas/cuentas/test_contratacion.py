@@ -90,17 +90,35 @@ def test_premium_y_corporativo_piden_puesta_en_marcha_y_siguen_la_integracion(cu
     fundador = cuentas.persona("fundador.integra@abasto.test", "Fundador", super_admin=True)
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
     a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
-    assert _contratar(cuentas, cuentas.cabeceras(ana, a), plan).status_code == 422  # sin fecha de puesta en marcha
-    r = _contratar(cuentas, cuentas.cabeceras(ana, a), plan, "anual", fecha_puesta_en_marcha=MANANA)
+    # La fecha suelta de antes se rechaza: la puesta en marcha se agenda en la agenda propia (RF-PLAT-074).
+    assert _contratar(cuentas, cuentas.cabeceras(ana, a), plan, fecha_puesta_en_marcha=MANANA).status_code == 422
+    r = _contratar(cuentas, cuentas.cabeceras(ana, a), plan, "anual")
     assert r.status_code == 201, r.text
     hecha = r.json()
-    assert (hecha["estado"], hecha["transferencia_datos"]) == ("llamada_agendada", None)
+    assert (hecha["estado"], hecha["transferencia_datos"], hecha["reunion_pendiente"]) == ("solicitada", None, True)
     assert hecha["condiciones"]["puesta_en_marcha_a_pagar_uf"] == 0  # gratis con contrato anual
     if plan == "corporativo":
         assert hecha["condiciones"]["mensual_uf"] is None  # «a conversar» mientras el fundador no lo fije
     assert _plan(cuentas, a) == "prueba"
-    fecha = cuentas.valor("SELECT fecha_llamada FROM abasto.solicitud_plan_pago WHERE id = %(i)s", i=hecha["id"])
-    assert fecha.isoformat() == MANANA
+    cab_c = cuentas.cabeceras(fundador, con_clave=False)
+    rev = cuentas.cliente.get("/api/v1/plataforma/agenda", headers=cab_c).json()["revision"]
+    franjas = [{"dia_semana": d, "hora_inicio": "09:00", "hora_fin": "18:00"} for d in range(1, 8)]
+    r = cuentas.cliente.put(
+        "/api/v1/plataforma/agenda",
+        json={"anticipacion_minima_horas": 0, "franjas": franjas},
+        headers={**cab_c, "If-Match": f'"{rev}"'},
+    )
+    assert r.status_code == 200, r.text
+    cab_a = cuentas.cabeceras(ana, a, con_clave=False)
+    libres = cuentas.cliente.get("/api/v1/reunion_puesta_en_marcha/horarios", headers=cab_a).json()["horarios"]
+    r = cuentas.cliente.post(
+        "/api/v1/reunion_puesta_en_marcha",
+        json={"inicia_en": libres[0]["inicia_en"], "persona_nombre": "Ana Prueba"},
+        headers=cuentas.cabeceras(ana, a),
+    )
+    assert r.status_code == 201, r.text
+    estado = cuentas.valor("SELECT estado FROM abasto.solicitud_plan_pago WHERE id = %(i)s", i=hecha["id"])
+    assert estado == "llamada_agendada"
 
     cab_f = cuentas.cabeceras(fundador)
     base = f"/api/v1/plataforma/solicitudes_plan_pago/{hecha['id']}"

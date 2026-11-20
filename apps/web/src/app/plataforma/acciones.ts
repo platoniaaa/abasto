@@ -143,6 +143,50 @@ export async function guardarPrecios(datos: FormData) {
   volver("/plataforma/precios", r, "Guardé los precios. Rigen desde ya en la portada y en /plan.");
 }
 
+/** Disponibilidad de la agenda propia (01 RF-PLAT-074.CA1): franjas «día hh:mm-hh:mm» y bloqueos «desde hasta motivo», una por línea. */
+export async function guardarAgenda(datos: FormData) {
+  const lineas = (n: string) =>
+    (texto(datos, n) ?? "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+  const franjas = lineas("franjas").map((l) => {
+    const [dia, rango] = l.split(/\s+/);
+    const [horaInicio, horaFin] = (rango ?? "").split("-");
+    return { dia_semana: Number(dia), hora_inicio: horaInicio, hora_fin: horaFin };
+  });
+  const bloqueos = lineas("bloqueos").map((l) => {
+    const [desde, hasta, ...motivo] = l.split(/\s+/);
+    return { fecha_desde: desde, fecha_hasta: hasta ?? desde, motivo: motivo.join(" ") || null };
+  });
+  const r = await llamarApi("/api/v1/plataforma/agenda", {
+    metodo: "PUT",
+    cuerpo: {
+      duracion_minutos: entero(datos, "duracion_minutos"),
+      margen_minutos: entero(datos, "margen_minutos"),
+      anticipacion_minima_horas: entero(datos, "anticipacion_minima_horas"),
+      anticipacion_maxima_dias_corridos: entero(datos, "anticipacion_maxima_dias_corridos"),
+      cambio_hasta_horas: entero(datos, "cambio_hasta_horas"),
+      enlace_videollamada: texto(datos, "enlace_videollamada"),
+      franjas,
+      bloqueos,
+    },
+    revision: entero(datos, "revision") ?? 0,
+  });
+  volver("/plataforma/agenda", r, "Guardé la agenda. Los horarios libres cambian desde ya.");
+}
+
+/** El fundador cancela una reunión con motivo (01 RF-PLAT-074.CA6). */
+export async function cancelarReunion(id: string, revision: number, datos: FormData) {
+  const r = await llamarApi(`/api/v1/plataforma/reuniones/${id}/cancelar`, {
+    metodo: "POST",
+    cuerpo: { motivo: texto(datos, "motivo") ?? "" },
+    revision,
+    idempotencia: randomUUID(),
+  });
+  volver("/plataforma/agenda", r, "Cancelé la reunión y avisé al cliente.");
+}
+
 /** Suspender o reactivar una empresa (01 RF-PLAT-073.CA4; decisión del fundador del 18-11-2026), auditado. */
 export async function suspenderEmpresa(empresaId: string, revision: number, datos: FormData) {
   const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/suspender`, {

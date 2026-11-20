@@ -390,6 +390,23 @@ def _entradas_motor(con: Con, e: EmpresaDelConjunto, n: int) -> None:
     )
 
 
+def _reunion(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Una reunión de puesta en marcha agendada, en una hora distinta por empresa (la exclusión ve todas las empresas)."""
+    solicitud = con.execute("SELECT id FROM abasto.solicitud_plan_pago WHERE empresa_id = %s LIMIT 1", (e.id,)).fetchone()
+    if solicitud is None:
+        solicitud = con.execute(
+            "INSERT INTO abasto.solicitud_plan_pago (empresa_id, estado, origen, contacto_nombre, contacto_correo) "
+            "VALUES (%s, 'solicitada', 'desde_abasto', 'Contacto', 'contacto@abasto.test') RETURNING id",
+            (e.id,),
+        ).fetchone()
+    con.execute(
+        "INSERT INTO abasto.reunion (empresa_id, solicitud_plan_pago_id, inicia_en, termina_en, bloqueo, persona_nombre, "
+        "persona_correo) SELECT %s, %s, i, i + interval '45 minutes', tstzrange(i, i + interval '1 hour'), 'Persona', "
+        "'persona@abasto.test' FROM (SELECT date_trunc('hour', now()) + make_interval(days => 3 + %s) AS i) x",
+        (e.id, solicitud[0], n),
+    )
+
+
 _ORDEN: tuple[Fabrica, ...] = (
     _catalogo,
     _movimientos,
@@ -399,6 +416,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _traslados,
     _cargas_previas,
     _conectores,
+    _reunion,
     _conversaciones,
     _canales,
     _auditoria,
@@ -410,8 +428,6 @@ _ORDEN: tuple[Fabrica, ...] = (
     _resumen_empresa,
     _onboarding,
 )
-
-
 FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(
         ("empresa", "sucursal", "membresia", "membresia_sucursal", "invitacion", "plan_asignado", "solicitud_plan_pago"),
@@ -436,6 +452,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("carga_previa", "carga_parte", "mapeo_columna"), _cargas_previas),
     **dict.fromkeys(("conector", "conector_ejecucion"), _conectores),
     **dict.fromkeys(("canal_persona", "aviso_canal"), _canales),
+    "reunion": _reunion,
 }
 """Qué fábrica deja las filas de cada tabla con `empresa_id` (más `empresa`)."""
 

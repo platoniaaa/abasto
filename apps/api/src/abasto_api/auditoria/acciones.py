@@ -112,6 +112,10 @@ class Accion(StrEnum):
     USUARIO_2FA_RESTABLECIDA = "usuario.2fa_restablecida"
     CANAL_PERSONA_VERIFICADO = "canal_persona.verificado"
     CANAL_PERSONA_QUITADO = "canal_persona.quitado"
+    REUNION_AGENDADA = "reunion.agendada"
+    REUNION_REPROGRAMADA = "reunion.reprogramada"
+    REUNION_CANCELADA = "reunion.cancelada"
+    AGENDA_CONFIGURACION_CAMBIADA = "agenda.configuracion_cambiada"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -238,6 +242,10 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.USUARIO_2FA_RESTABLECIDA: "El equipo de Abasto restableció la segunda clave de una persona",
     Accion.CANAL_PERSONA_VERIFICADO: "Verificó su WhatsApp o su conversación de Teams para los avisos de Abastin",
     Accion.CANAL_PERSONA_QUITADO: "Quitó su WhatsApp o su conversación de Teams de los avisos de Abastin",
+    Accion.REUNION_AGENDADA: "Agendó la reunión de puesta en marcha",
+    Accion.REUNION_REPROGRAMADA: "Cambió el horario de la reunión de puesta en marcha",
+    Accion.REUNION_CANCELADA: "Canceló la reunión de puesta en marcha",
+    Accion.AGENDA_CONFIGURACION_CAMBIADA: "Cambió la disponibilidad de la agenda de reuniones",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
 

@@ -24,7 +24,7 @@ from abasto_api.planes import (
     es_plan_sin_pago,
     plan_efectivo,
 )
-from abasto_api.plataforma import precios
+from abasto_api.plataforma import agenda, precios
 from abasto_api.plataforma.panel import ABIERTAS, validar_duracion_soporte
 
 ORDEN_DE_ALCANCE: Final = {"lectura": 0, "lectura_escritura": 1}
@@ -166,10 +166,14 @@ async def contratar(
     precio_plan["puesta_en_marcha_a_pagar_uf"] = 0 if gratis else precio_plan.get("puesta_en_marcha_uf", 0)
     precio_plan["iva_incluido"] = condiciones["precios"].get("iva_incluido", False)
     directo = plan_codigo not in PLANES_CON_INTEGRACION
-    if not directo and fecha_puesta_en_marcha is None:
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige la fecha de la puesta en marcha.")
-    if fecha_puesta_en_marcha is not None and fecha_puesta_en_marcha < date.today():
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="La fecha de la puesta en marcha no puede ser pasada.")
+    # Agenda propia (decisión del fundador del 20-11-2026, RF-PLAT-074): la solicitud nace `solicitada` y el cliente elige altiro
+    # la hora de su reunión. La fecha suelta de antes se rechaza: dejaba la solicitud «agendada» sin reunión ni recordatorio.
+    if not directo and fecha_puesta_en_marcha is not None:
+        raise ErrorAbasto(
+            CodigoError.VALIDACION, mensaje="La puesta en marcha se agenda eligiendo un horario en la agenda, no con una fecha."
+        )
+    agendada = False
+    estado = "activo" if directo else "solicitada"
     plazo = int(condiciones["transferencia_plazo_confirmacion_dias"] or 5)
     nueva: UUID = (
         await sesion.execute(
@@ -181,14 +185,14 @@ async def contratar(
                      transferencia_confirmar_antes_de)
                 VALUES (:estado, 'desde_abasto', :plan, :nombre, :correo, :telefono, :sucursales, :notas, :periodicidad,
                         CAST(:condiciones AS jsonb), :fecha,
-                        CASE WHEN :directo THEN NULL ELSE now() END,
+                        CASE WHEN :agendada THEN now() END,
                         CASE WHEN :directo THEN now() END,
                         CASE WHEN :directo THEN now() + make_interval(days => :plazo) END)
                 RETURNING id
                 """
             ),
             {
-                "estado": "activo" if directo else "llamada_agendada",
+                "estado": estado,
                 "plan": plan_codigo,
                 "nombre": contacto_nombre,
                 "correo": contacto_correo,
@@ -199,11 +203,11 @@ async def contratar(
                 "condiciones": json.dumps(precio_plan),
                 "fecha": None if directo else fecha_puesta_en_marcha,
                 "directo": directo,
+                "agendada": agendada,
                 "plazo": plazo,
             },
         )
     ).scalar_one()
-    estado = "activo" if directo else "llamada_agendada"
     await registrar_auditoria(
         sesion,
         Accion.SOLICITUD_PLAN_CREADA,
@@ -242,6 +246,7 @@ async def contratar(
         "condiciones": precio_plan,
         "transferencia_datos": condiciones["transferencia_datos"] if directo else None,
         "enlace_agenda": condiciones["enlace_agenda"],
+        "reunion_pendiente": estado == "solicitada" and plan_codigo in PLANES_CON_INTEGRACION,
     }
 
 
@@ -256,7 +261,7 @@ async def _fila(sesion: AsyncSession, tabla: str, fila_id: UUID) -> RowMapping:
     return fila
 
 
-async def retirar_solicitud(sesion: AsyncSession, solicitud_id: UUID, usuario_id: UUID) -> RowMapping:
+async def retirar_solicitud(sesion: AsyncSession, solicitud_id: UUID, usuario_id: UUID) -> dict[str, Any]:
     """01 RF-PLAT-071.CA2 y CA3: solo antes de `integrando`."""
     fila = await _fila(sesion, "solicitud_plan_pago", solicitud_id)
     if fila["estado"] not in ("solicitada", "llamada_agendada"):
@@ -280,7 +285,8 @@ async def retirar_solicitud(sesion: AsyncSession, solicitud_id: UUID, usuario_id
         {"id": solicitud_id, "estado": "descartada"},
         {"motivo_descarte": "retirada_por_cliente"},
     )
-    return fila
+    cancelada = await agenda.cancelar_de_la_solicitud(sesion, solicitud_id, usuario_id, motivo="El cliente retiró la solicitud")
+    return {**dict(fila), "reunion_cancelada_id": cancelada}
 
 
 async def mis_accesos(sesion: AsyncSession) -> list[dict[str, Any]]:

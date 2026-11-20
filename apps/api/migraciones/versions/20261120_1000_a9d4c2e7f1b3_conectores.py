@@ -2,7 +2,7 @@
 """conectores: sistema de ventas y stock del cliente conectado, con credenciales cifradas y bitácora de sincronizaciones
 
 Revision ID: a9d4c2e7f1b3
-Revises: b4d6f8a0c2e5
+Revises: c6e8a0b2d4f7
 Create Date: 2026-11-20 10:00:00
 
 02 RF-DAT-200 a RF-DAT-204 [E2], adelantado por el fundador para la puesta en marcha de Premium y Corporativo:
@@ -28,7 +28,7 @@ from alembic import op
 from migraciones.utiles import ROL_DUENO, RUTA_DATOS, insertar_si_no_existe, registrar_migracion_datos
 
 revision: str = "a9d4c2e7f1b3"
-down_revision: str | Sequence[str] | None = "b4d6f8a0c2e5"
+down_revision: str | Sequence[str] | None = "c6e8a0b2d4f7"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

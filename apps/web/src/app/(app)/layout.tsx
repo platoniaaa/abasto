@@ -113,6 +113,20 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   const extras: Enlace[] = [];
   if (empresa.funciones?.red_multisucursal) extras.push({ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS });
   if (esAdmin) extras.push({ ruta: "/plan", texto: "Plan y soporte", trazo: TRAZO_PLAN });
+  // Recordatorio de agendar la reunión de puesta en marcha (01 RF-PLAT-074.CA7): solo el Administrador y solo con una
+  // contratación Premium o Corporativo sin reunión. Gratis no ve nada.
+  const reunion = esAdmin ? await llamarApi<{ habilitada: boolean; pendiente_agendar: boolean }>("/api/v1/reunion_puesta_en_marcha") : null;
+  const avisoReunion =
+    reunion?.ok && reunion.datos.habilitada && reunion.datos.pendiente_agendar ? (
+      <div className="aviso alerta franja-reunion" role="status">
+        <p>
+          <strong>Agenda tu reunión de puesta en marcha.</strong> Ahí integramos tu sistema de ventas y stock con Abasto.
+        </p>
+        <Link href="/plan/agendar" className="btn peq">
+          Elegir horario
+        </Link>
+      </div>
+    ) : null;
   return (
     <MarcoFlujo
       empresa={empresa.nombre_fantasia}
@@ -121,7 +135,12 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
       avisoAbastin={abastin.ok ? abastin.datos.aviso : null}
       usoAbastin={abastin.ok ? abastin.datos.uso : null}
       extras={extras}
-      aviso={<AvisoPrueba venceEn={empresa.prueba_vence_en ?? null} vencida={empresa.prueba_vencida ?? false} esAdmin={esAdmin} precios={publicos?.ok ? publicos.datos.precios : null} />}
+      aviso={
+        <>
+          {avisoReunion}
+          <AvisoPrueba venceEn={empresa.prueba_vence_en ?? null} vencida={empresa.prueba_vencida ?? false} esAdmin={esAdmin} precios={publicos?.ok ? publicos.datos.precios : null} />
+        </>
+      }
     >
       {children}
     </MarcoFlujo>
