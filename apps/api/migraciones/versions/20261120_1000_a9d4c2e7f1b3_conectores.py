@@ -13,7 +13,10 @@ Create Date: 2026-11-20 10:00:00
   fundador y el trabajador leen el estado, nunca escriben fuera de la empresa).
 - `conector_ejecucion`: la bitácora visible de cada sincronización (programada, manual, webhook o prueba), con su resultado,
   intentos y detalle por tipo; `clave_idempotencia` hace que el mismo envío no se procese dos veces. RLS E, Sp y H (su conector).
-- `plan`: Premium (`pago`) recibe una versión con `conectores` encendida; Corporativo ya la tenía.
+- `plan`: Premium (`pago`) recibe una versión con `conectores` encendida; Corporativo ya la tenía. Es una copia de la versión
+  vigente de la base que se migra (tope de IA, límites y precio que haya fijado el fundador) con `vigente_desde = now()`, igual
+  que `planes._NUEVA_VERSION_TOPE`: no se siembra desde un archivo, que pisaría un cambio hecho antes o quedaría detrás de
+  uno hecho hoy. Si la versión vigente ya tiene `conectores`, no inserta nada.
 - `alerta_plataforma.tipo` suma `conector_fallando` (RF-DAT-204.CA2).
 - `abasto_worker` puede escribir proveedores, productos, condiciones, ventas y stock: la sincronización programada los
   guarda con el mismo `compras.servicio.cargar` que la carga manual.
@@ -21,19 +24,32 @@ Create Date: 2026-11-20 10:00:00
 Sin columna `estado`: el conector usa `activo` y la ejecución `resultado` (estado técnico, como `respaldo_ejecucion`).
 """
 
-import json
 from collections.abc import Sequence
 
 from alembic import op
-from migraciones.utiles import ROL_DUENO, RUTA_DATOS, insertar_si_no_existe, registrar_migracion_datos
+from migraciones.utiles import ROL_DUENO, registrar_migracion_datos
+from sqlalchemy import text
 
 revision: str = "a9d4c2e7f1b3"
 down_revision: str | Sequence[str] | None = "c6e8a0b2d4f7"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-CARPETA = RUTA_DATOS / "20261120_conectores"
 _MOTIVO = "Premium con la función conectores: integración con el sistema de ventas del cliente (fundador, 20-11-2026)"
+_COLUMNAS_COPIADAS = (
+    "codigo, nombre, limite_sucursales, limite_usuarios, limite_productos, ia_tope_mensual_usd, red_multisucursal, "
+    "abastin_permanente, canales_mensajeria, cobro_en_linea, onboarding_conversacional, portal_b2b, precio_mensual_clp"
+)
+_PREMIUM_CON_CONECTORES = f"""
+    INSERT INTO abasto.plan ({_COLUMNAS_COPIADAS}, conectores, vigente_desde, motivo)
+    SELECT {_COLUMNAS_COPIADAS}, true, now(), :motivo
+    FROM (
+      SELECT p.* FROM abasto.plan p
+      WHERE p.codigo = 'pago' AND p.vigente_desde <= now() ORDER BY p.vigente_desde DESC LIMIT 1
+    ) vigente
+    WHERE NOT vigente.conectores
+"""
+"""La versión vigente de Premium (la misma consulta de `app.plan_vigente`) copiada con `conectores` encendida."""
 _TIPOS_ALERTA = (
     "'sin_carga', 'corrida_fallida', 'tope_ia', 'limite_alcanzado', 'borrado_solicitado', 'borrado_fallido', "
     "'feriados_faltantes', 'precio_ia_faltante', 'cola_atrasada', 'respaldo_fallido', 'disco_alto', 'ia_sin_saldo', "
@@ -211,9 +227,8 @@ def upgrade() -> None:
 
     op.execute("RESET ROLE")
     try:
-        planes = json.loads((CARPETA / "planes.json").read_text(encoding="utf-8"))
-        insertadas = insertar_si_no_existe(op.get_bind(), "plan", planes)
-        registrar_migracion_datos(op.get_bind(), revision, "plan", insertadas)
+        insertadas = op.get_bind().execute(text(_PREMIUM_CON_CONECTORES), {"motivo": _MOTIVO}).rowcount
+        registrar_migracion_datos(op.get_bind(), revision, "plan", max(insertadas, 0))
     finally:
         op.execute(f"SET ROLE {ROL_DUENO}")
 
