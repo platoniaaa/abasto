@@ -19,6 +19,8 @@ describe("RF-SEG-009.CA1 · configuración de Better Auth desde el entorno", () 
       bdWebUrl: BASE.BD_WEB_URL,
       urlApi: "http://127.0.0.1:8000",
       google: null,
+      microsoft: null,
+      oauthSimulado: false,
     });
     expect(leerConfiguracionAuth({ ...BASE, GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "s" }).google).toEqual({
       clientId: "id",

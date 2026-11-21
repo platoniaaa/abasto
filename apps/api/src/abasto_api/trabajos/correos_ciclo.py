@@ -1,0 +1,674 @@
+"""Los correos del ciclo de vida en el trabajador Procrastinate (proto/correos, parte 2).
+
+- `correo.diario`: cada `MINUTOS_ENTRE_PASADAS` minutos; desde las 7:00 de America/Santiago revisa cada empresa (contexto de
+  sistema de esa empresa, así la RLS la aísla) y manda lo que toque hoy según `correo.programacion`: prueba por vencer o vencida,
+  recordatorio de pago, renovación anual, datos sin actualizar y el resumen matutino; al final, el resumen del fundador (contexto
+  de plataforma). Cada etapa sale una vez por la clave de `envio_correo.clave_idempotencia`: aunque corra cada media hora
+  no repite nada, y si un día no corrió, la ventana de la regla lo manda al siguiente.
+- `correo.evento`: lo encola la API después de confirmar un cambio: inicio de la prueba, contratación con transferencia (datos
+  para pagar), pago marcado en /plataforma (pago recibido) y entrada desde un dispositivo nuevo. Los argumentos llevan ids y el
+  nombre legible del navegador; nunca una dirección, una IP ni un user agent. Si un correo queda pendiente (falla temporal del
+  proveedor, u otra ejecución lo tiene tomado), el trabajo lanza `ErrorEventoPendiente` y procrastinate lo reintenta pasado el
+  plazo de toma (`ESPERA_REINTENTO_EVENTO`), hasta `MAX_INTENTOS` ejecuciones; lo ya enviado no se repite por la clave.
+- El resumen matutino y el del fundador salen solo entre las 7:00 y las 10:00 de Santiago.
+
+Los números (días, montos en UF de `condiciones`, cuentas del motor) salen de la base; nada lo escribe la IA.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Any, Final, Literal
+from uuid import UUID
+
+import procrastinate
+from procrastinate import RetryStrategy
+from procrastinate.exceptions import AlreadyEnqueued
+from procrastinate.job_context import JobContext
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+from abasto_api.bd.adaptador import sesion_de_empresa, sesion_de_plataforma
+from abasto_api.correo.adaptador import AdaptadorCorreo, crear_adaptador_correo
+from abasto_api.correo.ciclo import MAX_INTENTOS, PLAZO_TOMA_MINUTOS, EnvioCiclo, ResultadoCiclo, enviar_del_ciclo
+from abasto_api.correo.opciones import OpcionesCorreo
+from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea
+from abasto_api.correo.programacion import (
+    DIAS_DISPOSITIVO,
+    HORA_RESUMEN_MATUTINO,
+    aviso_sin_datos,
+    clave_idempotencia,
+    correo_de_prueba,
+    en_ventana_matutina,
+    etapa_recordatorio_pago,
+    etapa_renovacion,
+    fecha_local,
+    resumen_por_correo,
+    un_anio_despues,
+)
+from abasto_api.monitoreo import capturar_excepcion
+from abasto_api.registros import obtener_registrador
+from abasto_api.solicitud import solicitud_o_nueva
+from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo, contexto_de_trabajo
+
+NOMBRE_DIARIO: Final = "correo.diario"
+NOMBRE_EVENTO: Final = "correo.evento"
+COLA: Final = "correo"
+MINUTOS_ENTRE_PASADAS: Final = 30
+CORREO_COMPROBANTE: Final = "pagos@abasto.test"
+"""TODO(definitiva): la casilla real de comprobantes, como clave de `configuracion_plataforma`."""
+NOMBRE_PLAN: Final = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": "Corporativo", "prueba": "Prueba"}
+CANALES_CON_MENSAJERIA: Final = ("whatsapp", "teams")
+ESPERA_REINTENTO_EVENTO: Final = (PLAZO_TOMA_MINUTOS + 5) * 60
+"""Segundos entre ejecuciones de `correo.evento`: más que el plazo de toma, para que la fila pendiente se pueda retomar."""
+POR_REINTENTAR: Final = frozenset({ResultadoCiclo.PENDIENTE, ResultadoCiclo.EN_CURSO})
+Evento = Literal["prueba_iniciada", "contratacion_transferencia", "pago_recibido", "nuevo_dispositivo"]
+
+_REGISTRO = obtener_registrador("trabajador")
+
+
+def _fecha(valor: date | datetime) -> str:
+    dia = fecha_local(valor) if isinstance(valor, datetime) else valor
+    return dia.strftime("%d-%m-%Y")
+
+
+def _dias(n: int) -> str:
+    return "1 día" if n == 1 else f"{n} días"
+
+
+def monto_de(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
+    """El precio que vio el cliente al contratar (copia en `condiciones`), en UF + IVA. Sin precio fijado, «a conversar»."""
+    mensual = (condiciones or {}).get("mensual_uf")
+    if mensual is None:
+        return "precio a conversar"
+    if periodicidad == "anual":
+        anual = (condiciones or {}).get("anual_uf")
+        total = Decimal(str(anual)) if anual is not None else Decimal(str(mensual)) * 12
+        return f"{total.normalize():f} UF + IVA al año".replace(".", ",")
+    return f"{Decimal(str(mensual)).normalize():f} UF + IVA al mes".replace(".", ",")
+
+
+def referencia_de(solicitud_id: UUID) -> str:
+    return f"AB-{str(solicitud_id)[:8].upper()}"
+
+
+def proximo_aniversario(desde: date, hoy: date) -> date:
+    """La próxima fecha de renovación anual (hoy o después) contando desde `desde`."""
+    anio = hoy.year
+    while True:
+        try:
+            candidata = desde.replace(year=anio)
+        except ValueError:  # 29 de febrero
+            candidata = date(anio, 2, 28)
+        if candidata >= hoy and candidata > desde:
+            return candidata
+        anio += 1
+
+
+# ------------------------------------------------------------------------------------------------- lecturas de la empresa
+
+
+@dataclass(frozen=True)
+class Persona:
+    id: UUID
+    nombre: str
+    correo: str
+
+
+_ADMINISTRADORES = text(
+    "SELECT u.id, coalesce(u.nombre, u.correo) AS nombre, u.correo FROM abasto.membresia m "
+    "JOIN abasto.usuario u ON u.id = m.usuario_id "
+    "WHERE m.empresa_id = app.empresa_actual() AND m.estado = 'activa' AND m.rol = 'administrador' AND u.eliminado_en IS NULL "
+    "ORDER BY u.correo"
+)
+
+
+async def administradores(sesion: AsyncSession) -> list[Persona]:
+    return [Persona(UUID(str(f.id)), str(f.nombre), str(f.correo)) for f in await sesion.execute(_ADMINISTRADORES)]
+
+
+async def _persona(sesion: AsyncSession, usuario_id: UUID) -> Persona | None:
+    fila = (
+        await sesion.execute(
+            text(
+                "SELECT u.id, coalesce(u.nombre, u.correo) AS nombre, u.correo FROM abasto.membresia m "
+                "JOIN abasto.usuario u ON u.id = m.usuario_id WHERE m.empresa_id = app.empresa_actual() "
+                "AND m.usuario_id = :u AND m.estado = 'activa' AND u.eliminado_en IS NULL"
+            ),
+            {"u": usuario_id},
+        )
+    ).first()
+    return None if fila is None else Persona(UUID(str(fila.id)), str(fila.nombre), str(fila.correo))
+
+
+_EMPRESA = text(
+    "SELECT nombre_fantasia, estado, creado_en, abastin_canal_aprobacion FROM abasto.empresa WHERE id = app.empresa_actual()"
+)
+
+
+async def _vence_la_prueba(sesion: AsyncSession) -> datetime | None:
+    """Cuándo vence la prueba de la empresa del contexto, o `None` si no está en prueba. Lo dice C6 (`planes`), no el plan."""
+    from abasto_api.planes import plan_efectivo  # noqa: PLC0415
+
+    return (await plan_efectivo(sesion)).prueba_vence_en
+
+
+_CONTRATACION = text(
+    "SELECT id, plan_codigo, periodicidad, condiciones, activada_en, transferencia_confirmar_antes_de, "
+    "transferencia_confirmada_en "
+    "FROM abasto.solicitud_plan_pago WHERE empresa_id = app.empresa_actual() AND estado = 'activo' "
+    "ORDER BY activada_en DESC NULLS LAST LIMIT 1"
+)
+_ULTIMA_CARGA = text("SELECT max(actualizado_en) FROM abasto.carga_previa WHERE estado = 'confirmada'")
+_POR_APROBAR = text("SELECT count(*) FROM abasto.orden_compra WHERE estado IN ('borrador', 'por_aprobar') AND origen = 'abastin'")
+_QUIEBRES = text(
+    "SELECT count(*) FROM abasto.resultado_motor r WHERE r.es_riesgo_quiebre AND r.corrida_id = "
+    "(SELECT c.id FROM abasto.corrida_motor c ORDER BY c.creado_en DESC LIMIT 1)"
+)
+_ENTREGAS_HOY = text(
+    "SELECT count(*) FROM abasto.orden_compra o WHERE o.estado IN ('enviada', 'recepcion_parcial') AND "
+    "(o.proveedor_fecha_entrega = :hoy OR EXISTS (SELECT 1 FROM abasto.orden_compra_linea l "
+    "WHERE l.orden_compra_id = o.id AND l.fecha_esperada = :hoy))"
+)
+
+
+def _envio(
+    empresa_id: UUID | None,
+    persona: Persona,
+    plantilla: str,
+    etapa: str,
+    datos: dict[str, str],
+    entidad: str = "empresa",
+    entidad_id: UUID | None = None,
+) -> EnvioCiclo:
+    return EnvioCiclo(
+        empresa_id=empresa_id,
+        usuario_id=persona.id,
+        destinatario=persona.correo,
+        plantilla=plantilla,
+        datos=datos,
+        clave=clave_idempotencia(plantilla, empresa_id or UUID(int=0), persona.id, etapa),
+        entidad=entidad,
+        entidad_id=entidad_id if entidad_id is not None else empresa_id,
+    )
+
+
+async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora: datetime) -> list[EnvioCiclo]:
+    """Lo que toca mandar hoy a la empresa del contexto. Solo decide; no manda nada."""
+    hoy = fecha_local(ahora)
+    empresa = (await sesion.execute(_EMPRESA)).first()
+    if empresa is None or empresa.estado == "eliminada":
+        return []
+    nombre_empresa = str(empresa.nombre_fantasia)
+    admins = await administradores(sesion)
+    envios: list[EnvioCiclo] = []
+    vence_prueba = await _vence_la_prueba(sesion)
+    if vence_prueba is not None:
+        regla = correo_de_prueba(fecha_local(vence_prueba), hoy)
+        if regla is not None:
+            plantilla, etapa_prueba, dias_texto = regla
+            for a in admins:
+                datos = {"nombre": a.nombre, "empresa": nombre_empresa, "enlace_planes": f"{web}/plan"}
+                if plantilla == "prueba_por_vencer":
+                    datos |= {"dias": dias_texto or "", "vence": _fecha(vence_prueba)}
+                envios.append(_envio(empresa_id, a, plantilla, f"{fecha_local(vence_prueba)}/{etapa_prueba}", datos))
+    contratacion = (await sesion.execute(_CONTRATACION)).first()
+    if contratacion is not None and contratacion.activada_en is not None:
+        nombre_plan = NOMBRE_PLAN.get(str(contratacion.plan_codigo), str(contratacion.plan_codigo))
+        monto = monto_de(contratacion.condiciones, str(contratacion.periodicidad))
+        pendiente = contratacion.transferencia_confirmar_antes_de is not None and contratacion.transferencia_confirmada_en is None
+        if pendiente:
+            etapa = etapa_recordatorio_pago(fecha_local(contratacion.activada_en), hoy, pagado=False)
+            if etapa is not None:
+                for a in admins:
+                    datos = {
+                        "nombre": a.nombre,
+                        "empresa": nombre_empresa,
+                        "plan": nombre_plan,
+                        "monto": monto,
+                        "referencia": referencia_de(contratacion.id),
+                        "vence": _fecha(contratacion.transferencia_confirmar_antes_de),
+                        "correo_comprobante": CORREO_COMPROBANTE,
+                        "enlace": f"{web}/plan",
+                    }
+                    envios.append(
+                        _envio(
+                            empresa_id,
+                            a,
+                            "recordatorio_pago",
+                            f"{contratacion.id}/{etapa}",
+                            datos,
+                            "solicitud_plan_pago",
+                            contratacion.id,
+                        )
+                    )
+        elif contratacion.periodicidad == "anual":
+            renovacion = proximo_aniversario(fecha_local(contratacion.activada_en), hoy)
+            etapa = etapa_renovacion(renovacion, hoy, anual=True)
+            if etapa is not None:
+                for a in admins:
+                    datos = {
+                        "nombre": a.nombre,
+                        "empresa": nombre_empresa,
+                        "plan": nombre_plan,
+                        "fecha_renovacion": _fecha(renovacion),
+                        "monto": monto,
+                        "enlace": f"{web}/plan",
+                    }
+                    envios.append(_envio(empresa_id, a, "renovacion_proxima", f"{renovacion}/{etapa}", datos))
+    ultima = (await sesion.execute(_ULTIMA_CARGA)).scalar()
+    aviso = aviso_sin_datos(None if ultima is None else fecha_local(ultima), fecha_local(empresa.creado_en), hoy)
+    if aviso is not None:
+        etapa_datos, dias = aviso
+        for a in admins:
+            datos = {
+                "nombre": a.nombre,
+                "empresa": nombre_empresa,
+                "dias": _dias(dias),
+                "ultima_actualizacion": "todavía no hay cargas" if ultima is None else _fecha(ultima),
+                "enlace": f"{web}/datos",
+            }
+            envios.append(_envio(empresa_id, a, "datos_sin_actualizar", etapa_datos, datos))
+    # TODO(definitiva): la verificación de WhatsApp o Teams es por persona; en esta rama el canal es de la empresa (simulado).
+    if resumen_por_correo(str(empresa.abastin_canal_aprobacion) in CANALES_CON_MENSAJERIA, ahora):
+        from abasto_api.compras import aprobacion  # noqa: PLC0415 -- el trabajo diario carga compras solo al usarlo
+
+        por_aprobar = int((await sesion.execute(_POR_APROBAR)).scalar_one())
+        quiebres = int((await sesion.execute(_QUIEBRES)).scalar_one())
+        entregas = int((await sesion.execute(_ENTREGAS_HOY, {"hoy": hoy})).scalar_one())
+        if por_aprobar or quiebres or entregas:
+            for p in await aprobacion.personas_que_aprueban(sesion):
+                persona = Persona(UUID(str(p.id)), str(p.nombre), str(p.correo))
+                datos = {
+                    "nombre": persona.nombre,
+                    "empresa": nombre_empresa,
+                    "fecha": _fecha(hoy),
+                    "por_aprobar": str(por_aprobar),
+                    "quiebres": str(quiebres),
+                    "entregas_hoy": str(entregas),
+                    "enlace": f"{web}/inicio",
+                }
+                envios.append(_envio(empresa_id, persona, "resumen_matutino", hoy.isoformat(), datos))
+    return envios
+
+
+_SUPER_ADMINS = text(
+    "SELECT id, coalesce(nombre, correo) AS nombre, correo FROM abasto.usuario WHERE es_super_admin AND eliminado_en IS NULL "
+    "ORDER BY correo"
+)
+_CIFRAS_FUNDADOR = text(
+    """
+    SELECT (SELECT count(*) FROM abasto.solicitud_plan_pago WHERE creado_en >= now() - interval '1 day') AS contrataciones,
+           (SELECT count(*) FROM abasto.resumen_empresa
+             WHERE prueba_vence_en BETWEEN now() AND now() + interval '7 days')
+               AS pruebas_por_vencer,
+           (SELECT count(*) FROM abasto.solicitud_plan_pago
+             WHERE estado = 'activo' AND transferencia_confirmar_antes_de IS NOT NULL AND transferencia_confirmada_en IS NULL)
+               AS pagos_pendientes,
+           (SELECT count(*) FROM abasto.alerta_plataforma WHERE estado = 'abierta') AS alertas_abiertas
+    """
+)
+
+
+_REUNIONES_DE_HOY = text(
+    """
+    SELECT r.inicia_en, e.nombre_fantasia AS empresa
+      FROM abasto.reunion r JOIN abasto.empresa e ON e.id = r.empresa_id
+     WHERE r.estado = 'agendada' AND (r.inicia_en AT TIME ZONE 'America/Santiago')::date = :hoy
+     ORDER BY r.inicia_en
+    """
+)
+
+
+def texto_de_reuniones(filas: Sequence[tuple[datetime, str]]) -> str:
+    """`ninguna` o `2 (10:00 Empresa A; 15:30 Empresa B)`, con la hora de Santiago. Las cifras las arma Abasto, no la IA."""
+    if not filas:
+        return "ninguna"
+    detalle = "; ".join(
+        f"{inicia.astimezone(ZONA_SANTIAGO).strftime('%H:%M')} {limpiar_linea(empresa)}" for inicia, empresa in filas
+    )
+    return f"{len(filas)} ({detalle})"
+
+
+async def envios_del_fundador(sesion: AsyncSession, web: str, ahora: datetime) -> list[EnvioCiclo]:
+    """El resumen del fundador para cada super-admin, en contexto de plataforma, en la ventana matutina (7:00 a 10:00)."""
+    if not en_ventana_matutina(ahora):
+        return []
+    hoy = fecha_local(ahora)
+    cifras = (await sesion.execute(_CIFRAS_FUNDADOR)).one()
+    reuniones = [(f.inicia_en, str(f.empresa)) for f in await sesion.execute(_REUNIONES_DE_HOY, {"hoy": hoy})]
+    datos = {
+        "fecha": _fecha(hoy),
+        "contrataciones": str(cifras.contrataciones),
+        "pruebas_por_vencer": str(cifras.pruebas_por_vencer),
+        "pagos_pendientes": str(cifras.pagos_pendientes),
+        "alertas_abiertas": str(cifras.alertas_abiertas),
+        "reuniones": texto_de_reuniones(reuniones),
+        "enlace": f"{web}/plataforma",
+    }
+    return [
+        _envio(
+            None, Persona(UUID(str(f.id)), str(f.nombre), str(f.correo)), "resumen_fundador", hoy.isoformat(), datos, "plataforma"
+        )
+        for f in await sesion.execute(_SUPER_ADMINS)
+    ]
+
+
+_EMPRESAS = text("SELECT id FROM abasto.empresa WHERE estado <> 'eliminada' ORDER BY id")
+_PURGAR_DISPOSITIVOS = text(
+    """
+    DELETE FROM abasto.dispositivo_conocido d
+     WHERE EXISTS (SELECT 1 FROM abasto.usuario u WHERE u.id = d.usuario_id AND u.eliminado_en IS NOT NULL)
+        OR (d.visto_en < now() - make_interval(days => :dias)
+            AND EXISTS (SELECT 1 FROM abasto.dispositivo_conocido n
+                         WHERE n.usuario_id = d.usuario_id AND (n.visto_en, n.id) > (d.visto_en, d.id)))
+    """
+)
+
+
+async def purgar_dispositivos(motor: AsyncEngine, trabajo_id: str) -> int:
+    """Ley 21.719: olvida las huellas vencidas de quien no vuelve a entrar y todas las de las cuentas eliminadas.
+
+    De cada persona queda la más reciente, la marca de que la cuenta tuvo dispositivos (sin ella, una cuenta dormida no avisaría).
+    Corre en contexto de plataforma; el trabajador no puede leer la huella, solo `id`, `usuario_id` y `visto_en`.
+    """
+    async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(trabajo_id)) as sesion:
+        resultado = await sesion.execute(_PURGAR_DISPOSITIVOS, {"dias": DIAS_DISPOSITIVO})
+    return int(getattr(resultado, "rowcount", 0) or 0)
+
+
+async def _mandar(
+    motor: AsyncEngine,
+    adaptador: AdaptadorCorreo,
+    opciones: OpcionesCorreo,
+    envios: Sequence[EnvioCiclo],
+    trabajo_id: str,
+    ahora: datetime,
+    cuenta: dict[str, int],
+) -> None:
+    for envio in envios:
+        resultado = await enviar_del_ciclo(motor, adaptador, opciones, envio, trabajo_id, ahora)
+        cuenta[resultado.value] = cuenta.get(resultado.value, 0) + 1
+
+
+async def pasada_diaria(
+    motor: AsyncEngine, adaptador: AdaptadorCorreo, opciones: OpcionesCorreo, trabajo_id: str, ahora: datetime | None = None
+) -> dict[str, int]:
+    """Una pasada del trabajo diario. Antes de las 7:00 de Santiago no hace nada. Una empresa que falla no detiene a las demás."""
+    ahora = ahora or datetime.now(UTC)
+    cuenta: dict[str, int] = {}
+    if ahora.astimezone(ZONA_SANTIAGO).hour < HORA_RESUMEN_MATUTINO:
+        return cuenta
+    async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(trabajo_id)) as sesion:
+        empresas = [UUID(str(f.id)) for f in await sesion.execute(_EMPRESAS)]
+    for empresa_id in empresas:
+        try:
+            async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
+                envios = await envios_del_dia(sesion, empresa_id, opciones.web_url_base, ahora)
+            await _mandar(motor, adaptador, opciones, envios, trabajo_id, ahora, cuenta)
+        except Exception as error:  # noqa: BLE001 -- una empresa no detiene a las demás; el error va al monitoreo
+            cuenta["empresas_con_error"] = cuenta.get("empresas_con_error", 0) + 1
+            capturar_excepcion(error, trabajo_id)
+    try:
+        async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(trabajo_id)) as sesion:
+            envios = await envios_del_fundador(sesion, opciones.web_url_base, ahora)
+        await _mandar(motor, adaptador, opciones, envios, trabajo_id, ahora, cuenta)
+    except Exception as error:  # noqa: BLE001
+        capturar_excepcion(error, trabajo_id)
+    try:
+        cuenta["dispositivos_purgados"] = await purgar_dispositivos(motor, trabajo_id)
+    except Exception as error:  # noqa: BLE001 -- la purga no detiene los correos; el error va al monitoreo
+        capturar_excepcion(error, trabajo_id)
+    _REGISTRO.info(f"{NOMBRE_DIARIO}: {cuenta}", extra={"trabajo": NOMBRE_DIARIO})
+    return cuenta
+
+
+# ------------------------------------------------------------------------------------------------------------- por evento
+
+
+class ArgumentosEvento(BaseModel):
+    """Solo ids, el evento y, para el dispositivo nuevo, el navegador legible y la huella (HMAC) para la clave."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    v: Literal[1]
+    evento: Evento
+    empresa_id: UUID | None = None
+    """Nulo solo en `nuevo_dispositivo`: el aviso es de la cuenta, no de una empresa, y sale en contexto de plataforma."""
+    referencia_id: UUID
+    usuario_id: UUID | None = None
+    navegador: str | None = Field(default=None, max_length=60)
+    huella: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    ocurrido_en: datetime
+    traza_id: str
+
+    @model_validator(mode="after")
+    def _empresa_si_no_es_de_la_cuenta(self) -> ArgumentosEvento:
+        if self.empresa_id is None and self.evento != "nuevo_dispositivo":
+            raise ValueError("el evento necesita su empresa")
+        return self
+
+
+_SOLICITUD = text(
+    "SELECT id, plan_codigo, periodicidad, condiciones, transferencia_confirmar_antes_de, transferencia_confirmada_en "
+    "FROM abasto.solicitud_plan_pago WHERE id = :id AND empresa_id = app.empresa_actual()"
+)
+_ETIQUETAS_TRANSFERENCIA = {"banco": "banco", "titular": "titular", "rut": "rut_titular", "cuenta": "cuenta"}
+
+
+def datos_de_transferencia(texto_libre: str) -> dict[str, str]:
+    """Separa `Banco: …`, `Titular: …`, `RUT: …`, `Cuenta: …` del texto que cargó el fundador; lo que falte va como «—».
+
+    TODO(definitiva): guardar los datos de transferencia por campo en `configuracion_plataforma`.
+    """
+    resultado = dict.fromkeys(_ETIQUETAS_TRANSFERENCIA.values(), "—")
+    sueltas: list[str] = []
+    for linea in texto_libre.replace(";", "\n").splitlines():
+        etiqueta, _, valor = linea.partition(":")
+        campo = next((c for k, c in _ETIQUETAS_TRANSFERENCIA.items() if etiqueta.strip().lower().startswith(k)), None)
+        if campo and valor.strip():
+            resultado[campo] = valor.strip()
+        elif linea.strip():
+            sueltas.append(linea.strip())
+    if resultado["cuenta"] == "—" and sueltas:
+        resultado["cuenta"] = " ".join(sueltas)
+    return resultado
+
+
+_CUENTA = text("SELECT id, coalesce(nombre, correo) AS nombre, correo FROM abasto.usuario WHERE id = :u AND eliminado_en IS NULL")
+
+
+async def envios_de_dispositivo(sesion: AsyncSession, argumentos: ArgumentosEvento, web: str) -> list[EnvioCiclo]:
+    """El aviso de dispositivo nuevo, en contexto de plataforma: es de la cuenta (con o sin empresa, también del super-admin).
+
+    La etapa lleva la huella y el día de la entrada: si el navegador se olvidó (180 días) y vuelve, avisa de nuevo; dos entradas
+    seguidas del mismo navegador nuevo el mismo día mandan un solo correo.
+    """
+    fila = None if argumentos.usuario_id is None else (await sesion.execute(_CUENTA, {"u": argumentos.usuario_id})).first()
+    if fila is None:
+        return []
+    persona = Persona(UUID(str(fila.id)), str(fila.nombre), str(fila.correo))
+    datos = {
+        "nombre": persona.nombre,
+        "navegador": argumentos.navegador or "un navegador",
+        "lugar": "ubicación no registrada (no guardamos tu IP)",
+        "fecha": argumentos.ocurrido_en.astimezone(ZONA_SANTIAGO).strftime("%d-%m-%Y %H:%M"),
+        "enlace_seguridad": f"{web}/perfil",
+    }
+    etapa = f"{(argumentos.huella or str(argumentos.referencia_id))[:32]}/{fecha_local(argumentos.ocurrido_en).isoformat()}"
+    return [_envio(None, persona, "nuevo_dispositivo", etapa, datos, "usuario", persona.id)]
+
+
+async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, web: str) -> list[EnvioCiclo]:
+    """Lo que manda un evento de empresa, leído en la empresa del trabajo (contexto de sistema)."""
+    empresa_id = argumentos.empresa_id
+    if empresa_id is None:
+        return []
+    empresa = (await sesion.execute(_EMPRESA)).first()
+    if empresa is None:
+        return []
+    nombre_empresa = str(empresa.nombre_fantasia)
+    if argumentos.evento == "prueba_iniciada":
+        persona = None if argumentos.usuario_id is None else await _persona(sesion, argumentos.usuario_id)
+        if persona is None:
+            return []
+        vence_prueba = await _vence_la_prueba(sesion)
+        if vence_prueba is None:
+            return []
+        datos = {"nombre": persona.nombre, "empresa": nombre_empresa, "vence": _fecha(vence_prueba), "enlace": f"{web}/inicio"}
+        return [_envio(empresa_id, persona, "bienvenida_prueba", "inicio", datos)]
+    solicitud = (await sesion.execute(_SOLICITUD, {"id": argumentos.referencia_id})).first()
+    if solicitud is None:
+        return []
+    nombre_plan = NOMBRE_PLAN.get(str(solicitud.plan_codigo), str(solicitud.plan_codigo))
+    monto = monto_de(solicitud.condiciones, str(solicitud.periodicidad))
+    admins = await administradores(sesion)
+    if argumentos.usuario_id is not None and argumentos.evento == "contratacion_transferencia":
+        quien = await _persona(sesion, argumentos.usuario_id)
+        admins = [quien] if quien is not None else admins
+    envios: list[EnvioCiclo] = []
+    if argumentos.evento == "contratacion_transferencia":
+        if solicitud.transferencia_confirmar_antes_de is None:
+            return []
+        from abasto_api.plataforma import precios  # noqa: PLC0415
+
+        transferencia = await precios.valor(sesion, precios.CLAVE_TRANSFERENCIA)
+        if not transferencia:
+            _REGISTRO.info("datos_transferencia omitido: el fundador no cargó los datos de transferencia")
+            return []
+        for a in admins:
+            datos = {
+                "nombre": a.nombre,
+                "empresa": nombre_empresa,
+                "plan": nombre_plan,
+                "monto": monto,
+                "periodo": str(solicitud.periodicidad),
+                "correo_comprobante": CORREO_COMPROBANTE,
+                "referencia": referencia_de(solicitud.id),
+                "vence": _fecha(solicitud.transferencia_confirmar_antes_de),
+            } | datos_de_transferencia(str(transferencia))
+            envios.append(
+                _envio(empresa_id, a, "datos_transferencia", str(solicitud.id), datos, "solicitud_plan_pago", solicitud.id)
+            )
+    elif argumentos.evento == "pago_recibido":
+        if solicitud.transferencia_confirmada_en is None:
+            return []
+        pagado = fecha_local(solicitud.transferencia_confirmada_en)
+        # TODO(definitiva): la vigencia debería venir de la solicitud (su período pagado), no calcularse aquí.
+        hasta = un_anio_despues(pagado) if solicitud.periodicidad == "anual" else pagado + timedelta(days=30)
+        for a in admins:
+            datos = {
+                "nombre": a.nombre,
+                "empresa": nombre_empresa,
+                "plan": nombre_plan,
+                "monto": monto,
+                "fecha_pago": _fecha(pagado),
+                "vigente_hasta": _fecha(hasta),
+            }
+            envios.append(_envio(empresa_id, a, "pago_recibido", str(solicitud.id), datos, "solicitud_plan_pago", solicitud.id))
+    return envios
+
+
+class ErrorEventoPendiente(Exception):  # noqa: N818 -- se lanza para que procrastinate reintente; no es una falla del código
+    """Un correo del evento quedó pendiente: el trabajo se reintenta (`ESPERA_REINTENTO_EVENTO`)."""
+
+
+async def ejecutar_evento(
+    motor: AsyncEngine, adaptador: AdaptadorCorreo, opciones: OpcionesCorreo, argumentos: ArgumentosEvento, trabajo_id: str
+) -> list[ResultadoCiclo]:
+    if argumentos.evento == "nuevo_dispositivo":
+        async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(trabajo_id)) as sesion:
+            envios = await envios_de_dispositivo(sesion, argumentos, opciones.web_url_base)
+    elif argumentos.empresa_id is None:
+        return []
+    else:
+        async with sesion_de_empresa(motor, contexto_de_trabajo(argumentos.empresa_id, trabajo_id, None)) as sesion:
+            envios = await envios_del_evento(sesion, argumentos, opciones.web_url_base)
+    return [await enviar_del_ciclo(motor, adaptador, opciones, e, trabajo_id) for e in envios]
+
+
+async def ejecutar_evento_o_reintentar(
+    motor: AsyncEngine, adaptador: AdaptadorCorreo, opciones: OpcionesCorreo, argumentos: ArgumentosEvento, trabajo_id: str
+) -> list[ResultadoCiclo]:
+    """`ejecutar_evento` y, si algún correo quedó pendiente, `ErrorEventoPendiente` para que la cola lo reintente."""
+    resultados = await ejecutar_evento(motor, adaptador, opciones, argumentos, trabajo_id)
+    pendientes = sum(r in POR_REINTENTAR for r in resultados)
+    if pendientes:
+        raise ErrorEventoPendiente(f"{argumentos.evento}: {pendientes} correo(s) pendiente(s)")
+    return resultados
+
+
+async def encolar_evento(
+    cola: procrastinate.App,
+    evento: Evento,
+    *,
+    empresa_id: UUID | None,
+    referencia_id: UUID,
+    usuario_id: UUID | None = None,
+    navegador: str | None = None,
+    huella: str | None = None,
+) -> bool:
+    """Encola `correo.evento`. `False` si ya hay uno igual esperando (candado por evento y referencia)."""
+    argumentos = ArgumentosEvento(
+        v=1,
+        evento=evento,
+        empresa_id=empresa_id,
+        referencia_id=referencia_id,
+        usuario_id=usuario_id,
+        navegador=navegador,
+        huella=huella,
+        ocurrido_en=datetime.now(UTC),
+        traza_id=solicitud_o_nueva(),
+    )
+    candado = f"correo:{evento}:{referencia_id}:{huella or ''}"
+    try:
+        await cola.configure_task(name=NOMBRE_EVENTO, queue=COLA, queueing_lock=candado).defer_async(
+            **argumentos.model_dump(mode="json")
+        )
+    except AlreadyEnqueued:
+        return False
+    return True
+
+
+async def avisar_evento(cola: procrastinate.App | None, evento: Evento, **kwargs: Any) -> None:
+    """`encolar_evento` a lo mejor posible, después de confirmar el cambio: si falla, el cambio ya quedó y se registra el tipo."""
+    if cola is None:
+        return
+    try:
+        await encolar_evento(cola, evento, **kwargs)
+    except Exception as error:  # noqa: BLE001 -- el correo es un aviso; el cambio ya está confirmado
+        _REGISTRO.error(f"no se pudo encolar el correo {evento} ({type(error).__name__})")
+
+
+def registrar_correos_del_ciclo(
+    app: procrastinate.App, motor: AsyncEngine, opciones: OpcionesCorreo, adaptador: AdaptadorCorreo | None = None
+) -> None:
+    """Declara `correo.diario` (periódica) y `correo.evento` en la cola `correo`."""
+    adaptadores: list[AdaptadorCorreo] = [] if adaptador is None else [adaptador]
+
+    def _adaptador() -> AdaptadorCorreo:
+        if not adaptadores:
+            adaptadores.append(crear_adaptador_correo(opciones))
+        return adaptadores[0]
+
+    @app.periodic(cron=f"*/{MINUTOS_ENTRE_PASADAS} * * * *", periodic_id=NOMBRE_DIARIO)
+    @app.task(name=NOMBRE_DIARIO, queue=COLA, pass_context=True, queueing_lock=NOMBRE_DIARIO)
+    async def correo_diario(contexto: JobContext, timestamp: int) -> Any:
+        del timestamp
+        return await pasada_diaria(motor, _adaptador(), opciones, str(contexto.job.id))
+
+    @app.task(
+        name=NOMBRE_EVENTO,
+        queue=COLA,
+        pass_context=True,
+        retry=RetryStrategy(max_attempts=MAX_INTENTOS - 1, wait=ESPERA_REINTENTO_EVENTO),
+    )
+    async def correo_evento(contexto: JobContext, /, **kwargs: Any) -> None:
+        try:
+            argumentos = ArgumentosEvento.model_validate(kwargs)
+        except ValidationError:
+            _REGISTRO.error(f"{NOMBRE_EVENTO}: argumentos inválidos")
+            return
+        await ejecutar_evento_o_reintentar(motor, _adaptador(), opciones, argumentos, str(contexto.job.id))

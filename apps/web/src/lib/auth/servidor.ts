@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { admin, jwt, organization, twoFactor } from "better-auth/plugins";
+import { admin, genericOAuth, getJwtToken, jwt, type JwtOptions, organization, twoFactor } from "better-auth/plugins";
 import { Pool, types } from "pg";
 
 import { cuentaBloqueada, limpiarIntentos, registrarIntentoFallido } from "./bloqueo";
@@ -16,8 +16,11 @@ import { guardarEnlaceLocal } from "./enlace_local";
 import { CLAVES_AUTH } from "./claves_auth.generado";
 import { type ConfiguracionAuth, cookiesSeguras, leerConfiguracionAuth } from "./configuracion_auth";
 import { codigoProblemaDeContrasena, LARGO_MAX_CONTRASENA, mensajeDelProblema } from "./contrasena";
+import { anotarDispositivo } from "./dispositivo";
 import { type AdaptadorCorreoWeb, adaptadorCorreoDelEntorno, correoDeVerificacion } from "./correo_auth";
-import { CODIGO_GOOGLE_SIN_VERIFICAR } from "./errores";
+import { CODIGO_PROVEEDOR_SIN_VERIFICAR } from "./errores";
+import { configuracionGenericaSimulada } from "./oauth_simulado";
+import { ALCANCES_OAUTH, correoMicrosoftVerificado } from "./proveedores";
 import { puedeEnviarCorreoCuenta, REGLAS_TASA_BETTER_AUTH } from "./tasa";
 
 export type DependenciasAuth = { pool: Pool; correo: AdaptadorCorreoWeb };
@@ -32,8 +35,12 @@ const RUTA_CAMBIO_CONTRASENA = "/change-password";
 const RUTA_RESTABLECER = "/reset-password";
 /** Las rutas de Better Auth que verifican un código de la segunda clave (TOTP o de respaldo). */
 const RUTAS_CODIGO_SEGUNDA_CLAVE = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
+/**
+ * Las rutas que abren una sesión nueva (no las que solo la renuevan o cambian la empresa activa): anotan el dispositivo. Con la
+ * segunda clave (B10) la sesión nace al verificar el código, así que esas dos también cuentan.
+ */
+export const RUTAS_DE_ENTRADA: ReadonlySet<string> = new Set([RUTA_INGRESO, "/callback/:id", "/verify-email", ...RUTAS_CODIGO_SEGUNDA_CLAVE]);
 const PREFIJO_RESTABLECIMIENTO = "reset-password:";
-const ALCANCES_DE_GOOGLE = ["openid", "email", "profile"];
 const SEGUNDOS_POR_MINUTO = 60;
 const SEGUNDOS_POR_HORA = 3600;
 const SEGUNDOS_POR_DIA = 86400;
@@ -101,6 +108,11 @@ export function crearPoolAuth(config: ConfiguracionAuth): Pool {
   });
 }
 
+/** Un error de verdad; la redirección con que terminan Google y la verificación del correo también es un `APIError` (302). */
+export function esFalla(devuelto: unknown): boolean {
+  return isAPIError(devuelto) && !(devuelto.statusCode >= 300 && devuelto.statusCode < 400);
+}
+
 function credencialesInvalidas(): APIError {
   return new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
 }
@@ -129,7 +141,53 @@ export async function avisarBloqueo(config: ConfiguracionAuth, dependencias: Dep
   }
 }
 
+function correoSinVerificar(): APIError {
+  return new APIError("UNAUTHORIZED", { code: CODIGO_PROVEEDOR_SIN_VERIFICAR, message: "Provider email not verified" });
+}
+
+/**
+ * Google y Microsoft solo con sus variables, sin token de refresco ni foto (14.13); una cuenta sin correo verificado por el proveedor
+ * no entra ni crea nada (06 RF-SEG-013.CA2).
+ */
+export function proveedoresSociales(config: ConfiguracionAuth) {
+  return {
+    ...(config.google
+      ? {
+          google: {
+            clientId: config.google.clientId,
+            clientSecret: config.google.clientSecret,
+            accessType: "online" as const,
+            scope: ALCANCES_OAUTH,
+            mapProfileToUser(perfil: { email_verified?: boolean }) {
+              if (perfil.email_verified !== true) throw correoSinVerificar();
+              return {};
+            },
+          },
+        }
+      : {}),
+    ...(config.microsoft
+      ? {
+          microsoft: {
+            clientId: config.microsoft.clientId,
+            clientSecret: config.microsoft.clientSecret,
+            tenantId: config.microsoft.tenantId,
+            disableDefaultScope: true,
+            scope: ALCANCES_OAUTH,
+            disableProfilePhoto: true, // no se llama a Microsoft Graph
+            mapProfileToUser(perfil: Record<string, unknown>) {
+              if (!correoMicrosoftVerificado(perfil)) throw correoSinVerificar();
+              // `emailVerified` se fija aquí: Better Auth lo calcula solo con `email_verified` y las listas, sin `xms_edov`.
+              return { emailVerified: true };
+            },
+          },
+        }
+      : {}),
+  } as const;
+}
+
 export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasAuth) {
+  if (config.oauthSimulado && config.ambiente !== "local") throw new Error("El proveedor OAuth simulado solo vale en local");
+  const simulados = configuracionGenericaSimulada(config);
   // Suma un intento fallido a una cuenta que existe y avisa por correo si con él queda bloqueada (14.8). Lo usan el ingreso, el cambio
   // de contraseña y la contraseña sobre el tope, que Better Auth rechaza antes de comparar y por eso no llega al gancho `after`.
   async function sumarIntentoFallido(authUserId: string, correo: string): Promise<void> {
@@ -138,6 +196,17 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
   }
   // Lo que se hashea para igualar el costo de una comparación real, sin hashear un cuerpo arbitrariamente largo.
   const paraHashear = (clave: unknown) => (typeof clave === "string" ? clave.slice(0, LARGO_MAX_CONTRASENA + 1) : "");
+  const opcionesJwt: JwtOptions = {
+    jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" } },
+    jwt: {
+      issuer: config.urlWeb,
+      audience: AUDIENCIA_API,
+      expirationTime: `${CLAVES_AUTH.jwt_api_vigencia_minutos}m`,
+      definePayload: ({ user, session }) => payloadDelToken(user as { role?: string | null }, session),
+    },
+    // 06 RF-ARQ-005.CA2: `get-session` no devuelve la cabecera `set-auth-jwt`; el token se pide con `auth.api.getToken` (decisión 14.1).
+    disableSettingJwtHeader: true,
+  };
   return betterAuth({
     baseURL: config.urlWeb,
     secret: config.secreto,
@@ -186,23 +255,19 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
       crossSubDomainCookies: { enabled: false },
     },
-    // 14.13: Google solo con sus dos variables, sin token de refresco; una cuenta sin correo verificado no entra (06 RF-SEG-013.CA2).
-    socialProviders: config.google
-      ? {
-          google: {
-            clientId: config.google.clientId,
-            clientSecret: config.google.clientSecret,
-            accessType: "online",
-            scope: ALCANCES_DE_GOOGLE,
-            mapProfileToUser(perfil) {
-              if (!perfil.email_verified) {
-                throw new APIError("UNAUTHORIZED", { code: CODIGO_GOOGLE_SIN_VERIFICAR, message: "Google email not verified" });
-              }
-              return {};
-            },
-          },
-        }
-      : {},
+    socialProviders: proveedoresSociales(config),
+    // Vincular Google o Microsoft a una cuenta existente del mismo correo solo si el proveedor dice que el correo está verificado y
+    // la cuenta local también lo está. `trustedProviders` queda vacío a propósito: un proveedor de confianza se vincularía aunque
+    // no afirme el correo. El vínculo queda en auditoría (`usuario.proveedor_vinculado`, disparador sobre better_auth.account).
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: [],
+        requireLocalEmailVerified: true,
+        allowDifferentEmails: false,
+        updateUserInfoOnLink: false,
+      },
+    },
     user: { additionalFields: CAMPOS_ADICIONALES.user },
     session: {
       additionalFields: CAMPOS_ADICIONALES.session,
@@ -227,6 +292,8 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       },
       session: {
         create: {
+          // TODO(B10): cuando llegue la 2FA, exigirla también en `callback/:proveedor` (no solo en `/sign-in/email`); hoy una sesión
+          // con Google o Microsoft cuenta como reautenticada y se saltaría la 2FA. Agregar la prueba que lo exija.
           // D15: toda sesión nueva cuenta como reautenticada (acaba de escribir su contraseña o de volver con Google).
           // 14.11: la del super-admin dura `sesion_super_admin_vigencia_horas` desde que se crea.
           before: async (sesion) => {
@@ -321,7 +388,19 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
             "UPDATE session SET segundo_factor_verificado_en = now(), reautenticado_en = now() WHERE token = $1",
             [token],
           );
-          return;
+        }
+        // Toda sesión nueva (correo y contraseña, Google, verificar el correo) anota el navegador en el servidor, con las cabeceras
+        // de esta petición: el aviso de dispositivo nuevo no depende de la pantalla de entrada (proto/correos).
+        const nueva = ctx.context.newSession;
+        // Con la segunda clave el ingreso devuelve `twoFactorRedirect` y esa sesión no sirve: se anota al verificar el código.
+        const pideCodigo = (ctx.context.returned as { twoFactorRedirect?: unknown } | null)?.twoFactorRedirect === true;
+        if (nueva && RUTAS_DE_ENTRADA.has(ctx.path) && !esFalla(ctx.context.returned) && !pideCodigo) {
+          try {
+            const token = await getJwtToken({ ...ctx, context: { ...ctx.context, session: nueva } } as typeof ctx, opcionesJwt);
+            await anotarDispositivo({ urlApi: config.urlApi }, token, ctx.headers ?? new Headers());
+          } catch (error) {
+            console.error(`auth: no se pudo anotar el dispositivo (${error instanceof Error ? error.name : "desconocido"})`);
+          }
         }
         if (ctx.path !== RUTA_INGRESO && ctx.path !== RUTA_CAMBIO_CONTRASENA) return;
         const devuelto = ctx.context.returned;
@@ -350,17 +429,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
     plugins: [
       organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true }),
       admin({ adminRoles: ["admin"], defaultRole: "user" }),
-      jwt({
-        jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" } },
-        jwt: {
-          issuer: config.urlWeb,
-          audience: AUDIENCIA_API,
-          expirationTime: `${CLAVES_AUTH.jwt_api_vigencia_minutos}m`,
-          definePayload: ({ user, session }) => payloadDelToken({ role: user.role }, session),
-        },
-        // 06 RF-ARQ-005.CA2: `get-session` no devuelve la cabecera `set-auth-jwt`; el token se pide con `auth.api.getToken` (decisión 14.1).
-        disableSettingJwtHeader: true,
-      }),
+      jwt(opcionesJwt),
       // B10: segunda clave TOTP (6 dígitos, 30 s) con 10 códigos de respaldo. Activarla pide la contraseña y un primer código
       // (no se salta la verificación). Sin «recordar este equipo»: cada ingreso pide el código. El secreto queda cifrado.
       twoFactor({
@@ -370,6 +439,9 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
         backupCodeOptions: { amount: 10, length: 10 },
       }),
       nextCookies(),
+      // Solo local con ABASTO_OAUTH_SIMULADO=1 (oauth_simulado.ts); fuera de local la lista es vacía y el plugin no se agrega. El tipo
+      // queda como tupla vacía para no tocar la inferencia de `auth.api` (el plugin no agrega rutas).
+      ...((simulados.length > 0 ? [genericOAuth({ config: simulados })] : []) as []),
     ],
   });
 }

@@ -30,6 +30,8 @@ export function configDePrueba(cambios: Partial<ConfiguracionAuth> = {}): Config
     bdWebUrl: "postgresql://nadie@127.0.0.1:1/nada",
     urlApi: "http://127.0.0.1:8000",
     google: null,
+    microsoft: null,
+    oauthSimulado: false,
     ...cambios,
   };
 }

@@ -15,7 +15,8 @@ El webhook ya verificó la firma de Meta o el JWT de Bot Framework. Aquí:
    Un mensaje reenviado o un reintento de Meta encuentra el aviso ya respondido y no hace nada.
 
 En Teams, el código de 12 caracteres que muestra la app vincula la conversación personal (`_vincular_teams`): a lo más
-`tasa_vinculos_teams_por_hora` intentos por persona de Teams, y un correo a la persona cuando queda vinculada.
+`tasa_vinculos_teams_por_hora` intentos por persona de Teams, y un correo a la persona cuando queda vinculada
+(`canal_vinculado`, con la plantilla base común).
 
 En WhatsApp (revisión `d2e4f6a8b0c3`), el mensaje del enlace «Conectar mi WhatsApp» (`Conectar Abasto: AB-...`) vincula el número
 que lo mandó a la persona que pidió el enlace (`vincular_whatsapp`), y «salir» lo desconecta en todas sus empresas
@@ -25,7 +26,6 @@ Nunca va al registro el número, el texto ni la referencia: solo cuántos mensaj
 """
 
 from dataclasses import dataclass
-from html import escape
 from typing import Final, Literal, NamedTuple
 from uuid import UUID
 
@@ -35,37 +35,25 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, contexto_sin_empresa, identidad_de_persona
 from abasto_api.bd import adaptador
-from abasto_api.canales import personas, teams
+from abasto_api.canales import aviso_vinculo, personas, teams
 from abasto_api.canales.estado import ESTADO
 from abasto_api.canales.mensajeria import nuevo_mensaje
 from abasto_api.claves import ClavesSolicitud
 from abasto_api.compras import aprobacion
 from abasto_api.compras.comprador import Envio
 from abasto_api.correo.adaptador import AdaptadorCorreo
-from abasto_api.correo.mensaje import MensajeCorreo
 from abasto_api.errores import ErrorAbasto
 from abasto_api.permisos import MATRIZ, Accion
 from abasto_api.registros import obtener_registrador
 
 Resultado = Literal["aplicada", "ya_respondida", "sin_aviso", "ambigua", "no_entendida", "rechazada", "vinculada", "desvinculada"]
 ROLES_QUE_APRUEBAN: Final = frozenset(r.value for r in MATRIZ[Accion.ORDENES_COMPRA_APROBAR])
-PLANTILLA_TEAMS_VINCULADO: Final = "canal_teams_vinculado"
-TEXTO_TEAMS_VINCULADO: Final = (
-    "Hola {nombre}: tu cuenta de Microsoft Teams quedó vinculada a Abasto en {empresa}. Desde ahora Abastín te avisará por "
-    "Teams y podrás aprobar sus pedidos desde ahí. Si no fuiste tú, quita Teams en Abastín > Mis canales y avísanos."
-)
 PALABRAS_SALIR: Final = frozenset({"salir", "stop", "baja"})
-PLANTILLA_WHATSAPP_VINCULADO: Final = "canal_whatsapp_vinculado"
 TEXTO_BIENVENIDA: Final = (
     "Hola {nombre}, soy Abastín de Abasto. Este WhatsApp quedó conectado a tu cuenta en {empresa}. Por aquí te voy a avisar "
     "cuando tenga una orden de compra lista para aprobar (responde con los botones, o escribe «dale 12» o «no 12» con el número "
     "de la OC), te mando el resumen de la mañana y te aviso si una orden se atrasa. Los números los calcula Abasto; yo solo te "
     "los cuento, y nada sale a tus proveedores sin tu «dale». Para desconectar este WhatsApp, escribe «salir»."
-)
-TEXTO_WHATSAPP_VINCULADO: Final = (
-    "Hola {nombre}: tu WhatsApp ({numero}) quedó conectado a Abasto en {empresa}. Desde ahora Abastín te avisará por WhatsApp y "
-    "podrás aprobar sus pedidos desde el celular. Si no fuiste tú, quita WhatsApp en Abastín > Dónde te llegan los avisos, o "
-    "escribe «salir» desde ese número, y avísanos."
 )
 TEXTO_ENLACE_INVALIDO: Final = (
     "Este enlace para conectar WhatsApp venció o ya se usó. Pide uno nuevo en Abasto: Abastín > «Conectar mi WhatsApp»."
@@ -258,42 +246,9 @@ async def _vincular_teams(solicitud: Request, respuesta: Respuesta, codigo: str,
     async with adaptador.sesion_de_empresa(motor, identidad.contexto) as sesion:
         if not await personas.vincular_teams(sesion, usuario_id, service_url, respuesta.clave, codigo_hash):
             return False
-        persona = (
-            await sesion.execute(
-                text(
-                    "SELECT u.correo, u.nombre, e.nombre_fantasia FROM abasto.usuario u, abasto.empresa e "
-                    "WHERE u.id = :u AND e.id = app.empresa_actual()"
-                ),
-                {"u": usuario_id},
-            )
-        ).first()
-    if persona is not None and correo is not None:
-        await _avisar_vinculo(correo, empresa_id, usuario_id, persona.correo, persona.nombre, persona.nombre_fantasia)
+        aviso = await aviso_vinculo.leer_aviso(sesion, usuario_id, "teams", aviso_vinculo.web_de(solicitud))
+    await aviso_vinculo.enviar_aviso(correo, aviso)
     return True
-
-
-async def _avisar_vinculo(
-    correo: AdaptadorCorreo, empresa_id: UUID, usuario_id: UUID, destinatario: str, nombre: str, empresa: str
-) -> None:
-    """Correo a la persona: su Teams quedó vinculado. Si no fue ella, lo ve y lo quita (revisión de seguridad A1)."""
-    texto = TEXTO_TEAMS_VINCULADO.format(nombre=nombre, empresa=empresa)
-    try:
-        await correo.enviar(
-            MensajeCorreo(
-                plantilla=PLANTILLA_TEAMS_VINCULADO,
-                destinatario=destinatario,
-                asunto="Abasto: tu Microsoft Teams quedó vinculado",
-                texto=texto,
-                html=f"<p>{escape(texto)}</p>",
-                entidad="usuario",
-                entidad_id=usuario_id,
-                empresa_id=empresa_id,
-            )
-        )
-    except Exception as error:  # noqa: BLE001 -- el vínculo ya quedó auditado; el correo es un aviso
-        obtener_registrador("api").error(
-            f"no salió el correo de Teams vinculado ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
-        )
 
 
 # ------------------------------------------------------------------------------------ WhatsApp con un toque y «salir»
@@ -377,6 +332,9 @@ async def vincular_whatsapp(solicitud: Request, respuesta: Respuesta, codigo: st
                 {"u": usuario_id},
             )
         ).first()
+        aviso = (
+            await aviso_vinculo.leer_aviso(sesion, usuario_id, "whatsapp", aviso_vinculo.web_de(solicitud)) if vinculado else None
+        )
     if not con_plan:
         await _responder_whatsapp(solicitud, numero, TEXTO_SIN_PLAN, empresa_id, usuario_id)
         return "rechazada"
@@ -387,8 +345,7 @@ async def vincular_whatsapp(solicitud: Request, respuesta: Respuesta, codigo: st
     nombre = str(persona.nombre) if persona is not None else ""
     empresa = str(persona.nombre_fantasia) if persona is not None else "tu empresa"
     await _responder_whatsapp(solicitud, numero, TEXTO_BIENVENIDA.format(nombre=nombre, empresa=empresa), empresa_id, usuario_id)
-    if persona is not None and correo is not None:
-        await _avisar_whatsapp_vinculado(correo, empresa_id, usuario_id, str(persona.correo), nombre, empresa, numero)
+    await aviso_vinculo.enviar_aviso(correo, aviso)
     return "vinculada"
 
 
@@ -414,32 +371,3 @@ async def salir_whatsapp(solicitud: Request, respuesta: Respuesta) -> Resultado:
     ESTADO.salidas += 1
     await _responder_whatsapp(solicitud, numero, TEXTO_SALIR, *ultima)
     return "desvinculada"
-
-
-def numero_visible(numero: str) -> str:
-    """`+569 ···· 4321`: el correo no repite el número completo."""
-    return personas.enmascarar("whatsapp", "+" + numero.lstrip("+")) or ""
-
-
-async def _avisar_whatsapp_vinculado(
-    correo: AdaptadorCorreo, empresa_id: UUID, usuario_id: UUID, destinatario: str, nombre: str, empresa: str, numero: str
-) -> None:
-    """Correo «Se vinculó tu WhatsApp»: si no fue la persona, lo ve y lo quita."""
-    texto = TEXTO_WHATSAPP_VINCULADO.format(nombre=nombre, empresa=empresa, numero=numero_visible(numero))
-    try:
-        await correo.enviar(
-            MensajeCorreo(
-                plantilla=PLANTILLA_WHATSAPP_VINCULADO,
-                destinatario=destinatario,
-                asunto="Abasto: se vinculó tu WhatsApp",
-                texto=texto,
-                html=f"<p>{escape(texto)}</p>",
-                entidad="usuario",
-                entidad_id=usuario_id,
-                empresa_id=empresa_id,
-            )
-        )
-    except Exception as error:  # noqa: BLE001 -- el vínculo ya quedó auditado; el correo es un aviso
-        obtener_registrador("api").error(
-            f"no salió el correo de WhatsApp vinculado ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
-        )

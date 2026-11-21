@@ -24,6 +24,12 @@ class EnvioCorreo(BloqueAutoriaEditable, Base):
         Index("ix_envio_correo_empresa_id_entidad_entidad_id", "empresa_id", "entidad", "entidad_id"),
         Index("ix_envio_correo_estado_creado_en", "estado", "creado_en"),
         Index("ix_envio_correo_proveedor_mensaje_id", "proveedor_mensaje_id"),
+        Index(
+            "uq_envio_correo_clave_idempotencia",
+            "clave_idempotencia",
+            unique=True,
+            postgresql_where=text("clave_idempotencia IS NOT NULL"),
+        ),
         {"info": {"modulo": "operacion"}},
     )
 
@@ -37,3 +43,5 @@ class EnvioCorreo(BloqueAutoriaEditable, Base):
     proveedor_mensaje_id: Mapped[str | None] = mapped_column(Text)
     intentos: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     ultimo_error: Mapped[str | None] = mapped_column(Text)
+    clave_idempotencia: Mapped[str | None] = mapped_column(Text)
+    """`tipo:empresa:sujeto:etapa` de los correos del ciclo de vida: una etapa sale una sola vez (proto/correos)."""

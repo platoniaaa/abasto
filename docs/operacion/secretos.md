@@ -27,6 +27,7 @@ La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_mese
 | `BD_WEB_URL` | Web (conexión de abasto_auth) | Local, pruebas, producción | `preparar_env` (local), fundador (pruebas y producción) | Sin rotar |
 | `BETTER_AUTH_SECRET` | Web (también cifra la clave privada de `jwks`) | Local, pruebas, producción | `preparar_env` (local), fundador (pruebas y producción) | Sin rotar |
 | `GOOGLE_CLIENT_SECRET` | Web (con `GOOGLE_CLIENT_ID`, que no es secreto) | Pruebas, producción | Fundador | Sin rotar |
+| `MICROSOFT_CLIENT_SECRET` | Web (con `MICROSOFT_CLIENT_ID` y `MICROSOFT_TENANT_ID`, que no son secretos) | Pruebas, producción | Fundador | Vence a los 24 meses como máximo (lo fija Entra) |
 | `BD_CLAVE_ABASTO_RESPALDO` | Clave del rol abasto_respaldo | Local, pruebas | Fundador | Sin rotar |
 | `CONECTORES_CLAVE_CIFRADO` | API y trabajador (cifra las credenciales de los conectores; en local y CI se deriva de `CURSOR_CLAVE_HMAC`) | Pruebas, producción | Fundador | Sin rotar |
 
@@ -35,7 +36,7 @@ Notas:
 - `BD_API_URL` y `BD_TRABAJADOR_URL` llevan la clave de su rol dentro de la URL, así que se rotan junto con `BD_CLAVE_ABASTO_API` y `BD_CLAVE_ABASTO_WORKER`.
 - `ABASTO_VERSION` no se define en el proyecto de Vercel: una variable del proyecto mandaría sobre la versión del despliegue y la dejaría fija y vieja. `desplegar_pruebas` la pasa en cada despliegue con `vercel deploy --prebuilt --prod --env ABASTO_VERSION=<sha>` (la web la lee en cada petición, no al construir). `VERCEL_GIT_COMMIT_SHA` queda solo como respaldo.
 - `CLIENTE_REF_CLAVE_HMAC` queda fuera de la rotación anual: se rota solo ante sospecha (06 RF-SEG-014.CA6).
-- `BD_WEB_URL` lleva la clave de `abasto_auth` dentro de la URL, así que se rota junto con `BD_CLAVE_ABASTO_AUTH`. Rotar `BETTER_AUTH_SECRET` invalida la clave privada de `jwks` guardada cifrada: hay que rotar también las claves de `jwks`. `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` quedan vacíos hasta que el fundador crea el cliente OAuth (Tarea 18, D17).
+- `BD_WEB_URL` lleva la clave de `abasto_auth` dentro de la URL, así que se rota junto con `BD_CLAVE_ABASTO_AUTH`. Rotar `BETTER_AUTH_SECRET` invalida la clave privada de `jwks` guardada cifrada: hay que rotar también las claves de `jwks`. `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` quedan vacíos hasta que el fundador crea el cliente OAuth (Tarea 18, D17). Lo mismo `MICROSOFT_CLIENT_ID` y `MICROSOFT_CLIENT_SECRET` (`MICROSOFT_TENANT_ID=common` por defecto). Cómo crearlos: `docs/operacion/entrar-con-google-y-microsoft.md`. `ABASTO_OAUTH_SIMULADO=1` es solo para local: en pruebas y producción la web se niega a arrancar.
 - Las claves de Claude y del almacenamiento se agregan a esta tabla en el bloque que las introduce (B3 y B7).
 
 ## Cuentas del fundador

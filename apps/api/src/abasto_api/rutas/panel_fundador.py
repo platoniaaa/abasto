@@ -35,6 +35,7 @@ from abasto_api.planes import FILA_PLAN_ASIGNADO
 from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.rutas.canales_webhook import RUTA_WHATSAPP
+from abasto_api.trabajos.correos_ciclo import avisar_evento
 
 enrutador = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -492,7 +493,13 @@ async def confirmar_transferencia(
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
-        await panel.confirmar_transferencia(sesion, solicitud_id, identidad.usuario_id)
+        fila = await panel.confirmar_transferencia(sesion, solicitud_id, identidad.usuario_id)
+    await avisar_evento(
+        getattr(solicitud.app.state, "cola", None),
+        "pago_recibido",
+        empresa_id=UUID(str(fila["empresa_id"])),
+        referencia_id=solicitud_id,
+    )
     await correos.avisar_solicitud(
         solicitud,
         solicitud_id,

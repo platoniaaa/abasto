@@ -64,6 +64,8 @@ ACCIONES_DE_04 = frozenset(
         # WhatsApp con un toque (B10, revisión `d2e4f6a8b0c3`).
         "canal_persona.invitacion_whatsapp",
         "plantilla_whatsapp.marcada",
+        # Entrar con Google y Microsoft (decisión del fundador del 20-11-2026): disparador sobre better_auth.account.
+        "usuario.proveedor_vinculado",
         # Agenda propia de la reunión de puesta en marcha (01 RF-PLAT-074, decisión del fundador del 20-11-2026).
         "reunion.agendada",
         "reunion.reprogramada",

@@ -20,7 +20,15 @@ from abasto_api.modelos import (
 )
 from abasto_api.modelos.auditoria import Auditoria
 from abasto_api.modelos.base import Base
-from abasto_api.modelos.equipo import CambioCorreo, Invitacion, Membresia, MembresiaSucursal, PreferenciaAviso, Sucursal
+from abasto_api.modelos.equipo import (
+    CambioCorreo,
+    DispositivoConocido,
+    Invitacion,
+    Membresia,
+    MembresiaSucursal,
+    PreferenciaAviso,
+    Sucursal,
+)
 from abasto_api.modelos.maestros import Feriado
 from abasto_api.modelos.notificaciones import Notificacion
 from abasto_api.modelos.operacion import EnvioCorreo
@@ -36,6 +44,7 @@ __all__ = [
     "CambioCorreo",
     "ClaveIdempotencia",
     "ConfiguracionPlataforma",
+    "DispositivoConocido",
     "Empresa",
     "EnvioCorreo",
     "Feriado",

@@ -14,7 +14,7 @@ import pytest
 from infra.local.bd_local import aplicar_migraciones, bajar_migraciones
 
 REVISION = "a9d4c2e7f1b3"
-ANTERIOR = "c6e8a0b2d4f7"
+ANTERIOR = "e7b2d4f6a8c1"
 _VIGENTE = "SELECT ia_tope_mensual_usd, conectores, limite_usuarios, vigente_desde FROM app.plan_vigente('pago')"
 _TOPE_DEL_FUNDADOR = """
     INSERT INTO abasto.plan (codigo, nombre, limite_sucursales, limite_usuarios, limite_productos, ia_tope_mensual_usd,

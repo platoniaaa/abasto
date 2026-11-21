@@ -931,6 +931,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/correo/baja": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aplicar Baja
+         * @description Apaga la categoría del token para su persona (RFC 8058: lo llama también el «un clic» del cliente de correo). Repetible.
+         */
+        post: operations["aplicar_baja_api_v1_correo_baja_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/correo/baja/consultar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Consultar Baja
+         * @description Qué categoría apaga el enlace y si la persona todavía la recibe, para la página de confirmación. No escribe nada.
+         */
+        post: operations["consultar_baja_api_v1_correo_baja_consultar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dev/whatsapp": {
         parameters: {
             query?: never;
@@ -2620,6 +2660,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sesion/dispositivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Anotar Dispositivo
+         * @description Anota el navegador con que entró la persona (solo su HMAC) y, si es nuevo, encola el aviso por correo.
+         *
+         *     Las huellas se leen antes de purgar: una cuenta cuyas huellas vencieron todas no es una «primera entrada».
+         */
+        post: operations["anotar_dispositivo_api_v1_sesion_dispositivo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sesion/empresa_activa": {
         parameters: {
             query?: never;
@@ -3157,6 +3219,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/usuarios/yo/correos_opcionales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Correos Opcionales
+         * @description Las categorías opcionales y si la persona las recibe (sin fila, sí). Los esenciales no aparecen: siempre llegan.
+         */
+        get: operations["ver_correos_opcionales_api_v1_usuarios_yo_correos_opcionales_get"];
+        put?: never;
+        /**
+         * Cambiar Correos Opcionales
+         * @description Prende o apaga categorías opcionales. Una categoría que no existe es 422.
+         */
+        post: operations["cambiar_correos_opcionales_api_v1_usuarios_yo_correos_opcionales_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usuarios/yo/eliminar": {
         parameters: {
             query?: never;
@@ -3371,6 +3457,20 @@ export interface components {
             /** Duracion Horas */
             duracion_horas?: number | null;
         };
+        /** BajaConsultada */
+        BajaConsultada: {
+            /**
+             * Activo
+             * @default true
+             */
+            activo: boolean;
+            /** Categoria */
+            categoria: string;
+            /** Mensaje */
+            mensaje: string;
+            /** Nombre */
+            nombre: string;
+        };
         /** Bandeja */
         Bandeja: {
             configuracion: components["schemas"]["ConfiguracionComprador"];
@@ -3426,6 +3526,13 @@ export interface components {
              * Format: uuid
              */
             corrida_id: string;
+        };
+        /** CambiarCorreosOpcionales */
+        CambiarCorreosOpcionales: {
+            /** Categorias */
+            categorias: {
+                [key: string]: boolean;
+            };
         };
         /**
          * CambiarMembresia
@@ -3563,6 +3670,15 @@ export interface components {
             filas_leidas: number;
             /** Total Errores */
             total_errores: number;
+        };
+        /** CategoriaCorreo */
+        CategoriaCorreo: {
+            /** Activo */
+            activo: boolean;
+            /** Codigo */
+            codigo: string;
+            /** Nombre */
+            nombre: string;
         };
         /**
          * CifrasPlan
@@ -3795,6 +3911,11 @@ export interface components {
             /** Correo Pedidos */
             correo_pedidos: string | null;
         };
+        /** CorreosOpcionales */
+        CorreosOpcionales: {
+            /** Categorias */
+            categorias: components["schemas"]["CategoriaCorreo"][];
+        };
         /** Corrida */
         Corrida: {
             /**
@@ -3929,6 +4050,19 @@ export interface components {
             proveedor: string;
             /** Riesgo De Quiebre */
             riesgo_de_quiebre: boolean;
+        };
+        /** Dispositivo */
+        Dispositivo: {
+            /**
+             * Agente
+             * @default
+             */
+            agente: string;
+            /**
+             * Ip
+             * @default
+             */
+            ip: string;
         };
         /**
          * EmpresaActiva
@@ -5482,6 +5616,11 @@ export interface components {
             motivo_suspension: "falta_de_pago" | "pedido_del_cliente" | "uso_indebido" | "otro";
             /** Motivo Suspension Texto */
             motivo_suspension_texto?: string | null;
+        };
+        /** TokenBaja */
+        TokenBaja: {
+            /** Token */
+            token: string;
         };
         /** TokenEntrada */
         TokenEntrada: {
@@ -7280,6 +7419,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aplicar_baja_api_v1_correo_baja_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenBaja"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BajaConsultada"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consultar_baja_api_v1_correo_baja_consultar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenBaja"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BajaConsultada"];
                 };
             };
             /** @description Validation Error */
@@ -10336,6 +10541,37 @@ export interface operations {
             };
         };
     };
+    anotar_dispositivo_api_v1_sesion_dispositivo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Dispositivo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     fijar_activa_api_v1_sesion_empresa_activa_post: {
         parameters: {
             query?: never;
@@ -11213,6 +11449,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsuarioSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_correos_opcionales_api_v1_usuarios_yo_correos_opcionales_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorreosOpcionales"];
+                };
+            };
+        };
+    };
+    cambiar_correos_opcionales_api_v1_usuarios_yo_correos_opcionales_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarCorreosOpcionales"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorreosOpcionales"];
                 };
             };
             /** @description Validation Error */

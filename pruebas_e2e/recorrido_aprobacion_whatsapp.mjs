@@ -115,7 +115,8 @@ paso("el enlace usado ya no sirve");
 // 5. B10: el dueño verifica su número con el código que le llega por WhatsApp (bandeja simulada) y el aviso siguiente sale a ese
 // número con los botones «Dale»/«No». El webhook firmado (simulado aquí con el secreto local) aprueba con el botón una sola vez.
 const NUMERO = "+56 9 7000 0001";
-const API = process.env.API ?? BASE.replace(/:3090$/, ":8090");
+// La API de cada ensayo va en 80x0 junto a su web en 30x0 (3030 → 8030, 3090 → 8090).
+const API = process.env.API ?? BASE.replace(/:30(\d)0$/, (_, n) => `:80${n}0`);
 const SECRETO = process.env.WHATSAPP_SECRETO_APP ?? "secreto-local-de-prueba-whatsapp";
 const CARPETA_WA = entorno.ABASTO_WHATSAPP_DIR || ".whatsapp";
 const mensajesWa = () =>

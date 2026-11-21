@@ -52,6 +52,17 @@ async function salir() {
   await pagina.waitForURL("**/entrar");
 }
 
+// Preparación, como en recorrido_contratacion.mjs: el fundador abre su agenda todos los días de 08:00 a 20:00, sin anticipación
+// mínima, para que haya horarios libres al contratar (01 RF-PLAT-074).
+await entrar(fundador.correo, fundador.contrasena);
+await pagina.waitForURL("**/plataforma**");
+await pagina.goto(`${BASE}/plataforma/agenda`);
+await pagina.fill("#ag-f", [1, 2, 3, 4, 5, 6, 7].map((d) => `${d} 08:00-20:00`).join("\n"));
+await pagina.fill("#ag-a", "0");
+await pagina.fill("#ag-v", "https://meet.example.test/abasto");
+await clicConAviso("button:has-text('Guardar la agenda')");
+await salir();
+
 // 1. Registro: la empresa parte en la prueba y ve los días que le quedan.
 await pagina.goto(`${BASE}/`);
 exigir((await texto()).includes("Prueba 30 días gratis") && (await texto()).includes("Premium") && (await texto()).includes("Corporativo"), "Portada sin la prueba ni los planes");
@@ -106,11 +117,15 @@ if (await formSucursal.count()) {
 paso("prueba vencida en solo lectura");
 await pagina.goto(`${BASE}/plan`);
 await pagina.check("input[name=plan_codigo][value=pago]");
-await pagina.fill("#fpm", new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
+exigir(!(await pagina.$("#fpm")), "/plan sigue pidiendo una fecha suelta de puesta en marcha");
 await foto("06-elegir-plan");
 await pagina.click("button:has-text('Contratar')");
-await pagina.waitForURL("**/plan?ok=*");
+// Después de contratar va altiro a la agenda propia (01 RF-PLAT-074.CA2): se elige el primer horario libre.
+await pagina.waitForURL("**/plan/agendar**");
 exigir((await texto()).includes("Contrataste el plan Premium"), "No quedó contratado el plan Premium");
+await pagina.check("input[name=inicia_en] >> nth=0");
+await clicConAviso("button:has-text('Agendar la reunión')");
+exigir((await texto()).includes("Tu reunión quedó agendada"), "No quedó agendada la reunión");
 await foto("07-plan-elegido");
 paso("plan Premium contratado: solicitud con puesta en marcha");
 

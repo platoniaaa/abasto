@@ -1,0 +1,13 @@
+Asunto: Tu prueba de Abasto terminó
+
+Hola Ana:
+
+La prueba gratis de Ferretería Los Aromos SpA terminó. Tus datos siguen guardados.
+
+Para volver a usar Abasto, elige un plan aquí: http://localhost:3040/planes
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

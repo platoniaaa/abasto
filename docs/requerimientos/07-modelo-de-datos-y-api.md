@@ -358,6 +358,7 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.espejo_miembro()` | Trigger sobre `abasto.membresia` | Crea, actualiza o borra `better_auth.member` | (trigger) |
 | `app.registrar_ingreso()` | Trigger sobre `better_auth.session` | Fija `usuario.ultimo_acceso_en` y `empresa.ultima_actividad_en`, y escribe `super_admin.inicio_sesion` (D22 del plan B1) | (trigger) |
 | `app.registrar_bloqueo_ingreso()` | Trigger sobre `better_auth.bloqueo_ingreso` | Escribe `sesion.bloqueo_por_intentos` y los intentos fallidos del super-admin (D22 del plan B1) | (trigger) |
+| `app.registrar_proveedor_vinculado()` | Trigger sobre `better_auth.account` | Escribe `usuario.proveedor_vinculado` cuando una cuenta de Google o Microsoft se crea o se une a una persona (decisión del fundador del 20-11-2026) | (trigger) |
 
 #### 3.3.5 Políticas por tabla (resumen normativo)
 
@@ -669,6 +670,16 @@ app.usuario_actual()`. El webhook la busca entre empresas solo con `app.canal_av
 | `verificado_en` | `timestamptz` | sí | Nulo: el destino no recibe avisos. CHECK: con destino |
 
 Índices: `(canal, destino_hash)` de las verificadas y `(canal, codigo_hash)` con código.
+
+**`dispositivo_conocido`** · [AE] · RLS: Esp (Up, §3.3.5) · Sin `empresa_id`: los navegadores con que entró la persona (proto/correos; Ley 21.719, minimización)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `usuario` (borrado en cascada). Único `(usuario_id, huella)` |
+| `huella` | `text` | no | HMAC-SHA256 en hex (64) del navegador legible y la red amplia, con clave derivada de `CURSOR_CLAVE_HMAC`. Ni IP ni user agent en claro |
+| `visto_en` | `timestamptz` | no | Última entrada. Las de más de 180 días se purgan al entrar y en `correo.diario`, salvo la más reciente de cada persona (marca de que la cuenta tuvo dispositivos: una cuenta dormida que vuelve avisa). Se borran todas al eliminar la cuenta |
+
+Índice: `(visto_en)`. La API con `app.usuario_actual()` (la anota el gancho de entrada de Better Auth); el trabajador, en contexto de plataforma, solo lee `id`, `usuario_id` y `visto_en` y borra (la purga). La usa el correo «entraste desde un dispositivo nuevo», que es de la cuenta (sin `empresa_id`).
 
 **`membresia`** · [T] [AE] · RLS: E, Sp, Pl-L
 

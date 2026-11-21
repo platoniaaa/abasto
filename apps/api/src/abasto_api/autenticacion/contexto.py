@@ -346,9 +346,10 @@ def _exigir_segundo_factor(solicitud: Request, mfa: bool) -> None:
         raise ErrorAbasto(CodigoError.SEGUNDO_FACTOR_REQUERIDO)
 
 
-RUTAS_DE_USUARIO_SIN_SEGUNDO_FACTOR: Final = frozenset({"/api/v1/usuarios/yo/aceptar_terminos"})
+RUTAS_DE_USUARIO_SIN_SEGUNDO_FACTOR: Final = frozenset({"/api/v1/usuarios/yo/aceptar_terminos", "/api/v1/sesion/dispositivo"})
 """Las mutaciones de usuario que un Administrador sin la segunda clave verificada puede hacer: aceptar los términos no cambia
-nada delicado y la web lo pide antes de la pantalla de la segunda clave."""
+nada delicado y la web lo pide antes de la pantalla de la segunda clave. Anotar el dispositivo solo guarda su HMAC y avisa a la
+persona por correo: justo una sesión sin el código (contraseña robada, o Google sin la segunda clave) debe avisar."""
 _ADMINISTRA_ALGUNA = text(
     "SELECT EXISTS (SELECT 1 FROM app.empresas_del_usuario(app.usuario_actual()) WHERE rol = :rol) AS administra"
 )

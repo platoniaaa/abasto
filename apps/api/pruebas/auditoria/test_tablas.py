@@ -72,6 +72,8 @@ COLUMNAS = {
         "proveedor_mensaje_id": (T, True),
         "intentos": ("smallint", False),
         "ultimo_error": (T, True),
+        # proto/correos: `tipo:empresa:sujeto:etapa`, única cuando no es nula (no manda dos veces la misma etapa).
+        "clave_idempotencia": (T, True),
         "creado_en": (TZ, False),
         "creado_por": (U, True),
         "actualizado_en": (TZ, False),
@@ -94,7 +96,13 @@ INDICES = {
         "(empresa_id, usuario_id, evento, agrupacion_clave) WHERE (agrupacion_clave IS NOT NULL)",
     },
     "clave_idempotencia": {"(id)", "(usuario_id, clave)", "(vence_en)"},
-    "envio_correo": {"(id)", "(empresa_id, entidad, entidad_id)", "(estado, creado_en)", "(proveedor_mensaje_id)"},
+    "envio_correo": {
+        "(id)",
+        "(empresa_id, entidad, entidad_id)",
+        "(estado, creado_en)",
+        "(proveedor_mensaje_id)",
+        "(clave_idempotencia) WHERE (clave_idempotencia IS NOT NULL)",
+    },
 }
 CRITERIOS = {
     "auditoria": ("RF-SEG-023.CA1",),

@@ -5,9 +5,10 @@ import "server-only";
 import { CABECERA_SOLICITUD, nuevaSolicitud } from "../monitoreo";
 import { mensajeContrasena, problemaDeContrasena } from "./contrasena";
 import {
-  type CampoInvalido, CODIGO_GOOGLE_SIN_VERIFICAR, ESTADO_DEMASIADAS, codigoDeBetterAuth, respuestaError, traducirRespuestaAuth,
+  type CampoInvalido, CODIGO_PROVEEDOR_SIN_VERIFICAR, ESTADO_DEMASIADAS, codigoDeBetterAuth, respuestaError, traducirRespuestaAuth,
 } from "./errores";
-import { rutaPermitida } from "./rutas";
+import { proveedoresActivos } from "./proveedores";
+import { cuerpoSocialPermitido, rutaPermitida } from "./rutas";
 import { type AuthAbasto, type DependenciasAuth, obtenerAuth } from "./servidor";
 import { puedeEnviarCorreoCuenta } from "./tasa";
 import type { ConfiguracionAuth } from "./configuracion_auth";
@@ -66,7 +67,7 @@ export function crearManejador(
   config: ConfiguracionAuth,
   dependencias: DependenciasAuth,
 ): (peticion: Request) => Promise<Response> {
-  const hayGoogle = config.google !== null;
+  const proveedores = proveedoresActivos(config);
 
   async function registrar(peticion: Request, solicitudId: string): Promise<Response> {
     const texto = await peticion.text();
@@ -113,7 +114,7 @@ export function crearManejador(
     const solicitudId = peticion.headers.get(CABECERA_SOLICITUD) ?? nuevaSolicitud();
     const { pathname } = new URL(peticion.url);
     const ruta = pathname.startsWith(`${PREFIJO_RUTA}/`) ? pathname.slice(PREFIJO_RUTA.length) : null;
-    const permitida = ruta === null ? null : rutaPermitida(peticion.method, ruta, { google: hayGoogle });
+    const permitida = ruta === null ? null : rutaPermitida(peticion.method, ruta, { proveedores });
     // (1) Lista cerrada: nada fuera de ella llega a Better Auth (decisión 14.1).
     if (permitida === null) return respuestaError(404, "NO_ENCONTRADO", { solicitudId });
     // (2) Toda escritura exige el Origin de la web (decisión 14.18).
@@ -122,11 +123,28 @@ export function crearManejador(
     }
     try {
       if (permitida.nombre === "signUpEmail") return await registrar(peticion, solicitudId);
-      const respuesta = await auth.handler(conIp(peticion, undefined));
-      // Una cuenta de Google sin correo verificado no entra ni crea nada (06 RF-SEG-013.CA2): vuelve a la pantalla de entrada con el
+      // `sign-in/social` solo por el camino con redirección (state y PKCE): sin `idToken`, `scopes` ni otros campos (rutas.ts). Solo
+      // JSON, y a Better Auth le llega el mismo texto que se revisó, así no lee otra cosa por otro Content-Type.
+      let textoRevisado: string | undefined;
+      if (permitida.nombre === "signInSocial") {
+        const tipo = (peticion.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        const texto = await peticion.clone().text();
+        let cuerpo: unknown = null;
+        try {
+          cuerpo = JSON.parse(texto);
+        } catch {
+          cuerpo = null;
+        }
+        if (tipo !== "application/json" || !cuerpoSocialPermitido(cuerpo, proveedores)) {
+          return respuestaError(400, "VALIDACION", { solicitudId, detalle: { accion: "solo_flujo_con_redireccion" } });
+        }
+        textoRevisado = texto;
+      }
+      const respuesta = await auth.handler(conIp(peticion, textoRevisado));
+      // Una cuenta de Google o Microsoft sin correo verificado no entra ni crea nada (06 RF-SEG-013.CA2): vuelve a la pantalla de entrada con el
       // código (01 RF-PLAT-002.CA4). Better Auth lo contesta con 401 porque `mapProfileToUser` lanza fuera de su tramo de redirección.
-      if (permitida.nombre === "callbackOAuth" && (await codigoDeBetterAuth(respuesta)) === CODIGO_GOOGLE_SIN_VERIFICAR) {
-        return Response.redirect(`${config.urlWeb}/entrar?error=${CODIGO_GOOGLE_SIN_VERIFICAR}`, 302);
+      if (permitida.nombre === "callbackOAuth" && (await codigoDeBetterAuth(respuesta)) === CODIGO_PROVEEDOR_SIN_VERIFICAR) {
+        return Response.redirect(`${config.urlWeb}/entrar?error=${CODIGO_PROVEEDOR_SIN_VERIFICAR}`, 302);
       }
       return await traducirRespuestaAuth(respuesta, solicitudId);
     } catch (error) {
@@ -159,7 +177,8 @@ export async function llamarAuth(
   const { config } = obtenerAuth();
   const metodo = opciones.metodo ?? (opciones.cuerpo === undefined ? "GET" : "POST");
   const cabeceras = new Headers();
-  for (const nombre of ["cookie", CABECERA_IP, CABECERA_SOLICITUD]) {
+  // `user-agent` también: el gancho `after` lo usa para la huella del dispositivo nuevo (proto/correos).
+  for (const nombre of ["cookie", CABECERA_IP, CABECERA_SOLICITUD, "user-agent"]) {
     const valor = opciones.cabeceras.get(nombre);
     if (valor) cabeceras.set(nombre, valor);
   }

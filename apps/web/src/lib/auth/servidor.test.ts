@@ -23,7 +23,7 @@ describe("RF-SEG-009.CA1 · opciones de Better Auth en el servidor de la web", (
 
   it("RF-SEG-009.CA1 · Google solo con sus variables (D17), sin token de refresco", () => {
     expect(instancia().options.socialProviders ?? {}).toEqual({});
-    const google = instancia({ google: { clientId: "id", clientSecret: "s" } }).options.socialProviders?.google;
+    const google = instancia({ google: { clientId: "id", clientSecret: "s" } }).options.socialProviders?.google as { clientId: string; accessType: string; scope: string[] };
     expect(google?.clientId).toBe("id");
     expect(google?.accessType).toBe("online");
     expect(google?.scope).toEqual(["openid", "email", "profile"]);

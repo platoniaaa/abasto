@@ -114,6 +114,7 @@ class Accion(StrEnum):
     CANAL_PERSONA_QUITADO = "canal_persona.quitado"
     CANAL_PERSONA_INVITACION_WHATSAPP = "canal_persona.invitacion_whatsapp"
     PLANTILLA_WHATSAPP_MARCADA = "plantilla_whatsapp.marcada"
+    USUARIO_PROVEEDOR_VINCULADO = "usuario.proveedor_vinculado"
     REUNION_AGENDADA = "reunion.agendada"
     REUNION_REPROGRAMADA = "reunion.reprogramada"
     REUNION_CANCELADA = "reunion.cancelada"
@@ -205,6 +206,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.PRIVACIDAD_SOLICITUD_ATENDIDA: "Atendió una solicitud de privacidad",
     Accion.CONVERSACION_LEIDA_POR_SOPORTE: "Leyó una conversación en modo soporte",
     Accion.MANTENCION_MIGRACION_DATOS: "Aplicó una migración de datos",
+    Accion.USUARIO_PROVEEDOR_VINCULADO: "Unió su cuenta de Google o Microsoft",
     Accion.ORDEN_COMPRA_CREADA: "Creó una orden de compra",
     Accion.ORDEN_COMPRA_LINEA_CAMBIADA: "Cambió una línea de una orden de compra",
     Accion.ORDEN_COMPRA_LINEA_QUITADA: "Quitó una línea de una orden de compra",

@@ -1,0 +1,13 @@
+Asunto: Tus datos en Abasto no se actualizan hace 4 días
+
+Hola Ana:
+
+Los datos de Ferretería Los Aromos SpA no se actualizan hace 4 días (última carga o sincronización: 16-11-2026). Sin datos al día, las sugerencias de compra pierden precisión.
+
+Sube una carga nueva o revisa la conexión aquí: http://localhost:3040/datos
+
+Equipo Abasto
+
+--
+Para dejar de recibir este tipo de correo: http://localhost:3040/correo/baja?token=EJEMPLO
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

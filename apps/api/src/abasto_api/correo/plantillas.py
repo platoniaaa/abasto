@@ -30,6 +30,7 @@ RUTA_CASOS = RAIZ_API / "pruebas" / "datos" / "correo_casos.json"
 _CAMPO = re.compile(r"\{([a-z_]+)\}")
 _ESPACIOS = re.compile("[\\x00-\\x20\\x7f-\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+")
 """Todo espacio Unicode y todo carácter de control. La web usa exactamente la misma clase."""
+_ETIQUETA = re.compile(r"<[^>]*>")
 _ESCAPES_HTML = (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ('"', "&quot;"), ("'", "&#x27;"))
 
 
@@ -53,12 +54,23 @@ class Plantilla:
 _PALETA_FONDO = "#F7F3EA"
 _PALETA_TEXTO = "#12262E"
 _PALETA_BOTON = "#0E5A74"
-_ESTILO_PAGINA = (
-    f"margin:0;padding:24px;background:{_PALETA_FONDO};color:{_PALETA_TEXTO};"
-    "font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5"
-)
-_ESTILO_TARJETA = "max-width:560px;margin:0 auto;padding:24px;background:#FFFFFF;border-radius:8px"
+_PALETA_SUAVE = "#5B6B71"
+_FUENTE = "font-family:Arial,Helvetica,sans-serif"
+_ESTILO_PAGINA = f"margin:0;padding:0;background:{_PALETA_FONDO};color:{_PALETA_TEXTO};{_FUENTE}"
+_ESTILO_CELDA = f"padding:24px;background:#FFFFFF;color:{_PALETA_TEXTO};{_FUENTE};font-size:16px;line-height:1.5"
 _ESTILO_PARRAFO = "margin:0 0 16px 0"
+_ESTILO_PIE_LEGAL = f"padding:16px 24px;{_FUENTE};font-size:12px;line-height:1.5;color:{_PALETA_SUAVE}"
+_ESTILO_OCULTO = "display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all"
+_ESTILO_SELLO = (
+    f"display:inline-block;width:32px;height:32px;line-height:32px;border-radius:16px;background:#FFFFFF;color:{_PALETA_BOTON};"
+    f"text-align:center;font-weight:bold;font-size:22px;{_FUENTE}"
+)
+_ESTILO_MARCA = f"color:#FFFFFF;font-weight:bold;font-size:20px;vertical-align:middle;padding-left:8px;{_FUENTE}"
+
+LINEA_LEGAL = "Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad."
+"""Pie legal común. TODO(definitiva): razón social, RUT y dirección cuando el fundador constituya la sociedad."""
+_LINEA_ESENCIAL = "Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto."
+_LINEA_EXTERNA = "Te escribimos por una orden de compra. Abasto es el sistema de compras de quien te la envía."
 _ESTILO_BOTON = (
     f"display:inline-block;padding:12px 20px;background:{_PALETA_BOTON};color:#FFFFFF;text-decoration:none;"
     "border-radius:6px;font-weight:bold"
@@ -67,11 +79,49 @@ _ESTILO_ENLACE = f"color:{_PALETA_BOTON};word-break:break-all"
 _ESTILO_PIE = f"margin:24px 0 0 0;font-size:13px;color:{_PALETA_TEXTO}"
 
 
-def _html(titulo: str, parrafos: Sequence[str], boton: tuple[str, str] | None = None, pie: str | None = None) -> str:
-    """El documento HTML con estilos en línea y sin imágenes remotas. `boton` es (texto, campo del enlace)."""
+def _pie_de_preferencias(campos: frozenset[str], externo: bool) -> tuple[str, str]:
+    """(html, texto) de la línea de preferencias: baja de la categoría, enlace a preferencias o aviso de correo esencial."""
+    if "enlace_baja" in campos:
+        return (
+            "¿No quieres recibir este tipo de correo? "
+            f'<a href="{{enlace_baja}}" style="{_ESTILO_ENLACE}">Dejar de recibirlo</a>.',
+            "Para dejar de recibir este tipo de correo: {enlace_baja}",
+        )
+    if "enlace_preferencias" in campos:
+        return (
+            f'<a href="{{enlace_preferencias}}" style="{_ESTILO_ENLACE}">Elige qué correos recibir</a>.',
+            "Elige qué correos recibir: {enlace_preferencias}",
+        )
+    linea = _LINEA_EXTERNA if externo else _LINEA_ESENCIAL
+    return linea, linea
+
+
+def _html(
+    titulo: str,
+    parrafos: Sequence[str],
+    boton: tuple[str, str] | None = None,
+    pie: str | None = None,
+    *,
+    vista_previa: str = "",
+    preferencias: str = "",
+) -> str:
+    """El documento HTML base: tablas y estilos en línea (Outlook y Gmail), ancho máximo 560 px (celular), sin imágenes remotas.
+
+    Encabezado petróleo con el sello «a» de la marca, cuerpo blanco y pie con la línea legal y la de preferencias. La vista previa
+    va oculta al comienzo: es lo que muestran las bandejas junto al asunto.
+    """
     partes = [
-        f'<!doctype html><html lang="es"><body style="{_ESTILO_PAGINA}"><div style="{_ESTILO_TARJETA}">',
-        f'<h1 style="margin:0 0 16px 0;font-size:20px;color:{_PALETA_TEXTO}">{titulo}</h1>',
+        '<!doctype html><html lang="es"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">'
+        f"<title>{titulo}</title></head>",
+        f'<body style="{_ESTILO_PAGINA}"><div style="{_ESTILO_OCULTO}">{vista_previa}</div>',
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{_PALETA_FONDO}">'
+        '<tr><td align="center" style="padding:24px 12px">',
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">',
+        f'<tr><td style="background:{_PALETA_BOTON};padding:16px 24px;border-radius:8px 8px 0 0">'
+        f'<span style="{_ESTILO_SELLO}">a</span><span style="{_ESTILO_MARCA}">Abasto</span></td></tr>',
+        f'<tr><td style="{_ESTILO_CELDA}">',
+        f'<h1 style="margin:0 0 16px 0;font-size:20px;line-height:1.3;color:{_PALETA_TEXTO}">{titulo}</h1>',
     ]
     partes.extend(f'<p style="{_ESTILO_PARRAFO}">{p}</p>' for p in parrafos)
     if boton is not None:
@@ -81,7 +131,12 @@ def _html(titulo: str, parrafos: Sequence[str], boton: tuple[str, str] | None = 
         partes.append(f'<a href="{{{campo}}}" style="{_ESTILO_ENLACE}">{{{campo}}}</a></p>')
     if pie is not None:
         partes.append(f'<p style="{_ESTILO_PIE}">{pie}</p>')
-    partes.append("</div></body></html>")
+    partes.append("</td></tr>")
+    partes.append(
+        f'<tr><td style="{_ESTILO_PIE_LEGAL}"><p style="margin:0 0 8px 0">{preferencias}</p>'
+        f'<p style="margin:0">{LINEA_LEGAL}</p></td></tr>'
+    )
+    partes.append("</table></td></tr></table></body></html>")
     return "".join(partes)
 
 
@@ -94,9 +149,20 @@ def _plantilla(
     parrafos: Sequence[str],
     boton: tuple[str, str] | None = None,
     pie: str | None = None,
+    *,
+    vista_previa: str | None = None,
+    externo: bool = False,
 ) -> Plantilla:
-    html = _html(titulo, parrafos, boton, pie)
-    plantilla = Plantilla(codigo, asunto, texto, html, frozenset(campos))
+    conjunto = frozenset(campos)
+    pref_html, pref_texto = _pie_de_preferencias(conjunto, externo)
+    if vista_previa is None:
+        primero = next((p for p in parrafos if not p.startswith("Hola")), parrafos[0] if parrafos else titulo)
+        vista_previa = _ETIQUETA.sub("", primero)
+    html = _html(titulo, parrafos, boton, pie, vista_previa=vista_previa, preferencias=pref_html)
+    ya_tiene_preferencias = pref_texto in texto or ("enlace_preferencias" in conjunto and "{enlace_preferencias}" in texto)
+    pie_texto = LINEA_LEGAL if ya_tiene_preferencias else f"{pref_texto}\n{LINEA_LEGAL}"
+    texto = f"{texto.rstrip(chr(10))}\n\n--\n{pie_texto}\n"
+    plantilla = Plantilla(codigo, asunto, texto, html, conjunto)
     for nombre, contenido in (("asunto", asunto), ("texto", texto), ("html", html)):
         sobran = set(_CAMPO.findall(contenido)) - plantilla.campos
         if sobran:
@@ -250,6 +316,7 @@ def _todas() -> dict[str, Plantilla]:
             ],
             None,
             "Este correo lo envió {empresa} con Abasto.",
+            externo=True,
         ),
         _plantilla(
             "oc_proveedor_con_enlace",
@@ -271,6 +338,7 @@ def _todas() -> dict[str, Plantilla]:
             ],
             ("Confirmar la entrega", "enlace"),
             "Este correo lo envió {empresa} con Abasto.",
+            externo=True,
         ),
         _plantilla(
             "oc_seguimiento",
@@ -301,6 +369,7 @@ def _todas() -> dict[str, Plantilla]:
             ],
             None,
             "Este correo lo envió {empresa} con Abasto.",
+            externo=True,
         ),
         _plantilla(
             "contratacion",
@@ -312,8 +381,249 @@ def _todas() -> dict[str, Plantilla]:
             None,
             "Te escribimos porque hubo un cambio en el plan o la contratación de Abasto.",
         ),
+        _plantilla(
+            "reunion_puesta_en_marcha",
+            "[Abasto] {titulo}: {empresa}",
+            ("titulo", "empresa", "cuando", "persona", "detalle"),
+            "Hola:\n\n{titulo}.\n\nEmpresa: {empresa}\nCuándo: {cuando}\nCon: {persona}\n\n{detalle}\n\n"
+            "La invitación va adjunta (reunion-abasto.ics): ábrela para sumarla a tu calendario.\n\nEquipo Abasto\n",
+            "{titulo}",
+            [
+                "Empresa: {empresa}",
+                "<strong>Cuándo: {cuando}</strong><br>Con: {persona}",
+                "{detalle}",
+                "La invitación va adjunta (reunion-abasto.ics): ábrela para sumarla a tu calendario.",
+            ],
+            None,
+            "Te escribimos por la reunión de puesta en marcha de Abasto (01 RF-PLAT-074).",
+            vista_previa="{cuando} · Puesta en marcha de Abasto",
+        ),
+        *_plantillas_del_ciclo_de_vida(),
     ]
     return {p.codigo: p for p in lista}
+
+
+def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
+    """Prueba, pago, renovación, resúmenes, datos sin actualizar y seguridad (proto/correos).
+
+    Todo número (montos, días, conteos) lo calcula Abasto y llega como campo: la plantilla nunca lo inventa ni lo redacta la IA.
+    """
+    firma = "\n\nEquipo Abasto\n"
+    return [
+        _plantilla(
+            "bienvenida_prueba",
+            "Bienvenido a Abasto: tu prueba gratis de 30 días ya empezó",
+            ("nombre", "empresa", "vence", "enlace"),
+            "Hola {nombre}:\n\nTu prueba gratis de Abasto para {empresa} ya está activa y dura hasta el {vence}.\n\n"
+            "Para partir, sube tus ventas y tu stock: con eso Abasto calcula qué comprar y Abastín te lo cuenta cada mañana.\n\n"
+            "Entra aquí: {enlace}" + firma,
+            "Tu prueba gratis ya empezó",
+            [
+                "Hola {nombre}:",
+                "Tu prueba gratis de Abasto para {empresa} ya está activa y dura hasta el {vence}.",
+                "Para partir, sube tus ventas y tu stock: con eso Abasto calcula qué comprar y Abastín te lo cuenta cada mañana.",
+            ],
+            ("Entrar a Abasto", "enlace"),
+            vista_previa="Tienes 30 días para probar Abasto con tus propios datos.",
+        ),
+        _plantilla(
+            "prueba_por_vencer",
+            "Tu prueba de Abasto vence en {dias}",
+            ("nombre", "empresa", "dias", "vence", "enlace_planes"),
+            "Hola {nombre}:\n\nLa prueba gratis de {empresa} vence en {dias} (el {vence}).\n\n"
+            "Para seguir usando Abasto sin cortes, elige un plan aquí: {enlace_planes}\n\n"
+            "Si no eliges un plan, tus datos se guardan y puedes volver cuando quieras." + firma,
+            "Tu prueba vence en {dias}",
+            [
+                "Hola {nombre}:",
+                "La prueba gratis de {empresa} vence en {dias} (el {vence}).",
+                "Si no eliges un plan, tus datos se guardan y puedes volver cuando quieras.",
+            ],
+            ("Elegir un plan", "enlace_planes"),
+        ),
+        _plantilla(
+            "prueba_vencida",
+            "Tu prueba de Abasto terminó",
+            ("nombre", "empresa", "enlace_planes"),
+            "Hola {nombre}:\n\nLa prueba gratis de {empresa} terminó. Tus datos siguen guardados.\n\n"
+            "Para volver a usar Abasto, elige un plan aquí: {enlace_planes}" + firma,
+            "Tu prueba terminó",
+            ["Hola {nombre}:", "La prueba gratis de {empresa} terminó. Tus datos siguen guardados."],
+            ("Elegir un plan", "enlace_planes"),
+        ),
+        _plantilla(
+            "datos_transferencia",
+            "Datos para pagar tu plan {plan} de Abasto",
+            (
+                "nombre",
+                "empresa",
+                "plan",
+                "monto",
+                "periodo",
+                "banco",
+                "titular",
+                "rut_titular",
+                "cuenta",
+                "correo_comprobante",
+                "referencia",
+                "vence",
+            ),
+            "Hola {nombre}:\n\nGracias por contratar el plan {plan} para {empresa}.\n\n"
+            "Monto a pagar: {monto} ({periodo}).\nPaga por transferencia antes del {vence}:\n\n"
+            "Banco: {banco}\nTitular: {titular}\nRUT: {rut_titular}\nCuenta: {cuenta}\nReferencia: {referencia}\n\n"
+            "Envía el comprobante a {correo_comprobante}. Te avisamos apenas registremos el pago." + firma,
+            "Datos para pagar tu plan",
+            [
+                "Hola {nombre}:",
+                "Gracias por contratar el plan {plan} para {empresa}.",
+                "<strong>Monto a pagar: {monto}</strong> ({periodo}). Paga por transferencia antes del {vence}.",
+                "Banco: {banco}<br>Titular: {titular}<br>RUT: {rut_titular}<br>Cuenta: {cuenta}<br>Referencia: {referencia}",
+                "Envía el comprobante a {correo_comprobante}. Te avisamos apenas registremos el pago.",
+            ],
+            vista_previa="El monto y los datos de la cuenta para transferir.",
+        ),
+        _plantilla(
+            "recordatorio_pago",
+            "Recordatorio: falta registrar el pago de tu plan {plan}",
+            ("nombre", "empresa", "plan", "monto", "referencia", "vence", "correo_comprobante", "enlace"),
+            "Hola {nombre}:\n\nTodavía no registramos el pago del plan {plan} de {empresa} por {monto} "
+            "(referencia {referencia}). Vence el {vence}.\n\n"
+            "Si ya pagaste, envía el comprobante a {correo_comprobante} y lo revisamos. "
+            "Los datos para transferir están aquí: {enlace}" + firma,
+            "Falta registrar tu pago",
+            [
+                "Hola {nombre}:",
+                "Todavía no registramos el pago del plan {plan} de {empresa} por {monto} (referencia {referencia}). "
+                "Vence el {vence}.",
+                "Si ya pagaste, envía el comprobante a {correo_comprobante} y lo revisamos.",
+            ],
+            ("Ver los datos para transferir", "enlace"),
+        ),
+        _plantilla(
+            "pago_recibido",
+            "Recibimos tu pago: plan {plan} de Abasto",
+            ("nombre", "empresa", "plan", "monto", "fecha_pago", "vigente_hasta"),
+            "Hola {nombre}:\n\nRecibimos tu pago de {monto} por el plan {plan} de {empresa} (registrado el {fecha_pago}).\n\n"
+            "Tu plan está vigente hasta el {vigente_hasta}. ¡Gracias!" + firma,
+            "Recibimos tu pago",
+            [
+                "Hola {nombre}:",
+                "Recibimos tu pago de {monto} por el plan {plan} de {empresa} (registrado el {fecha_pago}).",
+                "Tu plan está vigente hasta el {vigente_hasta}. ¡Gracias!",
+            ],
+        ),
+        _plantilla(
+            "renovacion_proxima",
+            "Tu plan {plan} de Abasto se renueva el {fecha_renovacion}",
+            ("nombre", "empresa", "plan", "fecha_renovacion", "monto", "enlace", "enlace_baja"),
+            "Hola {nombre}:\n\nEl contrato anual del plan {plan} de {empresa} se renueva el {fecha_renovacion}, por {monto}.\n\n"
+            "Si quieres cambiar de plan o tienes dudas, revisa tu contratación aquí: {enlace}" + firma,
+            "Tu plan se renueva pronto",
+            [
+                "Hola {nombre}:",
+                "El contrato anual del plan {plan} de {empresa} se renueva el {fecha_renovacion}, por {monto}.",
+                "Si quieres cambiar de plan o tienes dudas, revisa tu contratación.",
+            ],
+            ("Revisar mi contratación", "enlace"),
+        ),
+        _plantilla(
+            "resumen_matutino",
+            "Abastín: tu resumen del {fecha} en {empresa}",
+            ("nombre", "empresa", "fecha", "por_aprobar", "quiebres", "entregas_hoy", "enlace", "enlace_baja"),
+            "Buenos días, {nombre}. Te cuento cómo amaneció {empresa} este {fecha}:\n\n"
+            "- Órdenes por aprobar: {por_aprobar}\n- Productos en quiebre o por quebrar: {quiebres}\n"
+            "- Entregas esperadas hoy: {entregas_hoy}\n\nVer el detalle: {enlace}\n\nAbastín, de Abasto\n",
+            "Buenos días, {nombre}",
+            [
+                "Te cuento cómo amaneció {empresa}:",
+                "Órdenes por aprobar: <strong>{por_aprobar}</strong><br>"
+                "Productos en quiebre o por quebrar: <strong>{quiebres}</strong><br>"
+                "Entregas esperadas hoy: <strong>{entregas_hoy}</strong>",
+            ],
+            ("Ver el detalle", "enlace"),
+            "Los números los calcula Abasto con tus datos; yo solo te los cuento.",
+        ),
+        _plantilla(
+            "datos_sin_actualizar",
+            "Tus datos en Abasto no se actualizan hace {dias}",
+            ("nombre", "empresa", "dias", "ultima_actualizacion", "enlace", "enlace_baja"),
+            "Hola {nombre}:\n\nLos datos de {empresa} no se actualizan hace {dias} (última carga o sincronización: "
+            "{ultima_actualizacion}). Sin datos al día, las sugerencias de compra pierden precisión.\n\n"
+            "Sube una carga nueva o revisa la conexión aquí: {enlace}" + firma,
+            "Tus datos no están al día",
+            [
+                "Hola {nombre}:",
+                "Los datos de {empresa} no se actualizan hace {dias} (última carga o sincronización: {ultima_actualizacion}).",
+                "Sin datos al día, las sugerencias de compra pierden precisión.",
+            ],
+            ("Subir datos", "enlace"),
+        ),
+        _plantilla(
+            "canal_vinculado",
+            "Se vinculó tu {canal} a Abasto",
+            ("nombre", "canal", "destino", "fecha", "enlace_seguridad"),
+            "Hola {nombre}:\n\nEl {fecha} se vinculó {canal} ({destino}) a tu cuenta de Abasto. "
+            "Desde ahora Abastín puede escribirte por ahí.\n\n"
+            "Si no fuiste tú, desvincúlalo y cambia tu contraseña aquí: {enlace_seguridad}" + firma,
+            "Se vinculó tu {canal}",
+            [
+                "Hola {nombre}:",
+                "El {fecha} se vinculó {canal} ({destino}) a tu cuenta de Abasto. Desde ahora Abastín puede escribirte por ahí.",
+                "Si no fuiste tú, desvincúlalo y cambia tu contraseña.",
+            ],
+            ("Revisar mi seguridad", "enlace_seguridad"),
+        ),
+        _plantilla(
+            "nuevo_dispositivo",
+            "Entraste a Abasto desde un dispositivo nuevo",
+            ("nombre", "navegador", "lugar", "fecha", "enlace_seguridad"),
+            "Hola {nombre}:\n\nEl {fecha} entraste a Abasto desde {navegador}, cerca de {lugar}.\n\n"
+            "Si fuiste tú, no necesitas hacer nada. Si no, cierra las sesiones y cambia tu contraseña aquí: "
+            "{enlace_seguridad}" + firma,
+            "Entraste desde un dispositivo nuevo",
+            [
+                "Hola {nombre}:",
+                "El {fecha} entraste a Abasto desde {navegador}, cerca de {lugar}.",
+                "Si fuiste tú, no necesitas hacer nada. Si no, cierra las sesiones y cambia tu contraseña.",
+            ],
+            ("Revisar mi seguridad", "enlace_seguridad"),
+            "El lugar es aproximado: sale de la dirección IP y no lo guardamos.",
+        ),
+        _plantilla(
+            "resumen_fundador",
+            "[Abasto] Resumen del {fecha}",
+            ("fecha", "contrataciones", "pruebas_por_vencer", "pagos_pendientes", "alertas_abiertas", "reuniones", "enlace"),
+            "Resumen del {fecha}:\n\n- Contrataciones nuevas (últimas 24 h): {contrataciones}\n"
+            "- Pruebas que vencen en 7 días: {pruebas_por_vencer}\n- Pagos por registrar: {pagos_pendientes}\n"
+            "- Alertas abiertas: {alertas_abiertas}\n- Reuniones de hoy: {reuniones}\n\nAbrir /plataforma: {enlace}\n",
+            "Resumen del {fecha}",
+            [
+                "Contrataciones nuevas (últimas 24 h): <strong>{contrataciones}</strong><br>"
+                "Pruebas que vencen en 7 días: <strong>{pruebas_por_vencer}</strong><br>"
+                "Pagos por registrar: <strong>{pagos_pendientes}</strong><br>"
+                "Alertas abiertas: <strong>{alertas_abiertas}</strong><br>"
+                "Reuniones de hoy: <strong>{reuniones}</strong>",
+            ],
+            ("Abrir la plataforma", "enlace"),
+            vista_previa="Contrataciones, pruebas, pagos y alertas del día.",
+        ),
+    ]
+
+
+CATEGORIA_OPCIONAL: Mapping[str, str] = {
+    "resumen_matutino": "resumen_matutino",
+    "datos_sin_actualizar": "datos_sin_actualizar",
+    "renovacion_proxima": "renovacion",
+}
+"""Las plantillas opcionales y su categoría de preferencia. Todas las demás (cuenta, seguridad, pago, prueba y órdenes) son
+esenciales y siempre llegan. Los avisos del catálogo (`aviso`) ya tienen su preferencia por evento."""
+
+CATEGORIAS: Mapping[str, str] = {
+    "resumen_matutino": "Resumen matutino de Abastín",
+    "datos_sin_actualizar": "Aviso de datos sin actualizar",
+    "renovacion": "Aviso de renovación anual",
+}
+"""Las categorías opcionales que cada persona elige en su perfil, con el nombre que ve."""
 
 
 PLANTILLAS: Mapping[str, Plantilla] = _todas()
@@ -335,6 +645,10 @@ def _escapar_html(valor: str) -> str:
     return valor
 
 
+_ENLACE_SEGURO = re.compile(r"^(https://|http://(localhost|127\.0\.0\.1)(:\d+)?(/|$))", re.IGNORECASE)
+"""Todo campo `enlace*` se exige https (o localhost en local): nunca `javascript:` ni otro esquema, venga de donde venga."""
+
+
 def renderizar(codigo: str, datos: Mapping[str, str]) -> tuple[str, str, str]:
     """(asunto, texto, html) de la plantilla con `datos`. Un campo que falta o que sobra lanza `ErrorPlantilla`."""
     plantilla = PLANTILLAS.get(codigo)
@@ -345,6 +659,9 @@ def renderizar(codigo: str, datos: Mapping[str, str]) -> tuple[str, str, str]:
         faltan, sobran = sorted(plantilla.campos - nombres), sorted(nombres - plantilla.campos)
         raise ErrorPlantilla(f"{codigo}: faltan {faltan} y sobran {sobran}")
     limpios = {nombre: limpiar_linea(valor) for nombre, valor in datos.items()}
+    for nombre, valor in limpios.items():
+        if nombre.startswith("enlace") and not _ENLACE_SEGURO.match(valor):
+            raise ErrorPlantilla(f"{codigo}: {nombre} debe ser https:// (o http://localhost en local)")
     asunto = _CAMPO.sub(lambda m: limpios[m.group(1)], plantilla.asunto)
     texto = _CAMPO.sub(lambda m: limpios[m.group(1)], plantilla.texto)
     html = _CAMPO.sub(lambda m: _escapar_html(limpios[m.group(1)]), plantilla.html)

@@ -48,9 +48,10 @@ const planAntes = sql(`SELECT plan_id FROM abasto.plan_asignado WHERE empresa_id
 const canalAntes = sql(`SELECT abastin_canal_aprobacion FROM abasto.empresa WHERE id = '${empresaId}'`);
 const ponerPlan = (codigo) =>
   sql(`UPDATE abasto.plan_asignado SET plan_id = (SELECT id FROM app.plan_vigente('${codigo}')) WHERE empresa_id = '${empresaId}' AND hasta IS NULL`);
+// También las enviadas de otros recorridos: lo que va en camino cubre la necesidad y la revisión no propondría nada.
 const limpiarOc = () =>
   sql(
-    `UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = 'Limpieza del recorrido', aprobacion_token_hash = NULL, aprobacion_token_vence_en = NULL WHERE empresa_id = '${empresaId}' AND estado IN ('borrador', 'por_aprobar', 'aprobada')`,
+    `UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = 'Limpieza del recorrido', aprobacion_token_hash = NULL, aprobacion_token_vence_en = NULL WHERE empresa_id = '${empresaId}' AND estado IN ('borrador', 'por_aprobar', 'aprobada', 'enviada', 'recepcion_parcial')`,
   );
 const enviadas = () => Number(sql(`SELECT count(*) FROM abasto.orden_compra WHERE empresa_id = '${empresaId}' AND estado = 'enviada'`));
 
