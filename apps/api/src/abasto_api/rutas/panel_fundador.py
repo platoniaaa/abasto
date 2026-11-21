@@ -246,7 +246,7 @@ async def agendar(
 @enrutador.post(
     "/solicitudes_plan_pago/{solicitud_id}/integrar",
     status_code=204,
-    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOLICITUDES_GESTIONAR),
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOLICITUDES_GESTIONAR, reautenticar=True),
 )
 async def integrar(
     solicitud: Request,
@@ -268,7 +268,7 @@ async def integrar(
 
 @enrutador.post(
     "/solicitudes_plan_pago/{solicitud_id}/activar",
-    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR),
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR, reautenticar=True),
 )
 async def activar(
     solicitud: Request,
@@ -345,7 +345,11 @@ async def listar_accesos(solicitud: Request, empresa_id: UUID | None = None) -> 
         return await panel.listar_accesos(sesion, empresa_id=empresa_id)
 
 
-@enrutador.post("/accesos_soporte", status_code=201, dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOPORTE_PEDIR))
+@enrutador.post(
+    "/accesos_soporte",
+    status_code=201,
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOPORTE_PEDIR, reautenticar=True),
+)
 async def pedir_acceso(
     solicitud: Request, cuerpo: PedirAcceso, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, UUID]:
@@ -451,7 +455,7 @@ async def ver_topes_ia(solicitud: Request) -> list[dict[str, Any]]:
         return await planes.topes_ia(sesion)
 
 
-@enrutador.put("/topes_ia", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
+@enrutador.put("/topes_ia", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR, reautenticar=True))
 async def guardar_tope_ia(
     solicitud: Request, cuerpo: TopeIaEntrada, revision: Annotated[int, Depends(exigir_if_match)]
 ) -> list[dict[str, Any]]:
@@ -515,7 +519,7 @@ _NOMBRE_PLAN = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": 
 @enrutador.post(
     "/empresas/{empresa_id}/suspender",
     status_code=204,
-    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER, reautenticar=True),
 )
 async def suspender(
     solicitud: Request,
@@ -550,7 +554,7 @@ async def suspender(
 @enrutador.post(
     "/empresas/{empresa_id}/reactivar",
     status_code=204,
-    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER, reautenticar=True),
 )
 async def reactivar(
     solicitud: Request,
@@ -573,7 +577,9 @@ async def reactivar(
     )
 
 
-@enrutador.post("/empresas/{empresa_id}/plan", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
+@enrutador.post(
+    "/empresas/{empresa_id}/plan", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR, reautenticar=True)
+)
 async def cambiar_plan(
     solicitud: Request, empresa_id: UUID, cuerpo: CambiarPlan, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, UUID]:

@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field, SecretStr
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, registrar_ruta_publica_con_token
-from abasto_api.autenticacion.tasa import LimiteTasa
+from abasto_api.autenticacion.reautenticacion import segunda_clave_obligatoria, verificar_reautenticacion_con_codigo
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
 from abasto_api.conectores import servicio, webhook
 from abasto_api.conectores.cifrado import ClaveCifrado
@@ -37,6 +37,7 @@ from abasto_api.conectores.registro import TipoConector
 from abasto_api.controles import dependencias_de_empresa, dependencias_de_plataforma
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.ip_cliente import ip_del_cliente
 from abasto_api.permisos import Accion
 from abasto_api.planes import ClaveFuncion, exigir_funcion, funcion_habilitada
 from abasto_api.revision_fila import RespuestaEditable, exigir_if_match
@@ -47,11 +48,11 @@ enrutador_plataforma = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
 _VER = dependencias_de_empresa(Accion.EMPRESA_VER)
 _EDITAR = dependencias_de_empresa(Accion.EMPRESA_EDITAR)
+_EDITAR_CREDENCIALES = dependencias_de_empresa(Accion.EMPRESA_EDITAR, reautenticar=True)
+"""Cambiar credenciales o el secreto del receptor es delicado: pide la reautenticación con código (B10; 06 RF-SEG-012)."""
 
 RUTA_ENTRADA = "/api/v1/integraciones/entrada/{receptor}/{tipo}"
 registrar_ruta_publica_con_token("POST", RUTA_ENTRADA)
-TASA_ENTRADA_POR_IP = LimiteTasa("tasa_webhooks_por_minuto", 600, 60)
-"""06 §límites: 600 por minuto y origen. TODO(definitiva): leer el valor de `configuracion_plataforma`."""
 
 Credencial = Annotated[SecretStr, Field(max_length=2000)]
 NombreCampo = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[a-z_]+$")]
@@ -120,7 +121,15 @@ async def listar(solicitud: Request) -> dict[str, Any]:
 
 @enrutador.post("/conectores", status_code=201, dependencies=_EDITAR)
 async def crear(solicitud: Request, cuerpo: ConectorNuevo) -> JSONResponse:
-    """Crea el conector. Las credenciales se guardan cifradas; el receptor trae `secreto_firma` solo en esta respuesta."""
+    """Crea el conector. Las credenciales se guardan cifradas; el receptor trae `secreto_firma` solo en esta respuesta.
+
+    Con credenciales, o si es el receptor (que nace con su secreto de firma), pide la reautenticación con código (B10).
+    """
+    if cuerpo.credenciales or cuerpo.tipo == "webhook":
+        claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
+        verificar_reautenticacion_con_codigo(
+            _identidad(solicitud), claves.reautenticacion_vigencia_minutos, segunda_clave_obligatoria(solicitud)
+        )
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         await exigir_funcion(sesion, ClaveFuncion.CONECTORES)
         conector, secreto = await servicio.crear(
@@ -164,7 +173,7 @@ async def borrar(solicitud: Request, conector_id: UUID, revision: Annotated[int,
         await servicio.borrar(sesion, conector_id, revision)
 
 
-@enrutador.post("/conectores/{conector_id}/credenciales", dependencies=_EDITAR)
+@enrutador.post("/conectores/{conector_id}/credenciales", dependencies=_EDITAR_CREDENCIALES)
 async def credenciales(solicitud: Request, conector_id: UUID, cuerpo: Credenciales) -> Any:
     """Reemplaza las credenciales. La respuesta trae solo su pista (los últimos 4 caracteres)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
@@ -174,7 +183,7 @@ async def credenciales(solicitud: Request, conector_id: UUID, cuerpo: Credencial
         )
 
 
-@enrutador.post("/conectores/{conector_id}/rotar_secreto", dependencies=_EDITAR)
+@enrutador.post("/conectores/{conector_id}/rotar_secreto", dependencies=_EDITAR_CREDENCIALES)
 async def rotar_secreto(solicitud: Request, conector_id: UUID) -> Any:
     """El receptor recibe un secreto de firma nuevo (se muestra esta única vez); el anterior deja de servir."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
@@ -203,6 +212,13 @@ async def sincronizar(solicitud: Request, conector_id: UUID) -> Any:
         )
 
 
+async def _rechazar_sin_firma(solicitud: Request) -> ErrorAbasto:
+    """Cuenta el envío sin firma válida contra la IP del cliente (429 si se pasó) y devuelve el 401 del receptor."""
+    claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
+    solicitud.app.state.limitador.consumir(claves.limite("tasa_webhooks_por_minuto"), ip_del_cliente(solicitud))
+    return ErrorAbasto(CodigoError.NO_AUTENTICADO, mensaje="Firma inválida o receptor inexistente.")
+
+
 @enrutador.post(RUTA_ENTRADA.removeprefix("/api/v1"))
 async def entrada(
     solicitud: Request,
@@ -212,14 +228,13 @@ async def entrada(
     """El receptor genérico: un CSV, un Excel o `{"filas": [...]}` firmado con HMAC (`X-Abasto-Firma`). 401 si la firma no sirve.
 
     `Idempotency-Key` (opcional) identifica el envío; sin ella, la huella del cuerpo. El mismo envío se procesa una sola vez.
+    Solo los envíos sin firma válida cuentan contra la IP real (`tasa_webhooks_por_minuto`): detrás del proxy de la nube todos
+    los integradores comparten la IP, y la basura de uno no debe cortar los receptores de las demás empresas.
     """
-    solicitud.app.state.limitador.consumir(
-        TASA_ENTRADA_POR_IP, solicitud.client.host if solicitud.client is not None else "desconocido"
-    )
     cuerpo = await solicitud.body()
     abierto = webhook.abrir_receptor(receptor)
     if abierto is None:
-        raise ErrorAbasto(CodigoError.NO_AUTENTICADO, mensaje="Firma inválida o receptor inexistente.")
+        raise await _rechazar_sin_firma(solicitud)
     empresa_id, conector_id = abierto
     contexto = ContextoC7(
         empresa_id=empresa_id,
@@ -234,8 +249,10 @@ async def entrada(
     async with sesion_de_empresa(solicitud.app.state.motores.api, contexto) as sesion:
         secreto = await servicio.secreto_del_receptor(sesion, clave_de(solicitud), conector_id)
         firma = solicitud.headers.get(webhook.CABECERA_FIRMA)
-        if secreto is None or not webhook.firma_valida(secreto, cuerpo, firma):
-            raise ErrorAbasto(CodigoError.NO_AUTENTICADO, mensaje="Firma inválida o receptor inexistente.")
+        valida = secreto is not None and webhook.firma_valida(secreto, cuerpo, firma)
+    if not valida:
+        raise await _rechazar_sin_firma(solicitud)
+    async with sesion_de_empresa(solicitud.app.state.motores.api, contexto) as sesion:
         if not await funcion_habilitada(sesion, ClaveFuncion.CONECTORES):
             raise ErrorAbasto(CodigoError.FUNCION_NO_HABILITADA, detalle={"funcion": ClaveFuncion.CONECTORES.value})
         if not cuerpo:

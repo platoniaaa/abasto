@@ -9,7 +9,7 @@ del token firmado (RF-PLAT-012.CA4).
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import text
@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.autenticacion.contexto import ContextoSolicitud, armar_contexto_de_empresa
+from abasto_api.autenticacion.reautenticacion import verificar_reautenticacion_con_codigo
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
 from abasto_api.claves import ClavesSolicitud
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -69,9 +70,22 @@ def empresa_sugerida(empresas: Sequence[EmpresaDelUsuario], ultima_empresa_id: U
     return ordenar_empresas(empresas)[0].empresa_id
 
 
-def reautenticacion_vigente(reauth_en: datetime | None, claves: ClavesSolicitud, ahora: datetime) -> bool:
-    """La misma regla de `exigir_reautenticacion`: `reauth_en` de hace `reautenticacion_vigencia_minutos` o menos."""
-    return reauth_en is not None and ahora - reauth_en <= timedelta(minutes=claves.reautenticacion_vigencia_minutos)
+def reautenticacion_vigente(
+    identidad: ContextoSolicitud,
+    claves: ClavesSolicitud,
+    ahora: datetime,
+    *,
+    obligatoria: bool = False,
+    contexto_empresa: ContextoC7 | None = None,
+) -> bool:
+    """La misma regla de `exigir_reautenticacion_con_codigo` (B10): con la segunda clave activa, o exigida a quien es
+    Administrador de la empresa activa, solo vale un código reciente (`mfa_en`); si no, también la contraseña (`reauth_en`)."""
+    con_rol = identidad if contexto_empresa is None else replace(identidad, contexto=contexto_empresa)
+    try:
+        verificar_reautenticacion_con_codigo(con_rol, claves.reautenticacion_vigencia_minutos, obligatoria, ahora)
+    except ErrorAbasto:
+        return False
+    return True
 
 
 def contexto_de_usuario_de(identidad: ContextoSolicitud) -> ContextoC7:
@@ -114,7 +128,12 @@ async def _empresa_activa(motor: AsyncEngine, contexto: ContextoC7, empresa: Emp
 
 
 async def armar_sesion(
-    motor: AsyncEngine, identidad: ContextoSolicitud, claves: ClavesSolicitud, ahora: datetime | None = None
+    motor: AsyncEngine,
+    identidad: ContextoSolicitud,
+    claves: ClavesSolicitud,
+    ahora: datetime | None = None,
+    *,
+    segunda_clave_obligatoria: bool = False,
 ) -> RespuestaSesion:
     """`GET /api/v1/sesion`: la persona, sus empresas, la empresa activa del token y lo que la web debe pedirle."""
     async with sesion_de_empresa(motor, contexto_de_usuario_de(identidad)) as sesion:
@@ -124,6 +143,7 @@ async def armar_sesion(
 
     activa: EmpresaActiva | None = None
     no_disponible: EmpresaNoDisponible | None = None
+    contexto: ContextoC7 | None = None
     if identidad.emp is not None and not identidad.sa:
         try:
             contexto = await armar_contexto_de_empresa(motor, identidad, identidad.emp)
@@ -153,7 +173,9 @@ async def armar_sesion(
         empresas=empresas,
         terminos_pendientes=identidad.terminos_pendientes,
         terminos_version_vigente=identidad.terminos_version_vigente,
-        requiere_reautenticacion=not reautenticacion_vigente(identidad.reauth_en, claves, ahora or datetime.now(UTC)),
+        requiere_reautenticacion=not reautenticacion_vigente(
+            identidad, claves, ahora or datetime.now(UTC), obligatoria=segunda_clave_obligatoria, contexto_empresa=contexto
+        ),
     )
 
 

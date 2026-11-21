@@ -9290,7 +9290,7 @@
         ]
       },
       "post": {
-        "description": "Crea el conector. Las credenciales se guardan cifradas; el receptor trae `secreto_firma` solo en esta respuesta.",
+        "description": "Crea el conector. Las credenciales se guardan cifradas; el receptor trae `secreto_firma` solo en esta respuesta.\n\nCon credenciales, o si es el receptor (que nace con su secreto de firma), pide la reautenticación con código (B10).",
         "operationId": "crear_api_v1_conectores_post",
         "requestBody": {
           "content": {
@@ -9968,7 +9968,7 @@
     },
     "/api/v1/integraciones/entrada/{receptor}/{tipo}": {
       "post": {
-        "description": "El receptor genérico: un CSV, un Excel o `{\"filas\": [...]}` firmado con HMAC (`X-Abasto-Firma`). 401 si la firma no sirve.\n\n`Idempotency-Key` (opcional) identifica el envío; sin ella, la huella del cuerpo. El mismo envío se procesa una sola vez.",
+        "description": "El receptor genérico: un CSV, un Excel o `{\"filas\": [...]}` firmado con HMAC (`X-Abasto-Firma`). 401 si la firma no sirve.\n\n`Idempotency-Key` (opcional) identifica el envío; sin ella, la huella del cuerpo. El mismo envío se procesa una sola vez.\nSolo los envíos sin firma válida cuentan contra la IP real (`tasa_webhooks_por_minuto`): detrás del proxy de la nube todos\nlos integradores comparten la IP, y la basura de uno no debe cortar los receptores de las demás empresas.",
         "operationId": "entrada_api_v1_integraciones_entrada__receptor___tipo__post",
         "parameters": [
           {

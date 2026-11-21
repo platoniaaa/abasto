@@ -730,6 +730,8 @@ export interface paths {
         /**
          * Crear
          * @description Crea el conector. Las credenciales se guardan cifradas; el receptor trae `secreto_firma` solo en esta respuesta.
+         *
+         *     Con credenciales, o si es el receptor (que nace con su secreto de firma), pide la reautenticación con código (B10).
          */
         post: operations["crear_api_v1_conectores_post"];
         delete?: never;
@@ -979,6 +981,8 @@ export interface paths {
          * @description El receptor genérico: un CSV, un Excel o `{"filas": [...]}` firmado con HMAC (`X-Abasto-Firma`). 401 si la firma no sirve.
          *
          *     `Idempotency-Key` (opcional) identifica el envío; sin ella, la huella del cuerpo. El mismo envío se procesa una sola vez.
+         *     Solo los envíos sin firma válida cuentan contra la IP real (`tasa_webhooks_por_minuto`): detrás del proxy de la nube todos
+         *     los integradores comparten la IP, y la basura de uno no debe cortar los receptores de las demás empresas.
          */
         post: operations["entrada_api_v1_integraciones_entrada__receptor___tipo__post"];
         delete?: never;

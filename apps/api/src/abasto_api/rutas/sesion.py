@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, contexto_de_cambio_de_empresa, contexto_de_sesion
+from abasto_api.autenticacion.reautenticacion import segunda_clave_obligatoria
 from abasto_api.cuentas.sesion import armar_sesion, fijar_empresa_activa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.cuentas import RespuestaSesion
@@ -21,7 +22,7 @@ enrutador = APIRouter(tags=["sesion"])
 async def _responder(solicitud: Request, identidad: ContextoSolicitud) -> RespuestaSesion:
     motor = solicitud.app.state.motores.api
     claves = await solicitud.app.state.claves_solicitud.vigentes(motor)
-    return await armar_sesion(motor, identidad, claves)
+    return await armar_sesion(motor, identidad, claves, segunda_clave_obligatoria=segunda_clave_obligatoria(solicitud))
 
 
 @enrutador.get("/sesion", response_model=RespuestaSesion)

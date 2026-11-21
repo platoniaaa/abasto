@@ -243,7 +243,9 @@ async def listar_accesos(solicitud: Request) -> list[dict[str, Any]]:
         return await de_la_empresa.mis_accesos(sesion)
 
 
-@enrutador.post("/accesos_soporte", status_code=201, dependencies=dependencias_de_empresa(Accion.SOPORTE_AUTORIZAR))
+@enrutador.post(
+    "/accesos_soporte", status_code=201, dependencies=dependencias_de_empresa(Accion.SOPORTE_AUTORIZAR, reautenticar=True)
+)
 async def dar_acceso(
     solicitud: Request, cuerpo: AccesoDirecto, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, UUID]:
@@ -256,7 +258,9 @@ async def dar_acceso(
 
 
 @enrutador.post(
-    "/accesos_soporte/{acceso_id}/autorizar", status_code=204, dependencies=dependencias_de_empresa(Accion.SOPORTE_AUTORIZAR)
+    "/accesos_soporte/{acceso_id}/autorizar",
+    status_code=204,
+    dependencies=dependencias_de_empresa(Accion.SOPORTE_AUTORIZAR, reautenticar=True),
 )
 async def autorizar(
     solicitud: Request,
