@@ -385,6 +385,14 @@ def test_la_revision_diaria_corre_a_su_hora_una_vez_al_dia(cuentas: Any, trabaja
         "SELECT actor_tipo FROM abasto.auditoria WHERE empresa_id = %(e)s AND accion = 'abastin.revision_hecha'", e=empresa
     )
     assert creador == "sistema"
+    # Cada propuesta nueva deja el aviso «orden lista para aprobar» al dueño (sale por push si lo activó), una sola vez.
+    sql = (
+        "SELECT count(*), count(DISTINCT entidad_id) FROM abasto.notificacion"
+        " WHERE evento = 'oc.por_aprobar' AND empresa_id = %(e)s"
+    )
+    assert tuple(cuentas.filas(sql, e=empresa)[0]) == (2, 2)
+    _revisar(cuentas, cab)  # rehacer los mismos borradores no vuelve a avisar
+    assert tuple(cuentas.filas(sql, e=empresa)[0]) == (2, 2)
     # Ya revisada hoy: la pasada siguiente no la vuelve a revisar.
     antes = cuentas.valor("SELECT abastin_revision_ultima_en FROM abasto.empresa WHERE id = %(e)s", e=empresa)
     trabajador.revision_diaria()

@@ -1338,6 +1338,57 @@
         "title": "CifrasPlan",
         "type": "object"
       },
+      "ClavePush": {
+        "properties": {
+          "clave_publica": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clave Publica"
+          },
+          "disponible": {
+            "title": "Disponible",
+            "type": "boolean"
+          },
+          "simulada": {
+            "title": "Simulada",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "disponible",
+          "simulada",
+          "clave_publica"
+        ],
+        "title": "ClavePush",
+        "type": "object"
+      },
+      "ClavesSuscripcion": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "pattern": "^[A-Za-z0-9_-]{16,32}$",
+            "title": "Auth",
+            "type": "string"
+          },
+          "p256dh": {
+            "pattern": "^[A-Za-z0-9_-]{80,100}$",
+            "title": "P256Dh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "title": "ClavesSuscripcion",
+        "type": "object"
+      },
       "CodigoEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -2771,6 +2822,23 @@
         "title": "EmpresaSalida",
         "type": "object"
       },
+      "EndpointSuscripcion": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "maxLength": 1000,
+            "minLength": 12,
+            "pattern": "^https://\\S+$",
+            "title": "Endpoint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "title": "EndpointSuscripcion",
+        "type": "object"
+      },
       "EnlaceEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -3047,6 +3115,30 @@
           "uso"
         ],
         "title": "EstadoAbastin",
+        "type": "object"
+      },
+      "EstadoPush": {
+        "properties": {
+          "activas": {
+            "title": "Activas",
+            "type": "integer"
+          },
+          "esta": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Esta"
+          }
+        },
+        "required": [
+          "activas"
+        ],
+        "title": "EstadoPush",
         "type": "object"
       },
       "ExtenderPrueba": {
@@ -4111,6 +4203,51 @@
           "contacto_correo"
         ],
         "title": "NuevaSolicitud",
+        "type": "object"
+      },
+      "NuevaSuscripcion": {
+        "additionalProperties": false,
+        "properties": {
+          "claves": {
+            "$ref": "#/components/schemas/ClavesSuscripcion"
+          },
+          "endpoint": {
+            "maxLength": 1000,
+            "minLength": 12,
+            "pattern": "^https://\\S+$",
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "expira_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira En"
+          },
+          "navegador": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Navegador"
+          }
+        },
+        "required": [
+          "endpoint",
+          "claves"
+        ],
+        "title": "NuevaSuscripcion",
         "type": "object"
       },
       "NumeroEntrada": {
@@ -5803,6 +5940,39 @@
           "portal_url"
         ],
         "title": "ProveedorSalida",
+        "type": "object"
+      },
+      "PushEnviado": {
+        "properties": {
+          "creado_en": {
+            "title": "Creado En",
+            "type": "string"
+          },
+          "cuerpo": {
+            "title": "Cuerpo",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "creado_en",
+          "titulo",
+          "cuerpo",
+          "url"
+        ],
+        "title": "PushEnviado",
         "type": "object"
       },
       "QuitarEntrada": {
@@ -10202,6 +10372,32 @@
         "summary": "Consultar Baja",
         "tags": [
           "correos"
+        ]
+      }
+    },
+    "/api/v1/dev/push": {
+      "get": {
+        "description": "Solo en local: lo que el trabajador «mandó» por push a esta persona en esta empresa.",
+        "operationId": "bandeja_push_api_v1_dev_push_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PushEnviado"
+                  },
+                  "title": "Response Bandeja Push Api V1 Dev Push Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Bandeja Push",
+        "tags": [
+          "push"
         ]
       }
     },
@@ -14687,6 +14883,27 @@
         ]
       }
     },
+    "/api/v1/push/clave": {
+      "get": {
+        "operationId": "clave_push_api_v1_push_clave_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClavePush"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clave Push",
+        "tags": [
+          "push"
+        ]
+      }
+    },
     "/api/v1/recepciones": {
       "post": {
         "description": "Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`.",
@@ -16767,6 +16984,148 @@
         "summary": "Eliminar",
         "tags": [
           "usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/yo/push": {
+      "get": {
+        "operationId": "estado_push_api_v1_usuarios_yo_push_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoPush"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Estado Push",
+        "tags": [
+          "push"
+        ]
+      },
+      "post": {
+        "operationId": "guardar_push_api_v1_usuarios_yo_push_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuevaSuscripcion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoPush"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Push",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/api/v1/usuarios/yo/push/consultar": {
+      "post": {
+        "operationId": "consultar_push_api_v1_usuarios_yo_push_consultar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointSuscripcion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoPush"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultar Push",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/api/v1/usuarios/yo/push/quitar": {
+      "post": {
+        "operationId": "quitar_push_api_v1_usuarios_yo_push_quitar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointSuscripcion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoPush"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quitar Push",
+        "tags": [
+          "push"
         ]
       }
     }

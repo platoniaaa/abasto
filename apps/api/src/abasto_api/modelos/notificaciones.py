@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP
 
 from abasto_api.modelos.base import Base
-from abasto_api.modelos.bloques import BloqueAutoriaInsercion, BloqueEmpresa
+from abasto_api.modelos.bloques import BloqueAutoriaEditable, BloqueAutoriaInsercion, BloqueEmpresa
 
 _UUID_AUTOMATICO = text("gen_random_uuid()")
 
@@ -56,3 +56,27 @@ class Notificacion(BloqueEmpresa, BloqueAutoriaInsercion, Base):
     correo_intentos: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     cantidad_agrupada: Mapped[int] = mapped_column(server_default=text("1"))
     agrupacion_clave: Mapped[str | None] = mapped_column(Text)
+
+
+class SuscripcionPush(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """La suscripción Web Push de una persona en una empresa (proto/pwa). La RLS la deja ver solo a su dueña y al trabajador."""
+
+    __tablename__ = "suscripcion_push"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "usuario_id", "endpoint"),
+        CheckConstraint(r"endpoint ~ '^https://[^\s]+$' AND length(endpoint) <= 1000", name="endpoint_formato"),
+        CheckConstraint("clave_p256dh ~ '^[A-Za-z0-9_-]{80,100}$'", name="clave_p256dh_formato"),
+        CheckConstraint("clave_auth ~ '^[A-Za-z0-9_-]{16,32}$'", name="clave_auth_formato"),
+        CheckConstraint("navegador IS NULL OR length(navegador) <= 80", name="navegador_largo"),
+        Index("ix_suscripcion_push_usuario_id", "usuario_id"),
+        {"info": {"modulo": "plataforma"}},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    usuario_id: Mapped[UUID] = mapped_column(ForeignKey("abasto.usuario.id", ondelete="CASCADE"))
+    endpoint: Mapped[str] = mapped_column(Text)
+    clave_p256dh: Mapped[str] = mapped_column(Text)
+    clave_auth: Mapped[str] = mapped_column(Text)
+    navegador: Mapped[str | None] = mapped_column(Text)
+    expira_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    ultimo_envio_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))

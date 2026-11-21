@@ -681,6 +681,20 @@ app.usuario_actual()`. El webhook la busca entre empresas solo con `app.canal_av
 
 Índice: `(visto_en)`. La API con `app.usuario_actual()` (la anota el gancho de entrada de Better Auth); el trabajador, en contexto de plataforma, solo lee `id`, `usuario_id` y `visto_en` y borra (la purga). La usa el correo «entraste desde un dispositivo nuevo», que es de la cuenta (sin `empresa_id`).
 
+**`suscripcion_push`** · [T][AE] · RLS: T, más la restrictiva de la persona para la API (`usuario_id = app.usuario_actual()`) · Las suscripciones Web Push de la app instalable (proto/pwa)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `usuario` (borrado en cascada). Único `(empresa_id, usuario_id, endpoint)` |
+| `endpoint` | `text` | no | `https://`, hasta 1000. Dirección de capacidad: nunca vuelve en una respuesta ni va en una URL |
+| `clave_p256dh` | `text` | no | base64url (80 a 100) |
+| `clave_auth` | `text` | no | base64url (16 a 32) |
+| `navegador` | `text` | sí | Nombre legible, sin versión (hasta 80) |
+| `expira_en` | `timestamptz` | sí | La que entrega el navegador; pasada, `push.enviar` la borra |
+| `ultimo_envio_en` | `timestamptz` | sí | Lo marca `push.enviar` |
+
+Índice: `(usuario_id)`. La API (`cuenta.propia`) ve y cambia solo las de la persona en la empresa activa; el trabajador lee las de la empresa del contexto, marca `ultimo_envio_en` y borra las vencidas (404/410 del servicio de push).
+
 **`membresia`** · [T] [AE] · RLS: E, Sp, Pl-L
 
 | Columna | Tipo | Nulo | Regla |

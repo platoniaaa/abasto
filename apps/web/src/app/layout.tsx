@@ -1,9 +1,10 @@
 import "./globals.css";
 
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 
+import { RegistroServiceWorker } from "../componentes/app/RegistroServiceWorker";
 import { textoFranja, textoPie } from "../lib/ambiente";
 import { leerConfiguracionWeb, METAS_CONFIGURACION } from "../lib/configuracion";
 import { CABECERA_SOLICITUD, META_SOLICITUD, nuevaSolicitud } from "../lib/monitoreo";
@@ -11,7 +12,17 @@ import { CABECERA_SOLICITUD, META_SOLICITUD, nuevaSolicitud } from "../lib/monit
 export const metadata: Metadata = {
   title: "Abasto",
   description: "Abasto te dice qué comprar, cuánto y cuándo.",
-  icons: { icon: "/marca/favicon.png", apple: "/marca/abasto-logo-icono.png" },
+  icons: { icon: "/marca/favicon.png", apple: "/iconos/apple-touch-icon.png" },
+  // App instalable (proto/pwa): en iPhone, abierta desde el ícono, se ve sin la barra de Safari y con el nombre corto.
+  appleWebApp: { capable: true, title: "Abasto", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0E5A74",
 };
 
 export default async function LayoutRaiz({ children }: { children: ReactNode }) {
@@ -35,6 +46,7 @@ export default async function LayoutRaiz({ children }: { children: ReactNode }) 
         {franja && <div className="franja">{franja}</div>}
         <div className="raiz">{children}</div>
         <footer>{textoPie(configuracion.version)}</footer>
+        <RegistroServiceWorker />
       </body>
     </html>
   );

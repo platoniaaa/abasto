@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { type Accion, type Actor, puede } from "../../lib/permisos";
+import { limpiarDispositivo, soltarSuscripcionAjena } from "../../componentes/app/dispositivo";
+import { InvitacionInstalar } from "../../componentes/app/InvitacionInstalar";
 import { salir } from "./acciones";
+import { consultarSuscripcion, quitarSuscripcion } from "./perfil/acciones_push";
 import { PanelAbastin, type Uso, abrirAbastin } from "./PanelAbastin";
 
 // Cada entrada del menú pide una acción de la matriz: el Comprador no ve Configuración y el Encargado tampoco ve Cargas.
@@ -60,6 +63,15 @@ export function MarcoFlujo({
   const base = ENLACES.filter((e) => rol === null || puede(e.accion, rol));
   const enlaces = [...base.filter((e) => e.ruta !== "/indicadores" && e.ruta !== "/configuracion"), ...extras.filter((e) => e.ruta === "/traslados"), ...base.filter((e) => e.ruta === "/indicadores"), ...extras.filter((e) => e.ruta !== "/traslados"), ...base.filter((e) => e.ruta === "/configuracion")];
   const [abierto, setAbierto] = useState(false);
+  // Un teléfono compartido o un cambio de empresa: el push de este navegador queda solo para quien está aquí (proto/pwa).
+  // En modo soporte no se toca: no es la persona dueña de la suscripción.
+  useEffect(() => {
+    if (soporte) return;
+    void soltarSuscripcionAjena(async (endpoint) => {
+      const r = await consultarSuscripcion(endpoint);
+      return r.ok ? { ok: true, esta: r.estado.esta ?? undefined } : { ok: false };
+    });
+  }, [empresa, soporte]);
   return (
     <div className="app">
       <a className="saltar" href="#contenido">
@@ -79,6 +91,12 @@ export function MarcoFlujo({
               </Link>
             </li>
           ))}
+          <li className="solo-movil">
+            <Link href="/perfil" aria-current={actual.startsWith("/perfil") ? "page" : undefined} onClick={() => setAbierto(false)}>
+              <Icono trazo="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" />
+              Mi perfil
+            </Link>
+          </li>
           <li>
             <button type="button" onClick={() => abrirAbastin()}>
               <Icono trazo={TRAZO_ABASTIN} />
@@ -102,15 +120,26 @@ export function MarcoFlujo({
               <Icono trazo={TRAZO_ABASTIN} />
               <span className="txt-btn">Abastin</span>
             </button>
-            <form action={salir}>
-              <button className="btn fantasma peq" type="submit">
-                Cerrar sesión
+            <Link className="btn fantasma peq solo-ancho" href="/perfil">
+              Mi perfil
+            </Link>
+            <form
+              action={async () => {
+                // Antes de cerrar la sesión: sin cachés, sin push en este navegador (proto/pwa).
+                await limpiarDispositivo(quitarSuscripcion);
+                await salir();
+              }}
+            >
+              <button className="btn fantasma peq" type="submit" aria-label="Cerrar sesión">
+                <span className="txt-largo">Cerrar sesión</span>
+                <span className="txt-corto">Salir</span>
               </button>
             </form>
           </div>
         </header>
         {soporte}
         {aviso}
+        <InvitacionInstalar />
         <main id="contenido" tabIndex={-1}>
           {children}
         </main>

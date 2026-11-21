@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
+import { NotificacionesPush } from "./NotificacionesPush";
 
 type Categoria = { codigo: string; nombre: string; activo: boolean };
 
@@ -18,12 +19,16 @@ async function guardar(datos: FormData) {
 
 export default async function Perfil({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { ok, error } = await searchParams;
-  const r = await llamarApi<{ categorias: Categoria[] }>("/api/v1/usuarios/yo/correos_opcionales");
+  const [r, push] = await Promise.all([
+    llamarApi<{ categorias: Categoria[] }>("/api/v1/usuarios/yo/correos_opcionales"),
+    llamarApi<{ disponible: boolean; simulada: boolean; clave_publica: string | null }>("/api/v1/push/clave"),
+  ]);
   return (
     <>
       <h1>Mi perfil</h1>
       {ok && <Aviso variante="exito">Guardamos tus correos.</Aviso>}
       {error && <Aviso variante="error">{error}</Aviso>}
+      {push.ok && <NotificacionesPush disponible={push.datos.disponible} simulada={push.datos.simulada} clavePublica={push.datos.clave_publica} />}
       <form className="tarjeta mt" action={guardar}>
         <h2>Correos opcionales</h2>
         <p className="sec">Los correos de tu cuenta, seguridad, pagos, prueba y órdenes siempre llegan.</p>

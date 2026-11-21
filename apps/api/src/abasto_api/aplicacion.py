@@ -55,6 +55,7 @@ from abasto_api.rutas import (
     plan_y_soporte,
     precios,
     proveedor_publico,
+    push,
     registro,
     salud,
     sesion,
@@ -295,6 +296,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(traslados_sugeridos.enrutador)
     enrutador.include_router(traslados.enrutador)
     enrutador.include_router(motor.enrutador)
+    enrutador.include_router(push.enrutador)
     enrutador.include_router(conectores.enrutador)
     enrutador.include_router(conectores.enrutador_plataforma)
     enrutador.include_router(canales_webhook.enrutador)

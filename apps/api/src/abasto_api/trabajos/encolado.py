@@ -16,6 +16,7 @@ from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion
 from abasto_api.solicitud import solicitud_o_nueva
 from abasto_api.trabajos.correo import COLA_CORREO, NOMBRE_TRABAJO
+from abasto_api.trabajos.push import encolar_push
 
 
 class Encolador(Protocol):
@@ -84,6 +85,10 @@ class EncoladorProcrastinate:
             disparado_por=disparado_por,
             revision=revision,
         )
+
+    async def encolar_push(self, *, empresa_id: UUID, notificacion_id: UUID) -> None:
+        """Encola `push.enviar` para un aviso de la bandeja (proto/pwa)."""
+        await encolar_push(self._cola, empresa_id=empresa_id, notificacion_id=notificacion_id)
 
 
 def crear_cola_de_encolado(config: Configuracion, claves: ClavesPlataforma) -> procrastinate.App:

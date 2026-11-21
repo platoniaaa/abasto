@@ -30,7 +30,7 @@ from abasto_api.modelos.equipo import (
     Sucursal,
 )
 from abasto_api.modelos.maestros import Feriado
-from abasto_api.modelos.notificaciones import Notificacion
+from abasto_api.modelos.notificaciones import Notificacion, SuscripcionPush
 from abasto_api.modelos.operacion import EnvioCorreo
 from abasto_api.modelos.planes_y_soporte import AccesoSoporte, AlertaPlataforma, PlanAsignado, SolicitudPlanPago
 from abasto_api.modelos.plataforma import ConfiguracionPlataforma, Empresa, Plan, Usuario
@@ -52,6 +52,7 @@ __all__ = [
     "Membresia",
     "MembresiaSucursal",
     "Notificacion",
+    "SuscripcionPush",
     "Plan",
     "PlanAsignado",
     "PreferenciaAviso",

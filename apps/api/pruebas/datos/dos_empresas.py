@@ -408,6 +408,15 @@ def _reunion(con: Con, e: EmpresaDelConjunto, n: int) -> None:
     )
 
 
+def _suscripcion_push(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """La suscripción push sintética del Administrador (proto/pwa): un endpoint distinto por empresa."""
+    con.execute(
+        "INSERT INTO abasto.suscripcion_push (empresa_id, usuario_id, endpoint, clave_p256dh, clave_auth) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (e.id, e.administrador, f"https://push.invalid/local/empresa-{n}", "B" + "A" * 86, "A" * 22),
+    )
+
+
 _ORDEN: tuple[Fabrica, ...] = (
     _catalogo,
     _movimientos,
@@ -418,6 +427,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _cargas_previas,
     _conectores,
     _reunion,
+    _suscripcion_push,
     _conversaciones,
     _canales,
     _auditoria,
@@ -454,6 +464,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("conector", "conector_ejecucion"), _conectores),
     **dict.fromkeys(("canal_persona", "aviso_canal"), _canales),
     "reunion": _reunion,
+    "suscripcion_push": _suscripcion_push,
 }
 """Qué fábrica deja las filas de cada tabla con `empresa_id` (más `empresa`)."""
 

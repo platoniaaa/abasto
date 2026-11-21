@@ -214,6 +214,19 @@ async def pedir_aprobacion(sesion: AsyncSession, orden_id: UUID) -> None:
         raise _transicion("Solo un borrador se manda a aprobación.")
     await _quitar_lineas_en_cero(sesion, orden_id)
     await _cambiar_estado(sesion, orden_id, "borrador", "por_aprobar", ", motivo_rechazo = NULL")
+    # Aviso «orden lista para aprobar» a quienes aprueban (00 §10.3: los Administradores), con push a quien lo activó (proto/pwa).
+    from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- evita el ciclo ordenes ↔ avisos
+
+    await emitir_evento(
+        sesion,
+        "oc.por_aprobar",
+        ContenidoEvento(
+            proceso_id=f"oc.por_aprobar:{orden_id}",
+            texto=f"La OC N° {orden.numero} espera tu aprobación.",
+            entidad="orden_compra",
+            entidad_id=orden_id,
+        ),
+    )
 
 
 async def retirar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID, es_administrador: bool) -> None:
