@@ -42,8 +42,7 @@ def upgrade() -> None:
             actualizado_por uuid,
             revision integer NOT NULL DEFAULT 1,
             CONSTRAINT pk_suscripcion_push PRIMARY KEY (id),
-            CONSTRAINT fk_suscripcion_push_empresa_id_empresa FOREIGN KEY (empresa_id) REFERENCES abasto.empresa (id)
-                ON DELETE CASCADE,
+            CONSTRAINT fk_suscripcion_push_empresa_id_empresa FOREIGN KEY (empresa_id) REFERENCES abasto.empresa (id),
             CONSTRAINT fk_suscripcion_push_usuario_id_usuario FOREIGN KEY (usuario_id) REFERENCES abasto.usuario (id)
                 ON DELETE CASCADE,
             CONSTRAINT fk_suscripcion_push_creado_por_usuario FOREIGN KEY (creado_por) REFERENCES abasto.usuario (id),

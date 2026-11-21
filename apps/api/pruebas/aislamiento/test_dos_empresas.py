@@ -40,7 +40,7 @@ _HIJAS_DE_SUCURSAL = {
 # Filas de plataforma: ni el Administrador ni el soporte de la empresa las leen (solo `plataforma`).
 _SOLO_PLATAFORMA = {"alerta_plataforma", "integracion_plan_pago"}
 # Filas por usuario: el soporte no las lee aunque sean de la empresa que lo autorizó.
-_SOLO_DEL_USUARIO = {"clave_idempotencia", "notificacion"}
+_SOLO_DEL_USUARIO = {"clave_idempotencia", "notificacion", "suscripcion_push"}
 
 TABLAS = tuple(sorted(FABRICAS))
 

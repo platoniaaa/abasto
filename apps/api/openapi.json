@@ -15534,8 +15534,8 @@
           "push"
         ]
       },
-      "put": {
-        "operationId": "guardar_push_api_v1_usuarios_yo_push_put",
+      "post": {
+        "operationId": "guardar_push_api_v1_usuarios_yo_push_post",
         "requestBody": {
           "content": {
             "application/json": {

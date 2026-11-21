@@ -2,7 +2,7 @@
 
 - `GET /push/clave`: la clave pública VAPID con que el navegador se suscribe y si el envío está simulado (local).
 - `GET /usuarios/yo/push`: cuántas suscripciones tiene la persona en la empresa activa (nunca los endpoints).
-- `PUT /usuarios/yo/push`: guarda (o renueva) la suscripción del navegador. Una persona tiene a lo más `MAXIMO_POR_PERSONA` por
+- `POST /usuarios/yo/push`: guarda (o renueva) la suscripción del navegador. Una persona tiene a lo más `MAXIMO_POR_PERSONA` por
   empresa: la más vieja sale.
 - `POST /usuarios/yo/push/consultar` y `POST /usuarios/yo/push/quitar`: si este navegador ya está suscrito, y desactivarlo. El
   endpoint va en el cuerpo, nunca en la URL: es una dirección de capacidad.
@@ -60,7 +60,7 @@ class EstadoPush(BaseModel):
     activas: int
     """Suscripciones de la persona en la empresa activa (en todos sus navegadores)."""
     esta: bool | None = None
-    """Si el navegador que pregunta está suscrito (solo en `consultar`, `PUT` y `quitar`)."""
+    """Si el navegador que pregunta está suscrito (solo en `consultar`, guardar y `quitar`)."""
 
 
 class PushEnviado(BaseModel):
@@ -127,7 +127,7 @@ async def consultar_push(solicitud: Request, cuerpo: EndpointSuscripcion) -> Est
         return EstadoPush(activas=int((await sesion.execute(_CONTAR)).scalar_one()), esta=esta)
 
 
-@enrutador.put("/usuarios/yo/push", response_model=EstadoPush, dependencies=dependencias_de_empresa(Accion.CUENTA_PROPIA))
+@enrutador.post("/usuarios/yo/push", response_model=EstadoPush, dependencies=dependencias_de_empresa(Accion.CUENTA_PROPIA))
 async def guardar_push(solicitud: Request, cuerpo: NuevaSuscripcion) -> EstadoPush:
     if not es_simulado(_ambiente(solicitud)) and cuerpo.endpoint.startswith("https://push.invalid/"):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Este navegador no entregó una suscripción válida.")

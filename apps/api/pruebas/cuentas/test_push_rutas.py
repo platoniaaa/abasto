@@ -18,9 +18,9 @@ def test_suscribir_consultar_y_quitar_solo_en_la_empresa_activa(cuentas) -> None
     c: Any = cuentas.cliente
     clave = c.get("/api/v1/push/clave", headers=en_uno).json()
     assert clave["disponible"] is True and clave["simulada"] is True
-    r = c.put("/api/v1/usuarios/yo/push", json=SUSCRIPCION, headers=en_uno)
+    r = c.post("/api/v1/usuarios/yo/push", json=SUSCRIPCION, headers=en_uno)
     assert r.status_code == 200 and r.json() == {"activas": 1, "esta": True}
-    assert c.put("/api/v1/usuarios/yo/push", json=SUSCRIPCION, headers=en_uno).json()["activas"] == 1  # renueva, no duplica
+    assert c.post("/api/v1/usuarios/yo/push", json=SUSCRIPCION, headers=en_uno).json()["activas"] == 1  # renueva, no duplica
     assert c.get("/api/v1/usuarios/yo/push", headers=en_dos).json()["activas"] == 0
     consulta = c.post("/api/v1/usuarios/yo/push/consultar", json={"endpoint": SUSCRIPCION["endpoint"]}, headers=en_dos)
     assert consulta.json()["esta"] is False
@@ -38,7 +38,7 @@ def test_otra_persona_no_ve_ni_quita_la_suscripcion(cuentas) -> None:
     empresa = cuentas.empresa(ana, "Ferretería Push Tres SpA")
     cuentas.miembro(empresa, beto, "administrador")
     c: Any = cuentas.cliente
-    c.put("/api/v1/usuarios/yo/push", json=SUSCRIPCION, headers=cuentas.cabeceras(ana, empresa_id=empresa))
+    c.post("/api/v1/usuarios/yo/push", json=SUSCRIPCION, headers=cuentas.cabeceras(ana, empresa_id=empresa))
     de_beto = cuentas.cabeceras(beto, empresa_id=empresa)
     assert c.get("/api/v1/usuarios/yo/push", headers=de_beto).json()["activas"] == 0
     c.post("/api/v1/usuarios/yo/push/quitar", json={"endpoint": SUSCRIPCION["endpoint"]}, headers=de_beto)
@@ -51,9 +51,9 @@ def test_sin_sesion_y_datos_invalidos_se_rechazan(cuentas) -> None:
     empresa = cuentas.empresa(ana, "Ferretería Push Cuatro SpA")
     c: Any = cuentas.cliente
     assert c.get("/api/v1/usuarios/yo/push").status_code == 401
-    assert c.put("/api/v1/usuarios/yo/push", json=SUSCRIPCION).status_code == 401
+    assert c.post("/api/v1/usuarios/yo/push", json=SUSCRIPCION).status_code == 401
     cab = cuentas.cabeceras(ana, empresa_id=empresa)
     inseguro = {**SUSCRIPCION, "endpoint": "http://push.test/x"}
-    assert c.put("/api/v1/usuarios/yo/push", json=inseguro, headers=cab).status_code in (400, 422)
+    assert c.post("/api/v1/usuarios/yo/push", json=inseguro, headers=cab).status_code in (400, 422)
     ajeno = {**SUSCRIPCION, "usuario_id": str(ana.usuario_id)}
-    assert c.put("/api/v1/usuarios/yo/push", json=ajeno, headers=cab).status_code in (400, 422)
+    assert c.post("/api/v1/usuarios/yo/push", json=ajeno, headers=cab).status_code in (400, 422)
