@@ -381,6 +381,23 @@ def _todas() -> dict[str, Plantilla]:
             None,
             "Te escribimos porque hubo un cambio en el plan o la contratación de Abasto.",
         ),
+        _plantilla(
+            "reunion_puesta_en_marcha",
+            "[Abasto] {titulo}: {empresa}",
+            ("titulo", "empresa", "cuando", "persona", "detalle"),
+            "Hola:\n\n{titulo}.\n\nEmpresa: {empresa}\nCuándo: {cuando}\nCon: {persona}\n\n{detalle}\n\n"
+            "La invitación va adjunta (reunion-abasto.ics): ábrela para sumarla a tu calendario.\n\nEquipo Abasto\n",
+            "{titulo}",
+            [
+                "Empresa: {empresa}",
+                "<strong>Cuándo: {cuando}</strong><br>Con: {persona}",
+                "{detalle}",
+                "La invitación va adjunta (reunion-abasto.ics): ábrela para sumarla a tu calendario.",
+            ],
+            None,
+            "Te escribimos por la reunión de puesta en marcha de Abasto (01 RF-PLAT-074).",
+            vista_previa="{cuando} · Puesta en marcha de Abasto",
+        ),
         *_plantillas_del_ciclo_de_vida(),
     ]
     return {p.codigo: p for p in lista}

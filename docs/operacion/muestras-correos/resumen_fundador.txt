@@ -6,7 +6,7 @@ Resumen del 20-11-2026:
 - Pruebas que vencen en 7 días: 3
 - Pagos por registrar: 2
 - Alertas abiertas: 0
-- Reuniones de hoy: sin agenda todavía
+- Reuniones de hoy: 2 (10:00 Ferretería Los Aromos SpA; 15:30 Bodega Central Ltda.)
 
 Abrir /plataforma: http://localhost:3040/plataforma
 

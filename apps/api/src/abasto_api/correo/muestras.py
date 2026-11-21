@@ -74,6 +74,13 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
         "correo_firmante": "compras@aromos.example",
     },
     "contratacion": {"titulo": "Contrataste el plan Crecimiento", "empresa": _EMPRESA, "detalle": "Anual, 20 UF/año + IVA."},
+    "reunion_puesta_en_marcha": {
+        "titulo": "Tu reunión de puesta en marcha quedó agendada",
+        "empresa": _EMPRESA,
+        "cuando": "25-11-2026 a las 10:00 (hora de Chile)",
+        "persona": "Ana Pérez",
+        "detalle": "Videollamada: https://meet.example/abasto-ejemplo",
+    },
     "bienvenida_prueba": {"nombre": "Ana", "empresa": _EMPRESA, "vence": "20-12-2026", "enlace": f"{_WEB}/inicio"},
     "prueba_por_vencer": {
         "nombre": "Ana",
@@ -162,7 +169,7 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
         "pruebas_por_vencer": "3",
         "pagos_pendientes": "2",
         "alertas_abiertas": "0",
-        "reuniones": "sin agenda todavía",
+        "reuniones": "2 (10:00 Ferretería Los Aromos SpA; 15:30 Bodega Central Ltda.)",
         "enlace": f"{_WEB}/plataforma",
     },
 }

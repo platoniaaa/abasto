@@ -17,13 +17,14 @@ import pytest
 from procrastinate.testing import InMemoryConnector
 from pydantic import SecretStr
 from utiles_api import cliente_de
-from utiles_correo import AdaptadorFalso, ejecutar_sql, fila, filas
+from utiles_correo import AdaptadorFalso, Escenario, ejecutar_sql, fila, filas
 from utiles_puerta import fijar_contexto
 
 from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.correo.baja import clave_de_baja, firmar_baja
 from abasto_api.correo.ciclo import MAX_INTENTOS, EnvioCiclo, ResultadoCiclo, enviar_del_ciclo
 from abasto_api.correo.mensaje import ErrorEnvioTemporal, MensajeCorreo, ResultadoEnvio
+from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.correo.plantillas import ZONA_SANTIAGO
 from abasto_api.correo.programacion import resumen_por_correo, un_anio_despues
 from abasto_api.trabajos.correos_ciclo import (
@@ -38,12 +39,13 @@ from abasto_api.trabajos.correos_ciclo import (
     pasada_diaria,
     proximo_aniversario,
     registrar_correos_del_ciclo,
+    texto_de_reuniones,
 )
 
 OCHO_DE_LA_MANANA = datetime.now(ZONA_SANTIAGO).replace(hour=8, minute=0, second=0, microsecond=0).astimezone(UTC)
 
 
-def _opciones(escenario):  # noqa: ANN001, ANN202
+def _opciones(escenario: Escenario) -> OpcionesCorreo:
     return dataclasses.replace(escenario.opciones, clave_enlaces=escenario.config.cursor_clave_hmac)
 
 
@@ -244,6 +246,32 @@ async def test_resumen_del_fundador_va_a_los_super_admin(escenario) -> None:
                 "AND empresa_id IS NULL AND estado = 'enviado'")[0] == 2  # fmt: skip
     await pasada_diaria(escenario.motores.trabajador, adaptador, _opciones(escenario), "t2", OCHO_DE_LA_MANANA)
     assert len(_destinatarios(adaptador, "resumen_fundador")) == 2
+
+
+def test_texto_de_reuniones_con_hora_de_santiago() -> None:
+    assert texto_de_reuniones([]) == "ninguna"
+    diez = datetime(2026, 11, 25, 13, 0, tzinfo=UTC)  # 10:00 en Santiago (verano, UTC-3)
+    assert texto_de_reuniones([(diez, "Ferretería\nUno"), (diez + timedelta(hours=5, minutes=30), "Dos")]) == (
+        "2 (10:00 Ferretería Uno; 15:30 Dos)"
+    )
+
+
+async def test_resumen_del_fundador_cuenta_las_reuniones_de_hoy(escenario) -> None:
+    a = escenario.a
+    solicitud = _solicitud_activa(escenario.admin, a.id, confirmada=True)
+    inicia = OCHO_DE_LA_MANANA + timedelta(hours=2)
+    with psycopg.connect(escenario.admin, autocommit=True) as conexion, conexion.transaction():
+        fijar_contexto(conexion, empresa_id=a.id)
+        conexion.execute(
+            "INSERT INTO abasto.reunion (empresa_id, solicitud_plan_pago_id, inicia_en, termina_en, bloqueo, persona_nombre, "
+            "persona_correo) VALUES (%s, %s, %s, %s, tstzrange(%s, %s), 'Ana', 'admin1.a@abasto.test')",
+            (a.id, solicitud, inicia, inicia + timedelta(hours=1), inicia, inicia + timedelta(hours=1, minutes=15)),
+        )
+    adaptador = AdaptadorFalso()
+    await pasada_diaria(escenario.motores.trabajador, adaptador, _opciones(escenario), "t1", OCHO_DE_LA_MANANA)
+    textos = [m.texto for m in adaptador.mensajes if m.plantilla == "resumen_fundador"]
+    assert len(textos) == 2
+    assert all(f"Reuniones de hoy: 1 (10:00 {a.nombre})" in t for t in textos)
 
 
 def _solicitud_activa(admin: str, empresa_id: UUID, confirmada: bool) -> UUID:

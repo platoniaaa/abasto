@@ -34,7 +34,7 @@ from abasto_api.bd.adaptador import sesion_de_empresa, sesion_de_plataforma
 from abasto_api.correo.adaptador import AdaptadorCorreo, crear_adaptador_correo
 from abasto_api.correo.ciclo import MAX_INTENTOS, PLAZO_TOMA_MINUTOS, EnvioCiclo, ResultadoCiclo, enviar_del_ciclo
 from abasto_api.correo.opciones import OpcionesCorreo
-from abasto_api.correo.plantillas import ZONA_SANTIAGO
+from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea
 from abasto_api.correo.programacion import (
     DIAS_DISPOSITIVO,
     HORA_RESUMEN_MATUTINO,
@@ -312,19 +312,40 @@ _CIFRAS_FUNDADOR = text(
 )
 
 
+_REUNIONES_DE_HOY = text(
+    """
+    SELECT r.inicia_en, e.nombre_fantasia AS empresa
+      FROM abasto.reunion r JOIN abasto.empresa e ON e.id = r.empresa_id
+     WHERE r.estado = 'agendada' AND (r.inicia_en AT TIME ZONE 'America/Santiago')::date = :hoy
+     ORDER BY r.inicia_en
+    """
+)
+
+
+def texto_de_reuniones(filas: Sequence[tuple[datetime, str]]) -> str:
+    """`ninguna` o `2 (10:00 Empresa A; 15:30 Empresa B)`, con la hora de Santiago. Las cifras las arma Abasto, no la IA."""
+    if not filas:
+        return "ninguna"
+    detalle = "; ".join(
+        f"{inicia.astimezone(ZONA_SANTIAGO).strftime('%H:%M')} {limpiar_linea(empresa)}" for inicia, empresa in filas
+    )
+    return f"{len(filas)} ({detalle})"
+
+
 async def envios_del_fundador(sesion: AsyncSession, web: str, ahora: datetime) -> list[EnvioCiclo]:
     """El resumen del fundador para cada super-admin, en contexto de plataforma, en la ventana matutina (7:00 a 10:00)."""
     if not en_ventana_matutina(ahora):
         return []
     hoy = fecha_local(ahora)
     cifras = (await sesion.execute(_CIFRAS_FUNDADOR)).one()
+    reuniones = [(f.inicia_en, str(f.empresa)) for f in await sesion.execute(_REUNIONES_DE_HOY, {"hoy": hoy})]
     datos = {
         "fecha": _fecha(hoy),
         "contrataciones": str(cifras.contrataciones),
         "pruebas_por_vencer": str(cifras.pruebas_por_vencer),
         "pagos_pendientes": str(cifras.pagos_pendientes),
         "alertas_abiertas": str(cifras.alertas_abiertas),
-        "reuniones": "sin agenda todavía",  # TODO(definitiva): las reuniones de puesta en marcha (proto/agenda)
+        "reuniones": texto_de_reuniones(reuniones),
         "enlace": f"{web}/plataforma",
     }
     return [
