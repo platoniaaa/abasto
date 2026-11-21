@@ -2,6 +2,8 @@
 
 Todas son de la propia persona en la empresa activa (`cuenta.propia`): nadie cambia el canal de otra persona (la RLS lo impide).
 Iniciar o quitar un canal es una acción delicada: pide la reautenticación con código (`exigir_reautenticacion_con_codigo`).
+Pedir un código de WhatsApp o de Teams exige la función `canales_mensajeria` del plan (Premium y Corporativo): cada código de
+WhatsApp es una plantilla pagada. Quitar un canal no la exige, para que nadie quede con un número que no puede borrar.
 
 - `GET /abastin/mis_canales`: el estado de WhatsApp y Teams de la persona, con el número enmascarado.
 - `POST /abastin/mis_canales/whatsapp` `{numero}`: guarda el número sin verificar y manda el código por WhatsApp (en local, a la
@@ -17,6 +19,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion_con_codigo
@@ -26,6 +29,7 @@ from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.permisos import Accion
+from abasto_api.planes import ClaveFuncion, funcion_habilitada
 from abasto_api.registros import obtener_registrador
 from abasto_api.rutas.aprobacion_canal import canal_whatsapp
 
@@ -61,6 +65,12 @@ class CodigoTeamsSalida(BaseModel):
     """Se muestra una vez: la persona se lo escribe al bot de Abasto en Teams. Vence en 10 minutos."""
 
 
+async def _exigir_canales_del_plan(sesion: AsyncSession) -> None:
+    """403 `FUNCION_NO_HABILITADA` sin `canales_mensajeria` (07 §3.11, fila de la clave): Gratis no pide códigos de canal."""
+    if not await funcion_habilitada(sesion, ClaveFuncion.CANALES_MENSAJERIA):
+        raise ErrorAbasto(CodigoError.FUNCION_NO_HABILITADA, detalle={"funcion": ClaveFuncion.CANALES_MENSAJERIA.value})
+
+
 def _identidad(solicitud: Request) -> ContextoSolicitud:
     identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
     return identidad
@@ -92,16 +102,18 @@ async def iniciar_whatsapp(solicitud: Request, cuerpo: NumeroEntrada, _reautenti
     limitador = solicitud.app.state.limitador
     # Cada código es una plantilla pagada que llega a un número cualquiera (revisión A8): topes por persona, por empresa, por
     # número de destino (su SHA-256, nunca el número) y de toda la plataforma.
-    limitador.consumir(claves.limite("tasa_codigos_canal_por_hora"), str(identidad.usuario_id))
-    limitador.consumir(claves.limite("tasa_codigos_whatsapp_empresa_por_dia"), str(identidad.contexto.empresa_id))
-    limitador.consumir(claves.limite("tasa_codigos_whatsapp_destino_por_dia"), personas.hash_de_destino("whatsapp", destino))
-    limitador.consumir(claves.limite("tasa_codigos_whatsapp_plataforma_por_dia"), "plataforma")
-    async with abrir_transaccion(solicitud, identidad) as sesion:
-        numero, codigo = await personas.iniciar_whatsapp(sesion, identidad.usuario_id, destino)
+    # Sin canal configurado no se guarda el número ni se gasta un código (revisión de la unión).
     canal = canal_whatsapp(solicitud)
     empresa_id = identidad.contexto.empresa_id
     if canal is None or empresa_id is None:
         raise ErrorAbasto(CodigoError.FUNCION_NO_HABILITADA, mensaje="WhatsApp todavía no está disponible en Abasto.")
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await _exigir_canales_del_plan(sesion)
+        limitador.consumir(claves.limite("tasa_codigos_canal_por_hora"), str(identidad.usuario_id))
+        limitador.consumir(claves.limite("tasa_codigos_whatsapp_empresa_por_dia"), str(empresa_id))
+        limitador.consumir(claves.limite("tasa_codigos_whatsapp_destino_por_dia"), personas.hash_de_destino("whatsapp", destino))
+        limitador.consumir(claves.limite("tasa_codigos_whatsapp_plataforma_por_dia"), "plataforma")
+        numero, codigo = await personas.iniciar_whatsapp(sesion, identidad.usuario_id, destino)
     try:
         await canal.enviar(
             nuevo_mensaje(
@@ -136,8 +148,9 @@ async def confirmar_whatsapp(solicitud: Request, cuerpo: CodigoEntrada) -> MisCa
 async def iniciar_teams(solicitud: Request, _reautenticado: _Reautenticado) -> CodigoTeamsSalida:
     identidad = _identidad(solicitud)
     claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
-    solicitud.app.state.limitador.consumir(claves.limite("tasa_codigos_canal_por_hora"), str(identidad.usuario_id))
     async with abrir_transaccion(solicitud, identidad) as sesion:
+        await _exigir_canales_del_plan(sesion)
+        solicitud.app.state.limitador.consumir(claves.limite("tasa_codigos_canal_por_hora"), str(identidad.usuario_id))
         codigo = await personas.iniciar_teams(sesion, identidad.usuario_id)
     return CodigoTeamsSalida(codigo=codigo)
 

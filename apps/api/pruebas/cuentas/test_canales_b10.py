@@ -19,6 +19,7 @@ import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cuentas.test_aprobacion_canal import _config, _empresa
+from cuentas.test_ciclo_orden import _empresa as _empresa_gratis
 from cuentas.test_comprador_digital import _bandeja, _por_proveedor, _revisar, encolador  # noqa: F401
 from utiles_correo import EncoladorFalso
 
@@ -588,3 +589,23 @@ def test_quien_activo_la_segunda_clave_confirma_con_el_codigo(cuentas: Any) -> N
     assert r.status_code == 403 and r.json()["error"]["detalle"] == {"metodo": "codigo"}
     con_codigo = cuentas.cabeceras(comprador, empresa, segundo_factor_hace=timedelta(minutes=1))
     assert cuentas.cliente.post(f"{CANALES}/teams", headers=con_codigo).status_code == 200
+
+
+@pytest.mark.bd
+def test_los_codigos_de_canal_son_de_premium_y_sin_canal_no_se_guarda_el_numero(
+    cuentas: Any, whatsapp: WhatsAppSimulado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Revisión de la unión: una empresa Gratis no pide códigos (cada uno es una plantilla pagada), y sin canal de WhatsApp
+    configurado el número no queda guardado."""
+    empresa, cab = _empresa_gratis(cuentas, "Canal Gratis", "canalgratis@abasto.test")
+    for ruta, cuerpo in ((f"{CANALES}/whatsapp", {"numero": f"+{DIGITOS}"}), (f"{CANALES}/teams", None)):
+        r = cuentas.cliente.post(ruta, json=cuerpo, headers=cab)
+        assert (r.status_code, r.json()["error"]["codigo"]) == (403, "FUNCION_NO_HABILITADA"), ruta
+    assert whatsapp.leer(empresa) == []
+    assert cuentas.valor("SELECT count(*) FROM abasto.canal_persona WHERE empresa_id = %(e)s", e=empresa) == 0
+
+    premium, cab_p = _empresa(cuentas, "Canal Sin WhatsApp", "canalsinwa@abasto.test")
+    monkeypatch.setattr("abasto_api.rutas.canales_persona.canal_whatsapp", lambda _solicitud: None)
+    r = cuentas.cliente.post(f"{CANALES}/whatsapp", json={"numero": f"+{DIGITOS}"}, headers=cab_p)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (403, "FUNCION_NO_HABILITADA")
+    assert cuentas.valor("SELECT count(*) FROM abasto.canal_persona WHERE empresa_id = %(e)s", e=premium) == 0
