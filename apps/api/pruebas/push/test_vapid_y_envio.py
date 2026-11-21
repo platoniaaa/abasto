@@ -1,6 +1,7 @@
 """Claves VAPID, cifrado RFC 8291, mensaje del aviso y adaptadores (proto/pwa). Sin base ni red."""
 
 import json
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -60,13 +61,13 @@ def test_cifrado_aes128gcm_lo_descifra_el_navegador() -> None:
 
 def test_mensaje_abre_la_orden_y_recorta_el_texto() -> None:
     orden, aviso = uuid4(), uuid4()
-    m = mensaje_de_aviso("oc.por_aprobar", "La OC N° 7 espera tu aprobación.", "orden_compra", orden, aviso)
+    m = mensaje_de_aviso("oc.por_aprobar", "La OC NÂ° 7 espera tu aprobaciÃ³n.", "orden_compra", orden, aviso)
     assert (m.titulo, m.url, m.urgente) == ("Orden lista para aprobar", f"/ordenes/{orden}", True)
     largo = mensaje_de_aviso("corrida.fallida", "x" * 400, None, None, aviso)
     assert len(largo.cuerpo) == 180 and largo.url == f"/inicio?aviso={aviso}"
 
 
-async def test_simulado_escribe_sin_endpoint_y_la_vencida_responde_410(tmp_path) -> None:
+async def test_simulado_escribe_sin_endpoint_y_la_vencida_responde_410(tmp_path: Path) -> None:
     adaptador = PushSimulado(tmp_path)
     empresa, usuario = uuid4(), uuid4()
     m = mensaje_de_aviso("oc.por_aprobar", "Hola", "orden_compra", uuid4(), uuid4())
@@ -76,7 +77,7 @@ async def test_simulado_escribe_sin_endpoint_y_la_vencida_responde_410(tmp_path)
     assert await adaptador.enviar(vencida, m, empresa_id=empresa, usuario_id=usuario) == ResultadoPush.VENCIDA
     guardados = adaptador.leer(empresa, usuario)
     assert len(guardados) == 1 and guardados[0]["titulo"] == "Orden lista para aprobar"
-    assert "secreta" not in next(tmp_path.glob("*.json")).read_text(encoding="utf-8")
+    assert "secreta" not in next(tmp_path.glob("*.json")).read_text(encoding="utf-8")  # noqa: ASYNC240 -- prueba: un archivo chico en tmp_path
     assert adaptador.leer(uuid4(), usuario) == []
 
 
@@ -91,7 +92,7 @@ async def test_web_push_real_cifra_firma_y_reconoce_410() -> None:
 
     cliente = httpx.AsyncClient(transport=httpx.MockTransport(responder))
     adaptador = WebPushVapid(claves, cliente)
-    m = mensaje_de_aviso("oc.por_aprobar", "La OC N° 7 espera tu aprobación.", "orden_compra", uuid4(), uuid4())
+    m = mensaje_de_aviso("oc.por_aprobar", "La OC NÂ° 7 espera tu aprobaciÃ³n.", "orden_compra", uuid4(), uuid4())
     destino = Destino(uuid4(), "https://push.ejemplo.test/s/nueva", p256dh, auth)
     assert await adaptador.enviar(destino, m, empresa_id=uuid4(), usuario_id=uuid4()) == ResultadoPush.ENVIADO
     vieja = Destino(uuid4(), "https://push.ejemplo.test/s/vieja", p256dh, auth)
@@ -102,7 +103,7 @@ async def test_web_push_real_cifra_firma_y_reconoce_410() -> None:
     await cliente.aclose()
 
 
-def test_adaptador_por_ambiente_nunca_llama_afuera_en_local(tmp_path) -> None:
+def test_adaptador_por_ambiente_nunca_llama_afuera_en_local(tmp_path: Path) -> None:
     assert isinstance(crear_adaptador_push("local", {"ABASTO_PUSH_DIR": str(tmp_path)}), PushSimulado)
     assert isinstance(crear_adaptador_push("pruebas", {}), PushSimulado)
     assert crear_adaptador_push("produccion", {}) is None
@@ -111,7 +112,7 @@ def test_adaptador_por_ambiente_nunca_llama_afuera_en_local(tmp_path) -> None:
     assert isinstance(real, WebPushVapid)
 
 
-def test_generar_imprime_lineas_de_env(capsys) -> None:
+def test_generar_imprime_lineas_de_env(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--generar"]) == 0
     salida = capsys.readouterr().out
     assert salida.startswith("ABASTO_VAPID_PUBLICA=") and "ABASTO_VAPID_PRIVADA=" in salida

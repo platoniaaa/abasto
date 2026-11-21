@@ -1,6 +1,7 @@
-"""Suscripciones push en la base: RLS por persona y por empresa, emisión con preferencias y trabajo `push.enviar` (proto/pwa)."""
+"""Suscripciones push en la base: RLS por persona y por empresa, emisiÃ³n con preferencias y trabajo `push.enviar` (proto/pwa)."""
 
 import json
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -45,7 +46,7 @@ async def contar(esc: Any, empresa_id: UUID, usuario: UUID, rol: str = "administ
 
 
 @pytest.mark.bd
-async def test_cada_persona_ve_solo_las_suyas_y_en_su_empresa(escenario) -> None:
+async def test_cada_persona_ve_solo_las_suyas_y_en_su_empresa(escenario: Any) -> None:
     a, b = escenario.a, escenario.b
     await suscribir(escenario, a.id, a.admin1, "https://push.invalid/local/uno")
     await suscribir(escenario, a.id, a.comprador, "https://push.invalid/local/compartido", "comprador")
@@ -68,14 +69,14 @@ async def test_cada_persona_ve_solo_las_suyas_y_en_su_empresa(escenario) -> None
 
 
 @pytest.mark.bd
-async def test_endpoint_y_claves_con_formato(escenario) -> None:
+async def test_endpoint_y_claves_con_formato(escenario: Any) -> None:
     a = escenario.a
     with pytest.raises(Exception, match="ck_suscripcion_push_endpoint_formato"):
         await suscribir(escenario, a.id, a.admin1, "http://inseguro.test/x")
 
 
 @pytest.mark.bd
-async def test_emision_encola_push_solo_de_eventos_importantes_y_respeta_preferencias(escenario) -> None:
+async def test_emision_encola_push_solo_de_eventos_importantes_y_respeta_preferencias(escenario: Any) -> None:
     a = escenario.a
     ejecutar_sql(
         escenario.admin,
@@ -87,17 +88,17 @@ async def test_emision_encola_push_solo_de_eventos_importantes_y_respeta_prefere
         por_aprobar = await emitir_evento(
             sesion,
             "oc.por_aprobar",
-            ContenidoEvento(proceso_id="oc-1", texto="La OC N° 1 espera tu aprobación."),
+            ContenidoEvento(proceso_id="oc-1", texto="La OC NÂ° 1 espera tu aprobaciÃ³n."),
             encolador=encolador,
         )
         await emitir_evento(sesion, "corrida.exitosa", ContenidoEvento(proceso_id="c-1", texto="Listo."), encolador=encolador)
     await esperar_encolados()
     del_admin1 = [x.notificacion_id for x in por_aprobar.avisos if x.usuario_id == a.admin1]
-    assert encolador.push == del_admin1  # admin2 apagó ese aviso; corrida.exitosa no va por push
+    assert encolador.push == del_admin1  # admin2 apagÃ³ ese aviso; corrida.exitosa no va por push
 
 
 @pytest.mark.bd
-async def test_trabajo_envia_a_la_persona_borra_vencidas_y_no_cruza_empresas(escenario, tmp_path) -> None:
+async def test_trabajo_envia_a_la_persona_borra_vencidas_y_no_cruza_empresas(escenario: Any, tmp_path: Path) -> None:
     a, b = escenario.a, escenario.b
     await suscribir(escenario, a.id, a.comprador, "https://push.invalid/local/buena", "comprador")
     await suscribir(escenario, a.id, a.comprador, "https://push.invalid/local/vencida", "comprador")
@@ -109,9 +110,9 @@ async def test_trabajo_envia_a_la_persona_borra_vencidas_y_no_cruza_empresas(esc
     cuenta = await enviar_push(escenario.motores.trabajador, adaptador, a.id, aviso_a, "t1")
     assert cuenta == {"enviados": 1, "borradas": 2, "fallidos": 0}
     assert await contar(escenario, a.id, a.comprador, "comprador") == 1
-    enviado = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
+    enviado = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))  # noqa: ASYNC240 -- prueba: un archivo chico en tmp_path
     assert enviado["empresa_id"] == str(a.id) and enviado["usuario_id"] == str(a.comprador)
-    # el aviso de la empresa b para la misma persona no sale por la suscripción de a
+    # el aviso de la empresa b para la misma persona no sale por la suscripciÃ³n de a
     aviso_b = fila(
         escenario.admin, "SELECT id FROM abasto.notificacion WHERE empresa_id = %s AND usuario_id = %s", b.id, a.comprador
     )[0]
