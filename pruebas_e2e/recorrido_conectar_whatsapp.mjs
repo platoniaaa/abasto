@@ -105,7 +105,7 @@ try {
   await foto("03-bienvenida");
   let correoVinculo = false;
   for (const desde = Date.now(); !correoVinculo && Date.now() - desde < 30000; await pagina.waitForTimeout(500))
-    correoVinculo = asuntosDelBuzon().slice(asuntosAntes).includes("Abasto: se vinculó tu WhatsApp") || asuntosDelBuzon().includes("Abasto: se vinculó tu WhatsApp");
+    correoVinculo = asuntosDelBuzon().slice(asuntosAntes).includes("Se vinculó tu WhatsApp a Abasto") || asuntosDelBuzon().includes("Se vinculó tu WhatsApp a Abasto");
   exigir(correoVinculo, "No llegó el correo «Se vinculó tu WhatsApp»");
   paso("número verificado con un toque, bienvenida de Abastín y correo de aviso");
 

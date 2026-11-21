@@ -114,7 +114,7 @@ def test_el_enlace_vincula_el_numero_que_escribe(cuentas: Any, whatsapp: WhatsAp
     assert "Abastín" in bienvenida["texto"] and "escribe «salir»" in bienvenida["texto"] and "«dale 12»" in bienvenida["texto"]
     # Correo «Se vinculó tu WhatsApp», sin el número completo.
     (correo,) = cuentas.correos()[correos_antes:]
-    assert correo["asunto"] == "Abasto: se vinculó tu WhatsApp" and DIGITOS not in json.dumps(correo)
+    assert correo["asunto"] == "Se vinculó tu WhatsApp a Abasto" and DIGITOS not in json.dumps(correo)
     assert ESTADO.vinculos == 1
 
     # Reusado: el código ya no sirve, y Abastín le responde al número que pida otro.
