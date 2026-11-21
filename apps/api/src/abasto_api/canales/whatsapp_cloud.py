@@ -1,14 +1,18 @@
 """WhatsApp Business Cloud API de Meta (05 §3.15.2; B10): envío por plantilla y verificación del webhook.
 
-Variables (todas en el gestor de secretos del proveedor de nube):
+Un solo número de WhatsApp Business de Abasto (Abastín) conversa con las personas de todas las empresas cliente; ellas no
+necesitan cuenta de Meta. Variables (todas en el gestor de secretos del proveedor de nube):
 
 - `WHATSAPP_TOKEN`: token de acceso permanente del usuario de sistema de Meta Business.
 - `WHATSAPP_NUMERO_ID`: el `phone_number_id` del número de Abasto en WhatsApp Manager.
-- `WHATSAPP_PLANTILLA`: nombre de la plantilla aprobada (cuerpo con una variable `{{1}}`); `WHATSAPP_IDIOMA` (por defecto `es`).
+- `WHATSAPP_NUMERO_PUBLICO`: ese mismo número en dígitos (`56912345678`), para el enlace `wa.me` de «Conectar mi WhatsApp».
+- `WHATSAPP_IDIOMA` (por defecto `es`): el idioma con que se aprobaron las plantillas.
 - `WHATSAPP_SECRETO_APP`: secreto de la app de Meta, con el que Meta firma el webhook (`X-Hub-Signature-256`).
 - `WHATSAPP_TOKEN_VERIFICACION`: texto que elige el fundador y pega en Meta al suscribir el webhook (`hub.verify_token`).
 
-Un mensaje que inicia Abasto solo va por plantilla aprobada: siempre se envía la plantilla con el texto en `{{1}}`.
+Un mensaje que inicia Abasto solo va por una plantilla aprobada de `infra/whatsapp/plantillas.json`, con su nombre exacto
+(`canales/plantillas.py`) y sus variables. Sin plantilla (`MensajeCanal.plantilla is None`) sale como texto libre: solo sirve
+para responder dentro de las 24 horas siguientes a un mensaje de la persona.
 """
 
 import hashlib
@@ -21,12 +25,15 @@ from typing import Any, Final
 import httpx
 from pydantic import SecretStr
 
+from abasto_api.canales import plantillas
+from abasto_api.canales.estado import ESTADO
 from abasto_api.canales.mensajeria import CanalNoDisponible, ErrorCanal, MensajeCanal
 
 VERSION_GRAPH: Final = "v21.0"
 URL_GRAPH: Final = "https://graph.facebook.com"
 SEGUNDOS_ESPERA: Final = 15.0
 LARGO_MAX_PARAMETRO: Final = 1024
+LARGO_MAX_TEXTO: Final = 4096
 """Meta corta las variables de plantilla largas; el enlace va al final del texto, así que se recorta el principio del detalle."""
 _E164 = re.compile(r"\+?[1-9]\d{7,14}")
 _SALTOS = re.compile(r"[\r\n\t]+| {4,}")
@@ -51,59 +58,62 @@ class WhatsAppCloud:
         self,
         token: SecretStr,
         numero_id: str,
-        plantilla: str,
-        idioma: str = "es",
+        idioma: str = plantillas.IDIOMA,
         *,
-        con_botones: bool = False,
         url_base: str = URL_GRAPH,
         transporte: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._token = token
         self.numero_id = numero_id
-        self.plantilla = plantilla
         self.idioma = idioma
-        self.con_botones = con_botones
         self._url = f"{url_base}/{VERSION_GRAPH}/{numero_id}/messages"
         self._transporte = transporte
 
     @classmethod
     def del_entorno(cls, entorno: Mapping[str, str]) -> WhatsAppCloud | None:
-        """`None` si falta alguna de las tres variables de envío."""
+        """`None` si falta el token o el `phone_number_id`: sin claves, WhatsApp real queda apagado."""
         token = entorno.get("WHATSAPP_TOKEN", "").strip()
         numero = entorno.get("WHATSAPP_NUMERO_ID", "").strip()
-        plantilla = entorno.get("WHATSAPP_PLANTILLA", "").strip()
-        if not (token and numero and plantilla):
+        if not (token and numero):
             return None
-        return cls(
-            SecretStr(token),
-            numero,
-            plantilla,
-            entorno.get("WHATSAPP_IDIOMA", "").strip() or "es",
-            con_botones=entorno.get("WHATSAPP_PLANTILLA_BOTONES", "").strip().lower() == "si",
-        )
+        return cls(SecretStr(token), numero, entorno.get("WHATSAPP_IDIOMA", "").strip() or plantillas.IDIOMA)
 
     def cuerpo(self, mensaje: MensajeCanal) -> dict[str, Any]:
         if not mensaje.destino:
             raise CanalNoDisponible("el mensaje no tiene destino")
+        destino = numero_e164(mensaje.destino)
+        if mensaje.plantilla is None:
+            return {
+                "messaging_product": "whatsapp",
+                "to": destino,
+                "type": "text",
+                "text": {"body": mensaje.texto[:LARGO_MAX_TEXTO], "preview_url": False},
+            }
+        plantilla = plantillas.TODAS.get(mensaje.plantilla)
+        if plantilla is None:
+            raise CanalNoDisponible("la plantilla no está en infra/whatsapp/plantillas.json")
+        if len(mensaje.variables) != plantilla.variables:
+            raise CanalNoDisponible("las variables no calzan con la plantilla")
         return {
             "messaging_product": "whatsapp",
-            "to": numero_e164(mensaje.destino),
+            "to": destino,
             "type": "template",
             "template": {
-                "name": self.plantilla,
+                "name": plantilla.nombre,
                 "language": {"code": self.idioma},
-                "components": self._componentes(mensaje),
+                "components": self._componentes(plantilla, mensaje),
             },
         }
 
-    def _componentes(self, mensaje: MensajeCanal) -> list[dict[str, Any]]:
-        """El cuerpo con el texto en `{{1}}` y, si la plantilla tiene los dos botones de respuesta rápida («Dale» y «No») y el
-        mensaje es un aviso de aprobación, la referencia de un solo uso en el `payload` de cada botón."""
+    @staticmethod
+    def _componentes(plantilla: plantillas.Plantilla, mensaje: MensajeCanal) -> list[dict[str, Any]]:
+        """El cuerpo con cada variable en orden y, si la plantilla tiene botones de respuesta rápida («Dale» y «No») y el mensaje
+        trae la referencia de un solo uso del aviso, esa referencia en el `payload` de cada botón."""
         componentes: list[dict[str, Any]] = [
-            {"type": "body", "parameters": [{"type": "text", "text": parametro_de(mensaje.texto)}]}
+            {"type": "body", "parameters": [{"type": "text", "text": parametro_de(v)} for v in mensaje.variables]}
         ]
-        if self.con_botones and mensaje.referencia:
-            for indice, palabra in enumerate(("dale", "no")):
+        if plantilla.respuestas_rapidas and mensaje.referencia:
+            for indice, palabra in enumerate(plantilla.respuestas_rapidas):
                 componentes.append(
                     {
                         "type": "button",
@@ -112,6 +122,15 @@ class WhatsAppCloud:
                         "parameters": [{"type": "payload", "payload": f"{palabra}:{mensaje.referencia}"}],
                     }
                 )
+        if plantilla.copiar_codigo:
+            componentes.append(
+                {
+                    "type": "button",
+                    "sub_type": "url",
+                    "index": "0",
+                    "parameters": [{"type": "text", "text": mensaje.variables[0]}],
+                }
+            )
         return componentes
 
     async def enviar(self, mensaje: MensajeCanal) -> None:
@@ -121,9 +140,23 @@ class WhatsAppCloud:
             async with httpx.AsyncClient(transport=self._transporte, timeout=SEGUNDOS_ESPERA) as cliente:
                 respuesta = await cliente.post(self._url, json=cuerpo, headers=cabeceras)
         except httpx.HTTPError as error:
+            ESTADO.error("WHATSAPP_SIN_RESPUESTA")
             raise ErrorCanal("WHATSAPP_SIN_RESPUESTA") from error
         if respuesta.status_code >= 400:  # noqa: PLR2004
-            raise ErrorCanal(f"WHATSAPP_{respuesta.status_code}")
+            codigo = f"WHATSAPP_{respuesta.status_code}"
+            ESTADO.error(f"{codigo} (Meta {codigo_de_error_meta(respuesta)})")
+            raise ErrorCanal(codigo)
+        ESTADO.enviados += 1
+
+
+def codigo_de_error_meta(respuesta: httpx.Response) -> str:
+    """El `error.code` numérico de Meta (por ejemplo 131047, fuera de la ventana de 24 horas), sin el mensaje, que puede traer
+    el número. Si no viene, `sin código`."""
+    try:
+        codigo = respuesta.json().get("error", {}).get("code")
+    except ValueError, AttributeError:
+        return "sin código"
+    return str(codigo) if isinstance(codigo, int) else "sin código"
 
 
 def firma_valida(cuerpo: bytes, cabecera: str | None, secreto: str) -> bool:

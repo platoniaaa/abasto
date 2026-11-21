@@ -40,9 +40,7 @@ envVarGroups:
         sync: false
       - key: WHATSAPP_NUMERO_ID
         sync: false
-      - key: WHATSAPP_PLANTILLA
-        sync: false
-      - key: WHATSAPP_PLANTILLA_BOTONES
+      - key: WHATSAPP_NUMERO_PUBLICO
         sync: false
       - key: TEAMS_APP_ID
         sync: false

@@ -722,6 +722,9 @@ El flujo que ve el usuario (registro, inicio de sesión, invitaciones, cuándo s
 | Códigos de verificación de WhatsApp a un mismo número (B10; se cuenta el SHA-256 del número) | 5 por día | Destino | `tasa_codigos_whatsapp_destino_por_dia` |
 | Códigos de verificación de WhatsApp de toda la plataforma (B10) | 1000 por día | Plataforma | `tasa_codigos_whatsapp_plataforma_por_dia` |
 | Intentos de vincular Teams con el código de la app, por persona de Teams (`from.aadObjectId`) (B10) | 10 por hora | Remitente | `tasa_vinculos_teams_por_hora` |
+| Enlaces wa.me de un solo uso para conectar WhatsApp (B10) | 10 por hora | Usuario | `tasa_enlaces_whatsapp_por_hora` |
+| Intentos de vincular WhatsApp con el código del enlace, por número remitente (B10; se cuenta su SHA-256) | 10 por hora | Remitente | `tasa_vinculos_whatsapp_por_hora` |
+| Correos «Conecta tu WhatsApp» del administrador a su equipo (B10) | 20 por día | Empresa | `tasa_invitaciones_whatsapp_por_dia` |
 
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Better Auth debe aplicar sus límites con almacenamiento en base de datos (la memoria no sirve en funciones *serverless*), con las reglas por ruta de la tabla.

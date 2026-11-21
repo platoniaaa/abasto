@@ -43,6 +43,11 @@ class MensajeCanal:
     """WhatsApp: número E.164 (`+56912345678`). Teams: `service_url|conversacion_id` de Bot Framework. El simulado no lo usa."""
     referencia: str | None = None
     """La referencia de un solo uso del aviso de aprobación (`aviso_canal`): va en los botones «Dale» y «No»."""
+    plantilla: str | None = None
+    """El nombre de la plantilla aprobada de WhatsApp (`canales/plantillas.py`). `None`: texto libre, solo como respuesta dentro
+    de las 24 horas siguientes a un mensaje de la persona (bienvenida al vincular, confirmación de «salir»)."""
+    variables: tuple[str, ...] = ()
+    """Las variables `{{1}}`, `{{2}}`... de la plantilla, en orden. Teams y el simulado usan `texto`."""
 
 
 class CanalMensajeria(Protocol):
@@ -88,9 +93,24 @@ def nuevo_mensaje(
     canal: str = "whatsapp",
     destino: str | None = None,
     referencia: str | None = None,
+    *,
+    plantilla: str | None = None,
+    variables: tuple[str, ...] = (),
 ) -> MensajeCanal:
     return MensajeCanal(
-        uuid4(), datetime.now(UTC), empresa_id, usuario_id, nombre, texto, enlace, orden_id, canal, destino, referencia
+        uuid4(),
+        datetime.now(UTC),
+        empresa_id,
+        usuario_id,
+        nombre,
+        texto,
+        enlace,
+        orden_id,
+        canal,
+        destino,
+        referencia,
+        plantilla,
+        tuple(variables),
     )
 
 

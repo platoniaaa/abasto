@@ -15,6 +15,7 @@ export function MarcoPlataforma({ nombre, abiertas, children }: { nombre: string
     { ruta: "/plataforma/solicitudes", texto: "Solicitudes", activo: actual.startsWith("/plataforma/solicitudes") },
     { ruta: "/plataforma/precios", texto: "Precios", activo: actual.startsWith("/plataforma/precios") },
     { ruta: "/plataforma/agenda", texto: "Agenda", activo: actual.startsWith("/plataforma/agenda") },
+    { ruta: "/plataforma/whatsapp", texto: "WhatsApp", activo: actual.startsWith("/plataforma/whatsapp") },
   ];
   return (
     <div className="app">

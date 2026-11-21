@@ -34,7 +34,10 @@ _CONTEOS = text(
            (SELECT estado FROM abasto.solicitud_plan_pago
              WHERE estado IN ('solicitada', 'llamada_agendada', 'integrando') LIMIT 1) AS solicitud_plan_pago_estado,
            EXISTS (SELECT 1 FROM abasto.sucursal WHERE rol = 'bodega_central' AND activa AND eliminado_en IS NULL)
-               AS tiene_bodega_central
+               AS tiene_bodega_central,
+           (SELECT count(*) FROM abasto.canal_persona c JOIN abasto.membresia m
+              ON m.empresa_id = c.empresa_id AND m.usuario_id = c.usuario_id
+             WHERE c.canal = 'whatsapp' AND c.verificado_en IS NOT NULL AND m.estado = 'activa') AS whatsapp_conectados
       FROM abasto.empresa e WHERE e.id = app.empresa_actual()
     """
 )
@@ -44,11 +47,13 @@ _GUARDAR = text(
         (plan_codigo, estado, empresa_creado_en, ultima_actividad_en, productos, limite_productos, sucursales_activas,
          limite_sucursales, membresias_activas, invitaciones_pendientes, usuarios, limite_usuarios, compradores_activos,
          encargados_activos, ultima_carga_aceptada_en, corridas_exitosas_7_dias_corridos, ultima_corrida_exitosa_en,
-         ultima_corrida_fecha_datos, solicitud_plan_pago_estado, tiene_bodega_central, prueba_vence_en, actualizado_en)
+         ultima_corrida_fecha_datos, solicitud_plan_pago_estado, tiene_bodega_central, prueba_vence_en, whatsapp_conectados,
+         actualizado_en)
     VALUES (:plan_codigo, :estado, :empresa_creado_en, :ultima_actividad_en, :productos, :limite_productos, :sucursales_activas,
             :limite_sucursales, :membresias_activas, :invitaciones_pendientes, :usuarios, :limite_usuarios, :compradores_activos,
             :encargados_activos, :ultima_carga_aceptada_en, :corridas_exitosas_7_dias_corridos, :ultima_corrida_exitosa_en,
-            :ultima_corrida_fecha_datos, :solicitud_plan_pago_estado, :tiene_bodega_central, :prueba_vence_en, now())
+            :ultima_corrida_fecha_datos, :solicitud_plan_pago_estado, :tiene_bodega_central, :prueba_vence_en,
+            :whatsapp_conectados, now())
     ON CONFLICT (empresa_id) DO UPDATE SET
         plan_codigo = EXCLUDED.plan_codigo, estado = EXCLUDED.estado, empresa_creado_en = EXCLUDED.empresa_creado_en,
         ultima_actividad_en = EXCLUDED.ultima_actividad_en, productos = EXCLUDED.productos,
@@ -61,7 +66,8 @@ _GUARDAR = text(
         ultima_corrida_exitosa_en = EXCLUDED.ultima_corrida_exitosa_en,
         ultima_corrida_fecha_datos = EXCLUDED.ultima_corrida_fecha_datos,
         solicitud_plan_pago_estado = EXCLUDED.solicitud_plan_pago_estado,
-        tiene_bodega_central = EXCLUDED.tiene_bodega_central, prueba_vence_en = EXCLUDED.prueba_vence_en, actualizado_en = now()
+        tiene_bodega_central = EXCLUDED.tiene_bodega_central, prueba_vence_en = EXCLUDED.prueba_vence_en,
+        whatsapp_conectados = EXCLUDED.whatsapp_conectados, actualizado_en = now()
     """
 )
 _EMPRESAS = text("SELECT id FROM abasto.empresa WHERE estado <> 'eliminada' ORDER BY id")

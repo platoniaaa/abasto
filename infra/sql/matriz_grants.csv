@@ -396,6 +396,8 @@ abasto_puerta,abasto,canal_persona,tabla,SELECT
 abasto_puerta,abasto,aviso_canal,tabla,SELECT
 abasto_api,app,"canal_avisos_pendientes(text, text)",funcion,EXECUTE
 abasto_api,app,"canal_por_codigo(text, text)",funcion,EXECUTE
+abasto_api,app,"canal_por_enlace(text)",funcion,EXECUTE
+abasto_api,app,"canal_vinculos_de_destino(text, text)",funcion,EXECUTE
 abasto_api,app,restablecer_segundo_factor(uuid),funcion,EXECUTE
 abasto_puerta,better_auth,twoFactor,tabla,SELECT
 abasto_puerta,better_auth,twoFactor,tabla,DELETE
@@ -430,4 +432,7 @@ abasto_worker,abasto,reunion,tabla,SELECT
 abasto_worker,abasto,reunion,tabla,UPDATE
 abasto_puerta,abasto,reunion,tabla,SELECT
 abasto_puerta,abasto,agenda_bloqueo,tabla,SELECT
+abasto_api,abasto,plantilla_whatsapp_aprobada,tabla,SELECT
+abasto_api,abasto,plantilla_whatsapp_aprobada,tabla,INSERT
+abasto_api,abasto,plantilla_whatsapp_aprobada,tabla,DELETE
 abasto_api,app,"agenda_ocupados(timestamp with time zone, timestamp with time zone)",funcion,EXECUTE

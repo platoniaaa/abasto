@@ -4,17 +4,29 @@ import { llamarApi } from "../../../lib/api";
 
 import { type CanalPersona, FormCanales } from "./FormCanales";
 
+export type MisCanalesDatos = {
+  canales: CanalPersona[];
+  simulado: boolean;
+  plan_con_whatsapp: boolean;
+  whatsapp_disponible: boolean;
+  numero_abastin: string | null;
+  aprueba: boolean;
+};
+
 export async function MisCanales() {
-  const r = await llamarApi<{ canales: CanalPersona[]; simulado: boolean }>("/api/v1/abastin/mis_canales");
+  const r = await llamarApi<MisCanalesDatos>("/api/v1/abastin/mis_canales");
   if (!r.ok) return null;
   return (
-    <section className="tarjeta mt" aria-labelledby="t-mis-canales">
+    <section className="tarjeta mt" id="mis-canales" aria-labelledby="t-mis-canales">
       <h2 id="t-mis-canales">Dónde te llegan los avisos de Abastín</h2>
       <p className="sec">
         Si el dueño elige WhatsApp o Teams, los avisos salen a tu número o a tu conversación verificados. Sin verificar, quedan en
-        la bandeja de la app.
+        la bandeja de la app.{" "}
+        {r.datos.whatsapp_disponible
+          ? "Con «Conectar mi WhatsApp» no escribes nada: se abre WhatsApp con un mensaje listo y solo lo envías. Para desconectar, escribe «salir» a Abastín."
+          : !r.datos.plan_con_whatsapp && "WhatsApp es parte de los planes Premium y Corporativo."}
       </p>
-      <FormCanales canales={r.datos.canales} simulado={r.datos.simulado} />
+      <FormCanales canales={r.datos.canales} simulado={r.datos.simulado} conUnToque={r.datos.whatsapp_disponible} />
     </section>
   );
 }

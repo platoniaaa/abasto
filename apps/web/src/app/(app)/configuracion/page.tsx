@@ -8,6 +8,7 @@ import { llamarApi } from "../../../lib/api";
 import { enlaceDeInvitacionLocal } from "../../../lib/buzon_local";
 import { esRolAdministrador, rolConSucursales } from "../../../lib/permisos";
 import { puedo } from "../../../lib/rol";
+import { PasoWhatsapp } from "../abastin/PasoWhatsapp";
 
 type Empresa = { revision: number; nombre_fantasia: string; razon_social: string | null; rut: string | null; rubro: string | null };
 type Sucursal = { id: string; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean; rol: string };
@@ -98,6 +99,7 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      <PasoWhatsapp variante="configuracion" />
       {(verMotor || verProductos) && (
         <section className="tarjeta mb" aria-labelledby="t-calc">
           <h2 id="t-calc">Cálculo de las sugerencias</h2>

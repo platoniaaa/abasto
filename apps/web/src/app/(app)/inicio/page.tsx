@@ -4,6 +4,7 @@ import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { clp, num } from "../../../lib/flujo";
 import { MensajeMatutino } from "../abastin/Matutino";
+import { PasoWhatsapp } from "../abastin/PasoWhatsapp";
 import { AbastinPropone } from "../abastin/Resumen";
 import { calcular } from "../acciones";
 import { IconoSemaforo } from "../IconoSemaforo";
@@ -56,6 +57,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      <PasoWhatsapp variante="recordatorio" />
       <MensajeMatutino />
       <AbastinPropone />
       {!s && (

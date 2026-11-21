@@ -42,7 +42,7 @@ def test_limitador_en_memoria_con_retry_after() -> None:
 def test_claves_de_tasa_de_la_api() -> None:
     claves = claves_tasa_de_la_api(valores_configuracion_semilla())
     assert set(claves) == set(claves_tasa_de_06(RUTA_06)) - {"tasa_correo_cuenta_por_destinatario_hora"}
-    assert len(claves) == 20 and claves["tasa_api_lectura_por_minuto"] == 300 and claves["tasa_invitaciones_por_dia"] == 20
+    assert len(claves) == 23 and claves["tasa_api_lectura_por_minuto"] == 300 and claves["tasa_invitaciones_por_dia"] == 20
     conteo = {
         f: fila["Clave del conteo"]
         for fila in tabla_markdown(RUTA_06, "RF-SEG-017 · Límites de tasa")

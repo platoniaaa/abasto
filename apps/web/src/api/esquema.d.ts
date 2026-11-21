@@ -143,6 +143,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/abastin/equipo/canales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Canales Del Equipo
+         * @description Quién del equipo tiene WhatsApp o Teams conectado (sí o no, sin números). Lo ve quien ve a los usuarios.
+         */
+        get: operations["canales_del_equipo_api_v1_abastin_equipo_canales_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/equipo/canales/invitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invitar Al Equipo
+         * @description El administrador manda por correo a su equipo el enlace a «Conectar mi WhatsApp». No vincula ningún número: cada persona
+         *     lo hace con su propio teléfono (la RLS de `canal_persona` solo deja escribir la fila propia). Tope
+         *     `tasa_invitaciones_whatsapp_por_dia` por empresa, un correo cada uno.
+         */
+        post: operations["invitar_al_equipo_api_v1_abastin_equipo_canales_invitar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/estado": {
         parameters: {
             query?: never;
@@ -279,6 +321,30 @@ export interface paths {
         put?: never;
         /** Confirmar Whatsapp */
         post: operations["confirmar_whatsapp_api_v1_abastin_mis_canales_whatsapp_confirmar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mis_canales/whatsapp/enlace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enlace Whatsapp
+         * @description «Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.
+         *
+         *     Cuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja verificado. El código vence en
+         *     15 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope
+         *     `tasa_enlaces_whatsapp_por_hora` por persona.
+         */
+        post: operations["enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -879,6 +945,27 @@ export interface paths {
         get: operations["bandeja_whatsapp_api_v1_dev_whatsapp_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dev/whatsapp/entrante": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simular Entrante
+         * @description Solo en local (404 en los demás): simula que un número le escribe a Abastín, con el mismo procesamiento que el webhook
+         *     firmado de Meta (vincular con el código del enlace, «salir», «dale 12»).
+         */
+        post: operations["simular_entrante_api_v1_dev_whatsapp_entrante_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2138,6 +2225,46 @@ export interface paths {
          */
         put: operations["guardar_tope_ia_api_v1_plataforma_topes_ia_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado Whatsapp
+         * @description El estado del canal WhatsApp de Abasto (un solo número para todas las empresas).
+         */
+        get: operations["estado_whatsapp_api_v1_plataforma_whatsapp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/whatsapp/plantillas/{nombre}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marcar Plantilla
+         * @description El fundador marca si Meta ya aprobó una plantilla de `infra/whatsapp/plantillas.json`. No cambia el envío: es su lista.
+         */
+        post: operations["marcar_plantilla_api_v1_plataforma_whatsapp_plantillas__nombre__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3979,6 +4106,29 @@ export interface components {
             /** Proveedor */
             proveedor: string;
         };
+        /** EnlaceWhatsappSalida */
+        EnlaceWhatsappSalida: {
+            /** Numero Abastin */
+            numero_abastin: string;
+            /** Simulado */
+            simulado: boolean;
+            /** Texto */
+            texto: string;
+            /** Url */
+            url: string;
+            /**
+             * Vence En
+             * Format: date-time
+             */
+            vence_en: string;
+        };
+        /** EntranteSimulado */
+        EntranteSimulado: {
+            /** Numero */
+            numero: string;
+            /** Texto */
+            texto: string;
+        };
         /** EnvioSalida */
         EnvioSalida: {
             /**
@@ -3990,6 +4140,13 @@ export interface components {
             mensaje: string;
             /** Numero */
             numero: number;
+        };
+        /** EquipoCanalesSalida */
+        EquipoCanalesSalida: {
+            /** Personas */
+            personas: components["schemas"]["PersonaConCanales"][];
+            /** Plan Con Whatsapp */
+            plan_con_whatsapp: boolean;
         };
         /** EquivalenciaEntrada */
         EquivalenciaEntrada: {
@@ -4174,6 +4331,20 @@ export interface components {
             /** Vence En */
             vence_en: string;
         };
+        /** InvitarEntrada */
+        InvitarEntrada: {
+            /** Usuario Ids */
+            usuario_ids?: string[] | null;
+        };
+        /** InvitarSalida */
+        InvitarSalida: {
+            /** Invitadas */
+            invitadas: number;
+            /** Mensaje */
+            mensaje: string;
+            /** Omitidas */
+            omitidas: number;
+        };
         /** LineaEntrada */
         LineaEntrada: {
             /** Cantidad */
@@ -4233,6 +4404,11 @@ export interface components {
              * Format: uuid
              */
             linea_id: string;
+        };
+        /** MarcarPlantilla */
+        MarcarPlantilla: {
+            /** Aprobada */
+            aprobada: boolean;
         };
         /** MatutinoSalida */
         MatutinoSalida: {
@@ -4317,10 +4493,27 @@ export interface components {
         };
         /** MisCanalesSalida */
         MisCanalesSalida: {
+            /**
+             * Aprueba
+             * @default false
+             */
+            aprueba: boolean;
             /** Canales */
             canales: components["schemas"]["CanalSalida"][];
+            /** Numero Abastin */
+            numero_abastin?: string | null;
+            /**
+             * Plan Con Whatsapp
+             * @default false
+             */
+            plan_con_whatsapp: boolean;
             /** Simulado */
             simulado: boolean;
+            /**
+             * Whatsapp Disponible
+             * @default false
+             */
+            whatsapp_disponible: boolean;
         };
         /** MotivoEntrada */
         MotivoEntrada: {
@@ -4626,6 +4819,26 @@ export interface components {
             id: string;
             /** Nombre */
             nombre: string | null;
+        };
+        /** PersonaConCanales */
+        PersonaConCanales: {
+            /** Aprueba */
+            aprueba: boolean;
+            /** Nombre */
+            nombre: string;
+            /** Rol */
+            rol: string;
+            /** Soy Yo */
+            soy_yo: boolean;
+            /** Teams */
+            teams: boolean;
+            /**
+             * Usuario Id
+             * Format: uuid
+             */
+            usuario_id: string;
+            /** Whatsapp */
+            whatsapp: boolean;
         };
         /** PoliticaCambio */
         PoliticaCambio: {
@@ -5818,6 +6031,59 @@ export interface operations {
             };
         };
     };
+    canales_del_equipo_api_v1_abastin_equipo_canales_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipoCanalesSalida"];
+                };
+            };
+        };
+    };
+    invitar_al_equipo_api_v1_abastin_equipo_canales_invitar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitarEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitarSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     estado_api_v1_abastin_estado_get: {
         parameters: {
             query?: never;
@@ -6026,6 +6292,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceWhatsappSalida"];
                 };
             };
         };
@@ -7023,6 +7309,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MensajeWhatsApp"][];
+                };
+            };
+        };
+    };
+    simular_entrante_api_v1_dev_whatsapp_entrante_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntranteSimulado"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -9310,6 +9631,65 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estado_whatsapp_api_v1_plataforma_whatsapp_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    marcar_plantilla_api_v1_plataforma_whatsapp_plantillas__nombre__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nombre: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarcarPlantilla"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

@@ -38,7 +38,7 @@ hay que escribir en cada panel cuando existan las cuentas. Ningún valor secreto
 | `ABASTO_IP_CABECERA`, `ABASTO_IP_SALTOS` | `x-forwarded-for` y `1` (ya en el blueprint) | — |
 | `ABASTO_IP_CLAVE_WEB` (solo API) | 32+ caracteres al azar, el mismo en Vercel | Tú |
 | `ABASTO_CANALES_PROVEEDOR` | `real` cuando WhatsApp o Teams estén aprobados; vacío antes | — |
-| `WHATSAPP_TOKEN`, `WHATSAPP_NUMERO_ID`, `WHATSAPP_PLANTILLA`, `WHATSAPP_IDIOMA` | Token permanente del usuario de sistema, `phone_number_id`, nombre de la plantilla aprobada (cuerpo con `{{1}}`), `es` | Meta Business / WhatsApp Manager |
+| `WHATSAPP_TOKEN`, `WHATSAPP_NUMERO_ID`, `WHATSAPP_NUMERO_PUBLICO`, `WHATSAPP_IDIOMA` | Token permanente del usuario de sistema, `phone_number_id`, el número de Abastín en dígitos (para el enlace wa.me de «Conectar mi WhatsApp»), `es`. Las plantillas son las de `infra/whatsapp/plantillas.json` con su nombre exacto (ver `activar-whatsapp.md`) | Meta Business / WhatsApp Manager |
 | `WHATSAPP_SECRETO_APP`, `WHATSAPP_TOKEN_VERIFICACION` (solo API) | Secreto de la app de Meta; un texto que eliges y pegas al suscribir el webhook `https://api.<dominio>/api/v1/canales/whatsapp/webhook` | Meta |
 | `TEAMS_APP_ID`, `TEAMS_APP_SECRETO`, `TEAMS_TENANT` | App ID y secreto del recurso Azure Bot; inquilino o vacío. Mensajería: `https://api.<dominio>/api/v1/canales/teams/mensajes` | Azure (Entra ID) |
 
@@ -86,7 +86,10 @@ Los `FROM` de `infra/docker/*.Dockerfile` van por etiqueta exacta (`python:3.14.
 - WhatsApp y Teams **por persona** (`canal_persona`, revisión `c4e6a8b0d2f3`): en `/abastin`, «Dónde te llegan los avisos de
   Abastín». WhatsApp se verifica con un código que llega por WhatsApp; Teams, con un código que la persona le escribe al bot. Los
   avisos de Abastín salen al destino verificado; sin él, la propuesta queda en la bandeja.
-- Webhook entrante → aprobación: el botón «Dale»/«No» de la plantilla (`WHATSAPP_PLANTILLA_BOTONES=si`, con la referencia de un
+- WhatsApp con un toque (revisión `d2e4f6a8b0c3`): «Conectar mi WhatsApp» abre `wa.me/<número de Abastín>` con un código de un
+  solo uso (15 minutos) ya escrito; al llegar por el webhook firmado, el número que lo mandó queda verificado. «salir» lo
+  desconecta. Paso a paso para el fundador: `activar-whatsapp.md`.
+- Webhook entrante → aprobación: el botón «Dale»/«No» de la plantilla `abastin_aprobacion_oc` (con la referencia de un
   solo uso) o «dale»/«no» escrito si hay un solo aviso pendiente. Exige número o conversación verificados de un aprobador de esa
   empresa, el monto máximo y el canal vigente; un reenvío o un reintento de Meta no aprueba dos veces (`aviso_canal`).
 - 2FA también en la API (revisión `d5f7b9c1e3a4`): `mfa` y `mfa_en` en el token; `SEGUNDO_FACTOR_REQUERIDO` en las rutas de
@@ -97,7 +100,7 @@ Los `FROM` de `infra/docker/*.Dockerfile` van por etiqueta exacta (`python:3.14.
 - Topes del enlace del proveedor en `tasa_enlace_proveedor_por_minuto` y `tasa_enlace_proveedor_token_por_minuto` (revisión
   `f7b9d1e3a5c6`).
 
-Variables nuevas: `WHATSAPP_PLANTILLA_BOTONES` (API y trabajador), `BD_RESPALDO_REGISTRO_URL` (cron de respaldo: URL de
+Variables nuevas: `WHATSAPP_NUMERO_PUBLICO` (API; reemplaza a `WHATSAPP_PLANTILLA` y `WHATSAPP_PLANTILLA_BOTONES`, que ya no se usan), `BD_RESPALDO_REGISTRO_URL` (cron de respaldo: URL de
 `abasto_worker`), `RESPALDO_ARCHIVOS_ORIGEN` y `ALMACENAMIENTO_S3_ENDPOINT` (cron, cuando exista el almacenamiento).
 
 ## Lo que falta

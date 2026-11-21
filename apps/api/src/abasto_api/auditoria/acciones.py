@@ -112,6 +112,8 @@ class Accion(StrEnum):
     USUARIO_2FA_RESTABLECIDA = "usuario.2fa_restablecida"
     CANAL_PERSONA_VERIFICADO = "canal_persona.verificado"
     CANAL_PERSONA_QUITADO = "canal_persona.quitado"
+    CANAL_PERSONA_INVITACION_WHATSAPP = "canal_persona.invitacion_whatsapp"
+    PLANTILLA_WHATSAPP_MARCADA = "plantilla_whatsapp.marcada"
     REUNION_AGENDADA = "reunion.agendada"
     REUNION_REPROGRAMADA = "reunion.reprogramada"
     REUNION_CANCELADA = "reunion.cancelada"
@@ -242,6 +244,8 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.USUARIO_2FA_RESTABLECIDA: "El equipo de Abasto restableció la segunda clave de una persona",
     Accion.CANAL_PERSONA_VERIFICADO: "Verificó su WhatsApp o su conversación de Teams para los avisos de Abastin",
     Accion.CANAL_PERSONA_QUITADO: "Quitó su WhatsApp o su conversación de Teams de los avisos de Abastin",
+    Accion.CANAL_PERSONA_INVITACION_WHATSAPP: "Invitó a su equipo a conectar su WhatsApp para los avisos de Abastín",
+    Accion.PLANTILLA_WHATSAPP_MARCADA: "Marcó o desmarcó una plantilla de WhatsApp como aprobada por Meta",
     Accion.REUNION_AGENDADA: "Agendó la reunión de puesta en marcha",
     Accion.REUNION_REPROGRAMADA: "Cambió el horario de la reunión de puesta en marcha",
     Accion.REUNION_CANCELADA: "Canceló la reunión de puesta en marcha",

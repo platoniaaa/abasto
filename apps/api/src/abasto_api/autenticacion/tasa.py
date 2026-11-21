@@ -54,6 +54,9 @@ SUJETO_POR_CLAVE: Mapping[str, Literal["usuario", "empresa", "origen", "remitent
     "tasa_codigos_whatsapp_destino_por_dia": "destino",
     "tasa_codigos_whatsapp_plataforma_por_dia": "plataforma",
     "tasa_webhooks_remitente_por_minuto": "remitente",
+    "tasa_enlaces_whatsapp_por_hora": "usuario",
+    "tasa_vinculos_whatsapp_por_hora": "remitente",
+    "tasa_invitaciones_whatsapp_por_dia": "empresa",
 }
 """La columna "Clave del conteo" de 06 RF-SEG-017, por clave de configuración. `remitente` es el número de WhatsApp o la persona
 de Teams que manda el mensaje; `destino`, el SHA-256 del número al que va; `plataforma`, un solo contador para todas."""

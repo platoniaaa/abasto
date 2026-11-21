@@ -4,6 +4,8 @@ import { useActionState } from "react";
 
 import { CampoCodigo } from "../../CampoCodigo";
 
+import { ConectarWhatsapp } from "./ConectarWhatsapp";
+
 import { conectarTeams, confirmarWhatsapp, type EstadoCanales, pedirCodigoWhatsapp, quitarCanal } from "./acciones_canales";
 
 export type CanalPersona = { canal: "whatsapp" | "teams"; destino: string | null; verificado: boolean; pendiente: boolean };
@@ -27,7 +29,7 @@ function Mensaje({ estado }: { estado: EstadoCanales }) {
 }
 
 /** WhatsApp (número y el código que llega por el mismo canal) y Teams (un código que se le escribe al bot). */
-export function FormCanales({ canales, simulado }: { canales: CanalPersona[]; simulado: boolean }) {
+export function FormCanales({ canales, simulado, conUnToque = false }: { canales: CanalPersona[]; simulado: boolean; conUnToque?: boolean }) {
   const [wa, pedirWa, enviandoWa] = useActionState(pedirCodigoWhatsapp, INICIAL);
   const [conf, confirmar, confirmando] = useActionState(confirmarWhatsapp, INICIAL);
   const [teams, conectar, conectando] = useActionState(conectarTeams, INICIAL);
@@ -45,6 +47,12 @@ export function FormCanales({ canales, simulado }: { canales: CanalPersona[]; si
         </p>
       ) : (
         <p className="sec">Sin número verificado.</p>
+      )}
+      {conUnToque && (
+        <>
+          <ConectarWhatsapp conectado={Boolean(whatsapp?.verificado)} />
+          <p className="sec sin-margen">O escribe tu número y te mando un código por WhatsApp:</p>
+        </>
       )}
       <form className="form-col" action={pedirWa}>
         <div className="campo">

@@ -97,6 +97,7 @@ def ordenes_de(
                     "infra/local/pruebas",
                     "infra/escala/pruebas",
                     "infra/respaldo/pruebas",
+                    "infra/whatsapp/pruebas",
                     "--ignore=infra/ci/pruebas/seguridad",
                 ),
             ),

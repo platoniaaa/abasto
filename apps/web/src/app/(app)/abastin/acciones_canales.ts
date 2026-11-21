@@ -3,9 +3,14 @@
 // El WhatsApp y el Teams de la propia persona para los avisos de Abastín (B10). Iniciar o quitar un canal es una acción delicada:
 // si la persona escribe el código de su segunda clave, se verifica antes; la API decide si hacía falta.
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
 import { verificarCodigoDeLaSesion } from "../../../lib/auth/codigo_sesion";
+import { qrComoSvg } from "../../../lib/qr";
+
+import { COOKIE_RECORDATORIO_WHATSAPP } from "./recordatorio";
 
 export type EstadoCanales = { mensaje?: string; error?: string; esperandoCodigo?: boolean; codigoTeams?: string };
 
@@ -60,4 +65,49 @@ export async function quitarCanal(_previo: EstadoCanales, datos: FormData): Prom
   if (!r.ok) return { error: textoDe(r) };
   revalidatePath("/abastin");
   return { mensaje: canal === "teams" ? "Quité tu Teams de los avisos." : "Quité tu WhatsApp de los avisos." };
+}
+
+// ------------------------------------------------------------------------------------------------ WhatsApp con un toque
+
+export type EnlaceWhatsapp = { url: string; texto: string; venceEn: string; simulado: boolean; qr: { vista: string; trazo: string } };
+export type EstadoEnlace = { enlace?: EnlaceWhatsapp; error?: string };
+
+/** «Conectar mi WhatsApp»: el enlace wa.me con el código de un solo uso, y su QR dibujado aquí (el código no sale a terceros). */
+export async function pedirEnlaceWhatsapp(_previo: EstadoEnlace, datos: FormData): Promise<EstadoEnlace> {
+  const error = await confirmarIdentidad(datos);
+  if (error) return { error };
+  const r = await llamarApi<{ url: string; texto: string; vence_en: string; simulado: boolean }>(
+    "/api/v1/abastin/mis_canales/whatsapp/enlace",
+    { metodo: "POST" },
+  );
+  if (!r.ok) return { error: textoDe(r) };
+  return { enlace: { url: r.datos.url, texto: r.datos.texto, venceEn: r.datos.vence_en, simulado: r.datos.simulado, qr: qrComoSvg(r.datos.url) } };
+}
+
+export type EstadoInvitacion = { mensaje?: string; error?: string };
+
+/** El administrador manda por correo a su equipo el enlace a «Conectar mi WhatsApp». No vincula ningún número. */
+export async function invitarEquipoWhatsapp(): Promise<EstadoInvitacion> {
+  const r = await llamarApi<{ mensaje: string }>("/api/v1/abastin/equipo/canales/invitar", { metodo: "POST", cuerpo: {} });
+  if (!r.ok) return { error: textoDe(r) };
+  return { mensaje: r.datos.mensaje };
+}
+
+/** «Ahora no» del recordatorio suave: no vuelve a aparecer en 14 días en este navegador. */
+export async function ocultarRecordatorioWhatsapp(): Promise<void> {
+  (await cookies()).set(COOKIE_RECORDATORIO_WHATSAPP, "oculto", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 14 * 24 * 3600 });
+  revalidatePath("/inicio");
+}
+
+/** Solo local: simula que un número le escribe a Abastín (el mismo procesamiento que el webhook firmado de Meta). */
+export async function simularMensajeWhatsapp(datos: FormData): Promise<void> {
+  const r = await llamarApi<{ aplicados: number }>("/api/v1/dev/whatsapp/entrante", {
+    metodo: "POST",
+    cuerpo: { numero: String(datos.get("numero") ?? "").trim(), texto: String(datos.get("texto") ?? "").trim() },
+  });
+  const destino = !r.ok
+    ? `/dev/whatsapp?error=${encodeURIComponent(textoDe(r))}`
+    : `/dev/whatsapp?ok=${encodeURIComponent(r.datos.aplicados ? "Abastín recibió tu mensaje." : "Abastín recibió tu mensaje, pero no aplicó nada.")}`;
+  revalidatePath("/abastin");
+  redirect(destino);
 }

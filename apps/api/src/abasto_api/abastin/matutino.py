@@ -62,18 +62,21 @@ def _linea(d: Destacado) -> str:
     return f"{texto} ({d.porque})" if d.porque else texto
 
 
-def texto(m: Matutino, nombre: str | None = None) -> str:
-    """El resumen en palabras. Solo formato: cada número viene del motor."""
-    saludo = f"Buenos días {nombre}, soy Abastin." if nombre else "Buenos días, soy Abastin."
+def cuerpo(m: Matutino) -> str:
+    """El resumen sin el saludo. Solo formato: cada número viene del motor."""
     if not m.hay_pedido:
-        return f"{saludo} Revisé tus datos y hoy no hace falta pedir nada."
+        return "Revisé tus datos y hoy no hace falta pedir nada."
     cuantas = "1 orden" if m.ordenes == 1 else f"{m.ordenes} órdenes"
-    cuerpo = (
-        f"{saludo} Hoy conviene pedir {cuantas} por {comprador.texto_clp(m.total_clp)} en total ({', '.join(m.proveedores)})."
-    )
+    resumen = f"Hoy conviene pedir {cuantas} por {comprador.texto_clp(m.total_clp)} en total ({', '.join(m.proveedores)})."
     if m.destacados:
-        cuerpo += " Lo principal: " + "; ".join(_linea(d) for d in m.destacados) + "."
-    return cuerpo + " Nada se envía sin tu «dale»."
+        resumen += " Lo principal: " + "; ".join(_linea(d) for d in m.destacados) + "."
+    return resumen + " Nada se envía sin tu «dale»."
+
+
+def texto(m: Matutino, nombre: str | None = None) -> str:
+    """El resumen en palabras, con el saludo. Solo formato: cada número viene del motor."""
+    saludo = f"Buenos días {nombre}, soy Abastin." if nombre else "Buenos días, soy Abastin."
+    return f"{saludo} {cuerpo(m)}"
 
 
 def de_propuestas(lista: Sequence[comprador.Propuesta]) -> Matutino:
@@ -114,6 +117,8 @@ class AvisoMatutino:
     correo: str
     texto: str
     destino: str | None = None
+    cuerpo: str = ""
+    """El resumen sin el saludo: la variable `{{2}}` de la plantilla `abastin_resumen_matutino` de WhatsApp."""
 
 
 async def avisos(sesion: AsyncSession) -> list[AvisoMatutino]:
@@ -131,4 +136,8 @@ async def avisos(sesion: AsyncSession) -> list[AvisoMatutino]:
         p for p in await aprobacion.personas_que_aprueban(sesion) if config.aprobadores is None or p.id in config.aprobadores
     ]
     destinos = await canales_persona.destinos(sesion, config.canal, [p.id for p in personas])
-    return [AvisoMatutino(config.canal, p.id, p.nombre, p.correo, texto(resumen, p.nombre), destinos.get(p.id)) for p in personas]
+    resto = cuerpo(resumen)
+    return [
+        AvisoMatutino(config.canal, p.id, p.nombre, p.correo, texto(resumen, p.nombre), destinos.get(p.id), resto)
+        for p in personas
+    ]

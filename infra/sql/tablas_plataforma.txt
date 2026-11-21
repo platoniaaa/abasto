@@ -11,3 +11,4 @@ respaldo_ejecucion	Corridas del cron de respaldo externo: son de la plataforma, 
 agenda_configuracion	Configuración de la agenda del fundador (duración, margen, anticipación, enlace de videollamada): es de la plataforma (07 §3.4.1; 01 RF-PLAT-074)
 agenda_franja	Franjas semanales en que el fundador atiende reuniones de puesta en marcha: de la plataforma (07 §3.4.1; 01 RF-PLAT-074)
 agenda_bloqueo	Días bloqueados de la agenda del fundador (vacaciones): de la plataforma (07 §3.4.1; 01 RF-PLAT-074)
+plantilla_whatsapp_aprobada	Plantillas de WhatsApp que el fundador marcó como aprobadas por Meta: de la plataforma, sin datos de empresas (B10, revisión d2e4f6a8b0c3)

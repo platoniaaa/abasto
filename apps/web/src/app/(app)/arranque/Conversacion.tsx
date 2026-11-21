@@ -5,6 +5,7 @@ import { type FormEvent, useState } from "react";
 
 import { type Pregunta, PREGUNTAS } from "./catalogo";
 import { confirmar, terminar } from "./acciones";
+import { ConectarWhatsapp } from "../abastin/ConectarWhatsapp";
 
 type Valor = Record<string, string | number>;
 
@@ -15,12 +16,13 @@ function textoDe(p: Pregunta, valor: Valor): string {
     .join(" · ");
 }
 
-export function Conversacion({ respuestas, empresa }: { respuestas: Record<string, Valor>; empresa: string }) {
+export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: { respuestas: Record<string, Valor>; empresa: string; ofrecerWhatsapp?: boolean }) {
   const router = useRouter();
   const [guardadas, setGuardadas] = useState(respuestas);
   const [saltadas, setSaltadas] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [whatsappOmitido, setWhatsappOmitido] = useState(false);
   const pendientes = PREGUNTAS.filter((p) => !guardadas[p.codigo] && !saltadas.includes(p.codigo));
   const actual = pendientes[0];
   const respondidas = PREGUNTAS.filter((p) => guardadas[p.codigo] || saltadas.includes(p.codigo));
@@ -91,6 +93,18 @@ export function Conversacion({ respuestas, empresa }: { respuestas: Record<strin
         </>
       ) : (
         <>
+          {ofrecerWhatsapp && !whatsappOmitido && (
+            <div className="arranque paso-whatsapp">
+              <div className="msg aba">
+                <span className="quien">Abastin</span>
+                <p>Una última cosa, opcional: conecta tu WhatsApp para aprobar pedidos desde el celular. Te aviso ahí cuando tenga una orden lista y respondes con un botón.</p>
+              </div>
+              <div className="propuesta form-col">
+                <ConectarWhatsapp conectado={false} id="ob-wsp" />
+                <div><button className="btn fantasma" type="button" onClick={() => setWhatsappOmitido(true)}>Ahora no</button></div>
+              </div>
+            </div>
+          )}
           <div className="msg aba"><span className="quien">Abastin</span><p>Listo, ya tengo lo que necesito. Ahora sube tus planillas y calculo tus primeras sugerencias.</p></div>
           <div><button className="btn" type="button" onClick={() => void finalizar("/datos", false)}>Subir mis datos</button></div>
         </>

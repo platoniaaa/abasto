@@ -101,6 +101,8 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "preferencias_correo": puerta_sql,
         "canal_avisos_pendientes": puerta_sql,  # B10: webhook entrante de WhatsApp y Teams
         "canal_por_codigo": puerta_sql,  # B10: vincular la conversación de Teams
+        "canal_por_enlace": puerta_sql,  # B10: vincular WhatsApp con el enlace wa.me
+        "canal_vinculos_de_destino": puerta_sql,  # B10: número ya vinculado y «salir»
         "restablecer_segundo_factor": puerta_plpgsql,  # B10: recuperación asistida de la 2FA
         "registrar_respaldo": puerta_plpgsql,  # B10: cron de respaldo (RF-OPS-007.CA6)
         "revisar_respaldo_ausente": puerta_plpgsql,  # B10: alerta por ausencia (RF-OPS-007.CA7)

@@ -6,9 +6,11 @@ con su tipo, nunca con el enlace ni el correo (06 RF-API-021.CA6).
 
 from collections.abc import Sequence
 from html import escape
+from typing import Any
 from uuid import UUID
 
 from abasto_api.abastin.matutino import AvisoMatutino
+from abasto_api.canales import plantillas
 from abasto_api.canales.mensajeria import CanalMensajeria, nuevo_mensaje
 from abasto_api.compras.aprobacion import Aviso
 from abasto_api.compras.proveedor_confirma import AvisoDueno
@@ -57,6 +59,8 @@ async def entregar(
                         aviso.canal,
                         aviso.destino,
                         aviso.referencia,
+                        plantilla=plantillas.APROBACION_OC.nombre,
+                        variables=(aviso.nombre, str(aviso.numero), aviso.proveedor, aviso.monto_texto),
                     )
                 )
                 salidos += 1
@@ -86,6 +90,14 @@ async def entregar(
     return salidos
 
 
+def variables_de_novedad(aviso: AvisoDueno, enlace: str) -> dict[str, Any]:
+    """La plantilla de WhatsApp de un aviso al dueño: `abastin_orden_atrasada` si es un atraso; si no, `abastin_novedad_oc`."""
+    if aviso.atraso is not None:
+        numero, proveedor = aviso.atraso
+        return {"plantilla": plantillas.ORDEN_ATRASADA.nombre, "variables": (aviso.nombre, str(numero), proveedor, enlace)}
+    return {"plantilla": plantillas.NOVEDAD_OC.nombre, "variables": (aviso.nombre, aviso.texto, enlace)}
+
+
 def enlace_de_orden(web_url_base: str, orden_id: UUID) -> str:
     return f"{web_url_base.rstrip('/')}/ordenes/{orden_id}"
 
@@ -106,7 +118,15 @@ async def entregar_al_dueno(
             if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
                 await whatsapp.enviar(
                     nuevo_mensaje(
-                        empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id, aviso.canal, aviso.destino
+                        empresa_id,
+                        aviso.usuario_id,
+                        aviso.nombre,
+                        texto,
+                        enlace,
+                        aviso.orden_id,
+                        aviso.canal,
+                        aviso.destino,
+                        **variables_de_novedad(aviso, enlace),
                     )
                 )
                 salidos += 1
@@ -154,7 +174,18 @@ async def entregar_matutino(
         try:
             if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
                 await whatsapp.enviar(
-                    nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, None, aviso.canal, aviso.destino)
+                    nuevo_mensaje(
+                        empresa_id,
+                        aviso.usuario_id,
+                        aviso.nombre,
+                        texto,
+                        enlace,
+                        None,
+                        aviso.canal,
+                        aviso.destino,
+                        plantilla=plantillas.RESUMEN_MATUTINO.nombre,
+                        variables=(aviso.nombre, aviso.cuerpo or aviso.texto, enlace),
+                    )
                 )
                 salidos += 1
             elif aviso.canal == "correo" and correo is not None:

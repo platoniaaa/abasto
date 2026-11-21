@@ -61,6 +61,8 @@ class ResumenEmpresa(Base):
     solicitud_plan_pago_estado: Mapped[str | None] = mapped_column(Text)
     tiene_bodega_central: Mapped[bool] = mapped_column(server_default=text("false"))
     prueba_vence_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    whatsapp_conectados: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    """Personas con WhatsApp verificado (`d2e4f6a8b0c3`): solo el conteo, nunca el número."""
     actualizado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
 
 

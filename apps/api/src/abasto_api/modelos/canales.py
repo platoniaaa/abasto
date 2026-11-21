@@ -31,6 +31,9 @@ class CanalPersona(BloqueEmpresa, Base):
         CheckConstraint(
             "verificado_en IS NULL OR (destino IS NOT NULL AND destino_hash IS NOT NULL)", name="verificado_con_destino"
         ),
+        # WhatsApp con un toque (`d2e4f6a8b0c3`): el código de un solo uso del enlace wa.me.
+        CheckConstraint("(enlace_hash IS NULL) = (enlace_vence_en IS NULL)", name="enlace_con_vencimiento"),
+        CheckConstraint("enlace_hash IS NULL OR canal = 'whatsapp'", name="enlace_solo_whatsapp"),
         Index(
             "ix_canal_persona_canal_destino_hash",
             "canal",
@@ -45,6 +48,7 @@ class CanalPersona(BloqueEmpresa, Base):
             unique=True,
             postgresql_where=text("canal = 'teams' AND codigo_hash IS NOT NULL"),
         ),
+        Index("canal_persona_enlace_unico", "enlace_hash", unique=True, postgresql_where=text("enlace_hash IS NOT NULL")),
         {"info": {"modulo": "plataforma"}},
     )
 
@@ -59,6 +63,8 @@ class CanalPersona(BloqueEmpresa, Base):
     verificado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     creado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
     actualizado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
+    enlace_hash: Mapped[str | None] = mapped_column(Text)
+    enlace_vence_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
 
 
 class AvisoCanal(BloqueEmpresa, Base):

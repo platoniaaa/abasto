@@ -68,6 +68,7 @@ _LISTA = """
            r.usuarios,
            r.limite_usuarios, r.membresias_activas, r.ultima_carga_aceptada_en, r.ultima_corrida_exitosa_en,
            r.ultima_corrida_fecha_datos, r.tiene_bodega_central, r.actualizado_en AS resumen_actualizado_en,
+           coalesce(r.whatsapp_conectados, 0) AS whatsapp_conectados,
            (SELECT count(*) FROM abasto.alerta_plataforma a WHERE a.empresa_id = e.id AND a.estado = 'abierta')
                AS alertas_abiertas,
            (SELECT s.estado FROM abasto.solicitud_plan_pago s

@@ -2709,6 +2709,63 @@
         "title": "EnlaceSalida",
         "type": "object"
       },
+      "EnlaceWhatsappSalida": {
+        "properties": {
+          "numero_abastin": {
+            "title": "Numero Abastin",
+            "type": "string"
+          },
+          "simulado": {
+            "title": "Simulado",
+            "type": "boolean"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "vence_en": {
+            "format": "date-time",
+            "title": "Vence En",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "texto",
+          "vence_en",
+          "numero_abastin",
+          "simulado"
+        ],
+        "title": "EnlaceWhatsappSalida",
+        "type": "object"
+      },
+      "EntranteSimulado": {
+        "additionalProperties": false,
+        "properties": {
+          "numero": {
+            "maxLength": 24,
+            "minLength": 8,
+            "title": "Numero",
+            "type": "string"
+          },
+          "texto": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "numero",
+          "texto"
+        ],
+        "title": "EntranteSimulado",
+        "type": "object"
+      },
       "EnvioSalida": {
         "properties": {
           "estado": {
@@ -2739,6 +2796,27 @@
           "mensaje"
         ],
         "title": "EnvioSalida",
+        "type": "object"
+      },
+      "EquipoCanalesSalida": {
+        "properties": {
+          "personas": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaConCanales"
+            },
+            "title": "Personas",
+            "type": "array"
+          },
+          "plan_con_whatsapp": {
+            "title": "Plan Con Whatsapp",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "personas",
+          "plan_con_whatsapp"
+        ],
+        "title": "EquipoCanalesSalida",
         "type": "object"
       },
       "EquivalenciaEntrada": {
@@ -3238,6 +3316,52 @@
         "title": "InvitacionSalida",
         "type": "object"
       },
+      "InvitarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "usuario_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usuario Ids"
+          }
+        },
+        "title": "InvitarEntrada",
+        "type": "object"
+      },
+      "InvitarSalida": {
+        "properties": {
+          "invitadas": {
+            "title": "Invitadas",
+            "type": "integer"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          },
+          "omitidas": {
+            "title": "Omitidas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invitadas",
+          "omitidas",
+          "mensaje"
+        ],
+        "title": "InvitarSalida",
+        "type": "object"
+      },
       "LineaEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -3431,6 +3555,20 @@
           "cantidad"
         ],
         "title": "LineaRecibidaEntrada",
+        "type": "object"
+      },
+      "MarcarPlantilla": {
+        "additionalProperties": false,
+        "properties": {
+          "aprobada": {
+            "title": "Aprobada",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "aprobada"
+        ],
+        "title": "MarcarPlantilla",
         "type": "object"
       },
       "MatutinoSalida": {
@@ -3644,6 +3782,11 @@
       },
       "MisCanalesSalida": {
         "properties": {
+          "aprueba": {
+            "default": false,
+            "title": "Aprueba",
+            "type": "boolean"
+          },
           "canales": {
             "items": {
               "$ref": "#/components/schemas/CanalSalida"
@@ -3651,8 +3794,29 @@
             "title": "Canales",
             "type": "array"
           },
+          "numero_abastin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Abastin"
+          },
+          "plan_con_whatsapp": {
+            "default": false,
+            "title": "Plan Con Whatsapp",
+            "type": "boolean"
+          },
           "simulado": {
             "title": "Simulado",
+            "type": "boolean"
+          },
+          "whatsapp_disponible": {
+            "default": false,
+            "title": "Whatsapp Disponible",
             "type": "boolean"
           }
         },
@@ -4643,6 +4807,50 @@
           "nombre"
         ],
         "title": "PersonaBreve",
+        "type": "object"
+      },
+      "PersonaConCanales": {
+        "properties": {
+          "aprueba": {
+            "title": "Aprueba",
+            "type": "boolean"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "rol": {
+            "title": "Rol",
+            "type": "string"
+          },
+          "soy_yo": {
+            "title": "Soy Yo",
+            "type": "boolean"
+          },
+          "teams": {
+            "title": "Teams",
+            "type": "boolean"
+          },
+          "usuario_id": {
+            "format": "uuid",
+            "title": "Usuario Id",
+            "type": "string"
+          },
+          "whatsapp": {
+            "title": "Whatsapp",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "usuario_id",
+          "nombre",
+          "rol",
+          "aprueba",
+          "whatsapp",
+          "teams",
+          "soy_yo"
+        ],
+        "title": "PersonaConCanales",
         "type": "object"
       },
       "PoliticaCambio": {
@@ -8004,6 +8212,70 @@
         ]
       }
     },
+    "/api/v1/abastin/equipo/canales": {
+      "get": {
+        "description": "Quién del equipo tiene WhatsApp o Teams conectado (sí o no, sin números). Lo ve quien ve a los usuarios.",
+        "operationId": "canales_del_equipo_api_v1_abastin_equipo_canales_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipoCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Canales Del Equipo",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/equipo/canales/invitar": {
+      "post": {
+        "description": "El administrador manda por correo a su equipo el enlace a «Conectar mi WhatsApp». No vincula ningún número: cada persona\nlo hace con su propio teléfono (la RLS de `canal_persona` solo deja escribir la fila propia). Tope\n`tasa_invitaciones_whatsapp_por_dia` por empresa, un correo cada uno.",
+        "operationId": "invitar_al_equipo_api_v1_abastin_equipo_canales_invitar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitarSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invitar Al Equipo",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
     "/api/v1/abastin/estado": {
       "get": {
         "operationId": "estado_api_v1_abastin_estado_get",
@@ -8249,6 +8521,28 @@
           }
         },
         "summary": "Confirmar Whatsapp",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/whatsapp/enlace": {
+      "post": {
+        "description": "«Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.\n\nCuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja verificado. El código vence en\n15 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope\n`tasa_enlaces_whatsapp_por_hora` por persona.",
+        "operationId": "enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnlaceWhatsappSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Enlace Whatsapp",
         "tags": [
           "comprador digital"
         ]
@@ -9724,6 +10018,52 @@
           }
         },
         "summary": "Bandeja Whatsapp",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/dev/whatsapp/entrante": {
+      "post": {
+        "description": "Solo en local (404 en los demás): simula que un número le escribe a Abastín, con el mismo procesamiento que el webhook\nfirmado de Meta (vincular con el código del enlace, «salir», «dale 12»).",
+        "operationId": "simular_entrante_api_v1_dev_whatsapp_entrante_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntranteSimulado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Simular Entrante Api V1 Dev Whatsapp Entrante Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Simular Entrante",
         "tags": [
           "comprador digital"
         ]
@@ -13548,6 +13888,85 @@
           }
         },
         "summary": "Guardar Tope Ia",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/whatsapp": {
+      "get": {
+        "description": "El estado del canal WhatsApp de Abasto (un solo número para todas las empresas).",
+        "operationId": "estado_whatsapp_api_v1_plataforma_whatsapp_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Estado Whatsapp Api V1 Plataforma Whatsapp Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Estado Whatsapp",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/whatsapp/plantillas/{nombre}": {
+      "post": {
+        "description": "El fundador marca si Meta ya aprobó una plantilla de `infra/whatsapp/plantillas.json`. No cambia el envío: es su lista.",
+        "operationId": "marcar_plantilla_api_v1_plataforma_whatsapp_plantillas__nombre__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nombre",
+            "required": true,
+            "schema": {
+              "title": "Nombre",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarcarPlantilla"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Marcar Plantilla Api V1 Plataforma Whatsapp Plantillas  Nombre  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Marcar Plantilla",
         "tags": [
           "plataforma"
         ]

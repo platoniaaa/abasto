@@ -83,7 +83,7 @@ try {
   const tarjeta = pagina.locator("section", { has: pagina.getByRole("heading", { name: "Tu mensaje de Abastin de hoy" }) });
   await tarjeta.waitFor({ timeout: 30000 });
   const textoTarjeta = (await tarjeta.textContent()) ?? "";
-  exigir(/Hoy conviene pedir \d+ órden/.test(textoTarjeta) && textoTarjeta.includes("$"), `La tarjeta no trae el resumen: ${textoTarjeta}`);
+  exigir(/Hoy conviene pedir (1 orden|\d+ órdenes)/.test(textoTarjeta) && textoTarjeta.includes("$"), `La tarjeta no trae el resumen: ${textoTarjeta}`);
   exigir(textoTarjeta.includes("Nada se envía sin tu «dale»"), "La tarjeta no dice que nada se envía sin aprobación");
   await foto("01-tarjeta-inicio");
   await tarjeta.getByRole("link", { name: "Revisar y aprobar" }).click();

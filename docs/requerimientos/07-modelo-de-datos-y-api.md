@@ -349,6 +349,8 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.purgar_better_auth(p_limite integer)` | Retención de sesiones y verificaciones vencidas (06 RF-SEG-031) | Borra hasta `p_limite` filas vencidas de `session` y `verification`; devuelve filas borradas | `abasto_worker` |
 | `app.canal_avisos_pendientes(p_canal text, p_destino_hash text)` | Webhook entrante de WhatsApp o Teams (B10, revisión `c4e6a8b0d2f3`) | `aviso_id`, `empresa_id`, `usuario_id`, `orden_compra_id` y `referencia_hash` de los `aviso_canal` sin responder y vigentes de ese destino, solo si el `canal_persona` sigue verificado con ese destino y la membresía está `activa` | `abasto_api` |
 | `app.canal_por_codigo(p_canal text, p_codigo_hash text)` | Vincular la conversación de Teams con el código que la persona escribe al bot (B10) | `empresa_id` y `usuario_id` del `canal_persona` con ese código vigente, menos de 5 intentos y membresía `activa` | `abasto_api` |
+| `app.canal_por_enlace(p_enlace_hash text)` | Vincular WhatsApp con el código del enlace wa.me que la persona manda a Abastín (B10, revisión `d2e4f6a8b0c3`) | `empresa_id` y `usuario_id` del `canal_persona` de WhatsApp con ese código vigente (15 minutos) y membresía `activa` | `abasto_api` |
+| `app.canal_vinculos_de_destino(p_canal text, p_destino_hash text)` | No vincular un número que ya es de otra persona y desvincular con «salir» en todas sus empresas (B10, revisión `d2e4f6a8b0c3`) | `empresa_id` y `usuario_id` de los `canal_persona` verificados con ese destino y membresía `activa` | `abasto_api` |
 | `app.registrar_respaldo(p_tipo text, p_estado text, p_iniciado_en timestamptz, p_terminado_en timestamptz, p_tamano_bytes bigint, p_sha256 text, p_ubicacion text, p_detalle jsonb)` | Cron de respaldo (06 RF-OPS-007.CA6 y CA7) | Inserta `respaldo_ejecucion`; si falló, abre o suma `respaldo_fallido` (plataforma); un `dump_bd` exitoso la cierra | `abasto_worker` |
 | `app.revisar_respaldo_ausente(p_horas integer)` | Trabajador (06 RF-OPS-007.CA7) | Abre `respaldo_fallido` si no hay un `dump_bd` exitoso en `p_horas`; devuelve si la abrió | `abasto_worker` |
 | `app.espejo_usuario()` | Trigger sobre `better_auth."user"` | Crea o actualiza `abasto.usuario` (RF-BD-026) | (trigger) |
@@ -649,7 +651,9 @@ Solo escriben el trigger `app.espejo_usuario` y la API en `ultimo_acceso_en`, `u
 El destino real de los avisos de Abastín a una persona en una empresa: su número de WhatsApp verificado o su conversación de Teams.
 WhatsApp se verifica con un código que Abasto manda por el canal y la persona escribe en la app; Teams, con un código que la app
 muestra y la persona le escribe al bot. Leen todos los roles de la empresa (para mandar los avisos); escribe solo `usuario_id =
-app.usuario_actual()`. El webhook la busca entre empresas solo con `app.canal_avisos_pendientes` y `app.canal_por_codigo`.
+app.usuario_actual()`. El webhook la busca entre empresas solo con `app.canal_avisos_pendientes`, `app.canal_por_codigo`, `app.canal_por_enlace` y
+`app.canal_vinculos_de_destino`. Desde la revisión `d2e4f6a8b0c3`, WhatsApp también se vincula con un toque: el enlace
+`wa.me` (o su QR) lleva un código de un solo uso (`enlace_hash`, 15 minutos) y el número real lo da el webhook firmado de Meta.
 
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
@@ -660,6 +664,8 @@ app.usuario_actual()`. El webhook la busca entre empresas solo con `app.canal_av
 | `codigo_hash` | `text` | sí | SHA-256 del código vigente; nunca el código. Con `codigo_vence_en` |
 | `codigo_vence_en` | `timestamptz` | sí | 10 minutos |
 | `intentos` | `smallint` | no | Códigos equivocados; a los 5 hay que pedir otro |
+| `enlace_hash` | `text` | sí | Solo WhatsApp: SHA-256 del código de un solo uso del enlace `wa.me` y su QR (unos 99 bits al azar); único entre los vigentes. Con `enlace_vence_en` (revisión `d2e4f6a8b0c3`) |
+| `enlace_vence_en` | `timestamptz` | sí | 15 minutos |
 | `verificado_en` | `timestamptz` | sí | Nulo: el destino no recibe avisos. CHECK: con destino |
 
 Índices: `(canal, destino_hash)` de las verificadas y `(canal, codigo_hash)` con código.
@@ -869,6 +875,15 @@ La agenda propia del fundador para la reunión de puesta en marcha (01 RF-PLAT-0
 |---|---|---|---|
 | `fecha_desde`, `fecha_hasta` | `date` | no | `fecha_hasta` ≥ `fecha_desde`. Días sin reuniones (vacaciones); los feriados nacionales e irrenunciables de `feriado` se saltan solos |
 | `motivo` | `text` | sí | Hasta 200 caracteres |
+
+**`plantilla_whatsapp_aprobada`** · [AI] · RLS: solo plataforma · Sin `empresa_id` · Revisión `d2e4f6a8b0c3` (B10)
+
+Las plantillas de `infra/whatsapp/plantillas.json` que el fundador marcó en el panel como aprobadas por Meta. No cambia el envío:
+es la lista que él lleva para saber qué falta.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `plantilla` | `text` | no | Único; `^[a-z0-9_]+$` y hasta 512 caracteres, el nombre de la plantilla en Meta |
 
 **`reunion`** · [T] [AE] · RLS: E, Sp, Pl (y `reunion_plataforma_lee` para el trabajador) · Máquina `agendada → cancelada` (00 §6.8)
 
@@ -2025,6 +2040,7 @@ La escribe el comando de evaluación en contexto de plataforma; solo la lee el s
 | `ia_tope_usd` | `numeric(10,2)` | no | `limite(empresa, 'ia_tope_mensual_usd')` |
 | `solicitud_plan_pago_estado` | `text` | sí | Estado de la solicitud no terminal, si existe |
 | `compradores_activos`, `encargados_activos` | `integer` | no | Membresías activas por rol (01 RF-ADM-003.CA1) |
+| `whatsapp_conectados` | `integer` | no | Personas con WhatsApp verificado en `canal_persona` (B10, revisión `d2e4f6a8b0c3`); solo el conteo, nunca el número |
 | `cargas_cuarentena_30_dias_corridos` | `integer` | no | Cargas en cuarentena de los últimos 30 días corridos |
 | `ultima_corrida_estado`, `ultima_corrida_fecha_datos` | `text`, `date` | sí | Estado y fecha de datos de la última corrida diaria o manual |
 | `salud_datos_color` | `text` | sí | `verde`, `amarillo` o `rojo`: color de la insignia de salud de datos de la empresa (04 RF-IND-009.CA2, RF-IND-016) [PROPUESTA] |

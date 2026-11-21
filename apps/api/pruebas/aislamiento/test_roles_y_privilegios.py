@@ -395,7 +395,7 @@ def test_objetos_en_public_ignora_extensiones(conexion_desechable) -> None:
 @pytest.mark.criterio("RF-PRU-001.CA5", "RF-BD-007.CA1", "RF-SEG-004.CA4")
 def test_funciones_definer_son_exactamente_las_de_07_menos_pendientes(conexion_migrada) -> None:
     esperadas = funciones_puerta(RUTA_07) - FUNCIONES_PENDIENTES.keys()
-    assert len(esperadas) == 21
+    assert len(esperadas) == 23  # B10 `d2e4f6a8b0c3`: canal_por_enlace y canal_vinculos_de_destino
     assert funciones_definer_faltantes(conexion_migrada, esperadas) == []
     assert funciones_definer_indebidas(conexion_migrada, esperadas) == []
 

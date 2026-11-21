@@ -12,7 +12,7 @@
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Any, Final, Literal
 from uuid import UUID
@@ -371,6 +371,8 @@ class AvisoDueno:
     texto: str
     destino: str | None = None
     """El destino verificado de la persona en su canal (`canal_persona`); sin él, el canal real no lo envía."""
+    atraso: tuple[int, str] | None = None
+    """Si el aviso es de una OC atrasada: `(número, proveedor)` para la plantilla `abastin_orden_atrasada` de WhatsApp."""
 
 
 async def avisos_al_dueno(sesion: AsyncSession, orden_id: UUID, asunto: str, texto: str) -> list[AvisoDueno]:
@@ -409,7 +411,10 @@ async def avisos_de_atraso(sesion: AsyncSession, atrasadas: Sequence[UUID]) -> l
             f"La OC N° {f.numero} a {f.proveedor} está atrasada. Te dejé listo un correo de seguimiento para el proveedor; "
             "revísalo y envíalo."
         )
-        avisos.extend(await avisos_al_dueno(sesion, f.id, f"Abastin: la OC N° {f.numero} está atrasada", texto))
+        avisos.extend(
+            replace(a, atraso=(int(f.numero), str(f.proveedor)))
+            for a in await avisos_al_dueno(sesion, f.id, f"Abastin: la OC N° {f.numero} está atrasada", texto)
+        )
     return avisos
 
 

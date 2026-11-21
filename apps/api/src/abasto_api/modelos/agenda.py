@@ -127,3 +127,18 @@ class Reunion(BloqueEmpresa, BloqueAutoriaEditable, Base):
     cancelada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     cancelada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
     motivo_cancelacion: Mapped[str | None] = mapped_column(Text)
+
+
+class PlantillaWhatsappAprobada(BloqueAutoriaInsercion, Base):
+    """Una plantilla de `infra/whatsapp/plantillas.json` que el fundador marcó como aprobada por Meta (`d2e4f6a8b0c3`)."""
+
+    __tablename__ = "plantilla_whatsapp_aprobada"
+    __table_args__ = (
+        UniqueConstraint("plantilla"),
+        CheckConstraint("plantilla ~ '^[a-z0-9_]+$' AND char_length(plantilla) <= 512", name="plantilla_formato"),
+        {"info": {"modulo": "plataforma"}},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    plantilla: Mapped[str] = mapped_column(Text)
+    """El nombre de la plantilla en Meta."""

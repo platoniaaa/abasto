@@ -5,6 +5,8 @@ idempotencia y las "Rev", `If-Match` con la revisión de la fila. La lista refre
 lo hace el trabajador).
 """
 
+import os
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -20,6 +22,9 @@ from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_plataforma
 from abasto_api.autenticacion.reautenticacion import detalle_reautenticacion, exigir_reautenticacion_con_codigo
+from abasto_api.canales import plantillas
+from abasto_api.canales.estado import ESTADO
+from abasto_api.canales.mensajeria import AMBIENTES_SIMULADOS
 from abasto_api.controles import dependencias_de_plataforma
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -29,6 +34,7 @@ from abasto_api.permisos import Accion
 from abasto_api.planes import FILA_PLAN_ASIGNADO
 from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
+from abasto_api.rutas.canales_webhook import RUTA_WHATSAPP
 
 enrutador = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -686,3 +692,98 @@ async def restablecer_segunda_clave(
             fila.id,
             detalle={"motivo": cuerpo.motivo.strip(), **detalle_reautenticacion(reautenticado)},
         )
+
+
+# ------------------------------------------------------------------------------------------------ canal WhatsApp (B10)
+
+_VARIABLES_WHATSAPP = (
+    ("token", "WHATSAPP_TOKEN"),
+    ("numero_id", "WHATSAPP_NUMERO_ID"),
+    ("numero_publico", "WHATSAPP_NUMERO_PUBLICO"),
+    ("secreto_app", "WHATSAPP_SECRETO_APP"),
+    ("token_verificacion", "WHATSAPP_TOKEN_VERIFICACION"),
+)
+
+
+class MarcarPlantilla(ModeloEntrada):
+    aprobada: bool
+
+
+def _hay(nombre: str) -> bool:
+    return bool(os.environ.get(nombre, "").strip())
+
+
+async def _estado_whatsapp(solicitud: Request) -> dict[str, Any]:
+    """Si están las claves (sí o no, nunca su valor), el número de Abastín, el webhook, los errores sin datos personales, las
+    plantillas que el fundador marcó como aprobadas y cuántas personas de cada empresa tienen WhatsApp conectado."""
+    await resumen.refrescar_todos(solicitud.app.state.motores.api, _identidad(solicitud).contexto.solicitud_id)
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        aprobadas = set((await sesion.execute(text("SELECT plantilla FROM abasto.plantilla_whatsapp_aprobada"))).scalars())
+        empresas = (
+            await sesion.execute(
+                text(
+                    "SELECT e.id, e.nombre_fantasia, r.plan_codigo, coalesce(r.whatsapp_conectados, 0) AS whatsapp_conectados "
+                    "FROM abasto.empresa e LEFT JOIN abasto.resumen_empresa r ON r.empresa_id = e.id "
+                    "WHERE e.estado <> 'eliminada' ORDER BY 4 DESC, 2"
+                )
+            )
+        ).all()
+    claves = {clave: _hay(variable) for clave, variable in _VARIABLES_WHATSAPP}
+    real = os.environ.get("ABASTO_CANALES_PROVEEDOR", "").strip().lower() == "real"
+    return {
+        "claves": claves,
+        "envio_real": real and claves["token"] and claves["numero_id"],
+        "simulado": str(solicitud.app.state.config.ambiente) in AMBIENTES_SIMULADOS and not real,
+        "numero_abastin": re.sub(r"\D", "", os.environ.get("WHATSAPP_NUMERO_PUBLICO", "")) or None,
+        "webhook_url": str(solicitud.base_url).rstrip("/") + RUTA_WHATSAPP,
+        "webhook": {
+            "ultimo_en": None if ESTADO.ultimo_webhook_en is None else ESTADO.ultimo_webhook_en.isoformat(),
+            "validos": ESTADO.webhooks_validos,
+            "rechazados": ESTADO.webhooks_rechazados,
+        },
+        "enviados": ESTADO.enviados,
+        "vinculos": ESTADO.vinculos,
+        "salidas": ESTADO.salidas,
+        "errores": [{"en": en.isoformat(), "codigo": codigo} for en, codigo in ESTADO.errores],
+        "plantillas": [
+            {"nombre": p.nombre, "categoria": p.categoria, "aprobada": p.nombre in aprobadas} for p in plantillas.TODAS.values()
+        ],
+        "empresas": [
+            {
+                "empresa_id": str(f.id),
+                "nombre": f.nombre_fantasia,
+                "plan_codigo": f.plan_codigo,
+                "whatsapp_conectados": int(f.whatsapp_conectados),
+            }
+            for f in empresas
+        ],
+    }
+
+
+@enrutador.get("/whatsapp", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_VER))
+async def estado_whatsapp(solicitud: Request) -> dict[str, Any]:
+    """El estado del canal WhatsApp de Abasto (un solo número para todas las empresas)."""
+    return await _estado_whatsapp(solicitud)
+
+
+@enrutador.post("/whatsapp/plantillas/{nombre}", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PANEL))
+async def marcar_plantilla(solicitud: Request, nombre: str, cuerpo: MarcarPlantilla) -> dict[str, Any]:
+    """El fundador marca si Meta ya aprobó una plantilla de `infra/whatsapp/plantillas.json`. No cambia el envío: es su lista."""
+    if nombre not in plantillas.TODAS:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        if cuerpo.aprobada:
+            await sesion.execute(
+                text("INSERT INTO abasto.plantilla_whatsapp_aprobada (plantilla) VALUES (:n) ON CONFLICT (plantilla) DO NOTHING"),
+                {"n": nombre},
+            )
+        else:
+            await sesion.execute(text("DELETE FROM abasto.plantilla_whatsapp_aprobada WHERE plantilla = :n"), {"n": nombre})
+        await registrar_auditoria(
+            sesion,
+            AccionAuditada.PLANTILLA_WHATSAPP_MARCADA,
+            "plantilla_whatsapp_aprobada",
+            None,
+            detalle={"nombre": nombre, "aprobada": cuerpo.aprobada},
+        )
+    return await _estado_whatsapp(solicitud)

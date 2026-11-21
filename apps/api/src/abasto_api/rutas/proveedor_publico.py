@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, registrar_ruta_publica_con_token
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
+from abasto_api.canales import plantillas
 from abasto_api.canales.mensajeria import nuevo_mensaje
 from abasto_api.compras import enlace_proveedor, proveedor_confirma
 from abasto_api.compras.enlace_proveedor import Enlace, EnlaceInvalido
@@ -190,8 +191,12 @@ def _identidad(solicitud: Request) -> ContextoSolicitud:
     return identidad
 
 
+def detalle_whatsapp(lineas: Sequence[object]) -> str:
+    return "; ".join(f"{x.codigo} {x.descripcion}: {format(x.cantidad.normalize(), 'f')} {x.unidad_base}" for x in lineas)  # type: ignore[attr-defined]
+
+
 def texto_whatsapp(datos: proveedor_confirma.DatosEnvio, lineas: Sequence[object], url: str) -> str:
-    detalle = "; ".join(f"{x.codigo} {x.descripcion}: {format(x.cantidad.normalize(), 'f')} {x.unidad_base}" for x in lineas)  # type: ignore[attr-defined]
+    detalle = detalle_whatsapp(lineas)
     return (
         f"Hola {datos.proveedor}, {datos.empresa} te envía la orden de compra N° {datos.numero} para despachar a "
         f"{datos.sucursal}: {detalle}. Confirma la fecha de entrega y avisa cuando despaches aquí: {url}"
@@ -228,6 +233,15 @@ async def enviar_por_whatsapp(solicitud: Request, identidad: ContextoSolicitud, 
                 url,
                 orden_id,
                 destino=datos.whatsapp,
+                plantilla=plantillas.OC_PROVEEDOR.nombre,
+                variables=(
+                    datos.proveedor,
+                    datos.empresa,
+                    str(datos.numero),
+                    datos.sucursal,
+                    detalle_whatsapp(lineas),
+                    url,
+                ),
             )
         )
     except Exception as error:  # noqa: BLE001 -- simulado: la OC ya quedó enviada; el error va al registro sin el enlace

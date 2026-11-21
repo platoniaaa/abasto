@@ -7,6 +7,7 @@ import { puedo } from "../../../lib/rol";
 
 import { ajustarLinea, aprobar, enviarCorreo, enviarSeguimiento, guardarCorreo, rechazar, revisarAhora } from "./acciones";
 import { ConfigAprobacionAbastin } from "./ConfigAprobacion";
+import { EquipoWhatsapp } from "./EquipoWhatsapp";
 import { MisCanales } from "./MisCanales";
 import { type Actividad, type Bandeja, type Propuesta, type Seguimiento, esperaAprobacion, fechaCl, fechaHoraCl } from "./tipos";
 
@@ -320,6 +321,7 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
       {actividad.ok && <ActividadAbastin a={actividad.datos} />}
       {empresa && <ConfigAprobacionAbastin />}
       {empresa && <MisCanales />}
+      {empresa && <EquipoWhatsapp />}
     </>
   );
 }

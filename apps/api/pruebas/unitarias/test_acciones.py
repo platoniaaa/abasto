@@ -61,6 +61,9 @@ ACCIONES_DE_04 = frozenset(
         # Canal de cada persona para los avisos de Abastín (B10, revisión `c4e6a8b0d2f3`).
         "canal_persona.verificado",
         "canal_persona.quitado",
+        # WhatsApp con un toque (B10, revisión `d2e4f6a8b0c3`).
+        "canal_persona.invitacion_whatsapp",
+        "plantilla_whatsapp.marcada",
         # Agenda propia de la reunión de puesta en marcha (01 RF-PLAT-074, decisión del fundador del 20-11-2026).
         "reunion.agendada",
         "reunion.reprogramada",

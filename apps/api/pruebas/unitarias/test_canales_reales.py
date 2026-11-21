@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from pydantic import SecretStr
 
+from abasto_api.canales import plantillas
+from abasto_api.canales.estado import ESTADO
 from abasto_api.canales.mensajeria import (
     CanalNoDisponible,
     CanalReal,
@@ -53,26 +56,71 @@ def _transporte(vistas: list[httpx.Request], estado: int = 200, cuerpo: dict[str
     return httpx.MockTransport(responder)
 
 
+def _aviso(referencia: str | None = "ref-1") -> MensajeCanal:
+    return replace(
+        _mensaje(),
+        referencia=referencia,
+        plantilla=plantillas.APROBACION_OC.nombre,
+        variables=("Ana", "5", "Proveedor\nUno", "$1.190"),
+    )
+
+
 @pytest.mark.criterio(CRITERIO)
 async def test_whatsapp_cloud_envia_la_plantilla_al_numero() -> None:
     vistas: list[httpx.Request] = []
-    canal = WhatsAppCloud(SecretStr("token-simulado"), "123456", "abastin_aviso", transporte=_transporte(vistas))
-    await canal.enviar(_mensaje())
+    canal = WhatsAppCloud(SecretStr("token-simulado"), "123456", transporte=_transporte(vistas))
+    await canal.enviar(_aviso())
     (peticion,) = vistas
     assert str(peticion.url) == "https://graph.facebook.com/v21.0/123456/messages"
     assert peticion.headers["Authorization"] == "Bearer token-simulado"
     cuerpo = json.loads(peticion.content)
     assert cuerpo["to"] == "56912345678"
-    assert cuerpo["template"]["name"] == "abastin_aviso"
-    assert cuerpo["template"]["components"][0]["parameters"][0]["text"] == "Hola OC N° 5"  # sin saltos de línea
+    # El nombre exacto de infra/whatsapp/plantillas.json, cada variable en orden y sin saltos de línea.
+    assert cuerpo["template"]["name"] == "abastin_aprobacion_oc"
+    assert cuerpo["template"]["language"] == {"code": "es"}
+    cuerpo_plantilla, dale, no = cuerpo["template"]["components"]
+    assert [p["text"] for p in cuerpo_plantilla["parameters"]] == ["Ana", "5", "Proveedor Uno", "$1.190"]
+    assert (dale["parameters"][0]["payload"], no["parameters"][0]["payload"]) == ("dale:ref-1", "no:ref-1")
+    # Sin referencia no van botones con payload.
+    await canal.enviar(_aviso(None))
+    assert len(json.loads(vistas[-1].content)["template"]["components"]) == 1
+
+
+@pytest.mark.criterio(CRITERIO)
+async def test_whatsapp_cloud_codigo_texto_libre_y_plantillas_desconocidas() -> None:
+    vistas: list[httpx.Request] = []
+    canal = WhatsAppCloud(SecretStr("t"), "1", transporte=_transporte(vistas))
+    codigo = replace(_mensaje(), plantilla=plantillas.CODIGO_VINCULACION.nombre, variables=("123456",))
+    await canal.enviar(codigo)
+    componentes = json.loads(vistas[-1].content)["template"]["components"]
+    assert componentes[0]["parameters"] == [{"type": "text", "text": "123456"}]
+    assert componentes[1] == {
+        "type": "button",
+        "sub_type": "url",
+        "index": "0",
+        "parameters": [{"type": "text", "text": "123456"}],
+    }
+    # Sin plantilla: texto libre (la bienvenida, que responde dentro de las 24 horas).
+    await canal.enviar(_mensaje(texto="Hola, soy Abastín"))
+    libre = json.loads(vistas[-1].content)
+    assert (libre["type"], libre["text"]["body"]) == ("text", "Hola, soy Abastín")
+    for malo in (replace(_mensaje(), plantilla="otra_plantilla"), replace(_aviso(), variables=("solo una",))):
+        with pytest.raises(CanalNoDisponible):
+            await canal.enviar(malo)
 
 
 @pytest.mark.criterio(CRITERIO)
 async def test_whatsapp_cloud_errores_sin_datos() -> None:
-    canal = WhatsAppCloud(SecretStr("t"), "1", "p", transporte=_transporte([], 400, {"error": "+56912345678"}))
+    ESTADO.reiniciar()
+    canal = WhatsAppCloud(
+        SecretStr("t"), "1", transporte=_transporte([], 400, {"error": {"code": 131047, "message": "+56912345678"}})
+    )
     with pytest.raises(ErrorCanal) as error:
-        await canal.enviar(_mensaje())
+        await canal.enviar(_aviso())
     assert str(error.value) == "WHATSAPP_400"
+    # El panel del fundador ve el código de Meta, nunca el mensaje (que puede traer el número).
+    assert [codigo for _, codigo in ESTADO.errores] == ["WHATSAPP_400 (Meta 131047)"]
+    assert "5691234" not in repr(ESTADO)
     with pytest.raises(CanalNoDisponible):
         await canal.enviar(_mensaje(destino="no-es-numero"))
 
@@ -212,7 +260,7 @@ async def test_fabrica_y_reparto(tmp_path: Path) -> None:
         crear_canal_whatsapp("produccion", {"ABASTO_CANALES_PROVEEDOR": "real"})
     real = crear_canal_whatsapp(
         "produccion",
-        {"ABASTO_CANALES_PROVEEDOR": "real", "WHATSAPP_TOKEN": "t", "WHATSAPP_NUMERO_ID": "1", "WHATSAPP_PLANTILLA": "p"},
+        {"ABASTO_CANALES_PROVEEDOR": "real", "WHATSAPP_TOKEN": "t", "WHATSAPP_NUMERO_ID": "1"},
     )
     assert isinstance(real, CanalReal)
     assert real.teams is None

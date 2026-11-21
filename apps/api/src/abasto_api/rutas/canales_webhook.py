@@ -26,6 +26,7 @@ from fastapi.responses import PlainTextResponse
 
 from abasto_api.autenticacion.contexto import registrar_ruta_publica_con_token
 from abasto_api.canales import entrante, personas, teams, whatsapp_cloud
+from abasto_api.canales.estado import ESTADO
 from abasto_api.correo.adaptador import AdaptadorCorreo
 from abasto_api.correo.dependencias import adaptador_de_correo
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -94,14 +95,25 @@ async def suscribir_whatsapp(solicitud: Request) -> PlainTextResponse:
 
 
 @enrutador.post(RUTA_WHATSAPP.removeprefix("/api/v1"), include_in_schema=False)
-async def recibir_whatsapp(solicitud: Request) -> dict[str, int]:
+async def recibir_whatsapp(
+    solicitud: Request, correo: Annotated[AdaptadorCorreo, Depends(adaptador_de_correo)]
+) -> dict[str, int]:
     secreto = _variable("WHATSAPP_SECRETO_APP")
     if not secreto:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     cuerpo = await _cuerpo(solicitud)
     if not whatsapp_cloud.firma_valida(cuerpo, solicitud.headers.get("x-hub-signature-256"), secreto):
+        ESTADO.webhook(valido=False)
         raise await _rechazar_sin_firma(solicitud)
-    mensajes = whatsapp_cloud.mensajes_del_webhook(_json(cuerpo))
+    ESTADO.webhook(valido=True)
+    return await procesar_whatsapp(solicitud, whatsapp_cloud.mensajes_del_webhook(_json(cuerpo)), correo)
+
+
+async def procesar_whatsapp(
+    solicitud: Request, mensajes: list[whatsapp_cloud.MensajeEntrante], correo: AdaptadorCorreo | None
+) -> dict[str, int]:
+    """Cada mensaje ya verificado (por la firma de Meta o, en local, por la bandeja simulada): respuesta a un aviso, código del
+    enlace «Conectar mi WhatsApp» o «salir». `aplicados` cuenta las respuestas aplicadas, los vínculos y las bajas."""
     aplicados = 0
     for m in mensajes:
         numero = m.numero.lstrip("+")
@@ -109,7 +121,7 @@ async def recibir_whatsapp(solicitud: Request) -> dict[str, int]:
             continue
         palabra, referencia = entrante.desde_payload(m.payload)
         respuesta = entrante.Respuesta("whatsapp", numero, m.texto, referencia, palabra, m.id)
-        aplicados += await entrante.procesar(solicitud, respuesta) == "aplicada"
+        aplicados += await entrante.procesar(solicitud, respuesta, correo) in ("aplicada", "vinculada", "desvinculada")
     if mensajes:
         obtener_registrador("api").info(f"webhook de WhatsApp: {len(mensajes)} recibidos, {aplicados} aplicados")
     return {"recibidos": len(mensajes), "aplicados": aplicados}

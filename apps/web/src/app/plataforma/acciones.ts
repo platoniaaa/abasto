@@ -240,3 +240,9 @@ export async function restablecerSegundaClave(datos: FormData) {
   });
   volver("/plataforma", r, "Restablecí la segunda clave. La persona la configura de nuevo al entrar; sus sesiones se cerraron.");
 }
+
+/** B10: el fundador marca si Meta ya aprobó una plantilla de WhatsApp (su lista; no cambia el envío). */
+export async function marcarPlantillaWhatsapp(nombre: string, aprobada: boolean) {
+  const r = await llamarApi(`/api/v1/plataforma/whatsapp/plantillas/${encodeURIComponent(nombre)}`, { metodo: "POST", cuerpo: { aprobada } });
+  volver("/plataforma/whatsapp", r, aprobada ? `Marqué ${nombre} como aprobada.` : `Desmarqué ${nombre}.`);
+}

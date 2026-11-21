@@ -757,3 +757,13 @@ td.num {
     transition: none !important;
   }
 }
+
+/* QR de «Conectar mi WhatsApp» (B10): blanco con margen, legible con la cámara del celular. */
+.qr-whatsapp .qr {
+  display: block;
+  width: 200px;
+  max-width: 100%;
+  height: auto;
+  margin: 12px 0;
+  border-radius: 8px;
+}

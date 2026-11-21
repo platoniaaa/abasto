@@ -90,6 +90,88 @@ def codigo_teams_normalizado(texto: str) -> str | None:
     return limpio if _CODIGO_TEAMS.fullmatch(limpio) else None
 
 
+VIGENCIA_ENLACE: Final = timedelta(minutes=15)
+LARGO_CODIGO_ENLACE: Final = 20
+"""20 caracteres de `ALFABETO_TEAMS` (31^20, unos 99 bits): nadie lo escribe a mano, va en el enlace wa.me y en su QR."""
+PREFIJO_ENLACE: Final = "Conectar Abasto"
+_CODIGO_ENLACE = re.compile(rf"\bAB-((?:[{ALFABETO_TEAMS}]{{5}}-){{3}}[{ALFABETO_TEAMS}]{{5}})\b")
+
+
+def nuevo_codigo_enlace() -> str:
+    """`AB-XXXXX-XXXXX-XXXXX-XXXXX`: el prefijo `AB-` lo distingue de un «dale» o de un código de Teams."""
+    crudo = "".join(secrets.choice(ALFABETO_TEAMS) for _ in range(LARGO_CODIGO_ENLACE))
+    return "AB-" + "-".join(crudo[i : i + 5] for i in range(0, LARGO_CODIGO_ENLACE, 5))
+
+
+def codigo_enlace_en(texto: str) -> str | None:
+    """El código del enlace dentro del mensaje (`Conectar Abasto: AB-...`), normalizado sin guiones; si no hay, `None`."""
+    encontrado = _CODIGO_ENLACE.search(texto.upper())
+    return None if encontrado is None else encontrado.group(1).replace("-", "")
+
+
+def texto_del_enlace(codigo: str) -> str:
+    """El mensaje que el enlace deja escrito en WhatsApp: la persona solo aprieta «Enviar»."""
+    return f"{PREFIJO_ENLACE}: {codigo}"
+
+
+async def iniciar_enlace(sesion: AsyncSession, usuario_id: UUID) -> tuple[str, datetime]:
+    """Un código de un solo uso para el enlace wa.me de la persona; reemplaza al anterior. El número verificado que ya tenga
+    sigue recibiendo avisos hasta que llegue el mensaje con el código nuevo (y entonces se cambia por el número que escribió)."""
+    codigo = nuevo_codigo_enlace()
+    normalizado = codigo_enlace_en(codigo)
+    assert normalizado is not None
+    vence = (
+        await sesion.execute(
+            text(
+                "INSERT INTO abasto.canal_persona (usuario_id, canal, enlace_hash, enlace_vence_en) "
+                "VALUES (:u, 'whatsapp', :h, now() + :v) "
+                "ON CONFLICT (empresa_id, usuario_id, canal) DO UPDATE SET enlace_hash = EXCLUDED.enlace_hash, "
+                "enlace_vence_en = EXCLUDED.enlace_vence_en, actualizado_en = now() RETURNING enlace_vence_en"
+            ),
+            {"u": usuario_id, "h": hash_de(normalizado), "v": VIGENCIA_ENLACE},
+        )
+    ).scalar_one()
+    return codigo, vence
+
+
+async def vincular_por_enlace(sesion: AsyncSession, usuario_id: UUID, numero: str, enlace_hash: str) -> bool:
+    """El webhook, ya en el contexto de la persona dueña del código: guarda el número que mandó el mensaje (Meta lo da, así que
+    queda verificado) y borra el código. `False` si el código ya no es el vigente (pidió otro, venció o ya se usó)."""
+    destino = numero_normalizado(numero)
+    hecho = (
+        await sesion.execute(
+            text(
+                "UPDATE abasto.canal_persona SET destino = :d, destino_hash = :dh, verificado_en = now(), enlace_hash = NULL, "
+                "enlace_vence_en = NULL, codigo_hash = NULL, codigo_vence_en = NULL, intentos = 0, actualizado_en = now() "
+                "WHERE usuario_id = :u AND canal = 'whatsapp' AND enlace_hash = :h AND enlace_vence_en > now() RETURNING id"
+            ),
+            {"u": usuario_id, "d": destino, "dh": hash_de_destino("whatsapp", destino), "h": enlace_hash},
+        )
+    ).first()
+    if hecho is None:
+        return False
+    await registrar_auditoria(
+        sesion, AccionAuditada.CANAL_PERSONA_VERIFICADO, "usuario", usuario_id, None, {"canal": "whatsapp", "via": "enlace"}
+    )
+    return True
+
+
+async def desvincular_por_salir(sesion: AsyncSession, usuario_id: UUID) -> bool:
+    """La persona escribió «salir» desde su número: se borra su WhatsApp en esta empresa y queda en la auditoría."""
+    borrada = (
+        await sesion.execute(
+            text("DELETE FROM abasto.canal_persona WHERE usuario_id = :u AND canal = 'whatsapp' RETURNING id"),
+            {"u": usuario_id},
+        )
+    ).first()
+    if borrada is None:
+        return False
+    await registrar_auditoria(
+        sesion, AccionAuditada.CANAL_PERSONA_QUITADO, "usuario", usuario_id, {"canal": "whatsapp", "via": "salir"}, None
+    )
+    return True
+
+
 def enmascarar(canal: str, destino: str | None) -> str | None:
     if destino is None:
         return None
@@ -112,7 +194,7 @@ async def listar(sesion: AsyncSession, usuario_id: UUID) -> list[EstadoCanal]:
     filas = await sesion.execute(
         text(
             "SELECT canal, destino, verificado_en, codigo_vence_en > now() AS pendiente FROM abasto.canal_persona "
-            "WHERE usuario_id = :u ORDER BY canal"
+            "WHERE usuario_id = :u AND NOT (destino IS NULL AND codigo_hash IS NULL) ORDER BY canal"
         ),
         {"u": usuario_id},
     )
