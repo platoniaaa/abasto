@@ -6,6 +6,9 @@
   confirma o se deshace con la escritura del emisor y no pide una segunda conexión.
 - Agrupa por proceso (RF-PLAT-112): un aviso por destinatario y por `(evento, proceso_id)`; las ocurrencias siguientes suman a
   `cantidad_agrupada`, vuelven a dejar el aviso sin leer (T7-k) y no piden otro correo.
+- Push (proto/pwa): los eventos de `push.envio.EVENTOS_PUSH` encolan `push.enviar` para cada aviso nuevo después de confirmar,
+  salvo que la persona haya apagado ese aviso en sus preferencias (los obligatorios salen igual). Solo llega a quien activó las
+  notificaciones en ese navegador y en esa empresa; el trabajo lee sus suscripciones con la RLS de la empresa.
 - El correo se encola solo después de confirmar (T7-b). Si el encolado falla, el aviso queda con `requiere_correo` y sin
   `enviada_por_correo_en` para la reconciliación de B3, y la falla no llega al emisor.
 """
@@ -23,6 +26,7 @@ from abasto_api.avisos.catalogo import verificar_destinos
 from abasto_api.avisos.destinatarios import resolver_destinatarios
 from abasto_api.bd.adaptador import contexto_de_sistema_temporal
 from abasto_api.monitoreo import capturar_excepcion
+from abasto_api.push.envio import EVENTOS_PUSH
 from abasto_api.registros import obtener_registrador
 from abasto_api.trabajos.correo import enlace_de_aviso, enlace_de_preferencias
 from abasto_api.trabajos.encolado import Encolador, encolador_configurado
@@ -80,6 +84,7 @@ class AvisoCreado:
     usuario_id: UUID
     nueva: bool
     requiere_correo: bool
+    requiere_push: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,6 +129,7 @@ async def _escribir(sesion: AsyncSession, evento: str, contenido: ContenidoEvent
     creados: list[AvisoCreado] = []
     for usuario in destinatarios:  # ordenados por id: dos emisores a la vez toman los candados en el mismo orden
         requiere = definicion.obligatorio or preferencias.get(usuario, definicion.correo_por_defecto)
+        push = evento in EVENTOS_PUSH and (definicion.obligatorio or preferencias.get(usuario, True))
         fila = (
             await sesion.execute(
                 _INSERTAR,
@@ -143,7 +149,11 @@ async def _escribir(sesion: AsyncSession, evento: str, contenido: ContenidoEvent
         ).one()
         creados.append(
             AvisoCreado(
-                notificacion_id=UUID(str(fila[0])), usuario_id=usuario, nueva=bool(fila[2]), requiere_correo=bool(fila[1])
+                notificacion_id=UUID(str(fila[0])),
+                usuario_id=usuario,
+                nueva=bool(fila[2]),
+                requiere_correo=bool(fila[1]),
+                requiere_push=push,
             )
         )
     return tuple(creados)
@@ -167,11 +177,32 @@ async def _encolar(encolador: Encolador | None, empresa_id: UUID, disparado_por:
         capturar_excepcion(error)
 
 
+async def _encolar_push(encolador: Encolador | None, empresa_id: UUID, aviso: AvisoCreado) -> None:
+    """Pide el push de un aviso. Sin encolador con push (pruebas, sin cola) no hace nada: el aviso queda en la bandeja."""
+    destino = encolador or encolador_configurado()
+    encolar = getattr(destino, "encolar_push", None)
+    if encolar is None:
+        return
+    try:
+        await encolar(empresa_id=empresa_id, notificacion_id=aviso.notificacion_id)
+    except Exception as error:  # noqa: BLE001 -- el push es un atajo: nunca frena al emisor
+        obtener_registrador("api").error(
+            f"no se pudo encolar el push de un aviso ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
+        )
+        capturar_excepcion(error)
+
+
 def _lanzar(encolador: Encolador | None, empresa_id: UUID, disparado_por: UUID | None, avisos: Sequence[AvisoCreado]) -> None:
     for aviso in avisos:
-        tarea = asyncio.ensure_future(_encolar(encolador, empresa_id, disparado_por, aviso))
-        _TAREAS.add(tarea)
-        tarea.add_done_callback(_TAREAS.discard)
+        trabajos = []
+        if aviso.requiere_correo:
+            trabajos.append(_encolar(encolador, empresa_id, disparado_por, aviso))
+        if aviso.requiere_push:
+            trabajos.append(_encolar_push(encolador, empresa_id, aviso))
+        for trabajo in trabajos:
+            tarea = asyncio.ensure_future(trabajo)
+            _TAREAS.add(tarea)
+            tarea.add_done_callback(_TAREAS.discard)
 
 
 def _encolar_tras_confirmar(
@@ -214,11 +245,15 @@ async def emitir_evento(
     usuario = None if usuario_ctx is None else UUID(str(usuario_ctx))
     if rol == "sistema":
         avisos = await _escribir(sesion, evento, contenido, empresa_id)
-        _encolar_tras_confirmar(sesion, encolador, empresa_id, usuario, [a for a in avisos if a.nueva and a.requiere_correo])
+        _encolar_tras_confirmar(
+            sesion, encolador, empresa_id, usuario, [a for a in avisos if a.nueva and (a.requiere_correo or a.requiere_push)]
+        )
         return ResultadoEmision(avisos)
     async with contexto_de_sistema_temporal(sesion):
         avisos = await _escribir(sesion, evento, contenido, empresa_id)
-    _encolar_tras_confirmar(sesion, encolador, empresa_id, usuario, [a for a in avisos if a.nueva and a.requiere_correo])
+    _encolar_tras_confirmar(
+        sesion, encolador, empresa_id, usuario, [a for a in avisos if a.nueva and (a.requiere_correo or a.requiere_push)]
+    )
     return ResultadoEmision(avisos)
 
 

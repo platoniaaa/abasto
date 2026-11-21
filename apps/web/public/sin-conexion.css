@@ -1,0 +1,27 @@
+/* Página «sin conexión» del service worker (proto/pwa). Archivo aparte: la política de contenido no admite estilos en línea. */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: #f6f1e7;
+  color: #10303d;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.caja { max-width: 420px; text-align: center; }
+h1 { font-size: 1.5rem; margin: 12px 0 8px; color: #0e5a74; }
+.nota { font-size: 0.9rem; color: #4a5f68; }
+.boton {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 12px 24px;
+  border-radius: 10px;
+  background: #0e5a74;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  min-height: 44px;
+}

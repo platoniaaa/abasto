@@ -51,6 +51,7 @@ from abasto_api.rutas import (
     plan_y_soporte,
     precios,
     proveedor_publico,
+    push,
     registro,
     salud,
     sesion,
@@ -289,6 +290,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(traslados_sugeridos.enrutador)
     enrutador.include_router(traslados.enrutador)
     enrutador.include_router(motor.enrutador)
+    enrutador.include_router(push.enrutador)
     app.include_router(enrutador)
 
     # El último que se agrega queda por fuera: el id de solicitud envuelve a la actividad, al límite de cuerpo y a la guarda de

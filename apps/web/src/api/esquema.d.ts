@@ -668,6 +668,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dev/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bandeja Push
+         * @description Solo en local: lo que el trabajador «mandó» por push a esta persona en esta empresa.
+         */
+        get: operations["bandeja_push_api_v1_dev_push_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dev/whatsapp": {
         parameters: {
             query?: never;
@@ -2057,6 +2077,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/push/clave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clave Push */
+        get: operations["clave_push_api_v1_push_clave_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recepciones": {
         parameters: {
             query?: never;
@@ -2829,6 +2866,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/usuarios/yo/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estado Push */
+        get: operations["estado_push_api_v1_usuarios_yo_push_get"];
+        /** Guardar Push */
+        put: operations["guardar_push_api_v1_usuarios_yo_push_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usuarios/yo/push/consultar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consultar Push */
+        post: operations["consultar_push_api_v1_usuarios_yo_push_consultar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usuarios/yo/push/quitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Quitar Push */
+        post: operations["quitar_push_api_v1_usuarios_yo_push_quitar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3226,6 +3315,22 @@ export interface components {
             limite_sucursales: number;
             /** Limite Usuarios */
             limite_usuarios: number;
+        };
+        /** ClavePush */
+        ClavePush: {
+            /** Clave Publica */
+            clave_publica: string | null;
+            /** Disponible */
+            disponible: boolean;
+            /** Simulada */
+            simulada: boolean;
+        };
+        /** ClavesSuscripcion */
+        ClavesSuscripcion: {
+            /** Auth */
+            auth: string;
+            /** P256Dh */
+            p256dh: string;
         };
         /** ConfigAprobacionEntrada */
         ConfigAprobacionEntrada: {
@@ -3721,6 +3826,11 @@ export interface components {
              */
             zona_horaria: "America/Santiago";
         };
+        /** EndpointSuscripcion */
+        EndpointSuscripcion: {
+            /** Endpoint */
+            endpoint: string;
+        };
         /** EnlaceEntrada */
         EnlaceEntrada: {
             /** Token */
@@ -3794,6 +3904,13 @@ export interface components {
             /** Disponible */
             disponible: boolean;
             uso: components["schemas"]["UsoAbastin"];
+        };
+        /** EstadoPush */
+        EstadoPush: {
+            /** Activas */
+            activas: number;
+            /** Esta */
+            esta?: boolean | null;
         };
         /** ExtenderPrueba */
         ExtenderPrueba: {
@@ -4130,6 +4247,16 @@ export interface components {
             plan_codigo: "una_sucursal" | "pago" | "corporativo";
             /** Sucursales Estimadas */
             sucursales_estimadas?: number | null;
+        };
+        /** NuevaSuscripcion */
+        NuevaSuscripcion: {
+            claves: components["schemas"]["ClavesSuscripcion"];
+            /** Endpoint */
+            endpoint: string;
+            /** Expira En */
+            expira_en?: string | null;
+            /** Navegador */
+            navegador?: string | null;
         };
         /** Onboarding */
         Onboarding: {
@@ -4600,6 +4727,19 @@ export interface components {
             portal_url: string | null;
             /** Whatsapp Pedidos */
             whatsapp_pedidos: string | null;
+        };
+        /** PushEnviado */
+        PushEnviado: {
+            /** Creado En */
+            creado_en: string;
+            /** Cuerpo */
+            cuerpo: string;
+            /** Id */
+            id: string;
+            /** Titulo */
+            titulo: string;
+            /** Url */
+            url: string;
         };
         /** RecepcionRegistrada */
         RecepcionRegistrada: {
@@ -6365,6 +6505,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bandeja_push_api_v1_dev_push_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushEnviado"][];
                 };
             };
         };
@@ -8936,6 +9096,26 @@ export interface operations {
             };
         };
     };
+    clave_push_api_v1_push_clave_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClavePush"];
+                };
+            };
+        };
+    };
     registrar_recepcion_api_v1_recepciones_post: {
         parameters: {
             query?: never;
@@ -10216,6 +10396,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CuentaEliminada"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estado_push_api_v1_usuarios_yo_push_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPush"];
+                };
+            };
+        };
+    };
+    guardar_push_api_v1_usuarios_yo_push_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NuevaSuscripcion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPush"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consultar_push_api_v1_usuarios_yo_push_consultar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointSuscripcion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPush"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quitar_push_api_v1_usuarios_yo_push_quitar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointSuscripcion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPush"];
                 };
             };
             /** @description Validation Error */

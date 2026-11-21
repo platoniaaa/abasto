@@ -220,3 +220,11 @@ clave_idempotencia.hash_cuerpo
 clave_idempotencia.estado
 clave_idempotencia.respuesta
 clave_idempotencia.vence_en
+
+# proto/pwa (suscripciones de notificaciones push)
+suscripcion_push.empresa_id
+suscripcion_push.usuario_id
+suscripcion_push.endpoint
+suscripcion_push.clave_p256dh
+suscripcion_push.clave_auth
+suscripcion_push.expira_en

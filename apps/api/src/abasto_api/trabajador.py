@@ -15,6 +15,7 @@ from abasto_api.trabajos.abastin import registrar_revision_diaria
 from abasto_api.trabajos.agenda import registrar_recordatorios
 from abasto_api.trabajos.correo import registrar_correo_enviar
 from abasto_api.trabajos.correos_ciclo import registrar_correos_del_ciclo
+from abasto_api.trabajos.push import registrar_push_enviar
 
 
 def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma, motor_trabajador: AsyncEngine | None = None) -> App:
@@ -30,6 +31,7 @@ def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma, mot
         registrar_revision_diaria(app, motor_trabajador, opciones)
         registrar_correos_del_ciclo(app, motor_trabajador, opciones)
         registrar_recordatorios(app, motor_trabajador, opciones)
+        registrar_push_enviar(app, motor_trabajador, str(config.ambiente))
     return app
 
 

@@ -5,7 +5,10 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
 
 import { type Accion, type Actor, puede } from "../../lib/permisos";
+import { limpiarDispositivo } from "../../componentes/app/dispositivo";
+import { InvitacionInstalar } from "../../componentes/app/InvitacionInstalar";
 import { salir } from "./acciones";
+import { quitarSuscripcion } from "./perfil/acciones_push";
 import { PanelAbastin, type Uso, abrirAbastin } from "./PanelAbastin";
 
 // Cada entrada del menú pide una acción de la matriz: el Comprador no ve Configuración y el Encargado tampoco ve Cargas.
@@ -102,7 +105,16 @@ export function MarcoFlujo({
               <Icono trazo={TRAZO_ABASTIN} />
               <span className="txt-btn">Abastin</span>
             </button>
-            <form action={salir}>
+            <Link className="btn fantasma peq" href="/perfil">
+              Mi perfil
+            </Link>
+            <form
+              action={async () => {
+                // Antes de cerrar la sesión: sin cachés, sin push en este navegador (proto/pwa).
+                await limpiarDispositivo(quitarSuscripcion);
+                await salir();
+              }}
+            >
               <button className="btn fantasma peq" type="submit">
                 Cerrar sesión
               </button>
@@ -111,6 +123,7 @@ export function MarcoFlujo({
         </header>
         {soporte}
         {aviso}
+        <InvitacionInstalar />
         <main id="contenido" tabIndex={-1}>
           {children}
         </main>

@@ -249,3 +249,14 @@ ol.pasos{margin:.35rem 0 0 1.1rem;padding:0;font-size:.88rem;color:var(--texto-2
 pre.borrador-correo{white-space:pre-wrap;font-family:inherit;font-size:.9rem;background:var(--fondo,#F7F3EA);border:1px solid var(--borde);border-radius:var(--radio-s);padding:.7rem .8rem;margin:.4rem 0 0}
 .atrasada{border-left:4px solid var(--error)}
 .aba-tarjeta{border:1px solid var(--borde);border-radius:var(--radio-s);padding:.6rem .7rem;margin:.4rem 0;background:var(--blanco)}
+/* App instalable (proto/pwa): invitación a instalar, discreta, abajo y cerrable */
+.invitacion-instalar{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:40;display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;background:var(--blanco);border:1px solid var(--borde);border-radius:var(--radio-s);box-shadow:var(--sombra);padding:.75rem 1rem;max-width:560px;margin:0 auto}
+.invitacion-instalar img{width:40px;height:40px;border-radius:10px;flex:none}
+.invitacion-instalar .texto{display:flex;flex-direction:column;flex:1 1 180px;font-size:.92rem;min-width:0}
+.barra{padding-top:max(.75rem,env(safe-area-inset-top))}
+@media (max-width:480px){
+  .barra{gap:.5rem}
+  .barra .empresa{font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:38vw}
+  .barra .der{gap:.35rem}
+  .barra .der .btn.peq{padding-left:.55rem;padding-right:.55rem}
+}

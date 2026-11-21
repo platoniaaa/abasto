@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { BotonesProveedor } from "../../../componentes/acceso/BotonesProveedor";
+import { LimpiezaSesion } from "../../../componentes/app/LimpiezaSesion";
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { cookieDe, destinoTrasEntrar } from "../../../lib/entrada";
 import { COOKIE_INVITACION, destinoDeInvitacion } from "../../../lib/invitacion";
@@ -52,6 +53,7 @@ export default async function Entrar({ searchParams }: { searchParams: Promise<{
   const { error, verificado, restablecida } = await searchParams;
   return (
     <>
+      <LimpiezaSesion />
       <h1>Entrar a Abasto</h1>
       <p className="sec">Te decimos qué comprar, cuánto y cuándo.</p>
       {verificado && (

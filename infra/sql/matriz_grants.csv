@@ -108,6 +108,13 @@ abasto_worker,abasto,dispositivo_conocido,tabla,SELECT(id)
 abasto_worker,abasto,dispositivo_conocido,tabla,SELECT(usuario_id)
 abasto_worker,abasto,dispositivo_conocido,tabla,SELECT(visto_en)
 abasto_worker,abasto,dispositivo_conocido,tabla,DELETE
+abasto_api,abasto,suscripcion_push,tabla,SELECT
+abasto_api,abasto,suscripcion_push,tabla,INSERT
+abasto_api,abasto,suscripcion_push,tabla,UPDATE
+abasto_api,abasto,suscripcion_push,tabla,DELETE
+abasto_worker,abasto,suscripcion_push,tabla,SELECT
+abasto_worker,abasto,suscripcion_push,tabla,DELETE
+abasto_worker,abasto,suscripcion_push,tabla,UPDATE(ultimo_envio_en)
 abasto_api,abasto,acceso_soporte,tabla,SELECT
 abasto_api,abasto,acceso_soporte,tabla,INSERT
 abasto_api,abasto,acceso_soporte,tabla,UPDATE

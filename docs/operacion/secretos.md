@@ -28,6 +28,7 @@ La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_mese
 | `BETTER_AUTH_SECRET` | Web (también cifra la clave privada de `jwks`) | Local, pruebas, producción | `preparar_env` (local), fundador (pruebas y producción) | Sin rotar |
 | `GOOGLE_CLIENT_SECRET` | Web (con `GOOGLE_CLIENT_ID`, que no es secreto) | Pruebas, producción | Fundador | Sin rotar |
 | `MICROSOFT_CLIENT_SECRET` | Web (con `MICROSOFT_CLIENT_ID` y `MICROSOFT_TENANT_ID`, que no son secretos) | Pruebas, producción | Fundador | Vence a los 24 meses como máximo (lo fija Entra) |
+| `ABASTO_VAPID_PRIVADA` | API y trabajador (notificaciones push; con `ABASTO_VAPID_PUBLICA`, que no es secreta) | Pruebas, producción | Fundador | Sin rotar (rotarla obliga a cada persona a reactivar las notificaciones) |
 | `BD_CLAVE_ABASTO_RESPALDO` | Clave del rol abasto_respaldo | Local, pruebas | Fundador | Sin rotar |
 
 Notas:

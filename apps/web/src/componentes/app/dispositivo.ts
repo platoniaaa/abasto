@@ -1,0 +1,48 @@
+// Lo que la app instalable deja en el navegador y cómo se limpia (proto/pwa). Solo en el cliente.
+import { CLAVE_ENDPOINT_LOCAL } from "../../lib/pwa";
+
+function leerLocal(clave: string): string | null {
+  try {
+    return window.localStorage.getItem(clave);
+  } catch {
+    return null;
+  }
+}
+
+function borrarLocal(clave: string): void {
+  try {
+    window.localStorage.removeItem(clave);
+  } catch {
+    // almacenamiento bloqueado: no hay nada que borrar
+  }
+}
+
+/** Corta en `ms` lo que tarde: limpiar nunca puede trabar el cierre de sesión. */
+function conPlazo<T>(promesa: Promise<T>, ms: number): Promise<T | undefined> {
+  return Promise.race([promesa, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);
+}
+
+/**
+ * Al cerrar sesión: el service worker borra sus cachés, el navegador se da de baja del push (y se avisa a la API si todavía hay
+ * sesión) y se olvida la suscripción local. Así, en un teléfono compartido, la persona siguiente no recibe avisos de la anterior.
+ */
+export async function limpiarDispositivo(quitar?: (endpoint: string) => Promise<unknown>): Promise<void> {
+  const trabajo = (async () => {
+    if (!("serviceWorker" in navigator)) return;
+    const registro = await navigator.serviceWorker.getRegistration();
+    registro?.active?.postMessage({ tipo: "limpiar" });
+    const suscripcion = await registro?.pushManager?.getSubscription();
+    if (suscripcion) {
+      if (quitar) await quitar(suscripcion.endpoint).catch(() => undefined);
+      await suscripcion.unsubscribe().catch(() => false);
+    }
+    const local = leerLocal(CLAVE_ENDPOINT_LOCAL);
+    if (local) {
+      if (quitar) await quitar(local).catch(() => undefined);
+      borrarLocal(CLAVE_ENDPOINT_LOCAL);
+    }
+  })().catch(() => undefined);
+  await conPlazo(trabajo, 2500);
+}
+
+export { borrarLocal, leerLocal };
