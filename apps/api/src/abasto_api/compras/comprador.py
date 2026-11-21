@@ -131,16 +131,17 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
 
     armadas = await aprobacion.aplicar_monto_maximo(sesion, armadas)
     avisos = await aprobacion.preparar_avisos(sesion, armadas)
-    await _avisar_propuestas(sesion, armadas)
+    await _avisar_propuestas(sesion, [x for x in armadas if x not in propias])
     await _cerrar_revision(sesion, disparo, corrida_id, armadas)
     return Revision(corrida_id, tuple(armadas), atrasadas, avisos=tuple(avisos), novedades=novedades)
 
 
 async def _avisar_propuestas(sesion: AsyncSession, armadas: Sequence[UUID]) -> None:
-    """Aviso «orden lista para aprobar» (con push a quien lo activó, proto/pwa) por cada propuesta que Abastin deja.
+    """Aviso «orden lista para aprobar» (con push a quien lo activó, proto/pwa) por cada propuesta nueva de Abastin.
 
-    Usa el mismo `proceso_id` que `ordenes.pedir_aprobacion`: una propuesta avisa una sola vez aunque Abastin la rehaga
-    o la persona la mande a aprobación a mano después.
+    Solo las nuevas: un borrador que Abastin rehace no vuelve a avisar. Usa el mismo `proceso_id` que
+    `ordenes.pedir_aprobacion`, así mandarla a aprobación a mano después no duplica el aviso. Quien pidió la revisión a
+    mano no se avisa a sí mismo (lo quita `resolver_destinatarios`); en la revisión diaria del trabajador avisa a todos.
     """
     if not armadas:
         return
