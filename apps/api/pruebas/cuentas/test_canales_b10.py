@@ -459,6 +459,13 @@ def test_rutas_de_usuario_piden_el_segundo_factor_a_quien_administra(cuentas: An
         cab = {**cuentas.cabeceras(admin, empresa), "If-Match": '"1"'}
         r = cuentas.cliente.request(metodo, ruta, json=cuerpo, headers=cab)
         assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SEGUNDO_FACTOR_REQUERIDO"), ruta
+    # Anotar el navegador sí pasa sin el código: el aviso de dispositivo nuevo es justo para esa sesión (unión con proto/correos).
+    r = cuentas.cliente.post(
+        "/api/v1/sesion/dispositivo",
+        json={"agente": "Mozilla/5.0 (Windows NT 10.0) Chrome/130.0", "ip": "198.51.100.7"},
+        headers=cuentas.cabeceras(admin, empresa),
+    )
+    assert r.status_code == 204, r.text
     con_mfa = {**cuentas.cabeceras(admin, empresa, segundo_factor_hace=timedelta(minutes=1)), "If-Match": '"1"'}
     assert cuentas.cliente.patch("/api/v1/usuarios/yo", json=perfil, headers=con_mfa).status_code == 200
     # Eliminar la cuenta pide el código reciente (no basta la contraseña) a quien debe tener la segunda clave.
