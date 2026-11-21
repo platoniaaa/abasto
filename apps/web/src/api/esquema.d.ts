@@ -341,7 +341,7 @@ export interface paths {
          * @description «Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.
          *
          *     Cuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja verificado. El código vence en
-         *     15 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope
+         *     5 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope
          *     `tasa_enlaces_whatsapp_por_hora` por persona.
          */
         post: operations["enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_post"];

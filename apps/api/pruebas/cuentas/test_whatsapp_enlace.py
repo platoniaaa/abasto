@@ -125,11 +125,11 @@ def test_el_enlace_vincula_el_numero_que_escribe(cuentas: Any, whatsapp: WhatsAp
 
 
 @pytest.mark.bd
-def test_el_enlace_vence_en_15_minutos_y_solo_vale_el_ultimo(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:
+def test_el_enlace_vence_en_5_minutos_y_solo_vale_el_ultimo(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:
     _, admin, cab = _empresa(cuentas, "Enlace Vence", "enlace.vence@abasto.test")
     viejo = _texto_del_enlace(cuentas, cab)
     vence = cuentas.valor("SELECT enlace_vence_en - now() FROM abasto.canal_persona WHERE usuario_id = %(u)s", u=admin.usuario_id)
-    assert 14 * 60 < vence.total_seconds() <= 15 * 60
+    assert 4 * 60 < vence.total_seconds() <= 5 * 60
     nuevo = _texto_del_enlace(cuentas, cab)
     assert _webhook(cuentas, DIGITOS, viejo)["aplicados"] == 0  # pidió otro: el anterior ya no vale
     cuentas.ejecutar(
@@ -140,6 +140,32 @@ def test_el_enlace_vence_en_15_minutos_y_solo_vale_el_ultimo(cuentas: Any, whats
     assert _whatsapp_de(cuentas, admin.usuario_id) == []
     # Un texto que solo se parece al mensaje del enlace tampoco vincula nada.
     assert _webhook(cuentas, DIGITOS, "Conectar Abasto: AB-AAAAA-AAAAA")["aplicados"] == 0
+
+
+@pytest.mark.bd
+def test_un_numero_verificado_no_se_reemplaza_desde_whatsapp(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:
+    """Revisión de seguridad (hallazgo 1): con el código de otra persona no se le cambia el número que ya tenía verificado."""
+    empresa, admin, cab = _empresa(cuentas, "Enlace Fijo", "enlace.fijo@abasto.test")
+    assert _webhook(cuentas, DIGITOS, _texto_del_enlace(cuentas, cab))["aplicados"] == 1
+    assert _webhook(cuentas, OTRO, _texto_del_enlace(cuentas, cab))["aplicados"] == 0
+    assert _whatsapp_de(cuentas, admin.usuario_id) == [(empresa, f"+{DIGITOS}")]
+    assert any("ya tiene otro WhatsApp conectado" in m["texto"] for m in whatsapp.leer(empresa, admin.usuario_id))
+    # Desde el mismo número sí vale (no cambia nada).
+    assert _webhook(cuentas, DIGITOS, _texto_del_enlace(cuentas, cab))["aplicados"] == 1
+
+
+@pytest.mark.bd
+def test_un_reintento_de_meta_no_se_procesa_dos_veces(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:
+    """Revisión de seguridad (hallazgo 3): el mismo `wamid` dos veces se procesa una sola."""
+    empresa, admin, cab = _empresa(cuentas, "Enlace Reintento", "enlace.reintento@abasto.test")
+    mensaje = {"from": DIGITOS, "id": f"wamid.{uuid4().hex}", "type": "text", "text": {"body": _texto_del_enlace(cuentas, cab)}}
+    cuerpo = json.dumps({"entry": [{"changes": [{"value": {"messages": [mensaje]}}]}]}).encode()
+    firma = "sha256=" + hmac.new(SECRETO.encode(), cuerpo, hashlib.sha256).hexdigest()
+    cab_wa = {"Content-Type": "application/json", "X-Hub-Signature-256": firma}
+    assert cuentas.cliente.post(RUTA_WA, content=cuerpo, headers=cab_wa).json()["aplicados"] == 1
+    antes = len(whatsapp.leer(SIN_EMPRESA)) + len(whatsapp.leer(empresa, admin.usuario_id))
+    assert cuentas.cliente.post(RUTA_WA, content=cuerpo, headers=cab_wa).json()["aplicados"] == 0
+    assert len(whatsapp.leer(SIN_EMPRESA)) + len(whatsapp.leer(empresa, admin.usuario_id)) == antes
 
 
 @pytest.mark.bd

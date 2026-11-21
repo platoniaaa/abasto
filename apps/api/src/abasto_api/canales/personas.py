@@ -90,7 +90,9 @@ def codigo_teams_normalizado(texto: str) -> str | None:
     return limpio if _CODIGO_TEAMS.fullmatch(limpio) else None
 
 
-VIGENCIA_ENLACE: Final = timedelta(minutes=15)
+VIGENCIA_ENLACE: Final = timedelta(minutes=5)
+"""5 minutos (revisión de seguridad, hallazgo 1): menos tiempo para usar un QR fotografiado o un enlace del historial."""
+ResultadoEnlace = Literal["ok", "invalido", "otro_numero", "ocupado"]
 LARGO_CODIGO_ENLACE: Final = 20
 """20 caracteres de `ALFABETO_TEAMS` (31^20, unos 99 bits): nadie lo escribe a mano, va en el enlace wa.me y en su QR."""
 PREFIJO_ENLACE: Final = "Conectar Abasto"
@@ -134,26 +136,39 @@ async def iniciar_enlace(sesion: AsyncSession, usuario_id: UUID) -> tuple[str, d
     return codigo, vence
 
 
-async def vincular_por_enlace(sesion: AsyncSession, usuario_id: UUID, numero: str, enlace_hash: str) -> bool:
+async def vincular_por_enlace(sesion: AsyncSession, usuario_id: UUID, numero: str, enlace_hash: str) -> ResultadoEnlace:
     """El webhook, ya en el contexto de la persona dueña del código: guarda el número que mandó el mensaje (Meta lo da, así que
-    queda verificado) y borra el código. `False` si el código ya no es el vigente (pidió otro, venció o ya se usó)."""
+    queda verificado) y borra el código. `invalido` si el código ya no es el vigente (pidió otro, venció o ya se usó);
+    `otro_numero` si la persona ya tiene otro número verificado: no se reemplaza desde WhatsApp (revisión de seguridad,
+    hallazgo 1), primero lo quita en la app."""
     destino = numero_normalizado(numero)
+    dh = hash_de_destino("whatsapp", destino)
     hecho = (
         await sesion.execute(
             text(
                 "UPDATE abasto.canal_persona SET destino = :d, destino_hash = :dh, verificado_en = now(), enlace_hash = NULL, "
                 "enlace_vence_en = NULL, codigo_hash = NULL, codigo_vence_en = NULL, intentos = 0, actualizado_en = now() "
-                "WHERE usuario_id = :u AND canal = 'whatsapp' AND enlace_hash = :h AND enlace_vence_en > now() RETURNING id"
+                "WHERE usuario_id = :u AND canal = 'whatsapp' AND enlace_hash = :h AND enlace_vence_en > now() "
+                "AND (verificado_en IS NULL OR destino_hash = :dh) RETURNING id"
             ),
-            {"u": usuario_id, "d": destino, "dh": hash_de_destino("whatsapp", destino), "h": enlace_hash},
+            {"u": usuario_id, "d": destino, "dh": dh, "h": enlace_hash},
         )
     ).first()
     if hecho is None:
-        return False
+        otro = (
+            await sesion.execute(
+                text(
+                    "SELECT 1 FROM abasto.canal_persona WHERE usuario_id = :u AND canal = 'whatsapp' AND enlace_hash = :h "
+                    "AND enlace_vence_en > now() AND verificado_en IS NOT NULL AND destino_hash IS DISTINCT FROM :dh"
+                ),
+                {"u": usuario_id, "h": enlace_hash, "dh": dh},
+            )
+        ).first()
+        return "otro_numero" if otro is not None else "invalido"
     await registrar_auditoria(
         sesion, AccionAuditada.CANAL_PERSONA_VERIFICADO, "usuario", usuario_id, None, {"canal": "whatsapp", "via": "enlace"}
     )
-    return True
+    return "ok"
 
 
 async def desvincular_por_salir(sesion: AsyncSession, usuario_id: UUID) -> bool:

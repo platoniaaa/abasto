@@ -19,6 +19,7 @@ WhatsApp o `from.aadObjectId` de Teams, `tasa_webhooks_remitente_por_minuto`); e
 
 import json
 import os
+import time
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
@@ -41,6 +42,29 @@ LARGO_MAX_CUERPO = 1_000_000
 registrar_ruta_publica_con_token("GET", RUTA_WHATSAPP)
 registrar_ruta_publica_con_token("POST", RUTA_WHATSAPP)
 registrar_ruta_publica_con_token("POST", RUTA_TEAMS)
+
+
+VIGENCIA_WAMID_S = 24 * 3600
+MAX_WAMID = 50_000
+_wamid_vistos: dict[str, float] = {}
+"""Revisión de seguridad (hallazgo 3): los `wamid` ya procesados (como hash), 24 horas, para que un reintento de Meta no vuelva a
+vincular ni a responder «este enlace venció». Vive en el proceso: con varios procesos un reintento que cae en otro aún pasa,
+pero las aprobaciones siguen protegidas por `ya_respondida` y el código de un solo uso."""
+
+
+def _wamid_repetido(wamid: str, ahora: float) -> bool:
+    if not wamid:
+        return False
+    if len(_wamid_vistos) >= MAX_WAMID:
+        viejos = [k for k, t in _wamid_vistos.items() if ahora - t > VIGENCIA_WAMID_S]
+        for k in viejos or list(_wamid_vistos)[: MAX_WAMID // 10]:
+            _wamid_vistos.pop(k, None)
+    clave = personas.hash_de(f"wamid:{wamid}")
+    visto = _wamid_vistos.get(clave)
+    if visto is not None and ahora - visto <= VIGENCIA_WAMID_S:
+        return True
+    _wamid_vistos[clave] = ahora
+    return False
 
 
 def _variable(nombre: str) -> str:
@@ -116,6 +140,8 @@ async def procesar_whatsapp(
     enlace «Conectar mi WhatsApp» o «salir». `aplicados` cuenta las respuestas aplicadas, los vínculos y las bajas."""
     aplicados = 0
     for m in mensajes:
+        if _wamid_repetido(m.id, time.monotonic()):
+            continue
         numero = m.numero.lstrip("+")
         if not await _remitente_dentro_del_tope(solicitud, "whatsapp", numero):
             continue

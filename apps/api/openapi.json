@@ -8652,7 +8652,7 @@
     },
     "/api/v1/abastin/mis_canales/whatsapp/enlace": {
       "post": {
-        "description": "«Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.\n\nCuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja verificado. El código vence en\n15 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope\n`tasa_enlaces_whatsapp_por_hora` por persona.",
+        "description": "«Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.\n\nCuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja verificado. El código vence en\n5 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope\n`tasa_enlaces_whatsapp_por_hora` por persona.",
         "operationId": "enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_post",
         "responses": {
           "200": {

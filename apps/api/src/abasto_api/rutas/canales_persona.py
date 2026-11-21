@@ -14,7 +14,7 @@ WhatsApp es una plantilla pagada. Quitar un canal no la exige, para que nadie qu
 - `POST /abastin/mis_canales/teams`: un código para escribirle al bot de Abasto en Teams, que vincula la conversación.
 - `POST /abastin/mis_canales/quitar` `{canal}`: deja de recibir avisos por ese canal.
 - `POST /abastin/mis_canales/whatsapp/enlace`: «Conectar mi WhatsApp» con un toque, un enlace `wa.me` al número de Abastín con un
-  código de un solo uso (15 minutos). El webhook firmado de Meta trae el número real de quien lo envía y lo deja verificado.
+  código de un solo uso (5 minutos). El webhook firmado de Meta trae el número real de quien lo envía y lo deja verificado.
 - `GET /abastin/equipo/canales` (`usuarios.ver`): quién del equipo tiene WhatsApp o Teams conectado, sin números.
 - `POST /abastin/equipo/canales/invitar` (`usuarios.gestionar`): correo a quienes aprueban para que conecten su WhatsApp. Nadie
   vincula el número de otra persona.
@@ -245,7 +245,7 @@ async def enlace_whatsapp(solicitud: Request, _reautenticado: _Reautenticado) ->
     """«Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.
 
     Cuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja verificado. El código vence en
-    15 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope
+    5 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope
     `tasa_enlaces_whatsapp_por_hora` por persona."""
     identidad = _identidad(solicitud)
     numero = numero_abastin(solicitud)
@@ -385,6 +385,10 @@ async def invitar_al_equipo(
             and f.id != identidad.usuario_id
         ]
         quien = next((str(f.nombre) for f in filas if f.id == identidad.usuario_id), "Tu administrador")
+        # Revisión de seguridad (hallazgo 5): el cupo de todos antes de auditar y de mandar; si no caben, 429 sin mandar nada.
+        solicitud.app.state.limitador.consumir_varios(
+            claves.limite("tasa_invitaciones_whatsapp_por_dia"), str(empresa_id), len(destinatarios)
+        )
         await registrar_auditoria(
             sesion,
             AccionAuditada.CANAL_PERSONA_INVITACION_WHATSAPP,
@@ -396,7 +400,6 @@ async def invitar_al_equipo(
     omitidas = (len(filas) if pedidas is None else len(pedidas)) - len(destinatarios)
     enlace = f"{web_url_base(solicitud).rstrip('/')}/abastin?conectar=whatsapp#mis-canales"
     for f in destinatarios:
-        solicitud.app.state.limitador.consumir(claves.limite("tasa_invitaciones_whatsapp_por_dia"), str(empresa_id))
         texto_correo = TEXTO_INVITACION.format(nombre=f.nombre, quien=quien, empresa=empresa, enlace=enlace)
         try:
             await correo.enviar(
@@ -442,7 +445,9 @@ async def simular_entrante(
 ) -> dict[str, int]:
     """Solo en local (404 en los demás): simula que un número le escribe a Abastín, con el mismo procesamiento que el webhook
     firmado de Meta (vincular con el código del enlace, «salir», «dale 12»)."""
-    if str(solicitud.app.state.config.ambiente) != "local":
+    # Revisión de seguridad (hallazgo 4): además de `local`, nunca con el proveedor real de WhatsApp, por si un despliegue quedara
+    # mal configurado como local.
+    if str(solicitud.app.state.config.ambiente) != "local" or not isinstance(canal_whatsapp(solicitud), WhatsAppSimulado):
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     numero = personas.numero_normalizado(cuerpo.numero).lstrip("+")
     mensaje = MensajeEntrante(f"wamid.simulado.{uuid4().hex}", numero, cuerpo.texto, None)

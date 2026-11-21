@@ -104,6 +104,24 @@ class LimitadorTasa:
             )
         cola.append(ahora)
 
+    def consumir_varios(self, limite: LimiteTasa, sujeto: str, cantidad: int) -> None:
+        """Todo o nada: cuenta `cantidad` consumos de `sujeto` solo si caben todos; si no, 429 sin contar ninguno."""
+        if cantidad <= 0:
+            return
+        ahora = self._reloj()
+        cola = self._instantes.setdefault((limite.clave, sujeto), deque())
+        while cola and ahora - cola[0] >= limite.ventana_segundos:
+            cola.popleft()
+        if len(cola) + cantidad > limite.limite:
+            masantiguo = cola[0] if cola else ahora
+            espera = max(1, math.ceil(masantiguo + limite.ventana_segundos - ahora))
+            raise ErrorAbasto(
+                CodigoError.DEMASIADAS_SOLICITUDES,
+                mensaje=f"Hiciste muchas solicitudes seguidas. Espera {espera} segundos y vuelve a intentar.",
+                reintentar_en_segundos=espera,
+            )
+        cola.extend([ahora] * cantidad)
+
 
 def claves_tasa_de_la_api(valores: Mapping[str, object]) -> dict[str, int]:
     """Las claves `tasa_*` que cuenta la API, con su límite: las de sufijo conocido, sin la que cuenta la web."""

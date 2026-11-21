@@ -87,7 +87,7 @@ Los `FROM` de `infra/docker/*.Dockerfile` van por etiqueta exacta (`python:3.14.
   Abastín». WhatsApp se verifica con un código que llega por WhatsApp; Teams, con un código que la persona le escribe al bot. Los
   avisos de Abastín salen al destino verificado; sin él, la propuesta queda en la bandeja.
 - WhatsApp con un toque (revisión `d2e4f6a8b0c3`): «Conectar mi WhatsApp» abre `wa.me/<número de Abastín>` con un código de un
-  solo uso (15 minutos) ya escrito; al llegar por el webhook firmado, el número que lo mandó queda verificado. «salir» lo
+  solo uso (5 minutos) ya escrito; al llegar por el webhook firmado, el número que lo mandó queda verificado. «salir» lo
   desconecta. Paso a paso para el fundador: `activar-whatsapp.md`.
 - Webhook entrante → aprobación: el botón «Dale»/«No» de la plantilla `abastin_aprobacion_oc` (con la referencia de un
   solo uso) o «dale»/«no» escrito si hay un solo aviso pendiente. Exige número o conversación verificados de un aprobador de esa

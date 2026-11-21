@@ -1,6 +1,6 @@
 "use client";
 
-// «Conectar mi WhatsApp» con un toque (B10): un enlace wa.me con el mensaje ya escrito (un código de un solo uso, 15 minutos) y
+// «Conectar mi WhatsApp» con un toque (B10): un enlace wa.me con el mensaje ya escrito (un código de un solo uso, 5 minutos) y
 // su QR para escanear desde el computador. La persona solo aprieta «Enviar» en WhatsApp: Meta nos da su número real y queda
 // verificado. No hace falta cuenta de Meta: Abastín es un solo número de WhatsApp de Abasto para todas las empresas.
 import Link from "next/link";
