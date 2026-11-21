@@ -57,7 +57,7 @@ def _verificar_whatsapp(cuentas: Any, whatsapp: WhatsAppSimulado, empresa: UUID,
     r = cuentas.cliente.post(f"{CANALES}/whatsapp/confirmar", json={"codigo": codigo}, headers=cab)
     assert r.status_code == 200, r.text
     # El vínculo real dispara `canal_vinculado` con la plantilla base y el número enmascarado (nunca completo).
-    (aviso,) = [c for c in cuentas.correos()[correos_antes:] if c["plantilla"] == "canal_vinculado"]
+    (aviso,) = [c for c in cuentas.correos()[correos_antes:] if c["tipo"] == "canal_vinculado"]
     assert aviso["asunto"] == "Se vinculó tu WhatsApp a Abasto" and NUMERO[-8:] not in json.dumps(aviso)
 
 
