@@ -340,11 +340,37 @@ export interface paths {
          * Enlace Whatsapp
          * @description «Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.
          *
-         *     Cuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja verificado. El código vence en
+         *     Cuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja pendiente hasta que esta misma
+         *     sesión lo confirme (`responder_enlace_whatsapp`). El código vence en
          *     5 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope
          *     `tasa_enlaces_whatsapp_por_hora` por persona.
          */
         post: operations["enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mis_canales/whatsapp/enlace/responder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responder Enlace Whatsapp
+         * @description «¿Este es tu número?» (revisión de seguridad del 21-11-2026): solo la sesión que pidió el enlace, y solo mientras el código
+         *     siga vigente, ve y responde el número que lo mandó. Otra persona no ve la fila (RLS); otra sesión recibe 404.
+         *
+         *     Sí: lo vincula con el candado por número y las mismas revisiones del webhook (plan con WhatsApp, número que no es de otra
+         *     persona, sin otro número verificado), y manda la bienvenida de Abastín y el correo `canal_vinculado`. No: descarta el
+         *     número y el código, queda en la auditoría (`canal_persona.rechazado`) y sale el correo `canal_rechazado`.
+         */
+        post: operations["responder_enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_responder_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4765,6 +4791,8 @@ export interface components {
              * @default false
              */
             whatsapp_disponible: boolean;
+            /** Whatsapp Por Confirmar */
+            whatsapp_por_confirmar?: string | null;
         };
         /** MotivoEntrada */
         MotivoEntrada: {
@@ -5428,6 +5456,11 @@ export interface components {
             /** Tope Alcanzado */
             tope_alcanzado: boolean;
             uso: components["schemas"]["UsoAbastin"] | null;
+        };
+        /** RespuestaEnlaceEntrada */
+        RespuestaEnlaceEntrada: {
+            /** Es Mio */
+            es_mio: boolean;
         };
         /** RespuestaEntrada */
         RespuestaEntrada: {
@@ -6591,6 +6624,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnlaceWhatsappSalida"];
+                };
+            };
+        };
+    };
+    responder_enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_responder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespuestaEnlaceEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MisCanalesSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

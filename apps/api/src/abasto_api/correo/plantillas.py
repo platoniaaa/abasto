@@ -574,6 +574,21 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
             ("Revisar mi seguridad", "enlace_seguridad"),
         ),
         _plantilla(
+            "canal_rechazado",
+            "Rechazaste un WhatsApp que intentó conectarse a tu cuenta de Abasto",
+            ("nombre", "destino", "fecha", "enlace_seguridad"),
+            "Hola {nombre}:\n\nEl {fecha} el número {destino} mandó tu código para conectar WhatsApp y respondiste «No, no fui "
+            "yo». No quedó conectado y el código ya no sirve.\n\n"
+            "Si alguien más vio tu código, revisa tu seguridad aquí: {enlace_seguridad}" + firma,
+            "No conectamos ese WhatsApp",
+            [
+                "Hola {nombre}:",
+                "El {fecha} el número {destino} mandó tu código para conectar WhatsApp y respondiste «No, no fui yo».",
+                "No quedó conectado y el código ya no sirve. Si alguien más vio tu código, revisa tu seguridad.",
+            ],
+            ("Revisar mi seguridad", "enlace_seguridad"),
+        ),
+        _plantilla(
             "nuevo_dispositivo",
             "Entraste a Abasto desde un dispositivo nuevo",
             ("nombre", "navegador", "lugar", "fecha", "enlace_seguridad"),

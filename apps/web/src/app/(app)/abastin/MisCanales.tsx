@@ -11,6 +11,8 @@ export type MisCanalesDatos = {
   whatsapp_disponible: boolean;
   numero_abastin: string | null;
   aprueba: boolean;
+  /** El número que mandó el código del enlace, enmascarado, esperando «¿Este es tu número?» (solo en la sesión que lo pidió). */
+  whatsapp_por_confirmar?: string | null;
 };
 
 export async function MisCanales() {
@@ -26,7 +28,7 @@ export async function MisCanales() {
           ? "Con «Conectar mi WhatsApp» no escribes nada: se abre WhatsApp con un mensaje listo y solo lo envías. Para desconectar, escribe «salir» a Abastín."
           : !r.datos.plan_con_whatsapp && "WhatsApp es parte de los planes Premium y Corporativo."}
       </p>
-      <FormCanales canales={r.datos.canales} simulado={r.datos.simulado} conUnToque={r.datos.whatsapp_disponible} />
+      <FormCanales canales={r.datos.canales} simulado={r.datos.simulado} conUnToque={r.datos.whatsapp_disponible} porConfirmar={r.datos.whatsapp_por_confirmar ?? null} />
     </section>
   );
 }

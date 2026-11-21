@@ -18,8 +18,9 @@ En Teams, el código de 12 caracteres que muestra la app vincula la conversació
 `tasa_vinculos_teams_por_hora` intentos por persona de Teams, y un correo a la persona cuando queda vinculada
 (`canal_vinculado`, con la plantilla base común).
 
-En WhatsApp (revisión `d2e4f6a8b0c3`), el mensaje del enlace «Conectar mi WhatsApp» (`Conectar Abasto: AB-...`) vincula el número
-que lo mandó a la persona que pidió el enlace (`vincular_whatsapp`), y «salir» lo desconecta en todas sus empresas
+En WhatsApp (revisión `d2e4f6a8b0c3`), el mensaje del enlace «Conectar mi WhatsApp» (`Conectar Abasto: AB-...`) deja el número
+que lo mandó pendiente para la persona que pidió el enlace (`vincular_whatsapp`; revisión `f6a8c0e2b4d5`: solo queda vinculado
+cuando ella lo confirma en la app), y «salir» lo desconecta en todas sus empresas
 (`salir_whatsapp`). Las respuestas de Abastín a esos mensajes son texto libre: van dentro de las 24 horas de Meta.
 
 Nunca va al registro el número, el texto ni la referencia: solo cuántos mensajes se aplicaron o se ignoraron y por qué.
@@ -31,7 +32,7 @@ from uuid import UUID
 
 from fastapi import Request
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, contexto_sin_empresa, identidad_de_persona
 from abasto_api.bd import adaptador
@@ -46,7 +47,9 @@ from abasto_api.errores import ErrorAbasto
 from abasto_api.permisos import MATRIZ, Accion
 from abasto_api.registros import obtener_registrador
 
-Resultado = Literal["aplicada", "ya_respondida", "sin_aviso", "ambigua", "no_entendida", "rechazada", "vinculada", "desvinculada"]
+Resultado = Literal[
+    "aplicada", "ya_respondida", "sin_aviso", "ambigua", "no_entendida", "rechazada", "vinculada", "desvinculada", "pendiente"
+]
 ROLES_QUE_APRUEBAN: Final = frozenset(r.value for r in MATRIZ[Accion.ORDENES_COMPRA_APROBAR])
 PALABRAS_SALIR: Final = frozenset({"salir", "stop", "baja"})
 TEXTO_BIENVENIDA: Final = (
@@ -54,6 +57,10 @@ TEXTO_BIENVENIDA: Final = (
     "cuando tenga una orden de compra lista para aprobar (responde con los botones, o escribe «dale 12» o «no 12» con el número "
     "de la OC), te mando el resumen de la mañana y te aviso si una orden se atrasa. Los números los calcula Abasto; yo solo te "
     "los cuento, y nada sale a tus proveedores sin tu «dale». Para desconectar este WhatsApp, escribe «salir»."
+)
+TEXTO_CONFIRMA_EN_APP: Final = (
+    "Recibí tu código. Para terminar, vuelve a Abasto y confirma que este es tu número: aprieta «Sí, es mi número». "
+    "Hasta que lo confirmes no te escribo por aquí."
 )
 TEXTO_ENLACE_INVALIDO: Final = (
     "Este enlace para conectar WhatsApp venció o ya se usó. Pide uno nuevo en Abasto: Abastín > «Conectar mi WhatsApp»."
@@ -287,15 +294,16 @@ async def _vinculos_de(motor: AsyncEngine, numero: str) -> list[tuple[UUID, UUID
 
 
 async def vincular_whatsapp(solicitud: Request, respuesta: Respuesta, codigo: str, correo: AdaptadorCorreo | None) -> Resultado:
-    """La persona mandó el mensaje del enlace wa.me: el número que escribió (Meta lo da en el webhook firmado) queda verificado
-    como su WhatsApp en la empresa donde pidió el enlace.
+    """La persona mandó el mensaje del enlace wa.me: el número que escribió (Meta lo da en el webhook firmado) queda PENDIENTE
+    en la empresa donde pidió el enlace, y Abastín le pide confirmarlo en la app. Revisión de seguridad (21-11-2026): quien
+    mandaba primero el código quedaba vinculado; ahora solo vincula «Sí, es mi número» en la misma sesión que pidió el enlace
+    (`rutas.canales_persona.responder_enlace_whatsapp`), con el mismo candado por número y las mismas revisiones.
 
-    Cuenta cada intento por número remitente (`tasa_vinculos_whatsapp_por_hora`, su SHA-256), no por IP. No vincula si el código
-    venció o ya se usó, si el número ya es de otra persona en Abasto (revisado con un candado por número), si la persona ya
-    tiene otro número verificado en esa empresa (no se reemplaza desde WhatsApp: primero lo quita en la app), si la
-    membresía no está activa o si el plan no incluye WhatsApp (Gratis: solo la app). Al vincular manda la bienvenida de Abastín
-    por WhatsApp y el correo «Se vinculó tu WhatsApp».
+    Cuenta cada intento por número remitente (`tasa_vinculos_whatsapp_por_hora`, su SHA-256), no por IP. No deja nada pendiente
+    si el código venció, ya se usó o ya tiene un número pendiente, si el número ya es de otra persona en Abasto, si la persona ya
+    tiene otro número verificado en esa empresa, si la membresía no está activa o si el plan no incluye WhatsApp.
     """
+    del correo  # el correo «Se vinculó tu WhatsApp» sale al confirmar en la app
     motor = solicitud.app.state.motores.api
     numero = respuesta.clave
     claves: ClavesSolicitud = await solicitud.app.state.claves_solicitud.vigentes(motor)
@@ -327,31 +335,9 @@ async def vincular_whatsapp(solicitud: Request, respuesta: Respuesta, codigo: st
         con_plan = "whatsapp" in await aprobacion.canales_permitidos(sesion)
         resultado: personas.ResultadoEnlace = "invalido"
         if con_plan:
-            # Revisión de seguridad (hallazgo 2): un candado por número, hasta el commit, serializa la revisión «un número por
-            # persona» y el UPDATE; dos mensajes casi juntos con códigos de personas distintas no dejan el número a las dos.
-            dh = personas.hash_de_destino("whatsapp", numero)
-            await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:dh, 0))"), {"dh": dh})
-            ocupado = await sesion.execute(
-                text("SELECT 1 FROM app.canal_vinculos_de_destino('whatsapp', CAST(:dh AS text)) WHERE usuario_id <> :u"),
-                {"dh": dh, "u": usuario_id},
-            )
-            if ocupado.first() is not None:
-                resultado = "ocupado"
-            else:
-                resultado = await personas.vincular_por_enlace(sesion, usuario_id, "+" + numero, enlace_hash)
-        vinculado = con_plan and resultado == "ok"
-        persona = (
-            await sesion.execute(
-                text(
-                    "SELECT u.correo, coalesce(u.nombre, u.correo) AS nombre, e.nombre_fantasia FROM abasto.usuario u, "
-                    "abasto.empresa e WHERE u.id = :u AND e.id = app.empresa_actual()"
-                ),
-                {"u": usuario_id},
-            )
-        ).first()
-        aviso = (
-            await aviso_vinculo.leer_aviso(sesion, usuario_id, "whatsapp", aviso_vinculo.web_de(solicitud)) if vinculado else None
-        )
+            resultado = await numero_libre(sesion, usuario_id, personas.hash_de_destino("whatsapp", numero))
+            if resultado != "ocupado":
+                resultado = await personas.dejar_pendiente_por_enlace(sesion, usuario_id, "+" + numero, enlace_hash)
     if not con_plan:
         await _responder_whatsapp(solicitud, numero, TEXTO_SIN_PLAN, empresa_id, usuario_id)
         return "rechazada"
@@ -361,15 +347,31 @@ async def vincular_whatsapp(solicitud: Request, respuesta: Respuesta, codigo: st
     if resultado == "otro_numero":
         await _responder_whatsapp(solicitud, numero, TEXTO_YA_TIENE_OTRO, empresa_id, usuario_id)
         return "rechazada"
-    if not vinculado:
+    if resultado != "pendiente":
         await _responder_whatsapp(solicitud, numero, TEXTO_ENLACE_INVALIDO, empresa_id, usuario_id)
         return "sin_aviso"
+    await _responder_whatsapp(solicitud, numero, TEXTO_CONFIRMA_EN_APP, empresa_id, usuario_id)
+    return "pendiente"
+
+
+async def numero_libre(sesion: AsyncSession, usuario_id: UUID, destino_hash: str) -> personas.ResultadoEnlace:
+    """Revisión de seguridad (hallazgo 2): un candado por número, hasta el commit, serializa la revisión «un número por persona»
+    y el UPDATE; dos mensajes (o dos «Sí») casi juntos con códigos de personas distintas no dejan el número a las dos.
+    `ocupado` si el número ya está verificado por otra persona en Abasto; si no, `pendiente` (sigue)."""
+    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:dh, 0))"), {"dh": destino_hash})
+    ocupado = await sesion.execute(
+        text("SELECT 1 FROM app.canal_vinculos_de_destino('whatsapp', CAST(:dh AS text)) WHERE usuario_id <> :u"),
+        {"dh": destino_hash, "u": usuario_id},
+    )
+    return "ocupado" if ocupado.first() is not None else "pendiente"
+
+
+async def dar_bienvenida(solicitud: Request, numero: str, empresa_id: UUID, usuario_id: UUID, nombre: str, empresa: str) -> None:
+    """Al confirmar en la app: la bienvenida fija de Abastín por WhatsApp (responde dentro de las 24 horas del mensaje)."""
     ESTADO.vinculos += 1
-    nombre = str(persona.nombre) if persona is not None else ""
-    empresa = str(persona.nombre_fantasia) if persona is not None else "tu empresa"
-    await _responder_whatsapp(solicitud, numero, TEXTO_BIENVENIDA.format(nombre=nombre, empresa=empresa), empresa_id, usuario_id)
-    await aviso_vinculo.enviar_aviso(correo, aviso)
-    return "vinculada"
+    await _responder_whatsapp(
+        solicitud, numero.lstrip("+"), TEXTO_BIENVENIDA.format(nombre=nombre, empresa=empresa), empresa_id, usuario_id
+    )
 
 
 async def salir_whatsapp(solicitud: Request, respuesta: Respuesta) -> Resultado:

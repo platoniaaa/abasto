@@ -29,7 +29,17 @@ function Mensaje({ estado }: { estado: EstadoCanales }) {
 }
 
 /** WhatsApp (número y el código que llega por el mismo canal) y Teams (un código que se le escribe al bot). */
-export function FormCanales({ canales, simulado, conUnToque = false }: { canales: CanalPersona[]; simulado: boolean; conUnToque?: boolean }) {
+export function FormCanales({
+  canales,
+  simulado,
+  conUnToque = false,
+  porConfirmar = null,
+}: {
+  canales: CanalPersona[];
+  simulado: boolean;
+  conUnToque?: boolean;
+  porConfirmar?: string | null;
+}) {
   const [wa, pedirWa, enviandoWa] = useActionState(pedirCodigoWhatsapp, INICIAL);
   const [conf, confirmar, confirmando] = useActionState(confirmarWhatsapp, INICIAL);
   const [teams, conectar, conectando] = useActionState(conectarTeams, INICIAL);
@@ -50,7 +60,7 @@ export function FormCanales({ canales, simulado, conUnToque = false }: { canales
       )}
       {conUnToque && (
         <>
-          <ConectarWhatsapp conectado={Boolean(whatsapp?.verificado)} />
+          <ConectarWhatsapp conectado={Boolean(whatsapp?.verificado)} porConfirmar={porConfirmar} />
           <p className="sec sin-margen">O escribe tu número y te mando un código por WhatsApp:</p>
         </>
       )}

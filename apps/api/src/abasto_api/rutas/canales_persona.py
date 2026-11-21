@@ -14,7 +14,10 @@ WhatsApp es una plantilla pagada. Quitar un canal no la exige, para que nadie qu
 - `POST /abastin/mis_canales/teams`: un código para escribirle al bot de Abasto en Teams, que vincula la conversación.
 - `POST /abastin/mis_canales/quitar` `{canal}`: deja de recibir avisos por ese canal.
 - `POST /abastin/mis_canales/whatsapp/enlace`: «Conectar mi WhatsApp» con un toque, un enlace `wa.me` al número de Abastín con un
-  código de un solo uso (5 minutos). El webhook firmado de Meta trae el número real de quien lo envía y lo deja verificado.
+  código de un solo uso (5 minutos). El webhook firmado de Meta trae el número real de quien lo envía y lo deja pendiente.
+- `POST /abastin/mis_canales/whatsapp/enlace/responder` `{es_mio}`: el número que mandó el código queda pendiente (revisión
+  de seguridad del 21-11-2026); la misma sesión que pidió el enlace ve «¿Este es tu número? +56 9 **** 1234» y responde. Sí lo
+  vincula (con el candado por número y las mismas revisiones), No lo descarta y avisa por correo. 404 si no hay pendiente.
 - `GET /abastin/equipo/canales` (`usuarios.ver`): quién del equipo tiene WhatsApp o Teams conectado, sin números.
 - `POST /abastin/equipo/canales/invitar` (`usuarios.gestionar`): correo a quienes aprueban para que conecten su WhatsApp. Nadie
   vincula el número de otra persona.
@@ -82,6 +85,9 @@ class MisCanalesSalida(BaseModel):
     """El número de WhatsApp de Abastín (solo dígitos), el mismo para todas las empresas."""
     aprueba: bool = False
     """La persona aprueba órdenes de compra: a ella le sirve conectar WhatsApp (el paso del arranque y el recordatorio)."""
+    whatsapp_por_confirmar: str | None = None
+    """El número que mandó el código del enlace, enmascarado (`+56 9 **** 1234`), esperando «¿Este es tu número?». Solo para la
+    sesión que pidió el enlace y mientras el código siga vigente."""
 
 
 class NumeroEntrada(ModeloEntrada):
@@ -125,6 +131,7 @@ async def _salida(solicitud: Request) -> MisCanalesSalida:
     async with abrir_transaccion(solicitud, identidad) as sesion:
         estados = await personas.listar(sesion, identidad.usuario_id)
         con_plan = "whatsapp" in await aprobacion.canales_permitidos(sesion)
+        pendiente = await personas.pendiente_de_enlace(sesion, identidad.usuario_id, identidad.sid)
     numero = numero_abastin(solicitud)
     return MisCanalesSalida(
         canales=[
@@ -136,6 +143,7 @@ async def _salida(solicitud: Request) -> MisCanalesSalida:
         whatsapp_disponible=con_plan and numero is not None,
         numero_abastin=numero,
         aprueba=str(identidad.contexto.rol) in entrante.ROLES_QUE_APRUEBAN,
+        whatsapp_por_confirmar=None if pendiente is None else personas.enmascarar_pendiente(pendiente.numero),
     )
 
 
@@ -244,7 +252,8 @@ class EnlaceWhatsappSalida(BaseModel):
 async def enlace_whatsapp(solicitud: Request, _reautenticado: _Reautenticado) -> EnlaceWhatsappSalida:
     """«Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.
 
-    Cuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja verificado. El código vence en
+    Cuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja pendiente hasta que esta misma
+    sesión lo confirme (`responder_enlace_whatsapp`). El código vence en
     5 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope
     `tasa_enlaces_whatsapp_por_hora` por persona."""
     identidad = _identidad(solicitud)
@@ -256,7 +265,7 @@ async def enlace_whatsapp(solicitud: Request, _reautenticado: _Reautenticado) ->
         if numero is None:
             raise ErrorAbasto(CodigoError.FUNCION_NO_HABILITADA, mensaje=TEXTO_NO_DISPONIBLE)
         solicitud.app.state.limitador.consumir(claves.limite("tasa_enlaces_whatsapp_por_hora"), str(identidad.usuario_id))
-        codigo, vence = await personas.iniciar_enlace(sesion, identidad.usuario_id)
+        codigo, vence = await personas.iniciar_enlace(sesion, identidad.usuario_id, identidad.sid)
     texto_mensaje = personas.texto_del_enlace(codigo)
     return EnlaceWhatsappSalida(
         url=f"https://wa.me/{numero}?text={quote(texto_mensaje)}",
@@ -265,6 +274,67 @@ async def enlace_whatsapp(solicitud: Request, _reautenticado: _Reautenticado) ->
         numero_abastin=numero,
         simulado=str(solicitud.app.state.config.ambiente) == "local",
     )
+
+
+class RespuestaEnlaceEntrada(ModeloEntrada):
+    es_mio: bool
+    """`True`: «Sí, es mi número». `False`: «No, no fui yo»."""
+
+
+TEXTO_SIN_PENDIENTE = "No hay un número esperando tu confirmación, o el código ya venció. Pide un enlace nuevo."
+
+
+@enrutador.post("/abastin/mis_canales/whatsapp/enlace/responder", response_model=MisCanalesSalida, dependencies=_PROPIA)
+async def responder_enlace_whatsapp(
+    solicitud: Request, cuerpo: RespuestaEnlaceEntrada, correo: Annotated[AdaptadorCorreo, Depends(adaptador_de_correo)]
+) -> MisCanalesSalida:
+    """«¿Este es tu número?» (revisión de seguridad del 21-11-2026): solo la sesión que pidió el enlace, y solo mientras el código
+    siga vigente, ve y responde el número que lo mandó. Otra persona no ve la fila (RLS); otra sesión recibe 404.
+
+    Sí: lo vincula con el candado por número y las mismas revisiones del webhook (plan con WhatsApp, número que no es de otra
+    persona, sin otro número verificado), y manda la bienvenida de Abastín y el correo `canal_vinculado`. No: descarta el
+    número y el código, queda en la auditoría (`canal_persona.rechazado`) y sale el correo `canal_rechazado`."""
+    identidad = _identidad(solicitud)
+    web = aviso_vinculo.web_de(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        pendiente = await personas.pendiente_de_enlace(sesion, identidad.usuario_id, identidad.sid)
+        if pendiente is None:
+            raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=TEXTO_SIN_PENDIENTE)
+        if not cuerpo.es_mio:
+            await personas.rechazar_enlace(sesion, identidad.usuario_id, pendiente)
+            rechazo = await aviso_vinculo.leer_rechazo(sesion, identidad.usuario_id, pendiente.numero, web)
+        else:
+            if "whatsapp" not in await aprobacion.canales_permitidos(sesion):
+                raise ErrorAbasto(CodigoError.FUNCION_NO_HABILITADA, mensaje=TEXTO_SIN_PLAN)
+            if await entrante.numero_libre(sesion, identidad.usuario_id, pendiente.numero_hash) == "ocupado":
+                raise ErrorAbasto(CodigoError.CONFLICTO_UNICIDAD, mensaje=entrante.TEXTO_NUMERO_OCUPADO)
+            if not await personas.confirmar_enlace(sesion, identidad.usuario_id, pendiente):
+                raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=TEXTO_SIN_PENDIENTE)
+            aviso = await aviso_vinculo.leer_aviso(sesion, identidad.usuario_id, "whatsapp", web)
+            persona = (
+                await sesion.execute(
+                    text(
+                        "SELECT coalesce(u.nombre, u.correo) AS nombre, e.nombre_fantasia FROM abasto.usuario u, "
+                        "abasto.empresa e WHERE u.id = :u AND e.id = app.empresa_actual()"
+                    ),
+                    {"u": identidad.usuario_id},
+                )
+            ).first()
+    if not cuerpo.es_mio:
+        await aviso_vinculo.enviar_aviso(correo, rechazo)
+        return await _salida(solicitud)
+    empresa_id = identidad.contexto.empresa_id
+    assert empresa_id is not None
+    await entrante.dar_bienvenida(
+        solicitud,
+        pendiente.numero,
+        empresa_id,
+        identidad.usuario_id,
+        str(persona.nombre) if persona is not None else "",
+        str(persona.nombre_fantasia) if persona is not None else "tu empresa",
+    )
+    await aviso_vinculo.enviar_aviso(correo, aviso)
+    return await _salida(solicitud)
 
 
 TEXTO_SIN_PLAN = "WhatsApp es parte de los planes Premium y Corporativo. En Gratis, los avisos de Abastín quedan en la app."

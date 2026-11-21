@@ -133,6 +133,10 @@ async def recibir_whatsapp(
     return await procesar_whatsapp(solicitud, whatsapp_cloud.mensajes_del_webhook(_json(cuerpo)), correo)
 
 
+_APLICADOS_WHATSAPP = ("aplicada", "vinculada", "desvinculada", "pendiente")
+"""`pendiente`: llegó el código del enlace y el número espera el «Sí» en la app."""
+
+
 async def procesar_whatsapp(
     solicitud: Request, mensajes: list[whatsapp_cloud.MensajeEntrante], correo: AdaptadorCorreo | None
 ) -> dict[str, int]:
@@ -147,7 +151,7 @@ async def procesar_whatsapp(
             continue
         palabra, referencia = entrante.desde_payload(m.payload)
         respuesta = entrante.Respuesta("whatsapp", numero, m.texto, referencia, palabra, m.id)
-        aplicados += await entrante.procesar(solicitud, respuesta, correo) in ("aplicada", "vinculada", "desvinculada")
+        aplicados += await entrante.procesar(solicitud, respuesta, correo) in _APLICADOS_WHATSAPP
     if mensajes:
         obtener_registrador("api").info(f"webhook de WhatsApp: {len(mensajes)} recibidos, {aplicados} aplicados")
     return {"recibidos": len(mensajes), "aplicados": aplicados}

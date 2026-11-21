@@ -63,6 +63,9 @@ ACCIONES_DE_04 = frozenset(
         "canal_persona.quitado",
         # WhatsApp con un toque (B10, revisión `d2e4f6a8b0c3`).
         "canal_persona.invitacion_whatsapp",
+        # Confirmar en la app el número que mandó el código (revisión `f6a8c0e2b4d5`).
+        "canal_persona.pendiente",
+        "canal_persona.rechazado",
         "plantilla_whatsapp.marcada",
         # Entrar con Google y Microsoft (decisión del fundador del 20-11-2026): disparador sobre better_auth.account.
         "usuario.proveedor_vinculado",

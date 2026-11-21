@@ -156,6 +156,12 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
         "fecha": "20-11-2026 09:14",
         "enlace_seguridad": f"{_WEB}/perfil/seguridad",
     },
+    "canal_rechazado": {
+        "nombre": "Ana",
+        "destino": "+56 9 **** 1234",
+        "fecha": "21-11-2026 09:14",
+        "enlace_seguridad": f"{_WEB}/abastin",
+    },
     "nuevo_dispositivo": {
         "nombre": "Ana",
         "navegador": "Edge en Windows",

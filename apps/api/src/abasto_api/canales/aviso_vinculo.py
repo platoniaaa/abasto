@@ -15,7 +15,7 @@ from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_api.canales.personas import enmascarar
+from abasto_api.canales.personas import enmascarar, enmascarar_pendiente
 from abasto_api.correo.adaptador import AdaptadorCorreo
 from abasto_api.correo.mensaje import MensajeCorreo
 from abasto_api.correo.opciones import WEB_URL_DEFECTO, opciones_de_correo
@@ -56,6 +56,38 @@ async def leer_aviso(sesion: AsyncSession, usuario_id: UUID, canal: str, web_url
     empresa_id = (await sesion.execute(text("SELECT app.empresa_actual()"))).scalar_one()
     return MensajeCorreo(
         plantilla=PLANTILLA,
+        destinatario=str(fila.correo),
+        asunto=asunto,
+        texto=texto_correo,
+        html=html,
+        enlaces=(datos["enlace_seguridad"],),
+        entidad="usuario",
+        entidad_id=usuario_id,
+        empresa_id=empresa_id,
+    )
+
+
+PLANTILLA_RECHAZO: Final = "canal_rechazado"
+_PERSONA_SOLA = text(
+    "SELECT u.correo, coalesce(u.nombre, u.correo) AS nombre FROM abasto.usuario u WHERE u.id = :u AND u.eliminado_en IS NULL"
+)
+
+
+async def leer_rechazo(sesion: AsyncSession, usuario_id: UUID, destino: str, web_url_base: str) -> MensajeCorreo | None:
+    """El correo `canal_rechazado`: la persona respondió «No, no fui yo» al número que mandó su código. Enmascarado."""
+    fila = (await sesion.execute(_PERSONA_SOLA, {"u": usuario_id})).first()
+    if fila is None:
+        return None
+    datos = {
+        "nombre": str(fila.nombre),
+        "destino": enmascarar_pendiente(destino),
+        "fecha": texto_de_instante(datetime.now(UTC)),
+        "enlace_seguridad": f"{web_url_base.rstrip('/')}/abastin",
+    }
+    asunto, texto_correo, html = renderizar(PLANTILLA_RECHAZO, datos)
+    empresa_id = (await sesion.execute(text("SELECT app.empresa_actual()"))).scalar_one()
+    return MensajeCorreo(
+        plantilla=PLANTILLA_RECHAZO,
         destinatario=str(fila.correo),
         asunto=asunto,
         texto=texto_correo,

@@ -84,6 +84,34 @@ export async function pedirEnlaceWhatsapp(_previo: EstadoEnlace, datos: FormData
   return { enlace: { url: r.datos.url, texto: r.datos.texto, venceEn: r.datos.vence_en, simulado: r.datos.simulado, qr: qrComoSvg(r.datos.url) } };
 }
 
+export type EstadoRevision = { porConfirmar?: string; aviso?: string };
+
+/** «Ya lo envié»: si llegó el mensaje con el código, el número que lo mandó (enmascarado) espera «¿Este es tu número?». */
+export async function revisarEnlaceWhatsapp(): Promise<EstadoRevision> {
+  const r = await llamarApi<{ whatsapp_por_confirmar: string | null; canales: { canal: string; verificado: boolean }[] }>(
+    "/api/v1/abastin/mis_canales",
+  );
+  if (!r.ok) return { aviso: textoDe(r) };
+  if (r.datos.whatsapp_por_confirmar) return { porConfirmar: r.datos.whatsapp_por_confirmar };
+  return { aviso: "Todavía no me llega tu mensaje. Envíalo en WhatsApp y vuelve a apretar «Ya lo envié»." };
+}
+
+export type EstadoRespuestaEnlace = { mensaje?: string; error?: string };
+
+/** Sí: vincula el número (con las mismas revisiones del webhook). No: lo descarta, junto con el código, y llega un correo. */
+export async function responderEnlaceWhatsapp(_previo: EstadoRespuestaEnlace, datos: FormData): Promise<EstadoRespuestaEnlace> {
+  const esMio = datos.get("es_mio") === "si";
+  const r = await llamarApi("/api/v1/abastin/mis_canales/whatsapp/enlace/responder", { metodo: "POST", cuerpo: { es_mio: esMio } });
+  if (!r.ok) return { error: textoDe(r) };
+  revalidatePath("/abastin");
+  revalidatePath("/configuracion");
+  return {
+    mensaje: esMio
+      ? "Listo: tu WhatsApp quedó conectado. Abastín te escribió ahí."
+      : "Listo, no conecté ese número y el código ya no sirve. Te mandé un correo. Pide un enlace nuevo cuando quieras.",
+  };
+}
+
 export type EstadoInvitacion = { mensaje?: string; error?: string };
 
 /** El administrador manda por correo a su equipo el enlace a «Conectar mi WhatsApp». No vincula ningún número. */

@@ -1,8 +1,9 @@
 // Recorrido de «Conectar mi WhatsApp» con un toque (B10, decisión del fundador del 20-11-2026), con API, trabajador y web
 // levantados y WhatsApp simulado (nada sale a Meta): el dueño en Premium pide el enlace wa.me (con su QR) → lo «envía» desde la
-// bandeja simulada /dev/whatsapp con un número → queda verificado sin escribir códigos, le llega la bienvenida de Abastín y el
-// correo «Se vinculó tu WhatsApp» → el mismo mensaje ya no sirve → ve su equipo en WhatsApp → «salir» lo desconecta → el
-// recordatorio suave de Inicio se puede esconder → el panel del fundador cuenta las personas conectadas sin mostrar números.
+// bandeja simulada /dev/whatsapp con un número → queda pendiente y la app pregunta «¿Este es tu número? +56 9 **** 0003»
+// (revisión de seguridad del 21-11-2026) → «Sí, es mi número» lo verifica, le llega la bienvenida de Abastín y el correo
+// «Se vinculó tu WhatsApp» → el mismo mensaje ya no sirve → ve su equipo en WhatsApp → «salir» lo desconecta → el
+// recordatorio suave de Inicio se puede esconder → «No, no fui yo» descarta un número y avisa por correo → el panel del fundador cuenta las personas conectadas sin mostrar números.
 // Uso: CANAL=msedge BASE=http://localhost:3050 node pruebas_e2e/recorrido_conectar_whatsapp.mjs
 // Preparación (no son funciones del producto): con `psql` se pasa la empresa a Premium y se borran sus canales de corridas
 // anteriores; al final vuelve al plan de antes.
@@ -64,6 +65,17 @@ const simular = async (texto) => {
   return (await pagina.locator(".aviso").first().textContent()) ?? "";
 };
 
+const mascara = `+56 9 **** ${NUMERO.slice(-4)}`;
+/** En Abastín: la pregunta «¿Este es tu número?» con el número enmascarado, y la respuesta. */
+const responder = async (boton, esperado) => {
+  await pagina.goto(`${BASE}/abastin#mis-canales`);
+  const numero = pagina.locator("#cw-por-confirmar");
+  await numero.waitFor({ timeout: 30000 });
+  exigir((await numero.textContent()) === mascara, `Número enmascarado inesperado: ${await numero.textContent()}`);
+  await pagina.getByRole("button", { name: boton }).click();
+  await aviso(esperado);
+};
+
 const empresaId = sql(`SELECT id FROM abasto.empresa WHERE nombre_fantasia = ${literal(EMPRESA)}`);
 exigir(empresaId, `No existe la empresa ${EMPRESA}`);
 const planAntes = sql(`SELECT plan_id FROM abasto.plan_asignado WHERE empresa_id = '${empresaId}' AND hasta IS NULL`);
@@ -96,10 +108,17 @@ try {
   await foto("02-enlace-y-qr");
   paso("enlace wa.me con el mensaje listo y su QR");
 
-  // 3. La persona lo envía (bandeja simulada = webhook de Meta): queda verificado, bienvenida y correo.
+  // 3. La persona lo envía (bandeja simulada = webhook de Meta): queda pendiente hasta confirmarlo en la app.
   const asuntosAntes = asuntosDelBuzon().length;
   exigir((await simular(textoEnlace)).includes("Abastín recibió tu mensaje."), "El mensaje del enlace no se aplicó");
+  exigir(verificados() === "0", "El número quedó verificado sin confirmar en la app");
+  await pagina.locator("li.tarjeta", { hasText: "confirma que este es tu número" }).first().waitFor({ timeout: 30000 });
+  await pagina.goto(`${BASE}/abastin#mis-canales`);
+  await pagina.locator("#cw-por-confirmar").waitFor({ timeout: 30000 });
+  await foto("03a-este-es-tu-numero");
+  await responder("Sí, es mi número", "quedó conectado");
   exigir(verificados() === "1", "El número no quedó verificado");
+  await pagina.goto(`${BASE}/dev/whatsapp`);
   exigir(sql(`SELECT destino FROM abasto.canal_persona WHERE empresa_id = '${empresaId}' AND canal = 'whatsapp'`) === NUMERO.replaceAll(" ", ""), "Quedó otro número");
   await pagina.locator("li.tarjeta", { hasText: "Para desconectar este WhatsApp, escribe «salir»" }).first().waitFor({ timeout: 30000 });
   await foto("03-bienvenida");
@@ -107,7 +126,7 @@ try {
   for (const desde = Date.now(); !correoVinculo && Date.now() - desde < 30000; await pagina.waitForTimeout(500))
     correoVinculo = asuntosDelBuzon().slice(asuntosAntes).includes("Se vinculó tu WhatsApp a Abasto") || asuntosDelBuzon().includes("Se vinculó tu WhatsApp a Abasto");
   exigir(correoVinculo, "No llegó el correo «Se vinculó tu WhatsApp»");
-  paso("número verificado con un toque, bienvenida de Abastín y correo de aviso");
+  paso("número pendiente, «¿Este es tu número?» con el número enmascarado, «Sí» lo verifica, bienvenida y correo");
 
   // 4. El mismo mensaje ya no sirve (un solo uso).
   exigir((await simular(textoEnlace)).includes("no aplicó nada"), "El código se pudo usar dos veces");
@@ -133,12 +152,28 @@ try {
   await foto("05-salir");
   paso("«salir» desconecta el WhatsApp y queda en la auditoría");
 
-  // 7. Panel del fundador: estado del canal y personas conectadas por empresa, sin números.
-  await simular(await (async () => {
+  // 7. «No, no fui yo»: el número no queda, el código deja de servir, queda en la auditoría y llega un correo.
+  const pedirEnlace = async () => {
     await pagina.goto(`${BASE}/abastin#mis-canales`);
     await pagina.locator("#mis-canales").getByRole("button", { name: "Conectar mi WhatsApp" }).click();
     return (await pagina.locator("#cw-texto").textContent({ timeout: 30000 })) ?? "";
-  })());
+  };
+  const textoRechazado = await pedirEnlace();
+  await simular(textoRechazado);
+  await responder("No, no fui yo", "no conecté ese número");
+  exigir(verificados() === "0", "«No, no fui yo» dejó el número conectado");
+  exigir(sql(`SELECT count(*) FROM abasto.auditoria WHERE empresa_id = '${empresaId}' AND accion = 'canal_persona.rechazado'`) !== "0", "El rechazo no quedó en la auditoría");
+  exigir((await simular(textoRechazado)).includes("no aplicó nada"), "El código rechazado se pudo volver a usar");
+  let correoRechazo = false;
+  for (const desde = Date.now(); !correoRechazo && Date.now() - desde < 30000; await pagina.waitForTimeout(500))
+    correoRechazo = asuntosDelBuzon().some((a) => a.startsWith("Rechazaste un WhatsApp"));
+  exigir(correoRechazo, "No llegó el correo del rechazo");
+  await foto("05b-no-fui-yo");
+  paso("«No, no fui yo» descarta el número y el código, queda en la auditoría y avisa por correo");
+
+  // 8. Panel del fundador: estado del canal y personas conectadas por empresa, sin números.
+  await simular(await pedirEnlace());
+  await responder("Sí, es mi número", "quedó conectado");
   exigir(verificados() === "1", "No se volvió a conectar");
   await contexto.clearCookies();
   await pagina.goto(`${BASE}/entrar-local`);

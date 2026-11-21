@@ -113,6 +113,8 @@ class Accion(StrEnum):
     CANAL_PERSONA_VERIFICADO = "canal_persona.verificado"
     CANAL_PERSONA_QUITADO = "canal_persona.quitado"
     CANAL_PERSONA_INVITACION_WHATSAPP = "canal_persona.invitacion_whatsapp"
+    CANAL_PERSONA_PENDIENTE = "canal_persona.pendiente"
+    CANAL_PERSONA_RECHAZADO = "canal_persona.rechazado"
     PLANTILLA_WHATSAPP_MARCADA = "plantilla_whatsapp.marcada"
     USUARIO_PROVEEDOR_VINCULADO = "usuario.proveedor_vinculado"
     REUNION_AGENDADA = "reunion.agendada"
@@ -247,6 +249,8 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.CANAL_PERSONA_VERIFICADO: "Verificó su WhatsApp o su conversación de Teams para los avisos de Abastin",
     Accion.CANAL_PERSONA_QUITADO: "Quitó su WhatsApp o su conversación de Teams de los avisos de Abastin",
     Accion.CANAL_PERSONA_INVITACION_WHATSAPP: "Invitó a su equipo a conectar su WhatsApp para los avisos de Abastín",
+    Accion.CANAL_PERSONA_PENDIENTE: "Un número mandó su código de WhatsApp; espera que la persona lo confirme en la app",
+    Accion.CANAL_PERSONA_RECHAZADO: "Rechazó en la app el número que mandó su código de WhatsApp («No, no fui yo»)",
     Accion.PLANTILLA_WHATSAPP_MARCADA: "Marcó o desmarcó una plantilla de WhatsApp como aprobada por Meta",
     Accion.REUNION_AGENDADA: "Agendó la reunión de puesta en marcha",
     Accion.REUNION_REPROGRAMADA: "Cambió el horario de la reunión de puesta en marcha",

@@ -4017,6 +4017,17 @@
             "default": false,
             "title": "Whatsapp Disponible",
             "type": "boolean"
+          },
+          "whatsapp_por_confirmar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp Por Confirmar"
           }
         },
         "required": [
@@ -6200,6 +6211,20 @@
           "uso"
         ],
         "title": "RespuestaAbastin",
+        "type": "object"
+      },
+      "RespuestaEnlaceEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "es_mio": {
+            "title": "Es Mio",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "es_mio"
+        ],
+        "title": "RespuestaEnlaceEntrada",
         "type": "object"
       },
       "RespuestaEntrada": {
@@ -8822,7 +8847,7 @@
     },
     "/api/v1/abastin/mis_canales/whatsapp/enlace": {
       "post": {
-        "description": "«Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.\n\nCuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja verificado. El código vence en\n5 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope\n`tasa_enlaces_whatsapp_por_hora` por persona.",
+        "description": "«Conectar mi WhatsApp»: un enlace wa.me (y su QR, que arma la web) con un código de un solo uso de esta persona.\n\nCuando la persona manda ese mensaje, el webhook firmado de Meta trae su número real y lo deja pendiente hasta que esta misma\nsesión lo confirme (`responder_enlace_whatsapp`). El código vence en\n5 minutos, sirve una vez y reemplaza al anterior. Gratis no tiene WhatsApp (403 `FUNCION_NO_HABILITADA`); tope\n`tasa_enlaces_whatsapp_por_hora` por persona.",
         "operationId": "enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_post",
         "responses": {
           "200": {
@@ -8837,6 +8862,48 @@
           }
         },
         "summary": "Enlace Whatsapp",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/whatsapp/enlace/responder": {
+      "post": {
+        "description": "«¿Este es tu número?» (revisión de seguridad del 21-11-2026): solo la sesión que pidió el enlace, y solo mientras el código\nsiga vigente, ve y responde el número que lo mandó. Otra persona no ve la fila (RLS); otra sesión recibe 404.\n\nSí: lo vincula con el candado por número y las mismas revisiones del webhook (plan con WhatsApp, número que no es de otra\npersona, sin otro número verificado), y manda la bienvenida de Abastín y el correo `canal_vinculado`. No: descarta el\nnúmero y el código, queda en la auditoría (`canal_persona.rechazado`) y sale el correo `canal_rechazado`.",
+        "operationId": "responder_enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_responder_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespuestaEnlaceEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MisCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Responder Enlace Whatsapp",
         "tags": [
           "comprador digital"
         ]

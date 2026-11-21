@@ -50,7 +50,7 @@ export async function PasoWhatsapp({ variante }: { variante: "configuracion" | "
             Abastín te avisa por WhatsApp cuando tenga una orden lista y la apruebas con un botón. No necesitas cuenta de Meta: es
             el WhatsApp de Abasto. Es opcional; los avisos siguen en la app.
           </p>
-          <ConectarWhatsapp conectado={false} id="cfg-wsp" />
+          <ConectarWhatsapp conectado={false} id="cfg-wsp" porConfirmar={r.datos.whatsapp_por_confirmar ?? null} />
         </>
       )}
     </section>

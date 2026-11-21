@@ -92,7 +92,7 @@ def codigo_teams_normalizado(texto: str) -> str | None:
 
 VIGENCIA_ENLACE: Final = timedelta(minutes=5)
 """5 minutos (revisión de seguridad, hallazgo 1): menos tiempo para usar un QR fotografiado o un enlace del historial."""
-ResultadoEnlace = Literal["ok", "invalido", "otro_numero", "ocupado"]
+ResultadoEnlace = Literal["pendiente", "invalido", "otro_numero", "ocupado"]
 LARGO_CODIGO_ENLACE: Final = 20
 """20 caracteres de `ALFABETO_TEAMS` (31^20, unos 99 bits): nadie lo escribe a mano, va en el enlace wa.me y en su QR."""
 PREFIJO_ENLACE: Final = "Conectar Abasto"
@@ -116,40 +116,41 @@ def texto_del_enlace(codigo: str) -> str:
     return f"{PREFIJO_ENLACE}: {codigo}"
 
 
-async def iniciar_enlace(sesion: AsyncSession, usuario_id: UUID) -> tuple[str, datetime]:
-    """Un código de un solo uso para el enlace wa.me de la persona; reemplaza al anterior. El número verificado que ya tenga
-    sigue recibiendo avisos hasta que llegue el mensaje con el código nuevo (y entonces se cambia por el número que escribió)."""
+async def iniciar_enlace(sesion: AsyncSession, usuario_id: UUID, sid: str) -> tuple[str, datetime]:
+    """Un código de un solo uso para el enlace wa.me de la persona; reemplaza al anterior (y descarta un número pendiente). Queda
+    ligado a la sesión que lo pidió (`enlace_sesion_hash`): solo ella confirma el número que llegue. El número verificado que ya
+    tenga sigue recibiendo avisos."""
     codigo = nuevo_codigo_enlace()
     normalizado = codigo_enlace_en(codigo)
     assert normalizado is not None
     vence = (
         await sesion.execute(
             text(
-                "INSERT INTO abasto.canal_persona (usuario_id, canal, enlace_hash, enlace_vence_en) "
-                "VALUES (:u, 'whatsapp', :h, now() + :v) "
+                "INSERT INTO abasto.canal_persona (usuario_id, canal, enlace_hash, enlace_vence_en, enlace_sesion_hash) "
+                "VALUES (:u, 'whatsapp', :h, now() + :v, :s) "
                 "ON CONFLICT (empresa_id, usuario_id, canal) DO UPDATE SET enlace_hash = EXCLUDED.enlace_hash, "
-                "enlace_vence_en = EXCLUDED.enlace_vence_en, actualizado_en = now() RETURNING enlace_vence_en"
+                "enlace_vence_en = EXCLUDED.enlace_vence_en, enlace_sesion_hash = EXCLUDED.enlace_sesion_hash, "
+                "enlace_numero = NULL, enlace_numero_hash = NULL, actualizado_en = now() RETURNING enlace_vence_en"
             ),
-            {"u": usuario_id, "h": hash_de(normalizado), "v": VIGENCIA_ENLACE},
+            {"u": usuario_id, "h": hash_de(normalizado), "v": VIGENCIA_ENLACE, "s": hash_de(sid)},
         )
     ).scalar_one()
     return codigo, vence
 
 
-async def vincular_por_enlace(sesion: AsyncSession, usuario_id: UUID, numero: str, enlace_hash: str) -> ResultadoEnlace:
-    """El webhook, ya en el contexto de la persona dueña del código: guarda el número que mandó el mensaje (Meta lo da, así que
-    queda verificado) y borra el código. `invalido` si el código ya no es el vigente (pidió otro, venció o ya se usó);
-    `otro_numero` si la persona ya tiene otro número verificado: no se reemplaza desde WhatsApp (revisión de seguridad,
-    hallazgo 1), primero lo quita en la app."""
+async def dejar_pendiente_por_enlace(sesion: AsyncSession, usuario_id: UUID, numero: str, enlace_hash: str) -> ResultadoEnlace:
+    """El webhook, ya en el contexto de la persona dueña del código: NO vincula todavía (revisión de seguridad del 21-11-2026:
+    quien mandaba primero el código quedaba vinculado). Deja el número que mandó el mensaje como pendiente hasta que la misma
+    sesión que pidió el enlace lo confirme en la app; vence con el código. `invalido` si el código ya no es el vigente o ya tiene
+    un número pendiente (el primero queda, y la persona ve cuál es); `otro_numero` si ya tiene otro número verificado."""
     destino = numero_normalizado(numero)
     dh = hash_de_destino("whatsapp", destino)
     hecho = (
         await sesion.execute(
             text(
-                "UPDATE abasto.canal_persona SET destino = :d, destino_hash = :dh, verificado_en = now(), enlace_hash = NULL, "
-                "enlace_vence_en = NULL, codigo_hash = NULL, codigo_vence_en = NULL, intentos = 0, actualizado_en = now() "
+                "UPDATE abasto.canal_persona SET enlace_numero = :d, enlace_numero_hash = :dh, actualizado_en = now() "
                 "WHERE usuario_id = :u AND canal = 'whatsapp' AND enlace_hash = :h AND enlace_vence_en > now() "
-                "AND (verificado_en IS NULL OR destino_hash = :dh) RETURNING id"
+                "AND enlace_numero IS NULL AND (verificado_en IS NULL OR destino_hash = :dh) RETURNING id"
             ),
             {"u": usuario_id, "d": destino, "dh": dh, "h": enlace_hash},
         )
@@ -159,16 +160,85 @@ async def vincular_por_enlace(sesion: AsyncSession, usuario_id: UUID, numero: st
             await sesion.execute(
                 text(
                     "SELECT 1 FROM abasto.canal_persona WHERE usuario_id = :u AND canal = 'whatsapp' AND enlace_hash = :h "
-                    "AND enlace_vence_en > now() AND verificado_en IS NOT NULL AND destino_hash IS DISTINCT FROM :dh"
+                    "AND enlace_vence_en > now() AND enlace_numero IS NULL AND verificado_en IS NOT NULL "
+                    "AND destino_hash IS DISTINCT FROM :dh"
                 ),
                 {"u": usuario_id, "h": enlace_hash, "dh": dh},
             )
         ).first()
         return "otro_numero" if otro is not None else "invalido"
     await registrar_auditoria(
+        sesion,
+        AccionAuditada.CANAL_PERSONA_PENDIENTE,
+        "usuario",
+        usuario_id,
+        None,
+        {"canal": "whatsapp", "via": "enlace", "destino": enmascarar_pendiente(destino)},
+    )
+    return "pendiente"
+
+
+@dataclass(frozen=True)
+class Pendiente:
+    numero: str
+    """Completo, solo para vincularlo; a la app va `enmascarar_pendiente`."""
+    numero_hash: str
+
+
+async def pendiente_de_enlace(sesion: AsyncSession, usuario_id: UUID, sid: str) -> Pendiente | None:
+    """El número pendiente de confirmar de esta persona, solo para la sesión que pidió el enlace y mientras el código siga
+    vigente. Otra persona no ve la fila (RLS) y otra sesión de la misma persona no lo ve."""
+    consulta = (
+        "SELECT enlace_numero, enlace_numero_hash, enlace_sesion_hash FROM abasto.canal_persona "
+        "WHERE usuario_id = :u AND canal = 'whatsapp' AND enlace_numero IS NOT NULL AND enlace_vence_en > now()"
+    )
+    fila = (await sesion.execute(text(consulta), {"u": usuario_id})).first()
+    if fila is None or fila.enlace_sesion_hash is None or not hmac.compare_digest(fila.enlace_sesion_hash, hash_de(sid)):
+        return None
+    return Pendiente(str(fila.enlace_numero), str(fila.enlace_numero_hash))
+
+
+async def confirmar_enlace(sesion: AsyncSession, usuario_id: UUID, pendiente: Pendiente) -> bool:
+    """«Sí, es mi número»: el número pendiente queda verificado y se borra el código. La ruta ya tomó el candado por número y
+    revisó que no sea de otra persona. `False` si el pendiente cambió, venció o la persona ya tiene otro número verificado."""
+    hecho = (
+        await sesion.execute(
+            text(
+                "UPDATE abasto.canal_persona SET destino = enlace_numero, destino_hash = enlace_numero_hash, "
+                "verificado_en = now(), enlace_hash = NULL, enlace_vence_en = NULL, enlace_sesion_hash = NULL, "
+                "enlace_numero = NULL, enlace_numero_hash = NULL, codigo_hash = NULL, codigo_vence_en = NULL, intentos = 0, "
+                "actualizado_en = now() WHERE usuario_id = :u AND canal = 'whatsapp' AND enlace_numero_hash = :dh "
+                "AND enlace_vence_en > now() AND (verificado_en IS NULL OR destino_hash = :dh) RETURNING id"
+            ),
+            {"u": usuario_id, "dh": pendiente.numero_hash},
+        )
+    ).first()
+    if hecho is None:
+        return False
+    await registrar_auditoria(
         sesion, AccionAuditada.CANAL_PERSONA_VERIFICADO, "usuario", usuario_id, None, {"canal": "whatsapp", "via": "enlace"}
     )
-    return "ok"
+    return True
+
+
+async def rechazar_enlace(sesion: AsyncSession, usuario_id: UUID, pendiente: Pendiente) -> None:
+    """«No, no fui yo»: descarta el número pendiente y el código (que ya circuló); queda en la auditoría, enmascarado."""
+    await sesion.execute(
+        text(
+            "UPDATE abasto.canal_persona SET enlace_hash = NULL, enlace_vence_en = NULL, enlace_sesion_hash = NULL, "
+            "enlace_numero = NULL, enlace_numero_hash = NULL, actualizado_en = now() "
+            "WHERE usuario_id = :u AND canal = 'whatsapp'"
+        ),
+        {"u": usuario_id},
+    )
+    await registrar_auditoria(
+        sesion,
+        AccionAuditada.CANAL_PERSONA_RECHAZADO,
+        "usuario",
+        usuario_id,
+        {"canal": "whatsapp", "via": "enlace", "destino": enmascarar_pendiente(pendiente.numero)},
+        None,
+    )
 
 
 async def desvincular_por_salir(sesion: AsyncSession, usuario_id: UUID) -> bool:
@@ -193,6 +263,13 @@ def enmascarar(canal: str, destino: str | None) -> str | None:
     if canal == "whatsapp":
         return f"{destino[:4]} ···· {destino[-4:]}"
     return "Conversación de Teams vinculada"
+
+
+def enmascarar_pendiente(numero: str) -> str:
+    """`+56 9 **** 1234` para un celular chileno; si no, `+XX **** 1234`. Lo que ve la persona al confirmar."""
+    if numero.startswith("+569") and len(numero) == 12:
+        return f"+56 9 **** {numero[-4:]}"
+    return f"{numero[:3]} **** {numero[-4:]}"
 
 
 @dataclass(frozen=True)
