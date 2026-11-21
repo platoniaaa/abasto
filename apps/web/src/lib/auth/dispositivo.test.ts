@@ -46,7 +46,7 @@ describe("aviso de dispositivo nuevo: lo que la web manda a la API (proto/correo
   });
 
   it("solo las rutas que abren una sesión anotan, y una redirección (Google, verificar el correo) no es una falla", () => {
-    expect([...RUTAS_DE_ENTRADA].sort()).toEqual(["/callback/:id", "/sign-in/email", "/verify-email"]);
+    expect([...RUTAS_DE_ENTRADA].sort()).toEqual(["/callback/:id", "/sign-in/email", "/two-factor/verify-backup-code", "/two-factor/verify-totp", "/verify-email"]);
     expect(RUTAS_DE_ENTRADA.has("/get-session") || RUTAS_DE_ENTRADA.has("/organization/set-active")).toBe(false);
     expect(esFalla(new APIError("FOUND"))).toBe(false);
     expect(esFalla(new APIError("UNAUTHORIZED"))).toBe(true);

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import indicadores, lector, ordenes, servicio
+from abasto_api.compras import hilos, indicadores, lector, ordenes, servicio
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
@@ -263,7 +263,8 @@ def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
 
 async def _cargar(solicitud: Request, tipo: TipoPlanilla) -> CargaSalida:
     identidad = _identidad(solicitud)
-    lectura = _leer(tipo, await solicitud.body())
+    # Leer el .xlsx es CPU puro (minutos con decenas de miles de filas): en un hilo, la API sigue atendiendo a los demás.
+    lectura = await hilos.en_hilo("cargas", _leer, tipo, await solicitud.body())
     async with abrir_transaccion(solicitud, identidad) as sesion:
         resultado = await servicio.cargar(sesion, tipo, lectura)
     errores = resultado.errores
@@ -345,8 +346,7 @@ async def ver_sugerencia(solicitud: Request, sugerencia_id: UUID) -> SugerenciaD
     """Una sugerencia de la corrida vigente y la venta de sus últimos meses."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         corrida = await servicio.corrida_vigente(sesion)
-        filas = [] if corrida is None else await servicio.sugerencias(sesion, corrida.id)
-        fila = next((f for f in filas if f.id == sugerencia_id), None)
+        fila = None if corrida is None else await servicio.sugerencia(sesion, corrida.id, sugerencia_id)
         if fila is None:
             raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
         ventas = await indicadores.venta_mensual(sesion, sugerencia_id)

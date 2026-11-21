@@ -1,0 +1,37 @@
+{
+  "_nota": "Respuestas sintéticas con la forma supuesta de la API de Defontana. Ningún dato es de un cliente. TODO(verificar-api): grabar de nuevo contra el ambiente de pruebas de Defontana.",
+  "respuestas": [
+    {"metodo": "GET", "ruta": "/api/Auth", "cuerpo": {"success": true, "message": "", "access_token": "token-sintetico-defontana"}},
+    {"metodo": "GET", "ruta": "/api/Inventory/GetStorages", "cuerpo": {"success": true, "storageList": [
+      {"code": "B01", "description": "Bodega Centro"},
+      {"code": "B02", "description": "Local Sur"}
+    ]}},
+    {"metodo": "GET", "ruta": "/api/Purchase/GetProviders", "cuerpo": {"success": true, "totalItems": 2, "providerList": [
+      {"legalCode": "76.000.001-1", "name": "Distribuidora Sintética Uno", "email": "ventas@proveedor-uno.test"},
+      {"legalCode": "76.000.002-2", "name": "Importadora Sintética Dos", "email": null}
+    ]}},
+    {"metodo": "GET", "ruta": "/api/Inventory/GetProducts", "cuerpo": {"success": true, "totalItems": 3, "productList": [
+      {"code": "DF-100", "name": "Pintura látex blanca 1 gl", "unit": "UN", "cost": 12500},
+      {"code": "DF-200", "name": "Rodillo 9 pulgadas", "unit": "UN", "cost": 3290.5},
+      {"code": "DF-300", "name": "Diluyente 1 lt", "unit": "LT", "cost": null}
+    ]}},
+    {"metodo": "GET", "ruta": "/api/Inventory/GetStorageStock", "consulta": {"storageCode": "B01"}, "cuerpo": {"success": true, "totalItems": 3, "stockList": [
+      {"productCode": "DF-100", "quantity": 24},
+      {"productCode": "DF-200", "quantity": 60},
+      {"productCode": "DF-300", "quantity": 0}
+    ]}},
+    {"metodo": "GET", "ruta": "/api/Inventory/GetStorageStock", "consulta": {"storageCode": "B02"}, "cuerpo": {"success": true, "totalItems": 1, "stockList": [
+      {"productCode": "DF-100", "quantity": 6}
+    ]}},
+    {"metodo": "GET", "ruta": "/api/Sale/GetSalebyDate", "cuerpo": {"success": true, "totalItems": 2, "saleList": [
+      {"documentType": "BOLE", "firstFolio": 3001, "emissionDate": "2026-11-17T00:00:00", "storageCode": "B01",
+       "details": [{"code": "DF-100", "count": 2}, {"code": "DF-200", "count": 5}]},
+      {"documentType": "NC", "firstFolio": 15, "emissionDate": "2026-11-18T00:00:00", "storageCode": "B01",
+       "details": [{"code": "DF-200", "count": 1}]}
+    ]}},
+    {"metodo": "GET", "ruta": "/api/Purchase/GetPurchaseOrders", "cuerpo": {"success": true, "totalItems": 1, "purchaseOrderList": [
+      {"number": 501, "providerLegalCode": "76.000.001-1", "date": "2026-11-16T00:00:00", "storageCode": "B01",
+       "details": [{"productCode": "DF-100", "quantity": 48}]}
+    ]}}
+  ]
+}

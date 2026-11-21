@@ -18,6 +18,7 @@ guardan datos de referencia de la plataforma.
 | `resultado_motor.clase_valor` | Clase ABC del producto por valor vendido (03 RF-MOT-041) | Priorizar el nivel de servicio en el cálculo | Mientras exista la corrida del motor; no es dato de una persona |
 | `proveedor.nombre` | Nombre del proveedor de la pyme | Armar y enviar sus órdenes de compra | Mientras el proveedor exista; se borra con la empresa (06 RF-SEG-028) |
 | `proveedor.correo_pedidos` | Correo de pedidos del proveedor (puede ser de una persona) | Único destinatario de las OC que se envían por correo (04 RF-COM-011, 05 RF-ABA-142) | Mientras el proveedor exista; se borra con la empresa (06 RF-SEG-028) |
+| `canal_persona.destino` | Número de WhatsApp (E.164) o conversación de Teams de una persona, verificado por ella (B10) | Mandarle los avisos de Abastín por su canal real | Hasta que la persona lo quite o deje la empresa; se borra con la empresa (06 RF-SEG-028). Solo se guarda el SHA-256 de los códigos |
 | `orden_compra.correo_para` | Correo al que salió la OC | Registrar a quién se envió la OC (04 RF-COM-011.CA3) | Lo que la OC; se borra con la empresa (06 RF-SEG-028) |
 | `orden_compra.correo_estado` | Estado del envío de la OC por correo | Mostrar si la OC salió, falló o rebotó | Lo que la OC; no es dato de una persona |
 | `usuario.correo` | Correo de la persona | Para entrar, avisarle y mostrar quién hizo qué | Se anonimiza al borrar la cuenta o la empresa (01 RF-PLAT-008; 06 RF-SEG-028) |
@@ -46,3 +47,5 @@ guardan datos de referencia de la plataforma.
 | `notificacion.requiere_correo` | Si el aviso debe salir también por correo a la persona | Decidir qué avisos se envían por correo según su preferencia (01 RF-PLAT-111) | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `notificacion.enviada_por_correo_en` | Instante en que el aviso salió por correo | No enviar dos veces el mismo aviso | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `notificacion.correo_intentos` | Cuántas veces se intentó enviar el aviso por correo | Reintentar el envío con un tope (`correo_reintentos_max`) | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `conector.nombre` | Nombre que la empresa le pone a una integración (por ejemplo, "Bsale Casa Matriz") | Identificar la integración en Configuración y en su bitácora de sincronizaciones | Mientras la empresa exista; se borra con ella (06 RF-SEG-028) |
+| `aviso_canal.respuesta` | «dale» o «no» que la persona respondió por WhatsApp o Teams a un aviso de aprobación (B10) | Aplicar la respuesta una sola vez y dejar constancia | Mientras la empresa exista; se borran con ella (06 RF-SEG-028). TODO(definitiva): purga de avisos respondidos o vencidos |

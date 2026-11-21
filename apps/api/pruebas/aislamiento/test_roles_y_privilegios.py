@@ -395,7 +395,7 @@ def test_objetos_en_public_ignora_extensiones(conexion_desechable) -> None:
 @pytest.mark.criterio("RF-PRU-001.CA5", "RF-BD-007.CA1", "RF-SEG-004.CA4")
 def test_funciones_definer_son_exactamente_las_de_07_menos_pendientes(conexion_migrada) -> None:
     esperadas = funciones_puerta(RUTA_07) - FUNCIONES_PENDIENTES.keys()
-    assert len(esperadas) == 17  # + registrar_proveedor_vinculado (Google y Microsoft) y la de la agenda, 20-11-2026
+    assert len(esperadas) == 22  # + registrar_proveedor_vinculado (Google y Microsoft) y la de la agenda, 20-11-2026
     assert funciones_definer_faltantes(conexion_migrada, esperadas) == []
     assert funciones_definer_indebidas(conexion_migrada, esperadas) == []
 
@@ -403,8 +403,7 @@ def test_funciones_definer_son_exactamente_las_de_07_menos_pendientes(conexion_m
 @pytest.mark.criterio("RF-PRU-001.CA5", "RF-BD-007.CA1")
 def test_funciones_pendientes_son_de_07_y_de_un_bloque_posterior() -> None:
     assert FUNCIONES_PENDIENTES.keys() <= funciones_puerta(RUTA_07)
-    assert (len(FUNCIONES_PENDIENTES), set(FUNCIONES_PENDIENTES.values())) == (11, {"B2", "B3", "B10"})
-    assert FUNCIONES_PENDIENTES["app.restablecer_segundo_factor"] == "B10"
+    assert (len(FUNCIONES_PENDIENTES), set(FUNCIONES_PENDIENTES.values())) == (10, {"B2", "B3"})
 
 
 @pytest.mark.bd

@@ -65,7 +65,7 @@ test("RF-ARQ-001.CA5 · la web lee solo su clave de correo y no tiene las de Cla
   const entorno = { ABASTO_AMBIENTE: "pruebas", CORREO_CLAVE_WEB: "clave-web", CORREO_CLAVE_TRABAJADOR: "otra", ANTHROPIC_API_KEY: "x", SUPABASE_SERVICE_ROLE_KEY: "y", ABASTO_BUZON_DIR: "/tmp/b" };
   const config = leerConfiguracionCorreo(entorno);
   expect(config.claveProveedor).toBe("clave-web");
-  expect(Object.keys(config).sort()).toEqual(["ambiente", "carpetaBuzon", "claveProveedor", "remitente"]);
+  expect(Object.keys(config).sort()).toEqual(["ambiente", "carpetaBuzon", "claveProveedor", "proveedor", "remitente"]);
   expect(JSON.stringify(config)).not.toMatch(/otra|ANTHROPIC|SUPABASE/);
   expect(() => leerConfiguracionCorreo({ ABASTO_AMBIENTE: "pruebas" })).toThrow("CORREO_CLAVE_WEB");
   const fuentes = (carpeta: string): string[] =>
@@ -98,4 +98,24 @@ test("los destinatarios con saltos de línea o varias direcciones se rechazan", 
     expect((error as ErrorEnvioCorreo).codigo).toBe("DESTINATARIO_INVALIDO");
   }
   expect(await readdir(carpeta)).toEqual([]);
+});
+
+test("RF-ARQ-010.CA2 · con ABASTO_CORREO_PROVEEDOR=resend la web llama a Resend (simulado) y sus errores no llevan datos", async () => {
+  const vistas: Array<{ url: string; init: RequestInit }> = [];
+  const simulado = (estado: number) =>
+    (async (url: string | URL | Request, init?: RequestInit) => {
+      vistas.push({ url: String(url), init: init ?? {} });
+      return Response.json(estado < 400 ? { id: "re-1" } : { message: "ana@gmail.com" }, { status: estado });
+    }) as typeof fetch;
+  const base = leerConfiguracionCorreo({ ABASTO_AMBIENTE: "produccion", CORREO_CLAVE_WEB: "re_simulada", ABASTO_CORREO_PROVEEDOR: "resend" });
+  const resultado = await enviarCorreoDeCuenta({ ...VERIFICACION, destinatario: "ana@gmail.com" }, { ...base, fetch: simulado(200) });
+  expect(resultado).toEqual({ estado: "enviado", proveedorMensajeId: "re-1" });
+  expect(vistas[0].url).toBe("https://api.resend.com/emails");
+  expect((vistas[0].init.headers as Record<string, string>).Authorization).toBe("Bearer re_simulada");
+  expect(JSON.parse(String(vistas[0].init.body)).to).toEqual(["ana@gmail.com"]);
+  const error = await enviarCorreoDeCuenta(VERIFICACION, { ...base, fetch: simulado(422) }).catch((e: unknown) => e);
+  expect((error as ErrorEnvioCorreo).codigo).toBe("RESEND_422");
+  const sinProveedor = leerConfiguracionCorreo({ ABASTO_AMBIENTE: "produccion", CORREO_CLAVE_WEB: "x" });
+  const error2 = await enviarCorreoDeCuenta(VERIFICACION, sinProveedor).catch((e: unknown) => e);
+  expect((error2 as ErrorEnvioCorreo).codigo).toBe("PROVEEDOR_NO_DISPONIBLE");
 });

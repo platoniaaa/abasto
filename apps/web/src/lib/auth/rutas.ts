@@ -1,5 +1,6 @@
 // Lista cerrada de rutas de Better Auth que la web deja pasar (06 RF-SEG-033.CA1, ajustada por C3 y por la decisión 14.1 del plan B1).
-// Toda otra ruta responde 404 sin llegar a Better Auth. Sin rutas de `two-factor` (B10); `/token` y `/verify-password` solo se usan
+// Toda otra ruta responde 404 sin llegar a Better Auth. Las de `two-factor` (B10) son solo las que usan las pantallas de la segunda
+// clave: activar (con contraseña), verificar el código o un código de respaldo y regenerar los códigos; `/token` y `/verify-password` solo se usan
 // desde el servidor por `auth.api` (RF-ARQ-005.CA2, D15). Las de Google y Microsoft solo existen con ese proveedor activo.
 import type { Proveedor } from "./proveedores";
 
@@ -31,6 +32,10 @@ export const RUTAS_PERMITIDAS: readonly RutaPermitida[] = [
   { metodo: "POST", ruta: "/revoke-other-sessions", nombre: "revokeOtherSessions", proveedor: null },
   { metodo: "POST", ruta: "/revoke-sessions", nombre: "revokeSessions", proveedor: null },
   { metodo: "GET", ruta: "/jwks", nombre: "getJwks", proveedor: null },
+  { metodo: "POST", ruta: "/two-factor/enable", nombre: "enableTwoFactor", proveedor: null },
+  { metodo: "POST", ruta: "/two-factor/verify-totp", nombre: "verifyTOTP", proveedor: null },
+  { metodo: "POST", ruta: "/two-factor/verify-backup-code", nombre: "verifyBackupCode", proveedor: null },
+  { metodo: "POST", ruta: "/two-factor/generate-backup-codes", nombre: "generateBackupCodes", proveedor: null },
 ];
 
 /** Rutas que Better Auth tiene y la web no expone por HTTP: solo `auth.api` desde el servidor (decisión 14.1). */

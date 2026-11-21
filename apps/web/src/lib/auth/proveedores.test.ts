@@ -60,9 +60,9 @@ describe("Entrar con Google y Microsoft (decisión del fundador del 20-11-2026)"
     const ms = auth.options.socialProviders?.microsoft as { scope: string[]; disableDefaultScope: boolean; disableProfilePhoto: boolean; tenantId: string };
     expect(ms).toMatchObject({ scope: ["openid", "email", "profile"], disableDefaultScope: true, disableProfilePhoto: true, tenantId: "common" });
     expect(auth.options.account?.accountLinking).toMatchObject({ enabled: true, trustedProviders: [], requireLocalEmailVerified: true, allowDifferentEmails: false });
-    expect(auth.options.plugins?.map((p) => p.id)).toEqual(["organization", "admin", "jwt", "next-cookies"]);
+    expect(auth.options.plugins?.map((p) => p.id)).toEqual(["organization", "admin", "jwt", "two-factor", "next-cookies"]);
     const simulado = crearAuth(configDePrueba({ oauthSimulado: true }), { pool: sinBase(), correo: buzonNulo });
-    expect(simulado.options.plugins?.map((p) => p.id)).toEqual(["organization", "admin", "jwt", "next-cookies", "generic-oauth"]);
+    expect(simulado.options.plugins?.map((p) => p.id)).toEqual(["organization", "admin", "jwt", "two-factor", "next-cookies", "generic-oauth"]);
   });
 
   it("Microsoft: el correo cuenta como verificado solo si Microsoft lo afirma", () => {

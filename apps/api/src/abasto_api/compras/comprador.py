@@ -103,7 +103,9 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
     atrasadas = await seguimiento.marcar_atrasadas(sesion)
     novedades = tuple(await proveedor_confirma.avisos_de_atraso(sesion, atrasadas))
     try:
-        corrida_id = await servicio.correr_calculo(sesion, await parametros_de_la_empresa(sesion))
+        # La revisión automática corre en el trabajador y puede esperar al motor más que una ruta.
+        espera = servicio.ESPERA_DURANTE_EL_MOTOR if disparo == "automatica" else servicio.ESPERA_DEL_MOTOR_EN_LA_API
+        corrida_id = await servicio.correr_calculo(sesion, await parametros_de_la_empresa(sesion), espera=espera)
     except ErrorAbasto as error:
         if error.codigo is not CodigoError.VALIDACION:
             raise
@@ -129,8 +131,34 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
 
     armadas = await aprobacion.aplicar_monto_maximo(sesion, armadas)
     avisos = await aprobacion.preparar_avisos(sesion, armadas)
+    await _avisar_propuestas(sesion, armadas)
     await _cerrar_revision(sesion, disparo, corrida_id, armadas)
     return Revision(corrida_id, tuple(armadas), atrasadas, avisos=tuple(avisos), novedades=novedades)
+
+
+async def _avisar_propuestas(sesion: AsyncSession, armadas: Sequence[UUID]) -> None:
+    """Aviso «orden lista para aprobar» (con push a quien lo activó, proto/pwa) por cada propuesta que Abastin deja.
+
+    Usa el mismo `proceso_id` que `ordenes.pedir_aprobacion`: una propuesta avisa una sola vez aunque Abastin la rehaga
+    o la persona la mande a aprobación a mano después.
+    """
+    if not armadas:
+        return
+    from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- evita el ciclo con avisos
+
+    for propuesta in await propuestas(sesion):
+        if propuesta.id not in armadas or propuesta.estado not in ESTADOS_PROPUESTA:
+            continue
+        await emitir_evento(
+            sesion,
+            "oc.por_aprobar",
+            ContenidoEvento(
+                proceso_id=f"oc.por_aprobar:{propuesta.id}",
+                texto=f"Abastín dejó la OC N° {propuesta.numero} lista para tu aprobación.",
+                entidad="orden_compra",
+                entidad_id=propuesta.id,
+            ),
+        )
 
 
 async def _cerrar_revision(sesion: AsyncSession, disparo: Disparo, corrida_id: UUID | None, armadas: Sequence[UUID]) -> None:

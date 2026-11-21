@@ -138,9 +138,18 @@ def test_la_revision_arma_propuestas_con_los_numeros_del_motor(cuentas: Any) -> 
         cuentas.valor("SELECT count(*) FROM abasto.orden_compra WHERE origen = 'abastin' AND empresa_id = %(e)s", e=empresa) == 2
     )
 
+    # Cada propuesta deja el aviso «orden lista para aprobar» (que sale por push a quien lo activó), una sola vez.
+    sql = (
+        "SELECT count(*), count(DISTINCT entidad_id) FROM abasto.notificacion"
+        " WHERE evento = 'oc.por_aprobar' AND empresa_id = %(e)s"
+    )
+    avisos_antes, ordenes_avisadas = cuentas.filas(sql, e=empresa)[0]
+    assert ordenes_avisadas == 2
+
     # Revisar de nuevo rehace los mismos borradores: no duplica.
     antes = {p["id"] for p in bandeja["propuestas"]}
     _revisar(cuentas, cab)
+    assert cuentas.filas(sql, e=empresa)[0][0] == avisos_antes
     assert {p["id"] for p in _bandeja(cuentas, cab)["propuestas"]} == antes
     assert cuentas.valor("SELECT count(*) FROM abasto.orden_compra WHERE empresa_id = %(e)s", e=empresa) == 2
 

@@ -8,27 +8,38 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud
-from abasto_api.autenticacion.reautenticacion import detalle_reautenticacion
+from abasto_api.autenticacion.reautenticacion import detalle_reautenticacion, verificar_reautenticacion_con_codigo
 from abasto_api.claves import ClavesSolicitud
-from abasto_api.cuentas.sesion import reautenticacion_vigente
 from abasto_api.errores import CodigoError, ErrorAbasto
 
 
 @dataclass(frozen=True)
 class Reautenticacion:
-    """Si la persona volvió a escribir su contraseña (o a entrar con Google) dentro de la vigencia, y cuándo."""
+    """Si la persona se reautenticó dentro de la vigencia, y cuándo.
+
+    Con la regla de B10 (`verificar_reautenticacion_con_codigo`): quien tiene la segunda clave activa, o debe tenerla, confirma
+    con el código de su app; los demás, con la contraseña (o volviendo a entrar con Google)."""
 
     vigente: bool
     en: datetime | None
+    error: ErrorAbasto | None = None
 
     @classmethod
-    def de(cls, identidad: ContextoSolicitud, claves: ClavesSolicitud, ahora: datetime) -> Reautenticacion:
-        return cls(vigente=reautenticacion_vigente(identidad.reauth_en, claves, ahora), en=identidad.reauth_en)
+    def de(
+        cls, identidad: ContextoSolicitud, claves: ClavesSolicitud, ahora: datetime, *, obligatoria: bool = False
+    ) -> Reautenticacion:
+        try:
+            instante, _metodo = verificar_reautenticacion_con_codigo(
+                identidad, claves.reautenticacion_vigencia_minutos, obligatoria, ahora
+            )
+        except ErrorAbasto as error:
+            return cls(vigente=False, en=None, error=error)
+        return cls(vigente=True, en=instante)
 
     def exigir(self) -> None:
-        """403 `REAUTENTICACION_REQUERIDA` si no hay una reautenticación vigente."""
+        """403 `REAUTENTICACION_REQUERIDA` (con `detalle.metodo`) si no hay una reautenticación vigente."""
         if not self.vigente:
-            raise ErrorAbasto(CodigoError.REAUTENTICACION_REQUERIDA)
+            raise self.error or ErrorAbasto(CodigoError.REAUTENTICACION_REQUERIDA)
 
     def detalle(self) -> dict[str, str]:
         """`{"reautenticado_en": ...}` en America/Santiago, con segundos, para el `detalle` de la auditoría."""

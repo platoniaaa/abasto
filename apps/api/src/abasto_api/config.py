@@ -47,6 +47,8 @@ class Configuracion(BaseSettings):
     trabajador_en_proceso: bool = Field(default=False, validation_alias="TRABAJADOR_EN_PROCESO")
     web_origen: str | None = Field(default=None, min_length=1, validation_alias="ABASTO_WEB_ORIGEN")
     web_jwks_url: str | None = Field(default=None, min_length=1, validation_alias="ABASTO_WEB_JWKS_URL")
+    segunda_clave_obligatoria: bool = Field(default=False, validation_alias="ABASTO_2FA_OBLIGATORIA")
+    """B10: la API exige `mfa` en el token a Administradores y al panel. Vacía: `si` en pruebas y producción (como la web)."""
 
     @classmethod
     def settings_customise_sources(
@@ -159,6 +161,14 @@ def cargar_configuracion(
     for nombre in sorted(SECRETOS & entrada.keys()):
         if ejemplo.get(nombre) and entrada[nombre] == ejemplo[nombre]:
             raise ErrorConfiguracion(nombre, f"{nombre} tiene el valor de ejemplo de .env.example.")
+    obligatoria = _valor(entorno, "ABASTO_2FA_OBLIGATORIA")
+    if obligatoria is not None and obligatoria.strip().lower() not in _BOOLEANOS:
+        raise ErrorConfiguracion("ABASTO_2FA_OBLIGATORIA", "ABASTO_2FA_OBLIGATORIA debe valer si o no.")
+    entrada["ABASTO_2FA_OBLIGATORIA"] = (
+        _BOOLEANOS[obligatoria.strip().lower()]
+        if obligatoria is not None
+        else _valor(entorno, "ABASTO_AMBIENTE") in ("pruebas", "produccion")
+    )
     if (en_proceso := _valor(entorno, "TRABAJADOR_EN_PROCESO")) is not None:
         if en_proceso not in _BOOLEANOS:
             raise ErrorConfiguracion("TRABAJADOR_EN_PROCESO", "TRABAJADOR_EN_PROCESO debe valer si o no.")

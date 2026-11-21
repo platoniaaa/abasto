@@ -27,7 +27,8 @@ def enlace_de(web_url_base: str, token: str) -> str:
 def texto_del_aviso(aviso: Aviso, enlace: str) -> str:
     return (
         f"Hola {aviso.nombre}, soy Abastin. Tengo lista la OC N° {aviso.numero} a {aviso.proveedor} por {aviso.monto_texto}. "
-        f"Responde «dale» para aprobarla y la envío al proveedor, o «no» para descartarla: {enlace}"
+        f"Responde «dale» para aprobarla y la envío al proveedor, o «no» para descartarla (si lo escribes, agrega el número: "
+        f"«dale {aviso.numero}» o «no {aviso.numero}»). En la app: {enlace}"
     )
 
 
@@ -46,7 +47,17 @@ async def entregar(
         try:
             if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
                 await whatsapp.enviar(
-                    nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id, aviso.canal)
+                    nuevo_mensaje(
+                        empresa_id,
+                        aviso.usuario_id,
+                        aviso.nombre,
+                        texto,
+                        enlace,
+                        aviso.orden_id,
+                        aviso.canal,
+                        aviso.destino,
+                        aviso.referencia,
+                    )
                 )
                 salidos += 1
             elif aviso.canal == "correo" and correo is not None:
@@ -57,7 +68,7 @@ async def entregar(
                         asunto=f"Abastin: ¿apruebas la OC N° {aviso.numero} a {aviso.proveedor}?",
                         texto=texto,
                         html=(
-                            f"<p>{escape(texto.rsplit(':', 1)[0])}.</p>"
+                            f"<p>{escape(texto.rsplit(': ', 1)[0])}.</p>"
                             f'<p><a href="{escape(enlace)}">Revisar y responder «dale»</a></p>'
                         ),
                         enlaces=(enlace,),
@@ -94,7 +105,9 @@ async def entregar_al_dueno(
         try:
             if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
                 await whatsapp.enviar(
-                    nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id, aviso.canal)
+                    nuevo_mensaje(
+                        empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, aviso.orden_id, aviso.canal, aviso.destino
+                    )
                 )
                 salidos += 1
             elif aviso.canal == "correo" and correo is not None:
@@ -140,7 +153,9 @@ async def entregar_matutino(
         texto = f"{aviso.texto} Revisa y aprueba: {enlace}"
         try:
             if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
-                await whatsapp.enviar(nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, None, aviso.canal))
+                await whatsapp.enviar(
+                    nuevo_mensaje(empresa_id, aviso.usuario_id, aviso.nombre, texto, enlace, None, aviso.canal, aviso.destino)
+                )
                 salidos += 1
             elif aviso.canal == "correo" and correo is not None:
                 await correo.enviar(

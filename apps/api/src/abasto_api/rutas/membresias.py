@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
+from abasto_api.autenticacion.reautenticacion import segunda_clave_obligatoria
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.equipo.membresias import (
     ESPECIFICACION_MEMBRESIAS,
@@ -56,7 +57,7 @@ async def _existe_membresia(membresia_id: UUID, solicitud: Request) -> None:
 async def _reautenticacion(solicitud: Request) -> Reautenticacion:
     identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
     claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
-    return Reautenticacion.de(identidad, claves, datetime.now(UTC))
+    return Reautenticacion.de(identidad, claves, datetime.now(UTC), obligatoria=segunda_clave_obligatoria(solicitud))
 
 
 def _traducida(error: DBAPIError) -> Exception:

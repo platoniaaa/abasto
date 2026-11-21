@@ -369,6 +369,8 @@ class AvisoDueno:
     orden_id: UUID
     asunto: str
     texto: str
+    destino: str | None = None
+    """El destino verificado de la persona en su canal (`canal_persona`); sin él, el canal real no lo envía."""
 
 
 async def avisos_al_dueno(sesion: AsyncSession, orden_id: UUID, asunto: str, texto: str) -> list[AvisoDueno]:
@@ -381,7 +383,10 @@ async def avisos_al_dueno(sesion: AsyncSession, orden_id: UUID, asunto: str, tex
     personas = [
         p for p in await aprobacion.personas_que_aprueban(sesion) if config.aprobadores is None or p.id in config.aprobadores
     ]
-    return [AvisoDueno(config.canal, p.id, p.nombre, p.correo, orden_id, asunto, texto) for p in personas]
+    from abasto_api.canales import personas as canales_persona  # noqa: PLC0415
+
+    destinos = await canales_persona.destinos(sesion, config.canal, [p.id for p in personas])
+    return [AvisoDueno(config.canal, p.id, p.nombre, p.correo, orden_id, asunto, texto, destinos.get(p.id)) for p in personas]
 
 
 async def avisos_de_atraso(sesion: AsyncSession, atrasadas: Sequence[UUID]) -> list[AvisoDueno]:

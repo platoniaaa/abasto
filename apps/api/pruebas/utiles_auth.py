@@ -193,6 +193,8 @@ class EmisorDeTokens:
         emp: UUID | None,
         sa: bool = False,
         reauth_en: datetime | None = None,
+        mfa: bool | None = None,
+        mfa_en: datetime | None = None,
         iat: datetime | None = None,
         vigencia: timedelta = timedelta(minutes=5),
         kid: str | None = None,
@@ -212,6 +214,7 @@ class EmisorDeTokens:
             "emp": None if emp is None else str(emp),
             "sa": sa,
             "reauth_en": None if reauth_en is None else int(reauth_en.timestamp()),
+            **({} if mfa is None else {"mfa": mfa, "mfa_en": None if mfa_en is None else int(mfa_en.timestamp())}),
             "iat": int(emitido.timestamp()),
             "exp": int((emitido + vigencia).timestamp()),
             "jti": uuid4().hex,
@@ -579,7 +582,7 @@ def enrutador_de_pruebas() -> APIRouter:
                 AccionAuditoria.MEMBRESIA_ROL_CAMBIADO,
                 "membresia",
                 resuelto.membresia_id,
-                detalle=detalle_reautenticacion(resuelto.reauth_en),
+                detalle=detalle_reautenticacion(solicitud.state.reautenticado_en),
             )
         return {"ok": True}
 

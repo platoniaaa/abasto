@@ -267,3 +267,15 @@ pre.borrador-correo{white-space:pre-wrap;font-family:inherit;font-size:.9rem;bac
   .txt-corto{display:inline}
   .menu .solo-movil{display:block}
 }
+/* Integraciones (02 RF-DAT-200 a 204): el asistente de conectores. */
+.pasos-asistente{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0;margin:0 0 1rem}
+.pasos-asistente li{padding:.3rem .7rem;border-radius:999px;border:1px solid var(--borde);color:var(--texto-2);font-size:.9rem}
+.pasos-asistente li.actual{border-color:var(--primario);color:var(--primario);font-weight:700}
+.pasos-asistente li.hecho{background:var(--azul-suave);color:var(--primario)}
+.tarjetas-conector{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1rem}
+.tarjeta-conector{border:1px solid var(--borde);border-radius:var(--radio-s);padding:1rem;display:flex;flex-direction:column;gap:.5rem;align-items:flex-start}
+.tarjeta-conector h3{margin:0}
+.bitacora details{width:100%}
+.bitacora summary{cursor:pointer}
+.btn.peligro{background:#B42318;border-color:#B42318}
+.btn.peligro:hover{background:#912018;border-color:#912018}

@@ -96,6 +96,24 @@ class ConsumoIa(BloqueEmpresa, Base):
     instante: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
 
 
+class ReservaIa(BloqueEmpresa, Base):
+    """Lo que aparta del tope una pregunta en curso; la comparten todas las copias de la API (B10, revisión `a7c9e1b3d5f0`)."""
+
+    __tablename__ = "reserva_ia"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        CheckConstraint("monto_usd > 0", name="monto_positivo"),
+        CheckConstraint("vence_en > creado_en", name="vence_despues"),
+        Index("ix_reserva_ia_empresa_id_vence_en", "empresa_id", "vence_en"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    monto_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    creado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
+    vence_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True))
+
+
 class Mensaje(BloqueEmpresa, BloqueAutoriaInsercion, Base):
     """Un turno de la conversación. Solo `contenido`, `datos` y `contenido_borrado_en` cambian después de insertar."""
 

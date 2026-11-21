@@ -39,6 +39,10 @@ export type ConfiguracionCorreo = {
   carpetaBuzon: string;
   remitente: string;
   claveProveedor: string | null;
+  /** `ABASTO_CORREO_PROVEEDOR`: `null` (sin proveedor real) o `resend`. En `local` y `ci` no se usa: manda el buzón. */
+  proveedor?: "resend" | null;
+  /** Solo para las pruebas: reemplaza a `fetch` al llamar a Resend. */
+  fetch?: typeof fetch;
 };
 
 type Entorno = Record<string, string | undefined>;
@@ -58,7 +62,7 @@ function valor(entorno: Entorno, nombre: string): string | undefined {
 }
 
 /**
- * Lee solo `ABASTO_AMBIENTE`, `ABASTO_BUZON_DIR`, `ABASTO_CORREO_REMITENTE` y `CORREO_CLAVE_WEB`. Fuera de `local` y `ci`, la clave es
+ * Lee solo `ABASTO_AMBIENTE`, `ABASTO_BUZON_DIR`, `ABASTO_CORREO_REMITENTE`, `ABASTO_CORREO_PROVEEDOR` y `CORREO_CLAVE_WEB`. Fuera de `local` y `ci`, la clave es
  * obligatoria y su falta lanza un error que nombra la variable (06 RF-ARQ-001.CA5).
  */
 export function leerConfiguracionCorreo(entorno: Entorno): ConfiguracionCorreo {
@@ -69,8 +73,11 @@ export function leerConfiguracionCorreo(entorno: Entorno): ConfiguracionCorreo {
   if (claveProveedor === null && !AMBIENTES_SIN_PROVEEDOR.includes(ambiente)) {
     throw new Error(`Falta la variable de entorno CORREO_CLAVE_WEB en el ambiente ${ambiente}`);
   }
+  const proveedor = valor(entorno, "ABASTO_CORREO_PROVEEDOR")?.toLowerCase() ?? null;
+  if (proveedor !== null && proveedor !== "resend") throw new Error("ABASTO_CORREO_PROVEEDOR solo admite: resend");
   return {
     ambiente,
+    proveedor,
     carpetaBuzon: valor(entorno, "ABASTO_BUZON_DIR") ?? join(process.cwd(), "..", "..", ".buzon"),
     remitente: valor(entorno, "ABASTO_CORREO_REMITENTE") ?? REMITENTE_DEFECTO,
     claveProveedor,
@@ -227,10 +234,41 @@ async function escribirAtomico(ruta: string, contenido: string): Promise<void> {
   }
 }
 
+const URL_RESEND = "https://api.resend.com/emails";
+
+/** Resend (B10). Ningún error lleva la dirección ni el texto de Resend: solo `RESEND_<estado>` (06 RF-API-021.CA6). */
+async function enviarPorResend(
+  configuracion: ConfiguracionCorreo,
+  correo: { remitente: string; destinatario: string; asunto: string; texto: string; html: string; plantilla: string },
+): Promise<ResultadoEnvio> {
+  const llamar = configuracion.fetch ?? fetch;
+  let respuesta: Response;
+  try {
+    respuesta = await llamar(URL_RESEND, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${configuracion.claveProveedor ?? ""}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: correo.remitente,
+        to: [correo.destinatario],
+        subject: correo.asunto,
+        text: correo.texto,
+        html: correo.html,
+        tags: [{ name: "plantilla", value: correo.plantilla }],
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    throw new ErrorEnvioCorreo("RESEND_SIN_RESPUESTA");
+  }
+  if (!respuesta.ok) throw new ErrorEnvioCorreo(`RESEND_${respuesta.status}`);
+  const cuerpo = (await respuesta.json().catch(() => ({}))) as { id?: unknown };
+  return { estado: "enviado", proveedorMensajeId: typeof cuerpo.id === "string" ? cuerpo.id : null };
+}
+
 /**
  * Manda un correo de cuenta. Valida el destinatario, suprime fuera de la lista permitida (local, ci y pruebas) y escribe en el buzón
- * de archivos el `.eml` y después el `.json`, con el formato de la API (`pieza: "web"`). Fuera de `local` y `ci` aún no hay
- * proveedor: lanza `PROVEEDOR_NO_DISPONIBLE` (T7-l).
+ * de archivos el `.eml` y después el `.json`, con el formato de la API (`pieza: "web"`). Fuera de `local` y `ci` usa Resend si
+ * `ABASTO_CORREO_PROVEEDOR=resend`; si no, lanza `PROVEEDOR_NO_DISPONIBLE`.
  */
 export async function enviarCorreoDeCuenta(mensaje: MensajeDeCuenta, config?: ConfiguracionCorreo): Promise<ResultadoEnvio> {
   const configuracion = config ?? leerConfiguracionCorreo(process.env);
@@ -240,10 +278,13 @@ export async function enviarCorreoDeCuenta(mensaje: MensajeDeCuenta, config?: Co
   if (configuracion.ambiente !== "local" && !destinatarioPermitido(destinatario, configuracion.ambiente)) {
     return { estado: "suprimido_en_pruebas", proveedorMensajeId: null };
   }
-  if (!AMBIENTES_SIN_PROVEEDOR.includes(configuracion.ambiente)) throw new ErrorEnvioCorreo("PROVEEDOR_NO_DISPONIBLE");
   const { asunto: asuntoRenderizado, texto, html } = renderizarPlantilla(mensaje.plantilla, mensaje.datos);
   const asunto = limpiarLinea(asuntoRenderizado);
   const remitente = limpiarLinea(configuracion.remitente);
+  if (!AMBIENTES_SIN_PROVEEDOR.includes(configuracion.ambiente)) {
+    if (configuracion.proveedor !== "resend" || configuracion.claveProveedor === null) throw new ErrorEnvioCorreo("PROVEEDOR_NO_DISPONIBLE");
+    return enviarPorResend(configuracion, { remitente, destinatario, asunto, texto, html, plantilla: mensaje.plantilla });
+  }
   const enlaces = Object.entries(mensaje.datos)
     .filter(([nombre]) => nombre.startsWith("enlace"))
     .map(([, enlace]) => limpiarLinea(enlace));

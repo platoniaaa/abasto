@@ -30,3 +30,37 @@ def test_reautenticacion_reciente_queda_en_la_auditoria(mundo_auth) -> None:
     assert mundo_auth.post("/api/v1/pruebas_auth/accion_sensible", token=token).status_code == 200
     [fila] = mundo_auth.auditoria("membresia.rol_cambiado")
     assert fila.detalle["reautenticado_en"] == instante.astimezone(ZONA_SANTIAGO).isoformat(timespec="seconds")
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-SEG-012.CA2")
+def test_con_segunda_clave_activa_la_accion_sensible_pide_el_codigo(mundo_auth) -> None:
+    """B10: las rutas con `reautenticar=True` (controles.py) usan la reautenticación con código, no la contraseña."""
+    actor = mundo_auth.administrador
+    mundo_auth._auth.execute(
+        'UPDATE better_auth."user" SET "twoFactorEnabled" = true WHERE id = %s', (actor.usuario.auth_user_id,)
+    )
+    try:
+        con_contrasena = mundo_auth.token(actor, reauth_en=ahora() - timedelta(minutes=1))
+        r = mundo_auth.post("/api/v1/pruebas_auth/accion_sensible", token=con_contrasena)
+        assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["detalle"]) == (
+            403,
+            "REAUTENTICACION_REQUERIDA",
+            {"metodo": "codigo"},
+        )
+        assert mundo_auth.auditoria("membresia.rol_cambiado") == []
+        instante = (ahora() - timedelta(minutes=2)).replace(microsecond=0)
+        mundo_auth._auth.execute(
+            "UPDATE better_auth.session SET segundo_factor_verificado_en = %s WHERE id = %s", (instante, actor.sesion.sid)
+        )
+        con_codigo = mundo_auth.token(actor, reauth_en=None, mfa=True, mfa_en=instante)
+        assert mundo_auth.post("/api/v1/pruebas_auth/accion_sensible", token=con_codigo).status_code == 200
+        [fila] = mundo_auth.auditoria("membresia.rol_cambiado")
+        assert fila.detalle["reautenticado_en"] == instante.astimezone(ZONA_SANTIAGO).isoformat(timespec="seconds")
+    finally:
+        mundo_auth._auth.execute(
+            'UPDATE better_auth."user" SET "twoFactorEnabled" = false WHERE id = %s', (actor.usuario.auth_user_id,)
+        )
+        mundo_auth._auth.execute(
+            "UPDATE better_auth.session SET segundo_factor_verificado_en = NULL WHERE id = %s", (actor.sesion.sid,)
+        )

@@ -18,6 +18,8 @@ class CodigoError(StrEnum):
     CORREO_NO_VERIFICADO = "CORREO_NO_VERIFICADO"
     TERMINOS_PENDIENTES = "TERMINOS_PENDIENTES"
     REAUTENTICACION_REQUERIDA = "REAUTENTICACION_REQUERIDA"
+    SEGUNDO_FACTOR_REQUERIDO = "SEGUNDO_FACTOR_REQUERIDO"
+    CODIGO_2FA_INVALIDO = "CODIGO_2FA_INVALIDO"
     SIN_EMPRESA_ACTIVA = "SIN_EMPRESA_ACTIVA"
     MEMBRESIA_DESACTIVADA = "MEMBRESIA_DESACTIVADA"
     ACCESO_SOPORTE_INVALIDO = "ACCESO_SOPORTE_INVALIDO"
@@ -77,8 +79,8 @@ class CodigoError(StrEnum):
     EN_MANTENCION = "EN_MANTENCION"
 
 
-EXCLUIDOS_C3: frozenset[str] = frozenset({"SEGUNDO_FACTOR_REQUERIDO", "CODIGO_2FA_INVALIDO"})
-"""Códigos de 07 que quedan fuera del catálogo hasta B10: Abasto no tiene 2FA propia (C3, decisión 17 del plan)."""
+EXCLUIDOS_C3: frozenset[str] = frozenset()
+"""Códigos de 07 fuera del catálogo: ninguno desde B10."""
 
 ESTADO_HTTP: Mapping[CodigoError, int] = MappingProxyType(
     {
@@ -88,6 +90,7 @@ ESTADO_HTTP: Mapping[CodigoError, int] = MappingProxyType(
         CodigoError.CORREO_NO_VERIFICADO: 403,
         CodigoError.TERMINOS_PENDIENTES: 403,
         CodigoError.REAUTENTICACION_REQUERIDA: 403,
+        CodigoError.SEGUNDO_FACTOR_REQUERIDO: 403,
         CodigoError.SIN_EMPRESA_ACTIVA: 403,
         CodigoError.MEMBRESIA_DESACTIVADA: 403,
         CodigoError.ACCESO_SOPORTE_INVALIDO: 403,
@@ -114,6 +117,7 @@ ESTADO_HTTP: Mapping[CodigoError, int] = MappingProxyType(
         CodigoError.DURACION_FUERA_DE_RANGO: 422,
         CodigoError.NOMBRE_NO_COINCIDE: 422,
         CodigoError.ENCARGADO_SIN_SUCURSAL: 422,
+        CodigoError.CODIGO_2FA_INVALIDO: 422,
         CodigoError.TRANSICION_NO_PERMITIDA: 409,
         CodigoError.CONFLICTO_UNICIDAD: 409,
         CodigoError.LIMITE_PLAN_EXCEDIDO: 409,
@@ -166,6 +170,8 @@ MENSAJE_POR_DEFECTO: Mapping[CodigoError, str] = MappingProxyType(
             "Tu acceso a esta empresa está desactivado. Pídeselo a un Administrador de tu empresa."
         ),
         CodigoError.REAUTENTICACION_REQUERIDA: "Vuelve a escribir tu contraseña para confirmar esta acción.",
+        CodigoError.SEGUNDO_FACTOR_REQUERIDO: "Escribe el código de tu app de segunda clave para seguir.",
+        CodigoError.CODIGO_2FA_INVALIDO: "El código no es correcto o ya cambió. Prueba con el que muestra ahora tu app.",
         CodigoError.EMPRESA_SUSPENDIDA: "La cuenta de esta empresa en Abasto está suspendida.",
         CodigoError.EMPRESA_POR_ELIMINAR: "Esta empresa está programada para eliminarse.",
         CodigoError.IDEMPOTENCIA_REQUERIDA: "Falta la clave de la solicitud. Vuelve a intentarlo desde la pantalla.",

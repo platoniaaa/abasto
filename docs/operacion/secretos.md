@@ -30,6 +30,7 @@ La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_mese
 | `MICROSOFT_CLIENT_SECRET` | Web (con `MICROSOFT_CLIENT_ID` y `MICROSOFT_TENANT_ID`, que no son secretos) | Pruebas, producción | Fundador | Vence a los 24 meses como máximo (lo fija Entra) |
 | `ABASTO_VAPID_PRIVADA` | API y trabajador (notificaciones push; con `ABASTO_VAPID_PUBLICA`, que no es secreta) | Pruebas, producción | Fundador | Sin rotar (rotarla obliga a cada persona a reactivar las notificaciones) |
 | `BD_CLAVE_ABASTO_RESPALDO` | Clave del rol abasto_respaldo | Local, pruebas | Fundador | Sin rotar |
+| `CONECTORES_CLAVE_CIFRADO` | API y trabajador (cifra las credenciales de los conectores; en local y CI se deriva de `CURSOR_CLAVE_HMAC`) | Pruebas, producción | Fundador | Sin rotar |
 
 Notas:
 

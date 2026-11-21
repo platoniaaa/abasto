@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { llamarApi } from "../../../lib/api";
 
+import { CampoCodigo } from "../../CampoCodigo";
 import { guardarAprobacion } from "./acciones";
 
 export type ConfigAprobacion = {
@@ -89,6 +90,7 @@ export async function ConfigAprobacionAbastin() {
           ))}
         </select>
       </div>
+      <CampoCodigo id="codigo-aprobacion" ayuda="Solo si cambias el canal o el monto máximo: es una acción delicada (si no tienes segunda clave, basta tu sesión reciente)." />
       <button className="btn sec2" type="submit">Guardar</button>
       <p className="sec sin-margen">
         Los correos de pedidos de tus proveedores están en <Link href="/proveedores">Proveedores</Link>.

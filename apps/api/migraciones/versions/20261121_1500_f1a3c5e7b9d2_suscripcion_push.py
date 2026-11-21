@@ -1,7 +1,7 @@
 """suscripciones de notificaciones push (Web Push con VAPID) de cada persona en cada empresa (proto/pwa)
 
 Revision ID: f1a3c5e7b9d2
-Revises: e7b2d4f6a8c1
+Revises: c0e2f4a6b8d1
 Create Date: 2026-11-21 15:00:00
 
 - `suscripcion_push`: el `endpoint` y las claves públicas que el navegador entrega al activar las notificaciones desde el perfil.
@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "f1a3c5e7b9d2"
-down_revision: str | Sequence[str] | None = "e7b2d4f6a8c1"
+down_revision: str | Sequence[str] | None = "c0e2f4a6b8d1"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

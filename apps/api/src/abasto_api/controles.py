@@ -85,14 +85,14 @@ def dependencias_de_empresa(
     from fastapi import Depends
 
     from abasto_api.autenticacion.contexto import contexto_de_empresa, contexto_de_empresa_admitiendo
-    from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion
+    from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion_con_codigo
 
     lista: list[params.Depends] = [Depends(contexto_de_empresa if admitir is None else contexto_de_empresa_admitiendo(admitir))]
     if funcion is not None:
         lista.append(Depends(funcion))
     lista.append(Depends(exigir_permiso(accion)))
     if reautenticar:
-        lista.append(Depends(exigir_reautenticacion()))
+        lista.append(Depends(exigir_reautenticacion_con_codigo()))
     if existencia is not None:
         lista.append(Depends(existencia))
     lista.extend(Depends(encabezado) for encabezado in encabezados)
@@ -113,9 +113,9 @@ def dependencias_de_plataforma(accion: Accion, *, reautenticar: bool = False) ->
     from fastapi import Depends
 
     from abasto_api.autenticacion.contexto import contexto_de_plataforma
-    from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion
+    from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion_con_codigo
 
     lista: list[params.Depends] = [Depends(contexto_de_plataforma), Depends(exigir_permiso(accion))]
     if reautenticar:
-        lista.append(Depends(exigir_reautenticacion()))
+        lista.append(Depends(exigir_reautenticacion_con_codigo()))
     return lista

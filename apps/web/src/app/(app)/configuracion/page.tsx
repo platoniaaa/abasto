@@ -93,7 +93,7 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
       <div className="encabezado">
         <div>
           <h1>Configuración</h1>
-          <p className="sec sin-margen"><Link href="/arranque">Volver a la configuración inicial con Abastin</Link></p>
+          <p className="sec sin-margen"><Link href="/arranque">Volver a la configuración inicial con Abastin</Link> · <Link href="/configuracion/integraciones">Integraciones con tu sistema de ventas</Link></p>
         </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}

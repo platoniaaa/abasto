@@ -22,6 +22,11 @@ from psycopg.types.json import Jsonb
 from abasto_api.compras.configuracion_motor import valores_iniciales
 from infra.seeds.prototipo import RUTA_CREDENCIALES, _exigir_local, hash_better_auth
 
+RESTABLECER = "ABASTO_SIEMBRA_RESTABLECER_CLAVES"
+"""Con `=1`, una cuenta que ya existe y no está en `.local/credenciales_prueba.json` recibe una clave nueva al azar (si el
+archivo se perdió). Sin ella, la siembra nunca cambia la clave de una cuenta existente que no conoce: en el worktree del
+fundador, correrla sin el archivo no debe dejarlo fuera de su cuenta (revisión de la unión)."""
+
 EMPRESA = "Ferretería Red de Prueba"
 CUENTAS = (
     ("admin.red@abasto.test", "Ana Red", "administrador", None, f"{EMPRESA} · Administradora"),
@@ -30,7 +35,10 @@ CUENTAS = (
 )
 
 
-def _usuario(con: psycopg.Connection[Any], correo: str, nombre: str, contrasena: str) -> UUID:
+def _usuario(con: psycopg.Connection[Any], correo: str, nombre: str, contrasena: str, conocida: bool = True) -> tuple[UUID, bool]:
+    """El usuario de la cuenta y si su clave quedó en `contrasena`. La crea con ella si no existe; si existe, se la deja solo si
+    es la del archivo de credenciales (`conocida`) o si se pidió `ABASTO_SIEMBRA_RESTABLECER_CLAVES=1`; si no, no la toca."""
+    cambiada = True
     vigente = con.execute("SELECT coalesce(app.configuracion_vigente('terminos_version_vigente') #>> '{}', '')").fetchone()
     assert vigente is not None
     fila = con.execute('SELECT id FROM better_auth."user" WHERE email = %s', (correo,)).fetchone()
@@ -49,9 +57,19 @@ def _usuario(con: psycopg.Connection[Any], correo: str, nombre: str, contrasena:
         )
     else:
         auth_id = fila[0]
+        if not conocida and os.environ.get(RESTABLECER) != "1":
+            print(f"Aviso: {correo} ya existía y su clave no está en {RUTA_CREDENCIALES}; no se cambia (usa {RESTABLECER}=1).")
+            cambiada = False
+        else:
+            # La cuenta ya existe: su clave queda igual a la del archivo de credenciales, o /entrar-local da 401.
+            con.execute(
+                'UPDATE better_auth.account SET password = %s, "updatedAt" = now() '
+                """WHERE "userId" = %s AND "providerId" = 'credential'""",
+                (hash_better_auth(contrasena), auth_id),
+            )
     usuario = con.execute("SELECT id FROM abasto.usuario WHERE auth_user_id = %s", (auth_id,)).fetchone()
     assert usuario is not None
-    return UUID(str(usuario[0]))
+    return UUID(str(usuario[0])), cambiada
 
 
 def _empresa(con: psycopg.Connection[Any]) -> tuple[UUID, dict[str, UUID]]:
@@ -161,10 +179,17 @@ def principal() -> None:
             (empresa_id, Jsonb(valores_iniciales()), empresa_id),
         )
         for correo, nombre, rol, sucursal, etiqueta in CUENTAS:
-            contrasena = guardadas.get(correo, {}).get("contrasena") or secrets.token_urlsafe(18)
-            usuario_id = _usuario(con, correo, nombre, contrasena)
+            conocida = guardadas.get(correo, {}).get("contrasena")
+            contrasena = conocida or secrets.token_urlsafe(18)
+            usuario_id, cambiada = _usuario(con, correo, nombre, contrasena, conocida=bool(conocida))
             _miembro(con, empresa_id, usuario_id, rol, None if sucursal is None else sucursales[sucursal])
-            guardadas[correo] = {"empresa": etiqueta, "empresa_id": str(empresa_id), "correo": correo, "contrasena": contrasena}
+            if cambiada:
+                guardadas[correo] = {
+                    "empresa": etiqueta,
+                    "empresa_id": str(empresa_id),
+                    "correo": correo,
+                    "contrasena": contrasena,
+                }
         _datos(con, empresa_id, sucursales)
     RUTA_CREDENCIALES.parent.mkdir(exist_ok=True)
     RUTA_CREDENCIALES.write_text(json.dumps(guardadas, ensure_ascii=False, indent=2), encoding="utf-8")

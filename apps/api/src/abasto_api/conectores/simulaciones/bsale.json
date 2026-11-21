@@ -1,0 +1,39 @@
+{
+  "_nota": "Respuestas sintéticas con la forma de la API pública de Bsale. Ningún dato es de un cliente. TODO(verificar-api): grabar de nuevo contra una cuenta de prueba de Bsale.",
+  "respuestas": [
+    {"metodo": "GET", "ruta": "/v1/offices.json", "cuerpo": {"href": "https://api.bsale.io/v1/offices.json", "count": 3, "limit": 50, "offset": 0, "items": [
+      {"id": 1, "name": "Casa Matriz", "state": 0},
+      {"id": 2, "name": "Sucursal Norte", "state": 0},
+      {"id": 9, "name": "Bodega cerrada", "state": 1}
+    ]}},
+    {"metodo": "GET", "ruta": "/v1/variants.json", "cuerpo": {"count": 3, "limit": 50, "offset": 0, "items": [
+      {"id": 101, "description": "1/4 x 2", "code": "TOR-001", "barCode": "7800000000011", "state": 0, "product": {"id": 11, "name": "Tornillo"}},
+      {"id": 102, "description": "", "code": "MAR-010", "barCode": "", "state": 0, "product": {"id": 12, "name": "Martillo carpintero"}},
+      {"id": 103, "description": "negra", "code": "", "barCode": "7800000000013", "state": 0, "product": {"id": 13, "name": "Cinta aisladora"}}
+    ]}},
+    {"metodo": "GET", "ruta": "/v1/variants/101/costs.json", "cuerpo": {"averageCost": 85.5, "history": []}},
+    {"metodo": "GET", "ruta": "/v1/variants/102/costs.json", "cuerpo": {"averageCost": 7990, "history": []}},
+    {"metodo": "GET", "ruta": "/v1/variants/103/costs.json", "cuerpo": {"averageCost": null, "history": []}},
+    {"metodo": "GET", "ruta": "/v1/stocks.json", "consulta": {"officeid": "1"}, "cuerpo": {"count": 3, "limit": 50, "offset": 0, "items": [
+      {"quantity": 130, "quantityReserved": 10, "quantityAvailable": 120, "variant": {"id": 101}, "office": {"id": 1}},
+      {"quantity": 8, "quantityReserved": 0, "quantityAvailable": 8, "variant": {"id": 102}, "office": {"id": 1}},
+      {"quantity": 5, "quantityReserved": 0, "quantityAvailable": 5, "variant": {"id": 999}, "office": {"id": 1}}
+    ]}},
+    {"metodo": "GET", "ruta": "/v1/stocks.json", "consulta": {"officeid": "2"}, "cuerpo": {"count": 2, "limit": 50, "offset": 0, "items": [
+      {"quantity": 40, "quantityReserved": 0, "quantityAvailable": 40, "variant": {"id": 101}, "office": {"id": 2}},
+      {"quantity": 12.5, "quantityReserved": 0, "quantityAvailable": 12.5, "variant": {"id": 103}, "office": {"id": 2}}
+    ]}},
+    {"metodo": "GET", "ruta": "/v1/documents.json", "cuerpo": {"count": 3, "limit": 50, "offset": 0, "items": [
+      {"id": 5001, "number": 1201, "emissionDate": 1794873600, "office": {"id": 1}, "document_type": {"id": 1, "name": "BOLETA ELECTRÓNICA", "isCreditNote": 0},
+       "details": {"items": [{"quantity": 12, "variant": {"id": 101}}, {"quantity": 1, "variant": {"id": 102}}]}},
+      {"id": 5002, "number": 1202, "emissionDate": 1794960000, "office": {"id": 2}, "document_type": {"id": 1, "name": "BOLETA ELECTRÓNICA", "isCreditNote": 0},
+       "details": {"items": [{"quantity": 3, "variant": {"id": 103}}]}},
+      {"id": 5003, "number": 77, "emissionDate": 1794960000, "office": {"id": 1}, "document_type": {"id": 2, "name": "NOTA DE CRÉDITO ELECTRÓNICA", "isCreditNote": 1},
+       "details": {"items": [{"quantity": 2, "variant": {"id": 101}}]}}
+    ]}},
+    {"metodo": "GET", "ruta": "/v1/stocks/receptions.json", "cuerpo": {"count": 1, "limit": 50, "offset": 0, "items": [
+      {"id": 70, "document": "GD-3301", "note": "Proveedor Uno", "admissionDate": 1794873600, "office": {"id": 1},
+       "details": {"items": [{"quantity": 100, "variant": {"id": 101}}]}}
+    ]}}
+  ]
+}

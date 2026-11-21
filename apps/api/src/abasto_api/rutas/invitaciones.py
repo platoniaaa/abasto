@@ -21,6 +21,7 @@ from abasto_api.autenticacion.contexto import (
     contexto_de_usuario,
     registrar_ruta_publica_con_token,
 )
+from abasto_api.autenticacion.reautenticacion import segunda_clave_obligatoria
 from abasto_api.autenticacion.tasa import LimitadorTasa
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa
 from abasto_api.claves import ClavesSolicitud
@@ -93,7 +94,7 @@ def _con_etag(salida: InvitacionSalida, ubicacion: str | None = None) -> JSONRes
 async def _claves_y_reautenticacion(solicitud: Request) -> tuple[ClavesSolicitud, Reautenticacion]:
     identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
     claves: ClavesSolicitud = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
-    return claves, Reautenticacion.de(identidad, claves, datetime.now(UTC))
+    return claves, Reautenticacion.de(identidad, claves, datetime.now(UTC), obligatoria=segunda_clave_obligatoria(solicitud))
 
 
 def _consumidor_de_tasa(solicitud: Request, claves: ClavesSolicitud) -> Callable[[], None]:

@@ -43,7 +43,8 @@ def test_planes_sembrados(conexion_migrada) -> None:
         pago.red_multisucursal
         and pago.abastin_permanente
         and pago.canales_mensajeria
-        and not any((pago.onboarding_conversacional, pago.conectores, pago.cobro_en_linea, pago.portal_b2b))
+        and pago.conectores  # 20-11-2026: Premium integra el sistema de ventas del cliente (conectores)
+        and not any((pago.onboarding_conversacional, pago.cobro_en_linea, pago.portal_b2b))
     )
     corporativo = plan_vigente(conexion_migrada, "corporativo")
     assert corporativo.portal_b2b and corporativo.canales_mensajeria and corporativo.conectores

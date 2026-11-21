@@ -5,7 +5,7 @@ idempotencia y las "Rev", `If-Match` con la revisión de la fila. La lista refre
 lo hace el trabajador).
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -16,7 +16,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
+from abasto_api.auditoria.acciones import Accion as AccionAuditada
+from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_plataforma
+from abasto_api.autenticacion.reautenticacion import detalle_reautenticacion, exigir_reautenticacion_con_codigo
 from abasto_api.controles import dependencias_de_plataforma
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -144,9 +147,13 @@ async def ver_empresa(solicitud: Request, empresa_id: UUID) -> dict[str, Any]:
 
 @enrutador.put("/empresas/{empresa_id}/integracion", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
 async def guardar_integracion(
-    solicitud: Request, empresa_id: UUID, cuerpo: Integracion, revision: Annotated[int, Depends(exigir_if_match)]
+    solicitud: Request,
+    empresa_id: UUID,
+    cuerpo: Integracion,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _reautenticado: Annotated[datetime, Depends(exigir_reautenticacion_con_codigo())],
 ) -> dict[str, Any]:
-    """La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea."""
+    """La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea. Pide el código (B10)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         actual = (
             await sesion.execute(
@@ -240,7 +247,7 @@ async def agendar(
 @enrutador.post(
     "/solicitudes_plan_pago/{solicitud_id}/integrar",
     status_code=204,
-    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOLICITUDES_GESTIONAR),
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOLICITUDES_GESTIONAR, reautenticar=True),
 )
 async def integrar(
     solicitud: Request,
@@ -262,7 +269,7 @@ async def integrar(
 
 @enrutador.post(
     "/solicitudes_plan_pago/{solicitud_id}/activar",
-    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR),
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR, reautenticar=True),
 )
 async def activar(
     solicitud: Request,
@@ -339,7 +346,11 @@ async def listar_accesos(solicitud: Request, empresa_id: UUID | None = None) -> 
         return await panel.listar_accesos(sesion, empresa_id=empresa_id)
 
 
-@enrutador.post("/accesos_soporte", status_code=201, dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOPORTE_PEDIR))
+@enrutador.post(
+    "/accesos_soporte",
+    status_code=201,
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOPORTE_PEDIR, reautenticar=True),
+)
 async def pedir_acceso(
     solicitud: Request, cuerpo: PedirAcceso, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, UUID]:
@@ -407,9 +418,13 @@ async def ver_precios(solicitud: Request) -> dict[str, Any]:
 
 @enrutador.put("/precios", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
 async def guardar_precios(
-    solicitud: Request, cuerpo: PreciosEntrada, revision: Annotated[int, Depends(exigir_if_match)]
+    solicitud: Request,
+    cuerpo: PreciosEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _reautenticado: Annotated[datetime, Depends(exigir_reautenticacion_con_codigo())],
 ) -> dict[str, Any]:
-    """Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas."""
+    """Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas. Pide el código
+    de la segunda clave del fundador (B10)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         return await precios.guardar(
             sesion,
@@ -441,7 +456,7 @@ async def ver_topes_ia(solicitud: Request) -> list[dict[str, Any]]:
         return await planes.topes_ia(sesion)
 
 
-@enrutador.put("/topes_ia", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
+@enrutador.put("/topes_ia", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR, reautenticar=True))
 async def guardar_tope_ia(
     solicitud: Request, cuerpo: TopeIaEntrada, revision: Annotated[int, Depends(exigir_if_match)]
 ) -> list[dict[str, Any]]:
@@ -511,7 +526,7 @@ _NOMBRE_PLAN = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": 
 @enrutador.post(
     "/empresas/{empresa_id}/suspender",
     status_code=204,
-    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER, reautenticar=True),
 )
 async def suspender(
     solicitud: Request,
@@ -546,7 +561,7 @@ async def suspender(
 @enrutador.post(
     "/empresas/{empresa_id}/reactivar",
     status_code=204,
-    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER, reautenticar=True),
 )
 async def reactivar(
     solicitud: Request,
@@ -569,7 +584,9 @@ async def reactivar(
     )
 
 
-@enrutador.post("/empresas/{empresa_id}/plan", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR))
+@enrutador.post(
+    "/empresas/{empresa_id}/plan", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR, reautenticar=True)
+)
 async def cambiar_plan(
     solicitud: Request, empresa_id: UUID, cuerpo: CambiarPlan, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, UUID]:
@@ -614,3 +631,65 @@ async def avisos_contratacion(solicitud: Request) -> dict[str, int]:
     """Cuántas transferencias pasaron el plazo sin confirmar (el aviso del inicio del panel)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         return {"transferencias_atrasadas": await panel.transferencias_atrasadas(sesion)}
+
+
+# --- restablecer la segunda clave de una persona que perdió el celular (01 RF-ADM-043; 06 RF-SEG-011.CA7; B10)
+
+
+class RestablecerSegundaClaveEntrada(ModeloEntrada):
+    correo: CorreoInvitado
+    """El correo exacto de la cuenta (01 RF-ADM-043.CA1)."""
+    motivo: Annotated[str, Field(min_length=10, max_length=300)]
+    """Cómo verificó el fundador la identidad fuera de Abasto (por ejemplo, una videollamada). Va a la auditoría de plataforma."""
+
+
+@enrutador.post("/segunda_clave/restablecer", status_code=204, dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PANEL))
+async def restablecer_segunda_clave(
+    solicitud: Request,
+    cuerpo: RestablecerSegundaClaveEntrada,
+    reautenticado: Annotated[datetime, Depends(exigir_reautenticacion_con_codigo())],
+) -> None:
+    """Borra el secreto y los códigos de respaldo de la persona, cierra sus sesiones y la deja configurar la 2FA de nuevo.
+
+    Pide el código de la segunda clave del fundador. Nunca sobre un super-admin (ese se restablece por comando de servidor) ni
+    si a la cuenta se le cambió el correo hace menos de `recuperacion_reciente_dias_corridos` días (CA6). Audita
+    `usuario.2fa_restablecida` con el motivo en la auditoría de plataforma.
+    TODO(definitiva): el aviso y la fila de auditoría sin motivo en cada empresa de la persona (CA5) y el correo de seguridad.
+    """
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        fila = (
+            await sesion.execute(
+                text(
+                    "SELECT u.id, u.es_super_admin, u.correo_cambiado_en, "
+                    "u.correo_cambiado_en + make_interval(days => coalesce("
+                    "(app.configuracion_vigente('recuperacion_reciente_dias_corridos') #>> '{}')::int, 30)) AS espera_hasta "
+                    "FROM abasto.usuario u WHERE u.correo = :c AND u.eliminado_en IS NULL"
+                ),
+                {"c": str(cuerpo.correo)},
+            )
+        ).first()
+        if fila is None:
+            raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje="No hay una cuenta con ese correo.")
+        if fila.es_super_admin:
+            raise ErrorAbasto(
+                CodigoError.SIN_PERMISO,
+                mensaje="La segunda clave de un super-admin se restablece solo con el comando de servidor.",
+            )
+        if fila.espera_hasta is not None and fila.espera_hasta > datetime.now(fila.espera_hasta.tzinfo):
+            raise ErrorAbasto(
+                CodigoError.OPERACION_DE_RECUPERACION_RECIENTE,
+                mensaje=(
+                    f"A esta cuenta se le cambió el correo el {fila.correo_cambiado_en:%d-%m-%Y}. "
+                    f"Espera hasta el {fila.espera_hasta:%d-%m-%Y} para restablecer su segunda clave."
+                ),
+            )
+        hecho = (await sesion.execute(text("SELECT app.restablecer_segundo_factor(:id)"), {"id": fila.id})).scalar()
+        if not hecho:
+            raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje="No hay una cuenta con ese correo.")
+        await registrar_auditoria(
+            sesion,
+            AccionAuditada.USUARIO_2FA_RESTABLECIDA,
+            "usuario",
+            fila.id,
+            detalle={"motivo": cuerpo.motivo.strip(), **detalle_reautenticacion(reautenticado)},
+        )

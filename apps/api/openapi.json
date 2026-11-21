@@ -985,6 +985,89 @@
         "title": "CambioConfiguracion",
         "type": "object"
       },
+      "CambiosConector": {
+        "additionalProperties": false,
+        "properties": {
+          "activo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activo"
+          },
+          "configuracion": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "maxProperties": 20,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuracion"
+          },
+          "frecuencia_minutos": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 15.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frecuencia Minutos"
+          },
+          "mapeo_sucursales": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 40,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 200,
+                "propertyNames": {
+                  "maxLength": 80
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapeo Sucursales"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          }
+        },
+        "title": "CambiosConector",
+        "type": "object"
+      },
       "CanalEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -1026,6 +1109,45 @@
           "canal_pedido"
         ],
         "title": "CanalEntrada",
+        "type": "object"
+      },
+      "CanalSalida": {
+        "properties": {
+          "canal": {
+            "enum": [
+              "whatsapp",
+              "teams"
+            ],
+            "title": "Canal",
+            "type": "string"
+          },
+          "destino": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destino"
+          },
+          "pendiente": {
+            "title": "Pendiente",
+            "type": "boolean"
+          },
+          "verificado": {
+            "title": "Verificado",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canal",
+          "destino",
+          "verificado",
+          "pendiente"
+        ],
+        "title": "CanalSalida",
         "type": "object"
       },
       "Cancelar": {
@@ -1265,6 +1387,90 @@
           "auth"
         ],
         "title": "ClavesSuscripcion",
+        "type": "object"
+      },
+      "CodigoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "pattern": "^\\s*\\d{6}\\s*$",
+            "title": "Codigo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo"
+        ],
+        "title": "CodigoEntrada",
+        "type": "object"
+      },
+      "CodigoTeamsSalida": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo"
+        ],
+        "title": "CodigoTeamsSalida",
+        "type": "object"
+      },
+      "ConectorNuevo": {
+        "additionalProperties": false,
+        "properties": {
+          "configuracion": {
+            "additionalProperties": true,
+            "maxProperties": 20,
+            "title": "Configuracion",
+            "type": "object"
+          },
+          "credenciales": {
+            "maxProperties": 10,
+            "patternProperties": {
+              "^[a-z_]+$": {
+                "format": "password",
+                "maxLength": 2000,
+                "type": "string",
+                "writeOnly": true
+              }
+            },
+            "propertyNames": {
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "title": "Credenciales",
+            "type": "object"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "tipo": {
+            "enum": [
+              "bsale",
+              "defontana",
+              "archivo",
+              "webhook"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tipo"
+        ],
+        "title": "ConectorNuevo",
         "type": "object"
       },
       "ConfigAprobacionEntrada": {
@@ -2034,6 +2240,34 @@
           "nombre"
         ],
         "title": "CrearSucursal",
+        "type": "object"
+      },
+      "Credenciales": {
+        "additionalProperties": false,
+        "properties": {
+          "credenciales": {
+            "maxProperties": 10,
+            "minProperties": 1,
+            "patternProperties": {
+              "^[a-z_]+$": {
+                "format": "password",
+                "maxLength": 2000,
+                "type": "string",
+                "writeOnly": true
+              }
+            },
+            "propertyNames": {
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "title": "Credenciales",
+            "type": "object"
+          }
+        },
+        "required": [
+          "credenciales"
+        ],
+        "title": "Credenciales",
         "type": "object"
       },
       "CuentaEliminada": {
@@ -3607,6 +3841,27 @@
         "title": "MensajeWhatsApp",
         "type": "object"
       },
+      "MisCanalesSalida": {
+        "properties": {
+          "canales": {
+            "items": {
+              "$ref": "#/components/schemas/CanalSalida"
+            },
+            "title": "Canales",
+            "type": "array"
+          },
+          "simulado": {
+            "title": "Simulado",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canales",
+          "simulado"
+        ],
+        "title": "MisCanalesSalida",
+        "type": "object"
+      },
       "MotivoEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -3829,6 +4084,22 @@
           "claves"
         ],
         "title": "NuevaSuscripcion",
+        "type": "object"
+      },
+      "NumeroEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "numero": {
+            "maxLength": 24,
+            "minLength": 8,
+            "title": "Numero",
+            "type": "string"
+          }
+        },
+        "required": [
+          "numero"
+        ],
+        "title": "NumeroEntrada",
         "type": "object"
       },
       "Onboarding": {
@@ -5496,6 +5767,24 @@
         "title": "PushEnviado",
         "type": "object"
       },
+      "QuitarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "canal": {
+            "enum": [
+              "whatsapp",
+              "teams"
+            ],
+            "title": "Canal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "canal"
+        ],
+        "title": "QuitarEntrada",
+        "type": "object"
+      },
       "RecepcionRegistrada": {
         "properties": {
           "estado": {
@@ -6039,6 +6328,30 @@
           "limite_sucursales"
         ],
         "title": "RespuestaSucursales",
+        "type": "object"
+      },
+      "RestablecerSegundaClaveEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "correo": {
+            "maxLength": 254,
+            "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Correo",
+            "type": "string"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 10,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "correo",
+          "motivo"
+        ],
+        "title": "RestablecerSegundaClaveEntrada",
         "type": "object"
       },
       "ResumenDatos": {
@@ -7733,7 +8046,7 @@
         ]
       },
       "put": {
-        "description": "El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).",
+        "description": "El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).\n\nCambiar el canal, el monto máximo o quiénes aprueban (sumar a otra persona, sacar al dueño o volver a «todos») es una acción\ndelicada (B10; revisión de seguridad A5): pide el código de la segunda clave (o la contraseña de quien no la tiene ni la\nnecesita) de hace `reautenticacion_vigencia_minutos` o menos. Los días y la hora de la revisión no la piden.",
         "operationId": "guardar_configuracion_api_v1_abastin_aprobacion_put",
         "parameters": [
           {
@@ -8067,6 +8380,171 @@
         "summary": "Preguntar",
         "tags": [
           "abastin"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales": {
+      "get": {
+        "operationId": "ver_api_v1_abastin_mis_canales_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MisCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/quitar": {
+      "post": {
+        "operationId": "quitar_api_v1_abastin_mis_canales_quitar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuitarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MisCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quitar",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/teams": {
+      "post": {
+        "operationId": "iniciar_teams_api_v1_abastin_mis_canales_teams_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigoTeamsSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Iniciar Teams",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/whatsapp": {
+      "post": {
+        "operationId": "iniciar_whatsapp_api_v1_abastin_mis_canales_whatsapp_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumeroEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MisCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Iniciar Whatsapp",
+        "tags": [
+          "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/abastin/mis_canales/whatsapp/confirmar": {
+      "post": {
+        "operationId": "confirmar_whatsapp_api_v1_abastin_mis_canales_whatsapp_confirmar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodigoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MisCanalesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirmar Whatsapp",
+        "tags": [
+          "comprador digital"
         ]
       }
     },
@@ -9083,6 +9561,442 @@
         ]
       }
     },
+    "/api/v1/conectores": {
+      "get": {
+        "operationId": "listar_api_v1_conectores_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Listar Api V1 Conectores Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar",
+        "tags": [
+          "conectores"
+        ]
+      },
+      "post": {
+        "description": "Crea el conector. Las credenciales se guardan cifradas; el receptor trae `secreto_firma` solo en esta respuesta.\n\nCon credenciales, o si es el receptor (que nace con su secreto de firma), pide la reautenticación con código (B10).",
+        "operationId": "crear_api_v1_conectores_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConectorNuevo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Crear",
+        "tags": [
+          "conectores"
+        ]
+      }
+    },
+    "/api/v1/conectores/catalogo": {
+      "get": {
+        "description": "Los sistemas que se pueden conectar, con los pasos y los datos que pide cada uno (sin valores).",
+        "operationId": "catalogo_api_v1_conectores_catalogo_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Catalogo Api V1 Conectores Catalogo Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalogo",
+        "tags": [
+          "conectores"
+        ]
+      }
+    },
+    "/api/v1/conectores/{conector_id}": {
+      "delete": {
+        "description": "Borra el conector, sus credenciales y su bitácora. Los datos que ya trajo quedan.",
+        "operationId": "borrar_api_v1_conectores__conector_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conector_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conector Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Borrar",
+        "tags": [
+          "conectores"
+        ]
+      },
+      "get": {
+        "operationId": "ver_api_v1_conectores__conector_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conector_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Ver Api V1 Conectores  Conector Id  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "conectores"
+        ]
+      },
+      "patch": {
+        "description": "Mapeo de sucursales, frecuencia, configuración y activar o pausar. Activar programa la primera sincronización ya.",
+        "operationId": "actualizar_api_v1_conectores__conector_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conector_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conector Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambiosConector"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Actualizar Api V1 Conectores  Conector Id  Patch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Actualizar",
+        "tags": [
+          "conectores"
+        ]
+      }
+    },
+    "/api/v1/conectores/{conector_id}/credenciales": {
+      "post": {
+        "description": "Reemplaza las credenciales. La respuesta trae solo su pista (los últimos 4 caracteres).",
+        "operationId": "credenciales_api_v1_conectores__conector_id__credenciales_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conector_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credenciales"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Credenciales Api V1 Conectores  Conector Id  Credenciales Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Credenciales",
+        "tags": [
+          "conectores"
+        ]
+      }
+    },
+    "/api/v1/conectores/{conector_id}/probar": {
+      "post": {
+        "description": "Prueba la conexión y propone el mapeo de sucursales. En local la respuesta del sistema es simulada.",
+        "operationId": "probar_api_v1_conectores__conector_id__probar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conector_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Probar Api V1 Conectores  Conector Id  Probar Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Probar",
+        "tags": [
+          "conectores"
+        ]
+      }
+    },
+    "/api/v1/conectores/{conector_id}/rotar_secreto": {
+      "post": {
+        "description": "El receptor recibe un secreto de firma nuevo (se muestra esta única vez); el anterior deja de servir.",
+        "operationId": "rotar_secreto_api_v1_conectores__conector_id__rotar_secreto_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conector_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Rotar Secreto Api V1 Conectores  Conector Id  Rotar Secreto Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rotar Secreto",
+        "tags": [
+          "conectores"
+        ]
+      }
+    },
+    "/api/v1/conectores/{conector_id}/sincronizar": {
+      "post": {
+        "description": "Sincroniza ahora (también productos y proveedores) y devuelve la fila de la bitácora.",
+        "operationId": "sincronizar_api_v1_conectores__conector_id__sincronizar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conector_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Sincronizar Api V1 Conectores  Conector Id  Sincronizar Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sincronizar",
+        "tags": [
+          "conectores"
+        ]
+      }
+    },
     "/api/v1/correo/baja": {
       "post": {
         "description": "Apaga la categoría del token para su persona (RFC 8058: lo llama también el «un clic» del cliente de correo). Repetible.",
@@ -9453,6 +10367,67 @@
         "summary": "Ver Tablero",
         "tags": [
           "compras"
+        ]
+      }
+    },
+    "/api/v1/integraciones/entrada/{receptor}/{tipo}": {
+      "post": {
+        "description": "El receptor genérico: un CSV, un Excel o `{\"filas\": [...]}` firmado con HMAC (`X-Abasto-Firma`). 401 si la firma no sirve.\n\n`Idempotency-Key` (opcional) identifica el envío; sin ella, la huella del cuerpo. El mismo envío se procesa una sola vez.\nSolo los envíos sin firma válida cuentan contra la IP real (`tasa_webhooks_por_minuto`): detrás del proxy de la nube todos\nlos integradores comparten la IP, y la basura de uno no debe cortar los receptores de las demás empresas.",
+        "operationId": "entrada_api_v1_integraciones_entrada__receptor___tipo__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receptor",
+            "required": true,
+            "schema": {
+              "maxLength": 43,
+              "minLength": 43,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Receptor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tipo",
+            "required": true,
+            "schema": {
+              "enum": [
+                "proveedores",
+                "productos",
+                "stock",
+                "ventas"
+              ],
+              "title": "Tipo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Entrada Api V1 Integraciones Entrada  Receptor   Tipo  Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entrada",
+        "tags": [
+          "conectores"
         ]
       }
     },
@@ -11547,9 +12522,53 @@
         ]
       }
     },
+    "/api/v1/plataforma/empresas/{empresa_id}/conectores": {
+      "get": {
+        "description": "Para el fundador: tipo, si tiene credenciales, última sincronización, fallas y error. Nunca credenciales ni datos.",
+        "operationId": "conectores_de_la_empresa_api_v1_plataforma_empresas__empresa_id__conectores_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Conectores De La Empresa Api V1 Plataforma Empresas  Empresa Id  Conectores Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Conectores De La Empresa",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
     "/api/v1/plataforma/empresas/{empresa_id}/integracion": {
       "put": {
-        "description": "La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea.",
+        "description": "La integración a mano del sistema de ventas (estado y notas). `If-Match: 0` la crea. Pide el código (B10).",
         "operationId": "guardar_integracion_api_v1_plataforma_empresas__empresa_id__integracion_put",
         "parameters": [
           {
@@ -11935,7 +12954,7 @@
         ]
       },
       "put": {
-        "description": "Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas.",
+        "description": "Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas. Pide el código\nde la segunda clave del fundador (B10).",
         "operationId": "guardar_precios_api_v1_plataforma_precios_put",
         "parameters": [
           {
@@ -12239,6 +13258,41 @@
           }
         },
         "summary": "Reprogramar Panel",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/segunda_clave/restablecer": {
+      "post": {
+        "description": "Borra el secreto y los códigos de respaldo de la persona, cierra sus sesiones y la deja configurar la 2FA de nuevo.\n\nPide el código de la segunda clave del fundador. Nunca sobre un super-admin (ese se restablece por comando de servidor) ni\nsi a la cuenta se le cambió el correo hace menos de `recuperacion_reciente_dias_corridos` días (CA6). Audita\n`usuario.2fa_restablecida` con el motivo en la auditoría de plataforma.\nTODO(definitiva): el aviso y la fila de auditoría sin motivo en cada empresa de la persona (CA5) y el correo de seguridad.",
+        "operationId": "restablecer_segunda_clave_api_v1_plataforma_segunda_clave_restablecer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestablecerSegundaClaveEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restablecer Segunda Clave",
         "tags": [
           "plataforma"
         ]

@@ -19,6 +19,10 @@ AMBIENTES_SIN_PROVEEDOR = ("local", "ci")
 WEB_URL_DEFECTO = "http://localhost:3000"
 REMITENTE_DEFECTO = "Abasto <no-responder@abasto.test>"
 VARIABLE_CLAVE = "CORREO_CLAVE_TRABAJADOR"
+VARIABLE_PROVEEDOR = "ABASTO_CORREO_PROVEEDOR"
+PROVEEDOR_RESEND = "resend"
+PROVEEDORES = ("", PROVEEDOR_RESEND)
+"""Vacío = sin proveedor real (como antes de B10); `resend` = Resend con `CORREO_CLAVE_TRABAJADOR`."""
 
 
 @dataclass(frozen=True)
@@ -32,6 +36,8 @@ class OpcionesCorreo:
     clave_proveedor: SecretStr | None
     clave_enlaces: SecretStr | None = None
     """`CURSOR_CLAVE_HMAC`, de la que se deriva la firma del enlace del proveedor en el correo de la OC."""
+    proveedor: str = ""
+    """`ABASTO_CORREO_PROVEEDOR`: vacío o `resend`. En `local` y `ci` no se usa (manda el buzón)."""
 
 
 def _valor(entorno: Mapping[str, str], nombre: str) -> str | None:
@@ -45,6 +51,9 @@ def opciones_de_correo(config: Configuracion, entorno: Mapping[str, str] = os.en
     web = (_valor(entorno, "ABASTO_WEB_URL") or WEB_URL_DEFECTO).rstrip("/")
     if not web.startswith(("http://", "https://")):
         raise ErrorConfiguracion("ABASTO_WEB_URL", "ABASTO_WEB_URL debe empezar con http:// o https://.")
+    proveedor = (_valor(entorno, VARIABLE_PROVEEDOR) or "").lower()
+    if proveedor not in PROVEEDORES:
+        raise ErrorConfiguracion(VARIABLE_PROVEEDOR, f"{VARIABLE_PROVEEDOR} solo admite: resend.")
     clave = _valor(entorno, VARIABLE_CLAVE)
     if clave is None and config.ambiente not in AMBIENTES_SIN_PROVEEDOR:
         raise ErrorConfiguracion(
@@ -57,4 +66,5 @@ def opciones_de_correo(config: Configuracion, entorno: Mapping[str, str] = os.en
         remitente=_valor(entorno, "ABASTO_CORREO_REMITENTE") or REMITENTE_DEFECTO,
         clave_proveedor=SecretStr(clave) if clave else None,
         clave_enlaces=config.cursor_clave_hmac,
+        proveedor=proveedor,
     )

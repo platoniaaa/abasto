@@ -268,7 +268,11 @@ def principal() -> None:
         if "--limpiar" in sys.argv:
             _limpiar(con)
     RUTA_CREDENCIALES.parent.mkdir(exist_ok=True)
-    RUTA_CREDENCIALES.write_text(json.dumps({c["correo"]: c for c in cuentas}, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Conserva las cuentas de las otras siembras (traslados_local, fundador_local): si se borraran del archivo, la siguiente
+    # corrida de esas siembras inventaría otra contraseña y la entrada local fallaría con 401.
+    RUTA_CREDENCIALES.write_text(
+        json.dumps({**guardadas, **{c["correo"]: c for c in cuentas}}, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     ayer = date.today() - timedelta(days=1)  # noqa: DTZ011 -- fecha local del equipo
     for ficticia in EMPRESAS:
         escribir_planillas(ficticia, ayer)

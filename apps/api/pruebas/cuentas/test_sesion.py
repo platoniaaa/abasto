@@ -132,6 +132,18 @@ def test_requiere_reautenticacion(cuentas, hace, requiere: bool) -> None:
     assert sesion(cuentas, ana, reautenticado_hace=hace).json()["requiere_reautenticacion"] is requiere
 
 
+@pytest.mark.criterio("RF-PLAT-008.CA1", "RF-SEG-012.CA2")
+@pytest.mark.bd
+def test_con_la_segunda_clave_activa_requiere_el_codigo(cuentas) -> None:
+    """La misma regla que la API aplica (B10): quien tiene la 2FA activa no se reautentica con la contraseña sola."""
+    ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
+    cuentas.ejecutar('UPDATE better_auth."user" SET "twoFactorEnabled" = true WHERE id = %(u)s', u=ana.auth_user_id)
+    assert sesion(cuentas, ana).json()["requiere_reautenticacion"] is True
+    con_codigo = sesion(cuentas, ana, segundo_factor_hace=timedelta(minutes=1)).json()
+    assert con_codigo["requiere_reautenticacion"] is False
+    assert sesion(cuentas, ana, segundo_factor_hace=timedelta(minutes=11)).json()["requiere_reautenticacion"] is True
+
+
 @pytest.mark.bd
 @pytest.mark.criterio("RF-PLAT-012.CA2")
 def test_cambiar_empresa_activa_guarda_la_ultima_empresa(cuentas) -> None:

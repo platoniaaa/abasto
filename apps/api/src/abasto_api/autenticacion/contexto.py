@@ -106,6 +106,12 @@ class ContextoSolicitud:
     """La empresa activa del token (`emp`), también si la membresía no está activa."""
     sa: bool = False
     """La marca de super-admin del token (`sa`)."""
+    mfa: bool = False
+    """B10: el token trae `mfa` y la sesión tiene el segundo factor verificado en la base (06 RF-SEG-011.CA9)."""
+    mfa_en: datetime | None = None
+    """El instante del último código verificado en la sesión (de la base): la reautenticación con código."""
+    segundo_factor_activo: bool = False
+    """La persona tiene la segunda clave encendida (`twoFactorEnabled`, de la base): confirma con el código (revisión A7)."""
 
 
 @dataclass(frozen=True)
@@ -125,7 +131,10 @@ class _Lectura:
     """Las sucursales activas de la empresa; solo se leen si la membresía activa es de un Encargado."""
 
 
-_SESION_VIGENTE = text("SELECT auth_user_id, organizacion_activa_id, usuario_id FROM app.sesion_vigente(CAST(:sid AS text))")
+_SESION_VIGENTE = text(
+    "SELECT auth_user_id, organizacion_activa_id, usuario_id, segundo_factor_verificado_en, segundo_factor_activo "
+    "FROM app.sesion_vigente(CAST(:sid AS text))"
+)
 _LECTURA = text(
     """
     SELECT u.es_super_admin, u.terminos_version, u.ultimo_acceso_en,
@@ -173,8 +182,9 @@ def _contexto_c7(
     )
 
 
-async def _consultar_sesion(solicitud: Request, claims: ClaimsToken) -> UUID:
-    """Transacción "sesión": `app.sesion_vigente(sid)`. Devuelve el `usuario_id` o lanza 401 `SESION_INVALIDA`."""
+async def _consultar_sesion(solicitud: Request, claims: ClaimsToken) -> tuple[UUID, datetime | None, bool]:
+    """Transacción "sesión": `app.sesion_vigente(sid)`. Devuelve el `usuario_id`, el instante del segundo factor verificado en
+    la sesión y si la persona tiene la segunda clave encendida, o lanza 401 `SESION_INVALIDA`."""
     contexto = _contexto_c7(empresa_id=None, usuario_id=None, rol=RolContexto.USUARIO, sucursal_ids=TODAS)
     async with adaptador.sesion_de_empresa(solicitud.app.state.motores.api, contexto) as sesion:
         fila = (await sesion.execute(_SESION_VIGENTE, {"sid": claims.sid})).first()
@@ -191,7 +201,7 @@ async def _consultar_sesion(solicitud: Request, claims: ClaimsToken) -> UUID:
         _REGISTRO.warning("Sesión rechazada: %s", motivo)
         raise ErrorAbasto(CodigoError.SESION_INVALIDA)
     assert fila is not None
-    return UUID(str(fila.usuario_id))
+    return UUID(str(fila.usuario_id)), fila.segundo_factor_verificado_en, bool(fila.segundo_factor_activo)
 
 
 async def _consumir_tasa_general(solicitud: Request, usuario_id: UUID) -> None:
@@ -321,6 +331,49 @@ async def _exigir_prueba_vigente(motor: AsyncEngine, contexto: ContextoC7) -> No
         raise ErrorAbasto(CodigoError.PRUEBA_VENCIDA, mensaje=MENSAJE_PRUEBA_VENCIDA)
 
 
+ROL_CON_SEGUNDO_FACTOR: Final = "administrador"
+"""El rol que, con la 2FA obligatoria, necesita `mfa` en el token (00 §9; 06 RF-SEG-011; 07 RF-API-002.CA5)."""
+
+
+def _exigir_segundo_factor(solicitud: Request, mfa: bool) -> None:
+    """403 `SEGUNDO_FACTOR_REQUERIDO` si la 2FA es obligatoria (`ABASTO_2FA_OBLIGATORIA`) y la sesión no verificó el código.
+
+    Defensa en profundidad: la web ya no deja pasar sin la segunda clave, pero un token sin `mfa` no abre el panel ni las rutas
+    de un Administrador aunque llegue directo a la API.
+    """
+    config = getattr(solicitud.app.state, "config", None)
+    if getattr(config, "segunda_clave_obligatoria", False) and not mfa:
+        raise ErrorAbasto(CodigoError.SEGUNDO_FACTOR_REQUERIDO)
+
+
+RUTAS_DE_USUARIO_SIN_SEGUNDO_FACTOR: Final = frozenset({"/api/v1/usuarios/yo/aceptar_terminos", "/api/v1/sesion/dispositivo"})
+"""Las mutaciones de usuario que un Administrador sin la segunda clave verificada puede hacer: aceptar los términos no cambia
+nada delicado y la web lo pide antes de la pantalla de la segunda clave. Anotar el dispositivo solo guarda su HMAC y avisa a la
+persona por correo: justo una sesión sin el código (contraseña robada, o Google sin la segunda clave) debe avisar."""
+_ADMINISTRA_ALGUNA = text(
+    "SELECT EXISTS (SELECT 1 FROM app.empresas_del_usuario(app.usuario_actual()) WHERE rol = :rol) AS administra"
+)
+
+
+async def _exigir_segundo_factor_en_mutacion_de_usuario(
+    solicitud: Request, motor: AsyncEngine, contexto: ContextoC7, es_super_admin: bool, mfa: bool
+) -> None:
+    """Revisión de seguridad A6: las rutas de usuario o de sesión no tienen empresa, pero quien administra alguna (o la
+    plataforma) no cambia su perfil, su empresa activa ni elimina su cuenta con una sesión sin la segunda clave (por ejemplo, un
+    ingreso con Google, que el plugin de Better Auth no detiene). Solo con la 2FA obligatoria y en métodos que escriben."""
+    config = getattr(solicitud.app.state, "config", None)
+    if not getattr(config, "segunda_clave_obligatoria", False) or mfa:
+        return
+    if solicitud.method in ("GET", "HEAD", "OPTIONS") or solicitud.url.path in RUTAS_DE_USUARIO_SIN_SEGUNDO_FACTOR:
+        return
+    if not es_super_admin:
+        async with adaptador.sesion_de_empresa(motor, contexto) as sesion:
+            administra = (await sesion.execute(_ADMINISTRA_ALGUNA, {"rol": ROL_CON_SEGUNDO_FACTOR})).scalar_one()
+        if not administra:
+            return
+    raise ErrorAbasto(CodigoError.SEGUNDO_FACTOR_REQUERIDO)
+
+
 Ambito = Literal["usuario", "sesion", "empresa", "plataforma"]
 
 
@@ -339,7 +392,8 @@ async def _resolver(
             raise RuntimeError("La ruta usa dos dependencias de contexto distintas.")
         return existente
     claims = await solicitud.app.state.verificador.verificar(token_de_la_solicitud(solicitud))
-    usuario_id = await _consultar_sesion(solicitud, claims)
+    usuario_id, segundo_factor_en, segundo_factor_activo = await _consultar_sesion(solicitud, claims)
+    mfa = claims.mfa and segundo_factor_en is not None
     empresa_actual.set(None if claims.emp is None else str(claims.emp))
     usuario_actual.set(str(usuario_id))
     await _consumir_tasa_general(solicitud, usuario_id)
@@ -372,6 +426,7 @@ async def _resolver(
                 mensaje="No tienes permiso para ver esta página.",
                 detalle={"accion": _AccionPlataforma},
             )
+        _exigir_segundo_factor(solicitud, mfa)
         contexto = _contexto_c7(
             empresa_id=None,
             usuario_id=usuario_id,
@@ -382,6 +437,7 @@ async def _resolver(
         )
     elif ambito == "empresa" and lectura.es_super_admin and solicitud.headers.get(soporte.CABECERA):
         # Modo soporte (B2; 01 RF-ADM-041; 07 RF-API-002.CA3): empresa y alcance salen del acceso autorizado, no del token.
+        _exigir_segundo_factor(solicitud, mfa)
         acceso = await soporte.resolver(
             motor,
             _contexto_c7(
@@ -411,6 +467,8 @@ async def _resolver(
             )
         _verificar_estado(lectura, admitir)
         assert lectura.membresia_id is not None and lectura.rol is not None
+        if lectura.rol == ROL_CON_SEGUNDO_FACTOR:
+            _exigir_segundo_factor(solicitud, mfa)
         sucursales: Literal["todas"] | tuple[UUID, ...] = TODAS
         if lectura.rol == ROL_RESOLUCION_MEMBRESIA:
             sucursales = await _sucursales_del_encargado(
@@ -430,6 +488,7 @@ async def _resolver(
         contexto = _contexto_c7(
             empresa_id=None, usuario_id=usuario_id, rol=RolContexto.USUARIO, sucursal_ids=TODAS, actor_tipo=actor
         )
+        await _exigir_segundo_factor_en_mutacion_de_usuario(solicitud, motor, contexto, lectura.es_super_admin, mfa)
         if ambito == "sesion" and lectura.membresia_estado == "activa":
             membresia_id, empresa_estado, programada = (
                 lectura.membresia_id,
@@ -452,6 +511,9 @@ async def _resolver(
         eliminacion_programada_en=programada,
         emp=claims.emp,
         sa=claims.sa,
+        mfa=mfa,
+        mfa_en=segundo_factor_en if mfa else None,
+        segundo_factor_activo=segundo_factor_activo,
     )
     solicitud.state.contexto_solicitud = resuelto
     solicitud.state.contexto_ambito = (ambito, terminos_pendientes)
@@ -533,3 +595,43 @@ def abrir_transaccion(solicitud: Request, contexto: ContextoSolicitud) -> Abstra
     if contexto.contexto.es_plataforma:
         return adaptador.sesion_de_plataforma(motor, contexto.contexto)
     return adaptador.sesion_de_empresa(motor, contexto.contexto)
+
+
+async def identidad_de_persona(motor: AsyncEngine, usuario_id: UUID, empresa_id: UUID) -> ContextoSolicitud:
+    """La identidad de una persona en su empresa sin token: para el webhook de WhatsApp o Teams, que ya validó el remitente.
+
+    Exige la membresía activa, la empresa `activa` y los términos al día, igual que una ruta de empresa. No hay sesión (`sid`
+    vacío) ni reautenticación: con esta identidad solo se responde un aviso de un solo uso.
+    """
+    lectura = _exigir_membresia_activa(await _consultar_membresia(motor, usuario_id, empresa_id))
+    _verificar_estado(lectura, None)
+    if lectura.terminos_version != lectura.terminos_vigente:
+        raise _error_de_terminos(lectura.terminos_vigente)
+    assert lectura.membresia_id is not None and lectura.rol is not None
+    sucursales: Literal["todas"] | tuple[UUID, ...] = TODAS
+    if lectura.rol == ROL_RESOLUCION_MEMBRESIA:
+        sucursales = await _sucursales_del_encargado(
+            motor, usuario_id, empresa_id, lectura.membresia_id, lectura.sucursales_activas
+        )
+    contexto = _contexto_c7(empresa_id=empresa_id, usuario_id=usuario_id, rol=RolContexto(lectura.rol), sucursal_ids=sucursales)
+    await _exigir_prueba_vigente(motor, contexto)
+    return ContextoSolicitud(
+        contexto=contexto,
+        usuario_id=usuario_id,
+        auth_user_id="",
+        sid="",
+        es_super_admin=lectura.es_super_admin,
+        terminos_pendientes=False,
+        terminos_version_vigente=lectura.terminos_vigente,
+        reauth_en=None,
+        ultimo_acceso_en=lectura.ultimo_acceso_en,
+        membresia_id=lectura.membresia_id,
+        empresa_estado=lectura.empresa_estado,
+        eliminacion_programada_en=lectura.eliminacion_programada_en,
+        emp=empresa_id,
+    )
+
+
+def contexto_sin_empresa() -> ContextoC7:
+    """El contexto mínimo (`usuario`, sin empresa ni persona) con que se llaman las funciones de puerta del webhook."""
+    return _contexto_c7(empresa_id=None, usuario_id=None, rol=RolContexto.USUARIO, sucursal_ids=TODAS)

@@ -1,13 +1,13 @@
 import "server-only";
 
 // Better Auth en el servidor de la web (06 RF-SEG-009, RF-SEG-010, RF-ARQ-005). Es la única configuración que corre: `esquema.ts`
-// solo genera el DDL. Los plugins y los campos adicionales son los mismos que los de `esquema.ts`, sin `twoFactor` (C3).
+// solo genera el DDL. Los plugins y los campos adicionales son los mismos que los de `esquema.ts`, con `twoFactor` desde B10.
 import { randomUUID } from "node:crypto";
 
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { admin, genericOAuth, getJwtToken, jwt, type JwtOptions, organization } from "better-auth/plugins";
+import { admin, genericOAuth, getJwtToken, jwt, type JwtOptions, organization, twoFactor } from "better-auth/plugins";
 import { Pool, types } from "pg";
 
 import { cuentaBloqueada, limpiarIntentos, registrarIntentoFallido } from "./bloqueo";
@@ -33,8 +33,13 @@ const RUTA_INGRESO = "/sign-in/email";
 const RUTA_REGISTRO = "/sign-up/email";
 const RUTA_CAMBIO_CONTRASENA = "/change-password";
 const RUTA_RESTABLECER = "/reset-password";
-/** Las rutas que abren una sesión nueva (no las que solo la renuevan o cambian la empresa activa): anotan el dispositivo. */
-export const RUTAS_DE_ENTRADA: ReadonlySet<string> = new Set([RUTA_INGRESO, "/callback/:id", "/verify-email"]);
+/** Las rutas de Better Auth que verifican un código de la segunda clave (TOTP o de respaldo). */
+const RUTAS_CODIGO_SEGUNDA_CLAVE = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
+/**
+ * Las rutas que abren una sesión nueva (no las que solo la renuevan o cambian la empresa activa): anotan el dispositivo. Con la
+ * segunda clave (B10) la sesión nace al verificar el código, así que esas dos también cuentan.
+ */
+export const RUTAS_DE_ENTRADA: ReadonlySet<string> = new Set([RUTA_INGRESO, "/callback/:id", "/verify-email", ...RUTAS_CODIGO_SEGUNDA_CLAVE]);
 const PREFIJO_RESTABLECIMIENTO = "reset-password:";
 const SEGUNDOS_POR_MINUTO = 60;
 const SEGUNDOS_POR_HORA = 3600;
@@ -52,20 +57,38 @@ const SIN_TOKENS_DE_PROVEEDOR = {
   refreshTokenExpiresAt: null,
 };
 
-/** Lo que lleva el token para la API (06 RF-ARQ-005.CA1, con `reauth_en` en lugar de `mfa` y `mfa_en`, D15). */
-export type PayloadToken = { sid: string; emp: string | null; sa: boolean; reauth_en: number | null; jti: string };
+/** Lo que lleva el token para la API (06 RF-ARQ-005.CA1): `reauth_en` (D15) y, desde B10, `mfa` y `mfa_en` (RF-SEG-011.CA9). */
+export type PayloadToken = {
+  sid: string;
+  emp: string | null;
+  sa: boolean;
+  reauth_en: number | null;
+  mfa: boolean;
+  mfa_en: number | null;
+  jti: string;
+};
+
+const segundos = (fecha: Date | null) => (fecha ? Math.floor(fecha.getTime() / 1000) : null);
 
 /** `reauth_en` es un NumericDate (segundos Unix enteros, RFC 7519, como `iat`) o `null`; `jti` es un UUID v4 (decisión 14.14). */
 export function payloadDelToken(
   usuario: { role?: string | null },
-  sesion: { id: string; activeOrganizationId?: string | null; reautenticado_en?: Date | null },
+  sesion: {
+    id: string;
+    activeOrganizationId?: string | null;
+    reautenticado_en?: Date | null;
+    segundo_factor_verificado_en?: Date | null;
+  },
 ): PayloadToken {
   const reautenticado = sesion.reautenticado_en ? new Date(sesion.reautenticado_en) : null;
+  const segundoFactor = sesion.segundo_factor_verificado_en ? new Date(sesion.segundo_factor_verificado_en) : null;
   return {
     sid: sesion.id,
     emp: sesion.activeOrganizationId ?? null,
     sa: usuario.role === "admin",
-    reauth_en: reautenticado ? Math.floor(reautenticado.getTime() / 1000) : null,
+    reauth_en: segundos(reautenticado),
+    mfa: segundoFactor !== null,
+    mfa_en: segundos(segundoFactor),
     jti: randomUUID(),
   };
 }
@@ -354,10 +377,24 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (RUTAS_CODIGO_SEGUNDA_CLAVE.has(ctx.path)) {
+          // B10 (06 RF-SEG-011.CA9 y RF-SEG-012): un código válido deja la marca en la sesión que lo verificó (al entrar, la nueva;
+          // al activar, la que Better Auth crea; al reautenticar, la misma). Vale como segundo factor y como reautenticación.
+          const devuelto = ctx.context.returned;
+          if (isAPIError(devuelto) || typeof devuelto !== "object" || devuelto === null) return;
+          const token = ctx.context.newSession?.session.token ?? (devuelto as { token?: unknown }).token;
+          if (typeof token !== "string" || !token) return;
+          await dependencias.pool.query(
+            "UPDATE session SET segundo_factor_verificado_en = now(), reautenticado_en = now() WHERE token = $1",
+            [token],
+          );
+        }
         // Toda sesión nueva (correo y contraseña, Google, verificar el correo) anota el navegador en el servidor, con las cabeceras
         // de esta petición: el aviso de dispositivo nuevo no depende de la pantalla de entrada (proto/correos).
         const nueva = ctx.context.newSession;
-        if (nueva && RUTAS_DE_ENTRADA.has(ctx.path) && !esFalla(ctx.context.returned)) {
+        // Con la segunda clave el ingreso devuelve `twoFactorRedirect` y esa sesión no sirve: se anota al verificar el código.
+        const pideCodigo = (ctx.context.returned as { twoFactorRedirect?: unknown } | null)?.twoFactorRedirect === true;
+        if (nueva && RUTAS_DE_ENTRADA.has(ctx.path) && !esFalla(ctx.context.returned) && !pideCodigo) {
           try {
             const token = await getJwtToken({ ...ctx, context: { ...ctx.context, session: nueva } } as typeof ctx, opcionesJwt);
             await anotarDispositivo({ urlApi: config.urlApi }, token, ctx.headers ?? new Headers());
@@ -393,6 +430,14 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true }),
       admin({ adminRoles: ["admin"], defaultRole: "user" }),
       jwt(opcionesJwt),
+      // B10: segunda clave TOTP (6 dígitos, 30 s) con 10 códigos de respaldo. Activarla pide la contraseña y un primer código
+      // (no se salta la verificación). Sin «recordar este equipo»: cada ingreso pide el código. El secreto queda cifrado.
+      twoFactor({
+        issuer: "Abasto",
+        skipVerificationOnEnable: false,
+        totpOptions: { digits: 6, period: 30 },
+        backupCodeOptions: { amount: 10, length: 10 },
+      }),
       nextCookies(),
       // Solo local con ABASTO_OAUTH_SIMULADO=1 (oauth_simulado.ts); fuera de local la lista es vacía y el plugin no se agrega. El tipo
       // queda como tupla vacía para no tocar la inferencia de `auth.api` (el plugin no agrega rutas).

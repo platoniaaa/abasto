@@ -19,8 +19,9 @@ from pydantic import BaseModel, Field
 
 from abasto_api.abastin import matutino
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.reautenticacion import verificar_reautenticacion_con_codigo
 from abasto_api.canales import entrega
-from abasto_api.canales.mensajeria import CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp
+from abasto_api.canales.mensajeria import CanalMensajeria, CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp
 from abasto_api.compras import aprobacion, comprador
 from abasto_api.compras.proveedor_confirma import AvisoDueno
 from abasto_api.controles import dependencias_de_empresa
@@ -114,7 +115,7 @@ def web_url_base(solicitud: Request) -> str:
         return WEB_URL_DEFECTO
 
 
-def canal_whatsapp(solicitud: Request) -> WhatsAppSimulado | None:
+def canal_whatsapp(solicitud: Request) -> CanalMensajeria | None:
     try:
         return crear_canal_whatsapp(_ambiente(solicitud))
     except CanalNoDisponible:
@@ -165,14 +166,36 @@ async def ver_configuracion(solicitud: Request) -> ConfigAprobacionSalida:
     return await _salida(solicitud, config)
 
 
+def _como_conjunto(aprobadores: Sequence[UUID] | None) -> frozenset[UUID] | None:
+    """`None` es «todos los que aprueban»; una lista, esas personas sin importar el orden."""
+    return None if aprobadores is None else frozenset(aprobadores)
+
+
 @enrutador.put(
     "/abastin/aprobacion", response_model=ConfigAprobacionSalida, dependencies=dependencias_de_empresa(Accion.EMPRESA_EDITAR)
 )
 async def guardar_configuracion(
     solicitud: Request, cuerpo: ConfigAprobacionEntrada, revision: Annotated[int, Depends(exigir_if_match)]
 ) -> ConfigAprobacionSalida:
-    """El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió)."""
+    """El dueño elige canal, aprobadores, monto máximo, días y hora; `If-Match` con la `revision` que vio (412 si cambió).
+
+    Cambiar el canal, el monto máximo o quiénes aprueban (sumar a otra persona, sacar al dueño o volver a «todos») es una acción
+    delicada (B10; revisión de seguridad A5): pide el código de la segunda clave (o la contraseña de quien no la tiene ni la
+    necesita) de hace `reautenticacion_vigencia_minutos` o menos. Los días y la hora de la revisión no la piden.
+    """
+    claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        antes = await aprobacion.leer(sesion)
+        if (
+            antes.canal != cuerpo.canal
+            or antes.monto_maximo_clp != cuerpo.monto_maximo_clp
+            or _como_conjunto(antes.aprobadores) != _como_conjunto(cuerpo.aprobadores)
+        ):
+            verificar_reautenticacion_con_codigo(
+                _identidad(solicitud),
+                claves.reautenticacion_vigencia_minutos,
+                bool(getattr(solicitud.app.state.config, "segunda_clave_obligatoria", False)),
+            )
         config = await aprobacion.guardar(
             sesion,
             canal=cuerpo.canal,
@@ -283,6 +306,7 @@ async def bandeja_whatsapp(solicitud: Request) -> list[MensajeWhatsApp]:
     if empresa_id is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     canal = crear_canal_whatsapp("local")
+    assert isinstance(canal, WhatsAppSimulado)  # en local siempre es el simulado
     return [
         MensajeWhatsApp(
             id=m["id"],

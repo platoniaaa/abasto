@@ -822,7 +822,6 @@ FUNCIONES_PENDIENTES: Mapping[str, str] = {
     "app.purgar_idempotencia": "B3",
     "app.purgar_auditoria": "B3",
     "app.purgar_better_auth": "B3",
-    "app.restablecer_segundo_factor": "B10",
 }
 """Funciones de 07 §3.3.4 que aún no existen: nombre -> bloque que la crea (D22 del plan B1).
 

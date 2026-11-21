@@ -7,6 +7,7 @@ import { puedo } from "../../../lib/rol";
 
 import { ajustarLinea, aprobar, enviarCorreo, enviarSeguimiento, guardarCorreo, rechazar, revisarAhora } from "./acciones";
 import { ConfigAprobacionAbastin } from "./ConfigAprobacion";
+import { MisCanales } from "./MisCanales";
 import { type Actividad, type Bandeja, type Propuesta, type Seguimiento, esperaAprobacion, fechaCl, fechaHoraCl } from "./tipos";
 
 const ESTADOS: Record<string, string> = {
@@ -318,6 +319,7 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
       </section>
       {actividad.ok && <ActividadAbastin a={actividad.datos} />}
       {empresa && <ConfigAprobacionAbastin />}
+      {empresa && <MisCanales />}
     </>
   );
 }

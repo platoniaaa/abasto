@@ -3,15 +3,16 @@ import { CAMPOS_ADICIONALES } from "./campos";
 import { auth, SECRETO_SOLO_PARA_GENERAR } from "./esquema";
 
 describe("RF-SEG-009.CA2 · esquema de Better Auth, solo para generar el DDL", () => {
-  it("RF-SEG-009.CA2 carga solo organization, admin y jwt, sin twoFactor (C3)", () => {
-    expect(auth.options.plugins?.map((plugin) => plugin.id)).toEqual(["organization", "admin", "jwt"]);
+  it("RF-SEG-009.CA2 carga organization, admin, jwt y two-factor (B10)", () => {
+    expect(auth.options.plugins?.map((plugin) => plugin.id)).toEqual(["organization", "admin", "jwt", "two-factor"]);
   });
 
-  it("RF-BD-026.CA1 declara los campos adicionales de D15 y D29 y ninguno más", () => {
+  it("RF-BD-026.CA1 declara los campos adicionales de D15, D29 y B10 (RF-SEG-011.CA9) y ninguno más", () => {
     expect(Object.keys(CAMPOS_ADICIONALES.user)).toEqual(["terminos_version", "terminos_aceptados_en"]);
-    expect(Object.keys(CAMPOS_ADICIONALES.session)).toEqual(["reautenticado_en"]);
+    expect(Object.keys(CAMPOS_ADICIONALES.session)).toEqual(["reautenticado_en", "segundo_factor_verificado_en"]);
     expect(CAMPOS_ADICIONALES.user.terminos_aceptados_en.type).toBe("date");
     expect(CAMPOS_ADICIONALES.session.reautenticado_en.type).toBe("date");
+    expect(CAMPOS_ADICIONALES.session.segundo_factor_verificado_en.type).toBe("date");
     expect(CAMPOS_ADICIONALES.user.terminos_version.required).toBe(false);
   });
 
