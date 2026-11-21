@@ -5,20 +5,25 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { Aviso } from "../../../../componentes/Aviso";
-import { llamarBaja } from "../../../../lib/correo_baja";
+import { errorDeBaja, llamarBaja } from "../../../../lib/correo_baja";
 
 export const metadata: Metadata = { title: "Dejar de recibir un correo · Abasto", robots: { index: false, follow: false } };
 
 async function aplicar(token: string) {
   "use server";
   const r = await llamarBaja("aplicar", token);
-  redirect(`/correo/baja?token=${encodeURIComponent(token)}&${r.ok ? "hecho=1" : `error=${encodeURIComponent(r.mensaje)}`}`);
+  // Sin texto en la URL: al volver, la consulta lee de la base si ya no lo recibe; un error va como código (`errorDeBaja`).
+  redirect(`/correo/baja?token=${encodeURIComponent(token)}${r.ok ? "" : "&error=1"}`);
 }
 
-/** GET muestra qué correo opcional se apaga y pide confirmar; el botón aplica la baja. Los correos esenciales no se apagan. */
-export default async function BajaCorreo({ searchParams }: { searchParams: Promise<{ token?: string; hecho?: string; error?: string }> }) {
-  const { token = "", hecho, error } = await searchParams;
+/**
+ * GET muestra qué correo opcional se apaga y pide confirmar; el botón aplica la baja. Los correos esenciales no se apagan.
+ * «Listo» sale de la consulta (la persona ya no recibe la categoría), nunca de un parámetro de la URL, y el error es un código.
+ */
+export default async function BajaCorreo({ searchParams }: { searchParams: Promise<{ token?: string; error?: string }> }) {
+  const { token = "", error: codigoError } = await searchParams;
   const r = await llamarBaja("consultar", token);
+  const error = errorDeBaja(codigoError);
   if (!r.ok) {
     return (
       <>
@@ -30,7 +35,7 @@ export default async function BajaCorreo({ searchParams }: { searchParams: Promi
       </>
     );
   }
-  if (hecho) {
+  if (!r.activo) {
     return (
       <>
         <h1>Listo</h1>

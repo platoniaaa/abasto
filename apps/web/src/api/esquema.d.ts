@@ -659,7 +659,7 @@ export interface paths {
         put?: never;
         /**
          * Consultar Baja
-         * @description Qué categoría apaga el enlace, para la página de confirmación. No escribe nada.
+         * @description Qué categoría apaga el enlace y si la persona todavía la recibe, para la página de confirmación. No escribe nada.
          */
         post: operations["consultar_baja_api_v1_correo_baja_consultar_post"];
         delete?: never;
@@ -2083,6 +2083,8 @@ export interface paths {
         /**
          * Anotar Dispositivo
          * @description Anota el navegador con que entró la persona (solo su HMAC) y, si es nuevo, encola el aviso por correo.
+         *
+         *     Las huellas se leen antes de purgar: una cuenta cuyas huellas vencieron todas no es una «primera entrada».
          */
         post: operations["anotar_dispositivo_api_v1_sesion_dispositivo_post"];
         delete?: never;
@@ -2876,6 +2878,11 @@ export interface components {
         };
         /** BajaConsultada */
         BajaConsultada: {
+            /**
+             * Activo
+             * @default true
+             */
+            activo: boolean;
             /** Categoria */
             categoria: string;
             /** Mensaje */

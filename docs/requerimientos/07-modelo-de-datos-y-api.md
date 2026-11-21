@@ -642,9 +642,9 @@ Solo escriben el trigger `app.espejo_usuario` y la API en `ultimo_acceso_en`, `u
 |---|---|---|---|
 | `usuario_id` | `uuid` | no | FK `usuario` (borrado en cascada). Único `(usuario_id, huella)` |
 | `huella` | `text` | no | HMAC-SHA256 en hex (64) del navegador legible y la red amplia, con clave derivada de `CURSOR_CLAVE_HMAC`. Ni IP ni user agent en claro |
-| `visto_en` | `timestamptz` | no | Última entrada. Las de más de 180 días se purgan al entrar |
+| `visto_en` | `timestamptz` | no | Última entrada. Las de más de 180 días se purgan al entrar y en `correo.diario`, salvo la más reciente de cada persona (marca de que la cuenta tuvo dispositivos: una cuenta dormida que vuelve avisa). Se borran todas al eliminar la cuenta |
 
-Índice: `(visto_en)`. Solo la API con `app.usuario_actual()`; la usa el correo «entraste desde un dispositivo nuevo».
+Índice: `(visto_en)`. La API con `app.usuario_actual()` (la anota el gancho de entrada de Better Auth); el trabajador, en contexto de plataforma, solo lee `id`, `usuario_id` y `visto_en` y borra (la purga). La usa el correo «entraste desde un dispositivo nuevo», que es de la cuenta (sin `empresa_id`).
 
 **`membresia`** · [T] [AE] · RLS: E, Sp, Pl-L
 

@@ -34,6 +34,8 @@ _ADMINISTRADORES_ACTIVOS = text(
     "AND estado = 'activa' FOR UPDATE"
 )
 _BORRAR = text("SELECT app.borrar_cuenta_usuario(app.usuario_actual())")
+_OLVIDAR_DISPOSITIVOS = text("DELETE FROM abasto.dispositivo_conocido WHERE usuario_id = app.usuario_actual()")
+"""Ley 21.719: las huellas de los navegadores se borran con la cuenta (también las purga `correo.diario`)."""
 _ELIMINADO_EN = text("SELECT eliminado_en FROM abasto.usuario WHERE id = app.usuario_actual()")
 
 
@@ -111,6 +113,7 @@ async def eliminar_cuenta(motor: AsyncEngine, identidad: ContextoSolicitud, corr
     eliminado_en: datetime
     try:
         async with sesion_de_empresa(motor, contexto_de_usuario_de(identidad)) as sesion:
+            await sesion.execute(_OLVIDAR_DISPOSITIVOS)
             await sesion.execute(_BORRAR)
             eliminado_en = (await sesion.execute(_ELIMINADO_EN)).scalar_one()
     except DBAPIError as error:  # dos Administradores que se dan de baja a la vez: lo rechaza el disparador diferido

@@ -657,6 +657,11 @@
       },
       "BajaConsultada": {
         "properties": {
+          "activo": {
+            "default": true,
+            "title": "Activo",
+            "type": "boolean"
+          },
           "categoria": {
             "title": "Categoria",
             "type": "string"
@@ -8710,7 +8715,7 @@
     },
     "/api/v1/correo/baja/consultar": {
       "post": {
-        "description": "Qué categoría apaga el enlace, para la página de confirmación. No escribe nada.",
+        "description": "Qué categoría apaga el enlace y si la persona todavía la recibe, para la página de confirmación. No escribe nada.",
         "operationId": "consultar_baja_api_v1_correo_baja_consultar_post",
         "requestBody": {
           "content": {
@@ -12840,7 +12845,7 @@
     },
     "/api/v1/sesion/dispositivo": {
       "post": {
-        "description": "Anota el navegador con que entró la persona (solo su HMAC) y, si es nuevo, encola el aviso por correo.",
+        "description": "Anota el navegador con que entró la persona (solo su HMAC) y, si es nuevo, encola el aviso por correo.\n\nLas huellas se leen antes de purgar: una cuenta cuyas huellas vencieron todas no es una «primera entrada».",
         "operationId": "anotar_dispositivo_api_v1_sesion_dispositivo_post",
         "requestBody": {
           "content": {

@@ -4,7 +4,7 @@ import { llamarBaja } from "../../../../../lib/correo_baja";
 export async function POST(peticion: Request): Promise<Response> {
   const token = new URL(peticion.url).searchParams.get("token") ?? "";
   const r = await llamarBaja("aplicar", token);
-  return new Response(r.ok ? r.mensaje : r.mensaje, {
+  return new Response(r.mensaje, {
     status: r.ok ? 200 : 400,
     headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
   });

@@ -2,8 +2,11 @@
 
 Lo usan el trabajo diario y los disparadores por evento (`abasto_api.trabajos.correos_ciclo`). Cada envío lleva su clave
 `tipo:empresa:sujeto:etapa` en `envio_correo.clave_idempotencia` (índice único): la fila se crea antes de llamar al adaptador, así
-que dos pasadas del trabajador, o un trabajo que se repite, no mandan dos veces la misma etapa. Una fila que quedó `en_cola` (el
-proceso cayó a medio envío, o el proveedor falló) se reintenta en otra pasada hasta `MAX_INTENTOS`, y luego queda `fallida`.
+que dos pasadas del trabajador, o un trabajo que se repite, no mandan dos veces la misma etapa. Tomar la fila es un plazo
+(`PLAZO_TOMA_MINUTOS`): mientras una pasada la tiene tomada (está enviando), otra que corre a la vez la ve `EN_CURSO` y no la
+reenvía. Una fila que quedó `en_cola` (el proveedor falló, o el proceso cayó a medio envío) se retoma cuando vence el plazo, hasta
+`MAX_INTENTOS`, y luego queda `fallida`. Los diarios los retoma la pasada siguiente; los de evento, el reintento del trabajo
+`correo.evento` (`ResultadoCiclo.PENDIENTE`).
 
 Las plantillas opcionales (`CATEGORIA_OPCIONAL`) respetan la preferencia de la persona (`correo.{categoria}` en
 `preferencia_aviso`, leída con `app.preferencias_correo`, que la empresa del contexto limita a sus miembros) y llevan el enlace
@@ -31,6 +34,12 @@ from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo, cont
 
 MAX_INTENTOS = 5
 """Las pasadas que se intenta un correo del ciclo antes de dejarlo `fallido` (como `correo_reintentos_max`)."""
+PLAZO_TOMA_MINUTOS = 15
+"""Cuánto dura tomada una fila `en_cola` desde su último cambio: antes de eso, otra pasada no la retoma (puede estar enviándose).
+
+Si el proceso cae justo después de que el proveedor aceptó el correo, al vencer el plazo se manda otra vez (al menos una vez): el
+adaptador lleva `clave_idempotencia` para que el proveedor lo descarte. TODO(definitiva): confirmar la idempotencia del proveedor.
+"""
 
 
 class ResultadoCiclo(StrEnum):
@@ -39,7 +48,12 @@ class ResultadoCiclo(StrEnum):
     OMITIDO_YA_ENVIADO = "omitido_ya_enviado"
     OMITIDO_POR_PREFERENCIA = "omitido_por_preferencia"
     OMITIDO_SIN_CLAVE_DE_BAJA = "omitido_sin_clave_de_baja"
+    EN_CURSO = "en_curso"
+    """Otra pasada tiene la fila tomada (dentro del plazo): esta no la manda."""
+    PENDIENTE = "pendiente"
+    """El proveedor falló de forma temporal: la fila sigue `en_cola` y se reintenta cuando vence el plazo."""
     FALLIDO = "fallido"
+    """Falla permanente o sin más intentos: la fila queda `fallida`."""
 
 
 @dataclass(frozen=True)
@@ -85,11 +99,23 @@ _TOMAR = text(
     RETURNING id
     """
 )
-_EXISTENTE = text("SELECT id, estado, intentos FROM abasto.envio_correo WHERE clave_idempotencia = :clave FOR UPDATE")
+_RETOMAR = text(
+    """
+    UPDATE abasto.envio_correo SET intentos = intentos + 1
+     WHERE clave_idempotencia = :clave AND estado = 'en_cola'
+       AND intentos < :maximo AND actualizado_en < now() - make_interval(mins => :plazo)
+    RETURNING id, intentos
+    """
+)
+_ESTADO = text("SELECT estado FROM abasto.envio_correo WHERE clave_idempotencia = :clave")
 
 
-async def _tomar(sesion: AsyncSession, envio: EnvioCiclo) -> UUID | None:
-    """La fila de este envío, nueva o reintentada; `None` si ya salió o ya se dio por perdida."""
+async def _tomar(sesion: AsyncSession, envio: EnvioCiclo) -> tuple[UUID, int] | ResultadoCiclo:
+    """(fila, intentos) de este envío, nueva o retomada; o por qué no se manda ahora.
+
+    Retomar es un solo `UPDATE` con la condición del plazo: si dos pasadas llegan a la vez, la segunda espera el candado de la
+    fila, vuelve a evaluar la condición (el `UPDATE` de la primera ya movió `actualizado_en`) y no la toma.
+    """
     nueva = (
         await sesion.execute(
             _TOMAR,
@@ -104,12 +130,13 @@ async def _tomar(sesion: AsyncSession, envio: EnvioCiclo) -> UUID | None:
         )
     ).first()
     if nueva is not None:
-        return UUID(str(nueva.id))
-    fila = (await sesion.execute(_EXISTENTE, {"clave": envio.clave})).first()
-    if fila is None or fila.estado != "en_cola":
-        return None
-    await sesion.execute(text("UPDATE abasto.envio_correo SET intentos = intentos + 1 WHERE id = :id"), {"id": fila.id})
-    return UUID(str(fila.id))
+        return UUID(str(nueva.id)), 1
+    parametros = {"clave": envio.clave, "plazo": PLAZO_TOMA_MINUTOS, "maximo": MAX_INTENTOS}
+    retomada = (await sesion.execute(_RETOMAR, parametros)).first()
+    if retomada is not None:
+        return UUID(str(retomada.id)), int(retomada.intentos)
+    estado = (await sesion.execute(_ESTADO, {"clave": envio.clave})).scalar()
+    return ResultadoCiclo.EN_CURSO if estado == "en_cola" else ResultadoCiclo.OMITIDO_YA_ENVIADO
 
 
 async def enviar_del_ciclo(
@@ -120,7 +147,7 @@ async def enviar_del_ciclo(
     trabajo_id: str,
     ahora: datetime | None = None,
 ) -> ResultadoCiclo:
-    """Manda `envio` una sola vez por clave. No lanza por fallas del proveedor: quedan en la fila y se reintenta después."""
+    """Manda `envio` una sola vez por clave. No lanza por fallas del proveedor: quedan en la fila (`PENDIENTE` o `FALLIDO`)."""
     datos = dict(envio.datos)
     baja: str | None = None
     opcional = envio.plantilla in CATEGORIA_OPCIONAL
@@ -134,12 +161,10 @@ async def enviar_del_ciclo(
     async with _sesion(motor, envio.empresa_id, trabajo_id) as sesion:  # type: ignore[attr-defined]
         if opcional and not await quiere_el_opcional(sesion, envio.usuario_id, envio.plantilla):
             return ResultadoCiclo.OMITIDO_POR_PREFERENCIA
-        envio_id = await _tomar(sesion, envio)
-        if envio_id is None:
-            return ResultadoCiclo.OMITIDO_YA_ENVIADO
-        intentos = (
-            await sesion.execute(text("SELECT intentos FROM abasto.envio_correo WHERE id = :id"), {"id": envio_id})
-        ).scalar_one()
+        tomada = await _tomar(sesion, envio)
+    if isinstance(tomada, ResultadoCiclo):
+        return tomada
+    envio_id, intentos = tomada
     mensaje = MensajeCorreo(
         plantilla=envio.plantilla,
         destinatario=envio.destinatario,
@@ -165,7 +190,7 @@ async def enviar_del_ciclo(
                 ),
                 {"id": envio_id, "codigo": error.codigo, "agotado": agotado},
             )
-        return ResultadoCiclo.FALLIDO
+        return ResultadoCiclo.FALLIDO if agotado else ResultadoCiclo.PENDIENTE
     async with _sesion(motor, envio.empresa_id, trabajo_id) as sesion:  # type: ignore[attr-defined]
         await sesion.execute(
             text(

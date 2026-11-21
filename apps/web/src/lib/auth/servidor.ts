@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { admin, jwt, organization } from "better-auth/plugins";
+import { admin, getJwtToken, jwt, type JwtOptions, organization } from "better-auth/plugins";
 import { Pool, types } from "pg";
 
 import { cuentaBloqueada, limpiarIntentos, registrarIntentoFallido } from "./bloqueo";
@@ -16,6 +16,7 @@ import { guardarEnlaceLocal } from "./enlace_local";
 import { CLAVES_AUTH } from "./claves_auth.generado";
 import { type ConfiguracionAuth, cookiesSeguras, leerConfiguracionAuth } from "./configuracion_auth";
 import { codigoProblemaDeContrasena, LARGO_MAX_CONTRASENA, mensajeDelProblema } from "./contrasena";
+import { anotarDispositivo } from "./dispositivo";
 import { type AdaptadorCorreoWeb, adaptadorCorreoDelEntorno, correoDeVerificacion } from "./correo_auth";
 import { CODIGO_GOOGLE_SIN_VERIFICAR } from "./errores";
 import { puedeEnviarCorreoCuenta, REGLAS_TASA_BETTER_AUTH } from "./tasa";
@@ -30,6 +31,8 @@ const RUTA_INGRESO = "/sign-in/email";
 const RUTA_REGISTRO = "/sign-up/email";
 const RUTA_CAMBIO_CONTRASENA = "/change-password";
 const RUTA_RESTABLECER = "/reset-password";
+/** Las rutas que abren una sesión nueva (no las que solo la renuevan o cambian la empresa activa): anotan el dispositivo. */
+export const RUTAS_DE_ENTRADA: ReadonlySet<string> = new Set([RUTA_INGRESO, "/callback/:id", "/verify-email"]);
 const PREFIJO_RESTABLECIMIENTO = "reset-password:";
 const ALCANCES_DE_GOOGLE = ["openid", "email", "profile"];
 const SEGUNDOS_POR_MINUTO = 60;
@@ -81,6 +84,11 @@ export function crearPoolAuth(config: ConfiguracionAuth): Pool {
   });
 }
 
+/** Un error de verdad; la redirección con que terminan Google y la verificación del correo también es un `APIError` (302). */
+export function esFalla(devuelto: unknown): boolean {
+  return isAPIError(devuelto) && !(devuelto.statusCode >= 300 && devuelto.statusCode < 400);
+}
+
 function credencialesInvalidas(): APIError {
   return new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
 }
@@ -118,6 +126,17 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
   }
   // Lo que se hashea para igualar el costo de una comparación real, sin hashear un cuerpo arbitrariamente largo.
   const paraHashear = (clave: unknown) => (typeof clave === "string" ? clave.slice(0, LARGO_MAX_CONTRASENA + 1) : "");
+  const opcionesJwt: JwtOptions = {
+    jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" } },
+    jwt: {
+      issuer: config.urlWeb,
+      audience: AUDIENCIA_API,
+      expirationTime: `${CLAVES_AUTH.jwt_api_vigencia_minutos}m`,
+      definePayload: ({ user, session }) => payloadDelToken(user as { role?: string | null }, session),
+    },
+    // 06 RF-ARQ-005.CA2: `get-session` no devuelve la cabecera `set-auth-jwt`; el token se pide con `auth.api.getToken` (decisión 14.1).
+    disableSettingJwtHeader: true,
+  };
   return betterAuth({
     baseURL: config.urlWeb,
     secret: config.secreto,
@@ -290,6 +309,17 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
+        // Toda sesión nueva (correo y contraseña, Google, verificar el correo) anota el navegador en el servidor, con las cabeceras
+        // de esta petición: el aviso de dispositivo nuevo no depende de la pantalla de entrada (proto/correos).
+        const nueva = ctx.context.newSession;
+        if (nueva && RUTAS_DE_ENTRADA.has(ctx.path) && !esFalla(ctx.context.returned)) {
+          try {
+            const token = await getJwtToken({ ...ctx, context: { ...ctx.context, session: nueva } } as typeof ctx, opcionesJwt);
+            await anotarDispositivo({ urlApi: config.urlApi }, token, ctx.headers ?? new Headers());
+          } catch (error) {
+            console.error(`auth: no se pudo anotar el dispositivo (${error instanceof Error ? error.name : "desconocido"})`);
+          }
+        }
         if (ctx.path !== RUTA_INGRESO && ctx.path !== RUTA_CAMBIO_CONTRASENA) return;
         const devuelto = ctx.context.returned;
         const esIngreso = ctx.path === RUTA_INGRESO;
@@ -317,17 +347,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
     plugins: [
       organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true }),
       admin({ adminRoles: ["admin"], defaultRole: "user" }),
-      jwt({
-        jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" } },
-        jwt: {
-          issuer: config.urlWeb,
-          audience: AUDIENCIA_API,
-          expirationTime: `${CLAVES_AUTH.jwt_api_vigencia_minutos}m`,
-          definePayload: ({ user, session }) => payloadDelToken({ role: user.role }, session),
-        },
-        // 06 RF-ARQ-005.CA2: `get-session` no devuelve la cabecera `set-auth-jwt`; el token se pide con `auth.api.getToken` (decisión 14.1).
-        disableSettingJwtHeader: true,
-      }),
+      jwt(opcionesJwt),
       nextCookies(),
     ],
   });

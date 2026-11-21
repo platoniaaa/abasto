@@ -42,19 +42,6 @@ export function cookieDe(respuesta: Response): string {
   return respuesta.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 }
 
-/**
- * Al entrar, la API anota el navegador (solo guarda un HMAC con clave; ni la IP ni el user agent) y, si es nuevo, avisa por
- * correo. A lo mejor posible: si falla, la persona entra igual.
- */
-export async function anotarDispositivo(llamar: <T>(ruta: string, opciones?: OpcionesLlamada) => Promise<RespuestaApi<T>>, cabeceras: Headers): Promise<void> {
-  const ip = ((cabeceras.get("x-forwarded-for") ?? cabeceras.get("x-real-ip") ?? "").split(",")[0] ?? "").trim().slice(0, 64);
-  try {
-    await llamar("/api/v1/sesion/dispositivo", { metodo: "POST", cuerpo: { agente: (cabeceras.get("user-agent") ?? "").slice(0, 512), ip } });
-  } catch {
-    // el aviso de dispositivo nuevo no detiene la entrada
-  }
-}
-
 /** Activa la empresa de la persona, si tiene, y devuelve la ruta de destino. */
 export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas): Promise<string> {
   const llamar = clienteConCookie(cookie);
@@ -68,7 +55,7 @@ export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, gall
   const activa = await llamarAuth("/organization/set-active", { cuerpo: { organizationId: empresaId }, cabeceras: conCookie });
   if (!activa.ok) return "/entrar?error=sesion";
   copiarCookies(activa, galletas);
-  await anotarDispositivo(llamar, cabeceras);
+  // El dispositivo ya lo anotó el gancho `after` de Better Auth al crear la sesión (lib/auth/dispositivo.ts).
   const onboarding = await llamar<{ estado: string }>("/api/v1/onboarding");
   const administra = sesion.datos.empresas.find((e) => e.empresa_id === empresaId);
   return onboarding.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra ? "/arranque" : "/inicio";

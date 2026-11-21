@@ -235,9 +235,10 @@ def test_dispositivo_nuevo_minimiza_datos() -> None:
     # Sin la clave no se reproduce: el SHA-256 sin clave de la misma base no coincide.
     assert h1 != hashlib.sha256(f"{usuario}|Edge en Windows|200.1.0.0/16".encode()).hexdigest()
     assert h1 != p.huella_de_dispositivo(p.clave_de_dispositivo(SecretStr("otra")), usuario, ua, "200.1.2.3")
-    assert not p.es_dispositivo_nuevo(h1, set())  # primera entrada: no avisa
-    assert not p.es_dispositivo_nuevo(h1, {h1})
-    assert p.es_dispositivo_nuevo(p.huella_de_dispositivo(CLAVE_DISP, usuario, ua, "190.5.6.7"), {h1})
+    assert not p.es_dispositivo_nuevo(h1, set(), cuenta_con_historial=False)  # primera entrada: no avisa
+    assert not p.es_dispositivo_nuevo(h1, {h1}, cuenta_con_historial=True)
+    assert p.es_dispositivo_nuevo(p.huella_de_dispositivo(CLAVE_DISP, usuario, ua, "190.5.6.7"), {h1}, cuenta_con_historial=True)
+    assert p.es_dispositivo_nuevo(h1, set(), cuenta_con_historial=True)  # cuenta dormida (todo vencido): sí avisa
 
 
 def test_destino_enmascarado() -> None:

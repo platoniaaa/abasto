@@ -25,7 +25,8 @@ DIAS_AVISO_RENOVACION = 30
 DIAS_PRIMER_AVISO_DATOS = 3
 CADA_DIAS_AVISO_DATOS = 7
 HORA_RESUMEN_MATUTINO = 7
-"""El resumen matutino y el del fundador salen desde las 7:00 de Santiago."""
+HORA_FIN_RESUMEN_MATUTINO = 10
+"""El resumen matutino y el del fundador salen solo entre las 7:00 y las 10:00 de Santiago: no salen de noche."""
 
 
 def fecha_local(instante: datetime) -> date:
@@ -88,9 +89,22 @@ def aviso_sin_datos(ultima_actualizacion: date | None, alta: date, hoy: date) ->
     return f"{desde.isoformat()}/aviso-{(dias - DIAS_PRIMER_AVISO_DATOS) // CADA_DIAS_AVISO_DATOS}", dias
 
 
+def en_ventana_matutina(ahora: datetime) -> bool:
+    """De 7:00 a 9:59 de Santiago. Si el trabajador no corrió en esa ventana, el resumen de ese día no sale."""
+    return HORA_RESUMEN_MATUTINO <= ahora.astimezone(ZONA_SANTIAGO).hour < HORA_FIN_RESUMEN_MATUTINO
+
+
 def resumen_por_correo(tiene_canal_verificado: bool, ahora: datetime) -> bool:
-    """El resumen de Abastín va por correo solo a quien no tiene WhatsApp ni Teams verificado, y desde las 7:00."""
-    return not tiene_canal_verificado and ahora.astimezone(ZONA_SANTIAGO).hour >= HORA_RESUMEN_MATUTINO
+    """El resumen de Abastín va por correo solo a quien no tiene WhatsApp ni Teams verificado, y en la ventana matutina."""
+    return not tiene_canal_verificado and en_ventana_matutina(ahora)
+
+
+def un_anio_despues(dia: date) -> date:
+    """El mismo día un año después; el 29 de febrero pasa al 28 (como `proximo_aniversario`)."""
+    try:
+        return dia.replace(year=dia.year + 1)
+    except ValueError:
+        return date(dia.year + 1, 2, 28)
 
 
 # ------------------------------------------------------------------------------------------------- dispositivo nuevo
@@ -123,6 +137,11 @@ def _red_aproximada(ip: str) -> str:
 
 
 _PROPOSITO_DISPOSITIVO = b"abasto/correo/dispositivo/v1"
+DIAS_DISPOSITIVO = 180
+"""Un navegador que no se usa en 180 días se olvida (minimización): volver con él avisa de nuevo.
+
+Se guarda siempre el más reciente de cada persona (la marca de que la cuenta ya tuvo dispositivos); purgan la entrada y
+`correo.diario`."""
 
 
 def clave_de_dispositivo(clave_hmac: SecretStr) -> bytes:
@@ -141,9 +160,14 @@ def huella_de_dispositivo(clave: bytes, usuario_id: UUID, user_agent: str, ip: s
     return hmac.new(clave, base.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def es_dispositivo_nuevo(huella: str, conocidas: set[str] | frozenset[str]) -> bool:
-    """Nuevo si la huella no está entre las conocidas. La primera entrada de una cuenta no avisa (no hay con qué comparar)."""
-    return bool(conocidas) and huella not in conocidas
+def es_dispositivo_nuevo(huella: str, vigentes: set[str] | frozenset[str], *, cuenta_con_historial: bool) -> bool:
+    """Nuevo si la huella no está entre las vigentes (vistas en los últimos 180 días).
+
+    Solo la primera entrada de una cuenta no avisa (no hay con qué comparar). `cuenta_con_historial` dice si la cuenta tuvo alguna
+    huella, aunque esté vencida: una cuenta dormida que vuelve a entrar sí avisa (si no, quien entra con una contraseña robada a
+    una cuenta sin uso pasaría sin aviso).
+    """
+    return cuenta_con_historial and huella not in vigentes
 
 
 _ESPACIOS = re.compile(r"\s+")
