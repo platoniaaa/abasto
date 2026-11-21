@@ -24,7 +24,7 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.planes import FILA_PLAN_ASIGNADO
-from abasto_api.plataforma import correos, panel, precios, resumen
+from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.trabajos.correos_ciclo import avisar_evento
 
@@ -320,7 +320,9 @@ async def descartar(
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
-        await panel.descartar(sesion, solicitud_id, identidad.usuario_id, cuerpo.motivo_descarte, cuerpo.motivo_descarte_texto)
+        cancelada = await panel.descartar(
+            sesion, solicitud_id, identidad.usuario_id, cuerpo.motivo_descarte, cuerpo.motivo_descarte_texto
+        )
     await correos.avisar_solicitud(
         solicitud,
         solicitud_id,
@@ -328,6 +330,7 @@ async def descartar(
         al_cliente="Cerramos tu solicitud de plan",
         detalle="Si quieres retomarla, contrata de nuevo desde Plan y soporte.",
     )
+    await correos_reunion.avisar(solicitud, cancelada, "cancelada")
 
 
 @enrutador.get("/accesos_soporte", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOPORTE_PEDIR))

@@ -1458,6 +1458,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/agenda": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Agenda */
+        get: operations["ver_agenda_api_v1_plataforma_agenda_get"];
+        /** Guardar Agenda */
+        put: operations["guardar_agenda_api_v1_plataforma_agenda_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/avisos_contratacion": {
         parameters: {
             query?: never;
@@ -1627,6 +1645,74 @@ export interface paths {
          */
         put: operations["guardar_precios_api_v1_plataforma_precios_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/reuniones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reuniones */
+        get: operations["reuniones_api_v1_plataforma_reuniones_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/reuniones/{reunion_id}/cancelar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancelar Panel */
+        post: operations["cancelar_panel_api_v1_plataforma_reuniones__reunion_id__cancelar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/reuniones/{reunion_id}/horarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Horarios Panel */
+        get: operations["horarios_panel_api_v1_plataforma_reuniones__reunion_id__horarios_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/reuniones/{reunion_id}/reprogramar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reprogramar Panel */
+        post: operations["reprogramar_panel_api_v1_plataforma_reuniones__reunion_id__reprogramar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2005,6 +2091,75 @@ export interface paths {
          * @description Crea la empresa, su plan Gratis, su sucursal principal y la membresía de Administrador de quien se registra.
          */
         post: operations["registrar_api_v1_registro_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reunion_puesta_en_marcha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver */
+        get: operations["ver_api_v1_reunion_puesta_en_marcha_get"];
+        put?: never;
+        /** Agendar */
+        post: operations["agendar_api_v1_reunion_puesta_en_marcha_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reunion_puesta_en_marcha/horarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Horarios */
+        get: operations["horarios_api_v1_reunion_puesta_en_marcha_horarios_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reunion_puesta_en_marcha/{reunion_id}/cancelar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancelar */
+        post: operations["cancelar_api_v1_reunion_puesta_en_marcha__reunion_id__cancelar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reunion_puesta_en_marcha/{reunion_id}/reprogramar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reprogramar */
+        post: operations["reprogramar_api_v1_reunion_puesta_en_marcha__reunion_id__reprogramar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2822,14 +2977,6 @@ export interface components {
             /** Vende Al Publico */
             vende_al_publico?: boolean | null;
         };
-        /** Agendar */
-        Agendar: {
-            /**
-             * Fecha Llamada
-             * Format: date
-             */
-            fecha_llamada: string;
-        };
         /** AjusteEntrada */
         AjusteEntrada: {
             /** Cantidad */
@@ -2904,6 +3051,21 @@ export interface components {
             resumen: string;
             /** Seguimiento */
             seguimiento: components["schemas"]["SeguimientoSalida"][];
+        };
+        /** Bloqueo */
+        Bloqueo: {
+            /**
+             * Fecha Desde
+             * Format: date
+             */
+            fecha_desde: string;
+            /**
+             * Fecha Hasta
+             * Format: date
+             */
+            fecha_hasta: string;
+            /** Motivo */
+            motivo?: string | null;
         };
         /** CalculoEntrada */
         CalculoEntrada: {
@@ -2996,6 +3158,16 @@ export interface components {
             portal_url?: string | null;
             /** Whatsapp Pedidos */
             whatsapp_pedidos?: string | null;
+        };
+        /** Cancelar */
+        Cancelar: {
+            /** Motivo */
+            motivo?: string | null;
+        };
+        /** CancelarPanel */
+        CancelarPanel: {
+            /** Motivo */
+            motivo: string;
         };
         /** CantidadLinea */
         CantidadLinea: {
@@ -3094,6 +3266,46 @@ export interface components {
             revision: number;
             /** Whatsapp Simulado */
             whatsapp_simulado: boolean;
+        };
+        /** ConfiguracionAgenda */
+        ConfiguracionAgenda: {
+            /**
+             * Anticipacion Maxima Dias Corridos
+             * @default 21
+             */
+            anticipacion_maxima_dias_corridos: number;
+            /**
+             * Anticipacion Minima Horas
+             * @default 24
+             */
+            anticipacion_minima_horas: number;
+            /**
+             * Bloqueos
+             * @default []
+             */
+            bloqueos: components["schemas"]["Bloqueo"][];
+            /**
+             * Cambio Hasta Horas
+             * @default 12
+             */
+            cambio_hasta_horas: number;
+            /**
+             * Duracion Minutos
+             * @default 45
+             */
+            duracion_minutos: number;
+            /** Enlace Videollamada */
+            enlace_videollamada?: string | null;
+            /**
+             * Franjas
+             * @default []
+             */
+            franjas: components["schemas"]["Franja"][];
+            /**
+             * Margen Minutos
+             * @default 15
+             */
+            margen_minutos: number;
         };
         /** ConfiguracionComprador */
         ConfiguracionComprador: {
@@ -3589,6 +3801,21 @@ export interface components {
             dias: number;
             /** Motivo */
             motivo: string;
+        };
+        /** Franja */
+        Franja: {
+            /** Dia Semana */
+            dia_semana: number;
+            /**
+             * Hora Fin
+             * Format: time
+             */
+            hora_fin: string;
+            /**
+             * Hora Inicio
+             * Format: time
+             */
+            hora_inicio: string;
         };
         /**
          * FuncionesPlan
@@ -4419,6 +4646,24 @@ export interface components {
             /** Registrada Por */
             registrada_por: string | null;
         };
+        /** Reprogramar */
+        Reprogramar: {
+            /**
+             * Inicia En
+             * Format: date-time
+             */
+            inicia_en: string;
+        };
+        /** ReprogramarPanel */
+        ReprogramarPanel: {
+            /**
+             * Inicia En
+             * Format: date-time
+             */
+            inicia_en: string;
+            /** Motivo */
+            motivo: string;
+        };
         /** RespuestaAbastin */
         RespuestaAbastin: {
             /**
@@ -4996,6 +5241,18 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** Agendar */
+        abasto_api__rutas__agenda__Agendar: {
+            /**
+             * Inicia En
+             * Format: date-time
+             */
+            inicia_en: string;
+            /** Persona Correo */
+            persona_correo?: string | null;
+            /** Persona Nombre */
+            persona_nombre: string;
+        };
         /** EnvioEntrada */
         abasto_api__rutas__compras__EnvioEntrada: {
             /**
@@ -5021,6 +5278,14 @@ export interface components {
              * Format: uuid
              */
             orden_compra_id: string;
+        };
+        /** Agendar */
+        abasto_api__rutas__panel_fundador__Agendar: {
+            /**
+             * Fecha Llamada
+             * Format: date
+             */
+            fecha_llamada: string;
         };
         /** EnvioEntrada */
         abasto_api__rutas__traslados__EnvioEntrada: {
@@ -7451,6 +7716,65 @@ export interface operations {
             };
         };
     };
+    ver_agenda_api_v1_plataforma_agenda_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    guardar_agenda_api_v1_plataforma_agenda_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfiguracionAgenda"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     avisos_contratacion_api_v1_plataforma_avisos_contratacion_get: {
         parameters: {
             query?: never;
@@ -7787,6 +8111,144 @@ export interface operations {
             };
         };
     };
+    reuniones_api_v1_plataforma_reuniones_get: {
+        parameters: {
+            query?: {
+                incluir_canceladas?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancelar_panel_api_v1_plataforma_reuniones__reunion_id__cancelar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                reunion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelarPanel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    horarios_panel_api_v1_plataforma_reuniones__reunion_id__horarios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reunion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reprogramar_panel_api_v1_plataforma_reuniones__reunion_id__reprogramar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                reunion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReprogramarPanel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listar_solicitudes_api_v1_plataforma_solicitudes_plan_pago_get: {
         parameters: {
             query?: {
@@ -7948,7 +8410,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Agendar"];
+                "application/json": components["schemas"]["abasto_api__rutas__panel_fundador__Agendar"];
             };
         };
         responses: {
@@ -8532,6 +8994,163 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmpresaRegistrada"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_api_v1_reunion_puesta_en_marcha_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    agendar_api_v1_reunion_puesta_en_marcha_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["abasto_api__rutas__agenda__Agendar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    horarios_api_v1_reunion_puesta_en_marcha_horarios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    cancelar_api_v1_reunion_puesta_en_marcha__reunion_id__cancelar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                reunion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cancelar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reprogramar_api_v1_reunion_puesta_en_marcha__reunion_id__reprogramar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                reunion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reprogramar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

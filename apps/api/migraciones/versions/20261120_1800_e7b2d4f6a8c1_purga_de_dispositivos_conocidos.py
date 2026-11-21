@@ -2,7 +2,7 @@
 
 Revision ID: e7b2d4f6a8c1
 Revises: c3f5a7e9b1d6
-Create Date: 2026-11-20 11:00:00
+Create Date: 2026-11-20 18:00:00
 
 Ley 21.719 (minimización): las huellas de quien no vuelve a entrar no pueden quedar para siempre. El trabajo `correo.diario`
 purga, en contexto de plataforma, las huellas vistas hace más de 180 días (salvo la más reciente de cada persona, que es la marca

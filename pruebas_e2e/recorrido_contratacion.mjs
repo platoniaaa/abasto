@@ -30,7 +30,13 @@ const exigir = (c, m) => {
   if (!c) throw new Error(m);
 };
 const texto = async () => (await pagina.textContent("body")) ?? "";
-const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+async function abrirAgenda() {
+  await pagina.goto(`${BASE}/plataforma/agenda`);
+  await pagina.fill("#ag-f", [1, 2, 3, 4, 5, 6, 7].map((d) => `${d} 08:00-20:00`).join("\n"));
+  await pagina.fill("#ag-a", "0");
+  await pagina.fill("#ag-v", "https://meet.example.test/abasto");
+  await clicConAviso("button:has-text('Guardar la agenda')");
+}
 
 function correosDe(destinatario) {
   let archivos = [];
@@ -78,6 +84,12 @@ async function registrar(nombreEmpresa, correo, clave) {
   await pagina.waitForURL((u) => !u.pathname.endsWith("/crear-empresa"));
 }
 
+// Preparación: el fundador abre su agenda todos los días de 08:00 a 20:00, sin anticipación mínima.
+await entrar(fundador.correo, fundador.contrasena);
+await pagina.waitForURL("**/plataforma**");
+await abrirAgenda();
+await salir();
+
 // 0. Portada: Gratis (prueba), Premium y Corporativo, sin «1 sucursal».
 await pagina.goto(`${BASE}/`);
 const portada = await texto();
@@ -111,11 +123,17 @@ for (const caso of casos) {
   exigir(plan.includes("UF/mes + IVA") || plan.includes("A conversar"), "/plan sin precios");
   await pagina.check(`input[name=plan_codigo][value=${caso.plan}]`);
   await pagina.check(`input[name=periodicidad][value=${caso.periodicidad}]`);
-  await pagina.fill("#fpm", manana);
+  exigir(!(await pagina.$("#fpm")), "/plan sigue pidiendo una fecha suelta de puesta en marcha");
   await foto(`${caso.plan}-02-contratar`);
   await clicConAviso("button:has-text('Contratar')");
+  // Altiro a la agenda propia (01 RF-PLAT-074.CA2): elegir el primer horario libre.
+  exigir(new URL(pagina.url()).pathname === "/plan/agendar", `Después de contratar no llevó a la agenda: ${pagina.url()}`);
   exigir((await texto()).includes(`Contrataste el plan ${caso.nombre}`), `No quedó contratado ${caso.nombre}`);
-  exigir((await texto()).includes("Tu puesta en marcha con Abasto es el"), "No muestra la fecha de puesta en marcha");
+  await pagina.check("input[name=inicia_en] >> nth=0");
+  await clicConAviso("button:has-text('Agendar la reunión')");
+  exigir((await texto()).includes("Tu reunión quedó agendada"), "No quedó agendada la reunión");
+  await pagina.goto(`${BASE}/plan`);
+  exigir((await texto()).includes("Tu reunión de puesta en marcha con Abasto es el"), "/plan no muestra la reunión agendada");
   await foto(`${caso.plan}-03-contratado`);
   exigir(correosDe(correo).length >= 1, `Sin correo al cliente en ${BUZON}`);
   paso(`${caso.nombre}: contratado con puesta en marcha y correo al cliente`);

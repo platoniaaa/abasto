@@ -1,8 +1,8 @@
 """correos del ciclo de vida: idempotencia en `envio_correo` y dispositivos conocidos (proto/correos, parte 2)
 
 Revision ID: c3f5a7e9b1d6
-Revises: b4d6f8a0c2e5
-Create Date: 2026-11-20 10:00:00
+Revises: c3e5a7b9d1f4
+Create Date: 2026-11-20 17:00:00
 
 - `envio_correo.clave_idempotencia` (`tipo:empresa:sujeto:etapa`), única cuando no es nula: el trabajo diario y los disparadores
   por evento no mandan dos veces la misma etapa aunque corran de nuevo.
@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "c3f5a7e9b1d6"
-down_revision: str | Sequence[str] | None = "b4d6f8a0c2e5"
+down_revision: str | Sequence[str] | None = "c3e5a7b9d1f4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

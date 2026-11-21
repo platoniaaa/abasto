@@ -357,3 +357,20 @@ abasto_worker,abasto,politica_asignada,tabla,SELECT
 abasto_api,abasto,configuracion_motor,tabla,SELECT
 abasto_api,abasto,configuracion_motor,tabla,INSERT
 abasto_worker,abasto,configuracion_motor,tabla,SELECT
+abasto_api,abasto,agenda_configuracion,tabla,SELECT
+abasto_api,abasto,agenda_configuracion,tabla,INSERT
+abasto_api,abasto,agenda_configuracion,tabla,UPDATE
+abasto_api,abasto,agenda_franja,tabla,SELECT
+abasto_api,abasto,agenda_franja,tabla,INSERT
+abasto_api,abasto,agenda_franja,tabla,DELETE
+abasto_api,abasto,agenda_bloqueo,tabla,SELECT
+abasto_api,abasto,agenda_bloqueo,tabla,INSERT
+abasto_api,abasto,agenda_bloqueo,tabla,DELETE
+abasto_api,abasto,reunion,tabla,SELECT
+abasto_api,abasto,reunion,tabla,INSERT
+abasto_api,abasto,reunion,tabla,UPDATE
+abasto_worker,abasto,reunion,tabla,SELECT
+abasto_worker,abasto,reunion,tabla,UPDATE
+abasto_puerta,abasto,reunion,tabla,SELECT
+abasto_puerta,abasto,agenda_bloqueo,tabla,SELECT
+abasto_api,app,"agenda_ocupados(timestamp with time zone, timestamp with time zone)",funcion,EXECUTE

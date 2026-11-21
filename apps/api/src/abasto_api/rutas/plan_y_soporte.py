@@ -22,7 +22,7 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
-from abasto_api.plataforma import correos, de_la_empresa, precios
+from abasto_api.plataforma import correos, correos_reunion, de_la_empresa, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.trabajos.correos_ciclo import avisar_evento
 
@@ -51,6 +51,7 @@ class Contratar(ModeloEntrada):
     contacto_telefono: Annotated[str, Field(max_length=30)] | None = None
     sucursales_estimadas: Annotated[int, Field(ge=1)] | None = None
     fecha_puesta_en_marcha: date | None = None
+    """Opcional desde la agenda propia (RF-PLAT-074): sin ella, el cliente agenda la reunión con `/reunion_puesta_en_marcha`."""
     notas_cliente: Annotated[str, Field(max_length=1000)] | None = None
 
 
@@ -183,8 +184,14 @@ async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[Cla
             detalle += f"\n\nDatos para transferir:\n{hecha['transferencia_datos']}"
         titulos = ("Nueva contratación por confirmar", "Contrataste Abasto")
     else:
-        fecha = cuerpo.fecha_puesta_en_marcha.strftime("%d-%m-%Y") if cuerpo.fecha_puesta_en_marcha else ""
-        detalle = f"{resumen}. Puesta en marcha propuesta para el {fecha}: ahí integramos tu sistema de ventas y stock."
+        if cuerpo.fecha_puesta_en_marcha:
+            fecha = cuerpo.fecha_puesta_en_marcha.strftime("%d-%m-%Y")
+            detalle = f"{resumen}. Puesta en marcha propuesta para el {fecha}: ahí integramos tu sistema de ventas y stock."
+        else:
+            detalle = (
+                f"{resumen}. Elige en Abasto la hora de tu reunión de puesta en marcha (Plan y soporte): ahí integramos tu "
+                "sistema de ventas y stock."
+            )
         if cuerpo.plan_codigo == "corporativo":
             detalle += " La carga de pedidos en los portales B2B de tus proveedores se coordina en la puesta en marcha."
         titulos = (f"Nueva contratación {NOMBRE_PLAN[cuerpo.plan_codigo]}", "Recibimos tu contratación")
@@ -235,6 +242,7 @@ async def retirar(
             correo_cliente=str(fila["contacto_correo"]),
             entidad_id=solicitud_id,
         )
+    await correos_reunion.avisar(solicitud, fila["reunion_cancelada_id"], "cancelada")
 
 
 @enrutador.get("/accesos_soporte", dependencies=dependencias_de_empresa(Accion.SOPORTE_AUTORIZAR))

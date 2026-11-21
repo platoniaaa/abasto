@@ -79,6 +79,7 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
     puerta_sql = ("abasto_puerta", True, "s", "sql", vacio)  # función de puerta STABLE, LANGUAGE sql (B1, Tarea 5)
     puerta_plpgsql = ("abasto_puerta", True, "v", "plpgsql", vacio)  # función de puerta o disparador de puerta (B1, Tarea 5)
     assert filas == {
+        "agenda_ocupados": puerta_sql,  # horarios libres de la reunión de puesta en marcha (01 RF-PLAT-074)
         "acceso_soporte_actual": contexto,
         "borrar_cuenta_usuario": puerta_plpgsql,
         "buscar_invitacion": puerta_sql,
@@ -102,6 +103,7 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "puede_escribir": contexto,
         "registrar_bloqueo_ingreso": puerta_plpgsql,
         "registrar_ingreso": puerta_plpgsql,
+        "registrar_proveedor_vinculado": puerta_plpgsql,  # entrar con Google y Microsoft (20-11-2026)
         "resolver_acceso_soporte": ("abasto_puerta", True, "v", "sql", vacio),
         "revocar_sesiones_usuario": puerta_plpgsql,
         "rol_actual": contexto,

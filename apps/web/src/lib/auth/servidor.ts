@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { admin, getJwtToken, jwt, type JwtOptions, organization } from "better-auth/plugins";
+import { admin, genericOAuth, getJwtToken, jwt, type JwtOptions, organization } from "better-auth/plugins";
 import { Pool, types } from "pg";
 
 import { cuentaBloqueada, limpiarIntentos, registrarIntentoFallido } from "./bloqueo";
@@ -18,7 +18,9 @@ import { type ConfiguracionAuth, cookiesSeguras, leerConfiguracionAuth } from ".
 import { codigoProblemaDeContrasena, LARGO_MAX_CONTRASENA, mensajeDelProblema } from "./contrasena";
 import { anotarDispositivo } from "./dispositivo";
 import { type AdaptadorCorreoWeb, adaptadorCorreoDelEntorno, correoDeVerificacion } from "./correo_auth";
-import { CODIGO_GOOGLE_SIN_VERIFICAR } from "./errores";
+import { CODIGO_PROVEEDOR_SIN_VERIFICAR } from "./errores";
+import { configuracionGenericaSimulada } from "./oauth_simulado";
+import { ALCANCES_OAUTH, correoMicrosoftVerificado } from "./proveedores";
 import { puedeEnviarCorreoCuenta, REGLAS_TASA_BETTER_AUTH } from "./tasa";
 
 export type DependenciasAuth = { pool: Pool; correo: AdaptadorCorreoWeb };
@@ -34,7 +36,6 @@ const RUTA_RESTABLECER = "/reset-password";
 /** Las rutas que abren una sesión nueva (no las que solo la renuevan o cambian la empresa activa): anotan el dispositivo. */
 export const RUTAS_DE_ENTRADA: ReadonlySet<string> = new Set([RUTA_INGRESO, "/callback/:id", "/verify-email"]);
 const PREFIJO_RESTABLECIMIENTO = "reset-password:";
-const ALCANCES_DE_GOOGLE = ["openid", "email", "profile"];
 const SEGUNDOS_POR_MINUTO = 60;
 const SEGUNDOS_POR_HORA = 3600;
 const SEGUNDOS_POR_DIA = 86400;
@@ -117,7 +118,53 @@ export async function avisarBloqueo(config: ConfiguracionAuth, dependencias: Dep
   }
 }
 
+function correoSinVerificar(): APIError {
+  return new APIError("UNAUTHORIZED", { code: CODIGO_PROVEEDOR_SIN_VERIFICAR, message: "Provider email not verified" });
+}
+
+/**
+ * Google y Microsoft solo con sus variables, sin token de refresco ni foto (14.13); una cuenta sin correo verificado por el proveedor
+ * no entra ni crea nada (06 RF-SEG-013.CA2).
+ */
+export function proveedoresSociales(config: ConfiguracionAuth) {
+  return {
+    ...(config.google
+      ? {
+          google: {
+            clientId: config.google.clientId,
+            clientSecret: config.google.clientSecret,
+            accessType: "online" as const,
+            scope: ALCANCES_OAUTH,
+            mapProfileToUser(perfil: { email_verified?: boolean }) {
+              if (perfil.email_verified !== true) throw correoSinVerificar();
+              return {};
+            },
+          },
+        }
+      : {}),
+    ...(config.microsoft
+      ? {
+          microsoft: {
+            clientId: config.microsoft.clientId,
+            clientSecret: config.microsoft.clientSecret,
+            tenantId: config.microsoft.tenantId,
+            disableDefaultScope: true,
+            scope: ALCANCES_OAUTH,
+            disableProfilePhoto: true, // no se llama a Microsoft Graph
+            mapProfileToUser(perfil: Record<string, unknown>) {
+              if (!correoMicrosoftVerificado(perfil)) throw correoSinVerificar();
+              // `emailVerified` se fija aquí: Better Auth lo calcula solo con `email_verified` y las listas, sin `xms_edov`.
+              return { emailVerified: true };
+            },
+          },
+        }
+      : {}),
+  } as const;
+}
+
 export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasAuth) {
+  if (config.oauthSimulado && config.ambiente !== "local") throw new Error("El proveedor OAuth simulado solo vale en local");
+  const simulados = configuracionGenericaSimulada(config);
   // Suma un intento fallido a una cuenta que existe y avisa por correo si con él queda bloqueada (14.8). Lo usan el ingreso, el cambio
   // de contraseña y la contraseña sobre el tope, que Better Auth rechaza antes de comparar y por eso no llega al gancho `after`.
   async function sumarIntentoFallido(authUserId: string, correo: string): Promise<void> {
@@ -185,23 +232,19 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
       crossSubDomainCookies: { enabled: false },
     },
-    // 14.13: Google solo con sus dos variables, sin token de refresco; una cuenta sin correo verificado no entra (06 RF-SEG-013.CA2).
-    socialProviders: config.google
-      ? {
-          google: {
-            clientId: config.google.clientId,
-            clientSecret: config.google.clientSecret,
-            accessType: "online",
-            scope: ALCANCES_DE_GOOGLE,
-            mapProfileToUser(perfil) {
-              if (!perfil.email_verified) {
-                throw new APIError("UNAUTHORIZED", { code: CODIGO_GOOGLE_SIN_VERIFICAR, message: "Google email not verified" });
-              }
-              return {};
-            },
-          },
-        }
-      : {},
+    socialProviders: proveedoresSociales(config),
+    // Vincular Google o Microsoft a una cuenta existente del mismo correo solo si el proveedor dice que el correo está verificado y
+    // la cuenta local también lo está. `trustedProviders` queda vacío a propósito: un proveedor de confianza se vincularía aunque
+    // no afirme el correo. El vínculo queda en auditoría (`usuario.proveedor_vinculado`, disparador sobre better_auth.account).
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: [],
+        requireLocalEmailVerified: true,
+        allowDifferentEmails: false,
+        updateUserInfoOnLink: false,
+      },
+    },
     user: { additionalFields: CAMPOS_ADICIONALES.user },
     session: {
       additionalFields: CAMPOS_ADICIONALES.session,
@@ -226,6 +269,8 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       },
       session: {
         create: {
+          // TODO(B10): cuando llegue la 2FA, exigirla también en `callback/:proveedor` (no solo en `/sign-in/email`); hoy una sesión
+          // con Google o Microsoft cuenta como reautenticada y se saltaría la 2FA. Agregar la prueba que lo exija.
           // D15: toda sesión nueva cuenta como reautenticada (acaba de escribir su contraseña o de volver con Google).
           // 14.11: la del super-admin dura `sesion_super_admin_vigencia_horas` desde que se crea.
           before: async (sesion) => {
@@ -349,6 +394,9 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
       admin({ adminRoles: ["admin"], defaultRole: "user" }),
       jwt(opcionesJwt),
       nextCookies(),
+      // Solo local con ABASTO_OAUTH_SIMULADO=1 (oauth_simulado.ts); fuera de local la lista es vacía y el plugin no se agrega. El tipo
+      // queda como tupla vacía para no tocar la inferencia de `auth.api` (el plugin no agrega rutas).
+      ...((simulados.length > 0 ? [genericOAuth({ config: simulados })] : []) as []),
     ],
   });
 }

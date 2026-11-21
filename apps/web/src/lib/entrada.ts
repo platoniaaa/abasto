@@ -60,3 +60,22 @@ export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, gall
   const administra = sesion.datos.empresas.find((e) => e.empresa_id === empresaId);
   return onboarding.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra ? "/arranque" : "/inicio";
 }
+
+/** La pantalla donde quien entró con Google o Microsoft acepta los términos antes de seguir (01 RF-PLAT-002.CA1). */
+export const RUTA_ACEPTAR_TERMINOS = "/aceptar-terminos";
+
+/**
+ * Después de entrar con un proveedor (o de aceptar los términos): términos pendientes primero; después la invitación abierta, si hay,
+ * y si no el mismo camino que el ingreso con contraseña. Solo devuelve rutas internas.
+ */
+export async function seguirTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas, invitacion: string | null): Promise<string> {
+  let sesion: RespuestaApi<SesionApi>;
+  try {
+    sesion = await llamarApiConCookie<SesionApi>(cookie, "/api/v1/sesion");
+  } catch {
+    return "/entrar?error=sesion";
+  }
+  if (!sesion.ok) return "/entrar?error=sesion";
+  if (sesion.datos.terminos_pendientes) return RUTA_ACEPTAR_TERMINOS;
+  return invitacion ?? (await destinoTrasEntrar(cookie, cabeceras, galletas));
+}

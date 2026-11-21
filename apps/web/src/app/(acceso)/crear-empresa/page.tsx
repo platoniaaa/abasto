@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { llamarApi } from "../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { sesionActual } from "../../../lib/auth/sesion";
-import { type SesionApi, cookieDe, llamarApiConCookie } from "../../../lib/entrada";
+import { RUTA_ACEPTAR_TERMINOS, type SesionApi, cookieDe, llamarApiConCookie } from "../../../lib/entrada";
 import { COOKIE_PLAN_INTERES, NOMBRE_PLAN, planElegido } from "../../../lib/planes";
 
 function conError(mensaje: string): never {
@@ -17,14 +17,8 @@ async function registrar(datos: FormData) {
   "use server";
   const sesion = await llamarApi<SesionApi>("/api/v1/sesion");
   if (!sesion.ok) redirect("/entrar");
-  if (sesion.datos.terminos_pendientes) {
-    const terminos = await llamarApi("/api/v1/usuarios/yo/aceptar_terminos", {
-      metodo: "POST",
-      cuerpo: { terminos_version: sesion.datos.terminos_version_vigente },
-      idempotencia: randomUUID(),
-    });
-    if (!terminos.ok) conError(terminos.error.mensaje);
-  }
+  // Quien entró con Google o Microsoft acepta los términos en su pantalla, explícitamente (01 RF-PLAT-002.CA1).
+  if (sesion.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS);
   const empresa = await llamarApi<{ id: string }>("/api/v1/registro", {
     metodo: "POST",
     cuerpo: { nombre_fantasia: String(datos.get("empresa") ?? "") },
@@ -54,6 +48,8 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) redirect("/plataforma");
   if (sesion.empresaActivaId) redirect("/inicio");
+  const estado = await llamarApi<SesionApi>("/api/v1/sesion");
+  if (estado.ok && estado.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS);
   const { error } = await searchParams;
   const elegido = planElegido((await cookies()).get(COOKIE_PLAN_INTERES)?.value);
   return (

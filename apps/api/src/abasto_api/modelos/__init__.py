@@ -2,6 +2,7 @@
 
 from abasto_api.modelos import (
     abastin,
+    agenda,
     auditoria,
     cargas,
     compras,
@@ -57,6 +58,7 @@ __all__ = [
     "TransicionPermitida",
     "Usuario",
     "abastin",
+    "agenda",
     "auditoria",
     "cargas",
     "compras",
