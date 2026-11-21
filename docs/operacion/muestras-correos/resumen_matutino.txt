@@ -1,0 +1,15 @@
+Asunto: Abastín: tu resumen del 20-11-2026 en Ferretería Los Aromos SpA
+
+Buenos días, Ana. Te cuento cómo amaneció Ferretería Los Aromos SpA este 20-11-2026:
+
+- Órdenes por aprobar: 2
+- Productos en quiebre o por quebrar: 5
+- Entregas esperadas hoy: 1
+
+Ver el detalle: http://localhost:3040/inicio
+
+Abastín, de Abasto
+
+--
+Para dejar de recibir este tipo de correo: http://localhost:3040/correo/baja?token=EJEMPLO
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

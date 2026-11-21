@@ -195,7 +195,9 @@ def test_plantillas_de_cuenta() -> None:
         "oc_proveedor_con_enlace",
         "oc_seguimiento",
     }  # las de OC: comprador digital
-    assert set(esperados) | otras == set(PLANTILLAS)
+    from abasto_api.correo.muestras import DATOS_DE_MUESTRA  # el ciclo de vida: se prueba en test_plantillas_base.py
+
+    assert set(esperados) | otras | set(DATOS_DE_MUESTRA) == set(PLANTILLAS)
     for codigo, (asunto_esperado, datos) in esperados.items():
         asunto, texto, _html = renderizar(codigo, datos)
         assert asunto == asunto_esperado and all(

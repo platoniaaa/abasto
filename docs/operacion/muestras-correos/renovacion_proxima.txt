@@ -1,0 +1,13 @@
+Asunto: Tu plan Crecimiento de Abasto se renueva el 20-12-2026
+
+Hola Ana:
+
+El contrato anual del plan Crecimiento de Ferretería Los Aromos SpA se renueva el 20-12-2026, por $1.142.400 IVA incluido.
+
+Si quieres cambiar de plan o tienes dudas, revisa tu contratación aquí: http://localhost:3040/administracion/plan
+
+Equipo Abasto
+
+--
+Para dejar de recibir este tipo de correo: http://localhost:3040/correo/baja?token=EJEMPLO
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

@@ -1,0 +1,16 @@
+Asunto: Confirma tu correo en Abasto
+
+Hola Ana:
+
+Para terminar de crear tu cuenta en Abasto, confirma tu correo abriendo este enlace:
+http://localhost:3040/verificar-correo?token=EJEMPLO
+
+El enlace vence en 24 horas.
+
+Si no creaste una cuenta en Abasto, puedes ignorar este correo.
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

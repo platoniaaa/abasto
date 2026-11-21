@@ -1,0 +1,23 @@
+Asunto: Orden de compra N° 1043 · Ferretería Los Aromos SpA
+
+Hola, Distribuidora Andes Ltda.:
+
+Te enviamos la orden de compra N° 1043 de Ferretería Los Aromos SpA, para despachar a Sucursal Ñuñoa.
+
+Total neto: $830.400.
+Adjuntamos el detalle en PDF y en Excel.
+
+Confirma la fecha de entrega (o propón otra) y avísanos cuando despaches en este enlace, sin crear cuenta:
+http://localhost:3040/proveedor/EJEMPLO
+
+El enlace vence en 30 días.
+
+Carolina Muñoz
+compras@aromos.example
+
+--
+Este correo lo envió Ferretería Los Aromos SpA con Abasto.
+
+--
+Te escribimos por una orden de compra. Abasto es el sistema de compras de quien te la envía.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

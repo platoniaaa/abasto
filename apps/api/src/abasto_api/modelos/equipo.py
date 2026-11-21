@@ -181,6 +181,26 @@ class PreferenciaAviso(BloqueAutoriaEditable, Base):
     por_correo: Mapped[bool]
 
 
+class DispositivoConocido(BloqueAutoriaEditable, Base):
+    """La huella HMAC (con clave) de un navegador con que entró la persona. Sin IP ni user agent en claro (Ley 21.719).
+
+    Es de la persona, no de una empresa: el correo «entraste desde un dispositivo nuevo» compara contra estas huellas.
+    """
+
+    __tablename__ = "dispositivo_conocido"
+    __table_args__ = (
+        UniqueConstraint("usuario_id", "huella"),
+        CheckConstraint("huella ~ '^[0-9a-f]{64}$'", name="huella_formato"),
+        Index("ix_dispositivo_conocido_visto_en", "visto_en"),
+        {"info": {"modulo": "plataforma"}},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    usuario_id: Mapped[UUID] = mapped_column(ForeignKey("abasto.usuario.id", ondelete="CASCADE"))
+    huella: Mapped[str] = mapped_column(Text)
+    visto_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=text("now()"))
+
+
 class CambioCorreo(Base):
     """Cambio de correo asistido de una cuenta, que gestiona el super-admin (01 RF-ADM-044). Sin `empresa_id`."""
 

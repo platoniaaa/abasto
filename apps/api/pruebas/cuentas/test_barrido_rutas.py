@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 
 from abasto_api.autenticacion.tasa import LimitadorTasa
 from abasto_api.permisos import MATRIZ, Accion, Actor
+from abasto_api.planes import PLAN_DE_INTEGRACION
 
 _PREFIJO = "/api/v1"
 _SIN_PERMISO_DE_MATRIZ = {
@@ -47,6 +48,12 @@ _SIN_PERMISO_DE_MATRIZ = {
     ("GET", "/canales/whatsapp/webhook"),
     ("POST", "/canales/whatsapp/webhook"),
     ("POST", "/canales/teams/mensajes"),
+    # Correos de la persona (proto/correos): cuenta propia y la baja con token, Público (token).
+    ("GET", "/usuarios/yo/correos_opcionales"),
+    ("POST", "/usuarios/yo/correos_opcionales"),
+    ("POST", "/sesion/dispositivo"),
+    ("POST", "/correo/baja/consultar"),
+    ("POST", "/correo/baja"),
 }
 """Rutas de sesión, de cuenta propia (contexto `usuario`) y públicas: no son de la matriz de 01 §3.5."""
 
@@ -147,6 +154,13 @@ def mundo(cuentas: Any) -> dict[str, Any]:
     beto = cuentas.persona("beto@abasto.test", "Beto Prueba")
     empresa_b = cuentas.empresa(beto, "Distribuidora Prueba Dos SpA", plan=None)
     sa = cuentas.persona("sara@abasto.test", "Sara Prueba", super_admin=True)
+    # A contrató Premium (01 RF-PLAT-074): sin una contratación abierta la agenda de la reunión responde FUNCION_NO_HABILITADA.
+    solicitud_a = cuentas.valor(
+        "INSERT INTO abasto.solicitud_plan_pago (empresa_id, estado, origen, plan_codigo, contacto_nombre, contacto_correo) "
+        "VALUES (%(e)s, 'solicitada', 'desde_abasto', %(p)s, 'Ana Prueba', 'ana@abasto.test') RETURNING id",
+        e=empresa_a,
+        p=PLAN_DE_INTEGRACION,
+    )
     return {
         "ana": ana,
         "carla": carla,
@@ -157,6 +171,7 @@ def mundo(cuentas: Any) -> dict[str, Any]:
         "b": empresa_b,
         "sucursal_a": sucursal_a,
         "membresia_carla": membresia_carla,
+        "solicitud_a": solicitud_a,
     }
 
 
@@ -198,17 +213,13 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
     a: UUID = mundo["a"]
     empresa = EmpresaDelConjunto(a, mundo["ana"].usuario_id, (mundo["sucursal_a"],))
     hechas: set[Any] = set()
-    for tabla in ("producto", "resultado_motor", "orden_compra", "conversacion", "traslado", "politica_asignada"):
+    for tabla in ("producto", "resultado_motor", "orden_compra", "conversacion", "traslado", "politica_asignada", "reunion"):
         if FABRICAS[tabla] not in hechas:
             FABRICAS[tabla](cuentas._admin, empresa, 7)
             hechas.add(FABRICAS[tabla])
     invitacion = invitar(cuentas, mundo["ana"], a, correo="dora@abasto.test")
     assert invitacion.status_code == 201, invitacion.text
-    solicitud = cuentas.valor(
-        "INSERT INTO abasto.solicitud_plan_pago (empresa_id, estado, origen, contacto_nombre, contacto_correo) "
-        "VALUES (%(e)s, 'solicitada', 'desde_abasto', 'Ana Prueba', 'ana@abasto.test') RETURNING id",
-        e=a,
-    )
+    solicitud = mundo["solicitud_a"]
 
     def de(tabla: str) -> str:
         return str(cuentas.valor(f"SELECT id FROM abasto.{tabla} WHERE empresa_id = %(e)s LIMIT 1", e=a))  # noqa: S608
@@ -231,18 +242,9 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
     conector = cuentas.valor(
         "INSERT INTO abasto.conector (empresa_id, tipo, nombre) VALUES (%(e)s, 'archivo', 'Archivo de A') RETURNING id", e=a
     )
-    # La reunión de puesta en marcha de A (01 RF-PLAT-074): Beto no debe reprogramarla ni cancelarla.
-    reunion = cuentas.valor(
-        "INSERT INTO abasto.reunion (empresa_id, solicitud_plan_pago_id, inicia_en, termina_en, bloqueo, persona_nombre, "
-        "persona_correo) SELECT %(e)s, %(s)s, i, i + interval '45 minutes', tstzrange(i, i + interval '1 hour'), 'Ana Prueba', "
-        "'ana@abasto.test' FROM (SELECT date_trunc('hour', now()) + interval '3 days' AS i) x RETURNING id",
-        e=a,
-        s=solicitud,
-    )
     return {
         "tipo": "productos",
         "numero": "0",
-        "reunion_id": str(reunion),
         "carga_id": str(carga),
         "conector_id": str(conector),
         "token": token,
@@ -257,6 +259,7 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
         "traslado_id": de("traslado"),
         "politica_id": de("politica_asignada"),
         "equivalencia_id": de("producto_equivalencia"),
+        "reunion_id": de("reunion"),
         "empresa_id": str(a),
         "solicitud_id": str(solicitud),
         "acceso_id": str(cuentas._acceso_de_soporte(mundo["sa"], a, "lectura")),

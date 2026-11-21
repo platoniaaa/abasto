@@ -37,8 +37,8 @@ guardan datos de referencia de la plataforma.
 | `solicitud_plan_pago.contacto_nombre` | Nombre de la persona de contacto de la solicitud | Llamar a la empresa para activar el plan de pago | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `solicitud_plan_pago.contacto_correo` | Correo de la persona de contacto de la solicitud | Escribirle para agendar la llamada y activar el plan de pago | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `solicitud_plan_pago.contacto_telefono` | Teléfono de la persona de contacto de la solicitud | Llamar a la empresa para activar el plan de pago | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
-| `reunion.persona_nombre` | Nombre de quien agenda la reunión de puesta en marcha | Saludarla y saber con quién es la reunión (01 RF-PLAT-074) | Mientras la empresa exista; se borra con ella (06 RF-SEG-028) |
-| `reunion.persona_correo` | Correo de quien agenda la reunión de puesta en marcha | Mandarle la invitación, los cambios y el recordatorio (01 RF-PLAT-074) | Mientras la empresa exista; se borra con ella (06 RF-SEG-028) |
+| `reunion.persona_nombre` | Nombre de quien asiste a la reunión de puesta en marcha por la empresa | Saludar y confirmar la reunión (01 RF-PLAT-074) | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
+| `reunion.persona_correo` | Correo de quien asiste a la reunión de puesta en marcha | Enviarle la invitación `.ics`, los cambios y la cancelación de la reunión | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |
 | `preferencia_aviso.por_correo` | Si la persona quiere recibir un aviso por correo | Respetar su elección de avisos por correo | Mientras la cuenta exista |
 | `cambio_correo.correo_nuevo` | Correo nuevo que pidió la persona en un cambio asistido | Confirmar la dirección nueva y aplicar el cambio | Mientras la cuenta exista |
 | `clave_idempotencia.respuesta` | Respuesta guardada de una petición, que puede traer datos de la persona que la hizo | Repetirla ante un reintento sin hacer la acción dos veces (07 RF-API-005) | `idempotencia_vigencia_horas` (24 h); la purga llega con B3 |

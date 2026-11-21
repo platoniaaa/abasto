@@ -41,8 +41,11 @@ export type CampoInvalido = {
   mensaje: string;
 };
 
-/** El código con que `servidor.ts` rechaza a una cuenta de Google sin correo verificado; el manejador lo lleva a `/entrar?error=`. */
-export const CODIGO_GOOGLE_SIN_VERIFICAR = "CORREO_GOOGLE_NO_VERIFICADO";
+/**
+ * El código con que `servidor.ts` rechaza a una cuenta de Google o Microsoft sin correo verificado por el proveedor; el manejador lo
+ * lleva a `/entrar?error=`.
+ */
+export const CODIGO_PROVEEDOR_SIN_VERIFICAR = "CORREO_PROVEEDOR_NO_VERIFICADO";
 
 const SEGUNDOS_DE_ESPERA_SIN_DATO = 60;
 

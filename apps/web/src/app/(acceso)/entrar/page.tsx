@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { BotonesProveedor } from "../../../componentes/acceso/BotonesProveedor";
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { cookieDe, destinoTrasEntrar } from "../../../lib/entrada";
 import { COOKIE_INVITACION, destinoDeInvitacion } from "../../../lib/invitacion";
@@ -42,6 +43,12 @@ const ERRORES: Record<string, string> = {
   muchos: "Hiciste muchos intentos. Espera un momento y vuelve a probar.",
   sesion: "No pudimos abrir tu sesión. Vuelve a entrar.",
   INVALID_TOKEN: "El enlace venció o ya se usó. Pide uno nuevo.",
+  proveedor: "No pudimos abrir el ingreso con ese proveedor. Prueba de nuevo o entra con tu correo.",
+  CORREO_PROVEEDOR_NO_VERIFICADO: "Tu cuenta de Google o Microsoft no tiene el correo verificado. Verifícalo allá o entra con tu correo.",
+  account_not_linked: "Ya existe una cuenta con ese correo y no la pudimos unir. Entra con tu contraseña.",
+  state_mismatch: "El ingreso tardó demasiado o se abrió en otra pestaña. Vuelve a intentarlo.",
+  state_not_found: "El ingreso tardó demasiado o se abrió en otra pestaña. Vuelve a intentarlo.",
+  access_denied: "Cancelaste el ingreso con el proveedor.",
 };
 
 export default async function Entrar({ searchParams }: { searchParams: Promise<{ error?: string; verificado?: string; restablecida?: string }> }) {
@@ -60,6 +67,7 @@ export default async function Entrar({ searchParams }: { searchParams: Promise<{
           <p>Guardamos tu contraseña nueva. Entra con ella.</p>
         </div>
       )}
+      <BotonesProveedor />
       <form className="form-col" action={entrar}>
         <div className="campo">
           <label htmlFor="correo">Correo</label>

@@ -9,7 +9,8 @@ WhatsApp es una plantilla pagada. Quitar un canal no la exige, para que nadie qu
 - `POST /abastin/mis_canales/whatsapp` `{numero}`: guarda el número sin verificar y manda el código por WhatsApp (en local, a la
   bandeja `/dev/whatsapp`). Límites `tasa_codigos_canal_por_hora` por persona, `tasa_codigos_whatsapp_empresa_por_dia`,
   `tasa_codigos_whatsapp_destino_por_dia` (por número) y `tasa_codigos_whatsapp_plataforma_por_dia`.
-- `POST /abastin/mis_canales/whatsapp/confirmar` `{codigo}`: verifica el número. 422 `CODIGO_2FA_INVALIDO` si no coincide.
+- `POST /abastin/mis_canales/whatsapp/confirmar` `{codigo}`: verifica el número y manda el correo `canal_vinculado`. 422
+  `CODIGO_2FA_INVALIDO` si no coincide.
 - `POST /abastin/mis_canales/teams`: un código para escribirle al bot de Abasto en Teams, que vincula la conversación.
 - `POST /abastin/mis_canales/quitar` `{canal}`: deja de recibir avisos por ese canal.
 """
@@ -23,9 +24,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion_con_codigo
-from abasto_api.canales import personas
+from abasto_api.canales import aviso_vinculo, personas
 from abasto_api.canales.mensajeria import nuevo_mensaje
 from abasto_api.controles import dependencias_de_empresa
+from abasto_api.correo.adaptador import AdaptadorCorreo
+from abasto_api.correo.dependencias import adaptador_de_correo
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.permisos import Accion
@@ -135,12 +138,19 @@ async def iniciar_whatsapp(solicitud: Request, cuerpo: NumeroEntrada, _reautenti
 
 
 @enrutador.post("/abastin/mis_canales/whatsapp/confirmar", response_model=MisCanalesSalida, dependencies=_PROPIA)
-async def confirmar_whatsapp(solicitud: Request, cuerpo: CodigoEntrada) -> MisCanalesSalida:
+async def confirmar_whatsapp(
+    solicitud: Request, cuerpo: CodigoEntrada, correo: Annotated[AdaptadorCorreo, Depends(adaptador_de_correo)]
+) -> MisCanalesSalida:
     identidad = _identidad(solicitud)
+    aviso = None
     async with abrir_transaccion(solicitud, identidad) as sesion:
         estado = await personas.confirmar(sesion, identidad.usuario_id, "whatsapp", cuerpo.codigo)
+        if estado is not None:
+            aviso = await aviso_vinculo.leer_aviso(sesion, identidad.usuario_id, "whatsapp", aviso_vinculo.web_de(solicitud))
     if estado is None:  # el intento fallido ya quedó contado
         raise ErrorAbasto(CodigoError.CODIGO_2FA_INVALIDO, mensaje=personas.TEXTO_CODIGO_INVALIDO)
+    # Después de confirmar: el correo `canal_vinculado` (plantilla base común) avisa a la persona; si no fue ella, quita el canal.
+    await aviso_vinculo.enviar_aviso(correo, aviso)
     return await _salida(solicitud)
 
 

@@ -15,13 +15,13 @@ El webhook ya verificó la firma de Meta o el JWT de Bot Framework. Aquí:
    Un mensaje reenviado o un reintento de Meta encuentra el aviso ya respondido y no hace nada.
 
 En Teams, el código de 12 caracteres que muestra la app vincula la conversación personal (`_vincular_teams`): a lo más
-`tasa_vinculos_teams_por_hora` intentos por persona de Teams, y un correo a la persona cuando queda vinculada.
+`tasa_vinculos_teams_por_hora` intentos por persona de Teams, y un correo a la persona cuando queda vinculada
+(`canal_vinculado`, con la plantilla base común).
 
 Nunca va al registro el número, el texto ni la referencia: solo cuántos mensajes se aplicaron o se ignoraron y por qué.
 """
 
 from dataclasses import dataclass
-from html import escape
 from typing import Final, Literal, NamedTuple
 from uuid import UUID
 
@@ -31,23 +31,17 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, contexto_sin_empresa, identidad_de_persona
 from abasto_api.bd import adaptador
-from abasto_api.canales import personas, teams
+from abasto_api.canales import aviso_vinculo, personas, teams
 from abasto_api.claves import ClavesSolicitud
 from abasto_api.compras import aprobacion
 from abasto_api.compras.comprador import Envio
 from abasto_api.correo.adaptador import AdaptadorCorreo
-from abasto_api.correo.mensaje import MensajeCorreo
 from abasto_api.errores import ErrorAbasto
 from abasto_api.permisos import MATRIZ, Accion
 from abasto_api.registros import obtener_registrador
 
 Resultado = Literal["aplicada", "ya_respondida", "sin_aviso", "ambigua", "no_entendida", "rechazada", "vinculada"]
 ROLES_QUE_APRUEBAN: Final = frozenset(r.value for r in MATRIZ[Accion.ORDENES_COMPRA_APROBAR])
-PLANTILLA_TEAMS_VINCULADO: Final = "canal_teams_vinculado"
-TEXTO_TEAMS_VINCULADO: Final = (
-    "Hola {nombre}: tu cuenta de Microsoft Teams quedó vinculada a Abasto en {empresa}. Desde ahora Abastín te avisará por "
-    "Teams y podrás aprobar sus pedidos desde ahí. Si no fuiste tú, quita Teams en Abastín > Mis canales y avísanos."
-)
 
 
 @dataclass(frozen=True)
@@ -218,39 +212,6 @@ async def _vincular_teams(solicitud: Request, respuesta: Respuesta, codigo: str,
     async with adaptador.sesion_de_empresa(motor, identidad.contexto) as sesion:
         if not await personas.vincular_teams(sesion, usuario_id, service_url, respuesta.clave, codigo_hash):
             return False
-        persona = (
-            await sesion.execute(
-                text(
-                    "SELECT u.correo, u.nombre, e.nombre_fantasia FROM abasto.usuario u, abasto.empresa e "
-                    "WHERE u.id = :u AND e.id = app.empresa_actual()"
-                ),
-                {"u": usuario_id},
-            )
-        ).first()
-    if persona is not None and correo is not None:
-        await _avisar_vinculo(correo, empresa_id, usuario_id, persona.correo, persona.nombre, persona.nombre_fantasia)
+        aviso = await aviso_vinculo.leer_aviso(sesion, usuario_id, "teams", aviso_vinculo.web_de(solicitud))
+    await aviso_vinculo.enviar_aviso(correo, aviso)
     return True
-
-
-async def _avisar_vinculo(
-    correo: AdaptadorCorreo, empresa_id: UUID, usuario_id: UUID, destinatario: str, nombre: str, empresa: str
-) -> None:
-    """Correo a la persona: su Teams quedó vinculado. Si no fue ella, lo ve y lo quita (revisión de seguridad A1)."""
-    texto = TEXTO_TEAMS_VINCULADO.format(nombre=nombre, empresa=empresa)
-    try:
-        await correo.enviar(
-            MensajeCorreo(
-                plantilla=PLANTILLA_TEAMS_VINCULADO,
-                destinatario=destinatario,
-                asunto="Abasto: tu Microsoft Teams quedó vinculado",
-                texto=texto,
-                html=f"<p>{escape(texto)}</p>",
-                entidad="usuario",
-                entidad_id=usuario_id,
-                empresa_id=empresa_id,
-            )
-        )
-    except Exception as error:  # noqa: BLE001 -- el vínculo ya quedó auditado; el correo es un aviso
-        obtener_registrador("api").error(
-            f"no salió el correo de Teams vinculado ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
-        )

@@ -53,8 +53,12 @@ def _verificar_whatsapp(cuentas: Any, whatsapp: WhatsAppSimulado, empresa: UUID,
     r = cuentas.cliente.post(f"{CANALES}/whatsapp", json={"numero": NUMERO}, headers=cab)
     assert r.status_code == 200, r.text
     codigo = _codigo_recibido(whatsapp, empresa, persona.usuario_id)
+    correos_antes = len(cuentas.correos())
     r = cuentas.cliente.post(f"{CANALES}/whatsapp/confirmar", json={"codigo": codigo}, headers=cab)
     assert r.status_code == 200, r.text
+    # El vínculo real dispara `canal_vinculado` con la plantilla base y el número enmascarado (nunca completo).
+    (aviso,) = [c for c in cuentas.correos()[correos_antes:] if c["plantilla"] == "canal_vinculado"]
+    assert aviso["asunto"] == "Se vinculó tu WhatsApp a Abasto" and NUMERO[-8:] not in json.dumps(aviso)
 
 
 def _admin(cuentas: Any, empresa: UUID) -> Any:
@@ -321,7 +325,7 @@ def test_teams_vincula_la_conversacion_con_el_codigo_y_responde_con_el_boton(
     (estado,) = cuentas.cliente.get(CANALES, headers=cab).json()["canales"]
     assert (estado["canal"], estado["verificado"]) == ("teams", True)
     # La persona recibe un correo: si no fue ella, lo ve y quita Teams.
-    assert [c["asunto"] for c in cuentas.correos()[correos_antes:]] == ["Abasto: tu Microsoft Teams quedó vinculado"]
+    assert [c["asunto"] for c in cuentas.correos()[correos_antes:]] == ["Se vinculó tu Microsoft Teams a Abasto"]
     # El código no sirve dos veces.
     assert _actividad_teams(cuentas, clave, base | {"id": "a1b", "text": codigo}).json()["aplicados"] == 0
 

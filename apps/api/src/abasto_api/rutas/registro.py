@@ -14,6 +14,7 @@ from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.respuestas import respuesta_creada
 from abasto_api.revision_fila import RespuestaEditable, etag_de
+from abasto_api.trabajos.correos_ciclo import avisar_evento
 
 enrutador = APIRouter(tags=["registro"])
 
@@ -54,6 +55,13 @@ async def registrar(
         nueva = await crear_empresa(sesion, DatosEmpresaNueva(datos.nombre_fantasia, "autoservicio", identidad.usuario_id))
         fila = (await sesion.execute(_LEER, {"id": nueva.id})).one()
     empresa = EmpresaRegistrada.model_validate(fila)
+    await avisar_evento(
+        getattr(solicitud.app.state, "cola", None),
+        "prueba_iniciada",
+        empresa_id=nueva.id,
+        referencia_id=nueva.id,
+        usuario_id=identidad.usuario_id,
+    )
     respuesta = respuesta_creada(empresa, UBICACION_EMPRESA)
     respuesta.headers["ETag"] = etag_de(empresa.revision)
     return respuesta

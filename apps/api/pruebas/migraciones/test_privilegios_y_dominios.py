@@ -108,6 +108,7 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "puede_escribir": contexto,
         "registrar_bloqueo_ingreso": puerta_plpgsql,
         "registrar_ingreso": puerta_plpgsql,
+        "registrar_proveedor_vinculado": puerta_plpgsql,  # entrar con Google y Microsoft (20-11-2026)
         "resolver_acceso_soporte": ("abasto_puerta", True, "v", "sql", vacio),
         "revocar_sesiones_usuario": puerta_plpgsql,
         "rol_actual": contexto,

@@ -1,7 +1,8 @@
 """Correos de la reunión de puesta en marcha con la invitación .ics (01 RF-PLAT-074.CA5 y CA7).
 
 Al agendar, reprogramar o cancelar, y el recordatorio de 24 horas, van al cliente (la persona de la reunión) y a cada super-admin
-con la plantilla `contratacion`. Salen después de confirmar y a lo mejor posible: si fallan, el cambio queda.
+con la plantilla `reunion_puesta_en_marcha` (la base común con marca de los correos). Salen después de confirmar y a lo mejor
+posible: si fallan, el cambio queda.
 
 TODO(definitiva): por la cola `correo.enviar` con su `envio_correo` y reintentos.
 """
@@ -25,7 +26,7 @@ from abasto_api.solicitud import solicitud_o_nueva
 from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo
 
 Tipo = Literal["agendada", "reprogramada", "cancelada", "recordatorio"]
-PLANTILLA = "contratacion"
+PLANTILLA = "reunion_puesta_en_marcha"
 ZONA = ZoneInfo("America/Santiago")
 ORGANIZADOR_POR_DEFECTO = "agenda@abasto.test"
 _REGISTRO = obtener_registrador("api")
@@ -52,11 +53,12 @@ def mensajes(fila: dict[str, Any], fundadores: list[str], tipo: Tipo) -> list[Me
     local = fila["inicia_en"].astimezone(ZONA)
     cuando = local.strftime("%d-%m-%Y a las %H:%M") + " (hora de Chile)"
     enlace = fila["enlace_videollamada"]
-    detalle = f"Reunión de puesta en marcha el {cuando} con {fila['persona_nombre']}."
+    detalle = "Integramos tu sistema de ventas y stock con Abasto."
     if enlace and tipo != "cancelada":
-        detalle += f" Videollamada: {enlace}"
-    if tipo == "cancelada" and fila.get("motivo_cancelacion"):
-        detalle += f" Motivo: {fila['motivo_cancelacion']}"
+        detalle = f"Videollamada: {enlace}"
+    if tipo == "cancelada":
+        motivo = fila.get("motivo_cancelacion")
+        detalle = f"Motivo: {motivo}" if motivo else "La reunión quedó cancelada."
     organizador = fundadores[0] if fundadores else ORGANIZADOR_POR_DEFECTO
     invitacion = InvitacionReunion(
         reunion_id=UUID(str(fila["id"])),
@@ -75,7 +77,16 @@ def mensajes(fila: dict[str, Any], fundadores: list[str], tipo: Tipo) -> list[Me
     envios = [(c, al_fundador) for c in fundadores] + [(str(fila["persona_correo"]), al_cliente)]
     salida = []
     for destinatario, titulo in envios:
-        asunto, cuerpo, html = renderizar(PLANTILLA, {"titulo": titulo, "empresa": str(fila["empresa"]), "detalle": detalle})
+        asunto, cuerpo, html = renderizar(
+            PLANTILLA,
+            {
+                "titulo": titulo,
+                "empresa": str(fila["empresa"]),
+                "cuando": cuando,
+                "persona": str(fila["persona_nombre"]),
+                "detalle": detalle,
+            },
+        )
         salida.append(
             MensajeCorreo(
                 plantilla=PLANTILLA,
