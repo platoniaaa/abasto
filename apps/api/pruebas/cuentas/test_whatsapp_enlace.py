@@ -205,7 +205,9 @@ def test_salir_desconecta_en_todas_sus_empresas_y_queda_en_auditoria(cuentas: An
         assert [(f.actor_usuario_id, _sin_id(f.antes)) for f in quitado] == [
             (admin.usuario_id, {"canal": "whatsapp", "via": "salir"})
         ]
-    assert any("desconecté este WhatsApp" in m["texto"] for m in whatsapp.leer(empresa_b, admin.usuario_id))
+    # La confirmación va una vez, con la última empresa que desconectó (el orden entre empresas no importa).
+    respuestas = [m["texto"] for e in (empresa_a, empresa_b) for m in whatsapp.leer(e, admin.usuario_id)]
+    assert sum("desconecté este WhatsApp" in t for t in respuestas) == 1
     assert _webhook(cuentas, DIGITOS, "salir")["aplicados"] == 0  # ya no hay nada que desconectar
     assert ESTADO.salidas == 1
 

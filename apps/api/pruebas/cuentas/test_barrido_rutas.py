@@ -51,7 +51,13 @@ _SIN_PERMISO_DE_MATRIZ = {
 """Rutas de sesión, de cuenta propia (contexto `usuario`) y públicas: no son de la matriz de 01 §3.5."""
 
 _DENEGADO = {"SIN_PERMISO", "SOPORTE_SOLO_LECTURA"}
-_SOLO_PREMIUM = ("/conectores", "/abastin/mis_canales/whatsapp", "/abastin/mis_canales/teams", "/reunion_puesta_en_marcha")
+_SOLO_PREMIUM = (
+    "/conectores",
+    "/abastin/mis_canales/whatsapp",
+    "/abastin/mis_canales/teams",
+    "/abastin/equipo/canales/invitar",
+    "/reunion_puesta_en_marcha",
+)
 """Rutas de funciones de Premium y Corporativo que la prueba de 30 días no trae (conectores, canales y agenda): A está en la
 prueba, así que un rol con permiso recibe 403 `FUNCION_NO_HABILITADA` después del permiso. La matriz por rol en Premium la
 recorren `test_conectores`, `test_canales_b10` y las pruebas de la agenda."""
@@ -122,7 +128,13 @@ def _ids_al_azar() -> dict[str, str]:
         " solicitud_id acceso_id proveedor_id traslado_id carga_id politica_id equivalencia_id conector_id"
         " reunion_id"
     )
-    return {"tipo": "productos", "token": uuid4().hex, "numero": "0", **{n: str(uuid4()) for n in nombres.split()}}
+    return {
+        "tipo": "productos",
+        "token": uuid4().hex,
+        "numero": "0",
+        "nombre": "abastin_aprobacion_oc",
+        **{n: str(uuid4()) for n in nombres.split()},
+    }
 
 
 @pytest.mark.criterio("RNF-PLAT-003.CA2")
@@ -242,6 +254,7 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
     return {
         "tipo": "productos",
         "numero": "0",
+        "nombre": "abastin_aprobacion_oc",
         "reunion_id": str(reunion),
         "carga_id": str(carga),
         "conector_id": str(conector),
