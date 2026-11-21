@@ -14,6 +14,8 @@ from procrastinate.job_context import JobContext
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from abasto_api.avisos.catalogo import CATALOGO
+from abasto_api.avisos.catalogo import Destino as Destino_
 from abasto_api.bd.adaptador import sesion_de_empresa
 from abasto_api.monitoreo import capturar_excepcion
 from abasto_api.push.envio import AdaptadorPush, Destino, ResultadoPush, crear_adaptador_push, mensaje_de_aviso
@@ -32,6 +34,35 @@ _BORRAR = text("DELETE FROM abasto.suscripcion_push WHERE id = ANY(CAST(:ids AS 
 _MARCAR = text("UPDATE abasto.suscripcion_push SET ultimo_envio_en = now() WHERE id = ANY(CAST(:ids AS uuid[]))")
 
 
+_VIGENTE = text(
+    """
+    SELECT EXISTS (
+             SELECT 1 FROM abasto.membresia m
+               JOIN abasto.usuario u ON u.id = m.usuario_id AND u.eliminado_en IS NULL
+              WHERE m.empresa_id = app.empresa_actual() AND m.usuario_id = :u AND m.estado = 'activa'
+                AND (CAST(:roles AS text[]) IS NULL OR m.rol = ANY (CAST(:roles AS text[]))))
+        OR (CAST(:s AS boolean) AND app.es_super_admin(:u))
+    """
+)
+_ROL_DE_DESTINO: Final = {
+    Destino_.ADMINISTRADORES: "administrador",
+    Destino_.COMPRADORES: "comprador",
+    Destino_.ENCARGADOS_DE_SUCURSALES: "encargado_sucursal",
+}
+
+
+def _roles_del_evento(evento: str) -> tuple[list[str] | None, bool]:
+    """Qué roles deben seguir teniéndose al enviar (None: cualquiera de la empresa) y si un super-admin también lo recibe."""
+    definicion = CATALOGO.get(evento)
+    if definicion is None:
+        return None, False
+    super_admin = Destino_.SUPER_ADMIN in definicion.destinos
+    por_rol = [d for d in definicion.destinos if d != Destino_.SUPER_ADMIN]
+    if por_rol and all(d in _ROL_DE_DESTINO for d in por_rol):
+        return sorted({_ROL_DE_DESTINO[d] for d in por_rol}), super_admin
+    return (None, super_admin) if por_rol else ([], super_admin)
+
+
 async def enviar_push(
     motor: AsyncEngine, adaptador: AdaptadorPush | None, empresa_id: UUID, notificacion_id: UUID, trabajo_id: str
 ) -> dict[str, int]:
@@ -42,6 +73,10 @@ async def enviar_push(
         aviso = (await sesion.execute(_AVISO, {"id": notificacion_id})).first()
         if aviso is None or adaptador is None:
             return cuenta
+        roles, super_admin = _roles_del_evento(aviso.evento)
+        vigente = (await sesion.execute(_VIGENTE, {"u": aviso.usuario_id, "roles": roles, "s": super_admin})).scalar_one()
+        if not vigente:
+            return cuenta  # ya no es miembro activo, o perdió el rol del evento entre que se encoló y se envía
         destinos = [
             Destino(f.id, f.endpoint, f.clave_p256dh, f.clave_auth)
             for f in await sesion.execute(_SUSCRIPCIONES, {"u": aviso.usuario_id})

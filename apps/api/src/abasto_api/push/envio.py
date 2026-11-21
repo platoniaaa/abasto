@@ -8,9 +8,10 @@
   lo entrega. Sin claves VAPID en el entorno no hay push y el aviso sigue en la bandeja y el correo.
 
 El texto del aviso viaja cifrado de punta a punta, pero se ve en la pantalla bloqueada: lleva lo mismo que la bandeja, sin montos
-ni datos de proveedores más allá del número de la OC.
+ni datos de proveedores: el cuerpo sale de `PLANTILLAS`, no del texto de la bandeja.
 """
 
+import ipaddress
 import json
 import os
 from collections.abc import Mapping
@@ -18,6 +19,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, Protocol
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import httpx
@@ -43,7 +45,6 @@ EVENTOS_PUSH: Final = frozenset(
 
 URGENTES: Final = frozenset({"oc.por_aprobar", "oc.envio_fallido", "corrida.fallida"})
 TTL_SEGUNDOS: Final = 24 * 3600
-LARGO_MAXIMO_TEXTO: Final = 180
 
 
 @dataclass(frozen=True)
@@ -70,12 +71,53 @@ def url_del_aviso(entidad: str | None, entidad_id: UUID | None, notificacion_id:
     return f"/inicio?aviso={notificacion_id}"
 
 
+PLANTILLAS: Final[Mapping[str, tuple[str, str]]] = {
+    "oc.por_aprobar": ("Orden lista para aprobar", "Tienes una orden de compra esperando tu aprobación. Toca para revisarla."),
+    "oc.atrasada": ("Orden atrasada", "Una orden de compra no ha llegado a tiempo. Toca para ver cuál."),
+    "oc.envio_fallido": ("No pudimos enviar una orden", "El envío de una orden de compra falló. Toca para revisarla."),
+    "oc.correo_pausado": ("Envío de órdenes en pausa", "El correo de envío de órdenes quedó en pausa. Toca para revisarlo."),
+    "corrida.fallida": ("El cálculo falló", "El cálculo de reposición no terminó. Toca para ver el detalle."),
+    "carga.en_cuarentena": ("Carga en revisión", "Una carga de datos quedó en cuarentena. Toca para revisarla."),
+    "traslado.con_diferencia": ("Traslado con diferencia", "Un traslado llegó con diferencias. Toca para revisarlo."),
+    "ia.tope_alcanzado": (
+        "Abastín llegó a su tope",
+        "Se alcanzó el tope de uso de Abastín de este mes. Toca para ver el detalle.",
+    ),
+    "empresa.suspendida": ("Empresa suspendida", "Tu empresa quedó suspendida en Abasto. Toca para ver qué hacer."),
+}
+"""Lo que dice cada push. Se ve en la pantalla bloqueada: texto fijo por evento, nunca el `texto` libre de la bandeja (que puede
+traer montos o proveedores). El detalle está al abrirlo, ya con sesión."""
+
+
 def mensaje_de_aviso(evento: str, texto: str, entidad: str | None, entidad_id: UUID | None, notificacion_id: UUID) -> MensajePush:
-    titulo = "Orden lista para aprobar" if evento == "oc.por_aprobar" else "Abasto"
-    cuerpo = texto if len(texto) <= LARGO_MAXIMO_TEXTO else texto[: LARGO_MAXIMO_TEXTO - 1] + "…"
+    del texto  # a propósito: ver PLANTILLAS
+    titulo, cuerpo = PLANTILLAS.get(evento, ("Abasto", "Tienes un aviso nuevo en Abasto. Toca para verlo."))
     return MensajePush(
         titulo, cuerpo, url_del_aviso(entidad, entidad_id, notificacion_id), f"aviso-{notificacion_id}", evento in URGENTES
     )
+
+
+SERVICIOS_PUSH: Final = ("fcm.googleapis.com", "web.push.apple.com")
+SUFIJOS_SERVICIOS_PUSH: Final = (".push.services.mozilla.com", ".notify.windows.com", ".push.apple.com")
+
+
+def endpoint_permitido(endpoint: str) -> bool:
+    """Solo `https` a un servicio de push conocido (FCM, Mozilla, Apple, Windows), en el puerto 443 y sin IP literal: así el
+    servidor nunca hace un POST firmado a una dirección que eligió quien se suscribió (SSRF)."""
+    try:
+        url = urlsplit(endpoint)
+        puerto = url.port
+    except ValueError:
+        return False
+    host = (url.hostname or "").lower().rstrip(".")
+    if url.scheme != "https" or not host or url.username or url.password or puerto not in (None, 443):
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    return host in SERVICIOS_PUSH or host.endswith(SUFIJOS_SERVICIOS_PUSH)
 
 
 @dataclass(frozen=True)
@@ -148,6 +190,8 @@ class WebPushVapid:
 
     async def enviar(self, destino: Destino, mensaje: MensajePush, *, empresa_id: UUID, usuario_id: UUID) -> str:
         del empresa_id, usuario_id
+        if not endpoint_permitido(destino.endpoint):
+            return ResultadoPush.VENCIDA  # nunca se llama a un host que no sea un servicio de push conocido; la fila se borra
         cuerpo = cifrar(destino.p256dh, destino.auth, mensaje.carga())
         cabeceras = {
             "Authorization": cabecera_autorizacion(self.claves, destino.endpoint),
@@ -157,9 +201,9 @@ class WebPushVapid:
             "Urgency": "high" if mensaje.urgente else "normal",
             "Topic": mensaje.etiqueta.replace("-", "")[:32],
         }
-        cliente = self.cliente or httpx.AsyncClient(timeout=10)
+        cliente = self.cliente or httpx.AsyncClient(timeout=10, follow_redirects=False)
         try:
-            respuesta = await cliente.post(destino.endpoint, content=cuerpo, headers=cabeceras)
+            respuesta = await cliente.post(destino.endpoint, content=cuerpo, headers=cabeceras, follow_redirects=False)
         finally:
             if self.cliente is None:
                 await cliente.aclose()
@@ -184,4 +228,6 @@ def crear_adaptador_push(ambiente: str, entorno: Mapping[str, str] = os.environ)
     if es_simulado(ambiente):
         return PushSimulado(carpeta_push(entorno))
     claves = claves_del_entorno(entorno)
-    return None if claves is None else WebPushVapid(claves)
+    if claves is None or not entorno.get("ABASTO_VAPID_CONTACTO", "").strip():
+        return None  # fuera de local el contacto VAPID es obligatorio: nunca sale el de relleno
+    return WebPushVapid(claves)

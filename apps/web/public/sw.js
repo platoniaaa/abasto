@@ -5,7 +5,7 @@
 // - Al cerrar sesión la web le pide «limpiar» y borra todas sus cachés (no hay nada sensible en ellas, pero tampoco queda nada).
 // - Muestra las notificaciones push y, al tocarlas, abre la orden o la pantalla del aviso (siempre dentro de Abasto).
 // Cambiar VERSION obliga a todos los navegadores a tirar la caché anterior.
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE = `abasto-estaticos-${VERSION}`;
 const SIN_CONEXION = "/sin-conexion.html";
 const PRECARGA = [SIN_CONEXION, "/sin-conexion.css", "/iconos/icono-192.png", "/marca/abasto-logo-simbolo-transparente.png"];
@@ -28,12 +28,19 @@ async function precargar() {
 async function estatico(peticion) {
   const cache = await caches.open(CACHE);
   const guardada = await cache.match(peticion);
-  if (guardada) return guardada;
-  const respuesta = await fetch(peticion);
-  if (respuesta.ok && !/no-store|private/.test(respuesta.headers.get("Cache-Control") || "")) {
-    await cache.put(peticion, respuesta.clone());
+  const traer = fetch(peticion).then(async (respuesta) => {
+    if (respuesta.ok && !/no-store|private/.test(respuesta.headers.get("Cache-Control") || "")) {
+      await cache.put(peticion, respuesta.clone());
+    }
+    return respuesta;
+  });
+  // /_next/static lleva hash en el nombre: lo guardado nunca cambia. Íconos, logo y landing no: se muestra lo guardado y se
+  // revalida por detrás, así un logo nuevo con el mismo nombre llega en la visita siguiente.
+  if (guardada) {
+    if (!new URL(peticion.url).pathname.startsWith("/_next/static/")) traer.catch(() => undefined);
+    return guardada;
   }
-  return respuesta;
+  return traer;
 }
 
 async function pagina(peticion) {
@@ -119,7 +126,12 @@ self.addEventListener("notificationclick", (evento) => {
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((ventanas) => {
       for (const ventana of ventanas) {
         if (new URL(ventana.url).origin === self.location.origin && "focus" in ventana) {
-          return ventana.focus().then((v) => (v && "navigate" in v ? v.navigate(destino) : undefined));
+          // iPhone (app instalada): navigate() o focus() pueden fallar o no existir. Entonces se le pide a la ventana que vaya
+          // ella misma (RegistroServiceWorker hace router.push) y, si tampoco se puede, se abre una ventana nueva.
+          ventana.postMessage({ tipo: "ir", url: destino });
+          return Promise.resolve(ventana.focus ? ventana.focus() : ventana)
+            .then((v) => (v && "navigate" in v ? v.navigate(destino) : undefined))
+            .catch(() => self.clients.openWindow(destino));
         }
       }
       return self.clients.openWindow(destino);

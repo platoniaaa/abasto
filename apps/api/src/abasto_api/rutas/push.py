@@ -23,7 +23,7 @@ from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.permisos import Accion
-from abasto_api.push.envio import PushSimulado, carpeta_push, es_simulado
+from abasto_api.push.envio import PushSimulado, carpeta_push, endpoint_permitido, es_simulado
 from abasto_api.push.vapid import claves_del_entorno
 
 enrutador = APIRouter(tags=["push"])
@@ -129,7 +129,8 @@ async def consultar_push(solicitud: Request, cuerpo: EndpointSuscripcion) -> Est
 
 @enrutador.post("/usuarios/yo/push", response_model=EstadoPush, dependencies=dependencias_de_empresa(Accion.CUENTA_PROPIA))
 async def guardar_push(solicitud: Request, cuerpo: NuevaSuscripcion) -> EstadoPush:
-    if not es_simulado(_ambiente(solicitud)) and cuerpo.endpoint.startswith("https://push.invalid/"):
+    # Fuera de local solo se guardan endpoints de servicios de push conocidos (SSRF); el envío lo vuelve a revisar.
+    if not es_simulado(_ambiente(solicitud)) and not endpoint_permitido(cuerpo.endpoint):
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Este navegador no entregó una suscripción válida.")
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         await sesion.execute(

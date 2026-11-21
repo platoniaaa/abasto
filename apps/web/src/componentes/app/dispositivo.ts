@@ -45,4 +45,28 @@ export async function limpiarDispositivo(quitar?: (endpoint: string) => Promise<
   await conPlazo(trabajo, 2500);
 }
 
+/**
+ * Al entrar a la app (y al cambiar de empresa): si este navegador tiene una suscripción push que no es de esta persona en esta
+ * empresa, se da de baja. Así el endpoint muere en el servicio de push y dejan de llegar los avisos de otra persona (un cierre de
+ * sesión que no alcanzó a limpiar en un teléfono compartido) o de la empresa anterior; el trabajador borra esa fila al recibir 410.
+ * Decisión: los avisos del teléfono son siempre de la persona y la empresa activas.
+ */
+export async function soltarSuscripcionAjena(consultar: (endpoint: string) => Promise<{ ok: boolean; esta?: boolean }>): Promise<void> {
+  try {
+    const local = leerLocal(CLAVE_ENDPOINT_LOCAL);
+    if (local) {
+      const r = await consultar(local);
+      if (r.ok && r.esta === false) borrarLocal(CLAVE_ENDPOINT_LOCAL);
+    }
+    if (!("serviceWorker" in navigator)) return;
+    const registro = await navigator.serviceWorker.getRegistration();
+    const suscripcion = await registro?.pushManager?.getSubscription();
+    if (!suscripcion) return;
+    const r = await consultar(suscripcion.endpoint);
+    if (r.ok && r.esta === false) await suscripcion.unsubscribe();
+  } catch {
+    // sin red: se revisa en la próxima visita
+  }
+}
+
 export { borrarLocal, leerLocal };

@@ -11,11 +11,14 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from abasto_api.push.envio import (
+    EVENTOS_PUSH,
+    PLANTILLAS,
     Destino,
     PushSimulado,
     ResultadoPush,
     WebPushVapid,
     crear_adaptador_push,
+    endpoint_permitido,
     mensaje_de_aviso,
 )
 from abasto_api.push.vapid import b64url, cabecera_autorizacion, cifrar, claves_del_entorno, descifrar, generar_claves, main
@@ -63,8 +66,37 @@ def test_mensaje_abre_la_orden_y_recorta_el_texto() -> None:
     orden, aviso = uuid4(), uuid4()
     m = mensaje_de_aviso("oc.por_aprobar", "La OC NÂ° 7 espera tu aprobaciÃ³n.", "orden_compra", orden, aviso)
     assert (m.titulo, m.url, m.urgente) == ("Orden lista para aprobar", f"/ordenes/{orden}", True)
-    largo = mensaje_de_aviso("corrida.fallida", "x" * 400, None, None, aviso)
-    assert len(largo.cuerpo) == 180 and largo.url == f"/inicio?aviso={aviso}"
+    otro = mensaje_de_aviso("traslado.con_diferencia", "Proveedor Uno: $ 123.456", None, None, aviso)
+    assert otro.url == f"/inicio?aviso={aviso}"
+
+
+def test_cuerpo_del_push_es_plantilla_sin_montos_ni_proveedores() -> None:
+    for evento in EVENTOS_PUSH:
+        assert evento in PLANTILLAS
+        m = mensaje_de_aviso(evento, "Distribuidora Sintetica SpA $ 1.234.567", None, None, uuid4())
+        assert "$" not in m.cuerpo and "Sintetica" not in m.cuerpo and not any(c.isdigit() for c in m.cuerpo)
+
+
+def test_endpoint_solo_de_servicios_de_push_conocidos() -> None:
+    for bueno in (
+        "https://fcm.googleapis.com/fcm/send/abc",
+        "https://updates.push.services.mozilla.com/wpush/v2/x",
+        "https://web.push.apple.com/Q",
+        "https://wns2-par02p.notify.windows.com/w/?token=x",
+    ):
+        assert endpoint_permitido(bueno), bueno
+    for malo in (
+        "https://169.254.169.254/latest",
+        "https://10.0.0.1/x",
+        "https://[::1]/x",
+        "http://fcm.googleapis.com/x",
+        "https://fcm.googleapis.com.evil.test/x",
+        "https://servicio-interno/x",
+        "https://fcm.googleapis.com:8443/x",
+        "https://u:p@fcm.googleapis.com/x",
+        "https://push.invalid/local/x",
+    ):
+        assert not endpoint_permitido(malo), malo
 
 
 async def test_simulado_escribe_sin_endpoint_y_la_vencida_responde_410(tmp_path: Path) -> None:
@@ -93,13 +125,16 @@ async def test_web_push_real_cifra_firma_y_reconoce_410() -> None:
     cliente = httpx.AsyncClient(transport=httpx.MockTransport(responder))
     adaptador = WebPushVapid(claves, cliente)
     m = mensaje_de_aviso("oc.por_aprobar", "La OC NÂ° 7 espera tu aprobaciÃ³n.", "orden_compra", uuid4(), uuid4())
-    destino = Destino(uuid4(), "https://push.ejemplo.test/s/nueva", p256dh, auth)
+    destino = Destino(uuid4(), "https://fcm.googleapis.com/fcm/send/nueva", p256dh, auth)
     assert await adaptador.enviar(destino, m, empresa_id=uuid4(), usuario_id=uuid4()) == ResultadoPush.ENVIADO
-    vieja = Destino(uuid4(), "https://push.ejemplo.test/s/vieja", p256dh, auth)
+    vieja = Destino(uuid4(), "https://fcm.googleapis.com/fcm/send/vieja", p256dh, auth)
     assert await adaptador.enviar(vieja, m, empresa_id=uuid4(), usuario_id=uuid4()) == ResultadoPush.VENCIDA
     peticion = vistas[0]
     assert peticion.headers["Content-Encoding"] == "aes128gcm" and peticion.headers["Urgency"] == "high"
     assert json.loads(descifrar(privada, auth, peticion.content))["url"].startswith("/ordenes/")
+    ajeno = Destino(uuid4(), "https://169.254.169.254/latest/meta-data", p256dh, auth)
+    assert await adaptador.enviar(ajeno, m, empresa_id=uuid4(), usuario_id=uuid4()) == ResultadoPush.VENCIDA
+    assert len(vistas) == 2  # al host ajeno no se le hizo ninguna peticion
     await cliente.aclose()
 
 
@@ -108,7 +143,9 @@ def test_adaptador_por_ambiente_nunca_llama_afuera_en_local(tmp_path: Path) -> N
     assert isinstance(crear_adaptador_push("pruebas", {}), PushSimulado)
     assert crear_adaptador_push("produccion", {}) is None
     claves = generar_claves()
-    real = crear_adaptador_push("produccion", {"ABASTO_VAPID_PUBLICA": claves.publica, "ABASTO_VAPID_PRIVADA": claves.privada})
+    entorno = {"ABASTO_VAPID_PUBLICA": claves.publica, "ABASTO_VAPID_PRIVADA": claves.privada}
+    assert crear_adaptador_push("produccion", entorno) is None  # sin contacto VAPID propio no hay push real
+    real = crear_adaptador_push("produccion", {**entorno, "ABASTO_VAPID_CONTACTO": "mailto:ops@abasto.test"})
     assert isinstance(real, WebPushVapid)
 
 

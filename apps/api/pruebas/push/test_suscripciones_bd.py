@@ -120,3 +120,28 @@ async def test_trabajo_envia_a_la_persona_borra_vencidas_y_no_cruza_empresas(esc
     # y con la empresa a no se puede leer un aviso de b
     assert (await enviar_push(escenario.motores.trabajador, adaptador, a.id, aviso_b, "t3"))["enviados"] == 0
     assert fila(escenario.admin, "SELECT count(*) FROM abasto.suscripcion_push WHERE ultimo_envio_en IS NOT NULL")[0] == 1
+
+
+@pytest.mark.bd
+async def test_trabajo_no_envia_a_quien_ya_no_es_miembro_activo(escenario: Any, tmp_path: Path) -> None:
+    a = escenario.a
+    await suscribir(escenario, a.id, a.comprador, "https://push.invalid/local/salio", "comprador")
+    aviso = fila(
+        escenario.admin, "SELECT id FROM abasto.notificacion WHERE empresa_id = %s AND usuario_id = %s", a.id, a.comprador
+    )[0]
+    ejecutar_sql(
+        escenario.admin,
+        "UPDATE abasto.membresia SET estado = 'desactivada' WHERE empresa_id = %s AND usuario_id = %s",
+        a.id,
+        a.comprador,
+    )
+    assert (await enviar_push(escenario.motores.trabajador, PushSimulado(tmp_path), a.id, aviso, "t4"))["enviados"] == 0
+    assert not list(tmp_path.glob("*.json"))  # noqa: ASYNC240 -- prueba: carpeta chica en tmp_path
+
+
+def test_roles_del_evento_salen_del_catalogo() -> None:
+    from abasto_api.trabajos.push import _roles_del_evento  # noqa: PLC0415
+
+    assert _roles_del_evento("oc.por_aprobar") == (["administrador"], False)
+    assert _roles_del_evento("ia.tope_alcanzado") == (["administrador"], True)
+    assert _roles_del_evento("oc.envio_fallido") == (None, False)

@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-CONTACTO_DEFECTO = "mailto:soporte@abasto.cl"
+CONTACTO_DEFECTO = "mailto:push@abasto.invalid"  # relleno; fuera de local se exige ABASTO_VAPID_CONTACTO
 TAMANO_REGISTRO = 4096
 VIGENCIA_JWT_SEGUNDOS = 12 * 3600
 
