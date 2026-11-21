@@ -4,6 +4,7 @@ Datos sintéticos (`@abasto.test`); las IP son de los rangos de documentación (
 """
 
 import json
+from typing import Any
 
 import pytest
 
@@ -11,11 +12,13 @@ EDGE = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, lik
 
 
 def _entrar(cuentas, persona, ip: str, agente: str = EDGE) -> int:  # noqa: ANN001
-    r = cuentas.cliente.post("/api/v1/sesion/dispositivo", json={"agente": agente, "ip": ip}, headers=cuentas.cabeceras(persona))
-    return r.status_code
+    r: Any = cuentas.cliente.post(
+        "/api/v1/sesion/dispositivo", json={"agente": agente, "ip": ip}, headers=cuentas.cabeceras(persona)
+    )
+    return int(r.status_code)
 
 
-def _avisos(cuentas) -> list[dict]:  # noqa: ANN001
+def _avisos(cuentas) -> list[dict[str, Any]]:  # noqa: ANN001
     return [
         a if isinstance(a, dict) else json.loads(a)
         for (a,) in cuentas.filas(
