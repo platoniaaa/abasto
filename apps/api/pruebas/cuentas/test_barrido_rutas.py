@@ -51,9 +51,10 @@ _SIN_PERMISO_DE_MATRIZ = {
 """Rutas de sesión, de cuenta propia (contexto `usuario`) y públicas: no son de la matriz de 01 §3.5."""
 
 _DENEGADO = {"SIN_PERMISO", "SOPORTE_SOLO_LECTURA"}
-_SOLO_PREMIUM = "/conectores"
-"""Rutas de la función `conectores` (Premium y Corporativo): A está en la prueba, que no la trae, así que un rol con permiso
-recibe 403 `FUNCION_NO_HABILITADA` después del permiso. El plan lo prueba `test_conectores.py`."""
+_SOLO_PREMIUM = ("/conectores", "/abastin/mis_canales/whatsapp", "/abastin/mis_canales/teams", "/reunion_puesta_en_marcha")
+"""Rutas de funciones de Premium y Corporativo que la prueba de 30 días no trae (conectores, canales y agenda): A está en la
+prueba, así que un rol con permiso recibe 403 `FUNCION_NO_HABILITADA` después del permiso. La matriz por rol en Premium la
+recorren `test_conectores`, `test_canales_b10` y las pruebas de la agenda."""
 _SOLO_MODO_SOPORTE = "/soporte/"
 """Rutas del modo soporte: piden `empresa.ver` y además un acceso de soporte; un rol de empresa recibe 403 `SIN_PERMISO`."""
 
@@ -119,6 +120,7 @@ def _ids_al_azar() -> dict[str, str]:
     nombres = (
         "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id"
         " solicitud_id acceso_id proveedor_id traslado_id carga_id politica_id equivalencia_id conector_id"
+        " reunion_id"
     )
     return {"tipo": "productos", "token": uuid4().hex, "numero": "0", **{n: str(uuid4()) for n in nombres.split()}}
 
@@ -229,9 +231,18 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
     conector = cuentas.valor(
         "INSERT INTO abasto.conector (empresa_id, tipo, nombre) VALUES (%(e)s, 'archivo', 'Archivo de A') RETURNING id", e=a
     )
+    # La reunión de puesta en marcha de A (01 RF-PLAT-074): Beto no debe reprogramarla ni cancelarla.
+    reunion = cuentas.valor(
+        "INSERT INTO abasto.reunion (empresa_id, solicitud_plan_pago_id, inicia_en, termina_en, bloqueo, persona_nombre, "
+        "persona_correo) SELECT %(e)s, %(s)s, i, i + interval '45 minutes', tstzrange(i, i + interval '1 hour'), 'Ana Prueba', "
+        "'ana@abasto.test' FROM (SELECT date_trunc('hour', now()) + interval '3 days' AS i) x RETURNING id",
+        e=a,
+        s=solicitud,
+    )
     return {
         "tipo": "productos",
         "numero": "0",
+        "reunion_id": str(reunion),
         "carga_id": str(carga),
         "conector_id": str(conector),
         "token": token,

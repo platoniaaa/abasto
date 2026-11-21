@@ -536,3 +536,65 @@ def test_el_receptor_deja_rastro_de_un_envio_malo_y_el_stock_vale_por_dia(cuenta
         c=conector_id,
     )
     assert clave.endswith(f":{hoy_de_santiago().isoformat()}")  # mañana el mismo archivo vale como la foto de mañana
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RNF-PLAT-003.CA2", "RF-DAT-201.CA1")
+def test_en_premium_cada_rol_recibe_lo_que_dice_la_matriz_en_los_conectores(cuentas: Any, http: ClienteGrabado) -> None:
+    """El barrido general corre con una empresa en la prueba, que no trae `conectores`; aquí la matriz se recorre en Premium."""
+    from cuentas.test_barrido_rutas import _DENEGADO, _codigo, _ids_al_azar, _llamar, _rutas_con_permiso  # noqa: PLC0415
+
+    from abasto_api.permisos import MATRIZ, Actor  # noqa: PLC0415
+
+    admin = cuentas.persona("matriz.admin@abasto.test")
+    empresa = cuentas.empresa(admin, "Matriz Premium", plan="pago")
+    personas = {Actor.ADMINISTRADOR: admin}
+    for actor, rol in ((Actor.COMPRADOR, "comprador"), (Actor.ENCARGADO, "encargado_sucursal")):
+        personas[actor] = cuentas.persona(f"matriz.{rol}@abasto.test")
+        sucursales = [cuentas.sucursal_principal(empresa)] if rol == "encargado_sucursal" else None
+        cuentas.miembro(empresa, personas[actor], rol, sucursales or ())
+    rutas = [r for r in _rutas_con_permiso(cuentas.app) if r.camino.startswith("/conectores")]
+    assert len(rutas) >= 9
+    ids, errores = _ids_al_azar(), []
+    for actor, persona in personas.items():
+        for ruta in rutas:
+            r = _llamar(cuentas.cliente_sin_relanzar, ruta, ids, cuentas.cabeceras(persona, empresa))
+            if actor in MATRIZ[ruta.accion]:
+                if r.status_code in (401, 403) or r.status_code >= 500:
+                    errores.append(f"{ruta.metodo} {ruta.camino}: {actor} debía pasar y recibió {r.status_code} {r.text[:160]}")
+            elif r.status_code != 403 or _codigo(r) not in _DENEGADO:
+                errores.append(f"{ruta.metodo} {ruta.camino}: {actor} debía recibir 403 y recibió {r.status_code} {r.text[:160]}")
+    assert errores == []
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-DAT-202.CA2")
+def test_el_receptor_solo_cuenta_contra_la_ip_los_envios_sin_firma(
+    cuentas: Any, http: ClienteGrabado, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Revisión de la unión: el tope sale de `tasa_webhooks_por_minuto` y de la IP real (`ip_del_cliente`); la basura sin
+    firma llega al 429, pero los envíos firmados de las empresas que comparten esa IP siguen pasando."""
+    from abasto_api.autenticacion.tasa import LimitadorTasa  # noqa: PLC0415
+    from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
+
+    base = ClavesSolicitud.por_defecto()
+    claves = base.model_copy(update={"tasas": {**base.tasas, "tasa_webhooks_por_minuto": 3}})
+
+    async def vigentes(_motor: object) -> ClavesSolicitud:
+        return claves
+
+    monkeypatch.setattr(cuentas.app.state.claves_solicitud, "vigentes", vigentes)
+    monkeypatch.setattr(cuentas.app.state, "limitador", LimitadorTasa())
+    cab, _ = _empresa(cuentas, "webhook.tasa@abasto.test", "Receptor Tasa")
+    creado = _ok(cuentas.cliente.post("/api/v1/conectores", json={"tipo": "webhook"}, headers=cab), 201)
+    ruta = creado["conector"]["receptor"]["ruta"].removesuffix("/{tipo}")
+    cuerpo = json.dumps({"filas": [{"codigo_producto": "WH-T", "descripcion": "Producto", "costo": "990"}]}).encode()
+    firmado = {"Content-Type": "application/json", webhook.CABECERA_FIRMA: webhook.firmar(creado["secreto_firma"], cuerpo)}
+    for _ in range(5):  # los firmados no gastan el tope de la IP
+        assert cuentas.cliente.post(f"{ruta}/productos", content=cuerpo, headers=firmado).status_code == 200
+    basura = [
+        cuentas.cliente.post(f"{ruta}/productos", content=cuerpo, headers={"Content-Type": "application/json"}).status_code
+        for _ in range(4)
+    ]
+    assert basura == [401, 401, 401, 429]
+    assert cuentas.cliente.post(f"{ruta}/productos", content=cuerpo, headers=firmado).status_code == 200

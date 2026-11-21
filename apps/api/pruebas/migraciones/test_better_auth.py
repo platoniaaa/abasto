@@ -17,9 +17,10 @@ TABLAS = {
     "account", "bloqueo_ingreso", "invitation", "jwks", "member",
     "organization", "rateLimit", "session", "twoFactor", "user", "verification",
 }  # fmt: skip
-ESQUEMA_VIGENTE = "better_auth_1.7.10_esquema_mfa.sql"
-"""El DDL que la CLI genera hoy sobre `esquema.ts`: `c8d41f6a0e92`, la 2FA de `b3d5f7a9c1e4` y `segundo_factor_verificado_en` de
-`d5f7b9c1e3a4`."""
+SUFIJO_ESQUEMA_VIGENTE = "_esquema_mfa.sql"
+"""El DDL que la CLI genera hoy sobre `esquema.ts` es `better_auth_<versión del lock>_esquema_mfa.sql`: `c8d41f6a0e92`,
+la 2FA de `b3d5f7a9c1e4` y `segundo_factor_verificado_en` de `d5f7b9c1e3a4`. La versión sale del lock: si se actualiza better-auth
+sin fijar el DDL nuevo, la prueba falla en vez de comparar contra el archivo viejo."""
 TS = "timestamp with time zone"
 REVISION_ANTERIOR = "9c4e2a7f1b53"
 
@@ -166,11 +167,12 @@ def test_la_unica_diferencia_conocida_con_get_migrations_es_un_indice_redundante
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-027.CA8", "RF-BD-026.CA1")
 def test_el_ddl_fijado_es_el_que_genera_la_cli(conexion_admin) -> None:
-    fijado = (RUTA_DATOS_MIGRACIONES / ESQUEMA_VIGENTE).read_text(encoding="utf-8")
+    version = version_en_package_lock(RAIZ_REPO / "package-lock.json", "better-auth")
+    fijado = (RUTA_DATOS_MIGRACIONES / f"better_auth_{version}{SUFIJO_ESQUEMA_VIGENTE}").read_text(encoding="utf-8")
     assert generar_ddl(os.environ["BD_ADMIN_URL"]) == fijado
     assert len(re.findall(r"create table", fijado, flags=re.IGNORECASE)) == 10  # TABLAS menos bloqueo_ingreso
     # La revisión base no cambia: la 2FA llega como diferencia en b3d5f7a9c1e4.
-    base = (RUTA_DATOS_MIGRACIONES / "better_auth_1.7.10_esquema.sql").read_text(encoding="utf-8")
+    base = (RUTA_DATOS_MIGRACIONES / f"better_auth_{version}_esquema.sql").read_text(encoding="utf-8")
     assert "twoFactor" not in base and '"twoFactorEnabled" boolean' in fijado
 
 

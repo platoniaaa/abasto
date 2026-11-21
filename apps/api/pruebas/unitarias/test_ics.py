@@ -63,7 +63,7 @@ def test_correos_y_enlaces_que_inyectarian_se_rechazan(campo: str, valor: object
 
 def test_request_y_cancel_llevan_organizador() -> None:
     for metodo in ("REQUEST", "CANCEL"):
-        assert "ORGANIZER;CN=Abasto:mailto:fundador@abasto.test" in _lineas(armar_ics(_invitacion(), metodo))  # type: ignore[arg-type]
+        assert "ORGANIZER;CN=Abasto:mailto:fundador@abasto.test" in _lineas(armar_ics(_invitacion(), metodo))
 
 
 @pytest.mark.parametrize(

@@ -376,6 +376,7 @@ def test_portal_no_disponible_fuera_del_plan_corporativo(cuentas: Any, encolador
 @pytest.mark.bd
 def test_enlace_publico_con_limite_de_tasa_por_token_y_por_ip(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     from abasto_api.autenticacion.tasa import LimitadorTasa  # noqa: PLC0415
+    from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
     from abasto_api.rutas import proveedor_publico  # noqa: PLC0415
 
     token = "a" * 43 + "." + "b" * 43
@@ -384,7 +385,13 @@ def test_enlace_publico_con_limite_de_tasa_por_token_y_por_ip(cuentas: Any, monk
     r = _publica(cuentas, "consultar", token)
     assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
     monkeypatch.setattr(cuentas.cliente.app.state, "limitador", LimitadorTasa())
-    # El tope por IP es una clave `tasa_*` de la configuración: con una de 5 por hora, el sexto enlace distinto ya no pasa.
-    monkeypatch.setattr(proveedor_publico, "CLAVE_TASA_POR_IP", "tasa_codigos_canal_por_hora")
+    # El tope por IP es la clave `tasa_enlace_proveedor_por_minuto` de la configuración: con 5, el sexto enlace distinto no pasa.
+    base = ClavesSolicitud.por_defecto()
+    claves = base.model_copy(update={"tasas": {**base.tasas, proveedor_publico.CLAVE_TASA_POR_IP: 5}})
+
+    async def vigentes(_motor: object) -> ClavesSolicitud:
+        return claves
+
+    monkeypatch.setattr(cuentas.cliente.app.state.claves_solicitud, "vigentes", vigentes)
     otros = [_publica(cuentas, "consultar", f"{n}" * 43 + "." + "c" * 43).status_code for n in range(6)]
     assert otros == [404] * 5 + [429]

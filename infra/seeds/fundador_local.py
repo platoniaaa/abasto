@@ -21,17 +21,26 @@ from infra.seeds.prototipo import RUTA_CREDENCIALES, _credenciales, _exigir_loca
 
 CORREO = "fundador@abasto.test"
 
+RESTABLECER = "ABASTO_SIEMBRA_RESTABLECER_CLAVES"
+"""Con `=1`, una cuenta que ya existe y no está en `.local/credenciales_prueba.json` recibe una clave nueva al azar (si el
+archivo se perdió). Sin ella, la siembra nunca cambia la clave de una cuenta existente que no conoce: en el worktree del
+fundador, correrla sin el archivo no debe dejarlo fuera de su cuenta (revisión de la unión)."""
+
 
 def principal() -> None:
     _exigir_local()
     guardadas = _credenciales()
-    contrasena = guardadas.get(CORREO, {}).get("contrasena") or secrets.token_urlsafe(18)
+    conocida = guardadas.get(CORREO, {}).get("contrasena")
+    contrasena = conocida or secrets.token_urlsafe(18)
     with psycopg.connect(os.environ["BD_ADMIN_URL"]) as con:
         vigente = con.execute("SELECT coalesce(app.configuracion_vigente('terminos_version_vigente') #>> '{}', '')").fetchone()
         assert vigente is not None
         existente = con.execute('SELECT id FROM better_auth."user" WHERE email = %s', (CORREO,)).fetchone()
+        if existente is not None and not conocida and os.environ.get(RESTABLECER) != "1":
+            print(f"Aviso: {CORREO} ya existía y su clave no está en {RUTA_CREDENCIALES}; no se cambia (usa {RESTABLECER}=1).")
+            return
         if existente is not None:
-            # Ya existe: su clave queda igual a la del archivo de credenciales (que pudo perderse), o /entrar-local da 401.
+            # Ya existe: su clave queda igual a la del archivo de credenciales, o /entrar-local da 401.
             con.execute(
                 'UPDATE better_auth.account SET password = %s, "updatedAt" = now() '
                 """WHERE "userId" = %s AND "providerId" = 'credential'""",
