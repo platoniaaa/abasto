@@ -2875,9 +2875,9 @@ export interface paths {
         };
         /** Estado Push */
         get: operations["estado_push_api_v1_usuarios_yo_push_get"];
+        put?: never;
         /** Guardar Push */
-        put: operations["guardar_push_api_v1_usuarios_yo_push_put"];
-        post?: never;
+        post: operations["guardar_push_api_v1_usuarios_yo_push_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10429,7 +10429,7 @@ export interface operations {
             };
         };
     };
-    guardar_push_api_v1_usuarios_yo_push_put: {
+    guardar_push_api_v1_usuarios_yo_push_post: {
         parameters: {
             query?: never;
             header?: never;

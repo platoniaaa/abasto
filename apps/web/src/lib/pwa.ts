@@ -36,7 +36,7 @@ export function claveDeServidor(base64url: string): Uint8Array<ArrayBuffer> {
 
 export type SuscripcionPush = { endpoint: string; claves: { p256dh: string; auth: string }; expira_en: string | null; navegador: string | null };
 
-/** La suscripción del navegador (`PushSubscription.toJSON()`) en la forma de `PUT /api/v1/usuarios/yo/push`. */
+/** La suscripción del navegador (`PushSubscription.toJSON()`) en la forma de `POST /api/v1/usuarios/yo/push`. */
 export function suscripcionParaApi(
   json: { endpoint?: string; expirationTime?: number | null; keys?: Record<string, string> },
   navegador: string | null,

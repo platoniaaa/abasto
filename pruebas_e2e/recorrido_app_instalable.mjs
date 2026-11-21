@@ -221,7 +221,7 @@ for (const ruta of ["/inicio", "/ordenes", `/ordenes/${idOrden}`, "/abastin", "/
 paso("pantallas principales caben en 375 px");
 
 // 10. Cerrar sesión no deja nada: ni la suscripción ni cachés con datos.
-await p.click("button:has-text('Cerrar sesión')");
+await p.click("button[aria-label='Cerrar sesión']");
 await p.waitForURL("**/entrar");
 const queda = await p.evaluate(async () => ({
   endpoint: localStorage.getItem("abasto.push.endpoint_local"),

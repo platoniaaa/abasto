@@ -82,6 +82,12 @@ export function MarcoFlujo({
               </Link>
             </li>
           ))}
+          <li className="solo-movil">
+            <Link href="/perfil" aria-current={actual.startsWith("/perfil") ? "page" : undefined} onClick={() => setAbierto(false)}>
+              <Icono trazo="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" />
+              Mi perfil
+            </Link>
+          </li>
           <li>
             <button type="button" onClick={() => abrirAbastin()}>
               <Icono trazo={TRAZO_ABASTIN} />
@@ -105,7 +111,7 @@ export function MarcoFlujo({
               <Icono trazo={TRAZO_ABASTIN} />
               <span className="txt-btn">Abastin</span>
             </button>
-            <Link className="btn fantasma peq" href="/perfil">
+            <Link className="btn fantasma peq solo-ancho" href="/perfil">
               Mi perfil
             </Link>
             <form
@@ -115,8 +121,9 @@ export function MarcoFlujo({
                 await salir();
               }}
             >
-              <button className="btn fantasma peq" type="submit">
-                Cerrar sesión
+              <button className="btn fantasma peq" type="submit" aria-label="Cerrar sesión">
+                <span className="txt-largo">Cerrar sesión</span>
+                <span className="txt-corto">Salir</span>
               </button>
             </form>
           </div>

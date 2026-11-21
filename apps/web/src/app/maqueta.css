@@ -260,3 +260,10 @@ pre.borrador-correo{white-space:pre-wrap;font-family:inherit;font-size:.9rem;bac
   .barra .der{gap:.35rem}
   .barra .der .btn.peq{padding-left:.55rem;padding-right:.55rem}
 }
+.barra .btn{white-space:nowrap}
+.txt-corto,.solo-movil{display:none}
+@media (max-width:480px){
+  .barra .solo-ancho,.txt-largo{display:none}
+  .txt-corto{display:inline}
+  .menu .solo-movil{display:block}
+}

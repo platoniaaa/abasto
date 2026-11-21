@@ -45,9 +45,9 @@ beforeEach(() => {
     keys: async () => [...cachesFalsas.keys()],
     delete: async (n: string) => cachesFalsas.delete(n),
   };
-  const module = { exports: {} as typeof modulo };
-  new Function("self", "caches", "fetch", "module", CODIGO)(self, caches, (p: Request) => red(p), module);
-  modulo = module.exports;
+  const contenedor = { exports: {} as typeof modulo };
+  new Function("self", "caches", "fetch", "module", CODIGO)(self, caches, (p: Request) => red(p), contenedor);
+  modulo = contenedor.exports;
 });
 
 /** Despacha un `fetch` y devuelve la respuesta que eligió el service worker, o `null` si no lo tomó (va directo a la red). */

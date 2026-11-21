@@ -13,7 +13,7 @@ async function responder(r: Awaited<ReturnType<typeof llamarApi<Estado>>>): Prom
 }
 
 export async function guardarSuscripcion(suscripcion: SuscripcionPush): Promise<Resultado> {
-  return responder(await llamarApi<Estado>("/api/v1/usuarios/yo/push", { metodo: "PUT", cuerpo: suscripcion }));
+  return responder(await llamarApi<Estado>("/api/v1/usuarios/yo/push", { metodo: "POST", cuerpo: suscripcion }));
 }
 
 export async function quitarSuscripcion(endpoint: string): Promise<Resultado> {
