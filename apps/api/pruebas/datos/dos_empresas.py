@@ -364,6 +364,7 @@ def _reunion(con: Con, e: EmpresaDelConjunto, n: int) -> None:
             "VALUES (%s, 'solicitada', 'desde_abasto', 'Contacto', 'contacto@abasto.test') RETURNING id",
             (e.id,),
         ).fetchone()
+    assert solicitud is not None
     con.execute(
         "INSERT INTO abasto.reunion (empresa_id, solicitud_plan_pago_id, inicia_en, termina_en, bloqueo, persona_nombre, "
         "persona_correo) SELECT %s, %s, i, i + interval '45 minutes', tstzrange(i, i + interval '1 hour'), 'Persona', "
