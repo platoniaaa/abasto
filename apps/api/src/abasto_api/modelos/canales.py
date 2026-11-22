@@ -34,6 +34,12 @@ class CanalPersona(BloqueEmpresa, Base):
         # WhatsApp con un toque (`d2e4f6a8b0c3`): el código de un solo uso del enlace wa.me.
         CheckConstraint("(enlace_hash IS NULL) = (enlace_vence_en IS NULL)", name="enlace_con_vencimiento"),
         CheckConstraint("enlace_hash IS NULL OR canal = 'whatsapp'", name="enlace_solo_whatsapp"),
+        # Confirmar en la app (`f6a8c0e2b4d5`): el número que mandó el código espera el «Sí» de la sesión que pidió el enlace.
+        CheckConstraint("(enlace_numero IS NULL) = (enlace_numero_hash IS NULL)", name="enlace_numero_con_hash"),
+        CheckConstraint(
+            "(enlace_numero IS NULL AND enlace_sesion_hash IS NULL) OR enlace_hash IS NOT NULL",
+            name="enlace_pendiente_con_codigo",
+        ),
         Index(
             "ix_canal_persona_canal_destino_hash",
             "canal",
@@ -65,6 +71,9 @@ class CanalPersona(BloqueEmpresa, Base):
     actualizado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
     enlace_hash: Mapped[str | None] = mapped_column(Text)
     enlace_vence_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    enlace_sesion_hash: Mapped[str | None] = mapped_column(Text)
+    enlace_numero: Mapped[str | None] = mapped_column(Text)
+    enlace_numero_hash: Mapped[str | None] = mapped_column(Text)
 
 
 class AvisoCanal(BloqueEmpresa, Base):
