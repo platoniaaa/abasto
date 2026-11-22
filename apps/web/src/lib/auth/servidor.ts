@@ -13,6 +13,7 @@ import { Pool, types } from "pg";
 import { cuentaBloqueada, limpiarIntentos, registrarIntentoFallido } from "./bloqueo";
 import { CAMPOS_ADICIONALES } from "./campos";
 import { guardarEnlaceLocal } from "./enlace_local";
+import { conexionConCa } from "./ssl_bd";
 import { CLAVES_AUTH } from "./claves_auth.generado";
 import { type ConfiguracionAuth, cookiesSeguras, leerConfiguracionAuth } from "./configuracion_auth";
 import { codigoProblemaDeContrasena, LARGO_MAX_CONTRASENA, mensajeDelProblema } from "./contrasena";
@@ -99,7 +100,7 @@ export function payloadDelToken(
  */
 export function crearPoolAuth(config: ConfiguracionAuth): Pool {
   return new Pool({
-    connectionString: config.bdWebUrl,
+    ...conexionConCa(config.bdWebUrl, process.env.BD_WEB_CA),
     options: "-c search_path=better_auth",
     application_name: "abasto-web",
     // `"rateLimit"."lastRequest"` es bigint y node-postgres lo entrega como texto; Better Auth 1.7.10 suma ese valor a la ventana al
