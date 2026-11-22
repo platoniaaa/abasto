@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Actividad
-         * @description Lo que hizo Abastin en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.
+         * @description Lo que hizo Abastín en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.
          */
         get: operations["actividad_api_v1_abastin_actividad_get"];
         put?: never;
@@ -211,7 +211,7 @@ export interface paths {
         };
         /**
          * Ver Matutino
-         * @description La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastin (decisión del 18-11-2026).
+         * @description La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastín (decisión del 18-11-2026).
          */
         get: operations["ver_matutino_api_v1_abastin_matutino_get"];
         put?: never;
@@ -386,7 +386,7 @@ export interface paths {
         };
         /**
          * Bandeja
-         * @description «Abastin propone»: las OC que armó y esperan a una persona, y las enviadas que piden atención hoy.
+         * @description «Abastín te trae»: las OC que calculó Abasto y esperan a una persona, y las enviadas que piden atención hoy.
          */
         get: operations["bandeja_api_v1_abastin_propuestas_get"];
         put?: never;
@@ -4378,7 +4378,7 @@ export interface components {
         };
         /** EnlaceWhatsappSalida */
         EnlaceWhatsappSalida: {
-            /** Numero Abastin */
+            /** Numero Abastín */
             numero_abastin: string;
             /** Simulado */
             simulado: boolean;
@@ -4495,7 +4495,7 @@ export interface components {
          * @description Las funciones que enciende el plan de la empresa (00 §7).
          */
         FuncionesPlan: {
-            /** Abastin Permanente */
+            /** Abastín Permanente */
             abastin_permanente: boolean;
             /** Canales Mensajeria */
             canales_mensajeria: boolean;
@@ -4777,7 +4777,7 @@ export interface components {
             aprueba: boolean;
             /** Canales */
             canales: components["schemas"]["CanalSalida"][];
-            /** Numero Abastin */
+            /** Numero Abastín */
             numero_abastin?: string | null;
             /**
              * Plan Con Whatsapp

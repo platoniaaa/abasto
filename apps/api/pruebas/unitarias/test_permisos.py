@@ -37,7 +37,7 @@ def _celda_permite(columna: str, celda: str) -> bool | None:
         return False
     if columna == "SA sin acceso" and celda not in ("Sí", "Los suyos"):
         return None
-    return True  # "Sí", "Ver", "Solo las suyas", "Los suyos", "Sí, con …", "Según 00 §9" (00 §9 "Usar Abastin": Sí, Sí, Sí)
+    return True  # "Sí", "Ver", "Solo las suyas", "Los suyos", "Sí, con …", "Según 00 §9" (00 §9 "Usar Abastín": Sí, Sí, Sí)
 
 
 @pytest.mark.criterio("RNF-PLAT-003.CA1", "RF-PLAT-040.CA1")

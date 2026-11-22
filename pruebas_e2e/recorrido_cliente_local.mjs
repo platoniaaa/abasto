@@ -1,8 +1,8 @@
 // Recorrido de un cliente nuevo en un navegador real: registro, correo, empresa, arranque, carga, Inicio, sugerencias con selección y
-// filtros, ciclo completo de una orden (edición, aprobación, envío y recepción parcial y total), indicadores, Abastin con sus
+// filtros, ciclo completo de una orden (edición, aprobación, envío y recepción parcial y total), indicadores, Abastín con sus
 // conversaciones guardadas, recuperación de contraseña, invitación aceptada y menú según el rol.
 // Uso: BASE=http://localhost:3020 CAPTURAS=<carpeta> node pruebas_e2e/recorrido_cliente_local.mjs
-// Abastin responde con el cliente simulado de ambiente local (ABASTO_ABASTIN_SIMULADO=1): el recorrido no llama a la API real.
+// Abastín responde con el cliente simulado de ambiente local (ABASTO_ABASTIN_SIMULADO=1): el recorrido no llama a la API real.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -195,12 +195,12 @@ await pagina.click("button:has-text('Guardar ajuste')");
 await pagina.waitForTimeout(1200);
 await foto("14-detalle");
 
-// 4. Abastin guarda la conversación y la retoma desde la pestaña Conversaciones.
-await pagina.click("button:has-text('Preguntar a Abastin')");
+// 4. Abastín guarda la conversación y la retoma desde la pestaña Conversaciones.
+await pagina.click("button:has-text('Preguntar a Abastín')");
 await pagina.click(".sugeridas button");
 await pagina.waitForSelector(".panel-aba .msg.aba >> nth=1");
 const respuesta = await pagina.locator(".panel-aba .msg.aba").nth(1).textContent();
-exigir(respuesta.includes("Abastin simulado"), `Respuesta inesperada: ${respuesta}`);
+exigir(respuesta.includes("Abastín simulado"), `Respuesta inesperada: ${respuesta}`);
 await pagina.fill("#aba-txt", "¿Y qué pasa con el tránsito?");
 await pagina.click(".panel-aba button:has-text('Enviar')");
 await pagina.waitForSelector(".panel-aba .msg.aba >> nth=2");
@@ -216,7 +216,7 @@ await pagina.click(".panel-aba .link-boton");
 await pagina.waitForSelector(".panel-aba .msg.yo >> nth=1");
 exigir((await pagina.locator(".panel-aba .msg.yo").count()) === 2, "La conversación retomada trae sus dos preguntas");
 exigir((await pagina.textContent(".panel-aba .meta")).includes("Uso de IA del mes"), "El panel muestra el uso del tope");
-paso("Abastin guarda y retoma conversaciones");
+paso("Abastín guarda y retoma conversaciones");
 await pagina.click(".panel-aba header button");
 
 // 5. Indicadores: los siete, con "Faltan datos" donde no alcanza.

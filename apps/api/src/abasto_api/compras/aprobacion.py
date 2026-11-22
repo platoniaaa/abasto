@@ -1,6 +1,6 @@
-"""Aprobación de las propuestas de Abastin por canal: app, correo o WhatsApp (05 §3.15.2, decisión del fundador del 18-11-2026).
+"""Aprobación de las propuestas de Abastín por canal: app, correo o WhatsApp (05 §3.15.2, decisión del fundador del 18-11-2026).
 
-El dueño configura en `/abastin` por dónde le llega el aviso, quiénes aprueban, el monto máximo de una OC que Abastin puede
+El dueño configura en `/abastin` por dónde le llega el aviso, quiénes aprueban, el monto máximo de una OC que Abastín puede
 proponer y los días y la hora de la revisión. Con `correo` o `whatsapp`, cada propuesta nueva lleva un enlace firmado de un solo
 uso con vencimiento. Responder «dale» por ese enlace aprueba con el mismo control que el botón: la ruta exige la sesión de la
 persona, `ordenes_compra.aprobar`, que sea una de las aprobadoras y la misma marca `confirmacion = "dale"`. La RLS de
@@ -36,10 +36,10 @@ CANALES_SOLO_APP: Final = ("app",)
 TEXTO_CANAL_NO_HABILITADO: Final = "Tu plan aprueba solo en la app. Correo, WhatsApp y Teams vienen con Premium y Corporativo."
 VIGENCIA_ENLACE: Final = timedelta(hours=48)
 """TODO(definitiva): clave `abastin_enlace_aprobacion_horas` de `configuracion_plataforma`."""
-MOTIVO_SOBRE_MAXIMO: Final = "Abastin no la propone: supera el monto máximo por pedido que fijó el dueño."
+MOTIVO_SOBRE_MAXIMO: Final = "Abasto no la trae: supera el monto máximo por pedido que fijó el dueño."
 RESPUESTAS_SI: Final = frozenset({"dale", "si", "sí", "ok"})
 RESPUESTAS_NO: Final = frozenset({"no"})
-MOTIVO_NO_POR_CANAL: Final = "La persona respondió «no» al aviso de Abastin."
+MOTIVO_NO_POR_CANAL: Final = "La persona respondió «no» al aviso de Abastín."
 ROLES_APROBADORES: Final = tuple(sorted(a.value for a in MATRIZ[Accion.ORDENES_COMPRA_APROBAR]))
 TEXTO_ENLACE_INVALIDO: Final = "Este enlace de aprobación ya no sirve: se usó, venció o no es de tu empresa. Revisa la bandeja."
 
@@ -164,20 +164,57 @@ def _detalle(c: ConfigAprobacion) -> dict[str, Any]:
 
 
 async def aplicar_monto_maximo(sesion: AsyncSession, armadas: Sequence[UUID]) -> list[UUID]:
-    """Anula las OC armadas que superan el monto máximo del dueño (el monto lo calculó el motor) y devuelve las que quedan."""
+    """Anula las OC armadas que superan el monto máximo del dueño (el monto lo calculó el motor) y devuelve las que quedan.
+
+    No en silencio: por cada una avisa a los Administradores (bandeja y correo de `oc.por_aprobar`), también a quien pidió la
+    revisión a mano, para que ajuste el máximo o la arme a mano. Los montos del texto son los del motor y los del dueño.
+    """
     config = await leer(sesion)
     if config.monto_maximo_clp is None or not armadas:
         return list(armadas)
-    sobre = [
-        f.id
-        for f in await sesion.execute(
-            text("SELECT id FROM abasto.orden_compra WHERE id = ANY(CAST(:ids AS uuid[])) AND monto_total_clp > :m"),
+    sobre = list(
+        await sesion.execute(
+            text(
+                "SELECT o.id, o.numero, o.monto_total_clp, coalesce(pv.nombre, 'sin proveedor') AS proveedor "
+                "FROM abasto.orden_compra o LEFT JOIN abasto.proveedor pv ON pv.id = o.proveedor_id "
+                "WHERE o.id = ANY(CAST(:ids AS uuid[])) AND o.monto_total_clp > :m"
+            ),
             {"ids": [str(x) for x in armadas], "m": config.monto_maximo_clp},
         )
-    ]
-    for orden_id in sobre:
-        await ordenes.anular(sesion, orden_id, MOTIVO_SOBRE_MAXIMO)
-    return [x for x in armadas if x not in sobre]
+    )
+    for f in sobre:
+        await ordenes.anular(sesion, f.id, MOTIVO_SOBRE_MAXIMO)
+    await _avisar_sobre_maximo(sesion, sobre, config.monto_maximo_clp)
+    ids_sobre = {f.id for f in sobre}
+    return [x for x in armadas if x not in ids_sobre]
+
+
+def texto_sobre_maximo(numero: int, proveedor: str, monto: Decimal, maximo: Decimal) -> str:
+    return (
+        f"Abasto calculó la OC N° {numero} a {proveedor} por {comprador.texto_clp(monto)}, pero supera tu máximo por pedido "
+        f"de {comprador.texto_clp(maximo)}, así que no te la traje. Si la necesitas, sube el máximo en Abastín o ármala a mano."
+    )
+
+
+_NADIE: Final = UUID(int=0)
+"""Causante que no es nadie: el aviso del máximo llega también a quien pidió la revisión."""
+
+
+async def _avisar_sobre_maximo(sesion: AsyncSession, sobre: Sequence[Any], maximo: Decimal) -> None:
+    from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- evita el ciclo con avisos
+
+    for f in sobre:
+        await emitir_evento(
+            sesion,
+            "oc.por_aprobar",
+            ContenidoEvento(
+                proceso_id=f"oc.sobre_maximo:{f.id}",
+                texto=texto_sobre_maximo(f.numero, f.proveedor, f.monto_total_clp, maximo),
+                entidad="orden_compra",
+                entidad_id=f.id,
+                causante_id=_NADIE,
+            ),
+        )
 
 
 async def exigir_bajo_maximo(sesion: AsyncSession, orden_id: UUID) -> None:
@@ -191,7 +228,7 @@ async def exigir_bajo_maximo(sesion: AsyncSession, orden_id: UUID) -> None:
     if monto is not None and monto > config.monto_maximo_clp:
         raise ErrorAbasto(
             CodigoError.TRANSICION_NO_PERMITIDA,
-            mensaje="Esta OC supera el monto máximo que fijó el dueño para Abastin. Ajústala o sube el máximo.",
+            mensaje="Esta OC supera el monto máximo que fijó el dueño para Abastín. Ajústala o sube el máximo.",
         )
 
 
@@ -212,6 +249,8 @@ class Aviso:
     """El número verificado o la conversación de Teams de la persona (`canal_persona`); sin él, el canal real no lo envía."""
     referencia: str | None = None
     """La referencia de un solo uso de `aviso_canal` que va en los botones «Dale» y «No» del mensaje."""
+    canal_proveedor: str = "correo"
+    """Por dónde sale la OC al proveedor una vez aprobada (`proveedor.canal_pedido`): correo, whatsapp o portal."""
 
 
 async def preparar_avisos(sesion: AsyncSession, ordenes_ids: Sequence[UUID]) -> list[Aviso]:
@@ -252,6 +291,7 @@ async def preparar_avisos(sesion: AsyncSession, ordenes_ids: Sequence[UUID]) -> 
                     token,
                     destino,
                     referencia,
+                    propuesta.canal_pedido,
                 )
             )
     return avisos
@@ -282,7 +322,7 @@ async def buscar_enlace(sesion: AsyncSession, token: str, usuario_id: UUID) -> E
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=TEXTO_ENLACE_INVALIDO)
     config = await leer(sesion)
     if config.aprobadores is not None and usuario_id not in config.aprobadores:
-        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje="El dueño no te dejó como persona que aprueba los pedidos de Abastin.")
+        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje="El dueño no te dejó como persona que aprueba los pedidos de Abastín.")
     return EnlaceVigente(fila.id, fila.numero, fila.proveedor, comprador.texto_clp(fila.monto_total_clp))
 
 

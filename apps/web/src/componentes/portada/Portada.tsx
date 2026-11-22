@@ -40,7 +40,7 @@ const PREGUNTAS = [
   {
     pregunta: "¿Qué datos necesito para empezar?",
     respuesta:
-      "Tus proveedores, tus productos, las ventas y el stock actual, en Excel. Si los sacas de tu sistema de ventas o de una planilla propia, sirven igual: Abasto te entrega las plantillas y Abastin te ayuda a completarlas.",
+      "Tus proveedores, tus productos, las ventas y el stock actual, en Excel. Si los sacas de tu sistema de ventas o de una planilla propia, sirven igual: Abasto te entrega las plantillas y Abastín te ayuda a completarlas.",
   },
   {
     pregunta: "¿Abasto compra por mí?",
@@ -65,7 +65,7 @@ const PREGUNTAS = [
   },
 ];
 
-/** La portada pública: qué es Abasto, cómo funciona, Abastin, los planes y el acceso. No lee la sesión. */
+/** La portada pública: qué es Abasto, cómo funciona, Abastín, los planes y el acceso. No lee la sesión. */
 export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
   return (
     <div className="pt">
@@ -80,7 +80,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
           </Link>
           <nav className="pt-nav" aria-label="Secciones">
             <a href="#como-funciona">Cómo funciona</a>
-            <a href="#abastin">Abastin</a>
+            <a href="#abastin">Abastín</a>
             <a href="#planes">Planes</a>
             <a href="#preguntas">Preguntas</a>
           </nav>
@@ -192,10 +192,10 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
           <div className="pt-ancho pt-abastin__grilla">
             <div>
               <h2 id="pt-abastin" className="pt-titulo">
-                Abastin te explica. Tú decides.
+                Abastín te explica. Tú decides.
               </h2>
               <p className="pt-intro">
-                Abastin es el asesor que viene con Abasto. Te ayuda a dejar listos tus datos el primer día y, después, te explica en palabras simples por qué el
+                Abastín es el asesor que viene con Abasto. Te ayuda a dejar listos tus datos el primer día y, después, te explica en palabras simples por qué el
                 motor sugiere cada compra.
               </p>
               <ul className="pt-abastin__lista">

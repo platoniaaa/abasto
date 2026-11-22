@@ -1,4 +1,4 @@
-"""Un cliente de Claude simulado para recorrer Abastin en el navegador sin llamar a la API real.
+"""Un cliente de Claude simulado para recorrer Abastín en el navegador sin llamar a la API real.
 
 Solo existe en ambiente `local` y solo con `ABASTO_ABASTIN_SIMULADO=1`, con un uso conocido (1.000 tokens de entrada y 200 de
 salida) para que el recorrido pruebe guardar conversaciones y contar el tope. Responde un texto fijo que repite la pregunta, salvo
@@ -43,19 +43,19 @@ def _respuesta_de_herramienta(nombre: str, contenido: str) -> str:
     except ValueError:
         datos = None
     if isinstance(datos, dict) and "error" in datos:
-        return f"(Abastin simulado) {datos['error']}"
+        return f"(Abastín simulado) {datos['error']}"
     if nombre == "ver_propuestas" and isinstance(datos, dict):
-        return f"(Abastin simulado) {datos.get('resumen')} Revisa cada una en «Abastin propone» y apruébala con «Dale»."
+        return f"(Abastín simulado) {datos.get('resumen')} Revisa cada una en «Abastín te trae» y apruébala con «Dale»."
     if nombre == "preparar_aprobacion" and isinstance(datos, dict):
         return (
-            f"(Abastin simulado) Te dejé lista la OC N° {datos.get('numero_oc')} a {datos.get('proveedor')}. "
+            f"(Abastín simulado) Abasto calculó la OC N° {datos.get('numero_oc')} a {datos.get('proveedor')} y te la traigo. "
             "Si está bien, aprieta «Dale, aprobar y enviar»; yo no la apruebo."
         )
     if nombre == "ver_seguimiento" and isinstance(datos, list):
         if not datos:
-            return "(Abastin simulado) No tienes órdenes atrasadas ni que lleguen hoy."
-        return "(Abastin simulado) " + " ".join(f"OC N° {x['numero_oc']} a {x['proveedor']}: {x['situacion']}." for x in datos)
-    return "(Abastin simulado) Revisé tus datos."
+            return "(Abastín simulado) No tienes órdenes atrasadas ni que lleguen hoy."
+        return "(Abastín simulado) " + " ".join(f"OC N° {x['numero_oc']} a {x['proveedor']}: {x['situacion']}." for x in datos)
+    return "(Abastín simulado) Revisé tus datos."
 
 
 class _Mensajes:
@@ -76,7 +76,7 @@ class _Mensajes:
                         entrada = {"numero_oc": int(numero.group(1))}
                 bloque = SimpleNamespace(type="tool_use", id="simulado_1", name=elegida, input=entrada)
                 return SimpleNamespace(stop_reason="tool_use", content=[bloque], usage=_uso(), model=MODELO, id=None)
-        return _texto(f"(Abastin simulado, ambiente local) Recibí: «{pregunta}». Con la clave real te respondería con tus datos.")
+        return _texto(f"(Abastín simulado, ambiente local) Recibí: «{pregunta}». Con la clave real te respondería con tus datos.")
 
 
 class ClienteSimulado:

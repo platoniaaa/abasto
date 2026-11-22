@@ -280,7 +280,7 @@ def _traslados(con: Con, e: EmpresaDelConjunto, n: int) -> None:
 
 
 def _conversaciones(con: Con, e: EmpresaDelConjunto, _n: int) -> None:
-    """Una conversación de Abastin del Administrador, con un mensaje y un consumo de IA."""
+    """Una conversación de Abastín del Administrador, con un mensaje y un consumo de IA."""
     conversacion = _uno(
         con,
         "INSERT INTO abasto.conversacion (empresa_id, usuario_id, tipo, instrucciones_version, herramientas_version) "

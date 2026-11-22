@@ -386,7 +386,7 @@ Esta sección desarrolla la matriz de 00 §9. Para las acciones de los capítulo
 | Ver la auditoría de la empresa | Solo acciones de plataforma (RF-ADM-050) | Ver | Ver | Ver | No | No |
 | Bandeja, preferencias y perfil propios | Los suyos | — | — | Sí | Sí | Sí |
 | Panel, planes, configuración de plataforma, alertas, alta asistida, restablecer 2FA, cambio de correo asistido | Sí | — | — | No | No | No |
-| Usar Abastin y confirmar propuestas | No | No | No | Según 00 §9 | Según 00 §9 | Según 00 §9 |
+| Usar Abastín y confirmar propuestas | No | No | No | Según 00 §9 | Según 00 §9 | Según 00 §9 |
 
 #### RF-PLAT-040 · Verificación de permisos en el servidor
 

@@ -30,7 +30,7 @@ export default async function Proveedores({ searchParams }: { searchParams: Prom
         <div>
           <h1>Proveedores</h1>
           <p className="sec sin-margen">
-            Elige cómo se le pide a cada proveedor. Por correo, Abastin envía cada orden aprobada con el PDF, el Excel y un enlace para que el proveedor confirme la fecha y avise cuando despache. Por WhatsApp, le manda el pedido con ese mismo enlace. Si el proveedor tiene portal B2B, Abastin te deja el archivo listo y te avisa que lo cargues. También puedes subirlo en la planilla de proveedores, en las columnas «Correo de pedidos», «Canal de pedido», «WhatsApp de pedidos» y «Portal B2B».
+            Elige cómo se le pide a cada proveedor. Por correo, Abastín envía cada orden aprobada con el PDF, el Excel y un enlace para que el proveedor confirme la fecha y avise cuando despache. Por WhatsApp, le manda el pedido con ese mismo enlace. Si el proveedor tiene portal B2B, Abastín te deja el archivo listo y te avisa que lo cargues. También puedes subirlo en la planilla de proveedores, en las columnas «Correo de pedidos», «Canal de pedido», «WhatsApp de pedidos» y «Portal B2B».
           </p>
         </div>
       </div>

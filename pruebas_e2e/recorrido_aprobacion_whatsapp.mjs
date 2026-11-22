@@ -77,7 +77,7 @@ exigir(sql(`SELECT abastin_canal_aprobacion FROM abasto.empresa WHERE id = '${em
 await foto("01-canal-whatsapp");
 paso("canal de aprobación: WhatsApp");
 
-// 2. «Revisar ahora»: Abastin arma las propuestas y «manda» el WhatsApp; nada sale todavía al proveedor.
+// 2. «Revisar ahora»: Abastín arma las propuestas y «manda» el WhatsApp; nada sale todavía al proveedor.
 await pagina.getByRole("button", { name: "Revisar ahora" }).click();
 await esperarAviso("Revisé tus datos");
 exigir(correosDelBuzon().length === 0, "Salió un correo al proveedor antes de aprobar");

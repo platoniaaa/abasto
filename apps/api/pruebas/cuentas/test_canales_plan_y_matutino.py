@@ -122,7 +122,7 @@ def test_tope_de_ia_desde_plataforma_con_permisos_y_auditoria(cuentas: Any) -> N
             e=empresa,
         )
         r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "¿Qué compro?"}, headers=cab)
-        assert r.json()["tope_alcanzado"] is True and "tope de Abastin" in r.json()["texto"]
+        assert r.json()["tope_alcanzado"] is True and "tope de Abastín" in r.json()["texto"]
         assert eco.llamadas == []
     finally:
         _put_tope(cuentas, cuerpo | {"ia_tope_mensual_usd": original, "motivo": "Vuelve"}, cab_f)
@@ -200,8 +200,8 @@ def test_mensaje_matutino_por_whatsapp_a_su_hora(cuentas: Any, whatsapp: WhatsAp
     (mensaje,) = matutinos
     assert "Hoy conviene pedir 2 órdenes" in mensaje["texto"] and mensaje["enlace"].endswith("/abastin")
     tarjeta = cuentas.cliente.get("/api/v1/abastin/matutino", headers=cab).json()
-    assert tarjeta["texto"].replace("Buenos días, soy Abastin.", "") in mensaje["texto"].replace(
-        f"Buenos días {mensaje['nombre']}, soy Abastin.", ""
+    assert tarjeta["texto"].replace("Buenos días, soy Abastín.", "") in mensaje["texto"].replace(
+        f"Buenos días {mensaje['nombre']}, soy Abastín.", ""
     )
     # Nada se aprobó ni salió al proveedor con el mensaje.
     assert (

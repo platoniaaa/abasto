@@ -18,7 +18,7 @@ export type PlanPublico = {
 /** La prueba: todo completo, sin medio de pago. Los días los fija `configuracion_plataforma.prueba_dias` en la API. */
 export const PRUEBA = {
   titulo: "Prueba 30 días gratis",
-  detalle: "Con todo: varias sucursales, bodega central, traslados y Abastin. Sin tarjeta.",
+  detalle: "Con todo: varias sucursales, bodega central, traslados y Abastín. Sin tarjeta.",
   accion: { texto: "Prueba 30 días gratis", href: "/registro" },
 } as const;
 
@@ -32,7 +32,7 @@ export const PLANES: readonly PlanPublico[] = [
       "Integración con tu sistema de ventas y stock en la puesta en marcha",
       "Aprobaciones por WhatsApp o Teams",
       "30 usuarios · hasta 50.000 productos",
-      "Abastin de forma permanente",
+      "Abastín de forma permanente",
     ],
     accion: { texto: "Prueba 30 días gratis", href: "/registro?plan=pago" },
   },

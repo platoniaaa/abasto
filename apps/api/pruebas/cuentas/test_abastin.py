@@ -1,4 +1,4 @@
-"""Abastin por HTTP con un cliente falso de Claude: sin clave, herramientas de solo lectura y aislamiento entre empresas."""
+"""Abastín por HTTP con un cliente falso de Claude: sin clave, herramientas de solo lectura y aislamiento entre empresas."""
 
 import json
 from dataclasses import dataclass, field
@@ -52,7 +52,8 @@ def test_sin_clave_avisa_y_no_falla(cuentas: Any) -> None:
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
     assert r.status_code == 200
     assert r.json()["disponible"] is False
-    assert "ANTHROPIC_API_KEY" in r.json()["texto"]
+    assert "no está disponible" in r.json()["texto"]
+    assert not any(t in r.json()["texto"] for t in ("ANTHROPIC", "API_KEY", "Claude"))
 
 
 @pytest.mark.bd
@@ -72,10 +73,10 @@ def test_usa_el_modelo_y_los_numeros_del_motor(cuentas: Any) -> None:
 
 @pytest.mark.bd
 def test_una_empresa_no_ve_lo_de_otra(cuentas: Any) -> None:
-    uno = _empresa_con_datos(cuentas, "Abastin Uno", "abauno@abasto.test")
+    uno = _empresa_con_datos(cuentas, "Abastín Uno", "abauno@abasto.test")
     _calcular(cuentas, uno)
     assert cuentas.cliente.post("/api/v1/ordenes", headers=uno).status_code == 200
-    otra = _empresa_con_datos(cuentas, "Abastin Dos", "abados@abasto.test")
+    otra = _empresa_con_datos(cuentas, "Abastín Dos", "abados@abasto.test")
     _falso(cuentas, "ver_ordenes")
     texto = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra).json()["texto"]
     assert json.loads(texto) == []
@@ -207,7 +208,7 @@ def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None
     )
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "¿Qué compro?"}, headers=cab)
     assert r.status_code == 200
-    assert r.json()["tope_alcanzado"] is True and "tope de Abastin" in r.json()["texto"]
+    assert r.json()["tope_alcanzado"] is True and "tope de Abastín" in r.json()["texto"]
     assert eco.llamadas == []
     assert cuentas.cliente.get("/api/v1/abastin/conversaciones", headers=cab).json() == []
     # Otra empresa tiene su propio tope.
@@ -258,7 +259,7 @@ def test_preguntar_cuenta_el_limite_de_tasa_por_persona(cuentas: Any, monkeypatc
     from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
 
     admin = cuentas.persona("tasa-abastin@abasto.test")
-    empresa = cuentas.empresa(admin, "Tasa Abastin")
+    empresa = cuentas.empresa(admin, "Tasa Abastín")
     cab = cuentas.cabeceras(admin, empresa)
     _eco(cuentas)
     claves = ClavesSolicitud.por_defecto().con_valores({"tasa_abastin_por_minuto": 1})

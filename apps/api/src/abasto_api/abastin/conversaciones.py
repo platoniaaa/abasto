@@ -1,7 +1,7 @@
-"""Conversaciones de Abastin guardadas y tope de uso de IA por plan (05 RF-ABA-100; 00 §7.2 `ia_tope_mensual_usd`).
+"""Conversaciones de Abastín guardadas y tope de uso de IA por plan (05 RF-ABA-100; 00 §7.2 `ia_tope_mensual_usd`).
 
 Cada llamada al modelo queda en `consumo_ia` (solo inserción) con su costo estimado según `precio_modelo_ia`. El uso del mes es la
-suma de ese costo en el mes calendario de Santiago; si alcanza el tope del plan, Abastin no llama al modelo.
+suma de ese costo en el mes calendario de Santiago; si alcanza el tope del plan, Abastín no llama al modelo.
 """
 
 import hashlib
@@ -25,7 +25,7 @@ MENSAJES_DE_HISTORIA: Final = 40
 """Los últimos turnos que viajan al modelo: acota el costo de una conversación larga."""
 
 TEXTO_TOPE: Final = (
-    "Tu empresa usó todo el tope de Abastin de este mes en su plan ({usado} de {tope} USD). Vuelve el próximo mes o pide el plan"
+    "Tu empresa usó todo el tope de Abastín de este mes en su plan ({usado} de {tope} USD). Vuelve el próximo mes o pide el plan"
     " Premium. El resto de Abasto funciona igual."
 )
 
@@ -182,7 +182,7 @@ async def guardar_respuesta(
     herramientas_usadas: Sequence[str],
     llamadas: Sequence[Llamada],
 ) -> None:
-    """Un `consumo_ia` por llamada al modelo y el mensaje de Abastin ligado a la última."""
+    """Un `consumo_ia` por llamada al modelo y el mensaje de Abastín ligado a la última."""
     ultimo: UUID | None = None
     for intento, llamada in enumerate(llamadas, start=1):
         ultimo = (
@@ -258,13 +258,13 @@ async def avisar_cruce(sesion: AsyncSession, antes: Uso, despues: Uso) -> str | 
     if despues.alcanzado and not antes.alcanzado:
         evento, texto = (
             EVENTO_TOPE_ALCANZADO,
-            f"Abastin llegó al 100 % del tope de IA de este mes ({despues.usado_usd:.2f} de {despues.tope_usd:.2f} USD). "
+            f"Abastín llegó al 100 % del tope de IA de este mes ({despues.usado_usd:.2f} de {despues.tope_usd:.2f} USD). "
             "Hasta el próximo mes no consulta el modelo; el resto de Abasto funciona igual.",
         )
     elif despues.aviso and not antes.aviso:
         evento, texto = (
             EVENTO_TOPE_CERCANO,
-            f"Abastin ya usó el {porcentaje} % del tope de IA de este mes "
+            f"Abastín ya usó el {porcentaje} % del tope de IA de este mes "
             f"({despues.usado_usd:.2f} de {despues.tope_usd:.2f} USD).",
         )
     else:

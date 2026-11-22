@@ -1,4 +1,4 @@
-// El enlace de aprobación que Abastin manda por correo o WhatsApp (05 §3.15.2). Pide la sesión de la persona: la API comprueba
+// El enlace de aprobación que Abastín manda por correo o WhatsApp (05 §3.15.2). Pide la sesión de la persona: la API comprueba
 // su permiso de aprobar, que sea aprobadora y que el enlace siga vigente, sea de su empresa y no se haya usado.
 import Link from "next/link";
 
@@ -23,9 +23,9 @@ export default async function AprobarPorEnlace({
   if (ok) {
     return (
       <>
-        <h1>Propuesta de Abastin</h1>
+        <h1>Propuesta de Abastín</h1>
         <Aviso variante="exito">{ok}</Aviso>
-        <p><Link href="/abastin">Ir a «Abastin propone»</Link></p>
+        <p><Link href="/abastin">Ir a «Abastín te trae»</Link></p>
       </>
     );
   }
@@ -33,9 +33,9 @@ export default async function AprobarPorEnlace({
   if (!r.ok) {
     return (
       <>
-        <h1>Propuesta de Abastin</h1>
+        <h1>Propuesta de Abastín</h1>
         <Aviso variante="error">{error ?? r.error.mensaje}</Aviso>
-        <p><Link href="/abastin">Ir a «Abastin propone»</Link></p>
+        <p><Link href="/abastin">Ir a «Abastín te trae»</Link></p>
       </>
     );
   }
@@ -45,7 +45,7 @@ export default async function AprobarPorEnlace({
       <h1>OC N° {e.numero} a {e.proveedor}</h1>
       {error && <Aviso variante="error">{error}</Aviso>}
       <section className="tarjeta destacada">
-        <p>Abastin armó esta orden por {e.monto_texto} con los números del motor. Si respondes «dale», la envío al proveedor.</p>
+        <p>Abasto calculó esta orden por {e.monto_texto} y te la traigo. Si respondes «dale», queda aprobada y sale al proveedor por su canal: correo, WhatsApp o su portal.</p>
         <p className="sec"><Link href={`/ordenes/${e.orden_id}`}>Ver el detalle de la OC</Link></p>
         <div className="acciones-fila">
           <form action={responderEnlace.bind(null, token, "dale", via, destino)}>

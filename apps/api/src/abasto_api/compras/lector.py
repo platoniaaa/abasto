@@ -15,7 +15,7 @@ Lo que resuelve:
 - Códigos casi iguales (mayúsculas, espacios, guiones, ceros a la izquierda): se proponen para fusionar, nunca se fusionan solos.
 - Ventas por mes (`periodo`): cada mes cerrado se reparte en partes iguales en sus días (decisión de 02 §3.4.1, ver abajo).
 
-TODO(definitiva): la propuesta de Abastin (RF-DAT-043) cuando el plan la incluya.
+TODO(definitiva): la propuesta de Abastín (RF-DAT-043) cuando el plan la incluya.
 Las ventas mensuales repartidas se marcan `granularidad = 'mes'` y el motor no busca quiebres diarios en esos meses.
 """
 

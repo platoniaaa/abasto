@@ -12,7 +12,7 @@ export const DATO_DE_RETENCION: Record<string, string> = {
   retencion_corrida_auxiliar_dias_corridos: "Resultados de cálculos de prueba, fallidos o que no son los del día",
   retencion_foto_mensual_meses: "Foto mensual de los resultados",
   retencion_clasificacion_meses: "Clasificación de productos",
-  retencion_conversacion_dias_corridos: "Contenido de las conversaciones con Abastin",
+  retencion_conversacion_dias_corridos: "Contenido de las conversaciones con Abastín",
   retencion_exportacion_dias_corridos: "Exportaciones",
   retencion_auditoria_meses: "Registro de auditoría",
   retencion_invitacion_dias_corridos: "Correo de una invitación terminada",

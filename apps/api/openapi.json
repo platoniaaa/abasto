@@ -2887,7 +2887,7 @@
       "EnlaceWhatsappSalida": {
         "properties": {
           "numero_abastin": {
-            "title": "Numero Abastin",
+            "title": "Numero Abastín",
             "type": "string"
           },
           "simulado": {
@@ -3195,7 +3195,7 @@
         "description": "Las funciones que enciende el plan de la empresa (00 §7).",
         "properties": {
           "abastin_permanente": {
-            "title": "Abastin Permanente",
+            "title": "Abastín Permanente",
             "type": "boolean"
           },
           "canales_mensajeria": {
@@ -4002,7 +4002,7 @@
                 "type": "null"
               }
             ],
-            "title": "Numero Abastin"
+            "title": "Numero Abastín"
           },
           "plan_con_whatsapp": {
             "default": false,
@@ -8214,7 +8214,7 @@
   "paths": {
     "/api/v1/abastin/actividad": {
       "get": {
-        "description": "Lo que hizo Abastin en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.",
+        "description": "Lo que hizo Abastín en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.",
         "operationId": "actividad_api_v1_abastin_actividad_get",
         "parameters": [
           {
@@ -8474,7 +8474,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ConversacionResumen"
                   },
-                  "title": "Response Listar Api V1 Abastin Conversaciones Get",
+                  "title": "Response Listar Api V1 Abastín Conversaciones Get",
                   "type": "array"
                 }
               }
@@ -8618,7 +8618,7 @@
     },
     "/api/v1/abastin/matutino": {
       "get": {
-        "description": "La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastin (decisión del 18-11-2026).",
+        "description": "La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastín (decisión del 18-11-2026).",
         "operationId": "ver_matutino_api_v1_abastin_matutino_get",
         "responses": {
           "200": {
@@ -8911,7 +8911,7 @@
     },
     "/api/v1/abastin/propuestas": {
       "get": {
-        "description": "«Abastin propone»: las OC que armó y esperan a una persona, y las enviadas que piden atención hoy.",
+        "description": "«Abastín te trae»: las OC que calculó Abasto y esperan a una persona, y las enviadas que piden atención hoy.",
         "operationId": "bandeja_api_v1_abastin_propuestas_get",
         "responses": {
           "200": {
@@ -9088,7 +9088,7 @@
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "title": "Response Enviar Seguimiento Api V1 Abastin Seguimiento  Orden Id  Enviar Post",
+                  "title": "Response Enviar Seguimiento Api V1 Abastín Seguimiento  Orden Id  Enviar Post",
                   "type": "object"
                 }
               }

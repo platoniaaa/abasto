@@ -1,5 +1,5 @@
 # Deja la API en 8090, el trabajador y la web en 3090 (rama de la nube, B10, con la segunda clave obligatoria) corriendo desacopladas, con BETTER_AUTH_URL coherente. No toca .env.
-# La clave de Abastin, si está, se hereda del entorno: $env:ANTHROPIC_API_KEY = "..." antes de correr este archivo.
+# La clave de Abastín, si está, se hereda del entorno: $env:ANTHROPIC_API_KEY = "..." antes de correr este archivo.
 # Uso, desde la raíz: powershell -File infra/local/levantar_3090.ps1 [-Construir] [-SegundaClave si|no]
 # `-SegundaClave no` apaga la 2FA obligatoria (para los recorridos que entran por /entrar-local sin segunda clave). El webhook de
 # WhatsApp queda con un secreto sintético de local (`WHATSAPP_SECRETO_APP`) para firmar los mensajes simulados del recorrido.
@@ -11,7 +11,7 @@ $cambios = @{
   ABASTO_WEB_ORIGEN = "http://localhost:3090"; ABASTO_WEB_JWKS_URL = "http://localhost:3090/api/auth/jwks"; ABASTO_VERSION = "local"
   ABASTO_2FA_OBLIGATORIA = $SegundaClave
   WHATSAPP_SECRETO_APP = $(if ($env:WHATSAPP_SECRETO_APP) { $env:WHATSAPP_SECRETO_APP } else { "secreto-local-de-prueba-whatsapp" })
-  # Sin clave, Abastin responde con el cliente simulado de ambiente local: el recorrido no llama a la API real.
+  # Sin clave, Abastín responde con el cliente simulado de ambiente local: el recorrido no llama a la API real.
   ABASTO_ABASTIN_SIMULADO = $(if ($env:ANTHROPIC_API_KEY) { "0" } else { "1" })
 }
 foreach ($linea in Get-Content .env) {

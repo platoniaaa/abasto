@@ -1,5 +1,5 @@
 // Adonde vuelve Better Auth tras entrar con Google o Microsoft: términos pendientes primero (/aceptar-terminos), después la invitación
-// abierta o el mismo camino que el ingreso con contraseña (registrar empresa, arranque con Abastin, inicio).
+// abierta o el mismo camino que el ingreso con contraseña (registrar empresa, arranque con Abastín, inicio).
 import { cookies } from "next/headers";
 
 import { obtenerAuth } from "../../../../lib/auth/servidor";

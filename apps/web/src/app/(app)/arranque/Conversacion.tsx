@@ -58,18 +58,18 @@ export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: {
       </div>
       <progress className="progreso" max={PREGUNTAS.length} value={respondidas.length} aria-label="Avance" />
       <div className="msg aba">
-        <span className="quien">Abastin</span>
-        <p>Hola, soy Abastin. Te hago unas preguntas para dejar {empresa} lista. Si no sabes algo, sáltala: uso un valor por defecto y lo puedes cambiar después.</p>
+        <span className="quien">Abastín</span>
+        <p>Hola, soy Abastín. Te hago unas preguntas para dejar {empresa} lista. Si no sabes algo, sáltala: uso un valor por defecto y lo puedes cambiar después.</p>
       </div>
       {respondidas.slice(-3).map((p) => (
         <div key={p.codigo} className="arranque">
-          <div className="msg aba"><span className="quien">Abastin</span><p>{p.texto}</p></div>
+          <div className="msg aba"><span className="quien">Abastín</span><p>{p.texto}</p></div>
           <div className="msg yo">{guardadas[p.codigo] ? textoDe(p, guardadas[p.codigo]) : `Lo salto. ${p.siNoResponde}`}</div>
         </div>
       ))}
       {actual ? (
         <>
-          <div className="msg aba"><span className="quien">Abastin</span><p>{actual.texto}</p></div>
+          <div className="msg aba"><span className="quien">Abastín</span><p>{actual.texto}</p></div>
           <form className="propuesta form-col" key={actual.codigo} onSubmit={enviar}>
             {actual.campos.map((c) => (
               <div className="campo" key={c.nombre}>
@@ -96,7 +96,7 @@ export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: {
           {ofrecerWhatsapp && !whatsappOmitido && (
             <div className="arranque paso-whatsapp">
               <div className="msg aba">
-                <span className="quien">Abastin</span>
+                <span className="quien">Abastín</span>
                 <p>Una última cosa, opcional: conecta tu WhatsApp para aprobar pedidos desde el celular. Te aviso ahí cuando tenga una orden lista y respondes con un botón.</p>
               </div>
               <div className="propuesta form-col">
@@ -105,7 +105,7 @@ export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: {
               </div>
             </div>
           )}
-          <div className="msg aba"><span className="quien">Abastin</span><p>Listo, ya tengo lo que necesito. Ahora sube tus planillas y calculo tus primeras sugerencias.</p></div>
+          <div className="msg aba"><span className="quien">Abastín</span><p>Listo, ya tengo lo que necesito. Ahora sube tus planillas y calculo tus primeras sugerencias.</p></div>
           <div><button className="btn" type="button" onClick={() => void finalizar("/datos", false)}>Subir mis datos</button></div>
         </>
       )}

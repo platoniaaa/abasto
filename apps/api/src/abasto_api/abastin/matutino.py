@@ -1,6 +1,6 @@
-"""El mensaje matutino de Abastin (decisión del fundador del 18-11-2026; 05 §3.15.2).
+"""El mensaje matutino de Abastín (decisión del fundador del 18-11-2026; 05 §3.15.2).
 
-A la hora de revisión que fijó el dueño, después de la revisión automática, Abastin manda un resumen de lo que conviene pedir
+A la hora de revisión que fijó el dueño, después de la revisión automática, Abastín manda un resumen de lo que conviene pedir
 por el canal elegido (si el plan lo permite) con el porqué en números del motor y el enlace para revisar y aprobar. En la app
 el mismo resumen es la tarjeta de Inicio (`GET /abastin/matutino`), para todos los planes.
 
@@ -52,30 +52,31 @@ def _numero(valor: Decimal) -> str:
     return texto.replace(".", ",")
 
 
+EN_TEXTO: Final = 2
+"""Las líneas que van en el mensaje (la tarjeta muestra `DESTACADOS` con su porqué): breve, para leer en el teléfono."""
+
+
 def _linea(d: Destacado) -> str:
-    partes = [f"{d.codigo} {d.descripcion}".strip() + f": {_numero(d.cantidad)} u a {d.proveedor}"]
+    texto = f"{d.descripcion or d.codigo}, {_numero(d.cantidad)} u"
     if d.dias_para_agotar is not None:
-        partes.append(f"quedan para {_numero(round(d.dias_para_agotar, 1))} días")
-    if d.riesgo_de_quiebre:
-        partes.append("riesgo de quiebre")
-    texto = ", ".join(partes)
-    return f"{texto} ({d.porque})" if d.porque else texto
+        texto += f" (quedan {_numero(round(d.dias_para_agotar, 1))} días)"
+    return texto
 
 
 def cuerpo(m: Matutino) -> str:
-    """El resumen sin el saludo. Solo formato: cada número viene del motor."""
+    """El resumen sin el saludo, corto. Solo formato: cada número viene del motor."""
     if not m.hay_pedido:
         return "Revisé tus datos y hoy no hace falta pedir nada."
     cuantas = "1 orden" if m.ordenes == 1 else f"{m.ordenes} órdenes"
-    resumen = f"Hoy conviene pedir {cuantas} por {comprador.texto_clp(m.total_clp)} en total ({', '.join(m.proveedores)})."
+    resumen = f"Hoy conviene pedir {cuantas} por {comprador.texto_clp(m.total_clp)}."
     if m.destacados:
-        resumen += " Lo principal: " + "; ".join(_linea(d) for d in m.destacados) + "."
+        resumen += " Lo más urgente: " + "; ".join(_linea(d) for d in m.destacados[:EN_TEXTO]) + "."
     return resumen + " Nada se envía sin tu «dale»."
 
 
 def texto(m: Matutino, nombre: str | None = None) -> str:
     """El resumen en palabras, con el saludo. Solo formato: cada número viene del motor."""
-    saludo = f"Buenos días {nombre}, soy Abastin." if nombre else "Buenos días, soy Abastin."
+    saludo = f"Buenos días {nombre}, soy Abastín." if nombre else "Buenos días, soy Abastín."
     return f"{saludo} {cuerpo(m)}"
 
 
@@ -103,7 +104,7 @@ def de_propuestas(lista: Sequence[comprador.Propuesta]) -> Matutino:
 
 
 async def armar(sesion: AsyncSession) -> Matutino:
-    """El resumen de las propuestas de Abastin que esperan aprobación en la empresa del contexto (la RLS la aísla)."""
+    """El resumen de las propuestas de Abastín que esperan aprobación en la empresa del contexto (la RLS la aísla)."""
     return de_propuestas(await comprador.propuestas(sesion))
 
 

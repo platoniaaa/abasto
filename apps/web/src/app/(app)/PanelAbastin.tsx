@@ -33,7 +33,7 @@ export function abrirAbastin(contexto?: Contexto) {
 export function BotonAbastin({ codigo, descripcion }: Contexto) {
   return (
     <button className="btn fantasma" type="button" onClick={() => abrirAbastin({ codigo, descripcion })}>
-      Preguntar a Abastin
+      Preguntar a Abastín
     </button>
   );
 }
@@ -105,8 +105,8 @@ function Propone() {
 }
 
 function textoDeUso(uso: Uso): string | null {
-  if (uso.alcanzado) return `Tu empresa usó todo el tope de Abastin de este mes (${uso.tope_usd.toFixed(2)} USD).`;
-  if (uso.aviso) return `Tu empresa ya usó el ${Math.round(uso.fraccion * 100)}% del tope de Abastin de este mes.`;
+  if (uso.alcanzado) return `Tu empresa usó todo el tope de Abastín de este mes (${uso.tope_usd.toFixed(2)} USD).`;
+  if (uso.aviso) return `Tu empresa ya usó el ${Math.round(uso.fraccion * 100)}% del tope de Abastín de este mes.`;
   return null;
 }
 
@@ -187,10 +187,10 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
       const datos = (await r.json()) as Respuesta;
       if (datos.uso) setUso(datos.uso);
       if (datos.disponible === false) {
-        setAviso(datos.texto ?? "Abastin no está disponible.");
+        setAviso(datos.texto ?? "Abastín no está disponible.");
         setMensajes(mensajes);
       } else if (datos.tope_alcanzado) {
-        setAviso(datos.texto ?? "Tu empresa usó todo el tope de Abastin de este mes.");
+        setAviso(datos.texto ?? "Tu empresa usó todo el tope de Abastín de este mes.");
         setMensajes(mensajes);
       } else {
         setAviso(null);
@@ -216,19 +216,19 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
   const bloqueado = uso?.alcanzado ?? false;
   return (
     <>
-      <button className="velo" type="button" aria-label="Cerrar Abastin" onClick={() => setAbierto(false)} />
+      <button className="velo" type="button" aria-label="Cerrar Abastín" onClick={() => setAbierto(false)} />
       <aside className="panel-aba" id="panel-aba" role="dialog" aria-modal="true" aria-labelledby="aba-titulo">
         <header>
           <span className="simbolo" aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
             <img src="/marca/abasto-logo-simbolo-transparente.png" alt="" width={30} height={30} />
           </span>
-          <h2 id="aba-titulo">Abastin</h2>
+          <h2 id="aba-titulo">Abastín</h2>
           <button className="btn peq" type="button" onClick={() => setAbierto(false)}>
             Cerrar
           </button>
         </header>
-        <div className="tabs" role="tablist" aria-label="Secciones de Abastin">
+        <div className="tabs" role="tablist" aria-label="Secciones de Abastín">
           <button type="button" role="tab" aria-selected={pestana === "conversacion"} onClick={() => setPestana("conversacion")}>
             Conversación
           </button>
@@ -244,7 +244,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
           {uso && uso.tope_usd > 0 && ` Uso de IA del mes: ${Math.round(uso.fraccion * 100)}% del tope.`}
         </div>
         {pestana === "propone" ? (
-          <div className="conv" role="tabpanel" aria-label="Lo que Abastin propone">
+          <div className="conv" role="tabpanel" aria-label="Lo que Abastín te trae">
             <Propone />
           </div>
         ) : pestana === "conversaciones" ? (
@@ -274,9 +274,9 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
                 </div>
               )}
               <div className="msg aba">
-                <span className="quien">Abastin</span>
+                <span className="quien">Abastín</span>
                 <p>
-                  Hola, soy Abastin, el asistente de IA de Abasto.
+                  Hola, soy Abastín, el asistente de IA de Abasto.
                   {contexto ? ` Veo que estás mirando ${contexto.descripcion}. ¿Qué quieres saber?` : " ¿En qué te ayudo?"}
                 </p>
               </div>
@@ -288,7 +288,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
                   </div>
                 ) : (
                   <div className="msg aba" key={i}>
-                    <span className="quien">Abastin</span>
+                    <span className="quien">Abastín</span>
                     <p>{m.texto}</p>
                     {m.aprobaciones?.map((a) => (
                       <TarjetaAprobacion key={a.orden_id} a={a} />
@@ -298,7 +298,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
               )}
               {revisando && (
                 <p className="revisando" role="status">
-                  Abastin está revisando tus datos…
+                  Abastín está revisando tus datos…
                 </p>
               )}
             </div>

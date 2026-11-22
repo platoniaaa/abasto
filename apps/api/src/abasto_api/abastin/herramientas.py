@@ -1,7 +1,8 @@
-"""Herramientas de solo lectura de Abastin.
+"""Herramientas de solo lectura de Abastín.
 
-Cada número sale de lo que guardó el motor (`resultado_motor`) o la base: Abastin no calcula. Cada llamada va en su transacción
-con el contexto de la sesión, así que la RLS aísla la empresa, y en modo `READ ONLY`, así que la base rechaza cualquier escritura.
+Cada número sale de lo que guardó el motor (`resultado_motor`) o la base: Abastín no calcula, ni siquiera cantidad × costo
+(`valor_clp` viene de la consulta). Cada llamada va en su transacción con el contexto de la sesión, así que la RLS aísla la
+empresa, y en modo `READ ONLY`, así que la base rechaza cualquier escritura.
 
 Comprador digital (05 RF-ABA-145): `ver_propuestas`, `explicar_linea_propuesta`, `ver_seguimiento` y `preparar_aprobacion`.
 `preparar_aprobacion` no aprueba: devuelve la tarjeta con el botón "Dale, aprobar y enviar", que la persona aprieta (o no).
@@ -47,7 +48,7 @@ DEFINICIONES: Final[list[dict[str, Any]]] = [
     },
     {
         "name": "ver_propuestas",
-        "description": "Las órdenes que Abastin armó en su revisión diaria y esperan aprobación, con el resumen y sus líneas.",
+        "description": "Las órdenes que Abasto calculó en su revisión diaria y esperan aprobación, con el resumen y sus líneas.",
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
@@ -92,8 +93,6 @@ _SIN_CALCULO: Final = {"error": "Todavía no hay cálculo: faltan datos o la per
 
 
 def _fila(f: Any) -> dict[str, Any]:
-    costo = None if f.costo_unitario_clp is None else float(f.costo_unitario_clp)
-    cantidad = float(f.cantidad_final)
     return {
         "codigo": f.codigo,
         "descripcion": f.descripcion,
@@ -104,8 +103,8 @@ def _fila(f: Any) -> dict[str, Any]:
         "venta_diaria": float(f.dd),
         "nivel_objetivo": float(f.nivel_objetivo),
         "cantidad_sugerida_por_motor": float(f.sugerido),
-        "cantidad_a_comprar": cantidad,
-        "valor_clp_sin_iva": None if costo is None else round(cantidad * costo),
+        "cantidad_a_comprar": float(f.cantidad_final),
+        "valor_clp_sin_iva": _numero(f.valor_clp),
         "riesgo_de_quiebre": f.es_riesgo_quiebre,
         "dias_para_agotar": None if f.dias_para_agotar is None else float(f.dias_para_agotar),
         "motivo": TEXTO_MOTIVO[f.motivo],
@@ -181,7 +180,7 @@ async def _por_numero(sesion: AsyncSession, numero: Any) -> comprador.Propuesta 
     return next((p for p in await comprador.propuestas(sesion) if p.numero == numero and p.estado != "aprobada"), None)
 
 
-_SIN_PROPUESTA: Final = {"error": "No hay una propuesta de Abastin con ese número esperando aprobación."}
+_SIN_PROPUESTA: Final = {"error": "No hay una orden calculada por Abasto con ese número esperando aprobación."}
 
 
 async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -> Any:

@@ -203,7 +203,7 @@ function ActividadAbastin({ a }: { a: Actividad }) {
   const t = a.totales;
   return (
     <section className="tarjeta mt" aria-labelledby="t-actividad">
-      <h2 id="t-actividad">Lo que hizo Abastin en los últimos 30 días</h2>
+      <h2 id="t-actividad">Lo que hizo Abastín en los últimos 30 días</h2>
       <ul className="lista-limpia">
         <li className="fila-dato"><span>Órdenes que propuso</span><span>{num(t.propuestas, 0)}</span></li>
         <li className="fila-dato"><span>Aprobadas por tu equipo</span><span>{num(t.aprobadas, 0)}</span></li>
@@ -213,7 +213,7 @@ function ActividadAbastin({ a }: { a: Actividad }) {
         <li className="fila-dato"><span>Gasto de lo enviado (neto)</span><strong>{clp(t.gasto_clp)}</strong></li>
       </ul>
       {a.ordenes.length > 0 && (
-        <div className="tabla-cont mt" role="region" aria-label="Órdenes de Abastin" tabIndex={0}>
+        <div className="tabla-cont mt" role="region" aria-label="Órdenes de Abastín" tabIndex={0}>
           <table>
             <thead>
               <tr>
@@ -268,9 +268,9 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
     <>
       <div className="encabezado">
         <div>
-          <h1>Abastin propone</h1>
+          <h1>Abastín te trae</h1>
           <p className="sec sin-margen">
-            Cada día reviso tus datos, el motor calcula y yo armo las órdenes por proveedor. Tú decides: nada sale sin tu aprobación.
+            Cada día Abasto revisa tus datos y calcula las órdenes por proveedor; yo te las traigo. Tú decides: nada sale sin tu aprobación.
           </p>
           <p className="sec sin-margen">
             {hora === null ? "Revisión diaria apagada" : `Reviso cada día a las ${hora}:00`} · última revisión: {fechaHoraCl(b.configuracion.ultima_en)}

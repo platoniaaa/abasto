@@ -35,7 +35,7 @@ export default async function CrearCuenta({ searchParams }: { searchParams: Prom
   return (
     <>
       <h1>Crea tu cuenta</h1>
-      <p className="sec">{correo ? "Con tu cuenta te unes a la empresa que te invitó." : "Después registras tu empresa y Abastin te ayuda a dejarla lista."}</p>
+      <p className="sec">{correo ? "Con tu cuenta te unes a la empresa que te invitó." : "Después registras tu empresa y Abastín te ayuda a dejarla lista."}</p>
       {plan && (
         <div className="aviso info" role="status">
           <p>

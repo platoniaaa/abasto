@@ -1,6 +1,6 @@
 // Recorrido del comprador digital (05 §3.15, decisión del fundador del 13-11-2026), con API, trabajador y web ya levantados
 // (`infra/local/levantar_3040.ps1`): revisión automática del trabajador → propuesta → ajuste con motivo → correo del proveedor →
-// «Dale» → correo en el buzón con el PDF y el Excel → OC atrasada con aviso y correo de seguimiento → Abastin en el panel.
+// «Dale» → correo en el buzón con el PDF y el Excel → OC atrasada con aviso y correo de seguimiento → Abastín en el panel.
 // Uso: CANAL=msedge BASE=http://localhost:3040 node pruebas_e2e/recorrido_comprador_digital.mjs
 // Preparación de la prueba (no son funciones del producto): con `psql` se deja la empresa sin revisar hoy, para que la pasada
 // del trabajador la tome sin esperar al otro día, y se corre la fecha esperada al pasado, para no esperar el plazo del proveedor.
@@ -100,7 +100,7 @@ const tarjeta = pagina.locator("section.propuesta").first();
 const titulo = (await tarjeta.locator("h3").textContent()) ?? "";
 const numero = titulo.match(/N° (\d+)/)[1];
 const ordenId = sql(`SELECT id FROM abasto.orden_compra WHERE empresa_id = '${empresaId}' AND numero = ${numero}`);
-exigir(sql(`SELECT origen FROM abasto.orden_compra WHERE id = '${ordenId}'`) === "abastin", "La OC no es de Abastin");
+exigir(sql(`SELECT origen FROM abasto.orden_compra WHERE id = '${ordenId}'`) === "abastin", "La OC no es de Abastín");
 const motor = sql(
   `SELECT count(*) FROM abasto.orden_compra_linea l JOIN abasto.resultado_motor r ON r.id = l.resultado_motor_id WHERE l.orden_compra_id = '${ordenId}' AND l.cantidad <> r.sugerido`,
 );
@@ -170,20 +170,20 @@ while (!correosDelBuzon().some((t) => t.includes("Seguimiento"))) {
 }
 paso(`aviso oc.atrasada (${avisos}) y correo de seguimiento en el buzón`);
 
-// 6. Abastin en el panel: lista lo que propone con su herramienta (cliente simulado en local) y muestra la actividad.
-await pagina.getByRole("button", { name: "Abrir Abastin" }).click();
+// 6. Abastín en el panel: lista lo que propone con su herramienta (cliente simulado en local) y muestra la actividad.
+await pagina.getByRole("button", { name: "Abrir Abastín" }).click();
 await pagina.getByRole("tab", { name: "Propone" }).click();
 await pagina.locator(".panel-aba").getByText(/orden lista|órdenes listas|No tengo órdenes nuevas/).first().waitFor();
 await pagina.getByRole("tab", { name: "Conversación" }).click();
 await pagina.fill("#aba-txt", "¿Qué me propones?");
 await pagina.locator(".panel-aba").getByRole("button", { name: "Enviar" }).click();
-await pagina.locator(".msg.aba", { hasText: "Abastin simulado" }).last().waitFor();
+await pagina.locator(".msg.aba", { hasText: "Abastín simulado" }).last().waitFor();
 await foto("06-panel-abastin");
 await pagina.keyboard.press("Escape");
 await pagina.goto(`${BASE}/abastin`);
-exigir((await texto()).includes("Lo que hizo Abastin en los últimos 30 días"), "Falta la actividad");
+exigir((await texto()).includes("Lo que hizo Abastín en los últimos 30 días"), "Falta la actividad");
 await foto("07-actividad");
-paso("panel de Abastin con la pestaña Propone y la conversación con herramientas; actividad visible");
+paso("panel de Abastín con la pestaña Propone y la conversación con herramientas; actividad visible");
 
 exigir(errores.length === 0, `Errores en la página: ${errores.join(" | ")}`);
 await navegador.close();

@@ -778,6 +778,7 @@ _SUGERENCIAS = text(
            r.costo_unitario_clp, r.es_riesgo_quiebre, r.dias_para_agotar, r.exceso, r.motivo, r.explicacion,
            a.cantidad AS cantidad_ajustada, a.motivo AS motivo_ajuste,
            coalesce(a.cantidad, r.sugerido) AS cantidad_final,
+           round(coalesce(a.cantidad, r.sugerido) * r.costo_unitario_clp) AS valor_clp,
            r.plazo_dias_habiles, r.modo, r.origen_politica, r.clase_frecuencia, r.clase_valor, r.csl_objetivo, r.semaforo,
            r.es_referencial,
            r.sugerido_unidades_compra, r.unidad_compra, r.banderas, r.quiebres_esperados_anio
@@ -849,7 +850,7 @@ async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None =
 
     Sin `seleccion`, toma todas las sugerencias con compra y rehace el borrador de cada par con la corrida vigente. Con
     `seleccion` (ids de sugerencias), solo agrega o actualiza esas líneas en el borrador del par y deja las demás como están.
-    `origen` separa los borradores de una persona (`abasto`) de los que propone Abastin (`abastin`, 05 RF-ABA-140): cada uno
+    `origen` separa los borradores de una persona (`abasto`) de los que propone Abastín (`abastin`, 05 RF-ABA-140): cada uno
     rehace solo los suyos. Las cantidades y los costos salen siempre de `resultado_motor` y de `ajuste_manual`.
     """
     corrida = await corrida_vigente(sesion)

@@ -7,7 +7,7 @@ import { puedo } from "../../../lib/rol";
 import { aprobar, revisarAhora } from "./acciones";
 import { type Bandeja, esperaAprobacion } from "./tipos";
 
-/** «Abastin propone» en Inicio: el resumen, cada OC lista con su botón y lo atrasado. El detalle está en /abastin. */
+/** «Abastín te trae» en Inicio: el resumen, cada OC lista con su botón y lo atrasado. El detalle está en /abastin. */
 export async function AbastinPropone() {
   const [r, aprobarOc, editar] = await Promise.all([
     llamarApi<Bandeja>("/api/v1/abastin/propuestas"),
@@ -23,7 +23,7 @@ export async function AbastinPropone() {
     <section className="tarjeta destacada mb" aria-labelledby="t-abastin-propone">
       <div className="encabezado">
         <div>
-          <h2 id="t-abastin-propone">Abastin propone</h2>
+          <h2 id="t-abastin-propone">Abastín te trae</h2>
           <p className="sin-margen">{b.resumen}</p>
         </div>
         <div className="der">

@@ -1,5 +1,5 @@
-"""El comprador digital por HTTP (05 §3.15, decisión del fundador del 13-11-2026): revisión diaria, bandeja «Abastin propone»,
-aprobación con «Dale», correo al proveedor con el PDF y el Excel, seguimiento de la OC atrasada y herramientas de Abastin.
+"""El comprador digital por HTTP (05 §3.15, decisión del fundador del 13-11-2026): revisión diaria, bandeja «Abastín te trae»,
+aprobación con «Dale», correo al proveedor con el PDF y el Excel, seguimiento de la OC atrasada y herramientas de Abastín.
 
 En cada caso: el motor manda en los números, solo el Administrador aprueba, nada sale sin aprobación y una empresa
 no ve ni toca lo de otra. El trabajador se corre aquí mismo, con su propio motor (`abasto_worker`) y un buzón de la prueba.

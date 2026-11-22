@@ -8,7 +8,7 @@ export const SUBENCARGADOS: readonly (readonly [string, string, string])[] = [
   ["Supabase", "Base de datos", "Todos los datos de las cuentas y de las empresas"],
   ["Vercel", "Alojamiento de la web", "Las páginas que ves, direcciones IP y registros de solicitudes"],
   ["Render", "Alojamiento de la API y del trabajador", "Los datos de la empresa mientras se procesan, y registros sin contenido de negocio"],
-  ["Anthropic", "Modelo de lenguaje de Abastin", "El texto de tus conversaciones con Abastin y los datos de la empresa que se usen para responder"],
+  ["Anthropic", "Modelo de lenguaje de Abastín", "El texto de tus conversaciones con Abastín y los datos de la empresa que se usen para responder"],
   ["Resend", "Envío de correo", "Nombre y correo de quien recibe el correo, y el contenido del correo"],
   ["Sentry", "Monitoreo de errores", "Códigos de error e identificadores, sin datos personales ni de negocio"],
   ["AWS (respaldo)", "Copias de respaldo externas", "Una copia de la base de datos"],

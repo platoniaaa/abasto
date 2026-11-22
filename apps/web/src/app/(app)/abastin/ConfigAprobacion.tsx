@@ -1,4 +1,4 @@
-// Cómo aprueba el dueño las propuestas de Abastin (05 §3.15.2): canal, quién aprueba, monto máximo, días y hora de revisión.
+// Cómo aprueba el dueño las propuestas de Abastín (05 §3.15.2): canal, quién aprueba, monto máximo, días y hora de revisión.
 // La API vuelve a validar todo; las personas que se pueden elegir son las que tienen permiso de aprobar.
 import Link from "next/link";
 
@@ -23,7 +23,7 @@ export type ConfigAprobacion = {
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const CANALES: { valor: ConfigAprobacion["canal"]; texto: string }[] = [
-  { valor: "app", texto: "Solo en la app (bandeja «Abastin propone»)" },
+  { valor: "app", texto: "Solo en la app (bandeja «Abastín te trae»)" },
   { valor: "correo", texto: "Correo con enlace para responder «dale»" },
   { valor: "whatsapp", texto: "WhatsApp: respondes «dale» o «no»" },
   { valor: "teams", texto: "Teams: respondes «dale» o «no»" },
@@ -36,7 +36,7 @@ export async function ConfigAprobacionAbastin() {
   return (
     <form className="tarjeta mt" action={guardarAprobacion} aria-labelledby="t-aprobacion">
       <input type="hidden" name="revision" value={c.revision} />
-      <h2 id="t-aprobacion">Cómo apruebas lo que propone Abastin</h2>
+      <h2 id="t-aprobacion">Cómo apruebas lo que propone Abastín</h2>
       <p className="sec">Nada se envía al proveedor sin tu «dale». Elige por dónde te aviso y quién puede aprobar.</p>
       <fieldset className="campo">
         <legend>Canal de aprobación</legend>
@@ -68,7 +68,7 @@ export async function ConfigAprobacionAbastin() {
         ))}
       </fieldset>
       <div className="campo">
-        <label htmlFor="monto-maximo">Monto máximo por pedido que Abastin puede proponer (CLP)</label>
+        <label htmlFor="monto-maximo">Monto máximo por pedido que Abastín puede proponer (CLP)</label>
         <input id="monto-maximo" name="monto_maximo_clp" type="number" min={1} step={1} placeholder="Sin tope" defaultValue={c.monto_maximo_clp ?? ""} />
       </div>
       <fieldset className="campo">

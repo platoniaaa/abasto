@@ -1,6 +1,6 @@
 // Recorrido de «Crear cuenta con Google» y «Continuar con Google» con el proveedor simulado de ambiente local
 // (ABASTO_AMBIENTE=local y ABASTO_OAUTH_SIMULADO=1; lib/auth/oauth_simulado.ts). Datos sintéticos.
-// 1) Se registra con Google, acepta términos, registra la empresa y llega al arranque con Abastin.
+// 1) Se registra con Google, acepta términos, registra la empresa y llega al arranque con Abastín.
 // 2) Sale y vuelve a entrar con Google: no le piden términos otra vez.
 // 3) Un correo que Google no da por verificado no entra.
 // 4) Una persona con cuenta de contraseña entra con Google con el mismo correo verificado: queda unida (misma cuenta, sin términos
@@ -87,7 +87,7 @@ try {
   await pagina.click("button[type=submit]");
   await pagina.waitForURL("**/arranque");
   await foto("03-arranque");
-  paso("empresa registrada; Abastin la deja lista en /arranque");
+  paso("empresa registrada; Abastín la deja lista en /arranque");
 
   // 2. Salir y volver a entrar con Google.
   await salir();

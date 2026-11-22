@@ -14,7 +14,7 @@ import { PanelAbastin, type Uso, abrirAbastin } from "./PanelAbastin";
 // Cada entrada del menú pide una acción de la matriz: el Comprador no ve Configuración y el Encargado tampoco ve Cargas.
 const ENLACES: { ruta: string; texto: string; trazo: string; accion: Accion }[] = [
   { ruta: "/inicio", texto: "Inicio", trazo: "M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z", accion: "productos.ver" },
-  { ruta: "/abastin", texto: "Abastin propone", trazo: "M4 5h16v11H9l-5 4zM8 10l2 2 4-4", accion: "productos.ver" },
+  { ruta: "/abastin", texto: "Abastín te trae", trazo: "M4 5h16v11H9l-5 4zM8 10l2 2 4-4", accion: "productos.ver" },
   { ruta: "/sugerencias", texto: "Sugerencias", trazo: "M4 6h16M4 12h10M4 18h6M17 15l2 2 3-4", accion: "productos.ver" },
   { ruta: "/datos", texto: "Cargas", trazo: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3", accion: "productos.editar" },
   { ruta: "/ordenes", texto: "Órdenes de compra", trazo: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", accion: "productos.ver" },
@@ -100,7 +100,7 @@ export function MarcoFlujo({
           <li>
             <button type="button" onClick={() => abrirAbastin()}>
               <Icono trazo={TRAZO_ABASTIN} />
-              Abastin
+              Abastín
             </button>
           </li>
         </ul>
@@ -116,9 +116,9 @@ export function MarcoFlujo({
             <div className="rol">{detalle}</div>
           </div>
           <div className="der">
-            <button className="btn sec2 peq" type="button" aria-label="Abrir Abastin" onClick={() => abrirAbastin()}>
+            <button className="btn sec2 peq" type="button" aria-label="Abrir Abastín" onClick={() => abrirAbastin()}>
               <Icono trazo={TRAZO_ABASTIN} />
-              <span className="txt-btn">Abastin</span>
+              <span className="txt-btn">Abastín</span>
             </button>
             <Link className="btn fantasma peq solo-ancho" href="/perfil">
               Mi perfil

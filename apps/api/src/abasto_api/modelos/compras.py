@@ -370,7 +370,7 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
     motivo_rechazo: Mapped[str | None] = mapped_column(Text)
     motivo_cierre_texto: Mapped[str | None] = mapped_column(Text)
     origen: Mapped[str] = mapped_column(Text, server_default=text("'abasto'"))
-    """`abastin` si la propuso la revisión diaria de Abastin (05 RF-ABA-140)."""
+    """`abastin` si la propuso la revisión diaria de Abastín (05 RF-ABA-140)."""
     correo_para: Mapped[str | None] = mapped_column(CORREO)
     correo_estado: Mapped[str | None] = mapped_column(Text)
     es_atrasada: Mapped[bool] = mapped_column(server_default=text("false"))

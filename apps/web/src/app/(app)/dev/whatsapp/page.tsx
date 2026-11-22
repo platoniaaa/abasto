@@ -1,4 +1,4 @@
-// Solo ambiente local: la bandeja simulada de WhatsApp (05 §3.15.2). Muestra lo que Abastin le «mandó» a esta persona y deja
+// Solo ambiente local: la bandeja simulada de WhatsApp (05 §3.15.2). Muestra lo que Abastín le «mandó» a esta persona y deja
 // responder «dale» o «no», que pasa por la misma ruta y los mismos controles que el enlace real.
 // TODO(definitiva): sale cuando exista WhatsApp Business Cloud API; la respuesta llegará por el webhook firmado.
 import { notFound } from "next/navigation";
@@ -19,7 +19,7 @@ export default async function BandejaWhatsApp({ searchParams }: { searchParams: 
   return (
     <>
       <h1>WhatsApp y Teams simulados</h1>
-      <p className="sec"><strong>Solo ambiente local.</strong> Aquí ves los mensajes que Abastin te enviaría por WhatsApp o Teams.</p>
+      <p className="sec"><strong>Solo ambiente local.</strong> Aquí ves los mensajes que Abastín te enviaría por WhatsApp o Teams.</p>
       {error && <Aviso variante="error">{error}</Aviso>}
       {ok && <Aviso variante="exito">{ok}</Aviso>}
       <section className="tarjeta mb" aria-labelledby="t-simular">

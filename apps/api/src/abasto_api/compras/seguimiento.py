@@ -2,7 +2,7 @@
 
 Una línea con saldo cuya fecha esperada (la confirmada por el proveedor, si la hay) más la gracia de RF-COM-020.CA2 ya pasó queda
 atrasada, y su OC también; la gracia y la fecha cuentan días hábiles de la sucursal de destino (`plazo_oc`). La marca no cambia el
-estado ni saca el saldo del tránsito. Al pasar a atrasada, la OC emite `oc.atrasada` una sola vez y Abastin deja listo un correo
+estado ni saca el saldo del tránsito. Al pasar a atrasada, la OC emite `oc.atrasada` una sola vez y Abastín deja listo un correo
 de seguimiento al proveedor, con texto fijo: la persona lo revisa, puede agregar una nota corta y lo envía; nada sale solo.
 """
 
@@ -83,7 +83,7 @@ async def marcar_atrasadas(sesion: AsyncSession) -> tuple[UUID, ...]:
             ContenidoEvento(
                 proceso_id=f"seguimiento:{dia.isoformat()}",
                 texto=(
-                    f"La OC N° {c.numero} a {c.proveedor} está atrasada. Abastin te dejó listo un correo de seguimiento para "
+                    f"La OC N° {c.numero} a {c.proveedor} está atrasada. Abastín te dejó listo un correo de seguimiento para "
                     "el proveedor; revísalo y envíalo. Si ya llegó, registra la recepción."
                 ),
                 entidad="orden_compra",

@@ -1,6 +1,6 @@
 // Recorrido de la confirmación del proveedor (04 RF-COM-025 y RF-COM-026, 05 RF-ABA-147; decisión del fundador del 18-11-2026),
 // con API, trabajador y web levantados (`infra/local/levantar_abasto_3050.cmd`): el dueño aprueba la OC → el trabajador manda el
-// correo con el enlace firmado → el proveedor, sin cuenta, confirma la fecha → marca «despachado» → Abastin avisa al dueño por
+// correo con el enlace firmado → el proveedor, sin cuenta, confirma la fecha → marca «despachado» → Abastín avisa al dueño por
 // WhatsApp (simulado) y la OC muestra «en camino». La misma acción no se puede repetir y el enlace no muestra más que la OC.
 // Uso: CANAL=msedge BASE=http://localhost:3050 node pruebas_e2e/recorrido_proveedor_confirma.mjs
 // Preparación (no son funciones del producto): con `psql` se anulan las OC abiertas de corridas anteriores, se pone un correo de
@@ -64,7 +64,7 @@ exigir(empresaId, `No existe la empresa ${EMPRESA}`);
 sql(`UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = 'Limpieza del recorrido', aprobacion_token_hash = NULL, aprobacion_token_vence_en = NULL WHERE empresa_id = '${empresaId}' AND estado IN ('borrador', 'por_aprobar', 'aprobada', 'enviada', 'recepcion_parcial')`);
 sql(`UPDATE abasto.proveedor SET correo_pedidos = ${literal(correoProveedor)}, canal_pedido = 'correo' WHERE empresa_id = '${empresaId}'`);
 sql(`UPDATE abasto.empresa SET abastin_canal_aprobacion = 'whatsapp', abastin_aprobadores = NULL, abastin_monto_maximo_clp = NULL WHERE id = '${empresaId}'`);
-// WhatsApp es de Premium y Corporativo (decisión del fundador del 18-11-2026): sin eso `aprobacion.leer` rige `app` y Abastin no avisa
+// WhatsApp es de Premium y Corporativo (decisión del fundador del 18-11-2026): sin eso `aprobacion.leer` rige `app` y Abastín no avisa
 // por WhatsApp. El recorrido corre en Premium y vuelve al plan de antes, como `recorrido_aprobacion_whatsapp.mjs`.
 const planAntes = sql(`SELECT plan_id FROM abasto.plan_asignado WHERE empresa_id = '${empresaId}' AND hasta IS NULL`);
 sql(`UPDATE abasto.plan_asignado SET plan_id = (SELECT id FROM app.plan_vigente('pago')) WHERE empresa_id = '${empresaId}' AND hasta IS NULL`);
@@ -122,7 +122,7 @@ exigir((await proveedor.getByRole("button", { name: "Marcar como despachado" }).
 await foto(proveedor, "03-despachada");
 paso("el proveedor marcó despachado");
 
-// 5. El dueño ve la OC en camino y el aviso de Abastin por WhatsApp (simulado).
+// 5. El dueño ve la OC en camino y el aviso de Abastín por WhatsApp (simulado).
 await dueno.goto(`${BASE}/ordenes/${ordenId}`);
 await dueno.getByText(/En camino: .* la despachó/).first().waitFor({ timeout: 30000 });
 await foto(dueno, "04-oc-en-camino");
@@ -132,7 +132,7 @@ exigir((await dueno.locator("li", { hasText: `OC N° ${numero}` }).filter({ hasT
 await foto(dueno, "05-aviso-whatsapp");
 await dueno.goto(`${BASE}/abastin`);
 await dueno.getByRole("heading", { name: "Novedades de proveedores" }).waitFor({ timeout: 30000 });
-paso("Abastin avisó al dueño al confirmar y al despachar; la OC muestra «en camino»");
+paso("Abastín avisó al dueño al confirmar y al despachar; la OC muestra «en camino»");
 
 // Deja el canal en la app y el plan de antes para los demás recorridos.
 sql(`UPDATE abasto.empresa SET abastin_canal_aprobacion = 'app' WHERE id = '${empresaId}'`);

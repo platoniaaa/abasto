@@ -55,7 +55,7 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
   return (
     <>
       <h1>Registra tu empresa</h1>
-      <p className="sec">Hola, {sesion.nombre}. Partes con la prueba de 30 días con todo; el resto de los datos los vemos con Abastin.</p>
+      <p className="sec">Hola, {sesion.nombre}. Partes con la prueba de 30 días con todo; el resto de los datos los vemos con Abastín.</p>
       {elegido && (
         <div className="aviso info" role="status">
           <p>Al crear tu empresa te dejamos pedido el plan {NOMBRE_PLAN[elegido]}. Partes con la prueba y, cuando lo conversemos, pasas al plan con todos tus datos.</p>

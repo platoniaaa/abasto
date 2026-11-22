@@ -1,4 +1,4 @@
-"""Rutas del comprador digital: bandeja "Abastin propone", aprobación con "Dale", envío al proveedor y seguimiento (05 §3.15).
+"""Rutas del comprador digital: bandeja "Abastín te trae", aprobación con "Dale", envío al proveedor y seguimiento (05 §3.15).
 
 Permisos de 00 §9, los mismos del ciclo de la OC: ver pide `productos.ver`; revisar ahora, descartar y ajustar, `ordenes_compra.
 editar`; aprobar, `ordenes_compra.aprobar` (solo el Administrador); enviar y el correo de seguimiento, `ordenes_compra.enviar`; el
@@ -232,7 +232,7 @@ async def _encolar(identidad: ContextoSolicitud, tipo: str, orden_id: UUID) -> N
 
 @enrutador.get("/abastin/propuestas", response_model=Bandeja, dependencies=_VER)
 async def bandeja(solicitud: Request) -> Bandeja:
-    """«Abastin propone»: las OC que armó y esperan a una persona, y las enviadas que piden atención hoy."""
+    """«Abastín te trae»: las OC que calculó Abasto y esperan a una persona, y las enviadas que piden atención hoy."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         lista = await comprador.propuestas(sesion)
         pendientes = await seguimiento.seguimientos(sesion)
@@ -374,7 +374,7 @@ async def fijar_hora(solicitud: Request, cuerpo: HoraEntrada) -> ConfiguracionCo
 
 @enrutador.get("/abastin/actividad", response_model=ActividadSalida, dependencies=_VER)
 async def actividad(solicitud: Request, dias: Annotated[int, Query(ge=1, le=365)] = 30) -> ActividadSalida:
-    """Lo que hizo Abastin en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas."""
+    """Lo que hizo Abastín en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas."""
     desde = datetime.now(ZONA_SANTIAGO) - timedelta(days=dias)
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         totales, recientes = await comprador.actividad(sesion, desde)

@@ -1,4 +1,4 @@
-"""Abastin en la API: conversaciones guardadas, una pregunta por turno y el tope de uso de IA del plan.
+"""Abastín en la API: conversaciones guardadas, una pregunta por turno y el tope de uso de IA del plan.
 
 La historia sale de la base, no del navegador (05 RF-ABA-100). Antes de llamar al modelo se compara el uso del mes con
 `ia_tope_mensual_usd` del plan (00 §7.2): con el tope alcanzado responde sin llamar. Cada llamada queda en `consumo_ia`.
@@ -20,7 +20,14 @@ from pydantic import BaseModel, Field
 from abasto_api.abastin import conversaciones, herramientas
 from abasto_api.abastin.instrucciones import SISTEMA
 from abasto_api.adaptadores.claude import simulado
-from abasto_api.adaptadores.claude.conversacion import ClaudeNoDisponibleError, ClienteClaude, conversar, crear_cliente, hay_clave
+from abasto_api.adaptadores.claude.conversacion import (
+    NO_DISPONIBLE,
+    ClaudeNoDisponibleError,
+    ClienteClaude,
+    conversar,
+    crear_cliente,
+    hay_clave,
+)
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.controles import dependencias_de_empresa
@@ -30,14 +37,13 @@ from abasto_api.permisos import Accion
 
 enrutador = APIRouter(prefix="/abastin", tags=["abastin"])
 
-AVISO_SIN_CLAVE: Final = (
-    "Abastin no está disponible: falta configurar ANTHROPIC_API_KEY en el servidor. El resto de Abasto funciona igual."
-)
+AVISO_SIN_CLAVE: Final = NO_DISPONIBLE
+"""Sin clave configurada: el mensaje amable, sin nombres técnicos (el fundador lo ve en su panel y en el registro)."""
 VERSION_INSTRUCCIONES: Final = conversaciones.version_de(SISTEMA)
 VERSION_HERRAMIENTAS: Final = conversaciones.version_de(json.dumps(herramientas.DEFINICIONES, sort_keys=True, ensure_ascii=False))
 _USAR = dependencias_de_empresa(Accion.ABASTIN_USAR)
 _PREGUNTAR = [*_USAR, Depends(exigir_tasa("tasa_abastin_por_minuto")), Depends(exigir_tasa("tasa_abastin_por_dia"))]
-"""Preguntar a Abastin cuenta además sus límites por persona (06 RF-SEG-017)."""
+"""Preguntar a Abastín cuenta además sus límites por persona (06 RF-SEG-017)."""
 
 
 class PreguntaAbastin(ModeloEntrada):

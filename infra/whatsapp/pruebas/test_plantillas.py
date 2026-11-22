@@ -38,7 +38,7 @@ def test_el_archivo_versionado_es_valido_y_calza_con_el_envio(datos: dict[str, A
 @pytest.mark.parametrize(
     ("cambio", "esperado"),
     [
-        (lambda d: _por_nombre(d, "abastin_aprobacion_oc").update(name="Abastin Aprobacion"), "minúsculas"),
+        (lambda d: _por_nombre(d, "abastin_aprobacion_oc").update(name="Abastín Aprobacion"), "minúsculas"),
         (lambda d: _por_nombre(d, "abastin_aprobacion_oc").update(language="es_CL"), "idioma"),
         (lambda d: _por_nombre(d, "abastin_resumen_matutino").update(category="MARKETING"), "categoría"),
         (lambda d: _por_nombre(d, "abastin_orden_atrasada")["components"][0].update(text="Hola {{1}}, la OC {{3}}."), "seguidas"),

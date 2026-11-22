@@ -11,7 +11,7 @@
       "components": [
         {
           "type": "BODY",
-          "text": "Hola {{1}}, soy Abastín de Abasto. Tengo lista la OC N° {{2}} a {{3}} por {{4}}. ¿La apruebo y se la envío al proveedor? Nada sale sin tu respuesta.",
+          "text": "Hola {{1}}, soy Abastín de Abasto. Abasto calculó la OC N° {{2}} a {{3}} por {{4}} y te la traigo. ¿La apruebas? Nada sale sin tu respuesta.",
           "example": { "body_text": [["Ana", "128", "Distribuidora Sur", "$245.990"]] }
         },
         { "type": "FOOTER", "text": "Para dejar de recibir estos mensajes, escribe salir." },

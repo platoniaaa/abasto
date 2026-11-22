@@ -1,7 +1,7 @@
 import { exigirOrigen } from "../../../lib/origen_flujo";
 import { llamarApi } from "../../../lib/api";
 
-/** La pregunta a Abastin pasa por el servidor: el token de la API no llega al navegador. */
+/** La pregunta a Abastín pasa por el servidor: el token de la API no llega al navegador. */
 export async function POST(peticion: Request) {
   const rechazo = exigirOrigen(peticion);
   if (rechazo) return rechazo;

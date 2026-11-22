@@ -180,7 +180,7 @@ class Empresa(BloqueAutoriaEditable, Base):
     contrato_encargo_aceptado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     contrato_encargo_aceptado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
     abastin_revision_hora: Mapped[int | None] = mapped_column(SmallInteger, server_default=text("7"))
-    """Hora de Santiago de la revisión diaria de Abastin (05 RF-ABA-140); nula = sin revisión automática."""
+    """Hora de Santiago de la revisión diaria de Abastín (05 RF-ABA-140); nula = sin revisión automática."""
     abastin_revision_ultima_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     abastin_canal_aprobacion: Mapped[str] = mapped_column(Text, server_default=text("'app'"))
     """`app`, `correo` o `whatsapp`: por dónde llega el aviso de aprobación de las propuestas (05 §3.15.2)."""

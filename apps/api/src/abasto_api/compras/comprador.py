@@ -1,4 +1,4 @@
-"""El comprador digital: Abastin revisa los datos, arma órdenes y las envía con aprobación (05 §3.15, etapa 2 de autonomía).
+"""El comprador digital: Abastín revisa los datos, arma órdenes y las envía con aprobación (05 §3.15, etapa 2 de autonomía).
 
 Decisión del fundador del 13-11-2026. Dos reglas no se negocian:
 
@@ -34,9 +34,9 @@ ESTADOS_PROPUESTA: Final = ("borrador", "por_aprobar")
 ESTADOS_BANDEJA: Final = (*ESTADOS_PROPUESTA, "aprobada")
 """La bandeja muestra también las aprobadas que todavía no salen (falta el correo del proveedor o el envío falló)."""
 ESTADOS_RESERVAN: Final = ("borrador", "por_aprobar", "aprobada")
-"""Una OC en estos estados ya tiene el producto pedido aunque no sea tránsito: Abastin no lo vuelve a proponer."""
+"""Una OC en estos estados ya tiene el producto pedido aunque no sea tránsito: Abastín no lo vuelve a proponer."""
 NIVEL_SERVICIO_DEFECTO: Final = 0.95
-MOTIVO_SIN_COMPRA: Final = "Abastin ya no la propone: el cálculo de hoy no pide comprar estos productos."
+MOTIVO_SIN_COMPRA: Final = "Abasto ya no la calcula: el cálculo de hoy no pide comprar estos productos."
 
 Disparo = Literal["automatica", "manual"]
 
@@ -92,10 +92,10 @@ _RESERVADOS = text(
 
 
 async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
-    """La revisión de Abastin: calcula con los datos vigentes, marca atrasos y rehace sus borradores (05 RF-ABA-140).
+    """La revisión de Abastín: calcula con los datos vigentes, marca atrasos y rehace sus borradores (05 RF-ABA-140).
 
     Los productos que ya están en una OC de una persona, en una OC que espera aprobación o en una aprobada no se vuelven a
-    proponer (lo enviado ya cuenta como tránsito en el motor). Los borradores de Abastin que el cálculo de hoy deja sin compra
+    proponer (lo enviado ya cuenta como tránsito en el motor). Los borradores de Abastín que el cálculo de hoy deja sin compra
     se anulan con su motivo.
     """
     from abasto_api.compras import seguimiento  # evita el ciclo comprador ↔ seguimiento
@@ -137,9 +137,9 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
 
 
 async def _avisar_propuestas(sesion: AsyncSession, armadas: Sequence[UUID]) -> None:
-    """Aviso «orden lista para aprobar» (con push a quien lo activó, proto/pwa) por cada propuesta nueva de Abastin.
+    """Aviso «orden lista para aprobar» (con push a quien lo activó, proto/pwa) por cada propuesta nueva de Abastín.
 
-    Solo las nuevas: un borrador que Abastin rehace no vuelve a avisar. Usa el mismo `proceso_id` que
+    Solo las nuevas: un borrador que Abastín rehace no vuelve a avisar. Usa el mismo `proceso_id` que
     `ordenes.pedir_aprobacion`, así mandarla a aprobación a mano después no duplica el aviso. Quien pidió la revisión a
     mano no se avisa a sí mismo (lo quita `resolver_destinatarios`); en la revisión diaria del trabajador avisa a todos.
     """
@@ -238,7 +238,7 @@ _LINEAS = text(
 
 
 async def propuestas(sesion: AsyncSession, orden_id: UUID | None = None) -> list[Propuesta]:
-    """Las OC que propuso Abastin y siguen esperando a una persona, con la explicación del motor de cada línea."""
+    """Las OC que propuso Abastín y siguen esperando a una persona, con la explicación del motor de cada línea."""
     filas = (await sesion.execute(_PROPUESTAS, {"estados": list(ESTADOS_BANDEJA), "id": orden_id})).all()
     lista = {f.id: Propuesta(**f._mapping) for f in filas}
     if not lista:
@@ -350,7 +350,7 @@ async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
 
 
 async def rechazar(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
-    """La persona descarta la propuesta: la OC queda anulada con su motivo, que Abastin muestra en la actividad."""
+    """La persona descarta la propuesta: la OC queda anulada con su motivo, que Abastín muestra en la actividad."""
     await _propuesta_bloqueada(sesion, orden_id)
     await quemar_enlace(sesion, orden_id)
     await ordenes.anular(sesion, orden_id, motivo)
@@ -445,7 +445,7 @@ _RECIENTES = text(
 
 
 async def actividad(sesion: AsyncSession, desde: datetime) -> tuple[Any, Sequence[Any]]:
-    """Qué propuso Abastin, qué se aprobó y envió, y cuánto suman las enviadas (05 RF-ABA-144)."""
+    """Qué propuso Abastín, qué se aprobó y envió, y cuánto suman las enviadas (05 RF-ABA-144)."""
     totales = (await sesion.execute(_ACTIVIDAD, {"desde": desde})).one()
     recientes = (await sesion.execute(_RECIENTES, {"desde": desde, "sin_compra": MOTIVO_SIN_COMPRA})).all()
     return totales, recientes
