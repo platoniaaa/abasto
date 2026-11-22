@@ -9,8 +9,9 @@ columna ya tiene valor y la respuesta es 409.
 La página pública muestra lo mismo que la OC que el proveedor ya recibió (número, empresa, sucursal de destino, productos y
 cantidades), nada más: ni montos de otras OC, ni correos, ni ids internos.
 
-TODO(definitiva): clave propia `ABASTO_ENLACES_CLAVE` en el gestor de secretos (hoy se deriva de `CURSOR_CLAVE_HMAC` con una
-etiqueta propia), vigencia en `configuracion_plataforma` y límite de tasa por IP en las rutas públicas.
+La clave es `ABASTO_ENLACES_CLAVE` (obligatoria y distinta de `CURSOR_CLAVE_HMAC` en pruebas y producción, `config.py`); en
+local y CI, si falta, se usa la del cursor. En los dos casos se deriva con una etiqueta propia. Las rutas públicas ya limitan la
+tasa por IP (`rutas/proveedor_publico._limitar`). TODO(definitiva): vigencia en `configuracion_plataforma`.
 """
 
 import base64
@@ -35,9 +36,9 @@ class EnlaceInvalido(Exception):  # noqa: N818 -- se lee como estado del enlace
     """La firma no calza, el formato no es el del enlace o ya venció. No dice cuál de las tres: la página muestra lo mismo."""
 
 
-def clave_de(cursor_clave_hmac: SecretStr) -> bytes:
-    """La clave del enlace, derivada con una etiqueta propia: nunca firma lo mismo que el cursor de paginación."""
-    return hmac.new(cursor_clave_hmac.get_secret_value().encode("utf-8"), _ETIQUETA, hashlib.sha256).digest()
+def clave_de(clave_base: SecretStr) -> bytes:
+    """La clave del enlace (`Configuracion.clave_enlaces_proveedor`), derivada con una etiqueta propia."""
+    return hmac.new(clave_base.get_secret_value().encode("utf-8"), _ETIQUETA, hashlib.sha256).digest()
 
 
 def _b64(datos: bytes) -> str:

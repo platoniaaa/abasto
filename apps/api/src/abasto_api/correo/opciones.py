@@ -35,9 +35,11 @@ class OpcionesCorreo:
     remitente: str
     clave_proveedor: SecretStr | None
     clave_enlaces: SecretStr | None = None
-    """`CURSOR_CLAVE_HMAC`, de la que se deriva la firma del enlace del proveedor en el correo de la OC."""
+    """`CURSOR_CLAVE_HMAC`, de la que se deriva la firma de los enlaces de baja de los correos."""
     proveedor: str = ""
     """`ABASTO_CORREO_PROVEEDOR`: vacío o `resend`. En `local` y `ci` no se usa (manda el buzón)."""
+    clave_enlaces_proveedor: SecretStr | None = None
+    """`ABASTO_ENLACES_CLAVE` (en local y CI, si falta, la del cursor): firma el enlace del proveedor del correo de la OC."""
 
 
 def _valor(entorno: Mapping[str, str], nombre: str) -> str | None:
@@ -66,5 +68,6 @@ def opciones_de_correo(config: Configuracion, entorno: Mapping[str, str] = os.en
         remitente=_valor(entorno, "ABASTO_CORREO_REMITENTE") or REMITENTE_DEFECTO,
         clave_proveedor=SecretStr(clave) if clave else None,
         clave_enlaces=config.cursor_clave_hmac,
+        clave_enlaces_proveedor=config.clave_enlaces_proveedor,
         proveedor=proveedor,
     )

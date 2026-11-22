@@ -86,7 +86,7 @@ def corporativo(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _clave(cuentas: Any) -> bytes:
-    return enlace_proveedor.clave_de(cuentas.config.cursor_clave_hmac)
+    return enlace_proveedor.clave_de(cuentas.config.clave_enlaces_proveedor)
 
 
 def _canal(cuentas: Any, cab: dict[str, str], proveedor_id: str, **cuerpo: Any) -> Any:
@@ -207,7 +207,7 @@ def test_correo_con_enlace_proveedor_confirma_despacha_y_el_dueno_se_entera(
     # Las cantidades y el saldo en tránsito no cambian con la confirmación.
     assert {x["codigo"]: x["cantidad"] for x in _orden(cuentas, cab, uno["id"])["detalle"]} == cantidades
 
-    # Abastin le avisó al dueño por su canal (WhatsApp) al confirmar y al despachar, y la bandeja lo muestra.
+    # Abastín le avisó al dueño por su canal (WhatsApp) al confirmar y al despachar, y la bandeja lo muestra.
     textos = [m["texto"] for m in whatsapp.leer(empresa)]
     assert any("propone entregar" in t or "confirmó la OC" in t for t in textos)
     assert any("va en camino" in t for t in textos)

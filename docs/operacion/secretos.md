@@ -11,6 +11,7 @@ La rotación sigue `docs/runbooks/rotar-secreto.md`: cada `secreto_rotacion_mese
 | `BD_API_URL` | API | Pruebas, producción | Fundador | Sin rotar |
 | `BD_TRABAJADOR_URL` | Trabajador | Pruebas, producción | Fundador | Sin rotar |
 | `CURSOR_CLAVE_HMAC` | API | Pruebas, producción | Fundador | Sin rotar |
+| `ABASTO_ENLACES_CLAVE` | API y trabajador (firma los enlaces del proveedor; distinta de `CURSOR_CLAVE_HMAC`; en local y CI, si falta, se usa la del cursor) | Pruebas, producción | Fundador | Sin rotar |
 | `SENTRY_DSN_API` | API | Pruebas, producción | Fundador | Sin rotar |
 | `CLIENTE_REF_CLAVE_HMAC` | Trabajador | Pruebas, producción | Fundador | Sin rotar |
 | `BD_MIGRACIONES_PRUEBAS_URL` | GitHub (secreto del repositorio) | Pruebas | Fundador | Sin rotar |

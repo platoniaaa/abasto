@@ -23,6 +23,7 @@ Cumple 06 RF-SEG-014.CA6. Quien ejecuta el procedimiento es el fundador: escribe
 | `BD_API_URL` | Render | Rota la clave del rol abasto_api (ver «Claves de los roles de la base»), arma la URL con la clave nueva, usuario `abasto_api.<project_ref>` y `sslmode=verify-full`, y reemplázala en Render |
 | `BD_TRABAJADOR_URL` | Render | Igual, con el rol abasto_worker |
 | `CURSOR_CLAVE_HMAC` | Render | Valor nuevo de 32 caracteres o más. Los cursores en vuelo dejan de valer: quien los use pide la página de nuevo |
+| `ABASTO_ENLACES_CLAVE` | Render (API y trabajador) | Valor nuevo de 32 caracteres o más, distinto de `CURSOR_CLAVE_HMAC`. Los enlaces del proveedor ya enviados dejan de valer: reenvía la OC para mandar uno nuevo |
 | `SENTRY_DSN_API` | Render | Genera una clave nueva en el proyecto de Sentry, reemplaza el DSN y borra la clave anterior |
 | `CLIENTE_REF_CLAVE_HMAC` | Render | Solo ante sospecha; ver «El caso de CLIENTE_REF_CLAVE_HMAC» |
 | `BD_MIGRACIONES_PRUEBAS_URL` | Secreto del repositorio en GitHub | Rota la clave del rol abasto_migraciones y ejecuta `gh secret set BD_MIGRACIONES_PRUEBAS_URL` desde tu terminal |

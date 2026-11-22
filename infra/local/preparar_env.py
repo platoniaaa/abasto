@@ -104,6 +104,7 @@ def _valores_locales(raiz: Path, existentes: Mapping[str, str]) -> dict[str, str
         "ABASTO_BUZON_DIR": (raiz / ".buzon").as_posix(),
         "ABASTO_WEB_URL": URL_WEB_LOCAL,
         "CURSOR_CLAVE_HMAC": _clave(),
+        "ABASTO_ENLACES_CLAVE": _clave(),
         "BETTER_AUTH_URL": URL_WEB_LOCAL,
         "BETTER_AUTH_SECRET": _clave(),
         "API_URL": f"http://127.0.0.1:{PUERTO_DE_LA_API}",

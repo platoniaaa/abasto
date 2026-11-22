@@ -18,6 +18,7 @@ BASE = {
     "BD_API_URL": "postgresql://abasto_api:x@127.0.0.1:5432/abasto",
     "BD_TRABAJADOR_URL": "postgresql://abasto_worker:y@127.0.0.1:5432/abasto",
     "CURSOR_CLAVE_HMAC": "k" * 40,
+    "ABASTO_ENLACES_CLAVE": "e" * 40,
     "TRABAJADOR_EN_PROCESO": "no",
     "ABASTO_WEB_ORIGEN": "http://localhost:3000",
     "ABASTO_WEB_JWKS_URL": "http://localhost:3000/api/auth/jwks",
@@ -194,3 +195,24 @@ def test_runbook_cubre_cada_secreto() -> None:
     assert all(
         n in runbook for n in SECRETOS | NOMBRES_DE_DESPLIEGUE | {"CLIENTE_REF_CLAVE_HMAC", "secreto_rotacion_meses", "24 h"}
     )
+
+
+@pytest.mark.criterio("RF-SEG-014.CA4")
+def test_clave_de_enlaces_propia_en_pruebas_y_produccion(tmp_path: Path) -> None:
+    seguras = {
+        k: BASE[k] + "?sslmode=verify-full&sslrootcert=infra/certificados/supabase-pruebas.crt"
+        for k in ("BD_API_URL", "BD_TRABAJADOR_URL")
+    }
+    https = {"ABASTO_WEB_ORIGEN": "https://web.abasto.test", "ABASTO_WEB_JWKS_URL": "https://web.abasto.test/api/auth/jwks"}
+    base = BASE | seguras | https | {"SENTRY_DSN_API": "https://k@o1.ingest.us.sentry.io/1"}
+    sin_clave = {k: v for k, v in base.items() if k != "ABASTO_ENLACES_CLAVE"}
+    for ambiente in ("pruebas", "produccion"):
+        with pytest.raises(ErrorConfiguracion, match="Falta la variable de entorno ABASTO_ENLACES_CLAVE"):
+            cargar_configuracion(sin_clave | {"ABASTO_AMBIENTE": ambiente}, ejemplo_vacio(tmp_path))
+        with pytest.raises(ErrorConfiguracion, match="distinta de CURSOR_CLAVE_HMAC"):
+            cargar_configuracion(base | {"ABASTO_AMBIENTE": ambiente, "ABASTO_ENLACES_CLAVE": "k" * 40}, ejemplo_vacio(tmp_path))
+        config = cargar_configuracion(base | {"ABASTO_AMBIENTE": ambiente}, ejemplo_vacio(tmp_path))
+        assert config.clave_enlaces_proveedor.get_secret_value() == "e" * 40
+    # En local, sin la variable, los enlaces usan la clave del cursor (con su etiqueta propia en `enlace_proveedor.clave_de`).
+    local = cargar_configuracion({k: v for k, v in BASE.items() if k != "ABASTO_ENLACES_CLAVE"}, ejemplo_vacio(tmp_path))
+    assert local.clave_enlaces_proveedor.get_secret_value() == "k" * 40

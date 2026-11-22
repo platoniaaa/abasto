@@ -3,7 +3,7 @@ import "server-only";
 // El aviso de «entraste desde un dispositivo nuevo» (proto/correos, parte 2). Lo dispara el gancho `after` de Better Auth en toda
 // sesión nueva, así no depende de que la pantalla de entrada lo pida: quien entra con una contraseña robada directo contra
 // /api/auth, con una invitación pendiente, sin empresa o como super-admin, también queda anotado. La API guarda solo un HMAC.
-import { isIP } from "node:net";
+import { ipDelProxy } from "./ip_proxy";
 
 export const RUTA_DISPOSITIVO = "/api/v1/sesion/dispositivo";
 const LARGO_MAX_AGENTE = 512;
@@ -13,11 +13,10 @@ const PLAZO_MS = 3000;
  * La IP de la persona solo si la fijó el proxy de confianza: la misma regla que la tasa de Better Auth (decisión 14.7). Con un solo
  * valor en `x-forwarded-for` es la que puso el proxy; con varios, alguien agregó los suyos, y sin cabecera no hay IP: en esos casos
  * va vacía y la API usa una red «desconocida». Nunca se toma el primer valor, que es el que el cliente puede inventar.
- * TODO(definitiva): con el proxy real (Vercel o Render), leer la cabecera que ese proxy firma o la posición que agrega.
+ * Con el proxy real, `ABASTO_WEB_IP_CABECERA` nombra la cabecera que ese proxy fija (`ip_proxy.ts`).
  */
 export function ipDeConfianza(cabeceras: Headers): string {
-  const valores = (cabeceras.get("x-forwarded-for") ?? "").split(",").map((v) => v.trim()).filter((v) => v !== "");
-  return valores.length === 1 && isIP(valores[0]!) !== 0 ? valores[0]! : "";
+  return ipDelProxy(cabeceras);
 }
 
 /** El cuerpo para la API: el user agent de la petición (recortado) y la IP de confianza. La API no guarda ninguno de los dos. */

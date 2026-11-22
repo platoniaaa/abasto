@@ -94,7 +94,7 @@ class AccionProveedorSalida(BaseModel):
 
 
 def _clave(solicitud: Request) -> bytes:
-    return enlace_proveedor.clave_de(solicitud.app.state.config.cursor_clave_hmac)
+    return enlace_proveedor.clave_de(solicitud.app.state.config.clave_enlaces_proveedor)
 
 
 async def _limitar(solicitud: Request, token: str) -> None:
@@ -162,7 +162,7 @@ async def confirmar(solicitud: Request, cuerpo: ConfirmarEntrada) -> AccionProve
     async with sesion_de_empresa(solicitud.app.state.motores.api, _contexto(enlace)) as sesion:
         novedad = await proveedor_confirma.confirmar(sesion, enlace, cuerpo.fecha_entrega, hoy())
         avisos = await proveedor_confirma.avisos_al_dueno(
-            sesion, novedad.orden_id, f"Abastin: {novedad.proveedor} confirmó la OC N° {novedad.numero}", novedad.texto
+            sesion, novedad.orden_id, f"Abastín: {novedad.proveedor} confirmó la OC N° {novedad.numero}", novedad.texto
         )
         pedido = await proveedor_confirma.consultar(sesion, enlace)
     await _avisar(solicitud, enlace.empresa_id, avisos)
@@ -176,7 +176,7 @@ async def despachar(solicitud: Request, cuerpo: TokenEntrada) -> AccionProveedor
     async with sesion_de_empresa(solicitud.app.state.motores.api, _contexto(enlace)) as sesion:
         novedad = await proveedor_confirma.despachar(sesion, enlace)
         avisos = await proveedor_confirma.avisos_al_dueno(
-            sesion, novedad.orden_id, f"Abastin: la OC N° {novedad.numero} va en camino", novedad.texto
+            sesion, novedad.orden_id, f"Abastín: la OC N° {novedad.numero} va en camino", novedad.texto
         )
         pedido = await proveedor_confirma.consultar(sesion, enlace)
     await _avisar(solicitud, enlace.empresa_id, avisos)
@@ -259,7 +259,7 @@ async def avisar_portal(solicitud: Request, identidad: ContextoSolicitud, orden_
         avisos = await proveedor_confirma.avisos_al_dueno(
             sesion,
             orden_id,
-            f"Abastin: carga la OC N° {datos.numero} en el portal de {datos.proveedor}",
+            f"Abastín: carga la OC N° {datos.numero} en el portal de {datos.proveedor}",
             proveedor_confirma.texto_portal(datos.numero, datos.proveedor, datos.portal_url),
         )
     await entregar_al_dueno(solicitud, avisos, identidad.contexto.empresa_id)

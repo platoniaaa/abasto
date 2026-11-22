@@ -7,6 +7,7 @@ import { mensajeContrasena, problemaDeContrasena } from "./contrasena";
 import {
   type CampoInvalido, CODIGO_PROVEEDOR_SIN_VERIFICAR, ESTADO_DEMASIADAS, codigoDeBetterAuth, respuestaError, traducirRespuestaAuth,
 } from "./errores";
+import { ipDelProxy } from "./ip_proxy";
 import { proveedoresActivos } from "./proveedores";
 import { cuerpoSocialPermitido, rutaPermitida } from "./rutas";
 import { type AuthAbasto, type DependenciasAuth, obtenerAuth } from "./servidor";
@@ -40,10 +41,13 @@ function cuerpoDeRegistroValido(cuerpo: unknown): Record<string, unknown> | null
   return { ...cuerpo, email: correo };
 }
 
-/** Copia la petición con la cabecera de IP puesta si faltaba (decisión 14.7: sin IP, todos al mismo cubo). */
+/**
+ * Copia la petición con `x-forwarded-for` = la IP del proxy de confianza (`ip_proxy.ts`, `ABASTO_WEB_IP_CABECERA`) o `sin-ip`
+ * (decisión 14.7: sin IP confiable, todos al mismo cubo). Así Better Auth nunca cuenta una IP que el cliente pudo inventar.
+ */
 function conIp(peticion: Request, cuerpo: string | undefined): Request {
   const cabeceras = new Headers(peticion.headers);
-  if (!cabeceras.get(CABECERA_IP)?.trim()) cabeceras.set(CABECERA_IP, IP_DESCONOCIDA);
+  cabeceras.set(CABECERA_IP, ipDelProxy(peticion.headers) || IP_DESCONOCIDA);
   if (cuerpo === undefined) return new Request(peticion, { headers: cabeceras });
   return new Request(peticion.url, { method: peticion.method, headers: cabeceras, body: cuerpo });
 }
