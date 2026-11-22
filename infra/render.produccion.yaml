@@ -48,6 +48,19 @@ envVarGroups:
         sync: false
       - key: TEAMS_TENANT
         sync: false
+      # proto/despliegue: claves que el código exige fuera de local (conectores y notificaciones push).
+      - key: CONECTORES_CLAVE_CIFRADO
+        sync: false
+      - key: ABASTO_VAPID_PUBLICA
+        sync: false
+      - key: ABASTO_VAPID_PRIVADA
+        sync: false
+      - key: ABASTO_VAPID_CONTACTO
+        sync: false
+      # Certificado raíz de Supabase para sslmode=verify-full: se sube como «Secret File» llamado supabase-ca.crt en cada
+      # servicio (Render lo deja en /etc/secrets/). libpq lo lee de esta variable; la URL no necesita sslrootcert.
+      - key: PGSSLROOTCERT
+        value: /etc/secrets/supabase-ca.crt
 services:
   - type: web
     name: abasto-api
@@ -120,3 +133,5 @@ services:
         sync: false
       - key: AWS_DEFAULT_REGION
         value: us-east-1
+      - key: PGSSLROOTCERT
+        value: /etc/secrets/supabase-ca.crt

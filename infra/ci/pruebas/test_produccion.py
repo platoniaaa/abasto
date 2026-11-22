@@ -1,0 +1,133 @@
+"""Herramientas de puesta en línea: generador de secretos, SQL de roles para Supabase, revisión de variables y Blueprint."""
+
+import base64
+import re
+from pathlib import Path
+
+import pytest
+import yaml  # type: ignore[import-untyped]
+
+from abasto_api.push.vapid import ClavesVapid
+from infra.produccion import revisar_entorno, secretos
+from infra.rutas import RAIZ_REPO
+
+
+def _valores(texto: str) -> dict[str, list[str]]:
+    valores: dict[str, list[str]] = {}
+    for linea in texto.splitlines():
+        nombre, igual, valor = linea.partition("=")
+        if igual and re.fullmatch(r"[A-Z_0-9]+", nombre):
+            valores.setdefault(nombre, []).append(valor)
+    return valores
+
+
+def test_roles_iguales_a_roles_sql() -> None:
+    texto = (RAIZ_REPO / "infra/sql/roles.sql").read_text(encoding="utf-8")
+    filas = re.findall(r"\('(abasto_\w+)', (true|false), (true|false), (?:NULL|:'\w+')\)", texto)
+    esperado = {(rol, sesion == "true", salta == "true") for rol, sesion, salta in filas}
+    assert len(esperado) == 7
+    assert {(r.nombre, r.sesion, r.salta_rls) for r in secretos.ROLES} == esperado
+
+
+def test_generar_da_secretos_validos_y_sql_sin_claves() -> None:
+    txt, sql = secretos.generar()
+    valores = _valores(txt)
+    claves_rol = {n: v[0] for n, v in valores.items() if n.startswith("BD_CLAVE_")}
+    assert len(claves_rol) == 5
+    for clave in claves_rol.values():
+        assert clave not in sql  # el SQL solo lleva verificadores
+    assert sql.count("SCRAM-SHA-256$") == 10  # CREATE y ALTER de cada rol con sesión
+    assert "SUPERUSER" not in sql.replace("superusuario", "")
+    assert len(base64.b64decode(valores["CONECTORES_CLAVE_CIFRADO"][0])) == 32
+    for nombre in ("CURSOR_CLAVE_HMAC", "BETTER_AUTH_SECRET"):
+        assert len(valores[nombre][0]) >= 32
+    assert len(set(valores["ABASTO_IP_CLAVE_WEB"])) == 1  # la misma en Render y Vercel
+    ClavesVapid(valores["ABASTO_VAPID_PUBLICA"][0], valores["ABASTO_VAPID_PRIVADA"][0]).validar()
+    for nombre in ("BD_API_URL", "BD_TRABAJADOR_URL", "BD_MIGRACIONES_URL", "BD_WEB_URL", "BD_RESPALDO_URL"):
+        assert valores[nombre][0].endswith(":5432/postgres?sslmode=verify-full")
+    # Dos corridas no repiten valores.
+    assert _valores(secretos.generar()[0])["CURSOR_CLAVE_HMAC"] != valores["CURSOR_CLAVE_HMAC"]
+
+
+def test_main_exige_carpeta_fuera_del_repositorio_y_no_pisa(tmp_path: Path) -> None:
+    assert secretos.main(["--carpeta", str(RAIZ_REPO / "secretos")]) == 2
+    assert not (RAIZ_REPO / "secretos").exists()
+    assert secretos.main(["--carpeta", str(tmp_path)]) == 0
+    assert (tmp_path / "secretos-produccion.txt").exists() and (tmp_path / "roles-supabase.sql").exists()
+    assert secretos.main(["--carpeta", str(tmp_path)]) == 2
+
+
+def _entorno_api() -> dict[str, str]:
+    txt, _ = secretos.generar()
+    base = {n: v[0].replace("<REF>", "abcd").replace("<REGION>", "us-east-1") for n, v in _valores(txt).items()}
+    return base | {
+        "ABASTO_AMBIENTE": "produccion",
+        "TRABAJADOR_EN_PROCESO": "no",
+        "ABASTO_CORREO_PROVEEDOR": "resend",
+        "ABASTO_IP_CABECERA": "x-forwarded-for",
+        "ABASTO_IP_SALTOS": "1",
+        "SENTRY_DSN_API": "https://x@o1.ingest.sentry.io/1",
+        "ABASTO_WEB_URL": "https://abasto-app.com",
+        "ABASTO_WEB_ORIGEN": "https://abasto-app.com",
+        "ABASTO_WEB_JWKS_URL": "https://abasto-app.com/api/auth/jwks",
+        "CORREO_CLAVE_TRABAJADOR": "re_falsa",
+        "ABASTO_CORREO_REMITENTE": "Abasto <no-responder@abasto-app.com>",
+        "ANTHROPIC_API_KEY": "sk-falsa",
+        "PGSSLROOTCERT": "/etc/secrets/supabase-ca.crt",
+    }
+
+
+def test_revisar_entorno_acepta_un_entorno_completo() -> None:
+    assert revisar_entorno.problemas("api", _entorno_api()) == []
+
+
+@pytest.mark.parametrize(
+    ("cambio", "esperado"),
+    [
+        ({"ABASTO_OAUTH_SIMULADO": "1"}, "ABASTO_OAUTH_SIMULADO no va en producción"),
+        ({"ABASTO_BUZON_DIR": "C:/buzon"}, "ABASTO_BUZON_DIR no va en producción"),
+        ({"ABASTO_ABASTIN_SIMULADO": "1"}, "ABASTO_ABASTIN_SIMULADO no va en producción"),
+        ({"ABASTO_AMBIENTE": "local"}, "ABASTO_AMBIENTE debe valer produccion"),
+        ({"ABASTO_WEB_ORIGEN": "http://abasto-app.com"}, "ABASTO_WEB_ORIGEN debe empezar con https://"),
+        ({"ANTHROPIC_API_KEY": "<PEGAR_AQUI>"}, "ANTHROPIC_API_KEY todavía tiene un marcador"),
+        ({"ABASTO_2FA_OBLIGATORIA": "no"}, "ABASTO_2FA_OBLIGATORIA no puede apagar"),
+        ({"CURSOR_CLAVE_HMAC": "corta"}, "CURSOR_CLAVE_HMAC es muy corta"),
+    ],
+)
+def test_revisar_entorno_detecta(cambio: dict[str, str], esperado: str) -> None:
+    hallados = revisar_entorno.problemas("api", _entorno_api() | cambio)
+    assert any(h.startswith(esperado) for h in hallados), hallados
+
+
+def test_revisar_entorno_revisa_las_urls_de_la_base() -> None:
+    entorno = _entorno_api()
+    entorno["BD_API_URL"] = entorno["BD_API_URL"].replace("abasto_api.", "postgres.").replace(":5432", ":6543")
+    entorno["BD_TRABAJADOR_URL"] = entorno["BD_TRABAJADOR_URL"].replace("?sslmode=verify-full", "?sslmode=require")
+    hallados = revisar_entorno.problemas("api", entorno)
+    assert "BD_API_URL debe conectarse con el rol abasto_api" in hallados
+    assert any("modo transacción" in h for h in hallados)
+    assert "BD_TRABAJADOR_URL debe terminar en ?sslmode=verify-full" in hallados
+
+
+def test_revisar_entorno_no_muestra_valores(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    secreto = "x" * 40 + "fin"
+    archivo = tmp_path / "web.env"
+    archivo.write_text(f"BETTER_AUTH_SECRET={secreto}\nABASTO_OAUTH_SIMULADO=1\n", encoding="utf-8")
+    assert revisar_entorno.main(["web", str(archivo)]) == 1
+    assert secreto not in capsys.readouterr().out
+
+
+def test_blueprint_de_produccion_declara_las_variables_que_revisa() -> None:
+    datos = yaml.safe_load((RAIZ_REPO / "infra/render.produccion.yaml").read_text(encoding="utf-8"))
+    grupo = {v["key"] for v in datos["envVarGroups"][0]["envVars"]}
+    servicios = {s["name"]: s for s in datos["services"]}
+    for nombre, servicio in (("abasto-api", "api"), ("abasto-trabajador", "trabajador")):
+        propias = {v["key"] for v in servicios[nombre]["envVars"] if "key" in v}
+        declaradas = grupo | propias
+        faltan = set(revisar_entorno.OBLIGATORIAS[servicio]) - declaradas
+        assert not faltan, f"{nombre}: faltan en el Blueprint {sorted(faltan)}"
+        assert not declaradas & set(revisar_entorno.PROHIBIDAS)
+    # Ningún valor secreto escrito en el Blueprint.
+    for variable in [*datos["envVarGroups"][0]["envVars"], *(v for s in datos["services"] for v in s["envVars"] if "key" in v)]:
+        assert "value" not in variable or variable["key"] not in revisar_entorno.LARGAS
+    assert servicios["abasto-api"]["preDeployCommand"].endswith("apps/api/migraciones/desplegar.py")
