@@ -52,6 +52,7 @@ def test_blueprint_de_produccion() -> None:
         "BD_TRABAJADOR_URL",
         "BD_MIGRACIONES_URL",
         "CURSOR_CLAVE_HMAC",
+        "ABASTO_ENLACES_CLAVE",
         "CORREO_CLAVE_TRABAJADOR",
         "ANTHROPIC_API_KEY",
         "WHATSAPP_TOKEN",

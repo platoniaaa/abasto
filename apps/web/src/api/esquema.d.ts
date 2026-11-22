@@ -4378,7 +4378,7 @@ export interface components {
         };
         /** EnlaceWhatsappSalida */
         EnlaceWhatsappSalida: {
-            /** Numero Abastín */
+            /** Numero Abastin */
             numero_abastin: string;
             /** Simulado */
             simulado: boolean;
@@ -4495,7 +4495,7 @@ export interface components {
          * @description Las funciones que enciende el plan de la empresa (00 §7).
          */
         FuncionesPlan: {
-            /** Abastín Permanente */
+            /** Abastin Permanente */
             abastin_permanente: boolean;
             /** Canales Mensajeria */
             canales_mensajeria: boolean;
@@ -4777,7 +4777,7 @@ export interface components {
             aprueba: boolean;
             /** Canales */
             canales: components["schemas"]["CanalSalida"][];
-            /** Numero Abastín */
+            /** Numero Abastin */
             numero_abastin?: string | null;
             /**
              * Plan Con Whatsapp

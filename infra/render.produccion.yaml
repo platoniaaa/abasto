@@ -22,6 +22,8 @@ envVarGroups:
         sync: false
       - key: CURSOR_CLAVE_HMAC
         sync: false
+      - key: ABASTO_ENLACES_CLAVE
+        sync: false
       - key: SENTRY_DSN_API
         sync: false
       - key: ABASTO_WEB_URL

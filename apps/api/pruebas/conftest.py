@@ -371,6 +371,7 @@ def config_pruebas() -> Configuracion:
             "BD_API_URL": f"postgresql://abasto_api:x@127.0.0.1:5432/abasto{_URL_VERIFICADA}",
             "BD_TRABAJADOR_URL": f"postgresql://abasto_worker:x@127.0.0.1:5432/abasto{_URL_VERIFICADA}",
             "CURSOR_CLAVE_HMAC": secrets.token_urlsafe(32),
+            "ABASTO_ENLACES_CLAVE": secrets.token_urlsafe(32),
             "SENTRY_DSN_API": DSN_DE_PRUEBA,
             "ABASTO_WEB_ORIGEN": "https://web.abasto.test",
             "ABASTO_WEB_JWKS_URL": "https://web.abasto.test/api/auth/jwks",

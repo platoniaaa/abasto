@@ -2887,7 +2887,7 @@
       "EnlaceWhatsappSalida": {
         "properties": {
           "numero_abastin": {
-            "title": "Numero Abastín",
+            "title": "Numero Abastin",
             "type": "string"
           },
           "simulado": {
@@ -3195,7 +3195,7 @@
         "description": "Las funciones que enciende el plan de la empresa (00 §7).",
         "properties": {
           "abastin_permanente": {
-            "title": "Abastín Permanente",
+            "title": "Abastin Permanente",
             "type": "boolean"
           },
           "canales_mensajeria": {
@@ -4002,7 +4002,7 @@
                 "type": "null"
               }
             ],
-            "title": "Numero Abastín"
+            "title": "Numero Abastin"
           },
           "plan_con_whatsapp": {
             "default": false,
@@ -8474,7 +8474,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ConversacionResumen"
                   },
-                  "title": "Response Listar Api V1 Abastín Conversaciones Get",
+                  "title": "Response Listar Api V1 Abastin Conversaciones Get",
                   "type": "array"
                 }
               }
@@ -9088,7 +9088,7 @@
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "title": "Response Enviar Seguimiento Api V1 Abastín Seguimiento  Orden Id  Enviar Post",
+                  "title": "Response Enviar Seguimiento Api V1 Abastin Seguimiento  Orden Id  Enviar Post",
                   "type": "object"
                 }
               }
