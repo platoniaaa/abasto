@@ -792,3 +792,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.pt-heroe__subtitulo {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--pt-acento, #0E5A74);
+}

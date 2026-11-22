@@ -23,16 +23,16 @@ const PASOS = [
     texto: "Proveedores, productos, ventas y stock, en planillas Excel. Abasto te da las plantillas y te avisa qué falta.",
   },
   {
-    titulo: "El motor calcula",
-    texto: "Con tu historia de ventas, el plazo de cada proveedor y sus mínimos de compra, calcula cuánto necesitas y para cuándo.",
+    titulo: "Abasto calcula",
+    texto: "Con tu historia de ventas, el plazo de cada proveedor y sus mínimos de compra, Abasto calcula qué, cuánto y cuándo comprar.",
   },
   {
-    titulo: "Ves qué comprar y por qué",
-    texto: "Cada sugerencia trae la cantidad y la razón detrás. Revisas una por una y decides.",
+    titulo: "Abastín arma el pedido",
+    texto: "Tu comprador digital junta lo calculado en una orden por proveedor y te la trae con el porqué de cada número.",
   },
   {
-    titulo: "Armas la orden por proveedor",
-    texto: "Lo que apruebas queda agrupado en una orden de compra por proveedor, lista para enviar.",
+    titulo: "Dices «dale» y se envía",
+    texto: "Si te parece bien, apruebas con un «dale» y Abastín la envía al proveedor. Sin tu aprobación no sale nada.",
   },
 ];
 
@@ -99,10 +99,11 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
         <section className="pt-heroe" aria-labelledby="pt-titulo">
           <div className="pt-ancho pt-heroe__grilla">
             <div className="pt-heroe__texto">
-              <h1 id="pt-titulo">Qué comprar, cuánto y cuándo.</h1>
+              <h1 id="pt-titulo">Abasto, tu comprador digital.</h1>
+              <p className="pt-heroe__subtitulo">Qué comprar, cuánto y cuándo.</p>
               <p className="pt-heroe__bajada">
-                Abasto revisa tus ventas, tu stock y las condiciones de tus proveedores, y te dice qué pedir en cada compra. Con el porqué de cada número, para
-                que la decisión siga siendo tuya.
+                Abastín es como un empleado más que compra por ti: Abasto calcula qué, cuánto y cuándo con tus ventas, tu stock y tus proveedores; Abastín
+                arma el pedido, te pide aprobación y, cuando dices «dale», lo envía al proveedor. La decisión sigue siendo tuya.
               </p>
               <div className="pt-heroe__acciones">
                 <Link href={PRUEBA.accion.href} className="pt-btn pt-btn--grande">
@@ -125,11 +126,11 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                 fetchPriority="high"
               />
               <figcaption className="pt-sugerencia">
-                <span className="pt-sugerencia__etiqueta">Ejemplo de sugerencia</span>
+                <span className="pt-sugerencia__etiqueta">Abastín te pide aprobación</span>
                 <span className="pt-sugerencia__producto">Cemento 25 kg</span>
-                <span className="pt-sugerencia__cifra">Pide 40 sacos antes del jueves</span>
+                <span className="pt-sugerencia__cifra">Abasto calculó 40 sacos antes del jueves. ¿Le doy «dale»?</span>
                 <span className="pt-sugerencia__porque">
-                  Tu stock alcanza para 6 días y el proveedor tarda 5 días hábiles en entregar.
+                  Tu stock alcanza para 6 días y el proveedor tarda 5 días hábiles en entregar. Sin tu «dale» no se envía.
                 </span>
               </figcaption>
             </figure>
@@ -158,7 +159,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
               <h2 id="pt-pasos" className="pt-titulo">
                 Cómo funciona
               </h2>
-              <p className="pt-intro">De la planilla a la orden de compra en cuatro pasos. Tú apruebas cada uno.</p>
+              <p className="pt-intro">De la planilla al pedido enviado en cuatro pasos. Abasto calcula, Abastín compra y tú apruebas.</p>
             </div>
             <ol className="pt-pasos">
               {PASOS.map((p, i) => (
@@ -192,15 +193,15 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
           <div className="pt-ancho pt-abastin__grilla">
             <div>
               <h2 id="pt-abastin" className="pt-titulo">
-                Abastín te explica. Tú decides.
+                Abastín compra por ti. Tú decides.
               </h2>
               <p className="pt-intro">
-                Abastín es el asesor que viene con Abasto. Te ayuda a dejar listos tus datos el primer día y, después, te explica en palabras simples por qué el
-                motor sugiere cada compra.
+                Abastín es tu comprador digital: un empleado más que te ayuda a dejar listos tus datos el primer día y, después, arma cada pedido con lo que
+                Abasto calculó, te lo explica en palabras simples y te pide aprobación antes de enviarlo.
               </p>
               <ul className="pt-abastin__lista">
                 <li>Explica cada sugerencia y te enseña lo que hay detrás: plazo, stock de seguridad, punto de pedido.</li>
-                <li>No decide por ti. Propone, y tú eliges.</li>
+                <li>Arma el pedido y te pide «dale»; con tu aprobación lo envía al proveedor. Sin ella no sale nada.</li>
                 <li>No inventa números. Las cantidades salen del motor de cálculo, no de la conversación.</li>
                 <li>Nada se guarda hasta que aprietas «Confirmar».</li>
               </ul>

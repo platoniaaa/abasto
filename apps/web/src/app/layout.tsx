@@ -11,7 +11,7 @@ import { CABECERA_SOLICITUD, META_SOLICITUD, nuevaSolicitud } from "../lib/monit
 
 export const metadata: Metadata = {
   title: "Abasto",
-  description: "Abasto te dice qué comprar, cuánto y cuándo.",
+  description: "Abasto, tu comprador digital: qué comprar, cuánto y cuándo, y el pedido listo para tu «dale».",
   icons: { icon: "/marca/favicon.png", apple: "/iconos/apple-touch-icon.png" },
   // App instalable (proto/pwa): en iPhone, abierta desde el ícono, se ve sin la barra de Safari y con el nombre corto.
   appleWebApp: { capable: true, title: "Abasto", statusBarStyle: "default" },
