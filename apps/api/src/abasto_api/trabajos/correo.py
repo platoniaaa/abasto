@@ -316,13 +316,14 @@ async def _preparar_oc(
         }
         destinatario = str(fila.correo_para)
         responder = fila.correo_firmante
-        if opciones is not None and opciones.clave_enlaces_proveedor is not None:
+        clave_proveedor = None if opciones is None else (opciones.clave_enlaces_proveedor or opciones.clave_enlaces)
+        if opciones is not None and clave_proveedor is not None:
             # El enlace firmado para que el proveedor confirme y marque «despachado»: reemplaza al anterior (un reintento
             # del correo emite uno nuevo y el viejo deja de servir).
             from abasto_api.compras import enlace_proveedor, proveedor_confirma  # noqa: PLC0415
 
             token, enlace = enlace_proveedor.emitir(
-                enlace_proveedor.clave_de(opciones.clave_enlaces_proveedor), argumentos.empresa_id, argumentos.referencia_id
+                enlace_proveedor.clave_de(clave_proveedor), argumentos.empresa_id, argumentos.referencia_id
             )
             await proveedor_confirma.guardar_enlace(sesion, enlace)
             datos["enlace"] = enlace_proveedor.url_de(opciones.web_url_base, token)
