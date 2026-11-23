@@ -229,6 +229,16 @@ jobs:
       - name: Instalar uv con su hash
         run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
       - run: uv sync --frozen
+      # La prueba del DDL de Better Auth corre la CLI fijada en apps/web (npx --no-install): hace falta node_modules.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - run: npm ci
       - name: Roles de la base
         run: uv run python -m infra.ci.preparar_bd
       - name: Pruebas de migraciones
