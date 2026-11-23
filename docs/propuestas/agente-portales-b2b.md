@@ -135,13 +135,41 @@ Etapa 3: la receta es por **portal**, no por cliente; lo propio de cada cliente 
 
 Pagar en el portal, aceptar contraofertas del proveedor, cambiar cantidades por quiebre de stock del proveedor (se avisa y decide la persona), y leer el catálogo o precios del portal para otros fines.
 
-## 13. Preguntas para el fundador
+## 13. Reunión de puesta en marcha con el cliente
 
-1. ¿Con qué cliente y qué proveedor (qué portal) hacemos el piloto?
-2. ¿Le pedimos permiso al proveedor antes de automatizar, o basta con el permiso del cliente cuando los términos no lo prohíben?
-3. ¿Cómo se cobra: incluido en Corporativo, por portal activado, por carga, o una mezcla?
-4. Tolerancia de total entre el portal y la OC: ¿2 % está bien, o cualquier diferencia de precio debe parar?
-5. Para la etapa 2, ¿basta con 20 cargas sin diferencias, o prefieres otra cifra o tu visto bueno caso a caso?
-6. En el copiloto, ¿prefieres que la persona vea el carro dentro de Abasto o que entre ella al portal con el carro ya armado?
-7. ¿Aceptas que el agente use una cuenta aparte creada por el cliente, o habrá clientes que solo darán su clave personal?
-8. ¿Revisamos con un abogado el texto de autorización antes del piloto?
+Decisión del fundador (22-11-2026): lo que depende del cliente se conversa en una reunión de puesta en marcha, no se decide de antemano. En la reunión se ve:
+
+1. Qué proveedores tiene con portal y con cuál empezamos.
+2. Si el portal pide códigos o captchas al entrar (si los pide siempre, ese portal no sirve para el agente).
+3. Si puede crear en el portal un usuario aparte para Abasto, solo con permiso de comprar.
+4. Cuánta diferencia de total entre el portal y la OC acepta antes de que el agente pare (se guarda por empresa).
+5. Si en el copiloto prefiere ver el carro dentro de Abasto o entrar él al portal con el carro armado.
+6. Sucursal y dirección de despacho que usa en cada portal.
+
+**Las claves nunca se pasan en la reunión** (ni por chat, correo, WhatsApp ni papel). Nadie de Abasto las ve ni las escucha. Al terminar la reunión, el cliente las escribe él mismo en la pantalla de Abasto (§13.1).
+
+### 13.1 Pantalla "Conectar portal" (dentro de Abasto)
+
+En Proveedores → el proveedor → "Conectar portal". Solo la ve el dueño (rol A) en el plan Corporativo. Muestra:
+
+- **Qué hará Abasto**: "Abasto entrará al portal de X solo para cargar las órdenes que tú apruebes. No paga, no cambia tus datos y no hace pedidos sin tu 'dale'."
+- **Por qué es seguro**, en palabras simples:
+  - "Tu clave se guarda cifrada. Nadie de Abasto puede verla, ni siquiera nosotros."
+  - "Solo el robot que carga tus pedidos puede usarla, y solo en el portal de X."
+  - "Te recomendamos crear un usuario aparte para Abasto en el portal. Así puedes cortarlo cuando quieras desde el mismo portal."
+  - "Puedes desconectar el portal aquí en un clic; la clave se borra al instante."
+- Campos usuario y clave, y la casilla de autorización ("Soy titular de esta cuenta y autorizo a Abasto a cargar mis pedidos aprobados", texto a revisar por un abogado).
+- Botón "Probar conexión": el agente entra y sale sin comprar, y muestra "Conectado" o qué falló.
+- Después de guardar, solo se ve "Conectado el 20-11 · último uso ayer" y los botones "Cambiar clave" y "Desconectar". La clave nunca se vuelve a mostrar.
+
+Cada acción queda en la auditoría sin la clave (`portal.credencial_guardada`, `portal.credencial_borrada`, `portal.conexion_probada`). Por debajo rige §3 (cifrado, RLS, solo el trabajador de portales descifra).
+
+## 14. Preguntas para el fundador
+
+Las del cliente se ven en la reunión (§13). Quedan estas:
+
+1. ¿Cómo se cobra: incluido en Corporativo, por portal activado, por carga, o una mezcla?
+2. Para la etapa 2, ¿bastan 20 cargas sin diferencias, o prefieres otra cifra o tu visto bueno caso a caso?
+3. ¿Le pedimos permiso al proveedor antes de automatizar, o basta con el permiso del cliente cuando los términos no lo prohíben?
+4. ¿Revisamos con un abogado el texto de autorización de la pantalla antes del piloto?
+5. ¿Con qué cliente hacemos la primera reunión de puesta en marcha?
