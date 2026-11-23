@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from alembic.config import Config
@@ -12,8 +13,10 @@ from abasto_api.ubicaciones import RUTA_ALEMBIC_INI
 from infra.ci import compatibilidad_anterior
 from infra.ci.compatibilidad_anterior import (
     comando_de_compatibilidad,
+    deselecciones_en_la_referencia,
     main,
     preparar_base_objetivo,
+    pruebas_cabeza_propia_de_la_rama,
     referencia_anterior,
 )
 from infra.local.bd_local import borrar_base
@@ -50,3 +53,31 @@ def test_conexion_admin_de_infra_es_la_comun(request: pytest.FixtureRequest) -> 
     """Una sola definición de `conexion_admin` (en `infra.pruebas_comunes`) para `apps/api` e `infra/ci`."""
     (definicion,) = request._fixturemanager.getfixturedefs("conexion_admin", request.node) or []  # noqa: SLF001
     assert definicion.func.__module__ == "infra.pruebas_comunes"
+
+
+@pytest.mark.criterio("RF-PRU-008.CA3")
+def test_deselecciona_solo_los_nodos_cabeza_propia_que_existen_en_la_referencia(tmp_path: Path) -> None:
+    (tmp_path / "apps/api/pruebas/api").mkdir(parents=True)
+    (tmp_path / "apps/api/pruebas/api/test_vieja.py").write_text("", encoding="utf-8")
+    nodos = ["apps/api/pruebas/api/test_vieja.py::test_a[plan]", "apps/api/pruebas/api/test_nueva.py::test_b"]
+    assert deselecciones_en_la_referencia(nodos, tmp_path) == ["--deselect", "apps/api/pruebas/api/test_vieja.py::test_a[plan]"]
+
+
+@pytest.mark.criterio("RF-PRU-008.CA3")
+def test_comando_lleva_las_deselecciones_y_mantiene_las_marcas(tmp_path: Path) -> None:
+    (tmp_path / "apps/api/pruebas").mkdir(parents=True)
+    (tmp_path / "apps/api/pruebas/test_x.py").write_text("", encoding="utf-8")
+    urls = SimpleNamespace(migraciones="postgresql://no-se-usa@127.0.0.1:1/x")
+    argumentos, _ = comando_de_compatibilidad(tmp_path, urls, ["apps/api/pruebas/test_x.py::test_y"])  # type: ignore[arg-type]
+    assert "not objetos_rotos and not cabeza_propia" in argumentos
+    assert argumentos[-2:] == ["--deselect", "apps/api/pruebas/test_x.py::test_y"]
+
+
+@pytest.mark.criterio("RF-PRU-008.CA3")
+def test_la_rama_marca_cabeza_propia_las_pruebas_atadas_a_su_cabeza() -> None:
+    nodos = pruebas_cabeza_propia_de_la_rama()
+    assert "apps/api/pruebas/api/test_salud.py::test_lista_con_base_atrasada" in nodos
+    assert "apps/api/pruebas/datos_referencia/test_tablas_referencia.py::test_rls_forzada_y_lectura_global[plan]" in nodos
+    assert all(
+        "::" in nodo and not nodo.startswith(("apps/api/pruebas/aislamiento", "apps/api/pruebas/migraciones")) for nodo in nodos
+    )

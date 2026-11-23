@@ -21,6 +21,9 @@ _ESCRITURA_DE_PLATAFORMA = {
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-027.CA3")
+# Atada a la cabeza: la rama agregó a propósito las políticas de escritura de plataforma para `abasto_api` (B1 Tarea 3,
+# 07 RF-BD-006.CA1); una referencia anterior que solo espera la de lectura no mide compatibilidad del código viejo.
+@pytest.mark.cabeza_propia
 @pytest.mark.parametrize("tabla", TABLAS)
 def test_rls_forzada_y_lectura_global(conexion_migrada, tabla: str) -> None:
     activada, forzada = conexion_migrada.execute(
