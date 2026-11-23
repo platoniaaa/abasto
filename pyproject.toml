@@ -5,6 +5,7 @@
 # Regla de 14 días (06 RF-ARQ-003, decisión 8 del plan): la fecha de fijación (02-11-2026) menos 14 días. El corte vigente es el de
 # la línea «Segunda fijación» de docs/operacion/versiones.md; sin excepciones por paquete desde esa fijación (T1-c).
 exclude-newer = "2026-10-19T00:00:00Z"
+exclude-newer-package = { opentelemetry-api = "2026-10-30T00:00:00Z" }  # Parche de seguridad CVE-2026-126360 (docs/operacion/versiones.md)
 
 [tool.uv.workspace]
 members = ["apps/api", "packages/engine"]

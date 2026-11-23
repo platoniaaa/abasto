@@ -17,5 +17,11 @@
     "better-sqlite3": false,
     "esbuild": false,
     "unrs-resolver": false
+  },
+  "overrides": {
+    "drizzle-orm": "0.45.2",
+    "better-call": {
+      "zod": "4.6.7"
+    }
   }
 }

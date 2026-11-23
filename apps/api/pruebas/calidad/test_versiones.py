@@ -35,7 +35,9 @@ def test_versiones_de_ejecucion_node() -> None:
 # Excepciones explícitas a `exclude-newer` (RF-ARQ-003.CA3, decisión 15 del plan): un parche de seguridad por paquete, con su
 # propio techo justo después de la versión que corrige el aviso. Cada una lleva su fila en docs/operacion/versiones.md.
 # Vacío desde la segunda fijación (T1-c): certifi 2026.10.18 ya cumple los 14 días. Cada parche futuro agrega su entrada.
-EXCEPCIONES_DE_SEGURIDAD: dict[str, tuple[str, str, str]] = {}
+EXCEPCIONES_DE_SEGURIDAD: dict[str, tuple[str, str, str]] = {
+    "opentelemetry-api": ("2026-10-30T00:00:00Z", "1.45.2", "CVE-2026-126360"),
+}
 
 
 @pytest.mark.criterio("RF-ARQ-003.CA3")

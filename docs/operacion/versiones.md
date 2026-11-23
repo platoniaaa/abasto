@@ -66,7 +66,7 @@ Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de f
 | fastapi | 0.143.3 | 16-10-2026 | 16 | `apps/api/pyproject.toml` pide `>=0.143.3`. 06 trae 0.162.0 (23-10-2026, con 9 días): la regla manda sobre el techo |
 | starlette | 1.8.0 | 13-10-2026 | 19 | Dependencia de fastapi: el `TestClient`, `HTTPException` y el middleware ASGI de la solicitud. Con httpx instalado, su `TestClient` avisa que httpx quedó en desuso a favor de `httpx2`; el aviso no afecta las pruebas y se silencia con un `filterwarnings` acotado en `pyproject.toml` (no se agrega httpx2) |
 | annotated-doc | 0.0.5 | 28-07-2026 | 96 | Dependencia de fastapi |
-| opentelemetry-api | 1.45.1 | 06-10-2026 | 26 | Dependencia de fastapi |
+| opentelemetry-api | 1.45.2 | 29-10-2026 | 25 | Dependencia de fastapi. Excepción de seguridad (23-11-2026): CVE-2026-126360 (1.45.1), parchado en 1.45.2; techo `exclude-newer-package` = 2026-10-30. Los días se cuentan al 23-11-2026 |
 
 Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 01-11-2026. Ninguna sube el techo de `exclude-newer` vigente cuando se fijó (18-10-2026).
 
@@ -85,7 +85,11 @@ Excepciones explícitas y acotadas a la regla de 14 días: cada una sube un solo
 
 Excepción vigente en npm (18-11-2026): `next` y `eslint-config-next` 16.4.5 por GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8 (moderados, 16.2.0 a 16.4.4). npm no tiene un techo por paquete como `exclude-newer-package`, así que `.npmrc` sigue en `before=2026-10-19`, el mismo corte de uv, y la excepción vive en las versiones exactas de los `package.json` y en `package-lock.json` (solo cambiaron `next` y `@next/*`). `npm ci` instala lo bloqueado sin mirar `before`; un `npm install` que necesite resolver `next` de nuevo hay que correrlo con `--before=2026-11-04` y revisar que el bloqueo no cambie otra cosa. Lo prueba `EXCEPCIONES_NPM` en `apps/api/pruebas/calidad/test_versiones.py`. TODO(definitiva): sacar la excepción en la próxima fijación, cuando 16.4.5 quede antes del corte.
 
-En uv, sin excepciones vigentes desde la segunda fijación: certifi 2026.10.18 (aviso PYSEC-2026-4320, publicada el 18-10-2026) ya cumple los 14 días con el corte del 19-10-2026, así que se borró su techo `exclude-newer-package` (T1-c).
+Excepción vigente en uv (23-11-2026): `opentelemetry-api` 1.45.2 por CVE-2026-126360, con techo `exclude-newer-package = 2026-10-30`; solo cambió ese paquete en `uv.lock`. TODO(definitiva): sacarla en la próxima fijación.
+
+Excepción vigente en npm por `overrides` del `package.json` raíz (23-11-2026): `zod` 4.6.7 bajo `better-call` por GHSA-mrhx-c7xc-m3w5 (versión ya presente en el bloqueo, publicada antes del corte) y `drizzle-orm` forzado a 0.45.2 por GHSA-gpj5-g38j-94v9; con el override npm deja de instalar drizzle-orm (solo lo pedía `@better-auth/cli`, que genera el DDL de Postgres sin él: `test_el_ddl_fijado_es_el_que_genera_la_cli` pasa).
+
+Antes, en uv, sin excepciones desde la segunda fijación: certifi 2026.10.18 (aviso PYSEC-2026-4320, publicada el 18-10-2026) ya cumple los 14 días con el corte del 19-10-2026, así que se borró su techo `exclude-newer-package` (T1-c).
 
 ## Segunda fijación
 
