@@ -22,7 +22,7 @@ class AdaptadorCorreo(Protocol):
 def crear_adaptador_correo(opciones: OpcionesCorreo) -> AdaptadorCorreo:
     """El buzón en `local` y `ci`; Resend donde se eligió; si no, `ErrorProveedorNoDisponible`."""
     if opciones.ambiente in AMBIENTES_SIN_PROVEEDOR:
-        return BuzonArchivos(opciones.carpeta_buzon, opciones.remitente, opciones.ambiente)
+        return BuzonArchivos(opciones.carpeta_buzon, opciones.remitentes, opciones.ambiente)
     if opciones.proveedor == PROVEEDOR_RESEND and opciones.clave_proveedor is not None:
-        return CorreoResend(opciones.clave_proveedor, opciones.remitente, opciones.ambiente)
+        return CorreoResend(opciones.clave_proveedor, opciones.remitentes, opciones.ambiente)
     raise ErrorProveedorNoDisponible

@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 from abasto_api.correo.lista_permitida import AMBIENTES_CON_LISTA, destinatario_permitido, validar_destinatario
 from abasto_api.correo.mensaje import ErrorBuzon, MensajeCorreo, ResultadoEnvio
 from abasto_api.correo.plantillas import limpiar_linea
+from abasto_api.correo.remitentes import Remitentes
 
 VERSION_DEL_FORMATO = 1
 ZONA_SANTIAGO = ZoneInfo("America/Santiago")
@@ -72,13 +73,13 @@ class BuzonArchivos:
     def __init__(
         self,
         carpeta: Path,
-        remitente: str,
+        remitente: str | Remitentes,
         ambiente: str,
         pieza: str = "api",
         ahora: Callable[[], datetime] = ahora_en_santiago,
     ) -> None:
         self._carpeta = carpeta
-        self._remitente = remitente
+        self._remitentes = remitente if isinstance(remitente, Remitentes) else Remitentes.unico(remitente)
         self._ambiente = ambiente
         self._pieza = pieza
         self._ahora = ahora
@@ -91,7 +92,8 @@ class BuzonArchivos:
         identificador, instante = uuid4(), self._ahora()
         nombre = f"{instante.astimezone(UTC):%Y%m%dT%H%M%S%f}Z_{identificador.hex[:8]}"
         asunto = limpiar_linea(mensaje.asunto)
-        remitente = limpiar_linea(self._remitente)
+        de, responder_a = self._remitentes.encabezados(mensaje)
+        remitente = limpiar_linea(de)
         registro = {
             "v": VERSION_DEL_FORMATO,
             "id": str(identificador),
@@ -109,7 +111,7 @@ class BuzonArchivos:
             },
             "archivo": f"{nombre}.eml",
         }
-        eml = _armar_eml(mensaje, destinatario, remitente, asunto, identificador, instante)
+        eml = _armar_eml(mensaje, destinatario, remitente, asunto, identificador, instante, responder_a)
         contenido_json = (json.dumps(registro, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
         try:
             await asyncio.to_thread(self._escribir, nombre, eml, contenido_json)
@@ -130,7 +132,13 @@ class BuzonArchivos:
 
 
 def _armar_eml(
-    mensaje: MensajeCorreo, destinatario: str, remitente: str, asunto: str, identificador: UUID, instante: datetime
+    mensaje: MensajeCorreo,
+    destinatario: str,
+    remitente: str,
+    asunto: str,
+    identificador: UUID,
+    instante: datetime,
+    responder_a: str | None = None,
 ) -> bytes:
     correo = EmailMessage()
     correo["From"] = remitente
@@ -139,8 +147,8 @@ def _armar_eml(
     correo["Date"] = format_datetime(instante)
     correo["Message-ID"] = f"<{identificador}@abasto.test>"
     correo["X-Abasto-Tipo"] = mensaje.plantilla
-    if mensaje.responder_a is not None:
-        correo["Reply-To"] = validar_destinatario(mensaje.responder_a)
+    if responder_a is not None:
+        correo["Reply-To"] = responder_a
     if mensaje.baja is not None:
         correo["List-Unsubscribe"] = f"<{limpiar_linea(mensaje.baja)}>"
         correo["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"

@@ -32,6 +32,14 @@ envVarGroups:
         value: resend
       - key: ABASTO_CORREO_REMITENTE
         sync: false
+      - key: ABASTO_CORREO_RESPONDER_A
+        value: soporte@abastoapp.cl
+      - key: ABASTO_CORREO_REMITENTE_ABASTIN
+        value: "Abastín de Abasto <abastin@abastoapp.cl>"
+      - key: ABASTO_CORREO_REMITENTE_FACTURACION
+        value: "Abasto <facturacion@abastoapp.cl>"
+      - key: ABASTO_CORREO_PEDIDOS
+        value: pedidos@abastoapp.cl
       - key: CORREO_CLAVE_TRABAJADOR
         sync: false
       - key: ANTHROPIC_API_KEY

@@ -72,7 +72,7 @@ def _entorno_api() -> dict[str, str]:
         "ABASTO_WEB_ORIGEN": "https://abastoapp.cl",
         "ABASTO_WEB_JWKS_URL": "https://abastoapp.cl/api/auth/jwks",
         "CORREO_CLAVE_TRABAJADOR": "re_falsa",
-        "ABASTO_CORREO_REMITENTE": "Abasto <no-responder@envios.abastoapp.cl>",
+        "ABASTO_CORREO_REMITENTE": "Abasto <avisos@abastoapp.cl>",
         "ANTHROPIC_API_KEY": "sk-falsa",
         "PGSSLROOTCERT": "/etc/secrets/supabase-ca.crt",
     }
@@ -95,6 +95,8 @@ def test_revisar_entorno_acepta_un_entorno_completo() -> None:
         ({"CURSOR_CLAVE_HMAC": "corta"}, "CURSOR_CLAVE_HMAC es muy corta"),
         ({"ABASTO_ENLACES_CLAVE": ""}, "falta ABASTO_ENLACES_CLAVE"),
         ({"ABASTO_ENLACES_CLAVE": "corta"}, "ABASTO_ENLACES_CLAVE es muy corta"),
+        ({"ABASTO_CORREO_PEDIDOS": "pedidos@envios.otro.cl"}, "ABASTO_CORREO_PEDIDOS debe ser una dirección @abastoapp.cl"),
+        ({"ABASTO_CORREO_REMITENTE": "Abasto <x@gmail.com>"}, "ABASTO_CORREO_REMITENTE debe ser una dirección @abastoapp.cl"),
     ],
 )
 def test_revisar_entorno_detecta(cambio: dict[str, str], esperado: str) -> None:

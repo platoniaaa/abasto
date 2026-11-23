@@ -348,6 +348,7 @@ async def _preparar_oc(
         clave_idempotencia=_clave_de_idempotencia(argumentos),
         adjuntos=adjuntos,
         responder_a=str(responder) if responder else None,
+        empresa_nombre=datos.get("empresa"),
     )
     return _Preparado(envio_id, mensaje)
 

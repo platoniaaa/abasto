@@ -12,6 +12,13 @@ from pathlib import Path
 from pydantic import SecretStr
 
 from abasto_api.config import Configuracion, ErrorConfiguracion
+from abasto_api.correo.remitentes import (
+    PEDIDOS_DEFECTO,
+    REMITENTE_ABASTIN_DEFECTO,
+    REMITENTE_FACTURACION_DEFECTO,
+    RESPONDER_A_DEFECTO,
+    Remitentes,
+)
 from abasto_api.ubicaciones import RAIZ_REPO
 
 AMBIENTES_SIN_PROVEEDOR = ("local", "ci")
@@ -40,6 +47,16 @@ class OpcionesCorreo:
     """`ABASTO_CORREO_PROVEEDOR`: vacío o `resend`. En `local` y `ci` no se usa (manda el buzón)."""
     clave_enlaces_proveedor: SecretStr | None = None
     """`ABASTO_ENLACES_CLAVE` (en local y CI, si falta, la del cursor): firma el enlace del proveedor del correo de la OC."""
+    responder_a: str | None = None
+    """`ABASTO_CORREO_RESPONDER_A`: «responder a» de todos menos pedidos cuando el mensaje no trae uno propio."""
+    remitente_abastin: str = REMITENTE_ABASTIN_DEFECTO
+    remitente_facturacion: str = REMITENTE_FACTURACION_DEFECTO
+    pedidos: str | None = None
+    """`ABASTO_CORREO_PEDIDOS`: solo la dirección de los pedidos; `None` = salen con `remitente`."""
+
+    @property
+    def remitentes(self) -> Remitentes:
+        return Remitentes(self.remitente, self.remitente_abastin, self.remitente_facturacion, self.pedidos, self.responder_a)
 
 
 def _valor(entorno: Mapping[str, str], nombre: str) -> str | None:
@@ -70,4 +87,8 @@ def opciones_de_correo(config: Configuracion, entorno: Mapping[str, str] = os.en
         clave_enlaces=config.cursor_clave_hmac,
         clave_enlaces_proveedor=config.clave_enlaces_proveedor,
         proveedor=proveedor,
+        responder_a=_valor(entorno, "ABASTO_CORREO_RESPONDER_A") or RESPONDER_A_DEFECTO,
+        remitente_abastin=_valor(entorno, "ABASTO_CORREO_REMITENTE_ABASTIN") or REMITENTE_ABASTIN_DEFECTO,
+        remitente_facturacion=_valor(entorno, "ABASTO_CORREO_REMITENTE_FACTURACION") or REMITENTE_FACTURACION_DEFECTO,
+        pedidos=_valor(entorno, "ABASTO_CORREO_PEDIDOS") or PEDIDOS_DEFECTO,
     )

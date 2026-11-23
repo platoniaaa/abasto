@@ -15,18 +15,20 @@ y no sale nada a internet.
 | Dirección | Para qué |
 |---|---|
 | `avisos@abasto.cl` | Correos automáticos: avisos, resúmenes, prueba, pagos, seguridad. |
-| `hola@abasto.cl` | Respuestas de personas (Reply-To) y contacto comercial. |
+| `soporte@abasto.cl` | Respuestas de personas (Reply-To); `contacto@` para contacto comercial. |
 | `no-responder@` | Evítalo: los correos con «no responder» se leen peor y Gmail los clasifica peor. |
 
-Usa un **subdominio de envío** (por ejemplo `envios.abasto.cl`) en Resend: si algo sale mal con la reputación, no afecta al
-correo de tu dominio principal.
+En producción se verifica en Resend el **dominio raíz** (`abastoapp.cl`) y se envía desde `Abasto <avisos@abastoapp.cl>`, con
+remitentes por tipo (`abastin@`, `pedidos@`, `facturacion@`; ver `apps/api/src/abasto_api/correo/remitentes.py`) y
+`ABASTO_CORREO_RESPONDER_A=soporte@abastoapp.cl`. No se agrega un MX de Resend en la raíz: la raíz queda para Cloudflare Email
+Routing (`contacto@`, `soporte@` e `ignacio.calderon@` se reenvían al Gmail del fundador). Ver `puesta-en-linea.md` §7.
 
 ## 3. Registros DNS (los copias desde Resend)
 
 Al agregar el dominio en Resend (*Domains → Add domain*), Resend te muestra los valores exactos. Cópialos tal cual en tu panel DNS:
 
 1. **SPF** (registro TXT): dice qué servidores pueden enviar en nombre de tu dominio. Ejemplo:
-   `v=spf1 include:amazonses.com ~all` en `envios.abasto.cl`. Debe haber **un solo** registro SPF por nombre.
+   `v=spf1 include:amazonses.com ~all` en `send.abasto.cl` (el nombre que indique Resend). Debe haber **un solo** registro SPF por nombre.
 2. **DKIM** (registro TXT, nombre tipo `resend._domainkey`): la firma que prueba que el correo no se alteró.
 3. **MX de retorno** (registro MX en el subdominio): para recibir los rebotes.
 4. **DMARC** (registro TXT en `_dmarc.abasto.cl`): qué hacer si un correo falla SPF/DKIM. Parte suave y endurece después:

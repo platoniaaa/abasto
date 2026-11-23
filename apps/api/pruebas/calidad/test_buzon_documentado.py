@@ -13,7 +13,14 @@ def test_d1_y_la_fila_local_dicen_buzon_de_archivos() -> None:
 
 
 def test_variables_y_carpeta_del_buzon() -> None:
-    nombres = {"ABASTO_BUZON_DIR", "ABASTO_WEB_URL", "ABASTO_CORREO_REMITENTE", "CORREO_CLAVE_TRABAJADOR", "CORREO_CLAVE_WEB"}
+    nombres = {
+        "ABASTO_BUZON_DIR",
+        "ABASTO_WEB_URL",
+        "ABASTO_CORREO_REMITENTE",
+        "ABASTO_CORREO_RESPONDER_A",
+        "CORREO_CLAVE_TRABAJADOR",
+        "CORREO_CLAVE_WEB",
+    }
     assert nombres <= set(leer_env(RUTA_ENV_EJEMPLO))
     assert ".buzon/" in (RAIZ_REPO / ".gitignore").read_text(encoding="utf-8").splitlines()
     secretos = (RAIZ_REPO / "docs/operacion/secretos.md").read_text(encoding="utf-8")

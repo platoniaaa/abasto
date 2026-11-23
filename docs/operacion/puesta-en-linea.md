@@ -10,7 +10,7 @@ Los nombres de botones van en inglés porque así aparecen en cada sitio (pueden
 | La web (lo que ve la gente) | Vercel | `https://abastoapp.cl` (y `www.abastoapp.cl` redirige ahí) |
 | La API y el trabajador (cálculos, correos, Abastín) | Render | `https://api.abastoapp.cl` |
 | La base de datos | Supabase (Virginia, EE. UU.) | — |
-| Correos | Resend, desde `envios.abastoapp.cl` | — |
+| Correos | Resend con el dominio `abastoapp.cl`: `avisos@` (cuenta), `abastin@` (Abastín), `pedidos@` (OC, «<Empresa> vía Abasto»), `facturacion@`; responder a `soporte@` | — |
 | Dominio y DNS | NIC Chile (registro) + Cloudflare (DNS) | `abastoapp.cl` |
 
 Todo queda en Virginia (EE. UU. este): es la región de Render más cercana a Chile (Render no tiene Sudamérica) y poner la base
@@ -144,7 +144,8 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
    | --- | --- |
    | `SENTRY_DSN_API` | DSN de `abasto-api` (paso 2) |
    | `ABASTO_WEB_URL` | `https://abastoapp.cl` |
-   | `ABASTO_CORREO_REMITENTE` | `Abasto <no-responder@envios.abastoapp.cl>` |
+   | `ABASTO_CORREO_REMITENTE` | `Abasto <avisos@abastoapp.cl>` |
+   | `ABASTO_CORREO_RESPONDER_A`, `ABASTO_CORREO_REMITENTE_ABASTIN`, `ABASTO_CORREO_REMITENTE_FACTURACION`, `ABASTO_CORREO_PEDIDOS` | Ya vienen en el blueprint: `soporte@abastoapp.cl`, `Abastín de Abasto <abastin@abastoapp.cl>`, `Abasto <facturacion@abastoapp.cl>`, `pedidos@abastoapp.cl` (la OC sale como «<Empresa> vía Abasto <pedidos@…>» y responde al comprador) |
    | `CORREO_CLAVE_TRABAJADOR` | Clave de Resend del paso 7 («trabajador») |
    | `ANTHROPIC_API_KEY` | Clave del paso 9 |
    | `ABASTO_CANALES_PROVEEDOR`, `WHATSAPP_*`, `TEAMS_*` | **Vacías** por ahora (ver `activar-whatsapp.md`) |
@@ -187,7 +188,7 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
    | `API_URL` | `https://api.abastoapp.cl` |
    | `ABASTO_CORREO_PROVEEDOR` | `resend` |
    | `CORREO_CLAVE_WEB` | Clave de Resend «web» (paso 7; distinta de la del trabajador) |
-   | `ABASTO_CORREO_REMITENTE` | `Abasto <no-responder@envios.abastoapp.cl>` |
+   | `ABASTO_CORREO_REMITENTE` | `Abasto <avisos@abastoapp.cl>` |
    | `ABASTO_WEB_IP_CABECERA` | `x-forwarded-for` (Vercel la pisa con la IP del visitante; `ip_proxy.ts` exige un solo valor) |
    | `NEXT_PUBLIC_SENTRY_DSN` | DSN de `abasto-web` |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Del paso 8 |
@@ -208,12 +209,19 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
 Detalle en `docs/operacion/correo-dominio.md`; aquí con los nombres de producción.
 
 1. <https://resend.com/signup> → 2FA → plan **Free**.
-2. *Domains → Add Domain* → `envios.abastoapp.cl` → región **North Virginia (us-east-1)**.
-3. Resend muestra 3 o 4 registros (TXT de SPF, TXT de DKIM `resend._domainkey…`, MX). En Cloudflare → `abastoapp.cl` → *DNS →
-   Add record*, copia cada uno **tal cual** (nube gris; en Cloudflare el *Name* va sin `.abastoapp.cl` al final).
-4. Agrega además el DMARC: tipo `TXT`, nombre `_dmarc`, valor `v=DMARC1; p=none; rua=mailto:<tu correo>`.
+2. *Domains → Add Domain* → `abastoapp.cl` (la raíz) → región **North Virginia (us-east-1)**.
+3. En Cloudflare → `abastoapp.cl` → *DNS → Add record*, copia **tal cual** los registros que muestra Resend, todos con nube
+   **gris** (*DNS only*; en Cloudflare el *Name* va sin `.abastoapp.cl` al final):
+   - `TXT` `resend._domainkey` (DKIM).
+   - `CNAME` `rsend` y `CNAME` `send` (seguimiento y rebotes/SPF de Resend; si Resend muestra para `send` un `MX` y un `TXT`
+     en vez del `CNAME`, copia esos).
+   - **No agregues** un `MX` en la raíz (`@`) para Resend: la raíz queda para Cloudflare Email Routing.
+   - Cloudflare → `abastoapp.cl` → *Email → Email Routing*: activa y crea las reglas `contacto@abastoapp.cl`,
+     `soporte@abastoapp.cl` e `ignacio.calderon@abastoapp.cl` → Gmail del fundador (Cloudflare agrega sus propios MX y SPF
+     en la raíz). `avisos@`, `abastin@`, `pedidos@` y `facturacion@` solo envían.
+4. Agrega además el DMARC: tipo `TXT`, nombre `_dmarc`, valor `v=DMARC1; p=none; rua=mailto:soporte@abastoapp.cl`.
 5. En Resend aprieta *Verify DNS Records* hasta que diga **Verified**.
-6. *API Keys → Create API Key* dos veces, permiso **Sending access**, dominio `envios.abastoapp.cl`:
+6. *API Keys → Create API Key* dos veces, permiso **Sending access**, dominio `abastoapp.cl`:
    - `abasto-web` [SECRETO] → va en Vercel como `CORREO_CLAVE_WEB`.
    - `abasto-trabajador` [SECRETO] → va en Render como `CORREO_CLAVE_TRABAJADOR`.
 

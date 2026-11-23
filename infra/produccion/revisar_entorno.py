@@ -87,6 +87,15 @@ LARGAS = ("CURSOR_CLAVE_HMAC", "ABASTO_ENLACES_CLAVE", "BETTER_AUTH_SECRET", "AB
 # Pares que deben ser distintos: filtrar una clave no debe dejar falsificar lo que firma la otra (config.py).
 DISTINTAS = (("ABASTO_ENLACES_CLAVE", "CURSOR_CLAVE_HMAC"),)
 LARGO_MINIMO = 32
+DOMINIO_CORREO = "abastoapp.cl"
+# Direcciones de correo: si están, deben ser del dominio verificado en Resend (correo/remitentes.py).
+CORREOS = (
+    "ABASTO_CORREO_REMITENTE",
+    "ABASTO_CORREO_REMITENTE_ABASTIN",
+    "ABASTO_CORREO_REMITENTE_FACTURACION",
+    "ABASTO_CORREO_PEDIDOS",
+    "ABASTO_CORREO_RESPONDER_A",
+)
 
 
 def leer(ruta: Path) -> dict[str, str]:
@@ -143,6 +152,10 @@ def problemas(servicio: str, entorno: Mapping[str, str]) -> list[str]:
         valor = entorno.get(nombre, "").strip()
         if valor and valor == entorno.get(otra, "").strip():
             hallados.append(f"{nombre} debe ser distinta de {otra}")
+    for nombre in CORREOS:
+        valor = entorno.get(nombre, "").strip()
+        if valor and not _es_marcador(valor) and not valor.rstrip(">").lower().endswith("@" + DOMINIO_CORREO):
+            hallados.append(f"{nombre} debe ser una dirección @{DOMINIO_CORREO}")
     return hallados
 
 

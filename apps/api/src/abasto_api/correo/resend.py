@@ -20,24 +20,26 @@ from abasto_api.correo.mensaje import (
     MensajeCorreo,
     ResultadoEnvio,
 )
+from abasto_api.correo.remitentes import Remitentes
 
 URL_RESEND: Final = "https://api.resend.com/emails"
 SEGUNDOS_ESPERA: Final = 15.0
 LARGO_MAX_IDEMPOTENCIA: Final = 256
 
 
-def cuerpo_resend(mensaje: MensajeCorreo, remitente: str, destinatario: str) -> dict[str, Any]:
+def cuerpo_resend(mensaje: MensajeCorreo, remitente: str | Remitentes, destinatario: str) -> dict[str, Any]:
     """El JSON de `POST /emails`. Las etiquetas solo llevan identificadores, nunca datos personales."""
+    de, responder_a = (remitente if isinstance(remitente, Remitentes) else Remitentes.unico(remitente)).encabezados(mensaje)
     cuerpo: dict[str, Any] = {
-        "from": remitente,
+        "from": de,
         "to": [destinatario],
         "subject": mensaje.asunto,
         "text": mensaje.texto,
         "html": mensaje.html,
         "tags": [{"name": "plantilla", "value": mensaje.plantilla}],
     }
-    if mensaje.responder_a:
-        cuerpo["reply_to"] = validar_destinatario(mensaje.responder_a)
+    if responder_a:
+        cuerpo["reply_to"] = responder_a
     if mensaje.adjuntos:
         cuerpo["attachments"] = [
             {"filename": a.nombre, "content": base64.b64encode(a.contenido).decode("ascii"), "content_type": a.tipo}
@@ -52,14 +54,15 @@ class CorreoResend:
     def __init__(
         self,
         clave: SecretStr,
-        remitente: str,
+        remitente: str | Remitentes,
         ambiente: str,
         *,
         url: str = URL_RESEND,
         transporte: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._clave = clave
-        self.remitente = remitente
+        self.remitentes = remitente if isinstance(remitente, Remitentes) else Remitentes.unico(remitente)
+        self.remitente = self.remitentes.cuenta
         self.ambiente = ambiente
         self._url = url
         self._transporte = transporte
@@ -74,7 +77,7 @@ class CorreoResend:
         try:
             async with httpx.AsyncClient(transport=self._transporte, timeout=SEGUNDOS_ESPERA) as cliente:
                 respuesta = await cliente.post(
-                    self._url, json=cuerpo_resend(mensaje, self.remitente, destinatario), headers=cabeceras
+                    self._url, json=cuerpo_resend(mensaje, self.remitentes, destinatario), headers=cabeceras
                 )
         except httpx.HTTPError as error:
             raise ErrorEnvioTemporal("RESEND_SIN_RESPUESTA") from error
