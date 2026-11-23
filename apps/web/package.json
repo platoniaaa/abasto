@@ -20,7 +20,7 @@
     "last 2 Safari major versions"
   ],
   "dependencies": {
-    "@sentry/nextjs": "11.8.0",
+    "@sentry/nextjs": "11.11.0",
     "better-auth": "1.7.10",
     "next": "16.4.5",
     "pg": "8.23.1",
