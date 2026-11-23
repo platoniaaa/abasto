@@ -7,11 +7,11 @@ Los nombres de botones van en inglés porque así aparecen en cada sitio (pueden
 
 | Pieza | Dónde vive | Dirección |
 | --- | --- | --- |
-| La web (lo que ve la gente) | Vercel | `https://abasto-app.com` (y `www.abasto-app.com` redirige ahí) |
-| La API y el trabajador (cálculos, correos, Abastín) | Render | `https://api.abasto-app.com` |
+| La web (lo que ve la gente) | Vercel | `https://abastoapp.cl` (y `www.abastoapp.cl` redirige ahí) |
+| La API y el trabajador (cálculos, correos, Abastín) | Render | `https://api.abastoapp.cl` |
 | La base de datos | Supabase (Virginia, EE. UU.) | — |
-| Correos | Resend, desde `envios.abasto-app.com` | — |
-| Dominio y DNS | Cloudflare | `abasto-app.com`; `abasto-app.cl` redirige a `abasto-app.com` |
+| Correos | Resend, desde `envios.abastoapp.cl` | — |
+| Dominio y DNS | NIC Chile (registro) + Cloudflare (DNS) | `abastoapp.cl` |
 
 Todo queda en Virginia (EE. UU. este): es la región de Render más cercana a Chile (Render no tiene Sudamérica) y poner la base
 en el mismo lugar evita viajes largos en cada consulta. Supabase sí tiene São Paulo, pero la API quedaría lejos de su base.
@@ -27,8 +27,8 @@ y lo pegas tú mismo en el panel. No lo mandes por chat ni correo, y no lo guard
 | Render | API Starter 7 + trabajador Starter 7 + cron de respaldo (~1) | ~15 |
 | Vercel | Pro (el plan Hobby no permite uso comercial) | 20 |
 | Resend | Free (3.000 correos/mes, 100/día); Pro 20 cuando crezca | 0 |
-| Cloudflare | DNS gratis; `.com` ~10,5 USD al **año**; R2 para respaldos gratis hasta 10 GB | ~1 |
-| NIC Chile | `abasto-app.cl` ~CLP 10.000 al **año** | ~1 |
+| Cloudflare | DNS gratis; R2 para respaldos gratis hasta 10 GB | ~1 |
+| NIC Chile | `abastoapp.cl` ~CLP 10.000 al **año** | ~1 |
 | Sentry | Developer (gratis) | 0 |
 | UptimeRobot | Free | 0 |
 | Anthropic (Abastín) | Por uso; pon un tope (paso 9) | 5–30 |
@@ -58,16 +58,12 @@ y lo pegas tú mismo en el panel. No lo mandes por chat ni correo, y no lo guard
 ## 1. Cloudflare: cuenta y dominio (20 minutos + espera)
 
 1. Entra a <https://dash.cloudflare.com/sign-up>, crea la cuenta y activa la 2FA (*My Profile → Authentication*).
-2. **Comprar `abasto-app.com`:** en el menú izquierdo *Domain Registration → Register Domains* → escribe `abasto-app.com` →
-   *Purchase*. Repite si quieres `abastoapp.com` (opcional, ~10,5 USD/año).
-3. **`abasto-app.cl`** se compra en <https://www.nic.cl> (Cloudflare no vende `.cl`). Después, en Cloudflare: *Add a domain* →
-   `abasto-app.cl` → plan **Free** → Cloudflare te muestra dos *nameservers* (algo como `ana.ns.cloudflare.com`). En NIC Chile,
-   en tu dominio → *Servidores de nombre (DNS)* → reemplaza los que hay por esos dos → guardar. Tarda de minutos a 24 horas.
-4. **Redirigir `.cl` (y `abastoapp.com`) a `abasto-app.com`:** en Cloudflare abre `abasto-app.cl` → *DNS → Records → Add
-   record*: tipo `A`, nombre `@`, IPv4 `192.0.2.1`, nube **naranja** (Proxied) → *Save*; otro igual con nombre `www`. Luego
-   *Rules → Redirect Rules → Create rule* → plantilla *Redirect from root to …* o a mano: *All incoming requests* → *Dynamic*
-   `concat("https://abasto-app.com", http.request.uri.path)`, código `301`, marca *Preserve query string* → *Deploy*.
-5. Los registros de `abasto-app.com` los agregas en los pasos 5, 6 y 7 (Render, Vercel, Resend). **Importante:** los registros que
+2. **El dominio `abastoapp.cl` ya está comprado** en NIC Chile y **ya está delegado a Cloudflare** (nameservers
+   `armfazh.ns.cloudflare.com` y `brenna.ns.cloudflare.com`). En Cloudflare debe aparecer `abastoapp.cl` como *Active*
+   (plan **Free**); si dice *Pending*, espera (hasta 24 horas). No hay que comprar nada más.
+3. Más adelante, si quieres, puedes comprar `abastoapp.com` (en Cloudflare, *Domain Registration → Register Domains*,
+   ~10,5 USD/año) y redirigirlo a `https://abastoapp.cl` con una *Redirect Rule* `301`.
+4. Los registros de `abastoapp.cl` los agregas en los pasos 5, 6 y 7 (Render, Vercel, Resend). **Importante:** los registros que
    apuntan a Vercel y Render van con la nube **gris** (*DNS only*), para que ellos emitan su certificado y vean la IP real.
 
 ---
@@ -147,14 +143,14 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
    | Variable | Qué pegar |
    | --- | --- |
    | `SENTRY_DSN_API` | DSN de `abasto-api` (paso 2) |
-   | `ABASTO_WEB_URL` | `https://abasto-app.com` |
-   | `ABASTO_CORREO_REMITENTE` | `Abasto <no-responder@envios.abasto-app.com>` |
+   | `ABASTO_WEB_URL` | `https://abastoapp.cl` |
+   | `ABASTO_CORREO_REMITENTE` | `Abasto <no-responder@envios.abastoapp.cl>` |
    | `CORREO_CLAVE_TRABAJADOR` | Clave de Resend del paso 7 («trabajador») |
    | `ANTHROPIC_API_KEY` | Clave del paso 9 |
    | `ABASTO_CANALES_PROVEEDOR`, `WHATSAPP_*`, `TEAMS_*` | **Vacías** por ahora (ver `activar-whatsapp.md`) |
 
    En el servicio `abasto-api` → *Environment*: las de «RENDER > abasto-api», más `ABASTO_WEB_ORIGEN` =
-   `https://abasto-app.com` y `ABASTO_WEB_JWKS_URL` = `https://abasto-app.com/api/auth/jwks`.
+   `https://abastoapp.cl` y `ABASTO_WEB_JWKS_URL` = `https://abastoapp.cl/api/auth/jwks`.
 
    En `abasto-respaldo` → *Environment*: las de «RENDER > abasto-respaldo», `RESPALDO_CLAVE_PUBLICA` (paso 4.4),
    `RESPALDO_DESTINO` = `s3://abasto-respaldos/bd`, `RESPALDO_S3_ENDPOINT` = endpoint de R2, `AWS_ACCESS_KEY_ID` y
@@ -165,11 +161,11 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
 5. **Primer despliegue:** en `abasto-api` → *Manual Deploy → Deploy latest commit*. Antes de publicar, Render corre las
    migraciones (crea las tablas). Si fallan, la versión no se publica. Después despliega `abasto-trabajador` igual. Los
    despliegues son siempre manuales (así nada sale a producción sin que lo decidas).
-6. **Dominio de la API:** `abasto-api` → *Settings → Custom Domains → Add* → `api.abasto-app.com`. Render muestra un
-   registro `CNAME` (algo como `abasto-api.onrender.com`). En Cloudflare → `abasto-app.com` → *DNS → Add record*: tipo `CNAME`,
+6. **Dominio de la API:** `abasto-api` → *Settings → Custom Domains → Add* → `api.abastoapp.cl`. Render muestra un
+   registro `CNAME` (algo como `abasto-api.onrender.com`). En Cloudflare → `abastoapp.cl` → *DNS → Add record*: tipo `CNAME`,
    nombre `api`, destino ese valor, nube **gris** → *Save*. Vuelve a Render y aprieta *Verify*.
-7. Prueba: abre `https://api.abasto-app.com/api/v1/salud` en el navegador; debe abrir sin error (código 200). Y
-   `https://api.abasto-app.com/api/v1/salud/lista` dice si la base está al día.
+7. Prueba: abre `https://api.abastoapp.cl/api/v1/salud` en el navegador; debe abrir sin error (código 200). Y
+   `https://api.abastoapp.cl/api/v1/salud/lista` dice si la base está al día.
 8. Avisos de Render: *Account Settings → Notifications* → marca *Deploy failed* y *Service unhealthy* por correo.
 
 ---
@@ -185,13 +181,13 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
    | Variable | Qué pegar |
    | --- | --- |
    | `ABASTO_AMBIENTE` | `produccion` |
-   | `BETTER_AUTH_URL` | `https://abasto-app.com` |
+   | `BETTER_AUTH_URL` | `https://abastoapp.cl` |
    | `BETTER_AUTH_SECRET`, `BD_WEB_URL`, `ABASTO_IP_CLAVE_WEB` | Sección «VERCEL» de tu archivo (la `ABASTO_IP_CLAVE_WEB` es la misma de Render) |
    | `BD_WEB_CA` | El contenido completo del `.crt` de Supabase |
-   | `API_URL` | `https://api.abasto-app.com` |
+   | `API_URL` | `https://api.abastoapp.cl` |
    | `ABASTO_CORREO_PROVEEDOR` | `resend` |
    | `CORREO_CLAVE_WEB` | Clave de Resend «web» (paso 7; distinta de la del trabajador) |
-   | `ABASTO_CORREO_REMITENTE` | `Abasto <no-responder@envios.abasto-app.com>` |
+   | `ABASTO_CORREO_REMITENTE` | `Abasto <no-responder@envios.abastoapp.cl>` |
    | `ABASTO_WEB_IP_CABECERA` | `x-forwarded-for` (Vercel la pisa con la IP del visitante; `ip_proxy.ts` exige un solo valor) |
    | `NEXT_PUBLIC_SENTRY_DSN` | DSN de `abasto-web` |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Del paso 8 |
@@ -201,8 +197,8 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
 3. *Project Settings → Functions → Function Region*: **Washington, D.C. (iad1)** (ya viene en `apps/web/vercel.json`).
 4. El repositorio tiene los despliegues automáticos apagados (`apps/web/vercel.json`). Para publicar: *Deployments → Create
    Deployment* → rama `main` → *Create*.
-5. **Dominio:** *Project Settings → Domains → Add* → `abasto-app.com`; agrega también `www.abasto-app.com` y elige
-   *Redirect to abasto-app.com*. Vercel muestra los registros: en Cloudflare agrega tipo `A`, nombre `@`, valor la IP que diga
+5. **Dominio:** *Project Settings → Domains → Add* → `abastoapp.cl`; agrega también `www.abastoapp.cl` y elige
+   *Redirect to abastoapp.cl*. Vercel muestra los registros: en Cloudflare agrega tipo `A`, nombre `@`, valor la IP que diga
    Vercel (hoy `76.76.21.21`), y `CNAME` `www` → `cname.vercel-dns.com`; ambos con nube **gris**.
 
 ---
@@ -212,12 +208,12 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
 Detalle en `docs/operacion/correo-dominio.md`; aquí con los nombres de producción.
 
 1. <https://resend.com/signup> → 2FA → plan **Free**.
-2. *Domains → Add Domain* → `envios.abasto-app.com` → región **North Virginia (us-east-1)**.
-3. Resend muestra 3 o 4 registros (TXT de SPF, TXT de DKIM `resend._domainkey…`, MX). En Cloudflare → `abasto-app.com` → *DNS →
-   Add record*, copia cada uno **tal cual** (nube gris; en Cloudflare el *Name* va sin `.abasto-app.com` al final).
+2. *Domains → Add Domain* → `envios.abastoapp.cl` → región **North Virginia (us-east-1)**.
+3. Resend muestra 3 o 4 registros (TXT de SPF, TXT de DKIM `resend._domainkey…`, MX). En Cloudflare → `abastoapp.cl` → *DNS →
+   Add record*, copia cada uno **tal cual** (nube gris; en Cloudflare el *Name* va sin `.abastoapp.cl` al final).
 4. Agrega además el DMARC: tipo `TXT`, nombre `_dmarc`, valor `v=DMARC1; p=none; rua=mailto:<tu correo>`.
 5. En Resend aprieta *Verify DNS Records* hasta que diga **Verified**.
-6. *API Keys → Create API Key* dos veces, permiso **Sending access**, dominio `envios.abasto-app.com`:
+6. *API Keys → Create API Key* dos veces, permiso **Sending access**, dominio `envios.abastoapp.cl`:
    - `abasto-web` [SECRETO] → va en Vercel como `CORREO_CLAVE_WEB`.
    - `abasto-trabajador` [SECRETO] → va en Render como `CORREO_CLAVE_TRABAJADOR`.
 
@@ -228,14 +224,14 @@ Detalle en `docs/operacion/correo-dominio.md`; aquí con los nombres de producci
 Detalle en `docs/operacion/entrar-con-google-y-microsoft.md`.
 
 1. <https://console.cloud.google.com> → crea el proyecto `abasto` → *APIs & Services → OAuth consent screen* → *External* →
-   nombre «Abasto», correo de soporte, dominio autorizado `abasto-app.com`, enlaces a privacidad y términos.
+   nombre «Abasto», correo de soporte, dominio autorizado `abastoapp.cl`, enlaces a privacidad y términos.
 2. *Credentials → Create Credentials → OAuth client ID* → *Web application*:
-   - *Authorized JavaScript origins*: `https://abasto-app.com`
-   - *Authorized redirect URIs*: `https://abasto-app.com/api/auth/callback/google`
+   - *Authorized JavaScript origins*: `https://abastoapp.cl`
+   - *Authorized redirect URIs*: `https://abastoapp.cl/api/auth/callback/google`
 3. Copia *Client ID* y *Client secret* [SECRETO] → Vercel (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) → vuelve a desplegar la web.
 4. *OAuth consent screen → Publish app* para salir del modo de prueba.
 
-Microsoft (opcional, más adelante): redirección `https://abasto-app.com/api/auth/callback/microsoft`, mismo documento.
+Microsoft (opcional, más adelante): redirección `https://abastoapp.cl/api/auth/callback/microsoft`, mismo documento.
 
 ---
 
@@ -252,9 +248,9 @@ Microsoft (opcional, más adelante): redirección `https://abasto-app.com/api/au
 ## 10. Monitoreo gratis (10 minutos)
 
 1. <https://uptimerobot.com> → cuenta **Free** → *Add New Monitor*:
-   - HTTP(s), `https://api.abasto-app.com/api/v1/salud`, cada 5 minutos.
-   - HTTP(s), `https://api.abasto-app.com/api/v1/salud/trabajador` (avisa si el trabajador se cae).
-   - HTTP(s), `https://abasto-app.com`.
+   - HTTP(s), `https://api.abastoapp.cl/api/v1/salud`, cada 5 minutos.
+   - HTTP(s), `https://api.abastoapp.cl/api/v1/salud/trabajador` (avisa si el trabajador se cae).
+   - HTTP(s), `https://abastoapp.cl`.
    - *Alert contacts*: tu correo (y la app de UptimeRobot en el teléfono, gratis).
 2. Render ya reinicia la API si `/api/v1/salud` deja de responder y te avisa (paso 5.8). Sentry te avisa de errores.
 
@@ -264,8 +260,8 @@ Microsoft (opcional, más adelante): redirección `https://abasto-app.com/api/au
 
 Marca cada una. Si alguna falla, no invites pilotos todavía.
 
-- [ ] `https://abasto-app.com` abre con candado y `https://abasto-app.cl` te lleva ahí.
-- [ ] `https://api.abasto-app.com/api/v1/salud` y `/api/v1/salud/lista` responden bien.
+- [ ] `https://abastoapp.cl` abre con candado y `https://www.abastoapp.cl` te lleva ahí.
+- [ ] `https://api.abastoapp.cl/api/v1/salud` y `/api/v1/salud/lista` responden bien.
 - [ ] Creas una cuenta con tu correo real y **llega el correo** de confirmación (revisa *Mostrar original*: SPF, DKIM y DMARC = PASS).
 - [ ] Entras con **Google** con una cuenta real.
 - [ ] Activas tu **segunda clave** (la pide el panel de administrador).
@@ -298,7 +294,7 @@ Marca cada una. Si alguna falla, no invites pilotos todavía.
   local con un administrador sin SUPERUSER, como el `postgres` de Supabase.
 - IP real: Render agrega la del visitante al final de `X-Forwarded-For` (`ABASTO_IP_SALTOS=1`); Vercel escribe
   `x-forwarded-for`. La web firma la IP hacia la API con `ABASTO_IP_CLAVE_WEB`.
-- Cookies: la web queda en un solo host (`abasto-app.com`); Better Auth usa cookies `Secure` con prefijo `__Secure-` bajo
+- Cookies: la web queda en un solo host (`abastoapp.cl`); Better Auth usa cookies `Secure` con prefijo `__Secure-` bajo
   https y no hace falta compartirlas con `api.`: la API valida el JWT con `ABASTO_WEB_JWKS_URL` y solo acepta `ABASTO_WEB_ORIGEN`.
 - Pendientes que solo se cierran con cuentas: filas `pendiente_cuentas` de `verificaciones-arranque.md` (`V-SUPA-LISTEN`,
   `V-SUPA-VERIFY-FULL`, Blueprint, CLI de Vercel).

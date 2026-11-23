@@ -27,7 +27,7 @@ from abasto_api.push.vapid import generar_claves
 from infra.local.scram import verificador_scram
 from infra.rutas import RAIZ_REPO
 
-DOMINIO = "abasto-app.com"
+DOMINIO = "abastoapp.cl"
 CONTACTO_VAPID = f"mailto:soporte@{DOMINIO}"
 
 
