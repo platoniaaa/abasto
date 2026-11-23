@@ -38,6 +38,8 @@ export type ConfiguracionCorreo = {
   ambiente: Ambiente;
   carpetaBuzon: string;
   remitente: string;
+  /** `ABASTO_CORREO_RESPONDER_A` (por defecto `soporte@abastoapp.cl`): «responder a» de los correos de cuenta, como en la API. */
+  responderA: string;
   claveProveedor: string | null;
   /** `ABASTO_CORREO_PROVEEDOR`: `null` (sin proveedor real) o `resend`. En `local` y `ci` no se usa: manda el buzón. */
   proveedor?: "resend" | null;
@@ -48,6 +50,7 @@ export type ConfiguracionCorreo = {
 type Entorno = Record<string, string | undefined>;
 
 const REMITENTE_DEFECTO = "Abasto <no-responder@abasto.test>";
+const RESPONDER_A_DEFECTO = "soporte@abastoapp.cl"; // el mismo de `abasto_api/correo/remitentes.py`
 const AMBIENTES_CON_LISTA: readonly Ambiente[] = ["local", "ci", "pruebas"];
 const AMBIENTES_SIN_PROVEEDOR: readonly Ambiente[] = ["local", "ci"];
 const SUFIJOS_PERMITIDOS = ["@abasto.test"];
@@ -62,7 +65,7 @@ function valor(entorno: Entorno, nombre: string): string | undefined {
 }
 
 /**
- * Lee solo `ABASTO_AMBIENTE`, `ABASTO_BUZON_DIR`, `ABASTO_CORREO_REMITENTE`, `ABASTO_CORREO_PROVEEDOR` y `CORREO_CLAVE_WEB`. Fuera de `local` y `ci`, la clave es
+ * Lee solo `ABASTO_AMBIENTE`, `ABASTO_BUZON_DIR`, `ABASTO_CORREO_REMITENTE`, `ABASTO_CORREO_RESPONDER_A`, `ABASTO_CORREO_PROVEEDOR` y `CORREO_CLAVE_WEB`. Fuera de `local` y `ci`, la clave es
  * obligatoria y su falta lanza un error que nombra la variable (06 RF-ARQ-001.CA5).
  */
 export function leerConfiguracionCorreo(entorno: Entorno): ConfiguracionCorreo {
@@ -80,6 +83,7 @@ export function leerConfiguracionCorreo(entorno: Entorno): ConfiguracionCorreo {
     proveedor,
     carpetaBuzon: valor(entorno, "ABASTO_BUZON_DIR") ?? join(process.cwd(), "..", "..", ".buzon"),
     remitente: valor(entorno, "ABASTO_CORREO_REMITENTE") ?? REMITENTE_DEFECTO,
+    responderA: valor(entorno, "ABASTO_CORREO_RESPONDER_A") ?? RESPONDER_A_DEFECTO,
     claveProveedor,
   };
 }
@@ -194,6 +198,7 @@ function marcaDeTiempo(instante: Date): string {
 
 function armarEml(args: {
   remitente: string;
+  responderA: string;
   destinatario: string;
   asunto: string;
   tipo: string;
@@ -211,6 +216,7 @@ function armarEml(args: {
     `Message-ID: <${args.id}@abasto.test>`,
     "MIME-Version: 1.0",
     `X-Abasto-Tipo: ${args.tipo}`,
+    `Reply-To: ${args.responderA}`,
     `Content-Type: multipart/alternative; boundary="${frontera}"`,
   ];
   const parte = (subtipo: string, contenido: string): string[] => [
@@ -239,7 +245,7 @@ const URL_RESEND = "https://api.resend.com/emails";
 /** Resend (B10). Ningún error lleva la dirección ni el texto de Resend: solo `RESEND_<estado>` (06 RF-API-021.CA6). */
 async function enviarPorResend(
   configuracion: ConfiguracionCorreo,
-  correo: { remitente: string; destinatario: string; asunto: string; texto: string; html: string; plantilla: string },
+  correo: { remitente: string; responderA: string; destinatario: string; asunto: string; texto: string; html: string; plantilla: string },
 ): Promise<ResultadoEnvio> {
   const llamar = configuracion.fetch ?? fetch;
   let respuesta: Response;
@@ -249,6 +255,7 @@ async function enviarPorResend(
       headers: { Authorization: `Bearer ${configuracion.claveProveedor ?? ""}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: correo.remitente,
+        reply_to: correo.responderA,
         to: [correo.destinatario],
         subject: correo.asunto,
         text: correo.texto,
@@ -281,9 +288,10 @@ export async function enviarCorreoDeCuenta(mensaje: MensajeDeCuenta, config?: Co
   const { asunto: asuntoRenderizado, texto, html } = renderizarPlantilla(mensaje.plantilla, mensaje.datos);
   const asunto = limpiarLinea(asuntoRenderizado);
   const remitente = limpiarLinea(configuracion.remitente);
+  const responderA = limpiarLinea(configuracion.responderA);
   if (!AMBIENTES_SIN_PROVEEDOR.includes(configuracion.ambiente)) {
     if (configuracion.proveedor !== "resend" || configuracion.claveProveedor === null) throw new ErrorEnvioCorreo("PROVEEDOR_NO_DISPONIBLE");
-    return enviarPorResend(configuracion, { remitente, destinatario, asunto, texto, html, plantilla: mensaje.plantilla });
+    return enviarPorResend(configuracion, { remitente, responderA, destinatario, asunto, texto, html, plantilla: mensaje.plantilla });
   }
   const enlaces = Object.entries(mensaje.datos)
     .filter(([nombre]) => nombre.startsWith("enlace"))
@@ -304,7 +312,7 @@ export async function enviarCorreoDeCuenta(mensaje: MensajeDeCuenta, config?: Co
     referencia: { entidad: null, entidad_id: null, empresa_id: null },
     archivo: `${nombre}.eml`,
   };
-  const eml = armarEml({ remitente, destinatario, asunto, tipo: mensaje.plantilla, texto, html, id, instante });
+  const eml = armarEml({ remitente, responderA, destinatario, asunto, tipo: mensaje.plantilla, texto, html, id, instante });
   try {
     await mkdir(configuracion.carpetaBuzon, { recursive: true });
     await escribirAtomico(join(configuracion.carpetaBuzon, `${nombre}.eml`), eml);

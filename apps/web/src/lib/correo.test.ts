@@ -65,7 +65,7 @@ test("RF-ARQ-001.CA5 · la web lee solo su clave de correo y no tiene las de Cla
   const entorno = { ABASTO_AMBIENTE: "pruebas", CORREO_CLAVE_WEB: "clave-web", CORREO_CLAVE_TRABAJADOR: "otra", ANTHROPIC_API_KEY: "x", SUPABASE_SERVICE_ROLE_KEY: "y", ABASTO_BUZON_DIR: "/tmp/b" };
   const config = leerConfiguracionCorreo(entorno);
   expect(config.claveProveedor).toBe("clave-web");
-  expect(Object.keys(config).sort()).toEqual(["ambiente", "carpetaBuzon", "claveProveedor", "proveedor", "remitente"]);
+  expect(Object.keys(config).sort()).toEqual(["ambiente", "carpetaBuzon", "claveProveedor", "proveedor", "remitente", "responderA"]);
   expect(JSON.stringify(config)).not.toMatch(/otra|ANTHROPIC|SUPABASE/);
   expect(() => leerConfiguracionCorreo({ ABASTO_AMBIENTE: "pruebas" })).toThrow("CORREO_CLAVE_WEB");
   const fuentes = (carpeta: string): string[] =>
@@ -113,9 +113,19 @@ test("RF-ARQ-010.CA2 · con ABASTO_CORREO_PROVEEDOR=resend la web llama a Resend
   expect(vistas[0].url).toBe("https://api.resend.com/emails");
   expect((vistas[0].init.headers as Record<string, string>).Authorization).toBe("Bearer re_simulada");
   expect(JSON.parse(String(vistas[0].init.body)).to).toEqual(["ana@gmail.com"]);
+  expect(JSON.parse(String(vistas[0].init.body)).reply_to).toBe("soporte@abastoapp.cl");
   const error = await enviarCorreoDeCuenta(VERIFICACION, { ...base, fetch: simulado(422) }).catch((e: unknown) => e);
   expect((error as ErrorEnvioCorreo).codigo).toBe("RESEND_422");
   const sinProveedor = leerConfiguracionCorreo({ ABASTO_AMBIENTE: "produccion", CORREO_CLAVE_WEB: "x" });
   const error2 = await enviarCorreoDeCuenta(VERIFICACION, sinProveedor).catch((e: unknown) => e);
   expect((error2 as ErrorEnvioCorreo).codigo).toBe("PROVEEDOR_NO_DISPONIBLE");
+});
+
+test("los correos de cuenta llevan Reply-To de ABASTO_CORREO_RESPONDER_A (por defecto soporte@abastoapp.cl)", async () => {
+  expect(leerConfiguracionCorreo({ ABASTO_AMBIENTE: "local" }).responderA).toBe("soporte@abastoapp.cl");
+  const carpeta = await mkdtemp(join(tmpdir(), "buzon-"));
+  const config = leerConfiguracionCorreo({ ABASTO_AMBIENTE: "local", ABASTO_BUZON_DIR: carpeta, ABASTO_CORREO_RESPONDER_A: "ayuda@abastoapp.cl" });
+  await enviarCorreoDeCuenta(VERIFICACION, config);
+  const eml = (await readdir(carpeta)).find((n) => n.endsWith(".eml"));
+  expect(readFileSync(join(carpeta, String(eml)), "utf8")).toMatch(/\r\nReply-To: ayuda@abastoapp\.cl\r\n/);
 });

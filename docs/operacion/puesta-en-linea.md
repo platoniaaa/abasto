@@ -189,6 +189,7 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
    | `ABASTO_CORREO_PROVEEDOR` | `resend` |
    | `CORREO_CLAVE_WEB` | Clave de Resend «web» (paso 7; distinta de la del trabajador) |
    | `ABASTO_CORREO_REMITENTE` | `Abasto <avisos@abastoapp.cl>` |
+   | `ABASTO_CORREO_RESPONDER_A` | `soporte@abastoapp.cl` (el «responder a» de los correos de cuenta; vacía usa el mismo) |
    | `ABASTO_WEB_IP_CABECERA` | `x-forwarded-for` (Vercel la pisa con la IP del visitante; `ip_proxy.ts` exige un solo valor) |
    | `NEXT_PUBLIC_SENTRY_DSN` | DSN de `abasto-web` |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Del paso 8 |
