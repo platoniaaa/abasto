@@ -3,6 +3,7 @@
     uv run python -m infra.produccion.revisar_entorno api      C:/ruta/api.env
     uv run python -m infra.produccion.revisar_entorno trabajador C:/ruta/trabajador.env
     uv run python -m infra.produccion.revisar_entorno web      C:/ruta/web.env
+    uv run python -m infra.produccion.revisar_entorno api-gratis C:/ruta/api.env   # prueba con planes gratis (render.prueba.yaml)
 
 El archivo es `NOMBRE=valor` por línea (como `.env`). Nunca muestra un valor: solo el nombre de la variable y el problema.
 Complementa las guardas del propio código (la web no arranca con `ABASTO_OAUTH_SIMULADO` fuera de local; la API exige
@@ -63,6 +64,19 @@ FIJAS: dict[str, dict[str, str]] = {
     "trabajador": {"ABASTO_AMBIENTE": "produccion", "TRABAJADOR_EN_PROCESO": "no", "ABASTO_CORREO_PROVEEDOR": "resend"},
     "web": {"ABASTO_AMBIENTE": "produccion", "ABASTO_CORREO_PROVEEDOR": "resend", "ABASTO_WEB_IP_CABECERA": "x-forwarded-for"},
 }
+# Prueba con planes gratis (infra/render.prueba.yaml): un solo servicio con el trabajador dentro. Exige lo mismo que la API de
+# producción (https, verify-full, roles propios, claves largas y distintas, nada simulado); solo cambia TRABAJADOR_EN_PROCESO y
+# suma las del trabajador. Lo que el plan gratis no permite (respaldo nocturno, servicio siempre despierto) es un aviso.
+OBLIGATORIAS["api-gratis"] = OBLIGATORIAS["api"]
+FIJAS["api-gratis"] = FIJAS["api"] | {"TRABAJADOR_EN_PROCESO": "si"}
+AVISOS_GRATIS = (
+    "plan gratis: no hay respaldo nocturno (Render Free no tiene cron) y la alerta respaldo_fallido quedará abierta;"
+    " saca un respaldo a mano (docs/operacion/respaldos.md) antes de cargar datos reales",
+    "plan gratis: la API se duerme tras 15 min sin visitas y mientras duerme no corren correos ni avisos programados;"
+    " apunta un pinger gratis a /api/v1/salud cada 10 min",
+    "plan gratis: Supabase Free pausa el proyecto tras 7 días sin actividad",
+)
+
 # Ayudas de local que no deben existir en producción, aunque el código ya las ignore o se niegue a arrancar.
 PROHIBIDAS = (
     "ABASTO_OAUTH_SIMULADO",
@@ -114,7 +128,7 @@ def _es_marcador(valor: str) -> bool:
 def problemas(servicio: str, entorno: Mapping[str, str]) -> list[str]:
     """Los problemas de `entorno` para `servicio` (`api`, `trabajador` o `web`), sin mostrar valores."""
     if servicio not in OBLIGATORIAS:
-        return [f"servicio desconocido: {servicio} (usa api, trabajador o web)"]
+        return [f"servicio desconocido: {servicio} (usa api, trabajador, web o api-gratis)"]
     hallados: list[str] = []
     for nombre, esperado in FIJAS[servicio].items():
         if entorno.get(nombre, "").strip().lower() != esperado:
@@ -159,6 +173,11 @@ def problemas(servicio: str, entorno: Mapping[str, str]) -> list[str]:
     return hallados
 
 
+def avisos(servicio: str) -> tuple[str, ...]:
+    """Lo que no es un error pero hay que saber antes de publicar (solo en la prueba con planes gratis)."""
+    return AVISOS_GRATIS if servicio == "api-gratis" else ()
+
+
 def main(argv: list[str] | None = None) -> int:
     argumentos = sys.argv[1:] if argv is None else argv
     if len(argumentos) != 2:
@@ -166,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     servicio, ruta = argumentos
     hallados = problemas(servicio, leer(Path(ruta)))
+    for aviso in avisos(servicio):
+        print(f"* aviso: {aviso}")  # noqa: T201
     for problema in hallados:
         print(f"- {problema}")  # noqa: T201
     print("Todo en orden." if not hallados else f"{len(hallados)} problema(s).")  # noqa: T201

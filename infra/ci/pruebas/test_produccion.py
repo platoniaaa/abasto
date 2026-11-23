@@ -148,3 +148,61 @@ def test_blueprint_de_produccion_declara_las_variables_que_revisa() -> None:
     for variable in [*datos["envVarGroups"][0]["envVars"], *(v for s in datos["services"] for v in s["envVars"] if "key" in v)]:
         assert "value" not in variable or variable["key"] not in revisar_entorno.LARGAS
     assert servicios["abasto-api"]["preDeployCommand"].endswith("apps/api/migraciones/desplegar.py")
+
+
+def _entorno_gratis() -> dict[str, str]:
+    return _entorno_api() | {"TRABAJADOR_EN_PROCESO": "si"}
+
+
+def test_revisar_entorno_gratis_acepta_el_trabajador_dentro_y_avisa(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    assert revisar_entorno.problemas("api-gratis", _entorno_gratis()) == []
+    archivo = tmp_path / "api.env"
+    archivo.write_text("\n".join(f"{n}={v}" for n, v in _entorno_gratis().items()), encoding="utf-8")
+    assert revisar_entorno.main(["api-gratis", str(archivo)]) == 0
+    salida = capsys.readouterr().out
+    assert "respaldo" in salida and "/api/v1/salud" in salida and "Todo en orden." in salida
+    assert revisar_entorno.avisos("api") == ()  # producción no cambia
+
+
+@pytest.mark.parametrize(
+    ("cambio", "esperado"),
+    [
+        ({"TRABAJADOR_EN_PROCESO": "no"}, "TRABAJADOR_EN_PROCESO debe valer si"),
+        ({"ABASTO_AMBIENTE": "pruebas"}, "ABASTO_AMBIENTE debe valer produccion"),
+        ({"ABASTO_WEB_ORIGEN": "http://abastoapp.cl"}, "ABASTO_WEB_ORIGEN debe empezar con https://"),
+        ({"ABASTO_OAUTH_SIMULADO": "1"}, "ABASTO_OAUTH_SIMULADO no va en producción: bórrala"),
+        ({"BD_MIGRACIONES_URL": ""}, "falta BD_MIGRACIONES_URL"),
+    ],
+)
+def test_revisar_entorno_gratis_no_afloja_la_seguridad(cambio: dict[str, str], esperado: str) -> None:
+    assert esperado in revisar_entorno.problemas("api-gratis", _entorno_gratis() | cambio)
+
+
+def test_revisar_entorno_gratis_exige_verify_full_y_claves_distintas() -> None:
+    entorno = _entorno_gratis()
+    entorno["BD_TRABAJADOR_URL"] = entorno["BD_TRABAJADOR_URL"].replace("verify-full", "require")
+    entorno["ABASTO_ENLACES_CLAVE"] = entorno["CURSOR_CLAVE_HMAC"]
+    hallados = revisar_entorno.problemas("api-gratis", entorno)
+    assert "BD_TRABAJADOR_URL debe terminar en ?sslmode=verify-full" in hallados
+    assert "ABASTO_ENLACES_CLAVE debe ser distinta de CURSOR_CLAVE_HMAC" in hallados
+
+
+def test_blueprint_de_prueba_gratis() -> None:
+    """Render Free: un solo web service en Virginia que migra al iniciar y lleva el trabajador dentro; ningún secreto escrito."""
+    datos = yaml.safe_load((RAIZ_REPO / "infra/render.prueba.yaml").read_text(encoding="utf-8"))
+    [servicio] = datos["services"]
+    assert (servicio["type"], servicio["plan"], servicio["region"]) == ("web", "free", "virginia")
+    assert "preDeployCommand" not in servicio
+    assert servicio["startCommand"] == ".venv/bin/python apps/api/migraciones/arrancar_gratis.py"
+    assert servicio["healthCheckPath"] == "/api/v1/salud"
+    assert "--require-hashes" in servicio["buildCommand"]
+    variables = {v["key"]: v for v in servicio["envVars"]}
+    for nombre, valor in revisar_entorno.FIJAS["api-gratis"].items():
+        assert variables[nombre]["value"] == valor, nombre
+    faltan = set(revisar_entorno.OBLIGATORIAS["api-gratis"]) - set(variables)
+    assert not faltan, f"faltan en el Blueprint {sorted(faltan)}"
+    assert not set(variables) & set(revisar_entorno.PROHIBIDAS)
+    for nombre, variable in variables.items():
+        if nombre in {*revisar_entorno.URLS_BD, *revisar_entorno.LARGAS, "CORREO_CLAVE_TRABAJADOR", "ANTHROPIC_API_KEY"}:
+            assert variable.get("sync") is False and "value" not in variable, nombre
+    assert variables["PYTHON_VERSION"]["value"] == (RAIZ_REPO / ".python-version").read_text(encoding="utf-8").strip()

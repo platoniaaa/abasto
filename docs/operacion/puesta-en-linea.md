@@ -34,6 +34,9 @@ y lo pegas tú mismo en el panel. No lo mandes por chat ni correo, y no lo guard
 | Anthropic (Abastín) | Por uso; pon un tope (paso 9) | 5–30 |
 | **Total** |  | **~65–90** |
 
+**Primero, gratis.** La primera salida a internet usa planes gratis (Render Free, Vercel Hobby, Supabase Free): costo 0 salvo
+el dominio y Abastín. Ver «Prueba con planes gratis» al final; los pasos 1, 2, 3, 7, 8, 9 y 10 son los mismos.
+
 ---
 
 ## 0. Antes de empezar (10 minutos)
@@ -282,6 +285,87 @@ Marca cada una. Si alguna falla, no invites pilotos todavía.
 - [ ] Haces el primer **simulacro de restauración** (`respaldos.md`) antes del primer piloto.
 - [ ] Anotaste en `docs/operacion/secretos.md` la fecha de 2FA de cada cuenta y **borraste** `secretos-produccion.txt` (ya
       está en tu gestor).
+
+---
+
+## Prueba con planes gratis (Render Free + Vercel Hobby + Supabase Free)
+
+Antes de pagar, Abasto se prueba en `abastoapp.cl` con planes gratis. La seguridad es la misma de producción
+(`ABASTO_AMBIENTE=produccion`: solo `https://`, `sslmode=verify-full` con el certificado de Supabase, un rol de base por pieza,
+claves largas y distintas, correo real por Resend y nada simulado). Lo que cambia es dónde corre cada cosa.
+
+### Qué cambia respecto de los pasos 3 a 6
+
+| Pieza | Producción pagada | Prueba gratis |
+| --- | --- | --- |
+| Supabase (paso 3) | Pro | **Free**: igual que el paso 3 (roles con `roles-supabase.sql`, pooler **modo sesión** puerto `5432`, servidor `aws-1-us-east-1.pooler.supabase.com`, `?sslmode=verify-full`) |
+| Respaldo R2 (paso 4) | cron `abasto-respaldo` | **No hay** (Render Free no tiene cron). Sáltate el paso 4 |
+| Render (paso 5) | `infra/render.produccion.yaml`: API, trabajador y respaldo, Starter | `infra/render.prueba.yaml`: **un solo** web service `abasto-api`, plan **Free**, Virginia |
+| Trabajador | servicio `abasto-trabajador` aparte | dentro de la API (`TRABAJADOR_EN_PROCESO=si`), con su propio rol `abasto_worker` y su URL `BD_TRABAJADOR_URL` |
+| Migraciones | `preDeployCommand` | al iniciar: `apps/api/migraciones/arrancar_gratis.py` migra con `abasto_migraciones` (con candado: dos arranques a la vez no migran dos veces) y después arranca la API **sin** `BD_MIGRACIONES_URL` en su entorno. Si la migración falla, la versión nueva no arranca y la anterior sigue atendiendo |
+| Vercel (paso 6) | Pro | **Hobby**: las mismas variables y el mismo dominio |
+
+### Render, paso a paso
+
+1. *New → Blueprint* → repositorio de Abasto → rama `main` → **Blueprint file path**: `infra/render.prueba.yaml` → *Apply*.
+2. *Secret File* `supabase-ca.crt` en `abasto-api` (igual que el paso 5.3).
+3. *Environment* de `abasto-api` (aquí no hay grupo: todo va en el servicio) [SECRETO]:
+
+   | Variable | Qué pegar |
+   | --- | --- |
+   | `BD_API_URL`, `BD_TRABAJADOR_URL`, `BD_MIGRACIONES_URL` | Las de tu archivo de secretos, con tu `<REF>` y la región `us-east-1` (roles `abasto_api`, `abasto_worker` y `abasto_migraciones`; las tres terminan en `:5432/postgres?sslmode=verify-full`) |
+   | `CURSOR_CLAVE_HMAC`, `ABASTO_ENLACES_CLAVE` | De tu archivo (son distintas) |
+   | `CONECTORES_CLAVE_CIFRADO`, `ABASTO_VAPID_PUBLICA`, `ABASTO_VAPID_PRIVADA`, `ABASTO_VAPID_CONTACTO` | De tu archivo |
+   | `ABASTO_IP_CLAVE_WEB` | De tu archivo (la misma que en Vercel) |
+   | `SENTRY_DSN_API` | DSN de `abasto-api` (paso 2; Sentry gratis basta) |
+   | `ABASTO_WEB_URL`, `ABASTO_WEB_ORIGEN` | `https://abastoapp.cl` |
+   | `ABASTO_WEB_JWKS_URL` | `https://abastoapp.cl/api/auth/jwks` |
+   | `ABASTO_CORREO_REMITENTE` | `Abasto <avisos@abastoapp.cl>` |
+   | `CORREO_CLAVE_TRABAJADOR` | Clave de Resend «trabajador» (paso 7) |
+   | `ANTHROPIC_API_KEY` | Clave del paso 9 |
+   | `ABASTO_CANALES_PROVEEDOR`, `WHATSAPP_*`, `TEAMS_*` | **Vacías** por ahora |
+
+   Ya vienen escritas en el Blueprint: `ABASTO_AMBIENTE=produccion`, `TRABAJADOR_EN_PROCESO=si`, `ABASTO_CORREO_PROVEEDOR=resend`,
+   las direcciones `@abastoapp.cl`, `ABASTO_IP_CABECERA=x-forwarded-for`, `ABASTO_IP_SALTOS=1` y `PGSSLROOTCERT`.
+4. Antes de pegar, revísalas todas juntas (no muestra valores):
+   `uv run python -m infra.produccion.revisar_entorno api-gratis C:/ruta/api.env`. Exige lo mismo que la API de producción y
+   solo **avisa** de lo que el plan gratis no permite.
+5. *Manual Deploy → Deploy latest commit*. En el registro verás «Migraciones al día: … Arranca la API.». Dominio
+   `api.abastoapp.cl` igual que el paso 5.6; prueba `https://api.abastoapp.cl/api/v1/salud` y `/api/v1/salud/lista`.
+
+### Vercel Hobby
+
+Igual que el paso 6 (mismas variables, `iad1`, dominio `abastoapp.cl` y `www` redirigido), pero eligiendo el plan **Hobby**:
+`ABASTO_AMBIENTE=produccion`, `BETTER_AUTH_URL=https://abastoapp.cl`, `BETTER_AUTH_SECRET`, `BD_WEB_URL` (rol `abasto_auth`,
+`verify-full`), `BD_WEB_CA`, `API_URL=https://api.abastoapp.cl`, `ABASTO_CORREO_PROVEEDOR=resend`, `CORREO_CLAVE_WEB`,
+`ABASTO_CORREO_REMITENTE`, `ABASTO_CORREO_RESPONDER_A`, `ABASTO_WEB_IP_CABECERA=x-forwarded-for`, `NEXT_PUBLIC_SENTRY_DSN`,
+`ABASTO_IP_CLAVE_WEB` (la misma de Render) y, si ya está el paso 8, `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`.
+Revisa con `uv run python -m infra.produccion.revisar_entorno web C:/ruta/web.env`.
+
+### Limitaciones (sabidas y aceptadas para la prueba)
+
+- **La API se duerme** tras 15 minutos sin visitas; la primera visita después tarda ~1 minuto en despertar. Mientras duerme,
+  el trabajador tampoco corre: correos pendientes, avisos, revisión diaria y matutino de Abastín y recordatorios esperan a que
+  despierte (al despertar, las pasadas periódicas retoman lo pendiente). Para que no se duerma, crea un monitor gratis
+  (UptimeRobot o cron-job.org) que abra `https://api.abastoapp.cl/api/v1/salud` cada 10 minutos. Un servicio despierto todo el
+  mes cabe en las 750 horas gratis de Render.
+- **Sin respaldo nocturno** y Supabase Free no guarda copias diarias: la alerta `respaldo_fallido` quedará abierta (es un aviso
+  verdadero, no un error). Antes de cargar datos reales, saca un respaldo a mano (`respaldos.md`) y repítelo seguido.
+- **Supabase Free** pausa el proyecto tras 7 días sin actividad (el monitor de arriba lo evita) y tiene 500 MB de base.
+- **Una sola copia** de la API, 512 MB de memoria y CPU compartida: alcanza para pilotos chicos, no para la prueba de escala.
+- **Vercel Hobby** no permite uso comercial: sirve para probar, no para cobrar.
+- Despliegue con migración al iniciar: una migración larga demora el arranque (Render espera hasta que `/api/v1/salud` responda).
+
+### Cómo pasar a pagado
+
+1. Supabase → **Pro** (copias diarias). Vercel → **Pro**. Las variables y los dominios no cambian.
+2. Render: *New → Blueprint* con `infra/render.produccion.yaml` (crea `abasto-api`, `abasto-trabajador` y `abasto-respaldo` en
+   Starter). Como el servicio gratis ya se llama `abasto-api`, antes bórralo o cámbiale el nombre en Render, y mueve el dominio
+   `api.abastoapp.cl` al servicio nuevo.
+3. Copia las variables del servicio gratis al grupo `abasto-produccion-comun` y a cada servicio (paso 5.4); en el grupo queda
+   `TRABAJADOR_EN_PROCESO=no`. El inicio vuelve a ser `.venv/bin/abasto-api` y las migraciones pasan al `preDeployCommand`.
+4. Haz el paso 4 (respaldo en R2) y verifica que la alerta `respaldo_fallido` se cierre tras el primer respaldo.
+5. Revisa con `revisar_entorno api`, `trabajador` y `web` (sin avisos) y quita el monitor que mantenía despierta la API.
 
 ---
 

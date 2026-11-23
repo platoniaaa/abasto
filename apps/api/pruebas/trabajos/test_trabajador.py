@@ -7,6 +7,7 @@ import sys
 from importlib.metadata import entry_points
 
 import pytest
+from sqlalchemy.ext.asyncio import create_async_engine
 from utiles_api import cliente_de
 from utiles_bd import ultima_revision_de_procrastinate, usuario_de_conexion, version_en_uv_lock
 
@@ -143,3 +144,19 @@ def test_sin_clave_de_conectores_el_trabajador_arranca_sin_sincronizar(monkeypat
     app = crear_app_procrastinate(config_pruebas, ClavesPlataforma.por_defecto(), motor_trabajador=object())  # type: ignore[arg-type]
     assert NOMBRE_TRABAJO not in app.tasks
     assert "correo.enviar" in app.tasks
+
+
+def test_trabajador_en_proceso_registra_lo_programado(monkeypatch, config_pruebas: Configuracion) -> None:
+    """Con TRABAJADOR_EN_PROCESO=si (Render gratis) la API corre el mismo trabajador: también las tareas periódicas."""
+    config = config_pruebas.model_copy(update={"ambiente": "ci"})
+    # El aviso de respaldo ausente solo existe en pruebas y producción; aquí se mira que el trabajador lo declare.
+    monkeypatch.setattr("abasto_api.trabajos.respaldo.AMBIENTES_CON_RESPALDO", (str(config.ambiente),))
+    motor = create_async_engine("postgresql+psycopg://abasto_worker@127.0.0.1:1/abasto")  # no conecta al registrar
+    app = crear_app_procrastinate(config, ClavesPlataforma.por_defecto(), motor)
+    periodicas = {periodic_id for _tarea, periodic_id in app.periodic_registry.periodic_tasks}
+    assert {
+        "abastin.revision_diaria",
+        "agenda.recordatorios",
+        "correo.diario",
+        "mantencion.respaldo_ausente",
+    } <= periodicas
