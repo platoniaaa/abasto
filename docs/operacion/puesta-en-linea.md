@@ -87,7 +87,7 @@ La API se niega a arrancar en producción sin Sentry.
    password* y guárdala [SECRETO] en tu gestor (es la de `postgres`; Abasto no la usa, pero te sirve para emergencias). *Create*.
 4. Cuando termine de crearse:
    - *Project Settings → General*: copia el **Reference ID** (algo como `abcdxyzabcdxyzabcd`). Es tu `<REF>`.
-   - Arriba aprieta **Connect** → pestaña *Session pooler*: mira el servidor (algo como `aws-0-us-east-1.pooler.supabase.com`).
+   - Arriba aprieta **Connect** → pestaña *Session pooler*: mira el servidor (algo como `aws-1-us-east-1.pooler.supabase.com`).
      La parte del medio (`us-east-1`) es tu `<REGION>`. Si dice `aws-1-...`, cambia también eso en las URL.
 5. **Crear los roles de Abasto:** menú izquierdo *SQL Editor* → *New query* → abre `roles-supabase.sql` con el Bloc de notas,
    copia **todo**, pégalo y aprieta **Run**. Debe decir *Success. No rows returned*. Si dice «superusuario» o «CREATE», para

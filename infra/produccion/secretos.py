@@ -57,7 +57,7 @@ def clave_al_azar(bytes_: int = 48) -> str:
 
 def url_supabase(rol: str, clave: str) -> str:
     """URL del pooler de Supabase en modo sesión (puerto 5432, IPv4). El usuario va como `<rol>.<REF>` (así lo pide Supavisor)."""
-    return f"postgresql://{rol}.<REF>:{clave}@aws-0-<REGION>.pooler.supabase.com:5432/postgres?sslmode=verify-full"
+    return f"postgresql://{rol}.<REF>:{clave}@aws-1-<REGION>.pooler.supabase.com:5432/postgres?sslmode=verify-full"
 
 
 def sql_roles(verificadores: dict[str, str]) -> str:
@@ -83,7 +83,18 @@ def sql_roles(verificadores: dict[str, str]) -> str:
             )
             if parte
         )
-        cambio = f"ALTER ROLE {rol.nombre} PASSWORD '{verificadores[rol.nombre]}';" if rol.sesion else "NULL;"
+        # Como el paso 5 de roles.sql: si el rol ya existía, se le fijan otra vez sesión y RLS. CREATEDB/CREATEROLE no se nombran:
+        # cambiarlos exige tenerlos, y el CREATE de aquí nunca los da.
+        ajuste = " ".join(
+            parte
+            for parte in (
+                "LOGIN" if rol.sesion else "NOLOGIN",
+                "BYPASSRLS" if rol.salta_rls else "NOBYPASSRLS",
+                f"PASSWORD '{verificadores[rol.nombre]}'" if rol.sesion else "",
+            )
+            if parte
+        )
+        cambio = f"ALTER ROLE {rol.nombre} WITH {ajuste};"
         lineas += [
             "DO $$ BEGIN",
             f"  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{rol.nombre}') THEN",

@@ -22,11 +22,23 @@ import pytest
 from infra.local.bd_local import aplicar_roles, ejecutar_psql, leer_env, url_con_base, url_de_rol
 from infra.local.levantar import detener, levantar
 from infra.local.preparar_env import preparar_env, puerto_libre
+from infra.local.scram import verificador_scram
+from infra.produccion import secretos
 from infra.rutas import RAIZ_REPO
 
 PUERTO_PREFERIDO = 20996
 GESTOR = "gestor_supabase"  # imita al `postgres` de Supabase: LOGIN CREATEROLE BYPASSRLS, sin SUPERUSER, dueño de la base
 BASE = "abasto_nube"
+ROLES_ABASTO = (
+    "abasto_owner",
+    "abasto_puerta",
+    "abasto_migraciones",
+    "abasto_api",
+    "abasto_worker",
+    "abasto_auth",
+    "abasto_respaldo",
+)
+ROLES_DE_FABRICA = ("anon", "authenticated", "service_role")  # los de Supabase simulados
 
 
 def _desplegar() -> ModuleType:
@@ -65,11 +77,22 @@ def test_migraciones_corren_sin_superusuario_y_dejan_rls(entorno: dict[str, str]
         f"DROP ROLE IF EXISTS {GESTOR}",
         f"CREATE ROLE {GESTOR} LOGIN CREATEROLE BYPASSRLS NOSUPERUSER PASSWORD '{clave_gestor}'",
         f"CREATE DATABASE {BASE} OWNER {GESTOR}",
+        # En Supabase el `postgres` creó los roles con roles-supabase.sql y por eso los administra (PostgreSQL 16+: CREATEROLE
+        # solo cambia los roles con ADMIN OPTION). Aquí los creó `levantar` con un superusuario: se le da lo mismo al gestor.
+        f"GRANT {', '.join(ROLES_ABASTO + ROLES_DE_FABRICA)} TO {GESTOR} WITH ADMIN OPTION",
     ):
         ejecutar_psql(admin, ["-c", sentencia], entorno)
     puerto = entorno["BD_PUERTO"]
     # Los roles de Abasto ya existen en el clúster (los creó `levantar`); el gestor los vuelve a ajustar y da CREATE en su base.
-    aplicar_roles(url_de_rol(GESTOR, clave_gestor, "127.0.0.1", puerto, BASE), entorno, simular_supabase=True)
+    url_gestor = url_de_rol(GESTOR, clave_gestor, "127.0.0.1", puerto, BASE)
+    aplicar_roles(url_gestor, entorno, simular_supabase=True)
+    # Y el SQL que el fundador pega en el SQL Editor de Supabase (roles-supabase.sql) corre sin superusuario sobre roles ya
+    # creados; con verificadores de las mismas claves, las URL de abajo siguen sirviendo.
+    verificadores = {
+        rol.nombre: verificador_scram(entorno[f"BD_CLAVE_{rol.nombre.upper()}"]) for rol in secretos.ROLES if rol.sesion
+    }
+    with psycopg.connect(url_gestor, autocommit=True) as conexion:
+        conexion.execute(secretos.sql_roles(verificadores).encode())
 
     migraciones = url_de_rol("abasto_migraciones", entorno["BD_CLAVE_ABASTO_MIGRACIONES"], "127.0.0.1", puerto, BASE)
     antes, despues = _desplegar().migrar(migraciones, espera_segundos=30)
@@ -86,7 +109,7 @@ def test_migraciones_corren_sin_superusuario_y_dejan_rls(entorno: dict[str, str]
         ).fetchall()
         definidores = conexion.execute(
             "SELECT p.proname, r.rolname, r.rolsuper FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
-            " JOIN pg_roles r ON r.oid = p.proowner WHERE n.nspname = 'abasto' AND p.prosecdef"
+            " JOIN pg_roles r ON r.oid = p.proowner WHERE n.nspname IN ('abasto', 'app') AND p.prosecdef"
         ).fetchall()
         superusuarios = conexion.execute(
             "SELECT DISTINCT r.rolname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
