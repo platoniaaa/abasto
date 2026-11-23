@@ -123,7 +123,7 @@ Etapa 3: la receta es por **portal**, no por cliente; lo propio de cada cliente 
 
 ## 11. Plan de piloto con un portal real
 
-1. **Elegir** un cliente Corporativo (o Curifor) y **un** proveedor con portal, mucho volumen y sin captcha en el login.
+1. **Elegir** un cliente Corporativo y **un** proveedor con portal, mucho volumen y sin captcha en el login.
 2. **Pedir permiso** al cliente y, si se puede, al proveedor; leer sus términos.
 3. **Cuenta aparte** para Abasto en el portal, creada por el cliente.
 4. **Grabar** a mano el flujo de pedido una vez, con el cliente, y escribir la receta.
