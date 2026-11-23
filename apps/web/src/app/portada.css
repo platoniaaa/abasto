@@ -766,9 +766,17 @@
     height: 26px;
   }
 
+  /* Con fuentes más anchas (Linux de CI) logo y accesos no caben en 360 px: bajan de fila en vez de desbordar. */
   .pt-cabecera__fila {
+    flex-wrap: wrap;
     gap: 0.5rem;
     min-height: 60px;
+    padding-block: 0.4rem;
+  }
+
+  .pt-acceso {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .pt-acceso .pt-btn {
