@@ -38,10 +38,10 @@ def test_catalogo_solo_nombra_plantillas_conocidas() -> None:
 
 @pytest.mark.parametrize("plantilla", sorted(set(PLANTILLAS) | set(CATEGORIA_DE_PLANTILLA)))
 def test_cada_plantilla_sale_con_su_remitente(config_pruebas: Any, plantilla: str) -> None:
-    de, responder = _remitentes(config_pruebas).encabezados(_mensaje(plantilla, empresa_nombre="Curifor"))
+    de, responder = _remitentes(config_pruebas).encabezados(_mensaje(plantilla, empresa_nombre="Fonda Ejemplo"))
     categoria = categoria_de(plantilla)
     if categoria == "pedidos":
-        assert (de, responder) == ("Curifor vía Abasto <pedidos@abastoapp.cl>", None)
+        assert (de, responder) == ("Fonda Ejemplo vía Abasto <pedidos@abastoapp.cl>", None)
     else:
         assert (de, responder) == (ESPERADO[categoria], "soporte@abastoapp.cl")
 
@@ -54,16 +54,16 @@ def test_asignaciones_clave() -> None:
 
 
 def test_pedidos_lleva_empresa_y_responde_al_comprador(config_pruebas: Any) -> None:
-    mensaje = _mensaje("oc_proveedor", empresa_nombre="Curifor", responder_a="Compras@Curifor.cl")
+    mensaje = _mensaje("oc_proveedor", empresa_nombre="Fonda Ejemplo", responder_a="Compras@Restaurante-Ejemplo.cl")
     cuerpo = cuerpo_resend(mensaje, _remitentes(config_pruebas), "ana@abasto.test")
-    assert cuerpo["from"] == "Curifor vía Abasto <pedidos@abastoapp.cl>"
-    assert cuerpo["reply_to"] == "compras@curifor.cl"
+    assert cuerpo["from"] == "Fonda Ejemplo vía Abasto <pedidos@abastoapp.cl>"
+    assert cuerpo["reply_to"] == "compras@restaurante-ejemplo.cl"
 
 
 @pytest.mark.parametrize(
     ("nombre", "esperado"),
     [
-        ('Curifor "SpA" <x@y.cl>', "Curifor SpA x y.cl"),
+        ('Ejemplo "SpA" <x@y.cl>', "Ejemplo SpA x y.cl"),
         ("Linea\r\nBcc: otro@x.cl", "Linea Bcc otro x.cl"),
         ("  ", ""),
     ],
