@@ -25,6 +25,7 @@ def columnas_personales(con: psycopg.Connection[Any]) -> set[str]:
 
 
 @pytest.mark.bd
+@pytest.mark.cabeza_propia
 @pytest.mark.criterio("RF-SEG-025.CA3")
 def test_columnas_personales_en_inventario(conexion_migrada) -> None:
     inventario = {f["Columna"].strip("`") for f in tabla_markdown(RAIZ_REPO / "docs/privacidad/inventario.md", "Inventario")}

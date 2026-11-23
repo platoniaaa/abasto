@@ -1,0 +1,298 @@
+"""Conectores sin base: cifrado, firma del receptor, reintentos y lectura de Bsale y Defontana con respuestas grabadas.
+
+Las respuestas son las de `abasto_api/conectores/simulaciones/` (sintéticas, con la forma de cada API pública); nada sale a
+internet.
+"""
+
+import asyncio
+import os
+from datetime import date
+from decimal import Decimal
+from typing import Any
+from uuid import uuid4
+
+import httpx
+import pytest
+from pydantic import SecretStr
+
+from abasto_api.conectores import webhook
+from abasto_api.conectores.archivo import VARIABLE_CARPETA, ConectorArchivo, validar_fuentes
+from abasto_api.conectores.base import ErrorConector, SucursalExterna
+from abasto_api.conectores.bsale import ConectorBsale
+from abasto_api.conectores.cifrado import ClaveCifrado, CredencialesIlegibles, pista
+from abasto_api.conectores.defontana import ConectorDefontana
+from abasto_api.conectores.http import (
+    ClienteGrabado,
+    ClienteHttpx,
+    Grabada,
+    Respuesta,
+    con_reintentos,
+    revisar_url_publica,
+)
+from abasto_api.conectores.normalizar import ResumenTipo
+from abasto_api.conectores.servicio import _ventas_hasta, proponer_mapeo
+from abasto_api.config import ErrorConfiguracion
+
+
+async def _sin_espera(_segundos: float) -> None:
+    return None
+
+
+def correr(corrutina: Any) -> Any:
+    return asyncio.run(corrutina)
+
+
+class _Config:
+    def __init__(self, ambiente: str) -> None:
+        self.ambiente = ambiente
+        self.cursor_clave_hmac = SecretStr("x" * 48)
+
+
+def test_cifrado_ida_y_vuelta_ligado_a_empresa_y_conector() -> None:
+    clave = ClaveCifrado.desde_config(_Config("local"), {})  # type: ignore[arg-type]
+    empresa, conector = uuid4(), uuid4()
+    cifrado = clave.cifrar(empresa, conector, {"access_token": "token-sintetico-123456"})
+    assert b"token-sintetico" not in cifrado
+    assert clave.descifrar(empresa, conector, cifrado) == {"access_token": "token-sintetico-123456"}
+    with pytest.raises(CredencialesIlegibles):
+        clave.descifrar(uuid4(), conector, cifrado)  # pegado en la fila de otra empresa no se abre
+    with pytest.raises(CredencialesIlegibles):
+        clave.descifrar(empresa, uuid4(), cifrado)
+    assert "x" not in repr(clave)
+    assert pista("token-sintetico-123456") == "…3456"
+
+
+def test_clave_obligatoria_fuera_de_local() -> None:
+    with pytest.raises(ErrorConfiguracion):
+        ClaveCifrado.desde_config(_Config("produccion"), {})  # type: ignore[arg-type]
+    propia = ClaveCifrado.desde_config(_Config("produccion"), {"CONECTORES_CLAVE_CIFRADO": "A" * 43 + "="})  # type: ignore[arg-type]
+    e, c = uuid4(), uuid4()
+    assert propia.descifrar(e, c, propia.cifrar(e, c, {"a": 1})) == {"a": 1}
+    with pytest.raises(ErrorConfiguracion):
+        ClaveCifrado.desde_config(_Config("produccion"), {"CONECTORES_CLAVE_CIFRADO": "corta"})  # type: ignore[arg-type]
+
+
+def test_firma_del_receptor() -> None:
+    secreto = webhook.nuevo_secreto()
+    cuerpo = b'{"filas": []}'
+    firma = webhook.firmar(secreto, cuerpo, 1_800_000_000)
+    assert webhook.firma_valida(secreto, cuerpo, firma, ahora=1_800_000_100)
+    assert not webhook.firma_valida(secreto, cuerpo + b" ", firma, ahora=1_800_000_100)
+    assert not webhook.firma_valida("otro", cuerpo, firma, ahora=1_800_000_100)
+    assert not webhook.firma_valida(secreto, cuerpo, firma, ahora=1_800_000_000 + webhook.TOLERANCIA_SEGUNDOS + 1)
+    assert not webhook.firma_valida(secreto, cuerpo, None)
+    assert not webhook.firma_valida(secreto, cuerpo, "v1=abc")
+
+
+def test_reintentos_de_lo_transitorio_y_no_de_las_credenciales() -> None:
+    respuestas = [Respuesta(503, b""), Respuesta(429, b""), Respuesta(200, b"{}")]
+    esperas: list[float] = []
+
+    async def dormir(s: float) -> None:
+        esperas.append(s)
+
+    async def llamada() -> Respuesta:
+        return respuestas.pop(0)
+
+    assert correr(con_reintentos(llamada, dormir=dormir)).estado == 200
+    assert esperas == [1.0, 2.0]
+
+    async def rechazo() -> Respuesta:
+        return Respuesta(401, b"")
+
+    with pytest.raises(ErrorConector) as error:
+        correr(con_reintentos(rechazo, dormir=dormir))
+    assert error.value.credenciales and not error.value.transitorio
+
+    async def caido() -> Respuesta:
+        return Respuesta(502, b"")
+
+    with pytest.raises(ErrorConector) as error:
+        correr(con_reintentos(caido, dormir=dormir))
+    assert error.value.transitorio
+
+
+def _bsale() -> tuple[ConectorBsale, ClienteGrabado]:
+    http = ClienteGrabado.desde_archivos("bsale.json")
+    return ConectorBsale(http, "token-sintetico", dormir=_sin_espera), http
+
+
+def test_bsale_sucursales_productos_stock_y_ventas() -> None:
+    conector, http = _bsale()
+    assert correr(conector.probar()) == "Conectado a Bsale: 2 sucursales."
+    productos = {p.codigo: p for p in correr(conector.productos())}
+    assert productos["TOR-001"].descripcion == "Tornillo 1/4 x 2"
+    assert productos["TOR-001"].costo == Decimal("85.5")
+    assert productos["7800000000013"].costo is None  # sin código usa el de barras; sin costo promedio queda vacío
+    stock = correr(conector.stock(date(2026, 11, 19)))
+    assert {(s.codigo_producto, s.sucursal_externa, s.stock) for s in stock} == {
+        ("TOR-001", "1", Decimal(120)),
+        ("MAR-010", "1", Decimal(8)),
+        ("TOR-001", "2", Decimal(40)),
+        ("7800000000013", "2", Decimal("12.5")),
+    }  # la variante 999 no está activa: no se trae
+    ventas = correr(conector.ventas(date(2026, 11, 17), date(2026, 11, 18)))
+    tornillo = [(v.fecha, v.cantidad) for v in ventas if v.codigo_producto == "TOR-001"]
+    assert sorted(tornillo) == [(date(2026, 11, 17), Decimal(12)), (date(2026, 11, 18), Decimal(-2))]  # la nota de crédito resta
+    consulta = next(c for m, r, c in http.pedidos if r == "/v1/documents.json")
+    assert consulta["emissiondaterange"] == "[1794873600,1794960000]" and consulta["limit"] == "50"
+    assert len(correr(conector.compras(date(2026, 11, 1), date(2026, 11, 18)))) == 1
+
+
+def test_bsale_pagina_de_a_50() -> None:
+    pagina = [{"id": n, "name": f"Local {n}", "state": 0} for n in range(50)]
+    http = ClienteGrabado(
+        [
+            Grabada("GET", "/v1/offices.json", {"offset": "0"}, 200, {"count": 51, "items": pagina}),
+            Grabada("GET", "/v1/offices.json", {"offset": "50"}, 200, {"count": 51, "items": [{"id": 99, "name": "Otro"}]}),
+        ]
+    )
+    assert len(correr(ConectorBsale(http, "t").sucursales())) == 51
+
+
+def test_defontana_con_token_y_sin_guardar_la_contrasena_en_los_pedidos() -> None:
+    http = ClienteGrabado.desde_archivos("defontana.json")
+    conector = ConectorDefontana(http, cliente="C1", empresa="E1", usuario="abasto", contrasena="clave-sintetica")
+    assert correr(conector.probar()) == "Conectado a Defontana: 2 bodegas."
+    assert all("password" not in c and "user" not in c for _, _, c in http.pedidos)
+    assert [p.codigo for p in correr(conector.proveedores())] == ["76.000.001-1", "76.000.002-2"]
+    assert {p.codigo: p.costo for p in correr(conector.productos())}["DF-300"] is None
+    assert len(correr(conector.stock(date(2026, 11, 19)))) == 4
+    ventas = correr(conector.ventas(date(2026, 11, 17), date(2026, 11, 18)))
+    assert sum(v.cantidad for v in ventas if v.codigo_producto == "DF-200") == Decimal(4)
+    assert correr(conector.compras(date(2026, 11, 1), date(2026, 11, 18)))[0].cantidad == Decimal(48)
+
+
+def test_defontana_sin_token_es_error_de_credenciales() -> None:
+    http = ClienteGrabado([Grabada("GET", "/api/Auth", {}, 200, {"success": True, "access_token": ""})])
+    conector = ConectorDefontana(http, cliente="C", empresa="E", usuario="u", contrasena="p")
+    with pytest.raises(ErrorConector) as error:
+        correr(conector.probar())
+    assert error.value.credenciales
+
+
+def test_propuesta_de_mapeo_por_nombre() -> None:
+    externas = [SucursalExterna("1", "Casa Matriz"), SucursalExterna("2", "Sucursal Norte"), SucursalExterna("3", "Otra")]
+    abasto = [{"codigo": "matriz", "nombre": "Casa matriz"}, {"codigo": "norte", "nombre": "Norte"}]
+    propuesta = proponer_mapeo(externas, abasto, {"2": "norte"})
+    assert propuesta == {"1": "matriz", "2": "norte"}
+    assert proponer_mapeo([SucursalExterna("9", "X")], [{"codigo": "unica", "nombre": "Y"}], {}) == {"9": "unica"}
+
+
+# --- Revisión del 20-11-2026: redirecciones, SSRF, fuentes del conector por archivo y cursor de ventas
+
+
+def test_una_redireccion_es_error_y_no_se_lee_como_dato() -> None:
+    async def redirige() -> Respuesta:
+        return Respuesta(302, b"<html>moved</html>", {"location": "https://otro.test/"})
+
+    with pytest.raises(ErrorConector, match="redirección") as error:
+        correr(con_reintentos(redirige, dormir=_sin_espera))
+    assert not error.value.transitorio
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://exportaciones.cliente.cl/stock.csv",
+        "https://localhost/stock.csv",
+        "https://intranet/stock.csv",
+        "https://servidor.local/stock.csv",
+        "https://10.0.0.5/stock.csv",
+        "https://127.0.0.1/stock.csv",
+        "https://169.254.169.254/latest/meta-data",
+        "https://100.64.0.1/stock.csv",
+        "https://[::1]/stock.csv",
+        "https://exportaciones.cliente.cl:8443/stock.csv",
+        "https://usuario:clave@exportaciones.cliente.cl/stock.csv",
+    ],
+)
+def test_la_url_debe_ser_un_servidor_publico(url: str) -> None:
+    with pytest.raises(ErrorConector):
+        revisar_url_publica(url)
+
+
+def test_una_url_publica_pasa_la_revision() -> None:
+    assert revisar_url_publica("https://Exportaciones.Cliente.cl/stock.csv") == "exportaciones.cliente.cl"
+    assert revisar_url_publica("https://exportaciones.cliente.cl:443/stock.csv") == "exportaciones.cliente.cl"
+
+
+def test_el_cliente_real_no_se_conecta_si_el_nombre_resuelve_a_la_red_interna() -> None:
+    pedidos: list[httpx.Request] = []
+
+    def responder(pedido: httpx.Request) -> httpx.Response:
+        pedidos.append(pedido)
+        return httpx.Response(200, content=b"ok")
+
+    async def interno(_host: str) -> list[str]:
+        return ["93.184.216.34", "10.1.2.3"]  # basta una interna para rechazar
+
+    async def publico(_host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    async def probar() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as cliente:
+            with pytest.raises(ErrorConector, match="público"):
+                await ClienteHttpx(cliente, interno).pedir("GET", "https://exportaciones.cliente.cl/stock.csv")
+            assert pedidos == []
+            r = await ClienteHttpx(cliente, publico).pedir(
+                "GET", "https://exportaciones.cliente.cl/stock.csv", encabezados={"Authorization": "x"}
+            )
+            assert r.estado == 200
+            # Se conecta a la IP ya revisada, con el nombre en Host y en el SNI (el certificado se valida contra el nombre).
+            assert pedidos[0].url.host == "93.184.216.34"
+            assert pedidos[0].headers["host"] == "exportaciones.cliente.cl"
+            assert pedidos[0].extensions["sni_hostname"] == "exportaciones.cliente.cl"
+
+    correr(probar())
+
+
+@pytest.mark.parametrize(
+    "fuente",
+    [
+        {"tipo": "stock", "carpeta": "../otra_empresa"},
+        {"tipo": "stock", "carpeta": "a/../../b"},
+        {"tipo": "stock", "url": "http://exportaciones.cliente.cl/stock.csv"},
+        {"tipo": "stock", "url": "https://192.168.1.10/stock.csv"},
+        {"tipo": "compras", "carpeta": "x"},
+    ],
+)
+def test_validar_fuentes_rechaza_rutas_fuera_de_la_carpeta_y_urls_internas(fuente: dict[str, str]) -> None:
+    with pytest.raises(ErrorConector):
+        validar_fuentes([fuente])
+
+
+def test_validar_fuentes_acepta_subcarpeta_y_url_publica() -> None:
+    assert validar_fuentes([{"tipo": "ventas", "carpeta": "/ventas/", "patron": "*.csv"}]) == [
+        {"tipo": "ventas", "carpeta": "ventas", "patron": "*.csv"}
+    ]
+    assert validar_fuentes([{"tipo": "stock", "url": " https://exportaciones.cliente.cl/stock.csv "}]) == [
+        {"tipo": "stock", "url": "https://exportaciones.cliente.cl/stock.csv"}
+    ]
+
+
+def test_de_una_carpeta_el_stock_toma_solo_la_foto_mas_reciente(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    empresa = uuid4()
+    monkeypatch.setenv(VARIABLE_CARPETA, str(tmp_path))
+    carpeta = tmp_path / str(empresa) / "stock"
+    carpeta.mkdir(parents=True)
+    for n, nombre in enumerate(("stock_lunes.csv", "stock_martes.csv")):
+        ruta = carpeta / nombre
+        ruta.write_text(f"Código producto;Stock\nA;{n}\n", encoding="utf-8")
+        os.utime(ruta, (1_000_000 + n, 1_000_000 + n))
+    conector = ConectorArchivo(ClienteGrabado([]), empresa, [{"tipo": "stock", "carpeta": "stock", "patron": "*"}])
+    assert [a.nombre for a in correr(conector.archivos())] == ["stock_martes.csv"]
+
+
+def test_el_cursor_de_ventas_no_pasa_la_venta_omitida_mas_antigua() -> None:
+    hoy, desde = date(2026, 11, 20), date(2026, 11, 1)
+    limpio = ResumenTipo("ventas", guardadas=3)
+    assert _ventas_hasta(limpio, desde, hoy) == hoy
+    omitida = ResumenTipo("ventas", omitidas=2)
+    omitida.anotar_omitida(date(2026, 11, 15))
+    omitida.anotar_omitida(date(2026, 11, 12))
+    assert _ventas_hasta(omitida, desde, hoy) == date(2026, 11, 12)
+    assert "primera_omitida" not in omitida.a_json()
+    sin_fecha = ResumenTipo("ventas", omitidas=1)
+    sin_fecha.anotar_omitida(None)
+    assert _ventas_hasta(sin_fecha, desde, hoy) == date(2026, 11, 2)  # la próxima vuelve a pedir desde `desde`

@@ -3,7 +3,7 @@
 // Cómo se corre (Git Bash, sin cuentas ni red hacia servicios: solo el registro de npm para instalar el paquete):
 //   1. Una carpeta temporal fuera del repositorio, porque ahí no rige el `.npmrc` del repositorio (`before`, `engine-strict`):
 //        T=$(mktemp -d -p ~/.cache/abasto-verif) && cd "$T" && echo '{"name":"tmp","private":true}' > package.json
-//        npm install --before=2026-10-18 --ignore-scripts better-auth@1.7.10
+//        npm install --before=<corte de la línea «Segunda fijación» de docs/operacion/versiones.md> --ignore-scripts better-auth@1.7.10
 //   2. Se copia este guion a esa carpeta (Node resuelve `better-auth` desde la carpeta del guion) y se corre:
 //        cp <repositorio>/infra/verificaciones/rutas_better_auth.mjs . && node rutas_better_auth.mjs > rutas_better_auth_1.7.10.txt
 // Solo se versionan el guion y su resultado (`apps/web/pruebas/rutas_better_auth_<versión>.txt`).

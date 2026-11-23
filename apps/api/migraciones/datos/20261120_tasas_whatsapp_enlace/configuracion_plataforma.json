@@ -1,0 +1,14 @@
+{
+  "tasa_enlaces_whatsapp_por_hora": {
+    "valor": 10,
+    "motivo": "Enlaces wa.me de un solo uso para conectar WhatsApp que pide una persona por hora (B10, WhatsApp con un toque)"
+  },
+  "tasa_vinculos_whatsapp_por_hora": {
+    "valor": 10,
+    "motivo": "Intentos de vincular WhatsApp con el código del enlace por número remitente y hora, contado por su SHA-256 (B10)"
+  },
+  "tasa_invitaciones_whatsapp_por_dia": {
+    "valor": 20,
+    "motivo": "Correos «Conecta tu WhatsApp» que el administrador de una empresa manda a su equipo por día (B10)"
+  }
+}

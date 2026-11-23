@@ -25,6 +25,7 @@ def test_lista_con_base_al_dia(cliente_migrado: TestClient) -> None:
 
 
 @pytest.mark.bd
+@pytest.mark.cabeza_propia
 @pytest.mark.criterio("RF-BD-027.CA5")
 def test_lista_con_base_atrasada(cliente_atrasado: TestClient) -> None:
     r = cliente_atrasado.get("/api/v1/salud/lista")

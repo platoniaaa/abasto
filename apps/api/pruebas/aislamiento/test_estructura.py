@@ -7,11 +7,13 @@ from catalogo_bd import (
     Hallazgo,
     columnas_id_sin_fk,
     columnas_jsonb_de_modelos,
+    disparadores_que_cambian_empresa_id,
     empresa_id_mal_definida,
     fks_sin_empresa,
     listas_en_texto,
     nombres_invalidos,
     politicas_de_empresa_faltantes,
+    tablas_de_estado_sin_validar_transicion,
     tablas_sin_empresa_no_listadas,
     tablas_sin_rls_forzada,
     tipos_invalidos,
@@ -23,6 +25,20 @@ from infra.rutas import RAIZ_REPO, RUTA_00
 LISTA_PLATAFORMA = RAIZ_REPO / "infra" / "sql" / "tablas_plataforma.txt"
 LISTA_EXTERNOS = RAIZ_REPO / "infra" / "sql" / "ids_externos.txt"
 CONFTEST_AISLAMIENTO = RAIZ_REPO / "apps" / "api" / "pruebas" / "aislamiento" / "conftest.py"
+# Las tablas reales con `empresa_id` (Tareas 3 y 4 de B1) se borran antes que `empresa`, para que sus claves foráneas no cuenten.
+_SIN_TABLAS_DE_EMPRESA = (
+    "DROP TABLE abasto.conector_ejecucion, abasto.conector, abasto.carga_parte, abasto.carga_previa, abasto.mapeo_columna, "
+    "abasto.aviso_canal, abasto.canal_persona, "
+    "abasto.mensaje, abasto.consumo_ia, abasto.reserva_ia, abasto.conversacion, abasto.recepcion_linea, abasto.recepcion, "
+    "abasto.integracion_plan_pago, abasto.resumen_empresa, abasto.traslado_recepcion, abasto.traslado_linea, abasto.traslado, "
+    "abasto.resultado_traslado, abasto.comprometido, abasto.producto_equivalencia, abasto.politica_asignada, "
+    "abasto.configuracion_motor, abasto.reunion, abasto.suscripcion_push, "
+    "abasto.onboarding, abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
+    "abasto.corrida_motor, abasto.foto_stock, abasto.venta, abasto.producto_proveedor, abasto.producto, abasto.proveedor, "
+    "abasto.envio_correo, abasto.clave_idempotencia, abasto.notificacion, abasto.auditoria, "
+    "abasto.alerta_plataforma, abasto.acceso_soporte, abasto.plan_asignado, abasto.solicitud_plan_pago, "
+    "abasto.invitacion, abasto.membresia_sucursal, abasto.membresia, abasto.sucursal CASCADE;"
+)
 
 
 def pares(hallazgos: list[Hallazgo]) -> list[tuple[str, str]]:
@@ -103,9 +119,27 @@ def test_columnas_jsonb_de_modelos_lee_los_modelos_registrados() -> None:
 
 
 @pytest.mark.criterio("RF-PRU-001.CA7")
-def test_ids_externos_parte_sin_filas() -> None:
-    lineas = LISTA_EXTERNOS.read_text(encoding="utf-8").splitlines()
-    assert lineas and all(linea.startswith("#") or not linea.strip() for linea in lineas)
+def test_ids_externos_solo_el_id_del_proveedor_de_correo() -> None:
+    # Reemplaza a `test_ids_externos_parte_sin_filas`.
+    lineas = [x for x in LISTA_EXTERNOS.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
+    assert [linea.split("\t")[0] for linea in lineas] == [
+        "envio_correo.proveedor_mensaje_id",
+        "mensaje.mensaje_cliente_id",
+    ] and all("\t" in linea for linea in lineas)
+
+
+@pytest.mark.bd
+@pytest.mark.esquema_vigente
+@pytest.mark.criterio("RF-BD-002.CA2", "RF-BD-002.CA4")
+def test_tablas_de_estado_sin_validar_transicion_esquema_vigente(conexion_migrada) -> None:
+    assert tablas_de_estado_sin_validar_transicion(conexion_migrada) == []
+
+
+@pytest.mark.bd
+@pytest.mark.esquema_vigente
+@pytest.mark.criterio("RF-SEG-004.CA5")
+def test_disparadores_que_cambian_empresa_id_esquema_vigente(conexion_migrada) -> None:
+    assert disparadores_que_cambian_empresa_id(conexion_migrada) == []
 
 
 # ---------------------------------------------------------------- objetos rotos
@@ -140,6 +174,7 @@ def test_tablas_sin_empresa_no_listadas_detecta_tabla_suelta_y_sin_justificar(co
 @pytest.mark.criterio("RF-PRU-001.CA3")
 def test_empresa_id_mal_definida_detecta_defecto_nulo_y_sin_fk(conexion_desechable) -> None:
     conexion_desechable.execute(
+        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
         "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
         "CREATE TABLE abasto.demo (id uuid PRIMARY KEY, empresa_id uuid DEFAULT gen_random_uuid())"
     )
@@ -155,6 +190,7 @@ def test_empresa_id_mal_definida_detecta_defecto_nulo_y_sin_fk(conexion_desechab
 @pytest.mark.criterio("RF-PRU-001.CA3")
 def test_empresa_id_mal_definida_acepta_el_valor_de_contexto(conexion_desechable) -> None:
     conexion_desechable.execute(
+        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
         "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
         "CREATE TABLE abasto.demo (id uuid PRIMARY KEY, "
         "empresa_id uuid NOT NULL DEFAULT app.empresa_actual() REFERENCES abasto.empresa (id))"
@@ -167,6 +203,7 @@ def test_empresa_id_mal_definida_acepta_el_valor_de_contexto(conexion_desechable
 @pytest.mark.criterio("RF-PRU-001.CA3")
 def test_empresa_id_mal_definida_exige_que_la_fk_apunte_a_empresa_id(conexion_desechable) -> None:
     conexion_desechable.execute(
+        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
         "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY, otra uuid UNIQUE);"
         "CREATE TABLE abasto.demo (id uuid PRIMARY KEY, "
         "empresa_id uuid NOT NULL DEFAULT app.empresa_actual() REFERENCES abasto.empresa (otra))"
@@ -177,14 +214,20 @@ def test_empresa_id_mal_definida_exige_que_la_fk_apunte_a_empresa_id(conexion_de
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
 @pytest.mark.criterio("RF-PRU-001.CA3")
-def test_empresa_id_mal_definida_admite_nulos_solo_en_auditoria_y_clave_idempotencia(conexion_desechable) -> None:
-    conexion_desechable.execute(
-        "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
-        "CREATE TABLE abasto.auditoria (empresa_id uuid REFERENCES abasto.empresa (id));"
-        "CREATE TABLE abasto.clave_idempotencia (empresa_id uuid REFERENCES abasto.empresa (id));"
-        "CREATE TABLE abasto.otra (empresa_id uuid REFERENCES abasto.empresa (id))"
-    )
+def test_empresa_id_mal_definida_admite_nulos_solo_en_auditoria_clave_idempotencia_y_envio_correo(conexion_desechable) -> None:
+    # Reemplaza la prueba de B0: `auditoria`, `clave_idempotencia` y `envio_correo` ya existen con `empresa_id` nulo.
+    conexion_desechable.execute("CREATE TABLE abasto.otra (empresa_id uuid REFERENCES abasto.empresa (id))")
     assert pares(empresa_id_mal_definida(conexion_desechable)) == [("empresa_id_nulo", "abasto.otra")]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA1")
+def test_politicas_de_empresa_faltantes_usa_las_de_la_especificacion_en_las_tablas_esp(conexion_desechable) -> None:
+    conexion_desechable.execute("DROP POLICY clave_idempotencia_usuario ON abasto.clave_idempotencia")
+    assert politicas_de_empresa_faltantes(conexion_desechable) == [
+        Hallazgo("politica_faltante", "abasto.clave_idempotencia.clave_idempotencia_usuario", "la tabla no la tiene")
+    ]
 
 
 @pytest.mark.bd
@@ -219,9 +262,20 @@ def test_politicas_de_empresa_faltantes_detecta_sucursal_destino(conexion_desech
 
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA1", "RF-BD-006.CA4")
+def test_politicas_de_empresa_faltantes_detecta_especial(conexion_desechable) -> None:
+    conexion_desechable.execute("DROP POLICY alerta_plataforma_cambia ON abasto.alerta_plataforma")
+    assert pares(politicas_de_empresa_faltantes(conexion_desechable)) == [
+        ("politica_faltante", "abasto.alerta_plataforma.alerta_plataforma_cambia")
+    ]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
 @pytest.mark.criterio("RF-PRU-001.CA1", "RF-PRU-001.CA7")
 def test_politicas_de_empresa_faltantes_exige_politicas_a_la_tabla_empresa(conexion_desechable) -> None:
     conexion_desechable.execute(
+        _SIN_TABLAS_DE_EMPRESA + "DROP TABLE abasto.empresa CASCADE;"  # la prueba arma la suya
         "CREATE TABLE abasto.empresa (id uuid PRIMARY KEY);"
         "ALTER TABLE abasto.empresa ENABLE ROW LEVEL SECURITY; ALTER TABLE abasto.empresa FORCE ROW LEVEL SECURITY;"
         "CREATE POLICY empresa_empresa ON abasto.empresa FOR ALL TO abasto_api, abasto_worker USING (true)"
@@ -417,3 +471,31 @@ def test_aislamiento_convierte_en_error_un_salto_de_modulo(pytester, cuerpo: str
     pytester.makeconftest(CONFTEST_AISLAMIENTO.read_text(encoding="utf-8"))
     pytester.makepyfile(cuerpo + "\n")
     pytester.runpytest().assert_outcomes(errors=1)
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-BD-002.CA2", "RF-BD-002.CA4")
+def test_tablas_de_estado_sin_validar_transicion_detecta_tabla_sin_disparador_y_maquina_sin_sembrar(conexion_desechable) -> None:
+    conexion_desechable.execute(
+        "CREATE TABLE abasto.carga_archivo (id uuid PRIMARY KEY, estado text);"
+        "CREATE TABLE abasto.demo_estado (id uuid PRIMARY KEY, estado text)"
+    )
+    assert pares(tablas_de_estado_sin_validar_transicion(conexion_desechable)) == [
+        ("maquina_sin_sembrar", "abasto.demo_estado"),
+        ("sin_validar_transicion", "abasto.carga_archivo"),
+        ("sin_validar_transicion", "abasto.demo_estado"),
+    ]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-SEG-004.CA5")
+def test_disparadores_que_cambian_empresa_id_detecta_la_asignacion(conexion_desechable) -> None:
+    conexion_desechable.execute(
+        "CREATE TABLE abasto.demo (id uuid PRIMARY KEY, empresa_id uuid);"
+        "CREATE FUNCTION app.demo_mueve() RETURNS trigger LANGUAGE plpgsql AS "
+        "$cuerpo$ BEGIN NEW.empresa_id := gen_random_uuid(); RETURN NEW; END $cuerpo$;"
+        "CREATE TRIGGER demo_mueve BEFORE UPDATE ON abasto.demo FOR EACH ROW EXECUTE FUNCTION app.demo_mueve()"
+    )
+    assert pares(disparadores_que_cambian_empresa_id(conexion_desechable)) == [("cambia_empresa_id", "abasto.demo.demo_mueve")]

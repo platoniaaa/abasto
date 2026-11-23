@@ -10,7 +10,7 @@ from infra.local.levantar import detener
 from infra.local.preparar_env import preparar_env
 
 # Archivos que inicializan clústeres propios (`initdb`): necesitan el PostgreSQL portátil del equipo local.
-ARCHIVOS_CON_CLUSTER_PROPIO = ("test_levantar.py", "test_roles_sin_superusuario.py")
+ARCHIVOS_CON_CLUSTER_PROPIO = ("test_levantar.py", "test_roles_sin_superusuario.py", "test_migrar_como_supabase.py")
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

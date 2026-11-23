@@ -1,0 +1,57 @@
+import { CLAVES_WEB } from "../lib/claves_web";
+import { CORREO_PRIVACIDAD, type DocumentoLegal } from "./modelo";
+
+const parrafo = (id: string, titulo: string, texto: string) => ({ id, titulo, bloques: [{ tipo: "parrafo" as const, texto }] });
+
+export const TERMINOS: DocumentoLegal = {
+  titulo: "Términos de servicio",
+  introduccion: "Estos términos regulan el uso de Abasto, el servicio que dice a las pymes de Chile qué comprar, cuánto y cuándo.",
+  secciones: [
+    parrafo(
+      "servicio",
+      "Qué es Abasto",
+      "Abasto usa las ventas y el stock de tu empresa para sugerir qué comprar, cuánto y cuándo. Esta es una versión de prueba.",
+    ),
+    parrafo(
+      "cuenta",
+      "Tu cuenta",
+      "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes pedir la baja de tu cuenta cuando quieras desde Perfil.",
+    ),
+    parrafo(
+      "empresas",
+      "Empresas y equipo",
+      "Quien crea una empresa queda como su Administrador. El Administrador invita a su equipo, elige el rol de cada persona (Administrador, Comprador o Encargado de sucursal) y responde por quién accede a los datos de su empresa. Cada empresa ve solo sus propios datos.",
+    ),
+    parrafo(
+      "planes",
+      "Planes y límites",
+      "El plan Gratis tiene límites de sucursales, usuarios y productos. Cuando llegas a un límite, Abasto te avisa y no te deja pasar de él. El plan Pago se acuerda con el equipo de Abasto.",
+    ),
+    parrafo(
+      "datos",
+      "Tus datos",
+      "Los datos que cargas son de tu empresa. Abasto los usa solo para prestarte el servicio, no los vende y no los usa para entrenar modelos. La política de privacidad explica qué datos guardamos, por cuánto tiempo y con qué proveedores.",
+    ),
+    parrafo(
+      "uso",
+      "Uso aceptable",
+      "No uses Abasto para fines ilícitos, para acceder a datos de otras empresas ni para dañar o sobrecargar el servicio.",
+    ),
+    parrafo(
+      "disponibilidad",
+      "Disponibilidad",
+      "Esta es una versión de prueba: puede tener fallas, cambios y pausas por mantención, y no garantiza continuidad.",
+    ),
+    parrafo(
+      "baja",
+      "Baja de una empresa",
+      `El Administrador puede pedir el borrado de su empresa. La empresa queda sin acceso y se borra definitivamente a los ${CLAVES_WEB.eliminacion_gracia_dias_corridos} días corridos del pedido; hasta entonces se puede cancelar.`,
+    ),
+    parrafo(
+      "cambios",
+      "Cambios en estos términos",
+      "Si cambiamos estos términos o la política de privacidad, publicamos la versión nueva en esta página y te pedimos aceptarla en tu siguiente ingreso, antes de seguir usando Abasto.",
+    ),
+    parrafo("contacto", "Ley aplicable y contacto", `Estos términos se rigen por las leyes de Chile. Para consultas, escribe a ${CORREO_PRIVACIDAD}.`),
+  ],
+};

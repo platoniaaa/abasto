@@ -7,7 +7,7 @@ import pytest
 
 from infra.ci.pruebas.test_flujos import cargar_flujo
 from infra.ci.verificaciones import VERIFICACIONES
-from infra.ci.verificar_local import MENSAJE_EN_VERDE, Correr, Orden, main, ordenes_de, verificar
+from infra.ci.verificar_local import MENSAJE_EN_VERDE, NECESITAN_BASE, Correr, Orden, main, ordenes_de, verificar
 from infra.rutas import RAIZ_REPO
 
 _RUTAS_DE_PRUEBA = re.compile(r"(?:apps/api/pruebas|infra/\w+/pruebas|packages/engine/pruebas)[\w/.]*")
@@ -74,7 +74,7 @@ def test_una_falla_corta_su_verificacion_y_se_informa_sin_cortar_las_demas() -> 
 def test_levanta_la_base_solo_si_alguna_la_necesita() -> None:
     levantadas: list[Path] = []
     verificar(
-        ("motor", "web"), base="main", con_recorridos=False, correr=lambda *_: 0, entorno={}, levantar_base=levantadas.append
+        ("motor", "calidad"), base="main", con_recorridos=False, correr=lambda *_: 0, entorno={}, levantar_base=levantadas.append
     )
     assert levantadas == []
     verificar(
@@ -116,3 +116,11 @@ def test_una_verificacion_desconocida_se_rechaza(capsys: pytest.CaptureFixture[s
 
 def test_el_mensaje_final_es_el_de_la_ficha() -> None:
     assert MENSAJE_EN_VERDE == "Verificaciones locales en verde"
+
+
+@pytest.mark.criterio("RF-ARQ-006.CA2")
+def test_la_web_necesita_base_y_corre_vitest_con_base() -> None:
+    assert "web" in NECESITAN_BASE
+    assert [o.titulo for o in ordenes_de("web", base="main", entorno={})] == [
+        "vitest", "vitest con base", "tipos de la API", "tipos de la API sin cambios",
+    ]  # fmt: skip

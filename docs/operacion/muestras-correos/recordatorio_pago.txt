@@ -1,0 +1,13 @@
+Asunto: Recordatorio: falta registrar el pago de tu plan Crecimiento
+
+Hola Ana:
+
+Todavía no registramos el pago del plan Crecimiento de Ferretería Los Aromos SpA por $95.200 IVA incluido (referencia AB-2026-0042). Vence el 27-11-2026.
+
+Si ya pagaste, envía el comprobante a pagos@abasto.example y lo revisamos. Los datos para transferir están aquí: http://localhost:3040/administracion/plan
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

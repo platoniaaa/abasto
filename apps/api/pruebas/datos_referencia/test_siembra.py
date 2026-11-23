@@ -18,6 +18,9 @@ RUTAS_00 = RUTA_00
 
 
 @pytest.mark.bd
+# Atada a la cabeza: los planes de referencia cambiaron a propósito (decisiones del 18 y 20-11-2026). La referencia B0
+# (origin/main) nunca se desplegó; desde el primer despliegue la compatibilidad se mide contra una etiqueta v*.
+@pytest.mark.cabeza_propia
 @pytest.mark.criterio("RF-BD-029.CA1")
 def test_planes_sembrados(conexion_migrada) -> None:
     gratis, pago = plan_vigente(conexion_migrada, "gratis"), plan_vigente(conexion_migrada, "pago")
@@ -38,11 +41,16 @@ def test_planes_sembrados(conexion_migrada) -> None:
         pago.ia_tope_mensual_usd,
         pago.precio_mensual_clp,
     ) == (16, 30, 50000, Decimal("30.00"), None)
+    # Premium del 18-11-2026: aprobaciones por WhatsApp o Teams (canales); el portal B2B es solo de Corporativo.
     assert (
         pago.red_multisucursal
         and pago.abastin_permanente
-        and not any((pago.onboarding_conversacional, pago.conectores, pago.canales_mensajeria, pago.cobro_en_linea))
+        and pago.canales_mensajeria
+        and pago.conectores  # 20-11-2026: Premium integra el sistema de ventas del cliente (conectores)
+        and not any((pago.onboarding_conversacional, pago.cobro_en_linea, pago.portal_b2b))
     )
+    corporativo = plan_vigente(conexion_migrada, "corporativo")
+    assert corporativo.portal_b2b and corporativo.canales_mensajeria and corporativo.conectores
 
 
 @pytest.mark.bd
@@ -100,6 +108,10 @@ def test_feriados_cubren_el_rango(conexion_migrada) -> None:
 
 
 @pytest.mark.bd
+# Atada a la cabeza: el sembrador de B0 (origin/main) re-insertaría la transición `traslado` borrador → enviado, que la
+# revisión b7e2c4a9d351 (traslados) quitó a propósito (ahora pasa por aprobado). Esa referencia nunca se desplegó, así que
+# no hay código viejo en producción que re-siembre; desde el primer despliegue la compatibilidad se mide contra una etiqueta v*.
+@pytest.mark.cabeza_propia
 @pytest.mark.criterio("RF-BD-029.CA3")
 def test_siembra_dos_veces_da_lo_mismo(base_desechable) -> None:
     with create_engine(url_sqlalchemy(base_desechable.migraciones)).begin() as conexion:
@@ -129,4 +141,5 @@ def test_migraciones_solo_siembran_referencia() -> None:
         "configuracion_plataforma",
         "transicion_permitida",
         "feriado",
+        "agenda_configuracion",  # su única fila con los valores por defecto (01 RF-PLAT-074)
     }

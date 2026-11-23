@@ -1,0 +1,230 @@
+{
+  "plan": "B1 · Cuentas, empresa y equipo",
+  "encabezado": "docs/plan/b1-partes/00-encabezado.md",
+  "regla_de_cobertura": "Cada ID o CA de la fila B1 de 08 §3.2 está en exactamente una tarea o en la tabla 'Diferidos con motivo' del encabezado. Un ID sin CA listados cubre todos sus CA salvo los diferidos. Los CA que la tabla D14 de B0 entrega a B1 se cierran en la tarea que los nombra. Las Tareas 7, 14 y 15 se dividen en sub-tareas (7a, 7b, 14a, 14b, 14c, 15a y 15b, D44); 'cadena' son las dependencias que solo ordenan las tareas que crean revisiones de Alembic (D43).",
+  "tareas": [
+    {
+      "n": 1,
+      "titulo": "Dependencias de B1 y DDL de Better Auth",
+      "slug": "dependencias-y-ddl-better-auth",
+      "deps": [],
+      "crea_revision": "sí",
+      "modelo": "sonnet",
+      "requisitos": ["06 RF-ARQ-003.CA2 (segunda fijación, D14 de B0)", "06 RF-SEG-009.CA2", "07 RF-BD-026.CA1", "07 RF-BD-026.CA8", "07 RF-BD-027.CA8 (D14 de B0)"],
+      "alcance": "Vuelve a fijar todas las versiones con la regla de 14 días (exclude-newer de uv y before de npm) y agrega better-auth, pg y @better-auth/cli (dev) a apps/web y PyJWT[crypto] a apps/api, anotando cada una en docs/operacion/versiones.md; si better-auth no es 1.7.10, vuelve a correr infra/verificaciones/rutas_better_auth.mjs y reemplaza apps/web/pruebas/rutas_better_auth_<v>.txt. Crea apps/web/src/lib/auth/esquema.ts (configuración mínima de Better Auth con organization, admin y jwt, sin twoFactor por C3, y los additionalFields user.terminos_version, user.terminos_aceptados_en y session.reautenticado_en de D15 y D29) solo para generar el DDL con `npx --no-install @better-auth/cli generate`, y la revisión de Alembic `better_auth_<version>` que aplica ese DDL copiado en apps/api/migraciones/datos/better_auth_<v>_esquema.sql dentro del esquema better_auth, más la tabla propia better_auth.bloqueo_ingreso (D29), con dueño abasto_owner y grants solo para abasto_auth (fila en matriz_grants.csv). Produce: el esquema better_auth con user, session, account, verification, organization, member, invitation, jwks, rateLimit y bloqueo_ingreso; la prueba test_esquema_better_auth_de_la_version_fijada (exige revisión nueva si cambia la versión, como la de Procrastinate); y las correcciones de 06 (RF-SEG-012, RF-ARQ-005.CA1 con reauth_en) y 07 (§3.3.4 sesion_vigente con reautenticado_en; RF-BD-026.CA1 con bloqueo_ingreso) citando C3, D15 y D29."
+    },
+    {
+      "n": 2,
+      "titulo": "Contexto C7 en la base, tablas raíz y sesiones con contexto",
+      "slug": "contexto-c7-y-tablas-raiz",
+      "deps": [1],
+      "crea_revision": "sí",
+      "modelo": "opus",
+      "requisitos": ["07 RF-BD-004", "07 RF-BD-002", "06 RF-SEG-003.CA1", "06 RF-SEG-003.CA4 (cierre del adelanto de B0)", "06 RF-SEG-003.CA5", "06 RF-SEG-003.CA6", "06 RF-SEG-004.CA1", "06 RF-SEG-004.CA2", "06 RF-SEG-004.CA3", "06 RF-SEG-004.CA5"],
+      "alcance": "Revisión que crea abasto.usuario (sin empresa_id, RLS Esp de RF-BD-006.CA5 y grant por columna) y abasto.empresa (raíz, RLS Esp de RF-BD-006.CA2, sin DELETE para roles en ejecución, CHECK de RF-BD-010.CA8), las funciones app.fijar_contexto (8 parámetros con set_config(..., true) y CONTEXTO_INVALIDO de CA4), app.sucursal_permitida, app.puede_escribir y app.es_super_admin (SECURITY DEFINER), el disparador genérico app.validar_transicion sobre transicion_permitida (P0001 TRANSICION_NO_PERMITIDA, también en inserción con _nueva) puesto en empresa, y la prueba que recorre todos los pares de cada máquina (RF-BD-002.CA4). En abasto_api/bd/adaptador.py: @dataclass(frozen=True) ContextoC7 (empresa_id, usuario_id, rol, sucursal_ids, acceso_soporte_id, es_plataforma, actor_tipo, solicitud_id), sesion_de_empresa(motor, contexto) y sesion_de_plataforma(motor, contexto) como context managers async que ejecutan app.fijar_contexto con parámetros enlazados como primera sentencia, y cambiar_contexto_a_sistema(sesion, empresa_id) solo para registro e invitación (RF-BD-004.CA7). Modelos SQLAlchemy de usuario y empresa. Pruebas: test_contexto_no_pasa_a_la_transaccion_siguiente (Review Focus 1), sin contexto 0 filas e inserción fallida, sucursal_ids vacía no da acceso, regla estática de sesiones ampliada (solo el adaptador abre transacciones)."
+    },
+    {
+      "n": 3,
+      "titulo": "Tablas de sucursales, equipo, plan y soporte con RLS",
+      "slug": "tablas-equipo-plan-soporte",
+      "deps": [2],
+      "crea_revision": "sí",
+      "modelo": "opus",
+      "requisitos": ["07 RF-BD-010", "07 RF-BD-005", "07 RF-BD-006 (salvo CA6)", "07 RF-BD-008", "06 RF-SEG-001", "01 RNF-PLAT-002.CA3"],
+      "alcance": "Revisión con sucursal, membresia, membresia_sucursal, invitacion, plan_asignado, preferencia_aviso, solicitud_plan_pago, acceso_soporte, alerta_plataforma y cambio_correo (D19), con exactamente las columnas, CHECK, únicos parciales, índices empresa_id-primero y FK compuestas de 07 §3.4.1, las políticas E, Sp, Pl, Pl-L y Esp con el texto normativo de RF-BD-005 y §3.3.5, la escritura de plan y configuracion_plataforma solo en contexto de plataforma (RF-BD-006.CA1), app.soporte_vigente (SECURITY DEFINER, clock_timestamp), y los disparadores app.exigir_administrador (diferido), app.validar_autorizacion_soporte, membresia_sucursal solo para encargado_sucursal e invitacion.sucursal_ids de la empresa; validar_transicion en membresia, invitacion, solicitud_plan_pago, acceso_soporte y alerta_plataforma. Modelos SQLAlchemy, filas en matriz_grants.csv, campos_requeridos.txt y tablas_plataforma.txt. Pruebas por CA de RF-BD-010 (dos plan_asignado vigentes 23505, segunda bodega central 23505, invitación pendiente duplicada, limites_propios inválidos, CHECK de empresa), FK compuesta que rechaza la sucursal de otra empresa (23503) y las unicidades de RNF-PLAT-002.CA3."
+    },
+    {
+      "n": 4,
+      "titulo": "Auditoría, avisos, idempotencia y envíos de correo en la base",
+      "slug": "auditoria-avisos-idempotencia",
+      "deps": [3],
+      "crea_revision": "sí",
+      "modelo": "opus",
+      "requisitos": ["07 RF-BD-020", "07 RF-BD-021 (salvo lo diferido)", "07 RF-BD-006.CA6", "06 RF-SEG-023 (salvo CA5 y CA7)", "01 RF-PLAT-100", "07 RF-BD-028.CA3 (D14 de B0)"],
+      "alcance": "Revisión con auditoria (solo inserción, RLS Esp de RF-BD-006.CA6, índices de RF-BD-021), notificacion (E, Sp, U más la permisiva de plataforma de la bandeja propia), clave_idempotencia (adelanta RF-BD-019) y envio_correo (adelanta RF-BD-031; D20), el disparador app.prohibir_cambio (TABLA_SOLO_INSERCION) en auditoria, plan, configuracion_plataforma, y la siembra de avisos_refresco_segundos (D26). En Python: abasto_api/auditoria/acciones.py (catálogo único de acciones de 01 §7.1 y 06 RF-SEG-023.CA6 como StrEnum Accion), abasto_api/auditoria/registro.py con registrar_auditoria(sesion, accion, entidad, entidad_id, antes, despues, detalle) que guarda solo los campos que cambiaron más el id, rechaza claves prohibidas (contrasena, token, token_hash, secreto) y toma actor_tipo, acceso_soporte_id y traza_id del contexto; y la auditoría de las migraciones de datos con accion mantencion.migracion_datos en apps/api/migraciones/utiles.py. Pruebas: la fila se revierte con la acción y la acción se revierte si la fila falla (CA2), UPDATE y DELETE rechazados incluso para el dueño, sin datos prohibidos en antes y despues, filas de plataforma con empresa_id nulo."
+    },
+    {
+      "n": 5,
+      "titulo": "Espejos de Better Auth, funciones de puerta y comando de super-admin",
+      "slug": "espejos-y-funciones-de-puerta",
+      "deps": [4],
+      "crea_revision": "sí",
+      "modelo": "opus",
+      "requisitos": ["07 RF-BD-026.CA2", "07 RF-BD-026.CA3", "07 RF-BD-026.CA4", "07 RF-BD-026.CA6", "07 RF-BD-026.CA7", "07 RF-BD-007 (salvo CA6)", "06 RF-SEG-004.CA4", "06 RF-SEG-009.CA3", "06 RF-SEG-009.CA5", "06 RF-SEG-009.CA6", "06 RF-SEG-033.CA5 (funciones de B1)", "06 RF-PRU-001.CA5 (D14 de B0)", "01 RF-ADM-001.CA1 (salvo restablecer la 2FA del super-admin)", "01 RF-ADM-001.CA2", "01 RF-ADM-001.CA5 (solo el registro de super_admin.inicio_sesion)", "01 RF-PLAT-004.CA8", "01 RF-PLAT-007.CA2"],
+      "alcance": "Revisión con los disparadores de puerta app.espejo_usuario (user → usuario, con correo en minúsculas, es_super_admin, terminos_version y terminos_aceptados_en, y la fila usuario.terminos_aceptados en auditoría), app.espejo_organizacion (empresa → organization con id y slug = empresa.id) y app.espejo_miembro (membresia activa → member; desactivada → se borra), app.registrar_ingreso y app.registrar_bloqueo_ingreso (D22), y las funciones de puerta app.sesion_vigente (con reautenticado_en, D15), app.empresas_del_usuario, app.buscar_invitacion (0 filas sin distinguir estado), app.resolver_acceso_soporte, app.preferencias_correo, app.cambiar_nombre_usuario, app.revocar_sesiones_usuario y app.borrar_cuenta_usuario, cada una con search_path vacío, dueña abasto_puerta y EXECUTE solo a los roles de §3.3.4 (que la tarea corrige con D22). FUNCIONES_PENDIENTES en apps/api/pruebas/catalogo_bd.py y la prueba de igualdad exacta. Comando de servidor abasto-admin (punto de entrada en apps/api/pyproject.toml): `uv run abasto-admin otorgar-super-admin <correo>` con abasto_migraciones, que exige correo verificado, respeta super_admin_max y audita usuario.super_admin_otorgado con actor_tipo sistema; ninguna ruta de la API toca es_super_admin. Pruebas contra el DDL real de la Tarea 1."
+    },
+    {
+      "n": 6,
+      "titulo": "Batería de aislamiento de datos con dos empresas",
+      "slug": "bateria-aislamiento-datos",
+      "deps": [5],
+      "cadena": [16],
+      "crea_revision": "condicional",
+      "modelo": "opus",
+      "requisitos": ["06 RF-PRU-002", "06 RF-SEG-002 (cierre de CA1 a CA6 adelantados en B0)", "06 RF-PRU-001.CA1 (texto de las políticas, D14 de B0)", "06 RF-PRU-003.CA7 (cierre del adelanto de B0)"],
+      "alcance": "Fábricas generadas desde los modelos SQLAlchemy registrados (apps/api/pruebas/datos/fabricas.py) que fallan si una tabla con empresa_id no tiene fábrica; fixture dos_empresas con A (sucursales A1 y A2, un Encargado solo con A1) y B con al menos una fila por tabla, más un acceso_soporte autorizado a A. Pruebas parametrizadas por tabla en apps/api/pruebas/aislamiento/test_comportamiento.py como abasto_api y abasto_worker: con contexto de A no ve B, insertar con B falla (42501), actualizar o borrar B afecta 0 filas, mover una fila de A a B falla; sin contexto 0 filas; plataforma ve solo las tablas Pl y las compartidas solo se escriben ahí; soporte vigente ve A, vencido dentro de una transacción ya empezada ve 0, soporte_lectura no escribe; Encargado de A1 ve solo A1 y con lista vacía 0; los tres casos de RF-PRU-002.CA8. La prueba de catálogo compara el texto de cada política con el de 07 RF-BD-005 y §3.3.5 (pg_policies normalizado). Cierra los CA de RF-SEG-002 con la matriz de grants de B1 y registra el conjunto sintético dos_empresas en infra/seeds/cargar.py para la demo."
+    },
+    {
+      "n": "7a",
+      "titulo": "Correo, buzón local, plantillas, trabajo correo.enviar y catálogo de avisos",
+      "slug": "correo-buzon-trabajo-y-catalogo",
+      "deps": [5],
+      "crea_revision": "sí",
+      "modelo": "sonnet",
+      "requisitos": ["06 RF-ARQ-010.CA4", "06 RF-ARQ-010.CA6", "06 RF-ARQ-010.CA7", "06 RF-SEG-005 (salvo lo diferido)", "06 RF-SEG-003.CA7 (trabajos y registros)", "06 RF-ARQ-001.CA5 (clave de correo de la web, D14 de B0)", "06 RF-PRU-003.CA4 (correo.enviar)", "01 RF-PLAT-114 (salvo lo diferido)"],
+      "alcance": "Sub-tarea 7a (D44): bloques A, B, C solo con avisos/catalogo.py, D, E y F de la Tarea 7 (adaptador de correo, buzón de archivos, plantillas, trabajo correo.enviar, encolado de la API con la revisión encolado_api, correo de cuenta de la web y lector del buzón). Detalle en el bloque \"Sub-tareas\" de la Tarea 7 del plan."
+    },
+    {
+      "n": "7b",
+      "titulo": "Destinatarios y emisión de avisos",
+      "slug": "destinatarios-y-emision-de-avisos",
+      "deps": ["7a"],
+      "crea_revision": "no",
+      "modelo": "sonnet",
+      "requisitos": ["01 RF-PLAT-111 (salvo CA2)", "01 RF-PLAT-112", "01 RF-PLAT-113"],
+      "alcance": "Sub-tarea 7b (D44): avisos/destinatarios.py y avisos/emision.py (emitir_evento con agrupación, preferencias y encolado después de confirmar). Detalle en el bloque \"Sub-tareas\" de la Tarea 7 del plan."
+    },
+    {
+      "n": 8,
+      "titulo": "Autenticación de la API, contexto por solicitud, permisos y tasa",
+      "slug": "autenticacion-api-y-permisos",
+      "deps": [5],
+      "crea_revision": "no",
+      "modelo": "opus",
+      "requisitos": ["06 RF-ARQ-005.CA3", "06 RF-ARQ-005.CA4", "06 RF-ARQ-005.CA5", "06 RF-ARQ-005.CA6", "07 RF-API-002.CA1", "07 RF-API-002.CA2", "07 RF-API-002.CA5 (términos pendientes)", "07 RF-API-002.CA6", "07 RF-API-002.CA8", "07 RF-API-007.CA1", "06 RF-SEG-003.CA2 (cierre del adelanto de B0)", "06 RF-SEG-003.CA3", "06 RF-SEG-012.CA2", "06 RF-SEG-012.CA3", "06 RF-SEG-017.CA2", "06 RF-SEG-017.CA3", "06 RF-SEG-017.CA4", "06 RF-SEG-017.CA5", "06 RF-SEG-026.CA4", "01 RF-PLAT-007.CA3", "01 RF-PLAT-007.CA4", "01 RF-PLAT-012.CA4", "01 RF-PLAT-040 (salvo CA2)", "01 RF-PLAT-042.CA1", "01 RF-PLAT-042.CA2", "01 RF-PLAT-042.CA3", "01 RF-ADM-001.CA3", "01 RNF-PLAT-003.CA1"],
+      "alcance": "abasto_api/autenticacion/: VerificadorToken con JWKS de la web (ABASTO_WEB_JWKS_URL, en memoria ≤ 10 min, acepta la clave anterior y la nueva durante la rotación), iss, aud = abasto-api, exp con 30 s de tolerancia, y app.sesion_vigente(sid) con la misma emp; NO_AUTENTICADO y SESION_INVALIDA sin abrir transacción. Dependencias FastAPI contexto_de_usuario, contexto_de_empresa y contexto_de_plataforma que resuelven usuario, membresía activa, rol y sucursal_ids y arman ContextoC7; el orden único de controles de RF-API-007.CA1 en un solo módulo (abasto_api/controles.py); TERMINOS_PENDIENTES salvo sesión, aceptar términos y eliminar; EMPRESA_SUSPENDIDA y EMPRESA_POR_ELIMINAR con detalle.estado; SIN_PERMISO para /api/v1/plataforma/ a quien no es super-admin; exigir_reautenticacion() con reauth_en y reautenticacion_vigencia_minutos (D15). Matriz única abasto_api/permisos.py (Accion, Actor, MATRIZ, exigir_permiso) con la tabla de 01 §3.5 y la regla por defecto de RF-PLAT-040.CA4, y su exportación apps/web/src/lib/permisos.generado.json con la prueba de igualdad (D24). Limitador de tasa en memoria por usuario y por empresa con claves tasa_* leídas de configuracion_plataforma (recarga ≤ 5 min), 429 DEMASIADAS_SOLICITUDES con Retry-After. Actualización de usuario.ultimo_acceso_en según actividad_resolucion_minutos. Utilidad de pruebas emisor_de_tokens (clave Ed25519 de prueba, JWKS servido por la fixture) y crear_sesion_ba(usuario, empresa) en apps/api/pruebas/utiles_auth.py. Pruebas del Review Focus 3 y 5."
+    },
+    {
+      "n": 9,
+      "titulo": "Límites del plan (C6), idempotencia y revisión de filas",
+      "slug": "limites-c6-idempotencia-revision",
+      "deps": ["7b", 8],
+      "crea_revision": "condicional",
+      "modelo": "opus",
+      "requisitos": ["01 RF-PLAT-060.CA1", "01 RF-PLAT-060.CA2", "01 RF-PLAT-060.CA3", "01 RF-PLAT-061", "01 RF-PLAT-062.CA1", "01 RF-PLAT-062.CA2", "01 RF-PLAT-063.CA1", "01 RF-PLAT-063.CA5 (aviso a los Administradores)", "01 RF-PLAT-063.CA6", "01 RNF-PLAT-001", "01 RNF-PLAT-002.CA1", "07 RF-API-007.CA2", "07 RF-API-007.CA3", "07 RF-API-007.CA6", "07 RF-API-005 (salvo CA5 y CA7)", "07 RF-API-006 (salvo CA4 y CA5)"],
+      "alcance": "abasto_api/planes.py con el contrato C6: funcion_habilitada(sesion, clave), limite(sesion, clave), uso(sesion, clave) con el registro CONTADORES (D32), versión vigente con app.plan_vigente, limites_propios sobre el plan, versión de Pago mientras haya una solicitud en integrando, Gratis con aviso al monitoreo si falta el plan asignado, y verificar_cupo(sesion, clave, n) que bloquea con SELECT … FOR UPDATE la fila vigente de plan_asignado y responde 409 LIMITE_PLAN_EXCEDIDO con detalle {clave, limite, uso}; emisión de empresa.limite_alcanzado una sola vez al cruzar el límite. Sin caché de valores de plan (RNF-PLAT-001.CA2 queda trivial y la prueba lo afirma). Idempotencia: dependencia con_idempotencia (Idempotency-Key UUID, 428, 409 en curso con Retry-After, 422 conflicto, repetición con Idempotency-Replayed y borrado de la clave en 5xx) sobre clave_idempotencia. Revisión de filas: campo revision y ETag en las salidas editables, If-Match obligatorio (428 REVISION_REQUERIDA salvo PUT /preferencias_aviso) y 412 REVISION_DESACTUALIZADA con detalle.revision_actual usando WHERE id AND revision. Pruebas con rutas de prueba y la de Review Focus 2 (test_dos_invitaciones_a_la_vez_en_el_limite, con dos conexiones reales y una barrera)."
+    },
+    {
+      "n": 10,
+      "titulo": "Sesión, cuenta del usuario y registro de la empresa",
+      "slug": "sesion-cuenta-y-registro",
+      "deps": ["7b", 9],
+      "crea_revision": "sí",
+      "modelo": "opus",
+      "requisitos": ["01 RF-PLAT-006.CA2", "01 RF-PLAT-008 (salvo lo diferido)", "01 RF-PLAT-010.CA2", "01 RF-PLAT-010.CA4", "01 RF-PLAT-010.CA5", "01 RF-PLAT-010.CA6", "01 RF-PLAT-012.CA1", "01 RF-PLAT-012.CA2", "01 RF-PLAT-013", "07 RF-API-008.CA2", "07 RF-API-008.CA3"],
+      "alcance": "Rutas en abasto_api/rutas/sesion.py y rutas/usuarios.py: GET /api/v1/sesion (usuario, empresa_activa con rol, sucursal_ids, plan_codigo, funciones, limites y uso de C6, empresas, terminos_pendientes, requiere_reautenticacion), POST /api/v1/usuarios/yo/aceptar_terminos (Idem), PATCH /api/v1/usuarios/yo (Rev, con app.cambiar_nombre_usuario), POST /api/v1/sesion/empresa_activa para el selector (valida la membresía y guarda usuario.ultima_empresa_id; la web activa la organización en Better Auth), POST /api/v1/usuarios/yo/eliminar (Idem, exige_reautenticacion, ULTIMO_ADMINISTRADOR, SIN_PERMISO al super-admin, correo 'Tu cuenta de Abasto fue eliminada' antes de app.borrar_cuenta_usuario y auditoría usuario.eliminado). POST /api/v1/registro (Idem) con abasto_api/empresas/crear.py: crear_empresa(sesion, datos) que cambia a contexto sistema y en una transacción crea empresa en activa con origen autoservicio, plan_asignado Gratis, sucursal principal y membresía de Administrador, recorre PASOS_AL_CREAR_EMPRESA (D21), audita y emite empresa.creada, y responde 409 YA_TIENE_EMPRESA. Regla de empresa.ultima_actividad_en de RF-PLAT-013 (solo actor usuario) aplicada al auditar. Esquemas de entrada con ModeloEntrada y salidas sin token_hash ni columnas de borrado; contrato OpenAPI y tipos de la web regenerados."
+    },
+    {
+      "n": 11,
+      "titulo": "Datos de la empresa y sucursales",
+      "slug": "empresa-y-sucursales",
+      "deps": [10],
+      "cadena": [12],
+      "crea_revision": "condicional",
+      "modelo": "sonnet",
+      "requisitos": ["01 RF-PLAT-011 (salvo lo diferido)", "01 RF-PLAT-020 (salvo CA6 y CA7)", "01 RF-PLAT-022 (salvo lo diferido)"],
+      "alcance": "Rutas GET y PATCH /api/v1/empresa (Rev; Comprador lee, Encargado 403 SIN_PERMISO; RUT con o sin puntos validado por módulo 11 y guardado normalizado como 76123456-K, 422 RUT_INVALIDO; enums de rubro y sistema_ventas con sistema_ventas_detalle; auditoría empresa.datos_actualizados con antes y después; CLP, America/Santiago y es-CL fijos; RUT repetido permitido) y GET, POST, GET {id} y PATCH {id} /api/v1/sucursales (Idem en POST, Rev en PATCH; Encargado ve solo las suyas; código de 1 a 20 con letras, números, guion y guion bajo; region_codigo de las 16 regiones; CONFLICTO_UNICIDAD con detalle.restriccion para código o nombre repetidos sin mayúsculas; verificar_cupo en crear y reactivar; desactivar con SUCURSAL_UNICA y ENCARGADO_SIN_SUCURSAL; eliminar marcando eliminado_en con la comprobación de datos que crece por bloque; auditoría sucursal.creada, actualizada, desactivada, reactivada y eliminada). abasto_api/rut.py con normalizar_rut y rut_valido. Las pruebas de creación usan limites_propios con 3 sucursales (D28)."
+    },
+    {
+      "n": 12,
+      "titulo": "Invitaciones y membresías",
+      "slug": "invitaciones-y-membresias",
+      "deps": ["7b", 10],
+      "crea_revision": "sí",
+      "modelo": "opus",
+      "requisitos": ["01 RF-PLAT-030", "01 RF-PLAT-031 (salvo CA4)", "01 RF-PLAT-032 (salvo la parte diferida de CA4)", "01 RF-PLAT-033 (salvo CA6 y CA7)", "01 RF-PLAT-034 (salvo la parte de 2FA de CA4)", "01 RF-ADM-001.CA4", "01 RNF-PLAT-002.CA2", "06 RF-SEG-012.CA1 (dar o quitar el rol Administrador; baja de la cuenta)", "06 RF-SEG-033.CA3", "07 RF-API-008.CA4"],
+      "alcance": "Rutas GET y POST /api/v1/invitaciones (Idem; rol y sucursal_ids; reautenticación si el rol es administrador; verificar_cupo de limite_usuarios contando invitaciones pendientes no vencidas; YA_ES_MIEMBRO, INVITACION_PENDIENTE_EXISTE, ENCARGADO_SIN_SUCURSAL; encola correo.enviar; tasa_invitaciones_por_dia), POST {id}/reenviar y {id}/revocar (Idem, Rev; reenviar de una vencida verifica cupo), POST /api/v1/invitaciones/aceptar (token → app.buscar_invitacion(sha256), INVITACION_NO_VIGENTE, CORREO_NO_COINCIDE, empresa suspendida o límite bajado, sucursales que siguen activas, super-admin rechazado con el texto de RF-ADM-001.CA4; cambia a contexto sistema, crea membresía y membresia_sucursal, pasa la invitación a aceptada, audita y emite invitacion.aceptada). Vencimiento lógico: vence_en pasado se trata como vencida al contar y al aceptar. GET /api/v1/membresias, PATCH {id} (rol y sucursales; ACCION_SOBRE_SI_MISMO, ULTIMO_ADMINISTRADOR, ENCARGADO_SIN_SUCURSAL; reautenticación si el rol cambia hacia o desde administrador), POST {id}/desactivar y {id}/activar (Idem, Rev; la activación verifica cupo); el disparador app.espejo_miembro deja Better Auth al día. Corrige en 01 los textos 'da el código 2FA' de RF-PLAT-030.CA1, 033.CA2 y 034.CA4 citando C3 (D15). Prueba test_dos_administradores_se_desactivan_a_la_vez y test_dar_rol_administrador_exige_reautenticacion."
+    },
+    {
+      "n": 13,
+      "titulo": "Auditoría, bandeja de avisos y barrido de permisos por ruta",
+      "slug": "auditoria-avisos-y-barrido",
+      "deps": [11, 12],
+      "crea_revision": "condicional",
+      "modelo": "opus",
+      "requisitos": ["06 RF-SEG-024.CA1", "06 RF-SEG-024.CA3", "06 RF-SEG-024.CA5", "01 RF-PLAT-101.CA3", "01 RNF-PLAT-003.CA2", "06 RF-PRU-003.CA1", "06 RF-PRU-003.CA2", "07 RF-API-008.CA1", "07 RF-API-008.CA6"],
+      "alcance": "GET /api/v1/auditoria (Administrador; paginada sin total con los filtros entidad, entidad_id, accion, actor_usuario_id, actor_tipo, acceso_soporte_id, instante_desde e instante_hasta; nombre del actor y 'Usuario eliminado'; texto en palabras de cada acción desde abasto_api/auditoria/acciones.py con el código cuando falta), sin ninguna ruta que edite o borre. GET /api/v1/notificaciones (filtro no_leidas, empresa de cada aviso), POST {id}/marcar_leida, POST marcar_todas_leidas, GET y PUT /api/v1/preferencias_aviso (eventos que el rol puede recibir en alguna empresa, con es_obligatorio y por_defecto; 422 VALIDACION para un obligatorio). Barrido apps/api/pruebas/aislamiento/test_rutas.py que lee el contrato OpenAPI y llama cada ruta con cada actor de la matriz (Administrador, Comprador, Encargado, usuario sin empresa, super-admin) y compara con abasto_api/permisos.py y 01 §3.5; cada ruta con id se llama como A con un id de B y debe dar 404 sin cambios en la base; cada ruta /api/v1/plataforma/ con un no super-admin da 403; una ruta del contrato sin caso hace fallar la prueba de cobertura. Comprueba que ninguna salida trae token_hash, token ni columnas internas."
+    },
+    {
+      "n": "14a",
+      "titulo": "Better Auth en la web: base de pruebas, configuración y token EdDSA",
+      "slug": "better-auth-base-y-token",
+      "deps": [5, "7a"],
+      "crea_revision": "no",
+      "modelo": "opus",
+      "requisitos": ["06 RF-SEG-009.CA1 (sin twoFactor, C3)", "06 RF-SEG-009.CA4", "06 RF-ARQ-005.CA1", "06 RF-ARQ-005.CA2", "06 RF-ARQ-006.CA2 (conexión local de abasto_auth sin sentencias preparadas; pooler en la fase nube)", "06 RNF-SEG-001.CA4 (D14 de B0)"],
+      "alcance": "Sub-tarea 14a (D44): base de pruebas con Postgres para Vitest, entorno (completar_env, CI), claves generadas, configuración, servidor.ts con el token EdDSA y payloadDelToken, sesion.ts y el cliente api.ts. Detalle en el bloque \"Sub-tareas\" de la Tarea 14 del plan."
+    },
+    {
+      "n": "14b",
+      "titulo": "Better Auth en la web: manejador, rutas cerradas, Origin, errores y tasa",
+      "slug": "better-auth-manejador-y-lista-cerrada",
+      "deps": ["14a"],
+      "crea_revision": "no",
+      "modelo": "opus",
+      "requisitos": ["06 RF-SEG-017.CA1", "06 RF-SEG-033.CA1", "06 RF-SEG-033.CA2", "06 RF-SEG-018.CA2 (D14 de B0)", "07 RF-BD-026.CA5"],
+      "alcance": "Sub-tarea 14b (D44): manejador de /api/auth con la lista cerrada, Origin obligatorio, formato único de errores y tasa, y las correcciones de 06 RF-SEG-033.CA1 y 07 RF-BD-026.CA5. Detalle en el bloque \"Sub-tareas\" de la Tarea 14 del plan."
+    },
+    {
+      "n": "14c",
+      "titulo": "Better Auth en la web: contraseña, bloqueo, reautenticación, sesiones, cookies y Google",
+      "slug": "better-auth-credenciales",
+      "deps": ["14b"],
+      "crea_revision": "no",
+      "modelo": "opus",
+      "requisitos": ["06 RF-SEG-010 (salvo lo diferido)", "06 RF-SEG-013"],
+      "alcance": "Sub-tarea 14c (D44): contraseña, bloqueo por cuenta, reautenticación, sesiones del super-admin, cookies, términos al registrarse y Google sin tokens. Detalle en el bloque \"Sub-tareas\" de la Tarea 14 del plan."
+    },
+    {
+      "n": "15a",
+      "titulo": "Componentes base y estilos de la web",
+      "slug": "componentes-base",
+      "deps": [1],
+      "crea_revision": "no",
+      "modelo": "sonnet",
+      "requisitos": [],
+      "alcance": "Sub-tarea 15a (D44): globals.css con la paleta de la maqueta y los componentes base Boton, Campo, Formulario, Aviso, Dialogo y Tabla, con errores_api.ts y formulario.ts. Detalle en el bloque \"Sub-tareas\" de la Tarea 15 del plan."
+    },
+    {
+      "n": "15b",
+      "titulo": "Armazón de la web, menú por rol, campana y páginas legales",
+      "slug": "armazon-menu-y-legales",
+      "deps": [8, "14c", "15a"],
+      "crea_revision": "no",
+      "modelo": "sonnet",
+      "requisitos": ["01 RF-PLAT-041.CA1", "01 RF-PLAT-041.CA3", "01 RF-PLAT-040.CA2", "01 RF-PLAT-012.CA3", "01 RF-PLAT-007.CA1", "06 RF-SEG-026.CA1", "06 RF-SEG-026.CA2"],
+      "alcance": "Sub-tarea 15b (D44): armazón, menú por rol, campana, sesión, empresa activa, claves de la web y páginas legales. Detalle en el bloque \"Sub-tareas\" de la Tarea 15 del plan."
+    },
+    {
+      "n": 16,
+      "titulo": "Pantallas de cuenta: registro, entrada, correo, contraseña, empresa e invitación",
+      "slug": "pantallas-de-cuenta",
+      "deps": [10, 12, "15b"],
+      "cadena": [13],
+      "crea_revision": "sí",
+      "modelo": "sonnet",
+      "requisitos": ["01 RF-PLAT-001", "01 RF-PLAT-002 (salvo CA5)", "01 RF-PLAT-003", "01 RF-PLAT-004 (salvo la parte de 2FA de CA1 y CA8)", "01 RF-PLAT-005 (salvo CA4)", "01 RF-PLAT-006.CA1 (salvo 2FA)", "01 RF-PLAT-006.CA3", "01 RF-PLAT-006.CA4", "01 RF-PLAT-006.CA6", "01 RF-PLAT-010.CA1", "06 RF-SEG-026.CA3"],
+      "alcance": "Páginas /registro (nombre de 2 a 80, correo, contraseña, casilla de términos nunca marcada; 'Revisa tu correo' con 'Reenviar correo'; correo invitado fijo cuando viene de una invitación), /entrar (correo y contraseña; 'Continuar con Google' solo con Google configurado; mensajes de CREDENCIALES_INVALIDAS, CORREO_NO_VERIFICADO con 'Reenviar', empresa suspendida, por eliminar y membresía desactivada), /verificar-correo (enlace vigente, vencido o usado con 'Enviar un enlace nuevo'), /recuperar-contrasena y su aplicación (mensaje que no revela la cuenta, enlace de 60 min, cierre de sesiones), /terminos-pendientes ('Actualizamos nuestros términos' con 'Acepto'), /crear-empresa (invitaciones pendientes con 'Aceptar' primero, nombre de 2 a 80; activa la organización y lleva a /inicio), /invitacion/[token] (empresa, rol, quién invitó y vencimiento con 'Crear cuenta', 'Entrar' y 'Continuar con Google'; CORREO_NO_COINCIDE e INVITACION_NO_VIGENTE con sus textos) y /perfil (nombre editable, correo de solo lectura con el texto del correo de contacto, métodos de entrada vinculados, empresas con su rol, cambio de contraseña con la actual y cierre de las otras sesiones, 'Eliminar mi cuenta' con reautenticación). Todo con acciones de servidor; ningún token llega al navegador. Pruebas Vitest con el buzón local y el proveedor Google simulado, y Playwright de registro, verificación, entrada, recuperación y salida."
+    },
+    {
+      "n": 17,
+      "titulo": "Pantallas de empresa, sucursales, equipo, auditoría y avisos",
+      "slug": "pantallas-de-configuracion-y-avisos",
+      "deps": [11, 12, 13, 16],
+      "crea_revision": "no",
+      "modelo": "sonnet",
+      "requisitos": ["01 RF-PLAT-063.CA2", "01 RF-PLAT-063.CA3", "01 RF-PLAT-063.CA4", "01 RF-PLAT-101.CA1", "01 RF-PLAT-101.CA2", "01 RF-PLAT-101.CA4", "01 RF-PLAT-110", "01 RF-PLAT-111.CA2", "01 RF-PLAT-012.CA5"],
+      "alcance": "Páginas /configuracion/empresa (formulario de RF-PLAT-011 con If-Match, solo lectura para el Comprador), /configuracion/sucursales (lista con uso y límite '1 de 1', crear, editar con la advertencia del cambio de código, desactivar, reactivar y eliminar, con 'Agregar sucursal' deshabilitado en el límite), /configuracion/usuarios (membresías con rol, sucursales, estado y último acceso; invitaciones pendientes con quién invitó, vencimiento, 'No pudimos enviar el correo', 'Reenviar' y 'Revocar'; invitar con rol y sucursales; cambiar rol o sucursales y dar el rol Administrador pidiendo la contraseña en un diálogo y repitiendo la acción, o volviendo a entrar con Google), /auditoria (tabla de lo más nuevo a lo más antiguo con quién en palabras, acción en palabras, sobre qué y antes → después, con los filtros de RF-PLAT-101.CA2), /avisos (bandeja con texto, empresa, fecha y no leído, 'Solo no leídos', abrir cambia de empresa si hace falta y muestra 'Ya no tienes acceso a este elemento.' si corresponde, 'Marcar todo como leído') y /perfil/avisos (preferencias con 'También por correo' y obligatorios bloqueados con su texto). Mensajes de límite según rol y plan con 'Quiero el plan Pago' que en B1 lleva a una página que dice que llega en B2. Idempotency-Key generada en el servidor por envío de formulario. Pruebas Vitest y Playwright por pantalla."
+    },
+    {
+      "n": 18,
+      "titulo": "Recorrido completo en local y demo de cierre de B1",
+      "slug": "recorrido-y-demo-b1",
+      "deps": [6, 13, 17],
+      "crea_revision": "no",
+      "modelo": "opus",
+      "requisitos": ["Demo de la fila B1 de 08 §3.2", "08 RF-ETP-010.CA1 (fila B1 de 08 §3.2 corregida con los diferidos)", "08 RF-ETP-020.CA1 (cada CA de B1 con prueba o diferido)"],
+      "alcance": "Recorrido Playwright pruebas_e2e/pruebas/b1.spec.ts contra la API, el trabajador en proceso y la web levantados en local, leyendo el buzón: dos pymes se registran con correo y verifican, crean su empresa en Gratis; el Administrador de la primera invita a un Comprador y a un Encargado (la segunda invitación choca con el límite de 2 usuarios y muestra el mensaje de Gratis); se acepta la invitación del Comprador; para darle el rol Administrador se pide la contraseña y, sin ella o vencida, nada cambia; cada empresa ve solo lo suyo (URL con un id de la otra da 404); la auditoría y la bandeja muestran lo hecho. Prueba test_cada_criterio_de_b1_tiene_prueba_o_diferido que lee el encabezado y las marcas criterio. Corrige la fila B1 de 08 §3.2 con la tabla de diferidos, actualiza docs/plan/README.md (estado de B1) y deja el guion de la demo en docs/operacion/demo-b1.md con los comandos de Git Bash. Requiere del fundador: crear el cliente OAuth de Google (pregunta 71, plan sin costo) con el retorno http://localhost:3000/api/auth/callback/google, escribir él mismo GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en su .env y hacer la entrada real con Google de la segunda pyme; si no lo hace, la demo anota 'Google: pendiente del fundador' y B1 se cierra con la entrada simulada (D17). También ejecuta él `uv run abasto-admin otorgar-super-admin <su correo de prueba>` para ver que una ruta de /plataforma responde según RF-ADM-001.CA3."
+    }
+  ]
+}

@@ -64,16 +64,19 @@ def test_el_rechazo_por_tamano_lleva_la_cabecera_de_solicitud(cliente_migrado: T
 
 
 @pytest.mark.criterio("RF-API-001.CA6", "RF-SEG-018.CA7")
-def test_contrato_publicado_salvo_en_produccion(cliente_migrado: TestClient, config_migrada: Configuracion) -> None:
-    assert cliente_migrado.get("/api/v1/openapi.json").status_code == 200
-    with cliente_de(crear_aplicacion(config_migrada.model_copy(update={"ambiente": "produccion"}))) as c:
-        assert (c.get("/api/v1/openapi.json").status_code, c.get("/api/v1/docs").status_code) == (404, 404)
+def test_contrato_publicado_solo_en_local(config_migrada: Configuracion) -> None:
+    """El mapa de la API solo se publica en local (revisión de seguridad B1); el archivo `openapi.json` sigue en el repo."""
+    with cliente_de(crear_aplicacion(config_migrada.model_copy(update={"ambiente": "local"}))) as c:
+        assert (c.get("/api/v1/openapi.json").status_code, c.get("/api/v1/docs").status_code) == (200, 200)
+    for ambiente in ("ci", "pruebas", "produccion"):
+        with cliente_de(crear_aplicacion(config_migrada.model_copy(update={"ambiente": ambiente}))) as c:
+            assert (c.get("/api/v1/openapi.json").status_code, c.get("/api/v1/docs").status_code) == (404, 404)
 
 
 @pytest.mark.criterio("RF-API-001.CA1")
 def test_todas_las_rutas_bajo_api_v1(config_migrada: Configuracion) -> None:
     """Revisa las rutas planas de la aplicación (contrato y documentación) y las del contrato, donde están las incluidas."""
-    app = crear_aplicacion(config_migrada)
+    app = crear_aplicacion(config_migrada.model_copy(update={"ambiente": "local"}))
     planas = [ruta.path for ruta in app.routes if hasattr(ruta, "path")]
     del_contrato = list(app.openapi()["paths"])
     assert "/api/v1/salud" in del_contrato and "/api/v1/openapi.json" in planas

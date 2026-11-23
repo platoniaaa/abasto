@@ -127,6 +127,50 @@ Corre en local el equivalente de las 9 verificaciones de `verificaciones.yml`, s
 
 Las pruebas sueltas: `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`, y para la web `npm run prueba -w apps/web`, `npm run lint -w apps/web` y `npm run tipos -w apps/web`.
 
+**Si Windows bloquea el Python del `.venv`.** En el equipo del fundador, el Control inteligente de aplicaciones de Windows bloquea `.venv/Scripts/python.exe` y `uv run python` falla con «Una directiva de Control de aplicaciones bloqueó este archivo». No se toca esa protección: `infra/local/py.sh` (Git Bash) y `infra/local/py.ps1` (PowerShell) corren el intérprete base de uv que nombra `.venv/pyvenv.cfg`, con los paquetes del `.venv` por `PYTHONPATH`, y usan el del `.venv` cuando sí corre. Reemplazan a `uv run python` (antes, `uv sync --frozen`):
+
+```bash
+sh infra/local/py.sh -m pytest -p no:xdist apps/api/tests/cuentas   # una carpeta, sin paralelismo
+sh infra/local/py.sh -m infra.local.levantar
+```
+
+Los ganchos de Git, `levantar_3010.ps1` y `levantar_abasto.ps1` ya lo usan. `ABASTO_PY_BASE=1` fuerza el intérprete base.
+
+## Prototipo del flujo de compra (solo local)
+
+Con la base levantada (sección 2), en Git Bash:
+
+```bash
+uv run --env-file .env python -m infra.seeds.prototipo            # 3 empresas ficticias y planillas; --limpiar parte de cero
+uv run --env-file .env abasto-api                                 # terminal 1
+set -a; . ./.env; set +a; export ABASTO_VERSION=local             # terminal 2
+npm run build -w apps/web && npm run start -w apps/web -- -p 3000
+```
+
+Abre `http://localhost:3000/entrar-local` (404 fuera del ambiente local) y sube, en orden, las planillas de `docs/datos_prueba/<empresa>/`. Las cuentas generadas quedan en `.local/credenciales_prueba.json`, fuera de git. El recorrido en navegador es `pruebas_e2e/recorrido_cliente_local.mjs` (abajo); las descargas en Excel y PDF las prueba `apps/api/pruebas/cuentas/test_flujo_compra.py`.
+
+## Recorrido de un cliente nuevo (solo local)
+
+Con la base levantada, en PowerShell: `powershell -ExecutionPolicy Bypass -File infra/local/levantar_3010.ps1 -Construir` deja la API en 8010 y la web en 3010 (`BETTER_AUTH_URL` coherente). Abre `http://localhost:3010/registro`. En local, el enlace de verificación aparece en pantalla. `/entrar-local` sigue como atajo.
+
+**Lanzador de doble clic.** `infra/local/levantar_abasto.cmd` abre su propia ventana y levanta, en orden, el PostgreSQL de este worktree (`postgres.exe` directo, en el `BD_PUERTO` de `.env`), la API en 8010, el trabajador y la web en 3010; compila la web si no hay compilación. Lo que ya escucha no se vuelve a levantar. Como no dependen de la sesión de Claude ni de otra terminal, siguen corriendo al cerrar la ventana. Para recompilar: `levantar_abasto.cmd -Construir` desde una terminal. Registros en `.local/logs` y `.local/pg`.
+
+**Abastin.** Lee `ANTHROPIC_API_KEY` del entorno de la API; la clave nunca va en un archivo. En esa misma terminal: `$env:ANTHROPIC_API_KEY = "<tu clave>"`, detén el proceso de 8010 y vuelve a correr el script. Sin clave, el panel muestra un aviso y el resto funciona.
+
+`node pruebas_e2e/recorrido_cliente_local.mjs` recorre todo en un navegador (`BASE`, `CAPTURAS`).
+
+## Panel del fundador (solo local)
+
+La marca de super-admin no se da desde la web ni la API: solo con el comando `abasto-admin`, que corre con `BD_MIGRACIONES_URL` y exige una cuenta que ya existe, con el correo verificado y sin empresas (01 RF-ADM-001.CA1).
+
+1. Crea la cuenta del fundador. Con tu correo real: regístrate en `/registro`, abre el enlace de verificación (en local aparece en pantalla) y **no** crees una empresa. Para una cuenta de prueba: `uv run --env-file .env python -m infra.seeds.fundador_local` deja `fundador@abasto.test` verificada y su contraseña en `.local/credenciales_prueba.json`.
+2. Dale la marca: `uv run --env-file .env abasto-admin otorgar-super-admin <correo>`. Responde `Listo: <correo> ahora es super-admin (n de m).`; repetirlo no cambia nada.
+3. Entra en `/entrar` con esa cuenta (o en `/entrar-local`, botón «Entrar a Panel del fundador»): vas directo a `/plataforma`.
+
+El panel muestra empresas, solicitudes de plan Pago (agendar, integrar, activar a mano, descartar), la integración del sistema de ventas y el acceso de soporte. Para ver datos de una empresa, pide el acceso en su ficha; un Administrador lo autoriza en «Plan y soporte» y recién ahí aparece «Entrar en modo soporte». `powershell -ExecutionPolicy Bypass -File infra/local/levantar_3030.ps1 -Construir` levanta esta rama en 8030 y 3030.
+
+Comprador digital (05 §3.15): `powershell -ExecutionPolicy Bypass -File infra/local/levantar_3040.ps1 -Construir` levanta la API en 8040, el trabajador (revisión diaria de Abastin y correos de OC) y la web en 3040. La bandeja está en `/abastin`; el recorrido es `CANAL=msedge BASE=http://localhost:3040 node pruebas_e2e/recorrido_comprador_digital.mjs`.
+
 ## 5. Más documentación
 
 - `docs/operacion/versiones.md`: versiones fijadas y la regla de los 14 días.

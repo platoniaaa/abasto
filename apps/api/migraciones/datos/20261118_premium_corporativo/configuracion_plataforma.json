@@ -1,0 +1,29 @@
+{
+  "precios_planes": {
+    "valor": {
+      "moneda": "UF",
+      "iva_incluido": false,
+      "planes": {
+        "una_sucursal": {
+          "mensual_uf": 2,
+          "sucursal_adicional_uf": null,
+          "puesta_en_marcha_uf": 0,
+          "puesta_en_marcha_gratis_anual": false
+        },
+        "pago": {
+          "mensual_uf": 4,
+          "sucursal_adicional_uf": 1,
+          "puesta_en_marcha_uf": 5,
+          "puesta_en_marcha_gratis_anual": true
+        },
+        "corporativo": {
+          "mensual_uf": null,
+          "sucursal_adicional_uf": null,
+          "puesta_en_marcha_uf": 5,
+          "puesta_en_marcha_gratis_anual": true
+        }
+      }
+    },
+    "motivo": "Precios de Premium y Corporativo; Corporativo a conversar hasta que el fundador lo fije (18-11-2026)"
+  }
+}

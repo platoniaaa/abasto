@@ -1,0 +1,472 @@
+"""Tablas del prototipo del flujo de compra (nombres de 07; solo las columnas que el flujo necesita)."""
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import (
+    ARRAY,
+    CheckConstraint,
+    Computed,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    Numeric,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import TIMESTAMP
+
+from abasto_api.modelos.base import Base
+from abasto_api.modelos.bloques import BloqueAutoriaEditable, BloqueAutoriaInsercion, BloqueBorradoLogico, BloqueEmpresa
+from abasto_api.modelos.tipos import CANTIDAD, CORREO, DIAS_HABILES, FRACCION, MONTO_CLP
+
+_UUID_AUTOMATICO = text("gen_random_uuid()")
+_AHORA = text("now()")
+_INFO = {"info": {"modulo": "compras"}}
+_MAESTROS = {"info": {"modulo": "maestros"}}
+_CARGAS = {"info": {"modulo": "cargas"}}
+_MOTOR = {"info": {"modulo": "motor"}}
+
+
+def _fk(columna: str, tabla: str) -> ForeignKeyConstraint:
+    return ForeignKeyConstraint(["empresa_id", columna], [f"abasto.{tabla}.empresa_id", f"abasto.{tabla}.id"])
+
+
+class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
+    """Proveedor con su plazo en días corridos y el mínimo y múltiplo que valen para sus productos."""
+
+    __tablename__ = "proveedor"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        CheckConstraint("plazo_declarado_dias_corridos >= 0", name="plazo_positivo"),
+        CheckConstraint("moq_defecto >= 0", name="moq_no_negativo"),
+        CheckConstraint("multiplo_defecto > 0", name="multiplo_positivo"),
+        CheckConstraint("canal_pedido IN ('correo', 'whatsapp', 'portal')", name="canal_pedido_valido"),
+        CheckConstraint("whatsapp_pedidos ~ '^\\+[1-9][0-9]{7,14}$'", name="whatsapp_pedidos_formato"),
+        CheckConstraint("portal_url ~ '^https?://' AND char_length(portal_url) <= 500", name="portal_url_formato"),
+        CheckConstraint("dias_pedido <@ '{1,2,3,4,5,6,7}'::smallint[]", name="dias_pedido_validos"),
+        CheckConstraint("cada_dias_habiles > 0", name="cada_dias_habiles_positivo"),
+        Index("uq_proveedor_codigo", "empresa_id", "codigo", unique=True, postgresql_where=text("eliminado_en IS NULL")),
+        _MAESTROS,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    codigo: Mapped[str] = mapped_column(Text)
+    nombre: Mapped[str] = mapped_column(Text)
+    plazo_declarado_dias_corridos: Mapped[int]
+    moq_defecto: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
+    multiplo_defecto: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("1"))
+    correo_pedidos: Mapped[str | None] = mapped_column(CORREO)
+    canal_pedido: Mapped[str] = mapped_column(Text, server_default=text("'correo'"))
+    """`correo`, `whatsapp` o `portal`: por dónde sale la OC aprobada (decisión del fundador del 18-11-2026)."""
+    whatsapp_pedidos: Mapped[str | None] = mapped_column(Text)
+    portal_url: Mapped[str | None] = mapped_column(Text)
+    monto_minimo_clp: Mapped[Decimal] = mapped_column(MONTO_CLP, server_default=text("0"))
+    costo_flete_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    dias_pedido: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
+    """Días de la semana en que toma pedidos, ISO (1 = lunes): R y E de 03 RF-MOT-013."""
+    cada_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
+    es_importado: Mapped[bool] = mapped_column(server_default=text("false"))
+
+
+class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
+    """Producto de la empresa; el costo es por unidad base, en CLP sin IVA."""
+
+    __tablename__ = "producto"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        CheckConstraint("costo_unitario_clp >= 0", name="costo_no_negativo"),
+        CheckConstraint(
+            "estado_ciclo_vida IN ('activo', 'descontinuado', 'liquidacion', 'reemplazado', 'solo_a_pedido')",
+            name="estado_ciclo_vida_valido",
+        ),
+        CheckConstraint("precio_venta_clp >= 0", name="precio_no_negativo"),
+        CheckConstraint("piso >= 0", name="piso_no_negativo"),
+        CheckConstraint("vida_util_dias_corridos > 0", name="vida_util_positiva"),
+        Index("uq_producto_codigo", "empresa_id", "codigo", unique=True, postgresql_where=text("eliminado_en IS NULL")),
+        Index("ix_producto_empresa_id_codigo_normalizado", "empresa_id", "codigo_normalizado"),
+        _MAESTROS,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    codigo: Mapped[str] = mapped_column(Text)
+    codigo_normalizado: Mapped[str] = mapped_column(Text, Computed("upper(btrim(codigo))", persisted=True))
+    descripcion: Mapped[str | None] = mapped_column(Text)
+    unidad_base: Mapped[str] = mapped_column(Text, server_default=text("'unidad'"))
+    costo_unitario_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    es_critico: Mapped[bool] = mapped_column(server_default=text("false"))
+    estado_ciclo_vida: Mapped[str] = mapped_column(Text, server_default=text("'activo'"))
+    es_estacional_declarado: Mapped[bool] = mapped_column(server_default=text("false"))
+    es_fraccionable: Mapped[bool] = mapped_column(server_default=text("false"))
+    es_kit_virtual: Mapped[bool] = mapped_column(server_default=text("false"))
+    es_importado: Mapped[bool] = mapped_column(server_default=text("false"))
+    precio_venta_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    venta_mensual_esperada: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    piso: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    vida_util_dias_corridos: Mapped[int | None] = mapped_column(Integer)
+
+
+class ProductoProveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
+    """El proveedor principal de un producto. `moq` o `multiplo` nulos toman el valor del proveedor."""
+
+    __tablename__ = "producto_proveedor"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        _fk("producto_id", "producto"),
+        _fk("proveedor_id", "proveedor"),
+        CheckConstraint("moq >= 0", name="moq_no_negativo"),
+        CheckConstraint("multiplo > 0", name="multiplo_positivo"),
+        CheckConstraint("factor > 0", name="factor_positivo"),
+        Index(
+            "uq_producto_proveedor_principal",
+            "empresa_id",
+            "producto_id",
+            unique=True,
+            postgresql_where=text("es_principal AND eliminado_en IS NULL"),
+        ),
+        Index("ix_producto_proveedor_empresa_id_proveedor_id", "empresa_id", "proveedor_id"),
+        _MAESTROS,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    producto_id: Mapped[UUID]
+    proveedor_id: Mapped[UUID]
+    moq: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    multiplo: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    es_principal: Mapped[bool] = mapped_column(server_default=text("true"))
+    factor: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    unidad_compra: Mapped[str | None] = mapped_column(Text)
+    costo_compra_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+
+
+class Venta(BloqueEmpresa, Base):
+    """Unidades vendidas por día, con su signo: una devolución va en negativo."""
+
+    __tablename__ = "venta"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        _fk("sucursal_id", "sucursal"),
+        _fk("producto_id", "producto"),
+        Index("ix_venta_empresa_id_sucursal_id_producto_id_fecha", "empresa_id", "sucursal_id", "producto_id", "fecha"),
+        Index("ix_venta_empresa_id_fecha", "empresa_id", "fecha"),
+        _CARGAS,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    sucursal_id: Mapped[UUID]
+    producto_id: Mapped[UUID]
+    fecha: Mapped[date]
+    cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)
+    creado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
+    es_venta_especial: Mapped[bool] = mapped_column(server_default=text("false"))
+    granularidad: Mapped[str] = mapped_column(Text, server_default=text("'dia'"))
+    """`dia` o `mes` (una venta mensual repartida en los días del mes, 02 §3.4.1)."""
+
+
+class FotoStock(BloqueEmpresa, Base):
+    """Stock al cierre de `fecha_datos`; puede ser negativo tal como llega."""
+
+    __tablename__ = "foto_stock"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        UniqueConstraint("empresa_id", "sucursal_id", "producto_id", "fecha_datos"),
+        Index("ix_foto_stock_empresa_id_fecha_datos", "empresa_id", "fecha_datos"),
+        _fk("sucursal_id", "sucursal"),
+        _fk("producto_id", "producto"),
+        _CARGAS,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    sucursal_id: Mapped[UUID]
+    producto_id: Mapped[UUID]
+    fecha_datos: Mapped[date]
+    stock_fisico: Mapped[Decimal] = mapped_column(CANTIDAD)
+    creado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
+
+
+class CorridaMotor(BloqueEmpresa, BloqueAutoriaInsercion, Base):
+    """Un cálculo: la fecha de corte y los parámetros elegidos. La vigente es la última."""
+
+    __tablename__ = "corrida_motor"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        Index("ix_corrida_motor_empresa_id_creado_en", "empresa_id", "creado_en"),
+        _MOTOR,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    fecha_corte: Mapped[date]
+    dias_ventana: Mapped[int]
+    nivel_servicio: Mapped[Decimal] = mapped_column(FRACCION)
+    dias_recientes: Mapped[int]
+    dias_cobertura: Mapped[int]
+    configuracion_version: Mapped[int | None]
+    """La versión de `configuracion_motor` que usó (03 RF-MOT-140.CA5)."""
+
+
+class ResultadoMotor(BloqueEmpresa, Base):
+    """Lo que el cálculo dijo de un producto × sucursal, con los números de su explicación."""
+
+    __tablename__ = "resultado_motor"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        UniqueConstraint("corrida_id", "producto_id", "sucursal_id"),
+        _fk("corrida_id", "corrida_motor"),
+        _fk("producto_id", "producto"),
+        _fk("sucursal_id", "sucursal"),
+        _fk("proveedor_id", "proveedor"),
+        _MOTOR,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    corrida_id: Mapped[UUID]
+    producto_id: Mapped[UUID]
+    sucursal_id: Mapped[UUID]
+    proveedor_id: Mapped[UUID | None]
+    dd: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    sigma: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    plazo_dias_corridos: Mapped[int | None]
+    stock_fisico: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    transito: Mapped[Decimal] = mapped_column(CANTIDAD)
+    posicion_inventario: Mapped[Decimal] = mapped_column(CANTIDAD)
+    stock_seguridad: Mapped[Decimal] = mapped_column(CANTIDAD)
+    punto_pedido: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    nivel_objetivo: Mapped[Decimal] = mapped_column(CANTIDAD)
+    q_bruta: Mapped[Decimal] = mapped_column(CANTIDAD)
+    sugerido: Mapped[Decimal] = mapped_column(CANTIDAD)
+    moq: Mapped[Decimal] = mapped_column(CANTIDAD)
+    multiplo: Mapped[Decimal] = mapped_column(CANTIDAD)
+    costo_unitario_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    es_riesgo_quiebre: Mapped[bool]
+    dias_para_agotar: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    exceso: Mapped[Decimal] = mapped_column(CANTIDAD)
+    motivo: Mapped[str] = mapped_column(Text)
+    explicacion: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    plazo_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
+    fuente_plazo: Mapped[str | None] = mapped_column(Text)
+    revision_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
+    espera_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
+    proximo_dia_pedido: Mapped[date | None]
+    clase_frecuencia: Mapped[str | None] = mapped_column(Text)
+    clase_valor: Mapped[str | None] = mapped_column(Text)
+    patron_demanda: Mapped[str | None] = mapped_column(Text)
+    semaforo: Mapped[str | None] = mapped_column(Text)
+    es_referencial: Mapped[bool] = mapped_column(server_default=text("false"))
+    paso_arbol: Mapped[int | None] = mapped_column(SmallInteger)
+    modo: Mapped[str | None] = mapped_column(Text)
+    variante: Mapped[str | None] = mapped_column(Text)
+    origen_politica: Mapped[str | None] = mapped_column(Text)
+    csl_objetivo: Mapped[Decimal | None] = mapped_column(FRACCION)
+    factor_seguridad: Mapped[Decimal | None] = mapped_column(Numeric(6, 3))
+    distribucion: Mapped[str | None] = mapped_column(Text)
+    quiebres_esperados_anio: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    fill_rate_estimado: Mapped[Decimal | None] = mapped_column(FRACCION)
+    sugerido_unidades_compra: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    factor_compra: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    unidad_compra: Mapped[str | None] = mapped_column(Text)
+    redondeo_aplicado: Mapped[str | None] = mapped_column(Text)
+    cantidad_relleno: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
+    motivos: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    banderas: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    explicacion_pasos: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
+
+
+class AjusteManual(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """La cantidad que la persona pone en lugar de la sugerida, con su motivo."""
+
+    __tablename__ = "ajuste_manual"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        UniqueConstraint("resultado_motor_id"),
+        _fk("resultado_motor_id", "resultado_motor"),
+        CheckConstraint("cantidad >= 0", name="cantidad_no_negativa"),
+        CheckConstraint("btrim(motivo) <> ''", name="motivo_con_texto"),
+        _MOTOR,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    resultado_motor_id: Mapped[UUID]
+    cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)
+    motivo: Mapped[str] = mapped_column(Text)
+
+
+class Onboarding(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """El arranque guiado de la empresa: una fila por empresa con las respuestas confirmadas (05 RF-ABA-012)."""
+
+    __tablename__ = "onboarding"
+    __table_args__ = (
+        UniqueConstraint("empresa_id"),
+        UniqueConstraint("empresa_id", "id"),
+        CheckConstraint("estado IN ('no_iniciado', 'en_curso', 'completado', 'omitido', 'no_aplica')", name="estado_valido"),
+        {"info": {"modulo": "abastin"}},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    estado: Mapped[str] = mapped_column(Text, server_default=text("'no_iniciado'"))
+    respuestas: Mapped[dict[str, object]] = mapped_column(JSONB, server_default=text("'{}'"))
+
+
+class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """Orden de compra a un proveedor para una sucursal."""
+
+    __tablename__ = "orden_compra"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        UniqueConstraint("empresa_id", "numero"),
+        _fk("proveedor_id", "proveedor"),
+        _fk("sucursal_destino_id", "sucursal"),
+        _fk("corrida_id", "corrida_motor"),
+        CheckConstraint(
+            "estado IN ('borrador', 'por_aprobar', 'aprobada', 'enviada', 'recepcion_parcial', 'cerrada', "
+            "'cerrada_con_faltante', "
+            "'anulada')",
+            name="estado_valido",
+        ),
+        CheckConstraint("medio_envio IN ('pdf', 'excel', 'correo', 'externo', 'whatsapp', 'portal')", name="medio_envio_valido"),
+        CheckConstraint(
+            "(proveedor_confirmada_en IS NULL) = (proveedor_fecha_entrega IS NULL)", name="proveedor_confirmacion_completa"
+        ),
+        CheckConstraint("proveedor_despachada_en IS NULL OR proveedor_confirmada_en IS NOT NULL", name="despacho_tras_confirmar"),
+        CheckConstraint("origen IN ('abasto', 'abastin', 'externa')", name="origen_valido"),
+        CheckConstraint("correo_estado IN ('pendiente', 'enviado', 'fallido', 'rebotado')", name="correo_estado_valido"),
+        CheckConstraint("char_length(seguimiento_nota) <= 500", name="seguimiento_nota_largo"),
+        CheckConstraint(
+            "(aprobacion_token_hash IS NULL) = (aprobacion_token_vence_en IS NULL)", name="aprobacion_token_completo"
+        ),
+        Index(
+            "ux_orden_compra_aprobacion_token_hash",
+            "aprobacion_token_hash",
+            unique=True,
+            postgresql_where=text("aprobacion_token_hash IS NOT NULL"),
+        ),
+        Index("ix_orden_compra_empresa_id_estado", "empresa_id", "estado"),
+        Index("ix_orden_compra_empresa_id_origen_estado", "empresa_id", "origen", "estado"),
+        Index("ix_orden_compra_empresa_id_proveedor_id_estado", "empresa_id", "proveedor_id", "estado"),
+        Index("ix_orden_compra_empresa_id_sucursal_destino_id_estado", "empresa_id", "sucursal_destino_id", "estado"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    numero: Mapped[int]
+    proveedor_id: Mapped[UUID]
+    sucursal_destino_id: Mapped[UUID]
+    estado: Mapped[str] = mapped_column(Text, server_default=text("'borrador'"))
+    corrida_id: Mapped[UUID | None]
+    monto_total_clp: Mapped[Decimal] = mapped_column(MONTO_CLP, server_default=text("0"))
+    fecha_envio: Mapped[date | None]
+    enviada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    enviada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    medio_envio: Mapped[str | None] = mapped_column(Text)
+    aprobada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    aprobada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    cerrada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    motivo_rechazo: Mapped[str | None] = mapped_column(Text)
+    motivo_cierre_texto: Mapped[str | None] = mapped_column(Text)
+    origen: Mapped[str] = mapped_column(Text, server_default=text("'abasto'"))
+    """`abastin` si la propuso la revisión diaria de Abastín (05 RF-ABA-140)."""
+    correo_para: Mapped[str | None] = mapped_column(CORREO)
+    correo_estado: Mapped[str | None] = mapped_column(Text)
+    es_atrasada: Mapped[bool] = mapped_column(server_default=text("false"))
+    seguimiento_nota: Mapped[str | None] = mapped_column(Text)
+    seguimiento_enviado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    aprobacion_token_hash: Mapped[str | None] = mapped_column(Text)
+    """SHA-256 del enlace de aprobación de un solo uso (05 §3.15.2); nunca el token."""
+    aprobacion_token_vence_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    proveedor_enlace_hash: Mapped[str | None] = mapped_column(Text)
+    """SHA-256 del nonce del último enlace firmado que recibió el proveedor; nunca el enlace."""
+    proveedor_confirmada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    proveedor_fecha_entrega: Mapped[date | None]
+    proveedor_despachada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    portal_cargada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+
+
+class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """Línea de una orden; `motivo_cambio` copia el motivo del ajuste si la cantidad difiere de la sugerida."""
+
+    __tablename__ = "orden_compra_linea"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        UniqueConstraint("orden_compra_id", "producto_id"),
+        _fk("orden_compra_id", "orden_compra"),
+        _fk("producto_id", "producto"),
+        _fk("resultado_motor_id", "resultado_motor"),
+        Index("ix_orden_compra_linea_empresa_id_resultado_motor_id", "empresa_id", "resultado_motor_id"),
+        CheckConstraint("cantidad >= 0", name="cantidad_no_negativa"),
+        CheckConstraint("costo_unitario_clp >= 0", name="costo_no_negativo"),
+        CheckConstraint("cantidad_recibida >= 0", name="recibida_no_negativa"),
+        CheckConstraint(
+            "cantidad_cancelada >= 0 AND cantidad_cancelada <= greatest(0, cantidad - cantidad_recibida)",
+            name="cancelada_dentro_del_saldo",
+        ),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    orden_compra_id: Mapped[UUID]
+    producto_id: Mapped[UUID]
+    cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)
+    costo_unitario_clp: Mapped[Decimal] = mapped_column(MONTO_CLP)
+    monto_linea_clp: Mapped[Decimal] = mapped_column(
+        MONTO_CLP, Computed("round(cantidad * costo_unitario_clp, 4)", persisted=True)
+    )
+    cantidad_sugerida: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    resultado_motor_id: Mapped[UUID | None]
+    motivo_cambio: Mapped[str | None] = mapped_column(Text)
+    cantidad_recibida: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
+    cantidad_cancelada: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
+    saldo: Mapped[Decimal] = mapped_column(
+        CANTIDAD, Computed("greatest(0, cantidad - cantidad_recibida - cantidad_cancelada)", persisted=True)
+    )
+    fecha_esperada: Mapped[date | None]
+    es_atrasada: Mapped[bool] = mapped_column(server_default=text("false"))
+
+
+class Recepcion(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """Mercadería que llegó de una OC enviada, en la sucursal de destino (07 RF-BD-014)."""
+
+    __tablename__ = "recepcion"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        _fk("orden_compra_id", "orden_compra"),
+        _fk("sucursal_id", "sucursal"),
+        CheckConstraint("origen IN ('marcada', 'inferida_confirmada', 'carga')", name="origen_valido"),
+        Index("ix_recepcion_empresa_id_orden_compra_id", "empresa_id", "orden_compra_id"),
+        Index("ix_recepcion_empresa_id_sucursal_id_fecha_recepcion", "empresa_id", "sucursal_id", "fecha_recepcion"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    orden_compra_id: Mapped[UUID]
+    sucursal_id: Mapped[UUID]
+    fecha_recepcion: Mapped[date]
+    origen: Mapped[str] = mapped_column(Text, server_default=text("'marcada'"))
+    registrada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    numero_documento: Mapped[str | None] = mapped_column(Text)
+
+
+class RecepcionLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """Cuánto llegó de una línea de la OC; el disparador suma estas cantidades en `orden_compra_linea.cantidad_recibida`."""
+
+    __tablename__ = "recepcion_linea"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        UniqueConstraint("recepcion_id", "orden_compra_linea_id"),
+        _fk("recepcion_id", "recepcion"),
+        _fk("orden_compra_linea_id", "orden_compra_linea"),
+        _fk("producto_id", "producto"),
+        CheckConstraint("cantidad > 0", name="cantidad_positiva"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    recepcion_id: Mapped[UUID]
+    orden_compra_linea_id: Mapped[UUID]
+    producto_id: Mapped[UUID]
+    cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)

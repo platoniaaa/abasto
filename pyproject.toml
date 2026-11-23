@@ -2,12 +2,10 @@
 # con un único uv.lock (06 RF-ARQ-002.CA1).
 
 [tool.uv]
-# Regla de 14 días (06 RF-ARQ-003, decisión 8 del plan): la fecha de fijación (01-11-2026) menos 14 días.
-exclude-newer = "2026-10-18T00:00:00Z"
-# Excepción por parche de seguridad (RF-ARQ-003.CA3, decisión 15): certifi 2026.7.22 tiene el aviso PYSEC-2026-4320, corregido
-# en 2026.10.18 (publicada el 18-10-2026 a las 16:21 UTC). Este techo deja entrar esa versión y no la 2026.10.19 (20-10-2026).
-# Ningún otro paquete se mueve. Fila en docs/operacion/versiones.md.
-exclude-newer-package = { certifi = "2026-10-19T00:00:00Z" }
+# Regla de 14 días (06 RF-ARQ-003, decisión 8 del plan): la fecha de fijación (02-11-2026) menos 14 días. El corte vigente es el de
+# la línea «Segunda fijación» de docs/operacion/versiones.md; sin excepciones por paquete desde esa fijación (T1-c).
+exclude-newer = "2026-10-19T00:00:00Z"
+exclude-newer-package = { opentelemetry-api = "2026-10-30T00:00:00Z" }  # Parche de seguridad CVE-2026-126360 (docs/operacion/versiones.md)
 
 [tool.uv.workspace]
 members = ["apps/api", "packages/engine"]
@@ -58,8 +56,12 @@ module = [
     "*.pruebas.*",
     "aislamiento.*",
     "api.*",
+    "auditoria.*",
+    "avisos.*",
     "bd.*",
     "calidad.*",
+    "correo.*",
+    "cuentas.*",
     "datos_referencia.*",
     "migraciones.*",
     "seguridad.*",
@@ -82,6 +84,11 @@ module = [
 ]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
+
+[[tool.mypy.overrides]]
+# openpyxl no trae tipos y su paquete de stubs sería otra dependencia.
+module = ["openpyxl", "openpyxl.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 pythonpath = [".", "apps/api", "apps/api/pruebas"]

@@ -1,0 +1,1007 @@
+"""Cargas, cálculo y órdenes del prototipo. Todo corre en la transacción de la ruta, con su contexto: la RLS aísla la empresa."""
+
+import json
+import re
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Final
+from uuid import UUID
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from abasto_api.auditoria.acciones import Accion as AccionAuditada
+from abasto_api.auditoria.registro import registrar_auditoria
+from abasto_api.compras import hilos, motor_entrada, traslados
+from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
+from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, TipoPlanilla, normalizar
+from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.esquemas.tipos import ZONA_SANTIAGO
+from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos
+from abasto_motor.motor import calcular as calcular_motor
+from abasto_motor.red import numero as numero_motor
+from abasto_motor.reposicion import Parametros, dias_de_ventana
+
+MAX_ERRORES: Final = 200
+"""Los errores que se devuelven; el total siempre se informa."""
+
+
+def _comprobacion(sql: str) -> Callable[[AsyncSession, UUID], Awaitable[bool]]:
+    async def comprobar(sesion: AsyncSession, sucursal_id: UUID) -> bool:
+        return bool((await sesion.execute(text(sql), {"s": sucursal_id})).scalar())
+
+    return comprobar
+
+
+registrar_comprobacion_de_datos("venta", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.venta WHERE sucursal_id = :s)"))
+registrar_comprobacion_de_datos(
+    "foto_stock", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.foto_stock WHERE sucursal_id = :s)")
+)
+registrar_comprobacion_de_datos(
+    "orden_compra", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.orden_compra WHERE sucursal_destino_id = :s)")
+)
+registrar_comprobacion_de_datos(
+    "recepcion", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.recepcion WHERE sucursal_id = :s)")
+)
+registrar_comprobacion_de_datos(
+    "comprometido", _comprobacion("SELECT EXISTS (SELECT 1 FROM abasto.comprometido WHERE sucursal_id = :s)")
+)
+
+
+TEXTO_ESTADO_ORDEN: Final = {
+    "borrador": "Borrador",
+    "por_aprobar": "Por aprobar",
+    "aprobada": "Aprobada",
+    "enviada": "Enviada",
+    "recepcion_parcial": "Recepción parcial",
+    "cerrada": "Cerrada",
+    "cerrada_con_faltante": "Cerrada con faltante",
+    "anulada": "Anulada",
+}
+"""El estado de 00 §6.1 en palabras, para la pantalla y los documentos."""
+
+
+def hoy() -> date:
+    return datetime.now(ZONA_SANTIAGO).date()
+
+
+@dataclass
+class ResultadoCarga:
+    filas_leidas: int
+    filas_guardadas: int
+    errores: list[ErrorFila]
+    columnas_ignoradas: list[str]
+
+
+async def _productos(sesion: AsyncSession) -> dict[str, UUID]:
+    filas = await sesion.execute(text("SELECT id, codigo_normalizado FROM abasto.producto WHERE eliminado_en IS NULL"))
+    return {f.codigo_normalizado: f.id for f in filas}
+
+
+async def _sucursales(sesion: AsyncSession) -> tuple[dict[str, UUID], UUID | None]:
+    """Código o nombre normalizado → id, y la primera sucursal activa."""
+    filas = (
+        await sesion.execute(
+            text(
+                "SELECT id, codigo, nombre FROM abasto.sucursal WHERE activa AND eliminado_en IS NULL ORDER BY creado_en, codigo"
+            )
+        )
+    ).all()
+    mapa: dict[str, UUID] = {}
+    for fila in filas:
+        mapa[normalizar(fila.nombre)] = fila.id
+    for fila in filas:
+        mapa[normalizar(fila.codigo)] = fila.id
+    return mapa, filas[0].id if filas else None
+
+
+def _codigo(texto: str) -> str:
+    return texto.strip().upper()
+
+
+def _repetidos(lectura: Lectura, campo: str, columna: str) -> list[ErrorFila]:
+    vistos: dict[str, int] = {}
+    errores = []
+    for numero, fila in lectura.filas:
+        valor = fila.get(campo)
+        if valor is None:
+            continue
+        clave = _codigo(valor)
+        if clave in vistos:
+            errores.append(ErrorFila(numero, columna, f"El código {valor} ya viene en la fila {vistos[clave]}."))
+        vistos.setdefault(clave, numero)
+    return errores
+
+
+def _canal_sin_dato(lectura: Lectura) -> list[ErrorFila]:
+    """Un canal WhatsApp o portal pide su dato en la misma fila: sin él, la OC aprobada no tendría por dónde salir."""
+    dato = {"whatsapp": ("whatsapp", "WhatsApp de pedidos"), "portal": ("portal", "Portal B2B")}
+    errores = []
+    for numero, fila in lectura.filas:
+        canal = fila.get("canal")
+        if canal in dato and fila.get(dato[canal][0]) is None:
+            errores.append(ErrorFila(numero, dato[canal][1], f"Para pedir por {canal} falta la columna «{dato[canal][1]}»."))
+    return errores
+
+
+async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
+    filas = [f for _, f in lectura.filas]
+    await sesion.execute(
+        text(
+            """
+            INSERT INTO abasto.proveedor (codigo, nombre, plazo_declarado_dias_corridos, moq_defecto, multiplo_defecto,
+                                          correo_pedidos, canal_pedido, whatsapp_pedidos, portal_url)
+            SELECT c, n, p, mi, mu, co, coalesce(ca, 'correo'), w, po
+              FROM unnest(CAST(:codigos AS text[]), CAST(:nombres AS text[]), CAST(:plazos AS integer[]),
+                          CAST(:minimos AS numeric[]), CAST(:multiplos AS numeric[]), CAST(:correos AS text[]),
+                          CAST(:canales AS text[]), CAST(:whatsapps AS text[]), CAST(:portales AS text[]))
+                   AS t(c, n, p, mi, mu, co, ca, w, po)
+            ON CONFLICT (empresa_id, codigo) WHERE eliminado_en IS NULL DO UPDATE SET
+                nombre = EXCLUDED.nombre,
+                plazo_declarado_dias_corridos = EXCLUDED.plazo_declarado_dias_corridos,
+                moq_defecto = EXCLUDED.moq_defecto,
+                multiplo_defecto = EXCLUDED.multiplo_defecto,
+                -- Una planilla sin la columna no borra el correo que la persona escribió en pantalla.
+                correo_pedidos = coalesce(EXCLUDED.correo_pedidos, proveedor.correo_pedidos),
+                canal_pedido = CASE WHEN (CAST(:con_canal AS boolean[]))[
+                                             array_position(CAST(:codigos AS text[]), EXCLUDED.codigo)]
+                                    THEN EXCLUDED.canal_pedido ELSE proveedor.canal_pedido END,
+                whatsapp_pedidos = coalesce(EXCLUDED.whatsapp_pedidos, proveedor.whatsapp_pedidos),
+                portal_url = coalesce(EXCLUDED.portal_url, proveedor.portal_url)
+            """
+        ),
+        {
+            "codigos": [_codigo(f["codigo"]) for f in filas],
+            "nombres": [f["nombre"] for f in filas],
+            "plazos": [f["plazo"] for f in filas],
+            "minimos": [f.get("minimo") or Decimal(0) for f in filas],
+            "multiplos": [f.get("multiplo") or Decimal(1) for f in filas],
+            "correos": [f.get("correo") for f in filas],
+            "canales": [f.get("canal") for f in filas],
+            "con_canal": [f.get("canal") is not None for f in filas],
+            "whatsapps": [f.get("whatsapp") for f in filas],
+            "portales": [f.get("portal") for f in filas],
+        },
+    )
+    await _condiciones_de_pedido(sesion, filas)
+    return len(filas)
+
+
+def _arreglo_pg(valores: tuple[int, ...]) -> str:
+    return "{" + ",".join(str(v) for v in valores) + "}"
+
+
+async def _condiciones_de_pedido(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
+    """Monto mínimo y días de pedido (03 §unidades de compra y calendario): sin la columna, queda lo que tenía."""
+    con_dato = [f for f in filas if f.get("monto_minimo") is not None or f.get("dias_pedido") is not None]
+    if not con_dato:
+        return
+    dias: list[DiasPedido | None] = [f.get("dias_pedido") for f in con_dato]
+    await sesion.execute(
+        text(
+            """
+            UPDATE abasto.proveedor p SET
+                monto_minimo_clp = coalesce(t.monto, p.monto_minimo_clp),
+                dias_pedido = CASE WHEN t.con_dias THEN CAST(t.dias AS smallint[]) ELSE p.dias_pedido END,
+                cada_dias_habiles = CASE WHEN t.con_dias THEN t.cada ELSE p.cada_dias_habiles END
+              FROM unnest(CAST(:codigos AS text[]), CAST(:montos AS numeric[]), CAST(:con_dias AS boolean[]),
+                          CAST(:dias AS text[]), CAST(:cadas AS integer[])) AS t(codigo, monto, con_dias, dias, cada)
+             WHERE p.codigo = t.codigo AND p.eliminado_en IS NULL
+            """
+        ),
+        {
+            "codigos": [_codigo(f["codigo"]) for f in con_dato],
+            "montos": [f.get("monto_minimo") for f in con_dato],
+            "con_dias": [d is not None for d in dias],
+            "dias": [_arreglo_pg(d.dias) if d is not None and d.dias else None for d in dias],
+            "cadas": [d.cada if d is not None else None for d in dias],
+        },
+    )
+
+
+async def _cargar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
+    lectura.errores.extend(_repetidos(lectura, "codigo", "Código proveedor"))
+    lectura.errores.extend(_canal_sin_dato(lectura))
+    from abasto_api.compras import proveedor_confirma  # noqa: PLC0415 -- proveedor_confirma importa planes
+
+    if not await proveedor_confirma.portal_disponible(sesion):
+        lectura.errores.extend(
+            ErrorFila(n, "Canal de pedido", proveedor_confirma.TEXTO_PORTAL_NO_DISPONIBLE)
+            for n, f in lectura.filas
+            if f.get("canal") == "portal"
+        )
+    return 0 if lectura.errores else await _guardar_proveedores(sesion, lectura)
+
+
+async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
+    lectura.errores.extend(_repetidos(lectura, "codigo_producto", "Código producto"))
+    filas_prov = await sesion.execute(text("SELECT id, codigo FROM abasto.proveedor WHERE eliminado_en IS NULL"))
+    proveedores = {_codigo(f.codigo): f.id for f in filas_prov}
+    for numero, fila in lectura.filas:
+        codigo = fila.get("proveedor")
+        if codigo is not None and _codigo(codigo) not in proveedores:
+            lectura.errores.append(
+                ErrorFila(numero, "Proveedor", f"El proveedor {codigo} no existe. Sube primero la planilla de proveedores.")
+            )
+    if lectura.errores:
+        return 0
+    filas = [f for _, f in lectura.filas]
+    await sesion.execute(
+        text(
+            """
+            INSERT INTO abasto.producto (codigo, descripcion, costo_unitario_clp, unidad_base)
+            SELECT * FROM unnest(CAST(:codigos AS text[]), CAST(:descripciones AS text[]), CAST(:costos AS numeric[]),
+                                 CAST(:unidades AS text[]))
+            ON CONFLICT (empresa_id, codigo) WHERE eliminado_en IS NULL DO UPDATE SET
+                descripcion = EXCLUDED.descripcion,
+                costo_unitario_clp = EXCLUDED.costo_unitario_clp,
+                unidad_base = EXCLUDED.unidad_base
+            """
+        ),
+        {
+            "codigos": [_codigo(f["codigo_producto"]) for f in filas],
+            "descripciones": [f["descripcion"] for f in filas],
+            "costos": [f["costo"] for f in filas],
+            "unidades": [f.get("unidad") or "unidad" for f in filas],
+        },
+    )
+    await _marcas_de_producto(sesion, filas)
+    ids = await _productos(sesion)
+    con_proveedor = [f for f in filas if f.get("proveedor") is not None]
+    if con_proveedor:
+        await sesion.execute(
+            text(
+                """
+                INSERT INTO abasto.producto_proveedor (producto_id, proveedor_id, moq, multiplo, factor, unidad_compra)
+                SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:proveedores AS uuid[]), CAST(:minimos AS numeric[]),
+                                     CAST(:multiplos AS numeric[]), CAST(:factores AS numeric[]), CAST(:unidades AS text[]))
+                ON CONFLICT (empresa_id, producto_id) WHERE es_principal AND eliminado_en IS NULL DO UPDATE SET
+                    proveedor_id = EXCLUDED.proveedor_id, moq = EXCLUDED.moq, multiplo = EXCLUDED.multiplo,
+                    -- Sin la columna, la unidad de compra que ya tenía se queda.
+                    factor = coalesce(EXCLUDED.factor, producto_proveedor.factor),
+                    unidad_compra = coalesce(EXCLUDED.unidad_compra, producto_proveedor.unidad_compra)
+                """
+            ),
+            {
+                "productos": [ids[_codigo(f["codigo_producto"])] for f in con_proveedor],
+                "proveedores": [proveedores[_codigo(f["proveedor"])] for f in con_proveedor],
+                "minimos": [f.get("minimo") for f in con_proveedor],
+                "multiplos": [f.get("multiplo") for f in con_proveedor],
+                "factores": [f.get("factor") for f in con_proveedor],
+                "unidades": [f.get("unidad_compra") for f in con_proveedor],
+            },
+        )
+    return len(filas)
+
+
+_MARCAS: tuple[str, ...] = ("critico", "estado", "vida_util", "fraccionable")
+
+
+async def _marcas_de_producto(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
+    """Crítico, estado, vida útil y fraccionable (02 T3): una celda vacía deja la marca que tenía."""
+    con_dato = [f for f in filas if any(f.get(m) is not None for m in _MARCAS)]
+    if not con_dato:
+        return
+    await sesion.execute(
+        text(
+            """
+            UPDATE abasto.producto p SET
+                es_critico = coalesce(t.critico, p.es_critico),
+                estado_ciclo_vida = coalesce(t.estado, p.estado_ciclo_vida),
+                vida_util_dias_corridos = coalesce(t.vida, p.vida_util_dias_corridos),
+                es_fraccionable = coalesce(t.fraccionable, p.es_fraccionable)
+              FROM unnest(CAST(:codigos AS text[]), CAST(:criticos AS boolean[]), CAST(:estados AS text[]),
+                          CAST(:vidas AS integer[]), CAST(:fraccionables AS boolean[]))
+                       AS t(codigo, critico, estado, vida, fraccionable)
+             WHERE p.codigo_normalizado = t.codigo AND p.eliminado_en IS NULL
+            """
+        ),
+        {
+            "codigos": [_codigo(f["codigo_producto"]) for f in con_dato],
+            "criticos": [f.get("critico") for f in con_dato],
+            "estados": [f.get("estado") for f in con_dato],
+            "vidas": [f.get("vida_util") for f in con_dato],
+            "fraccionables": [f.get("fraccionable") for f in con_dato],
+        },
+    )
+
+
+async def _ubicacion_de_sucursales(sesion: AsyncSession, resueltas: list[tuple[dict[str, Any], UUID, UUID]]) -> None:
+    """Región y comuna de la sucursal desde la planilla de stock (02 RF-DAT-022.CA5): la última fila de cada una manda."""
+    ubicaciones: dict[UUID, tuple[str | None, str | None]] = {}
+    for fila, _, sucursal in resueltas:
+        if fila.get("region") is not None or fila.get("comuna") is not None:
+            ubicaciones[sucursal] = (fila.get("region"), fila.get("comuna"))
+    if not ubicaciones:
+        return
+    await sesion.execute(
+        text(
+            """
+            UPDATE abasto.sucursal s SET
+                region_codigo = coalesce(t.region, s.region_codigo),
+                comuna = coalesce(t.comuna, s.comuna)
+              FROM unnest(CAST(:ids AS uuid[]), CAST(:regiones AS text[]), CAST(:comunas AS text[])) AS t(id, region, comuna)
+             WHERE s.id = t.id
+            """
+        ),
+        {
+            "ids": list(ubicaciones),
+            "regiones": [r for r, _ in ubicaciones.values()],
+            "comunas": [c for _, c in ubicaciones.values()],
+        },
+    )
+
+
+async def _resolver_hechos(sesion: AsyncSession, lectura: Lectura) -> list[tuple[dict[str, Any], UUID, UUID]]:
+    """Cada fila con su producto y su sucursal; lo que no se resuelve queda en `errores`."""
+    productos = await _productos(sesion)
+    sucursales, primera = await _sucursales(sesion)
+    resueltas = []
+    for numero, fila in lectura.filas:
+        codigo = fila.get("codigo_producto")
+        producto = None if codigo is None else productos.get(_codigo(codigo))
+        if codigo is not None and producto is None:
+            lectura.errores.append(
+                ErrorFila(
+                    numero, "Código producto", f"El producto {codigo} no existe. Súbelo primero en la planilla de productos."
+                )
+            )
+        nombre = fila.get("sucursal")
+        sucursal = primera if nombre is None else sucursales.get(normalizar(nombre))
+        if sucursal is None:
+            lectura.errores.append(ErrorFila(numero, "Sucursal", f"No encontramos la sucursal {nombre}."))
+        fecha = fila.get("fecha")
+        if fecha is not None and fecha > hoy():
+            lectura.errores.append(ErrorFila(numero, "Fecha", "La fecha no puede ser posterior a hoy."))
+        if producto is not None and sucursal is not None:
+            resueltas.append((fila, producto, sucursal))
+    return resueltas
+
+
+async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura) -> int:
+    resueltas = await _resolver_hechos(sesion, lectura)
+    if lectura.errores:
+        return 0
+    rangos: dict[UUID, tuple[date, date]] = {}
+    for fila, _, sucursal in resueltas:
+        desde, hasta = rangos.get(sucursal, (fila["fecha"], fila["fecha"]))
+        rangos[sucursal] = (min(desde, fila["fecha"]), max(hasta, fila["fecha"]))
+    # Subir de nuevo un período lo reemplaza: las ventas no se duplican.
+    for sucursal, (desde, hasta) in rangos.items():
+        await sesion.execute(
+            text("DELETE FROM abasto.venta WHERE sucursal_id = :s AND fecha BETWEEN :desde AND :hasta"),
+            {"s": sucursal, "desde": desde, "hasta": hasta},
+        )
+    await sesion.execute(
+        text(
+            """
+            INSERT INTO abasto.venta (producto_id, sucursal_id, fecha, cantidad, granularidad)
+            SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[]),
+                                 CAST(:cantidades AS numeric[]), CAST(:granularidades AS text[]))
+            """
+        ),
+        {
+            "productos": [p for _, p, _ in resueltas],
+            "sucursales": [s for _, _, s in resueltas],
+            "fechas": [f["fecha"] for f, _, _ in resueltas],
+            "cantidades": [f["cantidad"] for f, _, _ in resueltas],
+            "granularidades": [f.get("granularidad", "dia") for f, _, _ in resueltas],
+        },
+    )
+    return len(resueltas)
+
+
+async def _cargar_stock(sesion: AsyncSession, lectura: Lectura) -> int:
+    resueltas = await _resolver_hechos(sesion, lectura)
+    if lectura.errores:
+        return 0
+    await _ubicacion_de_sucursales(sesion, resueltas)
+    # Varias bodegas internas del mismo producto se suman (02 RF-DAT-071).
+    sumas: dict[tuple[UUID, UUID, date], Decimal] = {}
+    comprometidos: dict[tuple[UUID, UUID, date], Decimal] = {}
+    for fila, producto, sucursal in resueltas:
+        clave = (producto, sucursal, fila.get("fecha") or hoy())
+        sumas[clave] = sumas.get(clave, Decimal(0)) + fila["stock"]
+        if fila.get("comprometido") is not None:  # 02 RF-DAT-110: la columna de comprometido de la foto, si viene
+            comprometidos[clave] = comprometidos.get(clave, Decimal(0)) + fila["comprometido"]
+    await sesion.execute(
+        text(
+            """
+            INSERT INTO abasto.foto_stock (producto_id, sucursal_id, fecha_datos, stock_fisico)
+            SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[]),
+                                 CAST(:stocks AS numeric[]))
+            ON CONFLICT (empresa_id, sucursal_id, producto_id, fecha_datos) DO UPDATE SET stock_fisico = EXCLUDED.stock_fisico
+            """
+        ),
+        {
+            "productos": [c[0] for c in sumas],
+            "sucursales": [c[1] for c in sumas],
+            "fechas": [c[2] for c in sumas],
+            "stocks": list(sumas.values()),
+        },
+    )
+    sin_dato = [c for c in sumas if c not in comprometidos]
+    if sin_dato:
+        # Subir de nuevo la foto de un día sin el comprometido de un par lo deja sin ese dato (02 RF-DAT-110.CA3): el de la
+        # foto anterior del mismo día no sigue restando.
+        await sesion.execute(
+            text(
+                """
+                DELETE FROM abasto.comprometido c
+                 USING unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[])) AS x(p, s, f)
+                 WHERE c.producto_id = x.p AND c.sucursal_id = x.s AND c.fecha_datos = x.f
+                """
+            ),
+            {"productos": [c[0] for c in sin_dato], "sucursales": [c[1] for c in sin_dato], "fechas": [c[2] for c in sin_dato]},
+        )
+    if comprometidos:
+        await sesion.execute(
+            text(
+                """
+                INSERT INTO abasto.comprometido (producto_id, sucursal_id, fecha_datos, cantidad)
+                SELECT * FROM unnest(CAST(:productos AS uuid[]), CAST(:sucursales AS uuid[]), CAST(:fechas AS date[]),
+                                     CAST(:cantidades AS numeric[]))
+                ON CONFLICT (empresa_id, sucursal_id, producto_id, fecha_datos) DO UPDATE SET cantidad = EXCLUDED.cantidad
+                """
+            ),
+            {
+                "productos": [c[0] for c in comprometidos],
+                "sucursales": [c[1] for c in comprometidos],
+                "fechas": [c[2] for c in comprometidos],
+                "cantidades": list(comprometidos.values()),
+            },
+        )
+    return len(resueltas)
+
+
+async def cargar(sesion: AsyncSession, tipo: TipoPlanilla, lectura: Lectura) -> ResultadoCarga:
+    """Guarda la planilla solo si ninguna fila tiene errores: un archivo con errores no se usa (07 §2)."""
+    guardadas = 0
+    if not (lectura.errores and not lectura.filas):
+        cargadores = {
+            "proveedores": _cargar_proveedores,
+            "productos": _cargar_productos,
+            "ventas": _cargar_ventas,
+            "stock": _cargar_stock,
+        }
+        guardadas = await cargadores[tipo](sesion, lectura)
+    lectura.errores.sort(key=lambda e: e.fila)
+    return ResultadoCarga(len(lectura.filas), guardadas, lectura.errores, lectura.columnas_ignoradas)
+
+
+async def resumen_de_datos(sesion: AsyncSession) -> dict[str, Any]:
+    fila = (
+        await sesion.execute(
+            text(
+                """
+                SELECT (SELECT count(*) FROM abasto.proveedor WHERE eliminado_en IS NULL) AS proveedores,
+                       (SELECT count(*) FROM abasto.producto WHERE eliminado_en IS NULL) AS productos,
+                       (SELECT count(*) FROM abasto.venta) AS ventas,
+                       (SELECT min(fecha) FROM abasto.venta) AS ventas_desde,
+                       (SELECT max(fecha) FROM abasto.venta) AS ventas_hasta,
+                       (SELECT count(*) FROM abasto.foto_stock) AS stock,
+                       (SELECT max(fecha_datos) FROM abasto.foto_stock) AS stock_fecha,
+                       (SELECT nombre_fantasia FROM abasto.empresa WHERE id = app.empresa_actual()) AS empresa
+                """
+            )
+        )
+    ).one()
+    return dict(fila._mapping)
+
+
+_ITEMS = text(
+    """
+    -- Prueba de escala (docs/operacion/prueba-de-escala.md): con la RLS el planificador no sabe cuántas filas tiene la empresa
+    -- (el filtro es un parámetro) y con un UNION de todas las ventas y un DISTINCT ON de todas las fotos elegía un bucle anidado
+    -- que en una empresa de 10 sucursales tardaba más de 30 min. Los pares y la última foto se buscan por índice, par por par.
+    WITH pares AS (
+        SELECT p.id AS producto_id, s.id AS sucursal_id FROM abasto.producto p CROSS JOIN abasto.sucursal s
+         WHERE EXISTS (SELECT 1 FROM abasto.venta v WHERE v.producto_id = p.id AND v.sucursal_id = s.id)
+            OR EXISTS (SELECT 1 FROM abasto.foto_stock fs WHERE fs.producto_id = p.id AND fs.sucursal_id = s.id)
+    )
+    SELECT par.producto_id, par.sucursal_id, f.stock_fisico AS stock, pv.id AS proveedor_id,
+           pv.plazo_declarado_dias_corridos AS plazo,
+           coalesce(pp.moq, pv.moq_defecto, 0) AS minimo, coalesce(pp.multiplo, pv.multiplo_defecto, 1) AS multiplo,
+           p.costo_unitario_clp AS costo,
+           -- Tránsito (04 RF-COM-023): el saldo de las OC enviadas y abiertas, más lo recibido después de la última foto de
+           -- stock, que esa foto todavía no cuenta. Lo recibido antes de la foto ya está en el stock.
+           coalesce((SELECT sum(l.saldo)
+                       FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
+                      WHERE o.estado IN ('enviada', 'recepcion_parcial') AND l.producto_id = par.producto_id
+                        AND o.sucursal_destino_id = par.sucursal_id), 0)
+           + coalesce((SELECT sum(rl.cantidad)
+                         FROM abasto.recepcion r JOIN abasto.recepcion_linea rl ON rl.recepcion_id = r.id
+                        WHERE rl.producto_id = par.producto_id AND r.sucursal_id = par.sucursal_id
+                          AND r.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0)
+           -- Traslados (00 §6.2, decisión del 18-11-2026): lo aprobado que todavía no sale y el saldo de lo enviado vienen
+           -- en camino al destino, más lo recibido después de la última foto.
+           + coalesce((SELECT sum(CASE WHEN t.estado IN ('aprobado', 'en_preparacion') THEN tl.cantidad_enviada
+                                       ELSE greatest(0, tl.cantidad_enviada - tl.cantidad_recibida) END)
+                         FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
+                        WHERE t.estado IN ('aprobado', 'en_preparacion', 'enviado', 'recibido_parcial')
+                          AND tl.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id), 0)
+           + coalesce((SELECT sum(tr.cantidad)
+                         FROM abasto.traslado_recepcion tr JOIN abasto.traslado t ON t.id = tr.traslado_id
+                        WHERE tr.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id
+                          AND tr.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0) AS transito,
+           -- Y salen del origen: lo aprobado queda comprometido, y lo despachado después de la última foto todavía está en ella.
+           coalesce((SELECT sum(tl.cantidad_enviada)
+                       FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
+                      WHERE tl.producto_id = par.producto_id AND t.sucursal_origen_id = par.sucursal_id
+                        AND (t.estado IN ('aprobado', 'en_preparacion')
+                             OR (t.estado IN ('enviado', 'recibido_parcial', 'recibido')
+                                 AND t.fecha_envio > coalesce(f.fecha_datos, '-infinity'::date)))), 0) AS saliente
+      FROM pares par
+      JOIN abasto.producto p ON p.id = par.producto_id AND p.eliminado_en IS NULL
+      JOIN abasto.sucursal s ON s.id = par.sucursal_id AND s.activa AND s.eliminado_en IS NULL
+      LEFT JOIN LATERAL (
+          SELECT fs.stock_fisico, fs.fecha_datos FROM abasto.foto_stock fs
+           WHERE fs.producto_id = par.producto_id AND fs.sucursal_id = par.sucursal_id
+           ORDER BY fs.fecha_datos DESC LIMIT 1
+      ) f ON true
+      LEFT JOIN abasto.producto_proveedor pp ON pp.producto_id = p.id AND pp.es_principal AND pp.eliminado_en IS NULL
+      LEFT JOIN abasto.proveedor pv ON pv.id = pp.proveedor_id AND pv.eliminado_en IS NULL
+    """
+)
+_INSERTAR_RESULTADO = text(
+    """
+    INSERT INTO abasto.resultado_motor
+        (corrida_id, producto_id, sucursal_id, proveedor_id, dd, sigma, plazo_dias_corridos, stock_fisico, transito,
+         posicion_inventario, stock_seguridad, punto_pedido, nivel_objetivo, q_bruta, sugerido, moq, multiplo, costo_unitario_clp,
+         es_riesgo_quiebre, dias_para_agotar, exceso, motivo, explicacion,
+         plazo_dias_habiles, fuente_plazo, revision_dias_habiles, espera_dias_habiles, proximo_dia_pedido, clase_frecuencia,
+         clase_valor, patron_demanda, semaforo, es_referencial, paso_arbol, modo, variante, origen_politica, csl_objetivo,
+         factor_seguridad, distribucion, quiebres_esperados_anio, fill_rate_estimado, sugerido_unidades_compra, factor_compra,
+         unidad_compra, redondeo_aplicado, cantidad_relleno, motivos, banderas, explicacion_pasos)
+    VALUES (:corrida_id, :producto_id, :sucursal_id, :proveedor_id, :dd, :sigma, :plazo_dias, :stock_fisico, :transito, :posicion,
+            :stock_seguridad, :punto_pedido, :nivel_objetivo, :q_bruta, :sugerido, :moq, :multiplo, :costo, :riesgo,
+            :dias_para_agotar, :exceso, :motivo, CAST(:explicacion AS text[]),
+            :plazo_dias_habiles, :fuente_plazo, :revision, :espera, :proximo_dia_pedido, :clase_frecuencia, :clase_valor,
+            :patron_demanda, :semaforo, :es_referencial, :paso_arbol, :modo, :variante, :origen_politica, :csl_objetivo,
+            :factor_seguridad, :distribucion, :quiebres, :fill_rate, :sugerido_compra, :factor_compra, :unidad_compra,
+            :redondeo_aplicado, :cantidad_relleno, CAST(:motivos AS text[]), CAST(:banderas AS text[]),
+            CAST(:explicacion_pasos AS jsonb))
+    """
+)
+
+
+FILAS_POR_INSERT: Final = 400
+"""Filas de resultado por sentencia: 400 × 50 columnas = 20.000 parámetros, bajo el tope de 65.535 del protocolo de
+PostgreSQL que aplica psycopg (el controlador de la API). Con asyncpg el tope sería 32.767: revisar si cambia el
+controlador."""
+
+_COLUMNAS_RESULTADO, _, _FILA_RESULTADO = _INSERTAR_RESULTADO.text.partition("VALUES")
+
+
+def _insert_de_varias_filas(cuantas: int) -> Any:
+    """`_INSERTAR_RESULTADO` con `cuantas` filas en un solo VALUES: cada parámetro `:x` de la fila `i` pasa a ser `:x_i`."""
+    filas = [re.sub(r"(?<![:\w]):(\w+)", rf":\1_{i}", _FILA_RESULTADO.strip()) for i in range(cuantas)]
+    return text(_COLUMNAS_RESULTADO + "VALUES " + ",\n".join(filas))
+
+
+async def insertar_resultados(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
+    """Guarda las filas de la corrida de a `FILAS_POR_INSERT` por sentencia, con las mismas columnas y conversiones.
+
+    Prueba de escala: una sentencia por fila (`executemany`) tardaba 2,8 ms por fila, más de 5 min en una empresa de 10
+    sucursales (114.000 filas). Con varias filas por sentencia PostgreSQL planifica y ejecuta una vez por lote.
+    """
+    sentencias: dict[int, Any] = {}
+    for inicio in range(0, len(filas), FILAS_POR_INSERT):
+        lote = filas[inicio : inicio + FILAS_POR_INSERT]
+        if len(lote) not in sentencias:
+            sentencias[len(lote)] = _insert_de_varias_filas(len(lote))
+        parametros = {f"{k}_{i}": v for i, fila in enumerate(lote) for k, v in fila.items()}
+        await sesion.execute(sentencias[len(lote)], parametros)
+
+
+def _f(valor: Any) -> float | None:
+    return None if valor is None else float(valor)
+
+
+def _d(valor: float | None, decimales: int = 4) -> Decimal | None:
+    return None if valor is None else Decimal(str(round(valor, decimales)))
+
+
+def _pasos_saliente(item: Any) -> list[str]:
+    if not item.saliente or item.stock is None:
+        return []
+    return [
+        f"De tu stock, {numero_motor(float(item.saliente))} u ya están en traslados aprobados o despachados: no cuentan "
+        "como disponibles."
+    ]
+
+
+def _json(valor: Any) -> Any:
+    if isinstance(valor, date):
+        return valor.isoformat()
+    if isinstance(valor, tuple | list):
+        return [_json(v) for v in valor]
+    if isinstance(valor, dict):
+        return {k: _json(v) for k, v in valor.items()}
+    return valor
+
+
+ESPERA_DURANTE_EL_MOTOR: Final = "30min"
+"""Lo que la transacción del cálculo del trabajador puede quedar sin enviar nada mientras el motor calcula (en vez de los 60 s
+de `ESPERA_EN_TRANSACCION`). Con la flota de la prueba de escala el motor de una empresa grande tarda varios minutos; con 60 s
+PostgreSQL cortaba la conexión y el guardado fallaba (docs/operacion/prueba-de-escala.md)."""
+
+ESPERA_DEL_MOTOR_EN_LA_API: Final = "5min"
+"""La misma espera cuando el cálculo lo pide una ruta (`POST /calculos`, la revisión manual, la vista previa). Más corta que
+la del trabajador: una solicitud abandonada no retiene una conexión del pool de la API media hora. Una empresa grande que no
+alcanza a calcular en este plazo debe calcular en el trabajador (riesgo 9 del informe)."""
+
+_CANDADO_DEL_CALCULO = text(
+    "SELECT pg_advisory_xact_lock(hashtext('abasto.calculo'), hashtext(CAST(app.empresa_actual() AS text)))"
+)
+"""Un cálculo a la vez por empresa. La llave de dos enteros no choca con la de `armar_ordenes` (una sola llave): armar órdenes
+no espera a que termine un cálculo largo."""
+
+_LIMITES = text("SELECT min(fecha) AS desde, max(fecha) AS hasta FROM abasto.venta")
+
+
+async def ampliar_espera_del_calculo(sesion: AsyncSession, espera: str = ESPERA_DEL_MOTOR_EN_LA_API) -> None:
+    """La espera sin actividad de esta transacción (`SET LOCAL`): vuelve a la de la conexión al terminarla.
+
+    No solo el motor deja la conexión callada: en una empresa grande, armar la foto de entrada con millones de ventas ya
+    leídas también pasa del minuto sin enviar nada a la base.
+    """
+    if espera not in (ESPERA_DURANTE_EL_MOTOR, ESPERA_DEL_MOTOR_EN_LA_API):
+        raise ValueError(f"Espera no prevista: {espera!r}")  # el valor va al SQL: solo las dos constantes
+    await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{espera}'"))
+
+
+async def calcular_sin_bloquear(sesion: AsyncSession, entrada: Any) -> list[dict[str, Any]]:
+    """El motor en un hilo aparte, sin pasar del tope de motores del proceso (`hilos`).
+
+    El motor es CPU puro y no toca la base (RNF-MOT-005): en un hilo, el bucle de la API y del trabajador sigue atendiendo
+    mientras calcula, y el resultado es el mismo. La conexión queda ociosa dentro de la transacción mientras tanto, así que
+    quien llama amplía antes la espera (`ampliar_espera_del_calculo`).
+    """
+    return await hilos.en_hilo("motor", calcular_motor, entrada)
+
+
+async def correr_calculo(sesion: AsyncSession, parametros: Parametros, *, espera: str = ESPERA_DEL_MOTOR_EN_LA_API) -> UUID:
+    """Calcula con lo cargado (el motor de 03, etapa 1) y deja una corrida nueva, que pasa a ser la vigente.
+
+    El nivel de servicio de `parametros` (OB15) es la base de la tabla de CSL por segmento; `dias_recientes` y
+    `dias_cobertura` quedan en la corrida solo como registro. La versión vigente de `configuracion_motor` (03 §3.16) reemplaza
+    los valores por defecto y la corrida guarda cuál usó (RF-MOT-140.CA5). `espera` es la de la transacción mientras calcula:
+    la del trabajador (`ESPERA_DURANTE_EL_MOTOR`) o la de la API. Dos cálculos de la misma empresa no corren a la vez: el
+    segundo espera al primero.
+    """
+    await ampliar_espera_del_calculo(sesion, espera)
+    await sesion.execute(_CANDADO_DEL_CALCULO)
+    limites = (await sesion.execute(_LIMITES)).one()
+    if limites.hasta is None:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Sube la planilla de ventas antes de calcular.")
+    base = (await sesion.execute(_ITEMS)).all()
+    entrada = await motor_entrada.leer_entrada(sesion, list(base), parametros.nivel_servicio)
+    corte = entrada.fecha_datos
+    dias = dias_de_ventana(corte, limites.desde, parametros)
+    filas_motor = await calcular_sin_bloquear(sesion, entrada)
+    vigente = await motor_entrada.configuracion_vigente(sesion)
+    corrida_id: UUID = (
+        await sesion.execute(
+            text(
+                "INSERT INTO abasto.corrida_motor (fecha_corte, dias_ventana, nivel_servicio, dias_recientes, dias_cobertura, "
+                "configuracion_version) VALUES (:corte, :dias, :nivel, :recientes, :cobertura, :version) RETURNING id"
+            ),
+            {
+                "version": None if vigente is None else vigente[0],
+                "corte": corte,
+                "dias": dias,
+                "nivel": Decimal(str(parametros.nivel_servicio)),
+                "recientes": parametros.dias_recientes,
+                "cobertura": parametros.dias_cobertura,
+            },
+        )
+    ).scalar_one()
+    por_par = {(str(f.producto_id), str(f.sucursal_id)): f for f in base}
+    red = await traslados.aplicar_red(sesion, filas_motor)  # B8: cambia la compra de los destinos antes de guardarla
+    filas = []
+    for r in filas_motor:
+        origen = por_par[(r["producto_id"], r["sucursal_id"])]
+        if r.get("traslado_recibido"):
+            # El traslado bajó la compra: la cantidad en unidades de compra sigue al sugerido nuevo.
+            r["sugerido_unidades_compra"] = r["sugerido"] / (r["factor_compra"] or 1)
+        filas.append(
+            {
+                "corrida_id": corrida_id,
+                "producto_id": origen.producto_id,
+                "sucursal_id": origen.sucursal_id,
+                "proveedor_id": origen.proveedor_id,
+                "dd": _d(r["dd"]),
+                "sigma": _d(r["sigma_mensual"]),
+                "plazo_dias": origen.plazo,
+                "stock_fisico": origen.stock,
+                "transito": _d(r["transito"]),
+                "posicion": _d(r["posicion"]),
+                "stock_seguridad": _d(r["stock_seguridad"]),
+                "punto_pedido": _d(r["punto_pedido"]),
+                "nivel_objetivo": _d(r["nivel_objetivo"]),
+                "q_bruta": _d(r["q_bruta"]),
+                "sugerido": _d(r["sugerido"]),
+                "moq": _d(r["minimo"]),
+                "multiplo": _d(r["multiplo"]),
+                "costo": origen.costo,
+                "riesgo": r["riesgo_quiebre"],
+                "dias_para_agotar": _d(r["dias_para_agotar"], 2),
+                "exceso": _d(r["exceso"]),
+                "motivo": r["motivo"],
+                "explicacion": r["explicacion"] + _pasos_saliente(origen) + traslados.pasos_de_red(r, red),
+                "plazo_dias_habiles": _d(r["plazo_dias_habiles"], 2),
+                "fuente_plazo": r["fuente_plazo"],
+                "revision": r["revision_dias_habiles"],
+                "espera": r["espera_dias_habiles"],
+                "proximo_dia_pedido": r["proximo_dia_pedido"],
+                "clase_frecuencia": r["clase_frecuencia"],
+                "clase_valor": r["clase_valor"],
+                "patron_demanda": r["patron_demanda"],
+                "semaforo": r["semaforo"],
+                "es_referencial": r["es_referencial"],
+                "paso_arbol": r["paso_arbol"],
+                "modo": r["modo"],
+                "variante": r["variante"],
+                "origen_politica": r["origen_politica"],
+                "csl_objetivo": _d(r["csl_objetivo"]),
+                "factor_seguridad": _d(r["factor_seguridad"], 3),
+                "distribucion": r["distribucion"],
+                "quiebres": _d(r["quiebres_esperados_anio"], 2),
+                "fill_rate": _d(r["fill_rate_estimado"]),
+                "sugerido_compra": _d(r["sugerido_unidades_compra"]),
+                "factor_compra": _d(r["factor_compra"]),
+                "unidad_compra": r["unidad_compra"],
+                "redondeo_aplicado": r["redondeo_aplicado"],
+                "cantidad_relleno": _d(r["cantidad_relleno"]),
+                "motivos": r["motivos"],
+                "banderas": r["banderas"],
+                "explicacion_pasos": json.dumps(_json(r["explicacion_pasos"]), ensure_ascii=False),
+            }
+        )
+    await insertar_resultados(sesion, filas)
+    await traslados.guardar_traslados(sesion, corrida_id, red, {str(f.producto_id): f.producto_id for f in base})
+    return corrida_id
+
+
+_CORRIDA_VIGENTE = text(
+    "SELECT id, fecha_corte, dias_ventana, nivel_servicio, dias_cobertura, creado_en FROM abasto.corrida_motor "
+    "ORDER BY creado_en DESC, id LIMIT 1"
+)
+_SUGERENCIAS = text(
+    """
+    SELECT r.id, p.codigo, p.descripcion, s.nombre AS sucursal, pv.nombre AS proveedor, r.dd,
+           r.plazo_dias_corridos AS plazo_dias, r.stock_fisico,
+           r.transito, r.stock_seguridad, r.punto_pedido, r.nivel_objetivo, r.sugerido, r.moq, r.multiplo,
+           r.costo_unitario_clp, r.es_riesgo_quiebre, r.dias_para_agotar, r.exceso, r.motivo, r.explicacion,
+           a.cantidad AS cantidad_ajustada, a.motivo AS motivo_ajuste,
+           coalesce(a.cantidad, r.sugerido) AS cantidad_final,
+           round(coalesce(a.cantidad, r.sugerido) * r.costo_unitario_clp) AS valor_clp,
+           r.plazo_dias_habiles, r.modo, r.origen_politica, r.clase_frecuencia, r.clase_valor, r.csl_objetivo, r.semaforo,
+           r.es_referencial,
+           r.sugerido_unidades_compra, r.unidad_compra, r.banderas, r.quiebres_esperados_anio
+      FROM abasto.resultado_motor r
+      JOIN abasto.producto p ON p.id = r.producto_id
+      JOIN abasto.sucursal s ON s.id = r.sucursal_id
+      LEFT JOIN abasto.proveedor pv ON pv.id = r.proveedor_id
+      LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id
+     WHERE r.corrida_id = :corrida
+     ORDER BY r.es_riesgo_quiebre DESC, coalesce(a.cantidad, r.sugerido) * coalesce(r.costo_unitario_clp, 0) DESC,
+              p.codigo, s.nombre
+    """
+)
+
+
+async def corrida_vigente(sesion: AsyncSession) -> Any | None:
+    return (await sesion.execute(_CORRIDA_VIGENTE)).first()
+
+
+async def sugerencias(sesion: AsyncSession, corrida_id: UUID) -> Sequence[Any]:
+    return (await sesion.execute(_SUGERENCIAS, {"corrida": corrida_id})).all()
+
+
+def _solo_una_fila(sql: str) -> str:
+    """`sql` con `AND r.id = :id` en su filtro de corrida; falla al importar si el filtro cambió y el reemplazo no ocurre."""
+    filtro = "WHERE r.corrida_id = :corrida"
+    if sql.count(filtro) != 1:
+        raise RuntimeError(f"_SUGERENCIAS debe tener una vez `{filtro}`: el detalle leería otra sugerencia.")
+    return sql.replace(filtro, f"{filtro} AND r.id = :id")
+
+
+_SUGERENCIA = text(_solo_una_fila(_SUGERENCIAS.text))
+"""Una sola fila de `_SUGERENCIAS`: el detalle no lee la corrida entera (en una empresa grande son más de 100.000 filas)."""
+
+
+async def sugerencia(sesion: AsyncSession, corrida_id: UUID, resultado_id: UUID) -> Any | None:
+    return (await sesion.execute(_SUGERENCIA, {"corrida": corrida_id, "id": resultado_id})).first()
+
+
+async def ajustar(sesion: AsyncSession, resultado_id: UUID, cantidad: Decimal, motivo: str) -> None:
+    existe = (await sesion.execute(text("SELECT 1 FROM abasto.resultado_motor WHERE id = :id"), {"id": resultado_id})).first()
+    if existe is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    await sesion.execute(
+        text(
+            """
+            INSERT INTO abasto.ajuste_manual (resultado_motor_id, cantidad, motivo) VALUES (:id, :cantidad, :motivo)
+            ON CONFLICT (resultado_motor_id) DO UPDATE SET cantidad = EXCLUDED.cantidad, motivo = EXCLUDED.motivo
+            """
+        ),
+        {"id": resultado_id, "cantidad": cantidad, "motivo": motivo},
+    )
+
+
+_LINEAS_A_ORDENAR = text(
+    """
+    SELECT r.id, r.producto_id, r.sucursal_id, r.proveedor_id, r.sugerido, coalesce(r.costo_unitario_clp, 0) AS costo,
+           coalesce(a.cantidad, r.sugerido) AS cantidad, a.motivo
+      FROM abasto.resultado_motor r
+      LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id
+     WHERE r.corrida_id = :corrida AND r.proveedor_id IS NOT NULL AND coalesce(a.cantidad, r.sugerido) > 0
+       AND (CAST(:ids AS uuid[]) IS NULL OR r.id = ANY(CAST(:ids AS uuid[])))
+    """
+)
+
+
+async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None = None, *, origen: str = "abasto") -> list[UUID]:
+    """Una orden en borrador por proveedor × sucursal (04 RF-COM-001).
+
+    Sin `seleccion`, toma todas las sugerencias con compra y rehace el borrador de cada par con la corrida vigente. Con
+    `seleccion` (ids de sugerencias), solo agrega o actualiza esas líneas en el borrador del par y deja las demás como están.
+    `origen` separa los borradores de una persona (`abasto`) de los que propone Abastín (`abastin`, 05 RF-ABA-140): cada uno
+    rehace solo los suyos. Las cantidades y los costos salen siempre de `resultado_motor` y de `ajuste_manual`.
+    """
+    corrida = await corrida_vigente(sesion)
+    if corrida is None:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Calcula las sugerencias antes de armar órdenes.")
+    grupos: dict[tuple[UUID, UUID], list[Any]] = {}
+    ids = None if seleccion is None else [str(x) for x in seleccion]
+    filas = (await sesion.execute(_LINEAS_A_ORDENAR, {"corrida": corrida.id, "ids": ids})).all()
+    if seleccion is not None and not filas:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige al menos un producto con cantidad a comprar y proveedor.")
+    for linea in filas:
+        grupos.setdefault((linea.proveedor_id, linea.sucursal_id), []).append(linea)
+    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
+    creadas = []
+    for (proveedor, sucursal), lineas in grupos.items():
+        orden_id = (
+            await sesion.execute(
+                text(
+                    "SELECT id FROM abasto.orden_compra WHERE proveedor_id = :p AND sucursal_destino_id = :s "
+                    "AND estado = 'borrador' AND origen = :origen ORDER BY numero LIMIT 1"
+                ),
+                {"p": proveedor, "s": sucursal, "origen": origen},
+            )
+        ).scalar()
+        if orden_id is None:
+            orden_id = (
+                await sesion.execute(
+                    text(
+                        """
+                        INSERT INTO abasto.orden_compra (numero, proveedor_id, sucursal_destino_id, corrida_id, origen)
+                        SELECT coalesce(max(numero), 0) + 1, :p, :s, :c, :origen FROM abasto.orden_compra RETURNING id
+                        """
+                    ),
+                    {"p": proveedor, "s": sucursal, "c": corrida.id, "origen": origen},
+                )
+            ).scalar_one()
+            await registrar_auditoria(sesion, AccionAuditada.ORDEN_COMPRA_CREADA, "orden_compra", orden_id)
+        elif seleccion is None:
+            await sesion.execute(text("DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = :o"), {"o": orden_id})
+        await sesion.execute(
+            text(
+                """
+                INSERT INTO abasto.orden_compra_linea
+                    (orden_compra_id, producto_id, cantidad, costo_unitario_clp, cantidad_sugerida, resultado_motor_id,
+                     motivo_cambio)
+                VALUES (:orden, :producto, :cantidad, :costo, :sugerido, :resultado, :motivo)
+                ON CONFLICT (orden_compra_id, producto_id) DO UPDATE SET
+                    cantidad = EXCLUDED.cantidad, costo_unitario_clp = EXCLUDED.costo_unitario_clp,
+                    cantidad_sugerida = EXCLUDED.cantidad_sugerida, resultado_motor_id = EXCLUDED.resultado_motor_id,
+                    motivo_cambio = EXCLUDED.motivo_cambio
+                """
+            ),
+            [
+                {
+                    "orden": orden_id,
+                    "producto": x.producto_id,
+                    "cantidad": x.cantidad,
+                    "costo": x.costo,
+                    "sugerido": x.sugerido,
+                    "resultado": x.id,
+                    "motivo": x.motivo,
+                }
+                for x in lineas
+            ],
+        )
+        await sesion.execute(
+            text(
+                """
+                UPDATE abasto.orden_compra SET corrida_id = :c, monto_total_clp =
+                    (SELECT coalesce(sum(monto_linea_clp), 0) FROM abasto.orden_compra_linea WHERE orden_compra_id = :o)
+                 WHERE id = :o
+                """
+            ),
+            {"o": orden_id, "c": corrida.id},
+        )
+        creadas.append(orden_id)
+    return creadas
+
+
+_ORDENES = """
+    SELECT o.id, o.revision, o.numero, o.estado,
+           o.monto_total_clp, o.creado_en, o.fecha_envio, pv.nombre AS proveedor, s.nombre AS sucursal,
+           (SELECT count(*) FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id) AS lineas,
+           o.creado_por, o.aprobada_en, ua.nombre AS aprobada_por, o.motivo_rechazo, o.medio_envio, o.cerrada_en,
+           o.motivo_cierre_texto, o.origen, o.es_atrasada, o.correo_estado, o.correo_para, pv.correo_pedidos,
+           pv.canal_pedido, pv.portal_url, o.proveedor_fecha_entrega, o.proveedor_confirmada_en, o.proveedor_despachada_en,
+           o.portal_cargada_en,
+           CASE WHEN o.proveedor_despachada_en IS NOT NULL THEN 'en_camino'
+                WHEN o.proveedor_confirmada_en IS NOT NULL THEN 'confirmada' END AS estado_proveedor
+      FROM abasto.orden_compra o
+      LEFT JOIN abasto.usuario ua ON ua.id = o.aprobada_por
+      JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
+      JOIN abasto.sucursal s ON s.id = o.sucursal_destino_id
+"""
+
+
+async def listar_ordenes(sesion: AsyncSession) -> Sequence[Any]:
+    return (await sesion.execute(text(_ORDENES + " ORDER BY o.numero DESC"))).all()
+
+
+async def ver_orden(sesion: AsyncSession, orden_id: UUID) -> tuple[Any, Sequence[Any]]:
+    orden = (await sesion.execute(text(_ORDENES + " WHERE o.id = :id"), {"id": orden_id})).first()
+    if orden is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    lineas = (
+        await sesion.execute(
+            text(
+                """
+                SELECT l.id, l.revision, p.codigo, coalesce(p.descripcion, '') AS descripcion, l.cantidad, l.costo_unitario_clp,
+                       l.monto_linea_clp, l.cantidad_sugerida, l.motivo_cambio, l.cantidad_recibida, l.cantidad_cancelada,
+                       l.saldo, l.fecha_esperada, l.es_atrasada
+                  FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id
+                 WHERE l.orden_compra_id = :id ORDER BY p.codigo
+                """
+            ),
+            {"id": orden_id},
+        )
+    ).all()
+    return orden, lineas
+
+
+async def orden_para_documento(sesion: AsyncSession, orden_id: UUID) -> OrdenDocumento:
+    orden, lineas = await ver_orden(sesion, orden_id)
+    empresa = (
+        await sesion.execute(text("SELECT nombre_fantasia FROM abasto.empresa WHERE id = app.empresa_actual()"))
+    ).scalar_one()
+    return OrdenDocumento(
+        empresa=empresa,
+        numero=orden.numero,
+        proveedor=orden.proveedor,
+        sucursal=orden.sucursal,
+        estado=TEXTO_ESTADO_ORDEN[orden.estado],
+        fecha=orden.fecha_envio or orden.creado_en.astimezone(ZONA_SANTIAGO).date(),
+        total_clp=orden.monto_total_clp,
+        lineas=tuple(
+            LineaDocumento(x.codigo, x.descripcion, x.cantidad, x.costo_unitario_clp, x.monto_linea_clp) for x in lineas
+        ),
+    )
+
+
+async def filas_de_prueba(sesion: AsyncSession, parametros_propuestos: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Las filas del motor (con la red) para los datos de hoy, sin guardar nada: la vista previa de 03 RF-MOT-142.
+
+    Usa el nivel de servicio de la última corrida (o el por defecto) y `parametros_propuestos` en vez de la versión vigente
+    (con `None`, la vigente). Nunca crea una corrida ni cambia la vigente (RF-MOT-142.CA6).
+    """
+    ultima = (await sesion.execute(_CORRIDA_VIGENTE)).first()
+    nivel = float(ultima.nivel_servicio) if ultima is not None else Parametros().nivel_servicio
+    base = (await sesion.execute(_ITEMS)).all()
+    await ampliar_espera_del_calculo(sesion)  # la vista previa es una ruta: el motor corre en un hilo, con la espera de la API
+    entrada = await motor_entrada.leer_entrada(sesion, list(base), nivel, parametros_propuestos)
+    filas = await calcular_sin_bloquear(sesion, entrada)
+    await traslados.aplicar_red(sesion, filas)
+    return filas

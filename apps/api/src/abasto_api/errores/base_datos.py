@@ -1,7 +1,8 @@
 """Traducción de los errores de la base a errores del catálogo (07 RF-API-003.CA4; 06 RF-ARQ-006.CA6).
 
 Se traduce por `sqlstate`, nunca por el texto del error, salvo el prefijo `TRANSICION_NO_PERMITIDA` de `P0001`, que fija 07
-(RF-BD-002.CA2). Ningún texto de la base llega a la persona: los mensajes de aquí son propios.
+(RF-BD-002.CA2), y el mensaje `ULTIMO_ADMINISTRADOR` de `P0001` (RF-BD-010.CA2). Ningún texto de la base llega a la persona:
+los mensajes de aquí son propios.
 """
 
 import psycopg
@@ -12,6 +13,7 @@ from abasto_api.errores.catalogo import CodigoError
 from abasto_api.errores.excepciones import ErrorAbasto
 
 PREFIJO_TRANSICION = "TRANSICION_NO_PERMITIDA"
+MENSAJE_ULTIMO_ADMINISTRADOR = "ULTIMO_ADMINISTRADOR"
 
 _SQLSTATE_UNICIDAD = "23505"
 _SQLSTATE_REFERENCIA = "23503"
@@ -46,8 +48,9 @@ def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
     """El `ErrorAbasto` que corresponde a un error de la base (o del pool).
 
     23505 → 409 `CONFLICTO_UNICIDAD`; 23503 → 422 `REFERENCIA_INVALIDA`; 23514 → 422 `VALIDACION`; `P0001` con prefijo
-    `TRANSICION_NO_PERMITIDA` → 409; 42501 → 404 `NO_ENCONTRADO` con alerta; consulta cancelada o base inalcanzable → 503
-    `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "base"` y alerta; cualquier otro → 500 `ERROR_INTERNO` con alerta.
+    `TRANSICION_NO_PERMITIDA` → 409; `P0001` con mensaje `ULTIMO_ADMINISTRADOR` → 409; 42501 → 404 `NO_ENCONTRADO` con alerta;
+    consulta cancelada o base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "base"` y alerta;
+    cualquier otro → 500 `ERROR_INTERNO` con alerta.
     """
     original = _original(exc)
     sqlstate = original.sqlstate if isinstance(original, psycopg.Error) else None
@@ -67,6 +70,8 @@ def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
         texto = original.diag.message_primary or str(original)
         if texto.startswith(PREFIJO_TRANSICION):
             return ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta acción no está disponible en el estado actual.")
+        if texto == MENSAJE_ULTIMO_ADMINISTRADOR:
+            return ErrorAbasto(CodigoError.ULTIMO_ADMINISTRADOR, mensaje="Tu empresa necesita al menos un Administrador activo.")
     if sqlstate == _SQLSTATE_CONSULTA_CANCELADA:
         return _servicio_no_disponible()
     if sqlstate in _SQLSTATE_BASE_NO_ACEPTA or (sqlstate is not None and sqlstate.startswith(_CLASE_FALLA_DE_CONEXION)):

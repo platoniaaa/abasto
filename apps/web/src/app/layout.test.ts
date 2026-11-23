@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import LayoutRaiz from "./layout";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-abasto-solicitud": "3f2a" }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
 afterEach(() => {
   vi.unstubAllEnvs();

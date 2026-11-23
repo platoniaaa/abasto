@@ -1,0 +1,245 @@
+"""Abastín en la API: conversaciones guardadas, una pregunta por turno y el tope de uso de IA del plan.
+
+La historia sale de la base, no del navegador (05 RF-ABA-100). Antes de llamar al modelo se compara el uso del mes con
+`ia_tope_mensual_usd` del plan (00 §7.2): con el tope alcanzado responde sin llamar. Cada llamada queda en `consumo_ia`.
+Ninguna transacción queda abierta mientras se espera a Claude.
+
+Las órdenes que propone el comprador digital y su aprobación con botón están en `rutas/comprador.py` (05 §3.15).
+TODO(definitiva): propuestas de configuración (05 RF-ABA-050), cierre y borrado de conversaciones (RF-ABA-101) y
+compartirlas con soporte.
+"""
+
+import json
+from datetime import datetime
+from typing import Annotated, Any, Final
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
+
+from abasto_api.abastin import conversaciones, herramientas
+from abasto_api.abastin.instrucciones import SISTEMA
+from abasto_api.adaptadores.claude import simulado
+from abasto_api.adaptadores.claude.conversacion import (
+    NO_DISPONIBLE,
+    ClaudeNoDisponibleError,
+    ClienteClaude,
+    conversar,
+    crear_cliente,
+    hay_clave,
+)
+from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.tasa import exigir_tasa
+from abasto_api.controles import dependencias_de_empresa
+from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.permisos import Accion
+
+enrutador = APIRouter(prefix="/abastin", tags=["abastin"])
+
+AVISO_SIN_CLAVE: Final = NO_DISPONIBLE
+"""Sin clave configurada: el mensaje amable, sin nombres técnicos (el fundador lo ve en su panel y en el registro)."""
+VERSION_INSTRUCCIONES: Final = conversaciones.version_de(SISTEMA)
+VERSION_HERRAMIENTAS: Final = conversaciones.version_de(json.dumps(herramientas.DEFINICIONES, sort_keys=True, ensure_ascii=False))
+_USAR = dependencias_de_empresa(Accion.ABASTIN_USAR)
+_PREGUNTAR = [*_USAR, Depends(exigir_tasa("tasa_abastin_por_minuto")), Depends(exigir_tasa("tasa_abastin_por_dia"))]
+"""Preguntar a Abastín cuenta además sus límites por persona (06 RF-SEG-017)."""
+
+
+class PreguntaAbastin(ModeloEntrada):
+    texto: Annotated[str, Field(min_length=1, max_length=4000)]
+    conversacion_id: UUID | None = None
+    """La conversación que sigue; sin ella se abre una nueva."""
+    mensaje_cliente_id: UUID | None = None
+    """Id que pone la web para no guardar dos veces la misma pregunta (07 RF-BD-016.CA2)."""
+    producto: Annotated[str | None, Field(max_length=120)] = None
+    """El código del producto que la persona está mirando, si está en un detalle."""
+
+
+class UsoAbastin(BaseModel):
+    usado_usd: float
+    tope_usd: float
+    fraccion: float
+    aviso: bool
+    alcanzado: bool
+
+
+class EstadoAbastin(BaseModel):
+    disponible: bool
+    aviso: str | None
+    uso: UsoAbastin
+
+
+class AprobacionPreparada(BaseModel):
+    """La tarjeta que deja `preparar_aprobacion`: la persona aprueba con el botón, no el modelo (05 RF-ABA-145)."""
+
+    orden_id: UUID
+    numero_oc: int
+    proveedor: str
+    monto_total_clp_sin_iva: float
+    proveedor_tiene_correo: bool
+
+
+class RespuestaAbastin(BaseModel):
+    disponible: bool
+    texto: str
+    herramientas: list[str]
+    aprobaciones: list[AprobacionPreparada] = []
+    conversacion_id: UUID | None
+    tope_alcanzado: bool
+    uso: UsoAbastin | None
+
+
+class ConversacionResumen(BaseModel):
+    id: UUID
+    titulo: str
+    ultima_actividad_en: datetime
+    mensajes: int
+
+
+class MensajeGuardado(BaseModel):
+    rol: str
+    texto: str
+    creado_en: datetime
+
+
+class ConversacionDetalle(BaseModel):
+    id: UUID
+    mensajes: list[MensajeGuardado]
+
+
+def _cliente(solicitud: Request) -> ClienteClaude | None:
+    """El cliente falso de las pruebas, si lo hay; si no, el real cuando hay clave. Las pruebas nunca llaman a la API real."""
+    falso: ClienteClaude | None = getattr(solicitud.app.state, "cliente_claude", None)
+    if falso is not None:
+        return falso
+    if simulado.activo():
+        return simulado.ClienteSimulado()
+    return crear_cliente() if hay_clave() else None
+
+
+def _uso(uso: conversaciones.Uso) -> UsoAbastin:
+    return UsoAbastin(**uso.__dict__)
+
+
+def _sin_modelo(
+    texto: str, conversacion_id: UUID | None, *, disponible: bool, uso: conversaciones.Uso | None
+) -> RespuestaAbastin:
+    return RespuestaAbastin(
+        disponible=disponible,
+        texto=texto,
+        herramientas=[],
+        conversacion_id=conversacion_id,
+        tope_alcanzado=bool(uso and uso.alcanzado),
+        uso=None if uso is None else _uso(uso),
+    )
+
+
+@enrutador.get("/estado", response_model=EstadoAbastin, dependencies=_USAR)
+async def estado(solicitud: Request) -> EstadoAbastin:
+    disponible = _cliente(solicitud) is not None
+    async with abrir_transaccion(solicitud, solicitud.state.contexto_solicitud) as sesion:
+        uso = await conversaciones.uso(sesion)
+    return EstadoAbastin(disponible=disponible, aviso=None if disponible else AVISO_SIN_CLAVE, uso=_uso(uso))
+
+
+@enrutador.get("/conversaciones", response_model=list[ConversacionResumen], dependencies=_USAR)
+async def listar(solicitud: Request) -> list[ConversacionResumen]:
+    """Las conversaciones propias, la más reciente primero."""
+    async with abrir_transaccion(solicitud, solicitud.state.contexto_solicitud) as sesion:
+        filas = await conversaciones.listar(sesion)
+    return [
+        ConversacionResumen(id=f.id, titulo=f.titulo, ultima_actividad_en=f.ultima_actividad_en, mensajes=f.mensajes)
+        for f in filas
+    ]
+
+
+@enrutador.get("/conversaciones/{conversacion_id}", response_model=ConversacionDetalle, dependencies=_USAR)
+async def ver(solicitud: Request, conversacion_id: UUID) -> ConversacionDetalle:
+    async with abrir_transaccion(solicitud, solicitud.state.contexto_solicitud) as sesion:
+        turnos = await conversaciones.historia(sesion, conversacion_id)
+    if turnos is None:
+        raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+    return ConversacionDetalle(id=conversacion_id, mensajes=[MensajeGuardado(**t) for t in turnos])
+
+
+@enrutador.post("/mensajes", response_model=RespuestaAbastin, dependencies=_PREGUNTAR)
+async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAbastin:
+    """Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo."""
+    cliente = _cliente(solicitud)
+    if cliente is None:
+        return _sin_modelo(AVISO_SIN_CLAVE, None, disponible=False, uso=None)
+    identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
+    pregunta = cuerpo.texto.strip()
+    empresa_id = identidad.contexto.empresa_id
+    assert empresa_id is not None  # ruta de empresa: `contexto_de_empresa` la fija
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        uso, reserva_id = await conversaciones.reservar(sesion, empresa_id)
+        if uso.alcanzado or reserva_id is None:
+            texto = conversaciones.TEXTO_TOPE.format(usado=f"{uso.usado_usd:.2f}", tope=f"{uso.tope_usd:.2f}")
+            return _sin_modelo(texto, cuerpo.conversacion_id, disponible=True, uso=uso)
+    try:
+        return await _responder(solicitud, identidad, cuerpo, cliente, pregunta, uso)
+    finally:
+        async with abrir_transaccion(solicitud, identidad) as sesion:
+            await conversaciones.liberar(sesion, reserva_id)
+
+
+async def _responder(
+    solicitud: Request,
+    identidad: ContextoSolicitud,
+    cuerpo: PreguntaAbastin,
+    cliente: ClienteClaude,
+    pregunta: str,
+    uso: conversaciones.Uso,
+) -> RespuestaAbastin:
+    """El turno, con la reserva del tope ya hecha: abre o sigue la conversación, llama al modelo y guarda la respuesta."""
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        anteriores: list[dict[str, Any]] = []
+        if cuerpo.conversacion_id is None:
+            contexto = None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}
+            conversacion_id = await conversaciones.abrir(sesion, pregunta, contexto, VERSION_INSTRUCCIONES, VERSION_HERRAMIENTAS)
+        else:
+            conversacion_id = cuerpo.conversacion_id
+            encontrada = await conversaciones.historia(sesion, conversacion_id)
+            if encontrada is None:
+                raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+            anteriores = encontrada
+        await conversaciones.guardar_pregunta(sesion, conversacion_id, pregunta, cuerpo.mensaje_cliente_id)
+
+    aprobaciones: dict[UUID, AprobacionPreparada] = {}
+
+    async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
+        # Una transacción por herramienta: ninguna queda abierta mientras se espera a Claude.
+        async with abrir_transaccion(solicitud, identidad) as sesion_herramienta:
+            resultado = await herramientas.ejecutar(sesion_herramienta, nombre, entrada)
+        if nombre == "preparar_aprobacion" and isinstance(resultado, dict) and "orden_id" in resultado:
+            tarjeta = AprobacionPreparada.model_validate({k: v for k, v in resultado.items() if k != "instruccion"})
+            aprobaciones[tarjeta.orden_id] = tarjeta
+        return resultado
+
+    mensajes: list[dict[str, Any]] = [
+        {"role": "user" if t["rol"] == "usuario" else "assistant", "content": t["texto"]}
+        for t in anteriores[-conversaciones.MENSAJES_DE_HISTORIA :]
+    ]
+    mensajes.append({"role": "user", "content": pregunta})
+    sistema = SISTEMA if cuerpo.producto is None else f"{SISTEMA}\n\nLa persona está mirando el producto {cuerpo.producto}."
+    try:
+        respuesta = await conversar(cliente, sistema, herramientas.DEFINICIONES, mensajes, ejecutar)
+    except ClaudeNoDisponibleError as error:
+        return _sin_modelo(error.motivo, conversacion_id, disponible=False, uso=None)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await conversaciones.guardar_respuesta(
+            sesion, conversacion_id, identidad.usuario_id, respuesta.texto, respuesta.herramientas, respuesta.llamadas
+        )
+        antes, uso = uso, await conversaciones.uso(sesion)
+        await conversaciones.avisar_cruce(sesion, antes, uso)
+    return RespuestaAbastin(
+        disponible=True,
+        texto=respuesta.texto,
+        herramientas=list(respuesta.herramientas),
+        aprobaciones=list(aprobaciones.values()),
+        conversacion_id=conversacion_id,
+        tope_alcanzado=False,
+        uso=_uso(uso),
+    )

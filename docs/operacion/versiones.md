@@ -5,9 +5,9 @@ Registro de las versiones que usa Abasto, con su fecha de fijación y la regla q
 ## Regla de los 14 días
 
 - Una dependencia se adopta con 14 o más días corridos de publicada (`dependencia_antiguedad_min_dias_corridos` = 14, 00 §8), salvo un parche de seguridad con la etiqueta `parche-seguridad` que cite el aviso (RF-ARQ-003.CA3). La excepción es por paquete: el cuerpo del PR trae una línea `<paquete> <versión>: <aviso>` (GHSA, CVE o PYSEC) por cada versión joven, y solo esos pares quedan eximidos; cualquier otra versión joven del PR, también una dependencia transitiva, se rechaza (`infra/ci/antiguedad.py`).
-- Decisión 8 del plan: la regla rige desde B0. `exclude-newer` de uv vale la fecha de fijación menos 14 días. Fijación del 01-11-2026, entonces `exclude-newer = "2026-10-18T00:00:00Z"` en el `pyproject.toml` de la raíz.
-- `uv.lock` deja cada versión exacta (RF-ARQ-003.CA1). Ningún paquete del bloqueo, directo o indirecto, se publicó después del 17-10-2026, salvo los parches de seguridad de la sección "Parches de seguridad", cada uno con su techo propio en `exclude-newer-package`.
-- En npm, el `.npmrc` de la raíz fija `before=2026-10-18` (la misma fecha) y `engine-strict=true`, y los `package.json` llevan versiones exactas, sin `^` ni `~`. `before` rige `npm install`, no `npm ci`. `package-lock.json` deja cada versión exacta: los 917 paquetes del bloqueo, directos e indirectos, se publicaron antes del 18-10-2026 (el más nuevo, el 17-10-2026 a las 18:36 UTC).
+- Decisión 8 del plan: la regla rige desde B0. `exclude-newer` de uv vale la fecha de fijación menos 14 días: el corte de la línea «Segunda fijación» de esta página (fijación del 02-11-2026, `exclude-newer = "2026-10-19T00:00:00Z"` en el `pyproject.toml` de la raíz). La primera fijación (01-11-2026) usó el corte 18-10-2026.
+- `uv.lock` deja cada versión exacta (RF-ARQ-003.CA1). Ningún paquete del bloqueo, directo o indirecto, se publicó después del corte (18-10-2026 en la primera fijación, 19-10-2026 desde la segunda); desde la segunda fijación no hay parches de seguridad con techo propio.
+- En npm, el `.npmrc` de la raíz fija `before=<corte>` (la misma fecha) y `engine-strict=true`, y los `package.json` llevan versiones exactas, sin `^` ni `~`. `before` rige `npm install`, no `npm ci`. `package-lock.json` deja cada versión exacta; `before` hace que `npm install` solo resuelva versiones publicadas antes del corte.
 
 ## Python (Tarea 1) · fijado el 01-11-2026
 
@@ -22,7 +22,7 @@ Registro de las versiones que usa Abasto, con su fecha de fijación y la regla q
 | mypy | 2.4.0 | 01-10-2026 | 31 | 06 trae 2.4.1 (28-10-2026) |
 | pip-audit | 2.10.1 | 10-06-2026 | 144 | Igual a 06 |
 | anyio | 4.15.1 | 05-09-2026 | 57 | Complemento de pytest para las pruebas `async def` (`infra/pruebas_comunes.py`). No está en la tabla de 06 |
-| httpx | 0.28.1 | 06-12-2024 | 695 | Cliente HTTP de las pruebas y de la comprobación del despliegue. No está en la tabla de 06 |
+| httpx | 0.28.1 | 06-12-2024 | 695 | Cliente HTTP de las pruebas y de la comprobación del despliegue. Desde la Tarea 8 de B1 es también dependencia de ejecución de `apps/api` (`httpx>=0.28.1`): la API pide el JWKS de la web (06 RF-ARQ-005.CA3). Misma versión, sin descarga nueva. No está en la tabla de 06 |
 | pyyaml | 6.0.3 | 25-09-2025 | 402 | Lectura de los archivos YAML de configuración (flujos de CI, Dependabot, Render) en las pruebas. No está en la tabla de 06 |
 
 Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Procrastinate, psycopg y el resto) las fija la tarea que las usa por primera vez, con la misma regla.
@@ -33,14 +33,14 @@ Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Pro
 |---|---|---|---|---|
 | Node.js | 24.22.2 | 27-10-2026 | 5 | Runtime: `.nvmrc` y `"engines": {"node": "24.x"}` en la raíz. Igual a 06. Por decisión 8 se mantiene el valor de la tabla de 06; cumple los 14 días el 10-11-2026, antes de B1 |
 | npm | 11.19.1 | 26-08-2026 | 66 | Viene en el zip de Node. Desde esta versión npm no ejecuta los scripts de instalación de las dependencias sin una aprobación en `allowScripts`: la raíz deniega `esbuild` y `unrs-resolver`, que no los necesitan (traen su binario por dependencias opcionales) |
-| next | 16.4.2 | 15-10-2026 | 16 | 06 trae 16.4.3 (23-10-2026, con menos de 14 días): la regla manda sobre el techo. El `proxy.ts` de Next 16 reemplaza a `middleware.ts` y lo reconoce esta versión |
+| next | 16.4.5 | 03-11-2026 | 15 | 06 trae 16.4.3. Subida el 18-11-2026 por los avisos GHSA-mfr8-8qww-v76h (16.3.0 a 16.4.4) y GHSA-vc7v-qv4w-wrv8 (16.2.0 a 16.4.4), ambos moderados y parchados en 16.4.5; la web no usa `unstable_cache` ni `use cache`. Es una excepción de seguridad a la regla de 14 días: `.npmrc` queda en `before=2026-10-19`, el corte de uv (ver «Excepciones»); solo cambiaron los paquetes `next` y `@next/*`. Verificado: `next build`, `eslint .`, `tsc --noEmit` y vitest (39 archivos, 176 pruebas). El `proxy.ts` de Next 16 reemplaza a `middleware.ts` |
 | react, react-dom | 19.3.1 | 14-10-2026 | 17 | Igual a 06 |
 | @sentry/nextjs | 11.8.0 | 15-10-2026 | 16 | 06 trae 11.10.0. La serie 11 ya no lee `sendDefaultPii` y recoge cookies, cabeceras, cuerpos y variables locales si no se le dice lo contrario: la web lo apaga con `dataCollection` (`opcionesSentryWeb`) |
 | typescript | 7.0.2 | 08-07-2026 | 115 | Igual a 06. Resultado con Next 16.4.2 y typescript-eslint: ver abajo |
 | vitest | 5.0.5 | 15-10-2026 | 16 | Igual a 06 |
 | jsdom | 30.1.3 | 15-10-2026 | 16 | Ambiente DOM de las pruebas de Vitest. No está en la tabla de 06 |
 | eslint | 10.13.0 | 16-10-2026 | 15 | No está en la tabla de 06. Los complementos de eslint-config-next declaran compatibilidad hasta ESLint 9, y npm les resuelve la 9.39.5 (marcada como sin soporte) en la raíz; `eslint .` de la web corre con la 10.13.0, carga la configuración y detecta errores (comprobado con un error a propósito el 01-11-2026) |
-| eslint-config-next | 16.4.2 | 15-10-2026 | 16 | Misma versión que `next`. Trae typescript-eslint 8.71.2 (12-10-2026) y los complementos de React |
+| eslint-config-next | 16.4.5 | 03-11-2026 | 15 | Misma versión que `next`. Trae typescript-eslint 8.71.2 (12-10-2026) y los complementos de React |
 | @types/node | 24.19.2 | 09-10-2026 | 22 | De la rama 24, como el runtime |
 | @types/react, @types/react-dom | 19.3.0 | 09-09-2026 | 52 | |
 | vercel | 64.5.0 | 16-10-2026 | 15 | CLI de despliegue, `devDependency` de la raíz. Se usa con `npx --no-install` (Tarea 22). No está en la tabla de 06 |
@@ -57,7 +57,7 @@ Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Pro
 | markupsafe | 3.0.4 | 02-10-2026 | 30 | Dependencia de mako |
 | psycopg, psycopg-binary | 3.3.6 | 18-09-2026 | 44 | Igual a 06. Ya estaba en el grupo `dev`; ahora también es dependencia de `apps/api` (SQLAlchemy usa `postgresql+psycopg://`) |
 
-Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 01-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026).
+Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 01-11-2026. Ninguna sube el techo de `exclude-newer` vigente cuando se fijó (18-10-2026).
 
 ## API y formato de error (Tarea 10) · fijado el 01-11-2026
 
@@ -66,9 +66,9 @@ Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de f
 | fastapi | 0.143.3 | 16-10-2026 | 16 | `apps/api/pyproject.toml` pide `>=0.143.3`. 06 trae 0.162.0 (23-10-2026, con 9 días): la regla manda sobre el techo |
 | starlette | 1.8.0 | 13-10-2026 | 19 | Dependencia de fastapi: el `TestClient`, `HTTPException` y el middleware ASGI de la solicitud. Con httpx instalado, su `TestClient` avisa que httpx quedó en desuso a favor de `httpx2`; el aviso no afecta las pruebas y se silencia con un `filterwarnings` acotado en `pyproject.toml` (no se agrega httpx2) |
 | annotated-doc | 0.0.5 | 28-07-2026 | 96 | Dependencia de fastapi |
-| opentelemetry-api | 1.45.1 | 06-10-2026 | 26 | Dependencia de fastapi |
+| opentelemetry-api | 1.45.2 | 29-10-2026 | 25 | Dependencia de fastapi. Excepción de seguridad (23-11-2026): CVE-2026-126360 (1.45.1), parchado en 1.45.2; techo `exclude-newer-package` = 2026-10-30. Los días se cuentan al 23-11-2026 |
 
-Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 01-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026).
+Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 01-11-2026. Ninguna sube el techo de `exclude-newer` vigente cuando se fijó (18-10-2026).
 
 ## Aplicación, salud y protección (Tarea 12) · fijado el 02-11-2026
 
@@ -77,19 +77,80 @@ Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de f
 | uvicorn | 0.54.0 | 25-09-2026 | 38 | `apps/api/pyproject.toml` pide `>=0.54.0`. Servidor de `abasto-api` (`abasto_api.principal:iniciar_api`), con `proxy_headers` detrás de Render |
 | click | 8.5.0 | 26-08-2026 | 68 | Dependencia de uvicorn |
 
-Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 02-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026). `h11` (dependencia de uvicorn) ya estaba en el bloqueo por httpx.
+Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 02-11-2026. Ninguna sube el techo de `exclude-newer` vigente cuando se fijó (18-10-2026). `h11` (dependencia de uvicorn) ya estaba en el bloqueo por httpx.
 
 ## Parches de seguridad (RF-ARQ-003.CA3, decisión 15)
 
 Excepciones explícitas y acotadas a la regla de 14 días: cada una sube un solo paquete a la versión que corrige un aviso, con su techo en `exclude-newer-package` del `pyproject.toml` de la raíz; `exclude-newer` y las demás versiones no se mueven. El PR lleva la etiqueta `parche-seguridad` y la línea `<paquete> <versión>: <aviso>` en su cuerpo (`infra/ci/antiguedad.py`). Lo prueba `apps/api/pruebas/calidad/test_versiones.py`.
 
-| Pieza | Versión fijada | Publicada | Días al fijar | Nota |
-|---|---|---|---|---|
-| certifi | 2026.10.18 | 18-10-2026 | 15 | Aviso PYSEC-2026-4320 de certifi 2026.7.22, corregido en 2026.10.18. Fijado el 02-11-2026 (revisión final de B0, hallazgos 4 y 5). Es dependencia de producción (llega por sentry-sdk y abasto-api) y dejaba en rojo `pip-audit` del job `seguridad`. Techo `exclude-newer-package` `certifi = "2026-10-19T00:00:00Z"`: entra la 2026.10.18 (16:21 UTC) y no la 2026.10.19 (20-10-2026). Línea del PR: `certifi 2026.10.18: PYSEC-2026-4320` |
+Excepción vigente en npm (18-11-2026): `next` y `eslint-config-next` 16.4.5 por GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8 (moderados, 16.2.0 a 16.4.4). npm no tiene un techo por paquete como `exclude-newer-package`, así que `.npmrc` sigue en `before=2026-10-19`, el mismo corte de uv, y la excepción vive en las versiones exactas de los `package.json` y en `package-lock.json` (solo cambiaron `next` y `@next/*`). `npm ci` instala lo bloqueado sin mirar `before`; un `npm install` que necesite resolver `next` de nuevo hay que correrlo con `--before=2026-11-04` y revisar que el bloqueo no cambie otra cosa. Lo prueba `EXCEPCIONES_NPM` en `apps/api/pruebas/calidad/test_versiones.py`. TODO(definitiva): sacar la excepción en la próxima fijación, cuando 16.4.5 quede antes del corte.
+
+Excepción vigente en uv (23-11-2026): `opentelemetry-api` 1.45.2 por CVE-2026-126360, con techo `exclude-newer-package = 2026-10-30`; solo cambió ese paquete en `uv.lock`. TODO(definitiva): sacarla en la próxima fijación.
+
+Excepción vigente en npm por `overrides` del `package.json` raíz (23-11-2026): `zod` 4.6.7 bajo `better-call` por GHSA-mrhx-c7xc-m3w5 (versión ya presente en el bloqueo, publicada antes del corte) y `drizzle-orm` forzado a 0.45.2 por GHSA-gpj5-g38j-94v9; con el override npm deja de instalar drizzle-orm (solo lo pedía `@better-auth/cli`, que genera el DDL de Postgres sin él: `test_el_ddl_fijado_es_el_que_genera_la_cli` pasa).
+
+Antes, en uv, sin excepciones desde la segunda fijación: certifi 2026.10.18 (aviso PYSEC-2026-4320, publicada el 18-10-2026) ya cumple los 14 días con el corte del 19-10-2026, así que se borró su techo `exclude-newer-package` (T1-c).
 
 ## Segunda fijación
 
-Segunda fijación al comenzar B1 (RF-ARQ-003.CA2): cada pieza de la tabla de 06 pasa a la versión más nueva con 14 o más días de publicada a esa fecha, y la lista nueva con su fecha reemplaza a esta. Si B1 fija una versión de `better-auth` distinta de 1.7.10, vuelve a correr `infra/verificaciones/rutas_better_auth.mjs` (decisión 8).
+Segunda fijación al comenzar B1 (RF-ARQ-003.CA2): cada dependencia directa pasa a la versión más nueva de su serie con 14 o más días de publicada a la fecha de fijación, y esta sección reemplaza a la anterior. Las bibliotecas cumplen la regla; los tres runtimes son la excepción de T1-a. La línea siguiente es la que leen las pruebas (`test_corte_de_la_regla_de_14_dias_es_el_mismo_en_uv_y_npm`): `exclude-newer` y `before=` valen el corte.
+
+Segunda fijación: 2026-11-02 · corte 2026-10-19
+
+| Pieza | Versión fijada | Publicada | Días al fijar | Nota |
+|---|---|---|---|---|
+| @better-auth/cli | 1.4.22 | 16-03-2026 | 231 | Nueva en B1, `devDependency`. Solo genera el DDL (`infra/local/ddl_better_auth.py`); es la más nueva con 14 o más días de publicada y trae su propia copia de `better-auth` 1.4.22, que no es la que corre la web. El DDL que genera coincide con el que compila `getMigrations` de `better-auth` 1.7.10, salvo el índice único redundante `organization_slug_uidx` (`slug` ya es `unique`), que solo emite la CLI |
+| @playwright/test | 1.64.1 | 14-10-2026 | 19 | |
+| @sentry/nextjs | 11.8.0 | 15-10-2026 | 18 | |
+| @types/node | 24.19.2 | 09-10-2026 | 24 | |
+| @types/pg | 8.23.1 | 17-08-2026 | 77 | Nueva en B1, `devDependency`: `pg` no trae tipos (T1-f). Misma serie que `pg` |
+| @types/react | 19.3.0 | 09-09-2026 | 54 | |
+| @types/react-dom | 19.3.0 | 09-09-2026 | 54 | |
+| better-auth | 1.7.10 | 15-10-2026 | 18 | Nueva en B1. Identidad de la web (06 RF-SEG-009): plugins `organization`, `admin` y `jwt`, sin `twoFactor` (C3). Verificación de rutas: `apps/web/pruebas/rutas_better_auth_1.7.10.txt` |
+| eslint | 10.13.0 | 16-10-2026 | 17 | |
+| eslint-config-next | 16.4.5 | 03-11-2026 | 15 | Excepción de seguridad (18-11-2026): va con `next`, por GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8. Los días se cuentan al 18-11-2026 |
+| jsdom | 30.1.3 | 15-10-2026 | 18 | |
+| next | 16.4.5 | 03-11-2026 | 15 | Excepción de seguridad (18-11-2026): GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8, parchados en 16.4.5. Publicada después del corte; los días se cuentan al 18-11-2026 |
+| openapi-typescript | 7.13.0 | 11-02-2026 | 264 | |
+| pg | 8.23.1 | 30-09-2026 | 33 | Nueva en B1. Cliente de PostgreSQL de Better Auth y de la CLI |
+| react | 19.3.1 | 14-10-2026 | 19 | |
+| react-dom | 19.3.1 | 14-10-2026 | 19 | |
+| server-only | 0.0.1 | 03-09-2022 | 1524 | Nueva en B1 (Tarea 14a, decisión 14.17), dependencia de `apps/web`. Marca de módulo solo del servidor: `servidor.ts`, `manejador.ts`, `sesion.ts` y `api.ts` la importan para que ningún componente de cliente las empaquete (06 RF-ARQ-005.CA2). Vitest la resuelve a un módulo vacío. La única versión publicada es de 2022 y no tiene dependencias |
+| typescript | 7.0.2 | 08-07-2026 | 117 | |
+| vercel | 64.5.0 | 16-10-2026 | 17 | |
+| vitest | 5.0.5 | 15-10-2026 | 18 | |
+| alembic | 1.20.0 | 11-09-2026 | 52 | |
+| anyio | 4.15.1 | 05-09-2026 | 58 | |
+| fastapi | 0.146.0 | 18-10-2026 | 15 | Sube de 0.143.3 a 0.146.0 con `uv lock --upgrade`; `apps/api/pyproject.toml` sigue pidiendo `>=0.143.3` |
+| anthropic | 1.15.0 | 15-10-2026 | 21 | SDK de Claude para Abastin (`adaptadores/claude`); trae httpx2 |
+| openpyxl | 3.1.5 | 28-06-2024 | 857 | Prototipo del flujo de compra: lee y escribe las planillas |
+| defusedxml | 0.7.1 | 08-03-2021 | 2066 | Revisión de seguridad A1: openpyxl lo usa solo para leer el XML del .xlsx sin entidades externas |
+| polars | 2.0.0 | 06-10-2026 | 27 | Prototipo del flujo de compra: cálculo del motor (06, stack del motor) |
+| httpx | 0.28.1 | 06-12-2024 | 696 | Dependencia de ejecución de `apps/api` desde la Tarea 8 de B1 (JWKS de la web); mismo bloqueo |
+| hypothesis | 6.170.1 | 16-10-2026 | 17 | |
+| mypy | 2.4.0 | 01-10-2026 | 32 | |
+| pip-audit | 2.10.1 | 10-06-2026 | 145 | |
+| procrastinate | 3.10.0 | 23-09-2026 | 40 | |
+| psycopg | 3.3.6 | 18-09-2026 | 45 | |
+| pydantic-settings | 2.16.0 | 14-10-2026 | 19 | |
+| pyjwt | 2.15.1 | 28-09-2026 | 35 | Nueva en B1: `pyjwt[crypto]>=2.15.1` en `apps/api`, verifica el token que emite Better Auth (06 RF-ARQ-005). Queda el mínimo declarado |
+| pytest | 9.1.1 | 19-06-2026 | 136 | |
+| pyyaml | 6.0.3 | 25-09-2025 | 403 | |
+| ruff | 0.17.1 | 15-10-2026 | 18 | |
+| sentry-sdk | 2.72.0 | 12-10-2026 | 21 | |
+| sqlalchemy | 2.1.5 | 16-10-2026 | 17 | |
+| tzdata | 2026.5 | 03-10-2026 | 30 | |
+| uvicorn | 0.54.0 | 25-09-2026 | 38 | |
+| cryptography | 50.0.2 | 30-09-2026 | 33 | Llega por el extra `crypto` de pyjwt |
+| cffi | 2.1.1 | 03-08-2026 | 91 | Dependencia de cryptography |
+| pycparser | 3.11 | 09-10-2026 | 24 | Dependencia de cffi |
+| starlette | 1.9.0 | 18-10-2026 | 15 | Sube de 1.8.0 con `uv lock --upgrade`; dependencia de fastapi |
+| filelock | 4.2.2 | 18-10-2026 | 15 | Sube de 4.2.1 con `uv lock --upgrade`; dependencia de pytest y de pip-audit |
+| Python | 3.14.10 | 25-10-2026 | 8 | Excepción de runtime: cumple los 14 días el 08-11-2026. B1 empieza antes por pedido del fundador del 02-11-2026 y no se baja de versión un runtime ya probado (T1-a) |
+| uv | 0.13.6 | 27-10-2026 | 6 | Excepción de runtime: cumple los 14 días el 10-11-2026 (T1-a) |
+| Node.js | 24.22.2 | 27-10-2026 | 6 | Excepción de runtime: cumple los 14 días el 10-11-2026 (T1-a) |
+
+Las fechas salen de `uv run python -m infra.ci.fijacion tabla --fecha 2026-11-02` (`upload-time` de `uv.lock` y `time` de `npm view`); los días son la diferencia de fechas con el 02-11-2026. `uv lock --upgrade` subió además fastapi, starlette y filelock (filas arriba); `npm` no cambió ninguna versión de la primera fijación (`uv run python -m infra.ci.fijacion npm --fecha 2026-11-02` no marca ninguna). `better-auth` quedó en 1.7.10, así que la lista de rutas `apps/web/pruebas/rutas_better_auth_1.7.10.txt` sigue vigente (T1-j). Si una versión de `better-auth` distinta de 1.7.10 se fija después, `infra/verificaciones/rutas_better_auth.mjs` se vuelve a correr con ella (decisión 8).
 
 ## Auditoría de dependencias (Tarea 19) · confirmada el 01-11-2026
 
@@ -114,7 +175,7 @@ Las opciones salen de `--help` de cada herramienta y se probaron contra el repos
 | attrs | 26.1.0 | 19-03-2026 | 228 | Dependencia de procrastinate |
 | python-dateutil, six | 2.9.0.post0, 1.17.0 | 01-03-2024, 04-12-2024 | más de 700 | Dependencias de croniter |
 
-Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 02-11-2026. Ninguna sube el techo de `exclude-newer` (18-10-2026).
+Las fechas salen de `upload-time` en `uv.lock`; los días son la diferencia de fechas con el 02-11-2026. Ninguna sube el techo de `exclude-newer` vigente cuando se fijó (18-10-2026).
 
 ## Flujos de CI (Tarea 21) · fijado el 02-11-2026
 

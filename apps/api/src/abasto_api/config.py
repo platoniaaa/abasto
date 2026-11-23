@@ -44,7 +44,16 @@ class Configuracion(BaseSettings):
     bd_trabajador_url: SecretStr = Field(validation_alias="BD_TRABAJADOR_URL")
     cursor_clave_hmac: SecretStr = Field(min_length=LARGO_MINIMO_CURSOR_CLAVE, validation_alias="CURSOR_CLAVE_HMAC")
     sentry_dsn: SecretStr | None = Field(default=None, validation_alias="SENTRY_DSN_API")
+    enlaces_clave: SecretStr | None = Field(
+        default=None, min_length=LARGO_MINIMO_CURSOR_CLAVE, validation_alias="ABASTO_ENLACES_CLAVE"
+    )
+    """Firma los enlaces públicos del proveedor. Obligatoria y distinta de `CURSOR_CLAVE_HMAC` en pruebas y producción;
+    en local y CI, si falta, se deriva de `CURSOR_CLAVE_HMAC` con una etiqueta propia (`enlace_proveedor.clave_de`)."""
     trabajador_en_proceso: bool = Field(default=False, validation_alias="TRABAJADOR_EN_PROCESO")
+    web_origen: str | None = Field(default=None, min_length=1, validation_alias="ABASTO_WEB_ORIGEN")
+    web_jwks_url: str | None = Field(default=None, min_length=1, validation_alias="ABASTO_WEB_JWKS_URL")
+    segunda_clave_obligatoria: bool = Field(default=False, validation_alias="ABASTO_2FA_OBLIGATORIA")
+    """B10: la API exige `mfa` en el token a Administradores y al panel. Vacía: `si` en pruebas y producción (como la web)."""
 
     @classmethod
     def settings_customise_sources(
@@ -57,6 +66,11 @@ class Configuracion(BaseSettings):
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         return (init_settings,)  # ni el entorno ni `.env`: `cargar_configuracion` pasa el mapa explícito
 
+    @property
+    def clave_enlaces_proveedor(self) -> SecretStr:
+        """La clave de los enlaces del proveedor: `ABASTO_ENLACES_CLAVE` si está; si no (solo local y CI), la del cursor."""
+        return self.enlaces_clave or self.cursor_clave_hmac
+
 
 SECRETOS: frozenset[str] = frozenset(
     str(campo.validation_alias)
@@ -65,7 +79,14 @@ SECRETOS: frozenset[str] = frozenset(
 )
 """Nombres de las variables de entorno con `SecretStr`."""
 
-_VARIABLES_OBLIGATORIAS = ("ABASTO_AMBIENTE", "BD_API_URL", "BD_TRABAJADOR_URL", "CURSOR_CLAVE_HMAC")
+_VARIABLES_OBLIGATORIAS = (
+    "ABASTO_AMBIENTE",
+    "BD_API_URL",
+    "BD_TRABAJADOR_URL",
+    "CURSOR_CLAVE_HMAC",
+)
+_VARIABLES_HTTPS = ("ABASTO_WEB_ORIGEN", "ABASTO_WEB_JWKS_URL")
+"""Variables no secretas de la web: solo las exige quien verifica tokens (la API); en `pruebas` y `produccion` son `https://`."""
 _ROL_POR_VARIABLE = (("BD_API_URL", "abasto_api"), ("BD_TRABAJADOR_URL", "abasto_worker"))
 _BOOLEANOS = {"si": True, "no": False}
 
@@ -119,24 +140,46 @@ def _leer_ejemplo(ruta: Path) -> dict[str, str]:
     return valores
 
 
-def cargar_configuracion(entorno: Mapping[str, str] | None = None, ruta_ejemplo: Path = RUTA_ENV_EJEMPLO) -> Configuracion:
-    """Construye la configuración; lanza `ErrorConfiguracion` si falta un secreto, vale lo del ejemplo o la URL no corresponde."""
+def cargar_configuracion(
+    entorno: Mapping[str, str] | None = None, ruta_ejemplo: Path = RUTA_ENV_EJEMPLO, *, verifica_tokens: bool = True
+) -> Configuracion:
+    """Construye la configuración; lanza `ErrorConfiguracion` si falta un secreto, vale lo del ejemplo o la URL no corresponde.
+
+    `ABASTO_WEB_ORIGEN` y `ABASTO_WEB_JWKS_URL` solo se exigen con `verifica_tokens` (la API). El trabajador aparte no verifica
+    tokens y las pasa en `False`; si vienen, igual se validan.
+    """
     entorno = os.environ if entorno is None else entorno
     ejemplo = _leer_ejemplo(ruta_ejemplo)
     entrada: dict[str, Any] = {}
-    for nombre in _VARIABLES_OBLIGATORIAS:
+    for nombre in (*_VARIABLES_OBLIGATORIAS, *(_VARIABLES_HTTPS if verifica_tokens else ())):
         if _valor(entorno, nombre) is None:
             raise ErrorConfiguracion(nombre, f"Falta la variable de entorno {nombre}.")
     version = _valor(entorno, "ABASTO_VERSION") or _valor(entorno, "RENDER_GIT_COMMIT")
     if version is None:
         raise ErrorConfiguracion("ABASTO_VERSION", "Falta la variable de entorno ABASTO_VERSION.")
     entrada["ABASTO_VERSION"] = version
-    for nombre in ("ABASTO_AMBIENTE", "BD_API_URL", "BD_TRABAJADOR_URL", "CURSOR_CLAVE_HMAC", "SENTRY_DSN_API"):
+    for nombre in (
+        "ABASTO_AMBIENTE",
+        "BD_API_URL",
+        "BD_TRABAJADOR_URL",
+        "CURSOR_CLAVE_HMAC",
+        "SENTRY_DSN_API",
+        "ABASTO_ENLACES_CLAVE",
+        *_VARIABLES_HTTPS,
+    ):
         if (valor := _valor(entorno, nombre)) is not None:
             entrada[nombre] = valor
     for nombre in sorted(SECRETOS & entrada.keys()):
         if ejemplo.get(nombre) and entrada[nombre] == ejemplo[nombre]:
             raise ErrorConfiguracion(nombre, f"{nombre} tiene el valor de ejemplo de .env.example.")
+    obligatoria = _valor(entorno, "ABASTO_2FA_OBLIGATORIA")
+    if obligatoria is not None and obligatoria.strip().lower() not in _BOOLEANOS:
+        raise ErrorConfiguracion("ABASTO_2FA_OBLIGATORIA", "ABASTO_2FA_OBLIGATORIA debe valer si o no.")
+    entrada["ABASTO_2FA_OBLIGATORIA"] = (
+        _BOOLEANOS[obligatoria.strip().lower()]
+        if obligatoria is not None
+        else _valor(entorno, "ABASTO_AMBIENTE") in ("pruebas", "produccion")
+    )
     if (en_proceso := _valor(entorno, "TRABAJADOR_EN_PROCESO")) is not None:
         if en_proceso not in _BOOLEANOS:
             raise ErrorConfiguracion("TRABAJADOR_EN_PROCESO", "TRABAJADOR_EN_PROCESO debe valer si o no.")
@@ -148,11 +191,25 @@ def cargar_configuracion(entorno: Mapping[str, str] | None = None, ruta_ejemplo:
         variable = str(primero["loc"][0])
         raise ErrorConfiguracion(variable, f"{variable} no es válida: {primero['msg']}.") from None
     _validar_conexiones(configuracion)
+    _validar_origen_de_la_web(configuracion)
+    _validar_clave_de_enlaces(configuracion)
     if configuracion.ambiente in AMBIENTES_CON_MONITOREO and configuracion.sentry_dsn is None:
         raise ErrorConfiguracion(
             "SENTRY_DSN_API", f"Falta la variable de entorno SENTRY_DSN_API en el ambiente {configuracion.ambiente}."
         )
     return configuracion
+
+
+def _validar_clave_de_enlaces(configuracion: Configuracion) -> None:
+    """En pruebas y producción los enlaces del proveedor tienen su propia clave: filtrar una no deja falsificar la otra."""
+    if configuracion.ambiente not in AMBIENTES_CON_VERIFICACION_COMPLETA:
+        return
+    if configuracion.enlaces_clave is None:
+        raise ErrorConfiguracion(
+            "ABASTO_ENLACES_CLAVE", f"Falta la variable de entorno ABASTO_ENLACES_CLAVE en el ambiente {configuracion.ambiente}."
+        )
+    if configuracion.enlaces_clave.get_secret_value() == configuracion.cursor_clave_hmac.get_secret_value():
+        raise ErrorConfiguracion("ABASTO_ENLACES_CLAVE", "ABASTO_ENLACES_CLAVE debe ser distinta de CURSOR_CLAVE_HMAC.")
 
 
 def _validar_conexiones(configuracion: Configuracion) -> None:
@@ -170,3 +227,13 @@ def _validar_conexiones(configuracion: Configuracion) -> None:
             raise ErrorConfiguracion(
                 variable, f"{variable} debe usar sslmode=verify-full en el ambiente {configuracion.ambiente}."
             )
+
+
+def _validar_origen_de_la_web(configuracion: Configuracion) -> None:
+    """En `pruebas` y `produccion`, el origen de la web y su JWKS van por `https://` (06 RF-ARQ-005.CA3)."""
+    if configuracion.ambiente not in AMBIENTES_CON_VERIFICACION_COMPLETA:
+        return
+    valores = {"ABASTO_WEB_ORIGEN": configuracion.web_origen, "ABASTO_WEB_JWKS_URL": configuracion.web_jwks_url}
+    for variable in _VARIABLES_HTTPS:
+        if (valor := valores[variable]) is not None and not valor.startswith("https://"):
+            raise ErrorConfiguracion(variable, f"{variable} debe empezar con https:// en el ambiente {configuracion.ambiente}.")

@@ -9,10 +9,21 @@ from abasto_api.modelos import Base
 from infra.rutas import RAIZ_REPO, RUTA_00, RUTA_07
 
 TABLAS = ("plan", "configuracion_plataforma", "feriado", "transicion_permitida")
+_ESCRITURA_DE_PLATAFORMA = {
+    "plan": [("plan_plataforma_inserta", "INSERT", "{abasto_api}")],
+    "configuracion_plataforma": [("configuracion_plataforma_plataforma_inserta", "INSERT", "{abasto_api}")],
+    "feriado": [
+        ("feriado_plataforma_inserta", "INSERT", "{abasto_api}"),
+        ("feriado_plataforma_cambia", "UPDATE", "{abasto_api}"),
+    ],
+}
 
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-027.CA3")
+# Atada a la cabeza: la rama agregó a propósito las políticas de escritura de plataforma para `abasto_api` (B1 Tarea 3,
+# 07 RF-BD-006.CA1); una referencia anterior que solo espera la de lectura no mide compatibilidad del código viejo.
+@pytest.mark.cabeza_propia
 @pytest.mark.parametrize("tabla", TABLAS)
 def test_rls_forzada_y_lectura_global(conexion_migrada, tabla: str) -> None:
     activada, forzada = conexion_migrada.execute(
@@ -22,7 +33,10 @@ def test_rls_forzada_y_lectura_global(conexion_migrada, tabla: str) -> None:
     politicas = conexion_migrada.execute(
         "SELECT policyname, cmd, roles::text FROM pg_policies WHERE schemaname = 'abasto' AND tablename = %s", (tabla,)
     ).fetchall()
-    assert politicas == [(f"{tabla}_lectura_global", "SELECT", "{abasto_api,abasto_worker}")]
+    # Desde la Tarea 3 de B1 (07 RF-BD-006.CA1) la escritura de plataforma es de `abasto_api`: `plan` y `configuracion_plataforma`
+    # solo insertan (versiones), `feriado` también cambia, y `transicion_permitida` solo la cambian las migraciones.
+    esperadas = [(f"{tabla}_lectura_global", "SELECT", "{abasto_api,abasto_worker}"), *_ESCRITURA_DE_PLATAFORMA.get(tabla, [])]
+    assert sorted(politicas) == sorted(esperadas)
 
 
 @pytest.mark.bd
@@ -90,6 +104,70 @@ def test_modelos_declaran_su_modulo() -> None:
         "configuracion_plataforma": {"modulo": "plataforma"},
         "feriado": {"modulo": "maestros"},
         "transicion_permitida": {"modulo": "tecnicas"},
+        "usuario": {"modulo": "plataforma"},
+        "empresa": {"modulo": "plataforma"},
+        **{
+            tabla: {"modulo": "plataforma"}
+            for tabla in (
+                "sucursal",
+                "membresia",
+                "membresia_sucursal",
+                "invitacion",
+                "plan_asignado",
+                "preferencia_aviso",
+                "solicitud_plan_pago",
+                "agenda_configuracion",
+                "agenda_franja",
+                "agenda_bloqueo",
+                "plantilla_whatsapp_aprobada",
+                "reunion",
+                "acceso_soporte",
+                "alerta_plataforma",
+                "cambio_correo",
+                "auditoria",
+                "notificacion",
+            )
+        },
+        "clave_idempotencia": {"modulo": "tecnicas"},
+        "envio_correo": {"modulo": "operacion"},
+        # Flujo de compra y Abastín (prototipo que pasa a la definitiva).
+        "consumo_ia": {"modulo": "abastin"},
+        "conversacion": {"modulo": "abastin"},
+        "mensaje": {"modulo": "abastin"},
+        "onboarding": {"modulo": "abastin"},
+        "integracion_plan_pago": {"modulo": "plataforma"},
+        "resultado_traslado": {"modulo": "motor"},
+        "resumen_empresa": {"modulo": "tecnicas"},
+        "foto_stock": {"modulo": "cargas"},
+        "venta": {"modulo": "cargas"},
+        "orden_compra": {"modulo": "compras"},
+        "orden_compra_linea": {"modulo": "compras"},
+        "recepcion": {"modulo": "compras"},
+        "recepcion_linea": {"modulo": "compras"},
+        "producto": {"modulo": "maestros"},
+        "producto_proveedor": {"modulo": "maestros"},
+        "proveedor": {"modulo": "maestros"},
+        "ajuste_manual": {"modulo": "motor"},
+        "corrida_motor": {"modulo": "motor"},
+        "resultado_motor": {"modulo": "motor"},
+        "traslado": {"modulo": "compras"},
+        "traslado_linea": {"modulo": "compras"},
+        "carga_previa": {"modulo": "cargas"},
+        "carga_parte": {"modulo": "cargas"},
+        "reserva_ia": {"modulo": "abastin"},
+        "canal_persona": {"modulo": "plataforma"},
+        "dispositivo_conocido": {"modulo": "plataforma"},
+        "suscripcion_push": {"modulo": "plataforma"},
+        "aviso_canal": {"modulo": "abastin"},
+        "respaldo_ejecucion": {"modulo": "operacion"},
+        "mapeo_columna": {"modulo": "cargas"},
+        "conector": {"modulo": "cargas"},
+        "conector_ejecucion": {"modulo": "cargas"},
+        "traslado_recepcion": {"modulo": "compras"},
+        "comprometido": {"modulo": "cargas"},
+        "producto_equivalencia": {"modulo": "maestros"},
+        "politica_asignada": {"modulo": "motor"},
+        "configuracion_motor": {"modulo": "motor"},
     }
 
 

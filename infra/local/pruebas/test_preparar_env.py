@@ -10,6 +10,7 @@ from infra.local.bd_local import leer_env
 from infra.local.preparar_env import (
     URL_DE_ROL,
     VARIABLES_DE_PUERTO,
+    completar_env,
     preparar_env,
     puerto_de_worktree,
     puerto_libre,
@@ -19,6 +20,41 @@ from infra.pruebas_comunes import cargar_env
 from infra.rutas import RAIZ_REPO
 
 VARIABLES = {
+    "ANTHROPIC_API_KEY",
+    "ABASTO_CORREO_PROVEEDOR",
+    "ABASTO_IP_CABECERA",
+    "ABASTO_IP_SALTOS",
+    "ABASTO_IP_CLAVE_WEB",
+    "ABASTO_WEB_IP_CABECERA",
+    "ABASTO_CANALES_PROVEEDOR",
+    "ABASTO_WHATSAPP_DIR",
+    "WHATSAPP_TOKEN",
+    "WHATSAPP_NUMERO_ID",
+    "WHATSAPP_IDIOMA",
+    "WHATSAPP_NUMERO_PUBLICO",
+    "WHATSAPP_SECRETO_APP",
+    "WHATSAPP_TOKEN_VERIFICACION",
+    "TEAMS_APP_ID",
+    "TEAMS_APP_SECRETO",
+    "TEAMS_TENANT",
+    "RESPALDO_DESTINO",
+    "BD_RESPALDO_URL",
+    "RESTAURACION_ADMIN_URL",
+    "RESPALDO_CLAVE_PUBLICA",
+    "RESPALDO_CLAVE_PRIVADA",
+    "RESPALDO_S3_ENDPOINT",
+    "BD_RESPALDO_REGISTRO_URL",
+    "RESPALDO_ARCHIVOS_ORIGEN",
+    "RESPALDO_ARCHIVOS_DESTINO",
+    "ALMACENAMIENTO_S3_ENDPOINT",
+    "ALMACENAMIENTO_AWS_PROFILE",
+    "ALMACENAMIENTO_AWS_ACCESS_KEY_ID",
+    "ALMACENAMIENTO_AWS_SECRET_ACCESS_KEY",
+    "ALMACENAMIENTO_AWS_SESSION_TOKEN",
+    "ALMACENAMIENTO_AWS_DEFAULT_REGION",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_DEFAULT_REGION",
     "ABASTO_AMBIENTE",
     "ABASTO_VERSION",
     "PORT",
@@ -35,14 +71,40 @@ VARIABLES = {
     "BD_MIGRACIONES_URL",
     "BD_API_URL",
     "BD_TRABAJADOR_URL",
+    "BD_WEB_URL",
+    "BETTER_AUTH_URL",
+    "BETTER_AUTH_SECRET",
+    "API_URL",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "ABASTO_2FA_OBLIGATORIA",
+    "MICROSOFT_CLIENT_ID",
+    "MICROSOFT_CLIENT_SECRET",
+    "MICROSOFT_TENANT_ID",
+    "ABASTO_OAUTH_SIMULADO",
+    "ABASTO_VAPID_PUBLICA",
+    "ABASTO_VAPID_PRIVADA",
+    "ABASTO_VAPID_CONTACTO",
     "ABASTO_PG_BIN",
     "ABASTO_GITLEAKS",
     "PLAYWRIGHT_BROWSERS_PATH",
     "TRABAJADOR_EN_PROCESO",
     "CURSOR_CLAVE_HMAC",
+    "ABASTO_ENLACES_CLAVE",
+    "ABASTO_WEB_ORIGEN",
+    "ABASTO_WEB_JWKS_URL",
     "SENTRY_DSN_API",
     "NEXT_PUBLIC_SENTRY_DSN",
     "HASHES_PROHIBIDOS",
+    "ABASTO_BUZON_DIR",
+    "ABASTO_WEB_URL",
+    "ABASTO_CORREO_REMITENTE",
+    "ABASTO_CORREO_REMITENTE_ABASTIN",
+    "ABASTO_CORREO_REMITENTE_FACTURACION",
+    "ABASTO_CORREO_PEDIDOS",
+    "ABASTO_CORREO_RESPONDER_A",
+    "CORREO_CLAVE_TRABAJADOR",
+    "CORREO_CLAVE_WEB",
 }
 
 
@@ -81,6 +143,12 @@ def test_preparar_env_arma_las_url_por_rol_contra_el_puerto_elegido(tmp_path: Pa
     assert env["BD_TRABAJADOR_URL"] == f"postgresql://abasto_worker:{env['BD_CLAVE_ABASTO_WORKER']}{destino}"
     assert env["PORT"] == "8000" and env["TRABAJADOR_EN_PROCESO"] == "no" and env["ABASTO_VERSION"] == "local"
     assert len(env["CURSOR_CLAVE_HMAC"]) >= 32
+    assert env["BD_WEB_URL"] == f"postgresql://abasto_auth:{env['BD_CLAVE_ABASTO_AUTH']}@127.0.0.1:{env['BD_PUERTO']}/abasto"
+    assert env["BETTER_AUTH_URL"] == "http://localhost:3000" and env["API_URL"] == "http://127.0.0.1:8000"
+    assert len(env["BETTER_AUTH_SECRET"]) >= 32
+    assert env["GOOGLE_CLIENT_ID"] == "" and env["GOOGLE_CLIENT_SECRET"] == ""  # D17: los escribe el fundador
+    assert env["ABASTO_WEB_ORIGEN"] == "http://localhost:3000"
+    assert env["ABASTO_WEB_JWKS_URL"] == "http://localhost:3000/api/auth/jwks"
 
 
 @pytest.mark.criterio("RF-ARQ-011.CA3")
@@ -112,7 +180,7 @@ def test_puerto_libre_detecta_un_puerto_ocupado() -> None:
 
 
 @pytest.mark.criterio("RF-ARQ-011.CA3")
-def test_reescribir_puerto_cambia_solo_el_puerto_y_las_cuatro_url(tmp_path: Path) -> None:
+def test_reescribir_puerto_cambia_solo_el_puerto_y_las_cinco_url(tmp_path: Path) -> None:
     preparar_env(tmp_path)
     antes = leer_env(tmp_path / ".env")
     lineas_antes = (tmp_path / ".env").read_text(encoding="utf-8").splitlines()
@@ -127,10 +195,10 @@ def test_reescribir_puerto_cambia_solo_el_puerto_y_las_cuatro_url(tmp_path: Path
             == antes[variable].replace(f"@127.0.0.1:{antes['BD_PUERTO']}/", f"@127.0.0.1:{nuevo}/")
             != antes[variable]
         )
-    # Los comentarios, el orden y las claves quedan donde estaban: solo cambian esas cinco líneas.
+    # Los comentarios, el orden y las claves quedan donde estaban: solo cambian esas seis líneas.
     lineas_despues = (tmp_path / ".env").read_text(encoding="utf-8").splitlines()
     assert len(lineas_despues) == len(lineas_antes)
-    assert sum(a != d for a, d in zip(lineas_antes, lineas_despues, strict=True)) == 5
+    assert sum(a != d for a, d in zip(lineas_antes, lineas_despues, strict=True)) == 6
     assert not (tmp_path / ".env.nuevo").exists()
 
 
@@ -149,3 +217,24 @@ def test_cargar_env_no_pisa_el_entorno_salvo_las_variables_con_prioridad(tmp_pat
     )
     cargar_env(tmp_path, con_prioridad=("BD_PUERTO",))
     assert (os.environ["BD_PUERTO"], os.environ["BD_CLAVE_POSTGRES"]) == ("20111", "del-entorno")
+
+
+def test_preparar_env_fija_el_buzon_y_la_web(tmp_path) -> None:
+    assert preparar_env(tmp_path)
+    valores = leer_env(tmp_path / ".env")
+    assert valores["ABASTO_BUZON_DIR"] == (tmp_path / ".buzon").as_posix()
+    assert valores["ABASTO_WEB_URL"] == "http://localhost:3000" and valores["CORREO_CLAVE_WEB"] == ""
+
+
+@pytest.mark.criterio("RF-ARQ-006.CA2")
+def test_completar_env_agrega_lo_que_falta_sin_tocar_lo_demas(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("ABASTO_AMBIENTE=local\nBD_CLAVE_ABASTO_AUTH=clave-que-ya-estaba\n", encoding="utf-8")
+    agregadas = completar_env(tmp_path)
+    env = leer_env(tmp_path / ".env")
+    assert {"BD_WEB_URL", "BETTER_AUTH_URL", "BETTER_AUTH_SECRET", "API_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"} <= set(
+        agregadas
+    )
+    assert env["BD_CLAVE_ABASTO_AUTH"] == "clave-que-ya-estaba"
+    assert "clave-que-ya-estaba" in env["BD_WEB_URL"]  # la URL nueva usa la clave del rol que ya existía
+    assert env["GOOGLE_CLIENT_ID"] == "" and env["GOOGLE_CLIENT_SECRET"] == ""  # D17: los escribe el fundador
+    assert completar_env(tmp_path) == []

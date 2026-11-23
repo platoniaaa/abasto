@@ -10,26 +10,64 @@ import logging
 import os
 import signal
 import threading
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
+import httpx
+import procrastinate
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy.exc import DBAPIError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from abasto_api.arranque import MOTIVO_BASE_INALCANZABLE, EstadoArranque, comprobar_arranque, vigilar_arranque
+from abasto_api.autenticacion.actividad import MiddlewareActividad
+from abasto_api.autenticacion.tasa import CacheClavesSolicitud, LimitadorTasa
+from abasto_api.autenticacion.token import ESPERA_JWKS_SEGUNDOS, VerificadorToken
 from abasto_api.bd.adaptador import ErrorBaseInalcanzable, ErrorRolIndebido, Motores, crear_motores, leer_claves_plataforma
 from abasto_api.claves import ClavesPlataforma
-from abasto_api.config import Configuracion, cargar_configuracion
+from abasto_api.compras.hilos import configurar_topes
+from abasto_api.config import Configuracion, ErrorConfiguracion, cargar_configuracion
 from abasto_api.errores import CodigoError, ErrorAbasto, registrar_manejadores
 from abasto_api.errores.manejadores import respuesta_de_error
 from abasto_api.esquemas.base import rechazar_parametros_de_contexto
+from abasto_api.idempotencia import registrar_idempotencia
 from abasto_api.limites import LimiteCuerpo
 from abasto_api.monitoreo import capturar_excepcion, iniciar_monitoreo
 from abasto_api.registros import configurar_registros
-from abasto_api.rutas import salud
+from abasto_api.rutas import (
+    abastin,
+    agenda,
+    aprobacion_canal,
+    canales_persona,
+    canales_webhook,
+    cargas,
+    comprador,
+    compras,
+    conectores,
+    correos_persona,
+    empresa,
+    invitaciones,
+    membresias,
+    motor,
+    onboarding,
+    panel_fundador,
+    plan_y_soporte,
+    precios,
+    proveedor_publico,
+    push,
+    registro,
+    salud,
+    sesion,
+    sucursales,
+    traslados,
+    traslados_sugeridos,
+    usuarios,
+)
+from abasto_api.rutas.plataforma import enrutador_de_plataforma
 from abasto_api.solicitud import MiddlewareSolicitud
 from abasto_api.trabajador import concurrencia_en_proceso, crear_app_procrastinate, servir_trabajador
+from abasto_api.trabajos.encolado import EncoladorProcrastinate, configurar_encolador, crear_cola_de_encolado
 
 _REGISTRO = logging.getLogger("abasto_api.arranque")
 
@@ -120,7 +158,7 @@ async def _servir_trabajador(app: FastAPI, estado: EstadoArranque, vigilante: as
     if not estado.lista:
         return  # el vigilante terminó por un rol indebido: la API ya quedó marcada y el error está registrado
     claves: ClavesPlataforma = app.state.claves
-    cola = crear_app_procrastinate(app.state.config, claves)
+    cola = crear_app_procrastinate(app.state.config, claves, app.state.motores.trabajador)
     await servir_trabajador(cola, concurrencia_en_proceso(claves))
 
 
@@ -130,13 +168,22 @@ async def _vigilar_y_releer_claves(
     """Vigila el arranque y, cuando la base queda lista, vuelve a leer las claves (arrancó con las de la semilla)."""
     await vigilar_arranque(motores, estado, con_trabajador, intervalo_segundos=intervalo_segundos)
     app.state.claves = await leer_claves(motores, app.state.claves)
+    configurar_topes(app.state.claves)
 
 
-def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
-    """Arma la aplicación. Sin `config`, la lee del entorno (`cargar_configuracion`)."""
+def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[], float] = time.monotonic) -> FastAPI:
+    """Arma la aplicación. Sin `config`, la lee del entorno (`cargar_configuracion`).
+
+    `reloj` es el reloj monótono del JWKS en memoria, de los contadores de tasa y de la relectura de claves: las pruebas pasan uno
+    falso. Deja en `app.state` el `verificador` del token, el `limitador` de tasa, las `claves_solicitud` y el `cliente_http` del
+    JWKS (abierto en el lifespan y cerrado al apagar).
+    """
     config = config or cargar_configuracion()
+    if config.web_origen is None or config.web_jwks_url is None:  # la API verifica tokens: sin la web no hay a quién creerle
+        faltante = "ABASTO_WEB_ORIGEN" if config.web_origen is None else "ABASTO_WEB_JWKS_URL"
+        raise ErrorConfiguracion(faltante, f"Falta la variable de entorno {faltante}.")
     claves_iniciales = ClavesPlataforma.por_defecto()
-    es_produccion = config.ambiente == "produccion"
+    sin_contrato = config.ambiente != "local"  # contrato y /docs solo en local (revisión de seguridad B1)
 
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
@@ -147,9 +194,11 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
         app.state.motores = motores
         tarea: asyncio.Task[None] | None = None
         tarea_trabajador: asyncio.Task[None] | None = None
+        cola_de_encolado: procrastinate.App | None = None
         try:
             claves = await leer_claves(motores, claves_iniciales)
             app.state.claves = claves
+            configurar_topes(claves)
             estado: EstadoArranque = app.state.arranque
             try:
                 await comprobar_arranque(motores, estado, config.trabajador_en_proceso)
@@ -173,6 +222,11 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
                     )
                 )
                 tarea.add_done_callback(lambda terminada: _al_terminar_el_vigilante(estado, terminada))
+            # La API encola con su propio rol. Abrir el pool no conecta: una base inalcanzable no cambia el arranque.
+            cola_de_encolado = crear_cola_de_encolado(config, claves)
+            await cola_de_encolado.open_async()
+            app.state.cola = cola_de_encolado
+            configurar_encolador(EncoladorProcrastinate(cola_de_encolado))
             if config.trabajador_en_proceso:
                 # Después de validar los dos roles. Sin señales propias: las de uvicorn detienen el lifespan (C2, D2).
                 tarea_trabajador = asyncio.create_task(_servir_trabajador(app, estado, tarea))
@@ -185,6 +239,12 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
                     pendiente.cancel()
                     with contextlib.suppress(asyncio.CancelledError, Exception):
                         await pendiente
+            if cola_de_encolado is not None:
+                configurar_encolador(None)
+                app.state.cola = None
+                with contextlib.suppress(Exception):
+                    await cola_de_encolado.close_async()
+            await app.state.cliente_http.aclose()
             await motores.api.dispose()
             await motores.trabajador.dispose()
 
@@ -192,24 +252,61 @@ def crear_aplicacion(config: Configuracion | None = None) -> FastAPI:
         title="Abasto",
         version=config.version,
         lifespan=ciclo_de_vida,
-        openapi_url=None if es_produccion else f"{PREFIJO_API}/openapi.json",
-        docs_url=None if es_produccion else f"{PREFIJO_API}/docs",
+        openapi_url=None if sin_contrato else f"{PREFIJO_API}/openapi.json",
+        docs_url=None if sin_contrato else f"{PREFIJO_API}/docs",
         redoc_url=None,
-        swagger_ui_oauth2_redirect_url=None if es_produccion else f"{PREFIJO_API}/docs/oauth2-redirect",
+        swagger_ui_oauth2_redirect_url=None if sin_contrato else f"{PREFIJO_API}/docs/oauth2-redirect",
     )
     app.state.config = config
     app.state.claves = claves_iniciales
     app.state.tarea_trabajador = None
+    app.state.cola = None
+    app.state.correo = None  # el adaptador de correo se arma la primera vez que una ruta lo pide (correo/dependencias.py)
     app.state.arranque = EstadoArranque(lista=False, motivo=MOTIVO_BASE_INALCANZABLE)
+    app.state.cliente_http = httpx.AsyncClient(timeout=ESPERA_JWKS_SEGUNDOS)
+    app.state.verificador = VerificadorToken(config.web_jwks_url, config.web_origen, app.state.cliente_http, reloj)
+    app.state.limitador = LimitadorTasa(reloj)
+    app.state.claves_solicitud = CacheClavesSolicitud(reloj)
     registrar_manejadores(app, claves_iniciales)
+    registrar_idempotencia(app)  # antes de GuardaDeRol: el último que se agrega queda por fuera, y este va lo más adentro
 
     enrutador = APIRouter(prefix=PREFIJO_API, dependencies=[Depends(rechazar_parametros_de_contexto)])
     enrutador.include_router(salud.enrutador)
+    enrutador.include_router(sesion.enrutador)
+    enrutador.include_router(usuarios.enrutador)
+    enrutador.include_router(correos_persona.enrutador)
+    enrutador.include_router(registro.enrutador)
+    enrutador.include_router(invitaciones.enrutador)
+    enrutador.include_router(membresias.enrutador)
+    enrutador.include_router(empresa.enrutador)
+    enrutador.include_router(sucursales.enrutador)
+    enrutador.include_router(compras.enrutador)
+    enrutador.include_router(cargas.enrutador)
+    enrutador.include_router(abastin.enrutador)
+    enrutador.include_router(comprador.enrutador)
+    enrutador.include_router(aprobacion_canal.enrutador)
+    enrutador.include_router(proveedor_publico.enrutador)
+    enrutador.include_router(precios.enrutador)
+    enrutador.include_router(onboarding.enrutador)
+    enrutador.include_router(enrutador_de_plataforma())
+    enrutador.include_router(panel_fundador.enrutador)
+    enrutador.include_router(plan_y_soporte.enrutador)
+    enrutador.include_router(agenda.enrutador)
+    enrutador.include_router(agenda.enrutador_panel)
+    enrutador.include_router(traslados_sugeridos.enrutador)
+    enrutador.include_router(traslados.enrutador)
+    enrutador.include_router(motor.enrutador)
+    enrutador.include_router(push.enrutador)
+    enrutador.include_router(conectores.enrutador)
+    enrutador.include_router(conectores.enrutador_plataforma)
+    enrutador.include_router(canales_webhook.enrutador)
+    enrutador.include_router(canales_persona.enrutador)
     app.include_router(enrutador)
 
-    # El último que se agrega queda por fuera: el id de solicitud envuelve al límite de cuerpo y a la guarda de rol, que responden
-    # 413 y 503 con ese id.
+    # El último que se agrega queda por fuera: el id de solicitud envuelve a la actividad, al límite de cuerpo y a la guarda de
+    # rol, que responden 413 y 503 con ese id; la actividad actualiza el último acceso después de enviar la respuesta.
     app.add_middleware(GuardaDeRol)
     app.add_middleware(LimiteCuerpo)
+    app.add_middleware(MiddlewareActividad)
     app.add_middleware(MiddlewareSolicitud)
     return app

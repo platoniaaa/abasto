@@ -236,6 +236,17 @@ def funciones_puerta(ruta_07: Path) -> set[str]:
     return funciones
 
 
+def execute_de_funciones_puerta(ruta_07: Path) -> dict[str, frozenset[str]]:
+    """Nombre `esquema.nombre` -> roles de la columna EXECUTE de 07 §3.3.4.
+
+    Son los que van entre comillas invertidas; "(trigger)" da un conjunto vacío.
+    """
+    filas = tabla_markdown(ruta_07, "3.3.4 Funciones `SECURITY DEFINER` permitidas (normativa)")
+    return {
+        fila["Función"].strip("`").partition("(")[0]: frozenset(_TOKEN_ENTRE_COMILLAS.findall(fila["EXECUTE"])) for fila in filas
+    }
+
+
 def criterio_de(ruta: Path, id_: str, ca: str) -> str:
     """El texto del criterio `ca` (por ejemplo `CA2`) del requisito `id_` (por ejemplo `RF-ARQ-004`), sin numeración ni etiqueta.
 
@@ -287,3 +298,255 @@ def codigos_citados(rutas: Sequence[Path]) -> set[str]:
             if "respond" in minuscula or "rechaz" in minuscula or linea.startswith("| Códigos de error |"):
                 citados.update(t for t in _TOKEN_ENTRE_COMILLAS.findall(linea) if _es_codigo(t))
     return citados
+
+
+# ---------------------------------------------------------------- tablas y políticas de 07 (Tarea 3 de B1)
+
+_TITULO_DE_TABLA = re.compile(r"\*\*`([a-z][a-z0-9_]*)`\*\*(.*)")
+_ETIQUETA_DE_BLOQUE = re.compile(r"\[(T|AE|AI|BL)\]")
+_BLOQUES_DE_COLUMNAS: dict[str, dict[str, tuple[str, bool]]] = {
+    "T": {"empresa_id": ("uuid", False)},
+    "AE": {
+        "creado_en": ("timestamptz", False),
+        "creado_por": ("uuid", True),
+        "actualizado_en": ("timestamptz", False),
+        "actualizado_por": ("uuid", True),
+        "revision": ("integer", False),
+    },
+    "AI": {"creado_en": ("timestamptz", False), "creado_por": ("uuid", True)},
+    "BL": {"eliminado_en": ("timestamptz", True)},
+}
+
+
+def columnas_de_07(ruta: Path, tabla: str) -> dict[str, tuple[str, bool]]:
+    """Columna → (tipo, admite nulos) de la tabla de 07 §3.4 cuyo título abre `**`<tabla>`** ·`, según RF-BD-001.
+
+    Los bloques [T], [AE], [AI] y [BL] de la línea de título se expanden; `id uuid` no nulo se agrega salvo que el título diga
+    "PK `(...)`". Una fila con varios nombres y un solo tipo reparte el tipo; con tantos tipos como nombres, los empareja.
+    Lanza `ValueError` si no encuentra la tabla, su tabla de columnas o una fila que no se pueda repartir.
+    """
+    lineas = _lineas_de(ruta)
+    inicio = next(
+        (i for i, linea in enumerate(lineas) if (m := _TITULO_DE_TABLA.match(linea)) is not None and m.group(1) == tabla), None
+    )
+    if inicio is None:
+        raise ValueError(f"No hay una tabla `{tabla}` en {ruta.name}")
+    titulo = lineas[inicio]
+    columnas: dict[str, tuple[str, bool]] = {}
+    if "PK `(" not in titulo:
+        columnas["id"] = ("uuid", False)
+    for etiqueta in _ETIQUETA_DE_BLOQUE.findall(titulo):
+        columnas.update(_BLOQUES_DE_COLUMNAS[etiqueta])
+    posicion = inicio + 1
+    while posicion < len(lineas) and not lineas[posicion].startswith("|"):
+        if lineas[posicion].startswith(("#", "**`")):
+            raise ValueError(f"La tabla `{tabla}` de {ruta.name} no tiene columnas")
+        posicion += 1
+    if posicion >= len(lineas):
+        raise ValueError(f"La tabla `{tabla}` de {ruta.name} no tiene columnas")
+    for fila in _tabla_desde(lineas, posicion):
+        nombres = _TOKEN_ENTRE_COMILLAS.findall(fila["Columna"])
+        tipos = _TOKEN_ENTRE_COMILLAS.findall(fila["Tipo"])
+        if len(tipos) == 1:
+            tipos = tipos * len(nombres)
+        if len(tipos) != len(nombres):
+            raise ValueError(f"07, `{tabla}`: la fila {fila['Columna']!r} tiene {len(nombres)} nombres y {len(tipos)} tipos.")
+        nulo = fila["Nulo"].strip().lower() in {"sí", "si"}
+        columnas.update({nombre: (tipo, nulo) for nombre, tipo in zip(nombres, tipos, strict=True)})
+    return columnas
+
+
+def _sentencias_sql(texto: str) -> list[str]:
+    """Las sentencias de un bloque SQL: sin las líneas de comentario y separadas por `;`."""
+    sin_comentarios = "\n".join(linea for linea in texto.splitlines() if not linea.lstrip().startswith("--"))
+    return [s.strip() for s in sin_comentarios.split(";") if s.strip()]
+
+
+def _bloques_sql(lineas: list[str]) -> list[str]:
+    bloques: list[str] = []
+    actual: list[str] | None = None
+    for linea in lineas:
+        if linea.startswith("```sql"):
+            actual = []
+        elif linea.startswith("```") and actual is not None:
+            bloques.append("\n".join(actual))
+            actual = None
+        elif actual is not None:
+            actual.append(linea)
+    return bloques
+
+
+def patron_rls_07(ruta: Path) -> dict[str, str]:
+    """Sufijo (`empresa`, `soporte`, `sucursal`, `padre`, `usuario`...) → la sentencia `CREATE POLICY` del patrón.
+
+    Sale de los bloques SQL de 07 RF-BD-005, escritos sobre la tabla `t`: cada política `t_<sufijo>`. Lanza `ValueError` si no
+    encuentra el requisito o ninguna política.
+    """
+    lineas = _lineas_de(ruta)
+    inicio = next((i for i, linea in enumerate(lineas) if linea.startswith("#### RF-BD-005 ")), None)
+    if inicio is None:
+        raise ValueError(f"No hay un requisito RF-BD-005 en {ruta.name}")
+    fin = next((i for i in range(inicio + 1, len(lineas)) if lineas[i].startswith("#### ")), len(lineas))
+    patron: dict[str, str] = {}
+    for bloque in _bloques_sql(lineas[inicio:fin]):
+        for sentencia in _sentencias_sql(bloque):
+            coincidencia = re.match(r"CREATE POLICY t_([a-z_]+) ON abasto\.t\b", sentencia)
+            if coincidencia:
+                patron[coincidencia.group(1)] = sentencia
+    if not patron:
+        raise ValueError(f"RF-BD-005 de {ruta.name} no trae políticas del patrón")
+    return patron
+
+
+TITULO_POLITICAS_ESPECIALES = "Texto de las políticas de plataforma y especiales (normativo)"
+
+
+def politicas_especiales_07(ruta: Path) -> dict[str, tuple[str, str]]:
+    """Nombre de política → (tabla, sentencia) del bloque normativo de 07 §3.3.5 con el título `TITULO_POLITICAS_ESPECIALES`.
+
+    Lanza `ValueError` si no encuentra el título, su bloque SQL o una sentencia que no sea una política.
+    """
+    lineas = _lineas_de(ruta)
+    inicio = next(
+        (i for i, linea in enumerate(lineas) if TITULO_POLITICAS_ESPECIALES in linea and linea.startswith(("**", "#"))), None
+    )
+    if inicio is None:
+        raise ValueError(f"No hay un bloque «{TITULO_POLITICAS_ESPECIALES}» en {ruta.name}")
+    fin = next((i for i in range(inicio + 1, len(lineas)) if lineas[i].startswith("#")), len(lineas))
+    bloques = _bloques_sql(lineas[inicio:fin])
+    if not bloques:
+        raise ValueError(f"El bloque «{TITULO_POLITICAS_ESPECIALES}» de {ruta.name} no trae SQL")
+    especiales: dict[str, tuple[str, str]] = {}
+    for sentencia in _sentencias_sql(bloques[0]):
+        coincidencia = re.match(r"CREATE POLICY ([a-z_]+) ON abasto\.([a-z_]+)\b", sentencia)
+        if coincidencia is None:
+            raise ValueError(f"No es una política: {sentencia[:60]!r}")
+        especiales[coincidencia.group(1)] = (coincidencia.group(2), sentencia)
+    return especiales
+
+
+# ---------------------------------------------------------------- Tarea 4: acciones auditadas
+
+ACCIONES_EXCLUIDAS_C3: frozenset[str] = frozenset(
+    {
+        "usuario.2fa_activada",
+        "usuario.2fa_desactivada",
+        "usuario.2fa_bloqueo",
+        "usuario.codigos_respaldo_regenerados",
+    }
+)
+"""Acciones de la 2FA que la web registra (Better Auth) y aún no audita la API; `usuario.2fa_restablecida` llegó en B10."""
+
+_COLUMNA_ACCION_DE_01 = "`accion`"
+_TITULO_ACCIONES_DE_01 = "7.1 Acciones auditadas de este capítulo"
+_LINEA_ACCIONES_DE_07 = "Acciones auditadas propias de este capítulo"
+
+
+def acciones_de_seguridad_de_06(ruta_06: Path) -> set[str]:
+    """Las acciones entre comillas invertidas de 06 RF-SEG-023.CA6 (con las de la 2FA, que el llamador resta si corresponde)."""
+    return set(_TOKEN_ENTRE_COMILLAS.findall(criterio_de(ruta_06, "RF-SEG-023", "CA6")))
+
+
+def acciones_de_la_especificacion(ruta_01: Path, ruta_06: Path, ruta_07: Path) -> set[str]:
+    """Las acciones auditadas que fijan los capítulos: la columna `accion` de 01 §7.1, 06 RF-SEG-023.CA6 y la línea "Acciones
+    auditadas propias de este capítulo" de 07 (sin los patrones con `<`, como `mantencion.<script>`)."""
+    acciones: set[str] = set()
+    for fila in tabla_markdown(ruta_01, _TITULO_ACCIONES_DE_01):
+        acciones.update(_TOKEN_ENTRE_COMILLAS.findall(fila[_COLUMNA_ACCION_DE_01]))
+    acciones |= acciones_de_seguridad_de_06(ruta_06)
+    linea = next(linea for linea in _lineas_de(ruta_07) if _LINEA_ACCIONES_DE_07 in linea)
+    acciones.update(t for t in _TOKEN_ENTRE_COMILLAS.findall(linea) if "<" not in t)
+    return acciones
+
+
+# --- Controles por ruta y lugares de los límites de 07 (Tarea 9 de B1) ---------------------------------------------------------
+
+_RUTA_DE_API = re.compile(r"^(GET|POST|PATCH|PUT|DELETE) (/api/v1/\S+)$")
+_CONTROL_DE_07 = re.compile(r"\b(Idem|Rev)\b")
+_PARAMETRO_DE_RUTA = re.compile(r"\{[^}]*\}")
+_ENCABEZADO_MAPA_DE_07 = "#### RF-API-008"
+_FIN_MAPA_DE_07 = "### 3.13"
+_TITULO_LUGARES_DE_07 = "**Dónde se comprueba cada límite o función (normativo):**"
+_TRABAJO_DE_07 = re.compile(r"^[a-z][a-z_]*\.[a-z][a-z_]*$")
+
+
+def normalizar_ruta(ruta: str) -> str:
+    """La ruta con cada `{parámetro}` reducido a `{}` (así la escribe 07 y así la compara la prueba con la de FastAPI)."""
+    return _PARAMETRO_DE_RUTA.sub("{}", ruta)
+
+
+def controles_de_07(ruta_07: Path) -> dict[tuple[str, str], set[str]]:
+    """`(método, ruta normalizada)` -> `{"Idem", "Rev"}` de cada ruta de las tablas de §3.12 (desde RF-API-008) cuya última
+    columna "Control" pide alguno. Solo se leen las filas con una o más rutas completas entre comillas invertidas
+    (`` `POST /api/v1/...` ``); las filas abreviadas de otros recursos no entran."""
+    lineas = _lineas_de(ruta_07)
+    inicio = next(i for i, linea in enumerate(lineas) if linea.startswith(_ENCABEZADO_MAPA_DE_07))
+    fin = next(i for i, linea in enumerate(lineas) if i > inicio and linea.startswith(_FIN_MAPA_DE_07))
+    mapa: dict[tuple[str, str], set[str]] = {}
+    for linea in lineas[inicio:fin]:
+        if not linea.startswith("| `"):
+            continue
+        celdas = _celdas(linea)
+        pedidos = set(_CONTROL_DE_07.findall(celdas[-1]))
+        if not pedidos:
+            continue
+        for token in _TOKEN_ENTRE_COMILLAS.findall(celdas[0]):
+            ruta = _RUTA_DE_API.match(token)
+            if ruta is not None:
+                mapa[(ruta.group(1), normalizar_ruta(ruta.group(2)))] = set(pedidos)
+    return mapa
+
+
+def excepciones_de_if_match_en_07(ruta_07: Path) -> frozenset[tuple[str, str]]:
+    """Las rutas que RF-API-006.CA2 exceptúa de `If-Match`: las que siguen a "se exceptúa" en su texto."""
+    texto = criterio_de(ruta_07, "RF-API-006", "CA2")
+    despues = texto.split("se exceptúa", 1)[1]
+    encontradas = (_RUTA_DE_API.match(token) for token in _TOKEN_ENTRE_COMILLAS.findall(despues))
+    return frozenset((m.group(1), m.group(2)) for m in encontradas if m is not None)
+
+
+def lugares_de_07(ruta_07: Path) -> dict[str, set[str]]:
+    """Clave de límite o función -> módulos donde se comprueba, de la tabla "Dónde se comprueba cada límite o función".
+
+    Una ruta (`POST /api/v1/membresias/{id}/activar`) va a `rutas/<primer segmento después de /api/v1/>.py` y un trabajo
+    (`cargas.procesar`) a `trabajos/<nombre antes del punto>.py`. Una clave sin rutas ni trabajos queda con el conjunto vacío.
+    """
+    lineas = _lineas_de(ruta_07)
+    inicio = next(i for i, linea in enumerate(lineas) if linea.startswith(_TITULO_LUGARES_DE_07))
+    lugares: dict[str, set[str]] = {}
+    for linea in lineas[inicio + 1 :]:
+        if linea.strip() and not linea.startswith("|"):
+            if lugares:
+                break
+            continue
+        if not linea.startswith("| `"):
+            continue
+        celdas = _celdas(linea)
+        claves = [t for t in _TOKEN_ENTRE_COMILLAS.findall(celdas[0]) if _NOMBRE_DE_CLAVE.fullmatch(t)]
+        modulos: set[str] = set()
+        for token in _TOKEN_ENTRE_COMILLAS.findall(celdas[1]):
+            ruta = _RUTA_DE_API.match(token)
+            if ruta is not None:
+                modulos.add(f"rutas/{ruta.group(2).removeprefix('/api/v1/').split('/')[0]}.py")
+            elif _TRABAJO_DE_07.match(token):
+                modulos.add(f"trabajos/{token.split('.')[0]}.py")
+        for clave in claves:
+            lugares[clave] = set(modulos)
+    return lugares
+
+
+RUTA_07: Path = Path(__file__).resolve().parents[3] / "docs" / "requerimientos" / "07-modelo-de-datos-y-api.md"
+"""El capítulo 07 (modelo de datos y API) del repositorio."""
+
+
+def texto_del_criterio(ruta: Path, id_: str, ca: str) -> str:
+    """El texto del criterio `ca` del requisito `id_` (lo mismo que `criterio_de`, con el nombre de la Tarea 10 de B1)."""
+    return criterio_de(ruta, id_, ca)
+
+
+def tablas_entre_comillas(texto: str) -> set[str]:
+    """Los nombres entre comillas invertidas de `texto` que son tablas del esquema `abasto` en `Base.metadata`."""
+    from abasto_api.modelos import Base  # aquí y no arriba: importa todos los modelos
+
+    tablas = {tabla.name for tabla in Base.metadata.tables.values() if tabla.schema == "abasto"}
+    return {nombre for nombre in _TOKEN_ENTRE_COMILLAS.findall(texto) if nombre in tablas}

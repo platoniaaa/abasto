@@ -1,0 +1,520 @@
+"""Rutas del prototipo del flujo de compra: cargas, cálculo, sugerencias y órdenes.
+
+Leer pide `productos.ver`; cargar y calcular, `productos.editar` (y `proveedores.editar` la planilla de proveedores). Las órdenes
+siguen 00 §9: `ordenes_compra.editar` arma y cambia borradores y pide aprobación, `ordenes_compra.aprobar` (solo el
+Administrador) aprueba o rechaza, `ordenes_compra.enviar` marca la enviada y `recepciones.registrar` anota lo que llegó. La
+empresa sale siempre de la sesión. TODO(definitiva): las rutas de 07 son `/ordenes_compra/...` y `/recepciones`.
+"""
+
+from dataclasses import asdict
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, Field
+
+from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
+from abasto_api.bd.adaptador import RolContexto
+from abasto_api.compras import hilos, indicadores, lector, ordenes, servicio
+from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
+from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
+from abasto_api.controles import dependencias_de_empresa
+from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
+from abasto_api.permisos import Accion
+from abasto_api.revision_fila import exigir_if_match
+from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
+
+enrutador = APIRouter(tags=["compras"])
+
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+class ErrorFilaSalida(BaseModel):
+    fila: int
+    columna: str
+    mensaje: str
+
+
+class CargaSalida(BaseModel):
+    aceptada: bool
+    filas_leidas: int
+    filas_guardadas: int
+    total_errores: int
+    errores: list[ErrorFilaSalida]
+    columnas_ignoradas: list[str]
+
+
+class ResumenDatos(BaseModel):
+    empresa: str
+    proveedores: int
+    productos: int
+    ventas: int
+    ventas_desde: date | None
+    ventas_hasta: date | None
+    stock: int
+    stock_fecha: date | None
+
+
+class CalculoEntrada(ModeloEntrada):
+    nivel_servicio: Annotated[float, Field(ge=0.5, le=0.999)] = 0.95
+    dias_recientes: Annotated[int, Field(ge=7, le=365)] = 90
+    dias_cobertura: Annotated[int, Field(ge=0, le=120)] = 14
+
+
+class CalculoSalida(BaseModel):
+    corrida_id: UUID
+
+
+class Sugerencia(BaseModel):
+    id: UUID
+    codigo: str
+    descripcion: str | None
+    sucursal: str
+    proveedor: str | None
+    dd: float
+    plazo_dias: int | None
+    stock_fisico: float | None
+    transito: float
+    stock_seguridad: float
+    punto_pedido: float | None
+    nivel_objetivo: float
+    sugerido: float
+    moq: float
+    multiplo: float
+    costo_unitario_clp: float | None
+    es_riesgo_quiebre: bool
+    dias_para_agotar: float | None
+    exceso: float
+    motivo: str
+    motivo_texto: str
+    explicacion: list[str]
+    cantidad_ajustada: float | None
+    motivo_ajuste: str | None
+    cantidad_final: float
+    plazo_dias_habiles: float | None = None
+    modo: str | None = None
+    """Política efectiva de 03 §3.8: `periodico`, `minimo_maximo`, `contra_pedido`, `minimo_fijo` o `no_comprar`."""
+    origen_politica: str | None = None
+    """De dónde sale el modo (03 RF-MOT-075.CA1): un alcance de `politica_asignada` o `arbol`."""
+    clase_frecuencia: str | None = None
+    clase_valor: str | None = None
+    csl_objetivo: float | None = None
+    semaforo: str | None = None
+    es_referencial: bool = False
+    sugerido_unidades_compra: float | None = None
+    unidad_compra: str | None = None
+    banderas: list[str] = []
+    quiebres_esperados_anio: float | None = None
+
+
+class VentaMes(BaseModel):
+    mes: str
+    unidades: float
+
+
+class SugerenciaDetalle(BaseModel):
+    sugerencia: Sugerencia
+    ventas: list[VentaMes]
+
+
+class Corrida(BaseModel):
+    id: UUID
+    fecha_corte: date
+    dias_ventana: int
+    nivel_servicio: float
+    dias_cobertura: int
+    creado_en: datetime
+
+
+class SugerenciasSalida(BaseModel):
+    corrida: Corrida | None
+    sugerencias: list[Sugerencia]
+
+
+class AjusteEntrada(ModeloEntrada):
+    cantidad: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4)]
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+class OrdenResumen(BaseModel):
+    id: UUID
+    revision: int
+    numero: int
+    estado: str
+    estado_texto: str
+    proveedor: str
+    sucursal: str
+    monto_total_clp: float
+    lineas: int
+    creado_en: datetime
+    fecha_envio: date | None
+    aprobada_por: str | None
+    aprobada_en: datetime | None
+    motivo_rechazo: str | None
+    medio_envio: str | None
+    cerrada_en: datetime | None
+    motivo_cierre_texto: str | None
+    origen: str
+    """`abastin` si la propuso el comprador digital (05 RF-ABA-140)."""
+    es_atrasada: bool
+    correo_estado: str | None
+    correo_pedidos: str | None
+    """El correo de pedidos del proveedor: el destinatario del envío por correo (04 RF-COM-011)."""
+    canal_pedido: Literal["correo", "whatsapp", "portal"] = "correo"
+    portal_url: str | None = None
+    estado_proveedor: Literal["confirmada", "en_camino"] | None = None
+    """Lo que marcó el proveedor en su enlace: `confirmada` (dio fecha) o `en_camino` (despachó)."""
+    proveedor_fecha_entrega: date | None = None
+    proveedor_confirmada_en: datetime | None = None
+    proveedor_despachada_en: datetime | None = None
+    portal_cargada_en: datetime | None = None
+
+
+class OrdenLinea(BaseModel):
+    id: UUID
+    revision: int
+    codigo: str
+    descripcion: str
+    cantidad: float
+    costo_unitario_clp: float
+    monto_linea_clp: float
+    cantidad_sugerida: float | None
+    motivo_cambio: str | None
+    cantidad_recibida: float
+    cantidad_cancelada: float
+    saldo: float
+    fecha_esperada: date | None
+    es_atrasada: bool
+
+
+class RecepcionResumen(BaseModel):
+    id: UUID
+    fecha_recepcion: date
+    numero_documento: str | None
+    registrada_por: str | None
+    unidades: float
+
+
+class OrdenDetalle(BaseModel):
+    orden: OrdenResumen
+    detalle: list[OrdenLinea]
+    recepciones: list[RecepcionResumen]
+
+
+class OrdenesArmadas(BaseModel):
+    ordenes: list[UUID]
+
+
+class ArmarEntrada(ModeloEntrada):
+    sugerencia_ids: Annotated[list[UUID] | None, Field(max_length=5000)] = None
+    """Las sugerencias que van a la orden; sin la lista, todas las que tienen compra (04 RF-COM-001)."""
+
+
+class LineaEntrada(ModeloEntrada):
+    cantidad: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4)]
+    motivo: Annotated[str | None, Field(max_length=300)] = None
+
+
+class MotivoEntrada(ModeloEntrada):
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+class EnvioEntrada(ModeloEntrada):
+    medio_envio: Literal["pdf", "excel", "externo"] = "externo"
+
+
+class LineaRecibidaEntrada(ModeloEntrada):
+    linea_id: UUID
+    cantidad: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4)]
+
+
+class RecepcionEntrada(ModeloEntrada):
+    orden_compra_id: UUID
+    fecha_recepcion: date
+    numero_documento: Annotated[str | None, Field(max_length=60)] = None
+    lineas: Annotated[list[LineaRecibidaEntrada], Field(min_length=1, max_length=2000)]
+
+
+class RecepcionRegistrada(BaseModel):
+    estado: str
+    estado_texto: str
+
+
+def _identidad(solicitud: Request) -> ContextoSolicitud:
+    identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
+    return identidad
+
+
+def _adjunto(contenido: bytes, tipo: str, nombre: str) -> Response:
+    return Response(contenido, media_type=tipo, headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
+    """La subida en un paso lee igual que la carga en dos pasos, sin mapeo elegido (el .xlsx de la plantilla)."""
+    try:
+        return lector.analizar(tipo, contenido, "archivo.xlsx").lectura
+    except lector.ArchivoInvalido as error:
+        return Lectura(errores=[ErrorFila(0, "", str(error))])
+
+
+async def _cargar(solicitud: Request, tipo: TipoPlanilla) -> CargaSalida:
+    identidad = _identidad(solicitud)
+    # Leer el .xlsx es CPU puro (minutos con decenas de miles de filas): en un hilo, la API sigue atendiendo a los demás.
+    lectura = await hilos.en_hilo("cargas", _leer, tipo, await solicitud.body())
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        resultado = await servicio.cargar(sesion, tipo, lectura)
+    errores = resultado.errores
+    return CargaSalida(
+        aceptada=not errores,
+        filas_leidas=resultado.filas_leidas,
+        filas_guardadas=resultado.filas_guardadas,
+        total_errores=len(errores),
+        errores=[ErrorFilaSalida(**asdict(e)) for e in errores[: servicio.MAX_ERRORES]],
+        columnas_ignoradas=resultado.columnas_ignoradas,
+    )
+
+
+@enrutador.get("/cargas/plantillas/{tipo}", dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def descargar_plantilla(tipo: Literal["productos", "proveedores", "ventas", "stock"]) -> Response:
+    """La plantilla .xlsx vacía de un tipo."""
+    return _adjunto(plantilla(tipo), _XLSX, f"plantilla_{tipo}.xlsx")
+
+
+@enrutador.post(
+    "/cargas/proveedores", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PROVEEDORES_EDITAR)
+)
+async def cargar_proveedores(solicitud: Request) -> CargaSalida:
+    """Sube la planilla de proveedores; el cuerpo es el .xlsx."""
+    return await _cargar(solicitud, "proveedores")
+
+
+@enrutador.post("/cargas/productos", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+async def cargar_productos(solicitud: Request) -> CargaSalida:
+    """Sube la planilla de productos; el cuerpo es el .xlsx."""
+    return await _cargar(solicitud, "productos")
+
+
+@enrutador.post("/cargas/ventas", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+async def cargar_ventas(solicitud: Request) -> CargaSalida:
+    """Sube la planilla de ventas; reemplaza el período que trae."""
+    return await _cargar(solicitud, "ventas")
+
+
+@enrutador.post("/cargas/stock", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+async def cargar_stock(solicitud: Request) -> CargaSalida:
+    """Sube la planilla de stock."""
+    return await _cargar(solicitud, "stock")
+
+
+@enrutador.get("/cargas/resumen", response_model=ResumenDatos, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def resumen(solicitud: Request) -> ResumenDatos:
+    """Cuánto hay cargado."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return ResumenDatos(**await servicio.resumen_de_datos(sesion))
+
+
+@enrutador.post("/calculos", response_model=CalculoSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
+async def calcular(solicitud: Request, cuerpo: CalculoEntrada) -> CalculoSalida:
+    """Calcula con lo cargado; la corrida nueva pasa a ser la vigente."""
+    parametros = Parametros(cuerpo.nivel_servicio, cuerpo.dias_recientes, cuerpo.dias_cobertura)
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return CalculoSalida(corrida_id=await servicio.correr_calculo(sesion, parametros))
+
+
+@enrutador.get("/sugerencias", response_model=SugerenciasSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_sugerencias(solicitud: Request) -> SugerenciasSalida:
+    """Las sugerencias de la corrida vigente."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        corrida = await servicio.corrida_vigente(sesion)
+        if corrida is None:
+            return SugerenciasSalida(corrida=None, sugerencias=[])
+        filas = await servicio.sugerencias(sesion, corrida.id)
+    return SugerenciasSalida(
+        corrida=Corrida(**corrida._mapping),
+        sugerencias=[Sugerencia(**f._mapping, motivo_texto=TEXTO_MOTIVO[f.motivo]) for f in filas],
+    )
+
+
+@enrutador.get(
+    "/sugerencias/{sugerencia_id}", response_model=SugerenciaDetalle, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER)
+)
+async def ver_sugerencia(solicitud: Request, sugerencia_id: UUID) -> SugerenciaDetalle:
+    """Una sugerencia de la corrida vigente y la venta de sus últimos meses."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        corrida = await servicio.corrida_vigente(sesion)
+        fila = None if corrida is None else await servicio.sugerencia(sesion, corrida.id, sugerencia_id)
+        if fila is None:
+            raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+        ventas = await indicadores.venta_mensual(sesion, sugerencia_id)
+    return SugerenciaDetalle(
+        sugerencia=Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo]), ventas=[VentaMes(**v) for v in ventas]
+    )
+
+
+@enrutador.get("/indicadores/tablero", dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_tablero(solicitud: Request) -> dict[str, Any]:
+    """Inicio e Indicadores: semáforo, cuánto comprar, borradores y salud de los datos."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return await indicadores.tablero(sesion)
+
+
+@enrutador.post(
+    "/sugerencias/{sugerencia_id}/ajuste", status_code=204, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR)
+)
+async def ajustar(solicitud: Request, sugerencia_id: UUID, cuerpo: AjusteEntrada) -> None:
+    """Cambia la cantidad de una sugerencia, con su motivo."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await servicio.ajustar(sesion, sugerencia_id, cuerpo.cantidad, cuerpo.motivo.strip())
+
+
+@enrutador.post("/ordenes", response_model=OrdenesArmadas, dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR))
+async def armar(solicitud: Request, cuerpo: ArmarEntrada | None = None) -> OrdenesArmadas:
+    """Arma los borradores por proveedor y sucursal desde la corrida vigente, con todas las sugerencias o con las elegidas."""
+    seleccion = None if cuerpo is None else cuerpo.sugerencia_ids
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return OrdenesArmadas(ordenes=await servicio.armar_ordenes(sesion, seleccion))
+
+
+def _resumen(fila: Any) -> OrdenResumen:
+    datos = {k: v for k, v in fila._mapping.items() if k in OrdenResumen.model_fields}
+    return OrdenResumen(**datos, estado_texto=servicio.TEXTO_ESTADO_ORDEN[fila.estado])
+
+
+@enrutador.get("/ordenes", response_model=list[OrdenResumen], dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def listar(solicitud: Request) -> list[OrdenResumen]:
+    """Las órdenes de la empresa (el Encargado ve solo las de sus sucursales)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return [_resumen(f) for f in await servicio.listar_ordenes(sesion)]
+
+
+@enrutador.get("/ordenes/{orden_id}", response_model=OrdenDetalle, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver(solicitud: Request, orden_id: UUID) -> OrdenDetalle:
+    """Una orden con sus líneas, lo recibido y sus recepciones."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        orden, lineas = await servicio.ver_orden(sesion, orden_id)
+        recibidas = await ordenes.recepciones(sesion, orden_id)
+    return OrdenDetalle(
+        orden=_resumen(orden),
+        detalle=[OrdenLinea(**x._mapping) for x in lineas],
+        recepciones=[RecepcionResumen(**r._mapping) for r in recibidas],
+    )
+
+
+_control_recepcion = con_idempotencia(contexto_de_empresa)
+_EDITAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR)
+_APROBAR = dependencias_de_empresa(Accion.ORDENES_COMPRA_APROBAR)
+
+
+@enrutador.patch("/ordenes/{orden_id}/lineas/{linea_id}", status_code=204, dependencies=_EDITAR)
+async def cambiar_linea(
+    solicitud: Request,
+    orden_id: UUID,
+    linea_id: UUID,
+    cuerpo: LineaEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+) -> None:
+    """Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador."""
+    motivo = cuerpo.motivo.strip() if cuerpo.motivo else None
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.cambiar_linea(sesion, orden_id, linea_id, revision, cuerpo.cantidad, motivo or None)
+
+
+@enrutador.delete("/ordenes/{orden_id}/lineas/{linea_id}", status_code=204, dependencies=_EDITAR)
+async def quitar_linea(
+    solicitud: Request, orden_id: UUID, linea_id: UUID, revision: Annotated[int, Depends(exigir_if_match)]
+) -> None:
+    """Quita una línea del borrador."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.quitar_linea(sesion, orden_id, linea_id, revision)
+
+
+@enrutador.post("/ordenes/{orden_id}/pedir_aprobacion", status_code=204, dependencies=_EDITAR)
+async def pedir_aprobacion(solicitud: Request, orden_id: UUID) -> None:
+    """`borrador` → `por_aprobar` (04 RF-COM-006)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.pedir_aprobacion(sesion, orden_id)
+
+
+@enrutador.post("/ordenes/{orden_id}/retirar", status_code=204, dependencies=_EDITAR)
+async def retirar(solicitud: Request, orden_id: UUID) -> None:
+    """`por_aprobar` → `borrador`, por quien la creó o un Administrador (04 RF-COM-006.CA4)."""
+    identidad = _identidad(solicitud)
+    es_admin = identidad.contexto.rol is RolContexto.ADMINISTRADOR
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await ordenes.retirar(sesion, orden_id, identidad.usuario_id, es_admin)
+
+
+@enrutador.post("/ordenes/{orden_id}/aprobar", status_code=204, dependencies=_APROBAR)
+async def aprobar(solicitud: Request, orden_id: UUID) -> None:
+    """`borrador` o `por_aprobar` → `aprobada` (04 RF-COM-007)."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await ordenes.aprobar(sesion, orden_id, identidad.usuario_id)
+
+
+@enrutador.post("/ordenes/{orden_id}/rechazar", status_code=204, dependencies=_APROBAR)
+async def rechazar(solicitud: Request, orden_id: UUID, cuerpo: MotivoEntrada) -> None:
+    """`por_aprobar` → `borrador` con el motivo (04 RF-COM-007.CA4)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.rechazar(sesion, orden_id, cuerpo.motivo.strip())
+
+
+@enrutador.post(
+    "/ordenes/{orden_id}/marcar_enviada", status_code=204, dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_ENVIAR)
+)
+async def marcar_enviada(solicitud: Request, orden_id: UUID, cuerpo: EnvioEntrada | None = None) -> None:
+    """`aprobada` → `enviada` después de descargarla o enviarla por otro medio (04 RF-COM-012). No manda ningún correo."""
+    identidad = _identidad(solicitud)
+    medio = "externo" if cuerpo is None else cuerpo.medio_envio
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await ordenes.marcar_enviada(sesion, orden_id, identidad.usuario_id, medio)
+
+
+@enrutador.post("/ordenes/{orden_id}/cerrar_con_faltante", status_code=204, dependencies=_EDITAR)
+async def cerrar_con_faltante(solicitud: Request, orden_id: UUID, cuerpo: MotivoEntrada) -> None:
+    """Deja de esperar el saldo (04 RF-COM-018): deja de ser tránsito."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await ordenes.cerrar_con_faltante(sesion, orden_id, cuerpo.motivo.strip())
+
+
+@enrutador.post(
+    "/recepciones",
+    status_code=201,
+    response_model=RecepcionRegistrada,
+    dependencies=dependencias_de_empresa(Accion.RECEPCIONES_REGISTRAR),
+)
+async def registrar_recepcion(
+    solicitud: Request,
+    cuerpo: RecepcionEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_control_recepcion)],
+) -> RecepcionRegistrada:
+    """Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`."""
+    identidad = _identidad(solicitud)
+    lineas = [ordenes.LineaRecibida(x.linea_id, x.cantidad) for x in cuerpo.lineas]
+    documento = cuerpo.numero_documento.strip() if cuerpo.numero_documento else None
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        estado = await ordenes.registrar_recepcion(
+            sesion, cuerpo.orden_compra_id, revision, cuerpo.fecha_recepcion, documento or None, lineas, identidad.usuario_id
+        )
+    return RecepcionRegistrada(estado=estado, estado_texto=servicio.TEXTO_ESTADO_ORDEN[estado])
+
+
+@enrutador.get("/ordenes/{orden_id}/excel", dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def descargar_excel(solicitud: Request, orden_id: UUID) -> Response:
+    """La orden en Excel."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        orden = await servicio.orden_para_documento(sesion, orden_id)
+    return _adjunto(orden_a_excel(orden), _XLSX, f"orden_compra_{orden.numero}.xlsx")
+
+
+@enrutador.get("/ordenes/{orden_id}/pdf", dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def descargar_pdf(solicitud: Request, orden_id: UUID) -> Response:
+    """La orden en PDF."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        orden = await servicio.orden_para_documento(sesion, orden_id)
+    return _adjunto(orden_a_pdf(orden), "application/pdf", f"orden_compra_{orden.numero}.pdf")

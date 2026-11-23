@@ -22,6 +22,7 @@ MENSAJE_DESACTUALIZADO = 'apps/api/openapi.json está desactualizado: corre "uv 
 _VERSION_DEL_CONTRATO = "contrato"
 _URL_SINTETICA = SecretStr("postgresql://sintetico@localhost/sintetico")
 _CLAVE_SINTETICA = SecretStr("c" * 32)
+_ORIGEN_SINTETICO = "http://localhost:3000"
 
 
 def generar_contrato() -> str:
@@ -32,6 +33,8 @@ def generar_contrato() -> str:
         bd_api_url=_URL_SINTETICA,
         bd_trabajador_url=_URL_SINTETICA,
         cursor_clave_hmac=_CLAVE_SINTETICA,
+        web_origen=_ORIGEN_SINTETICO,
+        web_jwks_url=f"{_ORIGEN_SINTETICO}/api/auth/jwks",
     )
     app = crear_aplicacion(config)
     return json.dumps(app.openapi(), sort_keys=True, indent=2, ensure_ascii=False) + "\n"

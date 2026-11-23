@@ -1,0 +1,16 @@
+Asunto: Crea una contraseña nueva en Abasto
+
+Hola Ana:
+
+Recibimos una solicitud para crear una contraseña nueva en tu cuenta de Abasto. Abre este enlace para elegirla:
+http://localhost:3040/recuperar-contrasena?token=EJEMPLO
+
+El enlace sirve una sola vez y vence en 1 hora.
+
+Si no lo pediste tú, ignora este correo: tu contraseña actual sigue siendo la misma.
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

@@ -1,0 +1,834 @@
+"""Lectura robusta de planillas de clientes reales (02 RF-DAT-032, RF-DAT-041 a RF-DAT-046, RF-DAT-052, RF-DAT-053, RF-DAT-063).
+
+Es puro, como `planillas`: recibe bytes y devuelve un `Analisis` con lo que se leyó, cómo se reconocieron las columnas, qué se
+limpió y qué se propone fusionar. Nada se guarda aquí; la base la toca `compras.cargas_previas` y solo al confirmar.
+
+Lo que resuelve:
+
+- Excel (.xlsx, .xlsm sin macros, y .xls 97-2003 con `compras.xls`) con varias hojas: se elige la hoja; por omisión, la que
+  tiene más encabezados reconocidos. El .xls tiene los mismos topes que el .xlsx (tamaño, filas y columnas).
+- CSV y .txt delimitado: coma, punto y coma, tabulación o barra; UTF-8 con o sin BOM, o Latin-1 (Windows-1252).
+- Encabezado que no está en la fila 1 (título, logo o filtros arriba), filas vacías y filas de totales (se omiten y se informan).
+- Celdas combinadas: el valor de la celda de arriba a la izquierda se copia a todo el rango (una sucursal combinada en vertical).
+- Números a la chilena (1.234,5), fechas en varios formatos, códigos con ceros a la izquierda (se leen como texto).
+- Columnas no reconocidas: se propone un campo por similitud y la persona confirma; el mapeo confirmado se recuerda por empresa.
+- Códigos casi iguales (mayúsculas, espacios, guiones, ceros a la izquierda): se proponen para fusionar, nunca se fusionan solos.
+- Ventas por mes (`periodo`): cada mes cerrado se reparte en partes iguales en sus días (decisión de 02 §3.4.1, ver abajo).
+
+TODO(definitiva): la propuesta de Abastín (RF-DAT-043) cuando el plan la incluya.
+Las ventas mensuales repartidas se marcan `granularidad = 'mes'` y el motor no busca quiebres diarios en esos meses.
+"""
+
+import calendar
+import csv
+import difflib
+import io
+import re
+import zipfile
+from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Final, Literal
+
+from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
+
+from abasto_api.compras import xls
+from abasto_api.compras.planillas import (
+    CAMPOS,
+    Campo,
+    ErrorFila,
+    Lectura,
+    TipoPlanilla,
+    ValorInvalido,
+    campos_faltantes,
+    normalizar,
+)
+
+FILAS_DE_BUSQUEDA: Final = 40
+"""El encabezado se busca en las primeras 40 filas (`carga_filas_escaneo_encabezado`, RF-DAT-041.CA2)."""
+SIMILITUD_MINIMA: Final = 0.72
+"""Desde esta similitud (0 a 1) un encabezado desconocido trae un campo propuesto; la persona lo confirma."""
+LIMITE_COMBINADAS_BYTES: Final = 15 * 1024 * 1024
+"""Sobre este tamaño el .xlsx se lee en modo de solo lectura (por partes, sin cargar el libro entero). openpyxl no expone las
+celdas combinadas en ese modo: se leen de los `<mergeCell>` del XML de la hoja, por trozos (`_combinadas_del_xml`)."""
+FILAS_VISTA_PREVIA: Final = 15
+DESCOMPRIMIDO_MAX_BYTES: Final = 200 * 1024 * 1024
+"""Tope de lo que ocupa el .xlsx descomprimido (suma de `ZipInfo.file_size`): una bomba de zip se rechaza sin abrirla."""
+RAZON_COMPRESION_MAX: Final = 100
+"""Tope de la razón descomprimido / comprimido del .xlsx (100:1)."""
+MAX_FILAS_HOJA: Final = 1_048_576
+"""El máximo de filas de una hoja de Excel: la lectura se corta ahí, sin leer el resto."""
+MAX_COLUMNAS_HOJA: Final = 256
+"""Columnas que se leen de cada fila; las que siguen no se leen."""
+MAX_ERRORES_ANALISIS: Final = 100
+EXTENSIONES: Final = (".xlsx", ".xlsm", ".xls", ".csv", ".txt")
+_PALABRAS_TOTAL: Final = ("total", "subtotal", "totales", "totalgeneral", "sumatotal", "granto")
+_DELIMITADORES: Final = ";,\t|"
+
+Origen = Literal["plantilla", "recordado", "similitud", "persona", "ninguno"]
+
+
+class ArchivoInvalido(ValueError):  # noqa: N818 -- el nombre dice lo que pasó
+    """El archivo no se puede leer. `codigo` es el de 02 §3.6.1; el mensaje lo ve la persona."""
+
+    def __init__(self, codigo: str, mensaje: str) -> None:
+        super().__init__(mensaje)
+        self.codigo = codigo
+
+
+@dataclass
+class Hoja:
+    nombre: str
+    filas: list[tuple[Any, ...]]
+    rangos_combinados: int = 0
+    combinadas_sin_rellenar: bool = False
+
+
+@dataclass(frozen=True)
+class Columna:
+    posicion: int
+    encabezado: str
+    campo: str | None
+    origen: Origen
+    similitud: float | None = None
+    propuesto: str | None = None
+    """El campo que se propone por similitud cuando no se asignó solo (la persona lo confirma)."""
+
+
+@dataclass
+class Limpieza:
+    """Lo que se limpió, para el resumen "qué limpiamos" antes de confirmar (02 RF-DAT-055: nunca en silencio)."""
+
+    fila_encabezado: int = 0
+    filas_antes_del_encabezado: int = 0
+    filas_vacias: int = 0
+    filas_totales: list[int] = field(default_factory=list)
+    rangos_combinados: int = 0
+    combinadas_sin_rellenar: bool = False
+    numeros_con_formato: int = 0
+    fechas_en_texto: int = 0
+    codigos_con_ceros: int = 0
+    codigos_como_numero: int = 0
+    espacios_recortados: int = 0
+    meses_repartidos: int = 0
+    filas_fusionadas: int = 0
+    codificacion: str | None = None
+    delimitador: str | None = None
+
+
+@dataclass(frozen=True)
+class Duplicado:
+    """Códigos que parecen el mismo: misma clave sin mayúsculas, espacios, guiones ni ceros a la izquierda (RF-DAT-053)."""
+
+    clave: str
+    variantes: tuple[str, ...]
+    filas: tuple[int, ...]
+    propuesto: str
+    """El que se propone conservar: el que ya existe en Abasto o, si no, el más repetido; entre iguales, el primero del archivo
+    (y si todos son números, el más largo: conserva los ceros a la izquierda)."""
+    existente: bool = False
+
+
+@dataclass(frozen=True)
+class Fusion:
+    """Lo que la persona confirmó fusionar: cada variante pasa a ser `destino`."""
+
+    variantes: tuple[str, ...]
+    destino: str
+
+
+@dataclass
+class Analisis:
+    tipo: TipoPlanilla
+    hojas: list[dict[str, Any]]
+    hoja: str
+    fila_encabezado: int
+    columnas: list[Columna]
+    faltantes: list[str]
+    granularidad: str | None
+    lectura: Lectura
+    limpieza: Limpieza
+    duplicados: list[Duplicado]
+    vista_previa: list[dict[str, Any]]
+
+    def resumen(self) -> list[str]:
+        return resumen_limpieza(self.limpieza, self.lectura.columnas_ignoradas)
+
+    def a_json(self) -> dict[str, Any]:
+        """Lo que guarda `carga_previa.analisis` y devuelve la API: sin las filas completas."""
+        return {
+            "tipo": self.tipo,
+            "hojas": self.hojas,
+            "hoja": self.hoja,
+            "fila_encabezado": self.fila_encabezado,
+            "columnas": [asdict(c) for c in self.columnas],
+            "campos": [
+                {"nombre": c.nombre, "encabezado": c.encabezado, "obligatorio": c.obligatorio, "ayuda": c.ayuda}
+                for c in CAMPOS[self.tipo]
+            ],
+            "faltantes": self.faltantes,
+            "granularidad": self.granularidad,
+            "filas_leidas": len(self.lectura.filas),
+            "total_errores": len(self.lectura.errores),
+            "errores": [asdict(e) for e in self.lectura.errores[:MAX_ERRORES_ANALISIS]],
+            "columnas_ignoradas": self.lectura.columnas_ignoradas,
+            "limpieza": asdict(self.limpieza),
+            "resumen": self.resumen(),
+            "duplicados": [asdict(d) for d in self.duplicados],
+            "vista_previa": self.vista_previa,
+        }
+
+
+# --- Apertura ----------------------------------------------------------------------------------------------------------------
+
+
+def extension(nombre: str) -> str:
+    punto = nombre.rfind(".")
+    return nombre[punto:].lower() if punto >= 0 else ""
+
+
+def _decodificar(contenido: bytes) -> tuple[str, str]:
+    if contenido.startswith(b"\xef\xbb\xbf"):
+        return contenido[3:].decode("utf-8", errors="replace"), "UTF-8 con BOM"
+    try:
+        return contenido.decode("utf-8"), "UTF-8"
+    except UnicodeDecodeError:
+        pass
+    try:
+        return contenido.decode("cp1252"), "Latin-1 (Windows)"
+    except UnicodeDecodeError:
+        return contenido.decode("latin-1"), "Latin-1"
+
+
+def _delimitador(texto: str) -> str:
+    """El separador que más se repite igual en las primeras líneas con datos; empate: punto y coma (lo habitual en Chile)."""
+    lineas = [linea for linea in texto.splitlines()[:40] if linea.strip()]
+    mejor, puntos = ";", -1.0
+    for candidato in _DELIMITADORES:
+        cuentas = [len(next(csv.reader([linea], delimiter=candidato))) - 1 for linea in lineas]
+        con = [c for c in cuentas if c > 0]
+        if not con:
+            continue
+        moda, veces = Counter(con).most_common(1)[0]
+        valor = veces + moda / 100
+        if valor > puntos:
+            mejor, puntos = candidato, valor
+    return mejor
+
+
+def _abrir_csv(contenido: bytes, nombre: str) -> tuple[list[Hoja], str, str]:
+    texto, codificacion = _decodificar(contenido)
+    if "\x00" in texto[:4096]:
+        raise ArchivoInvalido(
+            "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no parece un CSV de texto. Guárdalo como CSV o como Excel."
+        )
+    delimitador = _delimitador(texto)
+    filas = [
+        tuple(c if c.strip() != "" else None for c in fila) for fila in csv.reader(io.StringIO(texto), delimiter=delimitador)
+    ]
+    return [Hoja(nombre.rsplit(".", 1)[0] or "CSV", filas)], codificacion, delimitador
+
+
+def _revisar_zip(contenido: bytes) -> None:
+    """Macros, vínculos externos y bombas de zip se rechazan antes de abrir (RF-DAT-032.CA1)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(contenido)) as zip_:
+            nombres = zip_.namelist()
+            descomprimido = sum(i.file_size for i in zip_.infolist())
+    except zipfile.BadZipFile:
+        raise ArchivoInvalido(
+            "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no se pudo abrir como Excel. Súbelo como .xlsx o como .csv."
+        ) from None
+    if descomprimido > DESCOMPRIMIDO_MAX_BYTES or descomprimido > RAZON_COMPRESION_MAX * max(1, len(contenido)):
+        raise ArchivoInvalido(
+            "ARCHIVO_DEMASIADO_GRANDE",
+            "El libro descomprimido es demasiado grande. Divídelo en archivos más chicos o súbelo como .csv.",
+        )
+    if any(n == "xl/vbaProject.bin" or n.startswith(("xl/macrosheets/", "xl/dialogsheets/")) for n in nombres):
+        raise ArchivoInvalido("ARCHIVO_CON_MACROS", "El libro trae macros. Guárdalo como .xlsx sin macros y súbelo de nuevo.")
+    if any(n.startswith(("xl/externalLinks/", "xl/queryTables/")) or n == "xl/connections.xml" for n in nombres):
+        raise ArchivoInvalido(
+            "ARCHIVO_CON_VINCULOS",
+            "El libro tiene vínculos a otros archivos o conexiones de datos. Copia y pega como valores y súbelo de nuevo.",
+        )
+
+
+def filas_acotadas(hoja: Any) -> list[tuple[Any, ...]]:
+    """Las filas de la hoja, hasta `MAX_FILAS_HOJA` y `MAX_COLUMNAS_HOJA`: la iteración se corta, no se lee todo para cortar."""
+    filas: list[tuple[Any, ...]] = []
+    for fila in hoja.iter_rows(values_only=True, max_col=MAX_COLUMNAS_HOJA):
+        if len(filas) >= MAX_FILAS_HOJA:
+            raise ArchivoInvalido(
+                "ARCHIVO_DEMASIADO_GRANDE", f"La hoja tiene más de {MAX_FILAS_HOJA:,} filas. Divídela en archivos más chicos."
+            )
+        filas.append(tuple(fila))
+    return filas
+
+
+_MERGE_CELL = re.compile(rb'<(?:\w+:)?mergeCell\b[^>]*\bref="([A-Z]{1,3})([0-9]{1,7})(?::([A-Z]{1,3})([0-9]{1,7}))?"')
+_TROZO_XML: Final = 1024 * 1024
+MAX_RANGOS_COMBINADOS: Final = 100_000
+"""Rangos combinados que se leen de una hoja en solo lectura; los que siguen se ignoran."""
+
+
+def _columna(letras: bytes) -> int:
+    n = 0
+    for b in letras:
+        n = n * 26 + (b - 64)
+    return n
+
+
+def _combinadas_del_xml(contenido: bytes, ruta: str) -> list[tuple[int, int, int, int]]:
+    """Los `<mergeCell ref>` de la hoja leídos por trozos del zip (sin cargar el XML entero): (fila, col, fila, col) desde 1.
+
+    El zip ya pasó `_revisar_zip`, así que lo descomprimido está acotado. Un `ref` partido entre dos trozos se conserva
+    porque cada trozo arrastra el final del anterior."""
+    rangos: list[tuple[int, int, int, int]] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(contenido)) as zip_, zip_.open(ruta.lstrip("/")) as xml:
+            cola = b""
+            while len(rangos) < MAX_RANGOS_COMBINADOS:
+                trozo = xml.read(_TROZO_XML)
+                if not trozo:
+                    break
+                datos = cola + trozo
+                ultimo = 0
+                for m in _MERGE_CELL.finditer(datos):
+                    c1, f1, c2, f2 = m.groups()
+                    rangos.append((int(f1), _columna(c1), int(f2 or f1), _columna(c2 or c1)))
+                    ultimo = m.end()
+                cola = datos[max(ultimo, len(datos) - 256) :]
+    except KeyError, zipfile.BadZipFile, OSError:
+        return []
+    return rangos[:MAX_RANGOS_COMBINADOS]
+
+
+def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> list[Hoja]:
+    _revisar_zip(contenido)
+    solo_lectura = len(contenido) > LIMITE_COMBINADAS_BYTES
+    try:
+        libro = load_workbook(io.BytesIO(contenido), read_only=solo_lectura, data_only=True)
+    except InvalidFileException, zipfile.BadZipFile, KeyError, OSError, ValueError, TypeError:
+        raise ArchivoInvalido(
+            "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no se pudo abrir como Excel. Súbelo como .xlsx o como .csv."
+        ) from None
+    hojas: list[Hoja] = []
+    try:
+        visibles = [h for h in libro.worksheets if getattr(h, "sheet_state", "visible") == "visible"] or libro.worksheets
+        for numero, hoja in enumerate(visibles):
+            filas = filas_acotadas(hoja)
+            if solo_lectura:
+                rangos_hoja = _combinadas_del_xml(contenido, str(getattr(hoja, "_worksheet_path", "")))
+            else:
+                rangos_hoja = [
+                    (r.min_row, r.min_col, r.max_row, r.max_col)
+                    for r in list(getattr(hoja, "merged_cells", None) and hoja.merged_cells.ranges or ())
+                ]
+            for min_fila, min_col, max_fila, max_col in rangos_hoja:
+                min_col, max_col = min_col, min(max_col, MAX_COLUMNAS_HOJA)
+                if min_col > max_col:
+                    continue
+                valor = (
+                    filas[min_fila - 1][min_col - 1]
+                    if min_fila - 1 < len(filas) and min_col - 1 < len(filas[min_fila - 1])
+                    else None
+                )
+                for fila in range(min_fila - 1, min(max_fila, len(filas))):
+                    lista = list(filas[fila])
+                    lista.extend([None] * (max_col - len(lista)))
+                    for col in range(min_col - 1, max_col):
+                        lista[col] = valor
+                    filas[fila] = tuple(lista)
+            hojas.append(Hoja(hoja.title, filas, len(rangos_hoja)))
+            if progreso is not None:
+                progreso(int(40 * (numero + 1) / len(visibles)))
+    finally:
+        libro.close()
+    return hojas
+
+
+def _abrir_xls(contenido: bytes, progreso: Callable[[int], None] | None) -> list[Hoja]:
+    if not contenido.startswith(xls.FIRMA):
+        raise ArchivoInvalido(
+            "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no se pudo abrir como Excel. Súbelo como .xlsx o como .csv."
+        )
+    try:
+        leidas = xls.leer(
+            contenido,
+            max_bytes=DESCOMPRIMIDO_MAX_BYTES,
+            max_filas=MAX_FILAS_HOJA,
+            max_columnas=MAX_COLUMNAS_HOJA,
+            progreso=progreso,
+        )
+    except xls.XlsInvalido as error:
+        raise ArchivoInvalido(error.codigo, str(error)) from None
+    return [Hoja(h.nombre, h.filas, h.rangos_combinados) for h in leidas]
+
+
+def abrir(contenido: bytes, nombre: str, progreso: Callable[[int], None] | None = None) -> tuple[list[Hoja], Limpieza]:
+    """Las hojas del archivo y lo que se supo al abrirlo (codificación y separador del CSV)."""
+    ext = extension(nombre)
+    limpieza = Limpieza()
+    if ext not in EXTENSIONES:
+        raise ArchivoInvalido("TIPO_ARCHIVO_NO_PERMITIDO", "Sube un Excel (.xlsx o .xls) o un CSV (.csv o .txt).")
+    if ext in (".csv", ".txt"):
+        hojas, limpieza.codificacion, limpieza.delimitador = _abrir_csv(contenido, nombre)
+    elif ext == ".xls" or contenido.startswith(xls.FIRMA):
+        hojas = _abrir_xls(contenido, progreso)
+    else:
+        hojas = _abrir_xlsx(contenido, progreso)
+    return hojas, limpieza
+
+
+# --- Reconocimiento de columnas ----------------------------------------------------------------------------------------------
+
+
+def _textos_de(campo: Campo) -> list[str]:
+    return [normalizar(t) for t in (campo.encabezado, campo.nombre, *campo.alias) if normalizar(t)]
+
+
+def _alias(tipo: TipoPlanilla) -> dict[str, Campo]:
+    mapa: dict[str, Campo] = {}
+    for campo in CAMPOS[tipo]:
+        for texto in _textos_de(campo):
+            mapa.setdefault(texto, campo)
+    return mapa
+
+
+def similitud(encabezado: str, campo: Campo) -> float:
+    """0 a 1: lo mejor entre la razón de difflib y la inclusión de un alias de 4 o más letras en el encabezado."""
+    texto = normalizar(encabezado)
+    if not texto:
+        return 0.0
+    mejor = 0.0
+    for alias in _textos_de(campo):
+        razon = difflib.SequenceMatcher(None, texto, alias).ratio()
+        if len(alias) >= 4 and (alias in texto or texto in alias):
+            razon = max(razon, 0.8 if len(texto) >= 4 else 0.6)
+        mejor = max(mejor, razon)
+    return round(mejor, 3)
+
+
+def _vacia(celda: Any) -> bool:
+    return celda is None or (isinstance(celda, str) and celda.strip() == "")
+
+
+def _puntaje_encabezado(fila: tuple[Any, ...], tipo: TipoPlanilla, recordado: dict[str, str]) -> float:
+    alias = _alias(tipo)
+    reconocidos: set[str] = set()
+    parecidos = 0.0
+    textos = 0
+    for celda in fila:
+        if _vacia(celda) or not isinstance(celda, str):
+            continue
+        textos += 1
+        clave = normalizar(celda)
+        if clave in recordado and recordado[clave]:
+            reconocidos.add(recordado[clave])
+        elif clave in alias:
+            reconocidos.add(alias[clave].nombre)
+        elif max((similitud(celda, c) for c in CAMPOS[tipo]), default=0) >= SIMILITUD_MINIMA:
+            parecidos += 0.5
+    if textos < 2:
+        return 0.0
+    return len(reconocidos) + parecidos
+
+
+def fila_de_encabezado(filas: list[tuple[Any, ...]], tipo: TipoPlanilla, recordado: dict[str, str]) -> int | None:
+    """La fila (desde 0), entre las primeras 40, con más encabezados reconocidos o parecidos. `None` si ninguna sirve."""
+    mejor, puntos = None, 0.9
+    for indice, fila in enumerate(filas[:FILAS_DE_BUSQUEDA]):
+        valor = _puntaje_encabezado(fila, tipo, recordado)
+        if valor > puntos:
+            mejor, puntos = indice, valor
+    return mejor
+
+
+def proponer_columnas(
+    encabezados: tuple[Any, ...],
+    tipo: TipoPlanilla,
+    recordado: dict[str, str],
+    elegido: dict[int, str | None] | None = None,
+) -> list[Columna]:
+    """El campo de cada columna. Orden: lo que eligió la persona, lo recordado de la empresa, el alias; si nada, una propuesta.
+
+    Un campo se asigna a una sola columna: la primera que lo reclama. Las propuestas por similitud no se asignan solas.
+    """
+    alias = _alias(tipo)
+    por_nombre = {c.nombre: c for c in CAMPOS[tipo]}
+    elegido = elegido or {}
+    usados: set[str] = {c for c in elegido.values() if c}
+    salida: list[Columna] = []
+    for posicion, celda in enumerate(encabezados):
+        if _vacia(celda):
+            continue
+        texto = str(celda).strip()
+        clave = normalizar(texto)
+        if posicion in elegido:
+            campo = elegido[posicion]
+            salida.append(Columna(posicion, texto, campo if campo in por_nombre else None, "persona"))
+            continue
+        if clave in recordado:
+            campo = recordado[clave] or None
+            if campo is None or (campo in por_nombre and campo not in usados):
+                if campo:
+                    usados.add(campo)
+                salida.append(Columna(posicion, texto, campo, "recordado"))
+                continue
+        if clave in alias and alias[clave].nombre not in usados:
+            usados.add(alias[clave].nombre)
+            salida.append(Columna(posicion, texto, alias[clave].nombre, "plantilla"))
+            continue
+        salida.append(Columna(posicion, texto, None, "ninguno"))
+    # Propuestas por similitud para las que quedaron sin campo, con los campos que siguen libres.
+    final: list[Columna] = []
+    for columna in salida:
+        if columna.campo is None and columna.origen == "ninguno":
+            libres = [c for c in CAMPOS[tipo] if c.nombre not in usados]
+            puntajes = sorted(((similitud(columna.encabezado, c), c.nombre) for c in libres), reverse=True)
+            if puntajes and puntajes[0][0] >= SIMILITUD_MINIMA:
+                columna = Columna(columna.posicion, columna.encabezado, None, "similitud", puntajes[0][0], puntajes[0][1])
+        final.append(columna)
+    return final
+
+
+# --- Lectura de filas ---------------------------------------------------------------------------------------------------------
+
+
+def _es_total(fila: tuple[Any, ...], posicion_codigo: int | None) -> bool:
+    """Una fila de totales: alguna celda de texto empieza con "total" y la del código está vacía o es esa misma palabra."""
+    for posicion, celda in enumerate(fila):
+        if isinstance(celda, str) and normalizar(celda).startswith(_PALABRAS_TOTAL):
+            codigo = fila[posicion_codigo] if posicion_codigo is not None and posicion_codigo < len(fila) else None
+            return _vacia(codigo) or posicion == posicion_codigo
+    return False
+
+
+def _contar_formato(campo: Campo, valor: Any, limpieza: Limpieza) -> None:
+    nombre = campo.leer.__name__
+    if isinstance(valor, str):
+        if valor != valor.strip():
+            limpieza.espacios_recortados += 1
+        if "numero" in nombre or nombre in ("_no_negativo", "_positivo", "_dias"):
+            if re.search(r"[.,$]", valor):
+                limpieza.numeros_con_formato += 1
+        elif nombre == "leer_fecha":
+            limpieza.fechas_en_texto += 1
+    if campo.nombre in ("codigo_producto", "codigo"):
+        if isinstance(valor, str) and re.fullmatch(r"0+\d+", valor.strip()):
+            limpieza.codigos_con_ceros += 1
+        elif isinstance(valor, int | float) and not isinstance(valor, bool):
+            limpieza.codigos_como_numero += 1
+
+
+def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
+    """Cada venta mensual se reparte en partes iguales en los días del mes (decisión de 02 §3.4.1 para el prototipo)."""
+    nuevas: list[tuple[int, dict[str, Any]]] = []
+    inicio_mes_actual = date(hoy.year, hoy.month, 1)
+    for numero, fila in lectura.filas:
+        periodo = fila.get("periodo")
+        if periodo is None or fila.get("fecha") is not None:
+            nuevas.append((numero, fila))
+            continue
+        if periodo >= inicio_mes_actual:
+            lectura.errores.append(ErrorFila(numero, "Mes", f"El mes {periodo:%Y-%m} no ha terminado; sube solo meses cerrados."))
+            continue
+        cantidad = fila.get("cantidad")
+        dias = calendar.monthrange(periodo.year, periodo.month)[1]
+        limpieza.meses_repartidos += 1
+        for dia in range(1, dias + 1):
+            parte = None if cantidad is None else (Decimal(cantidad) / dias).quantize(Decimal("0.000001"))
+            nuevas.append(
+                (numero, {**fila, "fecha": date(periodo.year, periodo.month, dia), "cantidad": parte, "granularidad": "mes"})
+            )
+    lectura.filas = nuevas
+
+
+def leer_filas(
+    tipo: TipoPlanilla,
+    filas: list[tuple[Any, ...]],
+    indice_encabezado: int,
+    columnas: list[Columna],
+    limpieza: Limpieza,
+    hoy: date | None = None,
+) -> Lectura:
+    """Las filas bajo el encabezado, leídas con el campo de cada columna. Vacías y totales se omiten y se cuentan."""
+    lectura = Lectura()
+    por_nombre = {c.nombre: c for c in CAMPOS[tipo]}
+    asignadas = {c.posicion: por_nombre[c.campo] for c in columnas if c.campo in por_nombre}
+    lectura.columnas_ignoradas = [c.encabezado for c in columnas if c.campo not in por_nombre]
+    codigo_pos = next((p for p, c in asignadas.items() if c.nombre in ("codigo_producto", "codigo")), None)
+    limpieza.fila_encabezado = indice_encabezado + 1
+    limpieza.filas_antes_del_encabezado = indice_encabezado
+    for numero, fila in enumerate(filas[indice_encabezado + 1 :], start=indice_encabezado + 2):
+        if all(_vacia(c) for c in fila):
+            limpieza.filas_vacias += 1
+            continue
+        if _es_total(fila, codigo_pos):
+            limpieza.filas_totales.append(numero)
+            continue
+        limpia: dict[str, Any] = {}
+        for posicion, campo in asignadas.items():
+            valor = fila[posicion] if posicion < len(fila) else None
+            if _vacia(valor):
+                if campo.obligatorio:
+                    lectura.errores.append(ErrorFila(numero, campo.encabezado, f"Falta {campo.encabezado}."))
+                limpia[campo.nombre] = None
+                continue
+            _contar_formato(campo, valor, limpieza)
+            try:
+                limpia[campo.nombre] = campo.leer(valor)
+            except ValorInvalido as error:
+                lectura.errores.append(ErrorFila(numero, campo.encabezado, f"{campo.encabezado}: {error}."))
+        if tipo == "ventas" and limpia.get("fecha") is None and limpia.get("periodo") is None:
+            if any(c.nombre in ("fecha", "periodo") for c in asignadas.values()):
+                lectura.errores.append(ErrorFila(numero, "Fecha", "Falta Fecha (o Mes)."))
+        lectura.filas.append((numero, limpia))
+    if tipo == "ventas" and "periodo" in {c.nombre for c in asignadas.values()}:
+        _repartir_meses(lectura, limpieza, hoy or date.today())
+    if not lectura.filas and not lectura.errores:
+        lectura.errores.append(ErrorFila(0, "", "La planilla no trae filas con datos."))
+    return lectura
+
+
+# --- Duplicados casi iguales ---------------------------------------------------------------------------------------------------
+
+
+def clave_de_codigo(codigo: str) -> str:
+    """Sin mayúsculas, espacios, guiones ni ceros a la izquierda: `00A-12 ` y `a12` dan la misma clave."""
+    return normalizar(codigo).lstrip("0") or "0"
+
+
+def campo_codigo(tipo: TipoPlanilla) -> str:
+    return "codigo" if tipo == "proveedores" else "codigo_producto"
+
+
+def detectar_duplicados(tipo: TipoPlanilla, lectura: Lectura, existentes: Iterable[str] = ()) -> list[Duplicado]:
+    """Grupos de códigos distintos con la misma clave, en el archivo o contra lo que ya está en Abasto. No fusiona nada."""
+    campo = campo_codigo(tipo)
+    por_clave: dict[str, Counter[str]] = {}
+    filas_de: dict[str, list[int]] = {}
+    for numero, fila in lectura.filas:
+        valor = fila.get(campo)
+        if not isinstance(valor, str) or not valor:
+            continue
+        clave = clave_de_codigo(valor)
+        por_clave.setdefault(clave, Counter())[valor] += 1
+        filas_de.setdefault(clave, [])
+        if numero not in filas_de[clave]:
+            filas_de[clave].append(numero)
+    ya: dict[str, str] = {}
+    for codigo in existentes:
+        ya.setdefault(clave_de_codigo(codigo), codigo)
+    salida: list[Duplicado] = []
+    for clave, cuenta in sorted(por_clave.items()):
+        variantes = set(cuenta)
+        existente = ya.get(clave)
+        if existente is not None and existente not in variantes:
+            variantes.add(existente)
+        if len(variantes) < 2:
+            continue
+        orden = list(cuenta)
+        numericos = all(v.isdigit() for v in orden)
+        propuesto = (
+            existente
+            if existente is not None
+            else max(orden, key=lambda v: (cuenta[v], len(v) if numericos else 0, -orden.index(v)))
+        )
+        salida.append(Duplicado(clave, tuple(sorted(variantes)), tuple(filas_de[clave][:20]), propuesto, existente is not None))
+    return salida
+
+
+def aplicar_fusiones(tipo: TipoPlanilla, lectura: Lectura, fusiones: Iterable[Fusion], limpieza: Limpieza) -> None:
+    """Cambia cada variante por su destino. En maestros (productos, proveedores) queda la primera fila de cada código."""
+    campo = campo_codigo(tipo)
+    reemplazo = {v: f.destino for f in fusiones for v in f.variantes if v != f.destino}
+    if not reemplazo:
+        return
+    vistos: set[str] = set()
+    nuevas: list[tuple[int, dict[str, Any]]] = []
+    for numero, fila in lectura.filas:
+        valor = fila.get(campo)
+        fusionada = isinstance(valor, str) and valor in reemplazo
+        if isinstance(valor, str) and fusionada:
+            fila = {**fila, campo: reemplazo[valor]}
+        codigo = fila.get(campo)
+        if tipo in ("productos", "proveedores") and isinstance(codigo, str):
+            if codigo in vistos and (fusionada or any(codigo == d for d in reemplazo.values())):
+                limpieza.filas_fusionadas += 1
+                continue
+            vistos.add(codigo)
+        elif fusionada:
+            limpieza.filas_fusionadas += 1
+        nuevas.append((numero, fila))
+    lectura.filas = nuevas
+
+
+# --- Todo junto ---------------------------------------------------------------------------------------------------------------
+
+
+def _granularidad(tipo: TipoPlanilla, columnas: list[Columna]) -> str | None:
+    if tipo != "ventas":
+        return None
+    asignados = {c.campo for c in columnas}
+    if "periodo" in asignados:
+        return "mes"
+    if "numero_documento" in asignados:
+        return "documento"
+    return "dia"
+
+
+def _texto_vista(valor: Any) -> str:
+    if valor is None:
+        return ""
+    if isinstance(valor, datetime | date):
+        return valor.strftime("%d-%m-%Y")
+    if isinstance(valor, Decimal):
+        return format(valor.normalize(), "f")
+    return str(valor)
+
+
+def analizar(
+    tipo: TipoPlanilla,
+    contenido: bytes,
+    nombre: str,
+    *,
+    hoja: str | None = None,
+    fila_encabezado: int | None = None,
+    elegido: dict[int, str | None] | None = None,
+    recordado: dict[str, str] | None = None,
+    fusiones: Iterable[Fusion] = (),
+    existentes: Iterable[str] = (),
+    hoy: date | None = None,
+    progreso: Callable[[int], None] | None = None,
+) -> Analisis:
+    """Abre, elige hoja y encabezado, reconoce columnas, lee y limpia. `fila_encabezado` es la de Excel (desde 1).
+
+    Lanza `ArchivoInvalido` si el archivo no se puede leer o la hoja pedida no existe.
+    """
+    recordado = recordado or {}
+    hojas, limpieza = abrir(contenido, nombre, progreso)
+    candidatas = [(h, fila_de_encabezado(h.filas, tipo, recordado)) for h in hojas]
+    if hoja is not None:
+        elegidas = [(h, i) for h, i in candidatas if h.nombre == hoja]
+        if not elegidas:
+            raise ArchivoInvalido("HOJA_NO_ENCONTRADA", f"El archivo no tiene la hoja «{hoja}».")
+        actual, indice = elegidas[0]
+    else:
+        con_puntaje = [
+            (_puntaje_encabezado(h.filas[i], tipo, recordado) if i is not None else 0.0, -n, h, i)
+            for n, (h, i) in enumerate(candidatas)
+        ]
+        _, _, actual, indice = max(con_puntaje, key=lambda t: (t[0], t[1]))
+    if fila_encabezado is not None:
+        indice = max(0, min(fila_encabezado - 1, len(actual.filas) - 1)) if actual.filas else None
+    limpieza.rangos_combinados = actual.rangos_combinados
+    limpieza.combinadas_sin_rellenar = actual.combinadas_sin_rellenar
+    resumen_hojas = [{"nombre": h.nombre, "filas": len(h.filas), "reconoce": i is not None} for h, i in candidatas]
+    if indice is None:
+        lectura = Lectura()
+        esperados = ", ".join(c.encabezado for c in CAMPOS[tipo] if c.obligatorio)
+        lectura.errores.append(
+            ErrorFila(0, "", f"No encontramos los encabezados en «{actual.nombre}». Esta planilla necesita: {esperados}.")
+        )
+        return Analisis(tipo, resumen_hojas, actual.nombre, 0, [], [], None, lectura, limpieza, [], [])
+    columnas = proponer_columnas(actual.filas[indice], tipo, recordado, elegido)
+    faltantes = campos_faltantes(tipo, {c.campo for c in columnas if c.campo})
+    if progreso is not None:
+        progreso(50)
+    if faltantes:
+        lectura = Lectura(columnas_ignoradas=[c.encabezado for c in columnas if c.campo is None])
+        lectura.errores.append(ErrorFila(indice + 1, "", f"Falta asignar: {', '.join(faltantes)}."))
+        duplicados: list[Duplicado] = []
+    else:
+        lectura = leer_filas(tipo, actual.filas, indice, columnas, limpieza, hoy)
+        duplicados = detectar_duplicados(tipo, lectura, existentes)
+        aplicar_fusiones(tipo, lectura, fusiones, limpieza)
+    if progreso is not None:
+        progreso(80)
+    vista = []
+    ultimo = None
+    for numero, fila in lectura.filas:
+        if numero == ultimo:  # un mes repartido se muestra una vez
+            continue
+        ultimo = numero
+        vista.append({"fila": numero, "valores": {k: _texto_vista(v) for k, v in fila.items()}})
+        if len(vista) >= FILAS_VISTA_PREVIA:
+            break
+    if not vista and not faltantes:
+        vista = [
+            {"fila": indice + 2 + n, "valores": {str(c.posicion): _texto_vista(f[c.posicion] if c.posicion < len(f) else None)
+                                                  for c in columnas}}
+            for n, f in enumerate(actual.filas[indice + 1 : indice + 1 + FILAS_VISTA_PREVIA])
+        ]  # fmt: skip
+    return Analisis(
+        tipo,
+        resumen_hojas,
+        actual.nombre,
+        indice + 1,
+        columnas,
+        faltantes,
+        _granularidad(tipo, columnas),
+        lectura,
+        limpieza,
+        duplicados,
+        vista,
+    )
+
+
+def _plural(n: int, uno: str, varios: str) -> str:
+    return f"{n:,}".replace(",", ".") + " " + (uno if n == 1 else varios)
+
+
+def resumen_limpieza(limpieza: Limpieza, ignoradas: list[str]) -> list[str]:
+    """Las frases del resumen "qué limpiamos" (02 RF-DAT-055): cada arreglo dicho en simple."""
+    frases: list[str] = []
+    if limpieza.codificacion:
+        nombre = {";": "punto y coma", ",": "coma", "\t": "tabulación", "|": "barra"}.get(limpieza.delimitador or "", "?")
+        frases.append(f"Leímos el CSV como {limpieza.codificacion}, separado por {nombre}.")
+    if limpieza.filas_antes_del_encabezado:
+        frases.append(
+            f"Los encabezados estaban en la fila {limpieza.fila_encabezado}: saltamos "
+            f"{_plural(limpieza.filas_antes_del_encabezado, 'fila', 'filas')} de arriba."
+        )
+    if limpieza.filas_vacias:
+        frases.append(f"Omitimos {_plural(limpieza.filas_vacias, 'fila vacía', 'filas vacías')}.")
+    if limpieza.filas_totales:
+        lista = ", ".join(str(n) for n in limpieza.filas_totales[:10])
+        frases.append(f"Omitimos {_plural(len(limpieza.filas_totales), 'fila de totales', 'filas de totales')} (fila {lista}).")
+    if limpieza.rangos_combinados:
+        frases.append(
+            f"Separamos {_plural(limpieza.rangos_combinados, 'celda combinada', 'celdas combinadas')}: "
+            "cada fila quedó con el valor de la celda."
+        )
+    if limpieza.combinadas_sin_rellenar:
+        frases.append("El archivo es grande: si tiene celdas combinadas, sepáralas en Excel antes de subirlo.")
+    if limpieza.numeros_con_formato:
+        frases.append(
+            f"Convertimos {_plural(limpieza.numeros_con_formato, 'número escrito', 'números escritos')} "
+            "con puntos, comas o $ (por ejemplo 1.234,5)."
+        )
+    if limpieza.fechas_en_texto:
+        frases.append(f"Leímos {_plural(limpieza.fechas_en_texto, 'fecha escrita', 'fechas escritas')} como texto.")
+    if limpieza.codigos_con_ceros:
+        frases.append(f"Respetamos los ceros a la izquierda de {_plural(limpieza.codigos_con_ceros, 'código', 'códigos')}.")
+    if limpieza.codigos_como_numero:
+        frases.append(
+            f"Excel guardó {_plural(limpieza.codigos_como_numero, 'código', 'códigos')} como número: si tenían ceros "
+            "a la izquierda, se perdieron. Revisa los duplicados propuestos o da formato de texto a la columna."
+        )
+    if limpieza.espacios_recortados:
+        frases.append(f"Quitamos espacios sobrantes en {_plural(limpieza.espacios_recortados, 'celda', 'celdas')}.")
+    if limpieza.meses_repartidos:
+        frases.append(
+            f"Repartimos {_plural(limpieza.meses_repartidos, 'venta mensual', 'ventas mensuales')} "
+            "en partes iguales en los días de su mes."
+        )
+    if limpieza.filas_fusionadas:
+        frases.append(f"Fusionamos {_plural(limpieza.filas_fusionadas, 'fila', 'filas')} de códigos casi iguales.")
+    if ignoradas:
+        frases.append(f"No usaremos las columnas: {', '.join(ignoradas)}.")
+    return frases

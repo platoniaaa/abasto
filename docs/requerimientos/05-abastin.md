@@ -1,10 +1,10 @@
-# 05 · Abastin, el asesor de IA
+# 05 · Abastin, el asesor y comprador digital
 
-> Versión 2 · 01-11-2026 · Dueño: autor del capítulo 05 · Estado: borrador corregido tras la revisión independiente, para revisión del editor jefe y del fundador
+> Versión 3 · 17-11-2026 (agrega §3.15, comprador digital, por decisión del fundador del 13-11-2026) · Versión 2 · 01-11-2026 · Dueño: autor del capítulo 05 · Estado: borrador corregido tras la revisión independiente, para revisión del editor jefe y del fundador
 
 ## 1. Alcance
 
-**Resumen para el fundador.** Abastin es un asesor que enseña. Conversa en español de Chile, pero no decide ni calcula: los números salen del motor (03) y de los datos de la pyme, y nada se guarda hasta que una persona aprieta "Confirmar". El onboarding del plan Gratis son 15 preguntas fijas, en el orden de la investigación. Cada una se puede contestar con botones, sin gastar IA, o escribiendo, y en ese caso Abastin interpreta la respuesta. Lo mismo se puede hacer en un formulario común. En el plan Pago, Abastin además responde sobre la operación diaria y avisa cambios, como un proveedor que demora más de lo declarado. Si se acaba el tope mensual de IA, todo sigue funcionando con formularios y pantallas normales.
+**Resumen para el fundador.** Desde el 13-11-2026 Abastin es además el comprador digital de la pyme (§3.15): cada día arma las órdenes con los números del motor, una persona con permiso las aprueba con "Dale" y Abastin las envía al proveedor y les hace seguimiento. Lo que sigue describe al asesor, la etapa 1. Abastin es un asesor que enseña. Conversa en español de Chile, pero no decide ni calcula: los números salen del motor (03) y de los datos de la pyme, y nada se guarda hasta que una persona aprieta "Confirmar". El onboarding del plan Gratis son 15 preguntas fijas, en el orden de la investigación. Cada una se puede contestar con botones, sin gastar IA, o escribiendo, y en ese caso Abastin interpreta la respuesta. Lo mismo se puede hacer en un formulario común. En el plan Pago, Abastin además responde sobre la operación diaria y avisa cambios, como un proveedor que demora más de lo declarado. Si se acaba el tope mensual de IA, todo sigue funcionando con formularios y pantallas normales.
 
 **Cubre:**
 - Reglas de conducta y tono de Abastin, y dónde aparece según plan, rol y tipo de conversación.
@@ -53,6 +53,8 @@
 | "Todo en EE.UU. costa este" [ESP Arquitectura] | RF-ABA-110.CA3 (región `us`), RF-ABA-090.CA2 (recargo en el costo) |
 | Ley 21.719: datos personales mínimos, borrado de la empresa a pedido [ESP Arquitectura] | RF-ABA-020.CA2, RF-ABA-061.CA3, RF-ABA-100.CA8, RF-ABA-101 |
 | Pruebas antes de unir; demo por bloque [ESP Etapas] | RF-ABA-120, RF-ABA-121 |
+| "Abasto es un empleado más": Abastin arma la orden, pide aprobación ("dale") y la envía; autonomía por etapas (1 asesor, 2 con aprobación, 3 autónomo con límites); los números siempre del motor (decisión del fundador, 13-11-2026) | RF-ABA-140 a RF-ABA-145 |
+| Canal de pedido por proveedor (correo, WhatsApp o portal B2B) y confirmación del proveedor por enlace; Abastin avisa al dueño al confirmar, al despachar y si se atrasa (decisión del fundador, 18-11-2026) | RF-ABA-147; 04 RF-COM-025, RF-COM-026 |
 
 ## 3. Requisitos funcionales
 
@@ -877,6 +879,118 @@ Las herramientas son funciones del servidor que Abastin puede pedir. Se agrupan 
   2. **CA2 (por evento).** [PROPUESTA: depende de RF-MOT-209, fuera de la lista del fundador; no se construye hasta que lo pida] Cuando 03 emita la señal de pronóstico desviado de un producto, Abastin debe preguntar "¿Cambió algo con {producto}?" a quien puede resolverlo.
 - **Fuentes:** [ESP Etapas] (etapa 4); [EXP §2.10 Paso 16]; [EXP §3.13] (señal de rastreo); [EXP §7.14]; [EXP §12 brechas 35 y 36].
 - **Relacionados:** mejoras del motor (03, E4).
+
+### 3.15 Comprador digital: Abastin arma y gestiona órdenes con aprobación
+
+**Decisión del fundador del 13-11-2026.** Abastin deja de ser solo asesor y pasa a ser "un empleado más": el comprador digital de la pyme. Revisa los datos cada día, arma las órdenes de compra por proveedor, pide la aprobación de una persona con permiso y, cuando la recibe, envía la orden al proveedor y le hace seguimiento. Dos reglas no cambian: **las cantidades y los montos los calcula el motor (03), nunca el modelo**, y **nada se envía sin la aprobación explícita de una persona con permiso**.
+
+**Autonomía por etapas.** La autonomía de Abastin crece por etapas, cada una con su decisión del fundador:
+
+| Etapa | Qué hace Abastin | Quién decide |
+|---|---|---|
+| 1 · Asesor | Explica, enseña y propone cambios de configuración (§3.1 a §3.14) | La persona confirma cada propuesta |
+| 2 · Comprador con aprobación (esta sección) | Arma las OC con los números del motor, las deja en "Abastin propone", envía la aprobada y sigue las atrasadas | Una persona con `ordenes_compra.aprobar` aprieta "Dale, aprobar y enviar"; el modelo nunca aprueba |
+| 3 · Autónomo con límites (futura) | Envía solo, dentro de límites que fija la empresa (presupuesto por OC o por mes, productos y proveedores permitidos) y avisa lo que hizo | La empresa fija los límites; fuera de ellos vuelve a la etapa 2 [PROPUESTA: requisitos en una decisión futura] |
+
+#### RF-ABA-140 · Revisión diaria y propuestas de OC
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos
+- **Descripción:** cada día, a la hora que fija la empresa, el trabajador corre el motor con los datos vigentes y arma un borrador de OC por proveedor y sucursal con el servicio de compras de 04 (mínimos y múltiplos incluidos). Esos borradores llevan `orden_compra.origen` = `abastin`.
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando llega `empresa.abastin_revision_hora` (hora de Santiago) y la empresa activa no se revisó hoy, el trabajador debe correr el cálculo con los datos vigentes, rehacer los borradores con `origen` = `abastin` y dejar `empresa.abastin_revision_ultima_en`, con el contexto de sistema de la empresa (06 RF-SEG-005).
+  2. **CA2 (ubicuo).** Cada cantidad de un borrador de Abastin debe ser el sugerido de `resultado_motor` y cada monto, el que calcula la base (`monto_linea_clp`); Abastin no calcula ninguno.
+  3. **CA3 (no deseado).** Si un producto ya está en una OC de una persona, en una OC por aprobar o en una aprobada, Abastin no debe volver a proponerlo; si el cálculo de hoy deja un borrador de Abastin sin compra, debe anularlo con su motivo.
+  4. **CA4 (por evento).** Cuando una persona con `ordenes_compra.editar` aprieta "Revisar ahora", Abasto debe correr la misma revisión en el momento.
+  5. **CA5 (opcional).** Donde la empresa deje `abastin_revision_hora` vacía, no debe haber revisión automática; "Revisar ahora" sigue disponible. Por defecto, 7:00.
+- **Relacionados:** 04 RF-COM-001; acción auditada `abastin.revision_hecha`; trabajo `abastin.revision_diaria`.
+
+#### RF-ABA-141 · Bandeja "Abastin propone" y aprobación con "Dale"
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos
+- **Descripción:** Inicio, la página "Abastin propone" y el panel de Abastin muestran el resumen ("3 órdenes listas: Proveedor A $480.000, …") y cada OC con sus líneas. La persona aprueba, ajusta una línea con motivo o descarta.
+- **Criterios de aceptación:**
+  1. **CA1 (ubicuo).** Abasto debe mostrar en cada línea la explicación del motor (`resultado_motor.explicacion`) y, si una persona la ajustó, la cantidad sugerida y el motivo.
+  2. **CA2 (por evento).** Cuando una persona con `ordenes_compra.aprobar` (solo el Administrador, 00 §9) aprieta "Dale, aprobar y enviar", Abasto debe aprobar la OC con el ciclo de 04 (RF-COM-007) y pedir su envío (RF-ABA-142). La API exige la marca `confirmacion = "dale"` que solo pone ese botón.
+  3. **CA3 (por evento).** Cuando una persona ajusta una línea, Abasto debe exigir el motivo si se aparta de lo sugerido (04 RF-COM-005); al descartar, debe anular la OC con el motivo.
+  4. **CA4 (no deseado).** Si quien intenta aprobar no tiene `ordenes_compra.aprobar`, la API debe rechazarlo con `SIN_PERMISO`; una empresa nunca ve ni aprueba las propuestas de otra.
+
+#### RF-ABA-142 · Envío al proveedor
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos
+- **Descripción:** al aprobar, la OC sale por correo al correo de pedidos del proveedor con el PDF y el Excel adjuntos, con el sistema de correo de 06 (en local, el buzón de archivos). Aplica 04 RF-COM-011 y RF-COM-024.
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando el correo sale, la OC debe pasar a `enviada` con `medio_envio` = `correo`, `correo_estado` = `enviado` y la fecha esperada de cada línea; antes de eso sigue `aprobada` y no cuenta como tránsito.
+  2. **CA2 (no deseado).** Si el proveedor no tiene `proveedor.correo_pedidos`, Abasto debe dejar la OC aprobada, decir "La OC N° {n} quedó aprobada, pero el proveedor no tiene correo de pedidos. Complétalo para enviarla." y ofrecer completarlo en pantalla (a quien tenga `proveedores.editar`) y luego "Enviar al proveedor".
+  3. **CA3 (ubicuo).** El correo de pedidos se carga en la planilla de proveedores (columna "Correo de pedidos", con alias `correo`, `email`, `mail`, `contacto`) o en la pantalla Proveedores; el cambio queda auditado sin guardar la dirección (`proveedor.correo_cambiado`).
+
+#### RF-ABA-143 · Seguimiento de lo enviado
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando una OC enviada tiene saldo y su fecha esperada pasó, la revisión debe marcarla atrasada (04 RF-COM-020) y emitir `oc.atrasada` una sola vez, con el texto que pide revisar el correo de seguimiento y, si ya llegó, registrar la recepción.
+  2. **CA2 (ubicuo).** Abastin debe dejar listo un borrador de correo de seguimiento al proveedor con texto fijo (OC, fechas y lo pendiente); la persona lo revisa, puede agregar una nota de hasta 500 caracteres y lo envía con "Enviar al proveedor" (`ordenes_compra.enviar`). Nada sale solo.
+  3. **CA3 (ubicuo).** Una OC que llega hoy debe aparecer con el recordatorio "registra la recepción".
+
+#### RF-ABA-144 · Resumen de actividad
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos
+- **Criterios de aceptación:**
+  1. **CA1 (ubicuo).** Abasto debe mostrar lo que hizo Abastin en los últimos 30 días: OC propuestas, aprobadas, enviadas, descartadas (con su motivo), esperando aprobación, quién aprobó y el gasto neto de lo enviado (suma de los montos de las OC, sin cálculo propio).
+
+#### RF-ABA-145 · Herramientas del comprador digital
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos
+- **Criterios de aceptación:**
+  1. **CA1 (ubicuo).** Abastin debe tener las herramientas de solo lectura `ver_propuestas`, `explicar_linea_propuesta`, `ver_seguimiento` y `preparar_aprobacion`.
+  2. **CA2 (ubicuo).** `preparar_aprobacion` no debe aprobar ni enviar: devuelve la tarjeta de la OC y la web muestra el botón "Dale, aprobar y enviar"; aprobar sigue siendo RF-ABA-141.CA2. Ninguna herramienta escribe (transacción de solo lectura).
+  3. **CA3 (ubicuo).** Las pruebas usan un cliente simulado de Claude; nunca llaman a la API real.
+
+#### RF-ABA-146 · Aprobación por canal: app, correo o WhatsApp
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** Abastin contacta al proveedor y hace el pedido solo después de la aprobación del dueño, que llega por el canal que la empresa configura en "Abastin propone": `app` (solo la bandeja), `correo` (un correo con enlace) o `whatsapp` (un mensaje al que se responde "dale" o "no"). El dueño elige también quién aprueba (personas con `ordenes_compra.aprobar`; vacío = todas), el monto máximo por pedido que Abastin puede proponer y los días y la hora de la revisión. Columnas `empresa.abastin_canal_aprobacion`, `abastin_aprobadores`, `abastin_monto_maximo_clp`, `abastin_dias_revision` y `abastin_revision_hora`.
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando la revisión deja propuestas y el canal es `correo` o `whatsapp`, Abasto debe dejar en cada OC un enlace de un solo uso que vence en 48 horas (se guarda solo el SHA-256 en `orden_compra.aprobacion_token_hash`) y avisar a cada aprobador por el canal, después de confirmar la transacción.
+  2. **CA2 (por evento).** Cuando una persona responde "dale" por el enlace, Abasto debe aprobar con el mismo control que el botón de RF-ABA-141.CA2: sesión de la persona, `ordenes_compra.aprobar`, que sea aprobadora y la marca `confirmacion = "dale"`. "no" descarta la OC con su motivo. Las dos respuestas quedan auditadas (`abastin.aprobacion_por_canal`) y queman el enlace; aprobar o descartar en la app también lo quema.
+  3. **CA3 (no deseado).** Un enlace usado, vencido o de otra empresa (la RLS de `orden_compra` lo deja fuera) debe responder 404 sin datos; nada se envía al proveedor sin aprobación.
+  4. **CA4 (no deseado).** Si una OC armada supera `abastin_monto_maximo_clp`, Abastin no debe proponerla: la anula con el motivo "supera el monto máximo por pedido que fijó el dueño" y no avisa.
+  5. **CA5 (ubicuo).** WhatsApp pasa por la interfaz `CanalMensajeria`. En local, CI y pruebas rige la implementación simulada (archivos en `ABASTO_WHATSAPP_DIR`) y la bandeja `/dev/whatsapp`, que existe solo en el ambiente local. TODO(definitiva): WhatsApp Business Cloud API con plantilla aprobada y webhook firmado; las claves van al gestor de secretos.
+  6. **CA6 (por evento).** La revisión diaria corre solo los días de `abastin_dias_revision` (ISO, 1 = lunes), a la hora de `abastin_revision_hora`. Cambiar la configuración exige `empresa.editar` y queda auditado (`abastin.aprobacion_configurada`).
+
+#### RF-ABA-147 · Abastin avisa lo que hace el proveedor
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** después de enviar la OC por el canal del proveedor (04 RF-COM-025), Abastin le cuenta al dueño lo que pasa: el proveedor confirmó la fecha (o propuso otra), la despachó o se atrasó. Si el proveedor recibe por portal B2B, Abastin le avisa "carga este pedido en el portal de X" con el archivo listo y el botón "Ya lo cargué".
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando el proveedor confirma o despacha por su enlace (04 RF-COM-026), Abastin debe avisar a los aprobadores de RF-ABA-146 por el canal del dueño (`correo` o `whatsapp`), después de confirmar la transacción; con `app`, la novedad debe quedar en "Novedades de proveedores" de la bandeja (últimos 7 días).
+  2. **CA2 (por evento).** Cuando una OC pasa a atrasada y el canal del dueño es `whatsapp`, Abastin debe avisar por WhatsApp una sola vez; con `correo` y `app` ya avisa `oc.atrasada` (04 RF-COM-020), así no llega dos veces.
+  3. **CA3 (por evento).** Cuando se aprueba una OC de un proveedor con canal `portal`, Abastin debe avisar por el canal del dueño "Carga este pedido en el portal de X" con la dirección del portal; con `app`, la propuesta aprobada lo muestra en la bandeja y la OC trae el Excel, el CSV y "Ya lo cargué".
+  4. **CA4 (ubicuo).** Los avisos no cambian cantidades ni montos y no envían nada al proveedor: solo cuentan lo que ya pasó. Un aviso que no sale va al registro sin el enlace ni el destinatario; la OC muestra el estado igual.
+- **Fuentes:** decisión del fundador del 18-11-2026.
+- **Relacionados:** RF-ABA-142, RF-ABA-143, RF-ABA-146; 04 RF-COM-025 y RF-COM-026.
+
+#### RF-ABA-148 · Canales de Abastín según el plan
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** por dónde Abastín avisa y se aprueba depende del plan (función `canales_mensajeria`, 00 §7). Gratis (prueba de 30 días), `gratis` y «1 sucursal»: solo la app, con el botón. Premium y Corporativo: además correo, WhatsApp y Teams.
+- **Criterios de aceptación:**
+  1. **CA1 (ubicuo).** `GET /abastin/aprobacion` debe devolver `canales_permitidos`, y la configuración de `/abastin` debe mostrar solo esos canales.
+  2. **CA2 (no deseado).** Si una empresa sin `canales_mensajeria` pide `correo`, `whatsapp` o `teams` en `PUT /abastin/aprobacion`, la API debe responder 403 `FUNCION_NO_HABILITADA` sin guardar nada.
+  3. **CA3 (por estado).** Mientras el plan efectivo no permita el canal guardado (bajó de plan o venció la prueba), el canal efectivo debe ser `app`: no sale nada por correo, WhatsApp ni Teams. Si vuelve a un plan con canales, rige otra vez la elección guardada.
+  4. **CA4 (ubicuo).** Teams pasa por la misma interfaz `CanalMensajeria` que WhatsApp y en local se simula igual (bandeja `/dev/whatsapp`, marcada «Teams»). TODO(definitiva): Microsoft Graph con un bot aprobado por el cliente.
+- **Fuentes:** decisión del fundador del 18-11-2026.
+- **Relacionados:** RF-ABA-146; 00 §7; 01 RF-PLAT-061.
+
+#### RF-ABA-149 · Mensaje matutino de Abastín
+
+- **Etapa:** 2 (autonomía) · **Plan:** Ambos · **Decisión del fundador:** 18-11-2026
+- **Descripción:** a la hora de revisión que fijó el dueño (`abastin_revision_hora`, días de `abastin_dias_revision`), después de la revisión automática, Abastín manda un resumen de lo que conviene pedir: cuántas OC, el total, los proveedores y las líneas principales (riesgo de quiebre primero) con la cantidad, los días para agotar y la primera línea de la explicación del motor, más el enlace «Revisar y aprobar» a `/abastin`.
+- **Criterios de aceptación:**
+  1. **CA1 (por evento).** Cuando la revisión automática termina y el canal efectivo es `correo`, `whatsapp` o `teams`, Abastín debe enviar el mensaje a cada aprobador por ese canal, después de confirmar la transacción. Con `app`, no se envía nada: el resumen es la tarjeta «Tu mensaje de Abastin de hoy» de Inicio (`GET /abastin/matutino`, `productos.ver`).
+  2. **CA2 (ubicuo).** El texto se arma con plantillas, no con el modelo: no llama a Claude ni gasta tope de IA, y cada número sale de `resultado_motor` y de las OC que armó el motor.
+  3. **CA3 (ubicuo).** El mensaje no aprueba ni envía nada: las OC siguen esperando el «dale» (RF-ABA-146). Cada empresa ve solo su resumen (RLS).
+- **Fuentes:** decisión del fundador del 18-11-2026.
+- **Relacionados:** RF-ABA-140, RF-ABA-146, RF-ABA-148.
 
 ## 4. Requisitos no funcionales propios
 

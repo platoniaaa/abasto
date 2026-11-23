@@ -1,0 +1,23 @@
+/* Panel del fundador y modo soporte (B2). Usa los tokens de maqueta.css. */
+.franja-soporte{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;background:var(--ambar);color:var(--texto);padding:.55rem 1.25rem;font-size:.95rem}
+.franja-soporte form{margin:0}
+.uso{position:relative;display:inline-flex;align-items:baseline;gap:.2rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.uso .de{color:var(--texto-2);font-size:.85rem}
+.uso.sobre{color:var(--error);font-weight:600}
+.columnas-solicitudes{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-bottom:1.5rem}
+.columnas-solicitudes>section{background:var(--blanco);border:1px solid var(--borde);border-radius:var(--radio);padding:1rem;box-shadow:var(--sombra)}
+.ficha-solicitud{border-top:1px solid var(--borde);padding:.75rem 0}
+.ficha-solicitud:first-of-type{border-top:0}
+.ficha-solicitud form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;margin-top:.5rem}
+.ficha-solicitud .campo{margin:0}
+.dato-lista{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem;margin:0 0 .75rem}
+.dato-lista dt{color:var(--texto-2)}
+.dato-lista dd{margin:0}
+.contador{display:inline-block;min-width:1.4rem;padding:0 .4rem;margin-left:.35rem;border-radius:999px;background:var(--ambar);color:var(--texto);font-size:.8rem;font-weight:700;text-align:center}
+@media (max-width:640px){.franja-soporte{padding:.55rem 1rem}.dato-lista{grid-template-columns:1fr}}
+.franja-prueba{margin:.75rem 1.25rem 0;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.franja-prueba p{margin:0}
+.opciones-plan{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));border:0;padding:0;margin:0 0 1rem}
+.opciones-plan label{display:block;border:1px solid var(--borde,#d9e2e6);border-radius:var(--radio-s,8px);padding:.75rem .9rem;cursor:pointer}
+.opciones-plan input{margin-right:.4rem}
+.texto-alerta{color:var(--alerta-texto,#8a4b00);font-weight:600}

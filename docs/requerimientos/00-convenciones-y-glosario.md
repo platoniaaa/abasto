@@ -348,7 +348,7 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 | Stock físico | F | Unidades en la sucursal según la foto diaria. Negativo se usa como 0 y se marca |
 | Foto diaria de stock | — | Stock por producto × sucursal al cierre de un día, cargado por la pyme |
 | Comprometido | C | Unidades en bodega ya vendidas o reservadas que no se pueden vender (por retirar, notas de venta) |
-| Tránsito | T | Saldo de las líneas de OC enviadas o en recepción parcial, más los traslados enviados hacia la sucursal. Un borrador no es tránsito |
+| Tránsito | T | Saldo de las líneas de OC enviadas o en recepción parcial, más el saldo de los traslados aprobados, en preparación, enviados o en recepción parcial hacia la sucursal (decisión del fundador del 18-11-2026). Un borrador no es tránsito |
 | Saldo de línea | — | Cantidad pedida − recibida − cancelada |
 | Pedido pendiente de cliente (backorder) | B | Pedido de cliente aceptado sin stock. En la etapa 1 se trata dentro del comprometido |
 | Posición de inventario | IP | Lo que tienes, más lo que viene, menos lo prometido: IP = máx(0, F) − C + T. Toda decisión de compra usa IP, nunca el físico solo |
@@ -647,14 +647,17 @@ Se agregan `por_aprobar` y `aprobada` a la lista del fundador para cumplir su de
 
 ### 6.2 Traslado (plan Pago)
 
-`borrador → enviado → recibido`, y `borrador → anulado`.
+`borrador → aprobado → en_preparacion → enviado → recibido_parcial → recibido`, y `borrador`, `aprobado` o `en_preparacion → anulado`. Decisión del fundador del 18-11-2026: nada se traslada sin la aprobación de un Administrador; el Encargado de la sucursal de origen prepara y despacha, y el de destino recibe, total o parcial.
 
 | Desde | Hacia | Quién | Condición y efecto |
 |---|---|---|---|
 | (nuevo) | `borrador` | Comprador, Administrador | Desde un traslado o reparto sugerido (`resultado_traslado`) o a mano |
-| `borrador` | `enviado` | Comprador, Administrador, Encargado de la sucursal de origen | Registra cantidades enviadas y `fecha_envio`. Desde aquí cuenta como tránsito para el destino |
-| `borrador` | `anulado` | Comprador, Administrador | Motivo obligatorio |
-| `enviado` | `recibido` | Comprador, Administrador, Encargado de la sucursal de destino | Registra cantidades recibidas. Si difieren de lo enviado, `tiene_diferencia` y aviso |
+| `borrador` | `aprobado` | Administrador | Desde aquí lo aprobado se descuenta del disponible del origen (comprometido) y cuenta como tránsito para el destino |
+| `borrador`, `aprobado`, `en_preparacion` | `anulado` | Comprador o Administrador (`borrador`); Administrador (`aprobado`, `en_preparacion`) | Motivo obligatorio; deja de estar comprometido y de ser tránsito |
+| `aprobado` | `en_preparacion` | Administrador, Encargado de la sucursal de origen | Descarga el documento de traslado para armar el despacho |
+| `aprobado`, `en_preparacion` | `enviado` | Administrador, Encargado de la sucursal de origen | Registra cantidades enviadas y `fecha_envio`. El saldo (enviado − recibido) es tránsito para el destino |
+| `enviado` | `recibido_parcial`, `recibido` | Administrador, Encargado de la sucursal de destino | Registra cantidades recibidas. Si llega todo, o si se da por terminado con menos, `recibido`; si falta y se sigue esperando, `recibido_parcial` |
+| `recibido_parcial` | `recibido` | Administrador, Encargado de la sucursal de destino | Llega el resto o se da por terminado. Si lo recibido difiere de lo enviado, `tiene_diferencia` |
 
 - Terminales: `recibido`, `anulado`. Un traslado enviado no se anula: si no llega, se recibe con cantidad 0 y diferencia.
 - **Bandera `es_atrasado`**: enviado y no recibido después del plazo de la ruta más la misma gracia de la OC (§8.1).
@@ -702,8 +705,10 @@ Se agrega `solicitada` a la lista del fundador: la agenda es un enlace externo, 
 | Desde | Hacia | Quién | Condición y efecto |
 |---|---|---|---|
 | (nueva) | `solicitada` | Administrador de la empresa | Desde Abasto. Se le muestra el enlace de agenda externa (`configuracion_plataforma`). Avisa al fundador |
-| (nueva) | `llamada_agendada` | super-admin | El cliente contactó directo. Si la empresa no existe, el super-admin la crea e invita a su primer Administrador |
-| `solicitada` | `llamada_agendada` | super-admin | Registra `fecha_llamada` |
+| (nueva) | `llamada_agendada` | super-admin; Administrador de la empresa | Super-admin: el cliente contactó directo (si la empresa no existe, el super-admin la crea e invita a su primer Administrador). Administrador: agenda su reunión en la agenda propia (01 RF-PLAT-074). Correo al fundador y al cliente |
+| (nueva) | `activo` | Administrador de la empresa | «Contratar» 1 sucursal (hoy no se ofrece en la web): asigna el plan al confirmar, con cobro por transferencia y `transferencia_confirmar_antes_de` = ahora + `transferencia_plazo_confirmacion_dias`; el super-admin confirma la transferencia en el panel (decisión del fundador del 18-11-2026) |
+| `solicitada` | `llamada_agendada` | super-admin; Administrador de la empresa | Super-admin: registra `fecha_llamada`. Administrador: agenda la reunión de puesta en marcha en la agenda propia de Abasto, y `fecha_llamada` es su día (decisión del fundador del 20-11-2026, 01 RF-PLAT-074) |
+| `llamada_agendada` | `solicitada` | Administrador de la empresa; super-admin | Se canceló la reunión de puesta en marcha: falta volver a agendarla (01 RF-PLAT-074.CA6) |
 | `llamada_agendada` | `integrando` | super-admin | Después de la llamada; las integraciones se configuran con un acceso de soporte autorizado |
 | `integrando` | `activo` | super-admin | Activación manual: crea el `plan_asignado` de Pago con precio y forma de cobro. La empresa conserva todos sus datos y su configuración |
 | `solicitada`, `llamada_agendada`, `integrando` | `descartada` | super-admin (motivo); Administrador (retira su solicitud antes de `integrando`) | — |
@@ -753,6 +758,7 @@ Se agrega `por_eliminar` [PROPUESTA] como plazo de arrepentimiento antes de un b
 | `invitacion` | `pendiente → aceptada \| vencida \| revocada` | Vence a los `invitacion_vigencia_dias_corridos`. La revoca un Administrador. Una pendiente cuenta para el límite de usuarios |
 | `membresia` | `activa ↔ desactivada` | La cambia un Administrador. Nunca puede quedar una empresa sin un Administrador activo |
 | `propuesta` | `pendiente → aplicada \| rechazada \| vencida` | La confirma o rechaza una persona cuyo rol puede hacer ese cambio por sí misma. Aplicar es la misma operación (y el mismo control de permisos) que haría esa persona. Vence a los `propuesta_vigencia_dias_corridos` o si cambian los datos en que se basó |
+| `carga_previa` | `subiendo → analizando \| descartada`; `analizando → lista \| rechazada`; `lista → analizando \| confirmando \| descartada`; `confirmando → confirmada \| rechazada \| lista`; `rechazada → analizando \| descartada` | Prototipo de la carga en dos pasos (02 §3.5, decisiones del prototipo): nada pasa a los hechos sin `confirmando → confirmada`. TODO(definitiva): es la máquina de `carga_archivo` de §6.3 |
 | `ajuste_manual` | `vigente → vencido \| archivado \| cerrado_por_oc` | Vence en `vence_en`; se archiva al reemplazarlo; se cierra cuando una OC lo cubre |
 | `linea_base` | `en_sombra → congelada \| descartada` | La congela o la descarta un Administrador. Una congelada no cambia más; una descartada no se usa en comparaciones (04 RF-IND-011). Una línea base nueva no borra la anterior |
 | `episodio_sugerencia` | `abierto → seguido \| ajustado \| no_comprado` | Lo cierra el sistema al terminar su ventana (04 RF-IND-008) |
@@ -762,6 +768,7 @@ Se agrega `por_eliminar` [PROPUESTA] como plazo de arrepentimiento antes de un b
 | `envio_correo` | `en_cola → enviado \| fallido \| suprimido_en_pruebas`; `enviado → rebotado` | Las hace el sistema. `suprimido_en_pruebas` es el correo que el ambiente de pruebas no envía (06) |
 | `alerta_plataforma` | `abierta → atendida` | La atiende el super-admin, o el sistema cuando su condición desaparece (01 RF-ADM-030.CA4) |
 | `cambio_correo` | `pendiente → aplicado \| cancelado` | Lo pide el super-admin; lo aplica el sistema al cumplirse la confirmación de la dirección nueva, la espera de `correo_cambio_espera_horas` y, si la persona es Administrador, la confirmación de otro Administrador de su empresa (si es el único, bastan la espera y el aviso); lo cancelan el titular ("No fui yo"), un Administrador (rechaza), el super-admin o el vencimiento del enlace (01 RF-ADM-044) |
+| `reunion` | `agendada → cancelada` | Reunión de puesta en marcha de una contratación Premium o Corporativo (01 RF-PLAT-074, decisión del fundador del 20-11-2026). La agenda y la reprograma o cancela el Administrador hasta `cambio_hasta_horas` antes, y el super-admin con motivo; reprogramar no cambia el estado. Se cancela sola al retirar o descartar la solicitud |
 | `exportacion` | `en_cola → lista \| fallida`; `lista → vencida` | Las hace el sistema; vence a los `retencion_exportacion_dias_corridos` (06 RF-SEG-016) |
 
 Estas transiciones, igual que las de §6.1 a §6.7, son las que 07 siembra en `transicion_permitida`.
@@ -814,6 +821,12 @@ Ningún capítulo pregunta "¿es Pago?": pregunta si la función está habilitad
 
 ### 7.2 Límites por defecto (configurables, sin tocar código)
 
+> **Cambio, decisión del fundador del 17-11-2026.** Se reemplaza el plan Gratis por una **prueba de 30 días con todo completo** (código `prueba`, mismas funciones y límites que Multisucursal, más `onboarding_conversacional`). Al registrarse, la empresa queda en prueba con fecha de término (`plan_asignado.vence_en`); la app muestra los días que quedan. Al vencer, la empresa queda en **solo lectura, sin perder datos**, hasta elegir uno de dos planes de pago con precio "a conversar": **1 sucursal** (`una_sucursal`: lo de Multisucursal con `limite_sucursales` 1 y sin `red_multisucursal`) o **Multisucursal** (`pago`, el Pago de la tabla con bodega central). Elegir plan crea la `solicitud_plan_pago` (con `plan_codigo`). Los días de la prueba son la clave `prueba_dias` de `configuracion_plataforma` (30); el fundador puede extender la prueba de una empresa desde el panel. La columna Gratis queda solo para las empresas anteriores al cambio, que siguen en Gratis hasta pasarlas a mano (TODO(definitiva): comando de `abasto-admin`). TODO(definitiva): llevar este cambio a §7.1, 01, 05 y 07 en todo el texto.
+
+> **Cambio, decisión del fundador del 18-11-2026: precios visibles y contratación directa.** Los "a conversar" y "Hablemos" se reemplazan por precios en UF + IVA: **1 sucursal** ~2 UF/mes sin instalación; **Multisucursal** ~4 UF/mes más un monto por sucursal adicional y una puesta en marcha única de ~5 UF (gratis con contrato anual). Viven en `configuracion_plataforma.precios_planes` (más `transferencia_datos`, `transferencia_plazo_confirmacion_dias` y `enlace_agenda_externa`), los edita el fundador en `/plataforma/precios` (fila nueva, auditada con `precios_planes.cambiados`) y se muestran en la portada (`GET /api/v1/precios`, sin sesión), en `/plan` y al vencer la prueba. "Contratar": 1 sucursal queda activa al confirmar, con pago por transferencia que el fundador confirma en el panel (aviso si no confirma en `transferencia_plazo_confirmacion_dias`); Multisucursal pide fecha de puesta en marcha y sigue el flujo de integración. Elección mensual o anual. Correos al fundador y al cliente en cada cambio; en el panel, suspender, bajar de plan y cambiar condiciones, auditado (`empresa.condiciones_cambiadas`). Estado en el prototipo: hecho (ver 01 RF-PLAT-073). `POST /api/v1/solicitudes_plan_pago/contratar` (mensual o anual; la solicitud guarda `periodicidad`, `condiciones` en UF y, en 1 sucursal, `transferencia_confirmar_antes_de`, `transferencia_confirmada_en` y `transferencia_confirmada_por`); el fundador confirma la transferencia, suspende, reactiva, baja de plan y cambia condiciones en el panel; correos con la plantilla `contratacion` al buzón local. TODO(definitiva): el aviso de transferencia atrasada como alerta del trabajador (hoy lo calcula el panel), el correo por la cola `correo.enviar` y el precio en pesos con la UF del día.
+
+> **Cambio del fundador del 18-11-2026 (mismo día): Gratis, Premium y Corporativo.** **Gratis** es la prueba de 30 días con todo (código `prueba`). **Premium** es el Multisucursal de antes (código `pago`): bodega central, traslados, aprobaciones por WhatsApp o Teams y la integración con el sistema de ventas y stock del cliente, que hace el fundador en la puesta en marcha. **Corporativo** (código `corporativo`, nuevo) es el más caro: todo Premium más la carga de pedidos en los portales B2B de los proveedores; se contrata y se integra igual que Premium, con la carga en portales coordinada en la puesta en marcha (TODO: la carga real en portales). Su precio es «a conversar» mientras `precios_planes.planes.corporativo.mensual_uf` sea nulo. **1 sucursal** (`una_sucursal`) queda en la base y en la API, pero no se ofrece en la portada ni en `/plan` hasta que el fundador decida.
+
 | Clave | Gratis | Pago | Cómo se cuenta |
 |---|---|---|---|
 | `limite_sucursales` | 1 | 16 [PROPUESTA: 15 sucursales + bodega central] | Sucursales activas, incluida la bodega central |
@@ -823,6 +836,8 @@ Ningún capítulo pregunta "¿es Pago?": pregunta si la función está habilitad
 | `precio_mensual_clp` | 0 | Sin precio de lista [PROPUESTA: se conversa en la llamada; §11 punto 6; 01 RF-PLAT-060.CA4] | Se fija por empresa al activar (`plan_asignado.precio_acordado_clp`) |
 
 Los valores viven en `plan`. El fundador puede cambiarlos para una empresa en `plan_asignado.limites_propios`. Quien pasa de Gratis a Pago conserva todos sus datos y su configuración.
+
+> **Cambio, decisión del fundador del 18-11-2026: canales de Abastín y tope de IA por plan.** `canales_mensajeria` queda **encendida en Premium (`pago`) y Corporativo** y apagada en Gratis (`prueba`), `gratis` y «1 sucursal»: sin ella, Abastín avisa y se aprueba solo en la app (botón); con ella, además por correo, WhatsApp o Teams (Teams simulado como WhatsApp en local; TODO(definitiva): Microsoft Graph y WhatsApp Business Cloud API). La API rechaza un canal no permitido con `FUNCION_NO_HABILITADA` y, si la empresa baja de plan (o vence la prueba), el canal efectivo vuelve a `app` sin borrar la elección guardada. El `ia_tope_mensual_usd` de cada plan lo cambia el fundador en `/plataforma/precios` (`PUT /api/v1/plataforma/topes_ia`, con `If-Match`): inserta una versión nueva del plan que rige desde la consulta siguiente, auditada con `plan.tope_ia_cambiado`. Estado en el prototipo: hecho.
 
 ---
 
@@ -971,6 +986,9 @@ Cada umbral tiene un solo valor, igual en todos los módulos. Los capítulos los
 | `eliminacion_gracia_dias_corridos` | Plazo entre el pedido de borrado y el borrado | 14 [PROPUESTA] | días corridos | P | [LEY 21.719] |
 | `propuesta_vigencia_dias_corridos` | Vencimiento de una propuesta pendiente | 7 [PROPUESTA] | días corridos | P | — |
 | `enlace_agenda_externa` | Enlace que ve el Administrador para agendar la llamada | Vacío hasta que el fundador lo cargue | URL `https://` | P | [ESP Planes]; 01 §5.3 |
+| `precios_planes` | Precios visibles de «1 sucursal» y «Multisucursal» en UF + IVA: mensual, sucursal adicional, puesta en marcha y si es gratis con contrato anual (jsonb) | 1 sucursal: 2 UF/mes, sin instalación; Multisucursal: 4 UF/mes, 1 UF por sucursal adicional, 5 UF de puesta en marcha, gratis con contrato anual | 0 a 1000 UF por monto | P | Decisión del fundador del 18-11-2026; 01 §6.4 |
+| `transferencia_datos` | Datos bancarios que ve el cliente al contratar «1 sucursal» con pago por transferencia | Vacío hasta que el fundador lo cargue | Texto, hasta 500 caracteres | P | Decisión del fundador del 18-11-2026; 01 §6.4 |
+| `transferencia_plazo_confirmacion_dias` | Días corridos que tiene el fundador para confirmar la transferencia antes del aviso | 5 | 1 a 60 | P | Decisión del fundador del 18-11-2026; 01 §6.4 |
 | `correo_contacto_plataforma` | Correo que muestran los mensajes de contacto | El correo exclusivo que crea el fundador (08) | correo | P | 01 §5.3 |
 | `terminos_version_vigente` | Versión vigente de los Términos y la Política de privacidad | "1" | texto | P | 01 §5.3 |
 | `correo_cambio_espera_horas` | Espera mínima entre el pedido de un cambio de correo asistido y su aplicación | 72 [PROPUESTA] | horas | P | 01 RF-ADM-044 |
@@ -1009,7 +1027,7 @@ Cada umbral tiene un solo valor, igual en todos los módulos. Los capítulos los
 | `api_reintento_despues_segundos` | Segundos que la API pide esperar (`Retry-After`) cuando responde 503; también el intervalo con que reintenta las comprobaciones de arranque y la comprobación de despliegue | 30 (valor provisional aprobado por el controlador el 02-11-2026; el fundador la confirma al cerrar la fase A) | segundos | P | 07 RF-API-003.CA7 |
 | `motor_lectura_timeout_minutos`, `motor_timeout_minutos`, `motor_concurrencia_por_instancia`, `cargas_concurrencia_por_instancia` | Tiempo máximo de lectura y de una corrida; corridas y cargas a la vez por instancia | 5; 75; 1; 1 [PROPUESTA] | minutos; minutos; corridas; cargas | P | 06 RF-ARQ-007, RF-ARQ-008 |
 | `reconciliacion_frecuencia_minutos`, `resumen_frecuencia_minutos` | Frecuencia de la reconciliación de trabajos y del cálculo de `resumen_empresa` | 5; 15 [PROPUESTA] | minutos | P | 06 RF-ARQ-007, RF-SEG-006 |
-| `purga_lote_filas` | Filas por lote en las purgas de retención | 10.000 [PROPUESTA] | filas | P | 06 RF-SEG-031.CA1; 07 RF-BD-023.CA8 |
+| `purga_lote_filas` | Filas por lote en las purgas de retención y en las migraciones de datos | 10.000 [PROPUESTA] | filas | P | 06 RF-SEG-031.CA1; 07 RF-BD-023.CA8, RF-BD-028.CA3 |
 | `subencargado_aviso_dias_corridos` | Anticipación del aviso a las empresas de un subencargado nuevo | 30 [PROPUESTA] | días corridos | P | 06 RF-SEG-027.CA4 |
 | `trabajo_reintentos_max`, `correo_reintentos_max` | Reintentos técnicos de un trabajo y de un correo (los de una corrida son `motor_reintentos_max`) | 3; 5 [PROPUESTA] | intentos | P | 06 RF-ARQ-007, RF-ARQ-010 |
 | `trabajo_atascado_minutos`, `cola_espera_alerta_minutos` | Trabajo atascado; espera en cola que alerta (`cola_atrasada`) | 10; 30 [PROPUESTA] | minutos | P | 06 RF-ARQ-007 |
@@ -1022,6 +1040,7 @@ Cada umbral tiene un solo valor, igual en todos los módulos. Los capítulos los
 | `api_pagina_defecto`, `api_pagina_max` | Tamaño de página de la API | 50; 500 [PROPUESTA] | filas | P | 07 §8.2 |
 | `idempotencia_vigencia_horas` | Tiempo que se guarda la respuesta de una clave de idempotencia | 24 [PROPUESTA] | horas | P | 07 §8.2 |
 | `actividad_resolucion_minutos` | Cada cuánto se actualiza `empresa.ultima_actividad_en` | 15 [PROPUESTA] | minutos | P | 07 §8.2 |
+| `avisos_refresco_segundos` | Cada cuánto la web vuelve a pedir el número de avisos no leídos de la campana | 60 [PROPUESTA] | segundos | P | 01 RF-PLAT-110.CA1 |
 
 ### 8.7 Retención de datos
 
@@ -1041,6 +1060,8 @@ Toda clave de retención sigue el patrón `retencion_<dato>_<unidad>`. El mecani
 | `retencion_clasificacion_meses` | `clasificacion` mensual | 24 [PROPUESTA] | meses | 06 (RF-SEG-031) |
 | `retencion_conversacion_dias_corridos` | Contenido de las conversaciones de Abastin (antes `conversacion_retencion_dias_corridos` en 05; 06 proponía 12 meses) | 180 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
 | `retencion_auditoria_meses` | `auditoria` (antes `auditoria_retencion_meses`), salvo el registro mínimo de una empresa eliminada | 24 [PROPUESTA] | meses | 06 (RF-SEG-031) |
+| `prueba_dias` | Duración de la prueba con todo de una empresa nueva (decisión del fundador, 17-11-2026; §7.2) | 30 | días corridos | 01 (RF-PLAT-060) |
+| `prueba_extension_max_dias` | Máximo de días con que el fundador extiende de una vez la prueba de una empresa (decisión del fundador, 17-11-2026; §7.2) | 90 | días corridos | 01 (RF-ADM-012) |
 | `retencion_invitacion_dias_corridos` | Invitaciones vencidas, revocadas o aceptadas | 30 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |
 | `retencion_solicitud_plan_pago_meses` | Solicitudes de plan de pago terminadas (datos de contacto) | 24 [PROPUESTA] | meses | 06 (RF-SEG-031) |
 | `retencion_sesion_vencida_dias_corridos` | Sesiones vencidas (antes `sesion_purga_dias_corridos`) | 30 [PROPUESTA] | días corridos | 06 (RF-SEG-031) |

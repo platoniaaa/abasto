@@ -49,3 +49,8 @@ def enmascarar_texto(texto: str) -> str:
     texto = _CORREO.sub("[correo]", texto)
     texto = _RUT.sub("[rut]", texto)
     return _TELEFONO.sub("[telefono]", texto)
+
+
+def contiene_correo(texto: str) -> bool:
+    """`True` si `texto` contiene algo con forma de correo (incluido el escrito con `%40`)."""
+    return _CORREO.search(texto) is not None

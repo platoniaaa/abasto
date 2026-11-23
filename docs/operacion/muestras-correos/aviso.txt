@@ -1,0 +1,12 @@
+Asunto: [Abasto] La carga de ventas de octubre quedó en cuarentena: revisa las filas marcadas.
+
+La carga de ventas de octubre quedó en cuarentena: revisa las filas marcadas.
+
+Empresa: Ferretería Los Aromos SpA
+
+Ver en Abasto: http://localhost:3040/avisos
+
+Recibes este aviso por correo porque así lo tienes configurado. Puedes elegir qué avisos recibir en: http://localhost:3040/perfil/avisos
+
+--
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

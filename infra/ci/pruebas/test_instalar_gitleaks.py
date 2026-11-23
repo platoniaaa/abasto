@@ -49,6 +49,8 @@ def _correr(tmp_path: Path, suma_declarada: str, contenido: bytes) -> tuple[subp
     carpeta_curl = tmp_path / "bin"
     carpeta_curl.mkdir()
     (carpeta_curl / "curl").write_text(CURL_FALSO, encoding="utf-8", newline="\n")
+    # Sin bit de ejecución, bash en Linux ignora este curl falso y usa el real del PATH.
+    (carpeta_curl / "curl").chmod(0o755)
     destino = tmp_path / "instalado" / "gitleaks"
     toml = tmp_path / "binarios.toml"
     toml.write_text(

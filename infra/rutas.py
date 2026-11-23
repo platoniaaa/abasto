@@ -7,6 +7,7 @@ RAIZ_REPO: Path = Path(__file__).resolve().parent.parent
 _CARPETA_REQUERIMIENTOS: Path = RAIZ_REPO / "docs" / "requerimientos"
 
 RUTA_00: Path = _CARPETA_REQUERIMIENTOS / "00-convenciones-y-glosario.md"
+RUTA_01: Path = _CARPETA_REQUERIMIENTOS / "01-plataforma-y-planes.md"
 RUTA_06: Path = _CARPETA_REQUERIMIENTOS / "06-arquitectura-seguridad-y-rnf.md"
 RUTA_07: Path = _CARPETA_REQUERIMIENTOS / "07-modelo-de-datos-y-api.md"
 RUTA_08: Path = _CARPETA_REQUERIMIENTOS / "08-etapas-y-construccion.md"

@@ -4,4 +4,7 @@
 # Fuera de la ruta de Git Bash, uv vive en las carpetas del equipo (Global Constraints del plan).
 command -v uv >/dev/null 2>&1 || PATH="${LOCALAPPDATA:+$LOCALAPPDATA/Programs/uv:}$HOME/.local/bin:$PATH"
 command -v uv >/dev/null 2>&1 || { echo "No se encontró uv: sin él no corre el gancho previo al commit." >&2; exit 1; }
-exec uv run --frozen python -m infra.ci.ganchos previo-commit
+# Sincroniza el .venv como lo hacía `uv run --frozen` y corre con infra/local/py.sh, que usa el intérprete base de uv
+# si el python.exe del .venv está bloqueado por el Control inteligente de aplicaciones de Windows.
+uv sync --frozen --quiet || exit 1
+exec sh "$(git rev-parse --show-toplevel)/infra/local/py.sh" -m infra.ci.ganchos previo-commit

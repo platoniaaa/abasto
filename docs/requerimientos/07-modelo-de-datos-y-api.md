@@ -122,8 +122,10 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
   3. **CA3 (si no deseado).** Si se inserta una fila con un estado inicial que no figura como `_nueva → estado` para esa entidad, entonces la base debe rechazar la inserción con el mismo error.
   4. **CA4 (ubicuo).** Una prueba automática debe recorrer, para cada entidad con máquina de estados, todos los pares (desde, hacia) posibles de su enumeración, y comprobar que la base acepta exactamente los listados y rechaza el resto.
   5. **CA5 (ubicuo).** Un `UPDATE` que deja `estado` igual no debe pasar por la validación de transición.
+
+  **`app.validar_transicion()` (normativa).** Disparador genérico `BEFORE INSERT OR UPDATE OF estado`, `SECURITY INVOKER`; la entidad es el nombre de la tabla (`TG_TABLE_NAME`); el CHECK de la enumeración se llama `ck_<tabla>_estado_valido` (decisión T2-8 del plan B1). Cada tabla con máquina lleva el disparador `<tabla>_validar_transicion` y ese CHECK, con exactamente los estados de su máquina; una regla de catálogo lo exige.
 - **Fuentes:** [00 §6] ("una transición no listada está prohibida, y la API debe rechazarla").
-- **Relacionados:** tabla `transicion_permitida` (§3.4.8; aceptada como tabla técnica en 00 §5); tablas con estado: `empresa`, `membresia`, `invitacion`, `solicitud_plan_pago`, `acceso_soporte`, `alerta_plataforma`, `carga_archivo` (incluidas `recibida → rechazada` y el descarte desde `esperando_mapeo` por un Comprador, 00 §6.3), `orden_compra`, `traslado`, `corrida_motor`, `ajuste_manual`, `propuesta`, `conversacion`, `linea_base` (incluida `en_sombra → descartada`), `onboarding` (con `no_aplica → en_curso` solo desde el formulario común: la fila de `transicion_permitida` lleva `canal = 'formulario'`), `pregunta_caso`, `episodio_sugerencia`, `cambio_correo`, y `alerta_plataforma` también por el sistema. `envio_correo` y `exportacion` siguen las máquinas de 00 §6.8 y se siembran igual; `respaldo_ejecucion` tiene estado técnico y no pasa por este trigger.
+- **Relacionados:** tabla `transicion_permitida` (§3.4.8; aceptada como tabla técnica en 00 §5); tablas con estado: `empresa`, `membresia`, `invitacion`, `solicitud_plan_pago`, `acceso_soporte`, `alerta_plataforma`, `carga_archivo` (incluidas `recibida → rechazada` y el descarte desde `esperando_mapeo` por un Comprador, 00 §6.3), `orden_compra`, `traslado`, `corrida_motor`, `ajuste_manual`, `propuesta`, `conversacion`, `linea_base` (incluida `en_sombra → descartada`), `onboarding` (con `no_aplica → en_curso` solo desde el formulario común: la fila de `transicion_permitida` lleva `canal = 'formulario'`), `pregunta_caso`, `episodio_sugerencia`, `cambio_correo`, y `alerta_plataforma` también por el sistema. `envio_correo` y `exportacion` siguen las máquinas de 00 §6.8 y se siembran igual; `respaldo_ejecucion` y `clave_idempotencia` (`en_curso`, `completada`) tienen estado técnico y no pasan por este trigger (plan B1, Tarea 4).
 
 ### 3.2 Esquemas, roles y contexto
 
@@ -158,6 +160,8 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
 - **Fuentes:** [ESP Arquitectura]; [00 §10.2 C7]; [PMD §2 punto 4]; [PMD §1.1] comprobado en A:config.py:25-29.
 - **Relacionados:** RF-API-002; funciones de §3.3.4.
 
+**`app.fijar_contexto` (normativa).** `app.fijar_contexto(p_empresa_id uuid, p_usuario_id uuid, p_rol text, p_sucursal_ids text, p_acceso_soporte_id uuid, p_es_plataforma boolean, p_actor_tipo text, p_solicitud_id text) RETURNS void`, `plpgsql VOLATILE SECURITY INVOKER`, con `SET search_path = ''`. Guarda las variables locales de la transacción `app.empresa_id`, `app.usuario_id`, `app.rol`, `app.sucursal_ids`, `app.acceso_soporte_id`, `app.es_plataforma` (`si` o vacío), `app.actor_tipo` y `app.solicitud_id`. `p_sucursal_ids` es `todas` o un arreglo `{uuid,…}` (`{}` no da acceso a ninguna sucursal). Aborta con `P0001` y `CONTEXTO_INVALIDO` (el `DETAIL` nombra la regla, nunca un valor) cuando: el rol es nulo o no es uno de los ocho de CA4; `p_es_plataforma` es nulo o es verdadero con empresa (CA4); el rol es `plataforma` sin `p_es_plataforma`, o `p_es_plataforma` va con un rol que no es `plataforma` ni `sistema` (decisión del plan B1, Tarea 2, T2-5); un rol de soporte va sin `p_acceso_soporte_id` (CA4), o ese acceso va con un rol que no es de soporte (T2-5); el rol `usuario` trae empresa (CA4); un rol de empresa no la trae, o `sistema` no trae empresa ni `p_es_plataforma` (T2-5); `p_empresa_id` no es nulo, `app.es_super_admin(p_usuario_id)` es verdadero y el rol no es `soporte_lectura`, `soporte_escritura` ni `sistema` (CA4); `p_actor_tipo` no es `usuario`, `super_admin`, `sistema` ni `abastin`, o `p_solicitud_id` es nulo o vacío (T2-5); y las sucursales (CA5 y T2-5) son nulas, son `todas` para el `encargado_sucursal`, son una lista para otro rol, o la lista no se convierte a `uuid[]`, tiene más de una dimensión o trae un nulo. `CONTEXTO_INVALIDO` es un error de programación del servidor: responde 500 `ERROR_INTERNO` con alerta y no entra al catálogo de errores de la API (T2-12).
+
 **Especificación de las funciones de contexto (normativa).** Todas en el esquema `app`, `LANGUAGE sql STABLE`, `SET search_path = ''`:
 
 | Función | Devuelve |
@@ -169,7 +173,7 @@ Las estadísticas internas del motor que no son cantidades a comprar (DD, σ, k,
 | `app.acceso_soporte_actual()` | `nullif(current_setting('app.acceso_soporte_id', true), '')::uuid` |
 | `app.sucursal_permitida(p uuid)` | `true` si `app.sucursal_ids = 'todas'`; `false` si `p` es nulo y no es `todas`; si no, `p = ANY(app.sucursal_ids::uuid[])` |
 | `app.puede_escribir()` | `app.rol_actual() <> 'soporte_lectura'` |
-| `app.soporte_vigente()` | `true` solo si (a) el contexto no trae acceso de soporte y, además, su usuario no es super-admin o su rol es `sistema` (RF-BD-004.CA4); o (b) el contexto trae `acceso_soporte_id`, su usuario es super-admin y el acceso existe en `abasto.acceso_soporte` con la `empresa_id` del contexto, `estado = 'autorizado'`, `vence_en > clock_timestamp()` (hora de la sentencia, no de inicio de la transacción) y un `autorizado_por` que tiene una `membresia` `activa` de rol `administrador` en esa empresa. En cualquier otro caso, `false`. Así, un super-admin con contexto de empresa y rol de empresa (por un error de la API) no ve ninguna fila. Es `SECURITY DEFINER` y `VOLATILE` (§3.3.4) |
+| `app.soporte_vigente()` | `true` solo si (c) el contexto es de plataforma (`app.es_plataforma()`, que por RF-BD-004.CA4 ya trae `empresa_id` nulo; plan B1, Tarea 3, decisión 3a); o (a) el contexto no trae acceso de soporte y, además, su usuario no es super-admin o su rol es `sistema` (RF-BD-004.CA4); o (b) el contexto trae `acceso_soporte_id`, su usuario es super-admin y el acceso existe en `abasto.acceso_soporte` con la `empresa_id` del contexto, `estado = 'autorizado'`, `vence_en > clock_timestamp()` (hora de la sentencia, no de inicio de la transacción), un `autorizado_por` que tiene una `membresia` `activa` de rol `administrador` en esa empresa y, si el rol del contexto es `soporte_escritura`, `alcance = 'lectura_escritura'` (plan B1, Tarea 3, decisión 3b: `app.puede_escribir()` solo mira el rol). En cualquier otro caso, `false`. Así, un super-admin con contexto de empresa y rol de empresa (por un error de la API) no ve ninguna fila, y en plataforma las permisivas Pl y Pl-L de RF-BD-006.CA3 no quedan anuladas por la restrictiva Sp (la permisiva E sigue sin dar filas, porque `empresa_id` es nulo: RF-BD-006.CA7). Es `SECURITY DEFINER` y `VOLATILE` (§3.3.4) |
 
 ### 3.3 Aislamiento entre empresas
 
@@ -264,11 +268,30 @@ Toda tabla con [T] debe tener `ENABLE` y `FORCE ROW LEVEL SECURITY`, de modo que
   3. **CA3 (ubicuo).** `solicitud_plan_pago` y `plan_asignado` deben tener el patrón E más una política permisiva de plataforma (`USING` y `WITH CHECK` con `app.es_plataforma()`); `resumen_empresa` y `membresia`, el patrón E más una permisiva de plataforma solo de lectura (Pl-L); y `acceso_soporte`, el patrón E más políticas de plataforma que permitan solo leer, insertar filas con `estado = 'solicitado'` y `solicitado_por = app.usuario_actual()`, y actualizar hacia `revocado`. El trigger `app.validar_autorizacion_soporte` debe rechazar insertar una fila en `autorizado` o pasar una fila a `autorizado` salvo en contexto de empresa, con rol `administrador`, `autorizado_por = app.usuario_actual()` y `autorizado_en` no nulo.
   4. **CA4 (ubicuo).** `alerta_plataforma` debe ser legible y actualizable en contexto de plataforma, o con rol `sistema` en el contexto de la empresa a la que se refiere (para sumar una ocurrencia o cerrarla sola, 01 RF-ADM-030.CA3 y CA4), e insertable en contexto de plataforma o en el de la empresa a la que se refiere (`empresa_id = app.empresa_actual()`), para que el trabajador cree alertas sin salir del contexto de la empresa.
   5. **CA5 (ubicuo).** `usuario` debe ser visible si es el usuario del contexto, si tiene una membresía visible en la empresa del contexto o en contexto de plataforma; `abasto_api` solo debe poder actualizar sus columnas `ultimo_acceso_en`, `ultima_empresa_id`, `terminos_version` y `terminos_aceptados_en`, y solo en la fila del usuario del contexto.
-  6. **CA6 (ubicuo).** `auditoria` debe ser visible si `empresa_id = app.empresa_actual()` (con la política Sp), o en contexto de plataforma solo si `empresa_id` es nulo; debe ser insertable si `empresa_id = app.empresa_actual()` o si `empresa_id` es nulo y el contexto es de plataforma. Las acciones del super-admin dentro de empresas se leen en el panel solo con la función de puerta `app.auditoria_soporte_resumen` (§3.3.4), que nunca devuelve `antes`, `despues` ni `detalle`; ese detalle se lee solo dentro de un modo soporte vigente, por `GET /api/v1/auditoria`.
+  6. **CA6 (ubicuo).** `auditoria` debe ser visible si `empresa_id = app.empresa_actual()` (con la política Sp), o en contexto de plataforma solo si `empresa_id` es nulo; debe ser insertable si `empresa_id = app.empresa_actual()` o si `empresa_id` es nulo y el contexto es de plataforma, y, en cualquier contexto sin acceso de soporte, insertable con `empresa_id` nulo si `entidad = 'usuario'` y `entidad_id = app.usuario_actual()` (acciones de cuenta, 01 RF-PLAT-100.CA4; plan B1, Tarea 4); esas filas se leen solo en contexto de plataforma. Las acciones del super-admin dentro de empresas se leen en el panel solo con la función de puerta `app.auditoria_soporte_resumen` (§3.3.4), que nunca devuelve `antes`, `despues` ni `detalle`; ese detalle se lee solo dentro de un modo soporte vigente, por `GET /api/v1/auditoria`.
   7. **CA7 (si no deseado).** Si en contexto de plataforma se consulta cualquier tabla comercial (§3.3.5, filas con E sin política de plataforma), entonces la base debe devolver 0 filas.
   8. **CA8 (ubicuo).** Las tablas solo de plataforma (`respaldo_ejecucion`, `incidente_seguridad`, `evaluacion_abastin`, `solicitud_privacidad`) deben tener RLS activada y forzada y una única política `<tabla>_plataforma` `FOR ALL` con `USING` y `WITH CHECK` `app.es_plataforma()`; `preferencia_aviso` y `envio_correo` deben tener las políticas de su especificación; y toda tabla del esquema `abasto` sin `empresa_id` debe figurar en `infra/sql/tablas_plataforma.txt` (06 RF-PRU-001.CA2) en la misma revisión que la crea.
 - **Fuentes:** [ESP Roles] ("por defecto no ve datos comerciales, solo resúmenes"; "para dar soporte la empresa lo autoriza y queda registrado"); [00 §5.1] (columna empresa_id: No, Ref); [00 §9]; 01 §3.5 (el super-admin sin acceso ve los Administradores de la empresa); 01 RF-ADM-050.CA2 y 06 RF-SEG-024.CA4 (detalle de la auditoría solo con acceso vigente).
 - **Relacionados:** RF-BD-005; tabla resumen §3.3.5.
+
+**Políticas Esp de `empresa` y `usuario` (normativa).** `empresa` lleva, además de las dos de CA2, dos restrictivas de solo lectura del soporte (decisión T2-4 del plan B1; sin ellas un acceso `soporte_lectura` podría cambiar los datos de la empresa); la política de vigencia del soporte la agrega la Tarea 3 con `app.soporte_vigente()`, cuidando que no tape el contexto de plataforma. La política de `usuario` «visible si tiene una membresía visible en la empresa del contexto» (RF-BD-006.CA5) la crea la Tarea 3 junto con `membresia` (T2-3) con el nombre `usuario_de_la_empresa` (plan B1, Tarea 3, decisión 3g); su texto está en el bloque normativo de §3.3.5, y su `EXISTS` respeta la RLS de `membresia`, que limita a la empresa del contexto.
+
+```sql
+CREATE POLICY empresa_empresa ON abasto.empresa FOR ALL TO abasto_api, abasto_worker
+  USING (id = (SELECT app.empresa_actual())) WITH CHECK (id = (SELECT app.empresa_actual()));
+CREATE POLICY empresa_plataforma ON abasto.empresa FOR ALL TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY empresa_soporte_inserta ON abasto.empresa AS RESTRICTIVE FOR INSERT TO abasto_api, abasto_worker
+  WITH CHECK ((SELECT app.puede_escribir()));
+CREATE POLICY empresa_soporte_cambia ON abasto.empresa AS RESTRICTIVE FOR UPDATE TO abasto_api, abasto_worker
+  USING ((SELECT app.puede_escribir())) WITH CHECK ((SELECT app.puede_escribir()));
+CREATE POLICY usuario_propio ON abasto.usuario FOR SELECT TO abasto_api, abasto_worker
+  USING (id = (SELECT app.usuario_actual()));
+CREATE POLICY usuario_plataforma ON abasto.usuario FOR SELECT TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma()));
+CREATE POLICY usuario_actualiza_propio ON abasto.usuario FOR UPDATE TO abasto_api
+  USING (id = (SELECT app.usuario_actual())) WITH CHECK (id = (SELECT app.usuario_actual()));
+```
 
 #### RF-BD-007 · Funciones de puerta entre empresas
 
@@ -304,11 +327,12 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 |---|---|---|---|
 | `app.soporte_vigente()` | Política Sp | booleano (§3.2) | `abasto_api`, `abasto_worker` |
 | `app.es_super_admin(p_usuario_id uuid)` | Control de `app.fijar_contexto` (RF-BD-004.CA4) | booleano: `usuario.es_super_admin` de ese usuario | `abasto_api`, `abasto_worker` |
-| `app.sesion_vigente(p_sid text)` | Comprobar el `sid` del token de 06 RF-ARQ-005 (RF-API-002.CA1) | Solo `auth_user_id`, `organizacion_activa_id`, `expira_en` y `segundo_factor_verificado_en` de la fila vigente de `better_auth.session` con ese id (nombre de la última columna: el que fije el gancho de 2FA de 06 RF-SEG-011.CA2, sin verificar); 0 filas si no existe o venció | `abasto_api` |
+| `app.sesion_vigente(p_sid text)` | Comprobar el `sid` del token de 06 RF-ARQ-005 (RF-API-002.CA1) | Solo `auth_user_id`, `organizacion_activa_id`, `expira_en`, `reautenticado_en` y `usuario_id` (el `abasto.usuario.id` de esa cuenta, nulo si está eliminada; D33 del plan B1, decisión 5.11) de la fila vigente de `better_auth.session` con ese id (D15; en B10 se suma el instante del segundo factor, revisión `d5f7b9c1e3a4`, y si la cuenta tiene la segunda clave encendida, `segundo_factor_activo`, revisión `c0e2f4a6b8d1`); 0 filas si no existe o venció | `abasto_api` |
 | `app.empresas_del_usuario(p_usuario_id uuid)` | `GET /api/v1/sesion`; búsqueda de usuarios del panel | Ver RF-BD-007.CA5 | `abasto_api` |
-| `app.buscar_invitacion(p_token_hash text)` | Aceptar una invitación | `invitacion_id`, `empresa_id`, `correo`, `rol` | `abasto_api` |
+| `app.buscar_invitacion(p_token_hash text)` | Aceptar una invitación y mostrar su página (01 RF-PLAT-031.CA1) | `invitacion_id`, `empresa_id`, `correo`, `rol`, `empresa_nombre`, `invitada_por_nombre` y `vence_en`, solo de una invitación `pendiente` y vigente | `abasto_api` |
 | `app.resolver_acceso_soporte(p_acceso_id uuid, p_usuario_id uuid)` | Modo soporte del super-admin | `empresa_id`, `alcance`, `vence_en` | `abasto_api` |
 | `app.preferencias_correo(p_evento text, p_usuario_ids uuid[])` | Calcular `notificacion.requiere_correo` | `usuario_id`, `por_correo` de `preferencia_aviso`, solo de usuarios con membresía `activa` en `app.empresa_actual()` (o super-admins, en contexto de plataforma) | `abasto_api`, `abasto_worker` |
+| `app.agenda_ocupados(p_desde timestamptz, p_hasta timestamptz)` | Horarios libres de la reunión de puesta en marcha (01 RF-PLAT-074.CA2) | Solo los rangos `tstzrange` ocupados entre los dos instantes: el `bloqueo` de las reuniones `agendada` de todas las empresas y los días de `agenda_bloqueo` en hora de Santiago; nunca empresa, persona ni motivo | `abasto_api` |
 | `app.auditoria_soporte_resumen(p_desde timestamptz, p_hasta timestamptz, p_empresa_id uuid)` | Auditoría de plataforma (01 RF-ADM-050) | Aborta si no es contexto de plataforma. Devuelve solo `instante`, `empresa_id`, `acceso_soporte_id`, `actor_tipo`, `accion`, `entidad` y `entidad_id` de las filas con `empresa_id` no nulo hechas por el super-admin o con una acción de 01 §7.1 (planes, solicitudes, suspensiones, borrados, accesos y sesiones de soporte, 2FA); nunca `antes`, `despues` ni `detalle` | `abasto_api` |
 | `app.empresas_para_mantencion()` | Tareas diaria y de reconciliación | `empresa_id`, `estado` de empresas no `eliminada` | `abasto_worker` |
 | `app.purgar_idempotencia()` | Tarea periódica | Borra `clave_idempotencia` con `vence_en < now()`; devuelve el número de filas | `abasto_worker` |
@@ -321,11 +345,20 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.restablecer_segundo_factor(p_usuario_id uuid)` | Restablecer la 2FA (01 RF-ADM-043; 06 RF-SEG-011.CA7) | Borra el secreto y los códigos de respaldo, cierra las sesiones y fija `usuario.segundo_factor_restablecido_en` | `abasto_api` |
 | `app.cambiar_nombre_usuario(p_usuario_id uuid, p_nombre text)` | Cambio del propio nombre (01 RF-PLAT-006.CA2) | Actualiza `better_auth."user".name` (el espejo lo copia) | `abasto_api` |
 | `app.cambiar_correo_usuario(p_cambio_correo_id uuid)` | Aplicar un cambio de correo asistido (01 RF-ADM-044.CA8) | Cambia el correo en `better_auth."user"`, fija `usuario.correo_cambiado_en`, cierra las sesiones y deja el `cambio_correo` `aplicado` | `abasto_worker` |
-| `app.borrar_cuenta_usuario(p_usuario_id uuid)` | Baja de una cuenta (01 RF-PLAT-008; 06 RF-SEG-029.CA3) y usuarios sin otra empresa al borrar una (06 RF-SEG-028) | Borra métodos de entrada, sesiones y 2FA, y anonimiza el nombre y el correo conservando el `id` | `abasto_api`, `abasto_worker` |
+| `app.borrar_cuenta_usuario(p_usuario_id uuid)` | Baja de una cuenta (01 RF-PLAT-008; 06 RF-SEG-029.CA3) y usuarios sin otra empresa al borrar una (06 RF-SEG-028) | Borra métodos de entrada y sesiones (la 2FA, desde B10, C3), y anonimiza el nombre y el correo conservando el `id` | `abasto_api`, `abasto_worker` |
 | `app.purgar_better_auth(p_limite integer)` | Retención de sesiones y verificaciones vencidas (06 RF-SEG-031) | Borra hasta `p_limite` filas vencidas de `session` y `verification`; devuelve filas borradas | `abasto_worker` |
+| `app.canal_avisos_pendientes(p_canal text, p_destino_hash text)` | Webhook entrante de WhatsApp o Teams (B10, revisión `c4e6a8b0d2f3`) | `aviso_id`, `empresa_id`, `usuario_id`, `orden_compra_id` y `referencia_hash` de los `aviso_canal` sin responder y vigentes de ese destino, solo si el `canal_persona` sigue verificado con ese destino y la membresía está `activa` | `abasto_api` |
+| `app.canal_por_codigo(p_canal text, p_codigo_hash text)` | Vincular la conversación de Teams con el código que la persona escribe al bot (B10) | `empresa_id` y `usuario_id` del `canal_persona` con ese código vigente, menos de 5 intentos y membresía `activa` | `abasto_api` |
+| `app.canal_por_enlace(p_enlace_hash text)` | Vincular WhatsApp con el código del enlace wa.me que la persona manda a Abastín (B10, revisión `d2e4f6a8b0c3`) | `empresa_id` y `usuario_id` del `canal_persona` de WhatsApp con ese código vigente (5 minutos) y membresía `activa` | `abasto_api` |
+| `app.canal_vinculos_de_destino(p_canal text, p_destino_hash text)` | No vincular un número que ya es de otra persona y desvincular con «salir» en todas sus empresas (B10, revisión `d2e4f6a8b0c3`) | `empresa_id` y `usuario_id` de los `canal_persona` verificados con ese destino y membresía `activa` | `abasto_api` |
+| `app.registrar_respaldo(p_tipo text, p_estado text, p_iniciado_en timestamptz, p_terminado_en timestamptz, p_tamano_bytes bigint, p_sha256 text, p_ubicacion text, p_detalle jsonb)` | Cron de respaldo (06 RF-OPS-007.CA6 y CA7) | Inserta `respaldo_ejecucion`; si falló, abre o suma `respaldo_fallido` (plataforma); un `dump_bd` exitoso la cierra | `abasto_worker` |
+| `app.revisar_respaldo_ausente(p_horas integer)` | Trabajador (06 RF-OPS-007.CA7) | Abre `respaldo_fallido` si no hay un `dump_bd` exitoso en `p_horas`; devuelve si la abrió | `abasto_worker` |
 | `app.espejo_usuario()` | Trigger sobre `better_auth."user"` | Crea o actualiza `abasto.usuario` (RF-BD-026) | (trigger) |
 | `app.espejo_organizacion()` | Trigger sobre `abasto.empresa` | Crea o actualiza `better_auth.organization` | (trigger) |
 | `app.espejo_miembro()` | Trigger sobre `abasto.membresia` | Crea, actualiza o borra `better_auth.member` | (trigger) |
+| `app.registrar_ingreso()` | Trigger sobre `better_auth.session` | Fija `usuario.ultimo_acceso_en` y `empresa.ultima_actividad_en`, y escribe `super_admin.inicio_sesion` (D22 del plan B1) | (trigger) |
+| `app.registrar_bloqueo_ingreso()` | Trigger sobre `better_auth.bloqueo_ingreso` | Escribe `sesion.bloqueo_por_intentos` y los intentos fallidos del super-admin (D22 del plan B1) | (trigger) |
+| `app.registrar_proveedor_vinculado()` | Trigger sobre `better_auth.account` | Escribe `usuario.proveedor_vinculado` cuando una cuenta de Google o Microsoft se crea o se une a una persona (decisión del fundador del 20-11-2026) | (trigger) |
 
 #### 3.3.5 Políticas por tabla (resumen normativo)
 
@@ -333,19 +366,19 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 
 | Tabla | empresa_id | Políticas | Nota |
 |---|---|---|---|
-| `empresa` | Es la raíz | Esp (RF-BD-006.CA2) | |
+| `empresa` | Es la raíz | Esp (RF-BD-006.CA2) y restrictivas de solo lectura del soporte (T2-4) | |
 | `sucursal` | Sí | E, Sp | La API filtra la lista para el Encargado |
 | `usuario` | No | Esp (RF-BD-006.CA5) | |
 | `preferencia_aviso` | No | Esp (Up): `usuario_id = app.usuario_actual()` en `USING` y `WITH CHECK`; los destinatarios de un aviso se leen con `app.preferencias_correo` | |
 | `membresia` | Sí | E, Sp, Pl-L | El panel lee solo los Administradores y los conteos (RF-API-016.CA2) |
-| `membresia_sucursal` | Sí | E, Sp | |
+| `membresia_sucursal` | Sí | E, Sp, S | S por 06 RF-SEG-001.CA4 (columna `sucursal_id`; plan B1, Tarea 3, decisión 3c) |
 | `invitacion` | Sí | E, Sp | Búsqueda por token: `app.buscar_invitacion` |
 | `plan` | No | G | Solo inserción (versiones) |
 | `plan_asignado` | Sí | E, Sp, Pl | |
 | `solicitud_plan_pago` | Sí | E, Sp, Pl | La API no devuelve `notas` a la empresa |
 | `acceso_soporte` | Sí | E, Sp, Esp (plataforma: leer, solicitar, revocar; RF-BD-006.CA3) | Trigger `app.validar_autorizacion_soporte` |
 | `auditoria` | Sí (nulo en plataforma) | Esp (RF-BD-006.CA6) | Solo inserción; purga por `app.purgar_auditoria` |
-| `notificacion` | Sí | E, Sp, U, más una permisiva de plataforma con `usuario_id = app.usuario_actual()` | La de plataforma es la bandeja propia del super-admin (01 §3.5) |
+| `notificacion` | Sí | E, Sp, U, más una permisiva de plataforma con `app.es_plataforma()` y `usuario_id = app.usuario_actual()` (plan B1, Tarea 4: sin `app.es_plataforma()` dentro de una empresa abriría al usuario sus avisos de otras empresas sin pasar por E) | La de plataforma es la bandeja propia del super-admin (01 §3.5) |
 | `alerta_plataforma` | Ref | Esp (RF-BD-006.CA4) | |
 | `configuracion_plataforma` | No | G | Solo inserción |
 | `resumen_empresa` | Ref | E, Sp, Pl-L | Escribe solo `abasto_worker` (salvo RF-BD-003.CA7) |
@@ -363,7 +396,7 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `recepcion` | Sí | E, Sp, S | |
 | `recepcion_linea` | Sí | E, Sp, H (`recepcion`) | |
 | `traslado`, `resultado_traslado` | Sí | E, Sp, S (`sucursal_permitida(sucursal_origen_id) OR sucursal_permitida(sucursal_destino_id)`) | |
-| `traslado_linea` | Sí | E, Sp, H (`traslado`) | |
+| `traslado_linea`, `traslado_recepcion` | Sí | E, Sp, H (`traslado`) | Qué hace el Encargado en cada traslado (despachar si el origen es suyo, recibir si el destino es suyo) lo decide la API (RF-API-013.CA4) |
 | `configuracion_motor`, `politica_asignada`, `plazo_medido`, `corrida_motor` | Sí | E, Sp | |
 | `clasificacion`, `resultado_motor`, `resultado_motor_explicacion`, `ajuste_manual`, `regla_recurrente` | Sí | E, Sp, S | En `regla_recurrente` de grupo (`sucursal_id` nulo) solo la ven los roles con `todas` |
 | `episodio_sugerencia` | Sí | E, Sp, S | Escribe solo `abasto_worker` |
@@ -371,6 +404,9 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `mensaje` | Sí | E, Sp, H (`conversacion`), Ns | |
 | `propuesta` | Sí | E, Sp, S | Una propuesta sin sucursal solo la ven los roles con `todas` |
 | `consumo_ia` | Sí | E, Sp | Solo inserción; el panel no la lee: usa los agregados de `resumen_empresa_ia`, que calcula el trabajador en el contexto de cada empresa (01 RF-ADM-003.CA7; la función de puerta de consumo de IA quedó retirada) |
+| `reserva_ia` | Sí | E, Sp | Reserva del tope de IA por pregunta en curso; se borra al terminar (B10) |
+| `canal_persona` | Sí | E, Sp y restrictivas de escritura propia | WhatsApp verificado o conversación de Teams de cada persona (B10) |
+| `aviso_canal` | Sí | E, Sp | Aviso de aprobación por WhatsApp o Teams con referencia de un solo uso (B10) |
 | `onboarding`, `pregunta_caso` | Sí | E, Sp | |
 | `evaluacion_abastin` | No | Pu | |
 | `linea_base` | Sí | E, Sp | |
@@ -381,6 +417,71 @@ Códigos: **E**, **Sp**, **S**, **H**, **U**, **Uc**, **Ns** según RF-BD-005; *
 | `clave_idempotencia` | Sí (nulo en plataforma) | Esp: `usuario_id = app.usuario_actual()` en `USING`; en `WITH CHECK`, además `empresa_id IS NOT DISTINCT FROM app.empresa_actual()` | |
 | `correlativo` | Sí | E, Sp | |
 | `transicion_permitida` | No | G | Solo migraciones |
+
+**Texto de las políticas de plataforma y especiales (normativo)** (plan B1, Tarea 3, decisión 3f). Las comparan `politicas_especiales_07` y las pruebas de la Tarea 3 con lo que crea la revisión `tablas_equipo_plan_soporte`. Las Pl, Pl-L y la escritura de G son solo para `abasto_api` (el trabajador no escribe en plataforma). Los `EXISTS` sobre `abasto.membresia` respetan la RLS de `membresia` (E y Sp), así que solo cuentan las membresías de la empresa del contexto, o todas en plataforma por la Pl-L.
+
+```sql
+CREATE POLICY plan_plataforma_inserta ON abasto.plan FOR INSERT TO abasto_api
+  WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY configuracion_plataforma_plataforma_inserta ON abasto.configuracion_plataforma FOR INSERT TO abasto_api
+  WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY feriado_plataforma_inserta ON abasto.feriado FOR INSERT TO abasto_api
+  WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY feriado_plataforma_cambia ON abasto.feriado FOR UPDATE TO abasto_api
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY usuario_de_la_empresa ON abasto.usuario FOR SELECT TO abasto_api, abasto_worker
+  USING (EXISTS (SELECT 1 FROM abasto.membresia m WHERE m.usuario_id = usuario.id));
+CREATE POLICY preferencia_aviso_usuario ON abasto.preferencia_aviso FOR ALL TO abasto_api
+  USING (usuario_id = (SELECT app.usuario_actual())) WITH CHECK (usuario_id = (SELECT app.usuario_actual()));
+CREATE POLICY membresia_plataforma_lectura ON abasto.membresia FOR SELECT TO abasto_api
+  USING ((SELECT app.es_plataforma()));
+CREATE POLICY plan_asignado_plataforma ON abasto.plan_asignado FOR ALL TO abasto_api
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY solicitud_plan_pago_plataforma ON abasto.solicitud_plan_pago FOR ALL TO abasto_api
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY acceso_soporte_plataforma_lee ON abasto.acceso_soporte FOR SELECT TO abasto_api
+  USING ((SELECT app.es_plataforma()));
+CREATE POLICY acceso_soporte_plataforma_solicita ON abasto.acceso_soporte FOR INSERT TO abasto_api
+  WITH CHECK ((SELECT app.es_plataforma()) AND estado = 'solicitado' AND solicitado_por = (SELECT app.usuario_actual()));
+CREATE POLICY acceso_soporte_plataforma_revoca ON abasto.acceso_soporte FOR UPDATE TO abasto_api
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()) AND estado = 'revocado');
+CREATE POLICY alerta_plataforma_lectura ON abasto.alerta_plataforma FOR SELECT TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma())
+         OR ((SELECT app.rol_actual()) = 'sistema' AND empresa_id = (SELECT app.empresa_actual())));
+CREATE POLICY alerta_plataforma_cambia ON abasto.alerta_plataforma FOR UPDATE TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma())
+         OR ((SELECT app.rol_actual()) = 'sistema' AND empresa_id = (SELECT app.empresa_actual())))
+  WITH CHECK ((SELECT app.es_plataforma())
+              OR ((SELECT app.rol_actual()) = 'sistema' AND empresa_id = (SELECT app.empresa_actual())));
+CREATE POLICY alerta_plataforma_inserta ON abasto.alerta_plataforma FOR INSERT TO abasto_api, abasto_worker
+  WITH CHECK ((SELECT app.es_plataforma()) OR empresa_id = (SELECT app.empresa_actual()));
+CREATE POLICY cambio_correo_plataforma ON abasto.cambio_correo FOR ALL TO abasto_api, abasto_worker
+  USING ((SELECT app.es_plataforma())) WITH CHECK ((SELECT app.es_plataforma()));
+CREATE POLICY cambio_correo_administrador ON abasto.cambio_correo FOR SELECT TO abasto_api
+  USING ((SELECT app.rol_actual()) = 'administrador'
+         AND EXISTS (SELECT 1 FROM abasto.membresia m WHERE m.usuario_id = cambio_correo.usuario_id));
+CREATE POLICY auditoria_empresa ON abasto.auditoria FOR ALL TO abasto_api, abasto_worker
+  USING (empresa_id = (SELECT app.empresa_actual())) WITH CHECK (empresa_id = (SELECT app.empresa_actual()));
+CREATE POLICY auditoria_plataforma ON abasto.auditoria FOR ALL TO abasto_api, abasto_worker
+  USING (empresa_id IS NULL AND (SELECT app.es_plataforma()))
+  WITH CHECK (empresa_id IS NULL AND (SELECT app.es_plataforma()));
+CREATE POLICY auditoria_cuenta ON abasto.auditoria FOR INSERT TO abasto_api, abasto_worker
+  WITH CHECK (empresa_id IS NULL AND entidad = 'usuario' AND entidad_id = (SELECT app.usuario_actual())
+              AND (SELECT app.acceso_soporte_actual()) IS NULL);
+CREATE POLICY auditoria_soporte ON abasto.auditoria AS RESTRICTIVE FOR ALL TO abasto_api, abasto_worker
+  USING ((SELECT app.soporte_vigente())) WITH CHECK ((SELECT app.soporte_vigente()));
+CREATE POLICY notificacion_plataforma ON abasto.notificacion FOR ALL TO abasto_api
+  USING ((SELECT app.es_plataforma()) AND usuario_id = (SELECT app.usuario_actual()))
+  WITH CHECK ((SELECT app.es_plataforma()) AND usuario_id = (SELECT app.usuario_actual()));
+CREATE POLICY clave_idempotencia_usuario ON abasto.clave_idempotencia FOR ALL TO abasto_api
+  USING (usuario_id = (SELECT app.usuario_actual()))
+  WITH CHECK (usuario_id = (SELECT app.usuario_actual())
+              AND empresa_id IS NOT DISTINCT FROM (SELECT app.empresa_actual()));
+CREATE POLICY envio_correo_plataforma ON abasto.envio_correo FOR SELECT TO abasto_api, abasto_worker
+  USING (empresa_id IS NULL AND (SELECT app.es_plataforma()));
+```
+
+**Notas de las políticas de la Tarea 4 (plan B1).** `auditoria_soporte` exige `app.soporte_vigente()` sin `app.puede_escribir()`, porque 07 RF-BD-021.CA8 manda escribir `soporte.lectura` justo cuando el rol es `soporte_lectura`; `auditoria` no tiene `UPDATE` ni `DELETE` para nadie en ejecución, así que no se abre ninguna escritura de datos. `auditoria_cuenta` deja insertar, sin acceso de soporte, la fila de una acción de cuenta (cambio de nombre, de términos, baja), que ocurre sin empresa y sin plataforma (01 RF-PLAT-100.CA4). En B1 ningún rol en ejecución inserta filas sin empresa en `envio_correo`: el primer correo de plataforma (B2) trae su política.
 
 ### 3.4 Tablas de la etapa 1
 
@@ -459,7 +560,7 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `sistema_ventas` | `text` | sí | Enum de 01 (RF-PLAT-011.CA1; 00 §5.1): `bsale`, `defontana`, `nubox`, `laudus`, `softland`, `random`, `manager`, `odoo`, `otro`, `solo_excel` |
 | `sistema_ventas_detalle` | `text` | sí | Hasta 80 caracteres. CHECK: nulo si `sistema_ventas` no es `otro` |
 | `dolor_principal` | `text` | sí | Enum 00 §5.1: `quiebres`, `sobrestock`, `tiempo_pedidos` (lo llena 05, lo usa 04) |
-| `corrida_vigente_id` | `uuid` | sí | FK compuesta `(id, corrida_vigente_id)` → `corrida_motor(empresa_id, id)`, `DEFERRABLE INITIALLY DEFERRED` |
+| `corrida_vigente_id` | `uuid` | sí | FK desde B4 (T2-2): FK compuesta `(id, corrida_vigente_id)` → `corrida_motor(empresa_id, id)`, `DEFERRABLE INITIALLY DEFERRED`; B4 la agrega con `corrida_motor` y debe validar que la columna esté nula |
 | `ultima_actividad_en` | `timestamptz` | sí | La actualiza la API con la regla de 01 RF-PLAT-013 (RF-API-002.CA8) |
 | `origen_alta` | `text` | no | Enum 00 §5.1: `autoservicio`, `asistida`. Defecto `autoservicio` |
 | `suspendida_en` | `timestamptz` | sí | |
@@ -468,21 +569,27 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `eliminacion_pedida_por` | `uuid` | sí | FK `usuario` (la fila de `usuario` se anonimiza y no se borra, RF-BD-030.CA4) |
 | `correo_oc_pausado_en` | `timestamptz` | sí | Pausa del envío de OC por correo (04 RF-COM-024.CA4); nulo = activo. Lo borra `POST /api/v1/plataforma/empresas/{id}/reanudar_correo_oc` |
 | `eliminacion_pedida_por_tipo` | `text` | sí | Enum: `administrador`, `super_admin`. Parte del registro mínimo (01 RF-PLAT-083.CA2) |
-| `eliminacion_programada_en` | `timestamptz` | sí | CHECK: no nulo si y solo si `estado = 'por_eliminar'`. Nombre de 00 §5.1 |
+| `eliminacion_programada_en` | `timestamptz` | sí | CHECK: no nulo si `estado = 'por_eliminar'`; nulo salvo en `por_eliminar` o `eliminada` (06 RF-SEG-028.CA3 conserva el valor en la fila `eliminada`; decisión T2-10 del plan B1). Nombre de 00 §5.1 |
 | `eliminada_en` | `timestamptz` | sí | |
 | `contrato_encargo_version` | `text` | sí | Versión del contrato de encargo aceptado (06 RF-SEG-027) |
 | `contrato_encargo_aceptado_en` | `timestamptz` | sí | |
 | `contrato_encargo_aceptado_por` | `uuid` | sí | FK `usuario` |
+| `abastin_canal_aprobacion` | `text` | no | `app`, `correo` o `whatsapp` (05 RF-ABA-146); por defecto `app` |
+| `abastin_aprobadores` | `uuid[]` | sí | Quiénes aprueban por enlace; nulo = todas las personas con `ordenes_compra.aprobar` |
+| `abastin_monto_maximo_clp` | `monto_clp` | sí | Monto máximo de una OC que Abastin puede proponer; nulo = sin tope |
+| `abastin_dias_revision` | `smallint[]` | no | Días ISO de la revisión diaria; por defecto los siete |
 | [AE] | | | |
 
 Índices: `(estado)`, `(ultima_actividad_en)`, `(rut) WHERE estado <> 'eliminada'` (marca "RUT repetido" del panel, 01 RF-ADM-002.CA1). Al quedar `eliminada` solo se conservan `id`, `estado`, `creado_en`, `eliminacion_pedida_en`, `eliminacion_programada_en`, `eliminada_en` y `eliminacion_pedida_por_tipo` (06 RF-SEG-028.CA3), más el conteo de filas borradas por tabla en el `detalle` de la auditoría `empresa.eliminada`; el resto se anula (RF-BD-030). El estado del onboarding no va aquí: vive en `onboarding` (§3.4.6).
+
+Nota: cambiar solo `ultima_actividad_en` no sube `revision` ni toca `actualizado_en` ni `actualizado_por` (disparador `app.marcar_actualizacion_empresa`, que reemplaza a `app.marcar_actualizacion()` en esta tabla; decisión de la Tarea 10 del plan B1): cada acción auditada y cada ingreso la fijan (01 RF-PLAT-013.CA1) y no deben provocar un 412 espurio en `PATCH /api/v1/empresa`.
 
 **`sucursal`** · [T] [AE] [BL] · RLS: E, Sp
 
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
-| `codigo` | `text` | no | Código del cliente. Único `(empresa_id, codigo) WHERE eliminado_en IS NULL` |
-| `nombre` | `text` | no | |
+| `codigo` | `text` | no | Código del cliente. Único sin distinguir mayúsculas `(empresa_id, lower(codigo)) WHERE eliminado_en IS NULL` (`uq_sucursal_codigo`; plan B1, Tarea 3, decisión 3d: 01 RF-PLAT-020.CA3) |
+| `nombre` | `text` | no | Único sin distinguir mayúsculas `(empresa_id, lower(nombre)) WHERE eliminado_en IS NULL` (`uq_sucursal_nombre`; decisión 3d) |
 | `rol` | `text` | no | Enum: `sucursal`, `bodega_central`. Defecto `sucursal`. Único parcial `(empresa_id) WHERE rol = 'bodega_central' AND eliminado_en IS NULL` |
 | `vende_al_publico` | `boolean` | no | Defecto `true` |
 | `activa` | `boolean` | no | Defecto `true` |
@@ -491,8 +598,10 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `comuna` | `text` | sí | Feriados de algunas comunas (02 RF-DAT-021.CA2) |
 | `fecha_apertura` | `date` | sí | Historia mínima de una sucursal nueva (02) |
 | `direccion` | `text` | sí | Dirección de despacho que va en la OC |
+| `dias_semana_atencion` | `smallint[]` | no | Defecto `{1,2,3,4,5}`. CHECK no vacío y dentro de `{1..7}` (ISO, 1 = lunes). Prototipo: el calendario hábil de la sucursal vive aquí mientras no exista `calendario` (03 etapa 1) |
+| `abre_feriados` | `boolean` | no | Defecto `false`. Prototipo, igual que la anterior |
 
-Índices: `(empresa_id, activa)`.
+Índices: `(empresa_id, activa)`. La unicidad de `codigo` y de `nombre` sin distinguir mayúsculas la comprueba además la API, con `casefold()` (que sí pliega la `Ñ`, a diferencia de `lower()` en una base con ordenación `C`) y bajo el candado de la fila de `empresa` (decisión T11-3); los únicos con `lower()` de esta tabla son su respaldo.
 
 **`usuario`** · RLS: Esp · Sin `empresa_id`
 
@@ -503,13 +612,14 @@ Tablas de plataforma sin relación con una empresa: `plan`, `feriado`, `configur
 | `correo` | `correo` | no | Único. Espejo de `user.email` |
 | `nombre` | `text` | sí | Espejo de `user.name` |
 | `es_super_admin` | `boolean` | no | Espejo de `user.role = 'admin'`. Defecto `false` |
-| `tiene_2fa` | `boolean` | no | Espejo de `user."twoFactorEnabled"`. Defecto `false` |
+| `tiene_2fa` | `boolean` | no | Defecto `false`. Hasta B10 siempre `false`; desde B10 espejo de `user."twoFactorEnabled"` (B10, C3; decisión T2-1 del plan B1: la columna no se crea antes) |
 | `ultimo_acceso_en` | `timestamptz` | sí | La actualiza la API |
 | `terminos_version`, `terminos_aceptados_en` | `text`, `timestamptz` | sí | Aceptación de términos y política (01 RF-PLAT-007; 06 RF-SEG-026) |
 | `ultima_empresa_id` | `uuid` | sí | FK simple `empresa`. Última empresa activa usada (01 RF-PLAT-012.CA1) |
 | `creado_en`, `actualizado_en` | `timestamptz` | no | |
 | `eliminado_en` | `timestamptz` | sí | Se fija en la baja de la cuenta (01 RF-PLAT-008) y al borrar una empresa para los usuarios sin otra membresía (06 RF-SEG-028): la fila queda con nombre "Usuario eliminado" y correo anónimo, y conserva su `id` |
-| `correo_cambiado_en`, `segundo_factor_restablecido_en` | `timestamptz` | sí | Último cambio de correo asistido y último restablecimiento de la 2FA (01 RF-ADM-043, RF-ADM-044); los escriben `app.cambiar_correo_usuario` y `app.restablecer_segundo_factor` |
+| `correo_cambiado_en`, `segundo_factor_restablecido_en` | `timestamptz` | sí | (`segundo_factor_restablecido_en`: B10, C3; decisión T2-1 del plan B1) Último cambio de correo asistido y último restablecimiento de la 2FA (01 RF-ADM-043, RF-ADM-044); los escriben `app.cambiar_correo_usuario` y `app.restablecer_segundo_factor` |
+| `revision` | `integer` | no | Defecto 1. Sube solo si cambia `nombre` o `correo` (disparador `app.subir_revision_usuario`, `BEFORE UPDATE`, no `SECURITY DEFINER`); la lee el `If-Match` de `PATCH /api/v1/usuarios/yo` (01 RF-PLAT-006.CA2; decisión de la Tarea 10 del plan B1) |
 
 Solo escriben el trigger `app.espejo_usuario` y la API en `ultimo_acceso_en`, `ultima_empresa_id`, `terminos_version` y `terminos_aceptados_en` (grant por columna).
 
@@ -536,6 +646,54 @@ Solo escriben el trigger `app.espejo_usuario` y la API en `ultimo_acceso_en`, `u
 | `usuario_id` | `uuid` | no | FK `usuario`. Único `(usuario_id, evento)` |
 | `evento` | `text` | no | Uno de 00 §10.3 o de 01 §7.2. La API rechaza los marcados "Obligatorio" en 01 §7.2 |
 | `por_correo` | `boolean` | no | Sin fila, rige el "Correo por defecto" de 01 §7.2 |
+
+**`canal_persona`** · [T] · RLS: E, Sp y restrictivas «solo la propia persona escribe» · Revisión `c4e6a8b0d2f3` (B10)
+
+El destino real de los avisos de Abastín a una persona en una empresa: su número de WhatsApp verificado o su conversación de Teams.
+WhatsApp se verifica con un código que Abasto manda por el canal y la persona escribe en la app; Teams, con un código que la app
+muestra y la persona le escribe al bot. Leen todos los roles de la empresa (para mandar los avisos); escribe solo `usuario_id =
+app.usuario_actual()`. El webhook la busca entre empresas solo con `app.canal_avisos_pendientes`, `app.canal_por_codigo`, `app.canal_por_enlace` y
+`app.canal_vinculos_de_destino`. Desde la revisión `d2e4f6a8b0c3`, WhatsApp también se vincula con un toque: el enlace
+`wa.me` (o su QR) lleva un código de un solo uso (`enlace_hash`, 5 minutos) y el número real lo da el webhook firmado de Meta.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia`. Único `(empresa_id, usuario_id, canal)` |
+| `canal` | `text` | no | Enum: `whatsapp`, `teams` |
+| `destino` | `text` | sí | WhatsApp: E.164. Teams: la `serviceUrl` y el id de la conversación, separados por una barra vertical. Dato personal (inventario) |
+| `destino_hash` | `text` | sí | SHA-256 de `canal:clave` (número o id de la conversación): lo que busca el webhook |
+| `codigo_hash` | `text` | sí | SHA-256 del código vigente; nunca el código. Con `codigo_vence_en` |
+| `codigo_vence_en` | `timestamptz` | sí | 10 minutos |
+| `intentos` | `smallint` | no | Códigos equivocados; a los 5 hay que pedir otro |
+| `enlace_hash` | `text` | sí | Solo WhatsApp: SHA-256 del código de un solo uso del enlace `wa.me` y su QR (unos 99 bits al azar); único entre los vigentes. Con `enlace_vence_en` (revisión `d2e4f6a8b0c3`) |
+| `enlace_vence_en` | `timestamptz` | sí | 5 minutos |
+| `verificado_en` | `timestamptz` | sí | Nulo: el destino no recibe avisos. CHECK: con destino |
+
+Índices: `(canal, destino_hash)` de las verificadas y `(canal, codigo_hash)` con código.
+
+**`dispositivo_conocido`** · [AE] · RLS: Esp (Up, §3.3.5) · Sin `empresa_id`: los navegadores con que entró la persona (proto/correos; Ley 21.719, minimización)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `usuario` (borrado en cascada). Único `(usuario_id, huella)` |
+| `huella` | `text` | no | HMAC-SHA256 en hex (64) del navegador legible y la red amplia, con clave derivada de `CURSOR_CLAVE_HMAC`. Ni IP ni user agent en claro |
+| `visto_en` | `timestamptz` | no | Última entrada. Las de más de 180 días se purgan al entrar y en `correo.diario`, salvo la más reciente de cada persona (marca de que la cuenta tuvo dispositivos: una cuenta dormida que vuelve avisa). Se borran todas al eliminar la cuenta |
+
+Índice: `(visto_en)`. La API con `app.usuario_actual()` (la anota el gancho de entrada de Better Auth); el trabajador, en contexto de plataforma, solo lee `id`, `usuario_id` y `visto_en` y borra (la purga). La usa el correo «entraste desde un dispositivo nuevo», que es de la cuenta (sin `empresa_id`).
+
+**`suscripcion_push`** · [T][AE] · RLS: T, más la restrictiva de la persona para la API (`usuario_id = app.usuario_actual()`) · Las suscripciones Web Push de la app instalable (proto/pwa)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `usuario` (borrado en cascada). Único `(empresa_id, usuario_id, endpoint)` |
+| `endpoint` | `text` | no | `https://`, hasta 1000. Dirección de capacidad: nunca vuelve en una respuesta ni va en una URL |
+| `clave_p256dh` | `text` | no | base64url (80 a 100) |
+| `clave_auth` | `text` | no | base64url (16 a 32) |
+| `navegador` | `text` | sí | Nombre legible, sin versión (hasta 80) |
+| `expira_en` | `timestamptz` | sí | La que entrega el navegador; pasada, `push.enviar` la borra |
+| `ultimo_envio_en` | `timestamptz` | sí | Lo marca `push.enviar` |
+
+Índice: `(usuario_id)`. La API (`cuenta.propia`) ve y cambia solo las de la persona en la empresa activa; el trabajador lee las de la empresa del contexto, marca `ultimo_envio_en` y borra las vencidas (404/410 del servicio de push).
 
 **`membresia`** · [T] [AE] · RLS: E, Sp, Pl-L
 
@@ -585,8 +743,9 @@ La tabla `better_auth.invitation` no se usa en la etapa 1 (RF-BD-026.CA5).
 | `limite_sucursales`, `limite_usuarios`, `limite_productos` | `integer` | no | CHECK ≥ 1. Valores de 00 §7.2 |
 | `ia_tope_mensual_usd` | `numeric(10,2)` | no | CHECK ≥ 0 |
 | `red_multisucursal`, `abastin_permanente`, `conectores`, `canales_mensajeria`, `cobro_en_linea` | `boolean` | no | Funciones de 00 §7.1 |
-| `onboarding_conversacional` | `boolean` | no | Función de 05 RF-ABA-003: Gratis `true`, Pago `false` (00 §7.1: en Pago el alta es la llamada; 01 RF-PLAT-060.CA1 y CA3) |
-| `precio_mensual_clp` | `monto_clp` | sí | Gratis 0; Pago nulo (se acuerda por empresa) |
+| `onboarding_conversacional` | `boolean` | no | Función de 05 RF-ABA-003: `prueba` `true`, `una_sucursal` y `pago` (Multisucursal) `false` (00 §7.1: en los planes de pago el alta es la llamada; 01 RF-PLAT-060.CA1 y CA3); `gratis`, solo para las empresas anteriores al 17-11-2026, `true` |
+| `portal_b2b` | `boolean` | no | Defecto `false`. Carga de pedidos en portales B2B de proveedores (canal `portal` de 04 RF-COM-011): solo `corporativo` `true` (decisión del fundador, 18-11-2026) |
+| `precio_mensual_clp` | `monto_clp` | sí | `prueba` y `gratis` (histórico) 0; `una_sucursal` y `pago` nulo (precio a conversar, se acuerda por empresa) |
 | `vigente_desde` | `timestamptz` | no | La versión vigente de un `codigo` es la de mayor `vigente_desde` ≤ ahora, leída solo con `app.plan_vigente(codigo)` (RF-BD-020.CA3) |
 | `motivo` | `text` | sí | |
 | [AI] | | | |
@@ -605,6 +764,7 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `forma_cobro` | `text` | sí | Enum: `transferencia`, `factura`, `en_linea`. CHECK `forma_cobro IS DISTINCT FROM 'en_linea'` hasta la etapa 4 |
 | `activado_por` | `uuid` | sí | FK `usuario` (super-admin) |
 | `solicitud_plan_pago_id` | `uuid` | sí | FK `solicitud_plan_pago` |
+| `vence_en` | `timestamptz` | sí | Término de la prueba; solo en el plan `prueba` (decisión del fundador, 17-11-2026; 00 §7.2). CHECK `vence_en > desde` |
 | `motivo` | `text` | sí | |
 
 **`solicitud_plan_pago`** · [T] [AE] · RLS: E, Sp, Pl
@@ -619,6 +779,12 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `sucursales_estimadas` | `smallint` | sí | CHECK ≥ 1 |
 | `fecha_llamada` | `date` | sí | La hora va en `notas` |
 | `notas_cliente` | `text` | sí | Hasta 1.000 caracteres. Las escribe el Administrador al pedir el plan (01 RF-PLAT-070.CA1); visibles para A y P |
+| `plan_codigo` | `text` | no | `una_sucursal`, `pago` (Premium) o `corporativo`, por defecto `pago`. El plan que eligió la empresa (decisiones del fundador del 17-11-2026 y del 18-11-2026; 00 §7.2) |
+| `periodicidad` | `text` | no | Enum: `mensual`, `anual`. Defecto `mensual` (01 RF-PLAT-073.CA4) |
+| `condiciones` | `jsonb` | sí | El precio en UF que vio la empresa al contratar (copia de `precios_planes` del plan) |
+| `transferencia_confirmar_antes_de` | `timestamptz` | sí | En «1 sucursal»: hasta cuándo tiene el fundador para confirmar la transferencia |
+| `transferencia_confirmada_en` | `timestamptz` | sí | |
+| `transferencia_confirmada_por` | `uuid` | sí | FK `usuario` |
 | `notas` | `text` | sí | Nota interna del super-admin (la API no la devuelve a la empresa) |
 | `motivo_descarte` | `text` | sí | Enum 00 §5.1: `no_responde`, `no_califica`, `precio`, `prefiere_gratis`, `retirada_por_cliente`, `otro`. CHECK: no nulo si `estado = 'descartada'` |
 | `motivo_descarte_texto` | `text` | sí | CHECK: no nulo si `motivo_descarte = 'otro'` (01 RF-ADM-011.CA5) |
@@ -670,8 +836,8 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
-| `empresa_id` | `uuid` | sí | FK `empresa`; nulo en alertas de toda la plataforma |
-| `tipo` | `text` | no | Enum 00 §5.1: `sin_carga`, `corrida_fallida`, `tope_ia`, `limite_alcanzado`, `borrado_solicitado`, `borrado_fallido` (01); `feriados_faltantes` (02); `precio_ia_faltante` (05); `cola_atrasada`, `respaldo_fallido`, `disco_alto`, `ia_sin_saldo`, `gasto_ia_alto` (06); `conector_fallido` [E2] y `pago_fallido` [E4] los agrega la migración de su etapa. Único parcial `(empresa_id, tipo) NULLS NOT DISTINCT WHERE estado = 'abierta'`, para que tampoco se dupliquen las alertas de toda la plataforma |
+| `empresa_id` | `uuid` | sí | FK `empresa`; nulo en alertas de toda la plataforma. Defecto `app.empresa_actual()`, para que el trabajador cree la alerta de su empresa sin nombrarla (RF-BD-006.CA4; plan B1, Tarea 3, decisión 3e) |
+| `tipo` | `text` | no | Enum 00 §5.1: `sin_carga`, `corrida_fallida`, `tope_ia`, `limite_alcanzado`, `borrado_solicitado`, `borrado_fallido` (01); `feriados_faltantes` (02); `precio_ia_faltante` (05); `cola_atrasada`, `respaldo_fallido`, `disco_alto`, `ia_sin_saldo`, `gasto_ia_alto` (06); `correo_oc_pausado` (04 RF-COM-024.CA4; plan B1, Tarea 3, decisión 3e); `conector_fallido` [E2] y `pago_fallido` [E4] los agrega la migración de su etapa. Único parcial `(empresa_id, tipo) NULLS NOT DISTINCT WHERE estado = 'abierta'`, para que tampoco se dupliquen las alertas de toda la plataforma |
 | `detalle` | `jsonb` | no | Solo fechas, conteos, códigos y valores de uso y límite; nunca datos comerciales (01 RF-ADM-030.CA5) |
 | `estado` | `text` | no | Enum 00 §6.8: `abierta`, `atendida` |
 | `abierta_en` | `timestamptz` | no | Defecto `now()` |
@@ -682,6 +848,8 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `nota` | `text` | sí | Nota del super-admin, o "Se resolvió sola" en un cierre del sistema |
 | `creado_en` | `timestamptz` | no | |
 
+Índices: `(empresa_id, abierta_en DESC)` (06 RF-SEG-001.CA7; plan B1, Tarea 3, decisión 3e).
+
 **`configuracion_plataforma`** · solo inserción · RLS: G
 
 | Columna | Tipo | Nulo | Regla |
@@ -691,6 +859,74 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `vigente_desde` | `timestamptz` | no | Único `(clave, vigente_desde)`. Valor vigente: el de mayor `vigente_desde` ≤ `now()` |
 | `motivo` | `text` | no | |
 | [AI] | | | |
+
+**`integracion_plan_pago`** · [AE] · RLS: solo plataforma (`integracion_plan_pago_plataforma`) · PK `empresa_id` [PROPUESTA, prototipo B2]
+
+La integración a mano del sistema de ventas que hace el fundador mientras la solicitud de plan Pago está en `integrando` (decisión del fundador, 13-11-2026). La empresa no la ve. La reemplaza el conector de la etapa 2 (RF-BD-040).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `empresa_id` | `uuid` | no | PK y FK `empresa` |
+| `avance` | `text` | no | Enum: `pendiente`, `en_curso`, `lista`. Marca de seguimiento, no máquina de 00 §6 |
+| `notas` | `text` | sí | Hasta 2.000 caracteres; nunca va a la auditoría |
+| `avance_cambiado_en` | `timestamptz` | no | |
+| [AE] | | | |
+
+**`agenda_configuracion`** · [AE] · RLS: escribe solo plataforma (`agenda_configuracion_plataforma`); la lee cualquier contexto (`agenda_configuracion_lee`: no es de ninguna empresa y el cliente la necesita para sus horarios) · Sin `empresa_id` · Una fila (`id = 1`) [PROPUESTA, prototipo, 20-11-2026]
+
+La agenda propia del fundador para la reunión de puesta en marcha (01 RF-PLAT-074). TODO(definitiva): sincronizar con su Google Calendar u Outlook.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `id` | `smallint` | no | PK, siempre 1 |
+| `duracion_minutos` | `smallint` | no | 15 a 240; por defecto 45 |
+| `margen_minutos` | `smallint` | no | 0 a 120; por defecto 15. Tiempo libre después de cada reunión |
+| `anticipacion_minima_horas` | `smallint` | no | 0 a 720; por defecto 24 |
+| `anticipacion_maxima_dias_corridos` | `integer` | no | 1 a 90; por defecto 21 |
+| `cambio_hasta_horas` | `smallint` | no | 0 a 168; por defecto 12. Hasta cuántas horas antes el cliente reprograma o cancela |
+| `enlace_videollamada` | `text` | sí | `https://`, hasta 300 caracteres. Fijo (Meet, Teams o Zoom); se copia a cada reunión |
+| `zona_horaria` | `text` | no | Siempre `America/Santiago` |
+
+**`agenda_franja`** · [AI] · RLS: escribe solo plataforma; la lee cualquier contexto (`agenda_franja_lee`) · Sin `empresa_id`
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `dia_semana` | `smallint` | no | ISO, 1 (lunes) a 7 (domingo) |
+| `hora_inicio`, `hora_fin` | `time` | no | Hora de Santiago; `hora_fin` > `hora_inicio`. Único `(dia_semana, hora_inicio)`; la API rechaza franjas que se pisan |
+
+**`agenda_bloqueo`** · [AI] · RLS: solo plataforma · Sin `empresa_id`
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `fecha_desde`, `fecha_hasta` | `date` | no | `fecha_hasta` ≥ `fecha_desde`. Días sin reuniones (vacaciones); los feriados nacionales e irrenunciables de `feriado` se saltan solos |
+| `motivo` | `text` | sí | Hasta 200 caracteres |
+
+**`plantilla_whatsapp_aprobada`** · [AI] · RLS: solo plataforma · Sin `empresa_id` · Revisión `d2e4f6a8b0c3` (B10)
+
+Las plantillas de `infra/whatsapp/plantillas.json` que el fundador marcó en el panel como aprobadas por Meta. No cambia el envío:
+es la lista que él lleva para saber qué falta.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `plantilla` | `text` | no | Único; `^[a-z0-9_]+$` y hasta 512 caracteres, el nombre de la plantilla en Meta |
+
+**`reunion`** · [T] [AE] · RLS: E, Sp, Pl (y `reunion_plataforma_lee` para el trabajador) · Máquina `agendada → cancelada` (00 §6.8)
+
+La reunión de puesta en marcha de una contratación Premium o Corporativo (01 RF-PLAT-074).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `solicitud_plan_pago_id` | `uuid` | no | FK `(empresa_id, solicitud_plan_pago_id)`. Único parcial `uq_reunion_vigente (solicitud_plan_pago_id) WHERE estado = 'agendada'` |
+| `estado` | `text` | no | `agendada`, `cancelada` |
+| `inicia_en`, `termina_en` | `timestamptz` | no | `termina_en` > `inicia_en` |
+| `bloqueo` | `tstzrange` | no | `[inicia_en, termina_en + margen)`. `ex_reunion_sin_choque EXCLUDE USING gist (bloqueo WITH &&) WHERE estado = 'agendada'`: dos reuniones agendadas nunca se pisan, también entre empresas y con dos clientes a la vez (23P01 → 409 `HORARIO_NO_DISPONIBLE`). Los horarios libres no leen `reunion` con la RLS del cliente: usan `app.agenda_ocupados` (§3.3.4), que solo devuelve rangos |
+| `persona_nombre`, `persona_correo` | `text`, `correo` | no | Quién asiste por la empresa |
+| `enlace_videollamada` | `text` | sí | Copia del de la agenda al agendar |
+| `secuencia` | `integer` | no | `SEQUENCE` del `.ics`: sube al reprogramar y al cancelar (el `UID` es `reunion-<id>@abasto`) |
+| `recordatorio_enviado_en` | `timestamptz` | sí | Lo marca el trabajador `agenda.recordatorios` 24 horas antes; reprogramar lo borra |
+| `reprogramada_en`, `cancelada_en` | `timestamptz` | sí | |
+| `cancelada_por` | `uuid` | sí | FK `usuario` |
+| `motivo_cancelacion` | `text` | sí | Hasta 300 caracteres |
 
 #### 3.4.2 Maestros
 
@@ -757,6 +993,9 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `nombre` | `text` | no | |
 | `rut` | `rut` | sí | |
 | `correo_pedidos` | `correo` | sí | Destino del correo de la OC |
+| `canal_pedido` | `text` | no | Enum: `correo`, `whatsapp`, `portal`; por defecto `correo`. Por dónde sale la OC aprobada (04 RF-COM-025, decisión del fundador del 18-11-2026) |
+| `whatsapp_pedidos` | `text` | sí | WhatsApp de pedidos en E.164. CHECK `~ '^\+[1-9][0-9]{7,14}$'` |
+| `portal_url` | `text` | sí | Portal B2B del proveedor. CHECK `~ '^https?://'` y hasta 500 caracteres. Abasto no entra al portal (TODO(definitiva): servicio aparte) |
 | `telefono` | `text` | sí | |
 | `es_importado` | `boolean` | no | Defecto `false` |
 | `monto_minimo_clp`, `costo_flete_clp` | `monto_clp` | sí | CHECK ≥ 0 |
@@ -954,6 +1193,41 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `activo` | `boolean` | no | Defecto `true` |
 | `ultimo_uso_en` | `timestamptz` | sí | |
 
+**`carga_previa`** · [T] [AE] · RLS: E, Sp · [PROPUESTA, prototipo; TODO(definitiva): pasa a ser `carga_archivo` con el archivo en el almacenamiento]
+
+Carga en dos pasos del prototipo (02 RF-DAT-040 a RF-DAT-046): el archivo espera aquí mientras la persona revisa el mapeo, la limpieza y los duplicados; nada se guarda en los hechos sin confirmar. Máquina: `subiendo → analizando → lista → confirmando → confirmada | rechazada`, `lista | rechazada → analizando`, `confirmando → lista`, y `subiendo | lista | rechazada → descartada`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `tipo` | `text` | no | `proveedores`, `productos`, `ventas`, `stock` |
+| `nombre_archivo` | `text` | no | ≤ 255 |
+| `tamano_bytes` | `bigint` | no | > 0 y ≤ `carga_tamano_max_mb` |
+| `partes_esperadas` | `integer` | no | 1 a 1000 |
+| `estado` | `text` | no | Máquina de arriba |
+| `progreso` | `smallint` | no | 0 a 100 |
+| `analisis` | `jsonb` | sí | Último análisis sin las filas: hojas, columnas con origen, limpieza, duplicados, errores, vista previa |
+| `resultado` | `jsonb` | sí | Lo que dejó la confirmación |
+| `mensaje_error` | `text` | sí | Por qué no se pudo leer |
+
+**`carga_parte`** · [T] · RLS: E, Sp, H (su `carga_previa`) · [PROPUESTA, prototipo]
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `carga_previa_id` | `uuid` | no | FK `carga_previa`, borrado en cascada |
+| `numero` | `integer` | no | ≥ 0; único `(carga_previa_id, numero)` |
+| `contenido` | `bytea` | no | Hasta 1 MB (el tope de cuerpo de 06 RF-SEG-018.CA4) |
+| `creado_en` | `timestamptz` | no | |
+
+**`mapeo_columna`** · [T] [AE] · RLS: E, Sp · [PROPUESTA, prototipo; TODO(definitiva): `mapeo_columnas` con `firma_encabezados`]
+
+Un encabezado confirmado por la empresa, para proponerlo en la próxima carga aunque cambien las demás columnas (02 RF-DAT-046.CA4).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `tipo` | `text` | no | Igual que `carga_previa.tipo` |
+| `encabezado` | `text` | no | Normalizado (02 §3.4.2), `^[a-z0-9]{1,200}$`; único `(empresa_id, tipo, encabezado)` |
+| `campo` | `text` | sí | Campo canónico de 02 §3.4.1; nulo = "No usar esta columna" |
+
 **`mapeo_documento`** · [T] [AE] [BL] · RLS: E, Sp
 
 | Columna | Tipo | Nulo | Regla |
@@ -1021,6 +1295,40 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 
 Índices: `(empresa_id, sucursal_id, producto_id, fecha_datos) WHERE reemplazada_por_carga_id IS NULL`.
 
+**`conector`** · [T] [AE] · RLS: E, Sp, Pl-L · [PROPUESTA, prototipo: 02 RF-DAT-200 a RF-DAT-204]
+
+El sistema de ventas y stock del cliente conectado (uno por empresa y tipo). Lo que trae entra por el mismo camino de la carga de Excel.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `tipo` | `text` | no | `bsale`, `defontana`, `archivo`, `webhook`; único `(empresa_id, tipo)` |
+| `nombre` | `text` | no | 1 a 80 caracteres |
+| `activo` | `boolean` | no | Pausado = no se sincroniza ni recibe envíos; también al bajar a un plan sin `conectores` |
+| `credenciales_cifradas` | `bytea` | sí | AES-GCM con datos asociados `empresa:conector`; nunca sale de la API |
+| `credenciales_pista` | `text` | sí | Últimos 4 caracteres, ≤ 20 |
+| `configuracion`, `mapeo_sucursales`, `avance` | `jsonb` | no | Sin secretos; `avance` es el cursor por tipo de dato (`ventas_hasta` no pasa la venta omitida más antigua) |
+| `frecuencia_minutos` | `integer` | no | 15 a 1440 |
+| `proxima_ejecucion_en`, `ultima_ejecucion_en`, `ultima_exitosa_en`, `conexion_probada_en` | `timestamptz` | sí | |
+| `fallas_seguidas` | `smallint` | no | ≥ 0; desde `conector_fallas_seguidas_alerta` abre la alerta `conector_fallando` |
+| `ultimo_error` | `text` | sí | ≤ 500, en palabras para la persona |
+
+**`conector_ejecucion`** · [T] [AI] · RLS: E, Sp, H · [PROPUESTA, prototipo: 02 RF-DAT-204.CA1]
+
+La bitácora visible de cada sincronización, prueba o envío del receptor.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `conector_id` | `uuid` | no | FK `conector` (borrado en cascada) |
+| `disparo` | `text` | no | `programada`, `manual`, `webhook`, `prueba` |
+| `resultado` | `text` | no | `en_curso`, `exitosa`, `parcial`, `fallida`, `esperando_mapeo`; una `en_curso` de más de 30 minutos se cierra como `fallida` |
+| `intentos` | `smallint` | no | ≥ 1 |
+| `clave_idempotencia` | `text` | sí | ≤ 200; única `(conector_id, clave_idempotencia)`; un envío fallido la libera |
+| `iniciada_en`, `terminada_en` | `timestamptz` | no / sí | |
+| `detalle` | `jsonb` | no | Leídas, guardadas, omitidas y avisos por tipo de dato |
+| `mensaje_error` | `text` | sí | ≤ 500 |
+
+Índices: `(empresa_id, conector_id, iniciada_en DESC)`.
+
 ##### RF-BD-013 · Hechos versionados por carga y vistas del contrato C1
 
 - **Etapa:** 1 · **Plan:** Ambos
@@ -1069,7 +1377,7 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `carga_id` | `uuid` | sí | FK `carga_archivo` (OC externa) |
 | `monto_total_clp` | `monto_clp` | no | Defecto 0. Trigger (CA7) |
 | `fecha_envio`, `fecha_confirmada` | `date` | sí | |
-| `medio_envio` | `text` | sí | Enum: `pdf`, `excel`, `correo`, `externo` |
+| `medio_envio` | `text` | sí | Enum: `pdf`, `excel`, `correo`, `externo`, `whatsapp`, `portal` (04 RF-COM-025) |
 | `enviada_por`, `aprobada_por` | `uuid` | sí | FK `usuario` |
 | `enviada_en`, `aprobada_en`, `cerrada_en`, `anulada_en` | `timestamptz` | sí | |
 | `motivo_rechazo`, `motivo_anulacion` | `text` | sí | |
@@ -1080,6 +1388,13 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `correo_estado` | `text` | sí | Enum 00 §5.3: `pendiente`, `enviado`, `fallido`, `rebotado`. `rebotado` reemplaza a `tiene_rebote_correo` de 04 (RF-COM-011.CA6) |
 | `correo_enviado_en` | `timestamptz` | sí | |
 | `correo_error` | `text` | sí | Código y texto del proveedor de correo, sin datos personales |
+| `aprobacion_token_hash` | `text` | sí | SHA-256 del enlace de aprobación de un solo uso (05 RF-ABA-146); nunca el token. Único si no es nulo |
+| `aprobacion_token_vence_en` | `timestamptz` | sí | Vencimiento del enlace; nulo junto con el hash |
+| `proveedor_enlace_hash` | `text` | sí | SHA-256 del nonce del último enlace firmado que recibió el proveedor (04 RF-COM-026); nunca el enlace. El enlace solo sirve si su nonce es este |
+| `proveedor_confirmada_en` | `timestamptz` | sí | El proveedor confirmó la fecha por su enlace. CHECK: nulo junto con `proveedor_fecha_entrega` |
+| `proveedor_fecha_entrega` | `date` | sí | La fecha que confirmó o propuso el proveedor. No cambia cantidades ni saldo |
+| `proveedor_despachada_en` | `timestamptz` | sí | El proveedor marcó "despachado". CHECK: solo con `proveedor_confirmada_en` |
+| `portal_cargada_en` | `timestamptz` | sí | La persona pulsó "Ya lo cargué" en una OC de un proveedor con portal (04 RF-COM-025.CA3) |
 
 Índices: `(empresa_id, estado)`, `(empresa_id, proveedor_id, estado)`, `(empresa_id, sucursal_destino_id, estado)`, parcial `(empresa_id) WHERE es_atrasada`.
 
@@ -1149,13 +1464,13 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 |---|---|---|---|
 | `numero` | `integer` | no | Correlativo por empresa. Único `(empresa_id, numero)` |
 | `sucursal_origen_id`, `sucursal_destino_id` | `uuid` | no | FK `sucursal`. CHECK distintos |
-| `estado` | `text` | no | Enum 00 §6.2: `borrador`, `enviado`, `recibido`, `anulado` |
+| `estado` | `text` | no | Enum 00 §6.2: `borrador`, `aprobado`, `en_preparacion`, `enviado`, `recibido_parcial`, `recibido`, `anulado` (decisión del fundador del 18-11-2026) |
 | `tipo` | `text` | no | Enum: `reparto_central`, `entre_sucursales` |
 | `corrida_id` | `uuid` | sí | FK `corrida_motor` |
 | `fecha_envio`, `fecha_recepcion` | `date` | sí | |
 | `tiene_diferencia`, `es_atrasado` | `boolean` | no | Defecto `false` |
-| `enviado_por`, `recibido_por` | `uuid` | sí | FK `usuario` |
-| `enviado_en`, `recibido_en` | `timestamptz` | sí | |
+| `aprobado_por`, `preparado_por`, `enviado_por`, `recibido_por` | `uuid` | sí | FK `usuario`. Nuevos `aprobado_por` y `preparado_por` (18-11-2026) |
+| `aprobado_en`, `preparado_en`, `enviado_en`, `recibido_en` | `timestamptz` | sí | |
 | `motivo_anulacion`, `notas` | `text` | sí | |
 
 Índices: `(empresa_id, estado)`, `(empresa_id, sucursal_destino_id, estado)`, `(empresa_id, sucursal_origen_id, estado)`.
@@ -1167,10 +1482,23 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 | `traslado_id` | `uuid` | no | FK `traslado`. Único `(traslado_id, producto_id)` |
 | `producto_id` | `uuid` | no | FK `producto` |
 | `cantidad_sugerida` | `cantidad` | sí | Lo que sugirió 03 (nombre canónico de 00 §5.3; reemplaza a `cantidad_propuesta`) |
-| `cantidad_enviada`, `cantidad_recibida` | `cantidad` | sí | CHECK ≥ 0 |
+| `cantidad_enviada`, `cantidad_recibida` | `cantidad` | sí | CHECK ≥ 0. `cantidad_enviada` es lo que se va a mandar hasta `enviado` y lo que salió desde ahí; `cantidad_recibida` suma las filas de `traslado_recepcion` |
+| `costo_unitario_clp` | `monto_clp` | sí | Nuevo (18-11-2026): el costo del producto al crear la línea, para el valor del traslado y la plata liberada de 04 RF-TRA-009 |
 | `motivo_cambio` | `text` | sí | Catálogo de motivos de cambio de 04 §3.0 |
 | `motivo_cambio_texto` | `text` | sí | CHECK: no nulo si `motivo_cambio = 'OTRO'` |
 | `resultado_traslado_id` | `uuid` | sí | FK `resultado_traslado` |
+
+**`traslado_recepcion`** · [T] [AI] · RLS: E, Sp, H · Nueva (decisión del fundador del 18-11-2026)
+
+Cada recepción de una línea con su fecha: un traslado se puede recibir en partes (`recibido_parcial`), y lo recibido después de la última foto de stock del destino sigue contando como tránsito, igual que en la OC (00 §4.3).
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `traslado_id` | `uuid` | no | FK `traslado` |
+| `traslado_linea_id` | `uuid` | no | FK `traslado_linea` |
+| `producto_id` | `uuid` | no | FK `producto`. Igual al de la línea |
+| `fecha_recepcion` | `date` | no | No futura ni anterior a `fecha_envio` |
+| `cantidad` | `cantidad` | no | CHECK > 0 |
 
 ##### RF-BD-015 · Vistas del contrato C5 (estado de compras)
 
@@ -1178,7 +1506,7 @@ El registro crea la fila de la empresa. Una sucursal sin fila usa la de la empre
 - **Descripción:** el motor lee el estado de compras y traslados solo por vistas fijas, para que tránsito y "ya en borrador" tengan una sola definición física, igual a la de 00 §4.3.
 - **Criterios de aceptación:**
   1. **CA1 (ubicuo).** Abasto debe crear `abasto.v_oc_linea_en_transito` con las líneas de OC en estado `enviada` o `recepcion_parcial` con `saldo > 0`, con `producto_id`, `sucursal_destino_id`, `proveedor_id`, `saldo`, `fecha_envio`, `fecha_esperada`, `es_atrasada` y `orden_compra_id`.
-  2. **CA2 (ubicuo).** Abasto debe crear `abasto.v_traslado_en_transito` con las líneas de traslados `enviado` (cantidad enviada por recibir hacia el destino).
+  2. **CA2 (ubicuo).** Abasto debe crear `abasto.v_traslado_en_transito` con las líneas de traslados `aprobado` y `en_preparacion` (cantidad a enviar, comprometida en el origen) y `enviado` y `recibido_parcial` (cantidad enviada por recibir hacia el destino), con origen, destino, producto y cantidad (decisión del fundador del 18-11-2026).
   3. **CA3 (ubicuo).** Abasto debe crear `abasto.v_producto_ya_en_borrador` con los pares producto × sucursal de destino que tienen una línea con cantidad > 0 en una OC `borrador`, `por_aprobar` o `aprobada`.
   4. **CA4 (si no deseado).** Si una OC está en `borrador`, `por_aprobar`, `aprobada`, `cerrada`, `cerrada_con_faltante` o `anulada`, entonces sus líneas no deben aparecer en `v_oc_linea_en_transito`.
   5. **CA5 (ubicuo).** Las tres vistas deben tener `security_invoker = true`.
@@ -1529,6 +1857,39 @@ La versión 1 se crea al crear la empresa, con los valores por defecto de 00 §8
 
 Índices: `(empresa_id, instante)`.
 
+**`reserva_ia`** · [T] · RLS: E, Sp · Revisión `a7c9e1b3d5f0` (B10)
+
+Lo que aparta del tope de IA cada pregunta en curso antes de llamar al modelo; se borra al terminar. La comparten todas las copias
+de la API (reemplaza la reserva en memoria). Solo `SELECT`, `INSERT` y `DELETE` para `abasto_api`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `monto_usd` | `numeric(12,6)` | no | CHECK > 0 |
+| `creado_en` | `timestamptz` | no | Defecto `now()` |
+| `vence_en` | `timestamptz` | no | CHECK > `creado_en`. Una reserva vencida no cuenta (la copia se cayó a mitad de la llamada) |
+
+Índices: `(empresa_id, vence_en)`.
+
+**`aviso_canal`** · [T] · RLS: E, Sp · Revisión `c4e6a8b0d2f3` (B10)
+
+Cada aviso de aprobación de Abastín que salió por WhatsApp o Teams a un destino verificado, con su referencia de un solo uso (va
+en los botones «Dale» y «No»). La respuesta del webhook se aplica con `UPDATE ... WHERE respondido_en IS NULL`: un mensaje
+reenviado o un reintento de Meta no aprueba dos veces. `abasto_api` solo actualiza `respondido_en`, `respuesta` y `mensaje_externo`.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `usuario_id` | `uuid` | no | FK `(empresa_id, usuario_id)` a `membresia` |
+| `orden_compra_id` | `uuid` | no | FK `(empresa_id, orden_compra_id)` a `orden_compra` |
+| `canal` | `text` | no | Enum: `whatsapp`, `teams` |
+| `destino_hash` | `text` | no | El de `canal_persona` al enviar |
+| `referencia_hash` | `text` | no | SHA-256 de la referencia del botón. Único |
+| `vence_en` | `timestamptz` | no | La vigencia del enlace de aprobación (48 h). CHECK > `creado_en` |
+| `respondido_en` | `timestamptz` | sí | Con `respuesta` |
+| `respuesta` | `text` | sí | Enum: `dale`, `no` |
+| `mensaje_externo` | `text` | sí | Id del mensaje en Meta (`wamid`) o de la actividad de Teams |
+
+Índices: `(canal, destino_hash)` sin responder, `(empresa_id, orden_compra_id)`.
+
 **`onboarding`** · [T] [AE] · RLS: E, Sp · PK `empresa_id` · Dueño del significado: 05 RF-ABA-012
 
 | Columna | Tipo | Nulo | Regla |
@@ -1670,7 +2031,7 @@ La escribe el comando de evaluación en contexto de plataforma; solo la lee el s
 | `usuario_id` | `uuid` | no | FK `usuario`. Único `(usuario_id, clave)` |
 | `clave` | `text` | no | Valor del encabezado `Idempotency-Key` (UUID) |
 | `metodo`, `ruta` | `text` | no | Método y plantilla de la ruta con sus ids |
-| `hash_cuerpo` | `text` | no | SHA-256 del cuerpo canónico |
+| `hash_cuerpo` | `text` | no | SHA-256 del cuerpo canónico y del `If-Match` (decisión T9-3 del plan B1) |
 | `estado` | `text` | no | Enum: `en_curso`, `completada` |
 | `codigo_http` | `smallint` | sí | |
 | `respuesta` | `jsonb` | sí | Cuerpo de la respuesta guardada |
@@ -1704,6 +2065,7 @@ La escribe el comando de evaluación en contexto de plataforma; solo la lee el s
 | `ia_tope_usd` | `numeric(10,2)` | no | `limite(empresa, 'ia_tope_mensual_usd')` |
 | `solicitud_plan_pago_estado` | `text` | sí | Estado de la solicitud no terminal, si existe |
 | `compradores_activos`, `encargados_activos` | `integer` | no | Membresías activas por rol (01 RF-ADM-003.CA1) |
+| `whatsapp_conectados` | `integer` | no | Personas con WhatsApp verificado en `canal_persona` (B10, revisión `d2e4f6a8b0c3`); solo el conteo, nunca el número |
 | `cargas_cuarentena_30_dias_corridos` | `integer` | no | Cargas en cuarentena de los últimos 30 días corridos |
 | `ultima_corrida_estado`, `ultima_corrida_fecha_datos` | `text`, `date` | sí | Estado y fecha de datos de la última corrida diaria o manual |
 | `salud_datos_color` | `text` | sí | `verde`, `amarillo` o `rojo`: color de la insignia de salud de datos de la empresa (04 RF-IND-009.CA2, RF-IND-016) [PROPUESTA] |
@@ -1813,13 +2175,37 @@ Cada cambio de `solicitud_privacidad` escribe `privacidad.solicitud_atendida` en
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** lo que sirve de evidencia no se puede cambiar: la auditoría, las versiones de configuración y de los planes, el consumo de IA y el panel congelado. Lo que cambia con el tiempo se versiona sin pisar: políticas por cierre, hechos por carga, resultados por corrida. Las recepciones no son de solo inserción porque 04 permite corregirlas mientras la OC sigue abierta (RF-COM-016); cada corrección queda en la auditoría.
 - **Criterios de aceptación:**
-  1. **CA1 (ubicuo).** Las tablas de solo inserción deben ser `auditoria`, `configuracion_motor`, `configuracion_plataforma`, `plan`, `consumo_ia` y `linea_base_panel`; los roles en ejecución no deben tener `UPDATE` ni `DELETE` sobre ellas, y cada una debe tener el trigger `app.prohibir_cambio` (mensaje `TABLA_SOLO_INSERCION`), que permite `DELETE` solo cuando `current_user` es `abasto_puerta` (dentro de `app.purgar_auditoria` o de `app.eliminar_datos_empresa_lote`), para que tampoco el dueño las cambie sin desactivarlo en una migración revisada.
+  1. **CA1 (ubicuo).** Las tablas de solo inserción deben ser `auditoria`, `configuracion_motor`, `configuracion_plataforma`, `plan`, `consumo_ia` y `linea_base_panel`; los roles en ejecución no deben tener `UPDATE` ni `DELETE` sobre ellas, y cada una debe tener el trigger `app.prohibir_cambio` (mensaje `TABLA_SOLO_INSERCION`), que permite `DELETE` solo cuando `current_user` es `abasto_puerta` (dentro de `app.purgar_auditoria` o de `app.eliminar_datos_empresa_lote`), para que tampoco el dueño las cambie sin desactivarlo en una migración revisada; el trigger rechaza también `TRUNCATE` (disparador por sentencia `<tabla>_prohibir_vaciado`), que no dispara los triggers por fila y que el dueño tiene (plan B1, Tarea 4).
   2. **CA2 (ubicuo).** Las tablas versionadas deben seguir su mecanismo: `configuracion_motor` por `version`; `configuracion_plataforma` y `plan` por `vigente_desde`; `politica_asignada` por `vigente_hasta` y `reemplaza_a_id`; `venta`, `foto_stock` y `comprometido` por `carga_id`, `carga_cobertura` y `reemplazada_por_carga_id`; `resultado_motor`, `resultado_motor_explicacion`, `resultado_traslado` y `plazo_medido` por `corrida_id`; `linea_base` inmutable al congelarse.
   3. **CA3 (ubicuo).** Para leer "lo vigente" la API y el trabajador deben usar una sola función o vista por tabla versionada (`app.configuracion_vigente(clave)`, `app.plan_vigente(codigo)`, la versión mayor vigente de `configuracion_motor`, `vigente_hasta IS NULL`, las vistas de C1, `empresa.corrida_vigente_id`), y ninguna consulta debe reimplementar esa regla.
   4. **CA4 (si no deseado).** Si hay que corregir un dato de una tabla de solo inserción, entonces la corrección debe ser una fila nueva y nunca un cambio de la fila original: una versión nueva en `configuracion_motor`, `configuracion_plataforma` o `plan`, y en `auditoria` o `consumo_ia` una fila de auditoría que explique la corrección (no se insertan consumos negativos).
   5. **CA5 (ubicuo).** Las únicas excepciones son el borrado de una empresa (RF-BD-030), que se hace solo por la función de puerta `app.eliminar_datos_empresa_lote`, y la purga de `auditoria` por retención, que se hace solo por `app.purgar_auditoria`: borra las filas con `instante` anterior a hoy menos `retencion_auditoria_meses` (24) y conserva el registro mínimo de las empresas eliminadas (06 RF-SEG-023.CA3 y CA7).
 - **Fuentes:** [00 §5] (tablas de hechos versionadas; configuración inmutable); 01 RF-PLAT-060.CA2 y RF-ADM-005.CA3 (versiones de plan); 04 RF-COM-016 (corrección de recepciones); 06 RF-SEG-023 (purga de la auditoría); [ESP Arquitectura] (auditoría de lo importante); [ESP Motor] (configuración versionada); [PMD §2 puntos 9 a 11].
 - **Relacionados:** RF-BD-013; RF-BD-016; RF-BD-021; RF-BD-022.
+
+**Especificación (normativa).** Plan B1, Tarea 4. Las tres funciones son `SECURITY INVOKER` y `SET search_path = ''`. `app.prohibir_cambio` no tiene `EXECUTE` para nadie (solo la usan disparadores); las otras dos, `EXECUTE` solo para `abasto_api` y `abasto_worker`. Cada tabla de solo inserción lleva `<t>_prohibir_cambio` (`BEFORE UPDATE OR DELETE ... FOR EACH ROW`) y `<t>_prohibir_vaciado` (`BEFORE TRUNCATE ... FOR EACH STATEMENT`).
+
+```sql
+CREATE FUNCTION app.prohibir_cambio() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'DELETE' AND current_user = 'abasto_puerta' THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION 'TABLA_SOLO_INSERCION' USING ERRCODE = 'P0001', DETAIL = TG_TABLE_NAME || ': ' || TG_OP;
+END $$;
+
+CREATE FUNCTION app.configuracion_vigente(p_clave text) RETURNS jsonb
+  LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT c.valor FROM abasto.configuracion_plataforma c
+  WHERE c.clave = p_clave AND c.vigente_desde <= now() ORDER BY c.vigente_desde DESC LIMIT 1
+$$;
+
+CREATE FUNCTION app.plan_vigente(p_codigo text) RETURNS SETOF abasto.plan ROWS 1
+  LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT p.* FROM abasto.plan p
+  WHERE p.codigo = p_codigo AND p.vigente_desde <= now() ORDER BY p.vigente_desde DESC LIMIT 1
+$$;
+```
 
 #### RF-BD-021 · Registro de auditoría
 
@@ -1972,14 +2358,14 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** fija qué tabla manda en cada dato y cómo se mantienen iguales: el usuario nace en Better Auth y se copia al dominio; la empresa y la membresía nacen en el dominio y se copian a Better Auth. Las copias las hacen triggers de la base en la misma transacción, así que nunca quedan a medias.
 - **Criterios de aceptación:**
-  1. **CA1 (ubicuo).** Las tablas de Better Auth (`user`, `session`, `account`, `verification`, `organization`, `member`, `invitation`, `twoFactor`, `jwks` y `rateLimit`, 00 §3.2) deben vivir en el esquema `better_auth` con el DDL que genera la CLI de Better Auth para la versión fijada, aplicado por una revisión de Alembic; la migración propia de Better Auth no debe ejecutarse en pruebas ni en producción.
-  2. **CA2 (por evento).** Cuando se inserta o actualiza una fila de `better_auth."user"`, el trigger `app.espejo_usuario` debe crear o actualizar `abasto.usuario` con `auth_user_id = user.id`, `correo = lower(email)`, `nombre = name`, `es_super_admin = (role = 'admin')` y `tiene_2fa = coalesce("twoFactorEnabled", false)`; cuando se borra, debe fijar `usuario.eliminado_en` y desactivar sus membresías.
+  1. **CA1 (ubicuo).** Las tablas de Better Auth (`user`, `session`, `account`, `verification`, `organization`, `member`, `invitation`, `jwks` y `rateLimit`, 00 §3.2, más la tabla propia `bloqueo_ingreso` de `better_auth` (D29), y sin la tabla de la 2FA hasta B10, C3) deben vivir en el esquema `better_auth` con el DDL que genera la CLI de Better Auth para la versión fijada, aplicado por una revisión de Alembic; la migración propia de Better Auth no debe ejecutarse en pruebas ni en producción.
+  2. **CA2 (por evento).** Cuando se inserta o actualiza una fila de `better_auth."user"`, el trigger `app.espejo_usuario` debe crear o actualizar `abasto.usuario` con `auth_user_id = user.id`, `correo = lower(email)`, `nombre = name`, `es_super_admin = (role = 'admin')` y `tiene_2fa = false` (hasta B10 no existe `"twoFactorEnabled"`, C3, y la columna `usuario.tiene_2fa` tampoco: decisión T2-1, así que el trigger no la escribe y la API la responde `false`); al insertar copia además `terminos_version` y `terminos_aceptados_en`, y al actualizar solo si esas dos columnas de `user` cambiaron (decisión 5.3 del plan B1), escribiendo `usuario.terminos_aceptados` en `auditoria` cuando la aceptación copiada no es nula; cuando se borra, debe fijar `usuario.eliminado_en` y desactivar sus membresías.
   3. **CA3 (por evento).** Cuando se inserta o actualiza una `abasto.empresa`, el trigger `app.espejo_organizacion` debe crear o actualizar `better_auth.organization` con `id = empresa.id::text`, `slug = empresa.id::text` y `name = nombre_fantasia`; cuando la empresa queda `eliminada`, debe borrar la organización y sus miembros.
   4. **CA4 (por evento).** Cuando una `abasto.membresia` queda `activa`, el trigger `app.espejo_miembro` debe crear o actualizar `better_auth.member` con `id = membresia.id::text`, `"organizationId" = empresa_id::text`, `"userId" = usuario.auth_user_id` y `role = rol`; cuando queda `desactivada` o se borra, debe borrar el miembro.
-  5. **CA5 (ubicuo).** La web debe exponer de Better Auth solo la lista cerrada de rutas de 06 RF-SEG-033.CA1; toda otra ruta debe responder 404 sin cambiar filas. En particular, debe bloquear las rutas de Better Auth que crean, cambian o borran organizaciones, miembros e invitaciones, y las del plugin admin que suplantan usuarios, los bloquean, cambian su rol o los crean o borran; solo deben quedar habilitadas las de registro, ingreso, sesión, 2FA y cambio de organización activa. `better_auth.invitation` queda sin uso en la etapa 1, y las invitaciones viven solo en `abasto.invitacion`.
-  6. **CA6 (ubicuo).** La marca de super-admin solo debe fijarla el comando `uv run abasto-admin otorgar-super-admin <correo>`, ejecutado por el fundador con el rol `abasto_migraciones`, que fija `user.role = 'admin'` y escribe una fila de auditoría con `actor_tipo = 'sistema'` y `accion = 'usuario.super_admin_otorgado'` (nombre de 01 RF-ADM-001.CA1); ninguna ruta de la API debe poder hacerlo.
+  5. **CA5 (ubicuo).** La web debe exponer de Better Auth solo la lista cerrada de rutas de 06 RF-SEG-033.CA1; toda otra ruta debe responder 404 sin cambiar filas. En particular, debe bloquear las rutas de Better Auth que crean, cambian o borran organizaciones, miembros e invitaciones, y las del plugin admin que suplantan usuarios, los bloquean, cambian su rol o los crean o borran; solo deben quedar habilitadas las de 06 RF-SEG-033.CA1 (registro, ingreso, sesión, contraseña, cambio de organización activa y `jwks`; desde B10, la 2FA, C3). `better_auth.invitation` queda sin uso en la etapa 1, y las invitaciones viven solo en `abasto.invitacion`.
+  6. **CA6 (ubicuo).** La marca de super-admin solo debe fijarla el comando `uv run abasto-admin otorgar-super-admin <correo>`, ejecutado por el fundador con el rol `abasto_migraciones`, que exige correo verificado, ninguna membresía `activa` y a lo más `super_admin_max` cuentas, fija `user.role = 'admin'` y escribe una fila de auditoría con `actor_tipo = 'sistema'`, `canal = 'script'` y `accion = 'usuario.super_admin_otorgado'` (nombre de 01 RF-ADM-001.CA1); ninguna ruta de la API debe poder hacerlo, y la base rechaza con `SUPER_ADMIN_SOLO_POR_COMANDO` (P0001) cualquier inserción o cambio de `user.role` hacia o desde `'admin'` que no venga de `abasto_migraciones` (decisiones 5.2 y 5.10 del plan B1).
   7. **CA7 (si no deseado).** Si la organización activa de la sesión no corresponde a una membresía `activa` del usuario en una empresa no `eliminada`, entonces la API debe responder 403 `SIN_EMPRESA_ACTIVA` aunque Better Auth tenga aún el miembro.
-  8. **CA8 (ubicuo).** Las pruebas de los triggers deben correr contra el DDL generado para la versión fijada; los nombres de columnas de Better Auth de este requisito (`"twoFactorEnabled"`, `"organizationId"`, `"userId"`, `"activeOrganizationId"`) son los de su documentación (sin verificar en la versión fijada) y se ajustan en la misma revisión si difieren.
+  8. **CA8 (ubicuo).** Las pruebas de los triggers deben correr contra el DDL generado para la versión fijada; los nombres de columnas de Better Auth de este requisito (`"organizationId"`, `"userId"`, `"activeOrganizationId"`) son los de su documentación, verificados contra el DDL de la versión fijada (B1 Tarea 1), y se ajustan en la misma revisión si difieren; `reautenticado_en`, `terminos_version` y `terminos_aceptados_en` son columnas adicionales (D15, D29).
 - **Fuentes:** [ESP Arquitectura] ("Login con Better Auth (organizaciones, admin, 2FA)"); [00 §3.2] (correspondencia `organization` ↔ `empresa`, `member` ↔ `membresia`, `invitation` ↔ `invitacion`, `user` ↔ `usuario`); [ESP Roles] (2FA obligatoria del super-admin y de los administradores).
 - **Relacionados:** RF-BD-007; RF-API-002; 06 (técnica de autenticación, 2FA con Google, cookie y validación de la sesión).
 
@@ -2021,11 +2407,11 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** los datos que la plataforma necesita para funcionar (planes, configuración de plataforma, transiciones, feriados) entran por revisiones de datos; los de cada empresa nueva los crea la API al crear la empresa. Los datos de prueba nunca van en las migraciones.
 - **Criterios de aceptación:**
-  1. **CA1 (ubicuo).** Una revisión de datos debe insertar por clave natural la primera versión de los planes `gratis` y `pago` con los valores de 00 §7.2 y de 01 RF-PLAT-060.CA3, las claves P de 00 §8 y de §3.7.1 en `configuracion_plataforma`, todas las transiciones de RF-BD-002.CA1 en `transicion_permitida` y los feriados de Chile desde el 1 de enero del año de (hoy − `historia_ideal_meses`) hasta el 31 de diciembre del año siguiente (02 RF-DAT-021.CA3; contenido y fuente: 02).
-  2. **CA2 (por evento).** Cuando se crea una empresa (registro o alta asistida), la API debe crear en la misma transacción: la fila de `empresa`, la versión 1 de `configuracion_motor` con los valores por defecto de 00 §8, el `calendario` de la empresa, los `correlativo`, el `resumen_empresa`, el `onboarding` (`no_iniciado` en el registro, `no_aplica` en el alta asistida), el `plan_asignado` Gratis y la sucursal inicial y, en el registro, la membresía del Administrador (01 RF-PLAT-010.CA2 y RF-ADM-004.CA1).
+  1. **CA1 (ubicuo).** Una revisión de datos debe insertar por clave natural la primera versión de los planes `gratis` y `pago` con los valores de 00 §7.2 (y la revisión de la prueba de 30 días, la de `prueba`, `una_sucursal` y `pago` Multisucursal, desde `datos/20261117_prueba_30_dias/planes.json`) y de 01 RF-PLAT-060.CA3, las claves P de 00 §8 y de §3.7.1 en `configuracion_plataforma`, todas las transiciones de RF-BD-002.CA1 en `transicion_permitida` y los feriados de Chile desde el 1 de enero del año de (hoy − `historia_ideal_meses`) hasta el 31 de diciembre del año siguiente (02 RF-DAT-021.CA3; contenido y fuente: 02).
+  2. **CA2 (por evento).** Cuando se crea una empresa (registro o alta asistida), la API debe crear en la misma transacción: la fila de `empresa`, la versión 1 de `configuracion_motor` con los valores por defecto de 00 §8, el `calendario` de la empresa, los `correlativo`, el `resumen_empresa`, el `onboarding` (`no_iniciado` en el registro, `no_aplica` en el alta asistida), el `plan_asignado` de la prueba con su término y la sucursal inicial y, en el registro, la membresía del Administrador (01 RF-PLAT-010.CA2 y RF-ADM-004.CA1).
   3. **CA3 (si no deseado).** Si una revisión de datos se aplica dos veces, entonces el resultado debe ser el mismo que aplicarla una vez.
   4. **CA4 (ubicuo).** Los datos de prueba (incluidas las dos empresas que usan las pruebas de aislamiento) deben vivir en `apps/api/pruebas/datos/` (decisión 1 del plan de B0: las rutas de 06 RF-ARQ-002 mandan sobre las de 07) y no deben aplicarse en pruebas ni en producción por una migración.
-- **Fuentes:** [ESP Planes] ("límites y precios guardados como configuración"); [ESP Recorrido] (registro en plan Gratis); [00 §7.2]; [00 §8].
+- **Fuentes:** [ESP Planes] ("límites y precios guardados como configuración"); [ESP Recorrido] (registro en la prueba de 30 días, decisión del fundador del 17-11-2026); [00 §7.2]; [00 §8].
 - **Relacionados:** RF-API-008; 02 (feriados).
 
 ### 3.10 Borrado de una empresa: soporte de datos
@@ -2066,7 +2452,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 - **Etapa:** 1 · **Plan:** Ambos
 - **Descripción:** antes de leer cualquier dato, la API comprueba el token firmado que manda el servidor de la web (06 RF-ARQ-005), resuelve quién llama y en qué empresa trabaja, arma C7 y fija el contexto en la base. El super-admin trabaja en una empresa solo con un acceso de soporte vigente que indica en un encabezado; la empresa sale de ese acceso, nunca de lo que mande el cliente. Quien debe tener 2FA no pasa sin haber dado el segundo factor en esa sesión, aunque haya entrado con Google.
 - **Criterios de aceptación:**
-  1. **CA1 (si no deseado).** Si una solicitud a cualquier ruta distinta de `GET /api/v1/salud`, `/salud/lista`, `/salud/trabajador` y de las rutas Público (token) no trae el token EdDSA de 06 RF-ARQ-005, entonces la API debe responder 401 `NO_AUTENTICADO`; y si lo trae pero falla su firma, `iss`, `aud` o `exp`, o `app.sesion_vigente(sid)` no devuelve fila o devuelve otra empresa activa que la de `emp`, debe responder 401 `SESION_INVALIDA`. La web nunca debe enviar a la API el token de sesión de Better Auth ni su cookie.
+  1. **CA1 (si no deseado).** Si una solicitud a cualquier ruta distinta de `GET /api/v1/salud`, `/salud/lista`, `/salud/trabajador` y de las rutas Público (token) (entre ellas `POST /api/v1/proveedor/pedido/consultar`, `/confirmar` y `/despachar`, 04 RF-COM-026) no trae el token EdDSA de 06 RF-ARQ-005, entonces la API debe responder 401 `NO_AUTENTICADO`; y si lo trae pero falla su firma, `iss`, `aud` o `exp`, o `app.sesion_vigente(sid)` no devuelve fila o devuelve otra empresa activa que la de `emp`, debe responder 401 `SESION_INVALIDA`. La web nunca debe enviar a la API el token de sesión de Better Auth ni su cookie.
   2. **CA2 (por evento).** Cuando llega una solicitud a una ruta de empresa, la API debe resolver el usuario (`usuario.auth_user_id` = `sub`), la empresa activa (`emp`), la membresía `activa`, el rol y las sucursales permitidas, y llamar a `app.fijar_contexto` (RF-BD-004) antes de la primera consulta; si no hay membresía activa en esa empresa, debe responder 403 `SIN_EMPRESA_ACTIVA` (o `MEMBRESIA_DESACTIVADA` si la membresía existe desactivada).
   3. **CA3 (opcional).** Donde la solicitud de un super-admin con `mfa` verdadero traiga el encabezado `X-Abasto-Acceso-Soporte: <acceso_soporte_id>`, la API debe resolverlo con `app.resolver_acceso_soporte`, tomar de ahí la empresa y el alcance, y fijar el contexto con rol `soporte_lectura` o `soporte_escritura`; si la función no devuelve fila, o el usuario no es super-admin, debe responder 403 `ACCESO_SOPORTE_INVALIDO` (o `ACCESO_SOPORTE_TERMINADO` si el acceso venció o fue revocado, 01 RF-ADM-041.CA6). En contexto de soporte, toda ruta que llama al modelo (`POST /api/v1/conversaciones`, `POST /api/v1/conversaciones/{id}/mensajes`, `POST /api/v1/cargas/{id}/proponer_mapeo_abastin`) y la confirmación de propuestas deben responder 403 `SIN_PERMISO` (00 §9; 05 RF-ABA-003.CA2).
   4. **CA4 (si no deseado).** Si una ruta de `/api/v1/plataforma/` la llama un usuario que no es super-admin, entonces la API debe responder 403 `SIN_PERMISO`; si lo es pero su token trae `mfa` falso, 403 `SEGUNDO_FACTOR_REQUERIDO`; si no, debe fijar el contexto de plataforma (`es_plataforma`, rol `plataforma`, sin empresa).
@@ -2111,6 +2497,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `EMPRESA_SUSPENDIDA` | 403 | Empresa `suspendida` | `estado` |
 | `EMPRESA_POR_ELIMINAR` | 403 | Empresa `por_eliminar` | `estado`, `eliminacion_programada_en` |
 | `FUNCION_NO_HABILITADA` | 403 | Función del plan apagada | `funcion` |
+| `PRUEBA_VENCIDA` | 403 | La prueba de 30 días terminó y la empresa no tiene plan de pago: queda en solo lectura; solo se puede pedir plan (`/api/v1/solicitudes_plan_pago`) o autorizar soporte (decisión del fundador, 17-11-2026; 00 §7.2) | — |
 | `SIN_PERMISO` | 403 | El rol no puede hacer esto | `accion` |
 | `SUCURSAL_NO_PERMITIDA` | 403 | Encargado con una sucursal que no es suya en el cuerpo | `sucursal_id` |
 | `SOPORTE_SOLO_LECTURA` | 403 | Escritura con acceso de soporte de lectura | — |
@@ -2130,7 +2517,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `NOMBRE_NO_COINCIDE` | 422 | El nombre escrito no es el nombre de fantasía (01 RF-PLAT-081.CA3) | — |
 | `ENCARGADO_SIN_SUCURSAL` | 422 | Encargado sin ninguna sucursal asignada | — |
 | `TRANSICION_NO_PERMITIDA` | 409 | El estado actual no permite la acción | `estado_actual`, `accion` |
-| `CONFLICTO_UNICIDAD` | 409 | Repite un código o una regla de unicidad | `restriccion` |
+| `CONFLICTO_UNICIDAD` | 409 | Repite un código o una regla de unicidad | `restriccion` (en las sucursales, `sucursal_codigo` o `sucursal_nombre`; decisión T11-3) |
 | `LIMITE_PLAN_EXCEDIDO` | 409 | Se pasaría un límite del plan | `clave`, `limite`, `uso` |
 | `TOPE_IA_ALCANZADO` | 409 | Consumo de IA del mes en el tope | `fraccion_usada` (sin USD para la empresa) |
 | `IDEMPOTENCIA_EN_CURSO` | 409 | La misma clave se está procesando | — |
@@ -2149,6 +2536,9 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `SUCURSAL_CON_DATOS` | 409 | No se puede eliminar una sucursal con datos | — |
 | `BODEGA_CENTRAL_EXISTE` | 409 | La empresa ya tiene una bodega central | — |
 | `SOLICITUD_ABIERTA` | 409 | Ya hay una solicitud de plan de pago no terminal (01 RF-PLAT-070.CA4) | `solicitud_id`, `estado` |
+| `HORARIO_NO_DISPONIBLE` | 409 | El horario elegido para la reunión de puesta en marcha ya no está libre: otro cliente lo tomó o dejó de estar en la agenda (01 RF-PLAT-074.CA3) | — |
+| `CAMBIO_FUERA_DE_PLAZO` | 409 | El cliente quiere cambiar o cancelar su reunión con menos de `cambio_hasta_horas` de anticipación (01 RF-PLAT-074.CA6) | `horas` |
+| `LIMITE_DE_CAMBIOS` | 409 | El cliente llegó al tope de reprogramaciones de su reunión (3) o de reuniones canceladas en la misma solicitud (3): lo ve con el fundador (01 RF-PLAT-074.CA6) | — |
 | `OPERACION_DE_RECUPERACION_RECIENTE` | 409 | Se pide un cambio de correo o un restablecimiento de 2FA dentro de `recuperacion_reciente_dias_corridos` del otro (01 RF-ADM-043.CA6, RF-ADM-044.CA6) | — |
 | `ACCESO_SOPORTE_VIGENTE` | 409 | Ya hay un acceso de soporte `solicitado` o `autorizado` (01 RF-ADM-040.CA3) | `acceso_soporte_id` |
 | `ARCHIVO_DEMASIADO_GRANDE` | 413 | Más de `carga_tamano_max_mb` | `maximo_mb` |
@@ -2221,13 +2611,15 @@ Ejemplo de mensaje: `LIMITE_PLAN_EXCEDIDO` con `clave = limite_usuarios` → "Tu
 | Clave | Rutas o trabajos que la comprueban |
 |---|---|
 | `limite_sucursales` | `POST /api/v1/sucursales`; `PATCH /api/v1/sucursales/{id}` que reactiva |
-| `limite_usuarios` | `POST /api/v1/invitaciones`; `POST /api/v1/membresias/{id}/activar`; `POST /api/v1/invitaciones/{id}/reenviar` de una invitación vencida |
+| `limite_usuarios` | `POST /api/v1/invitaciones`; `POST /api/v1/membresias/{id}/activar`; `POST /api/v1/invitaciones/{id}/reenviar` de una invitación vencida; `POST /api/v1/invitaciones/aceptar`, solo con las membresías activas (01 RF-PLAT-031.CA6) |
 | `limite_productos` | `POST /api/v1/productos`; trabajo `cargas.procesar` al crear productos (conducta al exceder: 02) |
 | `ia_tope_mensual_usd` | `POST /api/v1/conversaciones/{id}/mensajes`; `POST /api/v1/cargas/{id}/proponer_mapeo_abastin`; toda llamada al modelo (conducta: 05) |
-| `red_multisucursal` | Sucursal con rol `bodega_central`; rutas de `rutas_traslado`, `traslados` y `traslados_sugeridos`; el motor apaga la red si es falsa |
+| `red_multisucursal` | Sucursal con rol `bodega_central` (`POST /api/v1/sucursales`); rutas de `rutas_traslado`, `traslados` y `traslados_sugeridos` (`GET /api/v1/traslados_sugeridos`, `GET /api/v1/traslados` y las demás de RF-API-013); el motor apaga la red si es falsa |
 | `abastin_permanente` | No bloquea la creación de conversaciones: `asesor` existe en ambos planes, con tope. Decide, al crear una conversación `asesor`, si se le da el grupo de herramientas Operación (lectura L12 a L16 y propuestas P08 a P10), y los avisos del asesor permanente (05 RF-ABA-003.CA1, RF-ABA-061.CA5, RF-ABA-062.CA6) |
 | `onboarding_conversacional` | `POST /api/v1/conversaciones` con `tipo = 'onboarding'` responde 403 `FUNCION_NO_HABILITADA` si es falsa, si el `onboarding` de la empresa está en `no_aplica` o si `empresa.origen_alta` = `asistida` (05 RF-ABA-003.CA4) |
-| `conectores`, `canales_mensajeria`, `cobro_en_linea` | Rutas de las etapas 2, 3 y 4 (§8) |
+| `conectores` | `GET /api/v1/conectores`, `POST /api/v1/conectores` y las demás rutas de conectores, y el receptor firmado `POST /api/v1/integraciones/entrada/{receptor}/{tipo}` (02 RF-DAT-200 a RF-DAT-204; adelantado en el prototipo el 20-11-2026); trabajo `conectores.sincronizar` |
+| `canales_mensajeria` | `POST /api/v1/abastin/mis_canales/whatsapp` y `POST /api/v1/abastin/mis_canales/teams` (pedir el código del canal de la persona: cada código de WhatsApp es una plantilla pagada; B10, adelantado en el prototipo el 20-11-2026); los canales que ofrece `PUT /api/v1/abastin/aprobacion`; las demás rutas de las etapas 3 y 4 (§8) |
+| `cobro_en_linea` | Rutas de las etapas 3 y 4 (§8) |
 | Solicitud en `integrando` | Toda la tabla: una prueba debe crear una bodega central y una ruta de traslado en una empresa Gratis con su solicitud en `integrando` y comprobar que pasan, y que fallan con `FUNCION_NO_HABILITADA` al descartar la solicitud (CA2) |
 
 ### 3.12 API: mapa de recursos
@@ -2253,36 +2645,45 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `GET /api/v1/salud` | Público | — | — | `{estado, version, esquema}` (`esquema` = revisión de Alembic) | — |
 | `GET /api/v1/salud/lista` | Público | — | — | 200 si la base responde y la revisión de Alembic es la esperada; 503 si no (chequeo de salud de Render, 06 RF-OPS-005.CA2) | — |
 | `GET /api/v1/salud/trabajador` | Público | — | — | 200 si el latido del trabajador tiene ≤ 10 min; 503 si no (06 RF-OPS-005.CA3) | — |
-| `GET /api/v1/sesion` | U | — | — | `usuario {id, correo, nombre, es_super_admin, tiene_2fa}`; `empresa_activa {id, nombre_fantasia, estado, rol, sucursal_ids, plan_codigo, funciones, limites, uso}` o nulo (es lo único de la empresa que ve el Encargado); `empresas [{empresa_id, nombre_fantasia, estado, rol}]`; `acceso_soporte` o nulo; `requiere_2fa`; `terminos_pendientes` | — |
-| `POST /api/v1/usuarios/yo/aceptar_terminos` | U | — | `terminos_version` (igual a `terminos_version_vigente`) | `usuario` | Idem |
-| `PATCH /api/v1/usuarios/yo` | U | — | `nombre` (2 a 80 caracteres) | `usuario`; lo aplica `app.cambiar_nombre_usuario` (01 RF-PLAT-006.CA2) | Rev |
+| `GET /api/v1/sesion` | U | — | — | `usuario {id, correo, nombre, es_super_admin, revision}` (`tiene_2fa` desde B10, C3); `empresa_activa {id, nombre_fantasia, estado, rol, sucursal_ids, plan_codigo, funciones, limites, uso}` o nulo (es lo único de la empresa que ve el Encargado; `limites` y `uso` traen `limite_sucursales`, `limite_usuarios` y `limite_productos`, sin USD, y `uso` es nulo para el Encargado, que no ve toda la empresa; `sucursal_ids` son las sucursales activas que ve ese rol); `empresa_sugerida_id` (la última empresa usada si sigue activa, si no la primera alfabética, solo si no hay `empresa_activa`); `empresa_no_disponible {empresa_id, motivo}` (`membresia_desactivada` o `sin_membresia`) cuando el `emp` del token ya no se puede abrir; `empresas [{empresa_id, nombre_fantasia, estado, rol}]`; `terminos_pendientes`; `terminos_version_vigente`; `requiere_reautenticacion` (D15 del plan B1). `acceso_soporte` desde B2 y `requiere_2fa` desde B10 (C3) | — |
+| `POST /api/v1/sesion/empresa_activa` | U | — | — (sin cuerpo: la web activa la organización con `/organization/set-active` de Better Auth, pide un token con el `emp` nuevo y llama aquí; el `empresa_id` nunca sale del cliente, C7) | La misma salida de `GET /api/v1/sesion`; guarda `usuario.ultima_empresa_id`; 403 `SIN_EMPRESA_ACTIVA` o `MEMBRESIA_DESACTIVADA` si el `emp` no es una membresía activa de la persona; acepta empresas `suspendida` y `por_eliminar` | — |
+| `POST /api/v1/usuarios/yo/aceptar_terminos` | U | — | `terminos_version` (igual a `terminos_version_vigente`; si no, 422 `VALIDACION` con `VALOR_NO_PERMITIDO`) | `usuario`; con la versión que ya tiene responde 200 sin escribir ni auditar | Idem |
+| `PATCH /api/v1/usuarios/yo` | U | — | `nombre` (2 a 80 caracteres) | `usuario {…, revision}` con `ETag`; lo aplica `app.cambiar_nombre_usuario` (01 RF-PLAT-006.CA2) | Rev |
 | `POST /api/v1/cambios_correo/confirmar` | Público (token) | — | `token` en el cuerpo (dirección nueva) | Cambio con `confirmado_nuevo_en` (01 RF-ADM-044) | Idem |
 | `POST /api/v1/cambios_correo/objetar` | Público (token) | — | `token` en el cuerpo ("No fui yo" desde la dirección anterior) | Cambio `cancelado` con `causa_cancelacion = 'no_fui_yo'` | Idem |
 | `POST /api/v1/cambios_correo/{id}/confirmar`, `POST /api/v1/cambios_correo/{id}/rechazar` | A (de una empresa del usuario, distinto del usuario) | — | — | Confirmación o rechazo del Administrador (01 RF-ADM-044); aplica con funciones de puerta | Idem |
 | `GET /api/v1/usuarios/yo/datos` | U | — | — | JSON con perfil, membresías, sesiones activas y aceptaciones de términos (06 RF-SEG-029.CA1) | — |
-| `POST /api/v1/usuarios/yo/eliminar` | U (no super-admin) | — | Reautenticación según 06 RF-SEG-012 | 202; aplica 01 RF-PLAT-008 (409 `ULTIMO_ADMINISTRADOR` si es el único Administrador activo de alguna empresa; 403 `SIN_PERMISO` si es super-admin) | Idem |
-| `POST /api/v1/registro` | U | Crea la empresa en Gratis (409 `YA_TIENE_EMPRESA` si ya tiene una membresía activa) | `nombre_fantasia`, `razon_social`, `rut`, `rubro`, `sucursal_nombre` | 201 `empresa` | Idem |
+| `POST /api/v1/usuarios/yo/eliminar` | U (no super-admin) | — | Reautenticación según 06 RF-SEG-012 (D15 del plan B1) | 202 `{usuario_id, eliminado_en}` sin `Location`; aplica 01 RF-PLAT-008 (409 `ULTIMO_ADMINISTRADOR` con `detalle.empresa_id` si es el único Administrador activo de alguna empresa; 403 `SIN_PERMISO` si es super-admin; 503 `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "correo"` y sin cambios si el aviso «Tu cuenta de Abasto fue eliminada» no sale). Orden: sesión, rol, reautenticación, `Idempotency-Key`, último Administrador, correo, borrado | Idem |
+| `POST /api/v1/registro` | U (no super-admin) | Crea la empresa en la prueba de 30 días, con término en `plan_asignado.vence_en` (409 `YA_TIENE_EMPRESA` si ya tiene una membresía activa) | `nombre_fantasia` (2 a 80 caracteres); `razon_social`, `rut`, `rubro` y `sucursal_nombre` se rechazan con 422 `CAMPO_NO_PERMITIDO` (01 RF-PLAT-010.CA2 y CA6) y la sucursal se llama «Sucursal principal» | 201 `empresa` con `Location: /api/v1/empresa` | Idem |
 | `GET /api/v1/empresa` | A, C, S-L | — | — | `empresa` (sin columnas de borrado ni `motivo_suspension_texto`; para C sin `contrato_encargo_*`). El Encargado no ve los datos de la empresa (01 RF-PLAT-011.CA5) | — |
-| `PATCH /api/v1/empresa` | A, S-E | — | `razon_social`, `nombre_fantasia`, `rut`, `rubro`, `sistema_ventas`, `sistema_ventas_detalle`, `dolor_principal` | `empresa` (422 `RUT_INVALIDO` si el dígito no corresponde) | Rev |
+| `PATCH /api/v1/empresa` | A, S-E | — | `razon_social`, `nombre_fantasia`, `rut`, `rubro`, `sistema_ventas`, `sistema_ventas_detalle` (`dolor_principal` lo llena 05, B7; decisión T11-8) | `empresa` (422 `RUT_INVALIDO` si el dígito no corresponde) | Rev |
 | `POST /api/v1/empresa/solicitar_eliminacion` | A | — | `confirmacion_nombre` (igual a `nombre_fantasia`) y 2FA reciente según 06 | `empresa` en `por_eliminar` con `eliminacion_programada_en` | Idem, Rev |
 | `POST /api/v1/empresa/cancelar_eliminacion` | A | — | — | `empresa` en `activa` | Idem, Rev |
-| `GET /api/v1/sucursales` | A, C, E, S-L | — | Filtros `activa`, `rol` | Lista de `sucursal` (el Encargado solo las suyas) | — |
-| `POST /api/v1/sucursales` | A, S-E | `limite_sucursales`; `bodega_central` exige `red_multisucursal` | `codigo`, `nombre`, `rol`, `vende_al_publico`, `prioridad_reparto`, `region_codigo`, `comuna`, `fecha_apertura`, `direccion` | 201 `sucursal` | Idem |
+| `GET /api/v1/sucursales` | A, C, E, S-L | — | Filtro `activa`; el filtro `rol` llega con RF-PLAT-021 (B5) (decisión T11-2) | Lista de `sucursal` (el Encargado solo las suyas) con `uso_sucursales` y `limite_sucursales` (`null` para el Encargado; decisión T11-7) | — |
+| `POST /api/v1/sucursales` | A, S-E | `limite_sucursales`; `bodega_central` exige `red_multisucursal` | `codigo`, `nombre`, `region_codigo`, `vende_al_publico`; `rol`, `prioridad_reparto`, `comuna`, `fecha_apertura` y `direccion` llegan con RF-PLAT-021 y los bloques 02 a 06 y hasta entonces responden 422 `CAMPO_NO_PERMITIDO` (decisión T11-2) | 201 `sucursal` | Idem |
 | `GET /api/v1/sucursales/{id}` | A, C, E, S-L | — | — | `sucursal` | — |
-| `PATCH /api/v1/sucursales/{id}` | A, S-E | Reactivar cuenta para `limite_sucursales` | Mismos campos y `activa` | `sucursal` | Rev |
-| `GET /api/v1/membresias` | A, S-L | — | Filtros `rol`, `estado` | `[{id, usuario {nombre, correo}, rol, estado, sucursal_ids}]` | — |
+| `PATCH /api/v1/sucursales/{id}` | A, S-E | Reactivar cuenta para `limite_sucursales` | Mismos campos y `activa` y `confirmar_cambio_codigo` (409 `CONFIRMACION_REQUERIDA` con `detalle.confirmacion = 'cambio_codigo'` si cambia `codigo` sin él; decisión T11-5) | `sucursal` | Rev |
+| `POST /api/v1/sucursales/{id}/eliminar` | A, S-E | — | — | `{id, eliminada_en}`; 409 `SUCURSAL_CON_DATOS`, `SUCURSAL_UNICA`; 422 `ENCARGADO_SIN_SUCURSAL` (decisión T11-4) | Idem, Rev |
+| `GET /api/v1/membresias` | A, S-L | — | Filtros `rol`, `estado` | Lista de `MembresiaSalida`: `{id, usuario {id, nombre, correo, ultimo_acceso_en}, rol, estado, sucursal_ids, desactivada_en, creado_en, revision}` | — |
 | `PATCH /api/v1/membresias/{id}` | A | — | `rol`, `sucursal_ids` | Membresía | Rev |
 | `POST /api/v1/membresias/{id}/desactivar` | A | — | — | Membresía | Idem, Rev |
 | `POST /api/v1/membresias/{id}/activar` | A | `limite_usuarios` | — | Membresía | Idem, Rev |
-| `GET /api/v1/invitaciones` | A | — | Filtro `estado` | Lista | — |
+| `GET /api/v1/invitaciones` | A | — | Filtros `estado` (el efectivo: una `pendiente` con `vence_en` cumplido se lista `vencida`) y `rol` | Lista de invitaciones, sin `token_hash` | — |
+| `GET /api/v1/invitaciones/{id}` | A | — | — | Invitación (`InvitacionSalida`), con `ETag` | — |
 | `POST /api/v1/invitaciones` | A | `limite_usuarios` | `correo`, `rol`, `sucursal_ids` | 201 invitación; encola `correo.enviar` | Idem |
 | `POST /api/v1/invitaciones/{id}/revocar` | A | — | — | Invitación | Idem, Rev |
-| `POST /api/v1/invitaciones/{id}/reenviar` | A | `limite_usuarios` si estaba vencida | — | Invitación con token y `vence_en` nuevos | Idem, Rev |
-| `POST /api/v1/invitaciones/aceptar` | U | — | `token` | 201 `{membresia, empresa_id}` | Idem |
-| `GET /api/v1/plan` | A, S-L | — | — | `{plan_codigo, nombre, desde, funciones, limites, uso, precio_acordado_clp, forma_cobro}` y la comparación con Pago si está en Gratis (01 RF-PLAT-065; C y E reciben 403 `SIN_PERMISO`, RF-PLAT-065.CA6) | — |
+| `POST /api/v1/invitaciones/{id}/reenviar` | A | `limite_usuarios` si estaba vencida | — | 200 con la misma invitación y `vence_en` nuevo o, si estaba `vencida` en la base, 201 con la invitación nueva y su `Location`; el token nuevo solo viaja en el correo | Idem, Rev |
+| `POST /api/v1/invitaciones/aceptar` | U | — | `token` | 201 `{membresia, empresa_id}` con `Location: /api/v1/sesion` | Idem |
+| `POST /api/v1/invitaciones/consultar` | Público (token) | — | `token` en el cuerpo, nunca en la URL | `{correo, rol, empresa_nombre, invitada_por_nombre, vence_en}`; 409 `INVITACION_NO_VIGENTE` si el token no sirve | — |
+| `GET /api/v1/plan` | A, S-L | — | — | `{plan_codigo, nombre, desde, funciones, limites, uso, precio_acordado_clp, forma_cobro}` con `prueba_vence_en` y `prueba_vencida`, y los dos planes para elegir ("1 sucursal" y "Multisucursal") si está en prueba (01 RF-PLAT-065; C y E reciben 403 `SIN_PERMISO`, RF-PLAT-065.CA6) | — |
 | `GET /api/v1/solicitudes_plan_pago` | A | — | — | Lista con `notas_cliente` (sin `notas` internas) | — |
-| `POST /api/v1/solicitudes_plan_pago` | A | Solo con plan `gratis` | `contacto_nombre`, `contacto_correo`, `contacto_telefono`, `sucursales_estimadas`, `notas_cliente` (hasta 1.000 caracteres) | 201 `{solicitud, enlace_agenda}` (de `configuracion_plataforma`) | Idem |
+| `POST /api/v1/solicitudes_plan_pago` | A | Solo con plan `gratis` o `prueba` | `contacto_nombre`, `contacto_correo`, `contacto_telefono`, `sucursales_estimadas`, `notas_cliente` (hasta 1.000 caracteres), `plan_codigo` (`una_sucursal` o `pago`, 17-11-2026) | 201 `{solicitud, enlace_agenda}` (de `configuracion_plataforma`) | Idem |
 | `POST /api/v1/solicitudes_plan_pago/{id}/retirar` | A | — | — | Solicitud `descartada` | Idem, Rev |
+| `GET /api/v1/reunion_puesta_en_marcha` | A | — | — | `{habilitada, solicitud, reunion, pendiente_agendar, puede_cambiar, cambio_hasta_horas}`; `habilitada: false` sin contratación de Premium o Corporativo (01 RF-PLAT-074, 20-11-2026) | — |
+| `GET /api/v1/reunion_puesta_en_marcha/horarios` | A | Contratación Premium o Corporativo abierta (si no, 403 `FUNCION_NO_HABILITADA`) | — | `{zona_horaria, duracion_minutos, cambio_hasta_horas, horarios: [{inicia_en, termina_en}]}`: solo instantes libres, nunca de quién son los ocupados | — |
+| `POST /api/v1/reunion_puesta_en_marcha` | A | Idem | `inicia_en` (uno de los horarios), `persona_nombre`, `persona_correo` (por defecto el contacto de la solicitud) | 201 reunión `agendada`; la solicitud pasa a `llamada_agendada`; correo con `.ics` al cliente y al fundador. 409 `HORARIO_NO_DISPONIBLE` si otro lo tomó (también a la vez, `ex_reunion_sin_choque`) | Idem |
+| `POST /api/v1/reunion_puesta_en_marcha/{id}/reprogramar` | A | Idem | `inicia_en` | Reunión con el horario nuevo y `secuencia` + 1. 409 `CAMBIO_FUERA_DE_PLAZO` con menos de `cambio_hasta_horas` | Idem, Rev |
+| `POST /api/v1/reunion_puesta_en_marcha/{id}/cancelar` | A | Idem | `motivo` (opcional) | Reunión `cancelada`; la solicitud vuelve a `solicitada`; `.ics` con `METHOD:CANCEL`. 409 `CAMBIO_FUERA_DE_PLAZO` | Idem, Rev |
 | `GET /api/v1/accesos_soporte` | A | — | Filtro `estado` | Lista | — |
 | `POST /api/v1/accesos_soporte` | A | — | `alcance`, `duracion_horas`, `motivo` (autorización directa) | 201 acceso `autorizado` | Idem |
 | `POST /api/v1/accesos_soporte/{id}/autorizar` | A | — | `alcance`, `duracion_horas` (máximo `soporte_duracion_max_dias_corridos` × 24) | Acceso `autorizado` | Idem, Rev |
@@ -2329,6 +2730,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 |---|---|---|---|---|---|
 | `POST /api/v1/ventas/marcar_especial` | A, C, S-E | — | `sucursal_id`, `tipo_documento_origen`, `numero_documento`, `producto_id` | Filas marcadas; pide una corrida (02 RF-DAT-103.CA1 y CA3) | Idem |
 | `POST /api/v1/ventas/quitar_especial` | A, C, S-E | — | Mismos campos | Filas desmarcadas; pide una corrida (02 RF-DAT-103.CA4) | Idem |
+| `PATCH /api/v1/proveedores/{id}/canal` | A | — | `canal_pedido` (`correo`, `whatsapp`, `portal`), `whatsapp_pedidos`, `portal_url`; el canal elegido exige su dato (04 RF-COM-025.CA4) | Proveedor con su canal; auditado `proveedor.canal_cambiado` sin el número ni la dirección. Prototipo: `POST /api/v1/proveedores/{id}/canal` (TODO(definitiva): PATCH con If-Match) | Rev |
 | `PUT /api/v1/comprometido_fuente` | A, S-E | — | `comprometido_fuente` (02 RF-DAT-110.CA1) | Versión nueva de `configuracion_motor` con solo esa clave cambiada, sin vista previa [PROPUESTA; 03 confirma la excepción a RF-MOT-141.CA4]; pide una corrida (02 RF-DAT-110.CA5) | Idem, Rev (versión vigente) |
 
 #### RF-API-010 · Recursos de cargas y subida de archivos en dos pasos
@@ -2451,6 +2853,11 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/ordenes_compra/{id}/retirar` | C (quien la creó) | — | — | OC `borrador` | Idem, Rev |
 | `POST /api/v1/ordenes_compra/{id}/enviar_correo` | A, C | — | Solo `cc_usuario_ids` (usuarios activos de la empresa, hasta `oc_correo_copias_max`); se rechazan `para`, `mensaje` y todo destinatario escrito a mano (422 `VALIDACION`); el único destinatario es `proveedor.correo_pedidos` (04 RF-COM-011.CA1) | 202 OC con `correo_estado = 'pendiente'` | Idem, Rev |
 | `POST /api/v1/ordenes_compra/{id}/reenviar_correo` | A, C | — | Solo `cc_usuario_ids` | 202 OC `enviada` con `correo_estado = 'pendiente'` (CA4) | Idem, Rev |
+| `POST /api/v1/ordenes_compra/{id}/portal_cargado` | A, C | — | — | OC `enviada` con `medio_envio = 'portal'` (04 RF-COM-025.CA3); 409 si la OC no está `aprobada` o el proveedor no tiene canal `portal`. Prototipo: `/api/v1/ordenes/{id}/portal_cargado` | Idem, Rev |
+| `GET /api/v1/ordenes_compra/{id}/csv` | A, C, E | — | — | `código;descripción;unidad;cantidad` para cargar en el portal del proveedor. Prototipo: `/api/v1/ordenes/{id}/csv` | — |
+| `POST /api/v1/proveedor/pedido/consultar` | Público (token) | — | `token` en el cuerpo (enlace firmado del proveedor, 04 RF-COM-026) | `{numero, empresa, sucursal, fecha_envio, fecha_esperada, fecha_entrega, estado_proveedor, puede_confirmar, puede_despachar, lineas [{codigo, descripcion, unidad, cantidad}]}`: solo lo que trae la OC; 404 `NO_ENCONTRADO` si la firma no calza, venció, no es el vigente o es de otra empresa | — |
+| `POST /api/v1/proveedor/pedido/confirmar` | Público (token) | — | `token`, `fecha_entrega` (desde hoy y dentro de un año) | `{mensaje, pedido}`; 409 `TRANSICION_NO_PERMITIDA` la segunda vez | — |
+| `POST /api/v1/proveedor/pedido/despachar` | Público (token) | — | `token` | `{mensaje, pedido}`; 409 antes de confirmar o la segunda vez | — |
 | `POST /api/v1/ordenes_compra/{id}/marcar_enviada` | A, C | — | `medio_envio` (`pdf`, `excel` o `externo`), `fecha_envio` (ni futura ni anterior a la aprobación) | OC `enviada` | Idem, Rev |
 | `PATCH /api/v1/ordenes_compra/{id}/fecha_envio` | A, C | — | `fecha_envio` | OC `enviada` con fechas esperadas recalculadas; 409 `TRANSICION_NO_PERMITIDA` si ya tiene recepciones (04 RF-COM-012.CA4 y CA5) | Rev |
 | `POST /api/v1/ordenes_compra/{id}/registrar_confirmacion` | A, C | — | `fecha_confirmada`, `lineas [{linea_id, cantidad_confirmada}]` | OC | Idem, Rev |
@@ -2467,13 +2874,14 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 #### RF-API-013 · Recursos de traslados
 
 - **Etapa:** 1 · **Plan:** Ambos
-- **Descripción:** rutas del documento de traslado entre sucursales (borrador, enviado, recibido), creado a mano o desde los traslados y repartos que sugiere el motor.
+- **Descripción:** rutas del documento de traslado entre sucursales, creado a mano o desde los traslados y repartos que sugiere el motor. Decisión del fundador del 18-11-2026: el Administrador aprueba; el Encargado del origen prepara y despacha con el documento de traslado en PDF; el del destino recibe total o parcial.
 - **Criterios de aceptación:**
   1. **CA1 (opcional).** Donde la empresa no tenga `red_multisucursal`, la API debe responder 403 `FUNCION_NO_HABILITADA` en todas las rutas de esta tabla.
   2. **CA2 (por evento).** Cuando se pide `desde_sugeridos`, la API debe crear un traslado `borrador` por cada par origen × destino de las filas elegidas de la corrida vigente, con `cantidad_enviada` y `cantidad_sugerida` = la cantidad de `resultado_traslado`, y `resultado_traslado_id` (04 RF-TRA-002.CA1).
   3. **CA3 (por evento).** Cuando se marca `recibir` con alguna cantidad recibida distinta de la enviada, la API debe fijar `tiene_diferencia = true` y crear los avisos de `traslado.con_diferencia` en la misma transacción.
-  4. **CA4 (si no deseado).** Si un Encargado marca `enviar` en un traslado cuyo origen no es suyo, o `recibir` en uno cuyo destino no es suyo, entonces la API debe responder 403 `SUCURSAL_NO_PERMITIDA`.
+  4. **CA4 (si no deseado).** Si un Encargado marca `preparar` o `enviar` en un traslado cuyo origen no es suyo, o `recibir` en uno cuyo destino no es suyo, entonces la API debe responder 403 `SUCURSAL_NO_PERMITIDA`.
   5. **CA5 (si no deseado).** Si se pide anular un traslado `enviado`, entonces la API debe responder 409 `TRANSICION_NO_PERMITIDA` (00 §6.2: se recibe con cantidad 0 y diferencia).
+  6. **CA6 (si no deseado).** Si se pide `preparar` o `enviar` un traslado que no está `aprobado` (o `en_preparacion`, para `enviar`), entonces la API debe responder 409 `TRANSICION_NO_PERMITIDA`: nada se traslada sin aprobación.
 - **Fuentes:** [ESP Recorrido] (reparto de la bodega central y traslados, con documento propio: borrador, enviado, recibido); [00 §6.2].
 - **Relacionados:** 04.
 
@@ -2484,9 +2892,13 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/traslados` | A, C | `red_multisucursal` | `sucursal_origen_id`, `sucursal_destino_id`, `tipo`, `notas`, `lineas [{producto_id, cantidad_enviada, motivo_cambio, motivo_cambio_texto}]` | 201 `borrador` | Idem |
 | `POST /api/v1/traslados/desde_sugeridos` | A, C | `red_multisucursal` | `resultado_traslado_ids` | 201 `{traslados, omitidos}` | Idem |
 | `PATCH /api/v1/traslados/{id}` | A, C | `red_multisucursal` | `notas`, `lineas` (solo en `borrador`) | Traslado | Rev |
-| `POST /api/v1/traslados/{id}/enviar` | A, C, E (origen) | `red_multisucursal` | `fecha_envio`, `lineas [{traslado_linea_id, cantidad_enviada}]` | `enviado` | Idem, Rev |
-| `POST /api/v1/traslados/{id}/recibir` | A, C, E (destino) | `red_multisucursal` | `fecha_recepcion`, `lineas [{traslado_linea_id, cantidad_recibida}]` | `recibido` | Idem, Rev |
-| `POST /api/v1/traslados/{id}/anular` | A, C | `red_multisucursal` | `motivo` | `anulado` | Idem, Rev |
+| `POST /api/v1/traslados/{id}/aprobar` | A | `red_multisucursal` | — | `aprobado` | Rev |
+| `POST /api/v1/traslados/{id}/preparar` | A, E (origen) | `red_multisucursal` | — | `en_preparacion` | Rev |
+| `POST /api/v1/traslados/{id}/enviar` | A, E (origen) | `red_multisucursal` | `fecha_envio`, `lineas [{traslado_linea_id, cantidad_enviada}]` | `enviado` | Idem, Rev |
+| `POST /api/v1/traslados/{id}/recibir` | A, E (destino) | `red_multisucursal` | `fecha_recepcion`, `lineas [{traslado_linea_id, cantidad_recibida}]`, `terminar` | `recibido_parcial` o `recibido` | Idem, Rev |
+| `POST /api/v1/traslados/{id}/anular` | A, C (solo `borrador`) | `red_multisucursal` | `motivo` | `anulado` | Idem, Rev |
+| `GET /api/v1/traslados/{id}/pdf` | A, C, E, S-L | `red_multisucursal` | — | Documento de traslado (04 RF-TRA-007.CA3) | — |
+| `GET /api/v1/traslados/indicadores` | A, C, E, S-L | `red_multisucursal` | — | Venta perdida estimada y plata liberada de la bodega (04 RF-TRA-009), o `faltan_datos` con motivo | — |
 
 #### RF-API-014 · Recursos de indicadores, salud de datos y línea base
 
@@ -2574,6 +2986,7 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/plataforma/empresas/{id}/suspender` | P | `motivo_suspension`, `motivo_suspension_texto` | Empresa `suspendida` | Idem, Rev |
 | `POST /api/v1/plataforma/empresas/{id}/reactivar` | P | — | Empresa `activa` | Idem, Rev |
 | `POST /api/v1/plataforma/empresas/{id}/cambiar_a_gratis` | P | `motivo`, `sucursal_activa_id`, `membresia_ids_activas` | `plan_asignado` Gratis y efectos de 01 RF-PLAT-072 (CA5) | Idem, Rev |
+| `POST /api/v1/plataforma/empresas/{id}/prueba/extender` | P | `dias` (1 a `prueba_extension_max_dias`, si no 422 `DURACION_FUERA_DE_RANGO`), `motivo` | `plan_asignado` nuevo de la prueba con el término alargado (decisión del fundador, 17-11-2026) | Idem |
 | `POST /api/v1/plataforma/empresas/{id}/cambiar_condiciones` | P | `limites_propios`, `precio_acordado_clp`, `forma_cobro`, `motivo`, `confirmar_sobre_limite` | `plan_asignado` nuevo del mismo plan (01 RF-ADM-014; en Gratis solo `limites_propios`); 409 `CONFIRMACION_REQUERIDA` si un límite queda bajo el uso y no viene la confirmación, sin desactivar nada | Idem, Rev |
 | `POST /api/v1/plataforma/empresas/{id}/solicitar_eliminacion` | P | `motivo`, `referencia_pedido_escrito`, `confirmacion_nombre` | Empresa `por_eliminar` (422 `NOMBRE_NO_COINCIDE` si el nombre no coincide) | Idem, Rev |
 | `POST /api/v1/plataforma/empresas/{id}/cancelar_eliminacion` | P | — | Empresa en `estado_antes_de_eliminar` (01 RF-PLAT-082) | Idem, Rev |
@@ -2584,6 +2997,12 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/plataforma/solicitudes_plan_pago/{id}/integrar` | P | — | `integrando` | Idem, Rev |
 | `POST /api/v1/plataforma/solicitudes_plan_pago/{id}/activar` | P | `precio_acordado_clp`, `forma_cobro`, `limites_propios` | `activo` (CA3) | Idem, Rev |
 | `POST /api/v1/plataforma/solicitudes_plan_pago/{id}/descartar` | P | `motivo_descarte`, `motivo_descarte_texto`, y si estaba en `integrando` y la empresa queda sobre un límite de Gratis, `sucursal_activa_id` y `membresia_ids_activas` (01 RF-ADM-011.CA6) | `descartada` | Idem, Rev |
+| `GET /api/v1/plataforma/agenda` | P | — | Configuración, `franjas`, `bloqueos`, `revision` y los próximos horarios libres (01 RF-PLAT-074.CA1) | — |
+| `PUT /api/v1/plataforma/agenda` | P | `duracion_minutos`, `margen_minutos`, `anticipacion_minima_horas`, `anticipacion_maxima_dias_corridos`, `cambio_hasta_horas`, `enlace_videollamada` (`https://`), `franjas` `[{dia_semana, hora_inicio, hora_fin}]`, `bloqueos` `[{fecha_desde, fecha_hasta, motivo}]` | Reemplaza todo; audita `agenda.configuracion_cambiada` (422 si dos franjas del mismo día se pisan) | Rev |
+| `GET /api/v1/plataforma/reuniones` | P | Filtro `incluir_canceladas` | «Próximas reuniones»: empresa, plan, persona, hora y estado (01 RF-PLAT-074.CA8) | — |
+| `GET /api/v1/plataforma/reuniones/{id}/horarios` | P | — | Horarios libres para mover esa reunión (sin la anticipación mínima del cliente) | — |
+| `POST /api/v1/plataforma/reuniones/{id}/reprogramar` | P | `inicia_en`, `motivo` | Reunión con el horario nuevo; correo con `.ics` | Idem, Rev |
+| `POST /api/v1/plataforma/reuniones/{id}/cancelar` | P | `motivo` | Reunión `cancelada`; la solicitud vuelve a `solicitada`; `.ics` con `METHOD:CANCEL` | Idem, Rev |
 | `GET /api/v1/plataforma/accesos_soporte` | P | Filtros `estado`, `empresa_id` | Lista | — |
 | `POST /api/v1/plataforma/accesos_soporte` | P | `empresa_id`, `alcance`, `duracion_horas`, `motivo` | 201 `solicitado`; avisa a los Administradores (409 `ACCESO_SOPORTE_VIGENTE`; 422 `DURACION_FUERA_DE_RANGO`) | Idem |
 | `POST /api/v1/plataforma/accesos_soporte/{id}/terminar` | P | — | `revocado` | Idem, Rev |
@@ -2886,6 +3305,7 @@ Estado al 01-11-2026: el editor jefe concilió estas propuestas en 00 versión 2
 | 14 | Nombres canónicos que no siguen la regla de tipos de 00 §3.1: `plan_asignado.desde` y `hasta` son instantes; `regla_recurrente.proxima_ejecucion` es fecha; `consumo_ia.instante` es instante. Se conservan tal cual | §3.4 | Editor jefe |
 | 15 | `costo_variable_clp` de `ruta_traslado` por unidad base trasladada | §3.4.2 | 03 |
 | 16 | OpenAPI no publicado en producción | RF-API-001.CA6 | 06 |
+| 17 | C3 y decisión 14.1, B1 Tarea 14: la lista cerrada de rutas de Better Auth no incluye `twoFactor` (B10) ni `/token` ni `/verify-password` (solo del servidor de la web) | RF-BD-026.CA5 | 06 |
 
 ## 9. Trazabilidad
 

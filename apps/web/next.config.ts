@@ -14,6 +14,14 @@ const configuracion: NextConfig = {
         source: "/:path*",
         headers: Object.entries(cabecerasEstaticas()).map(([key, value]) => ({ key, value })),
       },
+      {
+        // El service worker siempre se pide de nuevo (proto/pwa): una versión vieja en caché no se actualizaría nunca.
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
     ];
   },
 };

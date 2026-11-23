@@ -7,6 +7,7 @@ import sys
 from importlib.metadata import entry_points
 
 import pytest
+from sqlalchemy.ext.asyncio import create_async_engine
 from utiles_api import cliente_de
 from utiles_bd import ultima_revision_de_procrastinate, usuario_de_conexion, version_en_uv_lock
 
@@ -31,6 +32,7 @@ def test_puntos_de_entrada_distintos() -> None:
     assert scripts == {
         "abasto-api": "abasto_api.principal:iniciar_api",
         "abasto-trabajador": "abasto_api.principal:iniciar_trabajador",
+        "abasto-admin": "abasto_api.admin.comando:iniciar",  # B1, Tarea 5: el comando del fundador
     }
 
 
@@ -93,7 +95,13 @@ def test_trabajador_con_rol_equivocado_no_arranca(config_trabajador_con_rol_api)
 @pytest.mark.criterio("RF-OPS-003.CA1")
 def test_trabajador_inicia_monitoreo(monkeypatch, config_pruebas: Configuracion) -> None:
     llamadas: list[str] = []
-    monkeypatch.setattr("abasto_api.principal.cargar_configuracion", lambda *a, **k: config_pruebas)
+    argumentos: list[dict[str, object]] = []
+
+    def cargar(*_a: object, **k: object) -> Configuracion:
+        argumentos.append(k)
+        return config_pruebas
+
+    monkeypatch.setattr("abasto_api.principal.cargar_configuracion", cargar)
 
     def monitoreo(_config: Configuracion) -> bool:
         llamadas.append("monitoreo")
@@ -105,6 +113,7 @@ def test_trabajador_inicia_monitoreo(monkeypatch, config_pruebas: Configuracion)
     with pytest.raises(RuntimeError, match="alto"):
         iniciar_trabajador()
     assert llamadas == ["monitoreo", "registros"]
+    assert argumentos == [{"verifica_tokens": False}]  # el trabajador aparte no exige las variables de la web
 
 
 @pytest.mark.criterio("RF-BD-027.CA8")
@@ -121,3 +130,33 @@ def test_esquema_procrastinate_de_la_version_fijada() -> None:
     ).stdout.decode("utf-8")
     esperado = (RUTA_DATOS_MIGRACIONES / f"procrastinate_{version}_esquema.sql").read_bytes().decode("utf-8")
     assert leido.replace("\r\n", "\n") == esperado.replace("\r\n", "\n")
+
+
+@pytest.mark.criterio("RF-DAT-202.CA1")
+def test_sin_clave_de_conectores_el_trabajador_arranca_sin_sincronizar(monkeypatch, config_pruebas: Configuracion) -> None:
+    """Falta CONECTORES_CLAVE_CIFRADO donde no se deriva: el trabajador registra el correo y la revisión diaria igual."""
+    from abasto_api.conectores.cifrado import VARIABLE_CLAVE  # noqa: PLC0415
+    from abasto_api.trabajos.conectores import NOMBRE_TRABAJO  # noqa: PLC0415
+
+    monkeypatch.delenv(VARIABLE_CLAVE, raising=False)
+    monkeypatch.setenv("CORREO_CLAVE_TRABAJADOR", "clave-sintetica-de-prueba")
+    assert config_pruebas.ambiente not in ("local", "ci")
+    app = crear_app_procrastinate(config_pruebas, ClavesPlataforma.por_defecto(), motor_trabajador=object())  # type: ignore[arg-type]
+    assert NOMBRE_TRABAJO not in app.tasks
+    assert "correo.enviar" in app.tasks
+
+
+def test_trabajador_en_proceso_registra_lo_programado(monkeypatch, config_pruebas: Configuracion) -> None:
+    """Con TRABAJADOR_EN_PROCESO=si (Render gratis) la API corre el mismo trabajador: también las tareas periódicas."""
+    config = config_pruebas.model_copy(update={"ambiente": "ci"})
+    # El aviso de respaldo ausente solo existe en pruebas y producción; aquí se mira que el trabajador lo declare.
+    monkeypatch.setattr("abasto_api.trabajos.respaldo.AMBIENTES_CON_RESPALDO", (str(config.ambiente),))
+    motor = create_async_engine("postgresql+psycopg://abasto_worker@127.0.0.1:1/abasto")  # no conecta al registrar
+    app = crear_app_procrastinate(config, ClavesPlataforma.por_defecto(), motor)
+    periodicas = {periodic_id for _tarea, periodic_id in app.periodic_registry.periodic_tasks}
+    assert {
+        "abastin.revision_diaria",
+        "agenda.recordatorios",
+        "correo.diario",
+        "mantencion.respaldo_ausente",
+    } <= periodicas

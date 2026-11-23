@@ -2,22 +2,32 @@
 
 Es el único módulo de `abasto_api` que crea motores, sesiones o conexiones (`infra.ci.importaciones` lo vigila). Aquí viven la
 fábrica de bucle de asyncio, los motores de la API y del trabajador con sus pools y tiempos de espera, la comprobación de rol,
-la lectura de la revisión y la lectura de las claves de plataforma. El contexto de empresa no se fija en la sesión: los tiempos de
-espera no son datos de contexto (RF-ARQ-006.CA3).
+la lectura de la revisión y la lectura de las claves de plataforma, y las sesiones con contexto C7 (`sesion_de_empresa` y
+`sesion_de_plataforma`; 06 RF-SEG-003, 07 RF-BD-004). El contexto de empresa se fija por transacción y nunca por sesión: cada
+transacción de una sesión parte con `app.fijar_contexto` (evento `after_begin`), con los ocho valores como parámetros enlazados, y
+solo este módulo nombra `app.fijar_contexto`. Los tiempos de espera no son datos de contexto (RF-ARQ-006.CA3).
+
+Las funciones de B0 que viven aquí (`verificar_rol`, `revision_actual`, `base_responde`, `leer_claves_plataforma`) abren
+conexiones sin fijar contexto porque solo leen catálogos y tablas sin empresa (decisión T2-14).
 """
 
 import asyncio
 import re
 import sys
-from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Any
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, replace
+from enum import StrEnum
+from typing import Any, Final, Literal
+from uuid import UUID
 
 import procrastinate
 import psycopg
+import psycopg_pool
 from sqlalchemy import event, text
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion
@@ -155,6 +165,43 @@ def crear_conector_procrastinate(config: Configuracion, claves: ClavesPlataforma
     )
 
 
+ENCOLADO_POOL_MAX = 2
+"""Conexiones del pool con que la API encola trabajos: un tamaño técnico del pool, no un umbral de negocio."""
+
+
+class _PoolQueNoEspera(psycopg_pool.AsyncConnectionPool):
+    """Un pool que se abre sin esperar a que haya una conexión.
+
+    `PsycopgConnector.open_async` abre su pool con `wait=True`, y con la base inalcanzable eso bloquea el arranque de la API hasta
+    el plazo del pool (30 s) y lo aborta. La API arranca aunque la base no responda (06 RF-BD-027.CA5): el primer encolado es el
+    que espera una conexión, y se rinde a los `ESPERA_CONEXION_SEGUNDOS`.
+    """
+
+    async def open(self, wait: bool = False, timeout: float = 30.0) -> None:  # noqa: ASYNC109 -- la firma es la de psycopg_pool
+        await super().open(wait=False, timeout=timeout)
+
+
+def crear_conector_de_encolado(config: Configuracion, claves: ClavesPlataforma) -> procrastinate.PsycopgConnector:
+    """El conector con que la API encola trabajos: la URL de `abasto_api` y un pool de `ENCOLADO_POOL_MAX` conexiones.
+
+    La API solo encola (revisión `encolado_api`, T7-f): no toma, cierra ni borra trabajos. Los tiempos de espera son los del
+    trabajador. `claves` queda en la firma para que el tamaño pueda pasar a una clave sin cambiar a quien lo llama. Abrirlo no
+    espera a la base (`_PoolQueNoEspera`).
+    """
+    return procrastinate.PsycopgConnector(
+        pool_factory=_PoolQueNoEspera,
+        conninfo=config.bd_api_url.get_secret_value(),
+        min_size=1,
+        max_size=ENCOLADO_POOL_MAX,
+        timeout=ESPERA_CONEXION_SEGUNDOS,
+        kwargs={
+            "connect_timeout": ESPERA_CONEXION_SEGUNDOS,
+            "options": f"-c idle_in_transaction_session_timeout={ESPERA_EN_TRANSACCION}",
+        },
+        configure=_fijar_ruta_de_procrastinate,
+    )
+
+
 ROLES_PRIVILEGIADOS = ("abasto_owner", "abasto_migraciones", "abasto_puerta", "abasto_respaldo")
 """Roles de los que la API y el trabajador no pueden ser miembros: con `SET ROLE` tendrían su propiedad, bypass o lectura."""
 
@@ -211,6 +258,38 @@ async def verificar_rol(motor: AsyncEngine, rol_esperado: str) -> None:
         raise ErrorRolIndebido(f"el rol {usuario} es miembro de {grupos[0]}, que es privilegiado o salta la seguridad por filas")
 
 
+ROL_DE_COMANDO: Final = "abasto_migraciones"
+"""El único rol con que corre el comando de administración (07 RF-BD-026.CA6): el que salta la RLS y el que la guarda de
+`espejo_usuario` deja fijar la marca de super-admin."""
+
+
+def crear_motor_de_comando(url_migraciones: str) -> AsyncEngine:
+    """El motor del comando de administración: una conexión por uso (`NullPool`) con el rol de migraciones.
+
+    Es el único lugar de `abasto_api` que abre esa conexión; la API y el trabajador no lo llaman.
+    """
+    return create_async_engine(
+        url_sqlalchemy(url_migraciones),
+        poolclass=NullPool,
+        connect_args={"connect_timeout": ESPERA_CONEXION_SEGUNDOS},
+    )
+
+
+async def verificar_rol_de_comando(motor: AsyncEngine) -> None:
+    """Lanza `ErrorRolIndebido` si el usuario de sesión de la conexión no es `abasto_migraciones`.
+
+    Se mira `session_user` y no `current_user`: es el rol con que la persona inició la conexión, y el que juzga la guarda de
+    la base (`app.espejo_usuario`). Lanza `ErrorConfiguracionBase` o `ErrorBaseInalcanzable` si la base no deja conectar.
+    """
+    try:
+        async with motor.connect() as conexion:
+            usuario = (await conexion.execute(text("SELECT session_user"))).scalar_one()
+    except _FALLAS_DE_CONEXION as error:
+        raise _traducir_falla(error) from error
+    if usuario != ROL_DE_COMANDO:
+        raise ErrorRolIndebido(f"se esperaba {ROL_DE_COMANDO} y la conexión es {usuario}")
+
+
 async def revision_actual(motor: AsyncEngine) -> str | None:
     """La revisión de Alembic que tiene la base, o `None` si no hay tabla de versión o está vacía."""
     try:
@@ -235,16 +314,247 @@ async def base_responde(motor: AsyncEngine) -> bool:
 
 
 async def leer_claves_plataforma(motor: AsyncEngine, nombres: Sequence[str]) -> dict[str, object]:
-    """Clave → valor vigente (la fila de mayor `vigente_desde` que no sea futura) de las `nombres` que existan."""
+    """Clave → valor vigente de las `nombres` que existan, leído con `app.configuracion_vigente` (07 RF-BD-020.CA3)."""
     try:
         async with motor.connect() as conexion:
             filas = await conexion.execute(
                 text(
-                    "SELECT DISTINCT ON (clave) clave, valor FROM abasto.configuracion_plataforma "
-                    "WHERE clave = ANY(:nombres) AND vigente_desde <= now() ORDER BY clave, vigente_desde DESC"
+                    "SELECT n, app.configuracion_vigente(n) FROM unnest(CAST(:nombres AS text[])) AS n "
+                    "WHERE app.configuracion_vigente(n) IS NOT NULL"
                 ),
                 {"nombres": list(nombres)},
             )
             return dict(filas.all())
     except _FALLAS_DE_CONEXION as error:
         raise _traducir_falla(error) from error
+
+
+# --------------------------------------------------------------------------------------------------- contexto C7
+
+TODAS: Final = "todas"
+"""Valor de `sucursal_ids` para los roles que ven todas las sucursales (07 RF-BD-004.CA5)."""
+
+
+class RolContexto(StrEnum):
+    """Los ocho roles que admite `app.fijar_contexto` (07 RF-BD-004.CA4)."""
+
+    ADMINISTRADOR = "administrador"
+    COMPRADOR = "comprador"
+    ENCARGADO_SUCURSAL = "encargado_sucursal"
+    SOPORTE_LECTURA = "soporte_lectura"
+    SOPORTE_ESCRITURA = "soporte_escritura"
+    SISTEMA = "sistema"
+    PLATAFORMA = "plataforma"
+    USUARIO = "usuario"
+
+
+class ActorTipo(StrEnum):
+    """Quién actúa, para la auditoría (07 RF-BD-004.CA1)."""
+
+    USUARIO = "usuario"
+    SUPER_ADMIN = "super_admin"
+    SISTEMA = "sistema"
+    ABASTIN = "abastin"
+
+
+class ErrorContexto(Exception):  # noqa: N818 -- el nombre lo fija la interfaz de la Tarea 2 de B1
+    """El código pidió una sesión con un contexto que no le corresponde. Error de programación: nunca llega a la persona (500)."""
+
+
+@dataclass(frozen=True)
+class ContextoC7:
+    """El contrato C7 (00 §10.2) de una transacción. Las reglas de 07 RF-BD-004.CA4 las juzga solo la base."""
+
+    empresa_id: UUID | None
+    usuario_id: UUID | None
+    rol: RolContexto
+    sucursal_ids: Literal["todas"] | tuple[UUID, ...]
+    acceso_soporte_id: UUID | None
+    es_plataforma: bool
+    actor_tipo: ActorTipo
+    solicitud_id: str
+
+    def __post_init__(self) -> None:
+        if self.sucursal_ids != TODAS and not (
+            isinstance(self.sucursal_ids, tuple) and all(isinstance(s, UUID) for s in self.sucursal_ids)
+        ):
+            raise ErrorContexto("sucursal_ids debe ser 'todas' o una tupla de UUID")
+        if not self.solicitud_id:
+            raise ErrorContexto("solicitud_id no puede estar vacío")
+
+    def parametros(self) -> dict[str, object]:
+        """Los ocho valores de `app.fijar_contexto`: `rol` y `actor_tipo` como texto y las sucursales como `todas` o `{a,b}`."""
+        if self.sucursal_ids == TODAS:
+            sucursales = TODAS
+        else:
+            sucursales = "{" + ",".join(str(s) for s in self.sucursal_ids) + "}"
+        return {
+            "empresa_id": self.empresa_id,
+            "usuario_id": self.usuario_id,
+            "rol": str(self.rol),
+            "sucursal_ids": sucursales,
+            "acceso_soporte_id": self.acceso_soporte_id,
+            "es_plataforma": self.es_plataforma,
+            "actor_tipo": str(self.actor_tipo),
+            "solicitud_id": self.solicitud_id,
+        }
+
+    @classmethod
+    def de_trabajo(cls, empresa_id: UUID, trabajo_id: int | str, disparado_por: UUID | None) -> ContextoC7:
+        """El contexto de un trabajo de una empresa: rol `sistema`, todas las sucursales y actor `sistema` (07 RF-BD-004.CA6)."""
+        return cls(
+            empresa_id=empresa_id,
+            usuario_id=disparado_por,
+            rol=RolContexto.SISTEMA,
+            sucursal_ids=TODAS,
+            acceso_soporte_id=None,
+            es_plataforma=False,
+            actor_tipo=ActorTipo.SISTEMA,
+            solicitud_id=str(trabajo_id),
+        )
+
+
+_FIJAR_CONTEXTO = text(
+    "SELECT app.fijar_contexto(CAST(:empresa_id AS uuid), CAST(:usuario_id AS uuid), :rol, :sucursal_ids, "
+    "CAST(:acceso_soporte_id AS uuid), :es_plataforma, :actor_tipo, :solicitud_id)"
+)
+_CONTEXTO_INICIAL = "_abasto_contexto_inicial"
+_CONTEXTO_VIGENTE = "_abasto_contexto_vigente"
+_ABIERTA_POR = "_abasto_abierta_por"
+
+
+def _fijar_al_empezar(sesion_sync: Any, transaccion: Any, conexion: Any) -> None:
+    """`after_begin`: la primera sentencia de cada transacción de la sesión es `app.fijar_contexto` (decisión T2-7).
+
+    Un `SAVEPOINT` (transacción anidada) sigue en la transacción de la base que ya tiene su contexto: no lo vuelve a fijar, porque
+    pisaría lo que `cambiar_contexto_a_sistema` fijó en esa transacción.
+    """
+    if transaccion.nested:
+        return
+    inicial: ContextoC7 = sesion_sync.info[_CONTEXTO_INICIAL]
+    conexion.execute(_FIJAR_CONTEXTO, inicial.parametros())
+    sesion_sync.info[_CONTEXTO_VIGENTE] = inicial
+
+
+def _volver_al_contexto_inicial(sesion_sync: Any, *_ignorados: Any) -> None:
+    """`after_commit` y `after_rollback`: lo que `cambiar_contexto_a_sistema` fijó termina con la transacción (decisión T2-7).
+
+    El cierre o la reversión de un `SAVEPOINT` no termina la transacción de la base: el contexto vigente se conserva.
+    """
+    if sesion_sync.get_nested_transaction() is not None:
+        return
+    sesion_sync.info[_CONTEXTO_VIGENTE] = sesion_sync.info[_CONTEXTO_INICIAL]
+
+
+@asynccontextmanager
+async def _abrir(motor: AsyncEngine, contexto: ContextoC7, tipo: str) -> AsyncIterator[AsyncSession]:
+    """Una sesión cuyas transacciones parten con el contexto. Admite `commit` intermedio: no usa `sesion.begin()`."""
+    sesion = AsyncSession(motor, expire_on_commit=False)
+    sesion.info[_CONTEXTO_INICIAL] = contexto
+    sesion.info[_CONTEXTO_VIGENTE] = contexto
+    sesion.info[_ABIERTA_POR] = tipo
+    event.listen(sesion.sync_session, "after_begin", _fijar_al_empezar)
+    event.listen(sesion.sync_session, "after_commit", _volver_al_contexto_inicial)
+    event.listen(sesion.sync_session, "after_rollback", _volver_al_contexto_inicial)
+    try:
+        yield sesion
+        await sesion.commit()
+    except BaseException:
+        await sesion.rollback()
+        raise
+    finally:
+        await sesion.close()
+
+
+@asynccontextmanager
+async def sesion_de_empresa(motor: AsyncEngine, contexto: ContextoC7) -> AsyncIterator[AsyncSession]:
+    """Sesión con el contexto de una empresa (o, sin empresa, el del rol `usuario`: rutas U de 07 RF-API-008; decisión T2-6)."""
+    if contexto.es_plataforma:
+        raise ErrorContexto("sesion_de_empresa no abre un contexto de plataforma")
+    if contexto.empresa_id is None and contexto.rol is not RolContexto.USUARIO:
+        raise ErrorContexto("sin empresa solo se abre el rol usuario")
+    async with _abrir(motor, contexto, "empresa") as sesion:
+        yield sesion
+
+
+@asynccontextmanager
+async def sesion_de_plataforma(motor: AsyncEngine, contexto: ContextoC7) -> AsyncIterator[AsyncSession]:
+    """Sesión con el contexto de plataforma (`es_plataforma` y ninguna empresa)."""
+    if not contexto.es_plataforma or contexto.empresa_id is not None:
+        raise ErrorContexto("sesion_de_plataforma exige es_plataforma y ninguna empresa")
+    async with _abrir(motor, contexto, "plataforma") as sesion:
+        yield sesion
+
+
+async def cambiar_contexto_a_sistema(sesion: AsyncSession, empresa_id: UUID) -> ContextoC7:
+    """Vuelve a fijar el contexto en la transacción en curso con rol `sistema` y `empresa_id` (07 RF-BD-004.CA7, decisión T2-13).
+
+    Conserva `usuario_id`, `actor_tipo` y `solicitud_id`. Vale hasta el fin de esa transacción: la siguiente vuelve al contexto
+    con que se abrió la sesión. Solo `empresas/crear.py` y `equipo/invitaciones.py` (`aceptar_invitacion`) pueden llamarla.
+    """
+    if sesion.info.get(_ABIERTA_POR) != "empresa":
+        raise ErrorContexto("la sesión no la abrió sesion_de_empresa")
+    await sesion.connection()  # empieza la transacción si aún no había; el `after_begin` fija primero el contexto inicial
+    actual: ContextoC7 = sesion.info[_CONTEXTO_VIGENTE]
+    nuevo = replace(
+        actual,
+        empresa_id=empresa_id,
+        rol=RolContexto.SISTEMA,
+        sucursal_ids=TODAS,
+        acceso_soporte_id=None,
+        es_plataforma=False,
+    )
+    await sesion.execute(_FIJAR_CONTEXTO, nuevo.parametros())
+    sesion.info[_CONTEXTO_VIGENTE] = nuevo
+    return nuevo
+
+
+@asynccontextmanager
+async def contexto_de_sistema_temporal(sesion: AsyncSession) -> AsyncIterator[ContextoC7]:
+    """Escribe como `sistema` en la transacción en curso y, al salir, devuelve el contexto que regía (T9-5).
+
+    Para quien debe dejar filas que la política del rol del emisor no permite (los avisos a otros usuarios) sin abrir una segunda
+    transacción: la escritura queda en la del emisor, con sus bloqueos, y se confirma o se deshace con ella. El bloque corre
+    dentro de un `SAVEPOINT`: si falla, la base vuelve a su punto, se restablece el contexto anterior y la falla se relanza.
+    Solo `avisos/emision.py` la usa; a diferencia de `cambiar_contexto_a_sistema` no deja el rol puesto.
+    """
+    if sesion.info.get(_ABIERTA_POR) != "empresa":
+        raise ErrorContexto("la sesión no la abrió sesion_de_empresa")
+    await sesion.connection()
+    anterior: ContextoC7 = sesion.info[_CONTEXTO_VIGENTE]
+    if anterior.empresa_id is None:
+        raise ErrorContexto("el contexto de sistema temporal exige una empresa")
+    sistema = replace(
+        anterior,
+        rol=RolContexto.SISTEMA,
+        sucursal_ids=TODAS,
+        acceso_soporte_id=None,
+        es_plataforma=False,
+    )
+    await sesion.execute(_FIJAR_CONTEXTO, sistema.parametros())
+    sesion.info[_CONTEXTO_VIGENTE] = sistema
+    try:
+        async with sesion.begin_nested():
+            yield sistema
+    finally:
+        await sesion.execute(_FIJAR_CONTEXTO, anterior.parametros())
+        sesion.info[_CONTEXTO_VIGENTE] = anterior
+
+
+@asynccontextmanager
+async def punto_de_guardado(sesion: AsyncSession) -> AsyncIterator[None]:
+    """Un `SAVEPOINT` dentro de la transacción en curso: la única vía de `abasto_api` para `begin_nested`
+    (`infra.ci.importaciones` marca `.begin_nested(` en cualquier otro módulo).
+
+    No cambia el contexto: sigue rigiendo el de la transacción. Si el bloque falla, vuelve al punto de guardado y relanza.
+    """
+    async with sesion.begin_nested():
+        yield
+
+
+def contexto_vigente(sesion: AsyncSession) -> ContextoC7:
+    """El contexto que rige la transacción en curso de la sesión."""
+    if _CONTEXTO_VIGENTE not in sesion.info:
+        raise ErrorContexto("la sesión no la abrió el adaptador")
+    vigente: ContextoC7 = sesion.info[_CONTEXTO_VIGENTE]
+    return vigente

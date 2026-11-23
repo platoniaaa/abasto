@@ -1,0 +1,6 @@
+{
+  "prueba_extension_max_dias": {
+    "valor": 90,
+    "motivo": "Máximo de días que el fundador puede extender la prueba de una vez (decisión del fundador, 17-11-2026)"
+  }
+}

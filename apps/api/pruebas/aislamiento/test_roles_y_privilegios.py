@@ -13,10 +13,13 @@ import psycopg
 import pytest
 from catalogo_bd import (
     ESQUEMAS_ABASTO,
+    FUNCIONES_PENDIENTES,
     ROLES_COMPARADOS,
     ROLES_ESPERADOS,
     FilaMatriz,
     Hallazgo,
+    execute_de_puerta_indebido,
+    funciones_definer_faltantes,
     funciones_definer_indebidas,
     leer_matriz,
     objetos_de_roles,
@@ -26,7 +29,7 @@ from catalogo_bd import (
     roles_con_atributos_indebidos,
     vistas_indebidas,
 )
-from utiles_especificacion import funciones_puerta
+from utiles_especificacion import execute_de_funciones_puerta, funciones_puerta
 
 from infra.rutas import RAIZ_REPO, RUTA_07
 
@@ -87,7 +90,7 @@ def test_funciones_definer_indebidas_esquema_vigente(conexion_migrada) -> None:
 
 @pytest.mark.bd
 @pytest.mark.esquema_vigente
-@pytest.mark.criterio("RF-PRU-001.CA5", "RNF-BD-002.CA2")
+@pytest.mark.criterio("RF-PRU-001.CA5", "RNF-BD-002.CA2", "RF-SEG-004.CA1", "RF-SEG-004.CA2")
 def test_vistas_indebidas_esquema_vigente(conexion_migrada) -> None:
     assert vistas_indebidas(conexion_migrada) == []
 
@@ -147,7 +150,14 @@ def test_matriz_solo_nombra_roles_y_esquemas_de_abasto() -> None:
 @pytest.mark.criterio("RF-PRU-001.CA5")
 def test_funciones_puerta_lee_la_primera_columna_de_07() -> None:
     funciones = funciones_puerta(RUTA_07)
-    assert {"app.soporte_vigente", "app.sesion_vigente", "app.purgar_auditoria", "app.espejo_miembro"} <= funciones
+    assert {
+        "app.soporte_vigente",
+        "app.sesion_vigente",
+        "app.purgar_auditoria",
+        "app.espejo_miembro",
+        "app.registrar_ingreso",
+        "app.registrar_bloqueo_ingreso",
+    } <= funciones
     assert all("(" not in f and "`" not in f and f.startswith("app.") for f in funciones)
 
 
@@ -294,7 +304,7 @@ def test_funciones_definer_indebidas_detecta_dueno_lista_y_search_path(conexion_
         "CREATE FUNCTION app.demo() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';"
         "ALTER FUNCTION app.demo() OWNER TO abasto_owner"
     )
-    assert pares(funciones_definer_indebidas(conexion_desechable, {"app.soporte_vigente"})) == [
+    assert pares(funciones_definer_indebidas(conexion_desechable, funciones_puerta(RUTA_07))) == [
         ("definer_dueno", "app.demo"),
         ("definer_no_permitida", "app.demo"),
         ("definer_sin_search_path", "app.demo"),
@@ -312,14 +322,14 @@ def test_funciones_definer_indebidas_acepta_la_funcion_de_la_lista_y_exige_searc
         "ALTER FUNCTION app.buena() OWNER TO abasto_puerta;"
         "ALTER FUNCTION app.con_ruta() OWNER TO abasto_puerta"
     )
-    assert pares(funciones_definer_indebidas(conexion_desechable, {"app.buena", "app.con_ruta"})) == [
+    assert pares(funciones_definer_indebidas(conexion_desechable, funciones_puerta(RUTA_07) | {"app.buena", "app.con_ruta"})) == [
         ("definer_sin_search_path", "app.con_ruta")
     ]
 
 
 @pytest.mark.bd
 @pytest.mark.objetos_rotos
-@pytest.mark.criterio("RF-PRU-001.CA5", "RNF-BD-002.CA2")
+@pytest.mark.criterio("RF-PRU-001.CA5", "RNF-BD-002.CA2", "RF-SEG-004.CA1", "RF-SEG-004.CA2")
 def test_vistas_indebidas_detecta_vista_sin_security_invoker_y_materializada(conexion_desechable) -> None:
     conexion_desechable.execute(
         "CREATE VIEW abasto.v_demo AS SELECT 1 AS uno;"
@@ -375,3 +385,79 @@ def test_objetos_en_public_ignora_extensiones(conexion_desechable) -> None:
     conexion_desechable.execute("CREATE TABLE public.demo (id int)")
     conexion_desechable.execute("CREATE EXTENSION citext WITH SCHEMA public")
     assert pares(objetos_en_public(conexion_desechable)) == [("objeto_en_public", "public.demo")]
+
+
+# ---------------------------------------------------------------- igualdad exacta con 07 §3.3.4 (D22)
+
+
+@pytest.mark.bd
+@pytest.mark.esquema_vigente
+@pytest.mark.criterio("RF-PRU-001.CA5", "RF-BD-007.CA1", "RF-SEG-004.CA4")
+def test_funciones_definer_son_exactamente_las_de_07_menos_pendientes(conexion_migrada) -> None:
+    esperadas = funciones_puerta(RUTA_07) - FUNCIONES_PENDIENTES.keys()
+    assert len(esperadas) == 24  # + canal_por_enlace y canal_vinculos_de_destino (B10 `d2e4f6a8b0c3`)
+    assert funciones_definer_faltantes(conexion_migrada, esperadas) == []
+    assert funciones_definer_indebidas(conexion_migrada, esperadas) == []
+
+
+@pytest.mark.criterio("RF-PRU-001.CA5", "RF-BD-007.CA1")
+def test_funciones_pendientes_son_de_07_y_de_un_bloque_posterior() -> None:
+    assert FUNCIONES_PENDIENTES.keys() <= funciones_puerta(RUTA_07)
+    assert (len(FUNCIONES_PENDIENTES), set(FUNCIONES_PENDIENTES.values())) == (10, {"B2", "B3"})
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA5", "RF-BD-007.CA1")
+def test_funciones_definer_faltantes_detecta_una_que_falta(conexion_desechable) -> None:
+    conexion_desechable.execute("DROP FUNCTION app.buscar_invitacion(text)")
+    assert pares(funciones_definer_faltantes(conexion_desechable, {"app.buscar_invitacion", "app.sesion_vigente"})) == [
+        ("definer_faltante", "app.buscar_invitacion")
+    ]
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-PRU-001.CA5", "RF-BD-007.CA1")
+def test_funciones_definer_indebidas_detecta_una_pendiente_que_ya_existe(conexion_desechable) -> None:
+    conexion_desechable.execute(
+        "CREATE FUNCTION app.purgar_idempotencia() RETURNS integer LANGUAGE sql "
+        "SECURITY DEFINER SET search_path = '' AS 'SELECT 0'; ALTER FUNCTION app.purgar_idempotencia() OWNER TO abasto_puerta"
+    )
+    esperadas = funciones_puerta(RUTA_07) - FUNCIONES_PENDIENTES.keys()
+    assert pares(funciones_definer_indebidas(conexion_desechable, esperadas)) == [
+        ("definer_no_permitida", "app.purgar_idempotencia")
+    ]
+
+
+@pytest.mark.bd
+@pytest.mark.esquema_vigente
+@pytest.mark.criterio("RF-BD-007.CA2", "RF-SEG-004.CA4", "RF-PRU-001.CA5")
+def test_execute_de_las_funciones_de_puerta_es_el_de_07(conexion_migrada) -> None:
+    assert execute_de_puerta_indebido(conexion_migrada, execute_de_funciones_puerta(RUTA_07)) == []
+
+
+@pytest.mark.bd
+@pytest.mark.objetos_rotos
+@pytest.mark.criterio("RF-BD-007.CA2", "RF-SEG-004.CA4")
+def test_execute_de_puerta_indebido_detecta_grants_de_mas_y_de_menos(conexion_desechable) -> None:
+    conexion_desechable.execute(
+        "GRANT EXECUTE ON FUNCTION app.sesion_vigente(text) TO abasto_worker; "
+        "GRANT EXECUTE ON FUNCTION app.espejo_usuario() TO PUBLIC; "
+        "REVOKE EXECUTE ON FUNCTION app.buscar_invitacion(text) FROM abasto_api"
+    )
+    assert pares(execute_de_puerta_indebido(conexion_desechable, execute_de_funciones_puerta(RUTA_07))) == [
+        ("execute_faltante", "app.buscar_invitacion:abasto_api"),
+        ("execute_indebido", "app.espejo_usuario:PUBLIC"),
+        ("execute_indebido", "app.sesion_vigente:abasto_worker"),
+    ]
+
+
+@pytest.mark.criterio("RF-BD-007.CA2")
+def test_execute_de_funciones_puerta_lee_la_columna_de_07() -> None:
+    execute = execute_de_funciones_puerta(RUTA_07)
+    assert (execute["app.sesion_vigente"], execute["app.borrar_cuenta_usuario"], execute["app.registrar_ingreso"]) == (
+        frozenset({"abasto_api"}),
+        frozenset({"abasto_api", "abasto_worker"}),
+        frozenset(),
+    )

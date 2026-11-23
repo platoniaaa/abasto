@@ -1,0 +1,14 @@
+Asunto: Tu contraseña de Abasto cambió
+
+Hola Ana:
+
+La contraseña de tu cuenta de Abasto acaba de cambiar.
+
+Si fuiste tú, no necesitas hacer nada. Si no fuiste tú, crea una contraseña nueva de inmediato en este enlace:
+http://localhost:3040/recuperar-contrasena
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

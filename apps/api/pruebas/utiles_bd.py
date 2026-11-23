@@ -19,10 +19,13 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from abasto_api.config import Configuracion
 from abasto_api.ubicaciones import RUTA_ALEMBIC_INI, RUTA_MIGRACIONES
 from abasto_api.url_conexion import url_sqlalchemy
+from infra.ci.fijacion import version_en_package_lock as _version_en_package_lock
 from infra.local.bd_local import config_de_alembic, url_de_rol
 
 # Usuario sintético fijo de las pruebas (por ejemplo, el de `app.usuario_id` en las pruebas de `app.marcar_actualizacion`).
@@ -57,6 +60,11 @@ class RolTemporal:
 def motor_de(rol: RolTemporal) -> AsyncEngine:
     """Un motor asíncrono con el rol temporal. Quien lo pide lo cierra con `await motor.dispose()`."""
     return create_async_engine(url_sqlalchemy(rol.url))
+
+
+def config_hacia(config: Configuracion, base: UrlsBase) -> Configuracion:
+    """`config` con las URL de la API y del trabajador apuntando a `base`."""
+    return config.model_copy(update={"bd_api_url": SecretStr(base.api), "bd_trabajador_url": SecretStr(base.trabajador)})
 
 
 def urls_base(nombre: str, entorno: Mapping[str, str] = os.environ) -> UrlsBase:
@@ -134,8 +142,8 @@ def downgrade() -> None:
 
 
 def plan_vigente(con: psycopg.Connection[Any], codigo: str) -> SimpleNamespace:
-    """La fila de `plan` de mayor `vigente_desde` para `codigo`, con las columnas como atributos."""
-    cursor = con.execute("SELECT * FROM abasto.plan WHERE codigo = %s ORDER BY vigente_desde DESC LIMIT 1", (codigo,))
+    """La fila vigente de `plan` para `codigo` (`app.plan_vigente`), con las columnas como atributos."""
+    cursor = con.execute("SELECT * FROM app.plan_vigente(%s)", (codigo,))
     fila = cursor.fetchone()
     assert fila is not None, f"No hay ninguna versión del plan {codigo!r}"
     assert cursor.description is not None
@@ -143,23 +151,28 @@ def plan_vigente(con: psycopg.Connection[Any], codigo: str) -> SimpleNamespace:
 
 
 def valores_vigentes(con: psycopg.Connection[Any]) -> dict[str, object]:
-    """Clave → valor vigente de `configuracion_plataforma` (el de mayor `vigente_desde` que no sea futuro)."""
+    """Clave → valor vigente de `configuracion_plataforma` (`app.configuracion_vigente`, 07 RF-BD-020.CA3)."""
     filas = con.execute(
-        "SELECT DISTINCT ON (clave) clave, valor FROM abasto.configuracion_plataforma WHERE vigente_desde <= now() "
-        "ORDER BY clave, vigente_desde DESC"
+        "SELECT c.clave, app.configuracion_vigente(c.clave) FROM (SELECT DISTINCT clave FROM abasto.configuracion_plataforma) c "
+        "WHERE app.configuracion_vigente(c.clave) IS NOT NULL"
     ).fetchall()
     return dict(filas)
 
 
 _INSERTAR_EN = re.compile(r"""insertar_si_no_existe\(\s*[A-Za-z_][A-Za-z0-9_.]*\s*,\s*["']([a-z][a-z0-9_]*)["']""")
 _INSERT_INTO = re.compile(r"INSERT\s+INTO\s+abasto\.([a-z][a-z0-9_]*)", re.IGNORECASE)
+_CUERPO_ENTRE_DOLARES = re.compile(r"(\$[A-Za-z_]*\$).*?\1", re.DOTALL)
 
 
 def tablas_insertadas_por_revisiones(ruta: Path) -> set[str]:
-    """Las tablas que nombran los `insertar_si_no_existe` y los `INSERT INTO abasto.<t>` de las revisiones de `ruta/versions`."""
+    """Las tablas que nombran los `insertar_si_no_existe` y los `INSERT INTO abasto.<t>` de las revisiones de `ruta/versions`.
+
+    No cuenta lo que está dentro de un cuerpo entre signos de dólar (`$cuerpo$ ... $cuerpo$`): una función que inserta al
+    ejecutarse, como un disparador de puerta, no siembra datos.
+    """
     tablas: set[str] = set()
     for archivo in (ruta / "versions").glob("*.py"):
-        codigo = archivo.read_text(encoding="utf-8")
+        codigo = _CUERPO_ENTRE_DOLARES.sub("", archivo.read_text(encoding="utf-8"))
         tablas.update(_INSERTAR_EN.findall(codigo))
         tablas.update(t.lower() for t in _INSERT_INTO.findall(codigo))
     return tablas
@@ -229,6 +242,22 @@ def version_en_uv_lock(ruta: Path, paquete: str) -> str:
     raise LookupError(f"{paquete} no está en {ruta.name}")
 
 
+def version_en_package_lock(ruta: Path, paquete: str) -> str:
+    """La versión de `<paquete>` en el `package-lock.json` de `ruta` (raíz o workspace). Lanza `LookupError` si no está."""
+    return _version_en_package_lock(ruta, paquete)
+
+
+def ultima_revision_de_better_auth(ruta: Path) -> Path:
+    """La revisión más nueva de `ruta/versions` que cita un `better_auth_*_esquema.sql`."""
+    citan = [
+        archivo
+        for archivo in (ruta / "versions").glob("*.py")
+        if re.search(r"better_auth_[0-9][0-9.]*_esquema\.sql", archivo.read_text(encoding="utf-8"))
+    ]
+    assert citan, "ninguna revisión cita el esquema de Better Auth"
+    return max(citan, key=lambda archivo: archivo.name)
+
+
 def ultima_revision_de_procrastinate(ruta: Path) -> Path:
     """La revisión más nueva de `ruta/versions` que cita un `procrastinate_*_esquema.sql`."""
     citan = [
@@ -246,3 +275,59 @@ async def usuario_de_conexion(app: procrastinate.App) -> str:
         fila = await (await conexion.execute("SELECT current_user")).fetchone()
     assert fila is not None
     return str(fila[0])
+
+
+def estados_del_check(con: psycopg.Connection[Any], tabla: str) -> set[str]:
+    """Los literales `'<estado>'::text` del CHECK `ck_<tabla>_estado_valido` de `abasto.<tabla>`."""
+    fila = con.execute(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = to_regclass(%s) AND conname = %s",
+        (f"abasto.{tabla}", f"ck_{tabla}_estado_valido"),
+    ).fetchone()
+    assert fila is not None, f"abasto.{tabla} no tiene el CHECK ck_{tabla}_estado_valido"
+    return set(re.findall(r"'([^']*)'::text", str(fila[0])))
+
+
+# ---------------------------------------------------------------- Tarea 4: columnas, índices y revisiones de datos
+
+REVISIONES_DE_DATOS_ANTERIORES_A_LA_AUDITORIA = frozenset({"20261101_1220_7b2d4e6a8c10_datos_referencia.py"})
+"""Las revisiones de datos anteriores a la auditoría de migraciones (07 RF-BD-028.CA3): no llaman a la auditoría."""
+
+_ID_DE_REVISION_EN_NOMBRE = re.compile(r"^\d{8}_\d{4}_([0-9a-f]+)_")
+_REVISION_DE_DATOS_EN_NOMBRE = re.compile(r"^\d{8}_\d{4}_[0-9a-f]+_datos_")
+
+
+def columnas_de(con: psycopg.Connection[Any], tabla: str) -> dict[str, tuple[str, bool]]:
+    """Columna → (`format_type`, admite nulos) de `abasto.<tabla>`."""
+    filas = con.execute(
+        "SELECT a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull FROM pg_attribute a "
+        "WHERE a.attrelid = to_regclass(%s) AND a.attnum > 0 AND NOT a.attisdropped",
+        (f"abasto.{tabla}",),
+    ).fetchall()
+    return {str(nombre): (str(tipo), bool(nulo)) for nombre, tipo, nulo in filas}
+
+
+def indices_de(con: psycopg.Connection[Any], tabla: str) -> set[str]:
+    """Los índices de `abasto.<tabla>` como `indexdef` sin lo anterior a `USING btree `: `(empresa_id, instante DESC)`."""
+    filas = con.execute("SELECT indexdef FROM pg_indexes WHERE schemaname = 'abasto' AND tablename = %s", (tabla,)).fetchall()
+    return {re.sub(r"^.*? USING btree ", "", str(fila[0])) for fila in filas}
+
+
+def revision_por_slug(slug: str) -> str:
+    """El id de la revisión de `migraciones/versions` cuyo archivo termina en `_<slug>.py`."""
+    coincidencias = sorted((RUTA_MIGRACIONES / "versions").glob(f"*_{slug}.py"))
+    assert len(coincidencias) == 1, f"se esperaba una revisión «{slug}» y hay {len(coincidencias)}"
+    encontrada = _ID_DE_REVISION_EN_NOMBRE.match(coincidencias[0].name)
+    assert encontrada is not None, coincidencias[0].name
+    return encontrada.group(1)
+
+
+def revisiones_de_datos_sin_auditoria(versiones: Path, anteriores: frozenset[str]) -> list[str]:
+    """Los archivos de `versiones` cuyo nombre empieza con `datos_` (tras la fecha y el id), fuera de `anteriores`, sin
+    `registrar_migracion_datos(`. Una revisión de esquema que lleva «datos» más adelante en su nombre no es de datos."""
+    return sorted(
+        archivo.name
+        for archivo in versiones.glob("*.py")
+        if _REVISION_DE_DATOS_EN_NOMBRE.match(archivo.name)
+        and archivo.name not in anteriores
+        and "registrar_migracion_datos(" not in archivo.read_text(encoding="utf-8")
+    )

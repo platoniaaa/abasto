@@ -1,0 +1,19 @@
+Asunto: Ya tienes una cuenta en Abasto
+
+Hola:
+
+Alguien intentó registrarse en Abasto con este correo, pero ya tienes una cuenta.
+
+Para entrar, usa este enlace:
+http://localhost:3040/entrar
+
+Si olvidaste tu contraseña, puedes crear una nueva aquí:
+http://localhost:3040/recuperar-contrasena
+
+Si no fuiste tú, no necesitas hacer nada.
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

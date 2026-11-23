@@ -74,8 +74,54 @@ def preparar_base_objetivo(url_admin: str, ubicacion: Path = RUTA_MIGRACIONES) -
     return urls
 
 
-def comando_de_compatibilidad(worktree: Path, urls: UrlsBase) -> tuple[list[str], dict[str, str]]:
+def pruebas_cabeza_propia_de_la_rama(raiz: Path = RAIZ_REPO) -> list[str]:
+    """Los id de nodo de `apps/api/pruebas` que la rama marca `cabeza_propia` (pytest --collect-only, sin base de datos).
+
+    La referencia puede ser anterior a esas marcas: una prueba atada a la cabeza o a los archivos de su propia versión no dice
+    nada de la compatibilidad del esquema nuevo con el código viejo.
+    """
+    resultado = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--collect-only",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "-m",
+            "cabeza_propia",
+            "apps/api/pruebas",
+            "--ignore=apps/api/pruebas/aislamiento",
+            "--ignore=apps/api/pruebas/migraciones",
+        ],
+        cwd=raiz,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if resultado.returncode not in (0, 5):  # 5: ninguna prueba seleccionada
+        raise RuntimeError(f"No pude recolectar las pruebas cabeza_propia de la rama: {resultado.stdout}{resultado.stderr}")
+    return [linea.strip() for linea in resultado.stdout.splitlines() if "::" in linea and not linea.startswith(" ")]
+
+
+def deselecciones_en_la_referencia(nodos: Sequence[str], worktree: Path) -> list[str]:
+    """`--deselect <nodo>` por cada nodo `cabeza_propia` de la rama cuyo archivo también existe en la referencia."""
+    argumentos: list[str] = []
+    for nodo in nodos:
+        if (worktree / nodo.split("::", 1)[0]).is_file():
+            argumentos += ["--deselect", nodo]
+    return argumentos
+
+
+def comando_de_compatibilidad(worktree: Path, urls: UrlsBase, excluidas: Sequence[str] = ()) -> tuple[list[str], dict[str, str]]:
     """El comando (y su entorno completo) que corre en `worktree` las pruebas de la API de la referencia contra `urls`.
+
+    `excluidas` son los nodos que la rama marca `cabeza_propia` (`pruebas_cabeza_propia_de_la_rama`); solo se deseleccionan los
+    que existen en ambas.
 
     El entorno lleva `BD_OBJETIVO_URL` y fija el entorno virtual de uv dentro del worktree: así `uv run` no toca el de la rama.
     """
@@ -88,6 +134,7 @@ def comando_de_compatibilidad(worktree: Path, urls: UrlsBase) -> tuple[list[str]
         "--ignore=apps/api/pruebas/migraciones",
         "-m",
         EXPRESION_DE_MARCAS,
+        *deselecciones_en_la_referencia(excluidas, worktree),
     ]
     entorno = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
     entorno[VARIABLE_OBJETIVO] = urls.migraciones
@@ -143,7 +190,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     urls = None
     try:
         urls = preparar_base_objetivo(url_admin)
-        argumentos, entorno = comando_de_compatibilidad(worktree, urls)
+        argumentos, entorno = comando_de_compatibilidad(worktree, urls, pruebas_cabeza_propia_de_la_rama())
         codigo = subprocess.run(argumentos, cwd=worktree, env=entorno, stdin=subprocess.DEVNULL, check=False).returncode
     finally:
         if urls is not None:

@@ -1,0 +1,186 @@
+""".xls (BIFF8) sintéticos: valores, fechas, textos de la SST con CONTINUE, combinadas y topes (compras/xls.py y lector)."""
+
+import struct
+from datetime import datetime
+
+import pytest
+
+from abasto_api.compras import lector, xls
+
+_FIN = 0xFFFFFFFE
+_LIBRE = 0xFFFFFFFF
+
+
+def _reg(tipo: int, datos: bytes) -> bytes:
+    return struct.pack("<HH", tipo, len(datos)) + datos
+
+
+def _bof(clase: int) -> bytes:
+    return _reg(0x0809, struct.pack("<HHHHII", 0x0600, clase, 0, 0, 0, 0))
+
+
+def _texto_corto(t: str) -> bytes:
+    return struct.pack("<BB", len(t), 0) + t.encode("latin-1")
+
+
+def _texto_largo(t: str, ancho: bool = False) -> bytes:
+    if ancho:
+        return struct.pack("<HB", len(t), 1) + t.encode("utf-16-le")
+    return struct.pack("<HB", len(t), 0) + t.encode("latin-1")
+
+
+def _workbook(
+    celdas: list[bytes], sst: list[str], *, cortar_sst_en: int | None = None, extra_globales: bytes = b"", nombre: str = "Ventas"
+) -> bytes:
+    xfs = b"".join(_reg(0x00E0, struct.pack("<HHH", 0, fmt, 0) + b"\x00" * 14) for fmt in (0, 14, 164))
+    formato = _reg(0x041E, struct.pack("<H", 164) + _texto_largo("dd/mm/yyyy"))
+    sst_datos = struct.pack("<II", len(sst), len(sst)) + b"".join(_texto_largo(t) for t in sst)
+    if cortar_sst_en is None:
+        sst_regs = _reg(0x00FC, sst_datos)
+    else:  # el texto se parte en un CONTINUE, que repite el byte de opciones (aquí, en UTF-16)
+        corte = cortar_sst_en
+        resto = sst_datos[corte:].decode("latin-1").encode("utf-16-le")
+        sst_regs = _reg(0x00FC, sst_datos[:corte]) + _reg(0x003C, b"\x01" + resto)
+    hoja = _bof(0x10) + b"".join(celdas) + _reg(0x000A, b"")
+
+    def globales(pos: int) -> bytes:
+        return (
+            _bof(0x05)
+            + extra_globales
+            + formato
+            + xfs
+            + _reg(0x0085, struct.pack("<IBB", pos, 0, 0) + _texto_corto(nombre))
+            + sst_regs
+            + _reg(0x000A, b"")
+        )
+
+    g = globales(0)
+    return globales(len(g)) + hoja
+
+
+def _cfb(flujo: bytes, nombre: str = "Workbook") -> bytes:
+    flujo = flujo + b"\x00" * max(0, 4096 - len(flujo))
+    n_flujo = -(-len(flujo) // 512)
+    # Sectores: 0 = FAT, 1 = directorio, 2.. = flujo.
+    fat = [0xFFFFFFFD, _FIN] + [3 + i for i in range(n_flujo - 1)] + [_FIN]
+    fat += [_LIBRE] * (128 - len(fat))
+    cabecera = bytearray(512)
+    cabecera[:8] = xls.FIRMA
+    struct.pack_into("<HHHH", cabecera, 0x18, 0x3E, 3, 0xFFFE, 9)
+    struct.pack_into("<H", cabecera, 0x20, 6)
+    struct.pack_into("<IIII", cabecera, 0x2C, 1, 1, 0, 4096)
+    struct.pack_into("<IIII", cabecera, 0x3C, _FIN, 0, _FIN, 0)
+    struct.pack_into("<109I", cabecera, 0x4C, 0, *([_LIBRE] * 108))
+
+    def entrada(n: str, tipo: int, inicio: int, tamano: int) -> bytes:
+        e = bytearray(128)
+        bruto = (n + "\x00").encode("utf-16-le")
+        e[: len(bruto)] = bruto
+        struct.pack_into("<HBB", e, 64, len(bruto), tipo, 1)
+        struct.pack_into("<III", e, 68, _LIBRE, _LIBRE, _LIBRE)
+        struct.pack_into("<II", e, 116, inicio, tamano)
+        return bytes(e)
+
+    bruto = entrada("Root Entry", 5, _FIN, 0) + entrada(nombre, 2, 2, len(flujo))
+    directorio = bytearray(bruto + b"\x00" * (512 - len(bruto)))
+    struct.pack_into("<I", directorio, 76, 1)  # hijo de la raíz
+    return bytes(cabecera) + struct.pack("<128I", *fat) + bytes(directorio) + flujo + b"\x00" * (n_flujo * 512 - len(flujo))
+
+
+def _numero(f: int, c: int, v: float, xf: int = 0) -> bytes:
+    return _reg(0x0203, struct.pack("<HHHd", f, c, xf, v))
+
+
+def _sst(f: int, c: int, i: int) -> bytes:
+    return _reg(0x00FD, struct.pack("<HHHI", f, c, 0, i))
+
+
+def _rk_entero(n: int) -> int:
+    return (n << 2) | 2
+
+
+def _libro_ventas() -> bytes:
+    celdas = [
+        _sst(0, 0, 0),
+        _sst(0, 1, 1),
+        _sst(0, 2, 2),
+        _sst(0, 3, 3),
+        _sst(1, 0, 4),
+        _sst(1, 1, 5),
+        _numero(1, 2, 46326, xf=1),  # 2026-10-31 con formato interno 14
+        _reg(0x027E, struct.pack("<HHHI", 1, 3, 0, _rk_entero(7))),
+        _sst(2, 0, 4),
+        _numero(2, 2, 46327, xf=2),  # formato propio dd/mm/yyyy
+        _reg(0x00BD, struct.pack("<HH", 2, 3) + struct.pack("<HI", 0, _rk_entero(3)) + struct.pack("<H", 3)),
+        _reg(0x00E5, struct.pack("<H", 1) + struct.pack("<HHHH", 1, 2, 1, 1)),  # B2:B3 combinada (la sucursal)
+    ]
+    return _cfb(_workbook(celdas, ["Producto", "Local", "Fecha", "Unidades", "A1", "Centro"]))
+
+
+def test_lee_valores_fechas_y_rellena_combinadas() -> None:
+    (hoja,) = xls.leer(_libro_ventas(), max_bytes=10**7, max_filas=1000, max_columnas=50)
+    assert hoja.nombre == "Ventas"
+    assert hoja.rangos_combinados == 1
+    assert hoja.filas == [
+        ("Producto", "Local", "Fecha", "Unidades"),
+        ("A1", "Centro", datetime(2026, 10, 31), 7),
+        ("A1", "Centro", datetime(2026, 11, 1), 3),
+    ]
+
+
+def test_texto_de_la_sst_partido_en_un_continue() -> None:
+    celdas = [_sst(0, 0, 0)]
+    libro = _workbook(celdas, ["Código producto"], cortar_sst_en=8 + 3 + 4)
+    (hoja,) = xls.leer(_cfb(libro), max_bytes=10**7, max_filas=10, max_columnas=10)
+    assert hoja.filas == [("Código producto",)]
+
+
+def test_topes_de_filas_columnas_y_tamano() -> None:
+    celdas = [_numero(f, 0, f) for f in range(20)] + [_numero(0, 30, 1)]
+    contenido = _cfb(_workbook(celdas, []))
+    (hoja,) = xls.leer(contenido, max_bytes=10**7, max_filas=100, max_columnas=5)
+    assert len(hoja.filas[0]) == 1  # la columna 31 no se lee
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(contenido, max_bytes=10**7, max_filas=10, max_columnas=5)
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(contenido, max_bytes=1000, max_filas=10, max_columnas=5)
+    assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+
+
+def test_rechaza_cifrado_antiguo_y_basura() -> None:
+    cifrado = _cfb(_workbook([], [], extra_globales=_reg(0x002F, b"\x00" * 6)))
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(cifrado, max_bytes=10**7, max_filas=10, max_columnas=10)
+    assert "contraseña" in str(error.value)
+    with pytest.raises(xls.XlsInvalido) as error:
+        xls.leer(_cfb(b"\x00" * 100, nombre="Book"), max_bytes=10**7, max_filas=10, max_columnas=10)
+    assert "muy antigua" in str(error.value)
+    for basura in (b"no soy excel", xls.FIRMA + b"\xff" * 600):
+        with pytest.raises(xls.XlsInvalido):
+            xls.leer(basura, max_bytes=10**7, max_filas=10, max_columnas=10)
+
+
+def test_el_lector_abre_xls_como_un_excel_mas() -> None:
+    hojas, _ = lector.abrir(_libro_ventas(), "ventas viejas.xls")
+    assert hojas[0].filas[1] == ("A1", "Centro", datetime(2026, 10, 31), 7)
+    assert hojas[0].rangos_combinados == 1
+
+
+def test_xlsx_grande_en_solo_lectura_tambien_rellena_combinadas(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+
+    from openpyxl import Workbook
+
+    libro = Workbook()
+    hoja = libro.active
+    hoja.append(["Producto", "Local", "Unidades"])
+    hoja.append(["A1", "Centro", 3])
+    hoja.append(["A2", None, 4])
+    hoja.merge_cells("B2:B3")
+    salida = io.BytesIO()
+    libro.save(salida)
+    monkeypatch.setattr(lector, "LIMITE_COMBINADAS_BYTES", 0)  # fuerza el modo de solo lectura
+    (leida,), _ = lector.abrir(salida.getvalue(), "grande.xlsx")
+    assert leida.filas[2][:3] == ("A2", "Centro", 4)
+    assert leida.rangos_combinados == 1

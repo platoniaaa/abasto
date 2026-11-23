@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "descripcion": "Plantillas de WhatsApp de Abastín para enviar a aprobación de Meta. Las sube infra/whatsapp/registrar_plantillas.py; el código de envío usa exactamente estos nombres (apps/api/src/abasto_api/canales/plantillas.py). Los números de cada mensaje los calcula Abasto, nunca la IA.",
+  "plantillas": [
+    {
+      "name": "abastin_aprobacion_oc",
+      "language": "es",
+      "category": "UTILITY",
+      "uso": "Aviso de aprobación de una orden de compra; los botones llevan la referencia de un solo uso del aviso (dale:<ref> o no:<ref>).",
+      "variables": ["nombre de la persona", "número de la OC", "proveedor", "monto total con IVA"],
+      "components": [
+        {
+          "type": "BODY",
+          "text": "Hola {{1}}, soy Abastín de Abasto. Abasto calculó la OC N° {{2}} a {{3}} por {{4}} y te la traigo. ¿La apruebas? Nada sale sin tu respuesta.",
+          "example": { "body_text": [["Ana", "128", "Distribuidora Sur", "$245.990"]] }
+        },
+        { "type": "FOOTER", "text": "Para dejar de recibir estos mensajes, escribe salir." },
+        {
+          "type": "BUTTONS",
+          "buttons": [
+            { "type": "QUICK_REPLY", "text": "Dale, aprobar" },
+            { "type": "QUICK_REPLY", "text": "No" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "abastin_resumen_matutino",
+      "language": "es",
+      "category": "UTILITY",
+      "uso": "Resumen de la mañana de lo que conviene pedir, con el enlace para revisar y aprobar en la app.",
+      "variables": ["nombre de la persona", "resumen calculado por Abasto", "enlace a Abasto"],
+      "components": [
+        {
+          "type": "BODY",
+          "text": "Buenos días {{1}}, soy Abastín de Abasto. {{2}} Revisa y aprueba en la app ({{3}}).",
+          "example": {
+            "body_text": [
+              [
+                "Ana",
+                "Hoy conviene pedir 2 órdenes por $410.000 en total (Distribuidora Sur, Ferretería Norte). Nada se envía sin tu «dale».",
+                "https://app.abasto.cl/abastin"
+              ]
+            ]
+          }
+        },
+        { "type": "FOOTER", "text": "Para dejar de recibir estos mensajes, escribe salir." }
+      ]
+    },
+    {
+      "name": "abastin_orden_atrasada",
+      "language": "es",
+      "category": "UTILITY",
+      "uso": "Una OC enviada que el proveedor no ha entregado a tiempo.",
+      "variables": ["nombre de la persona", "número de la OC", "proveedor", "enlace a la orden"],
+      "components": [
+        {
+          "type": "BODY",
+          "text": "Hola {{1}}, soy Abastín de Abasto. La OC N° {{2}} a {{3}} está atrasada. Te dejé listo un correo de seguimiento para el proveedor; revísalo y envíalo desde la orden ({{4}}).",
+          "example": { "body_text": [["Ana", "128", "Distribuidora Sur", "https://app.abasto.cl/ordenes/1"]] }
+        },
+        { "type": "FOOTER", "text": "Para dejar de recibir estos mensajes, escribe salir." }
+      ]
+    },
+    {
+      "name": "abastin_novedad_oc",
+      "language": "es",
+      "category": "UTILITY",
+      "uso": "Otras novedades de una OC (el proveedor confirmó, despachó o hay que cargarla en su portal).",
+      "variables": ["nombre de la persona", "la novedad", "enlace a la orden"],
+      "components": [
+        {
+          "type": "BODY",
+          "text": "Hola {{1}}, soy Abastín de Abasto. Novedad de tu orden de compra: {{2}} Ver la orden ({{3}}).",
+          "example": {
+            "body_text": [["Ana", "Distribuidora Sur confirmó la OC N° 128 y la despacha el jueves.", "https://app.abasto.cl/ordenes/1"]]
+          }
+        },
+        { "type": "FOOTER", "text": "Para dejar de recibir estos mensajes, escribe salir." }
+      ]
+    },
+    {
+      "name": "abastin_codigo_vinculacion",
+      "language": "es",
+      "category": "AUTHENTICATION",
+      "uso": "Código de 6 dígitos para verificar el número escrito a mano en la app. Meta exige la categoría de autenticación para códigos: el texto lo pone Meta. Con el botón «Conectar mi WhatsApp» no hace falta (la persona escribe primero).",
+      "variables": ["código de 6 dígitos"],
+      "components": [
+        { "type": "BODY", "add_security_recommendation": true },
+        { "type": "FOOTER", "code_expiration_minutes": 10 },
+        { "type": "BUTTONS", "buttons": [{ "type": "OTP", "otp_type": "COPY_CODE", "text": "Copiar código" }] }
+      ]
+    },
+    {
+      "name": "abastin_oc_proveedor",
+      "language": "es",
+      "category": "UTILITY",
+      "uso": "La OC aprobada por el dueño que sale al WhatsApp de pedidos del proveedor, con el enlace para confirmar y avisar el despacho.",
+      "variables": ["proveedor", "empresa cliente", "número de la OC", "sucursal de despacho", "detalle de productos y cantidades", "enlace de confirmación"],
+      "components": [
+        {
+          "type": "BODY",
+          "text": "Hola {{1}}, {{2}} te envía por Abasto la orden de compra N° {{3}} para despachar a {{4}}: {{5}}. Confirma la fecha de entrega y avisa cuando despaches en este enlace ({{6}}).",
+          "example": {
+            "body_text": [
+              ["Distribuidora Sur", "Ferretería Los Aromos", "128", "Sucursal Centro", "TOR-08 Tornillo 8 mm: 24 cajas", "https://app.abasto.cl/proveedor/abc"]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

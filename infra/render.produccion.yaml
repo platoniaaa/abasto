@@ -1,0 +1,147 @@
+# Blueprint de Render para producción con pilotos (B10; docs/operacion/plan-salida-nube.md §2 y docs/operacion/despliegue-nube.md).
+#
+# A diferencia de `infra/render.yaml` (pruebas, plan gratis, API y trabajador en un proceso), aquí:
+# - la API y el trabajador son servicios aparte en plan Starter (TRABAJADOR_EN_PROCESO=no);
+# - las migraciones corren en `preDeployCommand` con `apps/api/migraciones/desplegar.py` (rol abasto_migraciones, candado de sesión): si fallan,
+#   la versión nueva no se publica y la anterior sigue atendiendo. La API nunca migra al arrancar;
+# - la región es Virginia (RF-ARQ-004.CA1), como en pruebas.
+# Ningún valor secreto vive aquí: todo lo que dice `sync: false` lo escribe el fundador en el panel de Render.
+# En el panel: New > Blueprint > este repositorio > "Blueprint file path" = infra/render.produccion.yaml.
+envVarGroups:
+  - name: abasto-produccion-comun
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.10
+      - key: ABASTO_AMBIENTE
+        value: produccion
+      - key: TRABAJADOR_EN_PROCESO
+        value: "no"
+      - key: BD_API_URL
+        sync: false
+      - key: BD_TRABAJADOR_URL
+        sync: false
+      - key: CURSOR_CLAVE_HMAC
+        sync: false
+      - key: ABASTO_ENLACES_CLAVE
+        sync: false
+      - key: SENTRY_DSN_API
+        sync: false
+      - key: ABASTO_WEB_URL
+        sync: false
+      - key: ABASTO_CORREO_PROVEEDOR
+        value: resend
+      - key: ABASTO_CORREO_REMITENTE
+        sync: false
+      - key: ABASTO_CORREO_RESPONDER_A
+        value: soporte@abastoapp.cl
+      - key: ABASTO_CORREO_REMITENTE_ABASTIN
+        value: "Abastín de Abasto <abastin@abastoapp.cl>"
+      - key: ABASTO_CORREO_REMITENTE_FACTURACION
+        value: "Abasto <facturacion@abastoapp.cl>"
+      - key: ABASTO_CORREO_PEDIDOS
+        value: pedidos@abastoapp.cl
+      - key: CORREO_CLAVE_TRABAJADOR
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ABASTO_CANALES_PROVEEDOR
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_NUMERO_ID
+        sync: false
+      - key: WHATSAPP_NUMERO_PUBLICO
+        sync: false
+      - key: TEAMS_APP_ID
+        sync: false
+      - key: TEAMS_APP_SECRETO
+        sync: false
+      - key: TEAMS_TENANT
+        sync: false
+      # proto/despliegue: claves que el código exige fuera de local (conectores y notificaciones push).
+      - key: CONECTORES_CLAVE_CIFRADO
+        sync: false
+      - key: ABASTO_VAPID_PUBLICA
+        sync: false
+      - key: ABASTO_VAPID_PRIVADA
+        sync: false
+      - key: ABASTO_VAPID_CONTACTO
+        sync: false
+      # Certificado raíz de Supabase para sslmode=verify-full: se sube como «Secret File» llamado supabase-ca.crt en cada
+      # servicio (Render lo deja en /etc/secrets/). libpq lo lee de esta variable; la URL no necesita sslrootcert.
+      - key: PGSSLROOTCERT
+        value: /etc/secrets/supabase-ca.crt
+services:
+  - type: web
+    name: abasto-api
+    runtime: python
+    plan: starter
+    region: virginia
+    autoDeployTrigger: "off"
+    buildCommand: pip install --require-hashes -r infra/render/requisitos-uv.txt && uv sync --frozen --no-dev --package abasto-api
+    preDeployCommand: .venv/bin/python apps/api/migraciones/desplegar.py
+    startCommand: .venv/bin/abasto-api
+    # Sin tocar la base: una base lenta no debe reiniciar la API en bucle. `/api/v1/salud/lista` la mira el despliegue.
+    healthCheckPath: /api/v1/salud
+    envVars:
+      - fromGroup: abasto-produccion-comun
+      - key: BD_MIGRACIONES_URL
+        sync: false
+      - key: ABASTO_WEB_ORIGEN
+        sync: false
+      - key: ABASTO_WEB_JWKS_URL
+        sync: false
+      # Render pone la IP real del visitante al final de X-Forwarded-For (un salto de confianza).
+      - key: ABASTO_IP_CABECERA
+        value: x-forwarded-for
+      - key: ABASTO_IP_SALTOS
+        value: "1"
+      - key: ABASTO_IP_CLAVE_WEB
+        sync: false
+      - key: WHATSAPP_SECRETO_APP
+        sync: false
+      - key: WHATSAPP_TOKEN_VERIFICACION
+        sync: false
+  - type: worker
+    name: abasto-trabajador
+    runtime: python
+    plan: starter
+    region: virginia
+    autoDeployTrigger: "off"
+    buildCommand: pip install --require-hashes -r infra/render/requisitos-uv.txt && uv sync --frozen --no-dev --package abasto-api
+    startCommand: .venv/bin/abasto-trabajador
+    envVars:
+      - fromGroup: abasto-produccion-comun
+  # Respaldo externo nocturno (RF-OPS-007.CA2): 05:00 UTC = 02:00 en Santiago con horario de verano (03:00 en invierno).
+  # Solo tiene la clave PÚBLICA y una credencial de S3/R2 que solo escribe objetos nuevos (CA4).
+  - type: cron
+    name: abasto-respaldo
+    runtime: docker
+    plan: starter
+    region: virginia
+    schedule: "0 5 * * *"
+    dockerfilePath: ./infra/docker/respaldo.Dockerfile
+    dockerContext: .
+    envVars:
+      - key: BD_RESPALDO_URL
+        sync: false
+      - key: RESPALDO_CLAVE_PUBLICA
+        sync: false
+      - key: RESPALDO_DESTINO
+        sync: false
+      - key: RESPALDO_S3_ENDPOINT
+        sync: false
+      - key: BD_RESPALDO_REGISTRO_URL
+        sync: false
+      - key: RESPALDO_ARCHIVOS_ORIGEN
+        sync: false
+      - key: ALMACENAMIENTO_S3_ENDPOINT
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_DEFAULT_REGION
+        value: us-east-1
+      - key: PGSSLROOTCERT
+        value: /etc/secrets/supabase-ca.crt

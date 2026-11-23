@@ -1,0 +1,19 @@
+# Lo que nunca entra a una imagen: secretos, datos locales, cachés y resultados.
+.env
+.env.*
+!.env.example
+.git
+.local
+.buzon
+.whatsapp
+.venv
+**/node_modules
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+.hypothesis
+test-results
+playwright-report
+docs

@@ -99,6 +99,8 @@ SELECT format('ALTER ROLE %I WITH %s', rol, cambios)
 
 -- El respaldo solo lee.
 ALTER ROLE abasto_respaldo SET default_transaction_read_only = on;
+-- La web pide search_path=better_auth al conectarse; si el pooler no reenvía la opción, esto la cubre (igual que roles-supabase.sql).
+ALTER ROLE abasto_auth SET search_path = better_auth;
 
 -- 6. Membresías: migraciones cambia el esquema con SET ROLE abasto_owner y deja las funciones de puerta a nombre de abasto_puerta
 --    (decisión 10 del plan B0).

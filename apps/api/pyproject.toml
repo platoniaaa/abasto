@@ -5,11 +5,16 @@ description = "API de Abasto y su trabajador."
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "abasto-motor",
+    "anthropic>=0.1",
     "alembic",
     "fastapi>=0.143.3",
+    "httpx>=0.28.1",
+    "defusedxml>=0.7.1",
+    "openpyxl>=3.1.5",
     "procrastinate>=3.10.0",
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.0",
+    "pyjwt[crypto]>=2.15.1",
     "sentry-sdk>=2.72.0",
     "sqlalchemy[asyncio]>=2,<3",
     "tzdata>=2026.5",
@@ -19,6 +24,7 @@ dependencies = [
 [project.scripts]
 abasto-api = "abasto_api.principal:iniciar_api"
 abasto-trabajador = "abasto_api.principal:iniciar_trabajador"
+abasto-admin = "abasto_api.admin.comando:iniciar"
 
 [tool.uv.sources]
 abasto-motor = { workspace = true }

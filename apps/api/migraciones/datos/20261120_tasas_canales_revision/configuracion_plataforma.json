@@ -1,0 +1,22 @@
+{
+  "tasa_vinculos_teams_por_hora": {
+    "valor": 10,
+    "motivo": "Intentos de vincular Teams con un código por persona de Teams (from.aadObjectId) y hora; revisión de seguridad A1 de B10"
+  },
+  "tasa_codigos_whatsapp_empresa_por_dia": {
+    "valor": 30,
+    "motivo": "Códigos de verificación de WhatsApp que manda una empresa por día (cada uno es una plantilla pagada); revisión A8 de B10"
+  },
+  "tasa_codigos_whatsapp_destino_por_dia": {
+    "valor": 5,
+    "motivo": "Códigos de verificación de WhatsApp a un mismo número por día, contado por el SHA-256 del número; revisión A8 de B10"
+  },
+  "tasa_codigos_whatsapp_plataforma_por_dia": {
+    "valor": 1000,
+    "motivo": "Códigos de verificación de WhatsApp de toda la plataforma por día: tope de gasto en plantillas; revisión A8 de B10"
+  },
+  "tasa_webhooks_remitente_por_minuto": {
+    "valor": 30,
+    "motivo": "Mensajes con firma o JWT válidos de un mismo número o persona de Teams por minuto; revisión A9 de B10"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "avisos_refresco_segundos": {
+    "valor": 60,
+    "motivo": "Frecuencia de la campana de avisos (D26 del plan B1, 01 RF-PLAT-110.CA1)"
+  }
+}

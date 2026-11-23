@@ -2,7 +2,8 @@
 
 Cada función lee el catálogo con la conexión que recibe y devuelve la lista (ordenada) de `Hallazgo`: vacía si la regla se cumple.
 Cumple 06 RF-PRU-001 (CA1 a CA7) y 07 RNF-BD-002 (CA1 a CA4), RF-BD-001 (CA1, CA3, CA7 y CA8)
-y RF-BD-003 (CA2, CA3, CA5, CA6 y CA8).
+y RF-BD-003 (CA2, CA3, CA5, CA6 y CA8); desde B1, también RF-BD-002 (CA2 y CA4: toda tabla con `estado` valida su máquina) y 06
+RF-SEG-004.CA5 (ningún disparador cambia `empresa_id`).
 La segunda mitad del módulo es la batería de roles, privilegios y superficie de Supabase (Tarea 6): compara los roles y sus
 privilegios efectivos con `ROLES_ESPERADOS` y con la matriz de `infra/sql/matriz_grants.csv`.
 """
@@ -45,8 +46,17 @@ _MES_EN_NOMBRE = re.compile(rf"(^|_)({'|'.join(_MESES)})(_|$)")
 _EMPRESA_ACTUAL = re.compile(r"^(app\.)?empresa_actual\(\)$")
 
 # 06 RF-PRU-001.CA3: únicas tablas cuyo `empresa_id` admite nulos.
-_TABLAS_CON_EMPRESA_NULA = frozenset({"auditoria", "clave_idempotencia"})
+_TABLAS_CON_EMPRESA_NULA = frozenset({"auditoria", "clave_idempotencia", "alerta_plataforma", "envio_correo"})
 _TABLA_EMPRESA = "empresa"
+
+# 07 §3.3.5 (Esp): tablas con `empresa_id` cuyas políticas no son las del patrón E y Sp; el catálogo exige sus nombres en lugar
+# de `<t>_empresa`, `<t>_soporte` y `<t>_soporte_borra`. `auditoria` y `clave_idempotencia` son Esp (Tarea 4 de B1).
+POLITICAS_ESPECIALES: Mapping[str, tuple[str, ...]] = {
+    "alerta_plataforma": ("alerta_plataforma_lectura", "alerta_plataforma_cambia", "alerta_plataforma_inserta"),
+    "auditoria": ("auditoria_empresa", "auditoria_plataforma", "auditoria_cuenta", "auditoria_soporte"),
+    "clave_idempotencia": ("clave_idempotencia_usuario",),
+    "integracion_plan_pago": ("integracion_plan_pago_plataforma",),  # B2: solo de la plataforma, nunca de la empresa
+}
 
 _TABLAS_Y_VISTAS = ("r", "p", "v", "m", "f")
 
@@ -162,7 +172,8 @@ def politicas_de_empresa_faltantes(con: psycopg.Connection[Any]) -> list[Hallazg
     A toda tabla con `empresa_id` le exige `<t>_empresa`, `<t>_soporte` y `<t>_soporte_borra`, y `<t>_sucursal` si alguna
     columna es de sucursal (`sucursal_id`, `sucursal_destino_id`...). A `empresa`, que no tiene `empresa_id` sino `id`
     (07 §3.3.5, Esp de RF-BD-006.CA2), le exige `empresa_empresa` (`id = app.empresa_actual()`) y `empresa_plataforma`
-    (contexto de plataforma). Solo comprueba que existan: el texto se compara desde B1 (decisión 6).
+    (contexto de plataforma). Las tablas de `POLITICAS_ESPECIALES` (Esp de 07 §3.3.5) llevan los nombres de ese mapa en lugar de
+    los tres del patrón. Solo comprueba que existan: el texto lo compara `politica_de` en las pruebas (decisión 6).
     """
     existentes: dict[str, set[str]] = {}
     for tabla, politica in con.execute(
@@ -174,8 +185,8 @@ def politicas_de_empresa_faltantes(con: psycopg.Connection[Any]) -> list[Hallazg
         columnas_por_tabla.setdefault(tabla, []).append(columna)
     requeridas_por_tabla: dict[str, list[str]] = {}
     for tabla, _ in _tablas_con_empresa(con).values():
-        requeridas = [f"{tabla}_empresa", f"{tabla}_soporte", f"{tabla}_soporte_borra"]
-        if any(_COLUMNA_DE_SUCURSAL.match(c) for c in columnas_por_tabla[tabla]):
+        requeridas = list(POLITICAS_ESPECIALES.get(tabla, (f"{tabla}_empresa", f"{tabla}_soporte", f"{tabla}_soporte_borra")))
+        if tabla not in POLITICAS_ESPECIALES and any(_COLUMNA_DE_SUCURSAL.match(c) for c in columnas_por_tabla[tabla]):
             requeridas.append(f"{tabla}_sucursal")
         requeridas_por_tabla[tabla] = requeridas
     if any(nombre == _TABLA_EMPRESA for _, nombre, _, _ in _tablas(con)):
@@ -188,6 +199,32 @@ def politicas_de_empresa_faltantes(con: psycopg.Connection[Any]) -> list[Hallazg
             if politica not in existentes.get(tabla, set())
         )
     return sorted(hallazgos)
+
+
+def politica_de(
+    con: psycopg.Connection[Any], tabla: str, nombre: str
+) -> tuple[str, bool, tuple[str, ...], str | None, str | None]:
+    """`(cmd, permisiva, roles, qual, with_check)` de la política `nombre` de `abasto.<tabla>`, como los normaliza Postgres.
+
+    El nombre de la tabla que Postgres imprime delante de una columna de la fila (`usuario.id`) se reemplaza por `<tabla>.`, para
+    comparar una política con la de una tabla de referencia de otro nombre. Lanza `LookupError` si la política no existe.
+    """
+    fila = con.execute(
+        "SELECT cmd, permissive = 'PERMISSIVE', roles::text[], qual, with_check FROM pg_policies "
+        "WHERE schemaname = %s AND tablename = %s AND policyname = %s",
+        (ESQUEMA, tabla, nombre),
+    ).fetchone()
+    if fila is None:
+        raise LookupError(f"{ESQUEMA}.{tabla} no tiene la política {nombre}")
+    cmd, permisiva, roles, qual, con_chequeo = fila
+    calificador = re.compile(rf"(?<![\w.]){re.escape(tabla)}\.")
+    return (
+        cmd,
+        permisiva,
+        tuple(roles),
+        calificador.sub("<tabla>.", qual) if qual is not None else None,
+        calificador.sub("<tabla>.", con_chequeo) if con_chequeo is not None else None,
+    )
 
 
 def fks_sin_empresa(con: psycopg.Connection[Any]) -> list[Hallazgo]:
@@ -367,6 +404,68 @@ _TIPOS_DE_MATRIZ = frozenset({"esquema", "tabla", "secuencia", "funcion", "defec
 _COLUMNAS_DE_MATRIZ = ("rol", "esquema", "objeto", "tipo", "privilegio")
 # Los esquemas de Abasto y `public`: dónde se busca quién es dueño de qué.
 _ESQUEMAS_DE_DUENOS = (*ESQUEMAS_ABASTO, "public")
+
+
+_TABLAS_TECNICAS_DE_ESTADO = frozenset({"respaldo_ejecucion", "clave_idempotencia", "resumen_empresa"})
+# `resumen_empresa.estado` es la copia del estado de la empresa para el panel (07 §3.4; B2), no una máquina propia.
+"""Tablas con `estado` técnico que no son una máquina de 00 §6 (07 RF-BD-002; `clave_idempotencia`: Tarea 4 de B1)."""
+_ASIGNA_EMPRESA_ID = re.compile(r'\bNEW\s*\.\s*"?empresa_id"?\s*:=|INTO\s+NEW\s*\.\s*"?empresa_id"?', re.IGNORECASE)
+
+
+def tablas_con_validar_transicion(con: psycopg.Connection[Any]) -> set[str]:
+    """Las tablas de `abasto` con un disparador que ejecuta `app.validar_transicion` (07 RF-BD-002).
+
+    Fuente única de la detección: la regla de catálogo y la prueba del CHECK de estados la comparten.
+    """
+    filas = con.execute(
+        "SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE NOT t.tgisinternal AND n.nspname = %s AND t.tgfoid = to_regprocedure('app.validar_transicion()')",
+        (ESQUEMA,),
+    ).fetchall()
+    return {str(fila[0]) for fila in filas}
+
+
+def tablas_de_estado_sin_validar_transicion(con: psycopg.Connection[Any]) -> list[Hallazgo]:
+    """Tabla de `abasto` con columna `estado` sin disparador `app.validar_transicion`, o cuyo nombre no es una máquina sembrada.
+
+    Reglas: `sin_validar_transicion` (la tabla no tiene un disparador que ejecute `app.validar_transicion`) y
+    `maquina_sin_sembrar` (el nombre de la tabla no es una `entidad` de `abasto.transicion_permitida`). Exentas
+    `respaldo_ejecucion` y `clave_idempotencia`, de estado técnico (07 RF-BD-002; decisión T2-8 del plan B1).
+    """
+    con_estado = {tabla for _, tabla, _, columna in _columnas(con) if columna == "estado"} - _TABLAS_TECNICAS_DE_ESTADO
+    con_disparador = tablas_con_validar_transicion(con)
+    sembradas = {fila[0] for fila in con.execute("SELECT DISTINCT entidad FROM abasto.transicion_permitida").fetchall()}
+    hallazgos: list[Hallazgo] = []
+    for tabla in con_estado:
+        objeto = f"{ESQUEMA}.{tabla}"
+        if tabla not in con_disparador:
+            hallazgos.append(
+                Hallazgo("sin_validar_transicion", objeto, "la tabla tiene estado y no ejecuta app.validar_transicion")
+            )
+        if tabla not in sembradas:
+            hallazgos.append(
+                Hallazgo("maquina_sin_sembrar", objeto, "el nombre de la tabla no es una entidad de transicion_permitida")
+            )
+    return sorted(hallazgos)
+
+
+def disparadores_que_cambian_empresa_id(con: psycopg.Connection[Any]) -> list[Hallazgo]:
+    """Disparador no interno sobre `abasto` cuya función asigna `NEW.empresa_id` (06 RF-SEG-004.CA5).
+
+    Regla `cambia_empresa_id`, objeto `abasto.<tabla>.<disparador>`. Mira el cuerpo de la función del disparador.
+    """
+    filas = con.execute(
+        "SELECT c.relname, t.tgname, p.prosrc FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_proc p ON p.oid = t.tgfoid "
+        "WHERE NOT t.tgisinternal AND n.nspname = %s",
+        (ESQUEMA,),
+    ).fetchall()
+    return sorted(
+        Hallazgo("cambia_empresa_id", f"{ESQUEMA}.{tabla}.{disparador}", "la función del disparador asigna NEW.empresa_id")
+        for tabla, disparador, cuerpo in filas
+        if _ASIGNA_EMPRESA_ID.search(cuerpo)
+    )
 
 
 @dataclass(frozen=True)
@@ -712,6 +811,83 @@ def funciones_definer_indebidas(con: psycopg.Connection[Any], permitidas: set[st
     return sorted(hallazgos)
 
 
+FUNCIONES_PENDIENTES: Mapping[str, str] = {
+    "app.auditoria_soporte_resumen": "B2",
+    "app.administradores_de_empresa": "B2",
+    "app.buscar_usuario_por_correo": "B2",
+    "app.bloquear_usuario": "B2",
+    "app.cambiar_correo_usuario": "B2",
+    "app.eliminar_datos_empresa_lote": "B2",
+    "app.empresas_para_mantencion": "B3",
+    "app.purgar_idempotencia": "B3",
+    "app.purgar_auditoria": "B3",
+    "app.purgar_better_auth": "B3",
+}
+"""Funciones de 07 §3.3.4 que aún no existen: nombre -> bloque que la crea (D22 del plan B1).
+
+Desde B1 el conjunto de funciones `SECURITY DEFINER` de la base es exactamente §3.3.4 menos estas; cada bloque borra las suyas
+de aquí al crearlas, y B3 deja la lista vacía de B2 y B3.
+"""
+
+_ROLES_CON_EXECUTE_COMPARADO = ("abasto_api", "abasto_worker", "abasto_auth", "abasto_respaldo")
+
+
+def funciones_definer_faltantes(con: psycopg.Connection[Any], esperadas: set[str]) -> list[Hallazgo]:
+    """Función de `esperadas` (`esquema.nombre`, de 07 §3.3.4) que no existe como `SECURITY DEFINER`.
+
+    La regla es `definer_faltante`.
+    """
+    existentes = {
+        nombre
+        for (nombre,) in con.execute(
+            "SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE p.prosecdef AND n.nspname = ANY(%s) "
+            "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid "
+            "AND d.deptype = 'e')",
+            (list(_ESQUEMAS_DE_DUENOS),),
+        ).fetchall()
+    }
+    return sorted(
+        Hallazgo("definer_faltante", funcion, "figura en 07 §3.3.4 y no existe como SECURITY DEFINER")
+        for funcion in esperadas - existentes
+    )
+
+
+def execute_de_puerta_indebido(con: psycopg.Connection[Any], esperado: Mapping[str, frozenset[str]]) -> list[Hallazgo]:
+    """`EXECUTE` de una función de `esperado` (nombre -> roles de la columna EXECUTE de 07 §3.3.4) distinto del esperado.
+
+    Mira `abasto_api`, `abasto_worker`, `abasto_auth`, `abasto_respaldo` y `PUBLIC`. `PUBLIC` cuenta también cuando `proacl` es
+    nulo (el defecto de PostgreSQL da `EXECUTE` a `PUBLIC`); si lo tiene, el hallazgo es solo de `PUBLIC`, que es la causa,
+    y no de cada rol que lo hereda. Reglas `execute_indebido` y `execute_faltante`, objeto `<función>:<rol>`. Una función
+    que no está en la base no da hallazgo: eso lo dice `funciones_definer_faltantes`.
+    """
+    hallazgos: list[Hallazgo] = []
+    for funcion, roles_esperados in esperado.items():
+        esquema, _, nombre = funcion.partition(".")
+        funciones = con.execute(
+            "SELECT p.oid, EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a "
+            "WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE n.nspname = %s AND p.proname = %s",
+            (esquema, nombre),
+        ).fetchall()
+        for oid, publico in funciones:
+            if publico:
+                hallazgos.append(Hallazgo("execute_indebido", f"{funcion}:PUBLIC", "PUBLIC tiene EXECUTE y 07 §3.3.4 no lo da"))
+            for rol in _ROLES_CON_EXECUTE_COMPARADO:
+                fila = con.execute("SELECT has_function_privilege(%s, %s, 'EXECUTE')", (rol, oid)).fetchone()
+                assert fila is not None
+                tiene = bool(fila[0])
+                if tiene and rol not in roles_esperados and not publico:
+                    hallazgos.append(
+                        Hallazgo("execute_indebido", f"{funcion}:{rol}", f"{rol} tiene EXECUTE y 07 §3.3.4 no lo da")
+                    )
+                elif not tiene and rol in roles_esperados:
+                    hallazgos.append(
+                        Hallazgo("execute_faltante", f"{funcion}:{rol}", f"{rol} no tiene EXECUTE y 07 §3.3.4 lo da")
+                    )
+    return sorted(hallazgos)
+
+
 def vistas_indebidas(con: psycopg.Connection[Any]) -> list[Hallazgo]:
     """Vista de `abasto` sin `security_invoker = true` y vista materializada (06 RF-PRU-001.CA5; 07 RNF-BD-002.CA2)."""
     filas = con.execute(
@@ -778,3 +954,39 @@ def objetos_en_public(con: psycopg.Connection[Any]) -> list[Hallazgo]:
     return sorted(
         Hallazgo("objeto_en_public", objeto, "las tablas y funciones de Abasto no van en public") for (objeto,) in filas
     )
+
+
+# --- Tablas de solo inserción (07 RF-BD-020.CA1; Tarea 4 de B1) -------------------------------------------------------------
+
+TABLAS_SOLO_INSERCION: tuple[str, ...] = (
+    "auditoria",
+    "configuracion_motor",
+    "configuracion_plataforma",
+    "plan",
+    "consumo_ia",
+    "linea_base_panel",
+)
+"""Las tablas de solo inserción de 07 RF-BD-020.CA1. Las que su bloque aún no crea se saltan hasta que existan."""
+
+
+def tablas_solo_insercion_sin_disparador(con: psycopg.Connection[Any], tablas: Sequence[str]) -> list[Hallazgo]:
+    """A cada tabla de `tablas` que existe en `abasto` le exige `<t>_prohibir_cambio` y `<t>_prohibir_vaciado`, habilitados y con
+    `app.prohibir_cambio` (07 RF-BD-020.CA1). Regla `solo_insercion_sin_disparador`, detalle `falta <disparador>`."""
+    hallazgos: list[Hallazgo] = []
+    for tabla in tablas:
+        if con.execute("SELECT to_regclass(%s)", (f"{ESQUEMA}.{tabla}",)).fetchone() == (None,):
+            continue
+        presentes = {
+            str(nombre)
+            for (nombre,) in con.execute(
+                "SELECT t.tgname FROM pg_trigger t WHERE t.tgrelid = to_regclass(%s) AND NOT t.tgisinternal "
+                "AND t.tgenabled <> 'D' AND t.tgfoid = to_regprocedure('app.prohibir_cambio()')",
+                (f"{ESQUEMA}.{tabla}",),
+            ).fetchall()
+        }
+        hallazgos.extend(
+            Hallazgo("solo_insercion_sin_disparador", f"{ESQUEMA}.{tabla}", f"falta {disparador}")
+            for disparador in (f"{tabla}_prohibir_cambio", f"{tabla}_prohibir_vaciado")
+            if disparador not in presentes
+        )
+    return sorted(hallazgos)

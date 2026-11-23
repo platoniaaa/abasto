@@ -4,7 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from infra.ci.importaciones import contexto_de_sesion, usos_de_conexion_fuera_del_adaptador
+from infra.ci.importaciones import (
+    cambios_de_contexto_fuera_de_lugar,
+    contexto_de_sesion,
+    transacciones_fuera_del_adaptador,
+    usos_de_conexion_fuera_del_adaptador,
+)
 from infra.rutas import RAIZ_REPO
 
 
@@ -79,3 +84,38 @@ def test_contexto_de_sesion_es_lista_blanca(tmp_path: Path) -> None:
         "n = 'SET statement_timeout = 1'\n"
     )
     assert contexto_de_sesion(tmp_path) == [("w.py", numero) for numero in range(1, 9)]
+
+
+@pytest.mark.criterio("RF-SEG-003.CA4", "RF-SEG-003.CA1")
+def test_solo_el_adaptador_abre_transacciones_y_fija_el_contexto(tmp_path: Path) -> None:
+    assert transacciones_fuera_del_adaptador(RAIZ_REPO / "apps/api/src/abasto_api") == []
+    (tmp_path / "x.py").write_text(
+        "async def f(motor, sesion):\n"
+        "    async with motor.begin() as c:\n"
+        "        pass\n"
+        "    async with motor.connect() as c:\n"
+        "        pass\n"
+        "    await sesion.begin_nested()\n"
+        "q = 'SELECT app.fijar_contexto(:e)'\n"
+    )
+    assert transacciones_fuera_del_adaptador(tmp_path) == [
+        ("x.py", ".begin("),
+        ("x.py", ".begin_nested("),
+        ("x.py", ".connect("),
+        ("x.py", "app.fijar_contexto"),
+    ]
+    (tmp_path / "bd").mkdir()
+    (tmp_path / "bd" / "adaptador.py").write_text("async def g(motor):\n    async with motor.connect() as c:\n        pass\n")
+    assert ("bd/adaptador.py", ".connect(") not in transacciones_fuera_del_adaptador(tmp_path)
+
+
+@pytest.mark.criterio("RF-BD-004.CA7")
+def test_solo_registro_e_invitacion_cambian_de_contexto(tmp_path: Path) -> None:
+    assert cambios_de_contexto_fuera_de_lugar(RAIZ_REPO / "apps/api/src/abasto_api") == []
+    for ruta in ("empresas/crear.py", "equipo/invitaciones.py", "rutas/sucursales.py"):
+        (tmp_path / ruta).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / ruta).write_text(
+            "from abasto_api.bd.adaptador import cambiar_contexto_a_sistema\n"
+            "async def f(s, e):\n    await cambiar_contexto_a_sistema(s, e)\n"
+        )
+    assert cambios_de_contexto_fuera_de_lugar(tmp_path) == [("rutas/sucursales.py", "cambiar_contexto_a_sistema")]

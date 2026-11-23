@@ -1,0 +1,698 @@
+"""Lectura y plantillas de las planillas del prototipo: reconoce encabezados por alias y da errores por fila en palabras simples.
+
+Es puro: recibe bytes y devuelve filas limpias. Lo que depende de la base (un producto que no existe) lo revisa `compras.cargas`.
+"""
+
+import io
+import re
+import unicodedata
+import zipfile
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any, Final, Literal
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
+from openpyxl.utils.exceptions import InvalidFileException
+
+TipoPlanilla = Literal["productos", "proveedores", "ventas", "stock"]
+TIPOS: Final[tuple[TipoPlanilla, ...]] = ("proveedores", "productos", "ventas", "stock")
+FILAS_DE_BUSQUEDA: Final = 10
+"""El encabezado se busca en las primeras filas: muchas exportaciones traen un título arriba."""
+
+
+@dataclass(frozen=True)
+class ErrorFila:
+    """Un problema de una fila: `fila` es la de Excel (la primera es 1)."""
+
+    fila: int
+    columna: str
+    mensaje: str
+
+
+@dataclass(frozen=True)
+class Campo:
+    """Una columna de una planilla."""
+
+    nombre: str
+    encabezado: str
+    leer: Callable[[Any], Any]
+    obligatorio: bool = True
+    alias: tuple[str, ...] = ()
+    ayuda: str = ""
+
+
+@dataclass
+class Lectura:
+    """Lo que salió de un archivo."""
+
+    filas: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
+    errores: list[ErrorFila] = field(default_factory=list)
+    columnas_ignoradas: list[str] = field(default_factory=list)
+
+
+class ValorInvalido(ValueError):  # noqa: N818 -- el nombre dice lo que pasó
+    """El mensaje es el que ve la persona."""
+
+
+def normalizar(texto: object) -> str:
+    """Minúsculas, sin tildes, solo letras y números (02 §3.4.2)."""
+    sin_tildes = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", sin_tildes.lower())
+
+
+def leer_texto(valor: Any) -> str:
+    """Un texto; un código que Excel guardó como número pierde el `.0`."""
+    if isinstance(valor, float) and valor.is_integer():
+        return str(int(valor))
+    return str(valor).strip()
+
+
+def leer_numero(valor: Any) -> Decimal:
+    """Un número de Excel o escrito a la chilena: `1.200,5`, `1200.5`, `$ 1.200`, `-1.234` o `(1.234)` (negativo contable).
+
+    Con punto y coma a la vez manda el último como decimal (`1,234.5` también se lee). Una coma sola es decimal (02 RF-DAT-052).
+    Un punto seguido de grupos de tres dígitos es de miles (`1.000` es mil), salvo detrás de un cero (`0.125` es una fracción).
+    Es el lector de toda entrada escrita por una persona: planillas, parámetros del motor y reglas del cálculo.
+    """
+    if isinstance(valor, bool):
+        raise ValorInvalido("debe ser un número")
+    if isinstance(valor, int | float | Decimal):
+        numero = Decimal(str(valor))
+    else:
+        texto = re.sub(r"[\s$ ]|CLP|clp", "", str(valor))
+        negativo = texto.startswith("(") and texto.endswith(")")
+        texto = texto.strip("()")
+        if "," in texto and "." in texto and texto.rfind(".") > texto.rfind(","):
+            texto = texto.replace(",", "")
+        elif "," in texto:
+            texto = texto.replace(".", "").replace(",", ".")
+        elif re.fullmatch(r"-?[1-9]\d{0,2}(\.\d{3})+", texto):
+            texto = texto.replace(".", "")
+        try:
+            numero = Decimal(texto)
+        except InvalidOperation:
+            raise ValorInvalido(f"«{valor}» no es un número") from None
+        if negativo:
+            numero = -numero
+    if not numero.is_finite():
+        raise ValorInvalido(f"«{valor}» no es un número")
+    return numero
+
+
+def _no_negativo(valor: Any) -> Decimal:
+    numero = leer_numero(valor)
+    if numero < 0:
+        raise ValorInvalido("no puede ser negativo")
+    return numero
+
+
+def _positivo(valor: Any) -> Decimal:
+    numero = leer_numero(valor)
+    if numero <= 0:
+        raise ValorInvalido("debe ser mayor que cero")
+    return numero
+
+
+def _dias(valor: Any) -> int:
+    numero = _no_negativo(valor)
+    if numero != numero.to_integral_value():
+        raise ValorInvalido("debe ser un número entero de días")
+    return int(numero)
+
+
+_FORMATOS_FECHA: Final = (
+    "%d-%m-%Y",
+    "%d/%m/%Y",
+    "%d.%m.%Y",
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%d-%m-%y",
+    "%d/%m/%y",
+    "%Y%m%d",
+    "%d-%m-%Y %H:%M:%S",
+    "%d/%m/%Y %H:%M:%S",
+    "%d-%m-%Y %H:%M",
+    "%d/%m/%Y %H:%M",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%dT%H:%M:%S",
+)
+_MESES: Final = {
+    "ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8, "sep": 9, "set": 9, "oct": 10, "nov": 11,
+    "dic": 12,
+}  # fmt: skip
+_EXCEL_CERO: Final = date(1899, 12, 30)
+
+
+def _mes_en_palabras(texto: str) -> int | None:
+    clave = normalizar(texto)[:3]
+    return _MESES.get(clave)
+
+
+def leer_fecha(valor: Any) -> date:
+    """Una fecha de Excel (también su número de serie), `dd-mm-aaaa`, `dd/mm/aa`, `aaaa-mm-dd`, `dd.mm.aaaa` o `5 mar 2026`.
+
+    El día va antes que el mes, como en Chile: `03/04/2026` es el 3 de abril (02 RF-DAT-052).
+    """
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    if isinstance(valor, int | float) and not isinstance(valor, bool) and 20000 <= valor <= 80000:
+        return _EXCEL_CERO + timedelta(days=int(valor))
+    texto = str(valor).strip()
+    for formato in _FORMATOS_FECHA:
+        try:
+            return datetime.strptime(texto, formato).date()  # noqa: DTZ007 -- es una fecha sin hora
+        except ValueError:
+            continue
+    partes = re.fullmatch(r"(\d{1,2})[\s/-]+([A-Za-zÁÉÍÓÚáéíóú]+)\.?[\s/-]+(\d{2,4})", texto)
+    if partes and (mes := _mes_en_palabras(partes[2])) is not None:
+        anio = int(partes[3]) + (2000 if len(partes[3]) == 2 else 0)
+        try:
+            return date(anio, mes, int(partes[1]))
+        except ValueError:
+            pass
+    raise ValorInvalido(f"«{texto}» no es una fecha; usa dd-mm-aaaa")
+
+
+def leer_periodo(valor: Any) -> date:
+    """Un mes, como su primer día: `2026-03`, `03-2026`, `03/2026`, `202603`, `mar-2026`, `marzo 2026` o una fecha de Excel."""
+    if isinstance(valor, datetime | date):
+        return date(valor.year, valor.month, 1)
+    texto = leer_texto(valor)
+    for patron, orden in ((r"(\d{4})[-/.](\d{1,2})", "am"), (r"(\d{1,2})[-/.](\d{4})", "ma"), (r"(\d{4})(\d{2})", "am")):
+        partes = re.fullmatch(patron, texto)
+        if partes:
+            anio, mes = (int(partes[1]), int(partes[2])) if orden == "am" else (int(partes[2]), int(partes[1]))
+            if 1 <= mes <= 12 and 1900 < anio < 2200:
+                return date(anio, mes, 1)
+    partes = re.fullmatch(r"([A-Za-zÁÉÍÓÚáéíóú]+)\.?[\s/-]*(?:de\s+)?(\d{2,4})", texto)
+    if partes and (mes_texto := _mes_en_palabras(partes[1])) is not None:
+        anio = int(partes[2]) + (2000 if len(partes[2]) == 2 else 0)
+        return date(anio, mes_texto, 1)
+    raise ValorInvalido(f"«{texto}» no es un mes; usa aaaa-mm, por ejemplo 2026-03")
+
+
+def leer_correo(valor: Any) -> str:
+    """Un solo correo, en minúsculas: el de pedidos del proveedor (04 RF-COM-011)."""
+    from abasto_api.correo.lista_permitida import validar_destinatario  # noqa: PLC0415 -- la lectura no carga el correo si no hay
+    from abasto_api.correo.mensaje import ErrorDestinatario  # noqa: PLC0415
+
+    try:
+        return validar_destinatario(str(valor))
+    except ErrorDestinatario:
+        raise ValorInvalido(f"«{valor}» no es un correo; escribe uno solo, por ejemplo pedidos@proveedor.cl") from None
+
+
+_CANALES: Final = {
+    "correo": "correo",
+    "email": "correo",
+    "mail": "correo",
+    "whatsapp": "whatsapp",
+    "wsp": "whatsapp",
+    "portal": "portal",
+    "portal b2b": "portal",
+    "b2b": "portal",
+}
+
+
+def leer_canal(valor: Any) -> str:
+    """Correo, WhatsApp o portal: por dónde se le manda la OC al proveedor (decisión del fundador del 18-11-2026)."""
+    canal = _CANALES.get(normalizar(valor))
+    if canal is None:
+        raise ValorInvalido(f"«{valor}» no es un canal; escribe correo, whatsapp o portal")
+    return canal
+
+
+def leer_whatsapp(valor: Any) -> str:
+    texto = str(valor).strip()
+    limpio = "".join(c for c in texto if c.isdigit() or c == "+")
+    if not limpio.startswith("+") or not 9 <= len(limpio) <= 16 or not limpio[1:].isdigit() or limpio[1] == "0":
+        raise ValorInvalido(f"«{texto}» no es un WhatsApp; escríbelo con código de país, por ejemplo +56 9 1234 5678")
+    return limpio
+
+
+def leer_portal(valor: Any) -> str:
+    texto = str(valor).strip()
+    if not texto.startswith(("https://", "http://")) or len(texto) > 500 or any(c.isspace() for c in texto):
+        raise ValorInvalido(f"«{texto}» no es una dirección; escríbela completa, por ejemplo https://b2b.proveedor.cl")
+    return texto
+
+
+_SI: Final = frozenset({"si", "s", "x", "1", "verdadero", "true", "yes"})
+_NO: Final = frozenset({"no", "n", "0", "falso", "false"})
+
+
+def leer_si_no(valor: Any) -> bool:
+    """Sí o No (también x, 1 y 0): las marcas del producto (02 T3)."""
+    if isinstance(valor, bool):
+        return valor
+    texto = normalizar(leer_texto(valor))
+    if texto in _SI:
+        return True
+    if texto in _NO:
+        return False
+    raise ValorInvalido(f"«{valor}» no es Sí ni No")
+
+
+_ESTADOS: Final = {
+    "activo": "activo",
+    "descontinuado": "descontinuado",
+    "discontinuado": "descontinuado",
+    "liquidacion": "liquidacion",
+    "enliquidacion": "liquidacion",
+    "soloapedido": "solo_a_pedido",
+    "apedido": "solo_a_pedido",
+}
+
+
+def leer_estado_ciclo_vida(valor: Any) -> str:
+    """Activo, Descontinuado, En liquidación o Solo a pedido (02 RF-DAT-011)."""
+    estado = _ESTADOS.get(normalizar(valor))
+    if estado is None:
+        raise ValorInvalido(f"«{valor}» no es un estado; escribe Activo, Descontinuado, En liquidación o Solo a pedido")
+    return estado
+
+
+def _vida_util(valor: Any) -> int:
+    dias = _dias(valor)
+    if dias < 1:
+        raise ValorInvalido("debe ser de al menos 1 día")
+    return dias
+
+
+_DIAS_SEMANA: Final = {"lu": 1, "ma": 2, "mi": 3, "ju": 4, "vi": 5, "sa": 6, "do": 7}
+
+
+@dataclass(frozen=True)
+class DiasPedido:
+    """Los días ISO (1 = lunes) en que se le pide al proveedor, o «cada N» días hábiles; sin días ni N es cualquier día."""
+
+    dias: tuple[int, ...] = ()
+    cada: int | None = None
+
+
+def leer_dias_pedido(valor: Any) -> DiasPedido:
+    """«lun, mié, vie», «cualquier día» o «cada N» (02 RF-DAT-017.CA5)."""
+    texto = leer_texto(valor)
+    plano = normalizar(texto)
+    if plano in ("cualquierdia", "todoslosdias", "todos", "diario"):
+        return DiasPedido()
+    cada = re.fullmatch(r"cada(\d+)(dias?|diashabiles)?", plano)
+    if cada:
+        if int(cada.group(1)) < 1:
+            raise ValorInvalido("«cada N» pide un N de al menos 1")
+        return DiasPedido(cada=int(cada.group(1)))
+    dias: list[int] = []
+    for parte in re.split(r"[,;/\s]+|\by\b", texto.lower()):
+        clave = normalizar(parte)[:2]
+        if not clave:
+            continue
+        if clave not in _DIAS_SEMANA:
+            raise ValorInvalido(f"«{texto}» no son días de pedido; escribe por ejemplo «lun, mié», «cualquier día» o «cada 7»")
+        if _DIAS_SEMANA[clave] not in dias:
+            dias.append(_DIAS_SEMANA[clave])
+    if not dias:
+        raise ValorInvalido(f"«{texto}» no son días de pedido")
+    return DiasPedido(dias=tuple(sorted(dias)))
+
+
+_REGIONES: Final = {
+    "aricayparinacota": "CL-AP", "tarapaca": "CL-TA", "antofagasta": "CL-AN", "atacama": "CL-AT", "coquimbo": "CL-CO",
+    "valparaiso": "CL-VS", "metropolitana": "CL-RM", "metropolitanadesantiago": "CL-RM", "santiago": "CL-RM", "rm": "CL-RM",
+    "ohiggins": "CL-LI", "libertadorgeneralbernardoohiggins": "CL-LI", "maule": "CL-ML", "nuble": "CL-NB", "biobio": "CL-BI",
+    "araucania": "CL-AR", "laaraucania": "CL-AR", "losrios": "CL-LR", "loslagos": "CL-LL", "aysen": "CL-AI",
+    "magallanes": "CL-MA", "magallanesyantartica": "CL-MA",
+}  # fmt: skip
+
+
+def leer_region(valor: Any) -> str:
+    """El código ISO 3166-2:CL (CL-RM) o el nombre de la región (00 §5.1)."""
+    codigo = leer_texto(valor).upper().replace(" ", "")
+    if codigo in _REGIONES.values():
+        return codigo
+    plano = normalizar(valor)
+    for prefijo in ("regiondela", "regiondel", "regionde", "region"):
+        if plano.startswith(prefijo) and plano[len(prefijo) :] in _REGIONES:
+            plano = plano[len(prefijo) :]
+            break
+    if plano not in _REGIONES:
+        raise ValorInvalido(f"«{valor}» no es una región de Chile; escribe su nombre o su código, por ejemplo CL-RM")
+    return _REGIONES[plano]
+
+
+_CODIGO_PRODUCTO = Campo("codigo_producto", "Código producto", leer_texto, alias=("producto", "codigo", "sku", "item"))
+_SUCURSAL = Campo(
+    "sucursal",
+    "Sucursal",
+    leer_texto,
+    obligatorio=False,
+    alias=("sucursal id", "sucursalid", "nombre sucursal", "local", "tienda"),
+    ayuda="Código o nombre. Si la dejas vacía, va a la primera sucursal activa.",
+)
+
+CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
+    "proveedores": (
+        Campo("codigo", "Código proveedor", leer_texto, alias=("codigo", "proveedor", "id proveedor", "rut")),
+        Campo("nombre", "Nombre", leer_texto, alias=("razon social", "nombre proveedor")),
+        Campo(
+            "plazo", "Plazo (días)", _dias, alias=("plazo", "plazo entrega", "lead time", "dias entrega"), ayuda="Días corridos."
+        ),
+        Campo(
+            "minimo",
+            "Mínimo de compra",
+            _no_negativo,
+            obligatorio=False,
+            alias=("minimo", "moq", "pedido minimo", "cantidad minima"),
+            ayuda="En unidades, por producto.",
+        ),
+        Campo(
+            "multiplo",
+            "Múltiplo",
+            _positivo,
+            obligatorio=False,
+            alias=("multiplo compra", "caja", "unidades por caja", "empaque"),
+            ayuda="En unidades, por producto.",
+        ),
+        Campo(
+            "correo",
+            "Correo de pedidos",
+            leer_correo,
+            obligatorio=False,
+            alias=("correo", "email", "e-mail", "mail", "correo pedidos", "correo proveedor", "correo electronico", "contacto"),
+            ayuda="A este correo Abastín le envía las órdenes aprobadas.",
+        ),
+        Campo(
+            "canal",
+            "Canal de pedido",
+            leer_canal,
+            obligatorio=False,
+            alias=("canal", "canal pedido", "medio de pedido", "como pedir"),
+            ayuda="correo, whatsapp o portal. Si lo dejas vacío, queda el que tenía (correo al empezar).",
+        ),
+        Campo(
+            "whatsapp",
+            "WhatsApp de pedidos",
+            leer_whatsapp,
+            obligatorio=False,
+            alias=("whatsapp", "wsp", "celular pedidos", "whatsapp pedidos"),
+            ayuda="Con código de país, por ejemplo +56 9 1234 5678.",
+        ),
+        Campo(
+            "portal",
+            "Portal B2B",
+            leer_portal,
+            obligatorio=False,
+            alias=("portal", "url portal", "portal b2b", "portal proveedor"),
+            ayuda="La dirección donde se cargan los pedidos de este proveedor.",
+        ),
+        Campo(
+            "monto_minimo",
+            "Monto mínimo de pedido",
+            _no_negativo,
+            obligatorio=False,
+            alias=("monto minimo", "monto minimo pedido", "pedido minimo clp", "minimo clp", "compra minima"),
+            ayuda="CLP sin IVA, por orden. Si lo dejas vacío, queda el que tenía.",
+        ),
+        Campo(
+            "dias_pedido",
+            "Días de pedido",
+            leer_dias_pedido,
+            obligatorio=False,
+            alias=("dias pedido", "dias de compra", "dia de pedido", "frecuencia pedido", "frecuencia"),
+            ayuda="«lun, mié», «cualquier día» o «cada 7» (días hábiles). Si lo dejas vacío, queda el que tenía.",
+        ),
+    ),
+    "productos": (
+        _CODIGO_PRODUCTO,
+        Campo("descripcion", "Descripción", leer_texto, alias=("descripcion producto", "glosa", "nombre", "nombre producto")),
+        Campo("costo", "Costo unitario", _no_negativo, alias=("costo", "costo neto", "precio compra"), ayuda="CLP sin IVA."),
+        Campo("unidad", "Unidad", leer_texto, obligatorio=False, alias=("unidad base", "um", "unidad medida")),
+        Campo(
+            "proveedor",
+            "Proveedor",
+            leer_texto,
+            obligatorio=False,
+            alias=("codigo proveedor", "proveedor principal"),
+            ayuda="Código del proveedor; súbelo antes en la planilla de proveedores.",
+        ),
+        Campo(
+            "minimo",
+            "Mínimo de compra",
+            _no_negativo,
+            obligatorio=False,
+            alias=("minimo", "moq"),
+            ayuda="Si lo dejas vacío, vale el del proveedor.",
+        ),
+        Campo(
+            "multiplo",
+            "Múltiplo",
+            _positivo,
+            obligatorio=False,
+            alias=("multiplo compra", "caja"),
+            ayuda="Si lo dejas vacío, vale el del proveedor.",
+        ),
+        Campo(
+            "unidad_compra",
+            "Unidad de compra",
+            leer_texto,
+            obligatorio=False,
+            alias=("unidad de compra", "um compra", "formato compra", "envase"),
+            ayuda="Caja, rollo, saco. Si la dejas vacía, se compra en la unidad.",
+        ),
+        Campo(
+            "factor",
+            "Unidades por unidad de compra",
+            _positivo,
+            obligatorio=False,
+            alias=("factor", "factor compra", "unidades por caja", "unidades por envase", "contenido"),
+            ayuda="Cuántas unidades trae la unidad de compra (1 si la dejas vacía).",
+        ),
+        Campo(
+            "critico",
+            "Crítico",
+            leer_si_no,
+            obligatorio=False,
+            alias=("critico", "es critico", "producto critico", "no puede faltar", "imprescindible"),
+            ayuda="Sí o No: «no me puede faltar nunca».",
+        ),
+        Campo(
+            "estado",
+            "Estado",
+            leer_estado_ciclo_vida,
+            obligatorio=False,
+            alias=("estado", "estado ciclo vida", "ciclo de vida", "estado producto", "vigencia"),
+            ayuda="Activo, Descontinuado, En liquidación o Solo a pedido.",
+        ),
+        Campo(
+            "vida_util",
+            "Vida útil (días)",
+            _vida_util,
+            obligatorio=False,
+            alias=("vida util", "vida util dias", "duracion", "dias de vencimiento", "caducidad"),
+            ayuda="Días corridos que dura el producto; vacía si no vence.",
+        ),
+        Campo(
+            "fraccionable",
+            "Se vende fraccionado",
+            leer_si_no,
+            obligatorio=False,
+            alias=("fraccionable", "es fraccionable", "venta fraccionada", "a granel"),
+            ayuda="Sí o No: metro, kilo, litro.",
+        ),
+    ),
+    "ventas": (
+        _CODIGO_PRODUCTO,
+        _SUCURSAL,
+        Campo(
+            "fecha",
+            "Fecha",
+            leer_fecha,
+            obligatorio=False,
+            alias=("fecha documento", "fecha emision", "dia", "fecha venta"),
+            ayuda="Obligatoria si no viene la columna Mes.",
+        ),
+        Campo(
+            "periodo",
+            "Mes",
+            leer_periodo,
+            obligatorio=False,
+            alias=("periodo", "mes", "anio mes", "ano mes", "mes venta"),
+            ayuda="En lugar de Fecha, para ventas resumidas por mes (aaaa-mm). Solo meses ya terminados.",
+        ),
+        Campo(
+            "numero_documento",
+            "N° documento",
+            leer_texto,
+            obligatorio=False,
+            alias=("n documento", "no documento", "numero documento", "folio", "nro documento", "boleta", "factura"),
+            ayuda="Opcional: con él la venta queda por documento.",
+        ),
+        Campo(
+            "cantidad",
+            "Cantidad",
+            leer_numero,
+            alias=("cantidad vendida", "venta", "ventas", "unidades"),
+            ayuda="Unidades; una devolución va en negativo.",
+        ),
+    ),
+    "stock": (
+        _CODIGO_PRODUCTO,
+        _SUCURSAL,
+        Campo("stock", "Stock", leer_numero, alias=("stock fisico", "cantidad", "existencia", "saldo")),
+        Campo(
+            "comprometido",
+            "Comprometido",
+            _no_negativo,
+            obligatorio=False,
+            alias=("stock comprometido", "reservado", "por retirar", "vendido por retirar", "por entregar"),
+            ayuda="Opcional: unidades vendidas por retirar o reservadas. Se restan del stock disponible (02 RF-DAT-110).",
+        ),
+        Campo(
+            "fecha",
+            "Fecha",
+            leer_fecha,
+            obligatorio=False,
+            alias=("fecha stock", "fecha datos"),
+            ayuda="Si la dejas vacía, vale la de hoy.",
+        ),
+        Campo(
+            "region",
+            "Región",
+            leer_region,
+            obligatorio=False,
+            alias=("region sucursal", "codigo region"),
+            ayuda="De la sucursal, para sus feriados regionales. Si la dejas vacía, queda la que tenía.",
+        ),
+        Campo(
+            "comuna",
+            "Comuna",
+            leer_texto,
+            obligatorio=False,
+            alias=("comuna sucursal",),
+            ayuda="De la sucursal. Si la dejas vacía, queda la que tenía.",
+        ),
+    ),
+}
+
+
+def campos_faltantes(tipo: TipoPlanilla, asignados: set[str]) -> list[str]:
+    """Los encabezados de los campos obligatorios sin columna; en ventas hace falta Fecha o Mes (02 §3.4.1)."""
+    faltantes = [c.encabezado for c in CAMPOS[tipo] if c.obligatorio and c.nombre not in asignados]
+    if tipo == "ventas" and not {"fecha", "periodo"} & asignados:
+        faltantes.append("Fecha (o Mes)")
+    return faltantes
+
+
+def _alias_de(tipo: TipoPlanilla) -> dict[str, Campo]:
+    """Encabezado normalizado → campo. El encabezado de la plantilla y el nombre siempre son alias de su campo."""
+    mapa: dict[str, Campo] = {}
+    for campo in CAMPOS[tipo]:
+        for texto in (campo.encabezado, campo.nombre, *campo.alias):
+            mapa.setdefault(normalizar(texto), campo)
+    return mapa
+
+
+def _fila_de_encabezado(filas: list[tuple[Any, ...]], tipo: TipoPlanilla) -> int | None:
+    """La fila, entre las primeras, con más encabezados reconocidos; hacen falta al menos dos."""
+    alias = _alias_de(tipo)
+    mejor, puntos = None, 1
+    for indice, fila in enumerate(filas[:FILAS_DE_BUSQUEDA]):
+        reconocidos = len({alias[normalizar(c)].nombre for c in fila if c is not None and normalizar(c) in alias})
+        if reconocidos > puntos:
+            mejor, puntos = indice, reconocidos
+    return mejor
+
+
+def _abrir(contenido: bytes) -> list[tuple[Any, ...]]:
+    # Import local: `lector` importa de este módulo.
+    from abasto_api.compras.lector import ArchivoInvalido, _revisar_zip, filas_acotadas
+
+    try:
+        _revisar_zip(contenido)
+        libro = load_workbook(io.BytesIO(contenido), read_only=True, data_only=True)
+    except ArchivoInvalido as error:
+        raise ValorInvalido(str(error)) from None
+    except InvalidFileException, zipfile.BadZipFile, KeyError, OSError, ValueError:
+        raise ValorInvalido("El archivo no se pudo abrir. Súbelo como Excel (.xlsx).") from None
+    try:
+        return filas_acotadas(libro.worksheets[0])
+    except ArchivoInvalido as error:
+        raise ValorInvalido(str(error)) from None
+    finally:
+        libro.close()
+
+
+def leer_planilla(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
+    """Lee la primera hoja. Las filas vacías se saltan; cada problema queda en `errores` con su fila de Excel."""
+    lectura = Lectura()
+    try:
+        filas = _abrir(contenido)
+    except ValorInvalido as error:
+        lectura.errores.append(ErrorFila(0, "", str(error)))
+        return lectura
+    indice = _fila_de_encabezado(filas, tipo)
+    if indice is None:
+        esperados = ", ".join(c.encabezado for c in CAMPOS[tipo] if c.obligatorio)
+        lectura.errores.append(ErrorFila(0, "", f"No encontramos los encabezados. Esta planilla necesita: {esperados}."))
+        return lectura
+    alias = _alias_de(tipo)
+    columnas: dict[int, Campo] = {}
+    for posicion, celda in enumerate(filas[indice]):
+        if celda is None or str(celda).strip() == "":
+            continue
+        campo = alias.get(normalizar(celda))
+        if campo is None or campo in columnas.values():
+            lectura.columnas_ignoradas.append(str(celda))
+        else:
+            columnas[posicion] = campo
+    faltantes = campos_faltantes(tipo, {c.nombre for c in columnas.values()})
+    if faltantes:
+        lectura.errores.append(ErrorFila(indice + 1, "", f"Falta la columna: {', '.join(faltantes)}."))
+        return lectura
+    for numero, fila in enumerate(filas[indice + 1 :], start=indice + 2):
+        if all(c is None or str(c).strip() == "" for c in fila):
+            continue
+        limpia: dict[str, Any] = {}
+        for posicion, campo in columnas.items():
+            valor = fila[posicion] if posicion < len(fila) else None
+            if valor is None or str(valor).strip() == "":
+                if campo.obligatorio:
+                    lectura.errores.append(ErrorFila(numero, campo.encabezado, f"Falta {campo.encabezado}."))
+                limpia[campo.nombre] = None
+                continue
+            try:
+                limpia[campo.nombre] = campo.leer(valor)
+            except ValorInvalido as error:
+                lectura.errores.append(ErrorFila(numero, campo.encabezado, f"{campo.encabezado}: {error}."))
+        lectura.filas.append((numero, limpia))
+    if not lectura.filas and not lectura.errores:
+        lectura.errores.append(ErrorFila(0, "", "La planilla no trae filas con datos."))
+    return lectura
+
+
+def plantilla(tipo: TipoPlanilla) -> bytes:
+    """El .xlsx vacío de un tipo: la hoja de datos solo con encabezados y las instrucciones en otra hoja (02 RF-DAT-031)."""
+    libro = Workbook()
+    hoja = libro.active
+    assert hoja is not None
+    hoja.title = tipo.capitalize()
+    negrita = Font(bold=True)
+    for posicion, campo in enumerate(CAMPOS[tipo], start=1):
+        celda = hoja.cell(row=1, column=posicion, value=campo.encabezado)
+        celda.font = negrita
+        hoja.column_dimensions[celda.column_letter].width = max(16, len(campo.encabezado) + 4)
+    ayuda = libro.create_sheet("Instrucciones")
+    ayuda.append(["Columna", "¿Obligatoria?", "Qué poner"])
+    for celda in ayuda[1]:
+        celda.font = negrita
+    for campo in CAMPOS[tipo]:
+        ayuda.append([campo.encabezado, "Sí" if campo.obligatorio else "No", campo.ayuda])
+    ayuda.column_dimensions["A"].width = 22
+    ayuda.column_dimensions["C"].width = 70
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
