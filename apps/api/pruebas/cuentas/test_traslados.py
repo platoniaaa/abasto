@@ -8,12 +8,18 @@ la auditoría y los dos indicadores, con números a mano.
 
 import io
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from cuentas.caso_a1 import AYER, caso_a1
 from openpyxl import Workbook
+
+
+def _hoy() -> date:
+    """La fecha de Chile, como la de la API: la UTC del runner ya es mañana entre las 21:00 y las 24:00."""
+    return datetime.now(ZoneInfo("America/Santiago")).date()
 
 
 def _xlsx(encabezados: list[str], filas: list[list[Any]]) -> bytes:
@@ -186,7 +192,7 @@ def test_traslado_de_punta_a_punta_con_permisos_por_rol_y_sucursal(cuentas: Any,
     assert (linea["cantidad_sugerida"], linea["cantidad_enviada"]) == (traslado_a1, traslado_a1)
     demasiado = {"lineas": [{"traslado_linea_id": linea["id"], "cantidad": "40"}]}
     assert _codigo(_post(cuentas, cab("elsa"), traslado, "enviar", demasiado)) == (422, "VALIDACION")
-    envio = {"fecha_envio": str(date.today()), "lineas": [{"traslado_linea_id": linea["id"], "cantidad": "35"}]}
+    envio = {"fecha_envio": str(_hoy()), "lineas": [{"traslado_linea_id": linea["id"], "cantidad": "35"}]}
     r = _post(cuentas, cab("elsa"), traslado, "enviar", envio)
     assert (r.status_code, r.json()["estado"]) == (200, "enviado"), r.text
 

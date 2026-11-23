@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from cuentas.test_aprobacion_canal import _config, whatsapp  # noqa: F401
@@ -34,6 +35,11 @@ from abasto_api.canales.mensajeria import WhatsAppSimulado
 from abasto_api.compras import enlace_proveedor, proveedor_confirma
 from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.trabajos.correo import ResultadoTrabajoCorreo
+
+
+def _hoy() -> date:
+    """La fecha de Chile, como la de la API: la UTC del runner ya es mañana entre las 21:00 y las 24:00."""
+    return datetime.now(ZoneInfo("America/Santiago")).date()
 
 
 def _empresa(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, str]]:
@@ -122,7 +128,7 @@ def _enviar_por_correo(cuentas: Any, cab: dict[str, str], uno: Any, encolador: E
 
 
 def _manana() -> str:
-    return (date.today() + timedelta(days=1)).isoformat()
+    return (_hoy() + timedelta(days=1)).isoformat()
 
 
 @pytest.mark.bd
@@ -192,7 +198,7 @@ def test_correo_con_enlace_proveedor_confirma_despacha_y_el_dueno_se_entera(
 
     # Despachar antes de confirmar no se puede; una fecha pasada tampoco.
     assert _publica(cuentas, "despachar", token).status_code == 409
-    assert _publica(cuentas, "confirmar", token, fecha_entrega=(date.today() - timedelta(days=1)).isoformat()).status_code == 422
+    assert _publica(cuentas, "confirmar", token, fecha_entrega=(_hoy() - timedelta(days=1)).isoformat()).status_code == 422
     r = _publica(cuentas, "confirmar", token, fecha_entrega=_manana())
     assert r.status_code == 200, r.text
     assert r.json()["pedido"]["estado_proveedor"] == "confirmada"

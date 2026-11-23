@@ -2,15 +2,17 @@
 recepción total o parcial con su efecto en el tránsito, y aislamiento entre empresas y entre sucursales."""
 
 import math
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from cuentas.caso_a1 import AYER, caso_a1
 from cuentas.test_flujo_compra import _subir, _xlsx
 
-HOY = date.today()
+# La API fecha en America/Santiago: con la fecha UTC del runner la prueba falla entre las 21:00 y las 24:00 de Chile.
+HOY = datetime.now(ZoneInfo("America/Santiago")).date()
 
 
 def _empresa(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, str]]:
