@@ -5,6 +5,7 @@ import concurrent.futures
 import contextlib
 import functools
 import json
+import logging
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -262,7 +263,11 @@ def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any) -> No
         e=empresa,
     )
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
-    assert r.json()["tope_alcanzado"] is True and eco.llamadas == []
+    # No es el tope del mes: cabe apenas termine la otra. No bloquea, no avisa a los Administradores y no guarda la pregunta.
+    assert r.json()["tope_alcanzado"] is False and r.json()["sin_cupo"] == "en_curso" and eco.llamadas == []
+    assert r.json()["uso"]["alcanzado"] is False and "otra pregunta" in r.json()["texto"]
+    assert cuentas.cliente.get("/api/v1/abastin/conversaciones", headers=cab).json() == []
+    assert cuentas.fila("SELECT count(*) FROM abasto.notificacion WHERE empresa_id = %(e)s", e=empresa) == (0,)
     cuentas.ejecutar("DELETE FROM abasto.reserva_ia WHERE empresa_id = %(e)s AND vence_en > now()", e=empresa)
     assert cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).json()["tope_alcanzado"] is False
     assert len(eco.llamadas) == 1
@@ -509,6 +514,67 @@ def test_una_peticion_que_no_cabe_entera_en_el_tope_no_se_hace(cuentas: Any) -> 
 
 
 @pytest.mark.bd
+def test_una_conversacion_larga_que_no_cabe_no_es_el_tope(cuentas: Any) -> None:
+    """Una conversación larga no cabe en lo que queda y una nueva sí: se propone, sin bloquear ni avisar."""
+    admin = cuentas.persona("larga@abasto.test")
+    empresa = cuentas.empresa(admin, "Larga")
+    cuentas.miembro(empresa, cuentas.persona("larga.otro@abasto.test"), "administrador")
+    cab = cuentas.cabeceras(admin, empresa)
+    eco = _eco(cuentas)
+    conversacion = _preguntar(cuentas, cab, "Hola").json()["conversacion_id"]
+    cuentas.ejecutar(
+        "INSERT INTO abasto.mensaje (empresa_id, conversacion_id, rol, contenido) "
+        "SELECT %(e)s, %(c)s, 'usuario', repeat('x', 4000) FROM generate_series(1, 30)",
+        e=empresa,
+        c=conversacion,
+    )
+    # 120 KB de historia son 0,6 USD más que una conversación nueva (0,13 en Claude).
+    cuentas.ejecutar(
+        "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
+        "VALUES (%(e)s, 'asesor', 'm', 0, 0, 1.5)",
+        e=empresa,
+    )
+    r = _preguntar(cuentas, cab, "¿Y ahora?", conversacion).json()
+    assert r["sin_cupo"] == "larga" and r["tope_alcanzado"] is False and r["uso"]["alcanzado"] is False
+    assert "conversación nueva" in r["texto"] and len(eco.llamadas) == 1
+    avisos = "SELECT count(*) FROM abasto.notificacion WHERE empresa_id = %(e)s AND evento = 'ia.tope_alcanzado'"
+    assert cuentas.fila(avisos, e=empresa) == (0,)
+    r = _preguntar(cuentas, cab, "¿Y ahora?").json()
+    assert r["sin_cupo"] is None and r["tope_alcanzado"] is False and len(eco.llamadas) == 2
+
+
+@pytest.mark.bd
+def test_un_modelo_sin_precio_no_pasa_lo_apartado(cuentas: Any) -> None:
+    """Se pide un modelo barato y responde uno sin precio con todo el uso posible: aun así el gasto queda bajo el tope."""
+    admin = cuentas.persona("gemini.inexacto@abasto.test")
+    empresa = cuentas.empresa(admin, "Gemini Inexacto")
+    cab = cuentas.cabeceras(admin, empresa)
+    uso = {"promptTokenCount": 3000, "candidatesTokenCount": gemini.MAX_TOKENS}
+    candidato = {"content": {"role": "model", "parts": [{"text": "Hola"}]}, "finishReason": "STOP"}
+    cuerpo = {"candidates": [candidato], "usageMetadata": uso, "modelVersion": "gemini-nuevo-9"}
+    pedidas = _gemini(cuentas, httpx.Response(200, json=cuerpo))
+    cuentas.ejecutar(
+        "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
+        "VALUES (%(e)s, 'asesor', 'm', 0, 0, 1.5)",
+        e=empresa,
+    )
+    respuestas = [_preguntar(cuentas, cab, "Hola").json() for _ in range(3)]
+    assert [r["tope_alcanzado"] for r in respuestas] == [False, False, True] and len(pedidas) == 2
+    [total] = cuentas.fila("SELECT sum(costo_usd_estimado) FROM abasto.consumo_ia WHERE empresa_id = %(e)s", e=empresa)
+    assert Decimal("1.9") < total <= 2
+
+
+@pytest.mark.bd
+def test_un_gasto_mayor_que_lo_apartado_queda_en_el_registro(cuentas: Any, caplog: pytest.LogCaptureFixture) -> None:
+    admin = cuentas.persona("gemini.sobre@abasto.test")
+    cab = cuentas.cabeceras(admin, cuentas.empresa(admin, "Gemini Sobre"))
+    _gemini(cuentas, _de_gemini({"text": "Hola"}))  # informa un millón de tokens por una pregunta de 4 KB
+    with caplog.at_level(logging.WARNING, logger="abasto_api.abastin.conversaciones"):
+        assert _preguntar(cuentas, cab, "dato-privado").status_code == 200
+    assert "costó más que lo apartado" in caplog.text and "dato-privado" not in caplog.text
+
+
+@pytest.mark.bd
 def test_preguntas_a_la_vez_no_pasan_el_tope(cuentas: Any) -> None:
     """Seis preguntas juntas; en lo que queda del tope caben dos llamadas máximas. El proveedor cobra siempre el máximo."""
     admin = cuentas.persona("gemini.juntas@abasto.test")
@@ -543,7 +609,7 @@ def test_preguntas_a_la_vez_no_pasan_el_tope(cuentas: Any) -> None:
     def preguntar(_: int) -> bool:
         r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
         assert r.status_code == 200, r.text
-        return bool(r.json()["tope_alcanzado"])
+        return r.json()["sin_cupo"] == "en_curso" or bool(r.json()["tope_alcanzado"])
 
     with concurrent.futures.ThreadPoolExecutor(6) as hilos:
         topes = list(hilos.map(preguntar, range(6)))

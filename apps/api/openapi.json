@@ -6183,6 +6183,21 @@
             "title": "Herramientas",
             "type": "array"
           },
+          "sin_cupo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en_curso",
+                  "larga"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sin Cupo"
+          },
           "texto": {
             "title": "Texto",
             "type": "string"
@@ -8640,7 +8655,7 @@
     },
     "/api/v1/abastin/mensajes": {
       "post": {
-        "description": "Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo.",
+        "description": "Responde con las herramientas de solo lectura. Sin IA disponible, con el tope alcanzado o si la\nconsulta no cabe ahora en él, responde 200 sin llamar al modelo.",
         "operationId": "preguntar_api_v1_abastin_mensajes_post",
         "requestBody": {
           "content": {

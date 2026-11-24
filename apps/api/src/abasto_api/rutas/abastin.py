@@ -12,7 +12,7 @@ compartirlas con soporte.
 
 import json
 from datetime import datetime
-from typing import Annotated, Any, Final
+from typing import Annotated, Any, Final, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -83,6 +83,8 @@ class RespuestaAbastin(BaseModel):
     aprobaciones: list[AprobacionPreparada] = []
     conversacion_id: UUID | None
     tope_alcanzado: bool
+    sin_cupo: Literal["en_curso", "larga"] | None = None
+    """No se respondió porque ahora no cabe en el tope, sin haberlo alcanzado: otra pregunta en curso, o consulta larga."""
     uso: UsoAbastin | None
 
 
@@ -137,10 +139,14 @@ def _sin_modelo(
     )
 
 
-def _sin_tope(uso: conversaciones.Uso | None, conversacion_id: UUID | None) -> RespuestaAbastin:
-    assert uso is not None  # `apartar` lo deja siempre
-    texto = conversaciones.TEXTO_TOPE.format(usado=f"{uso.usado_usd:.2f}", tope=f"{uso.tope_usd:.2f}")
-    return _sin_modelo(texto, conversacion_id, disponible=True, uso=uso)
+def _sin_tope(libreta: conversaciones.LibretaIA, conversacion_id: UUID | None) -> RespuestaAbastin:
+    uso, cupo = libreta.uso, libreta.cupo
+    assert uso is not None and cupo != "si"  # `apartar` los deja siempre
+    if cupo == "tope":
+        texto = conversaciones.TEXTO_TOPE.format(usado=f"{uso.usado_usd:.2f}", tope=f"{uso.tope_usd:.2f}")
+        return _sin_modelo(texto, conversacion_id, disponible=True, uso=uso)
+    texto = conversaciones.TEXTO_EN_CURSO if cupo == "en_curso" else conversaciones.TEXTO_LARGA
+    return _sin_modelo(texto, conversacion_id, disponible=True, uso=uso).model_copy(update={"sin_cupo": cupo})
 
 
 @enrutador.get("/estado", response_model=EstadoAbastin, dependencies=_USAR)
@@ -173,7 +179,8 @@ async def ver(solicitud: Request, conversacion_id: UUID) -> ConversacionDetalle:
 
 @enrutador.post("/mensajes", response_model=RespuestaAbastin, dependencies=_PREGUNTAR)
 async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAbastin:
-    """Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo."""
+    """Responde con las herramientas de solo lectura. Sin IA disponible, con el tope alcanzado o si la
+    consulta no cabe ahora en él, responde 200 sin llamar al modelo."""
     proveedor = _proveedor(solicitud)
     if proveedor is None:
         return _sin_modelo(AVISO_SIN_CLAVE, None, disponible=False, uso=None)
@@ -182,8 +189,10 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
     empresa_id = identidad.contexto.empresa_id
     assert empresa_id is not None  # ruta de empresa: `contexto_de_empresa` la fija
     sistema = SISTEMA if cuerpo.producto is None else f"{SISTEMA}\n\nLa persona está mirando el producto {cuerpo.producto}."
-    libreta = conversaciones.LibretaIA(lambda: abrir_transaccion(solicitud, identidad), empresa_id, identidad.usuario_id)
-    # La reserva y la pregunta quedan juntas o no queda ninguna: con el tope alcanzado no se abre la conversación.
+    # Lo más que cuesta empezar una conversación con una pregunta corta: si ni eso cabe, el tope del mes se alcanzó.
+    minima = proveedor.abrir(SISTEMA, herramientas.DEFINICIONES, [{"role": "user", "content": "Hola"}]).maxima()
+    libreta = conversaciones.LibretaIA(lambda: abrir_transaccion(solicitud, identidad), empresa_id, identidad.usuario_id, minima)
+    # La reserva y la pregunta quedan juntas o no queda ninguna: si no cabe en el tope no se abre la conversación.
     async with abrir_transaccion(solicitud, identidad) as sesion:
         anteriores: list[dict[str, Any]] = []
         if cuerpo.conversacion_id is not None:
@@ -198,7 +207,7 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
         mensajes.append({"role": "user", "content": pregunta})
         maxima = proveedor.abrir(sistema, herramientas.DEFINICIONES, mensajes).maxima()
         if not await libreta.apartar_en(sesion, maxima):
-            return _sin_tope(libreta.uso, cuerpo.conversacion_id)
+            return _sin_tope(libreta, cuerpo.conversacion_id)
         conversacion_id = cuerpo.conversacion_id
         if conversacion_id is None:
             contexto = None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}
@@ -237,7 +246,7 @@ async def _responder(
     except IANoDisponibleError as error:
         return _sin_modelo(error.motivo, conversacion_id, disponible=False, uso=None)
     if respuesta.sin_presupuesto:
-        return _sin_tope(libreta.uso, conversacion_id)
+        return _sin_tope(libreta, conversacion_id)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await conversaciones.guardar_respuesta(
             sesion, conversacion_id, respuesta.texto, respuesta.herramientas, libreta.ultimo_consumo

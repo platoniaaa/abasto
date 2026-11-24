@@ -66,7 +66,7 @@ def _llamada(respuesta: Any, maxima: Llamada) -> Llamada:
 
 
 def crear_cliente(clave: str) -> ClienteClaude:
-    """Sin reintentos del SDK: cada intento puede cobrarse y la reserva del tope cubre uno."""
+    """Sin los reintentos del SDK: los hace `ia.conversar`, que aparta del tope cada intento y solo repite lo que no se cobró."""
     return anthropic.AsyncAnthropic(api_key=clave, max_retries=0, timeout=SEGUNDOS_ESPERA)
 
 
@@ -83,6 +83,13 @@ def _motivo(error: anthropic.APIError) -> str:
     if isinstance(error, anthropic.RateLimitError):
         return CON_DEMANDA
     return SIN_CONEXION if isinstance(error, anthropic.APIConnectionError) else FALLO
+
+
+def _pasajera(error: anthropic.APIError) -> bool:
+    """Sin conexión, demasiadas solicitudes (429) o Claude ocupado o caído (529 y demás 5xx)."""
+    if isinstance(error, anthropic.APIStatusError):
+        return error.status_code == 429 or error.status_code >= 500
+    return isinstance(error, anthropic.APIConnectionError)
 
 
 def _pudo_cobrarse(error: anthropic.APIError) -> bool:
@@ -127,7 +134,8 @@ class _CharlaClaude:
                 output_config={"effort": "medium"},
             )
         except anthropic.APIError as error:
-            falla = IANoDisponibleError(_motivo(error), maxima if _pudo_cobrarse(error) else None)
+            cobrada = maxima if _pudo_cobrarse(error) else None
+            falla = IANoDisponibleError(_motivo(error), cobrada, reintentable=_pasajera(error))
         raise falla  # fuera del `except`: el error del SDK lleva la petición con la clave y no queda como contexto
 
     async def pedir(self) -> Turno:

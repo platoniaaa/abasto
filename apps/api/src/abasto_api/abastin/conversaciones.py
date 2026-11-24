@@ -7,11 +7,12 @@ Abastín no llama al modelo.
 
 import hashlib
 import json
+import logging
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
-from typing import Any, Final
+from typing import Any, Final, Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
@@ -21,6 +22,8 @@ from abasto_api.abastin import precios
 from abasto_api.abastin.ia import Llamada
 from abasto_api.planes import ClaveLimite, Valor, limite, registrar_contador
 
+_REGISTRO = logging.getLogger("abasto_api.abastin.conversaciones")
+
 LARGO_TITULO: Final = 60
 AVISO_FRACCION_DEFECTO: Final = 0.8
 """`ia_tope_aviso_fraccion` de la semilla; se lee de la configuración vigente si está."""
@@ -28,8 +31,16 @@ MENSAJES_DE_HISTORIA: Final = 40
 """Los últimos turnos que viajan al modelo: acota el costo de una conversación larga."""
 
 TEXTO_TOPE: Final = (
-    "A tu empresa no le queda tope de Abastín este mes para otra consulta ({usado} de {tope} USD entre lo usado y lo que está en"
-    " curso). Vuelve el próximo mes o pide el plan Premium. El resto de Abasto funciona igual."
+    "A tu empresa no le queda tope de Abastín este mes para otra consulta ({usado} de {tope} USD usados). Vuelve el próximo mes o"
+    " pide el plan Premium. El resto de Abasto funciona igual."
+)
+TEXTO_EN_CURSO: Final = (
+    "Hay otra pregunta en curso en tu empresa y lo que queda del tope de este mes no alcanza para las dos a la vez."
+    " Prueba de nuevo en un momento."
+)
+TEXTO_LARGA: Final = (
+    "Lo que queda del tope de Abastín este mes no alcanza para seguir esta consulta: es larga o revisó muchos datos."
+    " Prueba en una conversación nueva o con una pregunta más corta."
 )
 
 _USO_DEL_MES = text(
@@ -83,6 +94,10 @@ VIGENCIA_RESERVA_SEGUNDOS: Final = 300
 """Una reserva que no se devolvió (la copia de la API se cayó a mitad de la llamada) deja de contar pasado este plazo. Es mayor
 que `ia.PLAZO_SEGUNDOS`: una pregunta en curso nunca pierde la suya."""
 
+Cupo = Literal["si", "en_curso", "larga", "tope"]
+"""Si la próxima llamada cabe en el tope y, si no, por qué: hay otra pregunta en curso, la conversación pesa más que lo que queda
+(una nueva sí cabe), o el tope del mes se alcanzó. Solo el último bloquea y avisa."""
+
 _CANDADO = text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))")
 _EN_CURSO = text("SELECT coalesce(sum(monto_usd), 0) FROM abasto.reserva_ia WHERE vence_en > now()")
 _RESERVAR = text(
@@ -96,22 +111,26 @@ async def _candado(sesion: AsyncSession, empresa_id: UUID) -> None:
     await sesion.execute(_CANDADO, {"k": f"abastin_tope:{empresa_id}"})
 
 
-async def reservar(sesion: AsyncSession, empresa_id: UUID, reserva_id: UUID, maxima: Llamada) -> tuple[Uso, bool]:
+async def reservar(
+    sesion: AsyncSession, empresa_id: UUID, reserva_id: UUID, maxima: Llamada, minima: Llamada
+) -> tuple[Uso, Cupo, Decimal]:
     """Aparta del tope lo más que puede costar la próxima llamada, en lugar de lo que esta pregunta tenía apartado. No reserva
     si lo usado en el mes, lo apartado por otras preguntas y esta llamada pasarían el tope: dos preguntas en paralelo, en
-    cualquier copia de la API, no lo pasan juntas. Devuelve el uso (con `alcanzado` si no se reservó) y si se reservó."""
+    cualquier copia de la API, no lo pasan juntas. `minima` es lo más que cuesta empezar una conversación nueva: si ni eso cabe,
+    el tope del mes se alcanzó (y se avisa). Devuelve el uso (con `alcanzado` en ese caso), el cupo y lo apartado."""
     await _candado(sesion, empresa_id)
     await liberar(sesion, reserva_id)
     actual = await uso(sesion)
-    monto = max(await costo_de(sesion, maxima), Decimal("0.000001"))
-    usado, tope = Decimal(str(actual.usado_usd)), Decimal(str(actual.tope_usd))
+    monto = await _costo_reserva(sesion, maxima)
+    libre = Decimal(str(actual.tope_usd)) - Decimal(str(actual.usado_usd))
     en_curso = Decimal(str((await sesion.execute(_EN_CURSO)).scalar_one()))
-    if usado + en_curso + monto > tope:
-        if usado + monto > tope:  # no es solo que haya otra pregunta en curso: este mes ya no cabe
-            await _avisar_alcanzado(sesion, actual)
-        return Uso(round(float(usado + en_curso), 6), actual.tope_usd, actual.fraccion, actual.aviso, True), False
-    await sesion.execute(_RESERVAR, {"id": reserva_id, "monto": monto, "segundos": VIGENCIA_RESERVA_SEGUNDOS})
-    return actual, True
+    if en_curso + monto <= libre:
+        await sesion.execute(_RESERVAR, {"id": reserva_id, "monto": monto, "segundos": VIGENCIA_RESERVA_SEGUNDOS})
+        return actual, "si", monto
+    if await _costo_reserva(sesion, minima) > libre:
+        await _avisar_alcanzado(sesion, actual)
+        return replace(actual, alcanzado=True), "tope", Decimal(0)
+    return actual, "en_curso" if monto <= libre else "larga", Decimal(0)
 
 
 async def liberar(sesion: AsyncSession, reserva_id: UUID) -> None:
@@ -132,8 +151,10 @@ class LibretaIA:
     de verla. Si la base falla al guardar, la reserva queda y `cerrar` lo intenta otra vez.
     """
 
-    def __init__(self, abrir_transaccion: AbrirTransaccion, empresa_id: UUID, usuario_id: UUID) -> None:
+    def __init__(self, abrir_transaccion: AbrirTransaccion, empresa_id: UUID, usuario_id: UUID, minima: Llamada) -> None:
         self._abrir = abrir_transaccion
+        self._minima = minima
+        self._apartado = Decimal(0)
         self._empresa_id = empresa_id
         self._usuario_id = usuario_id
         self._id = uuid4()
@@ -141,15 +162,16 @@ class LibretaIA:
         self._hechas = 0
         self.conversacion_id: UUID | None = None
         self.ultimo_consumo: UUID | None = None
+        self.cupo: Cupo = "si"
         self.uso: Uso | None = None
         """El de la última vez que se miró el tope."""
         self._al_empezar: Uso | None = None
         """Contra él se mide si esta pregunta cruzó el umbral del aviso."""
 
     async def apartar_en(self, sesion: AsyncSession, maxima: Llamada) -> bool:
-        self.uso, reservada = await reservar(sesion, self._empresa_id, self._id, maxima)
+        self.uso, self.cupo, self._apartado = await reservar(sesion, self._empresa_id, self._id, maxima, self._minima)
         self._al_empezar = self._al_empezar or self.uso
-        return reservada
+        return self.cupo == "si"
 
     async def apartar(self, maxima: Llamada) -> bool:
         async with self._abrir() as sesion:
@@ -168,7 +190,11 @@ class LibretaIA:
             await _candado(sesion, self._empresa_id)
             await self._guardar_pendientes(sesion)
             await liberar(sesion, self._id)
+            costo = await costo_de(sesion, llamada)
         self._confirmar()
+        if costo > self._apartado:
+            # El proveedor informó más tokens que los que se calcularon como máximo: se cuenta lo informado y queda a la vista.
+            _REGISTRO.warning("Una llamada a la IA costó más que lo apartado del tope: %s USD de %s", costo, self._apartado)
 
     def _confirmar(self) -> None:
         self._hechas += len(self._pendientes)
@@ -194,6 +220,11 @@ async def costo_de(sesion: AsyncSession, llamada: Llamada) -> Decimal:
     """
     tabla: dict[str, dict[str, float]] = await _clave(sesion, "precio_modelo_ia") or {}
     return precios.costo(llamada, precios.precio_de(llamada.modelo, tabla))
+
+
+async def _costo_reserva(sesion: AsyncSession, llamada: Llamada) -> Decimal:
+    tabla: dict[str, dict[str, float]] = await _clave(sesion, "precio_modelo_ia") or {}
+    return max(precios.costo(llamada, precios.precio_reserva(llamada.modelo, tabla)), Decimal("0.000001"))
 
 
 async def abrir(
@@ -336,7 +367,8 @@ async def _avisar_alcanzado(sesion: AsyncSession, actual: Uso) -> None:
 async def avisar_cruce(sesion: AsyncSession, antes: Uso, despues: Uso) -> str | None:
     """Avisa a los Administradores al cruzar el 80 % (umbral de configuración) y el 100 % del tope del mes, una vez por cruce.
 
-    Sin estado guardado: el cruce solo ocurre una vez en el mes, porque el uso del mes no baja. Devuelve el evento emitido.
+    Sin estado guardado: el cruce solo ocurre una vez en el mes, porque el uso del mes no baja. Lo normal es que el tope se
+    alcance antes del 100 %, cuando ya no cabe una consulta (`_avisar_alcanzado`). Devuelve el evento emitido.
     """
     from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415
 

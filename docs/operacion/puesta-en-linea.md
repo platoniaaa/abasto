@@ -287,10 +287,12 @@ Abastín usa la IA que digan estas variables. **Vacías = Claude**, como siempre
 | `gemini-3.8-flash` y `gemini-3.6-flash` | 0,75 / 3,75 / 0,075 | 1,50 / 7,50 / 0,15 |
 | `gemini-3.5-flash-lite` | 0,30 / 2,50 / 0,03 | igual |
 
-Antes de cada llamada Abastín aparta del tope lo más que puede costar (un token por byte enviado y toda la salida permitida) y si no
-cabe no llama: con Claude son cerca de 0,2 USD y con `gemini-3.8-flash` cerca de 0,05, que vuelven al terminar salvo lo usado. Un
-tope del plan menor que eso deja a Abastín sin responder. Una llamada enviada sin respuesta se cuenta al máximo. Cada pregunta
-tiene 180 segundos en total.
+Antes de cada llamada Abastín aparta del tope lo más que puede costar (un token por byte enviado y toda la salida permitida, al
+precio de un modelo sin precio conocido, por si responde otra versión) y si no cabe no llama: una conversación nueva aparta cerca de
+0,13 USD con Claude y 0,23 con `gemini-3.8-flash`, que vuelven al terminar salvo lo usado. Si ni una nueva cabe, el tope del mes se
+alcanzó: avisa a los Administradores y bloquea. Si cabría sin otra pregunta en curso, o en una conversación nueva, solo lo dice. Un
+tope del plan menor que eso deja a Abastín sin responder. Una llamada enviada sin respuesta se cuenta al máximo y no se repite; una
+que no se cobró (sin conexión, 429, Claude 5xx, Gemini 503) se reintenta hasta 2 veces. Cada pregunta tiene 180 segundos en total.
 
 El tope por empresa cuenta estos precios aunque la clave sea gratis. `gemini-2.5-flash` no se ofrece: Google lo da por obsoleto.
 

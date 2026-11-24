@@ -44,6 +44,13 @@ def precio_de(modelo: str, tabla: Mapping[str, Precio], hoy: date | None = None)
     return {t: max([CONSERVADOR[t], *(p.get(t, 0) for p in tabla.values())]) for t in TIPOS}
 
 
+def precio_reserva(modelo: str, tabla: Mapping[str, Precio]) -> Precio:
+    """Lo que se aparta por token antes de llamar: el más caro entre el de `modelo` y el de un modelo sin precio. El proveedor
+    dice qué modelo respondió recién en la respuesta; si no tiene precio se cuenta al conservador y eso ya estaba apartado."""
+    propio, desconocido = precio_de(modelo, tabla), precio_de("", tabla)
+    return {t: max(propio[t], desconocido[t]) for t in TIPOS}
+
+
 def costo(llamada: Llamada, precio: Precio) -> Decimal:
     total = (
         llamada.tokens_entrada * precio["entrada"]

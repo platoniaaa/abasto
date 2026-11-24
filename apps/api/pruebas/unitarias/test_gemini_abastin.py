@@ -138,23 +138,24 @@ async def test_varias_herramientas_en_un_turno_vuelven_juntas_y_en_orden() -> No
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("falla", "motivo"),
+    ("falla", "motivo", "intentos"),
     [
-        (httpx.Response(429, text=f"detalle {CLAVE}"), ia.CON_DEMANDA),
-        (httpx.Response(500, text="x"), ia.FALLO),
-        (httpx.Response(503, text="x"), ia.FALLO),
-        (httpx.Response(400, json={"error": {"message": f"API key not valid: {CLAVE}"}}), ia.FALLO),
-        (httpx.Response(302, headers={"location": "https://otro.test/"}), ia.FALLO),
-        (httpx.Response(401, text="x"), ia.NO_DISPONIBLE),
-        (httpx.Response(403, text="x"), ia.NO_DISPONIBLE),
-        (httpx.ConnectError(f"sin red {CLAVE}"), ia.SIN_CONEXION),
-        (httpx.ConnectTimeout("x"), ia.SIN_CONEXION),
-        (httpx.PoolTimeout("x"), ia.SIN_CONEXION),
+        (httpx.Response(429, text=f"detalle {CLAVE}"), ia.CON_DEMANDA, 3),
+        (httpx.Response(500, text="x"), ia.FALLO, 1),
+        (httpx.Response(503, text="x"), ia.FALLO, 3),
+        (httpx.Response(400, json={"error": {"message": f"API key not valid: {CLAVE}"}}), ia.FALLO, 1),
+        (httpx.Response(302, headers={"location": "https://otro.test/"}), ia.FALLO, 1),
+        (httpx.Response(401, text="x"), ia.NO_DISPONIBLE, 1),
+        (httpx.Response(403, text="x"), ia.NO_DISPONIBLE, 1),
+        (httpx.ConnectError(f"sin red {CLAVE}"), ia.SIN_CONEXION, 3),
+        (httpx.ConnectTimeout("x"), ia.SIN_CONEXION, 3),
+        (httpx.PoolTimeout("x"), ia.SIN_CONEXION, 3),
     ],
 )
 async def test_los_errores_son_amables_y_nunca_muestran_la_clave(
-    falla: Any, motivo: str, caplog: pytest.LogCaptureFixture
+    falla: Any, motivo: str, intentos: int, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(ia, "ESPERAS_REINTENTO", (0, 0))
     caplog.set_level(logging.DEBUG)
     google = _Google(_cuerpo([_funcion("ver_tablero", {})]), falla)
     with pytest.raises(ia.IANoDisponibleError) as capturado:
@@ -165,7 +166,7 @@ async def test_los_errores_son_amables_y_nunca_muestran_la_clave(
     rastro = "".join(traceback.format_exception(error))
     assert CLAVE not in rastro + caplog.text + repr(error)
     assert all(CLAVE not in repr(r.__dict__) for r in caplog.records)
-    assert len(google.pedidas) == 2  # sin reintentos ni seguir la redirección
+    assert len(google.pedidas) == 1 + intentos  # solo se reintenta lo pasajero; no sigue la redirección
 
 
 @pytest.mark.anyio
@@ -186,6 +187,7 @@ async def test_una_peticion_enviada_sin_respuesta_se_cuenta_al_maximo(falla: htt
         await _conversar(google)
     assert capturado.value.motivo == ia.SIN_CONEXION and capturado.value.__context__ is None
     _, perdida = capturado.value.llamadas
+    assert len(google.pedidas) == 2  # pudo cobrarse: no se reintenta
     assert perdida == ia.Llamada(MODELO, len(google.pedidas[1].content), MAX_TOKENS, 0, 0, None, None)
 
 
@@ -326,6 +328,31 @@ async def test_el_limite_de_vueltas_vale_para_gemini() -> None:
     google = _Google(_cuerpo([_funcion("ver_tablero", {})]))
     respuesta = await _conversar(google)
     assert respuesta.texto == ia.ENREDADO and len(google.pedidas) == ia.MAX_VUELTAS == len(respuesta.llamadas)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "uso",
+    [
+        {"promptTokenCount": 1000},
+        {"promptTokenCount": 1000, "totalTokenCount": 1000},
+        {"promptTokenCount": 1000, "candidatesTokenCount": 0, "thoughtsTokenCount": 0},
+        {"promptTokenCount": 1000, "candidatesTokenCount": "raro"},
+    ],
+)
+async def test_con_uso_de_entrada_y_sin_uso_de_salida_se_cuenta_toda_la_salida(uso: dict[str, Any]) -> None:
+    [llamada] = (await _conversar(_Google(_cuerpo([{"text": "Hola"}], usageMetadata=uso)))).llamadas
+    assert (llamada.tokens_entrada, llamada.tokens_salida) == (1000, MAX_TOKENS)
+
+
+def test_lo_apartado_cubre_que_responda_un_modelo_sin_precio() -> None:
+    caro = dict.fromkeys(precios.TIPOS, 99.0)
+    for tabla in ({}, {"caro": caro}):
+        apartado = precios.precio_reserva(MODELO, tabla)
+        for respondio in (MODELO, "gemini-nuevo-9", "gemini-3.5-flash-lite"):
+            real = precios.precio_de(respondio, tabla)
+            assert all(apartado[t] >= real[t] for t in precios.TIPOS)
+    assert precios.precio_reserva(MODELO, {MODELO: caro}) == caro
 
 
 def _llamada(modelo: str) -> ia.Llamada:

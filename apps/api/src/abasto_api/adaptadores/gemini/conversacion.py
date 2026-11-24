@@ -103,8 +103,8 @@ def _modelo_de(version: Any, pedido: str) -> str:
 
 
 def _llamada(datos: Mapping[str, Any], modelo: str, termino: str | None, bytes_enviados: int) -> Llamada:
-    """El uso informado. `promptTokenCount` ya incluye la caché; se cobran como salida candidatos y razonamiento. Sin uso en
-    la respuesta se cuenta un máximo (un token por byte enviado y toda la salida permitida), nunca cero."""
+    """El uso informado. `promptTokenCount` ya incluye la caché; se cobran como salida candidatos y razonamiento. Sin uso de
+    entrada se cuenta un máximo (un token por byte enviado y toda la salida permitida); sin uso de salida, toda la permitida."""
     uso = datos.get("usageMetadata")
     uso = uso if isinstance(uso, dict) else {}
     solicitud = datos.get("responseId")
@@ -115,7 +115,7 @@ def _llamada(datos: Mapping[str, Any], modelo: str, termino: str | None, bytes_e
         cache = min(_entero(uso.get("cachedContentTokenCount")), total_entrada)
         entrada = total_entrada - cache
         informada = _entero(uso.get("candidatesTokenCount")) + _entero(uso.get("thoughtsTokenCount"))
-        salida = max(informada, _entero(uso.get("totalTokenCount")) - total_entrada)
+        salida = max(informada, _entero(uso.get("totalTokenCount")) - total_entrada) or MAX_TOKENS
     return Llamada(
         modelo=_modelo_de(datos.get("modelVersion"), modelo),
         tokens_entrada=entrada,
@@ -174,13 +174,14 @@ class _CharlaGemini:
         contenido = self._contenido()
         respuesta = await self._publicar(contenido)
         if isinstance(respuesta, bool):
-            raise IANoDisponibleError(SIN_CONEXION, _maxima(self._modelo, len(contenido)) if respuesta else None)
+            cobrada = _maxima(self._modelo, len(contenido)) if respuesta else None
+            raise IANoDisponibleError(SIN_CONEXION, cobrada, reintentable=True)
         if respuesta.status_code in (401, 403):
             raise IANoDisponibleError(NO_DISPONIBLE)
         if respuesta.status_code == 429:
-            raise IANoDisponibleError(CON_DEMANDA)
+            raise IANoDisponibleError(CON_DEMANDA, reintentable=True)
         if respuesta.status_code != 200:
-            raise IANoDisponibleError(FALLO)
+            raise IANoDisponibleError(FALLO, reintentable=respuesta.status_code == 503)
         try:
             datos = respuesta.json()
         except ValueError:

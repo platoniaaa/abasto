@@ -14,6 +14,13 @@ from abasto_api.abastin import ia
 from abasto_api.abastin.conversaciones import VIGENCIA_RESERVA_SEGUNDOS
 from abasto_api.adaptadores.claude import conversacion as claude
 
+ESPERAS = ia.ESPERAS_REINTENTO
+
+
+@pytest.fixture(autouse=True)
+def _sin_esperas(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ia, "ESPERAS_REINTENTO", (0, 0))
+
 
 def _llamada(n: int) -> ia.Llamada:
     return ia.Llamada("m", n, 0, 0, 0, None, None)
@@ -143,6 +150,51 @@ async def test_una_falla_avisada_cuenta_solo_lo_que_pudo_cobrarse(cobrada: ia.Ll
     assert libreta.anotadas == esperado and error.value.llamadas == tuple(esperado)
 
 
+def _ocupado() -> ia.IANoDisponibleError:
+    return ia.IANoDisponibleError(ia.CON_DEMANDA, reintentable=True)
+
+
+@pytest.mark.anyio
+async def test_una_falla_no_cobrada_se_reintenta_dos_veces_y_se_aparta_cada_vez() -> None:
+    libreta = _Libreta()
+    assert (await _conversar(_Proveedor(_ocupado(), _ocupado(), FINAL), libreta)).texto == "Hola"
+    assert libreta.apartadas == [MAXIMA] * 3 and libreta.anotadas == [_llamada(2)]
+    libreta = _Libreta()
+    with pytest.raises(ia.IANoDisponibleError) as error:
+        await _conversar(_Proveedor(_ocupado()), libreta)
+    assert error.value.motivo == ia.CON_DEMANDA and libreta.apartadas == [MAXIMA] * 3 and libreta.anotadas == []
+
+
+@pytest.mark.anyio
+async def test_un_reintento_que_no_cabe_en_el_tope_no_se_hace() -> None:
+    libreta = _Libreta(cupos=1)
+    assert (await _conversar(_Proveedor(_ocupado(), FINAL), libreta)).sin_presupuesto
+    assert libreta.apartadas == [MAXIMA] * 2 and libreta.anotadas == []
+
+
+@pytest.mark.anyio
+async def test_lo_que_pudo_cobrarse_no_se_reintenta() -> None:
+    for falla in (ia.IANoDisponibleError(ia.SIN_CONEXION, MAXIMA, reintentable=True), ia.IANoDisponibleError(ia.FALLO)):
+        libreta = _Libreta()
+        with pytest.raises(ia.IANoDisponibleError):
+            await _conversar(_Proveedor(falla, FINAL), libreta)
+        assert libreta.apartadas == [MAXIMA]
+
+
+@pytest.mark.anyio
+async def test_los_reintentos_caben_en_el_plazo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ia, "PLAZO_SEGUNDOS", 0.2)
+    monkeypatch.setattr(ia, "ESPERAS_REINTENTO", (30, 30))
+    libreta = _Libreta()
+    with pytest.raises(ia.IANoDisponibleError) as error:
+        await _conversar(_Proveedor(_ocupado(), FINAL), libreta)
+    assert error.value.motivo == ia.TARDE and libreta.anotadas == []
+
+
+def test_las_esperas_son_dos_y_cortas() -> None:
+    assert len(ESPERAS) == 2 and 0 < sum(ESPERAS) < 10
+
+
 @pytest.mark.anyio
 async def test_sin_presupuesto_para_otra_vuelta_no_llama() -> None:
     libreta = _Libreta(cupos=1)
@@ -258,7 +310,27 @@ async def test_claude_distingue_no_conectar_de_no_recibir_respuesta(falla: str, 
         await charla.pedir()
     assert capturado.value.motivo == ia.SIN_CONEXION and intentos == 1
     assert capturado.value.cobrada == (charla.maxima() if cobra else None)
+    assert capturado.value.reintentable is not cobra
     assert capturado.value.__context__ is None and capturado.value.__cause__ is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("codigo", "reintenta"),
+    [(429, True), (500, True), (503, True), (529, True), (400, False), (401, False), (403, False), (413, False)],
+)
+async def test_claude_reintenta_solo_lo_pasajero(codigo: int, reintenta: bool) -> None:
+    class Transporte(httpx2.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+            return httpx2.Response(codigo, json={"type": "error", "error": {"type": "x", "message": "x"}}, request=request)
+
+    cliente = anthropic.AsyncAnthropic(
+        api_key="clave-falsa", max_retries=0, http_client=httpx2.AsyncClient(transport=Transporte())
+    )
+    charla = claude.ProveedorClaude(cliente).abrir("s", [], [{"role": "user", "content": "hola"}])
+    with pytest.raises(ia.IANoDisponibleError) as capturado:
+        await charla.pedir()
+    assert capturado.value.reintentable is reintenta and capturado.value.cobrada is None
 
 
 def test_el_cliente_de_claude_no_reintenta_por_su_cuenta() -> None:

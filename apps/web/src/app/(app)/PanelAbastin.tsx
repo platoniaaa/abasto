@@ -15,6 +15,8 @@ type Respuesta = {
   texto?: string;
   conversacion_id?: string | null;
   tope_alcanzado?: boolean;
+  /** Ahora no cabe en el tope, sin haberlo alcanzado: otra pregunta en curso, o esta consulta es larga. No bloquea. */
+  sin_cupo?: "en_curso" | "larga" | null;
   uso?: Uso | null;
   aprobaciones?: Aprobacion[];
   error?: { mensaje?: string };
@@ -105,7 +107,7 @@ function Propone() {
 }
 
 function textoDeUso(uso: Uso): string | null {
-  if (uso.alcanzado) return `Tu empresa usó todo el tope de Abastín de este mes (${uso.tope_usd.toFixed(2)} USD).`;
+  if (uso.alcanzado) return `A tu empresa no le queda tope de Abastín este mes para otra consulta (${uso.usado_usd.toFixed(2)} de ${uso.tope_usd.toFixed(2)} USD usados).`;
   if (uso.aviso) return `Tu empresa ya usó el ${Math.round(uso.fraccion * 100)}% del tope de Abastín de este mes.`;
   return null;
 }
@@ -124,6 +126,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
   const [aviso, setAviso] = useState(avisoInicial);
   const [uso, setUso] = useState<Uso | null>(usoInicial);
   const [texto, setTexto] = useState("");
+  const [proponeNueva, setProponeNueva] = useState(false);
   const conversacion = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -170,6 +173,8 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
   function nueva() {
     setConversacionId(null);
     setMensajes([]);
+    if (proponeNueva) setAviso(null);
+    setProponeNueva(false);
     setPestana("conversacion");
   }
 
@@ -177,6 +182,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
     const lista: Mensaje[] = [...mensajes, { autor: "persona", texto: pregunta }];
     setMensajes(lista);
     setTexto("");
+    setProponeNueva(false);
     setRevisando(true);
     try {
       const r = await fetch("/flujo/abastin", {
@@ -190,8 +196,13 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
         setAviso(datos.texto ?? "Abastín no está disponible.");
         setMensajes(mensajes);
       } else if (datos.tope_alcanzado) {
-        setAviso(datos.texto ?? "Tu empresa usó todo el tope de Abastín de este mes.");
+        setAviso(datos.texto ?? "A tu empresa no le queda tope de Abastín este mes para otra consulta.");
         setMensajes(mensajes);
+      } else if (datos.sin_cupo) {
+        setAviso(datos.texto ?? "Ahora no pude responder. Prueba de nuevo en un momento.");
+        setMensajes(mensajes);
+        setTexto(pregunta);
+        setProponeNueva(datos.sin_cupo === "larga" && conversacionId !== null);
       } else {
         setAviso(null);
         if (datos.conversacion_id) setConversacionId(datos.conversacion_id);
@@ -271,6 +282,11 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
               {(aviso || avisoUso) && (
                 <div className="aviso alerta" role="status">
                   <p>{aviso ?? avisoUso}</p>
+                  {proponeNueva && (
+                    <button className="btn sec2 peq mt" type="button" onClick={nueva}>
+                      Empezar una conversación nueva
+                    </button>
+                  )}
                 </div>
               )}
               <div className="msg aba">

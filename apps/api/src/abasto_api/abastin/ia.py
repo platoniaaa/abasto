@@ -17,6 +17,8 @@ MAX_VUELTAS: Final = 6
 MAX_HERRAMIENTAS_VUELTA: Final = 4
 MAX_HERRAMIENTAS: Final = 12
 """Herramientas que corren por vuelta y por pregunta; las que sobran vuelven al modelo con un error, sin correr."""
+ESPERAS_REINTENTO: Sequence[float] = (1, 3)
+"""Segundos antes de cada reintento de una falla pasajera y no cobrada (sin conexión, proveedor ocupado), dentro del plazo."""
 PLAZO_SEGUNDOS: float = 180
 """Todo el turno: proveedor y herramientas. Menor que la vigencia de la reserva del tope (`conversaciones`), con margen para
 guardar."""
@@ -98,13 +100,14 @@ class IANoDisponibleError(Exception):
     """La IA no respondió. `motivo` es un texto para la persona; nunca lleva la clave ni el detalle del proveedor.
 
     `cobrada`: la llamada que falló, cuando el proveedor pudo cobrarla (se envió y no se sabe qué pasó). `llamadas`: todas las
-    que cuentan en el tope, con esa al final (05 RF-ABA-090.CA1).
+    que cuentan en el tope, con esa al final (05 RF-ABA-090.CA1). `reintentable`: pasajera; se reintenta si no pudo cobrarse.
     """
 
-    def __init__(self, motivo: str, cobrada: Llamada | None = None) -> None:
+    def __init__(self, motivo: str, cobrada: Llamada | None = None, *, reintentable: bool = False) -> None:
         super().__init__(motivo)
         self.motivo = motivo
         self.cobrada = cobrada
+        self.reintentable = reintentable and cobrada is None
         self.llamadas: tuple[Llamada, ...] = ()
 
 
@@ -213,19 +216,29 @@ async def _vueltas(
         if libreta is not None:
             await sin_interrupcion(libreta.anotar(llamada))
 
+    async def pedir() -> Turno | None:
+        """El turno del modelo, o `None` si no cabe en el tope. Cada intento se vuelve a apartar."""
+        for espera in (*ESPERAS_REINTENTO, None):
+            maxima = charla.maxima()
+            if libreta is not None and not await libreta.apartar(maxima):
+                return None
+            try:
+                return await charla.pedir()
+            except IANoDisponibleError as error:
+                if error.cobrada is not None:
+                    await anotar(error.cobrada)
+                if espera is None or not error.reintentable:
+                    raise
+            except BaseException:  # cancelada o con una falla inesperada: pudo cobrarse
+                await anotar(maxima)
+                raise
+            await asyncio.sleep(espera)
+        raise AssertionError  # el último intento devuelve o lanza
+
     for _ in range(MAX_VUELTAS):
-        maxima = charla.maxima()
-        if libreta is not None and not await libreta.apartar(maxima):
+        turno = await pedir()
+        if turno is None:
             return Respuesta("", tuple(usadas), tuple(llamadas), sin_presupuesto=True)
-        try:
-            turno = await charla.pedir()
-        except IANoDisponibleError as error:
-            if error.cobrada is not None:
-                await anotar(error.cobrada)
-            raise
-        except BaseException:  # cancelada o con una falla inesperada: pudo cobrarse
-            await anotar(maxima)
-            raise
         await anotar(turno.llamada)
         if turno.tipo != "herramientas":
             texto = {"bloqueada": NEGATIVA, "vacia": VACIA}.get(turno.tipo, turno.texto)

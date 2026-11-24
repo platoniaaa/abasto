@@ -233,7 +233,8 @@ export interface paths {
         put?: never;
         /**
          * Preguntar
-         * @description Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo.
+         * @description Responde con las herramientas de solo lectura. Sin IA disponible, con el tope alcanzado o si la
+         *     consulta no cabe ahora en él, responde 200 sin llamar al modelo.
          */
         post: operations["preguntar_api_v1_abastin_mensajes_post"];
         delete?: never;
@@ -5451,6 +5452,8 @@ export interface components {
             disponible: boolean;
             /** Herramientas */
             herramientas: string[];
+            /** Sin Cupo */
+            sin_cupo?: ("en_curso" | "larga") | null;
             /** Texto */
             texto: string;
             /** Tope Alcanzado */
