@@ -7,7 +7,7 @@ import { mensajeContrasena, problemaDeContrasena } from "./contrasena";
 import {
   type CampoInvalido, CODIGO_PROVEEDOR_SIN_VERIFICAR, ESTADO_DEMASIADAS, codigoDeBetterAuth, respuestaError, traducirRespuestaAuth,
 } from "./errores";
-import { ipDelProxy } from "./ip_proxy";
+import { cabecerasDeLlamada, ipDelProxy } from "./ip_proxy";
 import { proveedoresActivos } from "./proveedores";
 import { cuerpoSocialPermitido, rutaPermitida } from "./rutas";
 import { type AuthAbasto, type DependenciasAuth, obtenerAuth } from "./servidor";
@@ -180,12 +180,9 @@ export async function llamarAuth(
 ): Promise<Response> {
   const { config } = obtenerAuth();
   const metodo = opciones.metodo ?? (opciones.cuerpo === undefined ? "GET" : "POST");
-  const cabeceras = new Headers();
-  // `user-agent` también: el gancho `after` lo usa para la huella del dispositivo nuevo (proto/correos).
-  for (const nombre of ["cookie", CABECERA_IP, CABECERA_SOLICITUD, "user-agent"]) {
-    const valor = opciones.cabeceras.get(nombre);
-    if (valor) cabeceras.set(nombre, valor);
-  }
+  // `user-agent` también: el gancho `after` lo usa para la huella del dispositivo nuevo (proto/correos). Y la cabecera de IP del proxy
+  // (`ABASTO_WEB_IP_CABECERA`): sin ella todas las personas caían en el mismo cubo de la tasa.
+  const cabeceras = cabecerasDeLlamada(opciones.cabeceras, ["cookie", CABECERA_IP, CABECERA_SOLICITUD, "user-agent"]);
   cabeceras.set("Origin", config.urlWeb);
   const init: RequestInit = { method: metodo, headers: cabeceras };
   if (opciones.cuerpo !== undefined && metodo !== "GET") {
