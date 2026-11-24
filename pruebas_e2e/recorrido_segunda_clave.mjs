@@ -114,6 +114,17 @@ await pagina.click("button[type=submit]");
 await pagina.waitForURL((u) => ["/inicio", "/arranque"].includes(u.pathname));
 paso("el ingreso pide el código; con contraseña sola no se entra");
 
+// 3b. Con una invitación que no sirve recordada en el navegador, el código igual lleva a su empresa y la invitación se olvida.
+await salir();
+await contexto.addCookies([{ name: "abasto_invitacion", value: "token-viejo-que-no-sirve", url: BASE, httpOnly: true, sameSite: "Lax" }]);
+await entrar();
+await pagina.waitForURL("**/entrar/segunda-clave");
+await pagina.fill("#codigo", totp(secreto));
+await pagina.click("button[type=submit]");
+await pagina.waitForURL((u) => ["/inicio", "/arranque"].includes(u.pathname));
+exigir(!(await contexto.cookies(BASE)).some((c) => c.name === "abasto_invitacion"), "La invitación que no sirve no se olvidó");
+paso("una invitación que no sirve no desvía tampoco con la segunda clave");
+
 // 4. Código de respaldo: entra una vez y no sirve dos veces.
 for (const intento of [1, 2]) {
   await salir();

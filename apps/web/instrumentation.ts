@@ -4,7 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import type { Instrumentation } from "next";
 
 import { leerConfiguracionWeb } from "./src/lib/configuracion";
-import { opcionesSentryWeb, solicitudDeCabeceras } from "./src/lib/monitoreo";
+import { opcionesSentryWeb, peticionSinDatos, solicitudDeCabeceras } from "./src/lib/monitoreo";
 
 export function register(): void {
   // Sin configuración, la web no arranca (06 RF-SEG-014.CA4).
@@ -19,6 +19,6 @@ export const onRequestError: Instrumentation.onRequestError = (error, request, c
   const solicitud = solicitudDeCabeceras(request.headers);
   Sentry.withScope((scope) => {
     if (solicitud) scope.setTag("solicitud_id", solicitud);
-    Sentry.captureRequestError(error, request, context);
+    Sentry.captureRequestError(error, peticionSinDatos(request), context);
   });
 };

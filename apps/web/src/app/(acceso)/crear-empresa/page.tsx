@@ -3,11 +3,13 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { AvisoInvitacion } from "../../../componentes/acceso/AvisoInvitacion";
 import { llamarApi, llamarApiPublica } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../../lib/entrada";
 import { COOKIE_INVITACION, invitacionDeLaPersona } from "../../../lib/invitacion";
-import { COOKIE_PLAN_INTERES, NOMBRE_PLAN, planElegido } from "../../../lib/planes";
+import { planDeInteres } from "../../../lib/plan_interes";
+import { COOKIE_PLAN_INTERES, NOMBRE_PLAN } from "../../../lib/planes";
 import { salir } from "../../(app)/acciones";
 import { seguirSinUnirme } from "../invitacion/acciones";
 import { registrar } from "./acciones";
@@ -25,7 +27,9 @@ function Salir() {
   );
 }
 
-export default async function CrearEmpresa() {
+type Busqueda = { aviso?: string; invitacion?: string };
+
+export default async function CrearEmpresa({ searchParams }: { searchParams: Promise<Busqueda> }) {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) redirect("/plataforma");
@@ -35,7 +39,11 @@ export default async function CrearEmpresa() {
   // Ya pertenece a una empresa, pero esta sesión no la abrió: la ruta de entrada la activa y lleva a Inicio.
   if (estado.ok && estado.datos.empresas.length > 0) redirect("/entrar/continuar");
   const galletas = await cookies();
-  const invitacion = await invitacionDeLaPersona(galletas.get(COOKIE_INVITACION)?.value, sesion);
+  const { aviso, invitacion: alEntrar } = await searchParams;
+  const token = galletas.get(COOKIE_INVITACION)?.value;
+  // Si al entrar ya se esperó la consulta y falló, no se espera otra vez: la repite «Reintentar».
+  const yaFallo = token !== undefined && alEntrar === "sin_revisar";
+  const invitacion = yaFallo ? ({ tipo: "sin_respuesta" } as const) : await invitacionDeLaPersona(token, sesion);
   if (invitacion.tipo === "suya") redirect(invitacion.destino);
   // Sin saber si la invitación es suya no se ofrece crear: la persona decide si reintenta o sigue sin ella.
   if (invitacion.tipo === "sin_respuesta") {
@@ -58,9 +66,10 @@ export default async function CrearEmpresa() {
     );
   }
   const publicos = await llamarApiPublica<{ prueba_dias?: number }>("/api/v1/precios");
-  const elegido = planElegido(galletas.get(COOKIE_PLAN_INTERES)?.value);
+  const elegido = planDeInteres(galletas.get(COOKIE_PLAN_INTERES)?.value, sesion.correo);
   return (
     <>
+      <AvisoInvitacion aviso={aviso} />
       <Bienvenida nombre={sesion.nombre.trim().split(/\s+/)[0] ?? ""} correo={sesion.correo} diasPrueba={publicos?.prueba_dias ?? null} clave={randomUUID()} accion={registrar} />
       {elegido && (
         <div className="aviso info mt" role="status">

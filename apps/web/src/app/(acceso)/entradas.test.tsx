@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
-  cookies: async () => ({ get: (n: string) => (galletas.has(n) ? { value: galletas.get(n) } : undefined), set: vi.fn(), delete: (n: string) => galletas.delete(n) }),
+  cookies: async () => ({ get: (n: string) => (galletas.has(n) ? { value: galletas.get(n) } : undefined), set: (n: string, v: string) => galletas.set(n, v), delete: (n: string) => galletas.delete(n) }),
 }));
 vi.mock("../../lib/entrada", () => ({
   RUTA_ACEPTAR_TERMINOS: "/aceptar-terminos",
@@ -28,9 +28,11 @@ vi.mock("../../lib/api", () => ({ llamarApi: async () => ({ ok: true, datos: { t
 vi.mock("../../componentes/acceso/BotonesProveedor", () => ({ BotonesProveedor: () => null }));
 vi.mock("../../componentes/app/LimpiezaSesion", () => ({ LimpiezaSesion: () => null }));
 
+import { planDeInteres } from "../../lib/plan_interes";
 import { salir } from "../(app)/acciones";
 import AceptarTerminos from "./aceptar-terminos/page";
 import { GET } from "./entrar/continuar/route";
+import CrearCuenta from "./registro/page";
 import Entrar from "./entrar/page";
 import CodigoAlEntrar from "./entrar/segunda-clave/page";
 
@@ -84,6 +86,20 @@ describe("la cookie de una invitación no desvía por sí sola", () => {
     const r = await GET(new Request("http://web.test/entrar/continuar", { headers: { cookie: "c=1" } }));
     expect(r.headers.get("location")).toBe("http://web.test/inicio");
     expect(seguirTrasEntrar.mock.calls[0]).toHaveLength(3);
+  });
+});
+
+describe("/registro y el plan elegido", () => {
+  const registro = async (campos: Record<string, string>) => {
+    const accion = accionDe(await CrearCuenta({ searchParams: Promise.resolve({ plan: campos.plan }) }));
+    await expect(accion(datos({ nombre: "Ana", correo: "ana@ejemplo.cl", clave: "x", terminos: "si", ...campos }))).rejects.toThrow("REDIRECT:/verificar-correo");
+    return galletas.get("abasto_plan_interes");
+  };
+  it("sin plan olvida el que hubiera", async () => expect(await registro({})).toBeUndefined());
+  it("con plan lo guarda a nombre de quien se registra", async () => {
+    const valor = await registro({ plan: "pago" });
+    expect(planDeInteres(valor, "ana@ejemplo.cl")).toBe("pago");
+    expect(planDeInteres(valor, "otra@ejemplo.cl")).toBeNull();
   });
 });
 

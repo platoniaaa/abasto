@@ -11,7 +11,7 @@ export const COOKIE_INVITACION = "abasto_invitacion";
 type InvitacionPublica = { correo: string; rol: string; empresa_nombre: string; invitada_por_nombre: string | null; vence_en: string };
 type Consulta = { estado: "vigente"; datos: InvitacionPublica } | { estado: "no_sirve"; mensaje: string } | { estado: "sin_respuesta" };
 
-const PLAZO_CONSULTA_MS = 8000;
+const PLAZO_CONSULTA_MS = 3000;
 const ESTADO_DEMASIADAS = 429;
 const MENSAJE_NO_SIRVE = "Esta invitación ya no sirve. Pídele a quien te invitó que la reenvíe.";
 
@@ -43,14 +43,15 @@ export function esParaLaPersona(invitacion: { correo: string }, persona: Persona
   return persona.correoVerificado && invitacion.correo.toLowerCase() === persona.correo.toLowerCase();
 }
 
-type InvitacionRecordada = { tipo: "ninguna" } | { tipo: "suya"; destino: string } | { tipo: "ajena" } | { tipo: "sin_respuesta" };
+export type InvitacionRecordada = { tipo: "ninguna" } | { tipo: "suya"; destino: string } | { tipo: "ajena"; deOtroCorreo: boolean } | { tipo: "sin_respuesta" };
 
 /** Qué hacer con la invitación recordada: ir a ella solo si es «suya»; «ajena» (de otro correo, o que no sirve) se ignora y se olvida. */
 export async function invitacionDeLaPersona(token: string | undefined, persona: Persona): Promise<InvitacionRecordada> {
   if (!token) return { tipo: "ninguna" };
-  if (!persona.correoVerificado) return { tipo: "ajena" };
+  if (!persona.correoVerificado) return { tipo: "ajena", deOtroCorreo: false };
   const consulta = await consultarInvitacion(token);
   if (consulta.estado === "sin_respuesta") return { tipo: "sin_respuesta" };
-  if (consulta.estado === "no_sirve" || !esParaLaPersona(consulta.datos, persona)) return { tipo: "ajena" };
+  if (consulta.estado === "no_sirve") return { tipo: "ajena", deOtroCorreo: false };
+  if (!esParaLaPersona(consulta.datos, persona)) return { tipo: "ajena", deOtroCorreo: true };
   return { tipo: "suya", destino: `/invitacion/${token}` };
 }

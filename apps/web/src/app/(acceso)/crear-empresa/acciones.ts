@@ -9,7 +9,8 @@ import { llamarApi } from "../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { RUTA_ACEPTAR_TERMINOS, type SesionApi, cookieDe, llamarApiConCookie } from "../../../lib/entrada";
 import { COOKIE_INVITACION } from "../../../lib/invitacion";
-import { COOKIE_PLAN_INTERES, planElegido } from "../../../lib/planes";
+import { planDeInteres } from "../../../lib/plan_interes";
+import { COOKIE_PLAN_INTERES } from "../../../lib/planes";
 import { reportarError } from "../../../lib/reportar";
 import type { EstadoRegistro } from "./estado";
 
@@ -68,7 +69,7 @@ export async function registrar(_previo: EstadoRegistro, datos: FormData): Promi
   const galletas = await cookies();
   copiarCookies(activa, galletas);
   galletas.delete(COOKIE_INVITACION);
-  const elegido = planElegido(galletas.get(COOKIE_PLAN_INTERES)?.value);
+  const elegido = planDeInteres(galletas.get(COOKIE_PLAN_INTERES)?.value, sesion.datos.usuario.correo);
   if (elegido) {
     // La portada con ?plan=… deja la solicitud real de 01 RF-PLAT-070, con el contacto de quien se registra. Si falla, la empresa ya está.
     const cookie = [cookieDe(activa), cabeceras.get("cookie") ?? ""].filter(Boolean).join("; ");

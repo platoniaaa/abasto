@@ -22,6 +22,7 @@ vi.mock("../../../lib/auth/servidor", () => ({ obtenerAuth: () => ({ config: { u
 vi.mock("../../../lib/auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth(...a), copiarCookies: vi.fn() }));
 vi.mock("../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(...a), llamarApiPublica: async () => ({ prueba_dias: 45 }) }));
 
+import { valorPlanInteres } from "../../../lib/plan_interes";
 import { registrar } from "./acciones";
 import CrearEmpresa from "./page";
 
@@ -32,6 +33,7 @@ const sesionApi = (cambios = {}) => ({ ok: true, datos: { usuario: { nombre: "An
 const consulta = vi.fn();
 const capturar = vi.hoisted(() => vi.fn());
 vi.mock("@sentry/nextjs", () => ({ captureException: capturar }));
+const pagina = (busqueda: { aviso?: string; invitacion?: string } = {}) => CrearEmpresa({ searchParams: Promise.resolve(busqueda) });
 const PREVIO = { error: null, empresa: "", desde: null, clave: CLAVE } as const;
 
 function formulario(empresa: string, clave: string = CLAVE, intento = "0") {
@@ -55,7 +57,7 @@ beforeEach(() => {
 
 describe("/crear-empresa", () => {
   it("quien no tiene empresa conversa, con los días de prueba de la configuración y la salida a otra cuenta", async () => {
-    const html = renderToStaticMarkup(await CrearEmpresa());
+    const html = renderToStaticMarkup(await pagina());
     expect(html).toContain("¡Hola, Ana!");
     expect(html).toContain("45 días gratis, sin tarjeta");
     expect(html).toContain("Salir o entrar con otra cuenta");
@@ -71,12 +73,12 @@ describe("/crear-empresa", () => {
   ])("%s va a su pantalla", async (_, sesion, api, destino) => {
     sesionActual.mockResolvedValue(sesion);
     llamarApi.mockResolvedValue(api);
-    await expect(CrearEmpresa()).rejects.toThrow(`REDIRECT:${destino}`);
+    await expect(pagina()).rejects.toThrow(`REDIRECT:${destino}`);
   });
 
   it("quien abrió su invitación va directo a ella", async () => {
     galletas.set("abasto_invitacion", "token-sintetico");
-    await expect(CrearEmpresa()).rejects.toThrow("REDIRECT:/invitacion/token-sintetico");
+    await expect(pagina()).rejects.toThrow("REDIRECT:/invitacion/token-sintetico");
   });
 
   it.each([
@@ -87,7 +89,43 @@ describe("/crear-empresa", () => {
     galletas.set("abasto_invitacion", "token-sintetico");
     sesionActual.mockResolvedValue(sesion);
     consulta.mockImplementation(async () => respuesta());
-    expect(renderToStaticMarkup(await CrearEmpresa())).not.toContain("Empresa Ajena");
+    expect(renderToStaticMarkup(await pagina())).not.toContain("Empresa Ajena");
+  });
+});
+
+describe("/crear-empresa tras entrar", () => {
+  it("con empresa abierta va a Inicio aunque haya una invitación recordada, sin consultarla", async () => {
+    galletas.set("abasto_invitacion", "token-sintetico");
+    sesionActual.mockResolvedValue({ ...ANA, empresaActivaId: "e1" });
+    await expect(pagina()).rejects.toThrow("REDIRECT:/inicio");
+    expect(consulta).not.toHaveBeenCalled();
+  });
+
+  it("avisa que la invitación abierta era para otro correo, sin decir de quién", async () => {
+    const html = renderToStaticMarkup(await pagina({ aviso: "invitacion_otro_correo" }));
+    expect(html).toContain("La invitación que abriste es para otro correo");
+    expect(renderToStaticMarkup(await pagina({ aviso: "<b>otro</b>" }))).not.toContain("otro correo");
+  });
+
+  it("si la invitación no se pudo revisar al entrar no repite la espera", async () => {
+    galletas.set("abasto_invitacion", "token-sintetico");
+    const html = renderToStaticMarkup(await pagina({ invitacion: "sin_revisar" }));
+    expect(html).toContain("No pudimos revisar tu invitación");
+    expect(consulta).not.toHaveBeenCalled();
+  });
+
+  it("sin invitación recordada, ese parámetro no hace nada", async () => {
+    expect(renderToStaticMarkup(await pagina({ invitacion: "sin_revisar" }))).toContain("Registrar mi empresa");
+  });
+
+  it("el plan que eligió otra persona no se muestra ni se pide", async () => {
+    galletas.set("abasto_plan_interes", valorPlanInteres("pago", "otra@ejemplo.cl"));
+    expect(renderToStaticMarkup(await pagina())).not.toContain("te dejamos pedido");
+    llamarApi.mockImplementation(async (ruta: string) => (ruta === "/api/v1/registro" ? { ok: true, datos: { id: "e1" } } : sesionApi()));
+    await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:/arranque");
+    expect(capturar).not.toHaveBeenCalled(); // no llegó a pedir el plan
+    galletas.set("abasto_plan_interes", valorPlanInteres("pago", ANA.correo));
+    expect(renderToStaticMarkup(await pagina())).toContain("te dejamos pedido el plan Premium");
   });
 });
 
@@ -98,7 +136,7 @@ describe("/crear-empresa con la invitación sin revisar", () => {
   ])("%s no ofrece crear: deja reintentar o seguir sin ella, y salir", async (_, respuesta) => {
     galletas.set("abasto_invitacion", "token-sintetico");
     consulta.mockImplementation(respuesta);
-    const html = renderToStaticMarkup(await CrearEmpresa());
+    const html = renderToStaticMarkup(await pagina());
     expect(html).toContain("No pudimos revisar tu invitación");
     expect(html).toContain("Reintentar");
     expect(html).toContain("Seguir sin la invitación");
@@ -188,7 +226,7 @@ describe("registrar", () => {
 
   it("si falla el pedido del plan, la empresa ya está: sigue al arranque y se avisa al monitoreo", async () => {
     conRegistro({ ok: true, datos: { id: "e1" } });
-    galletas.set("abasto_plan_interes", "pago");
+    galletas.set("abasto_plan_interes", valorPlanInteres("pago", ANA.correo));
     await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:/arranque");
     expect(capturar).toHaveBeenCalledTimes(1);
   });

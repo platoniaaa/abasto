@@ -12,6 +12,8 @@ vi.mock("./auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth
 
 import { destinoTrasEntrar, seguirTrasEntrar } from "./entrada";
 import { COOKIE_INVITACION, invitacionDeLaPersona } from "./invitacion";
+import { COOKIE_PLAN_INTERES } from "./planes";
+import { planDeInteres, valorPlanInteres } from "./plan_interes";
 
 const ANA = { email: "ana@ejemplo.cl", emailVerified: true, role: null as string | null };
 const EMPRESA = { empresa_id: "e1", nombre_fantasia: "Los Aromos" };
@@ -32,7 +34,7 @@ beforeEach(() => {
   getSession.mockReset().mockResolvedValue({ user: ANA });
   llamarAuth.mockReset().mockResolvedValue({ ok: true, headers: new Headers() });
   onboarding = "completado";
-  sesionApi = { usuario: { es_super_admin: false }, empresas: [], empresa_sugerida_id: null, terminos_pendientes: false };
+  sesionApi = { usuario: { es_super_admin: false, correo: "ana@ejemplo.cl" }, empresas: [], empresa_sugerida_id: null, terminos_pendientes: false };
   consulta = async () => Response.json({ correo: "Ana@ejemplo.cl", empresa_nombre: "Invitante" });
   vi.stubGlobal("fetch", async (url: string) => {
     if (url.endsWith("/invitaciones/consultar")) {
@@ -53,7 +55,18 @@ describe("destino tras entrar, con una invitación recordada en el navegador", (
   });
 
   it.each([
-    ["de otra persona", "tok", ANA, async () => Response.json({ correo: "otra@ejemplo.cl" })],
+    ["con empresa", [EMPRESA], "/inicio"],
+    ["sin empresa", [], "/crear-empresa"],
+  ])("de otra persona, %s: se ignora, se olvida y lo avisa una vez, sin nombrar a nadie", async (_, empresas, ruta) => {
+    galletas.set(COOKIE_INVITACION, "tok");
+    consulta = async () => Response.json({ correo: "otra@ejemplo.cl", empresa_nombre: "Invitante" });
+    sesionApi.empresas = empresas;
+    expect(await destino()).toBe(`${ruta}?aviso=invitacion_otro_correo`);
+    expect(galletas.has(COOKIE_INVITACION)).toBe(false);
+    expect(await destino()).toBe(ruta); // al entrar de nuevo ya no hay nada que avisar
+  });
+
+  it.each([
     ["vencida", "tok", ANA, async () => Response.json({ error: { codigo: "INVITACION_NO_VIGENTE", mensaje: "x" } }, { status: 409 })],
     ["con el correo sin verificar", "tok", { ...ANA, emailVerified: false }, async () => Response.json({ correo: ANA.email })],
     ["con forma inválida", "../x", ANA, async () => Response.json({ correo: ANA.email })],
@@ -66,10 +79,18 @@ describe("destino tras entrar, con una invitación recordada en el navegador", (
     expect(galletas.has(COOKIE_INVITACION)).toBe(false);
   });
 
-  it("ajena y sin empresa: registra la suya", async () => {
+  it("si la consulta falla y no tiene empresa, /crear-empresa no la repite: ofrece reintentar", async () => {
     galletas.set(COOKIE_INVITACION, "tok");
-    consulta = async () => Response.json({ correo: "otra@ejemplo.cl" });
-    expect(await destino()).toBe("/crear-empresa");
+    consulta = async () => new Response("", { status: 503 });
+    expect(await destino()).toBe("/crear-empresa?invitacion=sin_revisar");
+    expect(consultas).toHaveBeenCalledTimes(1);
+  });
+
+  it("la consulta espera a lo más 3 s", async () => {
+    const plazo = vi.spyOn(AbortSignal, "timeout");
+    galletas.set(COOKIE_INVITACION, "tok");
+    await destino();
+    expect(plazo).toHaveBeenCalledWith(3000);
   });
 
   it.each([
@@ -95,7 +116,7 @@ describe("destino tras entrar, con una invitación recordada en el navegador", (
 
   it("el super-admin va al panel sin consultar nada", async () => {
     galletas.set(COOKIE_INVITACION, "tok");
-    sesionApi.usuario = { es_super_admin: true };
+    sesionApi.usuario = { es_super_admin: true, correo: "ana@ejemplo.cl" };
     expect(await destino()).toBe("/plataforma");
     expect(consultas).not.toHaveBeenCalled();
   });
@@ -109,6 +130,25 @@ describe("destino tras entrar, con una invitación recordada en el navegador", (
   it("sin invitación recordada no se consulta nada", async () => {
     expect(await destino()).toBe("/crear-empresa");
     expect(consultas).not.toHaveBeenCalled();
+  });
+});
+
+describe("el plan elegido en la portada es de quien se registró con él", () => {
+  it.each([
+    ["la misma persona lo conserva", valorPlanInteres("pago", " Ana@Ejemplo.cl "), true],
+    ["otra persona que entra en el mismo navegador lo borra", valorPlanInteres("pago", "otra@ejemplo.cl"), false],
+    ["uno sin dueño se borra", "pago", false],
+  ])("%s", async (_, valor, queda) => {
+    galletas.set(COOKIE_PLAN_INTERES, valor);
+    await destino();
+    expect(galletas.has(COOKIE_PLAN_INTERES)).toBe(queda);
+  });
+
+  it("la galleta no trae el correo, y un plan desconocido no vale", () => {
+    expect(valorPlanInteres("pago", "ana@ejemplo.cl")).not.toContain("ana");
+    expect(planDeInteres(valorPlanInteres("pago", "ana@ejemplo.cl"), "ana@ejemplo.cl")).toBe("pago");
+    expect(planDeInteres(valorPlanInteres("pago", "ana@ejemplo.cl").replace("pago", "otro"), "ana@ejemplo.cl")).toBeNull();
+    expect(planDeInteres(undefined, "ana@ejemplo.cl")).toBeNull();
   });
 });
 

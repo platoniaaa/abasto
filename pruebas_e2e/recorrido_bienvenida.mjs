@@ -145,6 +145,21 @@ for (const ajeno of [token, "token-viejo-que-no-sirve"]) {
   exigir(["/inicio", "/arranque"].includes(ruta(p)), `Con empresa y una invitación ajena quedó en ${p.url()}`);
   exigir((await galleta(p, "abasto_invitacion")) === undefined, "La invitación ajena no se olvidó");
   await p.context().close();
+  // Al entrar por el formulario, la de otro correo se avisa una vez; la vieja, no.
+  const q = await nueva();
+  await conCookie(q, ajeno);
+  await entrar(q, duena);
+  await q.waitForLoadState("networkidle");
+  const avisado = (await q.textContent("main")).includes("La invitación que abriste es para otro correo");
+  exigir(avisado === (ajeno === token), `Aviso de otro correo: ${avisado} con ${ajeno === token ? "la de otra persona" : "una vieja"}`);
+  if (avisado) {
+    exigir(!(await q.textContent("main")).includes(invitado), "El aviso nombra el correo invitado");
+    await foto(q, "escritorio-8-aviso-otro-correo");
+    exigir(!q.url().includes("aviso="), "La dirección quedó con el aviso");
+    await q.reload();
+    exigir(!(await q.textContent("main")).includes("para otro correo"), "El aviso se repite al recargar");
+  }
+  await q.context().close();
 }
 const otra = `otra-${sello}@ejemplo.cl`;
 const po = await nueva({ viewport: { width: 360, height: 740 } });

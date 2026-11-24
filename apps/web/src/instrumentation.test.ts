@@ -58,3 +58,10 @@ test("RF-OPS-003.CA4 · el error del servidor sale con el mismo código que ve l
   expect(sentry.etiquetas).toEqual({ solicitud_id: SOLICITUD });
   expect(sentry.captureRequestError).toHaveBeenCalledWith(error, peticion, contexto);
 });
+
+test("RF-OPS-003.CA2 · el error del servidor sale sin el token de la ruta", () => {
+  const peticion = { path: "/invitacion/secreto", method: "GET", headers: { referer: "http://web.test/invitacion/secreto", "x-abasto-solicitud": SOLICITUD } };
+  onRequestError(new Error("falla"), peticion, { routerKind: "App Router", routePath: "/invitacion/[token]", routeType: "render", renderSource: "server-rendering", revalidateReason: undefined });
+  expect(JSON.stringify(sentry.captureRequestError.mock.calls)).not.toContain("secreto");
+  expect(sentry.etiquetas).toEqual({ solicitud_id: SOLICITUD });
+});
