@@ -23,11 +23,14 @@ const NOMBRE_EVENTO: Readonly<Record<string, string>> = {
   "empresa.creada": "Se creó una empresa",
 };
 
-/** Las preferencias que la persona puede cambiar en pantalla, con su nombre. */
-export function elegibles(preferencias: readonly Preferencia[]): (Preferencia & { nombre: string })[] {
+/** De esos, los que también salen como notificación en el teléfono (`EVENTOS_PUSH` de la API). */
+const EN_EL_TELEFONO: ReadonlySet<string> = new Set(["oc.por_aprobar", "oc.atrasada", "ia.tope_alcanzado"]);
+
+/** Las preferencias que la persona puede cambiar en pantalla, con su nombre y por dónde llega cada una. */
+export function elegibles(preferencias: readonly Preferencia[]): (Preferencia & { nombre: string; medio: string })[] {
   return preferencias.flatMap((p) => {
     const nombre = NOMBRE_EVENTO[p.evento];
-    return nombre && !p.es_obligatorio ? [{ ...p, nombre }] : [];
+    return nombre && !p.es_obligatorio ? [{ ...p, nombre, medio: EN_EL_TELEFONO.has(p.evento) ? "correo y teléfono" : "solo correo" }] : [];
   });
 }
 

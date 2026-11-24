@@ -54,7 +54,7 @@ export default async function Perfil({ searchParams }: { searchParams: Promise<{
       <section className="tarjeta mt" aria-labelledby="t-avisos">
         <h2 id="t-avisos">Avisos</h2>
         <p className="sin-margen">
-          <Link href="/avisos">Ver mis avisos</Link> · <Link href="/perfil/avisos">Elegir qué avisos llegan por correo y al teléfono</Link>
+          <Link href="/avisos">Ver mis avisos</Link> · <Link href="/perfil/avisos">Elegir qué avisos te llegan</Link>
         </p>
       </section>
       {push.ok && <NotificacionesPush disponible={push.datos.disponible} simulada={push.datos.simulada} clavePublica={push.datos.clave_publica} />}

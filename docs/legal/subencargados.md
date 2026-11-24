@@ -14,3 +14,15 @@ tratamiento de datos de un proveedor en uso. La página pública es `/subencarga
 | Anthropic | Solo si se conecta | Pendiente |
 | Google (Gemini) | Solo si se conecta; en su nivel gratuito, solo con datos simulados | Pendiente |
 | AWS (respaldo) | Solo si se activa | Pendiente |
+
+## Antes de publicar la versión 2
+
+La versión 2 de los textos todavía no se publica. Al unir `cliente/datos-empresa` (pantallas para descargar los datos y borrar la
+empresa) hay que actualizarla antes de publicar, porque hoy dice que el borrado se pide por correo y que no hay un botón:
+
+1. Cambiar `terminos.ts` (baja), `privacidad.ts` (derechos) y `subencargados.ts` (aviso de cambios) en `apps/web/src/legal`.
+2. `ABASTO_GUARDAR_VERSION_LEGAL=si npx vitest run src/legal/legales.test.tsx` dos veces desde `apps/web`, y copiar la huella nueva que muestra
+   la prueba a `versiones/index.ts`.
+3. Si se publica otro día, cambiar `FECHA_VIGENCIA` y `VIGENTE_DESDE_TERMINOS_V2`, y repetir el paso 2.
+
+Una versión ya publicada no se edita: se publica otra.

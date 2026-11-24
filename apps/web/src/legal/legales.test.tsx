@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 import { PaginaLegal } from "../componentes/legal/PaginaLegal";
 import { PaginaVersion } from "../componentes/legal/PaginaVersion";
 import { CLAVES_WEB, clavesDeRetencion } from "../lib/claves_web";
-import { AVISO_TEXTO_DE_PRUEBA, CORREO_PRIVACIDAD, FECHA_VIGENCIA, fechaLarga, VERSION_LEGAL } from "./modelo";
+import { AVISO_TEXTO_DE_PRUEBA, CAMBIOS_DE_LA_VERSION, CORREO_PRIVACIDAD, FECHA_VIGENCIA, fechaLarga, VERSION_LEGAL } from "./modelo";
 import { huellaDe, HUELLAS, VERSIONES, VERSIONES_ANTERIORES } from "./versiones";
 import { DATO_DE_RETENCION, PRIVACIDAD, textoDePlazo } from "./privacidad";
 import { RESPONSABLE, textoResponsable } from "./responsable";
@@ -187,6 +187,7 @@ test("RF-PLAT-007 · el texto de cada versión es el de su huella y el vigente e
     version: VERSION_LEGAL,
     vigente_desde: FECHA_VIGENCIA,
     aviso: AVISO_TEXTO_DE_PRUEBA,
+    cambios: CAMBIOS_DE_LA_VERSION,
     documentos: { terminos: TERMINOS, privacidad: PRIVACIDAD, subencargados: SUBENCARGADOS_DOCUMENTO },
   };
   // Solo para guardar una versión que todavía no se publica: `ABASTO_GUARDAR_VERSION_LEGAL=si`, y después su huella a mano.
@@ -194,7 +195,10 @@ test("RF-PLAT-007 · el texto de cada versión es el de su huella y el vigente e
     writeFileSync(resolve(__dirname, `versiones/${VERSION_LEGAL}.json`), `${JSON.stringify(vigente, null, 2)}\n`);
   }
   expect(VERSIONES[VERSION_LEGAL]).toEqual(vigente);
-  expect(html(TERMINOS)).toContain('href="/versiones-legales/1"');
+  expect(html(TERMINOS)).toContain('Versiones anteriores: <a href="/versiones-legales/1">versión 1</a>.');
+  // La fecha que se muestra es la que siembra la migración.
+  const utiles = readFileSync(resolve(__dirname, "../../../api/migraciones/utiles.py"), "utf-8");
+  expect(utiles).toContain(`VIGENTE_DESDE_TERMINOS_V${VERSION_LEGAL} = "${FECHA_VIGENCIA}T`);
 });
 
 test("la página de una versión anterior la muestra entera y dice que ya no rige", () => {

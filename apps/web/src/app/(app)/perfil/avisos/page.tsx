@@ -28,17 +28,17 @@ export default async function PreferenciasDeAvisos({ searchParams }: { searchPar
       {textoError && <Aviso variante="error">{textoError}</Aviso>}
       {!r.ok && <Aviso variante="error">{r.error.mensaje}</Aviso>}
       <p className="sec">
-        Cada casilla vale para el correo y para la notificación en el teléfono, si la activaste: al apagarla, ese aviso no llega por ninguno de los dos. Vale para todas tus
-        empresas. Los avisos de seguridad, plan y cuenta siempre llegan por correo. Todo queda siempre en tu <Link href="/avisos">bandeja de avisos</Link>.
+        Al apagar una casilla, ese aviso deja de llegar por los medios que dice; el teléfono es solo si activaste las notificaciones. Vale para todas tus empresas y el aviso sigue
+        quedando en tu <Link href="/avisos">bandeja</Link>. No cambia los mensajes de WhatsApp o Teams ni los correos de tu cuenta y de tu plan, que no están en esta lista.
       </p>
       {opciones.length > 0 && (
         <form className="tarjeta mt" action={guardar}>
           <fieldset>
-            <legend>Por correo y en el teléfono</legend>
+            <legend>Avisos que puedes apagar</legend>
             {opciones.map((p) => (
               <div className="campo" key={p.evento}>
                 <label>
-                  <input type="checkbox" name="evento" value={p.evento} defaultChecked={p.por_correo} /> {p.nombre}
+                  <input type="checkbox" name="evento" value={p.evento} defaultChecked={p.por_correo} /> {p.nombre} <span className="sec">({p.medio})</span>
                 </label>
               </div>
             ))}

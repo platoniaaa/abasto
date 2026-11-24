@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 
 import { AVISO_TEXTO_DE_PRUEBA, type BloqueLegal, type DocumentoLegal, FECHA_VIGENCIA, fechaLarga, VERSION_LEGAL } from "../../legal/modelo";
 import { VERSIONES_ANTERIORES } from "../../legal/versiones";
@@ -45,11 +46,13 @@ export function PaginaLegal({ documento }: { documento: DocumentoLegal }) {
       ))}
       <p>
         Versiones anteriores:{" "}
-        {VERSIONES_ANTERIORES.map((version) => (
-          <Link key={version} href={`/versiones-legales/${version}`}>
-            versión {version}
-          </Link>
+        {VERSIONES_ANTERIORES.map((version, indice) => (
+          <Fragment key={version}>
+            {indice > 0 && ", "}
+            <Link href={`/versiones-legales/${version}`}>{`versión ${version}`}</Link>
+          </Fragment>
         ))}
+        .
       </p>
     </article>
   );

@@ -1,49 +1,33 @@
-import { randomUUID } from "node:crypto";
-
-import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
-import { type SesionApi, seguirTrasEntrar } from "../../../lib/entrada";
-import { VERSION_LEGAL } from "../../../legal/modelo";
+import { fechaLarga, VERSION_LEGAL } from "../../../legal/modelo";
+import { VERSIONES } from "../../../legal/versiones";
 import { salir } from "../../(app)/acciones";
-import { COOKIE_INVITACION, destinoDeInvitacion } from "../../../lib/invitacion";
+import { aceptar } from "./acciones";
 
-// Quien aceptó una versión anterior (01 RF-PLAT-007.CA3) y quien crea su cuenta con Google o Microsoft acepta aquí los términos y la privacidad, con la versión vigente, antes de seguir
-// (01 RF-PLAT-002.CA1). La API la guarda y la audita (`usuario.terminos_aceptados`), igual que el registro con correo.
-async function aceptar(datos: FormData) {
-  "use server";
-  if (datos.get("terminos") !== "si") redirect("/aceptar-terminos?error=falta");
-  const sesion = await llamarApi<SesionApi>("/api/v1/sesion");
-  if (!sesion.ok) redirect("/entrar?error=sesion");
-  if (sesion.datos.terminos_pendientes) {
-    const r = await llamarApi("/api/v1/usuarios/yo/aceptar_terminos", {
-      metodo: "POST",
-      cuerpo: { terminos_version: sesion.datos.terminos_version_vigente },
-      idempotencia: randomUUID(),
-    });
-    if (!r.ok) redirect("/aceptar-terminos?error=api");
-  }
-  const cabeceras = new Headers(await headers());
-  const galletas = await cookies();
-  const invitacion = destinoDeInvitacion(galletas.get(COOKIE_INVITACION)?.value);
-  // Quien ya estaba dentro de una empresa vuelve a ella; los demás siguen el camino del ingreso.
-  const actual = await sesionActual();
-  if (!invitacion && actual?.empresaActivaId && !actual.esSuperAdmin) redirect("/inicio");
-  redirect(await seguirTrasEntrar(cabeceras.get("cookie") ?? "", cabeceras, galletas, invitacion));
-}
+const ERRORES: Record<string, string> = {
+  falta: "Para seguir tienes que aceptar los términos y la política de privacidad.",
+  version: "Los términos cambiaron mientras los leías. Vuelve a cargar esta página, lee la versión nueva y acéptala.",
+  api: "No pudimos registrar tu aceptación. Inténtalo de nuevo.",
+};
 
 export default async function AceptarTerminos({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   const { error } = await searchParams;
+  const vigente = VERSIONES[VERSION_LEGAL];
   return (
     <>
       <h1>Un paso antes de seguir</h1>
-      <p className="sec">Hola, {sesion.nombre || sesion.correo}. Actualizamos nuestros términos: para usar Abasto tienes que aceptar la versión {VERSION_LEGAL}, también si aceptaste una anterior.</p>
+      <p className="sec">
+        Hola, {sesion.nombre || sesion.correo}. Para usar Abasto tienes que aceptar la versión {vigente.version} de los términos de servicio y de la política de privacidad,
+        vigente desde el {fechaLarga(vigente.vigente_desde)}.
+      </p>
+      {vigente.cambios && <p className="sec">Si ya habías aceptado una versión anterior, esto cambia: {vigente.cambios}</p>}
       <form className="form-col" action={aceptar}>
+        <input type="hidden" name="version" value={vigente.version} />
         <label className="check">
           <input type="checkbox" name="terminos" value="si" required />
           <span>
@@ -52,7 +36,7 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
         </label>
         {error && (
           <div className="error-campo" role="alert">
-            {error === "falta" ? "Para seguir tienes que aceptar los términos y la política de privacidad." : "No pudimos registrar tu aceptación. Inténtalo de nuevo."}
+            {Object.hasOwn(ERRORES, error) ? ERRORES[error] : ERRORES.api}
           </div>
         )}
         <button className="btn" type="submit">

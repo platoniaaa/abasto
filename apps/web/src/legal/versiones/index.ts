@@ -10,6 +10,8 @@ export type TextoDeVersion = {
   version: string;
   vigente_desde: string;
   aviso: string;
+  /** Qué cambió respecto de la anterior; la primera no lo trae. */
+  cambios?: string;
   documentos: Record<"terminos" | "privacidad" | "subencargados", DocumentoLegal>;
 };
 
@@ -20,7 +22,7 @@ export const VERSIONES_ANTERIORES: readonly string[] = Object.keys(VERSIONES).sl
 /** SHA-256 del texto de cada versión (`huellaDe`). */
 export const HUELLAS: Readonly<Record<string, string>> = {
   "1": "f2f67b072e3dbd5ddf0d77b37175d004d1d56e079ea9f5734e33dcad78bb4883",
-  "2": "d2fdc6811715a1994490c6f63eebfb359aa2eff0af8c88ee57de4b5858c2bbe8",
+  "2": "cf1451bf093e8e2dbe8c61dda2f079ab2ab8ccaf2fe83c6e4fe2e6939bbdac89",
 };
 
 export function huellaDe(texto: TextoDeVersion): string {

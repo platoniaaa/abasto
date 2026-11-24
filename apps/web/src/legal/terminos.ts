@@ -25,7 +25,7 @@ export const TERMINOS: DocumentoLegal = {
     parrafo(
       "planes",
       "Planes y límites",
-      "El piloto es gratuito: no pedimos medio de pago ni cobramos. Los planes Premium y Corporativo se muestran como referencia y no se ofrecen comercialmente hasta la revisión legal. La prueba tiene fecha de término. La prueba y cada plan tienen límites de sucursales, usuarios y productos; cuando llegas a un límite, Abasto te avisa y no te deja pasar de él. Al terminar la prueba puedes ver tus datos, pero no cambiarlos.",
+      "El piloto es gratuito: no pedimos medio de pago ni cobramos. La app muestra los planes Premium y Corporativo con sus precios: hasta la revisión legal son una referencia, «Contratar» solo registra tu solicitud y no se cobra. La prueba tiene fecha de término. La prueba y cada plan tienen límites de sucursales, usuarios y productos; cuando llegas a un límite, Abasto te avisa y no te deja pasar de él. Al terminar la prueba puedes ver tus datos, pero no cambiarlos hasta que tu empresa tenga un plan.",
     ),
     parrafo(
       "datos",

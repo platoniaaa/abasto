@@ -1,4 +1,5 @@
 import { llamarApi } from "../../../lib/api";
+import { AVISO_PILOTO_CARGA } from "../../../lib/piloto";
 import { calcular } from "../acciones";
 import { fecha } from "../tablero";
 import { Subir } from "./Subir";
@@ -20,6 +21,7 @@ export default async function Datos({ searchParams }: { searchParams: Promise<{ 
         </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+      {AVISO_PILOTO_CARGA && <div className="aviso alerta" role="note"><p>{AVISO_PILOTO_CARGA}</p></div>}
       <Subir cargados={{ proveedores: d.proveedores, productos: d.productos, ventas: d.ventas, stock: d.stock }} />
       {listo && (
         <form action={calcular.bind(null, "/inicio")} className="mt">

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
 
@@ -13,6 +13,15 @@ test("RF-PLAT-111.CA4 · las páginas a las que llevan los correos existen", () 
 test("solo se ofrecen los avisos opcionales que existen hoy", () => {
   const p = (evento: string, es_obligatorio = false) => ({ evento, por_correo: true, es_obligatorio, por_defecto: true });
   expect(elegibles([p("oc.atrasada"), p("corrida.fallida"), p("oc.por_aprobar", true)]).map((x) => x.nombre)).toEqual(["Una orden de compra está atrasada"]);
+});
+
+test("cada casilla dice por dónde llega ese aviso, como lo manda la API", () => {
+  const api = readFileSync(resolve(__dirname, "../../../api/src/abasto_api/push/envio.py"), "utf8");
+  const push = [...api.slice(api.indexOf("EVENTOS_PUSH: Final"), api.indexOf("URGENTES")).matchAll(/"([a-z_]+\.[a-z_]+)"/g)].map((x) => x[1]);
+  const todos = ["oc.por_aprobar", "oc.atrasada", "ia.tope_cercano", "ia.tope_alcanzado", "invitacion.aceptada", "empresa.limite_alcanzado", "empresa.creada"];
+  for (const { evento, medio } of elegibles(todos.map((e) => ({ evento: e, por_correo: true, es_obligatorio: false, por_defecto: true })))) {
+    expect(medio, evento).toBe(push.includes(evento) ? "correo y teléfono" : "solo correo");
+  }
 });
 
 test("un aviso solo abre rutas internas conocidas", () => {

@@ -1,5 +1,5 @@
 import { type ClaveWeb, CLAVES_WEB, clavesDeRetencion } from "../lib/claves_web";
-import { CORREO_PRIVACIDAD, type DocumentoLegal } from "./modelo";
+import { CORREO_PRIVACIDAD, type DocumentoLegal, FECHA_VIGENCIA, fechaLarga } from "./modelo";
 import { textoResponsable } from "./responsable";
 import { AVISO_CAMBIO_SUBENCARGADOS, COMPROMISO_ACUERDOS } from "./subencargados";
 
@@ -187,7 +187,7 @@ export const PRIVACIDAD: DocumentoLegal = {
       bloques: [
         {
           tipo: "parrafo",
-          texto: `Al eliminar tu cuenta borramos tus formas de entrar, tus sesiones, tus preferencias, tus canales (WhatsApp y Teams), tus suscripciones a notificaciones y el contenido de tus conversaciones con Abastín, y reemplazamos tu nombre y tu correo por un valor anónimo. El registro de auditoría no se puede modificar: conserva tu identificador, que se muestra como «Usuario eliminado», y los cambios de nombre anteriores al 24 de noviembre de 2026 pueden conservar el nombre escrito hasta ${textoDePlazo("retencion_auditoria_meses")}. Tu nombre también puede seguir en textos ya escritos, como avisos, correos enviados u observaciones de órdenes.`,
+          texto: `Al eliminar tu cuenta borramos tus formas de entrar, tus sesiones, tus preferencias, tus canales (WhatsApp y Teams), tus suscripciones a notificaciones y el contenido de tus conversaciones con Abastín, y reemplazamos tu nombre y tu correo por un valor anónimo. El registro de auditoría no se puede modificar: conserva tu identificador, que se muestra como «Usuario eliminado», y los cambios de nombre anteriores al ${fechaLarga(FECHA_VIGENCIA)} pueden conservar el nombre escrito hasta ${textoDePlazo("retencion_auditoria_meses")}. Tu nombre también puede seguir en textos ya escritos, como avisos, correos enviados u observaciones de órdenes.`,
         },
         {
           tipo: "parrafo",

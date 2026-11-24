@@ -25,6 +25,12 @@ test("RF-PLAT-007.CA3 · con una sesión ya abierta, la app y el panel también 
   for (const ruta of ["(app)/layout.tsx", "plataforma/layout.tsx", "(acceso)/invitacion/[token]/page.tsx"]) expect(fuente(ruta), ruta).toContain("RUTA_ACEPTAR_TERMINOS");
 });
 
+test("la pantalla de aceptar toma la versión, la fecha y los cambios de los datos de la versión, sin decir «actualizamos» a una cuenta nueva", () => {
+  const pagina = fuente("(acceso)/aceptar-terminos/page.tsx");
+  for (const dato of ["vigente.version", "vigente.vigente_desde", "vigente.cambios"]) expect(pagina).toContain(dato);
+  expect(pagina).not.toMatch(/ctualizamos/);
+});
+
 test("RF-PLAT-008 · la baja se alcanza sin empresa y con los términos pendientes", () => {
   for (const ruta of ["(acceso)/aceptar-terminos/page.tsx", "(acceso)/crear-empresa/page.tsx"]) expect(fuente(ruta), ruta).toContain('href="/eliminar-cuenta"');
   // Fuera de (app): su marco exige empresa y términos.

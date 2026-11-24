@@ -88,7 +88,7 @@ export function NotificacionesPush({ disponible, simulada, clavePublica }: Props
       <h2 id="t-push">Notificaciones en este teléfono</h2>
       <p className="sec">
         Te avisamos cuando una orden está lista para aprobar y cuando hay una alerta importante. Al tocar el aviso se abre la orden. Respetamos los avisos que
-        apagaste en <a href="/perfil/avisos">Preferencias de avisos</a>: esa casilla vale para el correo y para estas notificaciones.
+        apagaste en <a href="/perfil/avisos">Preferencias de avisos</a>: al apagar uno ahí, tampoco llega aquí.
       </p>
       {simulada && <p className="sec">Ambiente local: los avisos no salen a internet; los ves en «Push simulados» (/dev/push).</p>}
       {mensaje && (

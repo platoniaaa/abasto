@@ -16,7 +16,7 @@ function Tarjeta({ aviso, destacado }: { aviso: AvisoBandeja; destacado: boolean
   const ruta = rutaDeAviso(aviso);
   return (
     <li className="tarjeta mt" aria-current={destacado ? "true" : undefined}>
-      {!leido && <span className="chip amarillo">No leído</span>}
+      {!leido && <span className="chip amarillo">No leído</span>}{" "}
       {destacado && <span className="chip neutro">El aviso de tu correo</span>}
       <p id={`aviso-${aviso.id}`}>{aviso.texto}</p>
       <p className="sec">
