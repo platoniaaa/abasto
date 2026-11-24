@@ -357,6 +357,8 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.espejo_organizacion()` | Trigger sobre `abasto.empresa` | Crea o actualiza `better_auth.organization` | (trigger) |
 | `app.espejo_miembro()` | Trigger sobre `abasto.membresia` | Crea, actualiza o borra `better_auth.member` | (trigger) |
 | `app.registrar_ingreso()` | Trigger sobre `better_auth.session` | Fija `usuario.ultimo_acceso_en` y `empresa.ultima_actividad_en`, y escribe `super_admin.inicio_sesion` (D22 del plan B1) | (trigger) |
+| `app.borrar_datos_personales_de_usuario()` | Trigger sobre `usuario`, al fijarse `eliminado_en` (revisión `b7d9f1a3c5e8`) | Borra `canal_persona` y `suscripcion_push` de la persona en todas las empresas, y el contenido de sus mensajes y los títulos de sus conversaciones (01 RF-PLAT-008.CA1; 05 RF-ABA-101.CA6) | (trigger) |
+| `app.borrar_canales_de_membresia()` | Trigger sobre `membresia`, al quedar `desactivada` (revisión `b7d9f1a3c5e8`) | Borra `canal_persona` y `suscripcion_push` de esa persona en esa empresa | (trigger) |
 | `app.registrar_bloqueo_ingreso()` | Trigger sobre `better_auth.bloqueo_ingreso` | Escribe `sesion.bloqueo_por_intentos` y los intentos fallidos del super-admin (D22 del plan B1) | (trigger) |
 | `app.registrar_proveedor_vinculado()` | Trigger sobre `better_auth.account` | Escribe `usuario.proveedor_vinculado` cuando una cuenta de Google o Microsoft se crea o se une a una persona (decisión del fundador del 20-11-2026) | (trigger) |
 

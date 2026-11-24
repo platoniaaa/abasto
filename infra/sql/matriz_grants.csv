@@ -408,6 +408,16 @@ abasto_api,abasto,aviso_canal,tabla,UPDATE(mensaje_externo)
 abasto_worker,abasto,aviso_canal,tabla,SELECT
 abasto_worker,abasto,aviso_canal,tabla,INSERT
 abasto_puerta,abasto,canal_persona,tabla,SELECT
+abasto_puerta,abasto,canal_persona,tabla,DELETE
+abasto_puerta,abasto,suscripcion_push,tabla,SELECT
+abasto_puerta,abasto,suscripcion_push,tabla,DELETE
+abasto_puerta,abasto,conversacion,tabla,SELECT
+abasto_puerta,abasto,conversacion,tabla,UPDATE(titulo)
+abasto_puerta,abasto,conversacion,tabla,UPDATE(contexto_pagina)
+abasto_puerta,abasto,mensaje,tabla,SELECT
+abasto_puerta,abasto,mensaje,tabla,UPDATE(contenido)
+abasto_puerta,abasto,mensaje,tabla,UPDATE(datos)
+abasto_puerta,abasto,mensaje,tabla,UPDATE(contenido_borrado_en)
 abasto_puerta,abasto,aviso_canal,tabla,SELECT
 abasto_api,app,"canal_avisos_pendientes(text, text)",funcion,EXECUTE
 abasto_api,app,"canal_por_codigo(text, text)",funcion,EXECUTE

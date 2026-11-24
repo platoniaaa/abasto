@@ -8,6 +8,7 @@ import psycopg
 import pytest
 from utiles_puerta import (
     INSTANTE_TERMINOS,
+    TERMINOS_VIGENTES,
     Conexiones,
     agregar_membresia,
     auditoria_de,
@@ -31,7 +32,7 @@ def test_espejo_usuario_crea_usuario_con_correo_en_minusculas(conexiones: Conexi
         "ana.compras@abasto.test",
         "Ana Compras",
         False,
-        "1",
+        TERMINOS_VIGENTES,
         INSTANTE_TERMINOS,
         None,
     )
@@ -51,7 +52,7 @@ def test_aceptar_terminos_al_registrarse_queda_en_auditoria(conexiones: Conexion
         u.id,
         "web",
     )
-    assert (fila.despues["id"], fila.despues["terminos_version"]) == (str(u.id), "1")
+    assert (fila.despues["id"], fila.despues["terminos_version"]) == (str(u.id), TERMINOS_VIGENTES)
     assert datetime.fromisoformat(fila.despues["terminos_aceptados_en"]) == INSTANTE_TERMINOS
 
 

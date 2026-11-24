@@ -23,5 +23,5 @@
   "retencion_solicitud_plan_pago_meses": 24,
   "retencion_trabajo_cola_dias_corridos": 30,
   "subencargado_aviso_dias_corridos": 30,
-  "terminos_version_vigente": "1"
+  "terminos_version_vigente": "2"
 }

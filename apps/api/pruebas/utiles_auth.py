@@ -33,6 +33,7 @@ from utiles_api import cliente_de
 from utiles_bd import UrlsBase
 from utiles_puerta import (
     INSTANTE_TERMINOS,
+    TERMINOS_VIGENTES,
     auditoria_de,
     desactivar_membresia,
     fijar_contexto,
@@ -332,7 +333,7 @@ def crear_usuario_ba(
     *,
     nombre: str = "Persona Prueba",
     es_super_admin: bool = False,
-    terminos_version: str | None = "1",
+    terminos_version: str | None = TERMINOS_VIGENTES,
     conexion_admin: psycopg.Connection[Any],
     conexion_migraciones: psycopg.Connection[Any] | None = None,
 ) -> UsuarioBA:
@@ -714,7 +715,7 @@ class MundoAuth:
             self._auth,
             self._correo(),
             es_super_admin=es_super_admin,
-            terminos_version="1" if terminos == "al_dia" else None,
+            terminos_version=TERMINOS_VIGENTES if terminos == "al_dia" else None,
             conexion_admin=self._admin,
             conexion_migraciones=self._migraciones,
         )

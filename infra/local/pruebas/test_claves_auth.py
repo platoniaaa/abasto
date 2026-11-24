@@ -27,7 +27,7 @@ def test_contenido_generado_con_los_valores_de_la_semilla() -> None:
         "  jwt_api_vigencia_minutos: 5,",
         "  login_bloqueo_intentos: 10,",
         "  login_bloqueo_minutos: 15,",
-        '  terminos_version_vigente: "1",',
+        '  terminos_version_vigente: "2",',
         "  tasa_correo_cuenta_por_destinatario_hora: 3,",
     )
     for linea in esperadas:

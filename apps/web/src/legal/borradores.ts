@@ -42,7 +42,7 @@ export const BORRADOR_TERMINOS: DocumentoLegal = {
       "planes",
       "4. Planes, precios y pago",
       p("Los planes, sus límites y sus precios son los publicados en la página de precios al momento de contratar. Los precios se expresan [en UF / en pesos] más IVA y se facturan [mensualmente / anualmente] por adelantado. [Condiciones de pago, mora y suspensión por no pago: completar con el abogado y el contador.]"),
-      p("El período de prueba dura lo publicado en la página de precios. Al terminar, la empresa elige un plan o queda en solo lectura. Durante el piloto gratuito no se cobra."),
+      p("El período de prueba dura lo publicado en la página de precios. Al terminar, la empresa elige un plan o queda en solo lectura. Durante el piloto gratuito y limitado no se cobra."),
     ),
     s(
       "datos",

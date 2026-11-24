@@ -1,0 +1,515 @@
+{
+  "version": "2",
+  "vigente_desde": "2026-11-24",
+  "aviso": "Abasto está en un piloto gratuito y limitado, y este texto todavía no tiene revisión legal. Hasta que la tenga, Abasto no se ofrece comercialmente y no es para datos de clientes reales.",
+  "documentos": {
+    "terminos": {
+      "titulo": "Términos de servicio",
+      "introduccion": "Estos términos regulan el uso de Abasto, el servicio que dice a las pymes de Chile qué comprar, cuánto y cuándo.",
+      "secciones": [
+        {
+          "id": "servicio",
+          "titulo": "Qué es Abasto",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Abasto usa las ventas y el stock de tu empresa para sugerir qué comprar, cuánto y cuándo. Está en un piloto gratuito y limitado."
+            }
+          ]
+        },
+        {
+          "id": "cuenta",
+          "titulo": "Tu cuenta",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google o Microsoft, si esa opción está disponible. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes eliminar tu cuenta desde Perfil o en la página /eliminar-cuenta, aunque no tengas una empresa o no aceptes estos términos; si eres el único Administrador de una empresa, antes tienes que nombrar a otro o pedir el borrado de la empresa."
+            }
+          ]
+        },
+        {
+          "id": "empresas",
+          "titulo": "Empresas y equipo",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Quien crea una empresa queda como su Administrador. El Administrador invita a su equipo, elige el rol de cada persona (Administrador, Comprador o Encargado de sucursal) y responde por quién accede a los datos de su empresa. Cada empresa ve solo sus propios datos."
+            }
+          ]
+        },
+        {
+          "id": "planes",
+          "titulo": "Planes y límites",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "El piloto es gratuito: no pedimos medio de pago ni cobramos. Los planes Premium y Corporativo se muestran como referencia y no se ofrecen comercialmente hasta la revisión legal. La prueba tiene fecha de término. La prueba y cada plan tienen límites de sucursales, usuarios y productos; cuando llegas a un límite, Abasto te avisa y no te deja pasar de él. Al terminar la prueba puedes ver tus datos, pero no cambiarlos."
+            }
+          ]
+        },
+        {
+          "id": "datos",
+          "titulo": "Tus datos",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Hasta la revisión legal, el piloto no es para datos de clientes reales: úsalo con datos de ejemplo. Los datos que cargas son de tu empresa. Abasto los usa solo para prestarte el servicio, no los vende y no los usa para entrenar modelos. La política de privacidad explica qué datos guardamos, por cuánto tiempo y con qué proveedores."
+            }
+          ]
+        },
+        {
+          "id": "uso",
+          "titulo": "Uso aceptable",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "No uses Abasto para fines ilícitos, para acceder a datos de otras empresas ni para dañar o sobrecargar el servicio."
+            }
+          ]
+        },
+        {
+          "id": "disponibilidad",
+          "titulo": "Disponibilidad",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Esta es una versión de prueba: puede tener fallas, cambios y pausas por mantención, y no garantiza continuidad. Puede no tener copias de respaldo automáticas: conserva tus archivos originales."
+            }
+          ]
+        },
+        {
+          "id": "baja",
+          "titulo": "Baja de una empresa",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "El Administrador puede pedir el borrado de su empresa escribiendo a contacto@abastoapp.cl. Hoy no hay un botón para hacerlo: lo hace a mano el equipo de Abasto. El plazo previsto es de 14 días corridos desde el pedido; hasta entonces se puede cancelar."
+            }
+          ]
+        },
+        {
+          "id": "cambios",
+          "titulo": "Cambios en estos términos",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Publicamos cada cambio en esta página, con la fecha del texto. Cuando hay una versión nueva, te pedimos aceptarla en tu siguiente ingreso, antes de seguir usando Abasto."
+            }
+          ]
+        },
+        {
+          "id": "contacto",
+          "titulo": "Ley aplicable y contacto",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Estos términos se rigen por las leyes de Chile. Para consultas, escribe a contacto@abastoapp.cl."
+            }
+          ]
+        }
+      ]
+    },
+    "privacidad": {
+      "titulo": "Política de privacidad",
+      "introduccion": "Esta política explica qué datos personales guarda Abasto, para qué, por cuánto tiempo y con quién los comparte.",
+      "secciones": [
+        {
+          "id": "responsable",
+          "titulo": "Quién es el responsable",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Responsable: pendiente. La empresa que va a operar Abasto todavía no está constituida, así que aquí aún no hay razón social, RUT ni domicilio. Hoy Abasto lo opera su equipo fundador, en un piloto gratuito. Correo de contacto de privacidad: contacto@abastoapp.cl."
+            }
+          ]
+        },
+        {
+          "id": "finalidades",
+          "titulo": "Para qué usamos tus datos",
+          "bloques": [
+            {
+              "tipo": "lista",
+              "items": [
+                "Crear y proteger tu cuenta.",
+                "Identificar a las personas de cada empresa y darles el acceso que les corresponde.",
+                "Avisarte de lo que pasa en tu empresa.",
+                "Registrar quién hizo qué, para que la empresa pueda revisarlo.",
+                "Enviarte los correos necesarios del servicio.",
+                "Investigar incidentes de seguridad."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "datos",
+          "titulo": "Qué datos guardamos",
+          "bloques": [
+            {
+              "tipo": "tabla",
+              "titulo": "Datos personales que guarda Abasto",
+              "columnas": [
+                "Dato",
+                "De quién",
+                "Para qué",
+                "Por cuánto tiempo"
+              ],
+              "filas": [
+                [
+                  "Correo y nombre",
+                  "Tú",
+                  "Identificarte y avisarte",
+                  "Mientras exista tu cuenta"
+                ],
+                [
+                  "Contraseña (solo su huella cifrada) y vínculo con Google o Microsoft",
+                  "Tú",
+                  "Comprobar que eres tú",
+                  "Mientras exista tu cuenta"
+                ],
+                [
+                  "Dirección IP y navegador de cada sesión",
+                  "Tú",
+                  "Mantener tu sesión y proteger tu cuenta",
+                  "La vigencia de la sesión más 30 días corridos"
+                ],
+                [
+                  "Secreto y códigos de tu segunda clave, si la activas (cifrados)",
+                  "Tú",
+                  "Comprobar que eres tú",
+                  "Mientras exista tu cuenta"
+                ],
+                [
+                  "Huella del navegador con que entras",
+                  "Tú",
+                  "Avisarte de un dispositivo nuevo",
+                  "Hasta un tiempo sin usarlo o hasta eliminar tu cuenta"
+                ],
+                [
+                  "Suscripción a notificaciones de tu navegador, si la activas",
+                  "Tú",
+                  "Enviarte avisos",
+                  "Hasta que la desactives, dejes la empresa o elimines tu cuenta"
+                ],
+                [
+                  "Número de WhatsApp o cuenta de Teams, si los conectas",
+                  "Tú",
+                  "Enviarte los avisos de Abastín",
+                  "Hasta que los quites, dejes la empresa o elimines tu cuenta"
+                ],
+                [
+                  "Tus conversaciones con Abastín",
+                  "Tú",
+                  "Responderte",
+                  "180 días corridos o hasta que elimines tu cuenta"
+                ],
+                [
+                  "Nombre, correo y teléfono de los contactos de tus proveedores",
+                  "Proveedores que carga la empresa",
+                  "Enviar y seguir órdenes de compra",
+                  "Mientras exista la empresa"
+                ],
+                [
+                  "Dirección IP en acciones de seguridad",
+                  "Tú",
+                  "Investigar incidentes",
+                  "24 meses"
+                ],
+                [
+                  "Correo de la persona invitada",
+                  "Persona invitada",
+                  "Enviar y aceptar la invitación",
+                  "Se reemplaza por un valor anónimo a los 30 días corridos de quedar aceptada, vencida o revocada"
+                ],
+                [
+                  "Nombre, correo y teléfono de contacto",
+                  "Quien pide un plan Premium o Corporativo",
+                  "Agendar y seguir la solicitud",
+                  "24 meses desde que la solicitud termina"
+                ]
+              ]
+            },
+            {
+              "tipo": "parrafo",
+              "texto": "Los datos de tu empresa (ventas, stock, productos y proveedores) los guardamos solo para prestarte el servicio, por los plazos de la sección siguiente."
+            }
+          ]
+        },
+        {
+          "id": "plazos",
+          "titulo": "Cuánto tiempo los guardamos",
+          "bloques": [
+            {
+              "tipo": "tabla",
+              "titulo": "Plazos de conservación",
+              "columnas": [
+                "Dato",
+                "Plazo"
+              ],
+              "filas": [
+                [
+                  "Archivos originales de cargas aceptadas o reemplazadas",
+                  "90 días corridos"
+                ],
+                [
+                  "Archivos de cargas rechazadas o descartadas",
+                  "30 días corridos"
+                ],
+                [
+                  "Registro de auditoría",
+                  "24 meses"
+                ],
+                [
+                  "Clasificación de productos",
+                  "24 meses"
+                ],
+                [
+                  "Contenido de las conversaciones con Abastín",
+                  "180 días corridos"
+                ],
+                [
+                  "Resultados de cálculos de prueba, fallidos o que no son los del día",
+                  "7 días corridos"
+                ],
+                [
+                  "Registro de correos enviados",
+                  "12 meses"
+                ],
+                [
+                  "Explicación paso a paso de cada cálculo",
+                  "35 días corridos"
+                ],
+                [
+                  "Exportaciones",
+                  "7 días corridos"
+                ],
+                [
+                  "Foto mensual de los resultados",
+                  "25 meses"
+                ],
+                [
+                  "Ventas, stock y comprometido",
+                  "36 meses"
+                ],
+                [
+                  "Ventas y stock de una carga reemplazada",
+                  "90 días corridos"
+                ],
+                [
+                  "Registro de incidentes de seguridad",
+                  "5 años"
+                ],
+                [
+                  "Correo de una invitación terminada",
+                  "30 días corridos"
+                ],
+                [
+                  "Copias de respaldo externas, cuando existan",
+                  "30 días corridos"
+                ],
+                [
+                  "Números de cada cálculo diario",
+                  "90 días corridos"
+                ],
+                [
+                  "Sesiones y verificaciones vencidas",
+                  "30 días corridos"
+                ],
+                [
+                  "Datos de contacto de una solicitud de plan terminada",
+                  "24 meses"
+                ],
+                [
+                  "Trabajos terminados de la cola",
+                  "30 días corridos"
+                ]
+              ]
+            },
+            {
+              "tipo": "parrafo",
+              "texto": "Lo demás (productos, proveedores, órdenes de compra, recepciones, traslados y registros de carga) se conserva mientras exista la empresa y se borra con ella. Estos son los plazos previstos: en la versión de prueba todavía no hay un borrado automático para todos ellos, y algunos datos se pueden conservar más tiempo hasta que los borremos a mano o lo pidas."
+            }
+          ]
+        },
+        {
+          "id": "proveedores",
+          "titulo": "Con quién compartimos los datos",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Usamos los proveedores de la lista de subencargados, cada uno con su país. Si entras con Google o Microsoft, o conectas WhatsApp o Teams, ese servicio también recibe los datos necesarios según sus propias condiciones. No vendemos tus datos."
+            }
+          ]
+        },
+        {
+          "id": "transferencia",
+          "titulo": "Transferencia a otros países",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Guardamos y procesamos los datos en Estados Unidos (costa este). El correo sale por São Paulo, Brasil, y el dominio y el correo de contacto pasan por la red mundial de Cloudflare. Antes de atender a clientes reales, Abasto acepta con cada proveedor un acuerdo de tratamiento de datos. Esas aceptaciones y la revisión legal están pendientes."
+            }
+          ]
+        },
+        {
+          "id": "derechos",
+          "titulo": "Tus derechos",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Puedes pedir ver, corregir y borrar tus datos. Desde Perfil puedes corregir tu nombre, cambiar tu contraseña y eliminar tu cuenta; esto último también en la página /eliminar-cuenta, aunque no tengas una empresa o no hayas aceptado los términos. Para pedir una copia de tus datos o ejercer otro derecho, escribe a contacto@abastoapp.cl; respondemos en un máximo de 30 días corridos. Si tu solicitud trata de datos de clientes o proveedores de una empresa, la derivamos a esa empresa, que es la responsable."
+            }
+          ]
+        },
+        {
+          "id": "seguridad",
+          "titulo": "Cómo protegemos tus datos",
+          "bloques": [
+            {
+              "tipo": "lista",
+              "items": [
+                "Las contraseñas se guardan solo como una huella cifrada.",
+                "Cada empresa ve únicamente sus propios datos, y cada persona solo lo que su rol permite.",
+                "Todo viaja cifrado entre tu navegador y Abasto.",
+                "Las acciones importantes quedan registradas en la auditoría de la empresa.",
+                "Las sesiones vencen y puedes cerrar la tuya; al cambiar tu contraseña se cierran las demás.",
+                "En el piloto puede no haber copias de respaldo automáticas."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "vulneraciones",
+          "titulo": "Si hay una vulneración de seguridad",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Si confirmamos una vulneración que afecte datos personales con riesgo razonable para sus titulares, avisamos a los Administradores de las empresas afectadas, por correo, en un máximo de 24 horas: qué pasó, cuándo, qué datos, qué hicimos y a quién contactar."
+            }
+          ]
+        },
+        {
+          "id": "despues_del_borrado",
+          "titulo": "Qué queda fuera de Abasto después de un borrado",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Al eliminar tu cuenta borramos tus formas de entrar, tus sesiones, tus preferencias, tus canales (WhatsApp y Teams), tus suscripciones a notificaciones y el contenido de tus conversaciones con Abastín, y reemplazamos tu nombre y tu correo por un valor anónimo. El registro de auditoría no se puede modificar: conserva tu identificador, que se muestra como «Usuario eliminado», y los cambios de nombre anteriores al 24 de noviembre de 2026 pueden conservar el nombre escrito hasta 24 meses. Tu nombre también puede seguir en textos ya escritos, como avisos, correos enviados u observaciones de órdenes."
+            },
+            {
+              "tipo": "parrafo",
+              "texto": "Al borrar una empresa o una cuenta quedan fuera de Abasto los registros del correo transaccional (por el plazo de ese proveedor), los eventos del monitoreo con identificadores, los registros del servidor y lo que conserve el proveedor del modelo de lenguaje. Si hay copias de respaldo con esos datos, vencen a más tardar a los 30 días corridos."
+            }
+          ]
+        },
+        {
+          "id": "cambios",
+          "titulo": "Cómo te avisamos de los cambios",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Publicamos cada cambio en esta página, con la fecha del texto. Cuando hay una versión nueva, te pedimos aceptarla en tu siguiente ingreso. Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de todas las empresas con al menos 30 días corridos de anticipación. Pueden oponerse y pedir una copia de sus datos escribiendo a contacto@abastoapp.cl."
+            }
+          ]
+        }
+      ]
+    },
+    "subencargados": {
+      "titulo": "Subencargados",
+      "introduccion": "Estos son los proveedores que procesan datos por encargo de Abasto, qué datos procesa cada uno y en qué país.",
+      "secciones": [
+        {
+          "id": "lista",
+          "titulo": "Lista de subencargados",
+          "bloques": [
+            {
+              "tipo": "tabla",
+              "titulo": "Subencargados de Abasto",
+              "columnas": [
+                "Proveedor",
+                "Para qué",
+                "Qué datos procesa",
+                "País"
+              ],
+              "filas": [
+                [
+                  "Supabase",
+                  "Base de datos",
+                  "Todos los datos de las cuentas y de las empresas",
+                  "Estados Unidos (costa este)"
+                ],
+                [
+                  "Render",
+                  "Alojamiento de la API y del trabajador",
+                  "Los datos de la empresa mientras se procesan, y registros del servidor",
+                  "Estados Unidos (costa este)"
+                ],
+                [
+                  "Vercel",
+                  "Alojamiento de la web",
+                  "Las páginas que ves, direcciones IP y registros de solicitudes",
+                  "Estados Unidos"
+                ],
+                [
+                  "Resend",
+                  "Envío de correo",
+                  "Nombre y correo de quien recibe el correo, y el contenido del correo",
+                  "Brasil (São Paulo)"
+                ],
+                [
+                  "Cloudflare",
+                  "Dominio y correo de contacto",
+                  "Las consultas al dominio y los correos que escribes a nuestra dirección de contacto",
+                  "Red mundial, en varios países"
+                ],
+                [
+                  "Sentry",
+                  "Monitoreo de errores",
+                  "Códigos de error e identificadores, sin datos personales ni de negocio",
+                  "Estados Unidos"
+                ],
+                [
+                  "Anthropic",
+                  "Modelo de lenguaje de Abastín, solo si está conectado",
+                  "El texto de tus conversaciones con Abastín y los datos de la empresa que se usen para responder",
+                  "Estados Unidos"
+                ],
+                [
+                  "Google (Gemini)",
+                  "Modelo de lenguaje de Abastín, solo si está conectado. En su nivel gratuito, solo con datos simulados",
+                  "El texto de las conversaciones con Abastín y los datos que se usen para responder",
+                  "Estados Unidos y otros países"
+                ],
+                [
+                  "AWS (respaldo)",
+                  "Copias de respaldo externas, solo si se activan",
+                  "Una copia cifrada de la base de datos",
+                  "Estados Unidos"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "acuerdos",
+          "titulo": "Acuerdos con los proveedores",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Antes de atender a clientes reales, Abasto acepta con cada proveedor un acuerdo de tratamiento de datos. Esas aceptaciones y la revisión legal están pendientes."
+            }
+          ]
+        },
+        {
+          "id": "cambios",
+          "titulo": "Cómo te avisamos si cambian",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de todas las empresas con al menos 30 días corridos de anticipación. Pueden oponerse y pedir una copia de sus datos escribiendo a contacto@abastoapp.cl."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

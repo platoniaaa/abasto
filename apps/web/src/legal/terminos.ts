@@ -10,12 +10,12 @@ export const TERMINOS: DocumentoLegal = {
     parrafo(
       "servicio",
       "Qué es Abasto",
-      "Abasto usa las ventas y el stock de tu empresa para sugerir qué comprar, cuánto y cuándo. Esta es una versión de prueba, en un piloto gratuito.",
+      "Abasto usa las ventas y el stock de tu empresa para sugerir qué comprar, cuánto y cuándo. Está en un piloto gratuito y limitado.",
     ),
     parrafo(
       "cuenta",
       "Tu cuenta",
-      "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google o Microsoft, si esa opción está disponible. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes eliminar tu cuenta desde Perfil; si eres el único Administrador de una empresa, antes tienes que nombrar a otro o pedir el borrado de la empresa.",
+      "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google o Microsoft, si esa opción está disponible. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes eliminar tu cuenta desde Perfil o en la página /eliminar-cuenta, aunque no tengas una empresa o no aceptes estos términos; si eres el único Administrador de una empresa, antes tienes que nombrar a otro o pedir el borrado de la empresa.",
     ),
     parrafo(
       "empresas",
@@ -25,12 +25,12 @@ export const TERMINOS: DocumentoLegal = {
     parrafo(
       "planes",
       "Planes y límites",
-      "El piloto es gratuito: no pedimos medio de pago ni cobramos. Abasto tiene una prueba, con fecha de término, y dos planes: Premium y Corporativo. Cada uno tiene límites de sucursales, usuarios y productos; cuando llegas a un límite, Abasto te avisa y no te deja pasar de él. Al terminar la prueba puedes ver tus datos, pero no cambiarlos hasta elegir un plan.",
+      "El piloto es gratuito: no pedimos medio de pago ni cobramos. Los planes Premium y Corporativo se muestran como referencia y no se ofrecen comercialmente hasta la revisión legal. La prueba tiene fecha de término. La prueba y cada plan tienen límites de sucursales, usuarios y productos; cuando llegas a un límite, Abasto te avisa y no te deja pasar de él. Al terminar la prueba puedes ver tus datos, pero no cambiarlos.",
     ),
     parrafo(
       "datos",
       "Tus datos",
-      "Los datos que cargas son de tu empresa. Abasto los usa solo para prestarte el servicio, no los vende y no los usa para entrenar modelos. La política de privacidad explica qué datos guardamos, por cuánto tiempo y con qué proveedores.",
+      "Hasta la revisión legal, el piloto no es para datos de clientes reales: úsalo con datos de ejemplo. Los datos que cargas son de tu empresa. Abasto los usa solo para prestarte el servicio, no los vende y no los usa para entrenar modelos. La política de privacidad explica qué datos guardamos, por cuánto tiempo y con qué proveedores.",
     ),
     parrafo(
       "uso",

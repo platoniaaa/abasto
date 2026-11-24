@@ -81,7 +81,9 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
     assert filas == {
         "agenda_ocupados": puerta_sql,  # horarios libres de la reunión de puesta en marcha (01 RF-PLAT-074)
         "acceso_soporte_actual": contexto,
+        "borrar_canales_de_membresia": puerta_plpgsql,  # dejar una empresa borra los canales de ahí (24-11-2026)
         "borrar_cuenta_usuario": puerta_plpgsql,
+        "borrar_datos_personales_de_usuario": puerta_plpgsql,  # baja de la cuenta (24-11-2026)
         "buscar_invitacion": puerta_sql,
         "cambiar_nombre_usuario": puerta_plpgsql,
         "configuracion_vigente": contexto,  # B1, Tarea 4

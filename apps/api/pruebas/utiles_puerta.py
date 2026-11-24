@@ -19,6 +19,10 @@ import psycopg
 import pytest
 from utiles_bd import UrlsBase
 
+from abasto_api.semilla import valores_configuracion_semilla
+
+TERMINOS_VIGENTES = str(valores_configuracion_semilla()["terminos_version_vigente"])
+"""La versión que las personas de prueba tienen aceptada."""
 INSTANTE_TERMINOS = datetime(2026, 11, 2, 10, 0, tzinfo=ZoneInfo("America/Santiago"))
 INSTANTE_REAUTENTICACION = datetime(2026, 11, 2, 10, 5, tzinfo=ZoneInfo("America/Santiago"))
 CORREO_ANONIMO = "eliminado-{usuario_id}@anonimo.abasto.invalid"
@@ -71,7 +75,7 @@ def insertar_usuario_ba(
     *,
     nombre: str = "Ana Prueba",
     verificado: bool = True,
-    terminos_version: str | None = "1",
+    terminos_version: str | None = TERMINOS_VIGENTES,
     terminos_aceptados_en: datetime | None = INSTANTE_TERMINOS,
 ) -> str:
     """Inserta una fila de `better_auth."user"` como `abasto_auth`, igual que Better Auth (`id = uuid4().hex`).

@@ -117,8 +117,8 @@ async def cambiar_nombre(
             await leer_empresas(motor, identidad),
             Accion.USUARIO_NOMBRE_CAMBIADO,
             identidad.usuario_id,
-            {"nombre": actual.nombre},
-            {"nombre": usuario.nombre},
+            None,
+            {"campos": ["nombre"]},  # 06 RF-SEG-023.CA4: la auditoría no guarda nombres
         )
     return usuario
 
