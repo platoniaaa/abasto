@@ -259,6 +259,8 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     const nueva = cookieDe(r) || a;
     expect(await (await pedir(inst, "/get-session", { cookie: b })).json()).toBeNull();
     expect(await (await pedir(inst, "/get-session", { cookie: nueva })).json()).not.toBeNull();
+    const aviso = await esperarCorreo(inst, correo, "contrasena_cambiada"); // 01 RF-PLAT-006.CA3
+    expect(aviso.enlaces).toEqual(["http://localhost:3000/recuperar-contrasena"]);
   });
 
   it("RF-SEG-013.CA6 · la contraseña se guarda solo como hash scrypt y no aparece en el buzón", async () => {

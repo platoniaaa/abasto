@@ -52,8 +52,8 @@ const ERRORES: Record<string, string> = {
   access_denied: "Cancelaste el ingreso con el proveedor.",
 };
 
-export default async function Entrar({ searchParams }: { searchParams: Promise<{ error?: string; verificado?: string; restablecida?: string }> }) {
-  const { error, verificado, restablecida } = await searchParams;
+export default async function Entrar({ searchParams }: { searchParams: Promise<{ error?: string; verificado?: string; restablecida?: string; cuenta?: string }> }) {
+  const { error, verificado, restablecida, cuenta } = await searchParams;
   return (
     <>
       <LimpiezaSesion />
@@ -67,6 +67,11 @@ export default async function Entrar({ searchParams }: { searchParams: Promise<{
       {restablecida && (
         <div className="aviso exito" role="status">
           <p>Guardamos tu contraseña nueva. Entra con ella.</p>
+        </div>
+      )}
+      {cuenta === "eliminada" && (
+        <div className="aviso exito" role="status">
+          <p>Eliminamos tu cuenta y te enviamos un correo para confirmarlo.</p>
         </div>
       )}
       <BotonesProveedor />

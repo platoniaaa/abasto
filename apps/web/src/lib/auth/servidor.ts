@@ -142,6 +142,19 @@ export async function avisarBloqueo(config: ConfiguracionAuth, dependencias: Dep
   }
 }
 
+/** Avisa por correo que la contraseña cambió (01 RF-PLAT-006.CA3). Como el del bloqueo, un fallo del envío no cambia la respuesta. */
+async function avisarContrasenaCambiada(config: ConfiguracionAuth, dependencias: DependenciasAuth, correo: string, nombre: string): Promise<void> {
+  try {
+    await dependencias.correo.enviar({
+      plantilla: "contrasena_cambiada",
+      destinatario: correo,
+      datos: { nombre, enlace_recuperar: `${config.urlWeb}/recuperar-contrasena` },
+    });
+  } catch (error) {
+    console.error(`auth: no se pudo enviar el aviso de contraseña cambiada (${error instanceof Error ? error.name : "desconocido"})`);
+  }
+}
+
 function correoSinVerificar(): APIError {
   return new APIError("UNAUTHORIZED", { code: CODIGO_PROVEEDOR_SIN_VERIFICAR, message: "Provider email not verified" });
 }
@@ -424,6 +437,10 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           if (persona) await sumarIntentoFallido(persona.id, persona.correo);
         } else if (typeof devuelto === "object" && devuelto !== null && "user" in devuelto) {
           await limpiarIntentos(dependencias.pool, (devuelto as { user: { id: string } }).user.id);
+          if (ctx.path === RUTA_CAMBIO_CONTRASENA) {
+            const { email, name } = (devuelto as { user: { email: string; name: string } }).user;
+            await avisarContrasenaCambiada(config, dependencias, email, name);
+          }
         }
       }),
     },
