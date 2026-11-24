@@ -34,7 +34,7 @@ from abasto_api.bd.adaptador import sesion_de_empresa, sesion_de_plataforma
 from abasto_api.correo.adaptador import AdaptadorCorreo, crear_adaptador_correo
 from abasto_api.correo.ciclo import MAX_INTENTOS, PLAZO_TOMA_MINUTOS, EnvioCiclo, ResultadoCiclo, enviar_del_ciclo
 from abasto_api.correo.opciones import OpcionesCorreo
-from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea
+from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea, texto_de_instante
 from abasto_api.correo.programacion import (
     DIAS_DISPOSITIVO,
     HORA_RESUMEN_MATUTINO,
@@ -64,7 +64,14 @@ CANALES_CON_MENSAJERIA: Final = ("whatsapp", "teams")
 ESPERA_REINTENTO_EVENTO: Final = (PLAZO_TOMA_MINUTOS + 5) * 60
 """Segundos entre ejecuciones de `correo.evento`: más que el plazo de toma, para que la fila pendiente se pueda retomar."""
 POR_REINTENTAR: Final = frozenset({ResultadoCiclo.PENDIENTE, ResultadoCiclo.EN_CURSO})
-Evento = Literal["prueba_iniciada", "contratacion_transferencia", "pago_recibido", "nuevo_dispositivo"]
+Evento = Literal[
+    "prueba_iniciada",
+    "contratacion_transferencia",
+    "pago_recibido",
+    "nuevo_dispositivo",
+    "borrado_programado",
+    "borrado_cancelado",
+]
 
 _REGISTRO = obtener_registrador("trabajador")
 
@@ -199,8 +206,8 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
     """Lo que toca mandar hoy a la empresa del contexto. Solo decide; no manda nada."""
     hoy = fecha_local(ahora)
     empresa = (await sesion.execute(_EMPRESA)).first()
-    if empresa is None or empresa.estado == "eliminada":
-        return []
+    if empresa is None or empresa.estado in ("por_eliminar", "eliminada"):
+        return []  # 01 RF-PLAT-080.CA8: por eliminar, solo salen los avisos obligatorios de su borrado
     nombre_empresa = str(empresa.nombre_fantasia)
     admins = await administradores(sesion)
     envios: list[EnvioCiclo] = []
@@ -501,6 +508,35 @@ async def envios_de_dispositivo(sesion: AsyncSession, argumentos: ArgumentosEven
     return [_envio(None, persona, "nuevo_dispositivo", etapa, datos, "usuario", persona.id)]
 
 
+_BORRADO = text(
+    "SELECT estado, eliminacion_programada_en, (app.configuracion_vigente('retencion_respaldo_dias_corridos') #>> '{}')::int "
+    "AS dias_respaldo FROM abasto.empresa WHERE id = app.empresa_actual()"
+)
+
+
+async def _envios_del_borrado(
+    sesion: AsyncSession, argumentos: ArgumentosEvento, empresa_id: UUID, nombre_empresa: str, web: str
+) -> list[EnvioCiclo]:
+    """01 RF-PLAT-081.CA4 y 082.CA2: a todos los Administradores. Si el estado ya cambió, no sale."""
+    fila = (await sesion.execute(_BORRADO)).one()
+    etapa = argumentos.ocurrido_en.isoformat()
+    admins = await administradores(sesion)
+    if argumentos.evento == "borrado_programado":
+        if fila.estado != "por_eliminar":
+            return []
+        datos = {
+            "empresa": nombre_empresa,
+            "fecha": texto_de_instante(fila.eliminacion_programada_en),
+            "dias_respaldo": str(fila.dias_respaldo),
+            "enlace": f"{web}/empresa-por-eliminar",
+        }
+    else:
+        if fila.estado in ("por_eliminar", "eliminada"):
+            return []
+        datos = {"empresa": nombre_empresa, "enlace": f"{web}/inicio"}
+    return [_envio(empresa_id, a, argumentos.evento, etapa, {"nombre": a.nombre} | datos) for a in admins]
+
+
 async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, web: str) -> list[EnvioCiclo]:
     """Lo que manda un evento de empresa, leído en la empresa del trabajo (contexto de sistema)."""
     empresa_id = argumentos.empresa_id
@@ -519,6 +555,8 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
             return []
         datos = {"nombre": persona.nombre, "empresa": nombre_empresa, "vence": _fecha(vence_prueba), "enlace": f"{web}/inicio"}
         return [_envio(empresa_id, persona, "bienvenida_prueba", "inicio", datos)]
+    if argumentos.evento in ("borrado_programado", "borrado_cancelado"):
+        return await _envios_del_borrado(sesion, argumentos, empresa_id, nombre_empresa, web)
     solicitud = (await sesion.execute(_SOLICITUD, {"id": argumentos.referencia_id})).first()
     if solicitud is None:
         return []

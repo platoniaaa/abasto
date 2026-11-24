@@ -148,3 +148,5 @@ Lo listo y las variables de cada servicio están en `docs/operacion/despliegue-n
 | `infra/docker/*.Dockerfile` | Imágenes por digest | Necesita red |
 | `infra/respaldo/respaldo.py` | Copiar solo los archivos nuevos o cambiados (RF-OPS-007.CA3) | Almacenamiento de objetos |
 | `aviso_canal`, `canal_persona` | Purga de avisos respondidos o vencidos y de códigos vencidos | Mantención (B3) |
+| `empresas/exportacion.py` | `exportacion` y `documentos.exportar` con URL firmada de 7 días (06 RF-SEG-032); hoy el ZIP se arma y se entrega en la misma petición | Almacenamiento de objetos |
+| `trabajos/borrado_empresa.py` | Borrar `empresas/{empresa_id}/` y dejar `borrados/{empresa_id}.json` en el bucket de respaldo (06 RF-SEG-028.CA2 y CA5) | Almacenamiento de objetos y credencial propia |

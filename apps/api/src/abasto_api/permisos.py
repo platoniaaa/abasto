@@ -63,6 +63,7 @@ class Accion(StrEnum):
     SOLICITUD_PLAN_GESTIONAR = "solicitud_plan.gestionar"
     PLATAFORMA_PLANES_GESTIONAR = "plataforma.planes_gestionar"
     PLATAFORMA_EMPRESAS_SUSPENDER = "plataforma.empresas_suspender"
+    EMPRESA_EXPORTAR = "empresa.exportar"
     EMPRESA_BORRADO_PEDIR = "empresa.borrado_pedir"
     EMPRESA_BORRADO_CANCELAR = "empresa.borrado_cancelar"
     SOPORTE_AUTORIZAR = "soporte.autorizar"
@@ -163,6 +164,7 @@ TEXTO_DE_ACCION: Mapping[Accion, str] = MappingProxyType(
         Accion.SOLICITUD_PLAN_GESTIONAR: "pedir el plan Pago",
         Accion.PLATAFORMA_PLANES_GESTIONAR: "cambiar el plan de una empresa",
         Accion.PLATAFORMA_EMPRESAS_SUSPENDER: "suspender o reactivar una empresa",
+        Accion.EMPRESA_EXPORTAR: "descargar todos los datos de la empresa",
         Accion.EMPRESA_BORRADO_PEDIR: "pedir el borrado de la empresa",
         Accion.EMPRESA_BORRADO_CANCELAR: "cancelar el borrado de la empresa",
         Accion.SOPORTE_AUTORIZAR: "autorizar el acceso de soporte",
@@ -216,6 +218,8 @@ EXPLICITAS: Mapping[Accion, frozenset[Actor]] = MappingProxyType(
         Accion.SOLICITUD_PLAN_GESTIONAR: frozenset({_ADM}),
         Accion.PLATAFORMA_PLANES_GESTIONAR: frozenset({_SA}),
         Accion.PLATAFORMA_EMPRESAS_SUSPENDER: frozenset({_SA}),
+        # 06 RF-SEG-032.CA1: solo el Administrador; el soporte nunca se lleva los datos de la empresa.
+        Accion.EMPRESA_EXPORTAR: frozenset({_ADM}),
         Accion.EMPRESA_BORRADO_PEDIR: frozenset({_ADM}),
         Accion.EMPRESA_BORRADO_CANCELAR: frozenset({_SA, _ADM}),
         Accion.SOPORTE_AUTORIZAR: frozenset({_ADM}),

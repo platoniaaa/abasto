@@ -1082,6 +1082,86 @@ export interface paths {
         patch: operations["actualizar_api_v1_empresa_patch"];
         trace?: never;
     };
+    "/api/v1/empresa/cancelar_eliminacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancelar
+         * @description 01 RF-PLAT-082.CA2: dentro del plazo, la empresa vuelve a como estaba.
+         */
+        post: operations["cancelar_api_v1_empresa_cancelar_eliminacion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/empresa/eliminacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description El borrado programado, o cuándo ocurriría si se pidiera ahora (01 RF-PLAT-081.CA1 y 082.CA1).
+         */
+        get: operations["ver_api_v1_empresa_eliminacion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/empresa/exportar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exportar
+         * @description 06 RF-SEG-032: todos los datos de la empresa de la sesión, en un ZIP. Queda `exportacion.generada` antes de entregarlo.
+         */
+        post: operations["exportar_api_v1_empresa_exportar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/empresa/solicitar_eliminacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Solicitar
+         * @description 01 RF-PLAT-081.CA2: programa el borrado con el nombre escrito exactamente.
+         */
+        post: operations["solicitar_api_v1_empresa_solicitar_eliminacion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/equivalencias": {
         parameters: {
             query?: never;
@@ -1930,6 +2010,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/empresas/{empresa_id}/cancelar_eliminacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancelar Desde El Panel
+         * @description 01 RF-PLAT-082.CA2 y CA3: si estaba suspendida, vuelve suspendida.
+         */
+        post: operations["cancelar_desde_el_panel_api_v1_plataforma_empresas__empresa_id__cancelar_eliminacion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/empresas/{empresa_id}/conectores": {
         parameters: {
             query?: never;
@@ -1942,6 +2042,23 @@ export interface paths {
          * @description Para el fundador: tipo, si tiene credenciales, última sincronización, fallas y error. Nunca credenciales ni datos.
          */
         get: operations["conectores_de_la_empresa_api_v1_plataforma_empresas__empresa_id__conectores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/empresas/{empresa_id}/eliminacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Desde El Panel */
+        get: operations["ver_desde_el_panel_api_v1_plataforma_empresas__empresa_id__eliminacion_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2021,6 +2138,26 @@ export interface paths {
         put?: never;
         /** Reactivar */
         post: operations["reactivar_api_v1_plataforma_empresas__empresa_id__reactivar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/empresas/{empresa_id}/solicitar_eliminacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Solicitar Desde El Panel
+         * @description 01 RF-ADM-021: a pedido escrito, con su motivo y la referencia del pedido en la auditoría.
+         */
+        post: operations["solicitar_desde_el_panel_api_v1_plataforma_empresas__empresa_id__solicitar_eliminacion_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4196,6 +4333,38 @@ export interface components {
             ip: string;
         };
         /**
+         * EliminacionSalida
+         * @description El borrado de la empresa: su estado, los plazos y, si está programado, cuándo.
+         */
+        EliminacionSalida: {
+            /** Eliminacion Pedida En */
+            eliminacion_pedida_en: string | null;
+            /** Eliminacion Programada En */
+            eliminacion_programada_en: string | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "activa" | "suspendida" | "por_eliminar";
+            /** Fecha Si Se Pide Ahora */
+            fecha_si_se_pide_ahora: string;
+            /** Gracia Dias */
+            gracia_dias: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre Fantasia */
+            nombre_fantasia: string;
+            /** Puede Cancelar */
+            puede_cancelar: boolean;
+            /** Respaldo Dias */
+            respaldo_dias: number;
+            /** Revision */
+            revision: number;
+        };
+        /**
          * EmpresaActiva
          * @description Lo que la sesión dice de la empresa activa. `uso` es nulo para el Encargado, que no ve toda la empresa.
          */
@@ -5644,6 +5813,20 @@ export interface components {
              * @enum {string}
              */
             tipo: "atrasada" | "llega_hoy";
+        };
+        /** SolicitarEliminacion */
+        SolicitarEliminacion: {
+            /** Confirmacion Nombre */
+            confirmacion_nombre: string;
+        };
+        /** SolicitarEliminacionPanel */
+        SolicitarEliminacionPanel: {
+            /** Confirmacion Nombre */
+            confirmacion_nombre: string;
+            /** Motivo */
+            motivo: string;
+            /** Referencia Pedido Escrito */
+            referencia_pedido_escrito: string;
         };
         /** SucursalEliminada */
         SucursalEliminada: {
@@ -7834,6 +8017,114 @@ export interface operations {
             };
         };
     };
+    cancelar_api_v1_empresa_cancelar_eliminacion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EliminacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_api_v1_empresa_eliminacion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EliminacionSalida"];
+                };
+            };
+        };
+    };
+    exportar_api_v1_empresa_exportar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP con un CSV por tabla */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+        };
+    };
+    solicitar_api_v1_empresa_solicitar_eliminacion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitarEliminacion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EliminacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listar_equivalencias_api_v1_equivalencias_get: {
         parameters: {
             query?: never;
@@ -9289,6 +9580,40 @@ export interface operations {
             };
         };
     };
+    cancelar_desde_el_panel_api_v1_plataforma_empresas__empresa_id__cancelar_eliminacion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EliminacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     conectores_de_la_empresa_api_v1_plataforma_empresas__empresa_id__conectores_get: {
         parameters: {
             query?: never;
@@ -9307,6 +9632,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_desde_el_panel_api_v1_plataforma_empresas__empresa_id__eliminacion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EliminacionSalida"];
                 };
             };
             /** @description Validation Error */
@@ -9457,6 +9813,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    solicitar_desde_el_panel_api_v1_plataforma_empresas__empresa_id__solicitar_eliminacion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitarEliminacionPanel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EliminacionSalida"];
+                };
             };
             /** @description Validation Error */
             422: {
