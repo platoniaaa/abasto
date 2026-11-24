@@ -155,7 +155,7 @@ def test_version_nueva_rige_desde_la_siguiente_peticion(mundo_auth) -> None:
     assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["detalle"]) == (
         403,
         "TERMINOS_PENDIENTES",
-        {"terminos_version_vigente": "2"},
+        {"terminos_version_vigente": "3"},
     )
 
 

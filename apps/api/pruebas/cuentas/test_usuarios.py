@@ -15,7 +15,7 @@ def test_aceptar_terminos(cuentas) -> None:
     version, aceptados_en = cuentas.fila(
         "SELECT terminos_version, terminos_aceptados_en FROM abasto.usuario WHERE id = %(u)s", u=ana.usuario_id
     )
-    assert version == "1" and aceptados_en is not None
+    assert version == "2" and aceptados_en is not None
     assert cuentas.cliente.get("/api/v1/sesion", headers=cuentas.cabeceras(ana)).json()["terminos_pendientes"] is False
 
 
