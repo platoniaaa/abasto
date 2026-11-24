@@ -7,8 +7,8 @@ Set-Location $raiz
 $cambios = @{
   PORT = "8020"; BETTER_AUTH_URL = "http://localhost:3020"; API_URL = "http://localhost:8020"; ABASTO_WEB_URL = "http://localhost:3020"
   ABASTO_WEB_ORIGEN = "http://localhost:3020"; ABASTO_WEB_JWKS_URL = "http://localhost:3020/api/auth/jwks"; ABASTO_VERSION = "local"
-  # Sin clave, Abastín responde con el cliente simulado de ambiente local: el recorrido no llama a la API real.
-  ABASTO_ABASTIN_SIMULADO = $(if ($env:ANTHROPIC_API_KEY -or $env:GEMINI_API_KEY) { "0" } else { "1" })
+  # Sin la clave del proveedor elegido, Abastín responde con el cliente simulado de ambiente local: el recorrido no llama a la API real.
+  ABASTO_ABASTIN_SIMULADO = & "$PSScriptRoot\simulado_ia.ps1"
 }
 foreach ($linea in Get-Content .env) {
   if ($linea -match '^([A-Z0-9_]+)=(.*)$' -and $Matches[1] -notin 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'ABASTO_IA_PROVEEDOR', 'ABASTO_IA_MODELO') {
