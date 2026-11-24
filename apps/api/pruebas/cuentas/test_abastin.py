@@ -2,15 +2,19 @@
 
 import json
 from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from cuentas.test_flujo_compra import _calcular, _empresa_con_datos
 from sqlalchemy import text
 
-from abasto_api.abastin import herramientas
+from abasto_api.abastin import herramientas, precios
 from abasto_api.adaptadores.claude.conversacion import MODELO
+from abasto_api.adaptadores.gemini.conversacion import ProveedorGemini
 
 PREGUNTA = {"texto": "¿Qué compro?"}
 
@@ -40,9 +44,11 @@ def _falso(cuentas: Any, herramienta: str, entrada: dict[str, Any] | None = None
 
 @pytest.fixture(autouse=True)
 def _sin_cliente(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for variable in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "ABASTO_IA_PROVEEDOR", "ABASTO_IA_MODELO"):
+        monkeypatch.delenv(variable, raising=False)
     yield
     cuentas.cliente.app.state.cliente_claude = None
+    cuentas.cliente.app.state.proveedor_ia = None
 
 
 @pytest.mark.bd
@@ -271,3 +277,88 @@ def test_preguntar_cuenta_el_limite_de_tasa_por_persona(cuentas: Any, monkeypatc
     assert cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).status_code == 200
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
     assert r.status_code == 429 and r.json()["error"]["codigo"] == "DEMASIADAS_SOLICITUDES"
+
+
+def _gemini(cuentas: Any, *respuestas: httpx.Response) -> list[httpx.Request]:
+    """Gemini contra un transporte falso: responde en orden y repite la última."""
+    pedidas: list[httpx.Request] = []
+
+    def responder(peticion: httpx.Request) -> httpx.Response:
+        pedidas.append(peticion)
+        elegida = respuestas[min(len(pedidas), len(respuestas)) - 1]
+        return httpx.Response(elegida.status_code, content=elegida.content)
+
+    cuentas.cliente.app.state.proveedor_ia = ProveedorGemini("clave-falsa", transporte=httpx.MockTransport(responder))
+    return pedidas
+
+
+def _de_gemini(parte: dict[str, Any], modelo: str = "gemini-3.8-flash") -> httpx.Response:
+    uso = {"promptTokenCount": 1_000_000, "candidatesTokenCount": 60_000, "thoughtsTokenCount": 40_000}
+    candidato = {"content": {"role": "model", "parts": [parte]}, "finishReason": "STOP"}
+    return httpx.Response(200, json={"candidates": [candidato], "usageMetadata": uso, "modelVersion": modelo})
+
+
+@pytest.mark.bd
+def test_gemini_cuenta_su_precio_y_respeta_el_tope(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    admin = cuentas.persona("gemini.tope@abasto.test")
+    cab = cuentas.cabeceras(admin, cuentas.empresa(admin, "Gemini Tope"))
+    fijo = precios.PRECIOS["gemini-3.8-flash"][0][1]
+    monkeypatch.setitem(precios.PRECIOS, "gemini-3.8-flash", ((date(2026, 1, 1), fijo),))
+    pedidas = _gemini(cuentas, _de_gemini({"text": "Hola"}))
+    for _ in range(2):  # 0,75 + 0,375 USD cada una; el plan Gratis tiene 2 USD
+        r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "Hola"}, headers=cab)
+        assert r.status_code == 200 and r.json()["tope_alcanzado"] is False, r.text
+    assert r.json()["uso"]["usado_usd"] == 2.25
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "Hola"}, headers=cab)
+    assert r.json()["tope_alcanzado"] is True and len(pedidas) == 2
+    assert cuentas.filas("SELECT DISTINCT modelo, costo_usd_estimado FROM abasto.consumo_ia") == [
+        ("gemini-3.8-flash", Decimal("1.125000"))
+    ]
+
+
+@pytest.mark.bd
+def test_un_modelo_que_responde_sin_precio_se_cobra_al_mas_caro(cuentas: Any) -> None:
+    admin = cuentas.persona("gemini.precio@abasto.test")
+    cab = cuentas.cabeceras(admin, cuentas.empresa(admin, "Gemini Sin Precio"))
+    _gemini(cuentas, _de_gemini({"text": "Hola"}, "gemini-sin-precio"))
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "Hola"}, headers=cab)
+    assert r.json()["uso"]["usado_usd"] == 7.5  # 5 de entrada y 25 de salida por millón
+
+
+@pytest.mark.bd
+def test_con_gemini_las_herramientas_ven_solo_su_empresa_y_la_falla_cobra_lo_respondido(cuentas: Any) -> None:
+    uno = _empresa_con_datos(cuentas, "Gemini Uno", "gemuno@abasto.test")
+    _calcular(cuentas, uno)
+    assert cuentas.cliente.post("/api/v1/ordenes", headers=uno).status_code == 200
+    otra = _empresa_con_datos(cuentas, "Gemini Dos", "gemdos@abasto.test")
+    pedidas = _gemini(cuentas, _de_gemini({"functionCall": {"id": "f1", "name": "ver_ordenes", "args": {}}}), httpx.Response(503))
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra)
+    assert r.status_code == 200 and r.json()["disponible"] is False and "503" not in r.text
+    devuelto = json.loads(pedidas[1].content)["contents"][-1]["parts"][0]["functionResponse"]["response"]
+    assert devuelto == {"result": []}
+    assert cuentas.cliente.get("/api/v1/abastin/estado", headers=otra).json()["uso"]["usado_usd"] > 0
+    assert cuentas.cliente.get("/api/v1/abastin/estado", headers=uno).json()["uso"]["usado_usd"] == 0
+    assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE vence_en > now()") == (0,)
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize(
+    "entorno",
+    [
+        {"ABASTO_IA_PROVEEDOR": "inexistente", "ANTHROPIC_API_KEY": "x"},
+        {"ABASTO_IA_PROVEEDOR": "gemini"},
+        {"ABASTO_IA_PROVEEDOR": "gemini", "ABASTO_IA_MODELO": "otro", "GEMINI_API_KEY": "x"},
+    ],
+)
+def test_configuracion_invalida_da_el_mensaje_amable(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch, entorno: dict[str, str]
+) -> None:
+    for nombre, valor in entorno.items():
+        monkeypatch.setenv(nombre, valor)
+    admin = cuentas.persona("ia.invalida@abasto.test")
+    cab = cuentas.cabeceras(admin, cuentas.empresa(admin, "IA Inválida"))
+    assert cuentas.cliente.get("/api/v1/salud").status_code == 200
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+    assert r.status_code == 200 and r.json()["disponible"] is False
+    assert "no está disponible" in r.json()["texto"]
+    assert not any(t in r.text.lower() for t in ("gemini", "claude", "api_key", "abasto_ia"))

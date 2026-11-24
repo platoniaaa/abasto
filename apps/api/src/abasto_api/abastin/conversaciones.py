@@ -15,7 +15,8 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_api.adaptadores.claude.conversacion import Llamada
+from abasto_api.abastin import precios
+from abasto_api.abastin.ia import Llamada
 from abasto_api.planes import ClaveLimite, Valor, limite, registrar_contador
 
 LARGO_TITULO: Final = 60
@@ -113,24 +114,13 @@ async def liberar(sesion: AsyncSession, reserva_id: UUID) -> None:
 
 
 async def costo_de(sesion: AsyncSession, llamada: Llamada) -> Decimal:
-    """Costo con `precio_modelo_ia` (USD por millón de tokens).
+    """Costo con `precio_modelo_ia` de la configuración o, si no trae el modelo, con `precios.PRECIOS` (USD por millón de tokens).
 
-    TODO(definitiva): la tabla de precios aún no trae el modelo del prototipo; se usa el precio más alto de la tabla, para que el
-    tope nunca se cuente de menos.
+    Un modelo sin precio en ninguna parte se cuenta al precio conservador: el tope nunca se cuenta de menos (05 RF-ABA-090.CA4).
+    TODO(definitiva): pasar los precios de `precios.py` a `precio_modelo_ia` y abrir la alerta `precio_ia_faltante`.
     """
-    precios: dict[str, dict[str, float]] = await _clave(sesion, "precio_modelo_ia") or {}
-    precio = precios.get(llamada.modelo)
-    if precio is None and precios:
-        precio = max(precios.values(), key=lambda p: p.get("salida", 0))
-    if precio is None:
-        precio = {"entrada": 0.0, "salida": 0.0, "lectura_cache": 0.0, "escritura_cache_5min": 0.0}
-    total = (
-        llamada.tokens_entrada * precio.get("entrada", 0)
-        + llamada.tokens_salida * precio.get("salida", 0)
-        + llamada.tokens_cache_lectura * precio.get("lectura_cache", 0)
-        + llamada.tokens_cache_escritura * precio.get("escritura_cache_5min", 0)
-    )
-    return (Decimal(str(total)) / Decimal(1_000_000)).quantize(Decimal("0.000001"))
+    tabla: dict[str, dict[str, float]] = await _clave(sesion, "precio_modelo_ia") or {}
+    return precios.costo(llamada, precios.precio_de(llamada.modelo, tabla))
 
 
 async def abrir(
@@ -174,15 +164,10 @@ async def guardar_pregunta(sesion: AsyncSession, conversacion_id: UUID, texto_pr
     )
 
 
-async def guardar_respuesta(
-    sesion: AsyncSession,
-    conversacion_id: UUID,
-    usuario_id: UUID,
-    texto_respuesta: str,
-    herramientas_usadas: Sequence[str],
-    llamadas: Sequence[Llamada],
-) -> None:
-    """Un `consumo_ia` por llamada al modelo y el mensaje de Abastín ligado a la última."""
+async def guardar_consumo(
+    sesion: AsyncSession, conversacion_id: UUID, usuario_id: UUID, llamadas: Sequence[Llamada]
+) -> UUID | None:
+    """Un `consumo_ia` por llamada al modelo; devuelve el de la última."""
     ultimo: UUID | None = None
     for intento, llamada in enumerate(llamadas, start=1):
         ultimo = (
@@ -210,6 +195,19 @@ async def guardar_respuesta(
                 },
             )
         ).scalar_one()
+    return ultimo
+
+
+async def guardar_respuesta(
+    sesion: AsyncSession,
+    conversacion_id: UUID,
+    usuario_id: UUID,
+    texto_respuesta: str,
+    herramientas_usadas: Sequence[str],
+    llamadas: Sequence[Llamada],
+) -> None:
+    """El consumo del turno y el mensaje de Abastín ligado a la última llamada."""
+    ultimo = await guardar_consumo(sesion, conversacion_id, usuario_id, llamadas)
     await sesion.execute(
         text(
             "INSERT INTO abasto.mensaje (conversacion_id, rol, contenido, datos, consumo_ia_id) "

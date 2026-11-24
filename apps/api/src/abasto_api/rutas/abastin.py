@@ -2,7 +2,7 @@
 
 La historia sale de la base, no del navegador (05 RF-ABA-100). Antes de llamar al modelo se compara el uso del mes con
 `ia_tope_mensual_usd` del plan (00 §7.2): con el tope alcanzado responde sin llamar. Cada llamada queda en `consumo_ia`.
-Ninguna transacción queda abierta mientras se espera a Claude.
+Ninguna transacción queda abierta mientras se espera al modelo.
 
 Las órdenes que propone el comprador digital y su aprobación con botón están en `rutas/comprador.py` (05 §3.15).
 TODO(definitiva): propuestas de configuración (05 RF-ABA-050), cierre y borrado de conversaciones (RF-ABA-101) y
@@ -18,16 +18,11 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from abasto_api.abastin import conversaciones, herramientas
+from abasto_api.abastin.ia import NO_DISPONIBLE, IANoDisponibleError, ProveedorIA, conversar
 from abasto_api.abastin.instrucciones import SISTEMA
+from abasto_api.adaptadores import ia as proveedores
 from abasto_api.adaptadores.claude import simulado
-from abasto_api.adaptadores.claude.conversacion import (
-    NO_DISPONIBLE,
-    ClaudeNoDisponibleError,
-    ClienteClaude,
-    conversar,
-    crear_cliente,
-    hay_clave,
-)
+from abasto_api.adaptadores.claude.conversacion import ClienteClaude, ProveedorClaude
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.controles import dependencias_de_empresa
@@ -108,14 +103,19 @@ class ConversacionDetalle(BaseModel):
     mensajes: list[MensajeGuardado]
 
 
-def _cliente(solicitud: Request) -> ClienteClaude | None:
-    """El cliente falso de las pruebas, si lo hay; si no, el real cuando hay clave. Las pruebas nunca llaman a la API real."""
-    falso: ClienteClaude | None = getattr(solicitud.app.state, "cliente_claude", None)
+def _proveedor(solicitud: Request) -> ProveedorIA | None:
+    """El proveedor falso de las pruebas, si lo hay; si no, el de `ABASTO_IA_PROVEEDOR` cuando está bien configurado.
+    Las pruebas nunca llaman a un servicio real."""
+    estado = solicitud.app.state
+    falso: ProveedorIA | None = getattr(estado, "proveedor_ia", None)
     if falso is not None:
         return falso
+    cliente: ClienteClaude | None = getattr(estado, "cliente_claude", None)
+    if cliente is not None:
+        return ProveedorClaude(cliente)
     if simulado.activo():
-        return simulado.ClienteSimulado()
-    return crear_cliente() if hay_clave() else None
+        return ProveedorClaude(simulado.ClienteSimulado())
+    return proveedores.crear()
 
 
 def _uso(uso: conversaciones.Uso) -> UsoAbastin:
@@ -137,7 +137,7 @@ def _sin_modelo(
 
 @enrutador.get("/estado", response_model=EstadoAbastin, dependencies=_USAR)
 async def estado(solicitud: Request) -> EstadoAbastin:
-    disponible = _cliente(solicitud) is not None
+    disponible = _proveedor(solicitud) is not None
     async with abrir_transaccion(solicitud, solicitud.state.contexto_solicitud) as sesion:
         uso = await conversaciones.uso(sesion)
     return EstadoAbastin(disponible=disponible, aviso=None if disponible else AVISO_SIN_CLAVE, uso=_uso(uso))
@@ -166,8 +166,8 @@ async def ver(solicitud: Request, conversacion_id: UUID) -> ConversacionDetalle:
 @enrutador.post("/mensajes", response_model=RespuestaAbastin, dependencies=_PREGUNTAR)
 async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAbastin:
     """Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo."""
-    cliente = _cliente(solicitud)
-    if cliente is None:
+    proveedor = _proveedor(solicitud)
+    if proveedor is None:
         return _sin_modelo(AVISO_SIN_CLAVE, None, disponible=False, uso=None)
     identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
     pregunta = cuerpo.texto.strip()
@@ -179,7 +179,7 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
             texto = conversaciones.TEXTO_TOPE.format(usado=f"{uso.usado_usd:.2f}", tope=f"{uso.tope_usd:.2f}")
             return _sin_modelo(texto, cuerpo.conversacion_id, disponible=True, uso=uso)
     try:
-        return await _responder(solicitud, identidad, cuerpo, cliente, pregunta, uso)
+        return await _responder(solicitud, identidad, cuerpo, proveedor, pregunta, uso)
     finally:
         async with abrir_transaccion(solicitud, identidad) as sesion:
             await conversaciones.liberar(sesion, reserva_id)
@@ -189,7 +189,7 @@ async def _responder(
     solicitud: Request,
     identidad: ContextoSolicitud,
     cuerpo: PreguntaAbastin,
-    cliente: ClienteClaude,
+    proveedor: ProveedorIA,
     pregunta: str,
     uso: conversaciones.Uso,
 ) -> RespuestaAbastin:
@@ -210,7 +210,7 @@ async def _responder(
     aprobaciones: dict[UUID, AprobacionPreparada] = {}
 
     async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
-        # Una transacción por herramienta: ninguna queda abierta mientras se espera a Claude.
+        # Una transacción por herramienta: ninguna queda abierta mientras se espera al modelo.
         async with abrir_transaccion(solicitud, identidad) as sesion_herramienta:
             resultado = await herramientas.ejecutar(sesion_herramienta, nombre, entrada)
         if nombre == "preparar_aprobacion" and isinstance(resultado, dict) and "orden_id" in resultado:
@@ -225,8 +225,12 @@ async def _responder(
     mensajes.append({"role": "user", "content": pregunta})
     sistema = SISTEMA if cuerpo.producto is None else f"{SISTEMA}\n\nLa persona está mirando el producto {cuerpo.producto}."
     try:
-        respuesta = await conversar(cliente, sistema, herramientas.DEFINICIONES, mensajes, ejecutar)
-    except ClaudeNoDisponibleError as error:
+        respuesta = await conversar(proveedor, sistema, herramientas.DEFINICIONES, mensajes, ejecutar)
+    except IANoDisponibleError as error:
+        if error.llamadas:  # las vueltas que respondieron antes de la falla ya se pagaron: cuentan en el tope
+            async with abrir_transaccion(solicitud, identidad) as sesion:
+                await conversaciones.guardar_consumo(sesion, conversacion_id, identidad.usuario_id, error.llamadas)
+                await conversaciones.avisar_cruce(sesion, uso, await conversaciones.uso(sesion))
         return _sin_modelo(error.motivo, conversacion_id, disponible=False, uso=None)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await conversaciones.guardar_respuesta(

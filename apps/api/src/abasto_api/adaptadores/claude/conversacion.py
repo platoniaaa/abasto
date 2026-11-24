@@ -1,24 +1,35 @@
-"""Conversación con Claude y bucle de herramientas, con el SDK oficial (`anthropic`).
+"""Conversación con Claude, con el SDK oficial (`anthropic`): traduce su formato al de `abastin/ia.py`, que lleva el bucle.
 
-La clave se lee de `ANTHROPIC_API_KEY` en el entorno y nunca se escribe en ningún lado. Cada herramienta la ejecuta quien llama,
-en su propia transacción: aquí no se toca la base.
+La clave se lee de `ANTHROPIC_API_KEY` en el entorno y nunca se escribe en ningún lado.
 """
 
-import json
-import os
-import re
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 from typing import Any, Final, Protocol
 
 import anthropic
 
-MODELO: Final = "claude-sonnet-5-5"
-MAX_TOKENS: Final = 4096
-MAX_VUELTAS: Final = 6
-"""Vueltas de herramientas por pregunta: acota el gasto si el modelo no termina."""
+from abasto_api.abastin import ia
+from abasto_api.abastin.ia import (
+    CON_DEMANDA,
+    FALLO,
+    NO_DISPONIBLE,
+    RESPUESTA_SEGURA,
+    SIN_CONEXION,
+    Ejecutar,
+    IANoDisponibleError,
+    Llamada,
+    Pedido,
+    Respuesta,
+    Turno,
+    cifras_sin_respaldo,
+)
 
-Ejecutar = Callable[[str, dict[str, Any]], Awaitable[Any]]
+__all__ = ["MODELO", "RESPUESTA_SEGURA", "ClienteClaude", "ProveedorClaude", "cifras_sin_respaldo", "conversar"]
+
+MODELO: Final = "claude-sonnet-5-5"
+MODELOS: Final = frozenset({MODELO, "claude-opus-5-5"})
+"""Los que acepta `ABASTO_IA_MODELO`: con precio oficial verificado (docs/operacion/verificaciones-arranque.md, 4-CLAUDE)."""
+MAX_TOKENS: Final = 4096
 
 
 class ClienteClaude(Protocol):
@@ -28,34 +39,15 @@ class ClienteClaude(Protocol):
     def messages(self) -> Any: ...
 
 
-@dataclass(frozen=True)
-class Llamada:
-    """Lo que costó una llamada al modelo, para `consumo_ia` (07 RF-BD-016). Un cliente sin `usage` cuenta 0."""
-
-    modelo: str
-    tokens_entrada: int
-    tokens_salida: int
-    tokens_cache_lectura: int
-    tokens_cache_escritura: int
-    stop_reason: str | None
-    id_solicitud: str | None
-
-
-@dataclass(frozen=True)
-class Respuesta:
-    texto: str
-    herramientas: tuple[str, ...]
-    llamadas: tuple[Llamada, ...] = ()
-
-
-def _llamada(respuesta: Any) -> Llamada:
+def _llamada(respuesta: Any, modelo: str) -> Llamada:
+    """Un cliente sin `usage` (los falsos de las pruebas) cuenta 0."""
     uso = getattr(respuesta, "usage", None)
 
     def tokens(nombre: str) -> int:
         return int(getattr(uso, nombre, 0) or 0)
 
     return Llamada(
-        modelo=str(getattr(respuesta, "model", None) or MODELO),
+        modelo=str(getattr(respuesta, "model", None) or modelo),
         tokens_entrada=tokens("input_tokens"),
         tokens_salida=tokens("output_tokens"),
         tokens_cache_lectura=tokens("cache_read_input_tokens"),
@@ -65,108 +57,72 @@ def _llamada(respuesta: Any) -> Llamada:
     )
 
 
-NO_DISPONIBLE: Final = "Abastín no está disponible por ahora. El resto de Abasto funciona igual; prueba de nuevo más tarde."
-"""Para la persona: nunca nombra la clave, el proveedor ni el modelo (el detalle va al registro del servidor)."""
-
-RESPUESTA_SEGURA: Final = (
-    "Prefiero no darte una cifra que no pude comprobar con los datos de Abasto. "
-    "Revisa el número en Sugerencias u Órdenes, o pregúntame de otra forma."
-)
-"""Reemplaza el texto del modelo con una cifra sin respaldo en las herramientas o la persona: Abasto calcula, Abastín conversa."""
-
-_CIFRA: Final = re.compile(r"\d(?:[\d.,]*\d)?")
-_LIBRES: Final = frozenset(float(n) for n in range(11))
-"""Conteos y ordinales chicos («2 órdenes», «paso 3»): no son cifras del motor que se puedan inventar con daño."""
-
-
-def _a_numero(token: str) -> set[float]:
-    """Las lecturas posibles de una cifra escrita: chilena (12.500 y 12,5) o con punto decimal (12.5, la de JSON)."""
-    lecturas: set[float] = set()
-    for miles, decimal in ((".", ","), (",", ".")):
-        try:
-            lecturas.add(float(token.replace(miles, "").replace(decimal, ".")))
-        except ValueError:
-            continue
-    return lecturas
-
-
-def cifras(texto: str) -> set[float]:
-    """Todas las cifras de un texto, en todas sus lecturas posibles."""
-    return {n for token in _CIFRA.findall(texto) for n in _a_numero(token)}
-
-
-def _cifras_de_datos(valor: Any, salida: set[float]) -> None:
-    if isinstance(valor, bool) or valor is None:
-        return
-    if isinstance(valor, int | float):
-        salida.add(float(valor))
-    elif isinstance(valor, dict):
-        for v in valor.values():
-            _cifras_de_datos(v, salida)
-        salida.add(float(len(valor)))
-    elif isinstance(valor, list | tuple):
-        for v in valor:
-            _cifras_de_datos(v, salida)
-        salida.add(float(len(valor)))
-    else:
-        salida |= cifras(str(valor))
-
-
-def _comprobada(n: float, permitidas: set[float]) -> bool:
-    if n in _LIBRES or n in permitidas:
-        return True
-    return any(abs(n - p) < 0.051 or abs(n - round(p)) < 0.001 for p in permitidas)
-
-
-def cifras_sin_respaldo(texto: str, datos: Sequence[Any], mensajes: Sequence[dict[str, Any]]) -> list[str]:
-    """Las cifras del texto que no salen de los datos de las herramientas ni de lo que escribió la persona."""
-    permitidas: set[float] = set()
-    for d in datos:
-        _cifras_de_datos(d, permitidas)
-    for m in mensajes:
-        if m.get("role") == "user" and isinstance(m.get("content"), str):
-            permitidas |= cifras(m["content"])
-    return [t for t in _CIFRA.findall(texto) if not any(_comprobada(n, permitidas) for n in _a_numero(t))]
-
-
-class ClaudeNoDisponibleError(Exception):
-    """Claude no respondió. `motivo` es un texto para la persona; nunca lleva la clave ni el detalle del proveedor."""
-
-    def __init__(self, motivo: str) -> None:
-        super().__init__(motivo)
-        self.motivo = motivo
-
-
-def hay_clave() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
-
-
-def crear_cliente() -> ClienteClaude:
-    return anthropic.AsyncAnthropic(api_key=os.environ["ANTHROPIC_API_KEY"].strip())
+def crear_cliente(clave: str) -> ClienteClaude:
+    return anthropic.AsyncAnthropic(api_key=clave)
 
 
 def _texto(contenido: Sequence[Any]) -> str:
     return "\n\n".join(b.text for b in contenido if b.type == "text").strip()
 
 
-async def _pedir(cliente: ClienteClaude, sistema: str, herramientas: list[dict[str, Any]], mensajes: list[dict[str, Any]]) -> Any:
-    try:
-        return await cliente.messages.create(
-            model=MODELO,
-            max_tokens=MAX_TOKENS,
-            system=sistema,
-            tools=herramientas,
-            messages=mensajes,
-            output_config={"effort": "medium"},
-        )
-    except anthropic.AuthenticationError as error:
-        raise ClaudeNoDisponibleError(NO_DISPONIBLE) from error
-    except anthropic.RateLimitError as error:
-        raise ClaudeNoDisponibleError("Abastín está con mucha demanda. Prueba de nuevo en un rato.") from error
-    except anthropic.APIConnectionError as error:
-        raise ClaudeNoDisponibleError("Abastín no pudo responder ahora. Prueba de nuevo en un rato.") from error
-    except anthropic.APIStatusError as error:
-        raise ClaudeNoDisponibleError("Abastín no pudo responder esta vez. Prueba de nuevo en un rato.") from error
+class _CharlaClaude:
+    def __init__(
+        self,
+        cliente: ClienteClaude,
+        modelo: str,
+        sistema: str,
+        herramientas: list[dict[str, Any]],
+        mensajes: list[dict[str, Any]],
+    ) -> None:
+        self._cliente = cliente
+        self._modelo = modelo
+        self._sistema = sistema
+        self._herramientas = herramientas
+        self._historia = list(mensajes)
+
+    async def _enviar(self) -> Any:
+        try:
+            return await self._cliente.messages.create(
+                model=self._modelo,
+                max_tokens=MAX_TOKENS,
+                system=self._sistema,
+                tools=self._herramientas,
+                messages=self._historia,
+                output_config={"effort": "medium"},
+            )
+        except anthropic.AuthenticationError as error:
+            raise IANoDisponibleError(NO_DISPONIBLE) from error
+        except anthropic.RateLimitError as error:
+            raise IANoDisponibleError(CON_DEMANDA) from error
+        except anthropic.APIConnectionError as error:
+            raise IANoDisponibleError(SIN_CONEXION) from error
+        except anthropic.APIStatusError as error:
+            raise IANoDisponibleError(FALLO) from error
+
+    async def pedir(self) -> Turno:
+        respuesta = await self._enviar()
+        llamada = _llamada(respuesta, self._modelo)
+        if respuesta.stop_reason == "refusal":
+            return Turno("bloqueada", llamada)
+        if respuesta.stop_reason != "tool_use":
+            return Turno("final", llamada, texto=_texto(respuesta.content))
+        # El contenido vuelve completo: los bloques de razonamiento deben viajar sin cambios entre vueltas.
+        self._historia.append({"role": "assistant", "content": respuesta.content})
+        pedidos = tuple(Pedido(b.id, b.name, dict(b.input)) for b in respuesta.content if b.type == "tool_use")
+        return Turno("herramientas", llamada, pedidos=pedidos)
+
+    def entregar(self, resultados: Sequence[tuple[Pedido, str]]) -> None:
+        contenido = [{"type": "tool_result", "tool_use_id": p.id, "content": c} for p, c in resultados]
+        self._historia.append({"role": "user", "content": contenido})
+
+
+class ProveedorClaude:
+    def __init__(self, cliente: ClienteClaude, modelo: str = MODELO) -> None:
+        self._cliente = cliente
+        self._modelo = modelo
+
+    def abrir(self, sistema: str, herramientas: list[dict[str, Any]], mensajes: list[dict[str, Any]]) -> ia.Charla:
+        return _CharlaClaude(self._cliente, self._modelo, sistema, herramientas, mensajes)
 
 
 async def conversar(
@@ -176,35 +132,5 @@ async def conversar(
     mensajes: list[dict[str, Any]],
     ejecutar: Ejecutar,
 ) -> Respuesta:
-    """Corre el bucle de herramientas hasta que Claude termina. Devuelve el texto final y las herramientas que usó.
-
-    Si el texto final trae una cifra que no vino de una herramienta ni de la persona, se reemplaza por `RESPUESTA_SEGURA`.
-    """
-    historia = list(mensajes)
-    usadas: list[str] = []
-    llamadas: list[Llamada] = []
-    datos: list[Any] = []
-    for _ in range(MAX_VUELTAS):
-        respuesta = await _pedir(cliente, sistema, herramientas, historia)
-        llamadas.append(_llamada(respuesta))
-        if respuesta.stop_reason == "refusal":
-            texto = "No puedo ayudarte con eso. Pregúntame por tus sugerencias, productos u órdenes."
-            return Respuesta(texto, tuple(usadas), tuple(llamadas))
-        if respuesta.stop_reason != "tool_use":
-            texto = _texto(respuesta.content)
-            if cifras_sin_respaldo(texto, datos, mensajes):
-                texto = RESPUESTA_SEGURA
-            return Respuesta(texto, tuple(usadas), tuple(llamadas))
-        # El contenido vuelve completo: los bloques de razonamiento deben viajar sin cambios entre vueltas.
-        historia.append({"role": "assistant", "content": respuesta.content})
-        resultados = []
-        for bloque in respuesta.content:
-            if bloque.type != "tool_use":
-                continue
-            usadas.append(bloque.name)
-            resultado = await ejecutar(bloque.name, dict(bloque.input))
-            datos.append(json.loads(json.dumps(resultado, ensure_ascii=False, default=str)))
-            contenido = json.dumps(resultado, ensure_ascii=False, default=str)
-            resultados.append({"type": "tool_result", "tool_use_id": bloque.id, "content": contenido})
-        historia.append({"role": "user", "content": resultados})
-    return Respuesta("Me enredé revisando tus datos. ¿Me lo preguntas de otra forma?", tuple(usadas), tuple(llamadas))
+    """`ia.conversar` con un cliente de Claude."""
+    return await ia.conversar(ProveedorClaude(cliente), sistema, herramientas, mensajes, ejecutar)

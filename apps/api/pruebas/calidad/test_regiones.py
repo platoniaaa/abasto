@@ -55,6 +55,7 @@ def test_blueprint_de_produccion() -> None:
         "ABASTO_ENLACES_CLAVE",
         "CORREO_CLAVE_TRABAJADOR",
         "ANTHROPIC_API_KEY",
+        "GEMINI_API_KEY",
         "WHATSAPP_TOKEN",
         "WHATSAPP_SECRETO_APP",
         "TEAMS_APP_SECRETO",
