@@ -51,7 +51,7 @@ export default async function CrearEmpresa() {
   const elegido = planElegido(galletas.get(COOKIE_PLAN_INTERES)?.value);
   return (
     <>
-      <Bienvenida nombre={sesion.nombre.trim()} correo={sesion.correo} diasPrueba={publicos?.prueba_dias ?? null} clave={randomUUID()} accion={registrar} />
+      <Bienvenida nombre={sesion.nombre.trim().split(/\s+/)[0] ?? ""} correo={sesion.correo} diasPrueba={publicos?.prueba_dias ?? null} clave={randomUUID()} accion={registrar} />
       {elegido && (
         <div className="aviso info mt" role="status">
           <p>Al crear tu empresa te dejamos pedido el plan {NOMBRE_PLAN[elegido]}. Partes con la prueba y, cuando lo conversemos, pasas al plan con todos tus datos.</p>

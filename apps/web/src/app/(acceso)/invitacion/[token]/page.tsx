@@ -39,6 +39,13 @@ async function recordar(token: string, destino: string) {
   redirect(destino);
 }
 
+/** La persona no quiere unirse ahora: se olvida el enlace en este navegador (la invitación sigue vigente en su correo). */
+async function seguirSinUnirme() {
+  "use server";
+  (await cookies()).delete(COOKIE_INVITACION);
+  redirect("/crear-empresa");
+}
+
 async function unirme(token: string) {
   "use server";
   const r = await llamarApi<{ empresa_id: string }>("/api/v1/invitaciones/aceptar", { metodo: "POST", cuerpo: { token }, idempotencia: randomUUID() });
@@ -79,11 +86,18 @@ export default async function Invitacion({ params, searchParams }: { params: Pro
         </div>
       )}
       {sesion && !otraCuenta && (
-        <form action={unirme.bind(null, token)}>
-          <button className="btn" type="submit">
-            Unirme a {i.empresa_nombre}
-          </button>
-        </form>
+        <div className="form-col">
+          <form action={unirme.bind(null, token)}>
+            <button className="btn" type="submit">
+              Unirme a {i.empresa_nombre}
+            </button>
+          </form>
+          <form action={seguirSinUnirme}>
+            <button className="link-boton" type="submit">
+              Ahora no, seguir sin unirme
+            </button>
+          </form>
+        </div>
       )}
       {otraCuenta && (
         <div className="aviso alerta" role="status">

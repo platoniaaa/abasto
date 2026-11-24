@@ -9,7 +9,7 @@ const SI_NO_NOSE: [string, string][] = [["si", "Sí"], ["no", "No"], ["no_se", "
 export const PREGUNTAS: Pregunta[] = [
   {
     codigo: "OB01",
-    texto: "Para partir, ¿cómo se llama tu empresa, cuál es su RUT y a qué se dedica?",
+    texto: "Para partir, ¿cuál es el RUT de tu empresa y a qué se dedica? El nombre ya lo tengo; corrígelo si hace falta.",
     siNoResponde: "Queda el nombre con que te registraste.",
     campos: [
       { nombre: "nombre_fantasia", etiqueta: "Nombre", tipo: "texto" },
