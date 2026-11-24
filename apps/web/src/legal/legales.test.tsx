@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,7 +8,8 @@ import { PaginaLegal } from "../componentes/legal/PaginaLegal";
 import { CLAVES_WEB, clavesDeRetencion } from "../lib/claves_web";
 import { AVISO_TEXTO_DE_PRUEBA, CORREO_PRIVACIDAD, fechaLarga, VERSION_LEGAL } from "./modelo";
 import { DATO_DE_RETENCION, PRIVACIDAD, textoDePlazo } from "./privacidad";
-import { PAIS_DE_LOS_SUBENCARGADOS, SUBENCARGADOS, SUBENCARGADOS_DOCUMENTO } from "./subencargados";
+import { RESPONSABLE, textoResponsable } from "./responsable";
+import { SUBENCARGADOS, SUBENCARGADOS_DOCUMENTO } from "./subencargados";
 import { TERMINOS } from "./terminos";
 
 const html = (documento: Parameters<typeof PaginaLegal>[0]["documento"]) => renderToStaticMarkup(<PaginaLegal documento={documento} />);
@@ -30,7 +32,7 @@ test("RF-SEG-026.CA1 · cada página lleva su título, la versión y la fecha de
   ] as const) {
     const salida = html(documento);
     expect(salida).toContain(`<h1>${titulo}</h1>`);
-    expect(salida).toContain("Versión 1 · Vigente desde el 2 de noviembre de 2026");
+    expect(salida).toContain("Versión 1 · Vigente desde el 2 de noviembre de 2026 · Texto actualizado el 24 de noviembre de 2026");
     expect(salida).toContain(AVISO_TEXTO_DE_PRUEBA);
   }
 });
@@ -48,7 +50,7 @@ test("RF-SEG-026.CA2 · la política trae las once secciones del contenido míni
     "Qué datos guardamos",
     "Cuánto tiempo los guardamos",
     "Con quién compartimos los datos",
-    "Transferencia a Estados Unidos",
+    "Transferencia a otros países",
     "Tus derechos",
     "Cómo protegemos tus datos",
     "Si hay una vulneración de seguridad",
@@ -58,15 +60,15 @@ test("RF-SEG-026.CA2 · la política trae las once secciones del contenido míni
 });
 
 test("RF-SEG-026.CA2 · la política dice quién es el responsable y su correo de contacto de privacidad", () => {
-  expect(CORREO_PRIVACIDAD).toBe("privacidad@abasto.test");
-  expect(html(PRIVACIDAD)).toContain("Correo de contacto de privacidad: privacidad@abasto.test");
+  expect(CORREO_PRIVACIDAD).toBe("contacto@abastoapp.cl");
+  expect(html(PRIVACIDAD)).toContain("Correo de contacto de privacidad: contacto@abastoapp.cl");
 });
 
 test("RF-SEG-026.CA2 · la política lista las categorías de datos de 06 RF-SEG-025 que B1 guarda", () => {
   const salida = html(PRIVACIDAD);
   for (const dato of [
     "Correo y nombre",
-    "Contraseña (solo su huella cifrada) y vínculo con Google",
+    "Contraseña (solo su huella cifrada) y vínculo con Google o Microsoft",
     "Dirección IP y navegador de cada sesión",
     "Dirección IP en acciones de seguridad",
     "Correo de la persona invitada",
@@ -116,14 +118,41 @@ test("RF-SEG-026.CA2 · la política dice cómo ejercer los derechos, las medida
 });
 
 test("RF-SEG-026.CA2 · /subencargados lista a los siete proveedores con lo que procesan y su país", () => {
-  expect(SUBENCARGADOS.map(([proveedor]) => proveedor)).toEqual(["Supabase", "Vercel", "Render", "Anthropic", "Resend", "Sentry", "AWS (respaldo)"]);
+  expect(SUBENCARGADOS.map(([proveedor]) => proveedor)).toEqual(["Supabase", "Render", "Vercel", "Resend", "Cloudflare", "Sentry", "Anthropic"]);
   const salida = html(SUBENCARGADOS_DOCUMENTO);
-  expect(salida.match(new RegExp(PAIS_DE_LOS_SUBENCARGADOS, "g"))).toHaveLength(7);
+  for (const [, , , pais] of SUBENCARGADOS) expect(salida).toContain(pais);
+  expect(salida).toContain("Brasil (São Paulo)");
   expect(salida).toContain("Códigos de error e identificadores, sin datos personales ni de negocio");
 });
 
 test("RF-SEG-026.CA2 · los términos dicen que Abasto no vende los datos y el plazo de gracia del borrado", () => {
   const salida = html(TERMINOS);
   expect(salida).toContain("no los vende y no los usa para entrenar modelos");
-  expect(salida).toContain("se borra definitivamente a los 14 días corridos del pedido");
+  expect(salida).toContain("El plazo previsto es de 14 días corridos desde el pedido");
+});
+
+test("el responsable es un dato: sin todos los datos dice que está pendiente y nunca muestra una identidad a medias", () => {
+  expect(RESPONSABLE).toEqual({ razonSocial: null, rut: null, domicilio: null });
+  expect(html(PRIVACIDAD)).toContain("todavía no está constituida");
+  const completo = { razonSocial: "Empresa Sintética SpA", rut: "11.111.111-1", domicilio: "Calle Prueba 1" };
+  expect(textoResponsable(completo)).toBe("Responsable: Empresa Sintética SpA, RUT 11.111.111-1, con domicilio en Calle Prueba 1, Chile.");
+  expect(textoResponsable({ ...completo, rut: null })).not.toContain("Empresa Sintética");
+});
+
+test("las páginas vigentes no ofrecen lo que no existe ni dicen cumplir la ley, y avisan que falta la revisión legal", () => {
+  expect(AVISO_TEXTO_DE_PRUEBA).toContain("todavía no tiene revisión legal");
+  for (const documento of [TERMINOS, PRIVACIDAD, SUBENCARGADOS_DOCUMENTO]) {
+    const salida = html(documento);
+    expect(salida).not.toMatch(/abasto\.test|plan Pago|plan Gratis|AWS|descargar sus datos|Hacemos copias de respaldo|Ley N°|21\.719|cumpl/i);
+  }
+  expect(html(TERMINOS)).toMatch(/Premium y Corporativo/);
+});
+
+// Si esta prueba falla, cambió un texto legal. Decide si la versión sube (ver `VERSION_LEGAL` en modelo.ts), actualiza `FECHA_TEXTO` y
+// recién entonces la huella. Los plazos que salen de la semilla también cuentan.
+const HUELLA_POR_VERSION: Record<string, string> = { "1": "db4ef9ff49b0de18" };
+
+test("RF-PLAT-007 · el texto vigente es el de la huella de su versión", () => {
+  const huella = createHash("sha256").update(JSON.stringify([TERMINOS, PRIVACIDAD, SUBENCARGADOS_DOCUMENTO])).digest("hex").slice(0, 16);
+  expect(huella).toBe(HUELLA_POR_VERSION[VERSION_LEGAL]);
 });

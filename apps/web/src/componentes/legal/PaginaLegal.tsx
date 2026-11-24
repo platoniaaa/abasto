@@ -1,4 +1,4 @@
-import { AVISO_TEXTO_DE_PRUEBA, type BloqueLegal, type DocumentoLegal, FECHA_VIGENCIA, fechaLarga, VERSION_LEGAL } from "../../legal/modelo";
+import { AVISO_TEXTO_DE_PRUEBA, type BloqueLegal, type DocumentoLegal, FECHA_TEXTO, FECHA_VIGENCIA, fechaLarga, VERSION_LEGAL } from "../../legal/modelo";
 import { Aviso } from "../Aviso";
 import { Tabla } from "../Tabla";
 
@@ -29,7 +29,7 @@ export function PaginaLegal({ documento }: { documento: DocumentoLegal }) {
   return (
     <article className="legal">
       <h1>{documento.titulo}</h1>
-      <p className="legal__vigencia">{`Versión ${VERSION_LEGAL} · Vigente desde el ${fechaLarga(FECHA_VIGENCIA)}`}</p>
+      <p className="legal__vigencia">{`Versión ${VERSION_LEGAL} · Vigente desde el ${fechaLarga(FECHA_VIGENCIA)} · Texto actualizado el ${fechaLarga(FECHA_TEXTO)}`}</p>
       <Aviso variante="info">{AVISO_TEXTO_DE_PRUEBA}</Aviso>
       <p>{documento.introduccion}</p>
       {documento.secciones.map((seccion) => (

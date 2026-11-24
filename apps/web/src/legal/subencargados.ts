@@ -1,17 +1,19 @@
 import type { DocumentoLegal } from "./modelo";
 
-/** El país de todos los proveedores de la versión de prueba (06 RF-SEG-026.CA2: cada subencargado con su país). */
-export const PAIS_DE_LOS_SUBENCARGADOS = "Estados Unidos";
-
-/** Proveedor, para qué y qué datos procesa. */
-export const SUBENCARGADOS: readonly (readonly [string, string, string])[] = [
-  ["Supabase", "Base de datos", "Todos los datos de las cuentas y de las empresas"],
-  ["Vercel", "Alojamiento de la web", "Las páginas que ves, direcciones IP y registros de solicitudes"],
-  ["Render", "Alojamiento de la API y del trabajador", "Los datos de la empresa mientras se procesan, y registros sin contenido de negocio"],
-  ["Anthropic", "Modelo de lenguaje de Abastín", "El texto de tus conversaciones con Abastín y los datos de la empresa que se usen para responder"],
-  ["Resend", "Envío de correo", "Nombre y correo de quien recibe el correo, y el contenido del correo"],
-  ["Sentry", "Monitoreo de errores", "Códigos de error e identificadores, sin datos personales ni de negocio"],
-  ["AWS (respaldo)", "Copias de respaldo externas", "Una copia de la base de datos"],
+/** Proveedor, para qué, qué datos procesa y dónde (06 RF-SEG-026.CA2: cada subencargado con su país). */
+export const SUBENCARGADOS: readonly (readonly [string, string, string, string])[] = [
+  ["Supabase", "Base de datos", "Todos los datos de las cuentas y de las empresas", "Estados Unidos (costa este)"],
+  ["Render", "Alojamiento de la API y del trabajador", "Los datos de la empresa mientras se procesan, y registros del servidor", "Estados Unidos (costa este)"],
+  ["Vercel", "Alojamiento de la web", "Las páginas que ves, direcciones IP y registros de solicitudes", "Estados Unidos"],
+  ["Resend", "Envío de correo", "Nombre y correo de quien recibe el correo, y el contenido del correo", "Brasil (São Paulo)"],
+  ["Cloudflare", "Dominio y correo de contacto", "Las consultas al dominio y los correos que escribes a nuestra dirección de contacto", "Red mundial, en varios países"],
+  ["Sentry", "Monitoreo de errores", "Códigos de error e identificadores, sin datos personales ni de negocio", "Estados Unidos"],
+  [
+    "Anthropic",
+    "Modelo de lenguaje de Abastín, solo si está conectado",
+    "El texto de tus conversaciones con Abastín y los datos de la empresa que se usen para responder",
+    "Estados Unidos",
+  ],
 ];
 
 export const SUBENCARGADOS_DOCUMENTO: DocumentoLegal = {
@@ -26,7 +28,7 @@ export const SUBENCARGADOS_DOCUMENTO: DocumentoLegal = {
           tipo: "tabla",
           titulo: "Subencargados de Abasto",
           columnas: ["Proveedor", "Para qué", "Qué datos procesa", "País"],
-          filas: SUBENCARGADOS.map(([proveedor, paraQue, datos]) => [proveedor, paraQue, datos, PAIS_DE_LOS_SUBENCARGADOS]),
+          filas: SUBENCARGADOS,
         },
       ],
     },
@@ -37,7 +39,7 @@ export const SUBENCARGADOS_DOCUMENTO: DocumentoLegal = {
         {
           tipo: "parrafo",
           texto:
-            "Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de cada empresa con anticipación. Pueden oponerse y descargar sus datos.",
+            "Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de cada empresa con anticipación. Pueden oponerse y pedir una copia de sus datos.",
         },
       ],
     },
