@@ -29,7 +29,6 @@ Cumple 06 RF-SEG-014.CA6. Quien ejecuta el procedimiento es el fundador: escribe
 | `BD_MIGRACIONES_PRUEBAS_URL` | Secreto del repositorio en GitHub | Rota la clave del rol abasto_migraciones y ejecuta `gh secret set BD_MIGRACIONES_PRUEBAS_URL` desde tu terminal |
 | `BD_RESPALDO_PRUEBAS_URL` | Secreto del repositorio en GitHub | Igual, con el rol abasto_respaldo |
 | `BD_RESPALDO_PRODUCCION_URL` | Secreto del repositorio en GitHub | Rota la clave del rol abasto_respaldo de producción y ejecuta `gh secret set BD_RESPALDO_PRODUCCION_URL` |
-| `BD_RESPALDO_REGISTRO_PRODUCCION_URL` | Secreto del repositorio en GitHub | Se rota junto con `BD_TRABAJADOR_URL` de producción (mismo rol abasto_worker) y ejecuta `gh secret set BD_RESPALDO_REGISTRO_PRODUCCION_URL` |
 | `RESPALDO_CLAVE_PRIVADA` | Gestor de contraseñas | Genera otro par (`respaldos.md`), reemplaza la variable `RESPALDO_CLAVE_PUBLICA` en GitHub y guarda la privada anterior 30 días: los respaldos viejos solo se abren con ella |
 | `RENDER_GANCHO_PRUEBAS` | Secreto del repositorio en GitHub | Regenera el gancho de despliegue en Render (invalida el anterior) y ejecuta `gh secret set RENDER_GANCHO_PRUEBAS` |
 | `VERCEL_TOKEN` | Secreto del repositorio en GitHub | Crea un token nuevo en Vercel, ejecuta `gh secret set VERCEL_TOKEN` y borra el token anterior |

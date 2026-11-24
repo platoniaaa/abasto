@@ -14,7 +14,7 @@ Cómo llegan los secretos del repositorio a una rama (D5). Hay tres vectores y e
 - `pull_request` desde una rama del mismo repositorio (no desde un fork): GitHub también entrega los secretos del repositorio y
   usa el archivo de flujo de la rama, así que un flujo nuevo con `on: pull_request` que cite `secrets.VERCEL_TOKEN` los lee en el
   PR, antes de que `test_flujos.py` (Tarea 21) lo vea. Por eso solo `principal.yml` (que corre con `push` a `main`) y
-  `respaldo.yml` (que corre con `schedule`, siempre en `main`, y solo con sus propios secretos) pueden citar secretos; en
+  `respaldo.yml` (que corre con `schedule`, siempre en `main`, y solo con su propio secreto) pueden citar secretos; en
   cualquier otro flujo solo se admiten `HASHES_PROHIBIDOS` (la Tarea 21 lo usa en `verificaciones.yml`; son huellas,
   no credenciales) y `GITHUB_TOKEN` (lo emite GitHub por ejecución y no es un secreto del repositorio).
 - `principal.yml` cambiado en la rama: (a) con otro disparador (`pull_request`, `issue_comment`, `workflow_run`, ...) correría
@@ -56,9 +56,9 @@ FILTROS_DE_PUSH_QUE_SALEN_DE_MAIN = frozenset({"branches-ignore", "tags", "tags-
 # Único flujo que puede citar los secretos de despliegue: se dispara solo con `push` a `main` y `workflow_dispatch`, y todo job
 # suyo que cite secretos lleva en su `if` esta condición, para que `gh workflow run principal.yml --ref <rama>` no corra nada.
 FLUJO_CON_SECRETOS_DE_DESPLIEGUE = ".github/workflows/principal.yml"
-# El respaldo diario (docs/operacion/respaldos.md): mismas reglas, y solo puede citar estos secretos.
+# El respaldo diario (docs/operacion/respaldos.md): mismas reglas, y solo puede citar este secreto.
 FLUJO_DE_RESPALDO = ".github/workflows/respaldo.yml"
-SECRETOS_DE_RESPALDO = frozenset({"BD_RESPALDO_PRODUCCION_URL", "BD_RESPALDO_REGISTRO_PRODUCCION_URL"})
+SECRETOS_DE_RESPALDO = frozenset({"BD_RESPALDO_PRODUCCION_URL"})
 REF_DE_MAIN_EN_IF = "github.ref == 'refs/heads/main'"
 # Los demás flujos solo pueden citar estos (en mayúsculas: GitHub no distingue mayúsculas en los nombres de secretos).
 SECRETOS_PERMITIDOS_EN_CUALQUIER_FLUJO = frozenset({"HASHES_PROHIBIDOS", "GITHUB_TOKEN"})

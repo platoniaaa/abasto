@@ -24,15 +24,14 @@ algo de esta lista, falla (en rojo) y abre el aviso `respaldo-fallido`: nunca su
    Muestra dos líneas. `RESPALDO_CLAVE_PRIVADA` va **solo** a tu gestor de contraseñas y a una copia fuera de línea (impresa o en
    un pendrive guardado). **Sin ella no se restaura nada, y nadie puede reponerla.** Nunca la pegues en GitHub, Render ni un chat:
    si aparece en GitHub, el flujo falla a propósito. Cierra esa ventana de PowerShell al terminar.
-2. **Dos secretos** [SECRETO]. En GitHub → repositorio de Abasto → *Settings → Secrets and variables → Actions →* pestaña
+2. **Un secreto** [SECRETO]. En GitHub → repositorio de Abasto → *Settings → Secrets and variables → Actions →* pestaña
    **Secrets** → *New repository secret*:
 
    | Nombre exacto | Qué pegar (de `secretos-produccion.txt`, sección «RENDER > abasto-respaldo») |
    | --- | --- |
    | `BD_RESPALDO_PRODUCCION_URL` | El valor de `BD_RESPALDO_URL`: usuario `abasto_respaldo.<REF>`, `…pooler.supabase.com:5432/postgres?sslmode=verify-full` |
-   | `BD_RESPALDO_REGISTRO_PRODUCCION_URL` | El valor de `BD_RESPALDO_REGISTRO_URL`: usuario `abasto_worker.<REF>`, igual terminación |
 
-   En las dos, con tu `<REF>` y tu `<REGION>` ya puestos. Solo se admiten `sslmode` y `sslrootcert` después del `?`.
+   Con tu `<REF>` y tu `<REGION>` ya puestos. Solo se admiten `sslmode` y `sslrootcert` después del `?`.
 3. **Dos variables** (no son secretas). Misma página, pestaña **Variables** → *New repository variable*:
 
    | Nombre exacto | Qué pegar |
@@ -40,16 +39,17 @@ algo de esta lista, falla (en rojo) y abre el aviso `respaldo-fallido`: nunca su
    | `RESPALDO_CLAVE_PUBLICA` | Lo que salió después de `RESPALDO_CLAVE_PUBLICA=` en el paso 1 |
    | `BD_CERTIFICADO_PRODUCCION` | Todo el `.crt` que bajaste de Supabase (`puesta-en-linea.md` 3.6), desde `-----BEGIN CERTIFICATE-----` hasta `-----END CERTIFICATE-----` |
 
-4. **Pruébalo:** GitHub → *Actions → Respaldo → Run workflow* → rama `main`. Debe terminar en verde en unos 3 minutos y, abajo,
+4. **Pruébalo**, después de desplegar la API con la revisión `b7d9e1f3a5c8` (sin ella, el registro del éxito falla): GitHub → *Actions → Respaldo → Run workflow* → rama `main`. Debe terminar en verde en unos 3 minutos y, abajo,
    en *Artifacts*, mostrar `respaldo-<número>`. La alerta `respaldo_fallido` del panel se cierra sola.
 5. **Haz el primer simulacro** (más abajo) con ese artefacto. Un respaldo que nunca se restauró no cuenta.
 6. Anota las fechas en `docs/operacion/secretos.md`.
 
 Qué debes saber:
 
-- **Dónde está la seguridad:** quien entre a tu cuenta de GitHub puede bajar los artefactos, pero no leerlos sin la clave privada. Los
-  dos secretos del paso 2 sí dan acceso a la base (`abasto_respaldo` lee todo; `abasto_worker` escribe): tu GitHub debe tener 2FA.
-  Con GitHub Free privado, cualquier flujo de una rama del repositorio podría leerlos (riesgo D5 de `secretos.md`): no des permiso
+- **Dónde está la seguridad:** quien entre a tu cuenta de GitHub puede bajar los artefactos, pero no leerlos sin la clave privada. El
+  secreto del paso 2 sí da acceso de lectura a toda la base (`abasto_respaldo` no puede escribir ninguna tabla; solo ejecuta
+  `app.registrar_respaldo`): tu GitHub debe tener 2FA. GitHub queda así como encargado que guarda copias cifradas de la base.
+  Con GitHub Free privado, cualquier flujo de una rama del repositorio podría leerlo (riesgo D5 de `secretos.md`): no des permiso
   de escritura en el repositorio a nadie en quien no confíes así.
 - **Espacio:** GitHub Free guarda 500 MB de artefactos en toda la cuenta y hay 30 respaldos vivos. El flujo avisa cuando uno pasa
   de 13 MB; si se llena, la subida falla y te enteras por el aviso. Entonces: menos días en `retention-days` o pasar a S3/R2.
@@ -150,7 +150,7 @@ La imagen del cron está en `infra/docker/respaldo.Dockerfile`; el cron, en `inf
 
 ## Registro de cada corrida y alerta
 
-Con `BD_RESPALDO_REGISTRO_URL` (la URL de `abasto_worker`, que solo ejecuta `app.registrar_respaldo`), cada corrida deja una fila
+Con la misma `BD_RESPALDO_URL` (`abasto_respaldo` solo lee y, además, ejecuta `app.registrar_respaldo`), cada corrida deja una fila
 `respaldo_ejecucion` (tipo, estado, tamaño, SHA-256, ubicación sin credenciales). Si falla, se abre la alerta `respaldo_fallido`
 del panel (o suma una ocurrencia); un respaldo de la base exitoso la cierra. El trabajador revisa cada hora que haya uno exitoso en
 las últimas 26 h (`mantencion.respaldo_ausente`, solo en pruebas y producción). En GitHub Actions el éxito se registra recién

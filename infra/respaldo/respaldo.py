@@ -676,16 +676,15 @@ def registrar_ejecucion(
 ) -> bool:
     """Deja la fila `respaldo_ejecucion` con `app.registrar_respaldo` (y la alerta `respaldo_fallido` si falló).
 
-    El cron corre con `abasto_respaldo`, que solo lee: registra con la URL del trabajador (`BD_RESPALDO_REGISTRO_URL`, rol
-    `abasto_worker`), que solo puede ejecutar esa función. Sin la variable devuelve `False` y el cron sigue (Render muestra el
-    código de salida). La ubicación nunca lleva credenciales.
+    Con la misma `BD_RESPALDO_URL`: `abasto_respaldo` no escribe ninguna tabla y esa función de puerta es la única que ejecuta
+    para escribir. El rol abre sus transacciones en solo lectura, así que esta pide lectura y escritura. Sin la variable devuelve
+    `False`. La ubicación nunca lleva credenciales.
     """
-    if not entorno.get("BD_RESPALDO_REGISTRO_URL", "").strip():
+    if not entorno.get("BD_RESPALDO_URL", "").strip():
         return False
-    url = url_segura(entorno, "BD_RESPALDO_REGISTRO_URL")
-    with psycopg.connect(
-        url, autocommit=True, application_name="abasto-respaldo", connect_timeout=PLAZO_CONEXION_SEGUNDOS
-    ) as con:
+    url = url_segura(entorno, "BD_RESPALDO_URL")
+    with psycopg.connect(url, application_name="abasto-respaldo", connect_timeout=PLAZO_CONEXION_SEGUNDOS) as con:
+        con.read_only = False
         con.execute(
             "SELECT app.registrar_respaldo(%s, %s, %s, now(), %s, %s, %s, %s::jsonb)",
             (tipo, estado, iniciado_en, tamano_bytes, sha256, ubicacion, json.dumps(dict(detalle or {}), ensure_ascii=False)),
@@ -702,20 +701,27 @@ def _registrar(entorno: Mapping[str, str], fallas: list[str], **campos: object) 
         fallas.append(f"registro de {campos.get('tipo')}: {_motivo(error)}")
 
 
-def respaldar_y_registrar(entorno: Mapping[str, str] = os.environ, ahora: datetime | None = None) -> list[str]:
+def _no_registrar(_entorno: Mapping[str, str], _fallas: list[str], **_campos: object) -> None:
+    """`--sin-registrar`: el flujo de GitHub registra en un paso aparte, después de subir el artefacto."""
+
+
+def respaldar_y_registrar(
+    entorno: Mapping[str, str] = os.environ, ahora: datetime | None = None, *, registrar: bool = True
+) -> list[str]:
     """La orden `respaldar` del cron: base y archivos, cada uno registrado como `exitoso` o `fallido`. Devuelve las líneas de la
     salida; si algo falló, lanza `ErrorRespaldo` después de registrarlo, para que el cron termine con código distinto de 0."""
     lineas: list[str] = []
+    anotar = _registrar if registrar else _no_registrar
     fallas: list[str] = []
     destino = entorno.get("RESPALDO_DESTINO", "").strip() or None
     inicio = ahora or datetime.now(UTC)
     try:
         nombre, tamano = respaldar(entorno, ahora)
     except (ErrorRespaldo, OSError, psycopg.Error) as error:
-        _registrar(entorno, fallas, tipo="dump_bd", estado="fallido", iniciado_en=inicio, detalle={"error": _motivo(error)})
+        anotar(entorno, fallas, tipo="dump_bd", estado="fallido", iniciado_en=inicio, detalle={"error": _motivo(error)})
         fallas.append(f"base: {_motivo(error)}")
     else:
-        _registrar(
+        anotar(
             entorno,
             fallas,
             tipo="dump_bd",
@@ -729,14 +735,12 @@ def respaldar_y_registrar(entorno: Mapping[str, str] = os.environ, ahora: dateti
     try:
         archivos = respaldar_archivos(entorno, ahora)
     except (ErrorRespaldo, OSError, tarfile.TarError) as error:
-        _registrar(
-            entorno, fallas, tipo="archivos", estado="fallido", iniciado_en=inicio_archivos, detalle={"error": _motivo(error)}
-        )
+        anotar(entorno, fallas, tipo="archivos", estado="fallido", iniciado_en=inicio_archivos, detalle={"error": _motivo(error)})
         fallas.append(f"archivos: {_motivo(error)}")
     else:
         if archivos is not None:
             nombre, tamano, huella, cantidad = archivos
-            _registrar(
+            anotar(
                 entorno,
                 fallas,
                 tipo="archivos",
@@ -769,14 +773,13 @@ def comprobar_entorno(entorno: Mapping[str, str]) -> None:
     if entorno.get("RESPALDO_CLAVE_PRIVADA", "").strip():
         raise ErrorRespaldo("RESPALDO_CLAVE_PRIVADA no puede estar donde se hace el respaldo: bórrala de aquí")
     _exigir_rol(entorno, "BD_RESPALDO_URL", "abasto_respaldo")
-    _exigir_rol(entorno, "BD_RESPALDO_REGISTRO_URL", "abasto_worker")
     _publica_de(exigir(entorno, "RESPALDO_CLAVE_PUBLICA"))
     destino_de(entorno)
 
 
 def registrar_exito(entorno: Mapping[str, str], ahora: datetime | None = None) -> str:
     """Registra el respaldo más nuevo de `RESPALDO_DESTINO` (una carpeta), ya subido a `RESPALDO_UBICACION`."""
-    exigir(entorno, "BD_RESPALDO_REGISTRO_URL")
+    exigir(entorno, "BD_RESPALDO_URL")
     ubicacion = exigir(entorno, "RESPALDO_UBICACION")
     with tempfile.TemporaryDirectory(prefix="abasto-registro-") as carpeta:
         archivo, cifrado, manifiesto = _bajar_comprobado(destino_de(entorno), None, Path(carpeta))
@@ -798,7 +801,7 @@ def registrar_exito(entorno: Mapping[str, str], ahora: datetime | None = None) -
 
 
 def registrar_falla(entorno: Mapping[str, str]) -> None:
-    exigir(entorno, "BD_RESPALDO_REGISTRO_URL")
+    exigir(entorno, "BD_RESPALDO_URL")
     registrar_ejecucion(
         entorno,
         tipo="dump_bd",
@@ -841,7 +844,8 @@ def principal(argumentos: list[str] | None = None) -> int:
     lector = argparse.ArgumentParser(description="Respaldo externo de Abasto y simulacro de restauración.")
     ordenes = lector.add_subparsers(dest="orden", required=True)
     ordenes.add_parser("generar-claves")
-    ordenes.add_parser("respaldar")
+    de_respaldo = ordenes.add_parser("respaldar")
+    de_respaldo.add_argument("--sin-registrar", action="store_true", help="lo registra después `registrar-exito`")
     for nombre in ("comprobar", "registrar-exito", "registrar-falla"):
         ordenes.add_parser(nombre)
     prueba = ordenes.add_parser("probar-restauracion")
@@ -860,7 +864,7 @@ def principal(argumentos: list[str] | None = None) -> int:
             comprobar_entorno(os.environ)
             print("Configuración del respaldo completa.")  # noqa: T201
         elif opciones.orden == "respaldar":
-            for linea in respaldar_y_registrar():
+            for linea in respaldar_y_registrar(registrar=not opciones.sin_registrar):
                 print(linea)  # noqa: T201
         elif opciones.orden == "registrar-exito":
             print(f"Registrado: {registrar_exito(os.environ)}.")  # noqa: T201

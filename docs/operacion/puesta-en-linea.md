@@ -365,7 +365,7 @@ Revisa con `uv run python -m infra.produccion.revisar_entorno web C:/ruta/web.en
 3. Copia las variables del servicio gratis al grupo `abasto-produccion-comun` y a cada servicio (paso 5.4); en el grupo queda
    `TRABAJADOR_EN_PROCESO=no`. El inicio vuelve a ser `.venv/bin/abasto-api` y las migraciones pasan al `preDeployCommand`.
 4. Haz el paso 4 (respaldo en R2) y verifica que la alerta `respaldo_fallido` se cierre tras el primer respaldo. Entonces borra de
-   GitHub los secretos `BD_RESPALDO_*_PRODUCCION_URL` y desactiva el flujo `Respaldo` (*Actions → Respaldo → Disable workflow*).
+   GitHub el secreto `BD_RESPALDO_PRODUCCION_URL` y desactiva el flujo `Respaldo` (*Actions → Respaldo → Disable workflow*).
 5. Revisa con `revisar_entorno api`, `trabajador` y `web` (sin avisos) y quita el monitor que mantenía despierta la API.
 
 ---

@@ -21,6 +21,7 @@ from uuid import UUID
 
 import psycopg
 import pytest
+from psycopg import sql
 
 from infra.local.bd_local import aplicar_migraciones, borrar_base, carpeta_binarios_pg, crear_base, url_de_rol
 from infra.pruebas_comunes import saltar_salvo_en_ci
@@ -129,7 +130,6 @@ def nueva_base(conexion_admin: psycopg.Connection[Any], tmp_path: Path) -> Itera
             | {
                 "ABASTO_PG_BIN": "" if binarios is None else str(binarios),
                 "BD_RESPALDO_URL": base.url("abasto_respaldo"),
-                "BD_RESPALDO_REGISTRO_URL": base.url("abasto_worker"),
                 "RESTAURACION_URL": base.url("abasto_migraciones"),
                 "RESPALDO_CLAVE_PUBLICA": PUBLICA,
                 "RESPALDO_DESTINO": str(tmp_path / "respaldos"),
@@ -311,15 +311,14 @@ def test_sin_url_de_registro_no_registra() -> None:
 def test_registro_de_la_ejecucion_y_alerta_respaldo_fallido(origen: BaseDePrueba, tmp_path: Path) -> None:
     url_admin, url_trabajador = origen.url("postgres"), origen.url("abasto_worker")
     entorno = {
-        "BD_RESPALDO_REGISTRO_URL": url_trabajador,
-        "BD_RESPALDO_URL": "postgresql://abasto_respaldo@127.0.0.1:1/no_existe",
-        "RESPALDO_CLAVE_PUBLICA": PUBLICA,
+        "BD_RESPALDO_URL": origen.url("abasto_respaldo"),
+        "RESPALDO_CLAVE_PUBLICA": "",
         "RESPALDO_DESTINO": str(tmp_path / "bd"),
         "ABASTO_PG_BIN": origen.entorno["ABASTO_PG_BIN"],
     }
     with psycopg.connect(url_admin, autocommit=True) as con:
         desde = con.execute("SELECT now()").fetchone()[0]  # type: ignore[index]
-        # Falla la base (no hay servidor en el puerto 1): queda `fallido` y se abre la alerta; un segundo fallo la suma.
+        # Falla el respaldo (no hay clave pública): queda `fallido` y se abre la alerta; un segundo fallo la suma.
         for _ in range(2):
             with pytest.raises(ErrorRespaldo, match="base"):
                 respaldar_y_registrar(entorno)
@@ -369,7 +368,10 @@ def test_flujo_registra_la_falla_y_despues_el_exito(origen: BaseDePrueba) -> Non
             ("abierta",)
         ]
         assert trabajador.execute("SELECT app.revisar_respaldo_ausente(26)").fetchone() == (True,)
-        nombre, tamano = respaldar(entorno)
+        respaldar_y_registrar(entorno, registrar=False)
+        assert con.execute("SELECT count(*) FROM abasto.respaldo_ejecucion WHERE estado = 'exitoso'").fetchone() == (0,)
+        cifrado = next(Path(entorno["RESPALDO_DESTINO"]).glob("*.cifrado"))
+        nombre, tamano = cifrado.name, cifrado.stat().st_size
         with pytest.raises(ErrorRespaldo, match="esta corrida"):
             registrar_exito(entorno, datetime.now(UTC) + timedelta(hours=3))
         assert registrar_exito(entorno) == nombre
@@ -381,6 +383,83 @@ def test_flujo_registra_la_falla_y_despues_el_exito(origen: BaseDePrueba) -> Non
             "SELECT tamano_bytes, ubicacion, length(sha256) FROM abasto.respaldo_ejecucion WHERE estado = 'exitoso'"
         ).fetchall()
         assert fila == [(tamano, ubicacion, 64)]
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-OPS-007.CA5", "RF-OPS-007.CA6", "RF-SEG-002.CA3")
+def test_el_rol_de_respaldo_solo_escribe_por_la_funcion_de_registro(origen: BaseDePrueba) -> None:
+    with psycopg.connect(origen.url("postgres"), autocommit=True) as con:
+        # La única función SECURITY DEFINER que ejecuta, con dueño y `search_path` seguros y sin SQL dinámico.
+        assert con.execute(
+            "SELECT p.oid::regprocedure::text, pg_get_userbyid(p.proowner), p.proconfig, p.prosrc ~* '\\yexecute\\y' "
+            "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE p.prosecdef AND n.nspname = ANY (%s) AND has_function_privilege('abasto_respaldo', p.oid, 'EXECUTE')",
+            (["abasto", "app", "better_auth", "procrastinate"],),
+        ).fetchall() == [
+            (
+                "app.registrar_respaldo(text,text,timestamp with time zone,timestamp with time zone,bigint,text,text,jsonb)",
+                "abasto_puerta",
+                ['search_path=""'],
+                False,
+            )
+        ]
+        # Ningún permiso de escritura en tablas, columnas ni secuencias, ni de crear objetos.
+        assert (
+            con.execute(
+                "SELECT c.oid::regclass::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = ANY (%s) AND CASE WHEN c.relkind = 'S' "
+                "THEN has_sequence_privilege('abasto_respaldo', c.oid, 'USAGE, UPDATE') "
+                "WHEN c.relkind IN ('r', 'p', 'v') THEN "
+                "has_table_privilege('abasto_respaldo', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') "
+                "OR has_any_column_privilege('abasto_respaldo', c.oid, 'INSERT, UPDATE, REFERENCES') ELSE false END",
+                (["abasto", "app", "better_auth", "procrastinate"],),
+            ).fetchall()
+            == []
+        )
+        assert (
+            con.execute(
+                "SELECT nspname FROM pg_namespace WHERE nspname = ANY (%s) "
+                "AND has_schema_privilege('abasto_respaldo', oid, 'CREATE')",
+                (["abasto", "app", "better_auth", "procrastinate", "public"],),
+            ).fetchall()
+            == []
+        )
+
+        def estado() -> dict[str, object]:
+            """Huella de las filas de cada tabla."""
+            tablas = con.execute("SELECT schemaname, tablename FROM pg_tables WHERE schemaname IN ('abasto', 'better_auth')")
+            return {
+                f"{e}.{t}": con.execute(
+                    sql.SQL("SELECT md5(string_agg(x::text, ';' ORDER BY x::text)) FROM {} x").format(sql.Identifier(e, t))
+                ).fetchone()
+                for e, t in tablas.fetchall()
+            }
+
+        antes = estado()
+        registrar_falla(origen.entorno)
+        registrar_ejecucion(origen.entorno, tipo="dump_bd", estado="exitoso", iniciado_en=datetime.now(UTC))
+        despues = estado()
+        cambiadas = {t for t in antes if antes[t] != despues[t]}
+        assert cambiadas == {"abasto.respaldo_ejecucion", "abasto.alerta_plataforma"}
+        assert con.execute("SELECT DISTINCT tipo, empresa_id FROM abasto.alerta_plataforma").fetchall() == [
+            ("respaldo_fallido", None)
+        ]
+    # Ni pidiendo lectura y escritura escribe una tabla, ni siquiera la del registro; y por defecto todo es de solo lectura.
+    intentos = (
+        "INSERT INTO abasto.respaldo_ejecucion (tipo, estado, iniciado_en) VALUES ('dump_bd', 'exitoso', now())",
+        "UPDATE abasto.respaldo_ejecucion SET estado = 'exitoso'",
+        "DELETE FROM abasto.alerta_plataforma",
+        "UPDATE abasto.empresa SET nombre_fantasia = 'x'",
+        'DELETE FROM better_auth."user"',
+        "SELECT app.revisar_respaldo_ausente(26)",
+    )
+    for orden in intentos:
+        with psycopg.connect(origen.url("abasto_respaldo")) as con:
+            con.read_only = False
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                con.execute(orden)
+    with psycopg.connect(origen.url("abasto_respaldo")) as con, pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
+        con.execute("SELECT app.registrar_respaldo('dump_bd', 'exitoso', now(), now(), 1, NULL, NULL, '{}')")
 
 
 REMOTA = "postgresql://abasto_respaldo.ref:clave@aws-1-us-east-1.pooler.supabase.com:5432/postgres"
@@ -413,7 +492,6 @@ def test_un_servidor_remoto_exige_verify_full_con_certificado(tmp_path: Path) ->
 def test_comprobar_falla_cerrado(tmp_path: Path) -> None:
     completo = {
         "BD_RESPALDO_URL": "postgresql://abasto_respaldo:c@127.0.0.1/abasto",
-        "BD_RESPALDO_REGISTRO_URL": "postgresql://abasto_worker:c@127.0.0.1/abasto",
         "RESPALDO_CLAVE_PUBLICA": PUBLICA,
         "RESPALDO_DESTINO": str(tmp_path),
     }
@@ -427,13 +505,13 @@ def test_comprobar_falla_cerrado(tmp_path: Path) -> None:
         {"RESPALDO_CLAVE_PUBLICA": "Y29ydGE="},
         {"BD_RESPALDO_URL": "postgresql://postgres:c@127.0.0.1/abasto"},
         {"BD_RESPALDO_URL": "postgresql://abasto_respaldo2:c@127.0.0.1/abasto"},
-        {"BD_RESPALDO_REGISTRO_URL": "postgresql://abasto_migraciones:c@127.0.0.1/abasto"},
+        {"BD_RESPALDO_URL": "postgresql://abasto_worker:c@127.0.0.1/abasto"},
     )
     for malo in malos:
         with pytest.raises(ErrorRespaldo) as error:
             comprobar_entorno(completo | malo)
         assert PRIVADA not in str(error.value) and "postgresql://" not in str(error.value)
-    with pytest.raises(ErrorRespaldo, match="BD_RESPALDO_REGISTRO_URL"):
+    with pytest.raises(ErrorRespaldo, match="BD_RESPALDO_URL"):
         registrar_exito({})
 
 

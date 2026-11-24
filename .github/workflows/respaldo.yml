@@ -4,11 +4,12 @@
 # La base se cifra con la clave PÚBLICA antes de tocar el disco y antes de subir: el artefacto solo lleva el volcado cifrado y su
 # manifiesto (conteos, huella y catálogo, sin datos). La clave privada la tiene solo el fundador; si aparece aquí, el flujo falla.
 #
-# Cita secretos de producción, así que el gancho `pre-push` y test_flujos.py exigen que se dispare exactamente con `schedule` y
-# `workflow_dispatch`, que solo cite los suyos y que su job lleve `github.ref == 'refs/heads/main'`. Sin caché: nada que otro flujo
-# haya escrito entra a un job con estos secretos. Cada secreto va solo en el `env` del paso que lo usa.
+# Cita un solo secreto de producción (el rol `abasto_respaldo`, que lee todo y no escribe ninguna tabla), así que el gancho
+# `pre-push` y test_flujos.py exigen que se dispare exactamente con `schedule` y
+# `workflow_dispatch`, que solo cite el suyo y que su job lleve `github.ref == 'refs/heads/main'`. Sin caché: nada que otro flujo
+# haya escrito entra a este job. El secreto va solo en el `env` del paso que lo usa.
 #
-# Falla cerrado: sin un secreto o una variable, o si la subida falla, queda en rojo, abre el aviso `respaldo-fallido` y no registra
+# Falla cerrado: sin el secreto o una variable, o si la subida falla, queda en rojo, abre el aviso `respaldo-fallido` y no registra
 # el éxito que vigila la API (`mantencion.respaldo_ausente`, 26 h).
 name: Respaldo
 
@@ -61,10 +62,9 @@ jobs:
         run: uv run python -m infra.respaldo.respaldo comprobar
         env:
           BD_RESPALDO_URL: ${{ secrets.BD_RESPALDO_PRODUCCION_URL }}
-          BD_RESPALDO_REGISTRO_URL: ${{ secrets.BD_RESPALDO_REGISTRO_PRODUCCION_URL }}
       - name: Respaldar y cifrar
-        # Sin `BD_RESPALDO_REGISTRO_URL`: el éxito se registra recién después de subir el artefacto.
-        run: uv run python -m infra.respaldo.respaldo respaldar
+        # El éxito se registra recién después de subir el artefacto.
+        run: uv run python -m infra.respaldo.respaldo respaldar --sin-registrar
         env:
           BD_RESPALDO_URL: ${{ secrets.BD_RESPALDO_PRODUCCION_URL }}
       - name: Revisar lo que se va a subir
@@ -97,13 +97,13 @@ jobs:
       - name: Registrar el éxito en la base
         run: uv run python -m infra.respaldo.respaldo registrar-exito
         env:
-          BD_RESPALDO_REGISTRO_URL: ${{ secrets.BD_RESPALDO_REGISTRO_PRODUCCION_URL }}
+          BD_RESPALDO_URL: ${{ secrets.BD_RESPALDO_PRODUCCION_URL }}
       - name: Registrar la falla en la base
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
         run: uv run python -m infra.respaldo.respaldo registrar-falla
         env:
-          BD_RESPALDO_REGISTRO_URL: ${{ secrets.BD_RESPALDO_REGISTRO_PRODUCCION_URL }}
+          BD_RESPALDO_URL: ${{ secrets.BD_RESPALDO_PRODUCCION_URL }}
       - name: Abrir el aviso respaldo-fallido
         # Un solo aviso abierto: si ya hay uno, se le suma un comentario.
         if: ${{ failure() || cancelled() }}

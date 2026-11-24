@@ -13,13 +13,13 @@ from typing import Any
 import pytest
 import yaml  # type: ignore[import-untyped]
 
-from infra.ci.ganchos import _problemas_de_flujos
+from infra.ci.ganchos import _problemas_de_flujos, secretos_citados
 from infra.ci.verificaciones import VERIFICACIONES
 from infra.rutas import RAIZ_REPO
 
 CARPETA_DE_FLUJOS = RAIZ_REPO / ".github" / "workflows"
 SECRETOS_DE_DESPLIEGUE = {"BD_MIGRACIONES_PRUEBAS_URL", "BD_RESPALDO_PRUEBAS_URL", "RENDER_GANCHO_PRUEBAS", "VERCEL_TOKEN"}
-SECRETOS_DE_RESPALDO = {"BD_RESPALDO_PRODUCCION_URL", "BD_RESPALDO_REGISTRO_PRODUCCION_URL"}
+SECRETOS_DE_RESPALDO = {"BD_RESPALDO_PRODUCCION_URL"}
 SECRETOS_POR_FLUJO = {"principal.yml": SECRETOS_DE_DESPLIEGUE, "respaldo.yml": SECRETOS_DE_RESPALDO}
 CARPETAS_IGNORADAS = {"node_modules", ".venv"}
 MODULOS_QUE_LLAMAN_A_GH = ("infra.ci.cuarentena", "infra.ci.principal")
@@ -243,7 +243,8 @@ def test_respaldo_diario_cifrado_y_registrado_despues_de_subir() -> None:
     subida = pasos[posicion("actions/upload-artifact")]["with"]
     assert subida["retention-days"] == 30 and subida["if-no-files-found"] == "error"
     assert all(linea.endswith((".dump.cifrado", ".manifiesto.json")) for linea in subida["path"].split())
-    assert "BD_RESPALDO_REGISTRO_URL" not in pasos[posicion("respaldo respaldar")]["env"]
+    assert "--sin-registrar" in corre[posicion("respaldo respaldar")]
+    assert secretos_citados(texto) == SECRETOS_DE_RESPALDO  # exactamente uno, y no escribe
     for que in orden:
         paso = pasos[posicion(que)]
         assert "if" not in paso and "continue-on-error" not in paso

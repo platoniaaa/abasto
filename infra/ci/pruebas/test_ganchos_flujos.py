@@ -415,6 +415,12 @@ def test_respaldo_yml_se_acepta_solo_con_sus_reglas() -> None:
         codigo, motivos = empujar_respaldo(DISPARADORES_DE_RESPALDO, condicion=condicion)
         assert codigo == 1 and f"El job a de {RESPALDO} cita secretos" in motivos
     # Ni los secretos de despliegue ni todos a la vez.
-    for secreto in ("${{ secrets.VERCEL_TOKEN }}", "${{ toJSON(secrets) }}", "${{ secrets.RESPALDO_CLAVE_PRIVADA }}"):
+    for secreto in (
+        "${{ secrets.VERCEL_TOKEN }}",
+        "${{ toJSON(secrets) }}",
+        "${{ secrets.RESPALDO_CLAVE_PRIVADA }}",
+        "${{ secrets.BD_RESPALDO_PRUEBAS_URL }}",
+        "${{ secrets.BD_TRABAJADOR_URL }}",
+    ):
         codigo, motivos = empujar_respaldo(DISPARADORES_DE_RESPALDO, condicion=main, secreto=secreto)
         assert codigo == 1 and "cita secretos que no son suyos" in motivos
