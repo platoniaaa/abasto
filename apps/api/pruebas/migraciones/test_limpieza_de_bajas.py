@@ -9,7 +9,8 @@ import pytest
 from utiles_bd import revision_por_slug
 from utiles_puerta import agregar_membresia, crear_empresa, desactivar_membresia, insertar_usuario_ba, usuario_por_auth
 
-from infra.local.bd_local import RUTA_MIGRACIONES, aplicar_migraciones
+from abasto_api.ubicaciones import RUTA_MIGRACIONES
+from infra.local.bd_local import aplicar_migraciones
 
 REVISION = revision_por_slug("baja_borra_datos_personales")
 
