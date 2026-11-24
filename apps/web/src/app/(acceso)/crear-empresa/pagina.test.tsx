@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const sesionActual = vi.fn();
 const llamarApi = vi.fn();
 const llamarAuth = vi.fn();
+const copiarCookies = vi.fn();
+const llamarApiConCookie = vi.fn();
 const galletas = new Map<string, string>();
+const frasco = { get: (n: string) => (galletas.has(n) ? { value: galletas.get(n) } : undefined), delete: (n: string) => galletas.delete(n) };
 vi.mock("next/navigation", () => ({
   redirect: (ruta: string) => {
     throw new Error(`REDIRECT:${ruta}`);
@@ -15,12 +18,17 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
-  cookies: async () => ({ get: (n: string) => (galletas.has(n) ? { value: galletas.get(n) } : undefined), delete: (n: string) => galletas.delete(n) }),
+  cookies: async () => frasco,
 }));
 vi.mock("../../../lib/auth/sesion", () => ({ sesionActual: () => sesionActual() }));
 vi.mock("../../../lib/auth/servidor", () => ({ obtenerAuth: () => ({ config: { urlApi: "http://api.test" } }) }));
-vi.mock("../../../lib/auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth(...a), copiarCookies: vi.fn() }));
+vi.mock("../../../lib/auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth(...a), copiarCookies: (...a: unknown[]) => copiarCookies(...a) }));
 vi.mock("../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(...a), llamarApiPublica: async () => ({ prueba_dias: 45 }) }));
+
+vi.mock("../../../lib/entrada", async (original) => ({
+  ...(await original<typeof import("../../../lib/entrada")>()),
+  llamarApiConCookie: (...a: unknown[]) => llamarApiConCookie(...a),
+}));
 
 import { valorPlanInteres } from "../../../lib/plan_interes";
 import { registrar } from "./acciones";
@@ -48,6 +56,8 @@ function formulario(empresa: string, clave: string = CLAVE, intento = "0") {
 beforeEach(() => {
   galletas.clear();
   capturar.mockReset();
+  copiarCookies.mockReset();
+  llamarApiConCookie.mockReset().mockRejectedValue(new TypeError("fetch failed"));
   sesionActual.mockReset().mockResolvedValue(ANA);
   llamarApi.mockReset().mockResolvedValue(sesionApi());
   llamarAuth.mockReset().mockResolvedValue({ ok: true, headers: new Headers() });
@@ -222,6 +232,31 @@ describe("registrar", () => {
     llamarApi.mockResolvedValue(sesionApi({ empresas: [EMPRESA] }));
     await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:");
     expect(capturar).not.toHaveBeenCalled();
+  });
+
+  it("pasa a la persona las cookies de la empresa recién activada", async () => {
+    conRegistro({ ok: true, datos: { id: "e1" } });
+    const activa = { ok: true, headers: new Headers({ "set-cookie": "sesion=nueva; Path=/" }) };
+    llamarAuth.mockResolvedValue(activa);
+    await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:/arranque");
+    expect(copiarCookies).toHaveBeenCalledTimes(1);
+    expect(copiarCookies.mock.calls[0]![0]).toBe(activa);
+    expect(copiarCookies.mock.calls[0]![1]).toBe(frasco);
+  });
+
+  it("pide el plan elegido con el contacto de quien se registra y la sesión ya activada, y lo olvida", async () => {
+    conRegistro({ ok: true, datos: { id: "e1" } });
+    llamarAuth.mockResolvedValue({ ok: true, headers: new Headers({ "set-cookie": "sesion=nueva; Path=/" }) });
+    llamarApiConCookie.mockResolvedValue({ ok: true });
+    galletas.set("abasto_plan_interes", valorPlanInteres("corporativo", ANA.correo));
+    await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:/arranque");
+    expect(llamarApiConCookie).toHaveBeenCalledTimes(1);
+    expect(llamarApiConCookie).toHaveBeenCalledWith("sesion=nueva", "/api/v1/solicitudes_plan_pago", {
+      metodo: "POST",
+      idempotencia: expect.stringMatching(UUID),
+      cuerpo: { contacto_nombre: "Ana", contacto_correo: "ana@ejemplo.cl", plan_codigo: "corporativo" },
+    });
+    expect(galletas.has("abasto_plan_interes")).toBe(false);
   });
 
   it("si falla el pedido del plan, la empresa ya está: sigue al arranque y se avisa al monitoreo", async () => {

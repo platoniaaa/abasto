@@ -3,6 +3,7 @@
 // 2) Sin JavaScript: el formulario rechaza conservando lo escrito y después crea.
 // 3) Invitaciones: la suya lleva directo a ella y tiene salida; la de otra persona, o una vieja, no desvía ni muestra nada.
 // 4) Salir olvida la invitación y el plan elegido.
+// 5) El plan elegido en la portada.
 // Uso: BASE=http://localhost:3110 node pruebas_e2e/recorrido_bienvenida.mjs   (CANAL=msedge usa el navegador instalado; no usar 3010)
 // Se corre con ABASTO_2FA_OBLIGATORIA=no: con la segunda clave obligatoria está recorrido_segunda_clave.mjs.
 import { mkdirSync } from "node:fs";
@@ -42,8 +43,8 @@ async function entrar(p, correo) {
   await p.waitForURL((u) => u.pathname !== "/entrar");
 }
 /** Crea la cuenta y confirma su correo; no entra. */
-async function cuenta(p, correo, nombre = "Ana Prueba") {
-  await p.goto(`${BASE}/registro`);
+async function cuenta(p, correo, nombre = "Ana Prueba", consulta = "") {
+  await p.goto(`${BASE}/registro${consulta}`);
   await p.fill("#nombre", nombre);
   await p.fill("#correo", correo);
   await p.fill("#clave", clave);
@@ -205,6 +206,30 @@ await pi.goto(`${BASE}/invitacion/${token}`);
 await pi.click("button:has-text('Unirme a')");
 await pi.waitForURL("**/inicio**");
 paso("la invitación propia lleva a ella, tiene salida y se puede aceptar");
+
+// 5. El plan elegido en la portada es de quien se registró con él: no lo hereda otra persona y, al crear la empresa, queda pedido.
+{
+  const p = await nueva();
+  await cuenta(p, `otroplan-${sello}@ejemplo.cl`, "Olga Otra");
+  const dueno = `conplan-${sello}@ejemplo.cl`;
+  await cuenta(p, dueno, "Ana Plan", "?plan=pago");
+  exigir((await galleta(p, "abasto_plan_interes"))?.startsWith("pago."), "El plan no quedó a nombre de quien se registró");
+  await entrar(p, dueno);
+  exigir((await p.textContent("main")).includes("te dejamos pedido el plan Premium"), "La bienvenida no recuerda el plan elegido");
+  await p.click("button:has-text('Registrar mi empresa')");
+  await p.fill("#nombre-empresa", "Ferretería Con Plan");
+  await p.keyboard.press("Enter");
+  await p.click("button:has-text('Sí, créala')");
+  await p.waitForURL("**/arranque");
+  exigir((await galleta(p, "abasto_plan_interes")) === undefined, "El plan no se pidió al crear la empresa");
+  await p.context().close();
+  const q = await nueva();
+  await cuenta(q, `conplan2-${sello}@ejemplo.cl`, "Ana Plan", "?plan=pago");
+  await entrar(q, `otroplan-${sello}@ejemplo.cl`);
+  exigir((await galleta(q, "abasto_plan_interes")) === undefined, "Otra persona heredó el plan elegido");
+  await q.context().close();
+  paso("el plan elegido se pide para quien se registró con él y no lo hereda otra persona");
+}
 
 exigir(errores.length === 0, `Errores de la página: ${errores.join(" | ")}`);
 console.log("RECORRIDO OK");
