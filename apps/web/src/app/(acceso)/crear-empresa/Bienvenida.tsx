@@ -11,6 +11,8 @@ type Props = { nombre: string; correo: string; diasPrueba: number | null; clave:
 
 const MIN_NOMBRE = 2;
 const MAX_NOMBRE = 80;
+/** El nombre del grupo de respuestas de cada paso (el de confirmar lleva el nombre escrito). */
+const GRUPO: Partial<Record<Paso, string>> = { inicio: "¿Cómo quieres partir?", invitado: "Te invitaron" };
 const sinCambios = () => () => {};
 
 /** La bienvenida con guion (sin IA ni costo): nada se crea hasta «Sí, créala». Sin JavaScript queda el formulario. */
@@ -18,6 +20,7 @@ export function Bienvenida({ nombre, correo, diasPrueba, clave, accion }: Props)
   const [estado, enviar, creando] = useActionState(accion, { error: null, empresa: "", desde: null, clave });
   const [paso, setPaso] = useState<Paso>("inicio");
   const [empresa, setEmpresa] = useState("");
+  const [intento, setIntento] = useState(0);
   const [corto, setCorto] = useState<string | null>(null);
   const [dichos, setDichos] = useState<Dicho[]>([
     { de: "aba", texto: `¡Hola${nombre ? `, ${nombre}` : ""}! Soy Abastín, tu comprador digital. ¿Cómo quieres partir?` },
@@ -59,7 +62,9 @@ export function Bienvenida({ nombre, correo, diasPrueba, clave, accion }: Props)
           {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
           <img src="/marca/abasto-logo-simbolo-transparente.png" alt="" width={44} height={44} />
         </span>
-        <h1>Abastín</h1>
+        <h1>
+          Abastín<span className="oculto-visual">: registra tu empresa</span>
+        </h1>
       </div>
       <div className="bienvenida">
         <div className="arranque" role="log" aria-live="polite" aria-label="Conversación con Abastín">
@@ -80,7 +85,7 @@ export function Bienvenida({ nombre, correo, diasPrueba, clave, accion }: Props)
           {fallo && (
             <div className="msg aba">
               <span className="quien">Abastín</span>
-              <p>No pude dejarla lista. {fallo}</p>
+              <p>{fallo}</p>
             </div>
           )}
         </div>
@@ -110,7 +115,7 @@ export function Bienvenida({ nombre, correo, diasPrueba, clave, accion }: Props)
             </button>
           </form>
         ) : (
-          <div className="acciones-fila solo-con-js" ref={opciones} role="group" aria-label="Tu respuesta" tabIndex={-1}>
+          <div className="acciones-fila solo-con-js" ref={opciones} role="group" aria-label={GRUPO[paso] ?? `¿La creo como ${empresa}?`} tabIndex={-1}>
             {paso === "inicio" && (
               <>
                 <button className="btn" type="button" disabled={!listo} onClick={() => ir("nombre", "Registrar mi empresa", "¡Perfecto! ¿Cómo se llama tu empresa?")}>
@@ -141,11 +146,20 @@ export function Bienvenida({ nombre, correo, diasPrueba, clave, accion }: Props)
               <form className="acciones-fila" action={enviar}>
                 <input type="hidden" name="desde" value="chat" />
                 <input type="hidden" name="clave" value={estado.clave} />
+                <input type="hidden" name="intento" value={intento} />
                 <input type="hidden" name="empresa" value={empresa} />
                 <button className="btn" type="submit" disabled={creando}>
                   Sí, créala
                 </button>
-                <button className="btn sec2" type="button" disabled={creando} onClick={() => ir("nombre", "Corregir", "Sin problema. ¿Cómo se llama tu empresa?")}>
+                <button
+                  className="btn sec2"
+                  type="button"
+                  disabled={creando}
+                  onClick={() => {
+                    setIntento(intento + 1);
+                    ir("nombre", "Corregir", "Sin problema. ¿Cómo se llama tu empresa?");
+                  }}
+                >
                   Corregir
                 </button>
               </form>

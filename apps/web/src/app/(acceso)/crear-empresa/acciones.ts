@@ -1,68 +1,85 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 
-import { type OpcionesLlamada, type RespuestaApi, llamarApi } from "../../../lib/api";
+import { llamarApi } from "../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { RUTA_ACEPTAR_TERMINOS, type SesionApi, cookieDe, llamarApiConCookie } from "../../../lib/entrada";
+import { COOKIE_INVITACION } from "../../../lib/invitacion";
 import { COOKIE_PLAN_INTERES, planElegido } from "../../../lib/planes";
+import { reportarError } from "../../../lib/reportar";
 import type { EstadoRegistro } from "./estado";
 
 const ES_UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** La API sin conexión se trata como un 503: el error se muestra en la conversación en vez de perderla. */
-async function intentar<T>(ruta: string, opciones?: OpcionesLlamada): Promise<RespuestaApi<T>> {
+const MENSAJE_FALLA = "No pudimos crear tu empresa. Prueba de nuevo.";
+
+/** Corre algo que puede fallar sin aviso (red, base): lo manda al monitoreo y devuelve `null`. */
+async function intentar<T>(paso: () => Promise<T>): Promise<T | null> {
   try {
-    return await llamarApi<T>(ruta, opciones);
+    return await paso();
   } catch (error) {
-    console.error("crear-empresa: no se pudo llamar a la API", error instanceof Error ? error.name : "desconocido");
-    return { ok: false, estado: 503, error: { codigo: "ERROR_INTERNO", mensaje: "Algo falló de nuestro lado. Prueba de nuevo." }, cabeceras: new Headers() };
+    unstable_rethrow(error); // las redirecciones de Next.js no son errores
+    await reportarError(error);
+    return null;
   }
+}
+
+/** Una clave por intento de nombre: igual al reintentar el mismo, otra si cambia el nombre o la persona corrigió. */
+function claveDelIntento(semilla: string, intento: string, nombre: string): string {
+  const h = createHash("sha256").update(JSON.stringify([semilla, intento, nombre])).digest("hex");
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-");
 }
 
 /** Crea la empresa de quien tiene la sesión. Solo vuelve si algo falló: con lo escrito, para no pedirlo de nuevo. */
 export async function registrar(_previo: EstadoRegistro, datos: FormData): Promise<EstadoRegistro> {
-  const nombre = String(datos.get("empresa") ?? "");
-  const desde = datos.get("desde") === "chat" ? "chat" : "formulario";
+  const escrito = String(datos.get("empresa") ?? "");
+  const nombre = escrito.trim();
   const recibida = String(datos.get("clave") ?? "");
-  // La misma clave en el mismo intento: un doble envío no crea dos empresas.
-  const clave = ES_UUID.test(recibida) ? recibida : randomUUID();
-  const sesion = await intentar<SesionApi>("/api/v1/sesion");
+  const semilla = ES_UUID.test(recibida) ? recibida : randomUUID();
+  const conError = (error: string, clave = semilla): EstadoRegistro => ({ error, empresa: escrito, desde: datos.get("desde") === "chat" ? "chat" : "formulario", clave });
+
+  const sesion = await intentar(() => llamarApi<SesionApi>("/api/v1/sesion"));
+  if (!sesion) return conError(MENSAJE_FALLA);
   if (!sesion.ok) {
     if (sesion.estado < 500) redirect("/entrar");
-    return { error: sesion.error.mensaje, empresa: nombre, desde, clave };
+    return conError(MENSAJE_FALLA);
   }
   // Quien entró con Google o Microsoft acepta los términos en su pantalla, explícitamente (01 RF-PLAT-002.CA1).
   if (sesion.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS);
   // Ya tiene empresa (otra pestaña, o quedó creada y no se pudo abrir): se abre esa, no se crea otra.
   if (sesion.datos.empresas.length > 0) redirect("/entrar/continuar");
-  const empresa = await intentar<{ id: string }>("/api/v1/registro", {
-    metodo: "POST",
-    cuerpo: { nombre_fantasia: nombre },
-    idempotencia: clave,
-  });
+  const idempotencia = claveDelIntento(semilla, String(datos.get("intento") ?? ""), nombre);
+  const empresa = await intentar(() => llamarApi<{ id: string }>("/api/v1/registro", { metodo: "POST", cuerpo: { nombre_fantasia: nombre }, idempotencia }));
+  if (!empresa) return conError(MENSAJE_FALLA);
   if (!empresa.ok) {
-    // Un rechazo (4xx) queda guardado con su clave: el próximo intento lleva otra. Con un 5xx no se sabe si alcanzó a crearse.
-    const proxima = empresa.estado >= 400 && empresa.estado < 500 ? randomUUID() : clave;
-    return { error: empresa.error.campos?.[0]?.mensaje ?? empresa.error.mensaje, empresa: nombre, desde, clave: proxima };
+    // Con un 5xx (o en curso) no se sabe si alcanzó a crearse: el reintento lleva la misma clave. Un rechazo queda guardado con la suya, así
+    // que el próximo intento parte con otra.
+    if (empresa.estado >= 500) return conError(MENSAJE_FALLA);
+    const mensaje = empresa.error.campos?.[0]?.mensaje ?? empresa.error.mensaje;
+    return conError(mensaje, empresa.error.codigo === "IDEMPOTENCIA_EN_CURSO" ? semilla : randomUUID());
   }
-  const activa = await llamarAuth("/organization/set-active", { cuerpo: { organizationId: empresa.datos.id }, cabeceras: new Headers(await headers()) });
-  if (!activa.ok) return { error: "Tu empresa quedó creada, pero no pudimos abrirla. Vuelve a entrar.", empresa: nombre, desde, clave };
+  const cabeceras = new Headers(await headers());
+  const activa = await intentar(() => llamarAuth("/organization/set-active", { cuerpo: { organizationId: empresa.datos.id }, cabeceras }));
+  if (!activa?.ok) return conError("Tu empresa quedó creada, pero no pudimos abrirla. Vuelve a entrar.");
   const galletas = await cookies();
   copiarCookies(activa, galletas);
+  galletas.delete(COOKIE_INVITACION);
   const elegido = planElegido(galletas.get(COOKIE_PLAN_INTERES)?.value);
   if (elegido) {
-    // La portada con ?plan=… deja la solicitud real de 01 RF-PLAT-070, con el contacto de quien se registra.
-    const cookie = [cookieDe(activa), (await headers()).get("cookie") ?? ""].filter(Boolean).join("; ");
-    const solicitud = await llamarApiConCookie(cookie, "/api/v1/solicitudes_plan_pago", {
-      metodo: "POST",
-      idempotencia: randomUUID(),
-      cuerpo: { contacto_nombre: sesion.datos.usuario.nombre || "Administrador", contacto_correo: sesion.datos.usuario.correo, plan_codigo: elegido },
-    });
-    if (solicitud.ok) galletas.delete(COOKIE_PLAN_INTERES);
+    // La portada con ?plan=… deja la solicitud real de 01 RF-PLAT-070, con el contacto de quien se registra. Si falla, la empresa ya está.
+    const cookie = [cookieDe(activa), cabeceras.get("cookie") ?? ""].filter(Boolean).join("; ");
+    const solicitud = await intentar(() =>
+      llamarApiConCookie(cookie, "/api/v1/solicitudes_plan_pago", {
+        metodo: "POST",
+        idempotencia: randomUUID(),
+        cuerpo: { contacto_nombre: sesion.datos.usuario.nombre || "Administrador", contacto_correo: sesion.datos.usuario.correo, plan_codigo: elegido },
+      }),
+    );
+    if (solicitud?.ok) galletas.delete(COOKIE_PLAN_INTERES);
   }
   redirect("/arranque");
 }

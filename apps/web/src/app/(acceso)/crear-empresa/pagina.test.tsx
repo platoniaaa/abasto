@@ -9,6 +9,9 @@ vi.mock("next/navigation", () => ({
   redirect: (ruta: string) => {
     throw new Error(`REDIRECT:${ruta}`);
   },
+  unstable_rethrow: (error: unknown) => {
+    if (error instanceof Error && error.message.startsWith("REDIRECT:")) throw error;
+  },
 }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
@@ -27,21 +30,25 @@ const ANA = { correo: "ana@ejemplo.cl", nombre: "Ana", correoVerificado: true, e
 const EMPRESA = { empresa_id: "e1", nombre_fantasia: "Los Aromos" };
 const sesionApi = (cambios = {}) => ({ ok: true, datos: { usuario: { nombre: "Ana", correo: ANA.correo }, empresas: [], terminos_pendientes: false, ...cambios } });
 const consulta = vi.fn();
+const capturar = vi.hoisted(() => vi.fn());
+vi.mock("@sentry/nextjs", () => ({ captureException: capturar }));
 const PREVIO = { error: null, empresa: "", desde: null, clave: CLAVE } as const;
 
-function formulario(empresa: string) {
+function formulario(empresa: string, clave: string = CLAVE, intento = "0") {
   const datos = new FormData();
   datos.set("empresa", empresa);
-  datos.set("clave", CLAVE);
+  datos.set("clave", clave);
+  datos.set("intento", intento);
   datos.set("desde", "chat");
   return datos;
 }
 
 beforeEach(() => {
   galletas.clear();
+  capturar.mockReset();
   sesionActual.mockReset().mockResolvedValue(ANA);
   llamarApi.mockReset().mockResolvedValue(sesionApi());
-  llamarAuth.mockReset().mockResolvedValue({ ok: true });
+  llamarAuth.mockReset().mockResolvedValue({ ok: true, headers: new Headers() });
   consulta.mockReset().mockResolvedValue(Response.json({ correo: "Ana@ejemplo.cl", empresa_nombre: "Empresa Ajena" }));
   vi.stubGlobal("fetch", consulta);
 });
@@ -84,14 +91,57 @@ describe("/crear-empresa", () => {
   });
 });
 
+describe("/crear-empresa con la invitación sin revisar", () => {
+  it.each([
+    ["sin conexión", () => Promise.reject(new TypeError("fetch failed"))],
+    ["con un 503", async () => new Response("", { status: 503 })],
+  ])("%s no ofrece crear: deja reintentar o seguir sin ella, y salir", async (_, respuesta) => {
+    galletas.set("abasto_invitacion", "token-sintetico");
+    consulta.mockImplementation(respuesta);
+    const html = renderToStaticMarkup(await CrearEmpresa());
+    expect(html).toContain("No pudimos revisar tu invitación");
+    expect(html).toContain("Reintentar");
+    expect(html).toContain("Seguir sin la invitación");
+    expect(html).toContain("Salir o entrar con otra cuenta");
+    expect(html).not.toContain("Crear empresa");
+    expect(html).not.toContain("Registrar mi empresa");
+  });
+});
+
 describe("registrar", () => {
   const conRegistro = (registro: unknown) =>
     llamarApi.mockImplementation(async (ruta: string) => (ruta === "/api/v1/registro" ? registro : sesionApi()));
 
-  it("crea con la clave recibida, activa la empresa y sigue al arranque", async () => {
+  const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  const clavesEnviadas = () => llamarApi.mock.calls.filter((c) => c[0] === "/api/v1/registro").map((c) => (c[1] as { idempotencia: string }).idempotencia);
+
+  it("la clave es una por intento de nombre: igual al reintentar, otra si cambia el nombre o se corrige", async () => {
+    conRegistro({ ok: false, estado: 503, error: { codigo: "ERROR_INTERNO", mensaje: "x" } });
+    await registrar(PREVIO, formulario("Los Aromos"));
+    await registrar(PREVIO, formulario(" Los Aromos "));
+    await registrar(PREVIO, formulario("Los Alerces"));
+    await registrar(PREVIO, formulario("Los Aromos", CLAVE, "1"));
+    const [primera, reintento, otroNombre, corregida] = clavesEnviadas();
+    expect(reintento).toBe(primera);
+    expect(new Set([primera, otroNombre, corregida]).size).toBe(3);
+    for (const c of clavesEnviadas()) expect(c).toMatch(UUID);
+  });
+
+  it("una clave inventada en el formulario no llega a la API", async () => {
+    conRegistro({ ok: false, estado: 503, error: { codigo: "ERROR_INTERNO", mensaje: "x" } });
+    await registrar(PREVIO, formulario("Los Aromos", "no-es-uuid"));
+    expect(clavesEnviadas()[0]).toMatch(UUID);
+  });
+
+  it("un 409 en curso conserva la clave: el reintento recibe la empresa del primer envío", async () => {
+    conRegistro({ ok: false, estado: 409, error: { codigo: "IDEMPOTENCIA_EN_CURSO", mensaje: "Todavía se está procesando." } });
+    expect(await registrar(PREVIO, formulario("Los Aromos"))).toMatchObject({ error: "Todavía se está procesando.", clave: CLAVE });
+  });
+
+  it("crea, activa la empresa y sigue al arranque", async () => {
     conRegistro({ ok: true, datos: { id: "e1" } });
     await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:/arranque");
-    expect(llamarApi).toHaveBeenCalledWith("/api/v1/registro", { metodo: "POST", cuerpo: { nombre_fantasia: "Los Aromos" }, idempotencia: CLAVE });
+    expect(llamarApi).toHaveBeenCalledWith("/api/v1/registro", { metodo: "POST", cuerpo: { nombre_fantasia: "Los Aromos" }, idempotencia: expect.stringMatching(UUID) });
     expect(llamarAuth).toHaveBeenCalledWith("/organization/set-active", expect.objectContaining({ cuerpo: { organizationId: "e1" } }));
   });
 
@@ -106,19 +156,48 @@ describe("registrar", () => {
   });
 
   it.each([
-    [422, false],
-    [503, true],
-  ])("un %i vuelve con el error y lo escrito; conserva la clave: %s", async (estado, misma) => {
+    [422, false, "No se pudo."],
+    [503, true, "No pudimos crear tu empresa. Prueba de nuevo."],
+  ])("un %i vuelve con el error y lo escrito; conserva la clave: %s", async (estado, misma, mensaje) => {
     conRegistro({ ok: false, estado, error: { codigo: "X", mensaje: "No se pudo." } });
     const r = await registrar(PREVIO, formulario("L"));
-    expect(r).toMatchObject({ error: "No se pudo.", empresa: "L", desde: "chat" });
+    expect(r).toMatchObject({ error: mensaje, empresa: "L", desde: "chat" });
     expect(r.clave === CLAVE).toBe(misma);
   });
 
   it("con la API sin conexión conserva lo escrito y la clave", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    llamarApi.mockRejectedValue(new TypeError("fetch failed"));
-    expect(await registrar(PREVIO, formulario("Los Aromos"))).toMatchObject({ error: expect.stringContaining("Prueba de nuevo"), empresa: "Los Aromos", clave: CLAVE });
+    const falla = new TypeError("fetch failed");
+    llamarApi.mockRejectedValue(falla);
+    expect(await registrar(PREVIO, formulario("Los Aromos"))).toMatchObject({ error: "No pudimos crear tu empresa. Prueba de nuevo.", empresa: "Los Aromos", clave: CLAVE });
+    expect(capturar).toHaveBeenCalledWith(falla, expect.anything());
+  });
+
+  it("si la API se corta justo al crear también se avisa, y las redirecciones no se toman por errores", async () => {
+    const falla = new TypeError("fetch failed");
+    llamarApi.mockImplementation(async (ruta: string) => {
+      if (ruta === "/api/v1/registro") throw falla;
+      return sesionApi();
+    });
+    expect(await registrar(PREVIO, formulario("Los Aromos"))).toMatchObject({ error: "No pudimos crear tu empresa. Prueba de nuevo.", empresa: "Los Aromos" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    capturar.mockReset();
+    llamarApi.mockResolvedValue(sesionApi({ empresas: [EMPRESA] }));
+    await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:");
+    expect(capturar).not.toHaveBeenCalled();
+  });
+
+  it("si falla el pedido del plan, la empresa ya está: sigue al arranque y se avisa al monitoreo", async () => {
+    conRegistro({ ok: true, datos: { id: "e1" } });
+    galletas.set("abasto_plan_interes", "pago");
+    await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:/arranque");
+    expect(capturar).toHaveBeenCalledTimes(1);
+  });
+
+  it("al crear la empresa se olvida la invitación que no se usó", async () => {
+    conRegistro({ ok: true, datos: { id: "e1" } });
+    galletas.set("abasto_invitacion", "tok");
+    await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:/arranque");
+    expect(galletas.has("abasto_invitacion")).toBe(false);
   });
 
   it("si quedó creada pero no se abrió, lo dice y conserva la clave", async () => {

@@ -56,6 +56,9 @@ test("un nombre fuera de 2 a 80 caracteres no avanza, y corregir conserva lo esc
   expect(contenedor.querySelector("#nombre-empresa-error")?.textContent).toContain("2 a 80");
   await nombrar("Los Aromas");
   await apretar("Corregir");
+  await nombrar("Los Aromas");
+  expect(contenedor.querySelector<HTMLInputElement>("[role=group] input[name=intento]")!.value).toBe("1"); // corregir es otro intento
+  await apretar("Corregir");
   expect(contenedor.querySelector<HTMLInputElement>("#nombre-empresa")!.value).toBe("Los Aromas");
   expect(accion).not.toHaveBeenCalled();
 });
@@ -79,6 +82,18 @@ test("un error del formulario se ve en el formulario, abierto y con lo escrito",
   expect(contenedor.querySelector("details")!.open).toBe(true);
   expect(contenedor.querySelector("details [role=alert]")?.textContent).toBe("Ese nombre no se puede usar.");
   expect(campo.value).toBe("Los Aromos");
+});
+
+test("el título y el grupo de respuestas se entienden sin ver la pantalla", async () => {
+  expect(contenedor.querySelector("h1")!.textContent).toBe("Abastín: registra tu empresa");
+  const grupo = () => contenedor.querySelector("[role=group]")!.getAttribute("aria-label");
+  expect(grupo()).toBe("¿Cómo quieres partir?");
+  await apretar("Me invitaron");
+  expect(grupo()).toBe("Te invitaron");
+  await apretar("Volver");
+  await apretar("Registrar mi empresa");
+  await nombrar("Los Aromos");
+  expect(grupo()).toBe("¿La creo como Los Aromos?");
 });
 
 test("«Me invitaron» explica cómo seguir y deja volver", async () => {

@@ -23,6 +23,7 @@ export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: {
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [whatsappOmitido, setWhatsappOmitido] = useState(false);
+  const redaccion = (p: Pregunta) => (empresa === null ? (p.textoSinNombre ?? p.texto) : p.texto);
   const pendientes = PREGUNTAS.filter((p) => !guardadas[p.codigo] && !saltadas.includes(p.codigo));
   const actual = pendientes[0];
   const respondidas = PREGUNTAS.filter((p) => guardadas[p.codigo] || saltadas.includes(p.codigo));
@@ -63,13 +64,13 @@ export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: {
       </div>
       {respondidas.slice(-3).map((p) => (
         <div key={p.codigo} className="arranque">
-          <div className="msg aba"><span className="quien">Abastín</span><p>{p.texto}</p></div>
+          <div className="msg aba"><span className="quien">Abastín</span><p>{redaccion(p)}</p></div>
           <div className="msg yo">{guardadas[p.codigo] ? textoDe(p, guardadas[p.codigo]) : `Lo salto. ${p.siNoResponde}`}</div>
         </div>
       ))}
       {actual ? (
         <>
-          <div className="msg aba"><span className="quien">Abastín</span><p>{actual.texto}</p></div>
+          <div className="msg aba"><span className="quien">Abastín</span><p>{redaccion(actual)}</p></div>
           <form className="propuesta form-col" key={actual.codigo} onSubmit={enviar}>
             {actual.campos.map((c) => (
               <div className="campo" key={c.nombre}>

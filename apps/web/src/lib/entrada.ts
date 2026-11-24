@@ -4,6 +4,7 @@ import "server-only";
 import { type RespuestaApi, crearClienteApi, type OpcionesLlamada } from "./api";
 import { copiarCookies, llamarAuth } from "./auth/manejador";
 import { obtenerAuth } from "./auth/servidor";
+import { COOKIE_INVITACION, invitacionDeLaPersona } from "./invitacion";
 
 export type SesionApi = {
   usuario: { id: string; nombre: string | null; correo: string; es_super_admin?: boolean };
@@ -22,7 +23,10 @@ export type SesionApi = {
   terminos_version_vigente: string;
 };
 
-type Galletas = Parameters<typeof copiarCookies>[1];
+type Galletas = Parameters<typeof copiarCookies>[1] & {
+  get(nombre: string): { value: string } | undefined;
+  delete(nombre: string): unknown;
+};
 
 /** Llama a la API con la cookie recién emitida: en esta misma petición `headers()` todavía no la trae. */
 function clienteConCookie(cookie: string): <T>(ruta: string, opciones?: OpcionesLlamada) => Promise<RespuestaApi<T>> {
@@ -42,12 +46,26 @@ export function cookieDe(respuesta: Response): string {
   return respuesta.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 }
 
-/** Activa la empresa de la persona, si tiene, y devuelve la ruta de destino. */
+/** La invitación que abrió antes de entrar, solo si sirve y es para su correo verificado; una que no es suya se olvida. */
+async function invitacionParaSeguir(cookie: string, galletas: Galletas): Promise<string | null> {
+  const token = galletas.get(COOKIE_INVITACION)?.value;
+  if (!token) return null;
+  const sesion = await obtenerAuth().auth.api.getSession({ headers: new Headers({ cookie }) });
+  if (!sesion) return null;
+  const invitacion = await invitacionDeLaPersona(token, { correo: sesion.user.email, correoVerificado: sesion.user.emailVerified });
+  if (invitacion.tipo === "ajena") galletas.delete(COOKIE_INVITACION);
+  // Si la consulta falló, la cookie queda: quien no tiene empresa la vuelve a intentar en /crear-empresa.
+  return invitacion.tipo === "suya" ? invitacion.destino : null;
+}
+
+/** La invitación abierta, si es suya; si no, activa la empresa de la persona, si tiene, y devuelve la ruta de destino. */
 export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas): Promise<string> {
   const llamar = clienteConCookie(cookie);
   const sesion = await llamar<SesionApi>("/api/v1/sesion");
   if (!sesion.ok) return "/entrar?error=sesion";
   if (sesion.datos.usuario.es_super_admin) return "/plataforma"; // el fundador no pertenece a empresas (01 RF-ADM-001)
+  const invitacion = await invitacionParaSeguir(cookie, galletas);
+  if (invitacion) return invitacion;
   const empresaId = sesion.datos.empresa_sugerida_id ?? sesion.datos.empresas[0]?.empresa_id;
   if (!empresaId) return "/crear-empresa";
   const conCookie = new Headers(cabeceras);
@@ -65,10 +83,10 @@ export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, gall
 export const RUTA_ACEPTAR_TERMINOS = "/aceptar-terminos";
 
 /**
- * Después de entrar con un proveedor (o de aceptar los términos): términos pendientes primero; después la invitación abierta, si hay,
- * y si no el mismo camino que el ingreso con contraseña. Solo devuelve rutas internas.
+ * Después de entrar con un proveedor (o de aceptar los términos): términos pendientes primero y después el mismo camino que el ingreso con
+ * contraseña. Solo devuelve rutas internas.
  */
-export async function seguirTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas, invitacion: string | null): Promise<string> {
+export async function seguirTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas): Promise<string> {
   let sesion: RespuestaApi<SesionApi>;
   try {
     sesion = await llamarApiConCookie<SesionApi>(cookie, "/api/v1/sesion");
@@ -77,5 +95,5 @@ export async function seguirTrasEntrar(cookie: string, cabeceras: Headers, galle
   }
   if (!sesion.ok) return "/entrar?error=sesion";
   if (sesion.datos.terminos_pendientes) return RUTA_ACEPTAR_TERMINOS;
-  return invitacion ?? (await destinoTrasEntrar(cookie, cabeceras, galletas));
+  return destinoTrasEntrar(cookie, cabeceras, galletas);
 }

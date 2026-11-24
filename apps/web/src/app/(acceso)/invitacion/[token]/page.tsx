@@ -6,11 +6,10 @@ import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../../lib/auth/manejador";
-import { obtenerAuth } from "../../../../lib/auth/servidor";
 import { sesionActual } from "../../../../lib/auth/sesion";
-import { COOKIE_INVITACION } from "../../../../lib/invitacion";
-
-type InvitacionPublica = { correo: string; rol: string; empresa_nombre: string; invitada_por_nombre: string | null; vence_en: string };
+import { COOKIE_INVITACION, consultarInvitacion, esParaLaPersona } from "../../../../lib/invitacion";
+import { salir } from "../../../(app)/acciones";
+import { seguirSinUnirme } from "../acciones";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
 const QUE_HACE: Record<string, string> = {
@@ -19,36 +18,17 @@ const QUE_HACE: Record<string, string> = {
   encargado_sucursal: "Vas a poder ver las sugerencias de tus sucursales y registrar lo que llega de los proveedores.",
 };
 
-/** `/consultar` es pública: el token va en el cuerpo y es su único control (07 RF-API-008; T12-1). */
-async function consultar(token: string): Promise<{ ok: true; datos: InvitacionPublica } | { ok: false; mensaje: string }> {
-  const { config } = obtenerAuth();
-  const r = await fetch(`${config.urlApi}/api/v1/invitaciones/consultar`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ token }),
-    cache: "no-store",
-  });
-  const cuerpo = (await r.json().catch(() => null)) as (InvitacionPublica & { error?: { mensaje?: string } }) | null;
-  if (r.ok && cuerpo) return { ok: true, datos: cuerpo };
-  return { ok: false, mensaje: cuerpo?.error?.mensaje ?? "Esta invitación ya no sirve. Pídele a quien te invitó que la reenvíe." };
-}
-
 async function recordar(token: string, destino: string) {
   "use server";
   (await cookies()).set(COOKIE_INVITACION, token, { httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600, path: "/" });
   redirect(destino);
 }
 
-/** La persona no quiere unirse ahora: se olvida el enlace en este navegador (la invitación sigue vigente en su correo). */
-async function seguirSinUnirme() {
-  "use server";
-  (await cookies()).delete(COOKIE_INVITACION);
-  redirect("/crear-empresa");
-}
-
 async function unirme(token: string) {
   "use server";
   const r = await llamarApi<{ empresa_id: string }>("/api/v1/invitaciones/aceptar", { metodo: "POST", cuerpo: { token }, idempotencia: randomUUID() });
+  // El mensaje de este error trae el correo invitado: la página ya dice, sin él, que no es para esta cuenta.
+  if (!r.ok && r.error.codigo === "CORREO_NO_COINCIDE") redirect(`/invitacion/${token}`);
   if (!r.ok) redirect(`/invitacion/${token}?error=${encodeURIComponent(r.error.mensaje)}`);
   const galletas = await cookies();
   galletas.delete(COOKIE_INVITACION);
@@ -57,22 +37,62 @@ async function unirme(token: string) {
   redirect("/inicio?bienvenida=1");
 }
 
+function Seguir({ texto }: { texto: string }) {
+  return (
+    <form action={seguirSinUnirme}>
+      <button className="link-boton" type="submit">
+        {texto}
+      </button>
+    </form>
+  );
+}
+
 export default async function Invitacion({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ error?: string }> }) {
   const { token } = await params;
   const { error } = await searchParams;
-  const invitacion = /^[A-Za-z0-9_-]+$/.test(token) ? await consultar(token) : { ok: false as const, mensaje: "El enlace no es válido." };
-  if (!invitacion.ok) {
+  const [consulta, sesion] = await Promise.all([consultarInvitacion(token), sesionActual()]);
+  const salida = sesion ? <Seguir texto="Seguir con mi cuenta" /> : <Link href="/entrar">Ir a entrar</Link>;
+  if (consulta.estado === "sin_respuesta") {
     return (
       <>
-        <h1>La invitación no sirve</h1>
-        <p>{invitacion.mensaje}</p>
-        <Link href="/entrar">Ir a entrar</Link>
+        <h1>No pudimos revisar tu invitación</h1>
+        <p>Puede ser algo pasajero. Espera un momento y prueba de nuevo.</p>
+        <div className="form-col">
+          <a className="btn" href={`/invitacion/${encodeURIComponent(token)}`}>
+            Reintentar
+          </a>
+          {salida}
+        </div>
       </>
     );
   }
-  const i = invitacion.datos;
-  const sesion = await sesionActual();
-  const otraCuenta = sesion && sesion.correo.toLowerCase() !== i.correo.toLowerCase();
+  if (consulta.estado === "no_sirve") {
+    return (
+      <>
+        <h1>La invitación no sirve</h1>
+        <p>{consulta.mensaje}</p>
+        {salida}
+      </>
+    );
+  }
+  const i = consulta.datos;
+  // Con otra cuenta no se muestra nada de la invitación: ni la empresa, ni quién invitó, ni el correo invitado.
+  if (sesion && !esParaLaPersona(i, sesion)) {
+    return (
+      <>
+        <h1>Esta invitación no es para esta cuenta</h1>
+        <p>Entraste como {sesion.correo}. Si la invitación es tuya, sal, abre de nuevo su enlace y entra con el correo al que te llegó.</p>
+        <div className="form-col">
+          {salida}
+          <form action={salir}>
+            <button className="link-boton" type="submit">
+              Salir o entrar con otra cuenta
+            </button>
+          </form>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <h1>Te invitaron a {i.empresa_nombre}</h1>
@@ -85,23 +105,14 @@ export default async function Invitacion({ params, searchParams }: { params: Pro
           {error}
         </div>
       )}
-      {sesion && !otraCuenta && (
+      {sesion && (
         <div className="form-col">
           <form action={unirme.bind(null, token)}>
             <button className="btn" type="submit">
               Unirme a {i.empresa_nombre}
             </button>
           </form>
-          <form action={seguirSinUnirme}>
-            <button className="link-boton" type="submit">
-              Ahora no, seguir sin unirme
-            </button>
-          </form>
-        </div>
-      )}
-      {otraCuenta && (
-        <div className="aviso alerta" role="status">
-          <p>Entraste como {sesion.correo}, pero la invitación es para {i.correo}. Cierra tu sesión y entra con ese correo.</p>
+          <Seguir texto="Ahora no, seguir sin unirme" />
         </div>
       )}
       {!sesion && (
