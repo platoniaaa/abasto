@@ -35,6 +35,9 @@ type Plan = {
   enlace_agenda: string | null;
   transferencia_pendiente: Pendiente | null;
   transferencia_datos: string | null;
+  transferencia_monto: string | null;
+  transferencia_referencia: string | null;
+  transferencia_comprobante: string | null;
 };
 type Acceso = {
   id: string;
@@ -169,10 +172,16 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         {plan.transferencia_pendiente && (
           <div className="aviso info" role="status">
             <p>
-              Tu plan {NOMBRE_PLAN[plan.transferencia_pendiente.plan_codigo] ?? plan.transferencia_pendiente.plan_codigo} ya está activo. Falta que confirmemos tu transferencia
+              Activamos tu plan {NOMBRE_PLAN[plan.transferencia_pendiente.plan_codigo] ?? plan.transferencia_pendiente.plan_codigo}. Falta que confirmemos tu transferencia
               (antes del {fecha(plan.transferencia_pendiente.transferencia_confirmar_antes_de)}).
             </p>
+            {plan.transferencia_monto && (
+              <p>
+                Monto: <strong>{plan.transferencia_monto}</strong>. Referencia: <strong>{plan.transferencia_referencia}</strong>.
+              </p>
+            )}
             {plan.transferencia_datos && <p className="pre-linea">{plan.transferencia_datos}</p>}
+            {plan.transferencia_comprobante && <p>Envía el comprobante a {plan.transferencia_comprobante}.</p>}
           </div>
         )}
         {plan.puede_pedir_pago && (

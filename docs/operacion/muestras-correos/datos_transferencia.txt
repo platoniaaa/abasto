@@ -2,15 +2,12 @@ Asunto: Datos para pagar tu plan Crecimiento de Abasto
 
 Hola Ana:
 
-Gracias por contratar el plan Crecimiento para Ferretería Los Aromos SpA.
+Tu plan Crecimiento de Ferretería Los Aromos SpA ya está activo. ¡Gracias por contratarlo!
 
-Monto a pagar: $95.200 IVA incluido (mensual).
+Monto a pagar: $80.000 + IVA al mes.
 Paga por transferencia antes del 27-11-2026:
 
-Banco: Banco de Ejemplo
-Titular: Abasto SpA (ejemplo)
-RUT: 11.111.111-1
-Cuenta: Cuenta corriente 000-00000-00
+Banco: Banco de Ejemplo · Titular: Abasto SpA (ejemplo) · RUT: 11.111.111-1 · Cuenta corriente: 000-00000-00
 Referencia: AB-2026-0042
 
 Envía el comprobante a pagos@abasto.example. Te avisamos apenas registremos el pago.

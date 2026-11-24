@@ -17,6 +17,7 @@ _IF_MATCH = {"If-Match": '"1"'}
 
 RUTAS_DEL_PANEL: list[tuple[str, str, dict[str, Any] | None]] = [
     ("POST", f"/api/v1/plataforma/solicitudes_plan_pago/{_ID}/activar", {"forma_cobro": "transferencia"}),
+    ("POST", f"/api/v1/plataforma/solicitudes_plan_pago/{_ID}/corregir_transferencia", {"motivo": "prueba"}),
     ("POST", f"/api/v1/plataforma/solicitudes_plan_pago/{_ID}/integrar", None),
     ("POST", f"/api/v1/plataforma/empresas/{_ID}/plan", {"codigo": "pago"}),
     ("POST", f"/api/v1/plataforma/empresas/{_ID}/suspender", {"motivo": "prueba"}),

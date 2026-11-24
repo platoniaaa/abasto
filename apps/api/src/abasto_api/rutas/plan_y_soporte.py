@@ -24,7 +24,12 @@ from abasto_api.permisos import Accion
 from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
 from abasto_api.plataforma import correos, correos_reunion, de_la_empresa, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
-from abasto_api.trabajos.correos_ciclo import avisar_evento
+from abasto_api.trabajos.correos_ciclo import (
+    CORREO_COMPROBANTE,
+    avisar_evento,
+    monto_primer_pago,
+    referencia_de,
+)
 
 enrutador = APIRouter(tags=["plan_y_soporte"])
 _idem = con_idempotencia(contexto_de_empresa)
@@ -130,6 +135,9 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         "enlace_agenda": condiciones["enlace_agenda"],
         "transferencia_pendiente": pendiente,
         "transferencia_datos": condiciones["transferencia_datos"] if pendiente else None,
+        "transferencia_monto": monto_primer_pago(pendiente["condiciones"], pendiente["periodicidad"]) if pendiente else None,
+        "transferencia_referencia": referencia_de(pendiente["id"]) if pendiente else None,
+        "transferencia_comprobante": CORREO_COMPROBANTE if pendiente else None,
     }
 
 
@@ -179,9 +187,10 @@ async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[Cla
         )
     resumen = texto_condiciones(cuerpo.plan_codigo, cuerpo.periodicidad, hecha["condiciones"])
     if hecha["estado"] == "activo":
-        detalle = f"{resumen}. El plan ya está activo; falta confirmar el pago por transferencia."
-        if hecha["transferencia_datos"]:
-            detalle += f"\n\nDatos para transferir:\n{hecha['transferencia_datos']}"
+        detalle = (
+            f"{resumen}. El plan ya está activo; falta confirmar el pago por transferencia: los datos para transferir están en "
+            "Plan y soporte."
+        )
         titulos = ("Nueva contratación por confirmar", "Contrataste Abasto")
     else:
         if cuerpo.fecha_puesta_en_marcha:
