@@ -19,10 +19,12 @@ import {
 } from "../../../../lib/plataforma";
 import {
   cambiarPlanEmpresa,
+  cancelarBorradoEmpresa,
   entrarEnSoporte,
   extenderPrueba,
   guardarIntegracion,
   pedirAcceso,
+  programarBorradoEmpresa,
   reactivarEmpresa,
   registrarContactoDirecto,
   suspenderEmpresa,
@@ -411,6 +413,52 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
               Reactivar la empresa
             </button>
           </form>
+        )}
+      </section>
+
+      <section className="tarjeta mb" aria-labelledby="t-borrado">
+        <h2 id="t-borrado">Borrado de la empresa</h2>
+        {e.estado === "por_eliminar" ? (
+          <>
+            <p>
+              La {e.eliminacion_pedida_por_tipo === "super_admin" ? "programaste tú a pedido escrito" : "pidió un Administrador"} el{" "}
+              {fechaHora(e.eliminacion_pedida_en)}. Los datos se borran el <strong>{fechaHora(e.eliminacion_programada_en)}</strong> y no se puede
+              deshacer. Hasta entonces nadie de la empresa entra.
+            </p>
+            {e.estado_antes_de_eliminar === "suspendida" && <p className="sec">Estaba suspendida: al cancelar vuelve suspendida.</p>}
+            <form className="form-grid" action={cancelarBorradoEmpresa.bind(null, id, e.revision)}>
+              <CampoCodigo id="codigo-cancelar-borrado" ayuda="Cancelar el borrado pide el código de tu segunda clave." />
+              <div>
+                <button className="btn peq" type="submit">
+                  Cancelar el borrado
+                </button>
+              </div>
+            </form>
+          </>
+        ) : (
+          <details>
+            <summary>Programar el borrado a pedido escrito de la empresa</summary>
+            <form className="form-grid mt" action={programarBorradoEmpresa.bind(null, id, e.revision)}>
+              <div className="campo">
+                <label htmlFor="bo-m">Motivo</label>
+                <input id="bo-m" name="motivo" required minLength={3} maxLength={300} />
+              </div>
+              <div className="campo">
+                <label htmlFor="bo-r">Referencia del pedido escrito (sin direcciones de correo)</label>
+                <input id="bo-r" name="referencia_pedido_escrito" required minLength={3} maxLength={300} placeholder="Correo del 30-10-2026 de su Administradora" />
+              </div>
+              <div className="campo">
+                <label htmlFor="bo-n">Escribe el nombre tal como aparece: {e.nombre_fantasia}</label>
+                <input id="bo-n" name="confirmacion_nombre" required maxLength={80} autoComplete="off" />
+              </div>
+              <CampoCodigo id="codigo-borrado" ayuda="Programar el borrado pide el código de tu segunda clave." />
+              <div>
+                <button className="btn peligro peq" type="submit">
+                  Programar el borrado
+                </button>
+              </div>
+            </form>
+          </details>
         )}
       </section>
 

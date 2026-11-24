@@ -102,6 +102,8 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   const datos = await llamarApi<SesionApi>("/api/v1/sesion");
   if (!datos.ok || !datos.datos.empresa_activa) redirect("/entrar?error=sesion");
   const empresa: EmpresaConFunciones = datos.datos.empresa_activa;
+  // 01 RF-PLAT-082.CA1: por eliminar, la única pantalla es la de cancelación (con la descarga de los datos).
+  if (empresa.estado === "por_eliminar") redirect("/empresa-por-eliminar");
   const esAdmin = puede("soporte.autorizar", empresa.rol as Actor);
   // Antes de pedirle nada más a la API: sin la segunda clave, la API responde SEGUNDO_FACTOR_REQUERIDO a un Administrador (B10).
   if (debeActivarSegundaClave({ ...sesion, esAdministrador: esAdmin })) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`);
