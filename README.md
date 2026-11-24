@@ -155,7 +155,7 @@ Con la base levantada, en PowerShell: `powershell -ExecutionPolicy Bypass -File 
 
 **Lanzador de doble clic.** `infra/local/levantar_abasto.cmd` abre su propia ventana y levanta, en orden, el PostgreSQL de este worktree (`postgres.exe` directo, en el `BD_PUERTO` de `.env`), la API en 8010, el trabajador y la web en 3010; compila la web si no hay compilación. Lo que ya escucha no se vuelve a levantar. Como no dependen de la sesión de Claude ni de otra terminal, siguen corriendo al cerrar la ventana. Para recompilar: `levantar_abasto.cmd -Construir` desde una terminal. Registros en `.local/logs` y `.local/pg`.
 
-**Abastin.** Lee `ANTHROPIC_API_KEY` del entorno de la API; la clave nunca va en un archivo. En esa misma terminal: `$env:ANTHROPIC_API_KEY = "<tu clave>"`, detén el proceso de 8010 y vuelve a correr el script. Sin clave, el panel muestra un aviso y el resto funciona.
+**Abastin.** Usa Claude o Gemini según `ABASTO_IA_PROVEEDOR` (vacía = Claude; `docs/operacion/puesta-en-linea.md` §9 bis). Lee `ANTHROPIC_API_KEY` (o `GEMINI_API_KEY`) del entorno de la API; la clave nunca va en un archivo. En esa misma terminal: `$env:ANTHROPIC_API_KEY = "<tu clave>"`, detén el proceso de 8010 y vuelve a correr el script. Sin clave, el panel muestra un aviso y el resto funciona.
 
 `node pruebas_e2e/recorrido_cliente_local.mjs` recorre todo en un navegador (`BASE`, `CAPTURAS`).
 

@@ -96,6 +96,7 @@ def ordenes_de(
                     "infra/seeds/pruebas",
                     "infra/local/pruebas",
                     "infra/escala/pruebas",
+                    "infra/examen_ia/pruebas",
                     "infra/respaldo/pruebas",
                     "infra/whatsapp/pruebas",
                     "--ignore=infra/ci/pruebas/seguridad",

@@ -150,7 +150,8 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
    | `ABASTO_CORREO_REMITENTE` | `Abasto <avisos@abastoapp.cl>` |
    | `ABASTO_CORREO_RESPONDER_A`, `ABASTO_CORREO_REMITENTE_ABASTIN`, `ABASTO_CORREO_REMITENTE_FACTURACION`, `ABASTO_CORREO_PEDIDOS` | Ya vienen en el blueprint: `soporte@abastoapp.cl`, `Abastín de Abasto <abastin@abastoapp.cl>`, `Abasto <facturacion@abastoapp.cl>`, `pedidos@abastoapp.cl` (la OC sale como «<Empresa> vía Abasto <pedidos@…>» y responde al comprador) |
    | `CORREO_CLAVE_TRABAJADOR` | Clave de Resend del paso 7 («trabajador») |
-   | `ANTHROPIC_API_KEY` | Clave del paso 9 |
+   | `ANTHROPIC_API_KEY` | Clave del paso 9 (solo si Abastín usa Claude) |
+   | `ABASTO_IA_PROVEEDOR`, `ABASTO_IA_MODELO`, `GEMINI_API_KEY` | Vacías = Claude; para Gemini, paso 9 bis |
    | `ABASTO_CANALES_PROVEEDOR`, `WHATSAPP_*`, `TEAMS_*` | **Vacías** por ahora (ver `activar-whatsapp.md`) |
 
    En el servicio `abasto-api` → *Environment*: las de «RENDER > abasto-api», más `ABASTO_WEB_ORIGEN` =
@@ -257,6 +258,63 @@ Microsoft (opcional, más adelante): redirección `https://abastoapp.cl/api/auth
 
 ---
 
+## 9 bis. Gemini en vez de Claude (opcional)
+
+Abastín usa la IA que digan estas variables. **Vacías = Claude**, como siempre. Las mismas en la API y el trabajador:
+
+| Variable | Valor |
+|---|---|
+| `ABASTO_IA_PROVEEDOR` | `claude` (o vacía) o `gemini` |
+| `ABASTO_IA_MODELO` | vacía = `claude-sonnet-5-5` o `gemini-3.8-flash`. También: `claude-opus-5-5`, `gemini-3.6-flash`, `gemini-3.5-flash-lite` |
+| `ANTHROPIC_API_KEY` | Solo si el proveedor es Claude (paso 9) |
+| `GEMINI_API_KEY` | Solo si el proveedor es Gemini [SECRETO] |
+
+- Un proveedor o modelo que no está en la lista, o la clave que falta: la API arranca igual y Abastín dice que no está disponible
+  por ahora; el registro nombra la variable con el problema, nunca su valor. Otro modelo no se acepta hasta anotar su precio en
+  `apps/api/src/abasto_api/abastin/precios.py`: sin precio no hay tope.
+- Antes de pegar las variables: `uv run python -m infra.produccion.revisar_entorno api <archivo>` exige la clave del elegido.
+- Para volver a Claude: `ABASTO_IA_PROVEEDOR=claude`, `ABASTO_IA_MODELO` vacía, y vuelve a desplegar.
+- Antes de cambiar, corre el examen en tu equipo con tu clave (cuesta plata, nunca corre en CI):
+  `powershell -File infra/local/py.ps1 -m infra.examen_ia.examen --confirmo-gasto --tope-usd 1` (con cuota gratis,
+  `--pausa-segundos 15`). Cambiar de modelo exige pasar la evaluación (05 RF-ABA-121); este examen es la base, no la reemplaza.
+
+**Precios** (USD por millón de tokens; entrada / salida con razonamiento / lectura de caché), página oficial, 24-11-2026:
+
+| Modelo | Hasta 31-12-2026 | Desde 01-01-2027 |
+|---|---|---|
+| `gemini-3.8-flash` y `gemini-3.6-flash` | 0,75 / 3,75 / 0,075 | 1,50 / 7,50 / 0,15 |
+| `gemini-3.5-flash-lite` | 0,30 / 2,50 / 0,03 | igual |
+
+El tope por empresa cuenta estos precios aunque la clave sea gratis. `gemini-2.5-flash` no se ofrece: Google lo da por obsoleto.
+
+### Privacidad: revisar antes de usar datos reales
+
+Con la cuota **gratis** solo se usan datos inventados. Según los términos de Google (vigentes desde el 23-03-2026), lo que se envía
+sin pagar sirve para mejorar sus productos, lo pueden leer personas, y Google pide no mandar información sensible, confidencial ni
+personal. En el plan de pago no se usa para mejorar productos y rige su acuerdo de tratamiento de datos.
+
+- [ ] La clave es de un proyecto de Google Cloud **con facturación activa** (es lo que Google considera servicio pagado) y solo se
+      usa para esto, con un tope de gasto en Google. Confirma en AI Studio que el proyecto aparece como pagado.
+- [ ] Registros: en proyectos creados desde el 26-10-2026, Google guarda las llamadas de `generateContent` por defecto, hasta 55
+      días. Apágalos en AI Studio → *Logs* o baja el plazo a 7 días, y no compartas *datasets* ni entres al *Contributor Tier*.
+- [ ] Google puede guardar de forma transitoria en cualquier país donde tenga instalaciones: revisar con 06 (EE.UU.) y la Ley 21.719.
+- [ ] Aceptar el acuerdo de tratamiento de datos de Google y guardar copia.
+- [ ] Agregar a Google en `apps/web/src/legal/subencargados.ts` y en la política de privacidad (hoy solo está Anthropic), avisar a
+      los clientes con el plazo que prometen esas páginas y revisarlo con el abogado.
+- [ ] Servir a personas en el EEE, Suiza o el Reino Unido exige el plan de pago.
+
+Fuentes (24-11-2026; `ai.google.dev` redirige a `aistudio.google.com`): <https://ai.google.dev/gemini-api/docs/models>,
+<https://aistudio.google.com/docs/models/gemini-3.8-flash>, <https://ai.google.dev/gemini-api/docs/pricing>,
+<https://ai.google.dev/gemini-api/terms>, <https://aistudio.google.com/docs/logs-policy.md>,
+<https://aistudio.google.com/docs/function-calling.md?generate-content=true>,
+<https://aistudio.google.com/docs/thought-signatures.md?generate-content=true>,
+<https://aistudio.google.com/docs/thinking.md?generate-content=true>,
+<https://aistudio.google.com/api-reference/generate-content.md>, <https://aistudio.google.com/docs/interactions>.
+Sin confirmar con una llamada real: que `modelVersion` venga igual al nombre pedido (si no, se cobra al precio más caro, 5 / 25),
+los límites de la cuota gratis y la zona horaria del alza de precios.
+
+---
+
 ## 10. Monitoreo gratis (10 minutos)
 
 1. <https://uptimerobot.com> → cuenta **Free** → *Add New Monitor*:
@@ -322,7 +380,8 @@ claves largas y distintas, correo real por Resend y nada simulado). Lo que cambi
    | `ABASTO_WEB_JWKS_URL` | `https://abastoapp.cl/api/auth/jwks` |
    | `ABASTO_CORREO_REMITENTE` | `Abasto <avisos@abastoapp.cl>` |
    | `CORREO_CLAVE_TRABAJADOR` | Clave de Resend «trabajador» (paso 7) |
-   | `ANTHROPIC_API_KEY` | Clave del paso 9 |
+   | `ANTHROPIC_API_KEY` | Clave del paso 9 (solo si Abastín usa Claude) |
+   | `ABASTO_IA_PROVEEDOR`, `ABASTO_IA_MODELO`, `GEMINI_API_KEY` | Vacías = Claude; para Gemini, paso 9 bis |
    | `ABASTO_CANALES_PROVEEDOR`, `WHATSAPP_*`, `TEAMS_*` | **Vacías** por ahora |
 
    Ya vienen escritas en el Blueprint: `ABASTO_AMBIENTE=produccion`, `TRABAJADOR_EN_PROCESO=si`, `ABASTO_CORREO_PROVEEDOR=resend`,

@@ -1,5 +1,5 @@
 # Deja la API en 8020 y la web en 3020 (copia de levantar_3010.ps1 para un segundo worktree) corriendo desacopladas, con BETTER_AUTH_URL coherente. No toca .env.
-# La clave de Abastín, si está, se hereda del entorno: $env:ANTHROPIC_API_KEY = "..." antes de correr este archivo.
+# La clave de Abastín, si está, se hereda del entorno: $env:ANTHROPIC_API_KEY = "..." (o ABASTO_IA_PROVEEDOR = "gemini" y GEMINI_API_KEY) antes de correr este archivo.
 # Uso, desde la raíz: powershell -File infra/local/levantar_3020.ps1 [-Construir]
 param([switch]$Construir)
 $raiz = (Resolve-Path "$PSScriptRoot\..\..").Path
@@ -8,10 +8,10 @@ $cambios = @{
   PORT = "8020"; BETTER_AUTH_URL = "http://localhost:3020"; API_URL = "http://localhost:8020"; ABASTO_WEB_URL = "http://localhost:3020"
   ABASTO_WEB_ORIGEN = "http://localhost:3020"; ABASTO_WEB_JWKS_URL = "http://localhost:3020/api/auth/jwks"; ABASTO_VERSION = "local"
   # Sin clave, Abastín responde con el cliente simulado de ambiente local: el recorrido no llama a la API real.
-  ABASTO_ABASTIN_SIMULADO = $(if ($env:ANTHROPIC_API_KEY) { "0" } else { "1" })
+  ABASTO_ABASTIN_SIMULADO = $(if ($env:ANTHROPIC_API_KEY -or $env:GEMINI_API_KEY) { "0" } else { "1" })
 }
 foreach ($linea in Get-Content .env) {
-  if ($linea -match '^([A-Z0-9_]+)=(.*)$' -and $Matches[1] -ne 'ANTHROPIC_API_KEY') {
+  if ($linea -match '^([A-Z0-9_]+)=(.*)$' -and $Matches[1] -notin 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'ABASTO_IA_PROVEEDOR', 'ABASTO_IA_MODELO') {
     [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), 'Process')
   }
 }
