@@ -8,6 +8,7 @@ import dataclasses
 import json
 import re
 import secrets
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from email import message_from_bytes
 from uuid import UUID
@@ -289,7 +290,7 @@ def _solicitud_activa(
     confirmada: bool,
     plan: str = "una_sucursal",
     periodicidad: str = "mensual",
-    condiciones: dict[str, object] | None = None,
+    condiciones: Mapping[str, object] | None = None,
 ) -> UUID:
     with psycopg.connect(admin, autocommit=True) as conexion, conexion.transaction():
         fijar_contexto(conexion, empresa_id=empresa_id)
