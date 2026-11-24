@@ -306,14 +306,19 @@ async def activar(
             limites_propios=limites or None,
             motivo=(cuerpo.motivo or "").strip() or None,
         )
-        empresa_id = (
-            await sesion.execute(text("SELECT empresa_id FROM abasto.solicitud_plan_pago WHERE id = :id"), {"id": solicitud_id})
-        ).scalar_one()
-    # Sin transferencia por confirmar (factura o precio 0), el trabajo no manda nada.
-    await avisar_evento(
+        activada = (
+            await sesion.execute(
+                text(
+                    "SELECT empresa_id, plan_codigo, transferencia_confirmar_antes_de IS NOT NULL AS por_cobrar "
+                    "FROM abasto.solicitud_plan_pago WHERE id = :id"
+                ),
+                {"id": solicitud_id},
+            )
+        ).one()
+    avisados = activada.por_cobrar and await avisar_evento(
         getattr(solicitud.app.state, "cola", None),
         "contratacion_transferencia",
-        empresa_id=UUID(str(empresa_id)),
+        empresa_id=UUID(str(activada.empresa_id)),
         referencia_id=solicitud_id,
     )
     await correos.avisar_solicitud(
@@ -321,7 +326,8 @@ async def activar(
         solicitud_id,
         al_fundador="Activaste el plan",
         al_cliente="Tu plan de Abasto está activo",
-        detalle="Terminamos la puesta en marcha: tu plan quedó activo.",
+        detalle=f"Terminamos la puesta en marcha: tu plan {_NOMBRE_PLAN[activada.plan_codigo]} quedó activo.",
+        administradores_avisados=avisados,
     )
     return {"plan_asignado_id": plan_id}
 
@@ -504,7 +510,7 @@ async def confirmar_transferencia(
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
         fila = await panel.confirmar_transferencia(sesion, solicitud_id, identidad.usuario_id)
-    await avisar_evento(
+    avisados = await avisar_evento(
         getattr(solicitud.app.state, "cola", None),
         "pago_recibido",
         empresa_id=UUID(str(fila["empresa_id"])),
@@ -516,6 +522,7 @@ async def confirmar_transferencia(
         al_fundador="Confirmaste la transferencia",
         al_cliente="Recibimos tu pago",
         detalle="Confirmamos tu transferencia. ¡Gracias!",
+        administradores_avisados=avisados,
     )
 
 
@@ -630,12 +637,13 @@ async def cambiar_plan(
         )
     await resumen.refrescar_una(solicitud.app.state.motores.api, empresa_id, identidad.contexto.solicitud_id)
     plan = f"Plan {_NOMBRE_PLAN[cuerpo.plan_codigo]}. " if cuerpo.plan_codigo else ""
+    cobro = "Desde ahora el cobro es con factura. " if cuerpo.forma_cobro == "factura" else ""
     await correos.avisar(
         solicitud,
         empresa_id,
         al_fundador="Cambiaste el plan o las condiciones",
         al_cliente="Cambiaron las condiciones de tu plan",
-        detalle=f"{plan}{cuerpo.motivo.strip()}",
+        detalle=f"{plan}{cobro}{cuerpo.motivo.strip()}",
         entidad=FILA_PLAN_ASIGNADO,
         entidad_id=nuevo,
     )

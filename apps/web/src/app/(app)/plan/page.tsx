@@ -172,7 +172,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         {plan.transferencia_pendiente && (
           <div className="aviso info" role="status">
             <p>
-              Tu plan {NOMBRE_PLAN[plan.transferencia_pendiente.plan_codigo] ?? plan.transferencia_pendiente.plan_codigo} ya está activo. Falta que confirmemos tu transferencia
+              Activamos tu plan {NOMBRE_PLAN[plan.transferencia_pendiente.plan_codigo] ?? plan.transferencia_pendiente.plan_codigo}. Falta que confirmemos tu transferencia
               (antes del {fecha(plan.transferencia_pendiente.transferencia_confirmar_antes_de)}).
             </p>
             {plan.transferencia_monto && (

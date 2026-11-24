@@ -5,10 +5,10 @@ Datos sintéticos (`@abasto.test`). El reloj se fija con `ahora` para no depende
 
 import asyncio
 import dataclasses
+import json
 import re
 import secrets
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 from email import message_from_bytes
 from uuid import UUID
 
@@ -83,22 +83,23 @@ def test_reglas_puras_de_montos_y_fechas() -> None:
     assert monto_de({"mensual_uf": 2}, "anual") == "24 UF + IVA al año"
     assert monto_de(None, "mensual") == "precio a conversar"
     # El precio en pesos acordado al activar manda sobre la UF de la contratación.
-    assert monto_de({"mensual_uf": 4}, "mensual", Decimal(150000)) == "$150.000 + IVA al mes"
-    assert monto_de(None, "anual", Decimal(150000)) == "$1.800.000 + IVA al año"
+    assert monto_de({"mensual_uf": 4, "precio_acordado_clp": 150000}, "mensual") == "$150.000 + IVA al mes"
+    assert monto_de({"precio_acordado_clp": 150000}, "anual") == "$1.800.000 + IVA al año"
+    assert monto_primer_pago({"precio_acordado_clp": 0, "puesta_en_marcha_a_pagar_uf": 10}, "mensual") == (
+        "10 UF + IVA de puesta en marcha"
+    )
+    assert monto_primer_pago({"precio_acordado_clp": 0}, "mensual") == "$0 + IVA al mes"
     assert monto_primer_pago({"mensual_uf": 4, "puesta_en_marcha_a_pagar_uf": 2.5}, "mensual") == (
         "4 UF + IVA al mes, más 2,5 UF + IVA de puesta en marcha"
     )
     hoy = datetime(2026, 11, 20).date()
     assert proximo_aniversario(datetime(2025, 12, 1).date(), hoy) == datetime(2026, 12, 1).date()
     assert proximo_aniversario(datetime(2026, 11, 20).date(), hoy) == datetime(2027, 11, 20).date()
-    datos = datos_de_transferencia("Banco: Banco de Ejemplo\nTitular: Abasto SpA\nRUT: 11.111.111-1\nCuenta: Corriente 123")
-    assert datos == {
-        "banco": "Banco de Ejemplo",
-        "titular": "Abasto SpA",
-        "rut_titular": "11.111.111-1",
-        "cuenta": "Corriente 123",
-    }
-    assert datos_de_transferencia("Cuenta 123 en Banco X")["cuenta"] == "Cuenta 123 en Banco X"
+    # Los datos de la cuenta van todos, tal como los cargó el fundador: ni se pierden líneas ni se inventan campos.
+    assert datos_de_transferencia(
+        "Nombre: Abasto SpA\nBanco: Uno; Tipo de cuenta: Vista\n\nCuenta: 123\nCorreo: p@abasto.test"
+    ) == ("Nombre: Abasto SpA · Banco: Uno · Tipo de cuenta: Vista · Cuenta: 123 · Correo: p@abasto.test")
+    assert datos_de_transferencia("Cuenta 123 en Banco X") == "Cuenta 123 en Banco X"
     assert un_anio_despues(date(2028, 2, 29)) == date(2029, 2, 28)  # el pago anual del 29 de febrero no rompe
     assert un_anio_despues(date(2026, 11, 20)) == date(2027, 11, 20)
 
@@ -282,15 +283,22 @@ async def test_resumen_del_fundador_cuenta_las_reuniones_de_hoy(escenario) -> No
     assert all(f"Reuniones de hoy: 1 (10:00 {a.nombre})" in t for t in textos)
 
 
-def _solicitud_activa(admin: str, empresa_id: UUID, confirmada: bool) -> UUID:
+def _solicitud_activa(
+    admin: str,
+    empresa_id: UUID,
+    confirmada: bool,
+    plan: str = "una_sucursal",
+    periodicidad: str = "mensual",
+    condiciones: dict[str, object] | None = None,
+) -> UUID:
     with psycopg.connect(admin, autocommit=True) as conexion, conexion.transaction():
         fijar_contexto(conexion, empresa_id=empresa_id)
         creada = conexion.execute(
             "INSERT INTO abasto.solicitud_plan_pago (empresa_id, estado, origen, plan_codigo, contacto_nombre, contacto_correo, "
             "periodicidad, condiciones, activada_en, transferencia_confirmar_antes_de, transferencia_confirmada_en) "
-            "VALUES (%s, 'activo', 'desde_abasto', 'una_sucursal', 'Ana', 'admin1.a@abasto.test', 'mensual', "
-            "'{\"mensual_uf\": 2}'::jsonb, now(), now() + interval '5 days', CASE WHEN %s THEN now() END) RETURNING id",
-            (empresa_id, confirmada),
+            "VALUES (%s, 'activo', 'desde_abasto', %s, 'Ana', 'admin1.a@abasto.test', %s, "
+            "%s::jsonb, now(), now() + interval '5 days', CASE WHEN %s THEN now() END) RETURNING id",
+            (empresa_id, plan, periodicidad, json.dumps(condiciones or {"mensual_uf": 2}), confirmada),
         ).fetchone()
     assert creada is not None
     return UUID(str(creada[0]))
@@ -321,6 +329,106 @@ async def test_pago_recibido_y_recordatorio(escenario) -> None:
     # Una solicitud de otra empresa no se lee desde la empresa `a`.
     ajena = _solicitud_activa(escenario.admin, escenario.b.id, confirmada=True)
     assert await ejecutar_evento(motor, adaptador, opciones, _evento(escenario, "pago_recibido", ajena), "t5") == []
+
+
+def _cargar_transferencia(admin: str) -> None:
+    ejecutar_sql(
+        admin,
+        "INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) VALUES ('transferencia_datos', "
+        "to_jsonb(%s::text), now(), 'prueba')",
+        "Banco: Banco de Prueba\nTipo de cuenta: Corriente\nCuenta: 000123\nNombre: Abasto Prueba\nCorreo: pagos@abasto.test",
+    )
+
+
+async def test_datos_de_transferencia_al_activar_van_a_los_administradores(escenario) -> None:
+    a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)
+    _cargar_transferencia(escenario.admin)
+    condiciones = {"mensual_uf": None, "puesta_en_marcha_a_pagar_uf": 5, "precio_acordado_clp": 300000}
+    pendiente = _solicitud_activa(escenario.admin, a.id, False, "corporativo", "anual", condiciones)
+    adaptador = AdaptadorFalso()
+    evento = _evento(escenario, "contratacion_transferencia", pendiente)
+    assert await ejecutar_evento(motor, adaptador, opciones, evento, "t1") == [ResultadoCiclo.ENVIADO] * 2
+    assert await ejecutar_evento(motor, adaptador, opciones, evento, "t2") == [ResultadoCiclo.OMITIDO_YA_ENVIADO] * 2
+    assert _destinatarios(adaptador, "datos_transferencia") == ["admin1.a@abasto.test", "admin2.a@abasto.test"]
+    texto = adaptador.mensajes[0].texto
+    assert "$3.600.000 + IVA al año, más 5 UF + IVA de puesta en marcha" in texto and "Corporativo" in texto
+    for linea in ("Banco: Banco de Prueba", "Tipo de cuenta: Corriente", "Cuenta: 000123", "Nombre: Abasto Prueba"):
+        assert linea in texto
+    assert "pagos@abasto.test" in texto and "—" not in texto
+    # Ni la solicitud de otra empresa, ni una ya confirmada, ni una sin transferencia (factura) mandan los datos.
+    ajena = _solicitud_activa(escenario.admin, escenario.b.id, False)
+    assert await ejecutar_evento(motor, adaptador, opciones, _evento(escenario, "contratacion_transferencia", ajena), "t3") == []
+    confirmada = _solicitud_activa(escenario.admin, a.id, True)
+    otro = _evento(escenario, "contratacion_transferencia", confirmada)
+    assert await ejecutar_evento(motor, adaptador, opciones, otro, "t4") == []
+    ejecutar_sql(
+        escenario.admin,
+        "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmar_antes_de = NULL, transferencia_confirmada_en = NULL "
+        "WHERE id = %s",
+        confirmada,
+    )
+    assert await ejecutar_evento(motor, adaptador, opciones, otro, "t5") == []
+    assert len(adaptador.mensajes) == 2
+
+
+async def test_el_pago_recibido_no_afirma_un_monto_que_no_conoce(escenario) -> None:
+    a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)
+    condiciones = {"mensual_uf": 4, "puesta_en_marcha_a_pagar_uf": 5, "precio_acordado_clp": 150000}
+    pagada = _solicitud_activa(escenario.admin, a.id, True, "pago", condiciones=condiciones)
+    adaptador = AdaptadorFalso()
+    await ejecutar_evento(motor, adaptador, opciones, _evento(escenario, "pago_recibido", pagada), "t1")
+    texto = adaptador.mensajes[0].texto
+    assert "Recibimos tu pago del plan Premium" in texto and "pago de $" not in texto
+    assert (
+        "Lo acordado: $150.000 + IVA al mes, más 5 UF + IVA de puesta en marcha." in texto
+    )  # el precio fijo, sin sumar UF ni IVA
+    # Con precio 0 solo se paga la puesta en marcha: no hay un período pagado que afirmar.
+    piloto = _solicitud_activa(
+        escenario.admin, a.id, True, "pago", condiciones={"puesta_en_marcha_a_pagar_uf": 5, "precio_acordado_clp": 0}
+    )
+    await ejecutar_evento(motor, adaptador, opciones, _evento(escenario, "pago_recibido", piloto), "t2")
+    assert "vigente hasta" in texto and "vigente hasta" not in adaptador.mensajes[-1].texto
+
+
+async def test_a_una_empresa_suspendida_no_se_le_recuerda_el_pago(escenario) -> None:
+    a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)
+    _solicitud_activa(escenario.admin, a.id, False)
+    ejecutar_sql(
+        escenario.admin,
+        "UPDATE abasto.empresa SET estado = 'suspendida', motivo_suspension = 'falta_de_pago', suspendida_en = now() "
+        "WHERE id = %s",
+        a.id,
+    )
+    adaptador = AdaptadorFalso()
+    await pasada_diaria(motor, adaptador, opciones, "t1", OCHO_DE_LA_MANANA + timedelta(days=3))
+    assert _destinatarios(adaptador, "recordatorio_pago") == []
+    # Al reactivarla, el recordatorio que toca sale.
+    ejecutar_sql(
+        escenario.admin,
+        "UPDATE abasto.empresa SET estado = 'activa', motivo_suspension = NULL, suspendida_en = NULL WHERE id = %s",
+        a.id,
+    )
+    await pasada_diaria(motor, adaptador, opciones, "t2", OCHO_DE_LA_MANANA + timedelta(days=3))
+    assert len(_destinatarios(adaptador, "recordatorio_pago")) == 2
+
+
+async def test_la_renovacion_anual_usa_el_precio_y_el_plan_vigentes(escenario) -> None:
+    """Lo acordado al activar es el primer pago; si después cambió el precio o el plan, la renovación va por lo vigente."""
+    a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)
+    _solicitud_activa(escenario.admin, a.id, True, "corporativo", "anual", {"precio_acordado_clp": 300000})
+    with psycopg.connect(escenario.admin, autocommit=True) as conexion, conexion.transaction():
+        fijar_contexto(conexion, empresa_id=a.id)
+        conexion.execute("UPDATE abasto.plan_asignado SET hasta = now() WHERE empresa_id = %s AND hasta IS NULL", (a.id,))
+        conexion.execute(
+            "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde, motivo, precio_acordado_clp, forma_cobro) "
+            "SELECT %s, id, now(), 'prueba de correos', 90000, 'factura' FROM abasto.plan WHERE codigo = 'pago' LIMIT 1",
+            (a.id,),
+        )
+    adaptador = AdaptadorFalso()
+    await pasada_diaria(motor, adaptador, opciones, "t1", OCHO_DE_LA_MANANA + timedelta(days=350))
+    textos = [m.texto for m in adaptador.mensajes if m.plantilla == "renovacion_proxima"]
+    assert len(textos) == 2
+    assert all("plan Premium" in t and "$1.080.000 + IVA al año" in t for t in textos)
 
 
 async def test_una_falla_temporal_en_un_evento_se_reintenta(escenario) -> None:

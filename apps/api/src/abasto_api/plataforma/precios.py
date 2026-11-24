@@ -6,6 +6,7 @@ de mayor `vigente_desde`). Van en UF + IVA. Lo mismo para `transferencia_datos` 
 """
 
 import json
+import re
 from decimal import Decimal
 from typing import Any, Final
 
@@ -34,11 +35,19 @@ SIN_PRECIO: Final = {
 CAMPOS_PLAN: Final = ("mensual_uf", "sucursal_adicional_uf", "puesta_en_marcha_uf", "puesta_en_marcha_gratis_anual")
 UF_MAXIMO: Final = Decimal(1000)
 
+_CON_BANCO: Final = re.compile(r"banco[ \t]*:?[ \t]*\w", re.IGNORECASE)
+_CON_CUENTA: Final = re.compile(r"(?:\b(?:cuenta|cta|n[uú]mero)|\bn[°º])[^\n;]*\d{3}", re.IGNORECASE)
+
 _VIGENTE = text("SELECT app.configuracion_vigente(:clave)")
 
 
 async def valor(sesion: AsyncSession, clave: str) -> Any:
     return (await sesion.execute(_VIGENTE, {"clave": clave})).scalar()
+
+
+def transferencia_usable(datos: str | None) -> bool:
+    """Si los datos que cargó el fundador traen lo mínimo para transferir: el banco y el número de la cuenta."""
+    return bool(datos and _CON_BANCO.search(datos) and _CON_CUENTA.search(datos))
 
 
 async def vigentes(sesion: AsyncSession) -> dict[str, Any]:

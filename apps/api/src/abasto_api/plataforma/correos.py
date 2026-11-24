@@ -9,7 +9,6 @@ TODO(definitiva): pasar por la cola `correo.enviar` con su fila de `envio_correo
 llamar al adaptador desde la ruta.
 """
 
-from collections.abc import Iterable
 from uuid import UUID
 
 from fastapi import Request
@@ -38,13 +37,14 @@ async def avisar(
     empresa_id: UUID,
     *,
     al_fundador: str,
-    al_cliente: str,
+    al_cliente: str | None,
     detalle: str,
     correo_cliente: str | None = None,
     entidad: str = "solicitud_plan_pago",
     entidad_id: UUID | None = None,
 ) -> None:
-    """Un correo al fundador (`al_fundador` es su título) y otro al cliente (`al_cliente`). Nunca lanza."""
+    """Un correo al fundador (`al_fundador` es su título) y otro al cliente (`al_cliente`; nulo, ninguno). Uno por dirección.
+    Nunca lanza."""
     try:
         motor = solicitud.app.state.motores.api
         async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(solicitud_o_nueva())) as sesion:
@@ -56,8 +56,9 @@ async def avisar(
                 else [str(c) for c in (await sesion.execute(_ADMINISTRADORES, {"e": empresa_id})).scalars()]
             )
         adaptador = adaptador_de_correo(solicitud)
-        envios: Iterable[tuple[str, str]] = [(c, al_fundador) for c in fundadores] + [(c, al_cliente) for c in clientes]
-        for destinatario, titulo in envios:
+        envios: dict[str, tuple[str, str]] = {} if al_cliente is None else {c.lower(): (c, al_cliente) for c in clientes}
+        envios |= {c.lower(): (c, al_fundador) for c in fundadores}
+        for destinatario, titulo in envios.values():
             asunto, cuerpo, html = renderizar(PLANTILLA, {"titulo": titulo, "empresa": str(empresa), "detalle": detalle})
             await adaptador.enviar(
                 MensajeCorreo(
@@ -75,11 +76,27 @@ async def avisar(
         _REGISTRO.error(f"no se pudo mandar el correo de contratación ({type(error).__name__})")
 
 
-_DE_LA_SOLICITUD = text("SELECT empresa_id, contacto_correo FROM abasto.solicitud_plan_pago WHERE id = :id")
+_DE_LA_SOLICITUD = text(
+    "SELECT s.empresa_id, s.contacto_correo, EXISTS (SELECT 1 FROM abasto.membresia m JOIN abasto.usuario u "
+    "ON u.id = m.usuario_id WHERE m.empresa_id = s.empresa_id AND m.estado = 'activa' AND m.rol = 'administrador' "
+    "AND u.eliminado_en IS NULL AND lower(u.correo) = lower(s.contacto_correo)) AS es_administrador "
+    "FROM abasto.solicitud_plan_pago s WHERE s.id = :id"
+)
 
 
-async def avisar_solicitud(solicitud: Request, solicitud_id: UUID, *, al_fundador: str, al_cliente: str, detalle: str) -> None:
-    """`avisar` para un paso del panel sobre una solicitud: el cliente es su correo de contacto. Nunca lanza."""
+async def avisar_solicitud(
+    solicitud: Request,
+    solicitud_id: UUID,
+    *,
+    al_fundador: str,
+    al_cliente: str,
+    detalle: str,
+    administradores_avisados: bool = False,
+) -> None:
+    """`avisar` para un paso del panel sobre una solicitud: el cliente es su correo de contacto. Nunca lanza.
+
+    Con `administradores_avisados` (ya les va un correo del ciclo por lo mismo), el contacto que es Administrador no recibe otro.
+    """
     try:
         motor = solicitud.app.state.motores.api
         async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(solicitud_o_nueva())) as sesion:
@@ -93,7 +110,7 @@ async def avisar_solicitud(solicitud: Request, solicitud_id: UUID, *, al_fundado
         solicitud,
         UUID(str(fila.empresa_id)),
         al_fundador=al_fundador,
-        al_cliente=al_cliente,
+        al_cliente=None if administradores_avisados and fila.es_administrador else al_cliente,
         detalle=detalle,
         correo_cliente=str(fila.contacto_correo),
         entidad_id=solicitud_id,

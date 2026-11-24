@@ -287,6 +287,18 @@ async def asignado_vigente_para_cambiar(sesion: AsyncSession, empresa_id: UUID) 
     return (await sesion.execute(_ASIGNADO_PARA_CAMBIAR, {"e": empresa_id})).mappings().first()
 
 
+_PRECIO_VIGENTE = text(
+    "SELECT p.codigo, pa.precio_acordado_clp FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
+)
+
+
+async def precio_acordado_vigente(sesion: AsyncSession) -> tuple[str, Decimal | None] | None:
+    """`(código, precio mensual en pesos)` del plan de pago vigente de la empresa del contexto; `None` si no tiene uno de pago."""
+    fila = (await sesion.execute(_PRECIO_VIGENTE)).first()
+    return None if fila is None or not es_plan_elegible(fila.codigo) else (str(fila.codigo), fila.precio_acordado_clp)
+
+
 async def contador_cero(sesion: AsyncSession) -> Valor:
     """El contador de lo que aún no existe (D32): `limite_productos` e `ia_tope_mensual_usd` hasta que B3 y B7 registren el
     suyo."""

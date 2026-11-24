@@ -49,6 +49,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
   const vigente = f.accesos_soporte.find((a) => a.vigente);
   const pedido = f.accesos_soporte.find((a) => a.estado === "solicitado");
   const enPago = ["pago", "corporativo", "una_sucursal"].includes(e.plan_codigo ?? "") || abierta?.estado === "integrando";
+  const anual = f.solicitudes.find((s) => s.estado === "activo")?.periodicidad === "anual";
   const deDePago = ["pago", "corporativo", "una_sucursal"].includes(e.plan_codigo ?? "");
   const prueba = estadoPrueba(e.prueba_vence_en);
   const usos = [
@@ -156,7 +157,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
                 <th scope="col">Desde</th>
                 <th scope="col">Hasta</th>
                 <th scope="col">Fin de prueba</th>
-                <th scope="col" className="num">Precio acordado</th>
+                <th scope="col" className="num">Precio mensual acordado</th>
                 <th scope="col">Cobro</th>
                 <th scope="col">Límites propios</th>
               </tr>
@@ -357,7 +358,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
               </select>
             </div>
             <div className="campo">
-              <label htmlFor="cp-precio">Precio acordado (CLP sin IVA, vacío = igual)</label>
+              <label htmlFor="cp-precio">Precio mensual acordado (CLP sin IVA{anual ? "; se cobran 12 meses" : ""}; vacío = igual)</label>
               <input id="cp-precio" name="precio_acordado_clp" type="number" min={0} step={1} />
             </div>
             <div className="campo">

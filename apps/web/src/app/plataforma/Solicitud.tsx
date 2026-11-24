@@ -31,7 +31,7 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
       {s.notas_cliente && <p className="sec sin-margen">Nota del cliente: {s.notas_cliente}</p>}
       {s.condiciones && (
         <p className="sec sin-margen">
-          Condiciones al contratar: {s.condiciones.mensual_uf === null ? "precio a conversar" : `${s.condiciones.mensual_uf} UF/mes + IVA`}
+          Condiciones al contratar: {s.condiciones.mensual_uf == null ? "precio a conversar" : `${s.condiciones.mensual_uf} UF/mes + IVA`}
           {s.condiciones.puesta_en_marcha_a_pagar_uf ? ` · puesta en marcha ${s.condiciones.puesta_en_marcha_a_pagar_uf} UF` : ""}
         </p>
       )}
@@ -40,7 +40,9 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
       )}
       {s.transferencia_pendiente && (
         <form action={paso("confirmar_transferencia")}>
-          <p className="sec sin-margen">Plan activo; transferencia por confirmar antes del {fecha(s.transferencia_confirmar_antes_de)}.</p>
+          <p className="sec sin-margen">
+            Plan activo; transferencia por confirmar antes del {fecha(s.transferencia_confirmar_antes_de)}: {s.transferencia_monto}.
+          </p>
           <button className="btn peq" type="submit">
             Confirmar transferencia
           </button>

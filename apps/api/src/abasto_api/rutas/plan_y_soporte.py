@@ -26,7 +26,6 @@ from abasto_api.plataforma import correos, correos_reunion, de_la_empresa, preci
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.trabajos.correos_ciclo import (
     CORREO_COMPROBANTE,
-    PRECIO_CLP_VIGENTE,
     avisar_evento,
     monto_primer_pago,
     referencia_de,
@@ -111,11 +110,6 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         puede = await de_la_empresa.puede_pedir_pago(sesion)
         catalogo = await planes_elegibles(sesion)
         condiciones = await precios.vigentes(sesion)
-        precio_clp = (
-            await sesion.execute(
-                text(f"SELECT {PRECIO_CLP_VIGENTE} FROM abasto.solicitud_plan_pago WHERE estado = 'activo' LIMIT 1")  # noqa: S608
-            )
-        ).scalar()
     abierta = next((s for s in solicitudes if s["estado"] in ("solicitada", "llamada_agendada", "integrando")), None)
     pendiente = next(
         (
@@ -141,9 +135,7 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         "enlace_agenda": condiciones["enlace_agenda"],
         "transferencia_pendiente": pendiente,
         "transferencia_datos": condiciones["transferencia_datos"] if pendiente else None,
-        "transferencia_monto": monto_primer_pago(pendiente["condiciones"], pendiente["periodicidad"], precio_clp)
-        if pendiente
-        else None,
+        "transferencia_monto": monto_primer_pago(pendiente["condiciones"], pendiente["periodicidad"]) if pendiente else None,
         "transferencia_referencia": referencia_de(pendiente["id"]) if pendiente else None,
         "transferencia_comprobante": CORREO_COMPROBANTE if pendiente else None,
     }
