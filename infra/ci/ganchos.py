@@ -267,8 +267,12 @@ def _pasos(job: yaml.Node | None) -> list[yaml.Node]:
 
 def _cambia_bash(nodo: yaml.Node | None) -> bool:
     entorno = _hijo(nodo, "env")
+    if entorno is not None and not isinstance(entorno, yaml.MappingNode):
+        return True  # `env: ${{ fromJSON(...) }}`: no se sabe qué variables trae
     claves = {str(c.value).upper() for c, _ in entorno.value} if isinstance(entorno, yaml.MappingNode) else set()
-    return bool(claves & VARIABLES_QUE_CAMBIAN_BASH) or _hijo(nodo, "defaults") is not None
+    # Una función exportada (`BASH_FUNC_echo%%`) reemplaza a cualquier orden del paso.
+    funciones = any(clave.startswith("BASH_FUNC_") for clave in claves)
+    return bool(claves & VARIABLES_QUE_CAMBIAN_BASH) or funciones or _hijo(nodo, "defaults") is not None
 
 
 def _problemas_del_job(ruta: str, nombre: str, job: yaml.Node, flujo: yaml.Node, jobs: Mapping[str, yaml.Node]) -> list[str]:

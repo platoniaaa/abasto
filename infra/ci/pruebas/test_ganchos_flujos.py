@@ -471,6 +471,11 @@ def test_el_primer_paso_exige_main_exacto_antes_de_cualquier_secreto() -> None:
         con_pasos(PASO_REF + PASO_CON_SECRETO.replace("- run: x", "- if: always()\n        run: x")),
         con_pasos(PASO_REF + PASO_CON_SECRETO.replace("- run: x", "- if: ${{ !cancelled() }}\n        run: x")),
         con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", "    env:\n      BASH_ENV: /tmp/x\n    steps:"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", "    env:\n      BASH_FUNC_echo%%: () { :; }\n    steps:"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", "    env:\n      bash_func_x%%: () { :; }\n    steps:"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", "    env: ${{ fromJSON(vars.X) }}\n    steps:"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO, extra="env: ${{ fromJSON(vars.X) }}\n"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO, extra="env:\n  BASH_FUNC_exit%%: () { :; }\n"),
         con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", f"    env:\n      T: {SECRETO_DE_RESPALDO}\n    steps:"),
     ]
     for texto in malos:

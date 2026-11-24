@@ -18,7 +18,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from infra.local.bd_local import ROLES_CON_SESION, aplicar_roles, binario_pg, crear_base, entorno_del_hijo, url_de_rol
+from infra.local.bd_local import (
+    ROLES_CON_SESION,
+    ErrorBdLocal,
+    aplicar_roles,
+    binario_pg,
+    crear_base,
+    entorno_del_hijo,
+    url_de_rol,
+)
 from infra.respaldo.respaldo import ErrorRespaldo
 
 PREFIJO: Final = "simulacro-"
@@ -70,11 +78,20 @@ def _puerto_libre() -> int:
 def borrar(carpeta: Path, entorno: Mapping[str, str]) -> None:
     """Detiene el clúster de `carpeta` si corre y borra la carpeta; si no puede, lo dice (la copia restaurada no puede quedar)."""
     datos = carpeta / "datos"
+    sin_detener = ""
     if (datos / "PG_VERSION").is_file():
-        _correr([str(binario_pg("pg_ctl", entorno)), "stop", "-w", "-m", "immediate", "-t", "60", "-D", str(datos)], entorno)
+        # Que no se pueda detener (sin pg_ctl, o colgado) no impide borrar la carpeta.
+        try:
+            _correr([str(binario_pg("pg_ctl", entorno)), "stop", "-w", "-m", "immediate", "-t", "60", "-D", str(datos)], entorno)
+        except (ErrorRespaldo, ErrorBdLocal, OSError) as error:
+            sin_detener = str(error)
     for _ in range(INTENTOS_DE_BORRADO):
         shutil.rmtree(carpeta, ignore_errors=True)
         if not carpeta.exists():
+            if sin_detener:
+                raise ErrorRespaldo(
+                    f"la copia de {carpeta} se borró, pero no se pudo detener su PostgreSQL ({sin_detener}): reinicia el equipo"
+                )
             return
         time.sleep(0.5)
     raise ErrorRespaldo(f"NO se pudo borrar la copia restaurada: bórrala a mano en {carpeta}")
@@ -84,8 +101,14 @@ def limpiar_restos(entorno: Mapping[str, str] = os.environ) -> int:
     """Borra los simulacros que quedaron de corridas cortadas. Devuelve cuántos."""
     base = carpeta_de_simulacros(entorno)
     restos = [c for c in base.glob(f"{PREFIJO}*") if c.is_dir()] if base.is_dir() else []
-    for carpeta in restos:
-        borrar(carpeta, entorno)
+    fallas: list[str] = []
+    for carpeta in restos:  # todas se intentan, aunque una falle
+        try:
+            borrar(carpeta, entorno)
+        except ErrorRespaldo as error:
+            fallas.append(str(error))
+    if fallas:
+        raise ErrorRespaldo("; ".join(fallas))
     return len(restos)
 
 

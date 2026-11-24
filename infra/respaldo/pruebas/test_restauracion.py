@@ -5,12 +5,15 @@ import io
 import json
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO, cast
+from uuid import UUID
 
 import psycopg
 import pytest
 
+import infra.respaldo.cluster_desechable as desechable
 import infra.respaldo.restauracion as modulo
 from infra.local.bd_local import ErrorBdLocal, binario_pg
 from infra.respaldo import catalogo
@@ -20,7 +23,6 @@ from infra.respaldo.pruebas.comun import (
     EMPRESA_B,
     EMPRESAS,
     PRIVADA,
-    USUARIO_AUTH,
     BaseDePrueba,
     empresas_que_ve_la_api,
 )
@@ -234,19 +236,19 @@ def test_un_artefacto_cambiado_con_su_manifiesto_no_se_restaura(
     # Quien cambia el archivo cambia también el manifiesto de al lado: solo lo delata el registro de la base.
     (carpeta / nombre).write_bytes(verdadero + b"x")
     with pytest.raises(ErrorRespaldo, match="no coincide con su manifiesto"):
-        modulo.restaurar(entorno, host)
+        modulo.restaurar(entorno, host, "local")
     externo = json.loads((carpeta / (nombre + SUFIJO_MANIFIESTO)).read_text(encoding="utf-8"))
     externo["sha256"] = hashlib.sha256(verdadero + b"x").hexdigest()
     (carpeta / (nombre + SUFIJO_MANIFIESTO)).write_text(json.dumps(externo), encoding="utf-8")
     with pytest.raises(ErrorRespaldo, match="registro independiente"):
-        modulo.restaurar(entorno, host)
+        modulo.restaurar(entorno, host, "local")
     # Un respaldo viejo con el nombre de otro: el nombre va cifrado adentro.
     otro = "abasto_20990101T000000Z.dump.cifrado"
     (carpeta / otro).write_bytes(verdadero)
     externo |= {"archivo": otro, "sha256": hashlib.sha256(verdadero).hexdigest()}
     (carpeta / (otro + SUFIJO_MANIFIESTO)).write_text(json.dumps(externo), encoding="utf-8")
     with pytest.raises(ErrorRespaldo, match="dice ser otro archivo"):
-        modulo.restaurar(entorno, host, otro, sha256=externo["sha256"])
+        modulo.restaurar(entorno, host, "local", otro, sha256=externo["sha256"])
 
 
 # -------------------------------------------------------------------------------------------------- restauración de verdad
@@ -260,13 +262,15 @@ def test_restauracion_de_verdad_sin_superusuario_y_con_rls(origen: BaseDePrueba,
     entorno = nueva.entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA}
     host = os.environ["BD_HOST"]
     with pytest.raises(ErrorRespaldo, match="--confirmar-host"):
-        modulo.restaurar(entorno, "otro.servidor", sha256=huella)
-    with pytest.raises(ErrorRespaldo, match="superusuario"):
-        modulo.restaurar(entorno | {"RESTAURACION_URL": nueva.url("postgres")}, host, sha256=huella)
+        modulo.restaurar(entorno, "otro.servidor", "local", sha256=huella)
+    with pytest.raises(ErrorRespaldo, match="abasto_migraciones"):
+        modulo.restaurar(entorno | {"RESTAURACION_URL": nueva.url("postgres")}, host, "local", sha256=huella)
+    with psycopg.connect(nueva.url("postgres")) as con, pytest.raises(ErrorRespaldo, match="superusuario"):
+        modulo._exigir_base_restaurable(con, "marca")
     # Con otra clave no queda nada a medias y se puede reintentar.
     with pytest.raises(ErrorRespaldo, match="clave no corresponde"):
-        modulo.restaurar(entorno | {"RESPALDO_CLAVE_PRIVADA": generar_claves()[1]}, host, sha256=huella)
-    resultado = modulo.restaurar(entorno, host, sha256=huella)
+        modulo.restaurar(entorno | {"RESPALDO_CLAVE_PRIVADA": generar_claves()[1]}, host, "local", sha256=huella)
+    resultado = modulo.restaurar(entorno, host, "local", sha256=huella)
     assert resultado.aprobada, resultado.diferencias
     for base in (origen, nueva):
         assert empresas_que_ve_la_api(base, None) == []
@@ -281,7 +285,7 @@ def test_restauracion_de_verdad_sin_superusuario_y_con_rls(origen: BaseDePrueba,
     # Una base que ya tiene Abasto no se toca: ni la recién restaurada ni la de origen.
     for base in (nueva, origen):
         with pytest.raises(ErrorRespaldo, match="base nueva"):
-            modulo.restaurar(base.entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA}, host, sha256=huella)
+            modulo.restaurar(base.entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA}, host, "local", sha256=huella)
 
 
 @pytest.mark.criterio("RF-OPS-009.CA2")
@@ -300,26 +304,26 @@ def test_una_restauracion_cortada_antes_del_cierre_se_retoma(
 
     monkeypatch.setattr(modulo, "_cerrar", cortar)
     with pytest.raises(psycopg.OperationalError):
-        modulo.restaurar(entorno, host, sha256=huella)
+        modulo.restaurar(entorno, host, "local", sha256=huella)
     # Sin cerrar, los pasos posteriores no corren.
-    with pytest.raises(ErrorRespaldo, match="no está cerrada"):
-        modulo.despues_de_restaurar(entorno, host, None)
+    with pytest.raises(ErrorRespaldo, match="no es una base recién restaurada"):
+        modulo.despues_de_restaurar(entorno, host, "local", None)
     monkeypatch.setattr(modulo, "_cerrar", verdadero)
     # Si lo cargado no calza, el cierre no se confirma: ni quita la marca ni el permiso de paso.
     with psycopg.connect(nueva.url("postgres"), autocommit=True) as con:
         con.execute(
             "INSERT INTO better_auth.jwks (id, \"publicKey\", \"privateKey\", \"createdAt\") VALUES ('k', 'p', 'x', now())"
         )
-    assert set(modulo.restaurar(entorno, host, sha256=huella).diferencias) == {"better_auth.jwks"}
+    assert set(modulo.restaurar(entorno, host, "local", sha256=huella).diferencias) == {"better_auth.jwks"}
     with psycopg.connect(nueva.url("postgres"), autocommit=True) as con:
         assert con.execute("SELECT has_schema_privilege('abasto_puerta', 'app', 'CREATE')").fetchone() == (True,)
         con.execute("DELETE FROM better_auth.jwks")
-    assert modulo.restaurar(entorno, host, sha256=huella).aprobada
+    assert modulo.restaurar(entorno, host, "local", sha256=huella).aprobada
     with psycopg.connect(nueva.url("postgres"), autocommit=True) as con:
         assert con.execute("SELECT has_schema_privilege('abasto_puerta', 'app', 'CREATE')").fetchone() == (False,)
     # Otro respaldo no retoma una restauración ajena (ni una cerrada).
     with pytest.raises(ErrorRespaldo, match="base nueva"):
-        modulo.restaurar(entorno, host, sha256=huella)
+        modulo.restaurar(entorno, host, "local", sha256=huella)
 
 
 @pytest.mark.criterio("RF-OPS-008.CA2")
@@ -371,48 +375,256 @@ def test_la_comparacion_ve_cada_clase_de_cambio(
 # ----------------------------------------------------------------------------------------------------- después de restaurar
 
 
-@pytest.mark.criterio("RF-OPS-009.CA2")
-def test_despues_de_restaurar_cierra_sesiones_y_repite_los_borrados(origen: BaseDePrueba, tmp_path: Path) -> None:
-    host = os.environ["BD_HOST"]
+U1, U2, U3 = (f"4d4d4d4d-0000-4000-8000-00000000000{n}" for n in (1, 2, 3))
+VACIO: dict[str, list[str]] = {"usuarios": [], "empresas": [], "membresias": []}
+
+
+@dataclass(frozen=True)
+class Restaurada:
+    """Un origen respaldado y su copia restaurada y cerrada de verdad."""
+
+    origen: BaseDePrueba
+    base: BaseDePrueba
+    archivo: str
+    usuarios: dict[str, UUID]
+    membresia_u3: UUID
+
+
+@pytest.fixture
+def restaurada(origen: BaseDePrueba, nueva_base: Callable[..., BaseDePrueba]) -> Restaurada:
+    """U1 es el único Administrador de B; U2, el de A; U3 compra en A. Los tres con sesión y un dispositivo conocido."""
     with psycopg.connect(origen.url("postgres"), autocommit=True) as con:
-        con.execute(
-            'INSERT INTO better_auth.session (id, "expiresAt", token, "updatedAt", "userId") VALUES (%s, now(), %s, now(), %s)',
-            ("s1", "t1", USUARIO_AUTH),
-        )
+        for n, id_ in ((2, U2), (3, U3)):
+            con.execute(
+                'INSERT INTO better_auth."user" (id, name, email, "emailVerified") VALUES (%s, %s, %s, true)',
+                (id_, f"Usuario 000{n}", correo_sintetico(n)),
+            )
+        usuarios: dict[str, UUID] = dict(con.execute("SELECT auth_user_id, id FROM abasto.usuario").fetchall())
+        for id_, empresa, rol in (
+            (U1, EMPRESA_B, "administrador"),
+            (U2, EMPRESA_A, "administrador"),
+            (U3, EMPRESA_A, "comprador"),
+        ):
+            con.execute(
+                "INSERT INTO abasto.membresia (empresa_id, usuario_id, rol) VALUES (%s, %s, %s)", (empresa, usuarios[id_], rol)
+            )
+            con.execute(
+                'INSERT INTO better_auth.session (id, "expiresAt", token, "updatedAt", "userId") '
+                "VALUES (%s, now(), %s, now(), %s)",
+                (id_, id_, id_),
+            )
+            con.execute("INSERT INTO abasto.dispositivo_conocido (usuario_id, huella) VALUES (%s, %s)", (usuarios[id_], "a" * 64))
         con.execute(
             "INSERT INTO better_auth.jwks (id, \"publicKey\", \"privateKey\", \"createdAt\") VALUES ('k', 'p', 'x', now())"
         )
-        usuario = con.execute("SELECT id FROM abasto.usuario").fetchone()
-        assert usuario is not None
-        borrados = tmp_path / "borrados.json"
-        borrados.write_text(json.dumps({"usuarios": [str(usuario[0])], "empresas": [str(EMPRESA_B)]}), encoding="utf-8")
-        with pytest.raises(ErrorRespaldo, match="--confirmar-host"):
-            modulo.despues_de_restaurar(origen.entorno, "otro", borrados)
-        malo = tmp_path / "malo.json"
-        for texto in ("{}", "[]", "no es json", '{"usuarios": ["x"], "empresas": []}'):
-            malo.write_text(texto, encoding="utf-8")
-            with pytest.raises(ErrorRespaldo, match="archivo de borrados"):
-                modulo.despues_de_restaurar(origen.entorno, host, malo)
-        assert con.execute("SELECT count(*) FROM better_auth.session").fetchone() == (1,)
-        assert modulo.despues_de_restaurar(origen.entorno, host, borrados) == {"sesiones": 1, "usuarios": 1, "empresas": 1}
-        for tabla in ("session", "jwks", "verification", '"user"'):
-            assert con.execute(cast(Any, f"SELECT count(*) FROM better_auth.{tabla}")).fetchone() == (0,)
-        assert con.execute("SELECT eliminado_en IS NOT NULL FROM abasto.usuario").fetchall() == [(True,)]
+        fila = con.execute("SELECT id FROM abasto.membresia WHERE usuario_id = %s", (usuarios[U3],)).fetchone()
+        assert fila is not None
+    nombre, _ = respaldar(origen.entorno)
+    base = nueva_base()
+    resultado = modulo.restaurar(
+        base.entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA},
+        os.environ["BD_HOST"],
+        "local",
+        sha256=_huella(origen.entorno, nombre),
+    )
+    assert resultado.aprobada, resultado.diferencias
+    return Restaurada(origen, base, nombre, usuarios, fila[0])
+
+
+def _despues(base: BaseDePrueba, borrados: Path | None) -> dict[str, int]:
+    return modulo.despues_de_restaurar(base.entorno, os.environ["BD_HOST"], "local", borrados)
+
+
+def _archivo(tmp_path: Path, **listas: list[Any]) -> Path:
+    ruta = tmp_path / "borrados.json"
+    ruta.write_text(json.dumps(VACIO | {k: [str(x) for x in v] for k, v in listas.items()}), encoding="utf-8")
+    return ruta
+
+
+def _estado(base: BaseDePrueba) -> list[Any]:
+    with psycopg.connect(base.url("postgres")) as con:
+        return [
+            con.execute("SELECT id, estado FROM abasto.empresa ORDER BY 1").fetchall(),
+            con.execute("SELECT id, estado FROM abasto.membresia ORDER BY 1").fetchall(),
+            con.execute("SELECT id, eliminado_en IS NULL FROM abasto.usuario ORDER BY 1").fetchall(),
+            *(
+                con.execute(cast(Any, f"SELECT count(*) FROM {t}")).fetchone()
+                for t in ("better_auth.session", "better_auth.jwks", "better_auth.account", "abasto.dispositivo_conocido")
+            ),
+        ]
+
+
+@pytest.mark.criterio("RF-OPS-009.CA2")
+def test_los_pasos_posteriores_solo_corren_en_una_base_recien_restaurada(
+    restaurada: Restaurada, nueva_base: Callable[..., BaseDePrueba], plantilla_migrada: str, tmp_path: Path
+) -> None:
+    # Una producción sana (migrada, sin la marca) no se toca: ni la de origen ni una recién migrada ni una vacía.
+    for sana in (restaurada.origen, nueva_base(plantilla_migrada), nueva_base()):
+        with pytest.raises(ErrorRespaldo, match="no es una base recién restaurada"):
+            _despues(sana, None)
+    antes = _estado(restaurada.origen)
+    with pytest.raises(ErrorRespaldo, match="no es una base recién restaurada"):
+        _despues(restaurada.origen, _archivo(tmp_path, empresas=[EMPRESA_B]))
+    assert _estado(restaurada.origen) == antes
+    # Una marca a medias (no en los cuatro esquemas) o de otra etapa tampoco sirve.
+    with psycopg.connect(restaurada.base.url("postgres"), autocommit=True) as con:
+        fila = con.execute("SELECT obj_description('app'::regnamespace, 'pg_namespace')").fetchone()
+        assert fila is not None and fila[0].startswith("abasto: restaurada, pendiente de pasos")
+        con.execute("COMMENT ON SCHEMA app IS NULL")
+        with pytest.raises(ErrorRespaldo, match="no es una base recién restaurada"):
+            _despues(restaurada.base, None)
+        con.execute(cast(Any, f"COMMENT ON SCHEMA app IS '{fila[0]}'"))
+    assert _despues(restaurada.base, None)["sesiones"] == 3  # noqa: PLR2004
+    # Al terminar se quita la marca: no se puede volver a correr sobre la base ya en uso.
+    with pytest.raises(ErrorRespaldo, match="no es una base recién restaurada"):
+        _despues(restaurada.base, None)
+
+
+@pytest.mark.criterio("RF-OPS-009.CA2")
+def test_el_proyecto_y_el_servidor_se_confirman_a_mano(restaurada: Restaurada) -> None:
+    host = os.environ["BD_HOST"]
+    for servidor, proyecto in (("otro", "local"), (host, "otro"), (host, ""), (host, "LOCAL")):
+        with pytest.raises(ErrorRespaldo, match="--confirmar-"):
+            modulo.despues_de_restaurar(restaurada.base.entorno, servidor, proyecto, None)
+    remota = "postgresql://abasto_migraciones.{}:c@aws-1-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full"
+    raiz = {"PGSSLROOTCERT": __file__, "RESPALDO_CLAVE_PRIVADA": PRIVADA, "RESPALDO_DESTINO": "x"}
+    servidor = "aws-1-us-east-1.pooler.supabase.com"
+    entorno = raiz | {"RESTAURACION_URL": remota.format("proyectoviejo")}
+    # El servidor del pooler es el mismo para todos los proyectos: solo el REF distingue el nuevo de producción.
+    for accion in (
+        lambda: modulo.restaurar(entorno, servidor, "proyectonuevo", sha256="a" * 64),
+        lambda: modulo.despues_de_restaurar(entorno, servidor, "proyectonuevo", None),
+    ):
+        with pytest.raises(ErrorRespaldo, match="--confirmar-proyecto"):
+            accion()
+    sin_ref = raiz | {"RESTAURACION_URL": remota.replace(".{}", "")}
+    with pytest.raises(ErrorRespaldo, match="--confirmar-proyecto"):
+        modulo.despues_de_restaurar(sin_ref, servidor, "local", None)
+    otro_rol = raiz | {"RESTAURACION_URL": remota.format("ref").replace("abasto_migraciones", "postgres")}
+    with pytest.raises(ErrorRespaldo, match="abasto_migraciones"):
+        modulo.despues_de_restaurar(otro_rol, servidor, "ref", None)
+
+
+@pytest.mark.criterio("RF-OPS-009.CA2")
+def test_los_pasos_posteriores_repiten_lo_borrado_despues_del_respaldo(restaurada: Restaurada, tmp_path: Path) -> None:
+    """En la base vieja, después del respaldo: se pidió borrar B, se dio de baja U1 (su único Administrador) y se desactivó U3."""
+    with psycopg.connect(restaurada.origen.url("postgres"), autocommit=True) as con:
+        con.execute(
+            "UPDATE abasto.empresa SET estado_antes_de_eliminar = estado, estado = 'por_eliminar', "
+            "eliminacion_pedida_en = now(), eliminacion_pedida_por_tipo = 'administrador', "
+            "eliminacion_programada_en = now() WHERE id = %s",
+            (EMPRESA_B,),
+        )
+        con.execute(
+            "UPDATE abasto.membresia SET estado = 'desactivada', desactivada_en = now() WHERE id = %s", (restaurada.membresia_u3,)
+        )
+        con.execute('DELETE FROM better_auth."user" WHERE id = %s', (U1,))
+    datos = modulo.exportar_borrados(restaurada.origen.entorno, restaurada.archivo)
+    u1 = restaurada.usuarios[U1]
+    assert datos["usuarios"] == [str(u1)] and datos["empresas"] == [str(EMPRESA_B)]
+    assert str(restaurada.membresia_u3) in datos["membresias"]
+    ruta = _archivo(tmp_path, **datos)
+    # U1 es el único Administrador de B: si se diera de baja antes que la empresa, todo se desharía.
+    cuentas = _despues(restaurada.base, ruta)
+    assert (cuentas["sesiones"], cuentas["dispositivos"], cuentas["usuarios"], cuentas["empresas"]) == (3, 3, 1, 1)
+    with psycopg.connect(restaurada.base.url("postgres")) as con:
+        assert con.execute("SELECT id FROM abasto.usuario WHERE eliminado_en IS NOT NULL").fetchall() == [(u1,)]
         assert dict(con.execute("SELECT id, estado FROM abasto.empresa").fetchall()) == {
             EMPRESA_A: "activa",
             EMPRESA_B: "por_eliminar",
         }
-        # Se puede repetir, y la lista también sale de la base vieja si todavía responde.
-        assert modulo.despues_de_restaurar(origen.entorno, host, borrados) == {"sesiones": 0, "usuarios": 0, "empresas": 0}
-    assert modulo.exportar_borrados(origen.entorno, "abasto_20200101T000000Z.dump.cifrado") == {
-        "usuarios": [str(usuario[0])],
-        "empresas": [str(EMPRESA_B)],
-    }
-    assert modulo.exportar_borrados(origen.entorno, "abasto_20990101T000000Z.dump.cifrado") == {"usuarios": [], "empresas": []}
+        assert con.execute("SELECT estado FROM abasto.membresia WHERE id = %s", (restaurada.membresia_u3,)).fetchone() == (
+            "desactivada",
+        )
+        for tabla in ("better_auth.session", "better_auth.jwks", "better_auth.verification", "abasto.dispositivo_conocido"):
+            assert con.execute(cast(Any, f"SELECT count(*) FROM {tabla}")).fetchone() == (0,)
+        assert con.execute("SELECT obj_description('app'::regnamespace, 'pg_namespace')").fetchone() == (None,)
+    assert modulo.exportar_borrados(restaurada.origen.entorno, "abasto_20990101T000000Z.dump.cifrado") == VACIO
+    # Lo creado después del respaldo no está en la copia y no se lista.
+    assert modulo.exportar_borrados(restaurada.origen.entorno, "abasto_20200101T000000Z.dump.cifrado") == VACIO
     with pytest.raises(ErrorRespaldo, match="--desde"):
-        modulo.exportar_borrados(origen.entorno, "cualquiera")
+        modulo.exportar_borrados(restaurada.origen.entorno, "cualquiera")
+
+
+@pytest.mark.criterio("RF-OPS-009.CA2")
+def test_un_pedido_que_no_calza_no_cambia_nada(restaurada: Restaurada, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    antes = _estado(restaurada.base)
+    ajeno = UUID("9f9f9f9f-0000-4000-8000-000000000009")
+    for grupo in VACIO:
+        ruta = _archivo(tmp_path, **{"empresas": [EMPRESA_B], grupo: [ajeno]})
+        with pytest.raises(ErrorRespaldo, match=f"{grupo}.*{ajeno}"):
+            _despues(restaurada.base, ruta)
+    malo = tmp_path / "malo.json"
+    for texto in ("{}", "[]", "no es json", '{"usuarios": [], "empresas": []}', json.dumps(VACIO | {"usuarios": ["x"]})):
+        malo.write_text(texto, encoding="utf-8")
+        with pytest.raises(ErrorRespaldo, match="archivo de borrados"):
+            _despues(restaurada.base, malo)
+    # El único Administrador de una empresa que sigue: se dice cuál y no se cambia nada.
+    with pytest.raises(ErrorRespaldo, match="Administrador") as error:
+        _despues(restaurada.base, _archivo(tmp_path, usuarios=[restaurada.usuarios[U2]]))
+    assert str(restaurada.usuarios[U2]) in str(error.value)
+    # Si una baja no queda hecha (aunque la función no falle), se deshace todo.
+    monkeypatch.setattr(modulo, "_DAR_DE_BAJA", "SELECT %s::uuid IS NOT NULL")
+    with pytest.raises(ErrorRespaldo, match="no quedaron borrados"):
+        _despues(restaurada.base, _archivo(tmp_path, empresas=[EMPRESA_B], usuarios=[restaurada.usuarios[U1]]))
+    assert _estado(restaurada.base) == antes
+    # La marca sigue: se corrige el archivo y se repite.
+    monkeypatch.undo()
+    assert _despues(restaurada.base, None)["sesiones"] == 3  # noqa: PLR2004
+
+
+@pytest.mark.criterio("RF-OPS-009.CA2")
+def test_el_respaldo_de_una_base_con_la_marca_se_restaura_igual(
+    restaurada: Restaurada, nueva_base: Callable[..., BaseDePrueba], tmp_path: Path
+) -> None:
+    """`pg_dump` copia el comentario del esquema: no puede pisar la marca de la restauración nueva."""
+    entorno = restaurada.base.entorno | {"RESPALDO_DESTINO": str(tmp_path / "segundo")}
+    nombre, _ = respaldar(entorno)
+    otra = nueva_base()
+    destino = otra.entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA, "RESPALDO_DESTINO": str(tmp_path / "segundo")}
+    resultado = modulo.restaurar(destino, os.environ["BD_HOST"], "local", sha256=_huella(entorno, nombre))
+    assert resultado.aprobada, resultado.diferencias
+    assert _despues(otra, None)["sesiones"] == 3  # noqa: PLR2004
 
 
 def test_despues_de_restaurar_exige_decir_que_paso_con_los_borrados() -> None:
+    for falta in (["--confirmar-host", "x", "--confirmar-proyecto", "y"], ["--confirmar-host", "x", "--sin-borrados"]):
+        with pytest.raises(SystemExit):
+            principal(["despues-de-restaurar", *falta])
     with pytest.raises(SystemExit):
-        principal(["despues-de-restaurar", "--confirmar-host", "x"])
+        principal(["restaurar", "--confirmar-host", "x"])
+
+
+# ------------------------------------------------------------------------------------------------- borrado del clúster
+
+
+def test_la_carpeta_del_simulacro_se_borra_aunque_no_se_pueda_detener(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    entorno = {"RESPALDO_SIMULACRO_CARPETA": str(tmp_path / "simulacros")}
+
+    def sin_binario(*_a: Any) -> Path:
+        raise ErrorBdLocal("no encuentro pg_ctl")
+
+    def lento(*_a: Any) -> int:
+        raise ErrorRespaldo("pg_ctl no terminó en 120 s")
+
+    for nombre, falso in (("binario_pg", sin_binario), ("_correr", lento)):
+        with monkeypatch.context() as parche:
+            parche.setattr(desechable, nombre, falso)
+            if nombre == "_correr":
+                parche.setattr(desechable, "binario_pg", lambda *_a: Path("pg_ctl"))
+            carpetas = [tmp_path / "simulacros" / f"simulacro-{n}" for n in "ab"]
+            for carpeta in carpetas:
+                (carpeta / "datos").mkdir(parents=True)
+                (carpeta / "datos" / "PG_VERSION").write_text("17", encoding="utf-8")
+            # Todas se intentan, se borran y el error dice cuáles no se pudieron detener.
+            with pytest.raises(ErrorRespaldo) as error:
+                limpiar_restos(entorno)
+            assert all(str(c) in str(error.value) and not c.exists() for c in carpetas)
+    # Si ni siquiera se puede borrar, también dice la ruta.
+    carpeta = tmp_path / "simulacros" / "simulacro-c"
+    carpeta.mkdir()
+    monkeypatch.setattr(desechable, "INTENTOS_DE_BORRADO", 1)
+    monkeypatch.setattr("infra.respaldo.cluster_desechable.shutil.rmtree", lambda *_a, **_k: None)
+    with pytest.raises(ErrorRespaldo, match="NO se pudo borrar") as error:
+        limpiar_restos(entorno)
+    assert str(carpeta) in str(error.value)

@@ -121,27 +121,37 @@ del simulacro se prueba solo donde hay un PostgreSQL 17 completo (tu equipo); el
    $env:RESTAURACION_URL = [Net.NetworkCredential]::new("", $s).Password
    $env:PGSSLROOTCERT = "C:\ruta\al\certificado.crt"
    $env:RESPALDO_DESTINO = "C:\respaldos"
-   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo restaurar --confirmar-host aws-1-us-east-1.pooler.supabase.com --sha256 <huella>
+   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo restaurar --confirmar-host <servidor> --confirmar-proyecto <REF nuevo> --sha256 <huella>
    ```
 
-   `--confirmar-host` debe ser exactamente el servidor de la URL. Se niega con un superusuario o si la base ya tiene algún esquema de
+   Escribe tú el servidor y el **REF del proyecto nuevo** (`abasto_migraciones.<REF>`): el servidor es el mismo para todos tus
+   proyectos, así que el REF es lo que evita tocar producción. Se niega con un superusuario o si la base ya tiene algún esquema de
    Abasto. Debe decir `Restauración COMPLETA`. Si se corta (internet, luz) o dice `FALLÓ`, **repite la misma orden**: retoma desde
    donde quedó, y solo se da por cerrada si todo calza.
 3. **Antes de reabrir (RF-OPS-009.CA2):** cierra todas las sesiones y vuelve a borrar lo que se borró después del respaldo.
    - Si la base vieja todavía responde: `$env:BD_RESPALDO_URL` con su URL y
      `… exportar-borrados --desde <nombre del respaldo> --salida C:\respaldos\borrados.json` (solo lleva ids).
    - Si no, escribe ese archivo a mano con los pedidos de baja que recibiste por correo desde el respaldo:
-     `{"usuarios": ["<id>"], "empresas": ["<id>"]}`.
+     `{"empresas": ["<id>"], "membresias": ["<id>"], "usuarios": ["<id>"]}`.
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo despues-de-restaurar --confirmar-host aws-1-us-east-1.pooler.supabase.com --borrados C:\respaldos\borrados.json
+   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo despues-de-restaurar --confirmar-host <servidor> --confirmar-proyecto <REF nuevo> --borrados C:\respaldos\borrados.json
    Remove-Item Env:RESTAURACION_URL
    ```
 
-   Con `--sin-borrados` declaras que no hubo ninguno. Borra sesiones, verificaciones y las claves de los JWT (todos vuelven a
-   entrar), da de baja esas cuentas y deja esas empresas `por_eliminar`, sin acceso. **Dos límites:** el producto todavía no tiene el
-   borrado definitivo de una empresa, y sin depósito no existe el prefijo `borrados/` de RF-OPS-009, así que, perdida la base, la
-   lista depende de tu registro de pedidos.
+   Con `--sin-borrados` declaras que no hubo ninguno. Solo corre en una base que `restaurar` acaba de cerrar (deja una marca) y la
+   quita al terminar: en cualquier otra, también en producción, se niega. Todo va en una transacción: borra sesiones,
+   verificaciones, claves de los JWT y dispositivos conocidos (todos vuelven a entrar), deja esas empresas `por_eliminar`, desactiva
+   esas membresías y da de baja esas cuentas. Si un id no existe en la copia, o algo no queda hecho, no cambia nada y dice cuál.
+
+   **Lo que no hace, y tienes que ver tú:**
+   - **Contraseñas y segundas claves:** vuelven las que había al respaldar. Quien cambió la suya después (quizá porque se la
+     robaron) queda con la antigua. Pide a todos que la cambien con «Olvidé mi contraseña» al entrar y, a quien haya avisado un robo
+     o un cambio de 2FA en ese lapso, restablécele la 2FA desde el panel antes de reabrir.
+   - **Roles, sucursales e invitaciones** cambiados después del respaldo vuelven a como estaban: pide a cada Administrador que revise
+     su equipo. Perdida la base, las membresías desactivadas dependen de tu registro, igual que los borrados.
+   - El producto todavía no tiene el borrado definitivo de una empresa, y sin depósito no existe el prefijo `borrados/` de
+     RF-OPS-009.
 4. Cambia en Render, Vercel y GitHub las URL al proyecto nuevo y despliega. Se pierde lo escrito después del respaldo (hasta ~26 h).
    Avisa a los clientes y revisa los envíos de ese día: la cola (`procrastinate`) vuelve como estaba al respaldar y puede repetir
    un correo.

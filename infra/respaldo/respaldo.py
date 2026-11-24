@@ -4,9 +4,11 @@
     python -m infra.respaldo.respaldo comprobar | registrar-exito | registrar-falla       (flujo respaldo.yml)
     python -m infra.respaldo.respaldo generar-claves | huella
     python -m infra.respaldo.respaldo probar-restauracion --acepto-copia-local [--sha256 HUELLA] [--archivo NOMBRE]
-    python -m infra.respaldo.respaldo restaurar --confirmar-host HOST [--sha256 HUELLA] [--archivo NOMBRE]
+    python -m infra.respaldo.respaldo restaurar --confirmar-host HOST --confirmar-proyecto REF
+        [--sha256 HUELLA] [--archivo NOMBRE]
     python -m infra.respaldo.respaldo exportar-borrados --desde NOMBRE --salida ARCHIVO
-    python -m infra.respaldo.respaldo despues-de-restaurar --confirmar-host HOST (--borrados ARCHIVO | --sin-borrados)
+    python -m infra.respaldo.respaldo despues-de-restaurar --confirmar-host HOST --confirmar-proyecto REF
+        (--borrados ARCHIVO | --sin-borrados)
     python -m infra.respaldo.respaldo limpiar-simulacros
 
 `respaldar` (RF-OPS-007): `pg_dump -Fc` de los esquemas de Abasto con el rol de solo lectura `abasto_respaldo`
@@ -196,7 +198,7 @@ def binario(nombre: str, entorno: Mapping[str, str]) -> str:
     return encontrado
 
 
-_SERVIDORES_LOCALES: Final = frozenset({"localhost", "127.0.0.1", "::1"})
+SERVIDORES_LOCALES: Final = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 def partes_de(url: str, nombre: str) -> dict[str, str]:
@@ -216,7 +218,7 @@ def url_segura(entorno: Mapping[str, str], nombre: str) -> str:
     servidor = partes.get("host", "")
     if not servidor:
         raise ErrorRespaldo(f"{nombre} no dice el servidor")
-    if servidor in _SERVIDORES_LOCALES:
+    if servidor in SERVIDORES_LOCALES:
         return make_conninfo("", **partes)
     if partes.get("sslmode") != "verify-full":
         raise ErrorRespaldo(f"{nombre} debe usar sslmode=verify-full")
@@ -729,7 +731,6 @@ def _lector() -> argparse.ArgumentParser:
     prueba = ordenes.add_parser("probar-restauracion")
     prueba.add_argument("--acepto-copia-local", action="store_true")
     verdadera = ordenes.add_parser("restaurar")
-    verdadera.add_argument("--confirmar-host", required=True)
     for orden in (prueba, verdadera):
         orden.add_argument("--archivo")
         orden.add_argument("--sha256")
@@ -737,7 +738,9 @@ def _lector() -> argparse.ArgumentParser:
     exportar.add_argument("--desde", required=True)
     exportar.add_argument("--salida", required=True, type=Path)
     despues = ordenes.add_parser("despues-de-restaurar")
-    despues.add_argument("--confirmar-host", required=True)
+    for orden in (verdadera, despues):
+        orden.add_argument("--confirmar-host", required=True)
+        orden.add_argument("--confirmar-proyecto", required=True, help="el REF de Supabase; `local` en este equipo")
     cuales = despues.add_mutually_exclusive_group(required=True)
     cuales.add_argument("--borrados", type=Path)
     cuales.add_argument("--sin-borrados", action="store_true")
@@ -749,7 +752,9 @@ def _restaurar_o_probar(opciones: argparse.Namespace) -> int:
 
     entorno = _para_restaurar(os.environ)
     if opciones.orden == "restaurar":
-        r = restauracion.restaurar(entorno, opciones.confirmar_host, opciones.archivo, sha256=opciones.sha256)
+        r = restauracion.restaurar(
+            entorno, opciones.confirmar_host, opciones.confirmar_proyecto, opciones.archivo, sha256=opciones.sha256
+        )
     else:
         # Que una señal de término también borre el clúster: los `finally` corren con SystemExit.
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
@@ -768,9 +773,11 @@ def _despues(opciones: argparse.Namespace) -> None:
     if opciones.orden == "exportar-borrados":
         datos = restauracion.exportar_borrados(os.environ, opciones.desde)
         opciones.salida.write_text(json.dumps(datos, indent=2), encoding="utf-8")
-        print(f"Borrados: {len(datos['usuarios'])} cuentas y {len(datos['empresas'])} empresas.")  # noqa: T201
+        print("Borrados: " + ", ".join(f"{k}: {len(v)}" for k, v in datos.items()) + ".")  # noqa: T201
     elif opciones.orden == "despues-de-restaurar":
-        cuentas = restauracion.despues_de_restaurar(os.environ, opciones.confirmar_host, opciones.borrados)
+        cuentas = restauracion.despues_de_restaurar(
+            os.environ, opciones.confirmar_host, opciones.confirmar_proyecto, opciones.borrados
+        )
         print(", ".join(f"{k}: {v}" for k, v in cuentas.items()) + ".")  # noqa: T201
     else:
         print(f"Simulacros borrados: {cluster_desechable.limpiar_restos(os.environ)}.")  # noqa: T201
