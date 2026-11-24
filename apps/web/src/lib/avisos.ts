@@ -37,6 +37,31 @@ export function rutaDeAviso(aviso: Pick<AvisoBandeja, "entidad" | "entidad_id">)
   return null;
 }
 
+/** Los errores que las pantallas de avisos muestran: por la URL solo viaja el código, nunca un texto. */
+const ERRORES = {
+  no_encontrado: "Ese aviso no está en tu bandeja de esta empresa.",
+  no_guardado: "No pudimos guardar el cambio. Prueba de nuevo.",
+} as const;
+
+/** El código para la URL de un error de la API. */
+export function codigoDeError(codigoApi: string): keyof typeof ERRORES {
+  return codigoApi === "NO_ENCONTRADO" ? "no_encontrado" : "no_guardado";
+}
+
+/** El texto de un código que llega por la URL; `null` si no es uno de la lista. */
+export function textoDeError(codigo: string | undefined): string | null {
+  return codigo !== undefined && Object.hasOwn(ERRORES, codigo) ? ERRORES[codigo as keyof typeof ERRORES] : null;
+}
+
+/** `Avisos`, `Avisos (3)` o `Avisos (9+)`: el contador del menú. */
+export function textoContador(noLeidos: number): string {
+  if (noLeidos <= 0) return "Avisos";
+  return `Avisos (${noLeidos > MAXIMO_CONTADOR ? `${MAXIMO_CONTADOR}+` : noLeidos})`;
+}
+
+/** Hasta cuántos avisos sin leer se muestran con su número; se piden `MAXIMO_CONTADOR + 1` a la API. */
+export const MAXIMO_CONTADOR = 9;
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** El id de un aviso que llega por la URL o un formulario, o `null` si no es un UUID. */

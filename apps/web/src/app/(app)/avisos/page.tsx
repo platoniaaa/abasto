@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
-import { type AvisoBandeja, idDeAviso, rutaDeAviso } from "../../../lib/avisos";
+import { type AvisoBandeja, idDeAviso, rutaDeAviso, textoDeError } from "../../../lib/avisos";
 import { abrirAviso, marcarTodos } from "./acciones";
 
 type Lista = { datos: AvisoBandeja[]; pagina: { siguiente_cursor: string | null } };
@@ -37,6 +37,7 @@ function Tarjeta({ aviso, destacado }: { aviso: AvisoBandeja; destacado: boolean
 /** La bandeja de la persona en su empresa activa. El enlace de un correo (`?aviso=`) destaca ese aviso; abrirlo lo marca leído. */
 export default async function Avisos({ searchParams }: { searchParams: Promise<Parametros> }) {
   const { aviso, no_leidas, cursor, error } = await searchParams;
+  const textoError = textoDeError(error);
   const soloNoLeidos = no_leidas === "1";
   const consulta = new URLSearchParams();
   if (soloNoLeidos) consulta.set("no_leidas", "true");
@@ -50,7 +51,7 @@ export default async function Avisos({ searchParams }: { searchParams: Promise<P
   return (
     <>
       <h1>Avisos</h1>
-      {error && <Aviso variante="error">{error}</Aviso>}
+      {textoError && <Aviso variante="error">{textoError}</Aviso>}
       {!r.ok && <Aviso variante="error">{r.error.mensaje}</Aviso>}
       {r.ok && pedido && !esta && (
         <Aviso variante="atencion">El aviso de tu correo no está en esta lista: puede ser más antiguo o de otra de tus empresas.</Aviso>

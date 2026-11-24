@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { cookies, headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
@@ -75,6 +76,9 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
           Crear empresa
         </button>
       </form>
+      <p className="sec">
+        ¿No vas a usar Abasto? <Link href="/eliminar-cuenta">Elimina tu cuenta</Link>
+      </p>
     </>
   );
 }

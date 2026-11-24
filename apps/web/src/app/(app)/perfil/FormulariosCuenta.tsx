@@ -90,8 +90,12 @@ export function EliminarCuenta({ metodo, minutos }: { metodo: "codigo" | "contra
       {() => (
         <>
           <p>
-            Pierdes el acceso a todas tus empresas, cerramos tus sesiones y reemplazamos tu nombre y tu correo por un valor anónimo. Lo que hiciste en cada empresa
-            queda registrado como «Usuario eliminado». No se puede deshacer y no borra los datos de la empresa.
+            Pierdes el acceso a todas tus empresas y cerramos tus sesiones. Borramos tus canales de WhatsApp y Teams, tus notificaciones y el contenido de tus
+            conversaciones con Abastín, y reemplazamos tu nombre y tu correo por un valor anónimo. No se puede deshacer y no borra los datos de la empresa.
+          </p>
+          <p className="sec">
+            El registro de auditoría no se puede modificar: ahí quedas como «Usuario eliminado». Un cambio de nombre antiguo, o textos ya escritos como avisos, correos u
+            observaciones, pueden conservar tu nombre. <a href="/privacidad#despues_del_borrado">Qué queda después</a>
           </p>
           {metodo === "contrasena" && <Contrasena id="contrasena_baja" etiqueta="Tu contraseña" />}
           {metodo === "codigo" && (

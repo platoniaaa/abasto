@@ -7,7 +7,7 @@ vi.mock("./manejador", () => ({ llamarAuth: m.llamarAuth, copiarCookies: m.copia
 vi.mock("./servidor", () => ({ obtenerAuth: () => ({ dependencias: { pool: { query: m.query } } }) }));
 vi.mock("./sesion", () => ({ sesionActual: m.sesion }));
 
-import { cambiarContrasenaPropia, tieneContrasena } from "./cuenta_propia";
+import { borrarCookieDeSesion, cambiarContrasenaPropia, metodoDeBaja, tieneContrasena, TEXTO_ESPERAR } from "./cuenta_propia";
 
 const rutas = () => m.llamarAuth.mock.calls.map(([ruta]) => ruta as string);
 const falla = (estado: number, error: unknown) => Response.json({ error }, { status: estado });
@@ -38,9 +38,28 @@ test("con la segunda clave, o si no se pudo fijar la empresa, cierra la sesión 
   expect(rutas()).toEqual(["/change-password", "/organization/set-active", "/sign-out"]);
 });
 
+test("con la segunda clave, la cookie nueva nunca llega al navegador, aunque falle el cierre", async () => {
+  m.sesion.mockResolvedValue({ authUserId: "u1", segundaClave: true, empresaActivaId: "empresa-1" });
+  m.llamarAuth.mockImplementation(async (ruta: string) => {
+    if (ruta === "/sign-out") throw new Error("caído");
+    return Response.json({});
+  });
+  expect(await cambiarContrasenaPropia("actual", "nueva")).toEqual({ ok: true, entrarDeNuevo: true });
+  expect(m.copiarCookies).not.toHaveBeenCalled();
+  await expect(borrarCookieDeSesion()).resolves.toBeUndefined(); // después de la baja, un fallo aquí no es un error de la baja
+});
+
+test("el método de la baja es el que exige la API", async () => {
+  expect(await metodoDeBaja({ authUserId: "u1", segundaClave: true })).toBe("codigo");
+  m.query.mockResolvedValueOnce({ rows: [{}] });
+  expect(await metodoDeBaja({ authUserId: "u1", segundaClave: false })).toBe("contrasena");
+  m.query.mockResolvedValueOnce({ rows: [] });
+  expect(await metodoDeBaja({ authUserId: "u1", segundaClave: false })).toBe("proveedor");
+});
+
 test("RF-PLAT-006.CA4 · los errores salen en español y no tocan las cookies", async () => {
   m.llamarAuth.mockResolvedValueOnce(falla(422, { codigo: "VALIDACION", mensaje: "Revisa los datos marcados.", campos: [] }));
-  expect(await cambiarContrasenaPropia("mala", "nueva")).toEqual({ ok: false, error: "Tu contraseña actual no es correcta." });
+  expect(await cambiarContrasenaPropia("mala", "nueva")).toEqual({ ok: false, error: `Tu contraseña actual no es correcta. ${TEXTO_ESPERAR}` });
   m.llamarAuth.mockResolvedValueOnce(falla(422, { campos: [{ mensaje: "Tu contraseña debe tener al menos 10 caracteres." }] }));
   expect(await cambiarContrasenaPropia("actual", "x")).toEqual({ ok: false, error: "Tu contraseña debe tener al menos 10 caracteres." });
   m.llamarAuth.mockResolvedValueOnce(falla(429, { mensaje: "Espera 60 segundos." }));

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
 
-import { elegibles, idDeAviso, rutaDeAviso } from "./avisos";
+import { codigoDeError, elegibles, idDeAviso, rutaDeAviso, textoContador, textoDeError } from "./avisos";
 
 test("RF-PLAT-111.CA4 · las páginas a las que llevan los correos existen", () => {
   for (const ruta of ["(app)/avisos", "(app)/perfil/avisos", "(app)/perfil", "(acceso)/recuperar-contrasena"]) {
@@ -20,6 +20,16 @@ test("un aviso solo abre rutas internas conocidas", () => {
   expect(rutaDeAviso({ entidad: "orden_compra", entidad_id: "../plan" })).toBe("/ordenes/..%2Fplan");
   expect(rutaDeAviso({ entidad: "orden_compra", entidad_id: null })).toBeNull();
   expect(rutaDeAviso({ entidad: "otra", entidad_id: "x" })).toBeNull();
+});
+
+test("por la URL solo viaja un código de la lista: un texto libre no se muestra", () => {
+  expect(textoDeError(codigoDeError("NO_ENCONTRADO"))).toContain("no está en tu bandeja");
+  expect(textoDeError(codigoDeError("VALIDACION"))).toContain("No pudimos guardar");
+  for (const libre of ["Llama al 123 para recuperar tu cuenta", "toString", "__proto__", "", undefined]) expect(textoDeError(libre)).toBeNull();
+});
+
+test("el contador del menú", () => {
+  expect([0, 3, 9, 10].map(textoContador)).toEqual(["Avisos", "Avisos (3)", "Avisos (9)", "Avisos (9+)"]);
 });
 
 test("un id que no es UUID se descarta", () => {

@@ -24,6 +24,7 @@ vi.mock("../../../lib/auth/cuenta_propia", () => ({
   tieneContrasena: m.tieneContrasena,
   cambiarContrasenaPropia: m.cambiarPropia,
   borrarCookieDeSesion: m.borrarCookie,
+  TEXTO_ESPERAR: "Espera 15 minutos.",
 }));
 
 import { cambiarContrasena, cambiarNombre, eliminarCuenta } from "./acciones_cuenta";
@@ -89,9 +90,10 @@ describe("eliminar la cuenta", () => {
     expect((await eliminarCuenta({}, formulario({ ...datos, confirmacion: "" }))).error).toContain("ELIMINAR");
     expect((await eliminarCuenta({}, formulario({ ...datos, contrasena_baja: "" }))).error).toBe("Escribe tu contraseña.");
     m.reautenticar.mockResolvedValue({ ok: false, motivo: "contrasena_incorrecta" });
-    expect((await eliminarCuenta({}, formulario(datos))).error).toBe("Tu contraseña no es correcta.");
+    const mala = (await eliminarCuenta({}, formulario(datos))).error;
+    expect(mala).toBe("Tu contraseña no es correcta. Espera 15 minutos.");
     m.reautenticar.mockResolvedValue({ ok: false, motivo: "bloqueada" });
-    expect((await eliminarCuenta({}, formulario(datos))).error).toContain("Espera");
+    expect((await eliminarCuenta({}, formulario(datos))).error).toBe(mala); // 14.8: igual esté o no bloqueada
     m.sesion.mockResolvedValue(null);
     expect((await eliminarCuenta({}, formulario(datos))).error).toContain("Vuelve a entrar");
     expect(m.llamarApi).not.toHaveBeenCalled();

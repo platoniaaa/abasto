@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { textoContador } from "../../lib/avisos";
 import { type Accion, type Actor, puede } from "../../lib/permisos";
 import { limpiarDispositivo, soltarSuscripcionAjena } from "../../componentes/app/dispositivo";
 import { InvitacionInstalar } from "../../componentes/app/InvitacionInstalar";
@@ -44,6 +45,7 @@ export function MarcoFlujo({
   avisoAbastin,
   usoAbastin = null,
   extras = [],
+  noLeidos = 0,
   soporte = null,
   aviso = null,
   children,
@@ -55,6 +57,8 @@ export function MarcoFlujo({
   avisoAbastin: string | null;
   usoAbastin?: Uso | null;
   extras?: Enlace[];
+  /** Avisos sin leer de la persona en esta empresa (se cuenta al cargar la página). */
+  noLeidos?: number;
   soporte?: ReactNode;
   aviso?: ReactNode;
   children: ReactNode;
@@ -94,7 +98,7 @@ export function MarcoFlujo({
           <li className="solo-movil">
             <Link href="/avisos" aria-current={actual.startsWith("/avisos") ? "page" : undefined} onClick={() => setAbierto(false)}>
               <Icono trazo="M6 9a6 6 0 0112 0v5l2 3H4l2-3zM10 20h4" />
-              Avisos
+              {textoContador(noLeidos)}
             </Link>
           </li>
           <li className="solo-movil">
@@ -127,7 +131,7 @@ export function MarcoFlujo({
               <span className="txt-btn">Abastín</span>
             </button>
             <Link className="btn fantasma peq solo-ancho" href="/avisos">
-              Avisos
+              {textoContador(noLeidos)}
             </Link>
             <Link className="btn fantasma peq solo-ancho" href="/perfil">
               Mi perfil

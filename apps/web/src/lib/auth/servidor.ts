@@ -310,11 +310,20 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           // con Google o Microsoft cuenta como reautenticada y se saltaría la 2FA. Agregar la prueba que lo exija.
           // D15: toda sesión nueva cuenta como reautenticada (acaba de escribir su contraseña o de volver con Google).
           // 14.11: la del super-admin dura `sesion_super_admin_vigencia_horas` desde que se crea.
-          before: async (sesion) => {
+          // Con la segunda clave activa, la sesión que abre el cambio de contraseña nace vencida: no pasó por el código, así que la
+          // persona entra de nuevo con él. No depende de que después se pueda cerrar.
+          before: async (sesion, ctx) => {
             const datos: Cuerpo = { ...sesion, reautenticado_en: new Date() };
-            const { rows } = await dependencias.pool.query<{ role: string | null }>('SELECT role FROM "user" WHERE id = $1', [sesion.userId]);
+            const { rows } = await dependencias.pool.query<{ role: string | null; twoFactorEnabled: boolean | null }>(
+              'SELECT role, "twoFactorEnabled" FROM "user" WHERE id = $1',
+              [sesion.userId],
+            );
             if (rows[0]?.role === "admin") {
               datos.expiresAt = new Date(Date.now() + CLAVES_AUTH.sesion_super_admin_vigencia_horas * MS_POR_HORA);
+            }
+            if (ctx?.path === RUTA_CAMBIO_CONTRASENA && rows[0]?.twoFactorEnabled === true) {
+              datos.expiresAt = new Date(Date.now() - 1000);
+              datos.reautenticado_en = null;
             }
             return { data: datos };
           },

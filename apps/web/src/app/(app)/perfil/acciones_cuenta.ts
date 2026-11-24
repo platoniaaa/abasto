@@ -11,7 +11,7 @@ import { llamarApi } from "../../../lib/api";
 import { reautenticar } from "../../../lib/auth/acciones";
 import { CLAVES_AUTH } from "../../../lib/auth/claves_auth.generado";
 import { verificarCodigoDeLaSesion } from "../../../lib/auth/codigo_sesion";
-import { borrarCookieDeSesion, cambiarContrasenaPropia, tieneContrasena } from "../../../lib/auth/cuenta_propia";
+import { borrarCookieDeSesion, cambiarContrasenaPropia, tieneContrasena, TEXTO_ESPERAR } from "../../../lib/auth/cuenta_propia";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { type EstadoCuenta, PALABRA_ELIMINAR } from "./cuenta";
 
@@ -41,8 +41,9 @@ export async function cambiarContrasena(_previo: EstadoCuenta, datos: FormData):
 
 const ERROR_REAUTENTICACION = {
   sin_sesion: "Tu sesión terminó. Vuelve a entrar.",
-  contrasena_incorrecta: "Tu contraseña no es correcta.",
-  bloqueada: `Hiciste muchos intentos. Espera ${CLAVES_AUTH.login_bloqueo_minutos} minutos y vuelve a probar.`,
+  // El mismo texto: no dice si la cuenta está bloqueada (14.8).
+  contrasena_incorrecta: `Tu contraseña no es correcta. ${TEXTO_ESPERAR}`,
+  bloqueada: `Tu contraseña no es correcta. ${TEXTO_ESPERAR}`,
 } as const;
 
 const TEXTO_VOLVER_A_ENTRAR = `Para confirmar que eres tú, cierra sesión, vuelve a entrar y elimina tu cuenta antes de ${CLAVES_AUTH.reautenticacion_vigencia_minutos} minutos.`;

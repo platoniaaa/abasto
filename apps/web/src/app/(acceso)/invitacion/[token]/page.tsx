@@ -8,6 +8,7 @@ import { llamarApi } from "../../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../../lib/auth/manejador";
 import { obtenerAuth } from "../../../../lib/auth/servidor";
 import { sesionActual } from "../../../../lib/auth/sesion";
+import { RUTA_ACEPTAR_TERMINOS } from "../../../../lib/entrada";
 import { COOKIE_INVITACION } from "../../../../lib/invitacion";
 
 type InvitacionPublica = { correo: string; rol: string; empresa_nombre: string; invitada_por_nombre: string | null; vence_en: string };
@@ -42,6 +43,7 @@ async function recordar(token: string, destino: string) {
 async function unirme(token: string) {
   "use server";
   const r = await llamarApi<{ empresa_id: string }>("/api/v1/invitaciones/aceptar", { metodo: "POST", cuerpo: { token }, idempotencia: randomUUID() });
+  if (!r.ok && r.error.codigo === "TERMINOS_PENDIENTES") await recordar(token, RUTA_ACEPTAR_TERMINOS); // vuelve aquí después de aceptar
   if (!r.ok) redirect(`/invitacion/${token}?error=${encodeURIComponent(r.error.mensaje)}`);
   const galletas = await cookies();
   galletas.delete(COOKIE_INVITACION);

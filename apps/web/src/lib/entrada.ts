@@ -22,6 +22,9 @@ export type SesionApi = {
   terminos_version_vigente: string;
 };
 
+/** La pantalla donde se aceptan los términos antes de seguir: con Google o Microsoft, o con una versión nueva (01 RF-PLAT-002.CA1, RF-PLAT-007.CA3). */
+export const RUTA_ACEPTAR_TERMINOS = "/aceptar-terminos";
+
 type Galletas = Parameters<typeof copiarCookies>[1];
 
 /** Llama a la API con la cookie recién emitida: en esta misma petición `headers()` todavía no la trae. */
@@ -47,6 +50,7 @@ export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, gall
   const llamar = clienteConCookie(cookie);
   const sesion = await llamar<SesionApi>("/api/v1/sesion");
   if (!sesion.ok) return "/entrar?error=sesion";
+  if (sesion.datos.terminos_pendientes) return RUTA_ACEPTAR_TERMINOS;
   if (sesion.datos.usuario.es_super_admin) return "/plataforma"; // el fundador no pertenece a empresas (01 RF-ADM-001)
   const empresaId = sesion.datos.empresa_sugerida_id ?? sesion.datos.empresas[0]?.empresa_id;
   if (!empresaId) return "/crear-empresa";
@@ -60,9 +64,6 @@ export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, gall
   const administra = sesion.datos.empresas.find((e) => e.empresa_id === empresaId);
   return onboarding.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra ? "/arranque" : "/inicio";
 }
-
-/** La pantalla donde quien entró con Google o Microsoft acepta los términos antes de seguir (01 RF-PLAT-002.CA1). */
-export const RUTA_ACEPTAR_TERMINOS = "/aceptar-terminos";
 
 /**
  * Después de entrar con un proveedor (o de aceptar los términos): términos pendientes primero; después la invitación abierta, si hay,
