@@ -12,7 +12,7 @@ YA_ES_MIEMBRO_DESACTIVADA: Final = (
 )
 INVITACION_PENDIENTE: Final = "Ya hay una invitación pendiente para {correo}. Puedes reenviarla."
 INVITACION_NO_VIGENTE: Final = "Esta invitación ya no sirve. Pídele a un Administrador de la empresa que te invite de nuevo."
-CORREO_NO_COINCIDE: Final = "Esta invitación es para {correo}. Entra con ese correo."
+CORREO_NO_COINCIDE: Final = "Esta invitación no es para esta cuenta. Entra con el correo al que te llegó."
 EMPRESA_NO_DISPONIBLE: Final = "Por ahora no puedes unirte a {empresa}. Habla con quien te invitó."
 SUCURSALES_INACTIVAS: Final = "Las sucursales de tu invitación ya no están activas. Pide una invitación nueva."
 SUPER_ADMIN_SIN_MEMBRESIAS: Final = "Esta cuenta administra la plataforma. Usa otro correo para entrar a una empresa."

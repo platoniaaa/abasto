@@ -79,8 +79,9 @@ paso("manifiesto, íconos y service worker registrado");
 // 2. La dueña crea su cuenta y su empresa (teléfono) y deja los datos listos.
 await registrar(p, "Dueña App", correo, clave);
 await p.waitForURL("**/crear-empresa");
+await p.click("summary:has-text('Prefiero un formulario')");
 await p.fill("#empresa", `Ferretería App ${sello % 10000}`);
-await p.click("button[type=submit]");
+await p.click("button:has-text('Crear empresa')");
 await p.waitForURL("**/arranque");
 for (let i = 0; i < 15; i++) {
   if (i >= 1 && i !== 14) {

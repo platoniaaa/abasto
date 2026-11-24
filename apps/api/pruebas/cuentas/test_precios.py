@@ -35,6 +35,7 @@ def test_precios_desde_configuracion_y_solo_el_fundador_los_cambia(cuentas: Any)
     )
     assert publico.json()["precios"]["iva_incluido"] is False
     assert "transferencia_datos" not in publico.json()
+    assert publico.json()["prueba_dias"] == 30  # los días que ofrece la bienvenida de /crear-empresa
 
     _, cab = _empresa(cuentas, "Precios Uno", "precios1@abasto.test")
     assert _put(cuentas, PRECIOS, cab).status_code == 403
@@ -101,3 +102,19 @@ def test_precios_exigen_if_match_vigente(cuentas: Any) -> None:
     viejo = cuentas.cliente.put("/api/v1/plataforma/precios", json=PRECIOS, headers={**cab_f, "If-Match": f'"{revision}"'})
     assert viejo.status_code == 412
     assert viejo.json()["error"]["detalle"]["revision_actual"] == r.json()["revision"]
+
+
+@pytest.mark.bd
+def test_precios_publicos_sin_la_clave_de_dias_de_prueba(cuentas: Any) -> None:
+    """Sin `prueba_dias` (o con algo que no es un número de días) la portada no se cae: el dato va en nulo."""
+    cuentas.ejecutar("SET session_replication_role = replica")  # la tabla es de solo inserción
+    cuentas.ejecutar("DELETE FROM abasto.configuracion_plataforma WHERE clave = 'prueba_dias'")
+    cuentas.ejecutar("SET session_replication_role = origin")
+    r = cuentas.cliente.get("/api/v1/precios")
+    assert r.status_code == 200, r.text
+    assert r.json()["prueba_dias"] is None
+    assert r.json()["precios"]["planes"]["pago"]["mensual_uf"] == 4
+    for malo in ("treinta", 0, True):
+        cuentas.fijar_configuracion("prueba_dias", malo)
+        r = cuentas.cliente.get("/api/v1/precios")
+        assert (r.status_code, r.json()["prueba_dias"]) == (200, None), malo

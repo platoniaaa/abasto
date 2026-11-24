@@ -135,14 +135,31 @@ const DIRECCION_EN_TEXTO = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s?#]*)(?:[
 /** Ruta que ocupa todo el texto (`/clientes?q=Ana`): se conserva hasta antes de la consulta o el fragmento. */
 const RUTA_CON_CONSULTA = /^(\/[^\s?#]*)[?#]\S*$/;
 
+/** Ruta con consulta dentro de un texto (`GET /correo/baja?token=…`): parte al inicio o tras un espacio, comilla o paréntesis. */
+const RUTA_EN_TEXTO = /(?<![^\s"'(])(\/[^\s?#"']*)[?#][^\s"']*/g;
+
 /**
- * Texto sin datos personales: corta la consulta y el fragmento de las direcciones y reemplaza por `[correo]`,
+ * Rutas cuyo segmento siguiente es un token que sirve a quien lo tenga: la invitación, la aprobación de una orden, el pedido del proveedor y
+ * el restablecimiento de Better Auth. También con las barras codificadas (`%2F`). `/entrar/proveedor/google` no lleva token.
+ */
+const RUTA_CON_TOKEN =
+  /(?<!\/entrar|%2Fentrar)((?:\/|%2F)(?:invitacion|aprobar|proveedor|reset-password)(?:\/|%2F))(?!\[)(?:(?!%2F|%3F|%26)[^\s/?#"'&<>()])+/gi;
+
+/** `token=…` en una consulta suelta o codificada. */
+const CONSULTA_CON_TOKEN = /(token(?:=|%3D))(?!\[)(?:(?!%26)[^\s&#"'<>])+/gi;
+
+/** Los enlaces con token, sin el token. */
+function ocultarTokens(texto: string): string {
+  return texto.replace(RUTA_CON_TOKEN, "$1[token]").replace(CONSULTA_CON_TOKEN, "$1[token]");
+}
+
+/**
+ * Texto sin datos personales ni tokens: corta la consulta y el fragmento de las direcciones y reemplaza por `[correo]`,
  * `[rut]` o `[telefono]` todo valor con esa forma. Los números no se tocan (marcas de tiempo, contadores).
  */
 export function enmascararTexto(texto: string): string {
-  return texto
-    .replace(DIRECCION_EN_TEXTO, "$1")
-    .replace(RUTA_CON_CONSULTA, "$1")
+  const sinConsultas = texto.replace(DIRECCION_EN_TEXTO, "$1").replace(RUTA_CON_CONSULTA, "$1").replace(RUTA_EN_TEXTO, "$1");
+  return ocultarTokens(sinConsultas)
     .replace(CORREO, "[correo]")
     .replace(RUT, "[rut]")
     .replace(TELEFONO, "[telefono]");
@@ -203,14 +220,22 @@ function codigoDeExcepcion(excepcion: Objeto): string | null {
   return typeof codigo === "string" ? codigo : null;
 }
 
-/** Una excepción con el texto reemplazado por su tipo y su código (`TypeError`, `Error [ACCESO_DENEGADO]`); la traza no cambia. */
+/** La traza no cambia, salvo el token que traiga la dirección de un marco (un guion en línea lleva la de la página). */
+function limpiarTraza(traza: unknown): unknown {
+  if (!esObjeto(traza) || !Array.isArray(traza.frames)) return traza;
+  const limpiarMarco = (marco: unknown) =>
+    esObjeto(marco) ? Object.fromEntries(Object.entries(marco).map(([campo, v]) => [campo, typeof v === "string" ? ocultarTokens(v) : v])) : marco;
+  return { ...traza, frames: traza.frames.map(limpiarMarco) };
+}
+
+/** Una excepción con el texto reemplazado por su tipo y su código (`TypeError`, `Error [ACCESO_DENEGADO]`); la traza se conserva. */
 function limpiarExcepcion(excepcion: unknown, vistos: Vistos): unknown {
   if (!esObjeto(excepcion)) return limpiarValor(excepcion, vistos);
   const { stacktrace, ...resto } = excepcion;
   const tipo = typeof resto.type === "string" && resto.type !== "" ? enmascararTexto(resto.type) : "Error";
   const codigo = codigoDeExcepcion(resto);
   const texto = typeof resto.value === "string" ? { value: codigo ? `${tipo} [${codigo}]` : tipo } : {};
-  return { ...(limpiarValor({ ...resto, ...texto }, vistos) as Objeto), ...(stacktrace !== undefined && { stacktrace }) };
+  return { ...(limpiarValor({ ...resto, ...texto }, vistos) as Objeto), ...(stacktrace !== undefined && { stacktrace: limpiarTraza(stacktrace) }) };
 }
 
 function limpiarExcepciones(excepciones: unknown, vistos: Vistos): unknown {
@@ -229,6 +254,7 @@ const LIMPIEZA_POR_CLAVE: ReadonlyMap<string, (valor: unknown, vistos: Vistos) =
 /**
  * Filtro de datos personales del monitoreo de la web (06 RF-OPS-003.CA2): devuelve una copia del evento en que
  *
+ * - los enlaces con token (invitación, aprobación, proveedor, restablecimiento) salen sin el token;
  * - la solicitud conserva solo `url` y `method`, y la consulta y el fragmento de toda dirección salen (también las
  *   claves de cookies y de autorización);
  * - todo texto (mensaje, migas de pan, extra, contextos, etiquetas) sale con los correos, RUT y teléfonos enmascarados;
@@ -269,6 +295,18 @@ export function limpiarTramoWeb<T extends object>(tramo: T): T {
     limpio[clave] = CLAVES_DE_TRAMO_SIN_TOCAR.has(clave) ? contenido : limpiarValor(contenido, vistos);
   }
   return limpio as T;
+}
+
+type PeticionConError = { path: string; method: string; headers: Record<string, string | string[] | undefined> };
+
+/**
+ * La petición de `onRequestError` antes de dársela al SDK: la ruta sin consulta ni token y, de las cabeceras, solo el código de la solicitud
+ * (el referer, las cookies y el estado del enrutador de Next.js traen la ruta completa).
+ */
+export function peticionSinDatos<T extends PeticionConError>(peticion: T): T {
+  const nombre = CABECERA_SOLICITUD.toLowerCase();
+  const solicitud = peticion.headers[nombre];
+  return { ...peticion, path: enmascararTexto(peticion.path), headers: solicitud === undefined ? {} : { [nombre]: solicitud } };
 }
 
 /** `beforeSend` de la web: etiqueta el evento con el código de la solicitud y, al final, le quita los datos personales. */

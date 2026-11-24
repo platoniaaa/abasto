@@ -7,7 +7,6 @@ import { redirect } from "next/navigation";
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { type SesionApi, seguirTrasEntrar } from "../../../lib/entrada";
-import { COOKIE_INVITACION, destinoDeInvitacion } from "../../../lib/invitacion";
 
 // Quien crea su cuenta con Google o Microsoft acepta aquí los términos y la privacidad, con la versión vigente, antes de seguir
 // (01 RF-PLAT-002.CA1). La API la guarda y la audita (`usuario.terminos_aceptados`), igual que el registro con correo.
@@ -26,8 +25,7 @@ async function aceptar(datos: FormData) {
   }
   const cabeceras = new Headers(await headers());
   const galletas = await cookies();
-  const invitacion = destinoDeInvitacion(galletas.get(COOKIE_INVITACION)?.value);
-  redirect(await seguirTrasEntrar(cabeceras.get("cookie") ?? "", cabeceras, galletas, invitacion));
+  redirect(await seguirTrasEntrar(cabeceras.get("cookie") ?? "", cabeceras, galletas));
 }
 
 export default async function AceptarTerminos({ searchParams }: { searchParams: Promise<{ error?: string }> }) {

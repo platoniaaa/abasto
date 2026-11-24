@@ -69,7 +69,7 @@ def test_aceptar_con_otro_correo(cuentas) -> None:
     assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["mensaje"]) == (
         403,
         "CORREO_NO_COINCIDE",
-        "Esta invitación es para beto@abasto.test. Entra con ese correo.",
+        "Esta invitación no es para esta cuenta. Entra con el correo al que te llegó.",
     )
     assert cuentas.valor("SELECT estado FROM abasto.invitacion WHERE id = %(i)s", i=inv.id) == "pendiente"
     assert cuentas.valor("SELECT count(*) FROM abasto.membresia WHERE usuario_id = %(u)s", u=carla.usuario_id) == 0

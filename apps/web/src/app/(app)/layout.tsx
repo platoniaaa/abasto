@@ -109,7 +109,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   // Una sesión abierta antes de activar la segunda clave no la verificó: hay que volver a entrar con el código.
   if (!abastin.ok && abastin.error.codigo === "SEGUNDO_FACTOR_REQUERIDO") redirect("/entrar?error=sesion");
   const publicos = empresa.prueba_vencida ? await llamarApi<{ precios: Precios }>("/api/v1/precios") : null;
-  const plan = `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
+  const plan = empresa.plan_codigo === "prueba" ? "Prueba gratis" : `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
   const extras: Enlace[] = [];
   if (empresa.funciones?.red_multisucursal) extras.push({ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS });
   if (esAdmin) extras.push({ ruta: "/plan", texto: "Plan y soporte", trazo: TRAZO_PLAN });

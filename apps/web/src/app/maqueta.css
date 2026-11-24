@@ -279,3 +279,12 @@ pre.borrador-correo{white-space:pre-wrap;font-family:inherit;font-size:.9rem;bac
 .bitacora summary{cursor:pointer}
 .btn.peligro{background:#B42318;border-color:#B42318}
 .btn.peligro:hover{background:#912018;border-color:#912018}
+/* Bienvenida con Abastín (/crear-empresa): sin animaciones, así que no hay nada que apagar con «reducir movimiento». */
+.bienvenida-cabeza{display:flex;align-items:center;gap:.75rem;margin-bottom:1rem}
+.bienvenida-cabeza h1{margin:0}
+.login .bienvenida-cabeza .simbolo{background:var(--azul-suave)}
+.bienvenida{display:flex;flex-direction:column;gap:1rem}
+.bienvenida .msg{overflow-wrap:anywhere}
+.bienvenida-formulario{margin-top:1.25rem;border-top:1px solid var(--borde);padding-top:.5rem}
+.bienvenida-formulario summary{cursor:pointer;padding:.6rem 0;color:var(--primario);font-weight:600;text-decoration:underline}
+@media (scripting:none){.solo-con-js{display:none}}

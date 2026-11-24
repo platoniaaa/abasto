@@ -1,7 +1,7 @@
 // TODO(definitiva): OB10 a OB13 se repiten por proveedor (RF-ABA-010.CA4) y las respuestas pasan a sus destinos de 05 §3.2; hoy se preguntan una vez y solo OB01, OB05 y OB15 tienen efecto.
 // El catálogo de preguntas del arranque (05 §3.2, OB01 a OB15). Las de proveedores (OB10 a OB13) se hacen una vez, para tus proveedores en general.
 export type Campo = { nombre: string; etiqueta: string; tipo: "texto" | "numero" | "opciones"; opciones?: [string, string][]; opcional?: boolean };
-export type Pregunta = { codigo: string; texto: string; campos: Campo[]; siNoResponde: string };
+export type Pregunta = { codigo: string; texto: string; /** Si todavía no se sabe el nombre de la empresa. */ textoSinNombre?: string; campos: Campo[]; siNoResponde: string };
 
 const SI_NO: [string, string][] = [["si", "Sí"], ["no", "No"]];
 const SI_NO_NOSE: [string, string][] = [["si", "Sí"], ["no", "No"], ["no_se", "No sé"]];
@@ -9,7 +9,8 @@ const SI_NO_NOSE: [string, string][] = [["si", "Sí"], ["no", "No"], ["no_se", "
 export const PREGUNTAS: Pregunta[] = [
   {
     codigo: "OB01",
-    texto: "Para partir, ¿cómo se llama tu empresa, cuál es su RUT y a qué se dedica?",
+    texto: "Para partir, ¿cuál es el RUT de tu empresa y a qué se dedica? El nombre ya lo tengo; corrígelo si hace falta.",
+    textoSinNombre: "Para partir, ¿cómo se llama tu empresa, cuál es su RUT y a qué se dedica?",
     siNoResponde: "Queda el nombre con que te registraste.",
     campos: [
       { nombre: "nombre_fantasia", etiqueta: "Nombre", tipo: "texto" },
