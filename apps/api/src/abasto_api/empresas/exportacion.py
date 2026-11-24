@@ -3,9 +3,10 @@
 Se lee como `abasto_api` con el contexto de quien lo pide (Administrador), así la RLS aísla la empresa, y además cada consulta
 filtra por `app.empresa_actual()`. Todo sale de una sola transacción `REPEATABLE READ`: las tablas calzan entre sí.
 
-Memoria acotada (el servidor tiene 512 MB): las filas llegan con un cursor del servidor, por lotes, y el ZIP se escribe en un
-archivo temporal del disco que el sistema borra al cerrarlo; se arma uno a la vez por proceso. La conexión se devuelve antes de
-empezar la descarga, así que una descarga lenta no ocupa la base, y una falla llega como error y no como un ZIP cortado.
+Memoria acotada (el servidor tiene 512 MB y poca CPU): cada CSV lo escribe Postgres con `COPY (SELECT ...) TO STDOUT`, que
+llega por trozos, y el ZIP se escribe en un archivo temporal del disco que el sistema borra al cerrarlo; se arma uno a la vez por
+proceso. La conexión se devuelve antes de empezar la descarga, así que una descarga lenta no ocupa la base, y una falla llega
+como error y no como un ZIP cortado.
 
 Qué sale: `TABLAS_EXPORTADAS` (lo que no está ahí está en `TABLAS_FUERA` con su motivo; una prueba compara las dos con el
 catálogo). Nunca salen las columnas de credenciales, tokens, huellas ni claves (`COLUMNA_RESERVADA`), ni las `bytea`.
@@ -15,18 +16,13 @@ no tiene almacenamiento de objetos, así que el archivo se arma y se entrega en 
 """
 
 import asyncio
-import csv
-import io
-import json
 import re
 import tempfile
 import zipfile
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import datetime
 from typing import IO, Any, Final
-from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -36,8 +32,9 @@ from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.planes import FILA_PLAN_ASIGNADO
 
-FILAS_POR_LOTE: Final = 1000
-TAMANO_TROZO: Final = 64 * 1024
+TAMANO_TROZO: Final = 256 * 1024
+LIMITE_POR_TABLA: Final = "300s"
+"""`statement_timeout` de la transacción de lectura: cada `COPY` es una sola sentencia y el de la API (15 s) no alcanza."""
 BOM: Final = "﻿"
 SEPARADOR: Final = ";"
 """El que abre bien el Excel en español (Chile), donde la coma es el separador decimal."""
@@ -135,94 +132,88 @@ TABLAS_FUERA: Final[Mapping[str, str]] = {
 }
 
 _COLUMNAS = text(
-    "SELECT a.attname AS nombre, format_type(a.atttypid, a.atttypmod) AS tipo FROM pg_attribute a "
+    "SELECT a.attname AS nombre, coalesce(b.typname, t.typname) AS tipo, t.typcategory AS categoria FROM pg_attribute a "
+    "JOIN pg_type t ON t.oid = a.atttypid LEFT JOIN pg_type b ON b.oid = t.typbasetype "
     "WHERE a.attrelid = to_regclass(:tabla) AND a.attnum > 0 AND NOT a.attisdropped "
     "AND has_column_privilege(a.attrelid, a.attnum, 'SELECT') ORDER BY a.attnum"
 )
-_FORMULA: Final = frozenset("=+-@＝＋－＠")
-_CONTROL: Final = frozenset("\t\r\n")
+_TIPOS_SIN_TEXTO_LIBRE: Final = frozenset({"uuid", "date", "time"})
+_FORMULA_SQL: Final = r"'^[\t\r\n]|^\s*[=+\-@＝＋－＠]'"
 
 
-def celda(valor: object) -> str:
-    """El texto de una celda. Un texto que Excel podría leer como fórmula lleva un apóstrofo (RF-SEG-016.CA1).
+@dataclass(frozen=True)
+class Columna:
+    """Una columna del catálogo: su nombre, su tipo base (sin el dominio) y la categoría del tipo (`N` número, `B` booleano)."""
 
-    Los números, fechas y booleanos no son texto: un `-5` sigue siendo un número. Los decimales van con coma.
+    nombre: str
+    tipo: str
+    categoria: str
+
+
+def expresion_de_celda(columna: Columna) -> str:
+    """La expresión SQL del texto de la celda. Un texto que una planilla podría leer como fórmula lleva un apóstrofo
+    (RF-SEG-016.CA1).
+
+    Los números, fechas y booleanos no son texto libre: un `-5` sigue siendo un número. Los decimales van con coma y los instantes
+    en hora de Santiago. El nombre sale del catálogo y va entre comillas.
     """
-    if valor is None:
-        return ""
-    if isinstance(valor, bool):
-        return "sí" if valor else "no"
-    if isinstance(valor, Decimal):
-        return f"{valor:f}".replace(".", ",")
-    if isinstance(valor, int | float):
-        return str(valor).replace(".", ",")
-    if isinstance(valor, datetime):
-        return valor.astimezone(ZONA_SANTIAGO).isoformat(sep=" ", timespec="seconds")
-    if isinstance(valor, date | UUID):
-        return str(valor)
-    if isinstance(valor, list | tuple):
-        texto = ", ".join("" if x is None else str(x) for x in valor)
-    elif isinstance(valor, dict):
-        texto = json.dumps(valor, ensure_ascii=False, default=str)
-    else:
-        texto = str(valor)
-    texto = texto.replace("\x00", "")
-    if not texto:
-        return ""
-    limpio = texto.lstrip()
-    if texto[0] in _CONTROL or (limpio and limpio[0] in _FORMULA):
-        return f"'{texto}"
-    return texto
+    valor = 't."' + columna.nombre.replace('"', '""') + '"'
+    if columna.categoria == "N":
+        return f"replace({valor}::text, '.', ',')"
+    if columna.categoria == "B":
+        return f"CASE WHEN {valor} THEN 'sí' WHEN NOT {valor} THEN 'no' END"
+    if columna.tipo == "timestamptz":
+        return f"to_char({valor} AT TIME ZONE 'America/Santiago', 'YYYY-MM-DD HH24:MI:SS')"
+    if columna.tipo in _TIPOS_SIN_TEXTO_LIBRE:
+        return f"{valor}::text"
+    return texto_sin_formula(f"{valor}::text")
 
 
-def columnas_que_salen(columnas: Sequence[tuple[str, str]], tabla: TablaExportada) -> list[str]:
-    """Las columnas `(nombre, tipo)` de la tabla menos las reservadas, las binarias y las que la tabla deja fuera."""
-    return [n for n, tipo in columnas if tipo != "bytea" and n not in tabla.sin and not COLUMNA_RESERVADA.search(n)]
+def texto_sin_formula(valor: str) -> str:
+    """`valor` (una expresión SQL de texto) con un apóstrofo delante si parece una fórmula."""
+    return f"CASE WHEN {valor} ~ {_FORMULA_SQL} THEN chr(39) || {valor} ELSE {valor} END"
 
 
-class _EscritorCsv:
-    """Un CSV dentro del ZIP, en UTF-8 con BOM."""
-
-    def __init__(self, zip_: zipfile.ZipFile, nombre: str) -> None:
-        self._texto = io.TextIOWrapper(zip_.open(nombre, "w", force_zip64=True), encoding="utf-8", newline="")
-        self._texto.write(BOM)
-        self._csv = csv.writer(self._texto, delimiter=SEPARADOR, lineterminator="\r\n")
-
-    def filas(self, filas: Sequence[Sequence[object]]) -> None:
-        self._csv.writerows([celda(v) for v in fila] for fila in filas)
-
-    def cerrar(self) -> None:
-        self._texto.close()
+def columnas_que_salen(columnas: Sequence[Columna], tabla: TablaExportada) -> list[Columna]:
+    """Las columnas de la tabla menos las reservadas, las binarias y las que la tabla deja fuera."""
+    return [c for c in columnas if c.tipo != "bytea" and c.nombre not in tabla.sin and not COLUMNA_RESERVADA.search(c.nombre)]
 
 
-def _consulta(tabla: TablaExportada, columnas: Sequence[str]) -> str:
+def _consulta(tabla: TablaExportada, columnas: Sequence[Columna]) -> str:
     propia = "id" if tabla.tabla == "empresa" else "empresa_id"
-    lista = ", ".join(f't."{c}"' for c in columnas)
+    partes = [f'{expresion_de_celda(c)} AS "{c.nombre}"' for c in columnas]
     if tabla.tabla == "membresia":
-        lista += (
-            ", (SELECT u.nombre FROM abasto.usuario u WHERE u.id = t.usuario_id) AS nombre"
-            ", (SELECT u.correo FROM abasto.usuario u WHERE u.id = t.usuario_id) AS correo"
-        )
+        for dato in ("nombre", "correo"):
+            partes.append(
+                f"{texto_sin_formula(f'(SELECT u.{dato}::text FROM abasto.usuario u WHERE u.id = t.usuario_id)')} AS {dato}"
+            )
     donde = f" AND {tabla.donde}" if tabla.donde else ""
-    return f"SELECT {lista} FROM abasto.{tabla.tabla} t WHERE t.{propia} = (SELECT app.empresa_actual()){donde}"
+    return (
+        f"COPY (SELECT {', '.join(partes)} FROM abasto.{tabla.tabla} t WHERE t.{propia} = (SELECT app.empresa_actual()){donde}) "
+        f"TO STDOUT WITH (FORMAT csv, HEADER true, DELIMITER '{SEPARADOR}', ENCODING 'UTF8')"
+    )
 
 
 async def _escribir_tabla(sesion: AsyncSession, zip_: zipfile.ZipFile, tabla: TablaExportada) -> int:
-    columnas = [(str(f.nombre), str(f.tipo)) for f in await sesion.execute(_COLUMNAS, {"tabla": f"abasto.{tabla.tabla}"})]
-    salen = columnas_que_salen(columnas, tabla)
-    total = 0
-    escritor = _EscritorCsv(zip_, tabla.nombre)
-    try:
-        resultado = await sesion.stream(
-            text(_consulta(tabla, salen)), execution_options={"stream_results": True, "max_row_buffer": FILAS_POR_LOTE}
-        )
-        escritor.filas([list(resultado.keys())])
-        async for lote in resultado.partitions(FILAS_POR_LOTE):
-            await asyncio.to_thread(escritor.filas, [tuple(f) for f in lote])
-            total += len(lote)
-    finally:
-        escritor.cerrar()
-    return total
+    columnas = [
+        Columna(str(f.nombre), str(f.tipo), str(f.categoria))
+        for f in await sesion.execute(_COLUMNAS, {"tabla": f"abasto.{tabla.tabla}"})
+    ]
+    consulta = _consulta(tabla, columnas_que_salen(columnas, tabla))
+    cruda = (await (await sesion.connection()).get_raw_connection()).driver_connection
+    assert cruda is not None
+    pendiente = bytearray(BOM.encode("utf-8"))
+    with zip_.open(tabla.nombre, "w", force_zip64=True) as archivo:
+        async with cruda.cursor() as cursor:
+            async with cursor.copy(consulta) as copia:
+                async for trozo in copia:
+                    pendiente += trozo
+                    if len(pendiente) >= TAMANO_TROZO:
+                        await asyncio.to_thread(archivo.write, bytes(pendiente))
+                        pendiente.clear()
+            filas = int(cursor.rowcount)
+        await asyncio.to_thread(archivo.write, bytes(pendiente))
+    return filas
 
 
 def _leeme(nombre_empresa: str, generado: datetime, conteo: Mapping[str, int]) -> str:
@@ -278,10 +269,11 @@ async def exportar_empresa(motor: AsyncEngine, contexto: ContextoC7) -> Exportac
             lectura = motor.execution_options(isolation_level="REPEATABLE READ")
             conteo: dict[str, int] = {}
             async with sesion_de_empresa(lectura, contexto) as sesion:
+                await sesion.execute(text(f"SET LOCAL statement_timeout = '{LIMITE_POR_TABLA}'"))
                 empresa = (await sesion.execute(_EMPRESA)).first()
                 if empresa is None:
                     raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
-                with zipfile.ZipFile(archivo, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zip_:
+                with zipfile.ZipFile(archivo, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zip_:
                     for tabla in TABLAS_EXPORTADAS:
                         conteo[tabla.nombre] = await _escribir_tabla(sesion, zip_, tabla)
                     zip_.writestr("LEEME.txt", _leeme(str(empresa.nombre_fantasia), empresa.ahora, conteo).encode("utf-8"))

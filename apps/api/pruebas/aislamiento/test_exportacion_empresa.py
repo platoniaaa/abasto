@@ -16,7 +16,14 @@ from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, Motores, RolContexto, crear_motores
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.config import Configuracion
-from abasto_api.empresas.exportacion import TABLAS_EXPORTADAS, TABLAS_FUERA, columnas_que_salen, exportar_empresa
+from abasto_api.empresas.exportacion import (
+    TABLAS_EXPORTADAS,
+    TABLAS_FUERA,
+    Columna,
+    columnas_que_salen,
+    exportar_empresa,
+    expresion_de_celda,
+)
 from abasto_api.errores import ErrorAbasto
 
 _TABLAS = (
@@ -70,13 +77,16 @@ def test_las_columnas_que_salen_no_tienen_nombre_de_secreto(conexion_migrada) ->
     sospechosa = re.compile(r"token|hash|secret|credencial|cifrad|contrase|passw|p256|endpoint|huella")
     salen = set()
     for tabla in TABLAS_EXPORTADAS:
-        columnas = conexion_migrada.execute(
-            "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = %s::regclass AND attnum > 0 "
-            "AND NOT attisdropped",
-            (f"abasto.{tabla.tabla}",),
-        ).fetchall()
-        assert set(tabla.sin) <= {c for c, _ in columnas}, tabla.tabla
-        salen |= {f"{tabla.tabla}.{c}" for c in columnas_que_salen(columnas, tabla)}
+        columnas = [
+            Columna(str(n), str(t), "U")
+            for n, t in conexion_migrada.execute(
+                "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = %s::regclass "
+                "AND attnum > 0 AND NOT attisdropped",
+                (f"abasto.{tabla.tabla}",),
+            ).fetchall()
+        ]
+        assert set(tabla.sin) <= {c.nombre for c in columnas}, tabla.tabla
+        salen |= {f"{tabla.tabla}.{c.nombre}" for c in columnas_que_salen(columnas, tabla)}
     assert {c for c in salen if sospechosa.search(c)} == set()
 
 
@@ -107,3 +117,42 @@ async def test_sin_empresa_o_desde_la_plataforma_no_hay_exportacion(dos: tuple[U
         await exportar_empresa(motores.api, _contexto(None, datos.semilla.super_admin, plataforma=True))
     with pytest.raises(ErrorAbasto):  # una empresa que no existe: la RLS no muestra ni su fila
         await exportar_empresa(motores.api, _contexto(uuid4(), datos.a.administrador))
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-SEG-016.CA1", "RF-SEG-016.CA6")
+def test_las_celdas_neutralizan_formulas_y_conservan_los_numeros(conexion_migrada) -> None:
+    def celda(valor: object, columna: Columna, tipo: str) -> object:
+        fila = conexion_migrada.execute(
+            f"SELECT {expresion_de_celda(columna)} FROM (SELECT CAST(%s AS {tipo}) AS x) t".replace("%s", "{v}").format(v="%s"),
+            (valor,),
+        ).fetchone()
+        assert fila is not None
+        return fila[0]
+
+    texto = Columna("x", "text", "S")
+    formulas = (
+        '=HYPERLINK("http://x","y")',
+        "+1",
+        "-1+2",
+        "@SUM(A1)",
+        "\t=1",
+        "\r=1",
+        "\n=1",
+        "  =1+1",
+        "＝1",
+        "＋1",
+        "－1",
+        "＠x",
+    )
+    for formula in formulas:
+        assert celda(formula, texto, "text") == f"'{formula}"
+    for normal in ("Clavo 2-1", "http://x", "", "a\tb"):
+        assert celda(normal, texto, "text") == normal
+    assert celda("=1", Columna("x", "correo", "S"), "text") == "'=1"  # un tipo desconocido se trata como texto libre
+    assert celda(["-1"], Columna("x", "_text", "A"), "text[]") == "{-1}"
+    assert celda("-5.50", Columna("x", "numeric", "N"), "numeric") == "-5,50"
+    assert celda(True, Columna("x", "bool", "B"), "boolean") == "sí"
+    assert celda(None, Columna("x", "bool", "B"), "boolean") is None
+    instante = celda("2026-11-24T15:00:00Z", Columna("x", "timestamptz", "D"), "timestamptz")
+    assert instante == "2026-11-24 12:00:00"
