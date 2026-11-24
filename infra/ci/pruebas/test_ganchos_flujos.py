@@ -390,3 +390,31 @@ def test_principal_yml_con_secretos_fuera_de_jobs_se_rechaza(raiz: str, jobs: st
 @pytest.mark.criterio("RF-SEG-014.CA3")
 def test_principal_yml_con_github_token_en_el_env_del_flujo_se_acepta() -> None:
     assert empujar_principal(f"{DISPARADORES_VALIDOS}env:\n  T: ${{{{ secrets.GITHUB_TOKEN }}}}\n{JOB_SIN_SECRETOS}") == (0, "")
+
+
+RESPALDO = ".github/workflows/respaldo.yml"
+DISPARADORES_DE_RESPALDO = "on:\n  schedule:\n    - cron: '23 6 * * *'\n  workflow_dispatch:\n"
+SECRETO_DE_RESPALDO = "${{ secrets.BD_RESPALDO_PRODUCCION_URL }}"
+
+
+def empujar_respaldo(disparadores: str, *, condicion: str | None, secreto: str = SECRETO_DE_RESPALDO) -> tuple[int, str]:
+    texto = principal_con(disparadores, condicion=condicion, secreto=secreto)
+    return previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: {RESPALDO: texto})
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_respaldo_yml_se_acepta_solo_con_sus_reglas() -> None:
+    main = "${{ github.ref == 'refs/heads/main' }}"
+    assert empujar_respaldo(DISPARADORES_DE_RESPALDO, condicion=main) == (0, "")
+    # Otro disparador correría el archivo de la rama con los secretos.
+    for disparadores in (DISPARADORES_VALIDOS, "on: schedule\n", DISPARADORES_DE_RESPALDO + "  pull_request:\n"):
+        codigo, motivos = empujar_respaldo(disparadores, condicion=main)
+        assert codigo == 1 and "solo puede dispararse con schedule y workflow_dispatch" in motivos
+    # `gh workflow run respaldo.yml --ref <rama>` no puede correr nada.
+    for condicion in (None, "${{ github.ref == 'refs/heads/main' || true }}"):
+        codigo, motivos = empujar_respaldo(DISPARADORES_DE_RESPALDO, condicion=condicion)
+        assert codigo == 1 and f"El job a de {RESPALDO} cita secretos" in motivos
+    # Ni los secretos de despliegue ni todos a la vez.
+    for secreto in ("${{ secrets.VERCEL_TOKEN }}", "${{ toJSON(secrets) }}", "${{ secrets.RESPALDO_CLAVE_PRIVADA }}"):
+        codigo, motivos = empujar_respaldo(DISPARADORES_DE_RESPALDO, condicion=main, secreto=secreto)
+        assert codigo == 1 and "cita secretos que no son suyos" in motivos

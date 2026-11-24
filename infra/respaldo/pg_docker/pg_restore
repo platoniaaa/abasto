@@ -1,0 +1,9 @@
+#!/bin/sh
+# pg_restore 17 de la imagen fijada en infra/local/binarios.toml, para GitHub Actions (el runner trae el cliente 16, que no sirve con un
+# servidor 17). El respaldo entra por la entrada estándar. Las variables PG* pasan por nombre (sin la clave en la
+# línea de comandos); /tmp va montado solo para leer el certificado raíz y la lista de pg_restore.
+exec docker run --rm -i --network host \
+  -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE -e PGSSLROOTCERT \
+  -v /tmp:/tmp:ro \
+  postgres:17.11@sha256:0b81cec82228160abfa753aeaad0609b709eb26eeb950f2e404ad2326e1cc370 \
+  pg_restore "$@"

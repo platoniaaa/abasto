@@ -13,11 +13,14 @@ from typing import Any
 import pytest
 import yaml  # type: ignore[import-untyped]
 
+from infra.ci.ganchos import _problemas_de_flujos
 from infra.ci.verificaciones import VERIFICACIONES
 from infra.rutas import RAIZ_REPO
 
 CARPETA_DE_FLUJOS = RAIZ_REPO / ".github" / "workflows"
 SECRETOS_DE_DESPLIEGUE = {"BD_MIGRACIONES_PRUEBAS_URL", "BD_RESPALDO_PRUEBAS_URL", "RENDER_GANCHO_PRUEBAS", "VERCEL_TOKEN"}
+SECRETOS_DE_RESPALDO = {"BD_RESPALDO_PRODUCCION_URL", "BD_RESPALDO_REGISTRO_PRODUCCION_URL"}
+SECRETOS_POR_FLUJO = {"principal.yml": SECRETOS_DE_DESPLIEGUE, "respaldo.yml": SECRETOS_DE_RESPALDO}
 CARPETAS_IGNORADAS = {"node_modules", ".venv"}
 MODULOS_QUE_LLAMAN_A_GH = ("infra.ci.cuarentena", "infra.ci.principal")
 _GH_EN_UNA_ORDEN = re.compile(r"(?<![\w./-])gh\s+[a-z]")
@@ -122,7 +125,7 @@ def test_secretos_de_despliegue_solo_en_principal() -> None:
     for ruta in CARPETA_DE_FLUJOS.glob("*.yml"):
         texto, flujo = ruta.read_text(encoding="utf-8"), cargar_flujo(ruta.name)
         usados = set(re.findall(r"secrets\.([A-Z_]+)", texto))
-        assert usados <= ({"HASHES_PROHIBIDOS"} | (SECRETOS_DE_DESPLIEGUE if ruta.name == "principal.yml" else set())), ruta.name
+        assert usados <= ({"HASHES_PROHIBIDOS"} | SECRETOS_POR_FLUJO.get(ruta.name, set())), ruta.name
         assert "pull_request_target" not in flujo["on"], ruta.name
         assert not isinstance(flujo["on"], dict) or flujo["on"].get("push", {}).get("branches", ["main"]) == ["main"], ruta.name
 
@@ -144,7 +147,7 @@ def test_calidad_corre_ruff_mypy_eslint_tsc() -> None:
 
 
 def test_gh_con_token_y_permisos() -> None:
-    for nombre in ("verificaciones.yml", "principal.yml"):
+    for nombre in ("verificaciones.yml", "principal.yml", "respaldo.yml"):
         flujo = cargar_flujo(nombre)
         assert flujo["permissions"] == {"contents": "read"}
         for job, paso in pasos_con_gh(flujo):
@@ -217,6 +220,67 @@ def test_la_vuelta_atras_avisa_y_pide_republicar() -> None:
     assert paso["if"] == "${{ failure() }}" and "gh workflow run principal.yml" in paso["run"]
     assert "gh issue create --label despliegue-fallido" in paso["run"]
     assert job["permissions"] == {"contents": "read", "issues": "write", "actions": "write"}
+
+
+@pytest.mark.criterio("RF-OPS-007.CA2", "RF-OPS-007.CA5", "RF-OPS-007.CA6")
+def test_respaldo_diario_cifrado_y_registrado_despues_de_subir() -> None:
+    ruta = ".github/workflows/respaldo.yml"
+    texto, flujo = (RAIZ_REPO / ruta).read_text(encoding="utf-8"), cargar_flujo("respaldo.yml")
+    assert _problemas_de_flujos({ruta: texto}) == []
+    assert set(flujo["on"]) == {"schedule", "workflow_dispatch"} and len(flujo["on"]["schedule"]) == 1
+    assert "CLAVE_PRIVADA" not in texto and "actions/cache" not in texto and "env" not in flujo
+    assert list(flujo["jobs"]) == ["respaldar"]
+    job = flujo["jobs"]["respaldar"]
+    assert "secrets." not in json.dumps(job["env"])
+    pasos = job["steps"]
+    corre = [p.get("run", "") + p.get("uses", "") for p in pasos]
+
+    def posicion(que: str) -> int:
+        return next(i for i, c in enumerate(corre) if que in c)
+
+    orden = ["respaldo comprobar", "respaldo respaldar", "ABASTORESP2", "actions/upload-artifact", "respaldo registrar-exito"]
+    assert [posicion(q) for q in orden] == sorted(posicion(q) for q in orden)
+    subida = pasos[posicion("actions/upload-artifact")]["with"]
+    assert subida["retention-days"] == 30 and subida["if-no-files-found"] == "error"
+    assert all(linea.endswith((".dump.cifrado", ".manifiesto.json")) for linea in subida["path"].split())
+    assert "BD_RESPALDO_REGISTRO_URL" not in pasos[posicion("respaldo respaldar")]["env"]
+    for que in orden:
+        paso = pasos[posicion(que)]
+        assert "if" not in paso and "continue-on-error" not in paso
+    for que in ("respaldo registrar-falla", "gh issue create"):
+        assert pasos[posicion(que)]["if"] == "${{ failure() || cancelled() }}"
+    assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", p["uses"]) for p in pasos if "uses" in p)
+
+
+CIFRADO, MANIFIESTO = "abasto_x.dump.cifrado", "abasto_x.dump.cifrado.manifiesto.json"
+
+
+@pytest.mark.criterio("RF-OPS-007.CA5")
+@pytest.mark.parametrize(
+    ("archivos", "sube"),
+    [
+        ({CIFRADO: b"ABASTORESP2zzz", MANIFIESTO: b"{}"}, True),
+        ({CIFRADO: b"PGDMP en claro", MANIFIESTO: b"{}"}, False),
+        ({CIFRADO: b"ABASTORESP2zzz"}, False),
+        ({CIFRADO: b"ABASTORESP2zzz", MANIFIESTO: b"{}", "volcado.dump": b"x"}, False),
+        ({}, False),
+    ],
+)
+def test_solo_se_sube_un_respaldo_cifrado(tmp_path: Path, archivos: dict[str, bytes], sube: bool) -> None:
+    carpeta = tmp_path / "respaldo"
+    carpeta.mkdir()
+    for nombre, contenido in archivos.items():
+        (carpeta / nombre).write_bytes(contenido)
+    pasos = cargar_flujo("respaldo.yml")["jobs"]["respaldar"]["steps"]
+    paso = next(p for p in pasos if p.get("name") == "Revisar lo que se va a subir")
+    resultado, _, _ = _correr_paso(tmp_path, paso["run"], "", "", {"RESPALDO_DESTINO": carpeta.as_posix()})
+    assert (resultado.returncode == 0) is sube, resultado.stdout + resultado.stderr
+
+
+def test_respaldo_y_restauracion_corren_en_migraciones() -> None:
+    pasos = cargar_flujo("verificaciones.yml")["jobs"]["migraciones"]["steps"]
+    paso = next(p for p in pasos if "infra/respaldo/pruebas" in p.get("run", ""))
+    assert "-m bd" in paso["run"] and "pg_docker" in paso["run"]
 
 
 def _paso(job: str, nombre: str) -> dict[str, Any]:
