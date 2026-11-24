@@ -34,7 +34,7 @@ from abasto_api.planes import (
     historial_de_planes,
     plan_asignado_de,
 )
-from abasto_api.plataforma import agenda
+from abasto_api.plataforma import agenda, precios
 from abasto_api.revision_fila import comprobar_revision
 
 ABIERTAS: Final = ("solicitada", "llamada_agendada", "integrando")
@@ -387,6 +387,15 @@ async def activar(
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="La empresa no está activa.")
     if precio_acordado_clp == 0 and not motivo:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Con precio 0 escribe el motivo, por ejemplo «piloto».")
+    # Con transferencia y un precio, queda un pago por confirmar: el cliente ve los datos y el fundador lo confirma al recibirlo.
+    # La factura (o un precio 0) se lleva fuera de Abasto.
+    por_cobrar = forma_cobro == "transferencia" and precio_acordado_clp > 0
+    if por_cobrar and not await precios.valor(sesion, precios.CLAVE_TRANSFERENCIA):
+        raise ErrorAbasto(
+            CodigoError.VALIDACION,
+            mensaje="Antes de activar con transferencia, carga los datos de tu cuenta en Plataforma > Precios.",
+        )
+    plazo = int(await precios.valor(sesion, precios.CLAVE_PLAZO_TRANSFERENCIA) or 5) if por_cobrar else None
     plan_id = await activar_plan_pago(
         sesion,
         fila["empresa_id"],
@@ -400,10 +409,10 @@ async def activar(
     )
     await sesion.execute(
         text(
-            "UPDATE abasto.solicitud_plan_pago SET estado = 'activo', activada_en = now(), estado_cambiado_en = now() "
-            "WHERE id = :id"
+            "UPDATE abasto.solicitud_plan_pago SET estado = 'activo', activada_en = now(), estado_cambiado_en = now(), "
+            "transferencia_confirmar_antes_de = now() + make_interval(days => CAST(:plazo AS integer)) WHERE id = :id"
         ),
-        {"id": solicitud_id},
+        {"id": solicitud_id, "plazo": plazo},
     )
     await _auditar_solicitud(sesion, fila, "activo")
     await registrar_auditoria(

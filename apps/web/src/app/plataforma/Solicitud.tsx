@@ -67,7 +67,7 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
       {s.estado === "integrando" && (
         <form action={paso("activar")} aria-label="Activar el plan elegido">
           <div className="campo">
-            <label htmlFor={`p-${s.id}`}>Precio acordado (CLP sin IVA)</label>
+            <label htmlFor={`p-${s.id}`}>Precio mensual acordado (CLP sin IVA{s.periodicidad === "anual" ? "; se cobran 12 meses" : ""})</label>
             <input id={`p-${s.id}`} name="precio_acordado_clp" type="number" min={0} step={1} required />
           </div>
           <div className="campo">

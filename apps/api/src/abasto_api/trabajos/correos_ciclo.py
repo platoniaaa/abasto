@@ -57,8 +57,8 @@ NOMBRE_DIARIO: Final = "correo.diario"
 NOMBRE_EVENTO: Final = "correo.evento"
 COLA: Final = "correo"
 MINUTOS_ENTRE_PASADAS: Final = 30
-CORREO_COMPROBANTE: Final = "pagos@abasto.test"
-"""TODO(definitiva): la casilla real de comprobantes, como clave de `configuracion_plataforma`."""
+CORREO_COMPROBANTE: Final = "contacto@abastoapp.cl"
+"""TODO(definitiva): la casilla de comprobantes, como clave de `configuracion_plataforma`."""
 NOMBRE_PLAN: Final = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": "Corporativo", "prueba": "Prueba"}
 CANALES_CON_MENSAJERIA: Final = ("whatsapp", "teams")
 ESPERA_REINTENTO_EVENTO: Final = (PLAZO_TOMA_MINUTOS + 5) * 60
@@ -78,8 +78,17 @@ def _dias(n: int) -> str:
     return "1 día" if n == 1 else f"{n} días"
 
 
-def monto_de(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
-    """El precio que vio el cliente al contratar (copia en `condiciones`), en UF + IVA. Sin precio fijado, «a conversar»."""
+def _pesos(valor: Decimal) -> str:
+    return f"${int(valor):,}".replace(",", ".")
+
+
+def monto_de(condiciones: dict[str, Any] | None, periodicidad: str, precio_clp: Decimal | None = None) -> str:
+    """El precio mensual en pesos que el fundador acordó al activar; si no lo hay, el que vio el cliente al contratar (copia en
+    `condiciones`), en UF + IVA. Sin precio fijado, «a conversar»."""
+    if precio_clp is not None:
+        if periodicidad == "anual":
+            return f"{_pesos(precio_clp * 12)} + IVA al año"
+        return f"{_pesos(precio_clp)} + IVA al mes"
     mensual = (condiciones or {}).get("mensual_uf")
     if mensual is None:
         return "precio a conversar"
@@ -88,6 +97,15 @@ def monto_de(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
         total = Decimal(str(anual)) if anual is not None else Decimal(str(mensual)) * 12
         return f"{total.normalize():f} UF + IVA al año".replace(".", ",")
     return f"{Decimal(str(mensual)).normalize():f} UF + IVA al mes".replace(".", ",")
+
+
+def monto_primer_pago(condiciones: dict[str, Any] | None, periodicidad: str, precio_clp: Decimal | None = None) -> str:
+    """`monto_de` más la puesta en marcha que quedó por pagar al contratar."""
+    monto = monto_de(condiciones, periodicidad, precio_clp)
+    puesta = Decimal(str((condiciones or {}).get("puesta_en_marcha_a_pagar_uf") or 0))
+    if puesta <= 0:
+        return monto
+    return f"{monto}, más " + f"{puesta.normalize():f}".replace(".", ",") + " UF + IVA de puesta en marcha"
 
 
 def referencia_de(solicitud_id: UUID) -> str:
@@ -155,9 +173,14 @@ async def _vence_la_prueba(sesion: AsyncSession) -> datetime | None:
     return (await plan_efectivo(sesion)).prueba_vence_en
 
 
+PRECIO_CLP_VIGENTE: Final = (
+    "(SELECT pa.precio_acordado_clp FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = solicitud_plan_pago.empresa_id AND pa.hasta IS NULL "
+    "AND p.codigo IN ('una_sucursal', 'pago', 'corporativo'))"
+)
 _CONTRATACION = text(
     "SELECT id, plan_codigo, periodicidad, condiciones, activada_en, transferencia_confirmar_antes_de, "
-    "transferencia_confirmada_en "
+    f"transferencia_confirmada_en, {PRECIO_CLP_VIGENTE} AS precio_clp "
     "FROM abasto.solicitud_plan_pago WHERE empresa_id = app.empresa_actual() AND estado = 'activo' "
     "ORDER BY activada_en DESC NULLS LAST LIMIT 1"
 )
@@ -217,7 +240,8 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
     contratacion = (await sesion.execute(_CONTRATACION)).first()
     if contratacion is not None and contratacion.activada_en is not None:
         nombre_plan = NOMBRE_PLAN.get(str(contratacion.plan_codigo), str(contratacion.plan_codigo))
-        monto = monto_de(contratacion.condiciones, str(contratacion.periodicidad))
+        monto = monto_de(contratacion.condiciones, str(contratacion.periodicidad), contratacion.precio_clp)
+        primer_pago = monto_primer_pago(contratacion.condiciones, str(contratacion.periodicidad), contratacion.precio_clp)
         pendiente = contratacion.transferencia_confirmar_antes_de is not None and contratacion.transferencia_confirmada_en is None
         if pendiente:
             etapa = etapa_recordatorio_pago(fecha_local(contratacion.activada_en), hoy, pagado=False)
@@ -227,7 +251,7 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
                         "nombre": a.nombre,
                         "empresa": nombre_empresa,
                         "plan": nombre_plan,
-                        "monto": monto,
+                        "monto": primer_pago,
                         "referencia": referencia_de(contratacion.id),
                         "vence": _fecha(contratacion.transferencia_confirmar_antes_de),
                         "correo_comprobante": CORREO_COMPROBANTE,
@@ -452,7 +476,8 @@ class ArgumentosEvento(BaseModel):
 
 
 _SOLICITUD = text(
-    "SELECT id, plan_codigo, periodicidad, condiciones, transferencia_confirmar_antes_de, transferencia_confirmada_en "
+    "SELECT id, plan_codigo, periodicidad, condiciones, transferencia_confirmar_antes_de, transferencia_confirmada_en, "
+    f"{PRECIO_CLP_VIGENTE} AS precio_clp "
     "FROM abasto.solicitud_plan_pago WHERE id = :id AND empresa_id = app.empresa_actual()"
 )
 _ETIQUETAS_TRANSFERENCIA = {"banco": "banco", "titular": "titular", "rut": "rut_titular", "cuenta": "cuenta"}
@@ -523,7 +548,7 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
     if solicitud is None:
         return []
     nombre_plan = NOMBRE_PLAN.get(str(solicitud.plan_codigo), str(solicitud.plan_codigo))
-    monto = monto_de(solicitud.condiciones, str(solicitud.periodicidad))
+    monto = monto_primer_pago(solicitud.condiciones, str(solicitud.periodicidad), solicitud.precio_clp)
     admins = await administradores(sesion)
     if argumentos.usuario_id is not None and argumentos.evento == "contratacion_transferencia":
         quien = await _persona(sesion, argumentos.usuario_id)

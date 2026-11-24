@@ -306,6 +306,16 @@ async def activar(
             limites_propios=limites or None,
             motivo=(cuerpo.motivo or "").strip() or None,
         )
+        empresa_id = (
+            await sesion.execute(text("SELECT empresa_id FROM abasto.solicitud_plan_pago WHERE id = :id"), {"id": solicitud_id})
+        ).scalar_one()
+    # Sin transferencia por confirmar (factura o precio 0), el trabajo no manda nada.
+    await avisar_evento(
+        getattr(solicitud.app.state, "cola", None),
+        "contratacion_transferencia",
+        empresa_id=UUID(str(empresa_id)),
+        referencia_id=solicitud_id,
+    )
     await correos.avisar_solicitud(
         solicitud,
         solicitud_id,

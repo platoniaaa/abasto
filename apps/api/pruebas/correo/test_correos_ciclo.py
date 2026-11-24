@@ -8,6 +8,7 @@ import dataclasses
 import re
 import secrets
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from email import message_from_bytes
 from uuid import UUID
 
@@ -36,6 +37,7 @@ from abasto_api.trabajos.correos_ciclo import (
     ejecutar_evento,
     ejecutar_evento_o_reintentar,
     monto_de,
+    monto_primer_pago,
     pasada_diaria,
     proximo_aniversario,
     registrar_correos_del_ciclo,
@@ -80,6 +82,12 @@ def test_reglas_puras_de_montos_y_fechas() -> None:
     assert monto_de({"mensual_uf": 2.5}, "mensual") == "2,5 UF + IVA al mes"
     assert monto_de({"mensual_uf": 2}, "anual") == "24 UF + IVA al año"
     assert monto_de(None, "mensual") == "precio a conversar"
+    # El precio en pesos acordado al activar manda sobre la UF de la contratación.
+    assert monto_de({"mensual_uf": 4}, "mensual", Decimal(150000)) == "$150.000 + IVA al mes"
+    assert monto_de(None, "anual", Decimal(150000)) == "$1.800.000 + IVA al año"
+    assert monto_primer_pago({"mensual_uf": 4, "puesta_en_marcha_a_pagar_uf": 2.5}, "mensual") == (
+        "4 UF + IVA al mes, más 2,5 UF + IVA de puesta en marcha"
+    )
     hoy = datetime(2026, 11, 20).date()
     assert proximo_aniversario(datetime(2025, 12, 1).date(), hoy) == datetime(2026, 12, 1).date()
     assert proximo_aniversario(datetime(2026, 11, 20).date(), hoy) == datetime(2027, 11, 20).date()

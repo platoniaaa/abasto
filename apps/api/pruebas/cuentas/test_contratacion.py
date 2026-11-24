@@ -211,3 +211,53 @@ def test_precios_de_premium_y_corporativo_a_conversar(cuentas: Any) -> None:
     assert r.status_code == 200, r.text
     planes = r.json()["precios"]["planes"]
     assert (planes["corporativo"]["mensual_uf"], planes["una_sucursal"]["mensual_uf"]) == (9, 2)  # 1 sucursal se conserva
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize(
+    ("forma_cobro", "precio", "pendiente"),
+    [("transferencia", 150000, True), ("factura", 150000, False), ("transferencia", 0, False)],
+)
+def test_premium_activado_con_transferencia_se_cobra_y_se_confirma(
+    cuentas: Any, forma_cobro: str, precio: int, pendiente: bool
+) -> None:
+    """El cliente ve cuánto y dónde transferir, y el fundador confirma el pago; con factura o precio 0 no hay nada pendiente."""
+    fundador = cuentas.persona("fundador.cobra@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
+    a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
+    hecha = _contratar(cuentas, cuentas.cabeceras(ana, a), "pago").json()
+    for estado in ("llamada_agendada", "integrando"):
+        cuentas.ejecutar("UPDATE abasto.solicitud_plan_pago SET estado = %(s)s WHERE id = %(i)s", s=estado, i=hecha["id"])
+    base = f"/api/v1/plataforma/solicitudes_plan_pago/{hecha['id']}"
+
+    def post(ruta: str, cuerpo: dict[str, Any] | None = None) -> Any:
+        cab = {**cuentas.cabeceras(fundador), **_rev(cuentas, "solicitud_plan_pago", hecha["id"])}
+        return cuentas.cliente.post(f"{base}/{ruta}", json=cuerpo, headers=cab)
+
+    activar = {"precio_acordado_clp": precio, "forma_cobro": forma_cobro, "motivo": "Prueba"}
+    if pendiente:
+        # Sin los datos de la cuenta no se activa: el cliente no sabría dónde transferir.
+        r = post("activar", activar)
+        assert r.status_code == 422, r.text
+        assert "Plataforma > Precios" in r.text
+        cab_f = cuentas.cabeceras(fundador, con_clave=False)
+        actuales = cuentas.cliente.get("/api/v1/plataforma/precios", headers=cab_f)
+        assert actuales.status_code == 200, actuales.text
+        cuentas.ejecutar(
+            "INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) "
+            "VALUES ('transferencia_datos', to_jsonb('Banco: Prueba'::text), now(), 'prueba')"
+        )
+    assert post("activar", activar).status_code == 200
+    plan = cuentas.cliente.get("/api/v1/plan", headers=cuentas.cabeceras(ana, a, con_clave=False)).json()
+    if not pendiente:
+        assert plan["transferencia_pendiente"] is None
+        assert plan["transferencia_monto"] is None
+        assert post("confirmar_transferencia").status_code == 409
+        return
+    assert plan["transferencia_pendiente"]["id"] == hecha["id"]
+    assert plan["transferencia_datos"] == "Banco: Prueba"
+    assert plan["transferencia_monto"] == "$150.000 + IVA al mes, más 5 UF + IVA de puesta en marcha"
+    assert plan["transferencia_referencia"].startswith("AB-")
+    assert post("confirmar_transferencia").status_code == 204
+    plan = cuentas.cliente.get("/api/v1/plan", headers=cuentas.cabeceras(ana, a, con_clave=False)).json()
+    assert plan["transferencia_pendiente"] is None
