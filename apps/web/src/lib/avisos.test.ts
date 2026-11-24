@@ -1,0 +1,28 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, test } from "vitest";
+
+import { elegibles, idDeAviso, rutaDeAviso } from "./avisos";
+
+test("RF-PLAT-111.CA4 · las páginas a las que llevan los correos existen", () => {
+  for (const ruta of ["(app)/avisos", "(app)/perfil/avisos", "(app)/perfil", "(acceso)/recuperar-contrasena"]) {
+    expect(existsSync(resolve(__dirname, "../app", ruta, "page.tsx")), ruta).toBe(true);
+  }
+});
+
+test("solo se ofrecen los avisos opcionales que existen hoy", () => {
+  const p = (evento: string, es_obligatorio = false) => ({ evento, por_correo: true, es_obligatorio, por_defecto: true });
+  expect(elegibles([p("oc.atrasada"), p("corrida.fallida"), p("oc.por_aprobar", true)]).map((x) => x.nombre)).toEqual(["Una orden de compra está atrasada"]);
+});
+
+test("un aviso solo abre rutas internas conocidas", () => {
+  expect(rutaDeAviso({ entidad: "orden_compra", entidad_id: "11111111-1111-4111-8111-111111111111" })).toBe("/ordenes/11111111-1111-4111-8111-111111111111");
+  expect(rutaDeAviso({ entidad: "orden_compra", entidad_id: "../plan" })).toBe("/ordenes/..%2Fplan");
+  expect(rutaDeAviso({ entidad: "orden_compra", entidad_id: null })).toBeNull();
+  expect(rutaDeAviso({ entidad: "otra", entidad_id: "x" })).toBeNull();
+});
+
+test("un id que no es UUID se descarta", () => {
+  expect(idDeAviso("11111111-1111-4111-8111-111111111111")).not.toBeNull();
+  for (const malo of ["AAA", "../x", "", null, undefined, ["a"]]) expect(idDeAviso(malo)).toBeNull();
+});

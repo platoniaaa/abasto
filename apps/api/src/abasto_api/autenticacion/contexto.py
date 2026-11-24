@@ -313,6 +313,7 @@ def _verificar_estado(lectura: _Lectura, admitir: Mapping[EstadoEmpresa, frozens
 _RUTAS_CON_PRUEBA_VENCIDA: tuple[str, ...] = (
     "/api/v1/solicitudes_plan_pago",
     "/api/v1/accesos_soporte",
+    "/api/v1/notificaciones",  # marcar leído lo propio no cambia datos de la empresa
     "/api/v1/reunion_puesta_en_marcha",  # quien contrató con la prueba vencida agenda su reunión (01 RF-PLAT-074)
 )
 MENSAJE_PRUEBA_VENCIDA = (

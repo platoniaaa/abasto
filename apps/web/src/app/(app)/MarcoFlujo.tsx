@@ -92,6 +92,12 @@ export function MarcoFlujo({
             </li>
           ))}
           <li className="solo-movil">
+            <Link href="/avisos" aria-current={actual.startsWith("/avisos") ? "page" : undefined} onClick={() => setAbierto(false)}>
+              <Icono trazo="M6 9a6 6 0 0112 0v5l2 3H4l2-3zM10 20h4" />
+              Avisos
+            </Link>
+          </li>
+          <li className="solo-movil">
             <Link href="/perfil" aria-current={actual.startsWith("/perfil") ? "page" : undefined} onClick={() => setAbierto(false)}>
               <Icono trazo="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" />
               Mi perfil
@@ -120,6 +126,9 @@ export function MarcoFlujo({
               <Icono trazo={TRAZO_ABASTIN} />
               <span className="txt-btn">Abastín</span>
             </button>
+            <Link className="btn fantasma peq solo-ancho" href="/avisos">
+              Avisos
+            </Link>
             <Link className="btn fantasma peq solo-ancho" href="/perfil">
               Mi perfil
             </Link>
