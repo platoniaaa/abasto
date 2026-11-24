@@ -1,32 +1,29 @@
-"""Respaldo externo de la base y prueba de restauración (B10; docs/operacion/respaldos.md).
+"""Respaldo externo de la base (B10; docs/operacion/respaldos.md).
 
-    python -m infra.respaldo.respaldo respaldar
-    python -m infra.respaldo.respaldo probar-restauracion [--archivo NOMBRE]
-    python -m infra.respaldo.respaldo restaurar --confirmar-host HOST [--archivo NOMBRE]
-    python -m infra.respaldo.respaldo comprobar | registrar-exito | registrar-falla   (flujo respaldo.yml)
-    python -m infra.respaldo.respaldo generar-claves
+    python -m infra.respaldo.respaldo respaldar [--sin-registrar]
+    python -m infra.respaldo.respaldo comprobar | registrar-exito | registrar-falla       (flujo respaldo.yml)
+    python -m infra.respaldo.respaldo generar-claves | huella
+    python -m infra.respaldo.respaldo probar-restauracion --acepto-copia-local [--sha256 HUELLA] [--archivo NOMBRE]
+    python -m infra.respaldo.respaldo restaurar --confirmar-host HOST [--sha256 HUELLA] [--archivo NOMBRE]
+    python -m infra.respaldo.respaldo exportar-borrados --desde NOMBRE --salida ARCHIVO
+    python -m infra.respaldo.respaldo despues-de-restaurar --confirmar-host HOST (--borrados ARCHIVO | --sin-borrados)
+    python -m infra.respaldo.respaldo limpiar-simulacros
 
 `respaldar` (RF-OPS-007): `pg_dump -Fc` de los esquemas de Abasto con el rol de solo lectura `abasto_respaldo`
-(`BD_RESPALDO_URL`; con un servidor remoto exige `sslmode=verify-full` y el certificado raíz), cifrado sobre la marcha (el volcado
-en claro nunca toca el disco) con la clave PÚBLICA `RESPALDO_CLAVE_PUBLICA` (X25519 + AES-256-GCM; la privada nunca está en un
-servicio) y subido con su manifiesto (filas por tabla, revisión de Alembic, SHA-256) a `RESPALDO_DESTINO`: una carpeta local
-(simulacro) o `s3://depósito/bd` (AWS S3, o Cloudflare R2 con `RESPALDO_S3_ENDPOINT`), con la CLI `aws` y sus variables `AWS_*`.
-Los archivos del almacenamiento se leen con otra credencial, de solo lectura (`ALMACENAMIENTO_AWS_*`, `entorno_almacenamiento`).
+(`BD_RESPALDO_URL`; con un servidor remoto exige `sslmode=verify-full` y el certificado raíz), cifrado sobre la marcha con la
+clave PÚBLICA `RESPALDO_CLAVE_PUBLICA` (X25519 + AES-256-GCM; la privada nunca está en un servicio), que debe tener la huella
+fijada en `clave_publica.huella`. El manifiesto (filas, revisión, catálogo) va DENTRO de lo cifrado; afuera solo quedan el
+nombre, el tamaño y el SHA-256. Se sube a `RESPALDO_DESTINO`: una carpeta local o `s3://depósito/bd` (AWS S3, o Cloudflare R2 con
+`RESPALDO_S3_ENDPOINT`), con la CLI `aws` y sus variables `AWS_*`. Los archivos del almacenamiento se leen con otra credencial, de
+solo lectura (`ALMACENAMIENTO_AWS_*`, `entorno_almacenamiento`).
 
-`probar-restauracion` (RF-OPS-008): trae el respaldo más nuevo (o `--archivo`), lo descifra en memoria con
-`RESPALDO_CLAVE_PRIVADA` directo hacia `pg_restore` (nunca queda una copia descifrada en disco), lo restaura en una base
-desechable de `RESTAURACION_ADMIN_URL` (en local, `BD_ADMIN_URL`), compara filas, revisión, RLS, dueños y permisos con
-el manifiesto, mide cuánto demoró y borra la base. Nunca restaura sobre la base de producción.
+La restauración, el simulacro y los pasos posteriores están en `infra/respaldo/restauracion.py`.
 
-`restaurar` es la restauración de verdad, en una base NUEVA (`RESTAURACION_URL`, rol `abasto_migraciones`): se niega si ya existe
-alguno de los esquemas de Abasto y exige repetir el servidor en `--confirmar-host`. Corre en una sola transacción.
-
-Ninguna salida lleva URLs, claves ni datos: solo nombres de archivo, tamaños, conteos y tiempos.
+Ninguna salida lleva URLs, claves ni datos: solo nombres de archivo, huellas, tamaños, conteos y tiempos.
 """
 
 import argparse
 import base64
-import contextlib
 import getpass
 import hashlib
 import json
@@ -34,6 +31,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -53,11 +51,14 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
-from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-ESQUEMAS: Final = ("abasto", "app", "better_auth", "procrastinate")
+from infra.respaldo import catalogo
+
 MAGIA: Final = b"ABASTORESP2"
+MAGIA_MANIFIESTO: Final = b"ABASTOMANIF1"
+MANIFIESTO_MAXIMO: Final = 16 * 1024 * 1024
+RUTA_HUELLA: Final = Path(__file__).with_name("clave_publica.huella")
 TAMANO_TROZO: Final = 4 * 1024 * 1024
 PLAZO_CONEXION_SEGUNDOS: Final = 15
 PREFIJO: Final = "abasto_"
@@ -80,7 +81,7 @@ def _publica_de(texto: str) -> X25519PublicKey:
     return X25519PublicKey.from_public_bytes(_32_bytes(texto, "RESPALDO_CLAVE_PUBLICA"))
 
 
-def _privada_de(texto: str) -> X25519PrivateKey:
+def privada_de(texto: str) -> X25519PrivateKey:
     return X25519PrivateKey.from_private_bytes(_32_bytes(texto, "RESPALDO_CLAVE_PRIVADA"))
 
 
@@ -100,6 +101,26 @@ def generar_claves() -> tuple[str, str]:
     crudo_privada = privada.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
     crudo_publica = privada.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     return base64.b64encode(crudo_publica).decode(), base64.b64encode(crudo_privada).decode()
+
+
+def huella_de_clave(clave_publica: str) -> str:
+    """SHA-256 de los 32 bytes de la clave pública."""
+    return hashlib.sha256(_32_bytes(clave_publica, "RESPALDO_CLAVE_PUBLICA")).hexdigest()
+
+
+def exigir_clave_fijada(clave_publica: str) -> None:
+    """Falla si la clave pública no es la que el fundador fijó en el repositorio: quien cambie la variable de GitHub (o de Render)
+    por la suya podría leer todos los respaldos siguientes."""
+    real = huella_de_clave(clave_publica)
+    try:
+        lineas = [x.strip() for x in RUTA_HUELLA.read_text(encoding="utf-8").splitlines()]
+    except OSError:
+        raise ErrorRespaldo(f"falta {RUTA_HUELLA.name}, con la huella de la clave pública") from None
+    fijadas = [x for x in lineas if x and not x.startswith("#")]
+    if len(fijadas) != 1 or re.fullmatch(r"[0-9a-f]{64}", fijadas[0]) is None:
+        raise ErrorRespaldo(f"{RUTA_HUELLA.name} no tiene la huella: complétala con la que da `huella` y únela por un PR")
+    if fijadas[0] != real:
+        raise ErrorRespaldo(f"RESPALDO_CLAVE_PUBLICA no es la clave fijada en {RUTA_HUELLA.name}")
 
 
 def _clave_aes(compartido: bytes, efimera: bytes, publica: bytes) -> bytes:
@@ -129,7 +150,7 @@ def cifrar(origen: BinaryIO, destino: BinaryIO, clave_publica: str) -> None:
 
 
 def descifrar(origen: BinaryIO, destino: BinaryIO, clave_privada: str) -> None:
-    privada = _privada_de(clave_privada)
+    privada = privada_de(clave_privada)
     cabecera = origen.read(len(MAGIA) + 32 + 8)
     if len(cabecera) < len(MAGIA) + 40 or not cabecera.startswith(MAGIA):
         raise ErrorRespaldo("el archivo no es un respaldo cifrado de Abasto")
@@ -178,7 +199,7 @@ def binario(nombre: str, entorno: Mapping[str, str]) -> str:
 _SERVIDORES_LOCALES: Final = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
-def _partes_de(url: str, nombre: str) -> dict[str, str]:
+def partes_de(url: str, nombre: str) -> dict[str, str]:
     try:
         return {k: str(v) for k, v in conninfo_to_dict(url).items() if v is not None}
     except psycopg.ProgrammingError:
@@ -189,7 +210,7 @@ def url_segura(entorno: Mapping[str, str], nombre: str) -> str:
     """La URL de `nombre`, lista para conectarse. Un servidor que no sea este equipo exige `sslmode=verify-full` y un certificado
     raíz que exista (`sslrootcert` de la URL o `PGSSLROOTCERT`): si no, falla antes de conectarse (06 RF-ARQ-006.CA4). Tampoco
     acepta parámetros que cambien el servidor por detrás (`hostaddr`, `service`)."""
-    partes = _partes_de(exigir(entorno, nombre), nombre)
+    partes = partes_de(exigir(entorno, nombre), nombre)
     if set(partes) - set(_PG_ENV):
         raise ErrorRespaldo(f"{nombre} trae parámetros que no se admiten (solo sslmode y sslrootcert)")
     servidor = partes.get("host", "")
@@ -207,7 +228,7 @@ def url_segura(entorno: Mapping[str, str], nombre: str) -> str:
 
 def entorno_pg(url: str) -> dict[str, str]:
     """Las variables PG* de `url`: la clave no queda en la línea de comandos que ven otros procesos."""
-    partes = _partes_de(url, "la URL de la base")
+    partes = partes_de(url, "la URL de la base")
     hijo = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     hijo.update({_PG_ENV[k]: v for k, v in partes.items() if k in _PG_ENV})
     return hijo
@@ -278,71 +299,71 @@ def destino_de(entorno: Mapping[str, str]) -> Destino:
 # ------------------------------------------------------------------------------------------------------------- órdenes
 
 
-# Por tabla: RLS activa y forzada, dueño, políticas y permisos; por función: dueño, SECURITY DEFINER y permisos. Solo el catálogo.
-_SEGURIDAD: Final = """
-SELECT 'tabla ' || n.nspname || '.' || c.relname,
-       concat_ws('|', c.relrowsecurity, c.relforcerowsecurity, pg_get_userbyid(c.relowner),
-         (SELECT md5(string_agg(p::text, ';' ORDER BY p.policyname)) FROM pg_policies p
-           WHERE p.schemaname = n.nspname AND p.tablename = c.relname),
-         (SELECT md5(string_agg(x.linea, ';' ORDER BY x.linea)) FROM (
-            SELECT concat_ws(',', a.grantee::regrole, a.privilege_type, a.is_grantable) AS linea
-              FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
-            UNION ALL
-            SELECT concat_ws(',', t.attname, a.grantee::regrole, a.privilege_type)
-              FROM pg_attribute t CROSS JOIN LATERAL aclexplode(t.attacl) a
-             WHERE t.attrelid = c.oid AND t.attacl IS NOT NULL) x))
-  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
- WHERE c.relkind IN ('r', 'p') AND n.nspname = ANY (%(esquemas)s)
-UNION ALL
-SELECT 'esquema ' || n.nspname,
-       concat_ws('|', pg_get_userbyid(n.nspowner),
-         (SELECT md5(string_agg(concat_ws(',', a.grantee::regrole, a.privilege_type), ';'
-                                ORDER BY a.grantee::regrole::text, a.privilege_type))
-            FROM aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a))
-  FROM pg_namespace n WHERE n.nspname = ANY (%(esquemas)s)
-UNION ALL
-SELECT 'funcion ' || n.nspname || '.' || f.proname || '(' || pg_get_function_identity_arguments(f.oid) || ')',
-       concat_ws('|', pg_get_userbyid(f.proowner), f.prosecdef, f.proconfig::text,
-         (SELECT md5(string_agg(concat_ws(',', a.grantee::regrole, a.privilege_type), ';'
-                                ORDER BY a.grantee::regrole::text, a.privilege_type))
-            FROM aclexplode(coalesce(f.proacl, acldefault('f', f.proowner))) a))
-  FROM pg_proc f JOIN pg_namespace n ON n.oid = f.pronamespace WHERE n.nspname = ANY (%(esquemas)s)
-"""
+# El texto claro de un respaldo es MAGIA_MANIFIESTO + largo u32 + manifiesto JSON + volcado. Así las filas y el catálogo van
+# cifrados y autenticados con los datos, y no en el archivo de al lado.
 
 
-def _leer_manifiesto(con: psycopg.Connection[Any]) -> dict[str, Any]:
-    """Filas por tabla (las de `abasto` sin prefijo; las de los demás esquemas en `filas_otros`), revisión de Alembic y la foto
-    de seguridad del catálogo. Se lee con un rol que ve todas las filas."""
-    lista = con.execute(
-        "SELECT schemaname, tablename FROM pg_tables WHERE schemaname = ANY (%s) ORDER BY 1, 2", (list(ESQUEMAS),)
-    ).fetchall()
-    filas: dict[str, int] = {}
-    otros: dict[str, int] = {}
-    for esquema, tabla in lista:
-        fila = con.execute(sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(esquema, tabla))).fetchone()
-        cuenta = int(fila[0]) if fila else 0
-        if esquema == "abasto":
-            filas[tabla] = cuenta
-        else:
-            otros[f"{esquema}.{tabla}"] = cuenta
-    revision = None
-    if "alembic_version" in filas:
-        revision = con.execute("SELECT version_num FROM abasto.alembic_version").fetchone()
-    # Sin ningún esquema en el camino, los nombres que arma el catálogo (políticas) salen siempre completos.
-    con.execute("SET LOCAL search_path = ''")
-    seguridad = {str(k): str(v) for k, v in con.execute(_SEGURIDAD, {"esquemas": list(ESQUEMAS)})}
-    return {
-        "revision": revision[0] if revision else None,
-        "filas": filas,
-        "filas_otros": otros,
-        "seguridad": seguridad,
-    }
+class _ConManifiesto:
+    """Lee primero el manifiesto y después `volcado`, como un solo flujo."""
+
+    def __init__(self, manifiesto: Mapping[str, Any], volcado: BinaryIO) -> None:
+        crudo = json.dumps(manifiesto, ensure_ascii=False).encode()
+        self._previo = MAGIA_MANIFIESTO + struct.pack(">I", len(crudo)) + crudo
+        self._volcado = volcado
+
+    def read(self, cantidad: int) -> bytes:
+        previo, self._previo = self._previo[:cantidad], self._previo[cantidad:]
+        return previo + self._volcado.read(cantidad - len(previo)) if len(previo) < cantidad else previo
 
 
-def _volcar_cifrado(url: str, foto: str, destino: Path, publica: str, entorno: Mapping[str, str]) -> None:
-    """`pg_dump` de la foto `foto`, cifrado sobre la marcha: el volcado en claro nunca toca el disco. Lleva dueños y permisos,
-    que una restauración de verdad necesita (RLS, funciones de puerta y roles de la aplicación)."""
-    esquemas = [a for e in ESQUEMAS for a in ("-n", e)]
+class SeparadorDeManifiesto:
+    """Recibe el texto claro, se queda con el manifiesto y pasa el volcado a `destino`."""
+
+    def __init__(self, destino: BinaryIO) -> None:
+        self._destino = destino
+        self._previo: bytes | None = b""
+        self._manifiesto: dict[str, Any] | None = None
+
+    def write(self, datos: bytes) -> int:
+        if self._previo is None:
+            self._destino.write(datos)
+            return len(datos)
+        self._previo += datos
+        cabecera = len(MAGIA_MANIFIESTO) + 4
+        if len(self._previo) >= cabecera:
+            if not self._previo.startswith(MAGIA_MANIFIESTO):
+                raise ErrorRespaldo("el respaldo no trae su manifiesto cifrado")
+            largo = struct.unpack(">I", self._previo[cabecera - 4 : cabecera])[0]
+            if largo > MANIFIESTO_MAXIMO:
+                raise ErrorRespaldo("el manifiesto del respaldo es demasiado grande")
+            if len(self._previo) >= cabecera + largo:
+                self._manifiesto = json.loads(self._previo[cabecera : cabecera + largo])
+                resto, self._previo = self._previo[cabecera + largo :], None
+                self._destino.write(resto)
+        return len(datos)
+
+    @property
+    def manifiesto(self) -> dict[str, Any]:
+        if self._manifiesto is None:
+            raise ErrorRespaldo("el respaldo no trae su manifiesto cifrado")
+        return self._manifiesto
+
+
+def detener_proceso(proceso: subprocess.Popen[bytes]) -> None:
+    """Pide terminar (el envoltorio de Docker mata su contenedor con esa señal) y, si no obedece en 20 s, mata."""
+    proceso.terminate()
+    try:
+        proceso.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        proceso.kill()
+
+
+def _volcar_cifrado(
+    url: str, foto: str, manifiesto: Mapping[str, Any], destino: Path, publica: str, entorno: Mapping[str, str]
+) -> None:
+    """`pg_dump` de la foto `foto`, precedido por el manifiesto y cifrado sobre la marcha. Lleva dueños y permisos, que una
+    restauración de verdad necesita (RLS, funciones de puerta y roles de la aplicación)."""
+    esquemas = [a for e in catalogo.ESQUEMAS for a in ("-n", e)]
     proceso = subprocess.Popen(  # noqa: S603
         [binario("pg_dump", entorno), *esquemas, "-Fc", f"--snapshot={foto}"],
         stdin=subprocess.DEVNULL,
@@ -353,9 +374,9 @@ def _volcar_cifrado(url: str, foto: str, destino: Path, publica: str, entorno: M
     assert proceso.stdout is not None
     try:
         with destino.open("wb") as salida:
-            cifrar(cast(BinaryIO, proceso.stdout), salida, publica)
+            cifrar(cast(BinaryIO, _ConManifiesto(manifiesto, cast(BinaryIO, proceso.stdout))), salida, publica)
     except BaseException:
-        proceso.kill()
+        detener_proceso(proceso)
         raise
     finally:
         proceso.stdout.close()
@@ -365,10 +386,10 @@ def _volcar_cifrado(url: str, foto: str, destino: Path, publica: str, entorno: M
 
 
 def respaldar(entorno: Mapping[str, str] = os.environ, ahora: datetime | None = None) -> tuple[str, int]:
-    """Vuelca, cifra con la clave pública y sube el respaldo y su manifiesto. Devuelve el nombre y el tamaño cifrado."""
+    """Vuelca, cifra con la clave pública fijada y sube el respaldo. Devuelve el nombre y el tamaño cifrado."""
     url = url_segura(entorno, "BD_RESPALDO_URL")
     publica = exigir(entorno, "RESPALDO_CLAVE_PUBLICA")
-    _publica_de(publica)  # falla antes de volcar si la clave no sirve
+    exigir_clave_fijada(publica)
     destino = destino_de(entorno)
     marca = (ahora or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     nombre = f"{PREFIJO}{marca}{SUFIJO}"
@@ -381,13 +402,18 @@ def respaldar(entorno: Mapping[str, str] = os.environ, ahora: datetime | None = 
             con.read_only = True
             fila = con.execute("SELECT pg_export_snapshot()").fetchone()
             assert fila is not None
-            manifiesto = _leer_manifiesto(con)
+            desconocidos = catalogo.esquemas_desconocidos(con)
+            if desconocidos:
+                raise ErrorRespaldo(
+                    f"hay esquemas que el respaldo no copia ({', '.join(desconocidos)}): decide si van en catalogo.py"
+                )
+            manifiesto = catalogo.leer(con)
             if manifiesto["revision"] is None:
                 raise ErrorRespaldo("la base no tiene las tablas de Abasto: un respaldo vacío no sirve")
-            _volcar_cifrado(url, str(fila[0]), cifrado, publica, entorno)
+            _volcar_cifrado(url, str(fila[0]), manifiesto | {"archivo": nombre}, cifrado, publica, entorno)
         huella = hashlib.sha256(cifrado.read_bytes()).hexdigest()
         archivo_manifiesto = Path(carpeta) / (nombre + SUFIJO_MANIFIESTO)
-        datos = manifiesto | {
+        datos = {
             "archivo": nombre,
             "sha256": huella,
             "bytes": cifrado.stat().st_size,
@@ -399,172 +425,17 @@ def respaldar(entorno: Mapping[str, str] = os.environ, ahora: datetime | None = 
         return nombre, cifrado.stat().st_size
 
 
-@dataclass(frozen=True)
-class Restauracion:
-    archivo: str
-    segundos: float
-    tablas_abasto: int
-    revision: str | None
-    diferencias: dict[str, tuple[object, object]]
-    """Lo que difiere del manifiesto (filas, revisión, RLS, dueños o permisos): (esperado, restaurado). Vacío = aprobado."""
-
-    @property
-    def aprobada(self) -> bool:
-        return not self.diferencias
-
-
-def _diferencias(manifiesto: Mapping[str, Any], restaurado: Mapping[str, Any]) -> dict[str, tuple[object, object]]:
-    diferencias: dict[str, tuple[object, object]] = {}
-    for grupo in ("filas", "filas_otros", "seguridad"):
-        if grupo not in manifiesto and grupo != "filas":
-            continue  # respaldo anterior al formato con todos los esquemas
-        esperadas, obtenidas = manifiesto.get(grupo, {}), restaurado[grupo]
-        for clave in sorted(set(esperadas) | set(obtenidas)):
-            if esperadas.get(clave) != obtenidas.get(clave):
-                diferencias[clave] = (esperadas.get(clave), obtenidas.get(clave))
-    if restaurado["revision"] != manifiesto.get("revision"):
-        diferencias["revision"] = (manifiesto.get("revision"), restaurado["revision"])
-    return diferencias
-
-
-def _bajar_comprobado(destino: Destino, archivo: str | None, carpeta: Path) -> tuple[str, Path, dict[str, Any]]:
-    """El respaldo pedido (o el más nuevo) en `carpeta`, con su manifiesto y su SHA-256 comprobado."""
-    if archivo is None:
-        disponibles = destino.listar()
-        if not disponibles:
-            raise ErrorRespaldo("no hay respaldos en el destino")
-        archivo = disponibles[-1]
-    cifrado, ruta_manifiesto = carpeta / archivo, carpeta / (archivo + SUFIJO_MANIFIESTO)
-    destino.bajar(archivo, cifrado)
-    destino.bajar(archivo + SUFIJO_MANIFIESTO, ruta_manifiesto)
-    manifiesto: dict[str, Any] = json.loads(ruta_manifiesto.read_text(encoding="utf-8"))
-    if hashlib.sha256(cifrado.read_bytes()).hexdigest() != manifiesto.get("sha256"):
-        raise ErrorRespaldo("el SHA-256 del respaldo no coincide con su manifiesto")
-    return archivo, cifrado, manifiesto
-
-
-def probar_restauracion(entorno: Mapping[str, str] = os.environ, archivo: str | None = None) -> Restauracion:
-    """El simulacro de RF-OPS-008: descifra en memoria hacia `pg_restore` (sin copia descifrada en disco), restaura en una base
-    desechable, compara con el manifiesto y borra la base. El servidor debe tener los roles de Abasto (el local los tiene)."""
-    privada = exigir(entorno, "RESPALDO_CLAVE_PRIVADA")
-    _privada_de(privada)
-    url_admin = url_segura(
-        entorno, "RESTAURACION_ADMIN_URL" if entorno.get("RESTAURACION_ADMIN_URL", "").strip() else "BD_ADMIN_URL"
-    )
-    destino = destino_de(entorno)
-    inicio = time.monotonic()
-    base = f"abasto_restauracion_{secrets.token_hex(4)}"
-    with tempfile.TemporaryDirectory(prefix="abasto-restauracion-") as carpeta:
-        archivo, cifrado, manifiesto = _bajar_comprobado(destino, archivo, Path(carpeta))
-        with psycopg.connect(url_admin, autocommit=True) as admin:
-            admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(base)))
-        try:
-            url_base = make_conninfo(url_admin, dbname=base)
-            _restaurar(url_base, cifrado, privada, Path(carpeta), entorno)
-            with psycopg.connect(url_base) as con:
-                restaurado = _leer_manifiesto(con)
-        finally:
-            with psycopg.connect(url_admin, autocommit=True) as admin:
-                admin.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(base)))
-    return _resultado(archivo, inicio, manifiesto, restaurado)
-
-
-def restaurar(entorno: Mapping[str, str], confirmar_host: str, archivo: str | None = None) -> Restauracion:
-    """La restauración de verdad, en una base nueva (`RESTAURACION_URL`, rol `abasto_migraciones`, sin superusuario)."""
-    privada = exigir(entorno, "RESPALDO_CLAVE_PRIVADA")
-    _privada_de(privada)
-    url = url_segura(entorno, "RESTAURACION_URL")
-    if _partes_de(url, "RESTAURACION_URL").get("host") != confirmar_host:
-        raise ErrorRespaldo("--confirmar-host no es el servidor de RESTAURACION_URL: no se toca nada")
-    inicio = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix="abasto-restauracion-") as carpeta:
-        archivo, cifrado, manifiesto = _bajar_comprobado(destino_de(entorno), archivo, Path(carpeta))
-        _restaurar(url, cifrado, privada, Path(carpeta), entorno)
-        with psycopg.connect(url) as con:
-            restaurado = _leer_manifiesto(con)
-    return _resultado(archivo, inicio, manifiesto, restaurado)
-
-
-def _resultado(archivo: str, inicio: float, manifiesto: Mapping[str, Any], restaurado: Mapping[str, Any]) -> Restauracion:
-    return Restauracion(
-        archivo,
-        round(time.monotonic() - inicio, 1),
-        len(restaurado["filas"]),
-        restaurado["revision"],
-        _diferencias(manifiesto, restaurado),
-    )
-
-
-def _alimentar(orden: list[str], pg_env: Mapping[str, str], cifrado: Path, privada: str, salida: Path | None = None) -> None:
-    """Corre `pg_restore` con el respaldo descifrado por la entrada estándar. Si el descifrado falla (clave, corte o alteración)
-    mata el proceso: con `--single-transaction` no queda nada aplicado. `salida` guarda su salida estándar (la lista)."""
-    with (salida or Path(os.devnull)).open("wb") as hacia:
-        proceso = subprocess.Popen(  # noqa: S603
-            orden, stdin=subprocess.PIPE, stdout=hacia, stderr=subprocess.DEVNULL, env=dict(pg_env)
-        )
-        assert proceso.stdin is not None
-        try:
-            with cifrado.open("rb") as entrada:
-                descifrar(entrada, cast(BinaryIO, proceso.stdin), privada)
-            proceso.stdin.close()
-        except OSError:
-            # `pg_restore` dejó de leer: `--list` solo lee la cabecera; en otro caso, su código de salida lo dice.
-            with contextlib.suppress(OSError):
-                proceso.stdin.close()
-        except BaseException:
-            proceso.kill()
-            with contextlib.suppress(OSError):
-                proceso.stdin.close()
-            raise
-        finally:
-            codigo = proceso.wait()
-    if codigo != 0:
-        raise ErrorRespaldo(f"pg_restore terminó con código {codigo}")
-
-
-_DUENO: Final = "abasto_owner"
-_PUERTA: Final = "abasto_puerta"
-ROLES: Final = (_DUENO, _PUERTA, "abasto_migraciones", "abasto_api", "abasto_worker", "abasto_auth", "abasto_respaldo")
-_LINEA_DE_ESQUEMA: Final = re.compile(r"^\d+; \d+ \d+ SCHEMA - ")
-
-
-def _restaurar(url: str, cifrado: Path, privada: str, carpeta: Path, entorno: Mapping[str, str]) -> None:
-    """Restaura en la base de `url`, que no puede tener ningún esquema de Abasto.
-
-    Sin superusuario (Supabase), pasar una función de puerta a `abasto_puerta` exige que ese rol tenga `CREATE` en el esquema, y
-    el volcado nunca lo da (las migraciones lo dan solo un momento, `dar_a_la_puerta`). Por eso los esquemas se crean antes, con
-    ese permiso de paso, `pg_restore` se salta sus `CREATE SCHEMA`, y al final se quita.
-    """
-    pg_restore, pg_env = binario("pg_restore", entorno), entorno_pg(url)
-    base = _partes_de(url, "la URL de la base").get("dbname", "")
-    lista = carpeta / "lista.txt"
-    _alimentar([pg_restore, "--list"], pg_env, cifrado, privada, lista)
-    lineas = lista.read_text(encoding="utf-8").splitlines()
-    lista.write_text(
-        "\n".join(("; " if _LINEA_DE_ESQUEMA.match(x) else "") + x for x in lineas) + "\n", encoding="utf-8", newline="\n"
-    )
-    with psycopg.connect(url, autocommit=True) as con:
-        presentes = {str(f[0]) for f in con.execute("SELECT rolname FROM pg_roles WHERE rolname = ANY (%s)", (list(ROLES),))}
-        if presentes != set(ROLES):
-            raise ErrorRespaldo(f"al servidor le faltan roles de Abasto ({', '.join(sorted(set(ROLES) - presentes))})")
-        if con.execute("SELECT 1 FROM pg_namespace WHERE nspname = ANY (%s)", (list(ESQUEMAS),)).fetchone():
-            raise ErrorRespaldo("la base ya tiene esquemas de Abasto: se restaura solo en una base nueva")
-        with con.transaction():
-            for esquema in ESQUEMAS:
-                nombre = sql.Identifier(esquema)
-                con.execute(sql.SQL("CREATE SCHEMA {} AUTHORIZATION {}").format(nombre, sql.Identifier(_DUENO)))
-                con.execute(sql.SQL("GRANT CREATE ON SCHEMA {} TO {}").format(nombre, sql.Identifier(_PUERTA)))
+def leer_manifiesto_externo(destino: Destino, archivo: str, carpeta: Path) -> dict[str, Any]:
+    """Lo que va al lado del respaldo: nombre, SHA-256, tamaño y duración. Nada de la base."""
+    ruta = carpeta / (archivo + SUFIJO_MANIFIESTO)
+    destino.bajar(archivo + SUFIJO_MANIFIESTO, ruta)
     try:
-        _alimentar([pg_restore, "--single-transaction", "-L", str(lista), "-d", base], pg_env, cifrado, privada)
-    except BaseException:
-        # Los esquemas están vacíos (una sola transacción): se quitan para poder reintentar.
-        with contextlib.suppress(psycopg.Error), psycopg.connect(url, autocommit=True) as con:
-            for esquema in ESQUEMAS:
-                con.execute(sql.SQL("DROP SCHEMA {}").format(sql.Identifier(esquema)))
-        raise
-    with psycopg.connect(url, autocommit=True) as con:
-        for esquema in ESQUEMAS:
-            con.execute(sql.SQL("REVOKE CREATE ON SCHEMA {} FROM {}").format(sql.Identifier(esquema), sql.Identifier(_PUERTA)))
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+    except ValueError:
+        datos = None
+    if not isinstance(datos, dict) or datos.get("archivo") != archivo:
+        raise ErrorRespaldo("el manifiesto no es el de ese respaldo")
+    return datos
 
 
 # ------------------------------------------------------------------------------- archivos del almacenamiento (RF-OPS-007.CA3)
@@ -637,7 +508,7 @@ def respaldar_archivos(
     if not origen:
         return None
     publica = exigir(entorno, "RESPALDO_CLAVE_PUBLICA")
-    _publica_de(publica)
+    exigir_clave_fijada(publica)
     destino = destino_de_archivos(entorno)
     marca = (ahora or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     nombre = f"{PREFIJO}{marca}{SUFIJO_ARCHIVOS}"
@@ -667,18 +538,18 @@ def registrar_ejecucion(
     entorno: Mapping[str, str],
     *,
     tipo: str,
-    estado: str,
-    iniciado_en: datetime,
+    exitoso: bool,
+    segundos: int = 0,
     tamano_bytes: int | None = None,
     sha256: str | None = None,
+    archivo: str | None = None,
     ubicacion: str | None = None,
-    detalle: Mapping[str, object] | None = None,
 ) -> bool:
-    """Deja la fila `respaldo_ejecucion` con `app.registrar_respaldo` (y la alerta `respaldo_fallido` si falló).
+    """Deja la fila `respaldo_ejecucion` con `app.registrar_corrida_respaldo` (y la alerta `respaldo_fallido` si falló).
 
-    Con la misma `BD_RESPALDO_URL`: `abasto_respaldo` no escribe ninguna tabla y esa función de puerta es la única que ejecuta
-    para escribir. El rol abre sus transacciones en solo lectura, así que esta pide lectura y escritura. Sin la variable devuelve
-    `False`. La ubicación nunca lleva credenciales.
+    Con la misma `BD_RESPALDO_URL`: `abasto_respaldo` no escribe ninguna tabla y esa función de puerta, que pone la hora del
+    servidor y valida cada campo, es la única que ejecuta. El rol abre sus transacciones en solo lectura, así que esta pide
+    lectura y escritura. Sin la variable devuelve `False`.
     """
     if not entorno.get("BD_RESPALDO_URL", "").strip():
         return False
@@ -686,10 +557,15 @@ def registrar_ejecucion(
     with psycopg.connect(url, application_name="abasto-respaldo", connect_timeout=PLAZO_CONEXION_SEGUNDOS) as con:
         con.read_only = False
         con.execute(
-            "SELECT app.registrar_respaldo(%s, %s, %s, now(), %s, %s, %s, %s::jsonb)",
-            (tipo, estado, iniciado_en, tamano_bytes, sha256, ubicacion, json.dumps(dict(detalle or {}), ensure_ascii=False)),
+            "SELECT app.registrar_corrida_respaldo(%s, %s, %s, %s, %s, %s, %s)",
+            (tipo, exitoso, max(0, min(segundos, 7200)), tamano_bytes, sha256, archivo, ubicacion),
         )
     return True
+
+
+def _ubicacion(destino: str | None) -> str | None:
+    """Solo direcciones de depósito: una carpeta local no dice nada en el registro."""
+    return destino.rstrip("/") if destino is not None and destino.startswith("s3://") else None
 
 
 def _registrar(entorno: Mapping[str, str], fallas: list[str], **campos: object) -> None:
@@ -708,34 +584,36 @@ def _no_registrar(_entorno: Mapping[str, str], _fallas: list[str], **_campos: ob
 def respaldar_y_registrar(
     entorno: Mapping[str, str] = os.environ, ahora: datetime | None = None, *, registrar: bool = True
 ) -> list[str]:
-    """La orden `respaldar` del cron: base y archivos, cada uno registrado como `exitoso` o `fallido`. Devuelve las líneas de la
-    salida; si algo falló, lanza `ErrorRespaldo` después de registrarlo, para que el cron termine con código distinto de 0."""
+    """La orden `respaldar`: base y archivos, cada uno registrado como exitoso o fallido. Devuelve las líneas de la salida; si
+    algo falló, lanza `ErrorRespaldo` después de registrarlo, para que el proceso termine con código distinto de 0."""
     lineas: list[str] = []
     anotar = _registrar if registrar else _no_registrar
     fallas: list[str] = []
-    destino = entorno.get("RESPALDO_DESTINO", "").strip() or None
-    inicio = ahora or datetime.now(UTC)
+    inicio = time.monotonic()
     try:
         nombre, tamano = respaldar(entorno, ahora)
+        huella = _huella_subida(entorno, nombre)
     except (ErrorRespaldo, OSError, psycopg.Error) as error:
-        anotar(entorno, fallas, tipo="dump_bd", estado="fallido", iniciado_en=inicio, detalle={"error": _motivo(error)})
+        anotar(entorno, fallas, tipo="dump_bd", exitoso=False, segundos=int(time.monotonic() - inicio))
         fallas.append(f"base: {_motivo(error)}")
     else:
         anotar(
             entorno,
             fallas,
             tipo="dump_bd",
-            estado="exitoso",
-            iniciado_en=inicio,
+            exitoso=True,
+            segundos=int(time.monotonic() - inicio),
             tamano_bytes=tamano,
-            ubicacion=None if destino is None else f"{destino.rstrip('/')}/{nombre}",
+            sha256=huella,
+            archivo=nombre,
+            ubicacion=_ubicacion(entorno.get("RESPALDO_DESTINO", "").strip()),
         )
-        lineas.append(f"Respaldo listo: {nombre} ({tamano / 1_048_576:.1f} MB cifrado).")
-    inicio_archivos = datetime.now(UTC)
+        lineas.append(f"Respaldo listo: {nombre} ({tamano / 1_048_576:.1f} MB cifrado, SHA-256 {huella}).")
+    inicio = time.monotonic()
     try:
         archivos = respaldar_archivos(entorno, ahora)
     except (ErrorRespaldo, OSError, tarfile.TarError) as error:
-        anotar(entorno, fallas, tipo="archivos", estado="fallido", iniciado_en=inicio_archivos, detalle={"error": _motivo(error)})
+        anotar(entorno, fallas, tipo="archivos", exitoso=False, segundos=int(time.monotonic() - inicio))
         fallas.append(f"archivos: {_motivo(error)}")
     else:
         if archivos is not None:
@@ -744,17 +622,22 @@ def respaldar_y_registrar(
                 entorno,
                 fallas,
                 tipo="archivos",
-                estado="exitoso",
-                iniciado_en=inicio_archivos,
+                exitoso=True,
+                segundos=int(time.monotonic() - inicio),
                 tamano_bytes=tamano,
                 sha256=huella,
-                ubicacion=f"{destino_de_archivos(entorno).texto.rstrip('/')}/{nombre}",
-                detalle={"archivos": cantidad},
+                archivo=nombre,
+                ubicacion=_ubicacion(destino_de_archivos(entorno).texto),
             )
             lineas.append(f"Archivos listos: {nombre} ({cantidad} archivos, {tamano / 1_048_576:.1f} MB cifrado).")
     if fallas:
         raise ErrorRespaldo("; ".join(fallas))
     return lineas
+
+
+def _huella_subida(entorno: Mapping[str, str], nombre: str) -> str:
+    with tempfile.TemporaryDirectory(prefix="abasto-registro-") as carpeta:
+        return str(leer_manifiesto_externo(destino_de(entorno), nombre, Path(carpeta)).get("sha256"))
 
 
 # ------------------------------------------------------------------------- flujo de GitHub Actions (respaldo.yml, planes gratis)
@@ -763,7 +646,7 @@ def respaldar_y_registrar(
 
 
 def _exigir_rol(entorno: Mapping[str, str], nombre: str, rol: str) -> None:
-    usuario = _partes_de(url_segura(entorno, nombre), nombre).get("user", "")
+    usuario = partes_de(url_segura(entorno, nombre), nombre).get("user", "")
     if usuario != rol and not usuario.startswith(f"{rol}."):  # Supavisor: `<rol>.<proyecto>`
         raise ErrorRespaldo(f"{nombre} debe usar el rol {rol}")
 
@@ -773,63 +656,59 @@ def comprobar_entorno(entorno: Mapping[str, str]) -> None:
     if entorno.get("RESPALDO_CLAVE_PRIVADA", "").strip():
         raise ErrorRespaldo("RESPALDO_CLAVE_PRIVADA no puede estar donde se hace el respaldo: bórrala de aquí")
     _exigir_rol(entorno, "BD_RESPALDO_URL", "abasto_respaldo")
-    _publica_de(exigir(entorno, "RESPALDO_CLAVE_PUBLICA"))
+    exigir_clave_fijada(exigir(entorno, "RESPALDO_CLAVE_PUBLICA"))
     destino_de(entorno)
 
 
-def registrar_exito(entorno: Mapping[str, str], ahora: datetime | None = None) -> str:
-    """Registra el respaldo más nuevo de `RESPALDO_DESTINO` (una carpeta), ya subido a `RESPALDO_UBICACION`."""
+def registrar_exito(entorno: Mapping[str, str], ahora: datetime | None = None) -> tuple[str, str]:
+    """Registra el respaldo más nuevo de `RESPALDO_DESTINO` (una carpeta), ya subido a `RESPALDO_UBICACION`. Devuelve su nombre y
+    su SHA-256, que queda en el resumen de la corrida como registro independiente del artefacto."""
     exigir(entorno, "BD_RESPALDO_URL")
     ubicacion = exigir(entorno, "RESPALDO_UBICACION")
+    destino = destino_de(entorno)
+    disponibles = destino.listar()
+    if not disponibles:
+        raise ErrorRespaldo("no hay respaldos en el destino")
+    archivo = disponibles[-1]
     with tempfile.TemporaryDirectory(prefix="abasto-registro-") as carpeta:
-        archivo, cifrado, manifiesto = _bajar_comprobado(destino_de(entorno), None, Path(carpeta))
+        cifrado = Path(carpeta) / archivo
+        destino.bajar(archivo, cifrado)
+        externo = leer_manifiesto_externo(destino, archivo, Path(carpeta))
+        huella = hashlib.sha256(cifrado.read_bytes()).hexdigest()
         tamano = cifrado.stat().st_size
+    if huella != externo.get("sha256"):
+        raise ErrorRespaldo("el SHA-256 del respaldo no coincide con su manifiesto")
     iniciado = datetime.strptime(archivo[len(PREFIJO) : -len(SUFIJO)], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
-    if (ahora or datetime.now(UTC)) - iniciado > timedelta(hours=2):
+    pasado = (ahora or datetime.now(UTC)) - iniciado
+    if pasado > timedelta(hours=2):
         raise ErrorRespaldo("el respaldo de la carpeta no es de esta corrida")
     registrar_ejecucion(
         entorno,
         tipo="dump_bd",
-        estado="exitoso",
-        iniciado_en=iniciado,
+        exitoso=True,
+        segundos=int(pasado.total_seconds()),
         tamano_bytes=tamano,
-        sha256=str(manifiesto["sha256"]),
+        sha256=huella,
+        archivo=archivo,
         ubicacion=ubicacion,
-        detalle={"archivo": archivo},
     )
-    return archivo
+    return archivo, huella
 
 
 def registrar_falla(entorno: Mapping[str, str]) -> None:
     exigir(entorno, "BD_RESPALDO_URL")
-    registrar_ejecucion(
-        entorno,
-        tipo="dump_bd",
-        estado="fallido",
-        iniciado_en=datetime.now(UTC),
-        detalle={"error": "falló el flujo de respaldo", "corrida": entorno.get("RESPALDO_UBICACION", "")},
-    )
+    ubicacion = entorno.get("RESPALDO_UBICACION", "").strip() or None
+    registrar_ejecucion(entorno, tipo="dump_bd", exitoso=False, ubicacion=ubicacion)
 
 
-def _entorno_local(entorno: Mapping[str, str]) -> dict[str, str]:
-    """Para restaurar desde el equipo del fundador: el PostgreSQL portátil y el clúster del `.env`, sin copiar URL."""
-    from infra.local.bd_local import carpeta_binarios_pg, leer_env  # noqa: PLC0415 -- la imagen del cron no lleva infra/local
-    from infra.rutas import RAIZ_REPO  # noqa: PLC0415
+def _para_restaurar(entorno: Mapping[str, str]) -> dict[str, str]:
+    """El PostgreSQL portátil del equipo y la clave privada, que se pide sin mostrarla: así no queda en el historial."""
+    from infra.local.bd_local import carpeta_binarios_pg  # noqa: PLC0415 -- la imagen del cron no lleva infra/local
 
     completo = dict(entorno)
-    archivo = RAIZ_REPO / ".env"
-    url = (leer_env(archivo) if archivo.is_file() else {}).get("BD_ADMIN_URL", "")
-    if url:
-        completo.setdefault("BD_ADMIN_URL", url)
     binarios = carpeta_binarios_pg(completo)
     if binarios is not None:
-        completo.setdefault("ABASTO_PG_BIN", str(binarios))
-    return completo
-
-
-def _con_clave_privada(entorno: Mapping[str, str]) -> dict[str, str]:
-    """Pide la clave privada sin mostrarla si no está en el entorno: así no queda en el historial de la terminal."""
-    completo = _entorno_local(entorno)
+        completo["ABASTO_PG_BIN"] = str(binarios)
     if not completo.get("RESPALDO_CLAVE_PRIVADA", "").strip() and sys.stdin is not None and sys.stdin.isatty():
         completo["RESPALDO_CLAVE_PRIVADA"] = getpass.getpass("RESPALDO_CLAVE_PRIVADA (no se muestra): ")
     return completo
@@ -840,26 +719,74 @@ def _motivo(error: BaseException) -> str:
     return str(error) if isinstance(error, ErrorRespaldo) else type(error).__name__
 
 
-def principal(argumentos: list[str] | None = None) -> int:
-    lector = argparse.ArgumentParser(description="Respaldo externo de Abasto y simulacro de restauración.")
+def _lector() -> argparse.ArgumentParser:
+    lector = argparse.ArgumentParser(description="Respaldo externo de Abasto y su restauración.")
     ordenes = lector.add_subparsers(dest="orden", required=True)
-    ordenes.add_parser("generar-claves")
+    for nombre in ("generar-claves", "huella", "comprobar", "registrar-exito", "registrar-falla", "limpiar-simulacros"):
+        ordenes.add_parser(nombre)
     de_respaldo = ordenes.add_parser("respaldar")
     de_respaldo.add_argument("--sin-registrar", action="store_true", help="lo registra después `registrar-exito`")
-    for nombre in ("comprobar", "registrar-exito", "registrar-falla"):
-        ordenes.add_parser(nombre)
     prueba = ordenes.add_parser("probar-restauracion")
-    prueba.add_argument("--archivo")
+    prueba.add_argument("--acepto-copia-local", action="store_true")
     verdadera = ordenes.add_parser("restaurar")
-    verdadera.add_argument("--archivo")
     verdadera.add_argument("--confirmar-host", required=True)
-    opciones = lector.parse_args(argumentos)
+    for orden in (prueba, verdadera):
+        orden.add_argument("--archivo")
+        orden.add_argument("--sha256")
+    exportar = ordenes.add_parser("exportar-borrados")
+    exportar.add_argument("--desde", required=True)
+    exportar.add_argument("--salida", required=True, type=Path)
+    despues = ordenes.add_parser("despues-de-restaurar")
+    despues.add_argument("--confirmar-host", required=True)
+    cuales = despues.add_mutually_exclusive_group(required=True)
+    cuales.add_argument("--borrados", type=Path)
+    cuales.add_argument("--sin-borrados", action="store_true")
+    return lector
+
+
+def _restaurar_o_probar(opciones: argparse.Namespace) -> int:
+    from infra.respaldo import restauracion  # noqa: PLC0415 -- la imagen del cron solo respalda
+
+    entorno = _para_restaurar(os.environ)
+    if opciones.orden == "restaurar":
+        r = restauracion.restaurar(entorno, opciones.confirmar_host, opciones.archivo, sha256=opciones.sha256)
+    else:
+        # Que una señal de término también borre el clúster: los `finally` corren con SystemExit.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+        r = restauracion.probar_restauracion(
+            entorno, opciones.archivo, sha256=opciones.sha256, acepta_copia_local=opciones.acepto_copia_local
+        )
+    que, aprobado = ("Restauración", "COMPLETA") if opciones.orden == "restaurar" else ("Simulacro", "APROBADO")
+    estado = aprobado if r.aprobada else f"FALLÓ (no coincide: {sorted(r.diferencias)})"
+    print(f"{que} {estado}: {r.archivo} en {r.segundos} s; {r.tablas_abasto} tablas; revisión {r.revision}.")  # noqa: T201
+    return 0 if r.aprobada else 1
+
+
+def _despues(opciones: argparse.Namespace) -> None:
+    from infra.respaldo import cluster_desechable, restauracion  # noqa: PLC0415 -- la imagen del cron solo respalda
+
+    if opciones.orden == "exportar-borrados":
+        datos = restauracion.exportar_borrados(os.environ, opciones.desde)
+        opciones.salida.write_text(json.dumps(datos, indent=2), encoding="utf-8")
+        print(f"Borrados: {len(datos['usuarios'])} cuentas y {len(datos['empresas'])} empresas.")  # noqa: T201
+    elif opciones.orden == "despues-de-restaurar":
+        cuentas = restauracion.despues_de_restaurar(os.environ, opciones.confirmar_host, opciones.borrados)
+        print(", ".join(f"{k}: {v}" for k, v in cuentas.items()) + ".")  # noqa: T201
+    else:
+        print(f"Simulacros borrados: {cluster_desechable.limpiar_restos(os.environ)}.")  # noqa: T201
+
+
+def principal(argumentos: list[str] | None = None) -> int:
+    opciones = _lector().parse_args(argumentos)
     try:
         if opciones.orden == "generar-claves":
             publica, privada = generar_claves()
             print(f"RESPALDO_CLAVE_PUBLICA={publica}")  # noqa: T201
             print(f"RESPALDO_CLAVE_PRIVADA={privada}")  # noqa: T201
+            print(f"Huella para {RUTA_HUELLA.name}: {huella_de_clave(publica)}")  # noqa: T201
             print("Guarda la privada SOLO en tu gestor de contraseñas y en una copia fuera de línea.")  # noqa: T201
+        elif opciones.orden == "huella":
+            print(huella_de_clave(exigir(os.environ, "RESPALDO_CLAVE_PUBLICA")))  # noqa: T201
         elif opciones.orden == "comprobar":
             comprobar_entorno(os.environ)
             print("Configuración del respaldo completa.")  # noqa: T201
@@ -867,19 +794,15 @@ def principal(argumentos: list[str] | None = None) -> int:
             for linea in respaldar_y_registrar(registrar=not opciones.sin_registrar):
                 print(linea)  # noqa: T201
         elif opciones.orden == "registrar-exito":
-            print(f"Registrado: {registrar_exito(os.environ)}.")  # noqa: T201
+            archivo, huella = registrar_exito(os.environ)
+            print(f"Registrado: {archivo} · SHA-256 {huella}")  # noqa: T201
         elif opciones.orden == "registrar-falla":
             registrar_falla(os.environ)
             print("Falla registrada.")  # noqa: T201
+        elif opciones.orden in ("restaurar", "probar-restauracion"):
+            return _restaurar_o_probar(opciones)
         else:
-            if opciones.orden == "restaurar":
-                r = restaurar(_con_clave_privada(os.environ), opciones.confirmar_host, opciones.archivo)
-            else:
-                r = probar_restauracion(_con_clave_privada(os.environ), opciones.archivo)
-            que, aprobado = ("Restauración", "COMPLETA") if opciones.orden == "restaurar" else ("Simulacro", "APROBADO")
-            estado = aprobado if r.aprobada else f"FALLÓ (no coincide: {sorted(r.diferencias)})"
-            print(f"{que} {estado}: {r.archivo} en {r.segundos} s; {r.tablas_abasto} tablas; revisión {r.revision}.")  # noqa: T201
-            return 0 if r.aprobada else 1
+            _despues(opciones)
     except ErrorRespaldo as error:
         print(f"Falló: {error}.", file=sys.stderr)  # noqa: T201
         return 1
@@ -891,4 +814,7 @@ def principal(argumentos: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(principal())
+    # Como módulo propio: `restauracion` importa este archivo por su nombre y debe ver las mismas clases.
+    from infra.respaldo.respaldo import principal as _principal
+
+    sys.exit(_principal())

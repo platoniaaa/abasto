@@ -19,10 +19,17 @@ Cómo llegan los secretos del repositorio a una rama (D5). Hay tres vectores y e
   no credenciales) y `GITHUB_TOKEN` (lo emite GitHub por ejecución y no es un secreto del repositorio).
 - `principal.yml` cambiado en la rama: (a) con otro disparador (`pull_request`, `issue_comment`, `workflow_run`, ...) correría
   el archivo de la rama con los secretos, así que sus disparadores deben ser exactamente `push` con `branches: [main]` y
-  `workflow_dispatch`; (b) `gh workflow run principal.yml --ref <rama>` corre el archivo de la rama, así que todo job suyo que
-  cite secretos debe llevar `github.ref == 'refs/heads/main'` como operando de `&&` del nivel superior de su `if` (sin `||`), y
-  ninguna parte fuera de `jobs` puede citar secretos (el `env` del flujo llega a todo job, también al que no lleva ese `if`).
-  `respaldo.yml` cumple las mismas dos reglas, con `schedule` y `workflow_dispatch` como únicos disparadores.
+  `workflow_dispatch`; (b) `gh workflow run principal.yml --ref <rama>` corre el archivo de la rama, así que el `if` de todo job
+  que cite secretos debe ser, letra por letra y como escalar plano, uno de `CONDICIONES_PERMITIDAS`, y ninguna parte fuera de sus
+  pasos puede citar secretos. (c) `==` de GitHub no distingue mayúsculas: una rama `Main` cumple ese `if`; por eso no se empujan
+  ramas que solo difieran de `main` en mayúsculas y el primer paso del job compara `$GITHUB_REF` en bash antes de recibir ninguno.
+  `respaldo.yml` cumple las mismas reglas, con `schedule` y `workflow_dispatch` como únicos disparadores.
+
+Lo que este gancho NO puede impedir. Es disciplina local: quien tenga permiso de escritura en el repositorio puede empujar sin
+él (`--no-verify`, otro equipo, la web), cambiar un flujo en su rama, quitarle estas condiciones y correrlo con
+`workflow_dispatch`, y GitHub le entrega los secretos del repositorio. En un repositorio privado con GitHub Free no hay código que
+lo evite: las reglas de rama y los conjuntos de reglas responden 403 («Upgrade to GitHub Pro»). La única defensa real hoy es
+quién tiene acceso de escritura.
 """
 
 import argparse
@@ -60,10 +67,40 @@ FLUJO_CON_SECRETOS_DE_DESPLIEGUE = ".github/workflows/principal.yml"
 FLUJO_DE_RESPALDO = ".github/workflows/respaldo.yml"
 SECRETOS_DE_RESPALDO = frozenset({"BD_RESPALDO_PRODUCCION_URL"})
 REF_DE_MAIN_EN_IF = "github.ref == 'refs/heads/main'"
+# Los únicos `if` de un job con secretos, por flujo. Son textos exactos y no expresiones que se razonen: sin `${{ }}`, porque con
+# cualquier texto alrededor el resultado es una cadena y siempre es verdadero.
+CONDICIONES_PERMITIDAS: Mapping[str, frozenset[str]] = {
+    FLUJO_CON_SECRETOS_DE_DESPLIEGUE: frozenset(
+        {
+            REF_DE_MAIN_EN_IF,
+            f"{REF_DE_MAIN_EN_IF} && needs.ya_verificado.outputs.resultado != 'si'",
+            f"{REF_DE_MAIN_EN_IF} && always() && vars.DESPLIEGUE_PRUEBAS_ACTIVO == 'si' && needs.origen.result == 'success' && "
+            "(needs.verificaciones.result == 'success' || needs.ya_verificado.outputs.resultado == 'si')",
+            f"{REF_DE_MAIN_EN_IF} && github.event_name == 'workflow_dispatch'",
+        }
+    ),
+    FLUJO_DE_RESPALDO: frozenset({REF_DE_MAIN_EN_IF}),
+}
+# El primer paso de todo job con secretos: compara en bash, que sí distingue mayúsculas, antes de que ningún paso reciba uno.
+PASO_REF_EXACTA = {
+    "id": "ref_exacta",
+    "name": "Exigir main exacto",
+    "run": '[ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Este flujo solo corre en main."; exit 1; }\n',
+}
+# Un paso con secretos corre solo si los anteriores salieron bien; con un `if` propio, solo con este.
+SI_DE_PASO_CON_SECRETOS = "(failure() || cancelled()) && steps.ref_exacta.outcome == 'success'"
+# El job que llama a un flujo reutilizable no tiene pasos: depende de este, cuyo primer paso es `ref_exacta`.
+JOB_QUE_EXIGE_LA_REF = "origen"
+# Variables que cambian lo que corre antes del primer paso.
+VARIABLES_QUE_CAMBIAN_BASH = frozenset({"BASH_ENV", "ENV", "PATH", "SHELLOPTS", "BASHOPTS", "LD_PRELOAD", "LD_LIBRARY_PATH"})
+_ETIQUETAS_YAML = frozenset(
+    f"tag:yaml.org,2002:{tipo}" for tipo in ("str", "int", "float", "bool", "null", "map", "seq", "timestamp")
+)
 # Los demás flujos solo pueden citar estos (en mayúsculas: GitHub no distingue mayúsculas en los nombres de secretos).
 SECRETOS_PERMITIDOS_EN_CUALQUIER_FLUJO = frozenset({"HASHES_PROHIBIDOS", "GITHUB_TOKEN"})
 SECRETOS_SIN_NOMBRE = "secrets sin nombre"
-_EXPRESION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
+# Una cadena entre comillas simples no cierra la expresión aunque traiga `}}`; una sin cerrar llega hasta el final del texto.
+_EXPRESION = re.compile(r"\$\{\{((?:'(?:[^']|'')*'|(?!\}\})[^'])*)", re.DOTALL)
 _SECRETO_POR_PUNTO = re.compile(r"(?<![\w.-])secrets\s*\.\s*([A-Za-z_]\w*)", re.IGNORECASE)
 _SECRETO_POR_CORCHETES = re.compile(r"""(?<![\w.-])secrets\s*\[\s*(?:'([^']*)'|"([^"]*)")\s*\]""", re.IGNORECASE)
 _CADENA_ENTRE_COMILLAS = re.compile(r"'(?:[^']|'')*'")
@@ -100,13 +137,27 @@ def _push_fuera_de_main(disparadores: Any) -> bool:
     return bool(ramas != ["main"])
 
 
-def secretos_citados(texto: str) -> set[str]:
-    """Los secretos del repositorio que cita un flujo, en mayúsculas; `SECRETOS_SIN_NOMBRE` si cita `secrets` sin nombrar uno.
+def _textos_de(nodo: yaml.Node) -> Iterable[str]:
+    """Cada escalar (claves y valores) ya decodificado: sin escapes, dobleces ni comillas, como lo lee GitHub."""
+    if isinstance(nodo, yaml.ScalarNode):
+        yield str(nodo.value)
+    elif isinstance(nodo, yaml.SequenceNode):
+        for hijo in nodo.value:
+            yield from _textos_de(hijo)
+    elif isinstance(nodo, yaml.MappingNode):
+        for clave, valor in nodo.value:
+            yield from _textos_de(clave)
+            yield from _textos_de(valor)
+            if isinstance(clave, yaml.ScalarNode) and isinstance(valor, yaml.ScalarNode):
+                yield f"{clave.value}: {valor.value}"  # `secrets: inherit`
 
-    Cuentan `secrets.NOMBRE` y `secrets['NOMBRE']` en cualquier parte del texto, y `secrets` suelto dentro de una expresión
-    `${{ ... }}` (`toJSON(secrets)`, `secrets[format(...)]`) o como `secrets: inherit`, que pasan todos a la vez. Un texto entre
-    comillas dentro de una expresión (`contains(titulo, 'secrets')`) no cuenta.
-    """
+
+def _componer(texto: str) -> yaml.Node | None:
+    nodo: yaml.Node | None = yaml.compose(texto, Loader=yaml.SafeLoader)
+    return nodo
+
+
+def _secretos_en(texto: str) -> set[str]:
     citados = {nombre.upper() for nombre in _SECRETO_POR_PUNTO.findall(texto)}
     citados.update((simples or dobles).upper() for simples, dobles in _SECRETO_POR_CORCHETES.findall(texto))
     for expresion in _EXPRESION.findall(texto):
@@ -116,6 +167,68 @@ def secretos_citados(texto: str) -> set[str]:
     if _SECRETS_INHERIT.search(texto):
         citados.add(SECRETOS_SIN_NOMBRE)
     return citados
+
+
+def _secretos_del_nodo(nodo: yaml.Node | None) -> set[str]:
+    return set() if nodo is None else set().union(*(_secretos_en(t) for t in _textos_de(nodo)), set())
+
+
+def secretos_citados(texto: str) -> set[str]:
+    """Los secretos del repositorio que cita un flujo, en mayúsculas; `SECRETOS_SIN_NOMBRE` si cita `secrets` sin nombrar uno.
+
+    Se buscan en el texto tal cual y en el YAML ya decodificado (`"secr\\u0065ts"` es `secrets` para GitHub). Cuentan
+    `secrets.NOMBRE` y `secrets['NOMBRE']` en cualquier parte, y `secrets` suelto dentro de una expresión `${{ ... }}`
+    (`toJSON(secrets)`, `secrets[format(...)]`) o como `secrets: inherit`, que pasan todos a la vez. Un texto entre comillas
+    dentro de una expresión (`contains(titulo, 'secrets')`) no cuenta.
+    """
+    citados = _secretos_en(texto)
+    try:
+        citados |= _secretos_del_nodo(_componer(texto))
+    except yaml.YAMLError:
+        pass  # quien revisa el flujo ya lo rechaza por no ser YAML válido
+    return citados
+
+
+def _problemas_de_forma(nodo: yaml.Node | None) -> list[str]:
+    """Lo que PyYAML y GitHub podrían leer distinto: claves repetidas, etiquetas (`!!binary`) y alias."""
+    problemas: set[str] = set()
+    vistos: set[int] = set()
+
+    def recorrer(actual: yaml.Node) -> None:
+        if id(actual) in vistos:
+            problemas.add("usa alias de YAML")
+            return
+        vistos.add(id(actual))
+        if actual.tag not in _ETIQUETAS_YAML:
+            problemas.add(f"usa la etiqueta de YAML {actual.tag}")
+        if isinstance(actual, yaml.SequenceNode):
+            for hijo in actual.value:
+                recorrer(hijo)
+        elif isinstance(actual, yaml.MappingNode):
+            claves = [c.value for c, _ in actual.value if isinstance(c, yaml.ScalarNode)]
+            for repetida in sorted({c for c in claves if claves.count(c) > 1}):
+                problemas.add(f"repite la clave {repetida}")
+            for clave, valor in actual.value:
+                recorrer(clave)
+                recorrer(valor)
+
+    if nodo is not None:
+        recorrer(nodo)
+    return sorted(problemas)
+
+
+def _hijo(nodo: yaml.Node | None, clave: str) -> yaml.Node | None:
+    if not isinstance(nodo, yaml.MappingNode):
+        return None
+    return next((v for c, v in nodo.value if isinstance(c, yaml.ScalarNode) and c.value == clave), None)
+
+
+def _sin_clave(nodo: yaml.Node, *claves: str) -> set[str]:
+    """Los secretos de un mapa, sin contar los de `claves`."""
+    if not isinstance(nodo, yaml.MappingNode):
+        return _secretos_del_nodo(nodo)
+    resto = [(c, v) for c, v in nodo.value if not (isinstance(c, yaml.ScalarNode) and c.value in claves)]
+    return _secretos_del_nodo(yaml.MappingNode(nodo.tag, resto))
 
 
 def _disparadores_de_principal_validos(disparadores: Any) -> bool:
@@ -134,53 +247,58 @@ def _disparadores_de_respaldo_validos(disparadores: Any) -> bool:
     return isinstance(disparadores, dict) and set(map(str, disparadores)) == {"schedule", "workflow_dispatch"}
 
 
-def _operandos_de_y(expresion: str) -> list[str] | None:
-    """Los operandos de `&&` del nivel superior de una expresión; `None` si en ese nivel hay un `||` (saltaría la condición).
-
-    Las cadenas entre comillas simples (las únicas de las expresiones de GitHub) no cuentan al buscar operadores ni paréntesis.
-    """
-    operandos: list[str] = []
-    actual: list[str] = []
-    profundidad = 0
-    en_cadena = False
-    i = 0
-    while i < len(expresion):
-        caracter = expresion[i]
-        if en_cadena:
-            en_cadena = caracter != "'"
-        elif caracter == "'":
-            en_cadena = True
-        elif caracter == "(":
-            profundidad += 1
-        elif caracter == ")":
-            profundidad -= 1
-        elif profundidad == 0 and expresion.startswith("||", i):
-            return None
-        elif profundidad == 0 and expresion.startswith("&&", i):
-            operandos.append("".join(actual))
-            actual = []
-            i += 2
-            continue
-        actual.append(caracter)
-        i += 1
-    operandos.append("".join(actual))
-    return operandos
+def _si_permitido(nodo: yaml.Node | None, permitidas: Iterable[str]) -> bool:
+    """El `if` como escalar plano (sin comillas ni bloque) e igual, letra por letra, a uno de `permitidas`."""
+    return isinstance(nodo, yaml.ScalarNode) and nodo.style is None and nodo.value in set(permitidas)
 
 
-def _exige_ref_de_main(condicion: Any) -> bool:
-    """Si el `if` de un job solo deja correrlo con `github.ref == 'refs/heads/main'` (un operando de `&&` del nivel superior)."""
-    if not isinstance(condicion, str):
+def _es_paso_ref_exacta(nodo: yaml.Node | None) -> bool:
+    """El paso exacto de `PASO_REF_EXACTA`, sin ninguna otra clave (`if`, `shell`, `continue-on-error`, ...)."""
+    if not isinstance(nodo, yaml.MappingNode):
         return False
-    expresion = condicion.strip()
-    if expresion.startswith("${{") and expresion.endswith("}}") and expresion.count("${{") == 1:
-        expresion = expresion[3:-2]
-    operandos = _operandos_de_y(expresion)
-    if operandos is None:
-        return False
-    return any(re.sub(r"\s*==\s*", " == ", operando.strip()) == REF_DE_MAIN_EN_IF for operando in operandos)
+    claves = {c.value: v.value for c, v in nodo.value if isinstance(c, yaml.ScalarNode) and isinstance(v, yaml.ScalarNode)}
+    return len(claves) == len(nodo.value) and claves == PASO_REF_EXACTA
 
 
-def _problemas_de_flujo_con_secretos(ruta: str, flujo: Any, disparadores: Any) -> list[str]:
+def _pasos(job: yaml.Node | None) -> list[yaml.Node]:
+    pasos = _hijo(job, "steps")
+    return list(pasos.value) if isinstance(pasos, yaml.SequenceNode) else []
+
+
+def _cambia_bash(nodo: yaml.Node | None) -> bool:
+    entorno = _hijo(nodo, "env")
+    claves = {str(c.value).upper() for c, _ in entorno.value} if isinstance(entorno, yaml.MappingNode) else set()
+    return bool(claves & VARIABLES_QUE_CAMBIAN_BASH) or _hijo(nodo, "defaults") is not None
+
+
+def _problemas_del_job(ruta: str, nombre: str, job: yaml.Node, flujo: yaml.Node, jobs: Mapping[str, yaml.Node]) -> list[str]:
+    if not _si_permitido(_hijo(job, "if"), CONDICIONES_PERMITIDAS[ruta]):
+        return [f"El job {nombre} de {ruta} cita secretos y su if no exige {REF_DE_MAIN_EN_IF}"]
+    exige = f"El job {nombre} de {ruta} cita secretos y"
+    if _cambia_bash(flujo) or _cambia_bash(job) or _hijo(job, "container") is not None:
+        return [f"{exige} cambia el entorno en que corre su primer paso (ref_exacta)"]
+    if _hijo(job, "uses") is not None:
+        necesita = _hijo(job, "needs")
+        textos = set(_textos_de(necesita)) if necesita is not None else set()
+        primero = _pasos(jobs.get(JOB_QUE_EXIGE_LA_REF))[:1]
+        if JOB_QUE_EXIGE_LA_REF in textos and primero and _es_paso_ref_exacta(primero[0]):
+            return []
+        return [f"{exige} no depende de {JOB_QUE_EXIGE_LA_REF}, que debe partir con el paso ref_exacta"]
+    problemas: list[str] = []
+    pasos = _pasos(job)
+    if not pasos or not _es_paso_ref_exacta(pasos[0]):
+        problemas.append(f"{exige} su primer paso no es ref_exacta tal como está en infra/ci/ganchos.py")
+    if _sin_clave(job, "steps") - {"GITHUB_TOKEN"}:
+        problemas.append(f"{exige} los recibe fuera de sus pasos, antes de ref_exacta")
+    for paso in pasos:
+        condicion = _hijo(paso, "if")
+        if _secretos_del_nodo(paso) - {"GITHUB_TOKEN"} and condicion is not None:
+            if not _si_permitido(condicion, {SI_DE_PASO_CON_SECRETOS}):
+                problemas.append(f"{exige} un paso que los recibe tiene un if que no exige ref_exacta")
+    return problemas
+
+
+def _problemas_de_flujo_con_secretos(ruta: str, raiz: yaml.Node | None, disparadores: Any) -> list[str]:
     """`principal.yml` y `respaldo.yml` sí citan secretos: se revisa que no corran fuera de `main` (vectores a y b)."""
     problemas: list[str] = []
     if ruta == FLUJO_DE_RESPALDO:
@@ -189,19 +307,17 @@ def _problemas_de_flujo_con_secretos(ruta: str, flujo: Any, disparadores: Any) -
     elif not _disparadores_de_principal_validos(disparadores):
         problemas.append(f"El flujo {ruta} solo puede dispararse con push a main y workflow_dispatch")
     # El `env` del flujo (y lo demás fuera de `jobs`) llega a todo job, también al que no tiene el `if` de `main`.
-    fuera_de_jobs = {clave: valor for clave, valor in flujo.items() if clave != "jobs"} if isinstance(flujo, dict) else {}
-    citados_fuera = secretos_citados(yaml.safe_dump(fuera_de_jobs, allow_unicode=True)) - {"GITHUB_TOKEN"}
+    citados_fuera = _sin_clave(raiz, "jobs") - {"GITHUB_TOKEN"} if raiz is not None else set()
     if citados_fuera:
         lista = ", ".join(sorted(citados_fuera))
         problemas.append(
             f"El flujo {ruta} cita secretos fuera de sus jobs ({lista}): solo pueden citarse dentro de un job con su if"
         )
-    jobs = flujo.get("jobs") if isinstance(flujo, dict) else None
-    for nombre, job in (jobs or {}).items() if isinstance(jobs, dict) else ():
-        if not isinstance(job, dict):
-            continue
-        if secretos_citados(yaml.safe_dump(job, allow_unicode=True)) - {"GITHUB_TOKEN"} and not _exige_ref_de_main(job.get("if")):
-            problemas.append(f"El job {nombre} de {ruta} cita secretos y su if no exige {REF_DE_MAIN_EN_IF}")
+    nodo_jobs = _hijo(raiz, "jobs")
+    jobs = {str(c.value): v for c, v in nodo_jobs.value} if isinstance(nodo_jobs, yaml.MappingNode) else {}
+    for nombre, job in jobs.items():
+        if raiz is not None and _secretos_del_nodo(job) - {"GITHUB_TOKEN"}:
+            problemas.extend(_problemas_del_job(ruta, nombre, job, raiz, jobs))
     return problemas
 
 
@@ -209,9 +325,14 @@ def _problemas_de_flujos(flujos: Mapping[str, str]) -> list[str]:
     problemas: list[str] = []
     for ruta in sorted(flujos):
         try:
-            flujo = yaml.safe_load(flujos[ruta])
+            raiz = _componer(flujos[ruta])
+            forma = _problemas_de_forma(raiz)
+            flujo = yaml.safe_load(flujos[ruta]) if not forma else None
         except yaml.YAMLError:
             problemas.append(f"El flujo {ruta} no es un YAML válido")
+            continue
+        if forma:
+            problemas.append(f"El flujo {ruta} {'; '.join(forma)}: GitHub podría leerlo distinto que este gancho")
             continue
         # PyYAML (YAML 1.1) lee la clave `on` como el booleano `True`.
         disparadores = flujo.get("on", flujo.get(True)) if isinstance(flujo, dict) else None
@@ -220,10 +341,10 @@ def _problemas_de_flujos(flujos: Mapping[str, str]) -> list[str]:
         if "pull_request_target" in _nombres_de_disparadores(disparadores):
             problemas.append(f"El flujo {ruta} usa pull_request_target")
         if ruta == FLUJO_CON_SECRETOS_DE_DESPLIEGUE:
-            problemas.extend(_problemas_de_flujo_con_secretos(ruta, flujo, disparadores))
+            problemas.extend(_problemas_de_flujo_con_secretos(ruta, raiz, disparadores))
             continue
         if ruta == FLUJO_DE_RESPALDO:
-            problemas.extend(_problemas_de_flujo_con_secretos(ruta, flujo, disparadores))
+            problemas.extend(_problemas_de_flujo_con_secretos(ruta, raiz, disparadores))
             ajenos = secretos_citados(flujos[ruta]) - SECRETOS_DE_RESPALDO - {"GITHUB_TOKEN"}
             if ajenos:
                 problemas.append(f"El flujo {ruta} cita secretos que no son suyos ({', '.join(sorted(ajenos))})")
@@ -262,6 +383,11 @@ def previo_al_empuje(
             continue
         if sha_local == CERO:
             continue  # borrar una rama: no hay nada que revisar
+        if ref_remota != REF_PRINCIPAL and ref_remota.casefold() == REF_PRINCIPAL:
+            problemas.append(
+                f"La rama {ref_remota} solo difiere de main en mayúsculas: cumpliría el if de los flujos con secretos"
+            )
+            continue
         if sha_remoto != CERO and not es_ancestro(sha_remoto, sha_local):
             problemas.append(MENSAJE_EMPUJE_FORZADO)
         try:

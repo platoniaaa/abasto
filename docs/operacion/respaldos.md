@@ -21,9 +21,12 @@ algo de esta lista, falla (en rojo) y abre el aviso `respaldo-fallido`: nunca su
    powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo generar-claves
    ```
 
-   Muestra dos líneas. `RESPALDO_CLAVE_PRIVADA` va **solo** a tu gestor de contraseñas y a una copia fuera de línea (impresa o en
+   Muestra la pública, la privada y la huella de la pública. `RESPALDO_CLAVE_PRIVADA` va **solo** a tu gestor de contraseñas y a una copia fuera de línea (impresa o en
    un pendrive guardado). **Sin ella no se restaura nada, y nadie puede reponerla.** Nunca la pegues en GitHub, Render ni un chat:
-   si aparece en GitHub, el flujo falla a propósito. Cierra esa ventana de PowerShell al terminar.
+   nada te avisaría si lo haces (el flujo no puede ver secretos que no usa). Cierra esa ventana de PowerShell al terminar.
+
+   **Fija la clave pública:** en `infra/respaldo/clave_publica.huella` reemplaza `PENDIENTE` por la huella (64 letras y números) y
+   únelo por un PR. Así, quien cambie la variable de GitHub por su propia clave no logra nada: el flujo compara y falla.
 2. **Un secreto** [SECRETO]. En GitHub → repositorio de Abasto → *Settings → Secrets and variables → Actions →* pestaña
    **Secrets** → *New repository secret*:
 
@@ -48,9 +51,13 @@ Qué debes saber:
 
 - **Dónde está la seguridad:** quien entre a tu cuenta de GitHub puede bajar los artefactos, pero no leerlos sin la clave privada. El
   secreto del paso 2 sí da acceso de lectura a toda la base (`abasto_respaldo` no puede escribir ninguna tabla; solo ejecuta
-  `app.registrar_respaldo`): tu GitHub debe tener 2FA. GitHub queda así como encargado que guarda copias cifradas de la base.
+  `app.registrar_corrida_respaldo`, con la que podría anotar un respaldo falso): tu GitHub debe tener 2FA. GitHub queda así como encargado que guarda copias cifradas de la base.
   Con GitHub Free privado, cualquier flujo de una rama del repositorio podría leerlo (riesgo D5 de `secretos.md`): no des permiso
   de escritura en el repositorio a nadie en quien no confíes así.
+- **Lo que ningún código impide:** quien pueda escribir en el repositorio puede cambiar el flujo en su rama, quitarle los controles y
+  correrlo con el secreto. En este repositorio (privado, GitHub Free) las reglas de rama y los conjuntos de reglas
+  responden 403 (comprobado el 24-11-2026) y los ambientes protegidos exigen Pro o Team (según su documentación). Con **GitHub Pro** (4 USD al mes, por confirmar en github.com/pricing) sí: protege
+  `main` y mueve el secreto a un ambiente `respaldo` que solo acepte la rama `main`.
 - **Espacio:** GitHub Free guarda 500 MB de artefactos en toda la cuenta y hay 30 respaldos vivos. El flujo avisa cuando uno pasa
   de 13 MB; si se llena, la subida falla y te enteras por el aviso. Entonces: menos días en `retention-days` o pasar a S3/R2.
 - **Minutos:** unos 3 por día, de los 2.000 gratis al mes.
@@ -67,49 +74,75 @@ En *upload-artifact*: se acabó el espacio. Corregido, corre *Run workflow* otra
 
 ## Simulacro de restauración (antes del primer piloto y cada 3 meses)
 
-Con planes gratis no necesitas pagar ni crear nada: se restaura en el PostgreSQL local de tu PC, que ya tiene los roles de Abasto.
+> **Decisión pendiente del fundador.** RF-OPS-008.CA2 y CA4 piden restaurar en un Postgres aislado en `us-east-1`, **sin dejar una
+> copia descifrada en tu equipo** ni al alcance de los agentes. El simulacro de abajo se aparta de eso: mientras dura, los datos
+> reales quedan descifrados en tu disco, en un PostgreSQL aparte que se borra al terminar (borrado normal, no seguro; con BitLocker
+> activo el disco va cifrado). A cambio no cuesta nada. Por eso exige escribir `--acepto-copia-local`. Si no lo aceptas, usa la
+> alternativa de más abajo. Mientras corre, no tengas agentes trabajando en el equipo.
 
-1. GitHub → *Actions → Respaldo* → la última corrida verde → *Artifacts* → baja `respaldo-…` y descomprímelo en una carpeta vacía
-   fuera de OneDrive, por ejemplo `C:\respaldos`.
-2. En la carpeta de Abasto (la segunda orden pide la clave privada sin mostrarla; pégala y Enter):
+1. GitHub → *Actions → Respaldo* → la última corrida verde. Abajo, en *Artifacts*, baja `respaldo-…` y descomprímelo en una carpeta
+   vacía fuera de OneDrive, por ejemplo `C:\respaldos`.
+2. Copia la **huella SHA-256 de una fuente distinta del artefacto**: el *Summary* de esa corrida, o en Supabase → *SQL Editor*:
+   `SELECT detalle ->> 'archivo', sha256 FROM abasto.respaldo_ejecucion WHERE estado = 'exitoso' ORDER BY terminado_en DESC LIMIT 3;`
+   Si las dos no son iguales, no restaures y avisa: alguien cambió el artefacto.
+3. En la carpeta de Abasto (pide la clave privada sin mostrarla; pégala y Enter):
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.local.levantar
    $env:RESPALDO_DESTINO = "C:\respaldos"
-   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo probar-restauracion
+   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo probar-restauracion --acepto-copia-local --sha256 <huella>
    ```
 
-3. Debe decir `Simulacro APROBADO: … en N s`. Anota la fecha y los segundos en `docs/operacion/costos.md` o en el registro de
+4. Debe decir `Simulacro APROBADO: … en N s`. Anota la fecha y los segundos en `docs/operacion/costos.md` o en el registro de
    operaciones, y borra `C:\respaldos`.
 
-El guion revisa el SHA-256, descifra **en memoria** directo hacia `pg_restore` (no queda una copia descifrada en el disco, salvo la
-base temporal), restaura en una base nueva `abasto_restauracion_<azar>`, compara filas de los cuatro esquemas, revisión, RLS,
-políticas, dueños y permisos con el manifiesto, mide el tiempo y **borra la base**. Si dice `FALLÓ`, no se publica nada a
-producción hasta que un simulacro apruebe. Con S3 o R2, `RESPALDO_DESTINO` es `s3://<depósito>/bd`, con una credencial de
-**lectura**; otro servidor de prueba va en `RESTAURACION_ADMIN_URL` (con un superusuario y los roles de Abasto).
+Qué hace: compara la huella, descifra **en memoria** directo hacia `pg_restore`, crea un PostgreSQL **nuevo** (nunca el de
+desarrollo) en `%LOCALAPPDATA%\abasto-simulacros`, con puerto y claves al azar y sin registro de consultas, restaura con
+`abasto_migraciones` (sin superusuario), compara con el manifiesto cifrado filas, revisión, tablas, RLS, vistas, secuencias, índices,
+restricciones, disparadores, funciones, tipos, permisos y privilegios por defecto, y **lo borra siempre**, también si falla o lo
+cortas. Si se apaga el equipo a mitad, corre `… -m infra.respaldo.respaldo limpiar-simulacros` (el siguiente simulacro también lo
+limpia). Si dice `FALLÓ`, no se publica nada a producción hasta que uno apruebe.
+
+Alternativa que sí cumple CA2 y CA4: un proyecto **temporal** de Supabase en `us-east-1`, con la «Restauración de verdad» de abajo
+(pasos 1 y 2) y borrando el proyecto al terminar, en menos de 24 h.
 
 Además, cada cambio del código corre en GitHub el ciclo completo con datos sintéticos (respaldar, cifrar, descifrar, restaurar sin
-superusuario, contar filas y comprobar la RLS con el rol de la API): `infra/respaldo/pruebas`, job `migraciones`.
+superusuario, comparar todo y comprobar la RLS con el rol de la API): `infra/respaldo/pruebas`, job `migraciones`. El clúster aparte
+del simulacro se prueba solo donde hay un PostgreSQL 17 completo (tu equipo); el runner de GitHub no lo trae.
 
 ## Restauración de verdad (si se pierde la base)
 
 1. Supabase: crea un proyecto **nuevo** en `us-east-1` y sigue `puesta-en-linea.md` 3.4 a 3.7 (roles con tu `roles-supabase.sql`
    y certificado). **No despliegues la API todavía**: sus migraciones crearían las tablas y la restauración se niega a pisarlas.
-2. Baja el último artefacto a `C:\respaldos` y corre, con la URL de `BD_MIGRACIONES_URL` del proyecto **nuevo**. Las dos primeras
-   órdenes la piden sin mostrarla, para que no quede en el historial:
+2. Baja el último artefacto a `C:\respaldos`, copia su huella del *Summary* de la corrida (la base se perdió: ahí está el registro
+   independiente) y corre, con la URL de `BD_MIGRACIONES_URL` del proyecto **nuevo** (se pide sin mostrarla):
 
    ```powershell
    $s = Read-Host "URL de abasto_migraciones del proyecto nuevo" -AsSecureString
    $env:RESTAURACION_URL = [Net.NetworkCredential]::new("", $s).Password
    $env:PGSSLROOTCERT = "C:\ruta\al\certificado.crt"
    $env:RESPALDO_DESTINO = "C:\respaldos"
-   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo restaurar --confirmar-host aws-1-us-east-1.pooler.supabase.com
+   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo restaurar --confirmar-host aws-1-us-east-1.pooler.supabase.com --sha256 <huella>
+   ```
+
+   `--confirmar-host` debe ser exactamente el servidor de la URL. Se niega con un superusuario o si la base ya tiene algún esquema de
+   Abasto. Debe decir `Restauración COMPLETA`. Si se corta (internet, luz) o dice `FALLÓ`, **repite la misma orden**: retoma desde
+   donde quedó, y solo se da por cerrada si todo calza.
+3. **Antes de reabrir (RF-OPS-009.CA2):** cierra todas las sesiones y vuelve a borrar lo que se borró después del respaldo.
+   - Si la base vieja todavía responde: `$env:BD_RESPALDO_URL` con su URL y
+     `… exportar-borrados --desde <nombre del respaldo> --salida C:\respaldos\borrados.json` (solo lleva ids).
+   - Si no, escribe ese archivo a mano con los pedidos de baja que recibiste por correo desde el respaldo:
+     `{"usuarios": ["<id>"], "empresas": ["<id>"]}`.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File infra/local/py.ps1 -m infra.respaldo.respaldo despues-de-restaurar --confirmar-host aws-1-us-east-1.pooler.supabase.com --borrados C:\respaldos\borrados.json
    Remove-Item Env:RESTAURACION_URL
    ```
 
-   `--confirmar-host` debe ser exactamente el servidor de la URL. Se niega si la base ya tiene algún esquema de Abasto. Corre en una
-   sola transacción: si falla, no queda nada a medias y se puede repetir. Debe decir `Restauración COMPLETA`.
-3. Cambia en Render, Vercel y GitHub las URL al proyecto nuevo y despliega. Se pierde lo escrito después del respaldo (hasta ~26 h).
+   Con `--sin-borrados` declaras que no hubo ninguno. Borra sesiones, verificaciones y las claves de los JWT (todos vuelven a
+   entrar), da de baja esas cuentas y deja esas empresas `por_eliminar`, sin acceso. **Dos límites:** el producto todavía no tiene el
+   borrado definitivo de una empresa, y sin depósito no existe el prefijo `borrados/` de RF-OPS-009, así que, perdida la base, la
+   lista depende de tu registro de pedidos.
+4. Cambia en Render, Vercel y GitHub las URL al proyecto nuevo y despliega. Se pierde lo escrito después del respaldo (hasta ~26 h).
    Avisa a los clientes y revisa los envíos de ese día: la cola (`procrastinate`) vuelve como estaba al respaldar y puede repetir
    un correo.
 
@@ -126,8 +159,9 @@ superusuario, contar filas y comprobar la RLS con el rol de la API): `infra/resp
 - Vuelca los esquemas `abasto`, `app`, `better_auth` y `procrastinate` con `pg_dump -Fc`.
 - Lo cifra al vuelo con una **clave pública**. La clave privada, la única que descifra, **no está en ningún servicio**: solo en tu gestor
   de contraseñas y en una copia fuera de línea. Si alguien roba el depósito o el cron, no puede leer el respaldo.
-- Sube dos archivos: `abasto_<fecha>.dump.cifrado` y su `.manifiesto.json` (filas por tabla, revisión de la base, SHA-256 y una foto de RLS, dueños y permisos).
-  El manifiesto no tiene datos de clientes: solo conteos, nombres de tablas y funciones, y huellas.
+- Sube dos archivos: `abasto_<fecha>.dump.cifrado` (con las filas por tabla, la revisión y el catálogo **adentro**, también
+  cifrados) y su `.manifiesto.json` (solo nombre, tamaño, duración y SHA-256).
+- Si aparece un esquema que no conoce (o una tabla en `public`), falla: podría haber datos que no se copian.
 
 ## Producción pagada: cron de Render (una sola vez, ≈ 1 hora)
 
@@ -150,7 +184,7 @@ La imagen del cron está en `infra/docker/respaldo.Dockerfile`; el cron, en `inf
 
 ## Registro de cada corrida y alerta
 
-Con la misma `BD_RESPALDO_URL` (`abasto_respaldo` solo lee y, además, ejecuta `app.registrar_respaldo`), cada corrida deja una fila
+Con la misma `BD_RESPALDO_URL` (`abasto_respaldo` solo lee y, además, ejecuta `app.registrar_corrida_respaldo`, que valida cada campo y pone la hora), cada corrida deja una fila
 `respaldo_ejecucion` (tipo, estado, tamaño, SHA-256, ubicación sin credenciales). Si falla, se abre la alerta `respaldo_fallido`
 del panel (o suma una ocurrencia); un respaldo de la base exitoso la cierra. El trabajador revisa cada hora que haya uno exitoso en
 las últimas 26 h (`mantencion.respaldo_ausente`, solo en pruebas y producción). En GitHub Actions el éxito se registra recién
@@ -166,5 +200,8 @@ empaqueta los archivos, los cifra con la misma clave pública y los sube al pref
 ## Pendiente (TODO(definitiva))
 
 - Copiar solo los objetos nuevos o cambiados desde la corrida anterior (RF-OPS-007.CA3); hoy se copian todos.
-- Correr las pruebas de aislamiento completas sobre la copia restaurada (RF-OPS-008.CA2); hoy el simulacro compara RLS, políticas,
-  dueños y permisos, y la prueba automática comprueba que la API solo ve su empresa en `empresa`.
+- Correr las pruebas de aislamiento completas sobre la copia restaurada (RF-OPS-008.CA2); hoy el simulacro compara el catálogo
+  entero y la prueba automática comprueba que la API solo ve su empresa en `empresa`.
+- Registrar el simulacro en `respaldo_ejecucion` (RF-OPS-008.CA3).
+- El prefijo `borrados/` fuera de la base (RF-OPS-009.CA2) y el borrado definitivo de empresas.
+- El artefacto de GitHub no cumple el bloqueo de objetos de RF-OPS-007.CA4: quien administre el repositorio puede borrarlo.

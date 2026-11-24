@@ -430,7 +430,7 @@ abasto_puerta,abasto,alerta_plataforma,tabla,UPDATE(ocurrencias)
 abasto_puerta,abasto,alerta_plataforma,tabla,UPDATE(ultima_ocurrencia_en)
 abasto_puerta,abasto,alerta_plataforma,tabla,UPDATE(detalle)
 abasto_worker,app,"registrar_respaldo(text, text, timestamp with time zone, timestamp with time zone, bigint, text, text, jsonb)",funcion,EXECUTE
-abasto_respaldo,app,"registrar_respaldo(text, text, timestamp with time zone, timestamp with time zone, bigint, text, text, jsonb)",funcion,EXECUTE
+abasto_respaldo,app,"registrar_corrida_respaldo(text, boolean, integer, bigint, text, text, text)",funcion,EXECUTE
 abasto_worker,app,revisar_respaldo_ausente(integer),funcion,EXECUTE
 abasto_api,abasto,agenda_configuracion,tabla,SELECT
 abasto_api,abasto,agenda_configuracion,tabla,INSERT

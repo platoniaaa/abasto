@@ -248,8 +248,11 @@ def test_respaldo_diario_cifrado_y_registrado_despues_de_subir() -> None:
     for que in orden:
         paso = pasos[posicion(que)]
         assert "if" not in paso and "continue-on-error" not in paso
+    matar = pasos[posicion("--filter label=abasto-respaldo")]
+    assert matar["if"] == "always()" and "env" not in matar
+    assert pasos[0]["id"] == "ref_exacta" and "GITHUB_STEP_SUMMARY" in corre[posicion("respaldo registrar-exito")]
     for que in ("respaldo registrar-falla", "gh issue create"):
-        assert pasos[posicion(que)]["if"] == "${{ failure() || cancelled() }}"
+        assert pasos[posicion(que)]["if"] == "(failure() || cancelled()) && steps.ref_exacta.outcome == 'success'"
     assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", p["uses"]) for p in pasos if "uses" in p)
 
 
@@ -420,7 +423,8 @@ def test_el_aviso_distingue_donde_fallo() -> None:
 @pytest.mark.criterio("RF-ARQ-012.CA5")
 def test_el_despliegue_espera_una_vuelta_atras_en_curso() -> None:
     flujo = cargar_flujo("principal.yml")
-    primero = flujo["jobs"]["desplegar_pruebas"]["steps"][0]
+    assert flujo["jobs"]["desplegar_pruebas"]["steps"][0]["id"] == "ref_exacta"
+    primero = flujo["jobs"]["desplegar_pruebas"]["steps"][1]
     assert primero["name"] == "Esperar a que no haya una vuelta atrás en curso"
     assert "--event workflow_dispatch" in primero["run"] and 'select(.status != "completed")' in primero["run"]
     assert "exit 1" in primero["run"]

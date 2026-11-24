@@ -1,32 +1,29 @@
-"""Respaldo cifrado con clave pública y simulacro de restauración (B10; 06 RF-OPS-007 y RF-OPS-008).
+"""Respaldo cifrado con clave pública, registro de cada corrida y flujo de GitHub (B10; 06 RF-OPS-007).
 
-Las pruebas con base crean una desechable, migrada y con dos empresas sintéticas, la respaldan, la cifran, la descifran y la
-restauran en otra del mismo clúster. En CI corren en el job `migraciones`, con los binarios 17 de `infra/respaldo/pg_docker`.
+Las pruebas con base usan una desechable, migrada y con datos sintéticos (conftest.py). En CI corren en el job `migraciones`,
+con los binarios 17 de `infra/respaldo/pg_docker`.
 """
 
 import hashlib
 import io
-import json
 import os
 import secrets
 import shutil
+import subprocess
+import sys
 import tarfile
+import time
 import tomllib
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import UUID
 
 import psycopg
 import pytest
 from psycopg import sql
 
-from infra.local.bd_local import aplicar_migraciones, borrar_base, carpeta_binarios_pg, crear_base, url_de_rol
-from infra.pruebas_comunes import saltar_salvo_en_ci
+from infra.respaldo.pruebas.comun import PRIVADA, PUBLICA, REMOTA, BaseDePrueba
 from infra.respaldo.respaldo import (
-    SUFIJO_MANIFIESTO,
     TAMANO_TROZO,
     ErrorRespaldo,
     cifrar,
@@ -34,21 +31,17 @@ from infra.respaldo.respaldo import (
     descifrar,
     entorno_pg,
     generar_claves,
+    huella_de_clave,
     principal,
-    probar_restauracion,
     registrar_ejecucion,
     registrar_exito,
     registrar_falla,
     respaldar,
     respaldar_archivos,
     respaldar_y_registrar,
-    restaurar,
     url_segura,
 )
 from infra.rutas import RAIZ_REPO
-from infra.seeds.sinteticos import correo_sintetico
-
-PUBLICA, PRIVADA = generar_claves()
 
 
 def _ida_y_vuelta(datos: bytes, privada: str = PRIVADA) -> bytes:
@@ -78,196 +71,6 @@ def test_solo_la_privada_descifra_y_se_detecta_corte_o_alteracion() -> None:
             descifrar(io.BytesIO(malo), io.BytesIO(), PRIVADA)
     with pytest.raises(ErrorRespaldo, match="32 bytes"):
         cifrar(io.BytesIO(b"x"), io.BytesIO(), "Y29ydGE=")
-
-
-EMPRESAS = {
-    UUID("0a0a0a0a-0000-4000-8000-00000000000a"): "Ferretería Prueba Uno SpA",
-    UUID("0b0b0b0b-0000-4000-8000-00000000000b"): "Distribuidora Prueba Dos SpA",
-}
-USUARIO = UUID("1a1a1a1a-0000-4000-8000-0000000000a1")
-USUARIO_AUTH = UUID("4d4d4d4d-0000-4000-8000-000000000001")
-MARCA_EN_CLARO = "Ferretería Prueba Uno SpA"
-
-
-@dataclass(frozen=True)
-class BaseDePrueba:
-    nombre: str
-    entorno: dict[str, str]
-
-    def url(self, rol: str) -> str:
-        clave = os.environ["BD_CLAVE_" + rol.upper()]
-        return url_de_rol(rol, clave, os.environ["BD_HOST"], os.environ["BD_PUERTO"], self.nombre)
-
-
-@pytest.fixture(scope="session")
-def plantilla_migrada(conexion_admin: psycopg.Connection[Any]) -> Iterator[str]:
-    """Una base migrada a la cabeza, de la que se copian las de cada prueba."""
-    nombre = f"abasto_respaldo_plantilla_{secrets.token_hex(4)}"
-    crear_base(os.environ["BD_ADMIN_URL"], nombre)
-    try:
-        aplicar_migraciones(BaseDePrueba(nombre, {}).url("abasto_migraciones"))
-        yield nombre
-    finally:
-        borrar_base(os.environ["BD_ADMIN_URL"], nombre)
-
-
-@pytest.fixture
-def nueva_base(conexion_admin: psycopg.Connection[Any], tmp_path: Path) -> Iterator[Callable[..., BaseDePrueba]]:
-    """Fábrica de bases desechables (vacías, con los roles del clúster), con el entorno de respaldo listo."""
-    url_admin = os.environ["BD_ADMIN_URL"]
-    creadas: list[str] = []
-    binarios = carpeta_binarios_pg(os.environ)
-    if binarios is None and not all(shutil.which(n) for n in ("pg_dump", "pg_restore")):
-        saltar_salvo_en_ci("hacen falta pg_dump y pg_restore 17")
-
-    def crear(plantilla: str | None = None) -> BaseDePrueba:
-        nombre = f"abasto_respaldo_prueba_{secrets.token_hex(4)}"
-        crear_base(url_admin, nombre, plantilla=plantilla)
-        creadas.append(nombre)
-        base = BaseDePrueba(nombre, {})
-        base.entorno.update(
-            {k: v for k, v in os.environ.items() if not k.startswith(("RESPALDO_", "RESTAURACION_", "PG"))}
-            | {
-                "ABASTO_PG_BIN": "" if binarios is None else str(binarios),
-                "BD_RESPALDO_URL": base.url("abasto_respaldo"),
-                "RESTAURACION_URL": base.url("abasto_migraciones"),
-                "RESPALDO_CLAVE_PUBLICA": PUBLICA,
-                "RESPALDO_DESTINO": str(tmp_path / "respaldos"),
-            }
-        )
-        return base
-
-    try:
-        yield crear
-    finally:
-        for nombre in creadas:
-            borrar_base(url_admin, nombre)
-
-
-@pytest.fixture
-def origen(nueva_base: Callable[..., BaseDePrueba], plantilla_migrada: str) -> BaseDePrueba:
-    """Una base migrada a la cabeza con dos empresas, un usuario y su cuenta de Better Auth, todo sintético."""
-    base = nueva_base(plantilla_migrada)
-    with psycopg.connect(base.url("postgres"), autocommit=True) as con:
-        con.execute(  # un disparador copia el usuario a `abasto.usuario`
-            'INSERT INTO better_auth."user" (id, name, email, "emailVerified") VALUES (%s, %s, %s, true)',
-            (USUARIO_AUTH, "Usuario 0001", correo_sintetico(1)),
-        )
-        for id_, nombre in EMPRESAS.items():
-            con.execute("INSERT INTO abasto.empresa (id, nombre_fantasia) VALUES (%s, %s)", (id_, nombre))
-    return base
-
-
-def _empresas_que_ve_la_api(base: BaseDePrueba, empresa: UUID | None) -> list[UUID]:
-    with psycopg.connect(base.url("abasto_api")) as con:
-        if empresa is not None:
-            con.execute(
-                "SELECT app.fijar_contexto(%s, %s, 'administrador', 'todas', NULL, false, 'usuario', 'prueba')",
-                (empresa, USUARIO),
-            )
-        return [f[0] for f in con.execute("SELECT id FROM abasto.empresa ORDER BY id").fetchall()]
-
-
-@pytest.mark.bd
-@pytest.mark.criterio("RF-OPS-007.CA2", "RF-OPS-007.CA5", "RF-OPS-008.CA2")
-def test_respaldo_y_simulacro_de_restauracion(
-    origen: BaseDePrueba, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    entorno = origen.entorno
-    destino = Path(entorno["RESPALDO_DESTINO"])
-    nombre, tamano = respaldar(entorno)
-    assert sorted(p.name for p in destino.iterdir()) == [nombre, nombre + SUFIJO_MANIFIESTO]
-    crudo = (destino / nombre).read_bytes()
-    assert MARCA_EN_CLARO.encode() not in crudo and b"PGDMP" not in crudo
-    texto = (destino / (nombre + SUFIJO_MANIFIESTO)).read_text(encoding="utf-8")
-    assert not any(dato in texto for dato in (*EMPRESAS.values(), correo_sintetico(1), *map(str, EMPRESAS)))
-    manifiesto = json.loads(texto)
-    assert tamano > 0 and manifiesto["sha256"] and manifiesto["filas"]["empresa"] == len(EMPRESAS)
-    assert manifiesto["filas_otros"]["better_auth.user"] == 1
-    # El respaldo no se puede leer sin la privada, que quien lo hace no tiene; con otra, tampoco.
-    with pytest.raises(ErrorRespaldo, match="RESPALDO_CLAVE_PRIVADA"):
-        probar_restauracion(entorno)
-    with pytest.raises(ErrorRespaldo, match="clave no corresponde"):
-        probar_restauracion(entorno | {"RESPALDO_CLAVE_PRIVADA": generar_claves()[1]})
-    resultado = probar_restauracion(entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA})
-    assert resultado.aprobada, resultado.diferencias
-    assert resultado.archivo == nombre and resultado.tablas_abasto > 20
-    assert resultado.revision == manifiesto["revision"]
-    # Igual por la línea de comandos, que encuentra sola los binarios y el clúster local, y no muestra datos.
-    for variable in ("RESPALDO_DESTINO", "ABASTO_PG_BIN"):
-        monkeypatch.setenv(variable, entorno[variable])
-    monkeypatch.setenv("RESPALDO_CLAVE_PRIVADA", PRIVADA)
-    if not entorno["ABASTO_PG_BIN"]:
-        monkeypatch.delenv("ABASTO_PG_BIN")
-    assert principal(["probar-restauracion"]) == 0
-    salida = capsys.readouterr()
-    assert salida.out.startswith(f"Simulacro APROBADO: {nombre}") and PRIVADA not in salida.out + salida.err
-    # Un manifiesto con otra cantidad de filas, otra RLS u otra revisión no aprueba.
-    manifiesto["filas"]["empresa"] += 1
-    manifiesto["revision"] = "otra"
-    manifiesto["seguridad"]["tabla abasto.empresa"] = "f|f"
-    (destino / (nombre + SUFIJO_MANIFIESTO)).write_text(json.dumps(manifiesto), encoding="utf-8")
-    malo = probar_restauracion(entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA})
-    assert set(malo.diferencias) == {"empresa", "revision", "tabla abasto.empresa"}
-    with psycopg.connect(os.environ["BD_ADMIN_URL"]) as con:
-        assert con.execute("SELECT count(*) FROM pg_database WHERE datname LIKE 'abasto_restauracion_%'").fetchone() == (0,)
-    # Un respaldo alterado no pasa la huella del manifiesto.
-    (destino / nombre).write_bytes(crudo + b"x")
-    with pytest.raises(ErrorRespaldo, match="SHA-256"):
-        probar_restauracion(entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA})
-    salida = capsys.readouterr()
-    assert os.environ["BD_CLAVE_ABASTO_RESPALDO"] not in salida.out + salida.err
-
-
-@pytest.mark.bd
-@pytest.mark.criterio("RF-OPS-008.CA2")
-def test_restauracion_de_verdad_sin_superusuario_y_con_rls(origen: BaseDePrueba, nueva_base: Callable[..., BaseDePrueba]) -> None:
-    respaldar(origen.entorno)
-    nueva = nueva_base()
-    entorno = nueva.entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA}
-    host = os.environ["BD_HOST"]
-    with pytest.raises(ErrorRespaldo, match="--confirmar-host"):
-        restaurar(entorno, "otro.servidor")
-    # Con otra clave no queda nada a medias y se puede reintentar.
-    with pytest.raises(ErrorRespaldo, match="clave no corresponde"):
-        restaurar(entorno | {"RESPALDO_CLAVE_PRIVADA": generar_claves()[1]}, host)
-    resultado = restaurar(entorno, host)
-    assert resultado.aprobada, resultado.diferencias
-    # Los datos volvieron y la RLS separa las empresas con el rol de la API, igual que en el origen.
-    for base in (origen, nueva):
-        assert _empresas_que_ve_la_api(base, None) == []
-        for id_ in EMPRESAS:
-            assert _empresas_que_ve_la_api(base, id_) == [id_]
-    with psycopg.connect(nueva.url("postgres")) as con:
-        assert dict(con.execute("SELECT id, nombre_fantasia FROM abasto.empresa").fetchall()) == EMPRESAS
-        assert con.execute("SELECT has_schema_privilege('abasto_puerta', 'app', 'CREATE')").fetchone() == (False,)
-        duenos = con.execute(
-            "SELECT DISTINCT pg_get_userbyid(proowner) FROM pg_proc WHERE prosecdef AND pronamespace = 'app'::regnamespace"
-        ).fetchall()
-        assert duenos == [("abasto_puerta",)]
-    # Una base que ya tiene Abasto no se toca: ni la recién restaurada ni la de origen.
-    for base in (nueva, origen):
-        with pytest.raises(ErrorRespaldo, match="base nueva"):
-            restaurar(base.entorno | {"RESPALDO_CLAVE_PRIVADA": PRIVADA}, host)
-    assert _empresas_que_ve_la_api(origen, next(iter(EMPRESAS))) == [next(iter(EMPRESAS))]
-
-
-@pytest.mark.bd
-@pytest.mark.criterio("RF-OPS-007.CA2")
-def test_si_pg_dump_falla_o_la_base_esta_vacia_no_queda_respaldo(
-    origen: BaseDePrueba, nueva_base: Callable[..., BaseDePrueba], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import infra.respaldo.respaldo as modulo  # noqa: PLC0415
-
-    # Una base recién creada no tiene tablas: no es un respaldo.
-    with pytest.raises(ErrorRespaldo, match="vacío"):
-        respaldar(nueva_base().entorno)
-    # `pg_restore` no conoce las opciones de `pg_dump` y termina con error.
-    verdadero = modulo.binario
-    monkeypatch.setattr(modulo, "binario", lambda _nombre, entorno: verdadero("pg_restore", entorno))
-    with pytest.raises(ErrorRespaldo, match="pg_dump terminó"):
-        respaldar(origen.entorno)
-    assert not Path(origen.entorno["RESPALDO_DESTINO"]).exists()
 
 
 @pytest.mark.criterio("RF-OPS-007.CA6")
@@ -301,9 +104,20 @@ def test_archivos_del_almacenamiento_cifrados_y_sin_copia_en_claro(tmp_path: Pat
     assert respaldar_archivos({"RESPALDO_CLAVE_PUBLICA": PUBLICA, "RESPALDO_DESTINO": str(destino)}) is None
 
 
+EXITO: dict[str, Any] = {
+    "tipo": "dump_bd",
+    "exitoso": True,
+    "segundos": 5,
+    "tamano_bytes": 10,
+    "sha256": "a" * 64,
+    "archivo": "abasto_20261124T062300Z.dump.cifrado",
+    "ubicacion": "s3://dep/bd",
+}
+
+
 @pytest.mark.criterio("RF-OPS-007.CA6")
 def test_sin_url_de_registro_no_registra() -> None:
-    assert registrar_ejecucion({}, tipo="dump_bd", estado="exitoso", iniciado_en=datetime.now(UTC)) is False
+    assert registrar_ejecucion({}, tipo="dump_bd", exitoso=False) is False
 
 
 @pytest.mark.bd
@@ -333,9 +147,7 @@ def test_registro_de_la_ejecucion_y_alerta_respaldo_fallido(origen: BaseDePrueba
         ).fetchall()
         assert alerta == [("abierta", 2)]
         # Un respaldo de la base exitoso cierra la alerta (06 RF-OPS-006.CA4).
-        assert registrar_ejecucion(
-            entorno, tipo="dump_bd", estado="exitoso", iniciado_en=datetime.now(UTC), tamano_bytes=10, ubicacion="s3://dep/bd/x"
-        )
+        assert registrar_ejecucion(entorno, **EXITO)
         assert con.execute(
             "SELECT estado FROM abasto.alerta_plataforma WHERE empresa_id IS NULL AND tipo = 'respaldo_fallido'"
         ).fetchall() == [("atendida",)]
@@ -374,7 +186,7 @@ def test_flujo_registra_la_falla_y_despues_el_exito(origen: BaseDePrueba) -> Non
         nombre, tamano = cifrado.name, cifrado.stat().st_size
         with pytest.raises(ErrorRespaldo, match="esta corrida"):
             registrar_exito(entorno, datetime.now(UTC) + timedelta(hours=3))
-        assert registrar_exito(entorno) == nombre
+        assert registrar_exito(entorno) == (nombre, hashlib.sha256(cifrado.read_bytes()).hexdigest())
         assert con.execute("SELECT estado FROM abasto.alerta_plataforma WHERE tipo = 'respaldo_fallido'").fetchall() == [
             ("atendida",)
         ]
@@ -397,7 +209,7 @@ def test_el_rol_de_respaldo_solo_escribe_por_la_funcion_de_registro(origen: Base
             (["abasto", "app", "better_auth", "procrastinate"],),
         ).fetchall() == [
             (
-                "app.registrar_respaldo(text,text,timestamp with time zone,timestamp with time zone,bigint,text,text,jsonb)",
+                "app.registrar_corrida_respaldo(text,boolean,integer,bigint,text,text,text)",
                 "abasto_puerta",
                 ['search_path=""'],
                 False,
@@ -437,7 +249,7 @@ def test_el_rol_de_respaldo_solo_escribe_por_la_funcion_de_registro(origen: Base
 
         antes = estado()
         registrar_falla(origen.entorno)
-        registrar_ejecucion(origen.entorno, tipo="dump_bd", estado="exitoso", iniciado_en=datetime.now(UTC))
+        registrar_ejecucion(origen.entorno, **EXITO)
         despues = estado()
         cambiadas = {t for t in antes if antes[t] != despues[t]}
         assert cambiadas == {"abasto.respaldo_ejecucion", "abasto.alerta_plataforma"}
@@ -452,6 +264,8 @@ def test_el_rol_de_respaldo_solo_escribe_por_la_funcion_de_registro(origen: Base
         "UPDATE abasto.empresa SET nombre_fantasia = 'x'",
         'DELETE FROM better_auth."user"',
         "SELECT app.revisar_respaldo_ausente(26)",
+        # La función ancha (hora, jsonb y textos libres) sigue siendo solo del trabajador.
+        "SELECT app.registrar_respaldo('dump_bd', 'exitoso', now(), now(), 1, NULL, NULL, '{}')",
     )
     for orden in intentos:
         with psycopg.connect(origen.url("abasto_respaldo")) as con:
@@ -459,10 +273,53 @@ def test_el_rol_de_respaldo_solo_escribe_por_la_funcion_de_registro(origen: Base
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 con.execute(orden)
     with psycopg.connect(origen.url("abasto_respaldo")) as con, pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
-        con.execute("SELECT app.registrar_respaldo('dump_bd', 'exitoso', now(), now(), 1, NULL, NULL, '{}')")
+        con.execute("SELECT app.registrar_corrida_respaldo('dump_bd', false, 0, NULL, NULL, NULL, NULL)")
 
 
-REMOTA = "postgresql://abasto_respaldo.ref:clave@aws-1-us-east-1.pooler.supabase.com:5432/postgres"
+@pytest.mark.bd
+@pytest.mark.criterio("RF-OPS-007.CA6", "RF-SEG-002.CA3")
+@pytest.mark.parametrize(
+    "malo",
+    [
+        {"tipo": "simulacro"},
+        {"tipo": None},
+        {"exitoso": None},
+        {"tamano_bytes": 0},
+        {"tamano_bytes": 10**13},
+        {"tamano_bytes": None},
+        {"sha256": "a" * 63},
+        {"sha256": "A" * 64},
+        {"sha256": None},
+        {"archivo": "otro.txt"},
+        {"archivo": "abasto_20261124T062300Z.dump.cifrado" + "x" * 500},
+        {"archivo": None},
+        {"ubicacion": "https://usuario:clave@github.com/o/r"},
+        {"ubicacion": "https://github.com/" + "a" * 300},
+        {"ubicacion": "https://otro.sitio/o/r"},
+        {"ubicacion": "s3://dep/<script>"},
+        {"exitoso": False},
+    ],
+)
+def test_el_registro_solo_acepta_campos_de_forma_y_largo_fijos(origen: BaseDePrueba, malo: dict[str, Any]) -> None:
+    with pytest.raises(psycopg.errors.RaiseException, match="CORRIDA_INVALIDA"):
+        registrar_ejecucion(origen.entorno, **(EXITO | malo))
+    with psycopg.connect(origen.url("postgres")) as con:
+        assert con.execute("SELECT count(*) FROM abasto.respaldo_ejecucion").fetchone() == (0,)
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-OPS-007.CA6")
+def test_el_registro_pone_la_hora_del_servidor_y_limita_las_corridas(origen: BaseDePrueba) -> None:
+    for _ in range(20):
+        registrar_ejecucion(origen.entorno, **EXITO)
+    with pytest.raises(psycopg.errors.RaiseException, match="DEMASIADAS_CORRIDAS"):
+        registrar_ejecucion(origen.entorno, **EXITO)
+    with psycopg.connect(origen.url("postgres")) as con:
+        assert con.execute(
+            "SELECT bool_and(terminado_en BETWEEN now() - interval '5 minutes' AND now()), "
+            "bool_and(terminado_en - iniciado_en = interval '5 seconds'), min(detalle::text), max(detalle::text) "
+            "FROM abasto.respaldo_ejecucion"
+        ).fetchone() == (True, True, *(['{"archivo": "abasto_20261124T062300Z.dump.cifrado"}'] * 2))
 
 
 @pytest.mark.criterio("RF-ARQ-006.CA4", "RF-OPS-007.CA5")
@@ -515,12 +372,121 @@ def test_comprobar_falla_cerrado(tmp_path: Path) -> None:
         registrar_exito({})
 
 
-def test_los_envoltorios_usan_la_imagen_de_postgres_de_ci() -> None:
+@pytest.mark.criterio("RF-OPS-007.CA5")
+def test_la_clave_publica_debe_ser_la_fijada_en_el_repositorio(
+    tmp_path: Path, huella_fijada: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    completo = {
+        "BD_RESPALDO_URL": "postgresql://abasto_respaldo:c@127.0.0.1:1/abasto",
+        "RESPALDO_CLAVE_PUBLICA": PUBLICA,
+        "RESPALDO_DESTINO": str(tmp_path / "bd"),
+        "RESPALDO_ARCHIVOS_ORIGEN": str(tmp_path),
+    }
+    comprobar_entorno(completo)
+    ajena = completo | {"RESPALDO_CLAVE_PUBLICA": generar_claves()[0]}
+    for accion in (comprobar_entorno, respaldar, respaldar_archivos):
+        with pytest.raises(ErrorRespaldo, match="no es la clave fijada"):
+            accion(ajena)
+    buena = huella_fijada.read_text(encoding="utf-8")
+    for texto in ("PENDIENTE\n", "", "# nada\n", buena + buena.splitlines()[-1] + "\n", buena.upper()):
+        huella_fijada.write_text(texto, encoding="utf-8")
+        for accion in (comprobar_entorno, respaldar, respaldar_archivos):
+            with pytest.raises(ErrorRespaldo, match="no tiene la huella"):
+                accion(completo)
+    huella_fijada.unlink()
+    with pytest.raises(ErrorRespaldo, match="falta clave_publica.huella"):
+        comprobar_entorno(completo)
+    # La del repositorio es la que escribe el fundador: o está pendiente o es una huella bien formada.
+    lineas = (RAIZ_REPO / "infra/respaldo/clave_publica.huella").read_text(encoding="utf-8").splitlines()
+    (fijada,) = [x for x in lineas if not x.startswith("#")]
+    assert fijada == "PENDIENTE" or len(bytes.fromhex(fijada)) == 32  # noqa: PLR2004
+    assert principal(["generar-claves"]) == 0
+    salida = dict(x.split("=", 1) for x in capsys.readouterr().out.splitlines() if "=" in x[:30])
+    assert huella_de_clave(salida["RESPALDO_CLAVE_PUBLICA"])
+
+
+ENVOLTORIOS = RAIZ_REPO / "infra/respaldo/pg_docker"
+
+
+def test_los_envoltorios_no_guardan_el_volcado_y_usan_la_imagen_de_ci() -> None:
     imagen = tomllib.loads((RAIZ_REPO / "infra/local/binarios.toml").read_text(encoding="utf-8"))["postgres"]["ci"]["imagen"]
     for nombre in ("pg_dump", "pg_restore"):
-        texto = (RAIZ_REPO / "infra/respaldo/pg_docker" / nombre).read_text(encoding="utf-8")
-        assert imagen in texto and f" {nombre} " in texto and "\r" not in texto
-        assert "-e PGPASSWORD " in texto and "PGPASSWORD=" not in texto  # la clave no va en la línea de comandos
+        texto = (ENVOLTORIOS / nombre).read_text(encoding="utf-8")
+        corrida = " ".join(texto[texto.index("docker run") :].replace("\\\n", " ").split())
+        assert imagen in corrida and f" {nombre} " in corrida and "\r" not in texto
+        # El registro por omisión de Docker (json-file) guardaría la salida estándar: el volcado en claro.
+        assert "--log-driver none" in corrida and "--rm" in corrida and "--label abasto-respaldo" in corrida
+        assert "-e PGPASSWORD " in corrida and "PGPASSWORD=" not in texto  # la clave no va en la línea de comandos
+
+
+DOCKER_FALSO = """#!/bin/sh
+echo "$*" >> "$FALSO_LOG"
+if [ "$1" = run ]; then
+  if [ "$FALSO_MODO" = eco ]; then cat; exit 0; fi
+  if [ "$FALSO_MODO" = falla ]; then exit 7; fi
+  echo listo >> "$FALSO_LOG"
+  sleep 30
+fi
+"""
+
+
+def _sh() -> str:
+    git = Path(r"C:\Program Files\Git\bin\bash.exe")
+    encontrado = str(git) if git.exists() else shutil.which("sh") if sys.platform != "win32" else None
+    if encontrado is None:
+        pytest.skip("hace falta sh")
+    return encontrado
+
+
+def _entorno_falso(tmp_path: Path, modo: str) -> dict[str, str]:
+    carpeta = tmp_path / "bin"
+    carpeta.mkdir()
+    docker = carpeta / "docker"
+    docker.write_text(DOCKER_FALSO, encoding="utf-8", newline="\n")
+    docker.chmod(0o755)
+    return dict(os.environ) | {
+        "PATH": f"{carpeta}{os.pathsep}{os.environ['PATH']}",
+        "FALSO_LOG": (tmp_path / "log").as_posix(),
+        "FALSO_MODO": modo,
+    }
+
+
+@pytest.mark.parametrize("nombre", ["pg_dump", "pg_restore"])
+def test_el_envoltorio_pasa_datos_y_codigo_y_mata_el_contenedor_si_falla(tmp_path: Path, nombre: str) -> None:
+    guion = (ENVOLTORIOS / nombre).as_posix()
+    entorno = _entorno_falso(tmp_path, "eco")
+    datos = secrets.token_bytes(300_000)
+    corrida = subprocess.run([_sh(), guion, "-Fc"], input=datos, env=entorno, capture_output=True, check=False, timeout=60)
+    assert (corrida.returncode, corrida.stdout) == (0, datos)
+    assert "kill" not in (tmp_path / "log").read_text(encoding="utf-8")
+    corrida = subprocess.run(
+        [_sh(), guion], input=b"", env=entorno | {"FALSO_MODO": "falla"}, capture_output=True, check=False, timeout=60
+    )
+    registro = (tmp_path / "log").read_text(encoding="utf-8").splitlines()
+    creado = registro[-2].split("--name ")[1].split()[0]
+    assert corrida.returncode == 7 and registro[-1] == f"kill {creado}"  # noqa: PLR2004
+
+
+def test_el_envoltorio_mata_el_contenedor_al_recibir_la_senal_de_termino(tmp_path: Path) -> None:
+    entorno = _entorno_falso(tmp_path, "espera")
+    guion = (ENVOLTORIOS / "pg_dump").as_posix()
+    # Desde un sh: en Windows `terminate` de Python no entrega señales a los procesos de Git Bash.
+    orden = f'sh "{guion}" & p=$!; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do '
+    orden += 'grep -q listo "$FALSO_LOG" 2>/dev/null && break; sleep 0.5; done; kill -TERM $p; wait $p; echo "codigo $?"'
+    inicio = time.monotonic()
+    corrida = subprocess.run(
+        [_sh(), "-c", orden],
+        stdin=subprocess.DEVNULL,
+        env=entorno,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=False,
+        timeout=90,
+    )
+    registro = (tmp_path / "log").read_text(encoding="utf-8").splitlines()
+    creado = registro[0].split("--name ")[1].split()[0]
+    assert f"kill {creado}" in registro and b"codigo 143" in corrida.stdout
+    assert time.monotonic() - inicio < 90  # noqa: PLR2004
 
 
 @pytest.mark.criterio("RF-OPS-007.CA2")

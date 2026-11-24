@@ -52,6 +52,10 @@ jobs:
       issues: write
       pull-requests: read
     steps:
+      - id: ref_exacta
+        name: Exigir main exacto
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Este flujo solo corre en main."; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -87,7 +91,7 @@ jobs:
 
   verificaciones:
     needs: [origen, ya_verificado]
-    if: ${{ github.ref == 'refs/heads/main' && needs.ya_verificado.outputs.resultado != 'si' }}
+    if: github.ref == 'refs/heads/main' && needs.ya_verificado.outputs.resultado != 'si'
     uses: ./.github/workflows/verificaciones.yml
     with:
       # La base es el commit anterior de `main`, o el propio commit en el primer empuje.
@@ -103,7 +107,7 @@ jobs:
     # el job se detiene antes de publicar y la base queda en la última revisión que migró bien, porque cada migración corre en
     # su propia transacción (CA6); si falla la comprobación del esquema, la base ya está en la revisión nueva. La vuelta atrás vuelve a publicar el commit anterior y no baja migraciones (CA7).
     needs: [origen, ya_verificado, verificaciones]
-    if: ${{ github.ref == 'refs/heads/main' && always() && vars.DESPLIEGUE_PRUEBAS_ACTIVO == 'si' && needs.origen.result == 'success' && (needs.verificaciones.result == 'success' || needs.ya_verificado.outputs.resultado == 'si') }}
+    if: github.ref == 'refs/heads/main' && always() && vars.DESPLIEGUE_PRUEBAS_ACTIVO == 'si' && needs.origen.result == 'success' && (needs.verificaciones.result == 'success' || needs.ya_verificado.outputs.resultado == 'si')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -119,6 +123,10 @@ jobs:
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
+      - id: ref_exacta
+        name: Exigir main exacto
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Este flujo solo corre en main."; exit 1; }
       - name: Esperar a que no haya una vuelta atrás en curso
         # Una `republicar` abierta (en cola o corriendo) publica el estado que debe quedar: este despliegue va después.
         run: |
@@ -263,7 +271,7 @@ jobs:
     # Vuelta atrás (también la usan las Tareas 26 y 27): vuelve a publicar un commit que ya tuvo una corrida verde de este flujo,
     # sin migrar ni bajar migraciones (06 RF-ARQ-012.CA7). Las herramientas salen del commit del flujo (`main`) y el web que se
     # publica sale del checkout de `ref`, así que `ref` puede ser anterior a esta tarea.
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -278,6 +286,10 @@ jobs:
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
+      - id: ref_exacta
+        name: Exigir main exacto
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Este flujo solo corre en main."; exit 1; }
       - name: Comprobar que ref es una corrida verde de principal.yml
         # Falla (y no publica nada) si `ref` no es el `headSha` de una corrida de `push` de este flujo en `main` con el job
         # `desplegar_pruebas` en `success`. Una `republicar` (también sobre `main`, con `headSha` = la punta de `main`) o un

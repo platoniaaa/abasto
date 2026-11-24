@@ -16,7 +16,7 @@ RUN pip install --no-cache-dir "psycopg[binary]==3.3.6" "cryptography==50.0.2"
 RUN groupadd --system abasto && useradd --system --gid abasto --home-dir /app --shell /usr/sbin/nologin abasto
 WORKDIR /app
 COPY infra/__init__.py infra/__init__.py
-COPY infra/respaldo/__init__.py infra/respaldo/respaldo.py infra/respaldo/
+COPY infra/respaldo/__init__.py infra/respaldo/respaldo.py infra/respaldo/catalogo.py infra/respaldo/clave_publica.huella infra/respaldo/
 USER abasto
 ENV PYTHONUNBUFFERED=1
 CMD ["python", "-m", "infra.respaldo.respaldo", "respaldar"]
