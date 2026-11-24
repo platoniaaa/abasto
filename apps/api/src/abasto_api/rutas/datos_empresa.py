@@ -4,6 +4,7 @@ Las de la empresa son del Administrador y, salvo pedir el borrado, también vale
 RF-API-002.CA6). Todas las que escriben o descargan exigen reautenticación (06 RF-SEG-012.CA1). Las del panel son del super-admin.
 """
 
+import asyncio
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Annotated, Any, Final, Literal, Self
@@ -12,6 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import Field, model_validator
+from starlette.types import Receive, Scope, Send
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
@@ -27,7 +29,7 @@ from abasto_api.autenticacion.reautenticacion import detalle_reautenticacion
 from abasto_api.autenticacion.tasa import exigir_tasa
 from abasto_api.controles import dependencias_de_empresa, dependencias_de_plataforma
 from abasto_api.empresas import eliminacion
-from abasto_api.empresas.exportacion import exportar_empresa
+from abasto_api.empresas.exportacion import TIEMPO_DESCARGA, ExportacionLista, exigir_permiso_vigente, exportar_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.tipos import Instante
@@ -35,6 +37,7 @@ from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.ip_cliente import ip_del_cliente
 from abasto_api.permisos import Accion
 from abasto_api.privacidad import contiene_correo
+from abasto_api.registros import obtener_registrador
 from abasto_api.revision_fila import ModeloEditable, RespuestaEditable, exigir_if_match
 from abasto_api.trabajos.correos_ciclo import avisar_evento
 
@@ -79,6 +82,33 @@ class SolicitarEliminacionPanel(ModeloEntrada):
         if contiene_correo(self.motivo) or contiene_correo(self.referencia_pedido_escrito):
             raise ValueError("La auditoría no guarda correos: di quién y cuándo lo pidió, sin la dirección.")
         return self
+
+
+class DescargaAcotada(StreamingResponse):
+    """La descarga del ZIP, con un tope de tiempo: un cliente que no lee no retiene el archivo ni el lugar de su empresa."""
+
+    def __init__(self, lista: ExportacionLista, maximo_segundos: float = TIEMPO_DESCARGA) -> None:
+        self._lista = lista
+        self._maximo_segundos = maximo_segundos
+        super().__init__(
+            lista.trozos(),
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="{lista.nombre}"',
+                "Content-Length": str(lista.tamano),
+                "Cache-Control": "no-store",
+            },
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            async with asyncio.timeout(self._maximo_segundos):
+                await super().__call__(scope, receive, send)
+        except TimeoutError:
+            # La respuesta ya empezó: el servidor corta la conexión y el navegador ve la descarga incompleta.
+            obtener_registrador("api").warning("descarga de datos de empresa cortada por lenta")
+        finally:
+            self._lista.cerrar()
 
 
 def _identidad(solicitud: Request) -> ContextoSolicitud:
@@ -190,9 +220,10 @@ async def exportar(solicitud: Request) -> StreamingResponse:
     """06 RF-SEG-032: todos los datos de la empresa de la sesión, en un ZIP. Queda `exportacion.generada` antes de entregarlo."""
     identidad = _identidad(solicitud)
     empresa_id = _empresa_de(identidad)
-    lista = await exportar_empresa(solicitud.app.state.motores.api, identidad.contexto)
+    lista = await exportar_empresa(solicitud.app.state.motores.api, identidad.contexto, identidad.sid)
     try:
         async with abrir_transaccion(solicitud, identidad) as sesion:
+            await exigir_permiso_vigente(sesion, identidad.sid)  # armarla pudo tardar minutos
             await registrar_auditoria(
                 sesion,
                 AccionAuditada.EXPORTACION_GENERADA,
@@ -204,17 +235,9 @@ async def exportar(solicitud: Request) -> StreamingResponse:
                 ip_origen=ip_del_cliente(solicitud),
             )
     except BaseException:
-        lista.archivo.close()
+        lista.cerrar()
         raise
-    return StreamingResponse(
-        lista.trozos(),
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": f'attachment; filename="{lista.nombre}"',
-            "Content-Length": str(lista.tamano),
-            "Cache-Control": "no-store",
-        },
-    )
+    return DescargaAcotada(lista)
 
 
 @enrutador_panel.get(

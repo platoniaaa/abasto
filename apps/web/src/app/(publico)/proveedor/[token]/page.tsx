@@ -27,7 +27,7 @@ type Pedido = {
 type Respuesta<T> = { ok: true; datos: T } | { ok: false; mensaje: string };
 
 const FORMATO = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
-const NO_SIRVE = "Este enlace ya no sirve: venció, se reemplazó por uno nuevo o la orden ya se cerró.";
+const NO_SIRVE = "Este enlace ya no está disponible. Si lo necesitas, escríbele a tu cliente.";
 
 const fechaCl = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "—");
 const hoySantiago = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });

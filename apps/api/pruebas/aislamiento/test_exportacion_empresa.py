@@ -146,7 +146,21 @@ def test_las_celdas_neutralizan_formulas_y_conservan_los_numeros(conexion_migrad
         "＠x",
     )
     for formula in formulas:
-        assert celda(formula, texto, "text") == f"'{formula}"
+        neutra = celda(formula, texto, "text")
+        assert isinstance(neutra, str) and neutra.startswith("'") and neutra.replace("'", "") == formula, formula
+    # Dentro de una celda, después de un separador o de un salto: si la planilla parte mal el CSV, ese trozo es otra celda.
+    for incrustada, segura in (
+        ("a;=1+1", "a;'=1+1"),
+        ("a,+1", "a,'+1"),
+        ("a\t@x", "a\t'@x"),
+        ("a\r\n=1", "a\r\n'=1"),
+        ("a\n  -1", "a\n  '-1"),
+        ('x";"=cmd|/c calc', 'x";"\'=cmd|/c calc'),
+        ('"=1', "'\"=1"),
+        ("a;=1;=2", "a;'=1;'=2"),
+        ("a;;=1", "a;;'=1"),
+    ):
+        assert celda(incrustada, texto, "text") == segura, incrustada
     for normal in ("Clavo 2-1", "http://x", "", "a\tb"):
         assert celda(normal, texto, "text") == normal
     assert celda("=1", Columna("x", "correo", "S"), "text") == "'=1"  # un tipo desconocido se trata como texto libre

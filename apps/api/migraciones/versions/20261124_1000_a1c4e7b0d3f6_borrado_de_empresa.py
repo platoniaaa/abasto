@@ -5,13 +5,22 @@ Revision ID: a1c4e7b0d3f6
 Revises: f6a8c0e2b4d5
 Create Date: 2026-11-24 10:00:00
 
-Solo agrega. Tres funciones de puerta que solo ejecuta `abasto_worker` con el contexto `sistema` de esa misma empresa y que
+Solo agrega. El plazo se cuida en la base (`empresa_proteger_eliminacion`): el instante del pedido lo pone el disparador, la
+fecha de borrado nunca es antes de `eliminacion_gracia_dias_corridos` (con un piso de 7 días) ni se adelanta, y ni la API ni el
+trabajador pasan una empresa a `eliminada` por su cuenta. Toda tabla con `empresa_id` rechaza filas nuevas de una empresa
+eliminada (`app.rechazar_empresa_eliminada`), también las que esperaban el candado del cierre.
+
+Tres funciones de puerta que solo ejecuta `abasto_worker` con el contexto `sistema` de esa misma empresa y que
 abortan con `ELIMINACION_NO_PERMITIDA` si no está `por_eliminar` o si su plazo no se cumplió:
 
 - `app.eliminar_datos_empresa_lote` borra un lote de una tabla con `empresa_id` y suma el conteo en `empresa.eliminacion_filas`
   (en la misma transacción, así un borrado que se corta no pierde la cuenta);
 - `app.dar_de_baja_miembros_empresa` da de baja las cuentas que no tienen membresía en otra empresa;
-- `app.finalizar_eliminacion_empresa` recorre el catálogo, se niega si queda una fila y deja el registro mínimo.
+- `app.finalizar_eliminacion_empresa` recorre el catálogo, se niega si queda una fila, suelta las sesiones que apuntaban a la
+  empresa, redacta el texto libre de la auditoría de plataforma que la nombra (quedan quién, qué y cuándo) y deja el registro
+  mínimo.
+
+Las tres toman la fila de la empresa con `FOR UPDATE` (`app.exigir_eliminacion_vencida`): ninguna escritura en curso se cruza.
 
 `app.borrar_cuenta_usuario` cambia solo en la auditoría: una baja hecha por el trabajador queda a nombre del sistema y no de la
 persona.
@@ -96,8 +105,11 @@ COLUMNAS_DEL_REGISTRO_MINIMO = (
     "sistema_ventas_detalle, dolor_principal, corrida_vigente_id, suspendida_en, estado_antes_de_eliminar, "
     "eliminacion_pedida_por, correo_oc_pausado_en, eliminada_en, contrato_encargo_version, contrato_encargo_aceptado_en, "
     "contrato_encargo_aceptado_por, creado_por, abastin_revision_hora, abastin_revision_ultima_en, abastin_aprobadores, "
-    "abastin_monto_maximo_clp, eliminacion_filas"
+    "abastin_monto_maximo_clp, eliminacion_filas, eliminacion_cancelada_en"
 )
+
+TABLAS_CON_EMPRESA = tuple(sorted({*TABLAS, *TABLAS_CON_LECTURA_PREVIA} - {"cambio_correo", "dispositivo_conocido"}))
+"""Las que llevan el disparador `<tabla>_empresa_eliminada`. Una tabla nueva con `empresa_id` crea el suyo (hay una prueba)."""
 
 _BORRAR_CUENTA = """
 CREATE OR REPLACE FUNCTION app.borrar_cuenta_usuario(p_usuario_id uuid) RETURNS boolean
@@ -153,7 +165,69 @@ def _borrar_cuenta(actor: str, tipo: str, canal: str) -> None:
 
 
 def upgrade() -> None:
-    op.execute("ALTER TABLE abasto.empresa ADD COLUMN eliminacion_filas jsonb")
+    op.execute("ALTER TABLE abasto.empresa ADD COLUMN eliminacion_filas jsonb, ADD COLUMN eliminacion_cancelada_en timestamptz")
+
+    # El plazo, en la base: nadie que escriba en `empresa` puede acortarlo.
+    op.execute(
+        """
+        CREATE FUNCTION app.proteger_eliminacion() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $cuerpo$
+        DECLARE
+            v_dias integer;
+        BEGIN
+            IF NEW.estado = 'eliminada' AND OLD.estado <> 'eliminada' AND current_user IN ('abasto_api', 'abasto_worker') THEN
+                RAISE EXCEPTION 'ELIMINACION_SOLO_POR_LA_PUERTA' USING ERRCODE = 'P0001';
+            END IF;
+            IF NEW.estado <> 'por_eliminar' THEN
+                IF OLD.estado = 'por_eliminar' AND NEW.estado <> 'eliminada' THEN
+                    NEW.eliminacion_cancelada_en := now();
+                END IF;
+                RETURN NEW;
+            END IF;
+            IF OLD.estado <> 'por_eliminar' THEN
+                NEW.eliminacion_pedida_en := now();
+                NEW.eliminacion_cancelada_en := NULL;
+                NEW.eliminacion_filas := NULL;
+                IF NEW.eliminacion_programada_en IS NOT NULL THEN  -- sin fecha lo rechaza `ck_empresa_por_eliminar_completa`
+                    v_dias := greatest(7, coalesce((app.configuracion_vigente('eliminacion_gracia_dias_corridos') #>> '{}')::integer, 7));
+                    NEW.eliminacion_programada_en := greatest(NEW.eliminacion_programada_en, now() + make_interval(days => v_dias));
+                END IF;
+                RETURN NEW;
+            END IF;
+            NEW.eliminacion_pedida_en := OLD.eliminacion_pedida_en;
+            NEW.eliminacion_cancelada_en := OLD.eliminacion_cancelada_en;
+            IF NEW.eliminacion_programada_en < OLD.eliminacion_programada_en THEN
+                RAISE EXCEPTION 'ELIMINACION_NO_SE_ADELANTA' USING ERRCODE = 'P0001';
+            END IF;
+            RETURN NEW;
+        END $cuerpo$
+        """
+    )
+    op.execute("REVOKE EXECUTE ON FUNCTION app.proteger_eliminacion() FROM PUBLIC")
+    op.execute(
+        "CREATE TRIGGER empresa_proteger_eliminacion BEFORE UPDATE ON abasto.empresa FOR EACH ROW "
+        "EXECUTE FUNCTION app.proteger_eliminacion()"
+    )
+
+    # Nada se escribe en una empresa eliminada. Por sentencia y después de la clave foránea: quien esperaba el candado del
+    # cierre ve ya la empresa eliminada y se deshace.
+    op.execute(
+        """
+        CREATE FUNCTION app.rechazar_empresa_eliminada() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $cuerpo$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM abasto.empresa e
+                        WHERE e.estado = 'eliminada' AND e.id IN (SELECT DISTINCT n.empresa_id FROM nuevas n)) THEN
+                RAISE EXCEPTION 'EMPRESA_ELIMINADA' USING ERRCODE = 'P0001', DETAIL = TG_TABLE_NAME;
+            END IF;
+            RETURN NULL;
+        END $cuerpo$
+        """
+    )
+    op.execute("REVOKE EXECUTE ON FUNCTION app.rechazar_empresa_eliminada() FROM PUBLIC")
+    for tabla in TABLAS_CON_EMPRESA:
+        op.execute(
+            f"CREATE TRIGGER {tabla}_empresa_eliminada AFTER INSERT ON abasto.{tabla} REFERENCING NEW TABLE AS nuevas "
+            "FOR EACH STATEMENT EXECUTE FUNCTION app.rechazar_empresa_eliminada()"
+        )
 
     # Privilegios de `abasto_puerta`, solo los que usan estas funciones (07 RF-BD-003.CA2).
     for tabla in TABLAS:
@@ -163,8 +237,31 @@ def upgrade() -> None:
     op.execute("GRANT UPDATE (invitacion_id) ON abasto.membresia TO abasto_puerta")
     op.execute("GRANT UPDATE (cantidad_recibida) ON abasto.orden_compra_linea TO abasto_puerta")  # app.sumar_recibido
     op.execute("GRANT UPDATE (ultima_empresa_id) ON abasto.usuario TO abasto_puerta")
+    op.execute('GRANT UPDATE ("activeOrganizationId") ON better_auth.session TO abasto_puerta')
     op.execute(f"GRANT UPDATE ({COLUMNAS_DEL_REGISTRO_MINIMO}) ON abasto.empresa TO abasto_puerta")
 
+    op.execute(
+        """
+        CREATE FUNCTION app.exigir_eliminacion_vencida(p_empresa_id uuid) RETURNS void
+          LANGUAGE plpgsql VOLATILE SET search_path = '' AS $cuerpo$
+        BEGIN
+            IF p_empresa_id IS NULL OR app.empresa_actual() IS DISTINCT FROM p_empresa_id
+               OR app.rol_actual() IS DISTINCT FROM 'sistema' THEN
+                RAISE EXCEPTION 'CONTEXTO_INVALIDO' USING ERRCODE = 'P0001';
+            END IF;
+            -- `FOR UPDATE` choca con el `FOR KEY SHARE` de la clave foránea de toda escritura en curso de la empresa.
+            PERFORM 1 FROM abasto.empresa e
+              WHERE e.id = p_empresa_id AND e.estado = 'por_eliminar' AND e.eliminacion_programada_en <= now()
+                AND e.eliminacion_pedida_en <= now() - interval '7 days'
+              FOR UPDATE;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'ELIMINACION_NO_PERMITIDA' USING ERRCODE = 'P0001';
+            END IF;
+        END $cuerpo$
+        """
+    )
+    op.execute("REVOKE EXECUTE ON FUNCTION app.exigir_eliminacion_vencida(uuid) FROM PUBLIC")
+    op.execute("GRANT EXECUTE ON FUNCTION app.exigir_eliminacion_vencida(uuid) TO abasto_puerta")
     op.execute(
         """
         CREATE FUNCTION app.eliminar_datos_empresa_lote(p_empresa_id uuid, p_tabla text, p_limite integer) RETURNS integer
@@ -172,16 +269,7 @@ def upgrade() -> None:
         DECLARE
             v_filas integer;
         BEGIN
-            IF p_empresa_id IS NULL OR app.empresa_actual() IS DISTINCT FROM p_empresa_id
-               OR app.rol_actual() IS DISTINCT FROM 'sistema' THEN
-                RAISE EXCEPTION 'CONTEXTO_INVALIDO' USING ERRCODE = 'P0001';
-            END IF;
-            PERFORM 1 FROM abasto.empresa e
-              WHERE e.id = p_empresa_id AND e.estado = 'por_eliminar' AND e.eliminacion_programada_en <= now()
-              FOR NO KEY UPDATE;
-            IF NOT FOUND THEN
-                RAISE EXCEPTION 'ELIMINACION_NO_PERMITIDA' USING ERRCODE = 'P0001';
-            END IF;
+            PERFORM app.exigir_eliminacion_vencida(p_empresa_id);
             IF p_limite IS NULL OR p_limite < 1 OR p_limite > 100000 THEN
                 RAISE EXCEPTION 'LIMITE_FUERA_DE_RANGO' USING ERRCODE = 'P0001';
             END IF;
@@ -221,15 +309,7 @@ def upgrade() -> None:
         DECLARE
             v_usuario uuid;
         BEGIN
-            IF p_empresa_id IS NULL OR app.empresa_actual() IS DISTINCT FROM p_empresa_id
-               OR app.rol_actual() IS DISTINCT FROM 'sistema' THEN
-                RAISE EXCEPTION 'CONTEXTO_INVALIDO' USING ERRCODE = 'P0001';
-            END IF;
-            PERFORM 1 FROM abasto.empresa e
-              WHERE e.id = p_empresa_id AND e.estado = 'por_eliminar' AND e.eliminacion_programada_en <= now();
-            IF NOT FOUND THEN
-                RAISE EXCEPTION 'ELIMINACION_NO_PERMITIDA' USING ERRCODE = 'P0001';
-            END IF;
+            PERFORM app.exigir_eliminacion_vencida(p_empresa_id);
             FOR v_usuario IN
                 SELECT m.usuario_id FROM abasto.membresia m WHERE m.empresa_id = p_empresa_id ORDER BY m.usuario_id
             LOOP
@@ -262,16 +342,8 @@ def upgrade() -> None:
             v_queda boolean;
             v_conteo jsonb;
         BEGIN
-            IF p_empresa_id IS NULL OR app.empresa_actual() IS DISTINCT FROM p_empresa_id
-               OR app.rol_actual() IS DISTINCT FROM 'sistema' THEN
-                RAISE EXCEPTION 'CONTEXTO_INVALIDO' USING ERRCODE = 'P0001';
-            END IF;
-            SELECT coalesce(e.eliminacion_filas, '{}'::jsonb) INTO v_conteo FROM abasto.empresa e
-              WHERE e.id = p_empresa_id AND e.estado = 'por_eliminar' AND e.eliminacion_programada_en <= now()
-              FOR NO KEY UPDATE;
-            IF NOT FOUND THEN
-                RAISE EXCEPTION 'ELIMINACION_NO_PERMITIDA' USING ERRCODE = 'P0001';
-            END IF;
+            PERFORM app.exigir_eliminacion_vencida(p_empresa_id);
+            SELECT coalesce(e.eliminacion_filas, '{}'::jsonb) INTO v_conteo FROM abasto.empresa e WHERE e.id = p_empresa_id;
             -- 06 RF-SEG-028.CA4: del catálogo y no de una lista; una tabla nueva que nadie borró detiene el cierre.
             FOR v_tabla IN
                 SELECT c.relname FROM pg_catalog.pg_class c
@@ -286,6 +358,21 @@ def upgrade() -> None:
                 END IF;
             END LOOP;
             UPDATE abasto.usuario SET ultima_empresa_id = NULL WHERE ultima_empresa_id = p_empresa_id;
+            -- Quien sigue en otra empresa queda sin empresa activa: la web le abre otra.
+            UPDATE better_auth.session SET "activeOrganizationId" = NULL WHERE "activeOrganizationId" = p_empresa_id::text;
+            -- 06 RF-SEG-028.CA3: la auditoría de plataforma sobre la empresa conserva quién, qué y cuándo, sin texto libre (puede
+            -- nombrar personas). Es de solo inserción: se borra y se vuelve a insertar la misma fila, redactada.
+            WITH borradas AS (
+                DELETE FROM abasto.auditoria a
+                 WHERE a.empresa_id IS NULL AND (a.detalle ->> 'empresa_id' = p_empresa_id::text
+                                                 OR (a.entidad = 'empresa' AND a.entidad_id = p_empresa_id))
+                RETURNING a.*
+            )
+            INSERT INTO abasto.auditoria (id, empresa_id, instante, actor_usuario_id, actor_tipo, accion, entidad, entidad_id,
+                                          detalle, traza_id, canal)
+            SELECT b.id, NULL, b.instante, b.actor_usuario_id, b.actor_tipo, b.accion, b.entidad, b.entidad_id,
+                   jsonb_build_object('empresa_id', p_empresa_id, 'redactada', true), b.traza_id, b.canal
+              FROM borradas b;
             -- El registro mínimo de 00 §6.7: id, estado, fechas y el tipo de quien lo pidió. `nombre_fantasia` no admite nulo.
             UPDATE abasto.empresa
                SET estado = 'eliminada', eliminada_en = now(), nombre_fantasia = 'Empresa eliminada', razon_social = NULL,
@@ -295,7 +382,8 @@ def upgrade() -> None:
                    eliminacion_pedida_por = NULL, correo_oc_pausado_en = NULL, contrato_encargo_version = NULL,
                    contrato_encargo_aceptado_en = NULL, contrato_encargo_aceptado_por = NULL, creado_por = NULL,
                    abastin_revision_hora = NULL, abastin_revision_ultima_en = NULL, abastin_aprobadores = NULL,
-                   abastin_monto_maximo_clp = NULL, eliminacion_filas = NULL
+                   abastin_monto_maximo_clp = NULL, eliminacion_filas = NULL,
+                   eliminacion_cancelada_en = NULL
              WHERE id = p_empresa_id;
             INSERT INTO abasto.auditoria
                 (empresa_id, actor_usuario_id, actor_tipo, accion, entidad, entidad_id, detalle, traza_id, canal)
@@ -322,6 +410,13 @@ def downgrade() -> None:
     for firma in FUNCIONES:
         op.execute(f"DROP FUNCTION {firma}")
     op.execute("SET ROLE abasto_owner")
+    op.execute("DROP FUNCTION app.exigir_eliminacion_vencida(uuid)")
+    for tabla in TABLAS_CON_EMPRESA:
+        op.execute(f"DROP TRIGGER {tabla}_empresa_eliminada ON abasto.{tabla}")
+    op.execute("DROP FUNCTION app.rechazar_empresa_eliminada()")
+    op.execute("DROP TRIGGER empresa_proteger_eliminacion ON abasto.empresa")
+    op.execute("DROP FUNCTION app.proteger_eliminacion()")
+    op.execute('REVOKE UPDATE ("activeOrganizationId") ON better_auth.session FROM abasto_puerta')
     op.execute(f"REVOKE UPDATE ({COLUMNAS_DEL_REGISTRO_MINIMO}) ON abasto.empresa FROM abasto_puerta")
     op.execute("REVOKE UPDATE (ultima_empresa_id) ON abasto.usuario FROM abasto_puerta")
     op.execute("REVOKE UPDATE (cantidad_recibida) ON abasto.orden_compra_linea FROM abasto_puerta")
@@ -330,4 +425,4 @@ def downgrade() -> None:
         op.execute(f"REVOKE DELETE ON abasto.{tabla} FROM abasto_puerta")
     for tabla in TABLAS:
         op.execute(f"REVOKE SELECT, DELETE ON abasto.{tabla} FROM abasto_puerta")
-    op.execute("ALTER TABLE abasto.empresa DROP COLUMN eliminacion_filas")
+    op.execute("ALTER TABLE abasto.empresa DROP COLUMN eliminacion_cancelada_en, DROP COLUMN eliminacion_filas")

@@ -50,6 +50,8 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
   if (sesion.empresaActivaId) redirect("/inicio");
   const estado = await llamarApi<SesionApi>("/api/v1/sesion");
   if (estado.ok && estado.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS);
+  // Su empresa activa se eliminó y pertenece a otra: se le abre esa, no el registro de una nueva.
+  if (estado.ok && estado.datos.empresas.length > 0) redirect("/entrar/continuar");
   const { error } = await searchParams;
   const elegido = planElegido((await cookies()).get(COOKIE_PLAN_INTERES)?.value);
   return (

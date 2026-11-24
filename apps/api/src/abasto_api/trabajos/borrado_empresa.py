@@ -2,7 +2,8 @@
 
 Cumple 01 RF-PLAT-083, 06 RF-SEG-028 y 07 RF-API-023.
 
-Corre cada hora. Por cada empresa `por_eliminar` mantiene su alerta en el panel y, si su plazo venció, en este orden:
+Corre cada hora. Por cada empresa `por_eliminar` mantiene su alerta en el panel y sus avisos por correo (programado, recordatorio
+y, si se canceló, cancelado) y, si su plazo venció, en este orden:
 
 1. manda el correo «Eliminamos <empresa>» a su gente (una vez por clave; una falla temporal espera la pasada siguiente);
 2. da de baja las cuentas que no pertenecen a otra empresa (`app.dar_de_baja_miembros_empresa`);
@@ -12,11 +13,16 @@ Corre cada hora. Por cada empresa `por_eliminar` mantiene su alerta en el panel 
 Cada paso se puede repetir: si se corta, la pasada siguiente sigue donde quedó y la cuenta de filas no se pierde. Los permisos no
 dependen de este código: las funciones de puerta exigen el contexto de esa empresa, el estado `por_eliminar` y el plazo cumplido.
 
+No usa `lock` de Procrastinate: un proceso que muere deja el trabajo `doing` y su candado frenaría todos los borrados. En su
+lugar, cada empresa se toma con un candado consultivo de transacción (`candado_de_empresa`): si el proceso muere, la base lo
+suelta. Otro trabajo, `mantencion.borrados_atrasados`, avisa si una empresa sigue ahí 24 horas después (también lo hace la API).
+
 TODO(definitiva): borrar `empresas/{empresa_id}/` del almacenamiento y dejar `borrados/{empresa_id}.json` en el bucket de respaldo
 (06 RF-SEG-028.CA2 y CA5); la versión 1 no tiene almacenamiento de objetos ni esa credencial.
 """
 
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Final
 from uuid import UUID
@@ -32,16 +38,18 @@ from abasto_api.correo.ciclo import EnvioCiclo, ResultadoCiclo, enviar_del_ciclo
 from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.correo.plantillas import texto_de_instante
 from abasto_api.correo.programacion import clave_idempotencia
-from abasto_api.empresas.eliminacion import ajustar_como_sistema
+from abasto_api.empresas.eliminacion import ajustar_como_sistema, alertar_atrasados
 from abasto_api.monitoreo import capturar_excepcion
 from abasto_api.planes import FILA_PLAN_ASIGNADO
 from abasto_api.registros import obtener_registrador
 from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo, contexto_de_trabajo
+from abasto_api.trabajos.correos_ciclo import envios_del_borrado
 
 NOMBRE_TRABAJO: Final = "empresa.eliminar"
+NOMBRE_ATRASADOS: Final = "mantencion.borrados_atrasados"
 COLA_MANTENCION: Final = "mantencion"
 CLAVE_LOTE: Final = "purga_lote_filas"
-CUENTA_ELIMINADA: Final = "Tu cuenta de Abasto también fue eliminada, porque solo pertenecía a esta empresa."
+CUENTA_ELIMINADA: Final = "Tu cuenta de Abasto también se eliminará, porque solo pertenece a esta empresa."
 CUENTA_SIGUE: Final = "Tu cuenta sigue activa en tus otras empresas."
 
 ORDEN_DE_BORRADO: Final[tuple[str, ...]] = (
@@ -102,10 +110,14 @@ RETENIDAS: Final[Mapping[str, str]] = {}
 """Tablas con `empresa_id` que se conservan, con su motivo. Hoy ninguna: solo queda la fila de `empresa` (registro mínimo de 00
 §6.7) y la fila de plataforma `empresa.eliminada` de `auditoria`, que no lleva `empresa_id`."""
 
-_POR_ELIMINAR = text(
-    "SELECT id, eliminacion_programada_en <= now() AS vencida FROM abasto.empresa WHERE estado = 'por_eliminar' "
+_EMPRESAS = text(
+    "SELECT id, estado = 'por_eliminar' AS por_eliminar, "
+    "coalesce(estado = 'por_eliminar' AND eliminacion_programada_en <= now(), false) AS vencida FROM abasto.empresa "
+    "WHERE estado = 'por_eliminar' "
+    "OR (estado IN ('activa', 'suspendida') AND eliminacion_cancelada_en > now() - interval '7 days') "
     "ORDER BY eliminacion_programada_en, id"
 )
+_TOMAR = text("SELECT pg_try_advisory_xact_lock(hashtextextended('empresa.eliminar:' || app.empresa_actual()::text, 0))")
 _VENCIDA = text(
     "SELECT nombre_fantasia, eliminacion_programada_en, now() AS ahora, "
     "(app.configuracion_vigente('retencion_respaldo_dias_corridos') #>> '{}')::int AS dias_respaldo "
@@ -170,17 +182,44 @@ async def _envios_de_despedida(sesion: AsyncSession, empresa_id: UUID) -> list[E
     return envios
 
 
+@asynccontextmanager
+async def candado_de_empresa(motor: AsyncEngine, empresa_id: UUID, trabajo_id: str) -> AsyncIterator[bool]:
+    """`True` si esta pasada tomó la empresa; `False` si otra la tiene. Un proceso muerto la suelta con su conexión.
+
+    Es de transacción (no de sesión) para que sirva detrás de un pooler, en una conexión aparte que no hace nada más.
+    """
+    async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
+        await sesion.execute(text("SET LOCAL idle_in_transaction_session_timeout = 0"))  # dura lo que dure el borrado
+        yield bool((await sesion.execute(_TOMAR)).scalar_one())
+
+
+async def _enviar(
+    motor: AsyncEngine, adaptador: AdaptadorCorreo, opciones: OpcionesCorreo, envios: Sequence[EnvioCiclo], trabajo_id: str
+) -> bool:
+    """`True` si no queda un correo por mandar."""
+    listos = True
+    for envio in envios:
+        resultado = await enviar_del_ciclo(motor, adaptador, opciones, envio, trabajo_id)
+        listos = listos and resultado not in (ResultadoCiclo.PENDIENTE, ResultadoCiclo.EN_CURSO)
+    return listos
+
+
+async def _avisar(
+    motor: AsyncEngine, adaptador: AdaptadorCorreo, opciones: OpcionesCorreo, empresa_id: UUID, trabajo_id: str
+) -> None:
+    """Los avisos del borrado que falten (01 RF-PLAT-081.CA4 y 082.CA2). Un correo pendiente se retoma en la pasada siguiente."""
+    async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
+        envios = await envios_del_borrado(sesion, empresa_id, opciones.web_url_base)
+    await _enviar(motor, adaptador, opciones, envios, trabajo_id)
+
+
 async def _despedir(
     motor: AsyncEngine, adaptador: AdaptadorCorreo, opciones: OpcionesCorreo, empresa_id: UUID, trabajo_id: str
 ) -> bool:
     """`True` si ya no queda un correo por mandar. Una falla temporal espera la pasada siguiente; `MAX_INTENTOS` lo acota."""
     async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
         envios = await _envios_de_despedida(sesion, empresa_id)
-    listos = True
-    for envio in envios:
-        resultado = await enviar_del_ciclo(motor, adaptador, opciones, envio, trabajo_id)
-        listos = listos and resultado not in (ResultadoCiclo.PENDIENTE, ResultadoCiclo.EN_CURSO)
-    return listos
+    return await _enviar(motor, adaptador, opciones, envios, trabajo_id)
 
 
 async def borrar_datos(motor: AsyncEngine, empresa_id: UUID, trabajo_id: str, limite: int) -> None:
@@ -210,17 +249,20 @@ async def pasada(motor: AsyncEngine, adaptador: AdaptadorCorreo, opciones: Opcio
     claves = await leer_claves_plataforma(motor, [CLAVE_LOTE])
     limite = max(1, min(int(str(claves.get(CLAVE_LOTE, 10_000))), 100_000))
     async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(trabajo_id)) as sesion:
-        empresas = [(UUID(str(f.id)), bool(f.vencida)) for f in await sesion.execute(_POR_ELIMINAR)]
-    for empresa_id, vencida in empresas:
+        empresas = [(UUID(str(f.id)), bool(f.por_eliminar), bool(f.vencida)) for f in await sesion.execute(_EMPRESAS)]
+    for empresa_id, por_eliminar, vencida in empresas:
         try:
             if not vencida:
                 await ajustar_como_sistema(motor, empresa_id, trabajo_id)
-                en_espera += 1
-            elif await _despedir(motor, adaptador, opciones, empresa_id, trabajo_id):
-                await borrar_datos(motor, empresa_id, trabajo_id, limite)
-                eliminadas += 1
-            else:
-                en_espera += 1
+                await _avisar(motor, adaptador, opciones, empresa_id, trabajo_id)
+                en_espera += por_eliminar
+                continue
+            async with candado_de_empresa(motor, empresa_id, trabajo_id) as tomada:
+                if tomada and await _despedir(motor, adaptador, opciones, empresa_id, trabajo_id):
+                    await borrar_datos(motor, empresa_id, trabajo_id, limite)
+                    eliminadas += 1
+                else:
+                    en_espera += 1
         except Exception as error:  # noqa: BLE001 -- 01 RF-PLAT-083.CA6: sigue `por_eliminar`, alerta y se reintenta
             fallidas += 1
             capturar_excepcion(error, trabajo_id)
@@ -246,7 +288,13 @@ def registrar_borrado_de_empresas(
         return adaptadores[0]
 
     @app.periodic(cron="23 * * * *", periodic_id=NOMBRE_TRABAJO)
-    @app.task(name=NOMBRE_TRABAJO, queue=COLA_MANTENCION, pass_context=True, queueing_lock=NOMBRE_TRABAJO, lock=NOMBRE_TRABAJO)
+    @app.task(name=NOMBRE_TRABAJO, queue=COLA_MANTENCION, pass_context=True, queueing_lock=NOMBRE_TRABAJO)
     async def empresa_eliminar(contexto: JobContext, timestamp: int) -> Any:
         del timestamp
         await pasada(motor, _adaptador(), opciones, str(contexto.job.id))
+
+    @app.periodic(cron="47 * * * *", periodic_id=NOMBRE_ATRASADOS)
+    @app.task(name=NOMBRE_ATRASADOS, queue=COLA_MANTENCION, pass_context=True, queueing_lock=NOMBRE_ATRASADOS)
+    async def borrados_atrasados(contexto: JobContext, timestamp: int) -> Any:
+        del timestamp
+        return await alertar_atrasados(motor, str(contexto.job.id))

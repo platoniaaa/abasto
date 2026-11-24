@@ -575,3 +575,6 @@ abasto_puerta,abasto,empresa,tabla,UPDATE(eliminacion_filas)
 abasto_worker,app,"eliminar_datos_empresa_lote(uuid, text, integer)",funcion,EXECUTE
 abasto_worker,app,"dar_de_baja_miembros_empresa(uuid, boolean)",funcion,EXECUTE
 abasto_worker,app,finalizar_eliminacion_empresa(uuid),funcion,EXECUTE
+abasto_puerta,abasto,empresa,tabla,UPDATE(eliminacion_cancelada_en)
+abasto_puerta,better_auth,session,tabla,UPDATE(activeOrganizationId)
+abasto_puerta,app,exigir_eliminacion_vencida(uuid),funcion,EXECUTE

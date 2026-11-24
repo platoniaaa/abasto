@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
+import psycopg
 import pytest
 
 from abasto_api.trabajos.correos_ciclo import ArgumentosEvento, envios_del_evento
@@ -34,6 +35,16 @@ def _pedir(cuentas: Any, ruta: str, cabeceras: dict[str, str], cuerpo: object = 
 
 def _revision(cuentas: Any, empresa_id: UUID) -> int:
     return int(cuentas.valor("SELECT revision FROM abasto.empresa WHERE id = %(e)s", e=empresa_id))
+
+
+def _vencer(cuentas: Any, empresa_id: UUID, horas: int = 0) -> None:
+    """Pasa el plazo. Sin disparadores: en la base nadie puede adelantar la fecha."""
+    with psycopg.connect(cuentas.base.admin, autocommit=True) as con, con.transaction():
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute(
+            "UPDATE abasto.empresa SET eliminacion_programada_en = now() - make_interval(secs => %s) WHERE id = %s",
+            (1 + horas * 3600, empresa_id),
+        )
 
 
 def _solicitar(cuentas: Any, dos: dict[str, Any], nombre: str = _NOMBRE_A) -> Any:
@@ -257,7 +268,7 @@ def test_cancelar_dentro_del_plazo(cuentas: Any, dos: dict[str, Any]) -> None:
 @pytest.mark.criterio("RF-PLAT-082.CA4")
 def test_no_se_cancela_vencido_el_plazo(cuentas: Any, dos: dict[str, Any]) -> None:
     assert _solicitar(cuentas, dos).status_code == 200
-    cuentas.ejecutar("UPDATE abasto.empresa SET eliminacion_programada_en = now() - interval '1 s' WHERE id = %(e)s", e=dos["a"])
+    _vencer(cuentas, dos["a"])
     rev = _revision(cuentas, dos["a"])
     for persona, ruta, empresa in (
         (dos["ana"], f"{_RUTA}/cancelar_eliminacion", dos["a"]),
@@ -330,3 +341,29 @@ def test_repetir_la_misma_solicitud_no_reprograma(cuentas: Any, dos: dict[str, A
     segunda = cuentas.cliente.post(f"{_RUTA}/cancelar_eliminacion", headers=cabeceras)  # otra ruta con la misma clave
     assert segunda.status_code in (409, 422)
     assert cuentas.valor("SELECT count(*) FROM abasto.auditoria WHERE accion = 'empresa.borrado_programado'") == 1
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-SEG-028.CA1", "RF-SEG-028.CA6")
+def test_abrir_el_panel_avisa_de_un_borrado_atrasado_sin_el_trabajador(cuentas: Any, dos: dict[str, Any]) -> None:
+    assert _solicitar(cuentas, dos).status_code == 200
+    _vencer(cuentas, dos["a"], horas=25)
+    r = cuentas.cliente.get("/api/v1/plataforma/empresas", headers=cuentas.cabeceras(dos["sara"]))
+    assert r.status_code == 200
+    tipos = cuentas.filas("SELECT tipo FROM abasto.alerta_plataforma WHERE empresa_id = %(e)s ORDER BY tipo", e=dos["a"])
+    assert tipos == [("borrado_fallido",), ("borrado_solicitado",)]
+
+
+@pytest.mark.bd
+def test_la_sesion_que_apuntaba_a_la_empresa_eliminada_no_abre_nada_suyo(cuentas: Any, dos: dict[str, Any]) -> None:
+    """Aunque la sesión o el token todavía nombren la empresa, la API responde sin empresa activa y ofrece la otra."""
+    cuentas.miembro(dos["b"], dos["carla"], "comprador")
+    cabeceras = cuentas.cabeceras(dos["carla"], dos["a"])
+    from utiles_auth import llevar_empresa_a_estado  # noqa: PLC0415
+
+    llevar_empresa_a_estado(cuentas._admin, dos["a"], "eliminada")
+    r = cuentas.cliente.get("/api/v1/sesion", headers=cabeceras)
+    assert r.status_code == 200 and r.json()["empresa_activa"] is None
+    assert r.json()["empresa_sugerida_id"] == str(dos["b"])
+    assert [e["empresa_id"] for e in r.json()["empresas"]] == [str(dos["b"])]
+    assert _codigo(cuentas.cliente.get("/api/v1/sucursales", headers=cabeceras)) == "SIN_EMPRESA_ACTIVA"

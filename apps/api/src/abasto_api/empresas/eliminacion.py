@@ -4,8 +4,11 @@ Lo usan las rutas de la empresa (su Administrador) y las del panel (el super-adm
 `por_eliminar` con su plazo (`eliminacion_gracia_dias_corridos`); aquí no se borra nada: eso es solo del trabajador
 (`trabajos.borrado_empresa`), con el plazo cumplido.
 
-Los avisos salen por correo (`borrado_programado` y `borrado_cancelado`) y no por la bandeja: mientras está por eliminar nadie de
-la empresa entra a ella.
+El plazo no depende de este código: en la base, el disparador `empresa_proteger_eliminacion` pone el instante del pedido, aplica
+el piso y no deja adelantar la fecha.
+
+Los avisos salen por correo (`correos_ciclo.envios_del_borrado`) y no por la bandeja: mientras está por eliminar nadie de la
+empresa entra a ella.
 """
 
 from datetime import datetime
@@ -17,12 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
-from abasto_api.bd.adaptador import contexto_vigente, sesion_de_empresa
+from abasto_api.bd.adaptador import contexto_vigente, sesion_de_empresa, sesion_de_plataforma
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.monitoreo import capturar_excepcion
 from abasto_api.registros import obtener_registrador
 from abasto_api.revision_fila import comprobar_revision
-from abasto_api.trabajos.contexto import contexto_de_trabajo
+from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo, contexto_de_trabajo
 
 MENSAJE_NOMBRE = "El nombre no coincide. Escríbelo tal como aparece."
 MENSAJE_PLAZO = "El plazo para cancelar terminó."
@@ -192,4 +195,35 @@ async def ajustar_sin_fallar(motor: AsyncEngine, empresa_id: UUID, traza: str) -
         await ajustar_como_sistema(motor, empresa_id, traza)
     except Exception as error:  # noqa: BLE001 -- el pedido ya está confirmado
         obtener_registrador("api").error(f"no se ajustaron la alerta y los accesos del borrado ({type(error).__name__})")
+        capturar_excepcion(error)
+
+
+HORAS_DE_ATRASO = 24
+"""06 RF-SEG-028.CA1: el borrado corre dentro de las 24 horas siguientes al plazo; pasado eso, el panel lo ve."""
+_ATRASADAS = text(
+    "SELECT id FROM abasto.empresa WHERE estado = 'por_eliminar' "
+    "AND eliminacion_programada_en < now() - make_interval(hours => :horas) ORDER BY id"
+)
+
+
+async def alertar_atrasados(motor: AsyncEngine, traza: str) -> int:
+    """Abre `borrado_fallido` para cada empresa que debió borrarse hace más de 24 horas y sigue ahí. Devuelve cuántas son.
+
+    No depende del trabajo que borra (puede estar detenido): la corre un trabajo aparte y también la API al abrir el panel.
+    """
+    async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(traza)) as sesion:
+        atrasadas = [UUID(str(f.id)) for f in await sesion.execute(_ATRASADAS, {"horas": HORAS_DE_ATRASO})]
+    for empresa_id in atrasadas:
+        async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, traza, None)) as sesion:
+            await sesion.execute(_ABRIR_ALERTA, {"tipo": "borrado_fallido"})
+    if atrasadas:
+        obtener_registrador("trabajador").error(f"borrado de empresas atrasado: {len(atrasadas)}")
+    return len(atrasadas)
+
+
+async def alertar_atrasados_sin_fallar(motor: AsyncEngine, traza: str) -> None:
+    """`alertar_atrasados` para quien solo pasaba por ahí (el panel): si falla, queda en el monitoreo y el panel abre igual."""
+    try:
+        await alertar_atrasados(motor, traza)
+    except Exception as error:  # noqa: BLE001 -- el panel no se cae por una alerta
         capturar_excepcion(error)

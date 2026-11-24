@@ -303,6 +303,22 @@ def _todas() -> dict[str, Plantilla]:
             ("Cancelar el borrado", "enlace"),
         ),
         _plantilla(
+            "borrado_recordatorio",
+            "Falta poco: el {fecha} se borran los datos de {empresa}",
+            ("nombre", "empresa", "fecha", "dias_respaldo", "enlace"),
+            "Hola {nombre}:\n\nEl {fecha} se borran los datos de {empresa}. Después no se puede deshacer; las copias de respaldo "
+            "vencen solas a más tardar {dias_respaldo} días después.\n\n"
+            "Todavía puedes descargar los datos o cancelar el borrado aquí:\n{enlace}\n\nEquipo Abasto\n",
+            "Falta poco para borrar los datos de {empresa}",
+            [
+                "Hola {nombre}:",
+                "El <strong>{fecha}</strong> se borran los datos de <strong>{empresa}</strong>. Después no se puede deshacer; "
+                "las copias de respaldo vencen solas a más tardar {dias_respaldo} días después.",
+                "Todavía puedes descargar los datos o cancelar el borrado.",
+            ],
+            ("Descargar o cancelar", "enlace"),
+        ),
+        _plantilla(
             "borrado_cancelado",
             "Cancelamos el borrado de {empresa}",
             ("nombre", "empresa", "enlace"),
@@ -312,21 +328,26 @@ def _todas() -> dict[str, Plantilla]:
             ["Hola {nombre}:", "El borrado de <strong>{empresa}</strong> se canceló y sus datos siguen como estaban."],
             ("Entrar a Abasto", "enlace"),
         ),
+        # Sale justo antes de borrar (después ya no hay a quién escribirle), así que dice lo que va a pasar.
         _plantilla(
             "empresa_eliminada",
-            "Eliminamos {empresa} de Abasto",
+            "Vamos a eliminar {empresa} de Abasto",
             ("nombre", "empresa", "fecha", "cuenta", "dias_respaldo"),
-            "Hola {nombre}:\n\nEliminamos {empresa} de Abasto el {fecha}. {cuenta}\n\n"
-            "Ya no se puede deshacer. Quedan fuera de Abasto, por un tiempo, los registros del correo, del monitoreo y del "
-            "servidor (con identificadores) y lo que conserve el proveedor del modelo de lenguaje. Las copias de respaldo "
-            "con esos datos vencen a más tardar a los {dias_respaldo} días corridos.\n\nEquipo Abasto\n",
-            "Eliminamos {empresa} de Abasto",
+            "Hola {nombre}:\n\nVamos a eliminar {empresa} de Abasto: el plazo para cancelar terminó y el borrado empieza el "
+            "{fecha}. {cuenta}\n\n"
+            "Ya no se puede deshacer. Quedarán fuera de Abasto, por un tiempo, los registros del correo, del monitoreo y del "
+            "servidor (con identificadores) y lo que conserve el proveedor del modelo de lenguaje. Las copias de respaldo con "
+            "esos datos vencen a más tardar a los {dias_respaldo} días corridos. Este es el último correo sobre esta empresa.\n\n"
+            "Equipo Abasto\n",
+            "Vamos a eliminar {empresa} de Abasto",
             [
                 "Hola {nombre}:",
-                "Eliminamos <strong>{empresa}</strong> de Abasto el {fecha}. {cuenta}",
-                "Ya no se puede deshacer. Quedan fuera de Abasto, por un tiempo, los registros del correo, del monitoreo y del "
+                "Vamos a eliminar <strong>{empresa}</strong> de Abasto: el plazo para cancelar terminó y el borrado "
+                "empieza el {fecha}. {cuenta}",
+                "Ya no se puede deshacer. Quedarán fuera de Abasto, por un tiempo, los registros del correo, del monitoreo y del "
                 "servidor (con identificadores) y lo que conserve el proveedor del modelo de lenguaje. Las copias de respaldo "
-                "con esos datos vencen a más tardar a los {dias_respaldo} días corridos.",
+                "con esos datos vencen a más tardar a los {dias_respaldo} días corridos. Este es el último correo sobre esta "
+                "empresa.",
             ],
         ),
         _plantilla(

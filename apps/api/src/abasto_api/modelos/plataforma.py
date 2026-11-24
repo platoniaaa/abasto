@@ -178,6 +178,8 @@ class Empresa(BloqueAutoriaEditable, Base):
     eliminada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     eliminacion_filas: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """Filas borradas por tabla mientras corre `empresa.eliminar` (07 RF-API-023): al terminar va a la auditoría."""
+    eliminacion_cancelada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    """La última vez que se canceló un borrado: la fija el disparador y de ella sale el aviso por correo, aunque la cola falle."""
     contrato_encargo_version: Mapped[str | None] = mapped_column(Text)
     contrato_encargo_aceptado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     contrato_encargo_aceptado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))

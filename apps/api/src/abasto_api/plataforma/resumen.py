@@ -10,9 +10,11 @@ en el prototipo lo refresca la propia API al abrir el panel, empresa por empresa
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa, sesion_de_plataforma
+from abasto_api.errores.base_datos import EMPRESA_ELIMINADA
 from abasto_api.planes import ClaveLimite, plan_efectivo
 
 _CONTEOS = text(
@@ -38,7 +40,7 @@ _CONTEOS = text(
            (SELECT count(*) FROM abasto.canal_persona c JOIN abasto.membresia m
               ON m.empresa_id = c.empresa_id AND m.usuario_id = c.usuario_id
              WHERE c.canal = 'whatsapp' AND c.verificado_en IS NOT NULL AND m.estado = 'activa') AS whatsapp_conectados
-      FROM abasto.empresa e WHERE e.id = app.empresa_actual()
+      FROM abasto.empresa e WHERE e.id = app.empresa_actual() AND e.estado <> 'eliminada'
     """
 )
 _GUARDAR = text(
@@ -75,8 +77,11 @@ _EMPRESAS = text("SELECT id FROM abasto.empresa WHERE estado <> 'eliminada' ORDE
 
 async def refrescar_resumen(sesion: AsyncSession) -> None:
     """Recalcula la fila de `resumen_empresa` de la empresa del contexto (que debe ver toda la empresa)."""
+    fila = (await sesion.execute(_CONTEOS)).first()
+    if fila is None:
+        return  # eliminada: no se vuelve a crear su resumen
     efectivo = await plan_efectivo(sesion)
-    conteos = dict((await sesion.execute(_CONTEOS)).one()._mapping)
+    conteos = dict(fila._mapping)
     conteos["usuarios"] = conteos["membresias_activas"] + conteos["invitaciones_pendientes"]
     await sesion.execute(
         _GUARDAR,
@@ -121,6 +126,10 @@ async def refrescar_todos(motor: AsyncEngine, solicitud_id: str | None = None) -
     async with sesion_de_plataforma(motor, contexto_de_plataforma_del_sistema(traza)) as sesion:
         ids = [UUID(str(f.id)) for f in (await sesion.execute(_EMPRESAS)).all()]
     for empresa_id in ids:
-        async with sesion_de_empresa(motor, _contexto_de_trabajo(empresa_id, traza)) as sesion:
-            await refrescar_resumen(sesion)
+        try:
+            async with sesion_de_empresa(motor, _contexto_de_trabajo(empresa_id, traza)) as sesion:
+                await refrescar_resumen(sesion)
+        except DBAPIError as error:  # se eliminó entre la lista y su turno: la base rechaza la fila
+            if EMPRESA_ELIMINADA not in str(error.orig):
+                raise
     return len(ids)

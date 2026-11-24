@@ -17,7 +17,6 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from utiles_bd import UrlsBase, config_hacia
 from utiles_correo import AdaptadorFalso, ejecutar_sql, escenario, fila, filas  # noqa: F401 -- la fixture se registra al importarla
-from utiles_puerta import fijar_contexto
 
 from abasto_api.bd import adaptador
 from abasto_api.bd.adaptador import Motores, crear_motores, sesion_de_empresa
@@ -54,14 +53,23 @@ def mundo(base_desechable: UrlsBase, config_migrada: Configuracion) -> Iterator[
         ejecutor.run(cerrar())
 
 
-def programar(url: str, empresa_id: UUID, *, vencido: bool = True) -> None:
+def programar(
+    url: str,
+    empresa_id: UUID,
+    *,
+    vencido: bool = True,
+    atraso_minutos: int = 5,
+    faltan_minutos: int = 60,
+    pedida_hace_dias: int = 14,
+) -> None:
+    """Deja la empresa `por_eliminar` en otro momento del plazo. Sin disparadores: no dejan mover esas fechas."""
     with psycopg.connect(url, autocommit=True) as con, con.transaction():
-        fijar_contexto(con, rol="plataforma", es_plataforma=True, actor_tipo="super_admin")
+        con.execute("SET LOCAL session_replication_role = replica")
         con.execute(
             "UPDATE abasto.empresa SET estado = 'por_eliminar', estado_antes_de_eliminar = 'activa', "
-            "eliminacion_pedida_en = now() - interval '14 days', eliminacion_pedida_por_tipo = 'administrador', "
+            "eliminacion_pedida_en = now() - make_interval(days => %s), eliminacion_pedida_por_tipo = 'administrador', "
             "eliminacion_programada_en = now() + make_interval(mins => %s) WHERE id = %s",
-            (-5 if vencido else 60, empresa_id),
+            (pedida_hace_dias, -atraso_minutos if vencido else faltan_minutos, empresa_id),
         )
 
 
@@ -286,7 +294,7 @@ async def test_las_cuentas_de_otra_empresa_sobreviven(escenario: Any) -> None:  
     correos = {m.destinatario: m for m in adaptador_falso.mensajes}
     assert {m.plantilla for m in adaptador_falso.mensajes} == {"empresa_eliminada"}
     assert a.correo_comprador not in correos  # no es Administradora y conserva su cuenta
-    assert "Tu cuenta de Abasto también fue eliminada" in correos["admin1.a@abasto.test"].texto
+    assert "Tu cuenta de Abasto también se eliminará" in correos["admin1.a@abasto.test"].texto
     assert "30 días corridos" in correos["admin1.a@abasto.test"].texto
     assert not any(d.endswith(".b@abasto.test") for d in correos)
 
@@ -297,14 +305,14 @@ async def test_las_cuentas_de_otra_empresa_sobreviven(escenario: Any) -> None:  
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-API-023.CA1")
-async def test_antes_del_plazo_solo_deja_la_alerta(escenario: Any) -> None:  # noqa: F811
+async def test_antes_del_plazo_solo_deja_la_alerta_y_los_avisos(escenario: Any) -> None:  # noqa: F811
     admin, a = escenario.admin, escenario.a
     programar(admin, a.id, vencido=False)
-    antes = {t: n for t, n in foto(admin, a.id).items() if t != "alerta_plataforma"}
+    antes = {t: n for t, n in foto(admin, a.id).items() if t not in ("alerta_plataforma", "envio_correo")}
     for trabajo in ("t1", "t2"):
         resultado = await pasada(escenario.motores.trabajador, AdaptadorFalso(), escenario.opciones, trabajo)
         assert (resultado.eliminadas, resultado.en_espera) == (0, 1)
-    assert {t: n for t, n in foto(admin, a.id).items() if t != "alerta_plataforma"} == antes
+    assert {t: n for t, n in foto(admin, a.id).items() if t not in ("alerta_plataforma", "envio_correo")} == antes
     assert filas(admin, "SELECT tipo, estado FROM abasto.alerta_plataforma WHERE empresa_id = %s", a.id) == [
         ("borrado_solicitado", "abierta")
     ]
