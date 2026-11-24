@@ -83,8 +83,9 @@ try {
   await pagina.click("button[type=submit]");
   await pagina.waitForURL("**/crear-empresa");
   paso("registro con Google y términos aceptados");
+  await pagina.click("summary:has-text('Prefiero un formulario')");
   await pagina.fill("#empresa", `Ferretería Google ${sello % 10000}`);
-  await pagina.click("button[type=submit]");
+  await pagina.click("button:has-text('Crear empresa')");
   await pagina.waitForURL("**/arranque");
   await foto("03-arranque");
   paso("empresa registrada; Abastín la deja lista en /arranque");

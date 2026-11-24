@@ -1,7 +1,7 @@
 """`GET /api/v1/precios`: los precios visibles de los planes, sin sesión (decisión del fundador del 18-11-2026; 01 §6.4).
 
 La portada, `/plan` y el aviso de fin de prueba los muestran. Lee en una transacción de solo lectura con el contexto de
-plataforma (como el trabajador al leer, `trabajos.contexto`) y solo la clave fija `precios_planes` y el enlace de agenda: nunca
+plataforma (como el trabajador al leer, `trabajos.contexto`) y solo `precios_planes`, `prueba_dias` y el enlace de agenda: nunca
 datos de una empresa ni los datos de transferencia, que se muestran con sesión al contratar.
 
 TODO(definitiva): servirla con caché de borde (los precios cambian pocas veces) y límite de tasa por IP.
@@ -13,6 +13,7 @@ from fastapi import APIRouter, Request
 from sqlalchemy import text
 
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_plataforma
+from abasto_api.planes import dias_de_prueba
 from abasto_api.plataforma import precios
 
 enrutador = APIRouter(tags=["plan"])
@@ -38,4 +39,5 @@ async def ver_precios(solicitud: Request) -> dict[str, Any]:
         return {
             "precios": await precios.valor(sesion, precios.CLAVE_PRECIOS),
             "enlace_agenda": await precios.valor(sesion, precios.CLAVE_AGENDA),
+            "prueba_dias": await dias_de_prueba(sesion),
         }

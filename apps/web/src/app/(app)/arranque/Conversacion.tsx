@@ -16,7 +16,7 @@ function textoDe(p: Pregunta, valor: Valor): string {
     .join(" · ");
 }
 
-export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: { respuestas: Record<string, Valor>; empresa: string; ofrecerWhatsapp?: boolean }) {
+export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: { respuestas: Record<string, Valor>; empresa: string | null; ofrecerWhatsapp?: boolean }) {
   const router = useRouter();
   const [guardadas, setGuardadas] = useState(respuestas);
   const [saltadas, setSaltadas] = useState<string[]>([]);
@@ -59,7 +59,7 @@ export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: {
       <progress className="progreso" max={PREGUNTAS.length} value={respondidas.length} aria-label="Avance" />
       <div className="msg aba">
         <span className="quien">Abastín</span>
-        <p>Hola, soy Abastín. Te hago unas preguntas para dejar {empresa} lista. Si no sabes algo, sáltala: uso un valor por defecto y lo puedes cambiar después.</p>
+        <p>Sigamos: te hago unas preguntas para dejar {empresa ?? "tu empresa"} lista. Si no sabes algo, sáltala: uso un valor por defecto y lo puedes cambiar después.</p>
       </div>
       {respondidas.slice(-3).map((p) => (
         <div key={p.codigo} className="arranque">
@@ -80,7 +80,7 @@ export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: {
                     {c.opciones?.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </select>
                 ) : (
-                  <input id={c.nombre} name={c.nombre} type={c.tipo === "numero" ? "number" : "text"} min={0} required={!c.opcional} />
+                  <input id={c.nombre} name={c.nombre} type={c.tipo === "numero" ? "number" : "text"} min={0} required={!c.opcional} defaultValue={c.nombre === "nombre_fantasia" ? (empresa ?? undefined) : undefined} />
                 )}
               </div>
             ))}

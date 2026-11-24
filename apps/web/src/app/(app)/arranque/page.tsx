@@ -14,5 +14,5 @@ export default async function PaginaArranque() {
   // B10: el paso «Conecta tu WhatsApp» aparece al final si el plan lo incluye, la persona aprueba pedidos y todavía no lo conectó.
   const ofrecerWhatsapp =
     canales.ok && canales.datos.whatsapp_disponible && canales.datos.aprueba && !canales.datos.canales.some((c) => c.canal === "whatsapp" && c.verificado);
-  return <Conversacion respuestas={r.datos.respuestas} empresa={resumen.ok ? resumen.datos.empresa : "tu empresa"} ofrecerWhatsapp={ofrecerWhatsapp} />;
+  return <Conversacion respuestas={r.datos.respuestas} empresa={resumen.ok ? resumen.datos.empresa : null} ofrecerWhatsapp={ofrecerWhatsapp} />;
 }

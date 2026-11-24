@@ -1,78 +1,65 @@
 import { randomUUID } from "node:crypto";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { llamarApi } from "../../../lib/api";
-import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
-import { sesionActual } from "../../../lib/auth/sesion";
-import { RUTA_ACEPTAR_TERMINOS, type SesionApi, cookieDe, llamarApiConCookie } from "../../../lib/entrada";
+import { llamarApi, llamarApiPublica } from "../../../lib/api";
+import { obtenerAuth } from "../../../lib/auth/servidor";
+import { type SesionWeb, sesionActual } from "../../../lib/auth/sesion";
+import { RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../../lib/entrada";
+import { COOKIE_INVITACION, destinoDeInvitacion } from "../../../lib/invitacion";
 import { COOKIE_PLAN_INTERES, NOMBRE_PLAN, planElegido } from "../../../lib/planes";
+import { salir } from "../../(app)/acciones";
+import { registrar } from "./acciones";
+import { Bienvenida } from "./Bienvenida";
 
-function conError(mensaje: string): never {
-  redirect(`/crear-empresa?error=${encodeURIComponent(mensaje)}`);
-}
-
-async function registrar(datos: FormData) {
-  "use server";
-  const sesion = await llamarApi<SesionApi>("/api/v1/sesion");
-  if (!sesion.ok) redirect("/entrar");
-  // Quien entró con Google o Microsoft acepta los términos en su pantalla, explícitamente (01 RF-PLAT-002.CA1).
-  if (sesion.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS);
-  const empresa = await llamarApi<{ id: string }>("/api/v1/registro", {
-    metodo: "POST",
-    cuerpo: { nombre_fantasia: String(datos.get("empresa") ?? "") },
-    idempotencia: randomUUID(),
-  });
-  if (!empresa.ok) conError(empresa.error.campos?.[0]?.mensaje ?? empresa.error.mensaje);
-  const activa = await llamarAuth("/organization/set-active", { cuerpo: { organizationId: empresa.datos.id }, cabeceras: new Headers(await headers()) });
-  if (!activa.ok) conError("Tu empresa quedó creada, pero no pudimos abrirla. Vuelve a entrar.");
-  const galletas = await cookies();
-  copiarCookies(activa, galletas);
-  const elegido = planElegido(galletas.get(COOKIE_PLAN_INTERES)?.value);
-  if (elegido) {
-    // La portada con ?plan=… deja la solicitud real de 01 RF-PLAT-070, con el contacto de quien se registra.
-    const cookie = [cookieDe(activa), (await headers()).get("cookie") ?? ""].filter(Boolean).join("; ");
-    const solicitud = await llamarApiConCookie(cookie, "/api/v1/solicitudes_plan_pago", {
-      metodo: "POST",
-      idempotencia: randomUUID(),
-      cuerpo: { contacto_nombre: sesion.datos.usuario.nombre || "Administrador", contacto_correo: sesion.datos.usuario.correo, plan_codigo: elegido },
+/**
+ * La página de la invitación que la persona abrió antes de entrar, solo si sigue vigente y es para su correo verificado.
+ * TODO(definitiva): listar sus invitaciones con `GET /api/v1/usuarios/yo/invitaciones` (01 RF-PLAT-010.CA1; plan de B1, T16-3); hoy no
+ * existe esa ruta y, sin el enlace, Abastín le pide abrirlo desde su correo.
+ */
+async function invitacionAbierta(token: string | undefined, sesion: SesionWeb): Promise<string | null> {
+  const destino = destinoDeInvitacion(token);
+  if (!destino || !sesion.correoVerificado) return null;
+  try {
+    const r = await fetch(`${obtenerAuth().config.urlApi}/api/v1/invitaciones/consultar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ token }),
+      cache: "no-store",
     });
-    if (solicitud.ok) galletas.delete(COOKIE_PLAN_INTERES);
+    const correo = r.ok ? ((await r.json()) as { correo?: string }).correo : undefined;
+    return correo?.toLowerCase() === sesion.correo.toLowerCase() ? destino : null;
+  } catch {
+    return null;
   }
-  redirect("/arranque");
 }
 
-export default async function CrearEmpresa({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function CrearEmpresa() {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) redirect("/plataforma");
   if (sesion.empresaActivaId) redirect("/inicio");
   const estado = await llamarApi<SesionApi>("/api/v1/sesion");
   if (estado.ok && estado.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS);
-  const { error } = await searchParams;
-  const elegido = planElegido((await cookies()).get(COOKIE_PLAN_INTERES)?.value);
+  // Ya pertenece a una empresa, pero esta sesión no la abrió: la ruta de entrada la activa y lleva a Inicio.
+  if (estado.ok && estado.datos.empresas.length > 0) redirect("/entrar/continuar");
+  const galletas = await cookies();
+  const invitacion = await invitacionAbierta(galletas.get(COOKIE_INVITACION)?.value, sesion);
+  if (invitacion) redirect(invitacion);
+  const publicos = await llamarApiPublica<{ prueba_dias?: number }>("/api/v1/precios");
+  const elegido = planElegido(galletas.get(COOKIE_PLAN_INTERES)?.value);
   return (
     <>
-      <h1>Registra tu empresa</h1>
-      <p className="sec">Hola, {sesion.nombre}. Partes con la prueba de 30 días con todo; el resto de los datos los vemos con Abastín.</p>
+      <Bienvenida nombre={sesion.nombre.trim()} correo={sesion.correo} diasPrueba={publicos?.prueba_dias ?? null} clave={randomUUID()} accion={registrar} />
       {elegido && (
-        <div className="aviso info" role="status">
+        <div className="aviso info mt" role="status">
           <p>Al crear tu empresa te dejamos pedido el plan {NOMBRE_PLAN[elegido]}. Partes con la prueba y, cuando lo conversemos, pasas al plan con todos tus datos.</p>
         </div>
       )}
-      <form className="form-col" action={registrar}>
-        <div className="campo">
-          <label htmlFor="empresa">Nombre de tu empresa</label>
-          <input id="empresa" name="empresa" type="text" required minLength={2} maxLength={80} />
-        </div>
-        {error && (
-          <div className="error-campo" role="alert">
-            {error}
-          </div>
-        )}
-        <button className="btn" type="submit">
-          Crear empresa
+      <form action={salir} className="mt">
+        <button className="link-boton" type="submit">
+          Salir o entrar con otra cuenta
         </button>
       </form>
     </>

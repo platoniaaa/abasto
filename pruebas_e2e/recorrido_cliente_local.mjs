@@ -70,8 +70,11 @@ await pagina.fill("#clave", clave);
 await foto("03-entrar");
 await pagina.click("button[type=submit]");
 await pagina.waitForURL("**/crear-empresa");
-await pagina.fill("#empresa", `Ferretería Los Aromos ${sello % 10000}`);
-await pagina.click("button[type=submit]");
+await pagina.click("button:has-text('Registrar mi empresa')");
+await pagina.fill("#nombre-empresa", `Ferretería Los Aromos ${sello % 10000}`);
+await pagina.press("#nombre-empresa", "Enter");
+await foto("03b-bienvenida");
+await pagina.click("button:has-text('Sí, créala')");
 await pagina.waitForURL("**/arranque");
 paso("empresa creada");
 
