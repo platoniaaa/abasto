@@ -1,5 +1,9 @@
 """Abastín por HTTP con un cliente falso de Claude: sin clave, herramientas de solo lectura y aislamiento entre empresas."""
 
+import asyncio
+import concurrent.futures
+import contextlib
+import functools
 import json
 from dataclasses import dataclass, field
 from datetime import date
@@ -12,8 +16,10 @@ import pytest
 from cuentas.test_flujo_compra import _calcular, _empresa_con_datos
 from sqlalchemy import text
 
-from abasto_api.abastin import herramientas, precios
+from abasto_api.abastin import conversaciones, herramientas, precios
+from abasto_api.abastin.ia import Llamada, Turno
 from abasto_api.adaptadores.claude.conversacion import MODELO
+from abasto_api.adaptadores.gemini import conversacion as gemini
 from abasto_api.adaptadores.gemini.conversacion import ProveedorGemini
 
 PREGUNTA = {"texto": "¿Qué compro?"}
@@ -44,7 +50,14 @@ def _falso(cuentas: Any, herramienta: str, entrada: dict[str, Any] | None = None
 
 @pytest.fixture(autouse=True)
 def _sin_cliente(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
-    for variable in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "ABASTO_IA_PROVEEDOR", "ABASTO_IA_MODELO"):
+    for variable in (
+        "ANTHROPIC_API_KEY",
+        "GEMINI_API_KEY",
+        "ABASTO_IA_PROVEEDOR",
+        "ABASTO_IA_MODELO",
+        "ABASTO_GEMINI_MODO",
+        "ABASTO_GEMINI_EMPRESAS_SIMULADAS",
+    ):
         monkeypatch.delenv(variable, raising=False)
     yield
     cuentas.cliente.app.state.cliente_claude = None
@@ -226,10 +239,8 @@ def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None
 
 
 @pytest.mark.bd
-def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Con 1,95 USD usados de 2, una pregunta en curso (0,10 reservado) deja sin espacio a la siguiente hasta que termina."""
-
-    from abasto_api.abastin import conversaciones  # noqa: PLC0415
+def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any) -> None:
+    """Con 1 USD usado de 2, una pregunta en curso (0,95 apartado) deja sin espacio a la siguiente hasta que termina."""
 
     admin = cuentas.persona("reserva@abasto.test")
     empresa = cuentas.empresa(admin, "Reserva")
@@ -237,20 +248,18 @@ def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any, monke
     eco = _eco(cuentas)
     cuentas.ejecutar(
         "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
-        "VALUES (%(e)s, 'asesor', 'claude-opus-5-5', 0, 0, 1.95)",
+        "VALUES (%(e)s, 'asesor', 'claude-opus-5-5', 0, 0, 1)",
         e=empresa,
     )
     # La reserva vive en la base (`reserva_ia`): la ve cualquier copia de la API. Una vencida no cuenta.
     cuentas.ejecutar(
         "INSERT INTO abasto.reserva_ia (empresa_id, monto_usd, creado_en, vence_en) "
-        "VALUES (%(e)s, %(m)s, now() - interval '1 hour', now() - interval '1 minute')",
+        "VALUES (%(e)s, 0.95, now() - interval '1 hour', now() - interval '1 minute')",
         e=empresa,
-        m=conversaciones.COSTO_RESERVADO_USD,
     )
     cuentas.ejecutar(
-        "INSERT INTO abasto.reserva_ia (empresa_id, monto_usd, vence_en) VALUES (%(e)s, %(m)s, now() + interval '5 minutes')",
+        "INSERT INTO abasto.reserva_ia (empresa_id, monto_usd, vence_en) VALUES (%(e)s, 0.95, now() + interval '5 minutes')",
         e=empresa,
-        m=conversaciones.COSTO_RESERVADO_USD,
     )
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
     assert r.json()["tope_alcanzado"] is True and eco.llamadas == []
@@ -341,6 +350,230 @@ def test_con_gemini_las_herramientas_ven_solo_su_empresa_y_la_falla_cobra_lo_res
     assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE vence_en > now()") == (0,)
 
 
+def _consumo(cuentas: Any, empresa: Any) -> list[tuple[int, int]]:
+    filas = cuentas.filas(
+        "SELECT tokens_entrada, tokens_salida FROM abasto.consumo_ia WHERE empresa_id = %(e)s ORDER BY instante", e=empresa
+    )
+    return [(e, s) for e, s in filas]
+
+
+def _google_real(cuentas: Any, monkeypatch: pytest.MonkeyPatch, modo: str, empresas: str) -> list[httpx.Request]:
+    """El camino de producción completo (variables → `proveedores.crear` → adaptador), con Google reemplazado en el transporte."""
+    pedidas: list[httpx.Request] = []
+
+    def responder(peticion: httpx.Request) -> httpx.Response:
+        pedidas.append(peticion)
+        return _de_gemini({"text": "Hola"})
+
+    fabrica = functools.partial(ProveedorGemini, transporte=httpx.MockTransport(responder))
+    monkeypatch.setattr(gemini, "ProveedorGemini", fabrica)
+    monkeypatch.setattr(precios, "precio_de", lambda *_: dict.fromkeys(precios.TIPOS, 0.001))
+    for nombre, valor in {
+        "ABASTO_AMBIENTE": "produccion",
+        "ABASTO_IA_PROVEEDOR": "gemini",
+        "GEMINI_API_KEY": "clave-falsa",
+        "ABASTO_GEMINI_MODO": modo,
+        "ABASTO_GEMINI_EMPRESAS_SIMULADAS": empresas,
+    }.items():
+        monkeypatch.setenv(nombre, valor)
+    cuentas.cliente.app.state.proveedor_ia = None
+    return pedidas
+
+
+def _preguntar(cuentas: Any, cab: Any, texto: str, conversacion: str | None = None, **extra: Any) -> httpx.Response:
+    cuerpo = {"texto": texto, "conversacion_id": conversacion} | extra
+    respuesta: httpx.Response = cuentas.cliente.post("/api/v1/abastin/mensajes", json=cuerpo, headers=cab)
+    return respuesta
+
+
+@pytest.mark.bd
+def test_solo_simulados_deja_usar_gemini_solo_a_las_empresas_de_la_lista(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    # La misma persona en las dos empresas: lo que decide es la empresa de la sesión.
+    admin = cuentas.persona("simulados@abasto.test")
+    ensayo = cuentas.empresa(admin, "Ensayo")
+    real = cuentas.empresa(cuentas.persona("simulados.real@abasto.test"), "Cliente Real")
+    cuentas.miembro(real, admin, "administrador")
+    cab_ensayo, cab_real = cuentas.cabeceras(admin, ensayo), cuentas.cabeceras(admin, real)
+    # La empresa real tiene una conversación de antes, con otro proveedor.
+    _eco(cuentas)
+    previa = _preguntar(cuentas, cab_real, "dato-confidencial-real").json()["conversacion_id"]
+    cuentas.cliente.app.state.cliente_claude = None
+    pedidas = _google_real(cuentas, monkeypatch, "solo_simulados", f" {str(ensayo).upper()} ")
+
+    for conversacion in (None, previa):
+        r = _preguntar(cuentas, cab_real, "otro-dato-real", conversacion)
+        assert r.status_code == 200 and r.json()["disponible"] is False and "no está disponible" in r.json()["texto"]
+        assert not any(t in r.text.lower() for t in ("gemini", "simulad", "google"))
+    assert cuentas.cliente.get("/api/v1/abastin/estado", headers=cab_real).json()["disponible"] is False
+    # Decir otra empresa en el cuerpo, la consulta o una cabecera no cambia la de la sesión.
+    _preguntar(cuentas, cab_real, "otro-dato-real", empresa_id=str(ensayo))
+    cuentas.cliente.post(
+        f"/api/v1/abastin/mensajes?empresa_id={ensayo}",
+        json={"texto": "otro-dato-real"},
+        headers={**cab_real, "X-Empresa-Id": str(ensayo)},
+    )
+    assert pedidas == []
+
+    # Desde la empresa de la lista no se puede seguir la conversación de la otra: nada sale.
+    assert _preguntar(cuentas, cab_ensayo, "sigo", previa).status_code == 404 and pedidas == []
+    assert cuentas.cliente.get("/api/v1/abastin/estado", headers=cab_ensayo).json()["disponible"] is True
+    r = _preguntar(cuentas, cab_ensayo, "pregunta inventada")
+    assert r.status_code == 200 and r.json()["texto"] == "Hola", r.text
+    _preguntar(cuentas, cab_ensayo, "otra inventada", r.json()["conversacion_id"])
+    enviado = b"".join(p.content for p in pedidas)
+    assert len(pedidas) == 2 and b"pregunta inventada" in pedidas[1].content
+    assert b"dato-confidencial-real" not in enviado and b"otro-dato-real" not in enviado
+
+
+@pytest.mark.bd
+def test_una_conversacion_mudada_de_lista_no_se_envia(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """La empresa salió de la lista: su conversación con Gemini ya no se puede seguir. Con `pagado`, cualquiera lo usa."""
+    admin = cuentas.persona("simulados.sale@abasto.test")
+    empresa = cuentas.empresa(admin, "Sale De Lista")
+    cab = cuentas.cabeceras(admin, empresa)
+    pedidas = _google_real(cuentas, monkeypatch, "solo_simulados", str(empresa))
+    conversacion = _preguntar(cuentas, cab, "inventada").json()["conversacion_id"]
+    assert len(pedidas) == 1
+    monkeypatch.setenv("ABASTO_GEMINI_EMPRESAS_SIMULADAS", "00000000-0000-4000-8000-000000000001")
+    assert _preguntar(cuentas, cab, "sigo", conversacion).json()["disponible"] is False and len(pedidas) == 1
+    for modo, empresas in (("", str(empresa)), ("solo_simulados", ""), ("solo_simulados", f"{empresa},x"), ("si", str(empresa))):
+        monkeypatch.setenv("ABASTO_GEMINI_MODO", modo)
+        monkeypatch.setenv("ABASTO_GEMINI_EMPRESAS_SIMULADAS", empresas)
+        assert cuentas.cliente.get("/api/v1/salud").status_code == 200
+        assert _preguntar(cuentas, cab, "sigo", conversacion).json()["disponible"] is False and len(pedidas) == 1
+    monkeypatch.setenv("ABASTO_GEMINI_MODO", "pagado")
+    assert _preguntar(cuentas, cab, "sigo", conversacion).json()["disponible"] is True and len(pedidas) == 2
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("como", ["falla", "cancelada"])
+def test_lo_pagado_queda_aunque_la_herramienta_falle_o_cancelen(cuentas: Any, monkeypatch: pytest.MonkeyPatch, como: str) -> None:
+    admin = cuentas.persona(f"pagado.{como}@abasto.test")
+    empresa = cuentas.empresa(admin, f"Pagado {como}")
+    cab = cuentas.cabeceras(admin, empresa)
+    _gemini(cuentas, _de_gemini({"functionCall": {"id": "f1", "name": "ver_ordenes", "args": {}}}))
+
+    async def rompe(*_: Any) -> Any:
+        if como == "cancelada":
+            raise asyncio.CancelledError
+        raise RuntimeError("falla de prueba")
+
+    monkeypatch.setattr(herramientas, "ejecutar", rompe)
+    with contextlib.suppress(RuntimeError, asyncio.CancelledError, concurrent.futures.CancelledError):
+        cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+    assert _consumo(cuentas, empresa) == [(1_000_000, 100_000)]
+    assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE empresa_id = %(e)s", e=empresa) == (0,)
+
+
+@pytest.mark.bd
+def test_el_tope_se_vuelve_a_mirar_entre_vueltas_y_avisa_una_vez(cuentas: Any) -> None:
+    admin = cuentas.persona("gemini.vueltas@abasto.test")
+    empresa = cuentas.empresa(admin, "Gemini Vueltas")
+    cuentas.miembro(empresa, cuentas.persona("gemini.vueltas.otro@abasto.test"), "administrador")
+    cab = cuentas.cabeceras(admin, empresa)
+    cuentas.ejecutar(
+        "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
+        "VALUES (%(e)s, 'asesor', 'm', 0, 0, 1.5)",
+        e=empresa,
+    )
+    # La primera vuelta cuesta 1,125 USD o más (informa un millón de tokens): la segunda ya no cabe en los 2 del plan Gratis.
+    pedidas = _gemini(cuentas, _de_gemini({"functionCall": {"id": "f1", "name": "ver_ordenes", "args": {}}}))
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+    assert r.status_code == 200 and r.json()["tope_alcanzado"] is True and "tope de Abastín" in r.json()["texto"], r.text
+    assert len(pedidas) == 1 and _consumo(cuentas, empresa)[1:] == [(1_000_000, 100_000)]
+    assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE empresa_id = %(e)s", e=empresa) == (0,)
+    avisos = (
+        "SELECT count(*), max(cantidad_agrupada) FROM abasto.notificacion "
+        "WHERE evento = 'ia.tope_alcanzado' AND empresa_id = %(e)s"
+    )
+    primero = cuentas.fila(avisos, e=empresa)
+    assert primero[0] == 1
+    cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+    assert len(pedidas) == 1 and cuentas.fila(avisos, e=empresa) == primero
+
+
+@pytest.mark.bd
+def test_una_peticion_que_no_cabe_entera_en_el_tope_no_se_hace(cuentas: Any) -> None:
+    """Quedan 0,02 USD y la salida máxima de Gemini cuesta más de 0,03: antes bastaba con que quedara algo."""
+    admin = cuentas.persona("gemini.justo@abasto.test")
+    empresa = cuentas.empresa(admin, "Gemini Justo")
+    cab = cuentas.cabeceras(admin, empresa)
+    cuentas.ejecutar(
+        "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
+        "VALUES (%(e)s, 'asesor', 'm', 0, 0, 1.98)",
+        e=empresa,
+    )
+    pedidas = _gemini(cuentas, _de_gemini({"text": "Hola"}))
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).json()
+    assert r["tope_alcanzado"] is True and pedidas == []
+
+
+@pytest.mark.bd
+def test_preguntas_a_la_vez_no_pasan_el_tope(cuentas: Any) -> None:
+    """Seis preguntas juntas; en lo que queda del tope caben dos llamadas máximas. El proveedor cobra siempre el máximo."""
+    admin = cuentas.persona("gemini.juntas@abasto.test")
+    empresa = cuentas.empresa(admin, "Gemini Juntas")
+    cab = cuentas.cabeceras(admin, empresa)
+    llamadas = 0
+
+    class Charla:
+        def maxima(self) -> Llamada:
+            return Llamada("gemini-sin-precio", 0, 10_000, 0, 0, None, None)  # 0,25 USD
+
+        async def pedir(self) -> Turno:
+            nonlocal llamadas
+            llamadas += 1
+            await asyncio.sleep(1)
+            return Turno("final", self.maxima(), texto="Hola")
+
+        def entregar(self, resultados: Any) -> None:
+            raise AssertionError
+
+    class Proveedor:
+        def abrir(self, *_: Any) -> Charla:
+            return Charla()
+
+    cuentas.cliente.app.state.proveedor_ia = Proveedor()
+    cuentas.ejecutar(
+        "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
+        "VALUES (%(e)s, 'asesor', 'm', 0, 0, 1.4)",
+        e=empresa,
+    )
+
+    def preguntar(_: int) -> bool:
+        r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+        assert r.status_code == 200, r.text
+        return bool(r.json()["tope_alcanzado"])
+
+    with concurrent.futures.ThreadPoolExecutor(6) as hilos:
+        topes = list(hilos.map(preguntar, range(6)))
+    assert llamadas == topes.count(False) == 2
+    total = cuentas.fila("SELECT sum(costo_usd_estimado) FROM abasto.consumo_ia WHERE empresa_id = %(e)s", e=empresa)
+    assert total == (Decimal("1.900000"),)
+
+
+@pytest.mark.bd
+def test_si_falla_guardar_el_consumo_se_reintenta_al_cerrar_y_no_se_duplica(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = cuentas.persona("gemini.reintento@abasto.test")
+    empresa = cuentas.empresa(admin, "Gemini Reintento")
+    cab = cuentas.cabeceras(admin, empresa)
+    _gemini(cuentas, _de_gemini({"text": "Hola"}))
+    original, fallas = conversaciones.guardar_consumo, [RuntimeError("base caída")]
+
+    async def a_la_segunda(*args: Any) -> Any:
+        if fallas:
+            raise fallas.pop()
+        return await original(*args)
+
+    monkeypatch.setattr(conversaciones, "guardar_consumo", a_la_segunda)
+    with contextlib.suppress(RuntimeError):
+        cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
+    assert _consumo(cuentas, empresa) == [(1_000_000, 100_000)]
+    assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE empresa_id = %(e)s", e=empresa) == (0,)
+
+
 @pytest.mark.bd
 @pytest.mark.parametrize(
     "entorno",
@@ -348,6 +581,7 @@ def test_con_gemini_las_herramientas_ven_solo_su_empresa_y_la_falla_cobra_lo_res
         {"ABASTO_IA_PROVEEDOR": "inexistente", "ANTHROPIC_API_KEY": "x"},
         {"ABASTO_IA_PROVEEDOR": "gemini"},
         {"ABASTO_IA_PROVEEDOR": "gemini", "ABASTO_IA_MODELO": "otro", "GEMINI_API_KEY": "x"},
+        {"ABASTO_IA_PROVEEDOR": "gemini", "GEMINI_API_KEY": "x", "ABASTO_AMBIENTE": "produccion"},
     ],
 )
 def test_configuracion_invalida_da_el_mensaje_amable(

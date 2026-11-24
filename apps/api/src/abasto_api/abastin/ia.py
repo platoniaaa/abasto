@@ -5,14 +5,21 @@ resultados de las herramientas. Las reglas viven aquí, una sola vez, y nadie pu
 quien llama, en su propia transacción: aquí no se toca la base.
 """
 
+import asyncio
 import json
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal, Protocol
 
 MAX_VUELTAS: Final = 6
 """Vueltas de herramientas por pregunta: acota el gasto si el modelo no termina."""
+MAX_HERRAMIENTAS_VUELTA: Final = 4
+MAX_HERRAMIENTAS: Final = 12
+"""Herramientas que corren por vuelta y por pregunta; las que sobran vuelven al modelo con un error, sin correr."""
+PLAZO_SEGUNDOS: float = 180
+"""Todo el turno: proveedor y herramientas. Menor que la vigencia de la reserva del tope (`conversaciones`), con margen para
+guardar."""
 
 Ejecutar = Callable[[str, dict[str, Any]], Awaitable[Any]]
 
@@ -35,6 +42,8 @@ class Respuesta:
     texto: str
     herramientas: tuple[str, ...]
     llamadas: tuple[Llamada, ...] = ()
+    sin_presupuesto: bool = False
+    """No quedaba tope para la vuelta siguiente: no se llamó y no hay texto."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +67,10 @@ class Turno:
 
 
 class Charla(Protocol):
+    def maxima(self) -> Llamada:
+        """Lo más que puede costar la próxima llamada: un token por byte que se enviará y toda la salida permitida."""
+        ...
+
     async def pedir(self) -> Turno: ...
 
     def entregar(self, resultados: Sequence[tuple[Pedido, str]]) -> None:
@@ -69,15 +82,29 @@ class ProveedorIA(Protocol):
     def abrir(self, sistema: str, herramientas: list[dict[str, Any]], mensajes: list[dict[str, Any]]) -> Charla: ...
 
 
+class Libreta(Protocol):
+    """El tope de la empresa, visto por el turno."""
+
+    async def apartar(self, maxima: Llamada) -> bool:
+        """Reserva el costo de `maxima` antes de llamar; `False` = no cabe en el tope y no se llama."""
+        ...
+
+    async def anotar(self, llamada: Llamada) -> None:
+        """Guarda lo que costó la llamada y devuelve lo apartado. Termina aunque cancelen el turno."""
+        ...
+
+
 class IANoDisponibleError(Exception):
     """La IA no respondió. `motivo` es un texto para la persona; nunca lleva la clave ni el detalle del proveedor.
 
-    `llamadas`: las que sí respondieron antes de la falla; ya se pagaron, así que cuentan en el tope (05 RF-ABA-090.CA1).
+    `cobrada`: la llamada que falló, cuando el proveedor pudo cobrarla (se envió y no se sabe qué pasó). `llamadas`: todas las
+    que cuentan en el tope, con esa al final (05 RF-ABA-090.CA1).
     """
 
-    def __init__(self, motivo: str) -> None:
+    def __init__(self, motivo: str, cobrada: Llamada | None = None) -> None:
         super().__init__(motivo)
         self.motivo = motivo
+        self.cobrada = cobrada
         self.llamadas: tuple[Llamada, ...] = ()
 
 
@@ -86,6 +113,8 @@ SIN_CONEXION: Final = "Abastín no pudo responder ahora. Prueba de nuevo en un r
 FALLO: Final = "Abastín no pudo responder esta vez. Prueba de nuevo en un rato."
 NEGATIVA: Final = "No puedo ayudarte con eso. Pregúntame por tus sugerencias, productos u órdenes."
 VACIA: Final = "No pude armar una respuesta completa. ¿Me lo preguntas de otra forma?"
+TARDE: Final = "Abastín se demoró demasiado en responder. Prueba de nuevo en un rato."
+DEMASIADAS: Final = "Pediste demasiadas herramientas. Responde con lo que ya tienes."
 ENREDADO: Final = "Me enredé revisando tus datos. ¿Me lo preguntas de otra forma?"
 NO_DISPONIBLE: Final = "Abastín no está disponible por ahora. El resto de Abasto funciona igual; prueba de nuevo más tarde."
 """Para la persona: nunca nombra la clave, el proveedor ni el modelo (el detalle va al registro del servidor)."""
@@ -151,38 +180,66 @@ def cifras_sin_respaldo(texto: str, datos: Sequence[Any], mensajes: Sequence[dic
     return [t for t in _CIFRA.findall(texto) if not any(_comprobada(n, permitidas) for n in _a_numero(t))]
 
 
-async def conversar(
-    proveedor: ProveedorIA,
-    sistema: str,
-    herramientas: list[dict[str, Any]],
-    mensajes: list[dict[str, Any]],
-    ejecutar: Ejecutar,
-) -> Respuesta:
-    """Corre el bucle de herramientas hasta que el modelo termina. Devuelve el texto final y las herramientas que usó.
+async def sin_interrupcion[T](corrutina: Coroutine[Any, Any, T]) -> T:
+    """Termina `corrutina` aunque cancelen a quien la espera (persona que cierra la página, plazo, apagado); después propaga la
+    cancelación."""
+    tarea = asyncio.create_task(corrutina)
+    cancelacion: asyncio.CancelledError | None = None
+    while not tarea.done():
+        try:
+            await asyncio.shield(tarea)
+        except asyncio.CancelledError as error:
+            cancelacion = error
+        except Exception:  # noqa: BLE001, S110 -- la falla de la tarea sale en `result`, abajo
+            pass
+    resultado = tarea.result()
+    if cancelacion is not None:
+        raise cancelacion
+    return resultado
 
-    Si el texto final trae una cifra que no vino de una herramienta ni de la persona, se reemplaza por `RESPUESTA_SEGURA`.
-    """
-    charla = proveedor.abrir(sistema, herramientas, mensajes)
+
+async def _vueltas(
+    charla: Charla,
+    mensajes: Sequence[dict[str, Any]],
+    ejecutar: Ejecutar,
+    libreta: Libreta | None,
+    llamadas: list[Llamada],
+) -> Respuesta:
     usadas: list[str] = []
-    llamadas: list[Llamada] = []
     datos: list[Any] = []
+
+    async def anotar(llamada: Llamada) -> None:
+        llamadas.append(llamada)
+        if libreta is not None:
+            await sin_interrupcion(libreta.anotar(llamada))
+
     for _ in range(MAX_VUELTAS):
+        maxima = charla.maxima()
+        if libreta is not None and not await libreta.apartar(maxima):
+            return Respuesta("", tuple(usadas), tuple(llamadas), sin_presupuesto=True)
         try:
             turno = await charla.pedir()
         except IANoDisponibleError as error:
-            error.llamadas = tuple(llamadas)
+            if error.cobrada is not None:
+                await anotar(error.cobrada)
             raise
-        llamadas.append(turno.llamada)
+        except BaseException:  # cancelada o con una falla inesperada: pudo cobrarse
+            await anotar(maxima)
+            raise
+        await anotar(turno.llamada)
         if turno.tipo != "herramientas":
             texto = {"bloqueada": NEGATIVA, "vacia": VACIA}.get(turno.tipo, turno.texto)
             if turno.tipo == "final" and cifras_sin_respaldo(texto, datos, mensajes):
                 texto = RESPUESTA_SEGURA
             return Respuesta(texto, tuple(usadas), tuple(llamadas))
         resultados: list[tuple[Pedido, str]] = []
-        for pedido in turno.pedidos:
-            if pedido.error is not None:
+        for n, pedido in enumerate(turno.pedidos):
+            motivo = pedido.error
+            if motivo is None and (n >= MAX_HERRAMIENTAS_VUELTA or len(usadas) >= MAX_HERRAMIENTAS):
+                motivo = DEMASIADAS
+            if motivo is not None:
                 # No entra en `datos`: lo que inventa el modelo en una llamada inválida nunca respalda una cifra.
-                resultados.append((pedido, json.dumps({"error": pedido.error}, ensure_ascii=False)))
+                resultados.append((pedido, json.dumps({"error": motivo}, ensure_ascii=False)))
                 continue
             usadas.append(pedido.nombre)
             contenido = json.dumps(await ejecutar(pedido.nombre, pedido.entrada), ensure_ascii=False, default=str)
@@ -190,3 +247,32 @@ async def conversar(
             resultados.append((pedido, contenido))
         charla.entregar(resultados)
     return Respuesta(ENREDADO, tuple(usadas), tuple(llamadas))
+
+
+async def conversar(
+    proveedor: ProveedorIA,
+    sistema: str,
+    herramientas: list[dict[str, Any]],
+    mensajes: list[dict[str, Any]],
+    ejecutar: Ejecutar,
+    libreta: Libreta | None = None,
+) -> Respuesta:
+    """Corre el bucle de herramientas hasta que el modelo termina. Devuelve el texto final y las herramientas que usó.
+
+    Si el texto final trae una cifra que no vino de una herramienta ni de la persona, se reemplaza por `RESPUESTA_SEGURA`.
+    Con `libreta`, cada vuelta se aparta del tope antes de pedirla y se anota apenas vuelve, termine como termine el turno.
+    Todo el turno, con sus herramientas, cabe en `PLAZO_SEGUNDOS`.
+    """
+    llamadas: list[Llamada] = []
+    try:
+        async with asyncio.timeout(PLAZO_SEGUNDOS) as plazo:
+            return await _vueltas(proveedor.abrir(sistema, herramientas, mensajes), mensajes, ejecutar, libreta, llamadas)
+    except TimeoutError:
+        if not plazo.expired():
+            raise
+        tarde = IANoDisponibleError(TARDE)
+    except IANoDisponibleError as error:
+        error.llamadas = tuple(llamadas)
+        raise
+    tarde.llamadas = tuple(llamadas)
+    raise tarde

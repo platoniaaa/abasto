@@ -1,16 +1,18 @@
 """Conversaciones de Abastín guardadas y tope de uso de IA por plan (05 RF-ABA-100; 00 §7.2 `ia_tope_mensual_usd`).
 
 Cada llamada al modelo queda en `consumo_ia` (solo inserción) con su costo estimado según `precio_modelo_ia`. El uso del mes es la
-suma de ese costo en el mes calendario de Santiago; si alcanza el tope del plan, Abastín no llama al modelo.
+suma de ese costo en el mes calendario de Santiago; si lo que más puede costar la próxima llamada no cabe en el tope del plan,
+Abastín no llama al modelo.
 """
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,8 +28,8 @@ MENSAJES_DE_HISTORIA: Final = 40
 """Los últimos turnos que viajan al modelo: acota el costo de una conversación larga."""
 
 TEXTO_TOPE: Final = (
-    "Tu empresa usó todo el tope de Abastín de este mes en su plan ({usado} de {tope} USD). Vuelve el próximo mes o pide el plan"
-    " Premium. El resto de Abasto funciona igual."
+    "A tu empresa no le queda tope de Abastín este mes para otra consulta ({usado} de {tope} USD entre lo usado y lo que está en"
+    " curso). Vuelve el próximo mes o pide el plan Premium. El resto de Abasto funciona igual."
 )
 
 _USO_DEL_MES = text(
@@ -77,40 +79,111 @@ async def uso(sesion: AsyncSession) -> Uso:
     return Uso(round(usado, 6), tope, round(fraccion, 4), fraccion >= umbral, usado >= tope)
 
 
-COSTO_RESERVADO_USD: Final = Decimal("0.10")
-"""Lo que se aparta del tope por cada pregunta en curso, antes de llamar al modelo: dos preguntas en paralelo no pasan el tope
-juntas. TODO(definitiva): estimarlo con los tokens máximos del turno."""
 VIGENCIA_RESERVA_SEGUNDOS: Final = 300
-"""Una reserva que no se devolvió (la copia de la API se cayó a mitad de la llamada) deja de contar pasado este plazo."""
+"""Una reserva que no se devolvió (la copia de la API se cayó a mitad de la llamada) deja de contar pasado este plazo. Es mayor
+que `ia.PLAZO_SEGUNDOS`: una pregunta en curso nunca pierde la suya."""
 
+_CANDADO = text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))")
 _EN_CURSO = text("SELECT coalesce(sum(monto_usd), 0) FROM abasto.reserva_ia WHERE vence_en > now()")
 _RESERVAR = text(
-    "INSERT INTO abasto.reserva_ia (monto_usd, vence_en) VALUES (:monto, now() + make_interval(secs => :segundos)) RETURNING id"
+    "INSERT INTO abasto.reserva_ia (id, monto_usd, vence_en) VALUES (:id, :monto, now() + make_interval(secs => :segundos))"
 )
 
 
-async def reservar(sesion: AsyncSession, empresa_id: UUID) -> tuple[Uso, UUID | None]:
-    """Con un candado de la empresa (`pg_advisory_xact_lock`, hasta el fin de la transacción) mira el uso del mes más lo que
-    reservan las preguntas en curso (`reserva_ia`, compartida por todas las copias de la API) y, si no llega al tope, reserva
-    `COSTO_RESERVADO_USD`. Devuelve el uso y el id de la reserva; `alcanzado` = no se reservó (id `None`)."""
-    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"abastin_tope:{empresa_id}"})
+async def _candado(sesion: AsyncSession, empresa_id: UUID) -> None:
+    """Uno por empresa y hasta el fin de la transacción, en todas las copias de la API: quien lo tiene ve el uso y las reservas
+    sin que cambien entre una lectura y la otra."""
+    await sesion.execute(_CANDADO, {"k": f"abastin_tope:{empresa_id}"})
+
+
+async def reservar(sesion: AsyncSession, empresa_id: UUID, reserva_id: UUID, maxima: Llamada) -> tuple[Uso, bool]:
+    """Aparta del tope lo más que puede costar la próxima llamada, en lugar de lo que esta pregunta tenía apartado. No reserva
+    si lo usado en el mes, lo apartado por otras preguntas y esta llamada pasarían el tope: dos preguntas en paralelo, en
+    cualquier copia de la API, no lo pasan juntas. Devuelve el uso (con `alcanzado` si no se reservó) y si se reservó."""
+    await _candado(sesion, empresa_id)
+    await liberar(sesion, reserva_id)
     actual = await uso(sesion)
+    monto = max(await costo_de(sesion, maxima), Decimal("0.000001"))
+    usado, tope = Decimal(str(actual.usado_usd)), Decimal(str(actual.tope_usd))
     en_curso = Decimal(str((await sesion.execute(_EN_CURSO)).scalar_one()))
-    if Decimal(str(actual.usado_usd)) + en_curso >= Decimal(str(actual.tope_usd)):
-        usado = float(Decimal(str(actual.usado_usd)) + en_curso)
-        return Uso(round(usado, 6), actual.tope_usd, actual.fraccion, actual.aviso, True), None
-    reserva = (
-        await sesion.execute(_RESERVAR, {"monto": COSTO_RESERVADO_USD, "segundos": VIGENCIA_RESERVA_SEGUNDOS})
-    ).scalar_one()
-    return actual, reserva
+    if usado + en_curso + monto > tope:
+        if usado + monto > tope:  # no es solo que haya otra pregunta en curso: este mes ya no cabe
+            await _avisar_alcanzado(sesion, actual)
+        return Uso(round(float(usado + en_curso), 6), actual.tope_usd, actual.fraccion, actual.aviso, True), False
+    await sesion.execute(_RESERVAR, {"id": reserva_id, "monto": monto, "segundos": VIGENCIA_RESERVA_SEGUNDOS})
+    return actual, True
 
 
 async def liberar(sesion: AsyncSession, reserva_id: UUID) -> None:
-    """Devuelve la reserva de una pregunta terminada (con respuesta o sin ella) y borra las vencidas de la empresa."""
+    """Devuelve la reserva de una pregunta y borra las vencidas de la empresa."""
     await sesion.execute(
         text("DELETE FROM abasto.reserva_ia WHERE id = :id OR vence_en <= now()"),
         {"id": reserva_id},
     )
+
+
+AbrirTransaccion = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
+
+class LibretaIA:
+    """El tope de la empresa durante una pregunta (`ia.Libreta`): la reserva de la próxima llamada y el consumo de las hechas.
+
+    Cada llamada se guarda apenas vuelve, en la misma transacción que devuelve lo apartado: el tope nunca la ve dos veces ni deja
+    de verla. Si la base falla al guardar, la reserva queda y `cerrar` lo intenta otra vez.
+    """
+
+    def __init__(self, abrir_transaccion: AbrirTransaccion, empresa_id: UUID, usuario_id: UUID) -> None:
+        self._abrir = abrir_transaccion
+        self._empresa_id = empresa_id
+        self._usuario_id = usuario_id
+        self._id = uuid4()
+        self._pendientes: list[Llamada] = []
+        self._hechas = 0
+        self.conversacion_id: UUID | None = None
+        self.ultimo_consumo: UUID | None = None
+        self.uso: Uso | None = None
+        """El de la última vez que se miró el tope."""
+        self._al_empezar: Uso | None = None
+        """Contra él se mide si esta pregunta cruzó el umbral del aviso."""
+
+    async def apartar_en(self, sesion: AsyncSession, maxima: Llamada) -> bool:
+        self.uso, reservada = await reservar(sesion, self._empresa_id, self._id, maxima)
+        self._al_empezar = self._al_empezar or self.uso
+        return reservada
+
+    async def apartar(self, maxima: Llamada) -> bool:
+        async with self._abrir() as sesion:
+            return await self.apartar_en(sesion, maxima)
+
+    async def _guardar_pendientes(self, sesion: AsyncSession) -> None:
+        assert self.conversacion_id is not None
+        hechas = self._hechas
+        for llamada in self._pendientes:
+            hechas += 1
+            self.ultimo_consumo = await guardar_consumo(sesion, self.conversacion_id, self._usuario_id, llamada, hechas)
+
+    async def anotar(self, llamada: Llamada) -> None:
+        self._pendientes.append(llamada)
+        async with self._abrir() as sesion:
+            await _candado(sesion, self._empresa_id)
+            await self._guardar_pendientes(sesion)
+            await liberar(sesion, self._id)
+        self._confirmar()
+
+    def _confirmar(self) -> None:
+        self._hechas += len(self._pendientes)
+        self._pendientes.clear()
+
+    async def cerrar(self) -> None:
+        """Termine como termine la pregunta: guarda lo pagado que falte, devuelve la reserva y avisa si se cruzó el umbral."""
+        async with self._abrir() as sesion:
+            await _candado(sesion, self._empresa_id)
+            await self._guardar_pendientes(sesion)
+            await liberar(sesion, self._id)
+        self._confirmar()
+        if self._hechas and self._al_empezar is not None:
+            async with self._abrir() as sesion:
+                await avisar_cruce(sesion, self._al_empezar, await uso(sesion))
 
 
 async def costo_de(sesion: AsyncSession, llamada: Llamada) -> Decimal:
@@ -164,50 +237,44 @@ async def guardar_pregunta(sesion: AsyncSession, conversacion_id: UUID, texto_pr
     )
 
 
-async def guardar_consumo(
-    sesion: AsyncSession, conversacion_id: UUID, usuario_id: UUID, llamadas: Sequence[Llamada]
-) -> UUID | None:
-    """Un `consumo_ia` por llamada al modelo; devuelve el de la última."""
-    ultimo: UUID | None = None
-    for intento, llamada in enumerate(llamadas, start=1):
-        ultimo = (
-            await sesion.execute(
-                text(
-                    """
-                    INSERT INTO abasto.consumo_ia (usuario_id, conversacion_id, funcion, modelo, tokens_entrada, tokens_salida,
-                                                   tokens_cache_lectura, tokens_cache_escritura, intento, stop_reason,
-                                                   costo_usd_estimado, id_solicitud_proveedor)
-                    VALUES (:u, :c, 'asesor', :modelo, :e, :s, :cl, :ce, :i, :stop, :costo, :id) RETURNING id
-                    """
-                ),
-                {
-                    "u": usuario_id,
-                    "c": conversacion_id,
-                    "modelo": llamada.modelo,
-                    "e": llamada.tokens_entrada,
-                    "s": llamada.tokens_salida,
-                    "cl": llamada.tokens_cache_lectura,
-                    "ce": llamada.tokens_cache_escritura,
-                    "i": min(intento, 32767),
-                    "stop": llamada.stop_reason,
-                    "costo": await costo_de(sesion, llamada),
-                    "id": llamada.id_solicitud,
-                },
-            )
-        ).scalar_one()
-    return ultimo
+async def guardar_consumo(sesion: AsyncSession, conversacion_id: UUID, usuario_id: UUID, llamada: Llamada, intento: int) -> UUID:
+    """El `consumo_ia` de una llamada al modelo."""
+    consumo_id: UUID = (
+        await sesion.execute(
+            text(
+                """
+                INSERT INTO abasto.consumo_ia (usuario_id, conversacion_id, funcion, modelo, tokens_entrada, tokens_salida,
+                                               tokens_cache_lectura, tokens_cache_escritura, intento, stop_reason,
+                                               costo_usd_estimado, id_solicitud_proveedor)
+                VALUES (:u, :c, 'asesor', :modelo, :e, :s, :cl, :ce, :i, :stop, :costo, :id) RETURNING id
+                """
+            ),
+            {
+                "u": usuario_id,
+                "c": conversacion_id,
+                "modelo": llamada.modelo,
+                "e": llamada.tokens_entrada,
+                "s": llamada.tokens_salida,
+                "cl": llamada.tokens_cache_lectura,
+                "ce": llamada.tokens_cache_escritura,
+                "i": min(intento, 32767),
+                "stop": llamada.stop_reason,
+                "costo": await costo_de(sesion, llamada),
+                "id": llamada.id_solicitud,
+            },
+        )
+    ).scalar_one()
+    return consumo_id
 
 
 async def guardar_respuesta(
     sesion: AsyncSession,
     conversacion_id: UUID,
-    usuario_id: UUID,
     texto_respuesta: str,
     herramientas_usadas: Sequence[str],
-    llamadas: Sequence[Llamada],
+    consumo_id: UUID | None,
 ) -> None:
-    """El consumo del turno y el mensaje de Abastín ligado a la última llamada."""
-    ultimo = await guardar_consumo(sesion, conversacion_id, usuario_id, llamadas)
+    """El mensaje de Abastín, ligado al consumo de su última llamada."""
     await sesion.execute(
         text(
             "INSERT INTO abasto.mensaje (conversacion_id, rol, contenido, datos, consumo_ia_id) "
@@ -217,7 +284,7 @@ async def guardar_respuesta(
             "c": conversacion_id,
             "t": texto_respuesta,
             "d": json.dumps({"herramientas": list(herramientas_usadas)}),
-            "consumo": ultimo,
+            "consumo": consumo_id,
         },
     )
     await sesion.execute(text("UPDATE abasto.conversacion SET ultima_actividad_en = now() WHERE id = :c"), {"c": conversacion_id})
@@ -244,6 +311,28 @@ EVENTO_TOPE_CERCANO: Final = "ia.tope_cercano"
 EVENTO_TOPE_ALCANZADO: Final = "ia.tope_alcanzado"
 
 
+async def _mes(sesion: AsyncSession) -> str:
+    return str((await sesion.execute(text("SELECT to_char(now() AT TIME ZONE 'America/Santiago', 'YYYY-MM')"))).scalar_one())
+
+
+async def _avisar_alcanzado(sesion: AsyncSession, actual: Uso) -> None:
+    """Avisa a los Administradores que el tope del mes ya no alcanza, una sola vez en el mes: a diferencia del cruce de un umbral,
+    una pregunta sin tope se puede repetir."""
+    from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415
+    from abasto_api.bd.adaptador import contexto_de_sistema_temporal  # noqa: PLC0415
+
+    proceso = f"{EVENTO_TOPE_ALCANZADO}:{await _mes(sesion)}"
+    ya_avisado = text("SELECT 1 FROM abasto.notificacion WHERE evento = :e AND agrupacion_clave = :p LIMIT 1")
+    async with contexto_de_sistema_temporal(sesion):
+        if (await sesion.execute(ya_avisado, {"e": EVENTO_TOPE_ALCANZADO, "p": proceso})).first() is not None:
+            return
+    texto = (
+        f"Abastín llegó al tope de IA de este mes ({actual.usado_usd:.2f} de {actual.tope_usd:.2f} USD): lo que queda no alcanza"
+        " para otra consulta. El resto de Abasto funciona igual."
+    )
+    await emitir_evento(sesion, EVENTO_TOPE_ALCANZADO, ContenidoEvento(proceso_id=proceso, texto=texto))
+
+
 async def avisar_cruce(sesion: AsyncSession, antes: Uso, despues: Uso) -> str | None:
     """Avisa a los Administradores al cruzar el 80 % (umbral de configuración) y el 100 % del tope del mes, una vez por cruce.
 
@@ -251,7 +340,7 @@ async def avisar_cruce(sesion: AsyncSession, antes: Uso, despues: Uso) -> str | 
     """
     from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415
 
-    mes = (await sesion.execute(text("SELECT to_char(now() AT TIME ZONE 'America/Santiago', 'YYYY-MM')"))).scalar_one()
+    mes = await _mes(sesion)
     porcentaje = round(despues.fraccion * 100)
     if despues.alcanzado and not antes.alcanzado:
         evento, texto = (

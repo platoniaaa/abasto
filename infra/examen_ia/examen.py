@@ -125,7 +125,8 @@ def main(argv: Sequence[str] | None = None, entorno: Mapping[str, str] | None = 
     if not datos.confirmo_gasto:
         print(f"Son {len(PREGUNTAS)} preguntas a una IA real con tu clave. Agrega --confirmo-gasto.", file=sys.stderr)  # noqa: T201
         return 2
-    proveedor = crear(entorno)
+    # El examen solo usa datos inventados y ninguna empresa: corre como en local, sin el modo de Gemini.
+    proveedor = crear(None, {**entorno, "ABASTO_AMBIENTE": "local", "ABASTO_GEMINI_MODO": ""})
     if proveedor is None:
         print("Revisa ABASTO_IA_PROVEEDOR, ABASTO_IA_MODELO y la clave del proveedor elegido.", file=sys.stderr)  # noqa: T201
         return 2

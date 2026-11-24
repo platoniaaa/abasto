@@ -107,6 +107,8 @@ def test_revisar_entorno_detecta(cambio: dict[str, str], esperado: str) -> None:
 
 def test_revisar_entorno_conoce_los_proveedores_de_la_api() -> None:
     assert {n: (o.variable_clave, o.modelos) for n, o in PROVEEDORES.items()} == revisar_entorno.IA
+    modos = {n: (o.variable_modo, o.variable_empresas) for n, o in PROVEEDORES.items() if o.variable_modo}
+    assert modos == revisar_entorno.MODOS
 
 
 @pytest.mark.parametrize("servicio", ["api", "trabajador", "api-gratis"])
@@ -114,8 +116,20 @@ def test_revisar_entorno_exige_la_clave_del_proveedor_elegido(servicio: str) -> 
     base = _entorno_api() | {"TRABAJADOR_EN_PROCESO": "si" if servicio == "api-gratis" else "no", "ANTHROPIC_API_KEY": ""}
     assert revisar_entorno.problemas(servicio, base) == ["falta ANTHROPIC_API_KEY"]
     gemini = base | {"ABASTO_IA_PROVEEDOR": "gemini"}
-    assert revisar_entorno.problemas(servicio, gemini) == ["falta GEMINI_API_KEY"]
-    assert revisar_entorno.problemas(servicio, gemini | {"GEMINI_API_KEY": "clave-falsa"}) == []
+    pagado = gemini | {"ABASTO_GEMINI_MODO": "pagado"}
+    assert revisar_entorno.problemas(servicio, pagado) == ["falta GEMINI_API_KEY"]
+    assert revisar_entorno.problemas(servicio, pagado | {"GEMINI_API_KEY": "clave-falsa"}) == []
+    con_clave = gemini | {"GEMINI_API_KEY": "clave-falsa"}
+    for modo in ("", "si", "gratis"):
+        [problema] = revisar_entorno.problemas(servicio, con_clave | {"ABASTO_GEMINI_MODO": modo})
+        assert problema.startswith("ABASTO_GEMINI_MODO debe valer pagado")
+    simulados = con_clave | {"ABASTO_GEMINI_MODO": "solo_simulados"}
+    empresa = "11111111-1111-4111-8111-111111111111"
+    for lista in ("", "empresa-mal-puesta", f"{empresa},", f"{empresa};{empresa}"):
+        [problema] = revisar_entorno.problemas(servicio, simulados | {"ABASTO_GEMINI_EMPRESAS_SIMULADAS": lista})
+        assert problema.startswith("ABASTO_GEMINI_EMPRESAS_SIMULADAS debe llevar") and empresa not in problema
+    for lista in (empresa, f"{empresa}, {empresa}"):
+        assert revisar_entorno.problemas(servicio, simulados | {"ABASTO_GEMINI_EMPRESAS_SIMULADAS": lista}) == []
 
 
 def test_revisar_entorno_no_repite_un_proveedor_ni_un_modelo_mal_puesto(
@@ -139,7 +153,12 @@ def test_los_blueprints_declaran_la_ia_sin_claves(archivo: str) -> None:
     datos = yaml.safe_load((RAIZ_REPO / "infra" / archivo).read_text(encoding="utf-8"))
     grupos = [g["envVars"] for g in datos.get("envVarGroups", [])] + [s["envVars"] for s in datos["services"]]
     variables = {v["key"]: v for grupo in grupos for v in grupo if "key" in v}
-    for nombre in ("ABASTO_IA_PROVEEDOR", "ABASTO_IA_MODELO", *(v for v, _ in revisar_entorno.IA.values())):
+    for nombre in (
+        "ABASTO_IA_PROVEEDOR",
+        "ABASTO_IA_MODELO",
+        *(v for v, _ in revisar_entorno.IA.values()),
+        *revisar_entorno.MODOS["gemini"],
+    ):
         assert variables[nombre].get("sync") is False and "value" not in variables[nombre]
 
 

@@ -31,7 +31,18 @@ _CLAVES_SIN_TOCAR = frozenset(
     {"type", "sdk", "modules", "debug_meta", "event_id", "timestamp", "start_timestamp", "platform", "level", "_meta"}
 )
 _CLAVES_PROHIBIDAS = frozenset(
-    {"authorization", "cookie", "cookies", "set-cookie", "query_string", "http.query", "url.query", "extra"}
+    {
+        "authorization",
+        "cookie",
+        "cookies",
+        "set-cookie",
+        "x-api-key",
+        "x-goog-api-key",
+        "query_string",
+        "http.query",
+        "url.query",
+        "extra",
+    }
 )
 """Claves que no salen en ningún lugar del evento. `extra` es de datos que agrega el código, que aquí no se necesitan."""
 _CLAVES_DE_TRAMO_PROHIBIDAS = frozenset({"db.params", "db.query.parameters"})
@@ -92,6 +103,14 @@ def _limpiar_etiquetas(etiquetas: Any) -> Any:
     return _limpiar_valor(permitidas) or None
 
 
+def _sin_variables(traza: Any) -> Any:
+    """La traza sin las variables locales de cada marco, aunque el SDK las llegara a recoger: podrían llevar una clave."""
+    if not isinstance(traza, dict) or not isinstance(traza.get("frames"), list):
+        return traza
+    marcos = [{k: v for k, v in m.items() if k != "vars"} if isinstance(m, dict) else m for m in traza["frames"]]
+    return {**traza, "frames": marcos}
+
+
 def _limpiar_excepcion(excepcion: Any) -> Any:
     """Una excepción con el texto reemplazado por su tipo (y su código, si el texto es uno); la traza de pila no cambia."""
     if not isinstance(excepcion, dict):
@@ -107,7 +126,7 @@ def _limpiar_excepcion(excepcion: Any) -> Any:
             resto["value"] = f"{tipo} [{valor}]" if isinstance(valor, str) and _FORMA_CODIGO.match(valor) else tipo
     limpio: dict[str, Any] = _limpiar_valor(resto)
     if traza is not None:
-        limpio["stacktrace"] = traza
+        limpio["stacktrace"] = _sin_variables(traza)
     return limpio
 
 
@@ -118,10 +137,19 @@ def _limpiar_excepciones(excepciones: Any) -> Any:
     return {**_limpiar_valor(resto), "values": [_limpiar_excepcion(e) for e in excepciones["values"]]}
 
 
+def _limpiar_hilos(hilos: Any) -> Any:
+    """Los hilos del proceso, con la traza de cada uno sin variables locales."""
+    if not isinstance(hilos, dict) or not isinstance(hilos.get("values"), list):
+        return _limpiar_valor(hilos)
+    valores = [{**h, "stacktrace": _sin_variables(h["stacktrace"])} if "stacktrace" in h else h for h in hilos["values"]]
+    return _limpiar_valor({**hilos, "values": valores})
+
+
 _LIMPIEZA_POR_CLAVE: dict[str, Callable[[Any], Any]] = {
     "request": _limpiar_solicitud,
     "user": _limpiar_usuario,
     "tags": _limpiar_etiquetas,
+    "threads": _limpiar_hilos,
     "exception": _limpiar_excepciones,
 }
 
@@ -131,7 +159,8 @@ def limpiar_evento(evento: dict[str, Any], pista: dict[str, Any]) -> dict[str, A
 
     - La solicitud conserva solo `url` y `method`, sin consulta ni fragmento; las cookies, cabeceras y cuerpo salen.
     - Todo texto (mensaje, migas de pan, contextos, etiquetas) sale con los correos, RUT y teléfonos enmascarados; `extra` sale.
-    - El texto de cada excepción es su tipo (`VALIDACION · <tipo>` en un error de validación); la traza de pila se conserva.
+    - El texto de cada excepción es su tipo (`VALIDACION · <tipo>` en un error de validación); la traza de pila se conserva
+      sin variables locales.
     - `user` solo lleva `id` (UUID) y las etiquetas solo las de `ETIQUETAS_PERMITIDAS`.
     """
     limpio: dict[str, Any] = {}

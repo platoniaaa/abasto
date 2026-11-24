@@ -1,5 +1,7 @@
-"""Abastín con Gemini contra un transporte HTTP falso, la elección del proveedor y los precios. Nunca sale a la red."""
+"""Abastín con Gemini contra un transporte HTTP falso, la elección del proveedor y los precios. Nunca sale de este
+equipo."""
 
+import asyncio
 import json
 import logging
 import traceback
@@ -7,6 +9,7 @@ from collections.abc import Callable, Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -16,6 +19,7 @@ from abasto_api.abastin.herramientas import DEFINICIONES
 from abasto_api.adaptadores import ia as proveedores
 from abasto_api.adaptadores.claude.conversacion import MODELO as MODELO_CLAUDE
 from abasto_api.adaptadores.claude.conversacion import ProveedorClaude
+from abasto_api.adaptadores.gemini import conversacion as gemini
 from abasto_api.adaptadores.gemini.conversacion import MAX_TOKENS, MODELO, ProveedorGemini
 
 CLAVE = "clave-falsa-de-prueba-123"
@@ -144,7 +148,8 @@ async def test_varias_herramientas_en_un_turno_vuelven_juntas_y_en_orden() -> No
         (httpx.Response(401, text="x"), ia.NO_DISPONIBLE),
         (httpx.Response(403, text="x"), ia.NO_DISPONIBLE),
         (httpx.ConnectError(f"sin red {CLAVE}"), ia.SIN_CONEXION),
-        (httpx.ReadTimeout("tarde"), ia.SIN_CONEXION),
+        (httpx.ConnectTimeout("x"), ia.SIN_CONEXION),
+        (httpx.PoolTimeout("x"), ia.SIN_CONEXION),
     ],
 )
 async def test_los_errores_son_amables_y_nunca_muestran_la_clave(
@@ -156,11 +161,89 @@ async def test_los_errores_son_amables_y_nunca_muestran_la_clave(
         await _conversar(google)
     error = capturado.value
     assert error.motivo == motivo and len(error.llamadas) == 1  # la vuelta que sí respondió se cobra
-    assert error.__cause__ is None
+    assert error.__cause__ is None and error.__context__ is None
     rastro = "".join(traceback.format_exception(error))
     assert CLAVE not in rastro + caplog.text + repr(error)
     assert all(CLAVE not in repr(r.__dict__) for r in caplog.records)
     assert len(google.pedidas) == 2  # sin reintentos ni seguir la redirección
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "falla",
+    [
+        httpx.ReadTimeout("tarde"),
+        httpx.ReadError("cortada"),
+        httpx.WriteTimeout("a medias"),
+        httpx.WriteError("a medias"),
+        httpx.RemoteProtocolError("cortada"),
+        httpx.DecodingError("ilegible"),
+    ],
+)
+async def test_una_peticion_enviada_sin_respuesta_se_cuenta_al_maximo(falla: httpx.HTTPError) -> None:
+    google = _Google(_cuerpo([_funcion("ver_tablero", {})]), falla)
+    with pytest.raises(ia.IANoDisponibleError) as capturado:
+        await _conversar(google)
+    assert capturado.value.motivo == ia.SIN_CONEXION and capturado.value.__context__ is None
+    _, perdida = capturado.value.llamadas
+    assert perdida == ia.Llamada(MODELO, len(google.pedidas[1].content), MAX_TOKENS, 0, 0, None, None)
+
+
+@pytest.mark.anyio
+async def test_lo_apartado_es_lo_que_se_envia_y_toda_la_salida() -> None:
+    google = _Google(_cuerpo([{"text": "ok"}]))
+    charla = ProveedorGemini(CLAVE, transporte=httpx.MockTransport(google)).abrir("sistema", DEFINICIONES, PREGUNTA)
+    maxima = charla.maxima()
+    await charla.pedir()
+    assert (maxima.modelo, maxima.tokens_salida) == (MODELO, MAX_TOKENS)
+    assert maxima.tokens_entrada == len(google.pedidas[0].content)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("version", "contado"),
+    [
+        (MODELO, MODELO),
+        (f"models/{MODELO}", MODELO),
+        (f"{MODELO}-001", MODELO),
+        (f"models/{MODELO}-012", MODELO),
+        (None, MODELO),
+        (f"{MODELO}-preview", f"{MODELO}-preview"),
+        (f"{MODELO}-lite-001", f"{MODELO}-lite-001"),
+        (f"{MODELO}-0001", f"{MODELO}-0001"),
+        ("gemini-3.5-pro-001", "gemini-3.5-pro-001"),
+        ("gemini-3.6-flash-001", "gemini-3.6-flash-001"),
+    ],
+)
+async def test_una_version_numerada_del_modelo_pedido_tiene_su_precio(version: str | None, contado: str) -> None:
+    [llamada] = (await _conversar(_Google(_cuerpo([{"text": "ok"}], modelVersion=version)))).llamadas
+    assert llamada.modelo == contado
+    esperado = precios.PRECIOS[MODELO][0][1] if contado == MODELO else precios.CONSERVADOR
+    assert precios.precio_de(llamada.modelo, {}, date(2026, 12, 1)) == esperado
+
+
+@pytest.mark.anyio
+async def test_por_un_socket_real_los_registros_de_httpx_y_httpcore_no_muestran_la_clave(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Contra un servidor de este equipo que corta sin responder: nivel DEBUG y la falla completa."""
+    caplog.set_level(logging.DEBUG)
+    recibido: list[bytes] = []
+
+    async def cortar(lector: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:
+        recibido.append(await lector.readuntil(b"\r\n\r\n"))
+        escritor.close()
+
+    servidor = await asyncio.start_server(cortar, "127.0.0.1", 0)
+    async with servidor:
+        puerto = servidor.sockets[0].getsockname()[1]
+        monkeypatch.setattr(gemini, "URL", f"http://127.0.0.1:{puerto}/{{modelo}}")
+        with pytest.raises(ia.IANoDisponibleError) as capturado:
+            await ProveedorGemini(CLAVE).abrir("s", [], PREGUNTA).pedir()
+    assert CLAVE.encode() in recibido[0] and capturado.value.cobrada is not None
+    assert any(r.name.startswith("httpcore") for r in caplog.records)
+    assert CLAVE not in caplog.text and all(CLAVE not in repr(r.__dict__) for r in caplog.records)
+    assert CLAVE not in "".join(traceback.format_exception(capturado.value))
 
 
 def test_el_repr_no_muestra_la_clave() -> None:
@@ -277,13 +360,53 @@ def test_claude_sigue_siendo_el_valor_por_defecto() -> None:
     for entorno in ({}, {"ABASTO_IA_PROVEEDOR": " ", "ABASTO_IA_MODELO": ""}, {"ABASTO_IA_PROVEEDOR": "Claude"}):
         elegido = proveedores.elegir(entorno)
         assert elegido is not None and elegido[1] == MODELO_CLAUDE
-        assert isinstance(proveedores.crear(entorno | {"ANTHROPIC_API_KEY": CLAVE}), ProveedorClaude)
+        assert isinstance(proveedores.crear(None, entorno | {"ANTHROPIC_API_KEY": CLAVE}), ProveedorClaude)
 
 
 def test_gemini_por_configuracion() -> None:
-    entorno = {"ABASTO_IA_PROVEEDOR": "gemini", "GEMINI_API_KEY": CLAVE}
-    assert isinstance(proveedores.crear(entorno), ProveedorGemini)
-    assert isinstance(proveedores.crear(entorno | {"ABASTO_IA_MODELO": "gemini-3.5-flash-lite"}), ProveedorGemini)
+    entorno = {"ABASTO_IA_PROVEEDOR": "gemini", "GEMINI_API_KEY": CLAVE, "ABASTO_AMBIENTE": "local"}
+    assert isinstance(proveedores.crear(None, entorno), ProveedorGemini)
+    assert isinstance(proveedores.crear(None, entorno | {"ABASTO_IA_MODELO": "gemini-3.5-flash-lite"}), ProveedorGemini)
+
+
+EMPRESA = UUID("11111111-1111-4111-8111-11111111111a")
+OTRA = UUID("22222222-2222-4222-8222-22222222222b")
+GEMINI = {"ABASTO_IA_PROVEEDOR": "gemini", "GEMINI_API_KEY": CLAVE}
+
+
+@pytest.mark.parametrize("ambiente", [{}, {"ABASTO_AMBIENTE": "pruebas"}, {"ABASTO_AMBIENTE": "produccion"}])
+def test_fuera_de_local_gemini_exige_su_modo(ambiente: dict[str, str], caplog: pytest.LogCaptureFixture) -> None:
+    proveedores._avisar.cache_clear()
+    entorno = GEMINI | ambiente | {"ABASTO_GEMINI_EMPRESAS_SIMULADAS": str(EMPRESA)}
+    assert proveedores.crear(EMPRESA, entorno) is None
+    for modo in ("", "no", "si", "gratis", "solo-simulados", CLAVE):
+        assert proveedores.crear(EMPRESA, entorno | {"ABASTO_GEMINI_MODO": modo}) is None
+    assert "ABASTO_GEMINI_MODO" in caplog.text and CLAVE not in caplog.text
+    for empresa in (EMPRESA, OTRA):
+        assert isinstance(proveedores.crear(empresa, entorno | {"ABASTO_GEMINI_MODO": " Pagado "}), ProveedorGemini)
+        assert isinstance(proveedores.crear(empresa, ambiente | {"ANTHROPIC_API_KEY": CLAVE}), ProveedorClaude)
+
+
+@pytest.mark.parametrize("ambiente", ["produccion", "local"])
+def test_solo_simulados_admite_solo_las_empresas_de_la_lista(ambiente: str) -> None:
+    entorno = GEMINI | {"ABASTO_GEMINI_MODO": "solo_simulados", "ABASTO_AMBIENTE": ambiente}
+    for lista in (f"{EMPRESA}", f" {str(EMPRESA).upper()} , 33333333-3333-4333-8333-333333333333"):
+        con_lista = entorno | {"ABASTO_GEMINI_EMPRESAS_SIMULADAS": lista}
+        assert isinstance(proveedores.crear(EMPRESA, con_lista), ProveedorGemini)
+        assert proveedores.crear(OTRA, con_lista) is None
+        assert proveedores.crear(None, con_lista) is None
+
+
+@pytest.mark.parametrize(
+    "lista", [None, "", " ", ",", "*", "todas", f"{EMPRESA},", f"{EMPRESA},x", f"{EMPRESA} {OTRA}", f"{{{EMPRESA}}}", EMPRESA.hex]
+)
+def test_una_lista_vacia_o_con_un_error_no_admite_a_nadie(lista: str | None, caplog: pytest.LogCaptureFixture) -> None:
+    proveedores._avisar.cache_clear()
+    entorno = GEMINI | {"ABASTO_GEMINI_MODO": "solo_simulados", "ABASTO_AMBIENTE": "produccion"}
+    if lista is not None:
+        entorno["ABASTO_GEMINI_EMPRESAS_SIMULADAS"] = lista
+    assert proveedores.crear(EMPRESA, entorno) is None
+    assert "ABASTO_GEMINI_EMPRESAS_SIMULADAS" in caplog.text and str(EMPRESA) not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -307,5 +430,5 @@ def test_configuracion_invalida_no_crea_proveedor_ni_registra_valores(
 ) -> None:
     proveedores._avisar.cache_clear()
     with caplog.at_level(logging.WARNING, logger="abasto_api.adaptadores.ia"):
-        assert proveedores.crear(entorno) is None
+        assert proveedores.crear(None, entorno) is None
     assert CLAVE not in caplog.text

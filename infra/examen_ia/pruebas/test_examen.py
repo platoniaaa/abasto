@@ -32,6 +32,9 @@ class _Charla:
     def __init__(self, falsa: _Falsa) -> None:
         self.falsa, self.entregado = falsa, False
 
+    def maxima(self) -> Llamada:
+        return LLAMADA
+
     async def pedir(self) -> Turno:
         if self.falsa.falla:
             raise IANoDisponibleError(FALLO)

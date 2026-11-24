@@ -68,6 +68,12 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      # Obligatoria con gemini: pagado (facturación activa, todas las empresas) o solo_simulados (cuota gratis, solo las empresas de la
+      # lista). Sin ella, o con la lista vacía o mala, Gemini no se usa. docs/operacion/puesta-en-linea.md §9 bis.
+      - key: ABASTO_GEMINI_MODO
+        sync: false
+      - key: ABASTO_GEMINI_EMPRESAS_SIMULADAS
+        sync: false
       - key: ABASTO_CANALES_PROVEEDOR
         sync: false
       - key: WHATSAPP_TOKEN

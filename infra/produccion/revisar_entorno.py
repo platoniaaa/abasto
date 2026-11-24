@@ -106,8 +106,13 @@ IA: dict[str, tuple[str, frozenset[str]]] = {
     "claude": ("ANTHROPIC_API_KEY", frozenset({"claude-sonnet-5-5", "claude-opus-5-5"})),
     "gemini": ("GEMINI_API_KEY", frozenset({"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"})),
 }
+# Fuera de local y CI la API no usa Gemini sin su modo: `pagado` (el fundador confirma que el proyecto tiene facturación activa) o
+# `solo_simulados` (cuota gratis: solo las empresas de la lista, con datos inventados).
+MODOS = {"gemini": ("ABASTO_GEMINI_MODO", "ABASTO_GEMINI_EMPRESAS_SIMULADAS")}
+ID_EMPRESA = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 AVISO_GEMINI = (
-    "gemini: usa una clave de un proyecto con facturación activa. Con la cuota gratis Google usa lo enviado para mejorar sus"
+    "gemini: con empresas reales, modo pagado y una clave de un proyecto con facturación activa. Con la cuota gratis"
+    " Google usa lo enviado para mejorar sus"
     " productos y puede revisarlo una persona: solo datos inventados (docs/operacion/puesta-en-linea.md §9 bis)"
 )
 DOMINIO_CORREO = "abastoapp.cl"
@@ -151,6 +156,16 @@ def _problemas_ia(entorno: Mapping[str, str]) -> list[str]:
         hallados.append(f"{variable} todavía tiene un marcador (<...>): pega el valor real")
     elif not (clave.isascii() and clave.isprintable()):
         hallados.append(f"{variable} tiene caracteres que no van en una clave: vuelve a copiarla")
+    if proveedor_ia(entorno) in MODOS:
+        variable_modo, variable_empresas = MODOS[proveedor_ia(entorno)]
+        modo = entorno.get(variable_modo, "").strip().lower()
+        ids = [x.strip().lower() for x in entorno.get(variable_empresas, "").split(",")]
+        if modo not in ("pagado", "solo_simulados"):
+            hallados.append(
+                f"{variable_modo} debe valer pagado (proyecto con facturación activa) o solo_simulados (cuota gratis)"
+            )
+        elif modo == "solo_simulados" and not all(ID_EMPRESA.fullmatch(x) for x in ids):
+            hallados.append(f"{variable_empresas} debe llevar los ids de las empresas de prueba, separados por comas")
     modelo = entorno.get("ABASTO_IA_MODELO", "").strip()
     if modelo and modelo not in modelos:
         hallados.append(f"ABASTO_IA_MODELO debe quedar vacía o ser uno de: {', '.join(sorted(modelos))}")

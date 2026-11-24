@@ -3,6 +3,7 @@
 La clave se lee de `ANTHROPIC_API_KEY` en el entorno y nunca se escribe en ningún lado.
 """
 
+import json
 from collections.abc import Sequence
 from typing import Any, Final, Protocol
 
@@ -30,6 +31,10 @@ MODELO: Final = "claude-sonnet-5-5"
 MODELOS: Final = frozenset({MODELO, "claude-opus-5-5"})
 """Los que acepta `ABASTO_IA_MODELO`: con precio oficial verificado (docs/operacion/verificaciones-arranque.md, 4-CLAUDE)."""
 MAX_TOKENS: Final = 4096
+SEGUNDOS_ESPERA: Final = 90
+_SIN_ENVIAR: Final = frozenset({"ConnectError", "ConnectTimeout", "PoolTimeout", "UnsupportedProtocol"})
+"""Por nombre: el SDK trae su propia copia del cliente HTTP (`httpx2`), que la API no declara.
+Fallas anteriores a enviar la petición: no se cobran. Cualquier otra (esperando la respuesta, cortada) pudo cobrarse."""
 
 
 class ClienteClaude(Protocol):
@@ -39,26 +44,52 @@ class ClienteClaude(Protocol):
     def messages(self) -> Any: ...
 
 
-def _llamada(respuesta: Any, modelo: str) -> Llamada:
-    """Un cliente sin `usage` (los falsos de las pruebas) cuenta 0."""
+def _llamada(respuesta: Any, maxima: Llamada) -> Llamada:
+    """El uso informado. Sin uso de entrada o de salida, esa parte se cuenta al máximo, nunca cero."""
     uso = getattr(respuesta, "usage", None)
 
     def tokens(nombre: str) -> int:
-        return int(getattr(uso, nombre, 0) or 0)
+        valor = getattr(uso, nombre, None)
+        return valor if isinstance(valor, int) and not isinstance(valor, bool) and valor > 0 else 0
 
+    entrada, lectura, escritura = (tokens(n) for n in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+    sin_entrada = entrada + lectura + escritura == 0
     return Llamada(
-        modelo=str(getattr(respuesta, "model", None) or modelo),
-        tokens_entrada=tokens("input_tokens"),
-        tokens_salida=tokens("output_tokens"),
-        tokens_cache_lectura=tokens("cache_read_input_tokens"),
-        tokens_cache_escritura=tokens("cache_creation_input_tokens"),
+        modelo=str(getattr(respuesta, "model", None) or maxima.modelo),
+        tokens_entrada=maxima.tokens_entrada if sin_entrada else entrada,
+        tokens_salida=maxima.tokens_salida if sin_entrada else tokens("output_tokens") or maxima.tokens_salida,
+        tokens_cache_lectura=lectura,
+        tokens_cache_escritura=escritura,
         stop_reason=getattr(respuesta, "stop_reason", None),
         id_solicitud=getattr(respuesta, "id", None) if isinstance(getattr(respuesta, "id", None), str) else None,
     )
 
 
 def crear_cliente(clave: str) -> ClienteClaude:
-    return anthropic.AsyncAnthropic(api_key=clave)
+    """Sin reintentos del SDK: cada intento puede cobrarse y la reserva del tope cubre uno."""
+    return anthropic.AsyncAnthropic(api_key=clave, max_retries=0, timeout=SEGUNDOS_ESPERA)
+
+
+def _plano(objeto: Any) -> Any:
+    """Los bloques que devuelve el SDK (pydantic) o un cliente falso, para medir lo que se enviará."""
+    if hasattr(objeto, "model_dump"):
+        return objeto.model_dump(mode="json")
+    return vars(objeto) if hasattr(objeto, "__dict__") else str(objeto)
+
+
+def _motivo(error: anthropic.APIError) -> str:
+    if isinstance(error, anthropic.AuthenticationError | anthropic.PermissionDeniedError):
+        return NO_DISPONIBLE
+    if isinstance(error, anthropic.RateLimitError):
+        return CON_DEMANDA
+    return SIN_CONEXION if isinstance(error, anthropic.APIConnectionError) else FALLO
+
+
+def _pudo_cobrarse(error: anthropic.APIError) -> bool:
+    """Un código de error no se cobra; una conexión que se perdió después de enviar, o una respuesta ilegible, quizás sí."""
+    if isinstance(error, anthropic.APIConnectionError):
+        return type(error.__cause__).__name__ not in _SIN_ENVIAR
+    return not isinstance(error, anthropic.APIStatusError)
 
 
 def _texto(contenido: Sequence[Any]) -> str:
@@ -80,7 +111,12 @@ class _CharlaClaude:
         self._herramientas = herramientas
         self._historia = list(mensajes)
 
-    async def _enviar(self) -> Any:
+    def maxima(self) -> Llamada:
+        enviado = {"system": self._sistema, "tools": self._herramientas, "messages": self._historia}
+        contenido = json.dumps(enviado, ensure_ascii=False, default=_plano).encode()
+        return Llamada(self._modelo, len(contenido), MAX_TOKENS, 0, 0, None, None)
+
+    async def _enviar(self, maxima: Llamada) -> Any:
         try:
             return await self._cliente.messages.create(
                 model=self._modelo,
@@ -90,18 +126,14 @@ class _CharlaClaude:
                 messages=self._historia,
                 output_config={"effort": "medium"},
             )
-        except anthropic.AuthenticationError as error:
-            raise IANoDisponibleError(NO_DISPONIBLE) from error
-        except anthropic.RateLimitError as error:
-            raise IANoDisponibleError(CON_DEMANDA) from error
-        except anthropic.APIConnectionError as error:
-            raise IANoDisponibleError(SIN_CONEXION) from error
-        except anthropic.APIStatusError as error:
-            raise IANoDisponibleError(FALLO) from error
+        except anthropic.APIError as error:
+            falla = IANoDisponibleError(_motivo(error), maxima if _pudo_cobrarse(error) else None)
+        raise falla  # fuera del `except`: el error del SDK lleva la petición con la clave y no queda como contexto
 
     async def pedir(self) -> Turno:
-        respuesta = await self._enviar()
-        llamada = _llamada(respuesta, self._modelo)
+        maxima = self.maxima()
+        respuesta = await self._enviar(maxima)
+        llamada = _llamada(respuesta, maxima)
         if respuesta.stop_reason == "refusal":
             return Turno("bloqueada", llamada)
         if respuesta.stop_reason != "tool_use":

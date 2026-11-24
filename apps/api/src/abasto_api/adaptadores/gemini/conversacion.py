@@ -37,9 +37,11 @@ MODELOS: Final = frozenset({MODELO, "gemini-3.6-flash", "gemini-3.5-flash-lite"}
 MAX_TOKENS: Final = 8192
 """El tope de salida de Gemini incluye el razonamiento, por eso es mayor que el de Claude."""
 SEGUNDOS_ESPERA: Final = 45
-"""Por vuelta: con 6 vueltas queda bajo la vigencia de la reserva del tope (300 s)."""
+"""Por vuelta, sin datos del proveedor. El plazo de toda la pregunta es `ia.PLAZO_SEGUNDOS`."""
 URL: Final = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
 
+_SIN_ENVIAR: Final = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
+"""Fallas anteriores a enviar la petición: no se cobran. Cualquier otra (esperando la respuesta, cortada) pudo cobrarse."""
 _BLOQUEOS: Final = frozenset({"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "LANGUAGE"})
 _TIPOS: Final[Mapping[str, tuple[type, ...]]] = {
     "string": (str,),
@@ -87,12 +89,25 @@ def _entero(valor: Any) -> int:
     return valor if isinstance(valor, int) and not isinstance(valor, bool) and valor > 0 else 0
 
 
+def _maxima(modelo: str, bytes_enviados: int, termino: str | None = None) -> Llamada:
+    return Llamada(modelo, bytes_enviados, MAX_TOKENS, 0, 0, termino, None)
+
+
+def _modelo_de(version: Any, pedido: str) -> str:
+    """El modelo que respondió. Una versión numerada del pedido (`-001`) tiene su mismo precio; cualquier otra variante conserva
+    su nombre y, si no tiene precio, se cuenta al conservador."""
+    if not isinstance(version, str) or not version:
+        return pedido
+    nombre = version.removeprefix("models/")
+    return pedido if re.fullmatch(re.escape(pedido) + r"-\d{3}", nombre) else nombre
+
+
 def _llamada(datos: Mapping[str, Any], modelo: str, termino: str | None, bytes_enviados: int) -> Llamada:
     """El uso informado. `promptTokenCount` ya incluye la caché; se cobran como salida candidatos y razonamiento. Sin uso en
     la respuesta se cuenta un máximo (un token por byte enviado y toda la salida permitida), nunca cero."""
     uso = datos.get("usageMetadata")
     uso = uso if isinstance(uso, dict) else {}
-    version, solicitud = datos.get("modelVersion"), datos.get("responseId")
+    solicitud = datos.get("responseId")
     total_entrada = _entero(uso.get("promptTokenCount")) + _entero(uso.get("toolUsePromptTokenCount"))
     if total_entrada == 0:
         entrada, cache, salida = bytes_enviados, 0, MAX_TOKENS
@@ -102,7 +117,7 @@ def _llamada(datos: Mapping[str, Any], modelo: str, termino: str | None, bytes_e
         informada = _entero(uso.get("candidatesTokenCount")) + _entero(uso.get("thoughtsTokenCount"))
         salida = max(informada, _entero(uso.get("totalTokenCount")) - total_entrada)
     return Llamada(
-        modelo=version.removeprefix("models/") if isinstance(version, str) and version else modelo,
+        modelo=_modelo_de(datos.get("modelVersion"), modelo),
         tokens_entrada=entrada,
         tokens_salida=salida,
         tokens_cache_lectura=cache,
@@ -136,18 +151,30 @@ class _CharlaGemini:
         if herramientas:
             self._cuerpo["tools"] = [{"functionDeclarations": [_declaracion(h) for h in herramientas]}]
 
-    async def _enviar(self) -> tuple[dict[str, Any], int]:
-        contenido = json.dumps({**self._cuerpo, "contents": self._contenidos}, ensure_ascii=False).encode()
+    def _contenido(self) -> bytes:
+        return json.dumps({**self._cuerpo, "contents": self._contenidos}, ensure_ascii=False).encode()
+
+    def maxima(self) -> Llamada:
+        return _maxima(self._modelo, len(self._contenido()))
+
+    async def _publicar(self, contenido: bytes) -> httpx.Response | bool:
+        """La respuesta o, si falló, si la petición pudo alcanzar a salir. El error de httpx (lleva la petición con la clave en
+        sus cabeceras) muere aquí: no queda ni como contexto del que ve quien llama."""
         try:
             async with httpx.AsyncClient(transport=self._transporte, timeout=SEGUNDOS_ESPERA) as cliente:
-                respuesta = await cliente.post(
+                return await cliente.post(
                     URL.format(modelo=self._modelo),
                     content=contenido,
                     headers={"x-goog-api-key": self._clave, "Content-Type": "application/json"},
                 )
-        except httpx.HTTPError:
-            # `from None`: ni la petición (con la clave) ni el detalle del proveedor quedan colgando del error.
-            raise IANoDisponibleError(SIN_CONEXION) from None
+        except httpx.HTTPError as error:
+            return not isinstance(error, _SIN_ENVIAR)
+
+    async def _enviar(self) -> tuple[dict[str, Any], int]:
+        contenido = self._contenido()
+        respuesta = await self._publicar(contenido)
+        if isinstance(respuesta, bool):
+            raise IANoDisponibleError(SIN_CONEXION, _maxima(self._modelo, len(contenido)) if respuesta else None)
         if respuesta.status_code in (401, 403):
             raise IANoDisponibleError(NO_DISPONIBLE)
         if respuesta.status_code == 429:
