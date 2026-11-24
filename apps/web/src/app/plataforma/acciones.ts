@@ -33,6 +33,7 @@ const LISTO: Record<string, string> = {
   activar: "Plan activado.",
   descartar: "Solicitud descartada.",
   confirmar_transferencia: "Transferencia confirmada. Le avisamos al cliente.",
+  corregir_transferencia: "Monto guardado. Les avisamos a los Administradores.",
 };
 
 /** Avanza una solicitud: agendar, integrar, activar o descartar (01 RF-ADM-011 y RF-ADM-012). */
@@ -48,6 +49,14 @@ export async function avanzarSolicitud(id: string, revision: number, paso: strin
       limite_usuarios: entero(datos, "limite_usuarios"),
       motivo: texto(datos, "motivo"),
     };
+  if (paso === "corregir_transferencia") {
+    await exigirCodigo(datos, destino);
+    cuerpo = {
+      precio_acordado_clp: texto(datos, "precio_acordado_clp") ?? "",
+      puesta_en_marcha_uf: texto(datos, "puesta_en_marcha_uf") ?? undefined,
+      motivo: texto(datos, "motivo") ?? "",
+    };
+  }
   const r = await llamarApi(`/api/v1/plataforma/solicitudes_plan_pago/${id}/${paso}`, { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() });
   volver(destino, r, LISTO[paso] ?? "Listo.");
 }
@@ -128,12 +137,16 @@ export async function guardarPrecios(datos: FormData) {
     puesta_en_marcha_uf: uf(datos, `${c}_puesta_en_marcha_uf`) ?? 0,
     puesta_en_marcha_gratis_anual: datos.get(`${c}_gratis_anual`) === "1",
   });
+  const campos = ["banco", "tipo_cuenta", "numero", "titular", "rut", "correo"].map((c) => [c, texto(datos, `cuenta_${c}`)] as const).filter(([, v]) => v !== null);
+  const cuenta = campos.length > 0 ? Object.fromEntries(campos) : null;
   const r = await llamarApi("/api/v1/plataforma/precios", {
     metodo: "PUT",
     cuerpo: {
       pago: plan("pago"),
       corporativo: plan("corporativo"),
-      transferencia_datos: texto(datos, "transferencia_datos"),
+      transferencia_cuenta: cuenta,
+      // El texto de antes se conserva hasta que se cargue la cuenta por campo.
+      transferencia_datos: cuenta ? null : texto(datos, "transferencia_texto"),
       transferencia_plazo_confirmacion_dias: entero(datos, "transferencia_plazo_confirmacion_dias") ?? 5,
       enlace_agenda: texto(datos, "enlace_agenda"),
       motivo: texto(datos, "motivo") ?? "",

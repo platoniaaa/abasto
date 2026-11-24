@@ -34,9 +34,32 @@ SIN_PRECIO: Final = {
 """Lo que se muestra de un plan sin precio fijado: Corporativo «a conversar»."""
 CAMPOS_PLAN: Final = ("mensual_uf", "sucursal_adicional_uf", "puesta_en_marcha_uf", "puesta_en_marcha_gratis_anual")
 UF_MAXIMO: Final = Decimal(1000)
+DIGITOS_MINIMOS_CUENTA: Final = 3
 
-_CON_BANCO: Final = re.compile(r"banco[ \t]*:?[ \t]*\w", re.IGNORECASE)
-_CON_CUENTA: Final = re.compile(r"(?:\b(?:cuenta|cta|n[uú]mero)|\bn[°º])[^\n;]*\d{3}", re.IGNORECASE)
+CAMPOS_CUENTA: Final = (
+    ("banco", "Banco"),
+    ("tipo_cuenta", "Tipo de cuenta"),
+    ("numero", "Número de cuenta"),
+    ("titular", "Titular"),
+    ("rut", "RUT"),
+    ("correo", "Correo"),
+)
+"""Los datos de la cuenta, por campo. Es el valor (un objeto) de la clave `transferencia_datos`; antes era un texto libre."""
+_LINEA: Final = re.compile(r"\s*([\w°º. ]{2,30}):\s*(\S.*)")
+_ETIQUETAS: Final = (
+    ("rut", "rut"),
+    ("banco", "banco"),
+    ("tipo", "tipo_cuenta"),
+    ("cuenta", "numero"),
+    ("cta", "numero"),
+    ("n°", "numero"),
+    ("nº", "numero"),
+    ("número", "numero"),
+    ("numero", "numero"),
+    ("titular", "titular"),
+    ("nombre", "titular"),
+    ("correo", "correo"),
+)
 
 _VIGENTE = text("SELECT app.configuracion_vigente(:clave)")
 
@@ -45,9 +68,37 @@ async def valor(sesion: AsyncSession, clave: str) -> Any:
     return (await sesion.execute(_VIGENTE, {"clave": clave})).scalar()
 
 
-def transferencia_usable(datos: str | None) -> bool:
-    """Si los datos que cargó el fundador traen lo mínimo para transferir: el banco y el número de la cuenta."""
-    return bool(datos and _CON_BANCO.search(datos) and _CON_CUENTA.search(datos))
+def _campos(datos: object) -> dict[str, str]:
+    """Los campos de la cuenta: del objeto guardado o, del texto de antes, solo las líneas `Etiqueta: valor` conocidas."""
+    if isinstance(datos, dict):
+        return {campo: str(datos[campo]) for campo, _ in CAMPOS_CUENTA if datos.get(campo)}
+    campos: dict[str, str] = {}
+    for linea in str(datos or "").replace(";", "\n").splitlines():
+        partes = _LINEA.fullmatch(linea)
+        etiqueta = partes.group(1).strip().lower() if partes else ""
+        campo = next((c for inicio, c in _ETIQUETAS if etiqueta.startswith(inicio)), None)
+        if partes and campo:
+            campos.setdefault(campo, partes.group(2).strip())
+    return campos
+
+
+def cuenta_de_transferencia(datos: object) -> dict[str, str] | None:
+    """La cuenta por campo si trae lo mínimo para transferir, banco y número de cuenta; si no, `None`."""
+    campos = _campos(datos)
+    con_banco = any(c.isalnum() for c in campos.get("banco", ""))
+    con_numero = sum(c.isdigit() for c in campos.get("numero", "")) >= DIGITOS_MINIMOS_CUENTA
+    return campos if con_banco and con_numero else None
+
+
+def transferencia_usable(datos: object) -> bool:
+    return cuenta_de_transferencia(datos) is not None
+
+
+def texto_transferencia(datos: object) -> str | None:
+    """Lo que lee el cliente: una línea por campo cargado, o el texto de antes tal cual."""
+    if not isinstance(datos, dict):
+        return str(datos) if datos else None
+    return "\n".join(f"{nombre}: {datos[campo]}" for campo, nombre in CAMPOS_CUENTA if datos.get(campo)) or None
 
 
 async def vigentes(sesion: AsyncSession) -> dict[str, Any]:
@@ -56,9 +107,11 @@ async def vigentes(sesion: AsyncSession) -> dict[str, Any]:
     if precios is None:
         raise RuntimeError(f"Falta la clave {CLAVE_PRECIOS} en configuracion_plataforma")
     precios = {**precios, "planes": {codigo: dict(SIN_PRECIO) for codigo in PLANES_OBLIGATORIOS} | precios["planes"]}
+    transferencia = await valor(sesion, CLAVE_TRANSFERENCIA)
     return {
         "precios": precios,
-        "transferencia_datos": await valor(sesion, CLAVE_TRANSFERENCIA),
+        "transferencia_datos": texto_transferencia(transferencia),
+        "transferencia_cuenta": cuenta_de_transferencia(transferencia),
         "transferencia_plazo_confirmacion_dias": await valor(sesion, CLAVE_PLAZO_TRANSFERENCIA),
         "enlace_agenda": await valor(sesion, CLAVE_AGENDA),
         "revision": await revision(sesion),
@@ -116,11 +169,17 @@ async def _insertar(sesion: AsyncSession, clave: str, nuevo: object, motivo: str
     )
 
 
+_HAY_POR_CONFIRMAR = text(
+    "SELECT 1 FROM abasto.solicitud_plan_pago WHERE estado = 'activo' AND transferencia_confirmar_antes_de IS NOT NULL "
+    "AND transferencia_confirmada_en IS NULL LIMIT 1"
+)
+
+
 async def guardar(
     sesion: AsyncSession,
     *,
     planes: dict[str, dict[str, Any]],
-    transferencia_datos: str | None,
+    transferencia: dict[str, str] | str | None,
     plazo_dias: int,
     enlace_agenda: str | None,
     motivo: str,
@@ -139,16 +198,22 @@ async def guardar(
     precios = validar_precios(planes)
     cambios = {
         CLAVE_PRECIOS: precios,
-        CLAVE_TRANSFERENCIA: (transferencia_datos or "").strip() or None,
+        CLAVE_TRANSFERENCIA: transferencia or None,
         CLAVE_PLAZO_TRANSFERENCIA: plazo_dias,
         CLAVE_AGENDA: (enlace_agenda or "").strip() or None,
     }
     actuales = {
         CLAVE_PRECIOS: antes["precios"],
-        CLAVE_TRANSFERENCIA: antes["transferencia_datos"],
+        CLAVE_TRANSFERENCIA: await valor(sesion, CLAVE_TRANSFERENCIA),
         CLAVE_PLAZO_TRANSFERENCIA: antes["transferencia_plazo_confirmacion_dias"],
         CLAVE_AGENDA: antes["enlace_agenda"],
     }
+    if transferencia_usable(actuales[CLAVE_TRANSFERENCIA]) and not transferencia_usable(transferencia):
+        if (await sesion.execute(_HAY_POR_CONFIRMAR)).first() is not None:
+            raise ErrorAbasto(
+                CodigoError.TRANSICION_NO_PERMITIDA,
+                mensaje="Hay transferencias por confirmar: los clientes necesitan tu cuenta. Cámbiala, no la borres.",
+            )
     cambiadas = [clave for clave, nuevo in cambios.items() if nuevo != actuales[clave]]
     for clave in cambiadas:
         await _insertar(sesion, clave, cambios[clave], motivo)
@@ -167,10 +232,11 @@ async def guardar(
 
 
 def _auditable(v: dict[str, Any]) -> dict[str, Any]:
-    """Las cuatro condiciones, con los datos de transferencia y la agenda que ve el cliente al contratar."""
+    """Las cuatro condiciones, con los datos de transferencia y la agenda que ve el cliente al contratar. La auditoría no guarda
+    correos: el de la cuenta va como «[correo]»."""
     return {
         "precios": v["precios"],
-        "transferencia_datos": v["transferencia_datos"],
+        "transferencia_datos": v["transferencia_datos"] and re.sub(r"\S*@\S*", "[correo]", v["transferencia_datos"]),
         "plazo": v["transferencia_plazo_confirmacion_dias"],
         "enlace_agenda": v["enlace_agenda"],
     }

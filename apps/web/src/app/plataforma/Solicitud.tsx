@@ -1,11 +1,16 @@
 import Link from "next/link";
 
 import { ESTADO_SOLICITUD, MOTIVO_DESCARTE, type SolicitudPanel, fecha, plan } from "../../lib/plataforma";
+import { CampoCodigo } from "../CampoCodigo";
 import { anotarSolicitud, avanzarSolicitud } from "./acciones";
+import { PrecioAcordado } from "./PrecioAcordado";
 
 /** Una solicitud de plan Pago con solo las acciones de su estado (01 RF-ADM-010.CA4 y RF-ADM-011). */
 export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel; destino: string; conEmpresa?: boolean }) {
   const paso = (nombre: string) => avanzarSolicitud.bind(null, s.id, s.revision, nombre, destino);
+  const anual = s.periodicidad === "anual";
+  const corregible = s.estado === "activo" && !s.transferencia_confirmada_en && (s.transferencia_pendiente || !conEmpresa);
+  const corregir = s.transferencia_pendiente ? "Corregir el monto" : "Volver a pedir la transferencia";
   const abierta = ["solicitada", "llamada_agendada", "integrando"].includes(s.estado);
   return (
     <article className="ficha-solicitud" aria-label={`Solicitud de ${s.empresa}`}>
@@ -48,6 +53,27 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
           </button>
         </form>
       )}
+      {corregible && (
+        <details>
+          <summary className="sec">{corregir}</summary>
+          <form action={paso("corregir_transferencia")} aria-label={corregir}>
+            {!s.transferencia_pendiente && <p className="sec sin-margen">Para una empresa que volvió de factura a transferencia: abre un plazo nuevo para pagar.</p>}
+            <PrecioAcordado id={`cp-${s.id}`} anual={anual} inicial={s.condiciones?.precio_acordado_clp} />
+            <div className="campo">
+              <label htmlFor={`cu-${s.id}`}>Puesta en marcha por pagar (UF)</label>
+              <input id={`cu-${s.id}`} name="puesta_en_marcha_uf" type="number" min={0} step="0.01" defaultValue={s.condiciones?.puesta_en_marcha_a_pagar_uf ?? 0} />
+            </div>
+            <div className="campo">
+              <label htmlFor={`cm-${s.id}`}>Motivo</label>
+              <input id={`cm-${s.id}`} name="motivo" required minLength={3} maxLength={300} />
+            </div>
+            <CampoCodigo id={`cc-${s.id}`} ayuda="Cambiar el monto pide el código de tu segunda clave. Les avisamos a los Administradores." />
+            <button className="btn sec2 peq" type="submit">
+              {corregir}
+            </button>
+          </form>
+        </details>
+      )}
       {(s.estado === "solicitada" || s.estado === "llamada_agendada") && (
         <form action={paso("agendar")}>
           <div className="campo">
@@ -68,10 +94,8 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
       )}
       {s.estado === "integrando" && (
         <form action={paso("activar")} aria-label="Activar el plan elegido">
-          <div className="campo">
-            <label htmlFor={`p-${s.id}`}>Precio mensual acordado (CLP sin IVA{s.periodicidad === "anual" ? "; se cobran 12 meses" : ""})</label>
-            <input id={`p-${s.id}`} name="precio_acordado_clp" type="number" min={0} step={1} required />
-          </div>
+          <PrecioAcordado id={`p-${s.id}`} anual={anual} />
+          {s.condiciones?.puesta_en_marcha_a_pagar_uf ? <p className="sec sin-margen">Más {s.condiciones.puesta_en_marcha_a_pagar_uf} UF + IVA de puesta en marcha.</p> : null}
           <div className="campo">
             <label htmlFor={`c-${s.id}`}>Forma de cobro</label>
             <select id={`c-${s.id}`} name="forma_cobro" required defaultValue="transferencia">

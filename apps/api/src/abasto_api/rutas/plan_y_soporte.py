@@ -187,9 +187,10 @@ async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[Cla
         )
     resumen = texto_condiciones(cuerpo.plan_codigo, cuerpo.periodicidad, hecha["condiciones"])
     if hecha["estado"] == "activo":
-        detalle = f"{resumen}. El plan ya está activo; falta confirmar el pago por transferencia."
-        if hecha["transferencia_datos"]:
-            detalle += f"\n\nDatos para transferir:\n{hecha['transferencia_datos']}"
+        detalle = (
+            f"{resumen}. El plan ya está activo; falta confirmar el pago por transferencia: los datos para transferir están en "
+            "Plan y soporte."
+        )
         titulos = ("Nueva contratación por confirmar", "Contrataste Abasto")
     else:
         if cuerpo.fecha_puesta_en_marcha:

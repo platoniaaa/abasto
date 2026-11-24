@@ -412,6 +412,39 @@ async def test_a_una_empresa_suspendida_no_se_le_recuerda_el_pago(escenario) -> 
     assert len(_destinatarios(adaptador, "recordatorio_pago")) == 2
 
 
+async def test_una_transferencia_reabierta_se_recuerda_desde_que_se_reabrio(escenario) -> None:
+    a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)
+    solicitud = _solicitud_activa(escenario.admin, a.id, False)
+    adaptador = AdaptadorFalso()
+    await pasada_diaria(motor, adaptador, opciones, "t1", OCHO_DE_LA_MANANA + timedelta(days=7))
+    assert len(_destinatarios(adaptador, "recordatorio_pago")) == 2  # la etapa 7 ya salió
+    reabierta = OCHO_DE_LA_MANANA + timedelta(days=20)
+    ejecutar_sql(
+        escenario.admin,
+        "UPDATE abasto.solicitud_plan_pago SET condiciones = condiciones || %s::jsonb WHERE id = %s",
+        json.dumps({"transferencia_reabierta_en": reabierta.isoformat()}),
+        solicitud,
+    )
+    await pasada_diaria(motor, adaptador, opciones, "t2", reabierta + timedelta(days=1))
+    assert len(_destinatarios(adaptador, "recordatorio_pago")) == 2  # recién reabierta: todavía no
+    await pasada_diaria(motor, adaptador, opciones, "t3", reabierta + timedelta(days=7))
+    assert len(_destinatarios(adaptador, "recordatorio_pago")) == 4
+
+
+async def test_los_datos_de_transferencia_por_campo_van_en_el_correo(escenario) -> None:
+    a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)
+    ejecutar_sql(
+        escenario.admin,
+        "INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) "
+        "VALUES ('transferencia_datos', %s::jsonb, now(), 'prueba')",
+        json.dumps({"banco": "Banco de Prueba", "numero": "000123", "titular": None}),
+    )
+    pendiente = _solicitud_activa(escenario.admin, a.id, False)
+    adaptador = AdaptadorFalso()
+    await ejecutar_evento(motor, adaptador, opciones, _evento(escenario, "contratacion_transferencia", pendiente), "t1")
+    assert "Banco: Banco de Prueba · Número de cuenta: 000123\n" in adaptador.mensajes[0].texto
+
+
 async def test_la_renovacion_anual_usa_el_precio_y_el_plan_vigentes(escenario) -> None:
     """Lo acordado al activar es el primer pago; si después cambió el precio o el plan, la renovación va por lo vigente."""
     a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)

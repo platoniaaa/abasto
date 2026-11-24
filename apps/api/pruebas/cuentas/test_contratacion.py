@@ -10,9 +10,11 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from utiles_correo import REMITENTE
 
-from abasto_api.correo.buzon import RegistroBuzon, listar_mensajes
-from abasto_api.plataforma import precios
+from abasto_api.correo.buzon import BuzonArchivos, RegistroBuzon, listar_mensajes
+from abasto_api.correo.mensaje import ErrorEnvioPermanente
+from abasto_api.plataforma import correos, precios
 from abasto_api.trabajos import correos_ciclo
 
 MANANA = (date.today() + timedelta(days=1)).isoformat()
@@ -309,23 +311,35 @@ def test_no_se_activa_con_datos_de_cuenta_a_medias(cuentas: Any) -> None:
 
 
 def test_datos_de_cuenta_que_sirven_para_transferir() -> None:
+    """Por campo, o el texto de antes con etiquetas: al menos banco y número de cuenta. No se adivina nada más."""
     for sirve in (
+        {"banco": "Banco de Prueba", "numero": "000123"},
         DATOS_CUENTA,
-        "Cuenta 123 en Banco X",
-        "BancoEstado; N° 000-00000-00",
-        "Banco: Uno\nNúmero de cuenta: 0.001.234",
+        "BANCO: Uno; N° de cuenta: 000-00000-00",
+        "Banco: Uno\nNúmero: 0.001.234",
+        "Nombre: Abasto\nBanco: Uno\nCta. Cte.: 123",
     ):
         assert precios.transferencia_usable(sirve), sirve
     for no in (
         None,
         "",
+        {},
+        {"banco": "Uno"},
+        {"numero": "000123"},
+        {"banco": "Uno", "numero": "sin definir"},
         "Banco: Uno",
         "Cuenta: 000123",
         "Banco:\nCuenta: 000123",
         "Banco: —\nCuenta: 000123",
         "Banco: Uno\nCuenta: —",
+        "Banco: Uno\nCuenta corriente, RUT 76.123.456-7",
+        "Banco: Uno\nCuenta corriente, RUT: 76.123.456-7",
+        "Banco: Uno\nCuenta corriente\nRUT: 76.123.456-7",
+        "Cuenta corriente, RUT 76.123.456-7",
     ):
         assert not precios.transferencia_usable(no), no
+    assert precios.texto_transferencia({"banco": "Uno", "numero": "123", "titular": None}) == "Banco: Uno\nNúmero de cuenta: 123"
+    assert precios.texto_transferencia("Banco Uno, lo de antes") == "Banco Uno, lo de antes"
 
 
 @pytest.mark.bd
@@ -438,9 +452,19 @@ def test_si_el_evento_no_se_encola_el_contacto_recibe_el_aviso(cuentas: Any, mon
 
     monkeypatch.setattr(correos_ciclo, "encolar_evento", falla)
     monkeypatch.setattr(cuentas.app.state, "cola", object())
+    beto = cuentas.persona("beto@abasto.test", "Beto Prueba")
+    cuentas.miembro(a, beto, "administrador")
     ya = len(cuentas.correos())
     assert post("activar", _transferencia(150000)).status_code == 200
-    assert "ana@abasto.test" in [m.destinatario for m in _contratacion_desde(cuentas, ya)]
+    # A todos los Administradores, no solo al contacto, y sin los datos del banco.
+    nuevos = _contratacion_desde(cuentas, ya)
+    assert sorted(m.destinatario for m in nuevos) == ["ana@abasto.test", "beto@abasto.test", "fundador.falla@abasto.test"]
+    for m in nuevos:
+        assert "000123" not in m.texto
+        assert ("Falta tu pago" in m.texto) is (m.destinatario != "fundador.falla@abasto.test")
+    ya = len(cuentas.correos())
+    assert post("confirmar_transferencia").status_code == 204
+    assert {m.destinatario for m in _contratacion_desde(cuentas, ya)} >= {"ana@abasto.test", "beto@abasto.test"}
 
 
 @pytest.mark.bd
@@ -461,3 +485,154 @@ def test_con_factura_no_hay_evento_y_el_fundador_que_es_contacto_recibe_un_solo_
     assert [m.destinatario for m in nuevos] == ["fundador.factura@abasto.test"]
     assert "tu plan Premium quedó activo" in nuevos[0].texto
     assert eventos == []
+
+
+class _FallaConUno:
+    """Entrega al buzón, menos a una dirección."""
+
+    def __init__(self, buzon: Any, malo: str) -> None:
+        self._buzon, self._malo = buzon, malo
+
+    async def enviar(self, mensaje: Any) -> Any:
+        if mensaje.destinatario == self._malo:
+            raise ErrorEnvioPermanente
+        return await self._buzon.enviar(mensaje)
+
+
+@pytest.mark.bd
+def test_un_destinatario_que_falla_no_detiene_a_los_demas(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    fundador = cuentas.persona("fundador.sigue@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
+    a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
+    _, post = _integrando(cuentas, fundador, ana, a)
+    buzon = BuzonArchivos(cuentas.carpeta_buzon, REMITENTE, "ci")
+    monkeypatch.setattr(correos, "adaptador_de_correo", lambda _s: _FallaConUno(buzon, "ana@abasto.test"))
+    ya = len(cuentas.correos())
+    with caplog.at_level("ERROR"):
+        assert post("activar", {**_transferencia(150000), "forma_cobro": "factura"}).status_code == 200
+    assert [m.destinatario for m in _contratacion_desde(cuentas, ya)] == ["fundador.sigue@abasto.test"]
+    assert any("1 de 2" in r.getMessage() for r in caplog.records)
+    assert not any("ana@abasto.test" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.bd
+def test_el_contacto_que_no_es_administrador_sabe_que_falta_el_pago_sin_datos_del_banco(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fundador = cuentas.persona("fundador.contacto@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
+    a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
+    solicitud_id, post = _integrando(cuentas, fundador, ana, a)
+    _cargar_transferencia(cuentas)
+    cuentas.ejecutar(
+        "UPDATE abasto.solicitud_plan_pago SET contacto_correo = 'otra@abasto.test' WHERE id = %(i)s", i=solicitud_id
+    )
+    _espiar_eventos(cuentas, monkeypatch)
+    ya = len(cuentas.correos())
+    assert post("activar", _transferencia(150000)).status_code == 200
+    (contacto,) = [m for m in _contratacion_desde(cuentas, ya) if m.destinatario == "otra@abasto.test"]
+    assert "Falta tu pago; un Administrador puede verlo en Plan y soporte." in contacto.texto
+    assert "000123" not in contacto.texto and "Banco" not in contacto.texto
+
+
+@pytest.mark.bd
+def test_el_fundador_corrige_el_monto_mientras_no_se_confirma(cuentas: Any) -> None:
+    fundador = cuentas.persona("fundador.corrige@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
+    a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
+    solicitud_id, post = _integrando(cuentas, fundador, ana, a, periodicidad="anual")
+    corregir = {"precio_acordado_clp": 15000, "motivo": "Faltaba un cero"}
+    _cargar_transferencia(cuentas)
+    assert post("corregir_transferencia", corregir).status_code == 409  # todavía no está activa
+    assert post("activar", _transferencia(150000)).status_code == 200
+    vence = _ver_plan(cuentas, ana, a)["transferencia_pendiente"]["transferencia_confirmar_antes_de"]
+
+    ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/corregir_transferencia"
+    rev = _rev(cuentas, "solicitud_plan_pago", solicitud_id)
+    # Solo el fundador, reautenticado, con If-Match vigente y motivo.
+    assert cuentas.cliente.post(ruta, json=corregir, headers={**cuentas.cabeceras(ana, a), **rev}).status_code == 403
+    vieja = cuentas.cabeceras(fundador, reautenticado_hace=timedelta(minutes=30))
+    r = cuentas.cliente.post(ruta, json=corregir, headers={**vieja, **rev})
+    assert (r.status_code, r.json()["error"]["codigo"]) == (403, "REAUTENTICACION_REQUERIDA")
+    assert cuentas.cliente.post(ruta, json=corregir, headers=cuentas.cabeceras(fundador)).status_code == 428
+    r = cuentas.cliente.post(ruta, json=corregir, headers={**cuentas.cabeceras(fundador), "If-Match": '"0"'})
+    assert r.status_code == 412
+    assert post("corregir_transferencia", {"precio_acordado_clp": 15000}).status_code == 422
+    # Sin nada por pagar no queda una transferencia que corregir.
+    assert post("corregir_transferencia", {"precio_acordado_clp": 0, "motivo": "Gratis"}).status_code == 422
+
+    ya = len(cuentas.correos())
+    r = post("corregir_transferencia", {**corregir, "puesta_en_marcha_uf": 3})
+    assert r.status_code == 200, r.text
+    monto = "$180.000 + IVA al año, más 3 UF + IVA de puesta en marcha"
+    assert r.json() == {"transferencia_monto": monto}
+    visto = _ver_plan(cuentas, ana, a)
+    assert visto["transferencia_monto"] == monto
+    assert visto["transferencia_pendiente"]["transferencia_confirmar_antes_de"] == vence  # el plazo no cambia
+    (al_cliente,) = [m for m in _contratacion_desde(cuentas, ya) if m.destinatario == "ana@abasto.test"]
+    assert "Corregimos el monto" in al_cliente.asunto and monto in al_cliente.texto and "000123" not in al_cliente.texto
+    assert "Faltaba un cero" not in al_cliente.texto  # el motivo es de la auditoría
+    ((antes, despues, detalle),) = cuentas.filas(
+        "SELECT antes, despues, detalle FROM abasto.auditoria WHERE accion = 'empresa.condiciones_cambiadas' "
+        "AND entidad = 'solicitud_plan_pago' AND entidad_id = %(i)s",
+        i=solicitud_id,
+    )
+    assert (antes["precio_acordado_clp"], despues["precio_acordado_clp"]) == (150000, 15000)
+    assert (antes["puesta_en_marcha_a_pagar_uf"], despues["puesta_en_marcha_a_pagar_uf"]) == (0, 3)
+    assert detalle["motivo"] == "Faltaba un cero" and detalle["empresa_id"] == str(a)
+    # Confirmada, ya no se corrige.
+    assert post("confirmar_transferencia").status_code == 204
+    assert post("corregir_transferencia", corregir).status_code == 409
+
+
+@pytest.mark.bd
+def test_el_fundador_reabre_la_transferencia_al_volver_de_factura(cuentas: Any) -> None:
+    fundador = cuentas.persona("fundador.reabre@abasto.test", "Fundador", super_admin=True)
+    ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
+    a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
+    solicitud_id, post = _integrando(cuentas, fundador, ana, a)
+    _cargar_transferencia(cuentas)
+    assert post("activar", _transferencia(150000)).status_code == 200
+
+    def cambiar(forma_cobro: str) -> None:
+        r = cuentas.cliente.post(
+            f"/api/v1/plataforma/empresas/{a}/plan",
+            json={"motivo": "Acordado", "forma_cobro": forma_cobro},
+            headers=cuentas.cabeceras(fundador),
+        )
+        assert r.status_code == 200, r.text
+
+    cambiar("factura")
+    reabrir = {"precio_acordado_clp": 140000, "motivo": "Vuelve a transferir"}
+    r = post("corregir_transferencia", reabrir)
+    assert r.status_code == 409 and "transferencia" in r.json()["error"]["mensaje"]  # se cobra con factura
+    cambiar("transferencia")
+    # Volver a transferencia no reabre nada por sí solo: lo hace el fundador.
+    assert _ver_plan(cuentas, ana, a)["transferencia_pendiente"] is None
+    ya = len(cuentas.correos())
+    assert post("corregir_transferencia", reabrir).status_code == 200
+    visto = _ver_plan(cuentas, ana, a)
+    assert visto["transferencia_pendiente"]["id"] == solicitud_id
+    assert visto["transferencia_monto"] == "$140.000 + IVA al mes, más 5 UF + IVA de puesta en marcha"
+    (al_cliente,) = [m for m in _contratacion_desde(cuentas, ya) if m.destinatario == "ana@abasto.test"]
+    assert "transferencia por pagar" in al_cliente.asunto and "$140.000 + IVA al mes" in al_cliente.texto
+    despues = cuentas.filas(
+        "SELECT despues FROM abasto.auditoria WHERE accion = 'empresa.condiciones_cambiadas' "
+        "AND entidad = 'solicitud_plan_pago' AND entidad_id = %(i)s ORDER BY instante DESC LIMIT 1",
+        i=solicitud_id,
+    )[0][0]
+    assert despues["transferencia_confirmar_antes_de"] is not None
+    assert post("confirmar_transferencia").status_code == 204
+
+
+@pytest.mark.bd
+def test_contratar_directo_no_manda_los_datos_del_banco_al_contacto(cuentas: Any) -> None:
+    ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
+    a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
+    _cargar_transferencia(cuentas)
+    r = _contratar(cuentas, cuentas.cabeceras(ana, a), "una_sucursal", contacto_correo="otra@abasto.test")
+    assert r.status_code == 201, r.text
+    (m,) = [m for m in _contratacion_desde(cuentas, 0) if m.destinatario == "otra@abasto.test"]
+    assert "000123" not in m.texto and "Plan y soporte" in m.texto

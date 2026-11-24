@@ -252,8 +252,12 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
         nombre_plan = NOMBRE_PLAN.get(str(contratacion.plan_codigo), str(contratacion.plan_codigo))
         pendiente = contratacion.transferencia_confirmar_antes_de is not None and contratacion.transferencia_confirmada_en is None
         if pendiente and empresa.estado != "suspendida":
-            etapa = etapa_recordatorio_pago(fecha_local(contratacion.activada_en), hoy, pagado=False)
+            # Reabierta después de pasar por factura: se recuerda desde entonces, con sus propias etapas.
+            reabierta = (contratacion.condiciones or {}).get("transferencia_reabierta_en")
+            desde = contratacion.activada_en if reabierta is None else datetime.fromisoformat(reabierta)
+            etapa = etapa_recordatorio_pago(fecha_local(desde), hoy, pagado=False)
             if etapa is not None:
+                etapa = etapa if reabierta is None else f"{reabierta}/{etapa}"
                 for a in admins:
                     datos = {
                         "nombre": a.nombre,
@@ -491,10 +495,7 @@ _SOLICITUD = text(
 
 
 def datos_de_transferencia(texto_libre: str) -> str:
-    """Todas las líneas que cargó el fundador, tal cual y en una sola (un campo de plantilla no lleva saltos de línea).
-
-    TODO(definitiva): guardar los datos de transferencia por campo en `configuracion_plataforma`.
-    """
+    """Todas las líneas que cargó el fundador, tal cual y en una sola (un campo de plantilla no lleva saltos de línea)."""
     return " · ".join(linea.strip() for linea in texto_libre.replace(";", "\n").splitlines() if linea.strip())
 
 
@@ -555,7 +556,7 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
             return []
         from abasto_api.plataforma import precios  # noqa: PLC0415
 
-        transferencia = await precios.valor(sesion, precios.CLAVE_TRANSFERENCIA)
+        transferencia = precios.texto_transferencia(await precios.valor(sesion, precios.CLAVE_TRANSFERENCIA))
         if not transferencia:
             _REGISTRO.info("datos_transferencia omitido: el fundador no cargó los datos de transferencia")
             return []
@@ -565,7 +566,7 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
                 "empresa": nombre_empresa,
                 "plan": nombre_plan,
                 "monto": monto,
-                "datos_cuenta": datos_de_transferencia(str(transferencia)),
+                "datos_cuenta": datos_de_transferencia(transferencia),
                 "correo_comprobante": CORREO_COMPROBANTE,
                 "referencia": referencia_de(solicitud.id),
                 "vence": _fecha(solicitud.transferencia_confirmar_antes_de),

@@ -2260,6 +2260,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/corregir_transferencia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Corregir Transferencia
+         * @description 01 RF-ADM-012.CA10: corrige el monto de una transferencia sin confirmar, o la reabre si la empresa volvió de factura a
+         *     transferencia. Auditado; avisa el monto a los Administradores.
+         */
+        post: operations["corregir_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__corregir_transferencia_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/descartar": {
         parameters: {
             query?: never;
@@ -4037,6 +4058,15 @@ export interface components {
              */
             ultima_actividad_en: string;
         };
+        /** CorregirTransferencia */
+        CorregirTransferencia: {
+            /** Motivo */
+            motivo: string;
+            /** Precio Acordado Clp */
+            precio_acordado_clp: number | string;
+            /** Puesta En Marcha Uf */
+            puesta_en_marcha_uf?: number | string | null;
+        };
         /** CorreoEntrada */
         CorreoEntrada: {
             /** Correo Pedidos */
@@ -4141,6 +4171,24 @@ export interface components {
              * Format: uuid
              */
             usuario_id: string;
+        };
+        /**
+         * CuentaTransferencia
+         * @description La cuenta del fundador donde transfieren los clientes: banco y número bastan; lo demás, si viene, se revisa.
+         */
+        CuentaTransferencia: {
+            /** Banco */
+            banco: string;
+            /** Correo */
+            correo?: string | null;
+            /** Numero */
+            numero: string;
+            /** Rut */
+            rut?: string | null;
+            /** Tipo Cuenta */
+            tipo_cuenta?: string | null;
+            /** Titular */
+            titular?: string | null;
         };
         /**
          * DatosRegistro
@@ -5251,6 +5299,7 @@ export interface components {
             /** Motivo */
             motivo: string;
             pago: components["schemas"]["PreciosPlan"];
+            transferencia_cuenta?: components["schemas"]["CuentaTransferencia"] | null;
             /** Transferencia Datos */
             transferencia_datos?: string | null;
             /** Transferencia Plazo Confirmacion Dias */
@@ -9936,6 +9985,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    corregir_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__corregir_transferencia_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorregirTransferencia"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
             };
             /** @description Validation Error */
             422: {

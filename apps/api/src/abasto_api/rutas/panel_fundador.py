@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +26,8 @@ from abasto_api.canales import plantillas
 from abasto_api.canales.estado import ESTADO
 from abasto_api.canales.mensajeria import AMBIENTES_SIMULADOS
 from abasto_api.controles import dependencias_de_plataforma
+from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea
+from abasto_api.empresas.datos import rut_o_error
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.equipo import CorreoInvitado
@@ -35,7 +37,7 @@ from abasto_api.planes import FILA_PLAN_ASIGNADO
 from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.rutas.canales_webhook import RUTA_WHATSAPP
-from abasto_api.trabajos.correos_ciclo import avisar_evento
+from abasto_api.trabajos.correos_ciclo import avisar_evento, referencia_de
 
 enrutador = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -315,12 +317,14 @@ async def activar(
                 {"id": solicitud_id},
             )
         ).one()
-    avisados = activada.por_cobrar and await avisar_evento(
-        getattr(solicitud.app.state, "cola", None),
-        "contratacion_transferencia",
-        empresa_id=UUID(str(activada.empresa_id)),
-        referencia_id=solicitud_id,
-    )
+    avisados: bool | None = None  # sin transferencia por confirmar no hay un correo del ciclo
+    if activada.por_cobrar:
+        avisados = await avisar_evento(
+            getattr(solicitud.app.state, "cola", None),
+            "contratacion_transferencia",
+            empresa_id=UUID(str(activada.empresa_id)),
+            referencia_id=solicitud_id,
+        )
     await correos.avisar_solicitud(
         solicitud,
         solicitud_id,
@@ -328,6 +332,7 @@ async def activar(
         al_cliente="Tu plan de Abasto está activo",
         detalle=f"Terminamos la puesta en marcha: tu plan {_NOMBRE_PLAN[activada.plan_codigo]} quedó activo.",
         administradores_avisados=avisados,
+        falta_pago=activada.por_cobrar,
     )
     return {"plan_asignado_id": plan_id}
 
@@ -421,12 +426,34 @@ class PreciosCorporativo(PreciosPlan):
     """Nulo: «a conversar»."""
 
 
+TextoDeCuenta = Annotated[str, BeforeValidator(lambda v: limpiar_linea(v) if isinstance(v, str) else v)]
+
+
+class CuentaTransferencia(ModeloEntrada):
+    """La cuenta del fundador donde transfieren los clientes: banco y número bastan; lo demás, si viene, se revisa."""
+
+    banco: Annotated[TextoDeCuenta, Field(min_length=2, max_length=80)]
+    tipo_cuenta: Annotated[TextoDeCuenta, Field(max_length=40)] | None = None
+    numero: Annotated[TextoDeCuenta, Field(max_length=30, pattern=r"^[0-9][0-9 .-]{2,}$")]
+    titular: Annotated[TextoDeCuenta, Field(max_length=120)] | None = None
+    rut: Annotated[TextoDeCuenta, Field(max_length=12)] | None = None
+    correo: CorreoInvitado | None = None
+
+    def datos(self) -> dict[str, str]:
+        campos = self.model_dump(exclude_none=True)
+        if self.rut:
+            campos["rut"] = rut_o_error(self.rut)
+        return {campo: str(valor) for campo, valor in campos.items() if valor}
+
+
 class PreciosEntrada(ModeloEntrada):
     pago: PreciosPlan
     corporativo: PreciosCorporativo
     una_sucursal: PreciosPlan | None = None
     """No se ofrece (cambio del fundador del 18-11-2026); si no viene, sigue el vigente."""
+    transferencia_cuenta: CuentaTransferencia | None = None
     transferencia_datos: Annotated[str | None, Field(max_length=500)] = None
+    """El texto libre de antes; los datos por campo van en `transferencia_cuenta`. Sin ninguno de los dos, se borran."""
     transferencia_plazo_confirmacion_dias: Annotated[int, Field(ge=1, le=60)]
     enlace_agenda: Annotated[str | None, Field(max_length=300)] = None
     motivo: Annotated[str, Field(min_length=3, max_length=300)]
@@ -447,6 +474,9 @@ async def guardar_precios(
 ) -> dict[str, Any]:
     """Precios en UF + IVA y condiciones de contratación: filas nuevas de `configuracion_plataforma`, auditadas. Pide el código
     de la segunda clave del fundador (B10)."""
+    texto_libre = (cuerpo.transferencia_datos or "").strip() or None
+    if cuerpo.transferencia_cuenta is not None and texto_libre is not None:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Los datos de transferencia van por campo o como texto, no los dos.")
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         return await precios.guardar(
             sesion,
@@ -455,7 +485,7 @@ async def guardar_precios(
                 "corporativo": cuerpo.corporativo.model_dump(),
                 **({"una_sucursal": cuerpo.una_sucursal.model_dump()} if cuerpo.una_sucursal else {}),
             },
-            transferencia_datos=cuerpo.transferencia_datos,
+            transferencia=cuerpo.transferencia_cuenta.datos() if cuerpo.transferencia_cuenta else texto_libre,
             plazo_dias=cuerpo.transferencia_plazo_confirmacion_dias,
             enlace_agenda=cuerpo.enlace_agenda,
             motivo=cuerpo.motivo.strip(),
@@ -524,6 +554,53 @@ async def confirmar_transferencia(
         detalle="Confirmamos tu transferencia. ¡Gracias!",
         administradores_avisados=avisados,
     )
+
+
+class CorregirTransferencia(ModeloEntrada):
+    precio_acordado_clp: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=0)]
+    puesta_en_marcha_uf: Annotated[Decimal, Field(ge=0, le=1000, decimal_places=4)] | None = None
+    """Si no viene, queda la que se acordó al contratar."""
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+@enrutador.post(
+    "/solicitudes_plan_pago/{solicitud_id}/corregir_transferencia",
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR, reautenticar=True),
+)
+async def corregir_transferencia(
+    solicitud: Request,
+    solicitud_id: UUID,
+    cuerpo: CorregirTransferencia,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_idem)],
+) -> dict[str, str]:
+    """01 RF-ADM-012.CA10: corrige el monto de una transferencia sin confirmar, o la reabre si la empresa volvió de factura a
+    transferencia. Auditado; avisa el monto a los Administradores."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
+        hecha = await panel.corregir_transferencia(
+            sesion,
+            solicitud_id,
+            precio_acordado_clp=cuerpo.precio_acordado_clp,
+            puesta_en_marcha_uf=cuerpo.puesta_en_marcha_uf,
+            motivo=cuerpo.motivo.strip(),
+        )
+    titulos = (
+        ("Reabriste una transferencia", "Tienes una transferencia por pagar")
+        if hecha["reabierta"]
+        else ("Corregiste el monto de una transferencia", "Corregimos el monto de tu transferencia")
+    )
+    await correos.avisar(
+        solicitud,
+        UUID(str(hecha["empresa_id"])),
+        al_fundador=titulos[0],
+        al_cliente=titulos[1],
+        detalle=f"Plan {_NOMBRE_PLAN[hecha['plan_codigo']]}. El monto por transferir es {hecha['monto']}, con referencia "
+        f"{referencia_de(solicitud_id)}, antes del {hecha['vence'].astimezone(ZONA_SANTIAGO):%d-%m-%Y}. Los datos para "
+        "transferir están en Plan y soporte.",
+        entidad_id=solicitud_id,
+    )
+    return {"transferencia_monto": hecha["monto"]}
 
 
 class Suspender(ModeloEntrada):
