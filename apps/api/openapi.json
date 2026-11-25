@@ -2029,6 +2029,51 @@
         "title": "ConversacionResumen",
         "type": "object"
       },
+      "CorregirTransferencia": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "precio_acordado_clp": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Precio Acordado Clp"
+          },
+          "puesta_en_marcha_uf": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Puesta En Marcha Uf"
+          }
+        },
+        "required": [
+          "precio_acordado_clp",
+          "motivo"
+        ],
+        "title": "CorregirTransferencia",
+        "type": "object"
+      },
       "CorreoEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -2287,6 +2332,91 @@
           "eliminado_en"
         ],
         "title": "CuentaEliminada",
+        "type": "object"
+      },
+      "CuentaTransferencia": {
+        "additionalProperties": false,
+        "description": "La cuenta del fundador donde transfieren los clientes: banco y número bastan; lo demás, si viene, se revisa.",
+        "properties": {
+          "banco": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Banco",
+            "type": "string"
+          },
+          "correo": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "minLength": 3,
+                "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo"
+          },
+          "numero": {
+            "maxLength": 30,
+            "title": "Numero",
+            "type": "string"
+          },
+          "otros": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Otros"
+          },
+          "rut": {
+            "anyOf": [
+              {
+                "maxLength": 12,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rut"
+          },
+          "tipo_cuenta": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Cuenta"
+          },
+          "titular": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titular"
+          }
+        },
+        "required": [
+          "banco",
+          "numero"
+        ],
+        "title": "CuentaTransferencia",
         "type": "object"
       },
       "DatosRegistro": {
@@ -5627,6 +5757,16 @@
           "pago": {
             "$ref": "#/components/schemas/PreciosPlan"
           },
+          "transferencia_cuenta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CuentaTransferencia"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "transferencia_datos": {
             "anyOf": [
               {
@@ -6182,6 +6322,26 @@
             },
             "title": "Herramientas",
             "type": "array"
+          },
+          "respondiendo": {
+            "default": false,
+            "title": "Respondiendo",
+            "type": "boolean"
+          },
+          "sin_cupo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en_curso",
+                  "larga"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sin Cupo"
           },
           "texto": {
             "title": "Texto",
@@ -8640,7 +8800,7 @@
     },
     "/api/v1/abastin/mensajes": {
       "post": {
-        "description": "Responde con las herramientas de solo lectura. Sin clave o con el tope alcanzado responde 200 sin llamar al modelo.",
+        "description": "Responde con las herramientas de solo lectura. Sin IA disponible, con el tope alcanzado o si la\nconsulta no cabe ahora en él, responde 200 sin llamar al modelo.",
         "operationId": "preguntar_api_v1_abastin_mensajes_post",
         "requestBody": {
           "content": {
@@ -14124,6 +14284,103 @@
           }
         },
         "summary": "Confirmar Transferencia",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/corregir_transferencia": {
+      "post": {
+        "description": "01 RF-ADM-012.CA10: corrige el monto de una transferencia sin confirmar, o la reabre si la empresa volvió de factura a\ntransferencia. Auditado; avisa el monto a los Administradores.",
+        "operationId": "corregir_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__corregir_transferencia_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solicitud_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Solicitud Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorregirTransferencia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  },
+                  "title": "Response Corregir Transferencia Api V1 Plataforma Solicitudes Plan Pago  Solicitud Id  Corregir Transferencia Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Corregir Transferencia",
         "tags": [
           "plataforma"
         ]

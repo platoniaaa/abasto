@@ -15,12 +15,35 @@ type Respuesta = {
   texto?: string;
   conversacion_id?: string | null;
   tope_alcanzado?: boolean;
+  /** Ahora no cabe en el tope, sin haberlo alcanzado: otra pregunta en curso, o esta consulta es larga. No bloquea. */
+  sin_cupo?: "en_curso" | "larga" | null;
+  /** La misma pregunta, ya enviada, se está respondiendo: se espera y se manda otra vez con su id. */
+  respondiendo?: boolean;
   uso?: Uso | null;
   aprobaciones?: Aprobacion[];
   error?: { mensaje?: string };
 };
 
 const clp = (n: number) => `$${Math.round(n).toLocaleString("es-CL")}`;
+
+/** Más que el plazo de la API para una pregunta (180 s), sin pasar su límite de preguntas por minuto. */
+const ESPERAS = 20;
+const ENTRE_ESPERAS_MS = 10_000;
+const ESTADO_CORTADA = 504;
+const SIGUE: Respuesta = { sin_cupo: "en_curso", texto: "Todavía estoy revisando tu pregunta. Vuelve a enviarla en un momento para ver la respuesta." };
+
+/** Envía la pregunta y, si el servidor corta la espera o la API la sigue respondiendo, la pide de nuevo con su mismo id. `null` si
+ * ya no se espera. */
+async function pedir(cuerpo: object, seEspera: () => boolean): Promise<Respuesta | null> {
+  for (let espera = 0; ; espera += 1) {
+    const r = await fetch("/flujo/abastin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+    const datos = r.status === ESTADO_CORTADA ? SIGUE : ((await r.json()) as Respuesta);
+    if (!seEspera()) return null;
+    if ((datos !== SIGUE && !datos.respondiendo) || espera >= ESPERAS) return datos;
+    await new Promise((seguir) => setTimeout(seguir, ENTRE_ESPERAS_MS));
+    if (!seEspera()) return null;
+  }
+}
 
 const EVENTO = "abrir-abastin";
 const SUGERIDAS = ["¿Qué me propones comprar hoy?", "¿Qué productos están en riesgo de quiebre?", "¿Hay órdenes atrasadas?"];
@@ -105,7 +128,7 @@ function Propone() {
 }
 
 function textoDeUso(uso: Uso): string | null {
-  if (uso.alcanzado) return `Tu empresa usó todo el tope de Abastín de este mes (${uso.tope_usd.toFixed(2)} USD).`;
+  if (uso.alcanzado) return `A tu empresa no le queda tope de Abastín este mes para otra consulta (${uso.usado_usd.toFixed(2)} de ${uso.tope_usd.toFixed(2)} USD usados).`;
   if (uso.aviso) return `Tu empresa ya usó el ${Math.round(uso.fraccion * 100)}% del tope de Abastín de este mes.`;
   return null;
 }
@@ -124,7 +147,10 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
   const [aviso, setAviso] = useState(avisoInicial);
   const [uso, setUso] = useState<Uso | null>(usoInicial);
   const [texto, setTexto] = useState("");
+  const [proponeNueva, setProponeNueva] = useState(false);
   const conversacion = useRef<HTMLDivElement>(null);
+  /** La pregunta que quedó sin respuesta: al reintentarla lleva el mismo id, y la API ni la duplica ni la cobra otra vez. */
+  const sinResponder = useRef<{ texto: string; id: string } | null>(null);
 
   useEffect(() => {
     const abrir = (e: Event) => {
@@ -161,6 +187,8 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
     const r = await fetch(`/flujo/abastin/conversaciones/${id}`);
     if (!r.ok) return;
     const datos = (await r.json()) as { mensajes: { rol: string; texto: string }[] };
+    sinResponder.current = null;
+    setRevisando(false);
     setConversacionId(id);
     setContexto(null);
     setMensajes(datos.mensajes.map((m) => ({ autor: m.rol === "usuario" ? "persona" : "abastin", texto: m.texto })));
@@ -168,39 +196,54 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
   }
 
   function nueva() {
+    sinResponder.current = null;
+    setRevisando(false);
     setConversacionId(null);
     setMensajes([]);
+    if (proponeNueva) setAviso(null);
+    setProponeNueva(false);
     setPestana("conversacion");
   }
 
   async function preguntar(pregunta: string) {
     const lista: Mensaje[] = [...mensajes, { autor: "persona", texto: pregunta }];
+    const id = sinResponder.current?.texto === pregunta ? sinResponder.current.id : crypto.randomUUID();
+    sinResponder.current = { texto: pregunta, id };
     setMensajes(lista);
     setTexto("");
+    setProponeNueva(false);
     setRevisando(true);
     try {
-      const r = await fetch("/flujo/abastin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto: pregunta, conversacion_id: conversacionId, producto: contexto?.codigo, mensaje_cliente_id: crypto.randomUUID() }),
-      });
-      const datos = (await r.json()) as Respuesta;
+      const cuerpo = { texto: pregunta, conversacion_id: conversacionId, producto: contexto?.codigo, mensaje_cliente_id: id };
+      const datos = await pedir(cuerpo, () => sinResponder.current?.id === id);
+      if (datos === null) return;
       if (datos.uso) setUso(datos.uso);
+      if (datos.conversacion_id) setConversacionId(datos.conversacion_id);
       if (datos.disponible === false) {
         setAviso(datos.texto ?? "Abastín no está disponible.");
         setMensajes(mensajes);
       } else if (datos.tope_alcanzado) {
-        setAviso(datos.texto ?? "Tu empresa usó todo el tope de Abastín de este mes.");
+        setAviso(datos.texto ?? "A tu empresa no le queda tope de Abastín este mes para otra consulta.");
         setMensajes(mensajes);
+      } else if (datos.sin_cupo) {
+        setAviso(datos.texto ?? "Ahora no pude responder. Prueba de nuevo en un momento.");
+        setMensajes(mensajes);
+        setTexto(pregunta);
+        // En una conversación sin historia, empezar otra no haría más corta la pregunta.
+        setProponeNueva(datos.sin_cupo === "larga" && mensajes.length > 0);
       } else {
         setAviso(null);
-        if (datos.conversacion_id) setConversacionId(datos.conversacion_id);
+        if (!datos.error) sinResponder.current = null;
         setMensajes([...lista, { autor: "abastin", texto: datos.texto ?? datos.error?.mensaje ?? "No pude responder.", aprobaciones: datos.aprobaciones }]);
       }
     } catch {
+      if (sinResponder.current?.id !== id) return;
       setAviso("No pude conectarme. Prueba de nuevo.");
+      setMensajes(mensajes);
+      setTexto(pregunta);
     } finally {
-      setRevisando(false);
+      // Si ya se dejó de esperar, otra pregunta puede estar en curso.
+      if (sinResponder.current === null || sinResponder.current.id === id) setRevisando(false);
     }
   }
 
@@ -271,6 +314,11 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
               {(aviso || avisoUso) && (
                 <div className="aviso alerta" role="status">
                   <p>{aviso ?? avisoUso}</p>
+                  {proponeNueva && (
+                    <button className="btn sec2 peq mt" type="button" onClick={nueva}>
+                      Empezar una conversación nueva
+                    </button>
+                  )}
                 </div>
               )}
               <div className="msg aba">

@@ -407,7 +407,7 @@ async def aceptar_invitacion(
     if encontrada is None:
         raise _no_vigente()
     if str(encontrada.correo).lower() != correo_de_la_sesion.lower():
-        raise ErrorAbasto(CodigoError.CORREO_NO_COINCIDE, mensaje=mensajes.CORREO_NO_COINCIDE.format(correo=encontrada.correo))
+        raise ErrorAbasto(CodigoError.CORREO_NO_COINCIDE, mensaje=mensajes.CORREO_NO_COINCIDE)
     empresa_id: UUID = encontrada.empresa_id
     await cambiar_contexto_a_sistema(sesion, empresa_id)
 

@@ -82,10 +82,19 @@ def _avanzar(cuentas: Any, fundador: Any, solicitud_id: str, paso: str, cuerpo: 
     return cuentas.cliente.post(f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/{paso}", json=cuerpo, headers=cab)
 
 
+def _cargar_transferencia(cuentas: Any) -> None:
+    """Sin los datos de la cuenta del fundador no se activa con transferencia (RF-ADM-012)."""
+    cuentas.ejecutar(
+        "INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) VALUES ('transferencia_datos', "
+        "to_jsonb('Banco: Banco de Prueba; Cuenta: Corriente 000123'::text), now(), 'prueba')"
+    )
+
+
 def _llevar_a_pago(cuentas: Any, fundador: Any, ana: Any, a: UUID) -> str:
     solicitud_id = _pedir_pago(cuentas, ana, a)
     assert _avanzar(cuentas, fundador, solicitud_id, "agendar", {"fecha_llamada": str(date.today())}).status_code == 204
     assert _avanzar(cuentas, fundador, solicitud_id, "integrar").status_code == 204
+    _cargar_transferencia(cuentas)
     r = _avanzar(cuentas, fundador, solicitud_id, "activar", {"precio_acordado_clp": "49000", "forma_cobro": "transferencia"})
     assert r.status_code == 200, r.text
     return solicitud_id
@@ -202,6 +211,7 @@ def test_solicitud_de_plan_pago_de_punta_a_punta(cuentas: Any) -> None:
 
     r = _avanzar(cuentas, fundador, solicitud_id, "activar", {"precio_acordado_clp": "0", "forma_cobro": "factura"})
     assert r.status_code == 422  # precio 0 exige motivo
+    _cargar_transferencia(cuentas)
     r = _avanzar(
         cuentas,
         fundador,

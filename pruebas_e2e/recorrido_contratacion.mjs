@@ -79,8 +79,9 @@ async function registrar(nombreEmpresa, correo, clave) {
   await pagina.waitForURL("**/entrar?verificado=1");
   await entrar(correo, clave);
   await pagina.waitForURL("**/crear-empresa");
+  await pagina.click("summary:has-text('Prefiero un formulario')");
   await pagina.fill("#empresa", nombreEmpresa);
-  await pagina.click("button[type=submit]");
+  await pagina.click("button:has-text('Crear empresa')");
   await pagina.waitForURL((u) => !u.pathname.endsWith("/crear-empresa"));
 }
 

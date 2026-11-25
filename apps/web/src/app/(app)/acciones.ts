@@ -5,10 +5,16 @@ import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../lib/api";
 import { copiarCookies, llamarAuth } from "../../lib/auth/manejador";
+import { COOKIE_INVITACION } from "../../lib/invitacion";
+import { COOKIE_PLAN_INTERES } from "../../lib/planes";
 
 export async function salir() {
   const respuesta = await llamarAuth("/sign-out", { cuerpo: {}, cabeceras: new Headers(await headers()) });
-  copiarCookies(respuesta, await cookies());
+  const galletas = await cookies();
+  copiarCookies(respuesta, galletas);
+  // Lo que eligió o abrió quien sale no es de quien entre después en este navegador.
+  galletas.delete(COOKIE_INVITACION);
+  galletas.delete(COOKIE_PLAN_INTERES);
   redirect("/entrar");
 }
 

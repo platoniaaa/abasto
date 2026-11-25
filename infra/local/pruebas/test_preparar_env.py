@@ -20,7 +20,12 @@ from infra.pruebas_comunes import cargar_env
 from infra.rutas import RAIZ_REPO
 
 VARIABLES = {
+    "ABASTO_IA_PROVEEDOR",
+    "ABASTO_IA_MODELO",
     "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "ABASTO_GEMINI_MODO",
+    "ABASTO_GEMINI_EMPRESAS_SIMULADAS",
     "ABASTO_CORREO_PROVEEDOR",
     "ABASTO_IP_CABECERA",
     "ABASTO_IP_SALTOS",

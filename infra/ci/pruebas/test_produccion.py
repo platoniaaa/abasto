@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml  # type: ignore[import-untyped]
 
+from abasto_api.adaptadores.ia import PROVEEDORES
 from abasto_api.push.vapid import ClavesVapid
 from infra.produccion import revisar_entorno, secretos
 from infra.rutas import RAIZ_REPO
@@ -102,6 +103,63 @@ def test_revisar_entorno_acepta_un_entorno_completo() -> None:
 def test_revisar_entorno_detecta(cambio: dict[str, str], esperado: str) -> None:
     hallados = revisar_entorno.problemas("api", _entorno_api() | cambio)
     assert any(h.startswith(esperado) for h in hallados), hallados
+
+
+def test_revisar_entorno_conoce_los_proveedores_de_la_api() -> None:
+    assert {n: (o.variable_clave, o.modelos) for n, o in PROVEEDORES.items()} == revisar_entorno.IA
+    modos = {n: (o.variable_modo, o.variable_empresas) for n, o in PROVEEDORES.items() if o.variable_modo}
+    assert modos == revisar_entorno.MODOS
+
+
+@pytest.mark.parametrize("servicio", ["api", "trabajador", "api-gratis"])
+def test_revisar_entorno_exige_la_clave_del_proveedor_elegido(servicio: str) -> None:
+    base = _entorno_api() | {"TRABAJADOR_EN_PROCESO": "si" if servicio == "api-gratis" else "no", "ANTHROPIC_API_KEY": ""}
+    assert revisar_entorno.problemas(servicio, base) == ["falta ANTHROPIC_API_KEY"]
+    gemini = base | {"ABASTO_IA_PROVEEDOR": "gemini"}
+    pagado = gemini | {"ABASTO_GEMINI_MODO": "pagado"}
+    assert revisar_entorno.problemas(servicio, pagado) == ["falta GEMINI_API_KEY"]
+    assert revisar_entorno.problemas(servicio, pagado | {"GEMINI_API_KEY": "clave-falsa"}) == []
+    con_clave = gemini | {"GEMINI_API_KEY": "clave-falsa"}
+    for modo in ("", "si", "gratis"):
+        [problema] = revisar_entorno.problemas(servicio, con_clave | {"ABASTO_GEMINI_MODO": modo})
+        assert problema.startswith("ABASTO_GEMINI_MODO debe valer pagado")
+    simulados = con_clave | {"ABASTO_GEMINI_MODO": "solo_simulados"}
+    empresa = "11111111-1111-4111-8111-111111111111"
+    for lista in ("", "empresa-mal-puesta", f"{empresa},", f"{empresa};{empresa}"):
+        [problema] = revisar_entorno.problemas(servicio, simulados | {"ABASTO_GEMINI_EMPRESAS_SIMULADAS": lista})
+        assert problema.startswith("ABASTO_GEMINI_EMPRESAS_SIMULADAS debe llevar") and empresa not in problema
+    for lista in (empresa, f"{empresa}, {empresa}"):
+        assert revisar_entorno.problemas(servicio, simulados | {"ABASTO_GEMINI_EMPRESAS_SIMULADAS": lista}) == []
+
+
+def test_revisar_entorno_no_repite_un_proveedor_ni_un_modelo_mal_puesto(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for variable, esperado in (("ABASTO_IA_PROVEEDOR", "claude, gemini"), ("ABASTO_IA_MODELO", "claude-sonnet-5-5")):
+        archivo = tmp_path / "api.env"
+        archivo.write_text(f"{variable}=clave-pegada-por-error\n", encoding="utf-8")
+        assert revisar_entorno.main(["api", str(archivo)]) == 1
+        salida = capsys.readouterr().out
+        assert variable in salida and esperado in salida and "clave-pegada-por-error" not in salida
+
+
+def test_revisar_entorno_avisa_de_los_datos_con_gemini() -> None:
+    assert revisar_entorno.avisos("api", {"ABASTO_IA_PROVEEDOR": "gemini"}) == (revisar_entorno.AVISO_GEMINI,)
+    assert revisar_entorno.avisos("api", {}) == ()
+
+
+@pytest.mark.parametrize("archivo", ["render.produccion.yaml", "render.prueba.yaml"])
+def test_los_blueprints_declaran_la_ia_sin_claves(archivo: str) -> None:
+    datos = yaml.safe_load((RAIZ_REPO / "infra" / archivo).read_text(encoding="utf-8"))
+    grupos = [g["envVars"] for g in datos.get("envVarGroups", [])] + [s["envVars"] for s in datos["services"]]
+    variables = {v["key"]: v for grupo in grupos for v in grupo if "key" in v}
+    for nombre in (
+        "ABASTO_IA_PROVEEDOR",
+        "ABASTO_IA_MODELO",
+        *(v for v, _ in revisar_entorno.IA.values()),
+        *revisar_entorno.MODOS["gemini"],
+    ):
+        assert variables[nombre].get("sync") is False and "value" not in variables[nombre]
 
 
 def test_revisar_entorno_exige_clave_de_enlaces_distinta_del_cursor() -> None:
@@ -203,6 +261,12 @@ def test_blueprint_de_prueba_gratis() -> None:
     assert not faltan, f"faltan en el Blueprint {sorted(faltan)}"
     assert not set(variables) & set(revisar_entorno.PROHIBIDAS)
     for nombre, variable in variables.items():
-        if nombre in {*revisar_entorno.URLS_BD, *revisar_entorno.LARGAS, "CORREO_CLAVE_TRABAJADOR", "ANTHROPIC_API_KEY"}:
+        if nombre in {
+            *revisar_entorno.URLS_BD,
+            *revisar_entorno.LARGAS,
+            "CORREO_CLAVE_TRABAJADOR",
+            "ANTHROPIC_API_KEY",
+            "GEMINI_API_KEY",
+        }:
             assert variable.get("sync") is False and "value" not in variable, nombre
     assert variables["PYTHON_VERSION"]["value"] == (RAIZ_REPO / ".python-version").read_text(encoding="utf-8").strip()

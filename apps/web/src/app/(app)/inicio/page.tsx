@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { AvisoInvitacion } from "../../../componentes/acceso/AvisoInvitacion";
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { clp, num } from "../../../lib/flujo";
@@ -34,8 +35,8 @@ function Luz({ color, clase, n, titulo, detalle, href, destino }: { color: "rojo
   );
 }
 
-export default async function Inicio({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
-  const { error, ok } = await searchParams;
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; aviso?: string }> }) {
+  const { error, ok, aviso } = await searchParams;
   const [r, sesion] = await Promise.all([llamarApi<Tablero>("/api/v1/indicadores/tablero"), sesionActual()]);
   if (!r.ok) return <div className="aviso error"><p>{r.error.mensaje}</p></div>;
   const t = r.datos;
@@ -55,6 +56,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
           <Insignia tablero={t} />
         </div>
       </div>
+      <AvisoInvitacion aviso={aviso} />
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
       <PasoWhatsapp variante="recordatorio" />

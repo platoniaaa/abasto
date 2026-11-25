@@ -34,7 +34,8 @@ hay que escribir en cada panel cuando existan las cuentas. Ningún valor secreto
 | `ABASTO_CORREO_PROVEEDOR` | `resend` (ya en el blueprint) | — |
 | `CORREO_CLAVE_TRABAJADOR` | Clave de API de Resend solo para envío (`re_...`) | Resend |
 | `ABASTO_CORREO_REMITENTE` | `Abasto <no-responder@<dominio>>` | Dominio verificado en Resend |
-| `ANTHROPIC_API_KEY` | Clave de Anthropic | Anthropic |
+| `ANTHROPIC_API_KEY` | Clave de Anthropic (si `ABASTO_IA_PROVEEDOR` es `claude` o vacía) | Anthropic |
+| `ABASTO_IA_PROVEEDOR`, `ABASTO_IA_MODELO`, `GEMINI_API_KEY`, `ABASTO_GEMINI_MODO`, `ABASTO_GEMINI_EMPRESAS_SIMULADAS` | Solo para usar Gemini (`puesta-en-linea.md` §9 bis) | Google AI Studio |
 | `ABASTO_IP_CABECERA`, `ABASTO_IP_SALTOS` | `x-forwarded-for` y `1` (ya en el blueprint) | — |
 | `ABASTO_IP_CLAVE_WEB` (solo API) | 32+ caracteres al azar, el mismo en Vercel | Tú |
 | `ABASTO_CANALES_PROVEEDOR` | `real` cuando WhatsApp o Teams estén aprobados; vacío antes | — |

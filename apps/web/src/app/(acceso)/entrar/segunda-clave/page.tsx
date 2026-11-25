@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { copiarCookies, llamarAuth } from "../../../../lib/auth/manejador";
 import { limpiarCodigo } from "../../../../lib/auth/segunda_clave";
 import { cookieDe, destinoTrasEntrar } from "../../../../lib/entrada";
-import { COOKIE_INVITACION, destinoDeInvitacion } from "../../../../lib/invitacion";
 
 export const metadata: Metadata = { title: "Código de tu segunda clave · Abasto" };
 
@@ -23,8 +22,7 @@ async function verificar(datos: FormData) {
   const galletas = await cookies();
   copiarCookies(r, galletas);
   cabeceras.delete("cookie");
-  const invitacion = destinoDeInvitacion(galletas.get(COOKIE_INVITACION)?.value);
-  redirect(invitacion ?? (await destinoTrasEntrar(cookieDe(r), cabeceras, galletas)));
+  redirect(await destinoTrasEntrar(cookieDe(r), cabeceras, galletas));
 }
 
 const ERRORES: Record<string, string> = {

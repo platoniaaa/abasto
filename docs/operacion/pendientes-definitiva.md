@@ -68,7 +68,6 @@ comprador digital (`proto/comprador-digital`) y llevan su propia lista. Se busca
 | Dónde | Pendiente | Por qué |
 | --- | --- | --- |
 | `rutas/proveedor_publico.py` | Pasar los topes a claves `tasa_*` de `configuracion_plataforma`; la IP real del proveedor (hoy llega la del servidor web) | Requiere nube (proxy con `X-Forwarded-For` de confianza) y semilla de 07 |
-| `abastin/conversaciones.py` (`COSTO_RESERVADO_USD`) | Reserva en la base y estimada por tokens | Solo hace falta con más de una instancia (B10, nube) |
 | `canales/mensajeria.py`, revisiones `a3c8e5f1b207`, `e4f6a8c0d2b3` | WhatsApp Business Cloud y Microsoft Graph reales | Requiere nube/cuentas reales |
 | `plataforma/correos.py`, `plataforma/panel.py`, `plataforma/de_la_empresa.py` | Cola `correo.enviar`, avisos y correos, 2FA, UF del día | Requiere correo real, B10 o decisión del fundador |
 | `compras/cargas_previas.py`, `modelos/cargas.py`, revisión `d1a3c5e7f9b2` | Archivo en almacenamiento de objetos y trabajo `cargas.procesar` | Requiere nube |

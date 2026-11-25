@@ -6,7 +6,6 @@ import { BotonesProveedor } from "../../../componentes/acceso/BotonesProveedor";
 import { LimpiezaSesion } from "../../../componentes/app/LimpiezaSesion";
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { cookieDe, destinoTrasEntrar } from "../../../lib/entrada";
-import { COOKIE_INVITACION, destinoDeInvitacion } from "../../../lib/invitacion";
 
 const CORREO_PENDIENTE = "abasto_correo_pendiente";
 
@@ -33,9 +32,8 @@ async function entrar(datos: FormData) {
   // B10: con la segunda clave activa, Better Auth no abre la sesión todavía: deja su cookie firmada y pide el código.
   const resultado = (await ingreso.clone().json().catch(() => null)) as { twoFactorRedirect?: boolean } | null;
   if (resultado?.twoFactorRedirect) redirect("/entrar/segunda-clave");
-  // Quien abrió una invitación antes de entrar vuelve a ella para unirse a la empresa.
-  const invitacion = destinoDeInvitacion(galletas.get(COOKIE_INVITACION)?.value);
-  redirect(invitacion ?? (await destinoTrasEntrar(cookieDe(ingreso), cabeceras, galletas)));
+  // Quien abrió su invitación antes de entrar vuelve a ella para unirse a la empresa (lo decide `destinoTrasEntrar`).
+  redirect(await destinoTrasEntrar(cookieDe(ingreso), cabeceras, galletas));
 }
 
 const ERRORES: Record<string, string> = {

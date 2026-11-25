@@ -42,7 +42,21 @@ envVarGroups:
         value: pedidos@abastoapp.cl
       - key: CORREO_CLAVE_TRABAJADOR
         sync: false
+      # IA de Abastín: claude o gemini (vacía = claude). ABASTO_IA_MODELO vacía = el modelo por defecto del proveedor. Hace falta
+      # la clave del elegido (gemini además exige su modo, abajo); sin valor aquí, para que sincronizar el Blueprint no deshaga lo elegido en el panel. Antes de usar gemini con datos reales, docs/operacion/puesta-en-linea.md §9 bis.
+      - key: ABASTO_IA_PROVEEDOR
+        sync: false
+      - key: ABASTO_IA_MODELO
+        sync: false
       - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      # Obligatoria con gemini: pagado (facturación activa, todas las empresas) o solo_simulados (cuota gratis, solo las empresas de la
+      # lista). Sin ella, o con la lista vacía o mala, Gemini no se usa. docs/operacion/puesta-en-linea.md §9 bis.
+      - key: ABASTO_GEMINI_MODO
+        sync: false
+      - key: ABASTO_GEMINI_EMPRESAS_SIMULADAS
         sync: false
       - key: ABASTO_CANALES_PROVEEDOR
         sync: false

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { BotonesProveedor } from "../../../componentes/acceso/BotonesProveedor";
 import { llamarAuth } from "../../../lib/auth/manejador";
+import { valorPlanInteres } from "../../../lib/plan_interes";
 import { COOKIE_PLAN_INTERES, NOMBRE_PLAN, planElegido } from "../../../lib/planes";
 
 async function crear(datos: FormData) {
@@ -24,7 +25,8 @@ async function crear(datos: FormData) {
   const galletas = await cookies();
   // Quien llegó desde "Hablemos" del plan Pago: crear-empresa se lo recuerda.
   // TODO(definitiva): registrar la solicitud de paso a Pago (entidad solicitud_plan_pago, 01) en vez de solo recordarla en el navegador.
-  if (plan) galletas.set(COOKIE_PLAN_INTERES, plan, { httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600, path: "/" });
+  if (plan) galletas.set(COOKIE_PLAN_INTERES, valorPlanInteres(plan, correo), { httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600, path: "/" });
+  else galletas.delete(COOKIE_PLAN_INTERES); // el que hubiera lo eligió otra persona, o esta cambió de idea
   galletas.set("abasto_correo_pendiente", correo, { httpOnly: true, sameSite: "lax", maxAge: 3600, path: "/" });
   redirect("/verificar-correo");
 }

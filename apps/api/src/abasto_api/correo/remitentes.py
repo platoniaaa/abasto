@@ -46,6 +46,7 @@ CATEGORIA_DE_PLANTILLA: Final[Mapping[str, Categoria]] = {
     "recordatorio_pago": "facturacion",
     "renovacion_proxima": "facturacion",
     "datos_transferencia": "facturacion",
+    "transferencia_corregida": "facturacion",
     "contratacion": "facturacion",
 }
 

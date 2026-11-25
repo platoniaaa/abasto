@@ -24,7 +24,6 @@ COMUNES_RENDER = (
     "ABASTO_WEB_URL",
     "CORREO_CLAVE_TRABAJADOR",
     "ABASTO_CORREO_REMITENTE",
-    "ANTHROPIC_API_KEY",
     "CONECTORES_CLAVE_CIFRADO",
     "ABASTO_VAPID_PUBLICA",
     "ABASTO_VAPID_PRIVADA",
@@ -101,6 +100,21 @@ LARGAS = ("CURSOR_CLAVE_HMAC", "ABASTO_ENLACES_CLAVE", "BETTER_AUTH_SECRET", "AB
 # Pares que deben ser distintos: filtrar una clave no debe dejar falsificar lo que firma la otra (config.py).
 DISTINTAS = (("ABASTO_ENLACES_CLAVE", "CURSOR_CLAVE_HMAC"),)
 LARGO_MINIMO = 32
+# IA de Abastín (`abasto_api/adaptadores/ia.py`): se exige la clave del proveedor elegido; vacío = claude. La prueba
+# `test_revisar_entorno_conoce_los_proveedores_de_la_api` la compara con los de la API.
+IA: dict[str, tuple[str, frozenset[str]]] = {
+    "claude": ("ANTHROPIC_API_KEY", frozenset({"claude-sonnet-5-5", "claude-opus-5-5"})),
+    "gemini": ("GEMINI_API_KEY", frozenset({"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"})),
+}
+# Fuera de local y CI la API no usa Gemini sin su modo: `pagado` (el fundador confirma que el proyecto tiene facturación activa) o
+# `solo_simulados` (cuota gratis: solo las empresas de la lista, con datos inventados).
+MODOS = {"gemini": ("ABASTO_GEMINI_MODO", "ABASTO_GEMINI_EMPRESAS_SIMULADAS")}
+ID_EMPRESA = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+AVISO_GEMINI = (
+    "gemini: con empresas reales, modo pagado y una clave de un proyecto con facturación activa. Con la cuota gratis"
+    " Google usa lo enviado para mejorar sus"
+    " productos y puede revisarlo una persona: solo datos inventados (docs/operacion/puesta-en-linea.md §9 bis)"
+)
 DOMINIO_CORREO = "abastoapp.cl"
 # Direcciones de correo: si están, deben ser del dominio verificado en Resend (correo/remitentes.py).
 CORREOS = (
@@ -125,6 +139,39 @@ def _es_marcador(valor: str) -> bool:
     return re.search(r"<[A-Z_]{2,}>", valor) is not None or "PEGAR" in valor.upper()
 
 
+def proveedor_ia(entorno: Mapping[str, str]) -> str:
+    return entorno.get("ABASTO_IA_PROVEEDOR", "").strip().lower() or "claude"
+
+
+def _problemas_ia(entorno: Mapping[str, str]) -> list[str]:
+    elegido = IA.get(proveedor_ia(entorno))
+    if elegido is None:
+        return [f"ABASTO_IA_PROVEEDOR debe ser uno de: {', '.join(sorted(IA))}"]
+    variable, modelos = elegido
+    hallados: list[str] = []
+    clave = entorno.get(variable, "").strip()
+    if not clave:
+        hallados.append(f"falta {variable}")
+    elif _es_marcador(clave):
+        hallados.append(f"{variable} todavía tiene un marcador (<...>): pega el valor real")
+    elif not (clave.isascii() and clave.isprintable()):
+        hallados.append(f"{variable} tiene caracteres que no van en una clave: vuelve a copiarla")
+    if proveedor_ia(entorno) in MODOS:
+        variable_modo, variable_empresas = MODOS[proveedor_ia(entorno)]
+        modo = entorno.get(variable_modo, "").strip().lower()
+        ids = [x.strip().lower() for x in entorno.get(variable_empresas, "").split(",")]
+        if modo not in ("pagado", "solo_simulados"):
+            hallados.append(
+                f"{variable_modo} debe valer pagado (proyecto con facturación activa) o solo_simulados (cuota gratis)"
+            )
+        elif modo == "solo_simulados" and not all(ID_EMPRESA.fullmatch(x) for x in ids):
+            hallados.append(f"{variable_empresas} debe llevar los ids de las empresas de prueba, separados por comas")
+    modelo = entorno.get("ABASTO_IA_MODELO", "").strip()
+    if modelo and modelo not in modelos:
+        hallados.append(f"ABASTO_IA_MODELO debe quedar vacía o ser uno de: {', '.join(sorted(modelos))}")
+    return hallados
+
+
 def problemas(servicio: str, entorno: Mapping[str, str]) -> list[str]:
     """Los problemas de `entorno` para `servicio` (`api`, `trabajador` o `web`), sin mostrar valores."""
     if servicio not in OBLIGATORIAS:
@@ -139,6 +186,8 @@ def problemas(servicio: str, entorno: Mapping[str, str]) -> list[str]:
             hallados.append(f"falta {nombre}")
         elif _es_marcador(valor):
             hallados.append(f"{nombre} todavía tiene un marcador (<...>): pega el valor real")
+    if servicio != "web":
+        hallados += _problemas_ia(entorno)
     hallados += [f"{nombre} no va en producción: bórrala" for nombre in PROHIBIDAS if entorno.get(nombre, "").strip()]
     if entorno.get("ABASTO_2FA_OBLIGATORIA", "").strip().lower() in {"no", "0", "false"}:
         hallados.append("ABASTO_2FA_OBLIGATORIA no puede apagar la segunda clave en producción: déjala vacía")
@@ -173,9 +222,10 @@ def problemas(servicio: str, entorno: Mapping[str, str]) -> list[str]:
     return hallados
 
 
-def avisos(servicio: str) -> tuple[str, ...]:
-    """Lo que no es un error pero hay que saber antes de publicar (solo en la prueba con planes gratis)."""
-    return AVISOS_GRATIS if servicio == "api-gratis" else ()
+def avisos(servicio: str, entorno: Mapping[str, str] | None = None) -> tuple[str, ...]:
+    """Lo que no es un error pero hay que saber antes de publicar: los planes gratis y los datos que recibe Gemini."""
+    gemini = servicio != "web" and entorno is not None and proveedor_ia(entorno) == "gemini"
+    return (*(AVISOS_GRATIS if servicio == "api-gratis" else ()), *((AVISO_GEMINI,) if gemini else ()))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -184,8 +234,9 @@ def main(argv: list[str] | None = None) -> int:
         print(__doc__)  # noqa: T201
         return 2
     servicio, ruta = argumentos
-    hallados = problemas(servicio, leer(Path(ruta)))
-    for aviso in avisos(servicio):
+    entorno = leer(Path(ruta))
+    hallados = problemas(servicio, entorno)
+    for aviso in avisos(servicio, entorno):
         print(f"* aviso: {aviso}")  # noqa: T201
     for problema in hallados:
         print(f"- {problema}")  # noqa: T201

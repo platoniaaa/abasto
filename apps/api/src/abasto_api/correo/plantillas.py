@@ -459,28 +459,40 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
                 "empresa",
                 "plan",
                 "monto",
-                "periodo",
-                "banco",
-                "titular",
-                "rut_titular",
-                "cuenta",
+                "datos_cuenta",
                 "correo_comprobante",
                 "referencia",
                 "vence",
             ),
-            "Hola {nombre}:\n\nGracias por contratar el plan {plan} para {empresa}.\n\n"
-            "Monto a pagar: {monto} ({periodo}).\nPaga por transferencia antes del {vence}:\n\n"
-            "Banco: {banco}\nTitular: {titular}\nRUT: {rut_titular}\nCuenta: {cuenta}\nReferencia: {referencia}\n\n"
+            "Hola {nombre}:\n\nTu plan {plan} de {empresa} ya está activo. ¡Gracias por contratarlo!\n\n"
+            "Monto a pagar: {monto}.\nPaga por transferencia antes del {vence}:\n\n"
+            "{datos_cuenta}\nReferencia: {referencia}\n\n"
             "Envía el comprobante a {correo_comprobante}. Te avisamos apenas registremos el pago." + firma,
             "Datos para pagar tu plan",
             [
                 "Hola {nombre}:",
-                "Gracias por contratar el plan {plan} para {empresa}.",
-                "<strong>Monto a pagar: {monto}</strong> ({periodo}). Paga por transferencia antes del {vence}.",
-                "Banco: {banco}<br>Titular: {titular}<br>RUT: {rut_titular}<br>Cuenta: {cuenta}<br>Referencia: {referencia}",
+                "Tu plan {plan} de {empresa} ya está activo. ¡Gracias por contratarlo!",
+                "<strong>Monto a pagar: {monto}.</strong> Paga por transferencia antes del {vence}.",
+                "{datos_cuenta}<br>Referencia: {referencia}",
                 "Envía el comprobante a {correo_comprobante}. Te avisamos apenas registremos el pago.",
             ],
             vista_previa="El monto y los datos de la cuenta para transferir.",
+        ),
+        _plantilla(
+            "transferencia_corregida",
+            "El monto por transferir de tu plan {plan}",
+            ("nombre", "empresa", "plan", "monto", "referencia", "vence", "enlace"),
+            "Hola {nombre}:\n\nEste es el monto por transferir del plan {plan} de {empresa}: {monto} (referencia {referencia}). "
+            "Reemplaza a cualquier monto que te hayamos mandado antes.\n\nPaga por transferencia antes del {vence}. "
+            "Los datos para transferir están aquí: {enlace}" + firma,
+            "El monto por transferir",
+            [
+                "Hola {nombre}:",
+                "Este es el monto por transferir del plan {plan} de {empresa}: <strong>{monto}</strong> "
+                "(referencia {referencia}). Reemplaza a cualquier monto que te hayamos mandado antes.",
+                "Paga por transferencia antes del {vence}.",
+            ],
+            ("Ver los datos para transferir", "enlace"),
         ),
         _plantilla(
             "recordatorio_pago",
@@ -502,14 +514,14 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
         _plantilla(
             "pago_recibido",
             "Recibimos tu pago: plan {plan} de Abasto",
-            ("nombre", "empresa", "plan", "monto", "fecha_pago", "vigente_hasta"),
-            "Hola {nombre}:\n\nRecibimos tu pago de {monto} por el plan {plan} de {empresa} (registrado el {fecha_pago}).\n\n"
-            "Tu plan está vigente hasta el {vigente_hasta}. ¡Gracias!" + firma,
+            ("nombre", "empresa", "plan", "monto", "fecha_pago", "vigencia"),
+            "Hola {nombre}:\n\nRecibimos tu pago del plan {plan} de {empresa} (registrado el {fecha_pago}). "
+            "Lo acordado: {monto}.\n\n{vigencia} ¡Gracias!" + firma,
             "Recibimos tu pago",
             [
                 "Hola {nombre}:",
-                "Recibimos tu pago de {monto} por el plan {plan} de {empresa} (registrado el {fecha_pago}).",
-                "Tu plan está vigente hasta el {vigente_hasta}. ¡Gracias!",
+                "Recibimos tu pago del plan {plan} de {empresa} (registrado el {fecha_pago}). Lo acordado: {monto}.",
+                "{vigencia} ¡Gracias!",
             ],
         ),
         _plantilla(

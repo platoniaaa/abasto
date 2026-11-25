@@ -1,0 +1,12 @@
+import "server-only";
+
+import * as Sentry from "@sentry/nextjs";
+import { headers } from "next/headers";
+
+import { solicitudDeCabeceras } from "./monitoreo";
+
+/** Manda al monitoreo un error que la web atrapó para seguir: los que no atrapa los manda `onRequestError`, con la misma etiqueta. */
+export async function reportarError(error: unknown): Promise<void> {
+  const solicitud = solicitudDeCabeceras(Object.fromEntries(await headers()));
+  Sentry.captureException(error, { tags: solicitud ? { solicitud_id: solicitud } : {} });
+}

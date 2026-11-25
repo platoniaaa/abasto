@@ -6,8 +6,9 @@
   de plataforma). Cada etapa sale una vez por la clave de `envio_correo.clave_idempotencia`: aunque corra cada media hora
   no repite nada, y si un día no corrió, la ventana de la regla lo manda al siguiente.
 - `correo.evento`: lo encola la API después de confirmar un cambio: inicio de la prueba, contratación con transferencia (datos
-  para pagar), pago marcado en /plataforma (pago recibido) y entrada desde un dispositivo nuevo. Los argumentos llevan ids y el
-  nombre legible del navegador; nunca una dirección, una IP ni un user agent. Si un correo queda pendiente (falla temporal del
+  para pagar), monto corregido o transferencia reabierta, pago marcado en /plataforma (pago recibido) y entrada desde un
+  dispositivo nuevo. Los argumentos llevan ids y el nombre legible del navegador; nunca una dirección, una IP ni un user agent.
+  Si un correo queda pendiente (falla temporal del
   proveedor, u otra ejecución lo tiene tomado), el trabajo lanza `ErrorEventoPendiente` y procrastinate lo reintenta pasado el
   plazo de toma (`ESPERA_REINTENTO_EVENTO`), hasta `MAX_INTENTOS` ejecuciones; lo ya enviado no se repite por la clave.
 - El resumen matutino y el del fundador salen solo entre las 7:00 y las 10:00 de Santiago.
@@ -57,14 +58,14 @@ NOMBRE_DIARIO: Final = "correo.diario"
 NOMBRE_EVENTO: Final = "correo.evento"
 COLA: Final = "correo"
 MINUTOS_ENTRE_PASADAS: Final = 30
-CORREO_COMPROBANTE: Final = "pagos@abasto.test"
-"""TODO(definitiva): la casilla real de comprobantes, como clave de `configuracion_plataforma`."""
+CORREO_COMPROBANTE: Final = "contacto@abastoapp.cl"
+"""TODO(definitiva): la casilla de comprobantes, como clave de `configuracion_plataforma`."""
 NOMBRE_PLAN: Final = {"una_sucursal": "1 sucursal", "pago": "Premium", "corporativo": "Corporativo", "prueba": "Prueba"}
 CANALES_CON_MENSAJERIA: Final = ("whatsapp", "teams")
 ESPERA_REINTENTO_EVENTO: Final = (PLAZO_TOMA_MINUTOS + 5) * 60
 """Segundos entre ejecuciones de `correo.evento`: más que el plazo de toma, para que la fila pendiente se pueda retomar."""
 POR_REINTENTAR: Final = frozenset({ResultadoCiclo.PENDIENTE, ResultadoCiclo.EN_CURSO})
-Evento = Literal["prueba_iniciada", "contratacion_transferencia", "pago_recibido", "nuevo_dispositivo"]
+Evento = Literal["prueba_iniciada", "contratacion_transferencia", "transferencia_corregida", "pago_recibido", "nuevo_dispositivo"]
 
 _REGISTRO = obtener_registrador("trabajador")
 
@@ -78,8 +79,16 @@ def _dias(n: int) -> str:
     return "1 día" if n == 1 else f"{n} días"
 
 
+def _pesos(valor: int) -> str:
+    return f"${valor:,}".replace(",", ".")
+
+
 def monto_de(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
-    """El precio que vio el cliente al contratar (copia en `condiciones`), en UF + IVA. Sin precio fijado, «a conversar»."""
+    """El precio mensual en pesos que el fundador acordó al activar (`precio_acordado_clp`, fijo en `condiciones`); si no lo hay,
+    el que vio el cliente al contratar, en UF + IVA. Sin precio fijado, «a conversar». Nunca convierte la UF ni suma el IVA."""
+    acordado = (condiciones or {}).get("precio_acordado_clp")
+    if acordado is not None:
+        return f"{_pesos(acordado * 12)} + IVA al año" if periodicidad == "anual" else f"{_pesos(acordado)} + IVA al mes"
     mensual = (condiciones or {}).get("mensual_uf")
     if mensual is None:
         return "precio a conversar"
@@ -88,6 +97,24 @@ def monto_de(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
         total = Decimal(str(anual)) if anual is not None else Decimal(str(mensual)) * 12
         return f"{total.normalize():f} UF + IVA al año".replace(".", ",")
     return f"{Decimal(str(mensual)).normalize():f} UF + IVA al mes".replace(".", ",")
+
+
+def puesta_en_marcha_a_pagar(condiciones: dict[str, Any] | None) -> Decimal:
+    return Decimal(str((condiciones or {}).get("puesta_en_marcha_a_pagar_uf") or 0))
+
+
+def _con_precio_cero(condiciones: dict[str, Any] | None) -> bool:
+    return (condiciones or {}).get("precio_acordado_clp") == 0
+
+
+def monto_primer_pago(condiciones: dict[str, Any] | None, periodicidad: str) -> str:
+    """`monto_de` más la puesta en marcha que quedó por pagar al contratar (con precio 0, solo la puesta en marcha)."""
+    monto = monto_de(condiciones, periodicidad)
+    puesta = puesta_en_marcha_a_pagar(condiciones)
+    if puesta <= 0:
+        return monto
+    texto_puesta = f"{puesta.normalize():f}".replace(".", ",") + " UF + IVA de puesta en marcha"
+    return texto_puesta if _con_precio_cero(condiciones) else f"{monto}, más {texto_puesta}"
 
 
 def referencia_de(solicitud_id: UUID) -> str:
@@ -155,10 +182,17 @@ async def _vence_la_prueba(sesion: AsyncSession) -> datetime | None:
     return (await plan_efectivo(sesion)).prueba_vence_en
 
 
+async def _para_renovar(sesion: AsyncSession, plan: str, condiciones: dict[str, Any] | None) -> tuple[str, dict[str, Any]]:
+    """El plan y las condiciones con que se renueva: los vigentes, si cambiaron después de activar. Los lee C6 (`planes`)."""
+    from abasto_api.planes import precio_acordado_vigente  # noqa: PLC0415
+
+    codigo, precio = await precio_acordado_vigente(sesion) or (plan, None)
+    return codigo, {**(condiciones or {}), **({} if precio is None else {"precio_acordado_clp": int(precio)})}
+
+
 _CONTRATACION = text(
     "SELECT id, plan_codigo, periodicidad, condiciones, activada_en, transferencia_confirmar_antes_de, "
-    "transferencia_confirmada_en "
-    "FROM abasto.solicitud_plan_pago WHERE empresa_id = app.empresa_actual() AND estado = 'activo' "
+    "transferencia_confirmada_en FROM abasto.solicitud_plan_pago WHERE empresa_id = app.empresa_actual() AND estado = 'activo' "
     "ORDER BY activada_en DESC NULLS LAST LIMIT 1"
 )
 _ULTIMA_CARGA = text("SELECT max(actualizado_en) FROM abasto.carga_previa WHERE estado = 'confirmada'")
@@ -217,17 +251,20 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
     contratacion = (await sesion.execute(_CONTRATACION)).first()
     if contratacion is not None and contratacion.activada_en is not None:
         nombre_plan = NOMBRE_PLAN.get(str(contratacion.plan_codigo), str(contratacion.plan_codigo))
-        monto = monto_de(contratacion.condiciones, str(contratacion.periodicidad))
         pendiente = contratacion.transferencia_confirmar_antes_de is not None and contratacion.transferencia_confirmada_en is None
-        if pendiente:
-            etapa = etapa_recordatorio_pago(fecha_local(contratacion.activada_en), hoy, pagado=False)
+        if pendiente and empresa.estado != "suspendida":
+            # Reabierta después de pasar por factura: se recuerda desde entonces, con sus propias etapas.
+            reabierta = (contratacion.condiciones or {}).get("transferencia_reabierta_en")
+            desde = contratacion.activada_en if reabierta is None else datetime.fromisoformat(reabierta)
+            etapa = etapa_recordatorio_pago(fecha_local(desde), hoy, pagado=False)
             if etapa is not None:
+                etapa = etapa if reabierta is None else f"{reabierta}/{etapa}"
                 for a in admins:
                     datos = {
                         "nombre": a.nombre,
                         "empresa": nombre_empresa,
                         "plan": nombre_plan,
-                        "monto": monto,
+                        "monto": monto_primer_pago(contratacion.condiciones, str(contratacion.periodicidad)),
                         "referencia": referencia_de(contratacion.id),
                         "vence": _fecha(contratacion.transferencia_confirmar_antes_de),
                         "correo_comprobante": CORREO_COMPROBANTE,
@@ -244,17 +281,18 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
                             contratacion.id,
                         )
                     )
-        elif contratacion.periodicidad == "anual":
+        elif not pendiente and contratacion.periodicidad == "anual":
             renovacion = proximo_aniversario(fecha_local(contratacion.activada_en), hoy)
             etapa = etapa_renovacion(renovacion, hoy, anual=True)
             if etapa is not None:
+                codigo, condiciones = await _para_renovar(sesion, str(contratacion.plan_codigo), contratacion.condiciones)
                 for a in admins:
                     datos = {
                         "nombre": a.nombre,
                         "empresa": nombre_empresa,
-                        "plan": nombre_plan,
+                        "plan": NOMBRE_PLAN.get(codigo, codigo),
                         "fecha_renovacion": _fecha(renovacion),
-                        "monto": monto,
+                        "monto": monto_de(condiciones, str(contratacion.periodicidad)),
                         "enlace": f"{web}/plan",
                     }
                     envios.append(_envio(empresa_id, a, "renovacion_proxima", f"{renovacion}/{etapa}", datos))
@@ -455,26 +493,11 @@ _SOLICITUD = text(
     "SELECT id, plan_codigo, periodicidad, condiciones, transferencia_confirmar_antes_de, transferencia_confirmada_en "
     "FROM abasto.solicitud_plan_pago WHERE id = :id AND empresa_id = app.empresa_actual()"
 )
-_ETIQUETAS_TRANSFERENCIA = {"banco": "banco", "titular": "titular", "rut": "rut_titular", "cuenta": "cuenta"}
 
 
-def datos_de_transferencia(texto_libre: str) -> dict[str, str]:
-    """Separa `Banco: …`, `Titular: …`, `RUT: …`, `Cuenta: …` del texto que cargó el fundador; lo que falte va como «—».
-
-    TODO(definitiva): guardar los datos de transferencia por campo en `configuracion_plataforma`.
-    """
-    resultado = dict.fromkeys(_ETIQUETAS_TRANSFERENCIA.values(), "—")
-    sueltas: list[str] = []
-    for linea in texto_libre.replace(";", "\n").splitlines():
-        etiqueta, _, valor = linea.partition(":")
-        campo = next((c for k, c in _ETIQUETAS_TRANSFERENCIA.items() if etiqueta.strip().lower().startswith(k)), None)
-        if campo and valor.strip():
-            resultado[campo] = valor.strip()
-        elif linea.strip():
-            sueltas.append(linea.strip())
-    if resultado["cuenta"] == "—" and sueltas:
-        resultado["cuenta"] = " ".join(sueltas)
-    return resultado
+def datos_de_transferencia(texto_libre: str) -> str:
+    """Todas las líneas que cargó el fundador, tal cual y en una sola (un campo de plantilla no lleva saltos de línea)."""
+    return " · ".join(linea.strip() for linea in texto_libre.replace(";", "\n").splitlines() if linea.strip())
 
 
 _CUENTA = text("SELECT id, coalesce(nombre, correo) AS nombre, correo FROM abasto.usuario WHERE id = :u AND eliminado_en IS NULL")
@@ -523,18 +546,18 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
     if solicitud is None:
         return []
     nombre_plan = NOMBRE_PLAN.get(str(solicitud.plan_codigo), str(solicitud.plan_codigo))
-    monto = monto_de(solicitud.condiciones, str(solicitud.periodicidad))
+    monto = monto_primer_pago(solicitud.condiciones, str(solicitud.periodicidad))
     admins = await administradores(sesion)
     if argumentos.usuario_id is not None and argumentos.evento == "contratacion_transferencia":
         quien = await _persona(sesion, argumentos.usuario_id)
         admins = [quien] if quien is not None else admins
     envios: list[EnvioCiclo] = []
     if argumentos.evento == "contratacion_transferencia":
-        if solicitud.transferencia_confirmar_antes_de is None:
+        if solicitud.transferencia_confirmar_antes_de is None or solicitud.transferencia_confirmada_en is not None:
             return []
         from abasto_api.plataforma import precios  # noqa: PLC0415
 
-        transferencia = await precios.valor(sesion, precios.CLAVE_TRANSFERENCIA)
+        transferencia = precios.texto_transferencia(await precios.valor(sesion, precios.CLAVE_TRANSFERENCIA))
         if not transferencia:
             _REGISTRO.info("datos_transferencia omitido: el fundador no cargó los datos de transferencia")
             return []
@@ -544,20 +567,41 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
                 "empresa": nombre_empresa,
                 "plan": nombre_plan,
                 "monto": monto,
-                "periodo": str(solicitud.periodicidad),
+                "datos_cuenta": datos_de_transferencia(transferencia),
                 "correo_comprobante": CORREO_COMPROBANTE,
                 "referencia": referencia_de(solicitud.id),
                 "vence": _fecha(solicitud.transferencia_confirmar_antes_de),
-            } | datos_de_transferencia(str(transferencia))
+            }
             envios.append(
                 _envio(empresa_id, a, "datos_transferencia", str(solicitud.id), datos, "solicitud_plan_pago", solicitud.id)
             )
+    elif argumentos.evento == "transferencia_corregida":
+        if solicitud.transferencia_confirmar_antes_de is None or solicitud.transferencia_confirmada_en is not None:
+            return []
+        for a in admins:
+            datos = {
+                "nombre": a.nombre,
+                "empresa": nombre_empresa,
+                "plan": nombre_plan,
+                "monto": monto,
+                "referencia": referencia_de(solicitud.id),
+                "vence": _fecha(solicitud.transferencia_confirmar_antes_de),
+                "enlace": f"{web}/plan",
+            }
+            etapa = f"{solicitud.id}/{(solicitud.condiciones or {}).get('transferencia_cambio_en')}"  # uno por corrección
+            envios.append(_envio(empresa_id, a, "transferencia_corregida", etapa, datos, "solicitud_plan_pago", solicitud.id))
     elif argumentos.evento == "pago_recibido":
         if solicitud.transferencia_confirmada_en is None:
             return []
         pagado = fecha_local(solicitud.transferencia_confirmada_en)
         # TODO(definitiva): la vigencia debería venir de la solicitud (su período pagado), no calcularse aquí.
         hasta = un_anio_despues(pagado) if solicitud.periodicidad == "anual" else pagado + timedelta(days=30)
+        # Con precio 0 se pagó solo la puesta en marcha: no hay un período pagado.
+        vigencia = (
+            "Tu plan sigue activo."
+            if _con_precio_cero(solicitud.condiciones)
+            else f"Tu plan está vigente hasta el {_fecha(hasta)}."
+        )
         for a in admins:
             datos = {
                 "nombre": a.nombre,
@@ -565,7 +609,7 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
                 "plan": nombre_plan,
                 "monto": monto,
                 "fecha_pago": _fecha(pagado),
-                "vigente_hasta": _fecha(hasta),
+                "vigencia": vigencia,
             }
             envios.append(_envio(empresa_id, a, "pago_recibido", str(solicitud.id), datos, "solicitud_plan_pago", solicitud.id))
     return envios
@@ -632,14 +676,17 @@ async def encolar_evento(
     return True
 
 
-async def avisar_evento(cola: procrastinate.App | None, evento: Evento, **kwargs: Any) -> None:
-    """`encolar_evento` a lo mejor posible, después de confirmar el cambio: si falla, el cambio ya quedó y se registra el tipo."""
+async def avisar_evento(cola: procrastinate.App | None, evento: Evento, **kwargs: Any) -> bool:
+    """`encolar_evento` a lo mejor posible, después de confirmar el cambio: si falla, el cambio ya quedó y se registra el tipo.
+    `True` si el correo quedó en la cola (nuevo o ya esperando)."""
     if cola is None:
-        return
+        return False
     try:
         await encolar_evento(cola, evento, **kwargs)
     except Exception as error:  # noqa: BLE001 -- el correo es un aviso; el cambio ya está confirmado
         _REGISTRO.error(f"no se pudo encolar el correo {evento} ({type(error).__name__})")
+        return False
+    return True
 
 
 def registrar_correos_del_ciclo(

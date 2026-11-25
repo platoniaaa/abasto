@@ -46,6 +46,22 @@ def test_excepcion_de_validacion_sin_texto() -> None:
     assert limpio["exception"]["values"][0]["value"] == "VALIDACION · RequestValidationError"
 
 
+@pytest.mark.criterio("RF-OPS-003.CA2")
+def test_una_clave_de_ia_no_sale_en_variables_ni_cabeceras() -> None:
+    clave = "clave-falsa-de-prueba-123"
+    marco = {"function": "_publicar", "lineno": 1, "vars": {"headers": {"x-goog-api-key": clave}, "self": {"_clave": clave}}}
+    evento: dict[str, Any] = {
+        "request": {"url": "https://x/a", "method": "POST", "headers": {"x-goog-api-key": clave}},
+        "exception": {"values": [{"type": "ReadTimeout", "value": clave, "stacktrace": {"frames": [marco]}}]},
+        "threads": {"values": [{"stacktrace": {"frames": [marco]}}]},
+        "breadcrumbs": {"values": [{"data": {"X-Api-Key": clave, "url": "https://x/a"}}]},
+        "contexts": {"pedido": {"x-goog-api-key": clave}},
+    }
+    for limpio in (limpiar_evento(evento, {}), limpiar_transaccion(evento, {})):
+        assert limpio is not None and clave not in repr(limpio)
+        assert limpio["exception"]["values"][0]["stacktrace"]["frames"] == [{"function": "_publicar", "lineno": 1}]
+
+
 @pytest.mark.criterio("RF-OPS-003.CA1", "RF-OPS-003.CA2", "RF-OPS-003.CA3")
 def test_opciones_del_sdk(monkeypatch: pytest.MonkeyPatch, config_pruebas: Configuracion) -> None:
     opciones = capturar_init(monkeypatch, config_pruebas)
@@ -65,6 +81,8 @@ def test_opciones_del_sdk(monkeypatch: pytest.MonkeyPatch, config_pruebas: Confi
         "environment": "pruebas",
         "release": config_pruebas.version,
     }
+    recoleccion = opciones["data_collection"]
+    assert recoleccion["stack_frame_variables"] is False and recoleccion["http_headers"] == {"request": {"mode": "off"}}
     assert opciones["before_send"] is limpiar_evento and opciones["before_send_transaction"] is limpiar_transaccion
     assert capturar_init(monkeypatch, config_pruebas.model_copy(update={"ambiente": "produccion"}))["traces_sample_rate"] == 0.1
 
