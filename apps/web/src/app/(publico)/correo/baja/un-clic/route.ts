@@ -1,5 +1,8 @@
 import { llamarBaja } from "../../../../../lib/correo_baja";
 
+/** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_PAGINA_MS`). */
+export const maxDuration = 60;
+
 /** `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058): el cliente de correo hace POST sin sesión ni CSRF. */
 export async function POST(peticion: Request): Promise<Response> {
   const token = new URL(peticion.url).searchParams.get("token") ?? "";

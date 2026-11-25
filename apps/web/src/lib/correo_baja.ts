@@ -1,6 +1,7 @@
 import "server-only";
 
 import { obtenerAuth } from "./auth/servidor";
+import { PLAZO_PAGINA_MS } from "./invitacion";
 
 // Rutas Público (token) de la baja de correos opcionales (RFC 8058): el token firmado va en el cuerpo y es el único control.
 export const FORMATO_TOKEN_BAJA = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -31,6 +32,7 @@ export async function llamarBaja(accion: "consultar" | "aplicar", token: string)
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ token }),
       cache: "no-store",
+      signal: AbortSignal.timeout(PLAZO_PAGINA_MS),
     });
     const datos = (await r.json().catch(() => null)) as
       | { categoria: string; nombre: string; mensaje: string; activo?: boolean; error?: { mensaje?: string } }

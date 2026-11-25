@@ -26,6 +26,8 @@ export type OpcionesLlamada = {
   idempotencia?: string;
   revision?: number;
   solicitudId?: string;
+  /** Lo más que se espera la respuesta; vencido, la llamada lanza. Sin plazo, espera lo que dure la función. */
+  plazoMs?: number;
   /** Fuerza el acceso de soporte de esta llamada (al entrar en modo soporte, antes de que la cookie llegue). */
   accesoSoporte?: string;
 };
@@ -79,6 +81,7 @@ export function crearClienteApi(dependencias: {
     if (opciones.idempotencia !== undefined) cabeceras.set("Idempotency-Key", opciones.idempotencia);
     if (opciones.revision !== undefined) cabeceras.set("If-Match", `"${opciones.revision}"`); // la forma de ETag de la Tarea 9
     const init: RequestInit = { method: opciones.metodo ?? "GET", headers: cabeceras, cache: "no-store" };
+    if (opciones.plazoMs !== undefined) init.signal = AbortSignal.timeout(opciones.plazoMs);
     if (opciones.cuerpo !== undefined) {
       cabeceras.set("Content-Type", "application/json");
       init.body = JSON.stringify(opciones.cuerpo);
@@ -117,11 +120,23 @@ export async function llamarApi<T>(ruta: string, opciones?: OpcionesLlamada): Pr
   return llamar<T>(ruta, opciones);
 }
 
-/** Las rutas públicas de la API (hoy solo `GET /api/v1/precios`): sin sesión. `null` si la API no responde. */
+/** Lo más que una página pública espera a la API: en el plan gratis de Render, dormida, tarda más de 30 segundos en despertar. */
+export const PLAZO_PUBLICO_MS = 2000;
+/** Cada cuánto se refrescan los datos públicos guardados. Entre medio, y mientras la API despierta, se muestran los últimos. */
+export const REFRESCO_PUBLICO_S = 300;
+
+/**
+ * Las rutas públicas de la API (hoy solo `GET /api/v1/precios`): sin sesión ni cabeceras de la persona, así que la respuesta es igual
+ * para todos y se puede guardar. `null` si no hay nada guardado y la API no responde en el plazo: la página se arma sin esos datos.
+ */
 export async function llamarApiPublica<T>(ruta: "/api/v1/precios"): Promise<T | null> {
   try {
     const { config } = obtenerAuth();
-    const respuesta = await fetch(`${config.urlApi}${ruta}`, { headers: { Accept: "application/json" }, cache: "no-store" });
+    const respuesta = await fetch(`${config.urlApi}${ruta}`, {
+      headers: { Accept: "application/json" },
+      next: { revalidate: REFRESCO_PUBLICO_S },
+      signal: AbortSignal.timeout(PLAZO_PUBLICO_MS),
+    });
     return respuesta.ok ? ((await respuesta.json()) as T) : null;
   } catch {
     return null;

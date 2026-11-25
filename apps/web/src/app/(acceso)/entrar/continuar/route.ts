@@ -7,6 +7,9 @@ import { seguirTrasEntrar } from "../../../../lib/entrada";
 
 export const dynamic = "force-dynamic";
 
+/** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_ENTRADA_MS`). */
+export const maxDuration = 60;
+
 export async function GET(peticion: Request): Promise<Response> {
   const { config } = obtenerAuth();
   const cookie = peticion.headers.get("cookie") ?? "";

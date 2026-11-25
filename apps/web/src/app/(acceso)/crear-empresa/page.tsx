@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { AvisoInvitacion } from "../../../componentes/acceso/AvisoInvitacion";
 import { llamarApi, llamarApiPublica } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
-import { RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../../lib/entrada";
+import { PLAZO_ENTRADA_MS, RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../../lib/entrada";
 import { COOKIE_INVITACION, invitacionDeLaPersona } from "../../../lib/invitacion";
 import { planDeInteres } from "../../../lib/plan_interes";
 import { COOKIE_PLAN_INTERES, NOMBRE_PLAN } from "../../../lib/planes";
@@ -28,6 +28,9 @@ function Salir() {
   );
 }
 
+/** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_ENTRADA_MS`). */
+export const maxDuration = 60;
+
 type Busqueda = { aviso?: string; invitacion?: string };
 
 export default async function CrearEmpresa({ searchParams }: { searchParams: Promise<Busqueda> }) {
@@ -35,7 +38,7 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) redirect("/plataforma");
   if (sesion.empresaActivaId) redirect("/inicio");
-  const estado = await llamarApi<SesionApi>("/api/v1/sesion");
+  const estado = await llamarApi<SesionApi>("/api/v1/sesion", { plazoMs: PLAZO_ENTRADA_MS });
   if (estado.ok && estado.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS);
   // Ya pertenece a una empresa, pero esta sesión no la abrió (o la que tenía activa se eliminó): la ruta de entrada la activa y lleva a Inicio.
   if (estado.ok && estado.datos.empresas.length > 0) redirect("/entrar/continuar");

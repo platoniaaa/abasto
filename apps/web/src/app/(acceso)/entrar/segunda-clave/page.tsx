@@ -8,6 +8,9 @@ import { cookieDe, destinoTrasEntrar } from "../../../../lib/entrada";
 
 export const metadata: Metadata = { title: "Código de tu segunda clave · Abasto" };
 
+/** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_ENTRADA_MS`). */
+export const maxDuration = 60;
+
 const ESTADO_DEMASIADAS = 429;
 
 /** Segundo paso del ingreso (B10): el código de la app o uno de respaldo. Better Auth guarda el paso pendiente en su cookie firmada. */

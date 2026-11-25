@@ -7,6 +7,9 @@ import { redirect } from "next/navigation";
 import { Aviso } from "../../../../componentes/Aviso";
 import { errorDeBaja, llamarBaja } from "../../../../lib/correo_baja";
 
+/** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_PAGINA_MS`). */
+export const maxDuration = 60;
+
 export const metadata: Metadata = { title: "Dejar de recibir un correo · Abasto", robots: { index: false, follow: false } };
 
 async function aplicar(token: string) {

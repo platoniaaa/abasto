@@ -30,6 +30,10 @@ export type SesionApi = {
 /** La pantalla donde se aceptan los términos antes de seguir: con Google o Microsoft, o con una versión nueva (01 RF-PLAT-002.CA1, RF-PLAT-007.CA3). */
 export const RUTA_ACEPTAR_TERMINOS = "/aceptar-terminos";
 
+/** Lo más que se espera a la API al entrar: alcanza a despertar (Render gratis). Los `maxDuration` de las páginas que entran lo cubren. */
+export const PLAZO_ENTRADA_MS = 45_000;
+const PLAZO_ONBOARDING_MS = 5000;
+
 type Galletas = Parameters<typeof copiarCookies>[1] & {
   get(nombre: string): { value: string } | undefined;
   delete(nombre: string): unknown;
@@ -67,7 +71,12 @@ async function invitacionParaSeguir(cookie: string, galletas: Galletas): Promise
 /** La invitación abierta, si es suya; si no, activa la empresa de la persona, si tiene, y devuelve la ruta de destino. */
 export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas): Promise<string> {
   const llamar = clienteConCookie(cookie);
-  const sesion = await llamar<SesionApi>("/api/v1/sesion");
+  let sesion: RespuestaApi<SesionApi>;
+  try {
+    sesion = await llamar<SesionApi>("/api/v1/sesion", { plazoMs: PLAZO_ENTRADA_MS });
+  } catch {
+    return "/entrar?error=sesion";
+  }
   if (!sesion.ok) return "/entrar?error=sesion";
   // El plan elegido en la portada por otra persona en este navegador no es de quien entra.
   const plan = galletas.get(COOKIE_PLAN_INTERES)?.value;
@@ -86,9 +95,10 @@ export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, gall
   if (!activa.ok) return "/entrar?error=sesion";
   copiarCookies(activa, galletas);
   // El dispositivo ya lo anotó el gancho `after` de Better Auth al crear la sesión (lib/auth/dispositivo.ts).
-  const onboarding = await llamar<{ estado: string }>("/api/v1/onboarding");
+  // Solo elige entre dos pantallas: si no responde, la persona entra igual.
+  const onboarding = await llamar<{ estado: string }>("/api/v1/onboarding", { plazoMs: PLAZO_ONBOARDING_MS }).catch(() => null);
   const administra = sesion.datos.empresas.find((e) => e.empresa_id === empresaId);
-  return onboarding.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra ? `/arranque${aviso}` : `/inicio${aviso}`;
+  return onboarding?.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra ? `/arranque${aviso}` : `/inicio${aviso}`;
 }
 
 /**
@@ -98,7 +108,7 @@ export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, gall
 export async function seguirTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas): Promise<string> {
   let sesion: RespuestaApi<SesionApi>;
   try {
-    sesion = await llamarApiConCookie<SesionApi>(cookie, "/api/v1/sesion");
+    sesion = await llamarApiConCookie<SesionApi>(cookie, "/api/v1/sesion", { plazoMs: PLAZO_ENTRADA_MS });
   } catch {
     return "/entrar?error=sesion";
   }

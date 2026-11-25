@@ -127,6 +127,22 @@ describe("destino tras entrar, con una invitación recordada en el navegador", (
     expect(await seguirTrasEntrar("c=1", new Headers(), frasco)).toBe("/aceptar-terminos");
   });
 
+  it("con la API sin responder lleva a entrar de nuevo, con el plazo puesto, y sin el onboarding entra igual", async () => {
+    const plazos: boolean[] = [];
+    vi.stubGlobal("fetch", async (_u: string, init?: RequestInit) => {
+      plazos.push(init?.signal instanceof AbortSignal);
+      throw new DOMException("plazo", "TimeoutError");
+    });
+    expect(await destino()).toBe("/entrar?error=sesion");
+    expect(plazos).toEqual([true]);
+    sesionApi.empresas = [EMPRESA];
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("/onboarding")) throw new DOMException("plazo", "TimeoutError");
+      return Response.json(sesionApi);
+    });
+    expect(await destino()).toBe("/inicio");
+  });
+
   it("sin invitación recordada no se consulta nada", async () => {
     expect(await destino()).toBe("/crear-empresa");
     expect(consultas).not.toHaveBeenCalled();

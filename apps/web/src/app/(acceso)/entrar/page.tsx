@@ -7,6 +7,9 @@ import { LimpiezaSesion } from "../../../componentes/app/LimpiezaSesion";
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { cookieDe, destinoTrasEntrar } from "../../../lib/entrada";
 
+/** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_ENTRADA_MS`). */
+export const maxDuration = 60;
+
 const CORREO_PENDIENTE = "abasto_correo_pendiente";
 
 async function entrar(datos: FormData) {

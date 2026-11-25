@@ -7,9 +7,13 @@ import { redirect } from "next/navigation";
 import { Aviso } from "../../../../componentes/Aviso";
 import { obtenerAuth } from "../../../../lib/auth/servidor";
 import { num } from "../../../../lib/flujo";
+import { PLAZO_PAGINA_MS } from "../../../../lib/invitacion";
 import { cabecerasDeIp } from "../../../../lib/ip_cliente";
 
 export const metadata: Metadata = { title: "Tu pedido · Abasto", robots: { index: false, follow: false } };
+
+/** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_PAGINA_MS`). */
+export const maxDuration = 60;
 
 type Pedido = {
   numero: number;
@@ -41,6 +45,7 @@ async function llamar<T>(accion: "consultar" | "confirmar" | "despachar", cuerpo
       headers: { "Content-Type": "application/json", Accept: "application/json", ...cabecerasDeIp(await headers()) },
       body: JSON.stringify(cuerpo),
       cache: "no-store",
+      signal: AbortSignal.timeout(PLAZO_PAGINA_MS),
     });
     const datos = (await r.json().catch(() => null)) as (T & { error?: { mensaje?: string } }) | null;
     if (r.ok && datos) return { ok: true, datos };
