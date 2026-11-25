@@ -22,7 +22,7 @@ export const VERSIONES_ANTERIORES: readonly string[] = Object.keys(VERSIONES).sl
 /** SHA-256 del texto de cada versión (`huellaDe`). */
 export const HUELLAS: Readonly<Record<string, string>> = {
   "1": "f2f67b072e3dbd5ddf0d77b37175d004d1d56e079ea9f5734e33dcad78bb4883",
-  "2": "cf1451bf093e8e2dbe8c61dda2f079ab2ab8ccaf2fe83c6e4fe2e6939bbdac89",
+  "2": "db3e45f1707fa5742e34d93a0c1005828c870d5e5eb59605097bdfa7161b10f5",
 };
 
 export function huellaDe(texto: TextoDeVersion): string {

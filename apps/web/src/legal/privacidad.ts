@@ -150,7 +150,7 @@ export const PRIVACIDAD: DocumentoLegal = {
       bloques: [
         {
           tipo: "parrafo",
-          texto: `Puedes pedir ver, corregir y borrar tus datos. Desde Perfil puedes corregir tu nombre, cambiar tu contraseña y eliminar tu cuenta; esto último también en la página /eliminar-cuenta, aunque no tengas una empresa o no hayas aceptado los términos. Para pedir una copia de tus datos o ejercer otro derecho, escribe a ${CORREO_PRIVACIDAD}; respondemos en un máximo de ${CLAVES_WEB.derechos_respuesta_dias_corridos} días corridos. Si tu solicitud trata de datos de clientes o proveedores de una empresa, la derivamos a esa empresa, que es la responsable.`,
+          texto: `Puedes pedir ver, corregir y borrar tus datos. Desde Perfil puedes corregir tu nombre, cambiar tu contraseña y eliminar tu cuenta; esto último también en la página /eliminar-cuenta, aunque no tengas una empresa o no hayas aceptado los términos. Un Administrador puede descargar en Configuración los datos de su empresa, en un archivo ZIP con planillas CSV que no trae contraseñas, credenciales ni las conversaciones de otras personas; también en la página /descargar-datos, aunque no acepte una versión nueva de los términos. Para pedir una copia de tus propios datos o ejercer otro derecho, escribe a ${CORREO_PRIVACIDAD}; respondemos en un máximo de ${CLAVES_WEB.derechos_respuesta_dias_corridos} días corridos. Si tu solicitud trata de datos de clientes o proveedores de una empresa, la derivamos a esa empresa, que es la responsable.`,
         },
       ],
     },
@@ -188,6 +188,11 @@ export const PRIVACIDAD: DocumentoLegal = {
         {
           tipo: "parrafo",
           texto: `Al eliminar tu cuenta borramos tus formas de entrar, tus sesiones, tus preferencias, tus canales (WhatsApp y Teams), tus suscripciones a notificaciones y el contenido de tus conversaciones con Abastín, y reemplazamos tu nombre y tu correo por un valor anónimo. El registro de auditoría no se puede modificar: conserva tu identificador, que se muestra como «Usuario eliminado», y los cambios de nombre anteriores al ${fechaLarga(FECHA_VIGENCIA)} pueden conservar el nombre escrito hasta ${textoDePlazo("retencion_auditoria_meses")}. Tu nombre también puede seguir en textos ya escritos, como avisos, correos enviados u observaciones de órdenes.`,
+        },
+        {
+          tipo: "parrafo",
+          texto:
+            "Al borrar una empresa, cuando vence el plazo para cancelar, borramos sus datos y las cuentas que solo pertenecen a ella. Conservamos un registro mínimo, sin su nombre ni su RUT: su identificador, las fechas del borrado, si lo pidió un Administrador o el equipo de Abasto y cuántas filas se borraron; y, en la auditoría de la plataforma, quién hizo qué y cuándo, sin texto libre.",
         },
         {
           tipo: "parrafo",

@@ -25,7 +25,7 @@ export const SUBENCARGADOS: readonly (readonly [string, string, string, string])
 ];
 
 /** Cómo se avisa un cambio (06 RF-SEG-027.CA4). Lo dicen igual esta página y la política. */
-export const AVISO_CAMBIO_SUBENCARGADOS = `Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de todas las empresas con al menos ${CLAVES_WEB.subencargado_aviso_dias_corridos} días corridos de anticipación. Pueden oponerse y pedir una copia de sus datos escribiendo a ${CORREO_PRIVACIDAD}.`;
+export const AVISO_CAMBIO_SUBENCARGADOS = `Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de todas las empresas con al menos ${CLAVES_WEB.subencargado_aviso_dias_corridos} días corridos de anticipación. Pueden oponerse escribiendo a ${CORREO_PRIVACIDAD}, descargar los datos de su empresa en Configuración y pedir su borrado.`;
 
 /** El compromiso de 06 RF-SEG-027.CA3. */
 export const COMPROMISO_ACUERDOS = "Antes de atender a clientes reales, Abasto acepta con cada proveedor un acuerdo de tratamiento de datos. Esas aceptaciones y la revisión legal están pendientes.";

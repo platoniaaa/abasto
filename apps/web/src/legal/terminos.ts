@@ -15,7 +15,7 @@ export const TERMINOS: DocumentoLegal = {
     parrafo(
       "cuenta",
       "Tu cuenta",
-      "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google o Microsoft, si esa opción está disponible. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes eliminar tu cuenta desde Perfil o en la página /eliminar-cuenta, aunque no tengas una empresa o no aceptes estos términos; si eres el único Administrador de una empresa, antes tienes que nombrar a otro o pedir el borrado de la empresa.",
+      "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google o Microsoft, si esa opción está disponible. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes eliminar tu cuenta desde Perfil o en la página /eliminar-cuenta, aunque no tengas una empresa o no aceptes estos términos; si eres el único Administrador de una empresa, antes tienes que nombrar a otro o pedir el borrado de la empresa en Configuración.",
     ),
     parrafo(
       "empresas",
@@ -45,7 +45,7 @@ export const TERMINOS: DocumentoLegal = {
     parrafo(
       "baja",
       "Baja de una empresa",
-      `El Administrador puede pedir el borrado de su empresa escribiendo a ${CORREO_PRIVACIDAD}. Hoy no hay un botón para hacerlo: lo hace a mano el equipo de Abasto. El plazo previsto es de ${CLAVES_WEB.eliminacion_gracia_dias_corridos} días corridos desde el pedido; hasta entonces se puede cancelar.`,
+      `Un Administrador puede descargar los datos de su empresa y pedir su borrado en Configuración, en «Descargar los datos o eliminar la empresa». Si no puede entrar o no acepta una versión nueva de estos términos, puede pedir el borrado escribiendo a ${CORREO_PRIVACIDAD}. El plazo es de ${CLAVES_WEB.eliminacion_gracia_dias_corridos} días corridos desde el pedido: mientras tanto nadie de la empresa puede usar Abasto y un Administrador puede descargar los datos o cancelar el borrado, aunque no acepte la versión nueva. Vencido el plazo, se borran los datos de la empresa y las cuentas que solo pertenecen a ella, y no se puede deshacer. Los pedidos hechos por correo o para una empresa suspendida los programa o cancela el equipo de Abasto.`,
     ),
     parrafo(
       "cambios",

@@ -30,11 +30,11 @@ export const VERSION_LEGAL: string = "2";
  *
  * Desde cuándo rige esta versión.
  */
-export const FECHA_VIGENCIA = "2026-11-24";
+export const FECHA_VIGENCIA = "2026-11-26";
 
 /** Qué cambia respecto de la versión anterior, en una frase: se muestra al pedir la aceptación. */
 export const CAMBIOS_DE_LA_VERSION =
-  "el contacto, los proveedores que usamos, las condiciones del piloto gratuito y qué se borra al eliminar tu cuenta.";
+  "el contacto, los proveedores que usamos, las condiciones del piloto gratuito, qué se borra al eliminar tu cuenta y cómo descargar los datos de tu empresa o pedir su borrado.";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 

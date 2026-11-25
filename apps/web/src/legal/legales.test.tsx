@@ -33,7 +33,7 @@ test("RF-SEG-026.CA1 · cada página lleva su título, la versión y la fecha de
   ] as const) {
     const salida = html(documento);
     expect(salida).toContain(`<h1>${titulo}</h1>`);
-    expect(salida).toContain("Versión 2 · Vigente desde el 24 de noviembre de 2026");
+    expect(salida).toContain("Versión 2 · Vigente desde el 26 de noviembre de 2026");
     expect(salida).toContain(AVISO_TEXTO_DE_PRUEBA);
   }
 });
@@ -129,7 +129,7 @@ test("RF-SEG-026.CA2 · /subencargados lista a los proveedores, dice cuáles son
 test("RF-SEG-026.CA2 · los términos dicen que Abasto no vende los datos y el plazo de gracia del borrado", () => {
   const salida = html(TERMINOS);
   expect(salida).toContain("no los vende y no los usa para entrenar modelos");
-  expect(salida).toContain("El plazo previsto es de 14 días corridos desde el pedido");
+  expect(salida).toContain("El plazo es de 14 días corridos desde el pedido");
 });
 
 test("el responsable es un dato: sin todos los datos dice que está pendiente y nunca muestra una identidad a medias", () => {
@@ -144,7 +144,7 @@ test("las páginas vigentes no ofrecen lo que no existe ni dicen cumplir la ley,
   expect(AVISO_TEXTO_DE_PRUEBA).toContain("todavía no tiene revisión legal");
   for (const documento of [TERMINOS, PRIVACIDAD, SUBENCARGADOS_DOCUMENTO]) {
     const salida = html(documento);
-    expect(salida).not.toMatch(/abasto\.test|plan Pago|plan Gratis|descargar sus datos|Hacemos copias de respaldo|Ley N°|21\.719|cumpl/i);
+    expect(salida).not.toMatch(/abasto\.test|plan Pago|plan Gratis|no hay un botón|Hacemos copias de respaldo|Ley N°|21\.719|cumpl/i);
   }
   expect(html(TERMINOS)).toMatch(/Premium y Corporativo/);
 });
@@ -165,6 +165,16 @@ test("RF-SEG-027.CA3 y CA4 · el compromiso de los acuerdos y el aviso de cambio
   const condicionales = SUBENCARGADOS.filter(([, paraQue]) => paraQue.includes("solo si")).map(([proveedor]) => proveedor);
   expect(condicionales).toEqual(["Anthropic", "Google (Gemini)", "AWS (respaldo)"]);
   expect(html(SUBENCARGADOS_DOCUMENTO)).toContain("En su nivel gratuito, solo con datos simulados");
+});
+
+test("01 RF-PLAT-081 · 06 RF-SEG-032 · los textos nombran las pantallas que existen para descargar los datos y pedir el borrado", () => {
+  const configuracion = readFileSync(resolve(__dirname, "../app/(app)/configuracion/page.tsx"), "utf-8");
+  expect(configuracion).toContain('href="/configuracion/datos"');
+  expect(configuracion).toContain("Descargar los datos o eliminar la empresa");
+  expect(html(TERMINOS)).toContain("en Configuración, en «Descargar los datos o eliminar la empresa»");
+  expect(existsSync(resolve(__dirname, "../app/(acceso)/descargar-datos/page.tsx"))).toBe(true);
+  expect(html(PRIVACIDAD)).toContain("/descargar-datos");
+  expect(AVISO_CAMBIO_SUBENCARGADOS).toContain("descargar los datos de su empresa en Configuración");
 });
 
 test("la política dice qué queda después de la baja, sin prometer que la auditoría se borra", () => {

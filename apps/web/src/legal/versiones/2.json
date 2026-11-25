@@ -1,8 +1,8 @@
 {
   "version": "2",
-  "vigente_desde": "2026-11-24",
+  "vigente_desde": "2026-11-26",
   "aviso": "Abasto está en un piloto gratuito y limitado, y este texto todavía no tiene revisión legal. Hasta que la tenga, Abasto no se ofrece comercialmente y no es para datos de clientes reales.",
-  "cambios": "el contacto, los proveedores que usamos, las condiciones del piloto gratuito y qué se borra al eliminar tu cuenta.",
+  "cambios": "el contacto, los proveedores que usamos, las condiciones del piloto gratuito, qué se borra al eliminar tu cuenta y cómo descargar los datos de tu empresa o pedir su borrado.",
   "documentos": {
     "terminos": {
       "titulo": "Términos de servicio",
@@ -24,7 +24,7 @@
           "bloques": [
             {
               "tipo": "parrafo",
-              "texto": "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google o Microsoft, si esa opción está disponible. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes eliminar tu cuenta desde Perfil o en la página /eliminar-cuenta, aunque no tengas una empresa o no aceptes estos términos; si eres el único Administrador de una empresa, antes tienes que nombrar a otro o pedir el borrado de la empresa."
+              "texto": "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google o Microsoft, si esa opción está disponible. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes eliminar tu cuenta desde Perfil o en la página /eliminar-cuenta, aunque no tengas una empresa o no aceptes estos términos; si eres el único Administrador de una empresa, antes tienes que nombrar a otro o pedir el borrado de la empresa en Configuración."
             }
           ]
         },
@@ -84,7 +84,7 @@
           "bloques": [
             {
               "tipo": "parrafo",
-              "texto": "El Administrador puede pedir el borrado de su empresa escribiendo a contacto@abastoapp.cl. Hoy no hay un botón para hacerlo: lo hace a mano el equipo de Abasto. El plazo previsto es de 14 días corridos desde el pedido; hasta entonces se puede cancelar."
+              "texto": "Un Administrador puede descargar los datos de su empresa y pedir su borrado en Configuración, en «Descargar los datos o eliminar la empresa». Si no puede entrar o no acepta una versión nueva de estos términos, puede pedir el borrado escribiendo a contacto@abastoapp.cl. El plazo es de 14 días corridos desde el pedido: mientras tanto nadie de la empresa puede usar Abasto y un Administrador puede descargar los datos o cancelar el borrado, aunque no acepte la versión nueva. Vencido el plazo, se borran los datos de la empresa y las cuentas que solo pertenecen a ella, y no se puede deshacer. Los pedidos hechos por correo o para una empresa suspendida los programa o cancela el equipo de Abasto."
             }
           ]
         },
@@ -357,7 +357,7 @@
           "bloques": [
             {
               "tipo": "parrafo",
-              "texto": "Puedes pedir ver, corregir y borrar tus datos. Desde Perfil puedes corregir tu nombre, cambiar tu contraseña y eliminar tu cuenta; esto último también en la página /eliminar-cuenta, aunque no tengas una empresa o no hayas aceptado los términos. Para pedir una copia de tus datos o ejercer otro derecho, escribe a contacto@abastoapp.cl; respondemos en un máximo de 30 días corridos. Si tu solicitud trata de datos de clientes o proveedores de una empresa, la derivamos a esa empresa, que es la responsable."
+              "texto": "Puedes pedir ver, corregir y borrar tus datos. Desde Perfil puedes corregir tu nombre, cambiar tu contraseña y eliminar tu cuenta; esto último también en la página /eliminar-cuenta, aunque no tengas una empresa o no hayas aceptado los términos. Un Administrador puede descargar en Configuración los datos de su empresa, en un archivo ZIP con planillas CSV que no trae contraseñas, credenciales ni las conversaciones de otras personas; también en la página /descargar-datos, aunque no acepte una versión nueva de los términos. Para pedir una copia de tus propios datos o ejercer otro derecho, escribe a contacto@abastoapp.cl; respondemos en un máximo de 30 días corridos. Si tu solicitud trata de datos de clientes o proveedores de una empresa, la derivamos a esa empresa, que es la responsable."
             }
           ]
         },
@@ -394,7 +394,11 @@
           "bloques": [
             {
               "tipo": "parrafo",
-              "texto": "Al eliminar tu cuenta borramos tus formas de entrar, tus sesiones, tus preferencias, tus canales (WhatsApp y Teams), tus suscripciones a notificaciones y el contenido de tus conversaciones con Abastín, y reemplazamos tu nombre y tu correo por un valor anónimo. El registro de auditoría no se puede modificar: conserva tu identificador, que se muestra como «Usuario eliminado», y los cambios de nombre anteriores al 24 de noviembre de 2026 pueden conservar el nombre escrito hasta 24 meses. Tu nombre también puede seguir en textos ya escritos, como avisos, correos enviados u observaciones de órdenes."
+              "texto": "Al eliminar tu cuenta borramos tus formas de entrar, tus sesiones, tus preferencias, tus canales (WhatsApp y Teams), tus suscripciones a notificaciones y el contenido de tus conversaciones con Abastín, y reemplazamos tu nombre y tu correo por un valor anónimo. El registro de auditoría no se puede modificar: conserva tu identificador, que se muestra como «Usuario eliminado», y los cambios de nombre anteriores al 26 de noviembre de 2026 pueden conservar el nombre escrito hasta 24 meses. Tu nombre también puede seguir en textos ya escritos, como avisos, correos enviados u observaciones de órdenes."
+            },
+            {
+              "tipo": "parrafo",
+              "texto": "Al borrar una empresa, cuando vence el plazo para cancelar, borramos sus datos y las cuentas que solo pertenecen a ella. Conservamos un registro mínimo, sin su nombre ni su RUT: su identificador, las fechas del borrado, si lo pidió un Administrador o el equipo de Abasto y cuántas filas se borraron; y, en la auditoría de la plataforma, quién hizo qué y cuándo, sin texto libre."
             },
             {
               "tipo": "parrafo",
@@ -408,7 +412,7 @@
           "bloques": [
             {
               "tipo": "parrafo",
-              "texto": "Publicamos cada cambio en esta página, con la fecha del texto. Cuando hay una versión nueva, te pedimos aceptarla en tu siguiente ingreso. Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de todas las empresas con al menos 30 días corridos de anticipación. Pueden oponerse y pedir una copia de sus datos escribiendo a contacto@abastoapp.cl."
+              "texto": "Publicamos cada cambio en esta página, con la fecha del texto. Cuando hay una versión nueva, te pedimos aceptarla en tu siguiente ingreso. Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de todas las empresas con al menos 30 días corridos de anticipación. Pueden oponerse escribiendo a contacto@abastoapp.cl, descargar los datos de su empresa en Configuración y pedir su borrado."
             }
           ]
         }
@@ -506,7 +510,7 @@
           "bloques": [
             {
               "tipo": "parrafo",
-              "texto": "Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de todas las empresas con al menos 30 días corridos de anticipación. Pueden oponerse y pedir una copia de sus datos escribiendo a contacto@abastoapp.cl."
+              "texto": "Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de todas las empresas con al menos 30 días corridos de anticipación. Pueden oponerse escribiendo a contacto@abastoapp.cl, descargar los datos de su empresa en Configuración y pedir su borrado."
             }
           ]
         }
