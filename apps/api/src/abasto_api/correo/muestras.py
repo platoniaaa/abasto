@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from abasto_api.correo.plantillas import CATEGORIA_OPCIONAL, PLANTILLAS, renderizar
+from abasto_api.piloto import detalle_de_solicitud, titulo_de_solicitud
 from abasto_api.ubicaciones import RAIZ_REPO
 
 RUTA_MUESTRAS = RAIZ_REPO / "docs" / "operacion" / "muestras-correos"
@@ -95,7 +96,11 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
         "firmante": "Carolina Muñoz",
         "correo_firmante": "compras@aromos.example",
     },
-    "contratacion": {"titulo": "Contrataste el plan Crecimiento", "empresa": _EMPRESA, "detalle": "Anual, 20 UF/año + IVA."},
+    "contratacion": {
+        "titulo": titulo_de_solicitud("Crecimiento"),
+        "empresa": _EMPRESA,
+        "detalle": detalle_de_solicitud("Anual, 20 UF/año + IVA."),
+    },
     "reunion_puesta_en_marcha": {
         "titulo": "Tu reunión de puesta en marcha quedó agendada",
         "empresa": _EMPRESA,

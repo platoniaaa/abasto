@@ -2,7 +2,7 @@ Asunto: Datos para pagar tu plan Crecimiento de Abasto
 
 Hola Ana:
 
-Tu plan Crecimiento de Ferretería Los Aromos SpA ya está activo. ¡Gracias por contratarlo!
+Tu plan Crecimiento de Ferretería Los Aromos SpA ya está activo y tiene un pago pendiente.
 
 Monto a pagar: $80.000 + IVA al mes.
 Paga por transferencia antes del 27-11-2026:
@@ -16,4 +16,4 @@ Equipo Abasto
 
 --
 Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
-Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.
+Abasto · Santiago, Chile · Tratamos tus datos según nuestra política de privacidad.

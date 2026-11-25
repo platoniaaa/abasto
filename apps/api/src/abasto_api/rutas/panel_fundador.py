@@ -327,12 +327,15 @@ async def activar(
             empresa_id=UUID(str(activada.empresa_id)),
             referencia_id=solicitud_id,
         )
+    detalle = f"Terminamos la puesta en marcha: tu plan {_NOMBRE_PLAN[activada.plan_codigo]} quedó activo."
+    if cuerpo.forma_cobro == "transferencia" and not activada.por_cobrar:
+        detalle += " No tienes ningún pago pendiente."  # con factura, lo que se cobra va fuera de Abasto
     await correos.avisar_solicitud(
         solicitud,
         solicitud_id,
         al_fundador="Activaste el plan",
         al_cliente="Tu plan de Abasto está activo",
-        detalle=f"Terminamos la puesta en marcha: tu plan {_NOMBRE_PLAN[activada.plan_codigo]} quedó activo.",
+        detalle=detalle,
         administradores_avisados=avisados,
         falta_pago=activada.por_cobrar,
     )

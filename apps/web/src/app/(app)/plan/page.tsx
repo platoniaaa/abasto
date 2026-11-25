@@ -121,7 +121,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
           </p>
         </div>
       </div>
-      {AVISO_PILOTO_PLAN && <div className="aviso info" role="note"><p>{AVISO_PILOTO_PLAN}</p></div>}
+      {AVISO_PILOTO_PLAN && !plan.transferencia_pendiente && <div className="aviso info" role="note"><p>{AVISO_PILOTO_PLAN}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {pedido && (
@@ -155,7 +155,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         {s && <p className="sin-margen">Elegiste el plan {NOMBRE_PLAN[s.plan_codigo] ?? s.plan_codigo}.</p>}
         {s?.estado === "solicitada" && (
           <p>
-            Recibimos tu contratación. Falta <a href="/plan/agendar">agendar tu reunión de puesta en marcha</a>.
+            Registramos tu solicitud. Falta <a href="/plan/agendar">agendar tu reunión de puesta en marcha</a>.
           </p>
         )}
         {s?.estado === "llamada_agendada" && (

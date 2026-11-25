@@ -12,7 +12,7 @@ test("los dos avisos del piloto salen de la misma constante y están en sus pág
   expect(EN_PILOTO).toBe(true);
   expect(AVISO_PILOTO_PLAN).toMatch(/no se cobra.*solo registra tu solicitud/);
   expect(AVISO_PILOTO_CARGA).toMatch(/solo datos de ejemplo/);
-  expect(fuente("plan/page.tsx")).toContain("{AVISO_PILOTO_PLAN && ");
+  expect(fuente("plan/page.tsx")).toContain("{AVISO_PILOTO_PLAN && !plan.transferencia_pendiente && ");
   expect(fuente("datos/page.tsx")).toContain("{AVISO_PILOTO_CARGA && ");
   // «Contratar» sigue en su lugar y su mensaje no dice que se contrató.
   expect(fuente("plan/page.tsx")).toMatch(/>\s*Contratar\s*</);

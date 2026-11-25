@@ -2,9 +2,9 @@
 // textos legales se cambian con una versión nueva (`legal/modelo.ts`).
 export const EN_PILOTO: boolean = true;
 
-/** En «Plan y soporte»: contratar sigue visible, pero en el piloto no se cobra. */
+/** En «Plan y soporte», si no hay un pago pendiente de verdad: contratar sigue visible, pero en el piloto no se cobra. Los correos dicen lo mismo (`piloto.py`). */
 export const AVISO_PILOTO_PLAN: string | null = EN_PILOTO
-  ? "Estás en el piloto gratuito: no se cobra nada y no tienes que transferir ni pagar, aunque un correo o esta página muestren precios. «Contratar» solo registra tu solicitud."
+  ? "Estás en el piloto gratuito: no se cobra nada y no tienes que transferir ni pagar; los precios son una referencia. «Contratar» solo registra tu solicitud."
   : null;
 
 /** En «Cargas»: qué datos se pueden subir. */

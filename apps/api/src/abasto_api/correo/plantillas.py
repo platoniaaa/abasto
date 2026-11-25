@@ -67,7 +67,7 @@ _ESTILO_SELLO = (
 )
 _ESTILO_MARCA = f"color:#FFFFFF;font-weight:bold;font-size:20px;vertical-align:middle;padding-left:8px;{_FUENTE}"
 
-LINEA_LEGAL = "Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad."
+LINEA_LEGAL = "Abasto · Santiago, Chile · Tratamos tus datos según nuestra política de privacidad."
 """Pie legal común. TODO(definitiva): razón social, RUT y dirección cuando el fundador constituya la sociedad."""
 _LINEA_ESENCIAL = "Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto."
 _LINEA_EXTERNA = "Te escribimos por una orden de compra. Abasto es el sistema de compras de quien te la envía."
@@ -531,14 +531,14 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
                 "referencia",
                 "vence",
             ),
-            "Hola {nombre}:\n\nTu plan {plan} de {empresa} ya está activo. ¡Gracias por contratarlo!\n\n"
+            "Hola {nombre}:\n\nTu plan {plan} de {empresa} ya está activo y tiene un pago pendiente.\n\n"
             "Monto a pagar: {monto}.\nPaga por transferencia antes del {vence}:\n\n"
             "{datos_cuenta}\nReferencia: {referencia}\n\n"
             "Envía el comprobante a {correo_comprobante}. Te avisamos apenas registremos el pago." + firma,
             "Datos para pagar tu plan",
             [
                 "Hola {nombre}:",
-                "Tu plan {plan} de {empresa} ya está activo. ¡Gracias por contratarlo!",
+                "Tu plan {plan} de {empresa} ya está activo y tiene un pago pendiente.",
                 "<strong>Monto a pagar: {monto}.</strong> Paga por transferencia antes del {vence}.",
                 "{datos_cuenta}<br>Referencia: {referencia}",
                 "Envía el comprobante a {correo_comprobante}. Te avisamos apenas registremos el pago.",
