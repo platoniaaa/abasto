@@ -17,12 +17,33 @@ type Respuesta = {
   tope_alcanzado?: boolean;
   /** Ahora no cabe en el tope, sin haberlo alcanzado: otra pregunta en curso, o esta consulta es larga. No bloquea. */
   sin_cupo?: "en_curso" | "larga" | null;
+  /** La misma pregunta, ya enviada, se está respondiendo: se espera y se manda otra vez con su id. */
+  respondiendo?: boolean;
   uso?: Uso | null;
   aprobaciones?: Aprobacion[];
   error?: { mensaje?: string };
 };
 
 const clp = (n: number) => `$${Math.round(n).toLocaleString("es-CL")}`;
+
+/** Más que el plazo de la API para una pregunta (180 s), sin pasar su límite de preguntas por minuto. */
+const ESPERAS = 20;
+const ENTRE_ESPERAS_MS = 10_000;
+const ESTADO_CORTADA = 504;
+const SIGUE: Respuesta = { sin_cupo: "en_curso", texto: "Todavía estoy revisando tu pregunta. Vuelve a enviarla en un momento para ver la respuesta." };
+
+/** Envía la pregunta y, si el servidor corta la espera o la API la sigue respondiendo, la pide de nuevo con su mismo id. `null` si
+ * ya no se espera. */
+async function pedir(cuerpo: object, seEspera: () => boolean): Promise<Respuesta | null> {
+  for (let espera = 0; ; espera += 1) {
+    const r = await fetch("/flujo/abastin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+    const datos = r.status === ESTADO_CORTADA ? SIGUE : ((await r.json()) as Respuesta);
+    if (!seEspera()) return null;
+    if ((datos !== SIGUE && !datos.respondiendo) || espera >= ESPERAS) return datos;
+    await new Promise((seguir) => setTimeout(seguir, ENTRE_ESPERAS_MS));
+    if (!seEspera()) return null;
+  }
+}
 
 const EVENTO = "abrir-abastin";
 const SUGERIDAS = ["¿Qué me propones comprar hoy?", "¿Qué productos están en riesgo de quiebre?", "¿Hay órdenes atrasadas?"];
@@ -167,6 +188,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
     if (!r.ok) return;
     const datos = (await r.json()) as { mensajes: { rol: string; texto: string }[] };
     sinResponder.current = null;
+    setRevisando(false);
     setConversacionId(id);
     setContexto(null);
     setMensajes(datos.mensajes.map((m) => ({ autor: m.rol === "usuario" ? "persona" : "abastin", texto: m.texto })));
@@ -175,6 +197,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
 
   function nueva() {
     sinResponder.current = null;
+    setRevisando(false);
     setConversacionId(null);
     setMensajes([]);
     if (proponeNueva) setAviso(null);
@@ -191,12 +214,9 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
     setProponeNueva(false);
     setRevisando(true);
     try {
-      const r = await fetch("/flujo/abastin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto: pregunta, conversacion_id: conversacionId, producto: contexto?.codigo, mensaje_cliente_id: id }),
-      });
-      const datos = (await r.json()) as Respuesta;
+      const cuerpo = { texto: pregunta, conversacion_id: conversacionId, producto: contexto?.codigo, mensaje_cliente_id: id };
+      const datos = await pedir(cuerpo, () => sinResponder.current?.id === id);
+      if (datos === null) return;
       if (datos.uso) setUso(datos.uso);
       if (datos.conversacion_id) setConversacionId(datos.conversacion_id);
       if (datos.disponible === false) {
@@ -217,11 +237,13 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
         setMensajes([...lista, { autor: "abastin", texto: datos.texto ?? datos.error?.mensaje ?? "No pude responder.", aprobaciones: datos.aprobaciones }]);
       }
     } catch {
+      if (sinResponder.current?.id !== id) return;
       setAviso("No pude conectarme. Prueba de nuevo.");
       setMensajes(mensajes);
       setTexto(pregunta);
     } finally {
-      setRevisando(false);
+      // Si ya se dejó de esperar, otra pregunta puede estar en curso.
+      if (sinResponder.current === null || sinResponder.current.id === id) setRevisando(false);
     }
   }
 

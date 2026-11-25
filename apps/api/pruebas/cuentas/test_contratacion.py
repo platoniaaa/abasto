@@ -347,6 +347,28 @@ def test_datos_de_cuenta_que_sirven_para_transferir() -> None:
     # El tipo de cuenta nunca pasa por número.
     assert cuenta("Banco: Uno\nCuenta: Corriente\nN°: 123456") == {"banco": "Uno", "tipo_cuenta": "Corriente", "numero": "123456"}
     assert cuenta("Banco: Uno\nCuenta: Corriente 000123") == {"banco": "Uno", "tipo_cuenta": "Corriente", "numero": "000123"}
+    assert cuenta("Nombre del banco: Uno\nCuenta corriente: 123456\nNombre: Abasto") == {
+        "banco": "Uno",
+        "tipo_cuenta": "corriente",
+        "numero": "123456",
+        "titular": "Abasto",
+    }
+    assert cuenta("Banco: Uno\nN° de cuenta vista: 123456") == {"banco": "Uno", "tipo_cuenta": "vista", "numero": "123456"}
+    # Con dos cuentas, o si no se sabe cuál es el número, no se elige: queda el texto y se pide cargarla por campo.
+    for dudoso in (
+        "Banco: Uno\nCuenta corriente: 123456\nBanco: Dos\nCuenta vista: 654321",
+        "Banco: Uno\nCuenta: 123456\nCuenta: 654321",
+        "Banco: Uno\nCuenta 1: 123456\nCuenta 2: 654321",
+        "Banco: Uno\nCuenta: 123456\nCuenta vista Banco Dos: 654321",
+        "Banco: Uno\nCuenta: 123456\nBanco Dos, cuenta vista 654321",
+        "Banco: Uno\nCuenta: 123456\n654321",
+        "Banco Uno: 123456\nCuenta: 123456",
+        "Banco: Uno\nNúmero de RUT: 76123456",
+        "Banco: Uno, cuenta 654321\nCuenta: 123456",
+        "Banco: Uno\nCuenta corriente: Vista 123456",
+    ):
+        assert cuenta(dudoso) is None, dudoso
+        assert precios.texto_transferencia(dudoso) == dudoso
     # Lo que no se reconoce no se pierde, ni se corta un valor con comas.
     assert cuenta("Banco: Uno\nTitular: Abasto, SpA\nCuenta: 123\nAvisa al transferir; solo en horario hábil") == {
         "banco": "Uno",

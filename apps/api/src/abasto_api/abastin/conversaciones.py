@@ -39,6 +39,7 @@ TEXTO_EN_CURSO: Final = (
     "Hay otra pregunta en curso en tu empresa y lo que queda del tope de este mes no alcanza para las dos a la vez."
     " Prueba de nuevo en un momento."
 )
+TEXTO_RESPONDIENDO: Final = "Todavía estoy revisando tu pregunta. Vuelve a enviarla en un momento para ver la respuesta."
 TEXTO_LARGA: Final = (
     "Lo que queda del tope de Abastín este mes no alcanza para seguir esta consulta: es larga o revisó muchos datos."
     " Prueba en una conversación nueva o con una pregunta más corta."
@@ -267,6 +268,11 @@ REVISADO_VIGENCIA_MINUTOS: Final = 30
 """Cuánto sirve lo que ya se revisó para una pregunta que quedó sin responder: pasado eso, los datos pudieron cambiar."""
 
 
+VIGENCIA_EN_CURSO_SEGUNDOS: Final = VIGENCIA_RESERVA_SEGUNDOS
+"""Cuánto vale la marca de una pregunta que se está respondiendo si la copia de la API se cayó y no la borró. Es mayor que
+`ia.PLAZO_SEGUNDOS`: mientras la pregunta puede seguir llamando al modelo, nadie la empieza de nuevo."""
+
+
 @dataclass(frozen=True)
 class PreguntaPrevia:
     """Una pregunta que la web manda otra vez con el mismo id."""
@@ -276,19 +282,23 @@ class PreguntaPrevia:
     creado_en: datetime
     respuesta: str | None
     herramientas: tuple[str, ...]
+    aprobaciones: tuple[dict[str, Any], ...]
+    en_curso: bool
+    """Otro envío de la misma pregunta se está respondiendo ahora."""
     revisado: tuple[tuple[str, Any], ...]
     """(herramienta, resultado) de lo que ya se pagó y no alcanzó a responderse, si sigue vigente."""
 
 
 _PREVIA = text(
-    "SELECT m.id, m.conversacion_id, m.creado_en FROM abasto.mensaje m JOIN abasto.conversacion c ON c.id = m.conversacion_id "
+    "SELECT m.id, m.conversacion_id, m.creado_en, "
+    "coalesce((m.datos ->> 'en_curso_hasta')::timestamptz > clock_timestamp(), false) AS en_curso "
+    "FROM abasto.mensaje m JOIN abasto.conversacion c ON c.id = m.conversacion_id "
     "WHERE m.mensaje_cliente_id = :m AND m.rol = 'usuario' AND m.contenido = :t AND m.creado_por = :u "
     "AND (CAST(:c AS uuid) IS NULL OR m.conversacion_id = :c) ORDER BY m.creado_en LIMIT 1"
 )
 _SU_RESPUESTA = text(
-    "SELECT r.contenido, r.datos FROM abasto.mensaje r WHERE r.conversacion_id = :c AND r.rol = 'abastin' AND r.creado_en > :d "
-    "AND NOT EXISTS (SELECT 1 FROM abasto.mensaje s WHERE s.conversacion_id = :c AND s.rol = 'usuario' AND s.creado_en > :d "
-    "AND s.creado_en < r.creado_en) ORDER BY r.creado_en LIMIT 1"
+    "SELECT contenido, datos FROM abasto.mensaje WHERE conversacion_id = :c AND rol = 'abastin' "
+    "AND datos ->> 'pregunta' = :p ORDER BY creado_en LIMIT 1"
 )
 _REVISADO = text(
     "SELECT herramienta, datos -> 'resultado' AS resultado FROM abasto.mensaje WHERE conversacion_id = :c "
@@ -300,12 +310,17 @@ _REVISADO = text(
 async def pregunta_previa(
     sesion: AsyncSession, usuario_id: UUID, cliente_id: UUID, texto_pregunta: str, conversacion_id: UUID | None
 ) -> PreguntaPrevia | None:
-    """La misma pregunta de la misma persona, si ya se guardó. Sirve aunque el navegador no sepa en qué conversación quedó."""
+    """La misma pregunta de la misma persona, si ya se guardó. Sirve aunque el navegador no sepa en qué conversación quedó.
+
+    Hasta el fin de la transacción, los envíos de esa pregunta pasan de a uno: dos a la vez no abren dos conversaciones ni la
+    empiezan dos veces. Quien la empieza deja su marca (`marcar_en_curso`) antes de confirmar."""
+    await sesion.execute(_CANDADO, {"k": f"abastin_pregunta:{usuario_id}:{cliente_id}"})
     parametros = {"m": cliente_id, "t": texto_pregunta, "u": usuario_id, "c": conversacion_id}
     fila = (await sesion.execute(_PREVIA, parametros)).first()
     if fila is None:
         return None
-    respuesta = (await sesion.execute(_SU_RESPUESTA, {"c": fila.conversacion_id, "d": fila.creado_en})).first()
+    respuesta = (await sesion.execute(_SU_RESPUESTA, {"c": fila.conversacion_id, "p": str(fila.id)})).first()
+    datos = {} if respuesta is None else respuesta.datos or {}
     revisado = await sesion.execute(
         _REVISADO, {"c": fila.conversacion_id, "p": str(fila.id), "minutos": REVISADO_VIGENCIA_MINUTOS}
     )
@@ -314,8 +329,28 @@ async def pregunta_previa(
         conversacion_id=fila.conversacion_id,
         creado_en=fila.creado_en,
         respuesta=None if respuesta is None else str(respuesta.contenido),
-        herramientas=() if respuesta is None else tuple((respuesta.datos or {}).get("herramientas", ())),
+        herramientas=tuple(datos.get("herramientas", ())),
+        aprobaciones=tuple(datos.get("aprobaciones", ())),
+        en_curso=bool(fila.en_curso),
         revisado=tuple((str(f.herramienta), f.resultado) for f in revisado),
+    )
+
+
+async def marcar_en_curso(sesion: AsyncSession, pregunta_id: UUID, intento: UUID) -> None:
+    await sesion.execute(
+        text(
+            "UPDATE abasto.mensaje SET datos = jsonb_build_object('intento', CAST(:i AS text), "
+            "'en_curso_hasta', clock_timestamp() + make_interval(secs => :s)) WHERE id = :id"
+        ),
+        {"id": pregunta_id, "i": str(intento), "s": VIGENCIA_EN_CURSO_SEGUNDOS},
+    )
+
+
+async def desmarcar_en_curso(sesion: AsyncSession, pregunta_id: UUID, intento: UUID) -> None:
+    """Solo la marca propia: si venció y otro envío la tomó, la suya queda."""
+    await sesion.execute(
+        text("UPDATE abasto.mensaje SET datos = NULL WHERE id = :id AND datos ->> 'intento' = :i"),
+        {"id": pregunta_id, "i": str(intento)},
     )
 
 
@@ -400,8 +435,13 @@ async def guardar_respuesta(
     texto_respuesta: str,
     herramientas_usadas: Sequence[str],
     consumo_id: UUID | None,
+    pregunta_id: UUID | None = None,
+    aprobaciones: Sequence[dict[str, Any]] = (),
 ) -> None:
-    """El mensaje de Abastín, ligado al consumo de su última llamada."""
+    """El mensaje de Abastín, ligado a su pregunta y al consumo de su última llamada."""
+    datos: dict[str, Any] = {"herramientas": list(herramientas_usadas), "aprobaciones": list(aprobaciones)}
+    if pregunta_id is not None:
+        datos["pregunta"] = str(pregunta_id)
     await sesion.execute(
         text(
             "INSERT INTO abasto.mensaje (conversacion_id, rol, contenido, datos, consumo_ia_id) "
@@ -410,7 +450,7 @@ async def guardar_respuesta(
         {
             "c": conversacion_id,
             "t": texto_respuesta,
-            "d": json.dumps({"herramientas": list(herramientas_usadas)}),
+            "d": json.dumps(datos, ensure_ascii=False),
             "consumo": consumo_id,
         },
     )

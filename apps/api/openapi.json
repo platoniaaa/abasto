@@ -6323,6 +6323,11 @@
             "title": "Herramientas",
             "type": "array"
           },
+          "respondiendo": {
+            "default": false,
+            "title": "Respondiendo",
+            "type": "boolean"
+          },
           "sin_cupo": {
             "anyOf": [
               {

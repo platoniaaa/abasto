@@ -23,6 +23,7 @@ afterEach(() => {
   act(() => raiz.unmount());
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const campo = () => contenedor.querySelector("textarea") as HTMLTextAreaElement;
@@ -94,6 +95,60 @@ test("si se corta la conexión, la pregunta queda escrita y se reintenta con el 
   const id = (JSON.parse(cortada.mock.calls[0]?.[1].body ?? "{}") as { mensaje_cliente_id: string }).mensaje_cliente_id;
   expect((await preguntar({ texto: "Compra 24." })).mensaje_cliente_id).toBe(id);
   expect(contenedor.querySelectorAll(".msg.yo")).toHaveLength(1);
+});
+
+/** Envía la pregunta y responde, en orden, cada `fetch`; `null` es el corte del servidor (504 sin JSON). La última se repite. */
+async function conEspera(respuestas: (object | null)[]) {
+  vi.useFakeTimers();
+  let n = 0;
+  const llamado = vi.fn<(ruta: string, opciones: { body: string }) => Promise<unknown>>(async (ruta) => {
+    if (ruta !== "/flujo/abastin") return { ok: true, json: async () => [] };
+    const r = respuestas[Math.min(n++, respuestas.length - 1)];
+    if (r === null) return { ok: false, status: 504, json: async () => Promise.reject(new SyntaxError("html")) };
+    return { ok: true, status: 200, json: async () => ({ ...BASE, ...r }) };
+  });
+  vi.stubGlobal("fetch", llamado);
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(campo(), "¿Cuánto compro?");
+    campo().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => boton("Enviar")?.click());
+  return { llamado, ids: () => new Set(llamado.mock.calls.map((c) => (JSON.parse(c[1].body) as { mensaje_cliente_id: string }).mensaje_cliente_id)) };
+}
+
+const RESPONDIENDO = { respondiendo: true, sin_cupo: "en_curso", texto: "Sigo con tu pregunta.", conversacion_id: "c1" };
+
+test("si el servidor corta o la pregunta sigue en curso, el panel espera con el mismo id hasta la respuesta", async () => {
+  abrir();
+  const { llamado, ids } = await conEspera([null, RESPONDIENDO, { texto: "Compra 24." }]);
+  expect(contenedor.textContent).toContain("Abastín está revisando");
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(contenedor.textContent).toContain("Compra 24.");
+  expect(llamado).toHaveBeenCalledTimes(3);
+  expect(ids().size).toBe(1);
+  expect(contenedor.querySelectorAll(".msg.yo")).toHaveLength(1);
+});
+
+test("si nunca termina, deja de esperar y ofrece volver a enviarla", async () => {
+  abrir();
+  const { ids } = await conEspera([RESPONDIENDO]);
+  await act(async () => vi.advanceTimersByTimeAsync(600_000));
+  expect(contenedor.textContent).toContain("Sigo con tu pregunta.");
+  expect(campo().value).toBe("¿Cuánto compro?");
+  expect(boton("Enviar")?.disabled).toBe(false);
+  expect(ids().size).toBe(1);
+});
+
+test("al empezar otra conversación deja de esperar la anterior", async () => {
+  abrir();
+  const { llamado } = await conEspera([RESPONDIENDO, { texto: "Compra 24." }]);
+  await act(async () => boton("Conversaciones")?.click());
+  act(() => boton("Nueva conversación")?.click());
+  llamado.mockClear();
+  await act(async () => vi.advanceTimersByTimeAsync(600_000));
+  expect(llamado).not.toHaveBeenCalled();
+  expect(contenedor.textContent).not.toContain("Compra 24.");
+  expect(contenedor.textContent).not.toContain("Abastín está revisando");
 });
 
 test("larga en una conversación nueva: no propone otra igual", async () => {

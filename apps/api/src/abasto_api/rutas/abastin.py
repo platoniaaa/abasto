@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Any, Final, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -87,6 +87,8 @@ class RespuestaAbastin(BaseModel):
     tope_alcanzado: bool
     sin_cupo: Literal["en_curso", "larga"] | None = None
     """No se respondió porque ahora no cabe en el tope, sin haberlo alcanzado: otra pregunta en curso, o consulta larga."""
+    respondiendo: bool = False
+    """Otro envío de esta misma pregunta se está respondiendo: se espera y se manda de nuevo con el mismo `mensaje_cliente_id`."""
     uso: UsoAbastin | None
 
 
@@ -216,10 +218,15 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
                 disponible=True,
                 texto=previa.respuesta,
                 herramientas=list(previa.herramientas),
+                aprobaciones=[AprobacionPreparada.model_validate(a) for a in previa.aprobaciones],
                 conversacion_id=conversacion_id,
                 tope_alcanzado=False,
                 uso=_uso(await conversaciones.uso(sesion)),
             )
+        if previa is not None and previa.en_curso:
+            actual = await conversaciones.uso(sesion)
+            espera = _sin_modelo(conversaciones.TEXTO_RESPONDIENDO, conversacion_id, disponible=True, uso=actual)
+            return espera.model_copy(update={"respondiendo": True, "sin_cupo": "en_curso", "tope_alcanzado": False})
         revisado = () if previa is None else previa.revisado
         mensajes: list[dict[str, Any]] = [
             {"role": "user" if t["rol"] == "usuario" else "assistant", "content": t["texto"]}
@@ -233,12 +240,25 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
             contexto = None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}
             conversacion_id = await conversaciones.abrir(sesion, pregunta, contexto, VERSION_INSTRUCCIONES, VERSION_HERRAMIENTAS)
         guardada = await conversaciones.guardar_pregunta(sesion, conversacion_id, pregunta, cuerpo.mensaje_cliente_id)
+        pregunta_id = guardada or (None if previa is None else previa.id)
+        intento = uuid4()
+        if pregunta_id is not None:
+            await conversaciones.marcar_en_curso(sesion, pregunta_id, intento)
     libreta.conversacion_id = conversacion_id
-    turno = _TurnoAbastin(conversacion_id, guardada or (None if previa is None else previa.id), bool(anteriores), revisado)
+    turno = _TurnoAbastin(conversacion_id, pregunta_id, bool(anteriores), revisado)
+
+    async def desmarcar() -> None:
+        if pregunta_id is not None:
+            async with abrir_transaccion(solicitud, identidad) as sesion_marca:
+                await conversaciones.desmarcar_en_curso(sesion_marca, pregunta_id, intento)
+
     try:
         return await _responder(solicitud, identidad, proveedor, sistema, mensajes, turno, libreta)
     finally:
-        await sin_interrupcion(libreta.cerrar())
+        try:
+            await sin_interrupcion(libreta.cerrar())
+        finally:
+            await sin_interrupcion(desmarcar())
 
 
 @dataclass(frozen=True)
@@ -296,7 +316,13 @@ async def _responder(
         return _sin_tope(libreta, conversacion_id, nueva=not turno.con_historia)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await conversaciones.guardar_respuesta(
-            sesion, conversacion_id, respuesta.texto, respuesta.herramientas, libreta.ultimo_consumo
+            sesion,
+            conversacion_id,
+            respuesta.texto,
+            respuesta.herramientas,
+            libreta.ultimo_consumo,
+            turno.pregunta_id,
+            [a.model_dump(mode="json") for a in aprobaciones.values()],
         )
         uso = await conversaciones.uso(sesion)
     return RespuestaAbastin(

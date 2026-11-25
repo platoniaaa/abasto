@@ -205,6 +205,15 @@ def test_no_se_borra_la_cuenta_con_transferencias_por_confirmar(cuentas: Any) ->
     assert _put(cuentas, PRECIOS, cab_f).status_code == 409
     igual = PRECIOS | {"transferencia_datos": "Pregunta los datos por correo", "transferencia_plazo_confirmacion_dias": 7}
     assert _put(cuentas, igual, cab_f).status_code == 200
+    # El formulario manda los saltos de línea como CRLF: no es un cambio.
+    cuentas.ejecutar(
+        "INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) "
+        "VALUES ('transferencia_datos', to_jsonb(E'Pregunta los datos\\npor correo\\n'::text), now(), 'prueba')"
+    )
+    filas = "SELECT count(*) FROM abasto.configuracion_plataforma WHERE clave = 'transferencia_datos'"
+    antes = cuentas.valor(filas)
+    assert _put(cuentas, igual | {"transferencia_datos": "Pregunta los datos\r\npor correo"}, cab_f).status_code == 200
+    assert cuentas.valor(filas) == antes
     # Cambiarla por otra cuenta, o cambiar los precios, sí se puede.
     assert _put(cuentas, PRECIOS | {"transferencia_cuenta": CUENTA | {"numero": "999"}}, cab_f).status_code == 200
     cuentas.ejecutar(

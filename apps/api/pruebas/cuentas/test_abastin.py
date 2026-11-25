@@ -18,7 +18,7 @@ import pytest
 from cuentas.test_flujo_compra import _calcular, _empresa_con_datos
 from sqlalchemy import text
 
-from abasto_api.abastin import conversaciones, herramientas, precios
+from abasto_api.abastin import conversaciones, herramientas, ia, precios
 from abasto_api.abastin.ia import Llamada, Pedido, Turno
 from abasto_api.adaptadores.claude.conversacion import MODELO
 from abasto_api.adaptadores.gemini import conversacion as gemini
@@ -645,6 +645,105 @@ def test_el_id_de_la_pregunta_de_otra_persona_no_sirve(cuentas: Any) -> None:
     assert suya["conversacion_id"] != mia["conversacion_id"]
     otra = _empresa_con_datos(cuentas, "Id Ajeno", "id.otra@abasto.test")
     assert _preguntar(cuentas, otra, "¿Qué órdenes hay?", **ids).json()["conversacion_id"] != mia["conversacion_id"]
+
+
+@pytest.mark.bd
+def test_la_misma_pregunta_a_la_vez_se_paga_una_sola_vez(cuentas: Any) -> None:
+    """La web reintenta mientras la primera sigue: ni otra llamada, ni otra conversación, ni una transacción abierta esperando."""
+    empresa, cab, _ = _con_usado(cuentas, "a.la.vez@abasto.test", 0)
+    llamadas: list[int] = []
+
+    class Charla:
+        def maxima(self) -> Llamada:
+            return Llamada("gemini-sin-precio", 0, 4_000, 0, 0, None, None)
+
+        async def pedir(self) -> Turno:
+            llamadas.append(1)
+            await asyncio.sleep(1.5)
+            abiertas.append(
+                cuentas.valor(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction' "
+                    "AND usename = 'abasto_api'"
+                )
+            )
+            return Turno("final", self.maxima(), texto="Listo")
+
+        def entregar(self, resultados: Any) -> None:
+            raise AssertionError
+
+    abiertas: list[Any] = []
+    cuentas.cliente.app.state.proveedor_ia = SimpleNamespace(abrir=lambda *_: Charla())
+    ids = {"mensaje_cliente_id": str(uuid4())}
+    with concurrent.futures.ThreadPoolExecutor(3) as hilos:
+        respuestas = [r.json() for r in hilos.map(lambda _: _preguntar(cuentas, cab, "¿Qué compro?", **ids), range(3))]
+    esperan = [r for r in respuestas if r["respondiendo"]]
+    (lista,) = [r for r in respuestas if not r["respondiendo"]]
+    assert lista["texto"] == "Listo" and len(esperan) == 2 and len(llamadas) == 1 and abiertas == [0]
+    assert {(r["conversacion_id"], r["sin_cupo"], r["tope_alcanzado"]) for r in esperan} == {
+        (lista["conversacion_id"], "en_curso", False)
+    }
+    assert _de_la_empresa(cuentas, empresa, "conversacion") == _de_la_empresa(cuentas, empresa, "consumo_ia") - 1 == 1
+    assert _de_la_empresa(cuentas, empresa, "mensaje", "rol = 'usuario'") == 1
+    # Al terminar, la espera devuelve la respuesta guardada, también si después hubo otra pregunta en la conversación.
+    assert _preguntar(cuentas, cab, "¿Y mañana?", lista["conversacion_id"], mensaje_cliente_id=str(uuid4())).status_code == 200
+    repetida = _preguntar(cuentas, cab, "¿Qué compro?", **ids).json()
+    assert (repetida["texto"], repetida["respondiendo"], len(llamadas)) == ("Listo", False, 2)
+
+
+@pytest.mark.bd
+def test_la_marca_en_curso_se_borra_al_terminar_y_vence_si_la_api_se_cayo(cuentas: Any) -> None:
+    empresa, cab, proveedor = _con_usado(cuentas, "marca@abasto.test", 1.2)
+    # Con lo apartado por otra, la segunda vuelta no cabe: queda sin responder.
+    cuentas.ejecutar(
+        "INSERT INTO abasto.reserva_ia (empresa_id, monto_usd, vence_en) VALUES (%(e)s, 0.45, now() + interval '5 minutes')",
+        e=empresa,
+    )
+    ids = {"mensaje_cliente_id": str(uuid4())}
+    assert _preguntar(cuentas, cab, "¿Qué órdenes hay?", **ids).json()["sin_cupo"] == "en_curso"
+    assert _de_la_empresa(cuentas, empresa, "mensaje", "datos ? 'en_curso_hasta'") == 0
+    # Como si la copia que respondía se hubiera caído.
+    marcar = (
+        "UPDATE abasto.mensaje SET datos = jsonb_build_object('en_curso_hasta', now() + make_interval(secs => %(s)s), "
+        "'intento', 'x') WHERE empresa_id = %(e)s AND rol = 'usuario'"
+    )
+    cuentas.ejecutar(marcar, e=empresa, s=60)
+    cuentas.ejecutar("DELETE FROM abasto.reserva_ia WHERE empresa_id = %(e)s", e=empresa)
+    assert _preguntar(cuentas, cab, "¿Qué órdenes hay?", **ids).json()["respondiendo"] is True and len(proveedor.pedidas) == 1
+    cuentas.ejecutar(marcar, e=empresa, s=-1)
+    r = _preguntar(cuentas, cab, "¿Qué órdenes hay?", **ids).json()
+    assert (r["texto"], r["respondiendo"], len(proveedor.pedidas)) == ("Listo", False, 2)
+    assert conversaciones.VIGENCIA_EN_CURSO_SEGUNDOS > ia.PLAZO_SEGUNDOS + 60
+
+
+@pytest.mark.bd
+def test_la_respuesta_repetida_trae_sus_tarjetas_de_aprobacion(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    _, cab, proveedor = _con_usado(cuentas, "repetida.tarjeta@abasto.test", 0)
+    tarjeta = {
+        "orden_id": str(uuid4()),
+        "numero_oc": 7,
+        "proveedor": "Uno",
+        "monto_total_clp_sin_iva": 1000.0,
+        "proveedor_tiene_correo": True,
+    }
+    monkeypatch.setattr(_CharlaCara, "pedir", _pedir_aprobacion)
+
+    async def ejecutar(*_: Any) -> Any:
+        return {**tarjeta, "instruccion": "Aprueba con el botón"}
+
+    monkeypatch.setattr(herramientas, "ejecutar", ejecutar)
+    ids = {"mensaje_cliente_id": str(uuid4())}
+    primera = _preguntar(cuentas, cab, "Prepara la OC", **ids).json()
+    repetida = _preguntar(cuentas, cab, "Prepara la OC", **ids).json()
+    assert primera["aprobaciones"] == repetida["aprobaciones"] == [tarjeta] and len(proveedor.pedidas) == 2
+    assert repetida["herramientas"] == ["preparar_aprobacion"]
+
+
+async def _pedir_aprobacion(charla: _CharlaCara) -> Turno:
+    charla._dueno.pedidas.append([])
+    llamada = Llamada("gemini-sin-precio", 0, 4_000, 0, 0, None, None)
+    if charla._revisado:
+        return Turno("final", llamada, texto="Listo")
+    return Turno("herramientas", llamada, pedidos=(Pedido("f1", "preparar_aprobacion", {}),))
 
 
 @pytest.mark.bd

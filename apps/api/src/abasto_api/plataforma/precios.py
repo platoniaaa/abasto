@@ -50,18 +50,18 @@ CAMPO_OTROS: Final = "otros"
 _LINEA: Final = re.compile(r"\s*([\w°º. ]{2,30}):\s*(\S.*)")
 _ETIQUETAS: Final = (
     ("rut", "rut"),
-    ("banco", "banco"),
     ("tipo", "tipo_cuenta"),
-    ("cuenta", "numero"),
-    ("cta", "numero"),
-    ("n°", "numero"),
-    ("nº", "numero"),
-    ("número", "numero"),
-    ("numero", "numero"),
     ("titular", "titular"),
     ("nombre", "titular"),
     ("correo", "correo"),
 )
+_ETIQUETA_BANCO: Final = re.compile(r"(?:nombre (?:del |de )?)?banco(?: de)?(?: destino| receptor)?")
+_TIPO: Final = r"corriente|cte\.?|vista|(?:de )?ahorro|rut|chequera electr[oó]nica"
+_ETIQUETA_NUMERO: Final = re.compile(
+    rf"(?:(?:n[°º]\.?|n[uú]mero)(?: de)? ?)?(?:(?:cuenta|cta\.?)(?: bancaria)?(?: (?P<tipo>{_TIPO}))?)?"
+    r"(?: ?(?:n[°º]\.?|n[uú]mero))?"
+)
+"""«Cuenta», «Cuenta corriente», «N° de cuenta vista», «Número»… entera. «Cuenta 2» o «Número de RUT» no lo son."""
 _NUMERO: Final = r"(?P<numero>\d[\d .-]+\d)"
 _VALOR_CUENTA: Final = re.compile(rf"(?:(?P<tipo>[^\d]*[^\W\d][^\d]*?)\s+)?{_NUMERO}")
 """El valor de «Cuenta: …»: el número, con o sin el tipo antes («Corriente 000123»)."""
@@ -70,6 +70,9 @@ _CUENTA_SUELTA: Final = re.compile(
     rf"{_NUMERO}(?:\s+en\s+(?P<banco>banco.*))?",
     re.IGNORECASE,
 )
+_CON_CUENTA: Final = re.compile(r"\d(?:[ .-]?\d){2}")
+"""Tres o más dígitos seguidos: pueden ser un número de cuenta."""
+_NOMBRA_CUENTA: Final = re.compile(r"\b(?:cuenta|cta|banco)\b", re.IGNORECASE)
 _BANCO_SUELTO: Final = re.compile(r"banco\s*\S.*", re.IGNORECASE)
 
 _VIGENTE = text("SELECT app.configuracion_vigente(:clave)")
@@ -88,19 +91,33 @@ def _de_una_parte(parte: str) -> dict[str, str]:
         if suelta is not None:
             partes = {"banco": suelta["banco"], "tipo_cuenta": suelta["tipo"], "numero": suelta["numero"]}
             return {campo: valor.strip() for campo, valor in partes.items() if valor}
-        return {"banco": parte} if _BANCO_SUELTO.fullmatch(parte) and ":" not in parte else {}
-    etiqueta, dato = etiquetada.group(1).strip().lower(), etiquetada.group(2).strip()
-    campo = next((c for inicio, c in _ETIQUETAS if etiqueta.startswith(inicio)), None)
-    if campo != "numero":
+        es_banco = _BANCO_SUELTO.fullmatch(parte) and ":" not in parte and not _CON_CUENTA.search(parte)
+        return {"banco": parte} if es_banco else {}
+    etiqueta, dato = " ".join(etiquetada.group(1).lower().split()), etiquetada.group(2).strip()
+    if _ETIQUETA_BANCO.fullmatch(etiqueta):
+        return {} if _CON_CUENTA.search(dato) else {"banco": dato}
+    de_numero = _ETIQUETA_NUMERO.fullmatch(etiqueta)
+    if de_numero is None:
+        campo = next((c for inicio, c in _ETIQUETAS if etiqueta.startswith(inicio)), None)
         return {} if campo is None else {campo: dato}
-    cuenta = _VALOR_CUENTA.fullmatch(dato)
+    cuenta, tipo = _VALOR_CUENTA.fullmatch(dato), de_numero["tipo"]
     if cuenta is None:  # sin número: «Cuenta: Corriente» es el tipo
-        return {"tipo_cuenta": dato} if etiqueta.startswith(("cuenta", "cta")) and not any(c.isdigit() for c in dato) else {}
-    return {"numero": cuenta["numero"]} | ({"tipo_cuenta": cuenta["tipo"].strip()} if cuenta["tipo"] else {})
+        es_tipo = etiqueta.startswith(("cuenta", "cta")) and tipo is None and not any(c.isdigit() for c in dato)
+        return {"tipo_cuenta": dato} if es_tipo else {}
+    if cuenta["tipo"] and tipo:
+        return {}
+    tipo = tipo or (cuenta["tipo"] and cuenta["tipo"].strip())
+    return {"numero": cuenta["numero"]} | ({"tipo_cuenta": tipo} if tipo else {})
+
+
+def _parece_otra_cuenta(parte: str) -> bool:
+    """Lo no reconocido trae un número que podría ser de una cuenta."""
+    return bool(re.fullmatch(_NUMERO, parte) or (_NOMBRA_CUENTA.search(parte) and _CON_CUENTA.search(parte)))
 
 
 def _campos(datos: object) -> dict[str, str]:
-    """Los campos de la cuenta: del objeto guardado o, del texto de antes, lo que se reconoce; el resto queda en `otros`."""
+    """Los campos de la cuenta: del objeto guardado o, del texto de antes, lo que se reconoce; el resto queda en `otros`. Si el
+    texto trae dos valores para un campo o lo que parece otra cuenta, no se elige: queda entero en `otros`."""
     if isinstance(datos, dict):
         return {campo: str(datos[campo]) for campo in (*dict(CAMPOS_CUENTA), CAMPO_OTROS) if datos.get(campo)}
     campos: dict[str, str] = {}
@@ -109,7 +126,10 @@ def _campos(datos: object) -> dict[str, str]:
         # Una línea con etiqueta va entera: su valor puede llevar comas («Titular: Abasto, SpA»).
         partes = [linea] if _LINEA.fullmatch(linea) else linea.split(",")
         for parte in filter(None, (p.strip() for p in partes)):
-            hallados = {campo: valor for campo, valor in _de_una_parte(parte).items() if campo not in campos}
+            hallados = _de_una_parte(parte)
+            choca = any(campos.get(campo, valor) != valor for campo, valor in hallados.items())
+            if choca or (not hallados and _parece_otra_cuenta(parte)):
+                return {CAMPO_OTROS: str(datos)}
             campos |= hallados
             if not hallados:
                 otros.append(parte)
@@ -210,6 +230,11 @@ _HAY_POR_CONFIRMAR = text(
 )
 
 
+def _sin_crlf(datos: Any) -> Any:
+    """Un formulario manda los saltos de línea como CRLF: el mismo texto no es un cambio."""
+    return "\n".join(datos.splitlines()).strip() if isinstance(datos, str) else datos
+
+
 async def guardar(
     sesion: AsyncSession,
     *,
@@ -233,13 +258,13 @@ async def guardar(
     precios = validar_precios(planes)
     cambios = {
         CLAVE_PRECIOS: precios,
-        CLAVE_TRANSFERENCIA: transferencia or None,
+        CLAVE_TRANSFERENCIA: _sin_crlf(transferencia) or None,
         CLAVE_PLAZO_TRANSFERENCIA: plazo_dias,
         CLAVE_AGENDA: (enlace_agenda or "").strip() or None,
     }
     actuales = {
         CLAVE_PRECIOS: antes["precios"],
-        CLAVE_TRANSFERENCIA: await valor(sesion, CLAVE_TRANSFERENCIA),
+        CLAVE_TRANSFERENCIA: _sin_crlf(await valor(sesion, CLAVE_TRANSFERENCIA)),
         CLAVE_PLAZO_TRANSFERENCIA: antes["transferencia_plazo_confirmacion_dias"],
         CLAVE_AGENDA: antes["enlace_agenda"],
     }

@@ -5503,6 +5503,11 @@ export interface components {
             disponible: boolean;
             /** Herramientas */
             herramientas: string[];
+            /**
+             * Respondiendo
+             * @default false
+             */
+            respondiendo: boolean;
             /** Sin Cupo */
             sin_cupo?: ("en_curso" | "larga") | null;
             /** Texto */
