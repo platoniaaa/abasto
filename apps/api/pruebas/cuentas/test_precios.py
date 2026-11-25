@@ -149,6 +149,12 @@ def test_la_cuenta_de_transferencia_se_guarda_por_campo(cuentas: Any) -> None:
     assert "000-12345-67" in auditado and "Correo: [correo]" in auditado  # la auditoría no guarda correos
     publico = cuentas.cliente.get("/api/v1/precios")
     assert "transferencia_cuenta" not in publico.json() and "000-12345-67" not in publico.text
+    # Otras indicaciones del fundador se guardan y las ve el cliente, con sus líneas.
+    con_otros = {"banco": "Banco Dos", "numero": "123456", "otros": "  Avisa al transferir \r\n\n solo días hábiles  "}
+    r = _put(cuentas, PRECIOS | {"transferencia_cuenta": con_otros}, cab_f)
+    assert r.status_code == 200, r.text
+    assert r.json()["transferencia_datos"].endswith("Número de cuenta: 123456\nAvisa al transferir\nsolo días hábiles")
+    assert r.json()["transferencia_cuenta"]["otros"] == "Avisa al transferir\nsolo días hábiles"
     # Solo banco y número son obligatorios; lo demás se revisa si viene.
     minimo = {"banco": "Banco Dos", "numero": "123456"}
     r = _put(cuentas, PRECIOS | {"transferencia_cuenta": minimo}, cab_f)
@@ -191,6 +197,14 @@ def test_no_se_borra_la_cuenta_con_transferencias_por_confirmar(cuentas: Any) ->
         r = _put(cuentas, sin_cuenta, cab_f)
         assert (r.status_code, r.json()["error"]["codigo"]) == (409, "TRANSICION_NO_PERMITIDA"), r.text
         assert "por confirmar" in r.json()["error"]["mensaje"]
+    # Un texto guardado, aunque no alcance, también lo ven los clientes: se conserva, pero no impide cambiar los precios.
+    cuentas.ejecutar(
+        "INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) "
+        "VALUES ('transferencia_datos', to_jsonb('Pregunta los datos por correo'::text), now(), 'prueba')"
+    )
+    assert _put(cuentas, PRECIOS, cab_f).status_code == 409
+    igual = PRECIOS | {"transferencia_datos": "Pregunta los datos por correo", "transferencia_plazo_confirmacion_dias": 7}
+    assert _put(cuentas, igual, cab_f).status_code == 200
     # Cambiarla por otra cuenta, o cambiar los precios, sí se puede.
     assert _put(cuentas, PRECIOS | {"transferencia_cuenta": CUENTA | {"numero": "999"}}, cab_f).status_code == 200
     cuentas.ejecutar(

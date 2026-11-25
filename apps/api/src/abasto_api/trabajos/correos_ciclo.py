@@ -6,8 +6,9 @@
   de plataforma). Cada etapa sale una vez por la clave de `envio_correo.clave_idempotencia`: aunque corra cada media hora
   no repite nada, y si un día no corrió, la ventana de la regla lo manda al siguiente.
 - `correo.evento`: lo encola la API después de confirmar un cambio: inicio de la prueba, contratación con transferencia (datos
-  para pagar), pago marcado en /plataforma (pago recibido) y entrada desde un dispositivo nuevo. Los argumentos llevan ids y el
-  nombre legible del navegador; nunca una dirección, una IP ni un user agent. Si un correo queda pendiente (falla temporal del
+  para pagar), monto corregido o transferencia reabierta, pago marcado en /plataforma (pago recibido) y entrada desde un
+  dispositivo nuevo. Los argumentos llevan ids y el nombre legible del navegador; nunca una dirección, una IP ni un user agent.
+  Si un correo queda pendiente (falla temporal del
   proveedor, u otra ejecución lo tiene tomado), el trabajo lanza `ErrorEventoPendiente` y procrastinate lo reintenta pasado el
   plazo de toma (`ESPERA_REINTENTO_EVENTO`), hasta `MAX_INTENTOS` ejecuciones; lo ya enviado no se repite por la clave.
 - El resumen matutino y el del fundador salen solo entre las 7:00 y las 10:00 de Santiago.
@@ -64,7 +65,7 @@ CANALES_CON_MENSAJERIA: Final = ("whatsapp", "teams")
 ESPERA_REINTENTO_EVENTO: Final = (PLAZO_TOMA_MINUTOS + 5) * 60
 """Segundos entre ejecuciones de `correo.evento`: más que el plazo de toma, para que la fila pendiente se pueda retomar."""
 POR_REINTENTAR: Final = frozenset({ResultadoCiclo.PENDIENTE, ResultadoCiclo.EN_CURSO})
-Evento = Literal["prueba_iniciada", "contratacion_transferencia", "pago_recibido", "nuevo_dispositivo"]
+Evento = Literal["prueba_iniciada", "contratacion_transferencia", "transferencia_corregida", "pago_recibido", "nuevo_dispositivo"]
 
 _REGISTRO = obtener_registrador("trabajador")
 
@@ -574,6 +575,21 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
             envios.append(
                 _envio(empresa_id, a, "datos_transferencia", str(solicitud.id), datos, "solicitud_plan_pago", solicitud.id)
             )
+    elif argumentos.evento == "transferencia_corregida":
+        if solicitud.transferencia_confirmar_antes_de is None or solicitud.transferencia_confirmada_en is not None:
+            return []
+        for a in admins:
+            datos = {
+                "nombre": a.nombre,
+                "empresa": nombre_empresa,
+                "plan": nombre_plan,
+                "monto": monto,
+                "referencia": referencia_de(solicitud.id),
+                "vence": _fecha(solicitud.transferencia_confirmar_antes_de),
+                "enlace": f"{web}/plan",
+            }
+            etapa = f"{solicitud.id}/{(solicitud.condiciones or {}).get('transferencia_cambio_en')}"  # uno por corrección
+            envios.append(_envio(empresa_id, a, "transferencia_corregida", etapa, datos, "solicitud_plan_pago", solicitud.id))
     elif argumentos.evento == "pago_recibido":
         if solicitud.transferencia_confirmada_en is None:
             return []

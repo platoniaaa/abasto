@@ -438,11 +438,15 @@ class CuentaTransferencia(ModeloEntrada):
     titular: Annotated[TextoDeCuenta, Field(max_length=120)] | None = None
     rut: Annotated[TextoDeCuenta, Field(max_length=12)] | None = None
     correo: CorreoInvitado | None = None
+    otros: Annotated[str, Field(max_length=500)] | None = None
+    """Lo demás que ve el cliente, en sus líneas."""
 
     def datos(self) -> dict[str, str]:
         campos = self.model_dump(exclude_none=True)
         if self.rut:
             campos["rut"] = rut_o_error(self.rut)
+        if self.otros:
+            campos["otros"] = "\n".join(filter(None, (limpiar_linea(linea) for linea in self.otros.splitlines())))
         return {campo: str(valor) for campo, valor in campos.items() if valor}
 
 
@@ -573,7 +577,7 @@ async def corregir_transferencia(
     cuerpo: CorregirTransferencia,
     revision: Annotated[int, Depends(exigir_if_match)],
     _clave: Annotated[ClaveRegistrada, Depends(_idem)],
-) -> dict[str, str]:
+) -> dict[str, str | bool]:
     """01 RF-ADM-012.CA10: corrige el monto de una transferencia sin confirmar, o la reabre si la empresa volvió de factura a
     transferencia. Auditado; avisa el monto a los Administradores."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
@@ -585,22 +589,24 @@ async def corregir_transferencia(
             puesta_en_marcha_uf=cuerpo.puesta_en_marcha_uf,
             motivo=cuerpo.motivo.strip(),
         )
-    titulos = (
-        ("Reabriste una transferencia", "Tienes una transferencia por pagar")
-        if hecha["reabierta"]
-        else ("Corregiste el monto de una transferencia", "Corregimos el monto de tu transferencia")
+    en_cola = await avisar_evento(
+        getattr(solicitud.app.state, "cola", None),
+        "transferencia_corregida",
+        empresa_id=UUID(str(hecha["empresa_id"])),
+        referencia_id=solicitud_id,
     )
-    await correos.avisar(
+    await correos.avisar_solicitud(
         solicitud,
-        UUID(str(hecha["empresa_id"])),
-        al_fundador=titulos[0],
-        al_cliente=titulos[1],
+        solicitud_id,
+        al_fundador="Reabriste una transferencia" if hecha["reabierta"] else "Corregiste el monto de una transferencia",
+        al_cliente="El monto por transferir de tu plan",
         detalle=f"Plan {_NOMBRE_PLAN[hecha['plan_codigo']]}. El monto por transferir es {hecha['monto']}, con referencia "
         f"{referencia_de(solicitud_id)}, antes del {hecha['vence'].astimezone(ZONA_SANTIAGO):%d-%m-%Y}. Los datos para "
         "transferir están en Plan y soporte.",
-        entidad_id=solicitud_id,
+        administradores_avisados=en_cola,
+        al_contacto=False,
     )
-    return {"transferencia_monto": hecha["monto"]}
+    return {"transferencia_monto": hecha["monto"], "aviso_en_cola": en_cola}
 
 
 class Suspender(ModeloEntrada):

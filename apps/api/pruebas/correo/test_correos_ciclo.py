@@ -413,6 +413,33 @@ async def test_a_una_empresa_suspendida_no_se_le_recuerda_el_pago(escenario) -> 
     assert len(_destinatarios(adaptador, "recordatorio_pago")) == 2
 
 
+async def test_el_monto_corregido_llega_una_vez_por_correccion(escenario) -> None:
+    a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)
+    condiciones = {"precio_acordado_clp": 140000, "transferencia_cambio_en": "2026-11-24T12:00:00+00:00"}
+    solicitud = _solicitud_activa(escenario.admin, a.id, False, "pago", condiciones=condiciones)
+    adaptador = AdaptadorFalso()
+    evento = _evento(escenario, "transferencia_corregida", solicitud)
+    assert await ejecutar_evento(motor, adaptador, opciones, evento, "t1") == [ResultadoCiclo.ENVIADO] * 2
+    assert await ejecutar_evento(motor, adaptador, opciones, evento, "t2") == [ResultadoCiclo.OMITIDO_YA_ENVIADO] * 2
+    assert _destinatarios(adaptador, "transferencia_corregida") == ["admin1.a@abasto.test", "admin2.a@abasto.test"]
+    texto = adaptador.mensajes[0].texto
+    assert "$140.000 + IVA al mes" in texto and "Premium" in texto and "/plan" in texto and "AB-" in texto
+    # Otra corrección es otro correo, con el monto de ese momento.
+    ejecutar_sql(
+        escenario.admin,
+        "UPDATE abasto.solicitud_plan_pago SET condiciones = condiciones || %s::jsonb WHERE id = %s",
+        json.dumps({"precio_acordado_clp": 130000, "transferencia_cambio_en": "2026-11-24T13:00:00+00:00"}),
+        solicitud,
+    )
+    assert await ejecutar_evento(motor, adaptador, opciones, evento, "t3") == [ResultadoCiclo.ENVIADO] * 2
+    assert "$130.000 + IVA al mes" in adaptador.mensajes[-1].texto
+    # Confirmada o quitada, ya no se pide.
+    ejecutar_sql(
+        escenario.admin, "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmada_en = now() WHERE id = %s", solicitud
+    )
+    assert await ejecutar_evento(motor, adaptador, opciones, evento, "t4") == []
+
+
 async def test_una_transferencia_reabierta_se_recuerda_desde_que_se_reabrio(escenario) -> None:
     a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)
     solicitud = _solicitud_activa(escenario.admin, a.id, False)

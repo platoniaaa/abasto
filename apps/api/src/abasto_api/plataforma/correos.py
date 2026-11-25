@@ -114,12 +114,13 @@ async def avisar_solicitud(
     detalle: str,
     administradores_avisados: bool | None = None,
     falta_pago: bool = False,
+    al_contacto: bool = True,
 ) -> None:
     """`avisar` para un paso del panel sobre una solicitud: el cliente es su correo de contacto. Nunca lanza.
 
     Si el paso también manda un correo del ciclo a los Administradores, `administradores_avisados` dice si quedó en la cola: con
     `True` no reciben otro (tampoco el contacto que es Administrador); con `False` reciben este aviso en su lugar. Con
-    `falta_pago` el aviso lo dice, sin los datos del banco.
+    `falta_pago` el aviso lo dice, sin los datos del banco. Sin `al_contacto`, el contacto que no es Administrador no lo recibe.
     """
     try:
         motor = solicitud.app.state.motores.api
@@ -131,7 +132,8 @@ async def avisar_solicitud(
             administradores = [str(c) for c in (await sesion.execute(_ADMINISTRADORES, {"e": fila.empresa_id})).scalars()]
         contacto = str(fila.contacto_correo)
         avisos: list[Aviso] = []
-        if administradores_avisados is None or contacto.lower() not in {c.lower() for c in administradores}:
+        es_administrador = contacto.lower() in {c.lower() for c in administradores}
+        if al_contacto and (administradores_avisados is None or not es_administrador):
             avisos.append((contacto, al_cliente, f"{detalle} {FALTA_PAGO_CONTACTO}" if falta_pago else detalle))
         if administradores_avisados is False:
             para_ellos = f"{detalle} {FALTA_PAGO_ADMINISTRADOR}" if falta_pago else detalle

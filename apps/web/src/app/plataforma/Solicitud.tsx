@@ -9,7 +9,7 @@ import { PrecioAcordado } from "./PrecioAcordado";
 export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel; destino: string; conEmpresa?: boolean }) {
   const paso = (nombre: string) => avanzarSolicitud.bind(null, s.id, s.revision, nombre, destino);
   const anual = s.periodicidad === "anual";
-  const corregible = s.estado === "activo" && !s.transferencia_confirmada_en && (s.transferencia_pendiente || !conEmpresa);
+  const corregible = s.estado === "activo" && !s.transferencia_confirmada_en && (s.transferencia_pendiente || (!conEmpresa && Boolean(s.condiciones?.transferencia_quitada_en)));
   const corregir = s.transferencia_pendiente ? "Corregir el monto" : "Volver a pedir la transferencia";
   const abierta = ["solicitada", "llamada_agendada", "integrando"].includes(s.estado);
   return (
@@ -60,14 +60,14 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
             {!s.transferencia_pendiente && <p className="sec sin-margen">Para una empresa que volvió de factura a transferencia: abre un plazo nuevo para pagar.</p>}
             <PrecioAcordado id={`cp-${s.id}`} anual={anual} inicial={s.condiciones?.precio_acordado_clp} />
             <div className="campo">
-              <label htmlFor={`cu-${s.id}`}>Puesta en marcha por pagar (UF)</label>
-              <input id={`cu-${s.id}`} name="puesta_en_marcha_uf" type="number" min={0} step="0.01" defaultValue={s.condiciones?.puesta_en_marcha_a_pagar_uf ?? 0} />
+              <label htmlFor={`cu-${s.id}`}>Puesta en marcha por pagar (UF{s.transferencia_pendiente ? "" : "; 0 si ya se pagó"})</label>
+              <input id={`cu-${s.id}`} name="puesta_en_marcha_uf" type="number" min={0} step="0.01" required defaultValue={s.transferencia_pendiente ? (s.condiciones?.puesta_en_marcha_a_pagar_uf ?? 0) : ""} />
             </div>
             <div className="campo">
               <label htmlFor={`cm-${s.id}`}>Motivo</label>
               <input id={`cm-${s.id}`} name="motivo" required minLength={3} maxLength={300} />
             </div>
-            <CampoCodigo id={`cc-${s.id}`} ayuda="Cambiar el monto pide el código de tu segunda clave. Les avisamos a los Administradores." />
+            <CampoCodigo id={`cc-${s.id}`} ayuda="Cambiar el monto pide el código de tu segunda clave. El monto va por correo a los Administradores. Si el plazo venció, parte uno nuevo." />
             <button className="btn sec2 peq" type="submit">
               {corregir}
             </button>

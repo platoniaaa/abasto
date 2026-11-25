@@ -4184,6 +4184,8 @@ export interface components {
             correo?: string | null;
             /** Numero */
             numero: string;
+            /** Otros */
+            otros?: string | null;
             /** Rut */
             rut?: string | null;
             /** Tipo Cuenta */
@@ -10025,7 +10027,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: string;
+                        [key: string]: string | boolean;
                     };
                 };
             };

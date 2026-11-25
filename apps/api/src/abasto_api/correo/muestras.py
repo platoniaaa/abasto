@@ -101,6 +101,15 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
         "referencia": "AB-2026-0042",
         "vence": "27-11-2026",
     },
+    "transferencia_corregida": {
+        "nombre": "Ana",
+        "empresa": _EMPRESA,
+        "plan": "Crecimiento",
+        "monto": "$75.000 + IVA al mes",
+        "referencia": "AB-2026-0042",
+        "vence": "27-11-2026",
+        "enlace": f"{_WEB}/plan",
+    },
     "recordatorio_pago": {
         "nombre": "Ana",
         "empresa": _EMPRESA,

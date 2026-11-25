@@ -2363,6 +2363,18 @@
             "title": "Numero",
             "type": "string"
           },
+          "otros": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Otros"
+          },
           "rut": {
             "anyOf": [
               {
@@ -14336,7 +14348,14 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
                   },
                   "title": "Response Corregir Transferencia Api V1 Plataforma Solicitudes Plan Pago  Solicitud Id  Corregir Transferencia Post",
                   "type": "object"

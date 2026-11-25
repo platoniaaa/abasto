@@ -19,12 +19,17 @@ describe("la cuenta para transferencias en /plataforma/precios", () => {
     for (const texto of ['name="cuenta_banco"', 'value="Banco Uno"', 'name="cuenta_numero"', 'value="000123"', 'value="76123451-K"', 'name="cuenta_tipo_cuenta"', 'name="cuenta_titular"', 'name="cuenta_correo"']) {
       expect(html).toContain(texto);
     }
-    expect(html).not.toContain("transferencia_texto");
+    expect(html).not.toContain("Cárgala por campo");
   });
 
-  it("un texto de antes que no alcanza se conserva y pide cargarla por campo", async () => {
+  it("lo que no cabe en un campo queda a la vista en «Otros datos»", async () => {
+    const html = await pagina({ transferencia_datos: "x", transferencia_cuenta: { banco: "Uno", numero: "123", otros: "Avisa al transferir" } });
+    expect(html).toMatch(/<textarea[^>]*name="cuenta_otros"[^>]*>Avisa al transferir<\/textarea>/);
+  });
+
+  it("un texto de antes que no alcanza queda a la vista y pide cargarla por campo", async () => {
     const html = await pagina({ transferencia_datos: "Banco de antes, cuenta 1", transferencia_cuenta: null });
     expect(html).toContain("Cárgala por campo");
-    expect(html).toContain('name="transferencia_texto" value="Banco de antes, cuenta 1"');
+    expect(html).toMatch(/<textarea[^>]*name="cuenta_otros"[^>]*>Banco de antes, cuenta 1<\/textarea>/);
   });
 });

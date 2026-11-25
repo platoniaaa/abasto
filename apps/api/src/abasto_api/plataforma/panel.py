@@ -661,7 +661,8 @@ async def corregir_transferencia(
     motivo: str,
 ) -> dict[str, Any]:
     """El fundador corrige el monto fijo de una transferencia sin confirmar o, si se había quitado al pasar a factura y la empresa
-    volvió a transferencia, la reabre con un plazo nuevo. No cambia el plan ni su precio vigente (eso es `cambiar_plan`)."""
+    volvió a transferencia, la reabre. Reabierta o vencida, parte un plazo nuevo: no se pide pagar antes de una fecha que ya pasó.
+    No cambia el plan ni su precio vigente (eso es `cambiar_plan`)."""
     previa = (
         await sesion.execute(
             text("SELECT empresa_id, estado FROM abasto.solicitud_plan_pago WHERE id = :id"), {"id": solicitud_id}
@@ -686,23 +687,31 @@ async def corregir_transferencia(
             CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Primero cambia la forma de cobro de la empresa a transferencia."
         )
     antes = dict(fila["condiciones"] or {})
-    condiciones = {**antes, "precio_acordado_clp": int(precio_acordado_clp)}
+    if reabre and "transferencia_quitada_en" not in antes:
+        raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=_NO_CORREGIBLE)
+    ahora = datetime.now(UTC)
+    plazo_nuevo = reabre or vence < ahora
+    condiciones = {**antes, "precio_acordado_clp": int(precio_acordado_clp), "transferencia_cambio_en": ahora.isoformat()}
+    if reabre:
+        # La puesta en marcha pudo pagarse con la factura: se cobra solo si el fundador lo dice.
+        del condiciones["transferencia_quitada_en"]
+        condiciones["puesta_en_marcha_a_pagar_uf"] = 0
     if puesta_en_marcha_uf is not None:
         condiciones["puesta_en_marcha_a_pagar_uf"] = float(puesta_en_marcha_uf)
     if precio_acordado_clp == 0 and puesta_en_marcha_a_pagar(condiciones) == 0:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Con ese monto no queda nada por transferir.")
     plazo = await _plazo_de_transferencia(sesion)
-    if reabre:
-        condiciones["transferencia_reabierta_en"] = datetime.now(UTC).isoformat()
+    if plazo_nuevo:
+        condiciones["transferencia_reabierta_en"] = ahora.isoformat()  # desde aquí se cuentan los recordatorios
     nueva_fecha: datetime = (
         await sesion.execute(
             text(
                 "UPDATE abasto.solicitud_plan_pago SET condiciones = CAST(:condiciones AS jsonb), "
-                "transferencia_confirmar_antes_de = coalesce(transferencia_confirmar_antes_de, "
-                "now() + make_interval(days => CAST(:plazo AS integer))) "
+                "transferencia_confirmar_antes_de = CASE WHEN :nuevo THEN now() + make_interval(days => CAST(:plazo AS integer)) "
+                "ELSE transferencia_confirmar_antes_de END "
                 "WHERE id = :id RETURNING transferencia_confirmar_antes_de"
             ),
-            {"id": solicitud_id, "condiciones": json.dumps(condiciones), "plazo": plazo},
+            {"id": solicitud_id, "condiciones": json.dumps(condiciones), "plazo": plazo, "nuevo": plazo_nuevo},
         )
     ).scalar_one()
 
@@ -827,7 +836,12 @@ async def _quitar_transferencia_pendiente(sesion: AsyncSession, empresa_id: UUID
     """Con factura ya no hay transferencia que esperar ni recordar. El plazo que tenía queda en la auditoría."""
     for fila in (await sesion.execute(_POR_TRANSFERIR, {"e": empresa_id})).all():
         await sesion.execute(
-            text("UPDATE abasto.solicitud_plan_pago SET transferencia_confirmar_antes_de = NULL WHERE id = :id"), {"id": fila.id}
+            text(
+                "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmar_antes_de = NULL, "
+                "condiciones = coalesce(condiciones, '{}'::jsonb) || jsonb_build_object('transferencia_quitada_en', now()) "
+                "WHERE id = :id"
+            ),
+            {"id": fila.id},
         )
         await registrar_auditoria(
             sesion,

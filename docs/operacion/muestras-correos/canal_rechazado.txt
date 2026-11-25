@@ -1,0 +1,13 @@
+Asunto: Rechazaste un WhatsApp que intentó conectarse a tu cuenta de Abasto
+
+Hola Ana:
+
+El 21-11-2026 09:14 el número +56 9 **** 1234 mandó tu código para conectar WhatsApp y respondiste «No, no fui yo». No quedó conectado y el código ya no sirve.
+
+Si alguien más vio tu código, revisa tu seguridad aquí: http://localhost:3040/abastin
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

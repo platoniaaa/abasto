@@ -33,7 +33,7 @@ const LISTO: Record<string, string> = {
   activar: "Plan activado.",
   descartar: "Solicitud descartada.",
   confirmar_transferencia: "Transferencia confirmada. Le avisamos al cliente.",
-  corregir_transferencia: "Monto guardado. Les avisamos a los Administradores.",
+  corregir_transferencia: "Monto guardado. El correo a los Administradores está en camino.",
 };
 
 /** Avanza una solicitud: agendar, integrar, activar o descartar (01 RF-ADM-011 y RF-ADM-012). */
@@ -57,8 +57,14 @@ export async function avanzarSolicitud(id: string, revision: number, paso: strin
       motivo: texto(datos, "motivo") ?? "",
     };
   }
-  const r = await llamarApi(`/api/v1/plataforma/solicitudes_plan_pago/${id}/${paso}`, { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() });
-  volver(destino, r, LISTO[paso] ?? "Listo.");
+  const r = await llamarApi<{ aviso_en_cola?: boolean } | undefined>(`/api/v1/plataforma/solicitudes_plan_pago/${id}/${paso}`, {
+    metodo: "POST",
+    cuerpo,
+    revision,
+    idempotencia: randomUUID(),
+  });
+  const sinCola = r.ok && r.datos?.aviso_en_cola === false;
+  volver(destino, r, sinCola ? "Monto guardado. Intentamos avisar por correo a los Administradores: confirma con ellos que les llegó." : (LISTO[paso] ?? "Listo."));
 }
 
 /** Decisión del fundador del 17-11-2026: alarga la prueba de una empresa desde su término (o desde hoy si ya venció). */
@@ -138,15 +144,16 @@ export async function guardarPrecios(datos: FormData) {
     puesta_en_marcha_gratis_anual: datos.get(`${c}_gratis_anual`) === "1",
   });
   const campos = ["banco", "tipo_cuenta", "numero", "titular", "rut", "correo"].map((c) => [c, texto(datos, `cuenta_${c}`)] as const).filter(([, v]) => v !== null);
-  const cuenta = campos.length > 0 ? Object.fromEntries(campos) : null;
+  const otros = texto(datos, "cuenta_otros");
+  const cuenta = campos.length > 0 ? { ...Object.fromEntries(campos), otros } : null;
   const r = await llamarApi("/api/v1/plataforma/precios", {
     metodo: "PUT",
     cuerpo: {
       pago: plan("pago"),
       corporativo: plan("corporativo"),
       transferencia_cuenta: cuenta,
-      // El texto de antes se conserva hasta que se cargue la cuenta por campo.
-      transferencia_datos: cuenta ? null : texto(datos, "transferencia_texto"),
+      // Sin campos, queda el texto: lo ven los clientes, pero no alcanza para cobrar por transferencia.
+      transferencia_datos: cuenta ? null : otros,
       transferencia_plazo_confirmacion_dias: entero(datos, "transferencia_plazo_confirmacion_dias") ?? 5,
       enlace_agenda: texto(datos, "enlace_agenda"),
       motivo: texto(datos, "motivo") ?? "",

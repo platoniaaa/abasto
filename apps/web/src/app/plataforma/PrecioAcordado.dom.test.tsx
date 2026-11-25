@@ -86,11 +86,17 @@ test("al confirmar, el panel muestra el monto anual y deja corregirlo con su mot
 });
 
 test("sin transferencia pendiente, reabrirla está solo en la ficha de la empresa y mientras no se confirme", () => {
-  const sin = { ...ACTIVA, transferencia_pendiente: false, transferencia_monto: null, transferencia_confirmar_antes_de: null };
+  const nunca = { ...ACTIVA, transferencia_pendiente: false, transferencia_monto: null, transferencia_confirmar_antes_de: null };
+  act(() => raiz.render(<Solicitud s={nunca} destino="/x" conEmpresa={false} />));
+  expect(contenedor.querySelector("form[aria-label]")).toBeNull(); // nunca hubo una pendiente: no hay qué reabrir
+  const sin = { ...nunca, condiciones: { ...ACTIVA.condiciones, transferencia_quitada_en: "2026-11-22T12:00:00Z" } };
   act(() => raiz.render(<Solicitud s={sin} destino="/x" />));
   expect(contenedor.querySelector("form[aria-label]")).toBeNull();
   act(() => raiz.render(<Solicitud s={sin} destino="/x" conEmpresa={false} />));
-  expect(contenedor.querySelector('form[aria-label="Volver a pedir la transferencia"]')).not.toBeNull();
+  const reabrir = contenedor.querySelector('form[aria-label="Volver a pedir la transferencia"]');
+  // La puesta en marcha pudo pagarse con la factura: no viene escrita.
+  const puesta = reabrir?.querySelector<HTMLInputElement>('[name="puesta_en_marcha_uf"]');
+  expect([puesta?.value, puesta?.required]).toEqual(["", true]);
   act(() => raiz.render(<Solicitud s={{ ...sin, transferencia_confirmada_en: "2026-11-21T12:00:00Z" }} destino="/x" conEmpresa={false} />));
   expect(contenedor.querySelector("form[aria-label]")).toBeNull();
 });

@@ -40,7 +40,7 @@ export type SolicitudPanel = {
   /** El plan que eligió la empresa: `pago` (Premium), `corporativo` o `una_sucursal`. */
   plan_codigo: string;
   periodicidad: string;
-  condiciones: { mensual_uf?: number | null; puesta_en_marcha_a_pagar_uf?: number; precio_acordado_clp?: number } | null;
+  condiciones: { mensual_uf?: number | null; puesta_en_marcha_a_pagar_uf?: number; precio_acordado_clp?: number; transferencia_quitada_en?: string } | null;
   transferencia_pendiente: boolean;
   /** Lo acordado al activar, fijo: lo que el cliente debe transferir. */
   transferencia_monto: string | null;

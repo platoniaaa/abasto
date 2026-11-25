@@ -24,7 +24,7 @@ const CUENTA: [CampoCuenta, string, number][] = [
 type Condiciones = {
   precios: Precios;
   transferencia_datos: string | null;
-  transferencia_cuenta: Partial<Record<CampoCuenta, string>> | null;
+  transferencia_cuenta: Partial<Record<CampoCuenta | "otros", string>> | null;
   transferencia_plazo_confirmacion_dias: number;
   enlace_agenda: string | null;
   revision: number;
@@ -68,10 +68,7 @@ export default async function PreciosPanel({ searchParams }: { searchParams: Pro
         <fieldset className="campo">
           <legend>Cuenta para transferencias (al menos el banco y el número; es lo que ve el cliente)</legend>
           {!c.transferencia_cuenta && c.transferencia_datos && (
-            <>
-              <p className="sec pre-linea">Hoy está guardada como texto y no alcanza para cobrar por transferencia. Cárgala por campo: {c.transferencia_datos}</p>
-              <input type="hidden" name="transferencia_texto" value={c.transferencia_datos} />
-            </>
+            <p className="sec">Hoy está guardada como texto (en «Otros datos») y no alcanza para cobrar por transferencia. Cárgala por campo.</p>
           )}
           {CUENTA.map(([campo, nombre, largo]) => (
             <Fragment key={campo}>
@@ -79,6 +76,8 @@ export default async function PreciosPanel({ searchParams }: { searchParams: Pro
               <input id={`cuenta-${campo}`} name={`cuenta_${campo}`} type={campo === "correo" ? "email" : "text"} maxLength={largo} defaultValue={c.transferencia_cuenta?.[campo] ?? ""} />
             </Fragment>
           ))}
+          <label htmlFor="cuenta-otros">Otros datos (los ve el cliente tal como los escribas)</label>
+          <textarea id="cuenta-otros" name="cuenta_otros" rows={3} maxLength={500} defaultValue={c.transferencia_cuenta ? (c.transferencia_cuenta.otros ?? "") : (c.transferencia_datos ?? "")} />
         </fieldset>
         <div className="campo">
           <label htmlFor="tp">Días para confirmar la transferencia antes del aviso</label>

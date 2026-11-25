@@ -45,6 +45,8 @@ CAMPOS_CUENTA: Final = (
     ("correo", "Correo"),
 )
 """Los datos de la cuenta, por campo. Es el valor (un objeto) de la clave `transferencia_datos`; antes era un texto libre."""
+CAMPO_OTROS: Final = "otros"
+"""Lo demás que quiso decirle el fundador al cliente, en sus propias líneas."""
 _LINEA: Final = re.compile(r"\s*([\w°º. ]{2,30}):\s*(\S.*)")
 _ETIQUETAS: Final = (
     ("rut", "rut"),
@@ -60,6 +62,15 @@ _ETIQUETAS: Final = (
     ("nombre", "titular"),
     ("correo", "correo"),
 )
+_NUMERO: Final = r"(?P<numero>\d[\d .-]+\d)"
+_VALOR_CUENTA: Final = re.compile(rf"(?:(?P<tipo>[^\d]*[^\W\d][^\d]*?)\s+)?{_NUMERO}")
+"""El valor de «Cuenta: …»: el número, con o sin el tipo antes («Corriente 000123»)."""
+_CUENTA_SUELTA: Final = re.compile(
+    r"(?:cuenta|cta\.?)\s*(?P<tipo>corriente|cte\.?|vista|de ahorro|ahorro|rut|chequera electr[oó]nica)?\s*(?:n[°º]\.?\s*)?"
+    rf"{_NUMERO}(?:\s+en\s+(?P<banco>banco.*))?",
+    re.IGNORECASE,
+)
+_BANCO_SUELTO: Final = re.compile(r"banco\s*\S.*", re.IGNORECASE)
 
 _VIGENTE = text("SELECT app.configuracion_vigente(:clave)")
 
@@ -68,18 +79,41 @@ async def valor(sesion: AsyncSession, clave: str) -> Any:
     return (await sesion.execute(_VIGENTE, {"clave": clave})).scalar()
 
 
+def _de_una_parte(parte: str) -> dict[str, str]:
+    """Los campos que dice una parte del texto de antes: «Banco: Uno», «Banco Estado», «cuenta vista 123456»… Vacío si no se
+    reconoce: no se adivina."""
+    etiquetada = _LINEA.fullmatch(parte)
+    if etiquetada is None:
+        suelta = _CUENTA_SUELTA.fullmatch(parte)
+        if suelta is not None:
+            partes = {"banco": suelta["banco"], "tipo_cuenta": suelta["tipo"], "numero": suelta["numero"]}
+            return {campo: valor.strip() for campo, valor in partes.items() if valor}
+        return {"banco": parte} if _BANCO_SUELTO.fullmatch(parte) and ":" not in parte else {}
+    etiqueta, dato = etiquetada.group(1).strip().lower(), etiquetada.group(2).strip()
+    campo = next((c for inicio, c in _ETIQUETAS if etiqueta.startswith(inicio)), None)
+    if campo != "numero":
+        return {} if campo is None else {campo: dato}
+    cuenta = _VALOR_CUENTA.fullmatch(dato)
+    if cuenta is None:  # sin número: «Cuenta: Corriente» es el tipo
+        return {"tipo_cuenta": dato} if etiqueta.startswith(("cuenta", "cta")) and not any(c.isdigit() for c in dato) else {}
+    return {"numero": cuenta["numero"]} | ({"tipo_cuenta": cuenta["tipo"].strip()} if cuenta["tipo"] else {})
+
+
 def _campos(datos: object) -> dict[str, str]:
-    """Los campos de la cuenta: del objeto guardado o, del texto de antes, solo las líneas `Etiqueta: valor` conocidas."""
+    """Los campos de la cuenta: del objeto guardado o, del texto de antes, lo que se reconoce; el resto queda en `otros`."""
     if isinstance(datos, dict):
-        return {campo: str(datos[campo]) for campo, _ in CAMPOS_CUENTA if datos.get(campo)}
+        return {campo: str(datos[campo]) for campo in (*dict(CAMPOS_CUENTA), CAMPO_OTROS) if datos.get(campo)}
     campos: dict[str, str] = {}
+    otros: list[str] = []
     for linea in str(datos or "").replace(";", "\n").splitlines():
-        partes = _LINEA.fullmatch(linea)
-        etiqueta = partes.group(1).strip().lower() if partes else ""
-        campo = next((c for inicio, c in _ETIQUETAS if etiqueta.startswith(inicio)), None)
-        if partes and campo:
-            campos.setdefault(campo, partes.group(2).strip())
-    return campos
+        # Una línea con etiqueta va entera: su valor puede llevar comas («Titular: Abasto, SpA»).
+        partes = [linea] if _LINEA.fullmatch(linea) else linea.split(",")
+        for parte in filter(None, (p.strip() for p in partes)):
+            hallados = {campo: valor for campo, valor in _de_una_parte(parte).items() if campo not in campos}
+            campos |= hallados
+            if not hallados:
+                otros.append(parte)
+    return campos | ({CAMPO_OTROS: "\n".join(otros)} if otros else {})
 
 
 def cuenta_de_transferencia(datos: object) -> dict[str, str] | None:
@@ -98,7 +132,8 @@ def texto_transferencia(datos: object) -> str | None:
     """Lo que lee el cliente: una línea por campo cargado, o el texto de antes tal cual."""
     if not isinstance(datos, dict):
         return str(datos) if datos else None
-    return "\n".join(f"{nombre}: {datos[campo]}" for campo, nombre in CAMPOS_CUENTA if datos.get(campo)) or None
+    lineas = [f"{nombre}: {datos[campo]}" for campo, nombre in CAMPOS_CUENTA if datos.get(campo)]
+    return "\n".join([*lineas, *([datos[CAMPO_OTROS]] if datos.get(CAMPO_OTROS) else [])]) or None
 
 
 async def vigentes(sesion: AsyncSession) -> dict[str, Any]:
@@ -208,7 +243,8 @@ async def guardar(
         CLAVE_PLAZO_TRANSFERENCIA: antes["transferencia_plazo_confirmacion_dias"],
         CLAVE_AGENDA: antes["enlace_agenda"],
     }
-    if transferencia_usable(actuales[CLAVE_TRANSFERENCIA]) and not transferencia_usable(transferencia):
+    guardada = actuales[CLAVE_TRANSFERENCIA]
+    if guardada and cambios[CLAVE_TRANSFERENCIA] != guardada and not transferencia_usable(transferencia):
         if (await sesion.execute(_HAY_POR_CONFIRMAR)).first() is not None:
             raise ErrorAbasto(
                 CodigoError.TRANSICION_NO_PERMITIDA,
