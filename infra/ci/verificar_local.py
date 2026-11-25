@@ -134,6 +134,7 @@ def ordenes_de(
                 "pruebas de migraciones",
                 _uv("pytest", "apps/api/pruebas/migraciones", "infra/ci/pruebas/test_compatibilidad_anterior.py"),
             ),
+            Orden("respaldo y restauración", _uv("pytest", "-m", "bd", "infra/respaldo/pruebas")),
             Orden("compatibilidad con la versión anterior", _python("-m", "infra.ci.compatibilidad_anterior", "--base", base)),
         ]
     if verificacion == "aislamiento":

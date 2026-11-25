@@ -70,8 +70,8 @@ FIJAS: dict[str, dict[str, str]] = {
 OBLIGATORIAS["api-gratis"] = OBLIGATORIAS["api"]
 FIJAS["api-gratis"] = FIJAS["api"] | {"TRABAJADOR_EN_PROCESO": "si"}
 AVISOS_GRATIS = (
-    "plan gratis: no hay respaldo nocturno (Render Free no tiene cron) y la alerta respaldo_fallido quedará abierta;"
-    " saca un respaldo a mano (docs/operacion/respaldos.md) antes de cargar datos reales",
+    "plan gratis: el respaldo lo hace el flujo Respaldo de GitHub; configúralo y aprueba un simulacro"
+    " (docs/operacion/respaldos.md) antes de cargar datos reales",
     "plan gratis: la API se duerme tras 15 min sin visitas y mientras duerme no corren correos ni avisos programados;"
     " apunta un pinger gratis a /api/v1/salud cada 10 min",
     "plan gratis: Supabase Free pausa el proyecto tras 7 días sin actividad",

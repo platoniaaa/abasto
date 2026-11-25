@@ -158,7 +158,6 @@ def generar() -> tuple[str, str]:
             "RENDER > abasto-respaldo (cron de respaldo)",
             {
                 "BD_RESPALDO_URL": url_supabase("abasto_respaldo", claves_rol["abasto_respaldo"]),
-                "BD_RESPALDO_REGISTRO_URL": url_supabase("abasto_worker", claves_rol["abasto_worker"]),
             },
         ),
         (

@@ -6,7 +6,7 @@
 # - el trabajador corre dentro de la API (TRABAJADOR_EN_PROCESO=si) con su propio rol abasto_worker;
 # - el inicio migra primero con abasto_migraciones (candado de sesión) y después arranca la API SIN la URL de migraciones
 #   (apps/api/migraciones/arrancar_gratis.py). Si la migración falla, la API nueva no arranca y la anterior sigue atendiendo;
-# - no hay respaldo nocturno (Render Free no tiene cron): la alerta respaldo_fallido queda abierta a propósito, como recordatorio.
+# - sin cron en Render Free: el respaldo diario lo hace .github/workflows/respaldo.yml; sin él, respaldo_fallido queda abierta.
 # El servicio se duerme tras 15 minutos sin visitas; mientras duerme no corre lo programado (ver la guía: pinger de /api/v1/salud).
 # Región Virginia (RF-ARQ-004.CA1), la misma de Supabase (us-east-1) y de Vercel (iad1). Ningún secreto vive aquí: lo que dice
 # `sync: false` lo escribe el fundador en el panel. En el panel: New > Blueprint > este repositorio > "Blueprint file path" =

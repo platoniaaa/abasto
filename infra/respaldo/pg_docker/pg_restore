@@ -1,0 +1,24 @@
+#!/bin/sh
+# pg_restore 17 de la imagen fijada en infra/local/binarios.toml, para GitHub Actions (el runner trae el cliente 16, que no sirve con un
+# servidor 17). El respaldo entra por la entrada estándar. Las variables PG* pasan por nombre (sin la clave en la
+# línea de comandos); /tmp va montado solo para leer el certificado raíz y la lista de pg_restore.
+#
+# --log-driver none: sin él, Docker guarda la salida estándar (el volcado en claro) en un archivo del equipo.
+# El contenedor tiene nombre y se mata si este guion recibe una señal o si el cliente de Docker muere; `timeout` es el último tope.
+# La etiqueta deja que el flujo mate los que queden (paso "Matar contenedores").
+nombre="abasto-pg-restore-$$-$(date +%s)"
+matar() { docker kill "$nombre" >/dev/null 2>&1 || true; }
+trap 'matar; exit 143' TERM INT HUP
+exec 3<&0
+docker run --rm -i --init --network host --log-driver none --name "$nombre" --label abasto-respaldo \
+  -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE -e PGSSLROOTCERT \
+  -v /tmp:/tmp:ro \
+  postgres:17.11@sha256:0b81cec82228160abfa753aeaad0609b709eb26eeb950f2e404ad2326e1cc370 \
+  timeout -k 10 1500 \
+  pg_restore "$@" <&3 3<&- &
+hijo=$!
+exec 3<&-
+wait "$hijo"
+codigo=$?
+[ "$codigo" = 0 ] || matar
+exit "$codigo"

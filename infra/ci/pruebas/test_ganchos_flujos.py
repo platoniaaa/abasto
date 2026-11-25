@@ -222,8 +222,7 @@ def test_flujo_que_cita_otros_secretos_fuera_de_principal_se_rechaza(texto: str,
 def test_los_secretos_de_despliegue_solo_se_aceptan_en_principal_yml() -> None:
     texto = (
         "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\njobs:\n  a:\n"
-        "    if: ${{ github.ref == 'refs/heads/main' }}\n    steps:\n"
-        "      - run: desplegar\n        env:\n"
+        "    if: github.ref == 'refs/heads/main'\n    steps:\n" + PASO_REF + "      - run: desplegar\n        env:\n"
         "          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}\n"
         "          RENDER: ${{ secrets.RENDER_GANCHO_PRUEBAS }}\n"
         "          BD: ${{ secrets.BD_MIGRACIONES_PRUEBAS_URL }}\n"
@@ -263,6 +262,7 @@ def test_un_flujo_con_secretos_y_push_fuera_de_main_informa_los_dos() -> None:
     assert empujar_con(texto) == (1, f"{PUSH_FUERA_DE_MAIN}\n{usa_secretos(RUTA, 'VERCEL_TOKEN')}")
 
 
+MAIN = "github.ref == 'refs/heads/main'"
 PRINCIPAL = ".github/workflows/principal.yml"
 DISPARADORES_DE_PRINCIPAL = f"El flujo {PRINCIPAL} solo puede dispararse con push a main y workflow_dispatch"
 DISPARADORES_VALIDOS = "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n    inputs:\n      ref:\n        type: string\n"
@@ -272,9 +272,15 @@ def sin_ref_de_main(job: str) -> str:
     return f"El job {job} de {PRINCIPAL} cita secretos y su if no exige github.ref == 'refs/heads/main'"
 
 
+PASO_REF = (
+    "      - id: ref_exacta\n        name: Exigir main exacto\n        run: |\n"
+    '          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Este flujo solo corre en main."; exit 1; }\n'
+)
+
+
 def principal_con(disparadores: str, *, condicion: str | None, secreto: str = "${{ secrets.VERCEL_TOKEN }}") -> str:
     si = f"    if: {condicion}\n" if condicion is not None else ""
-    pasos = f"    steps:\n      - run: x\n        env:\n          T: {secreto}\n"
+    pasos = f"    steps:\n{PASO_REF}      - run: x\n        env:\n          T: {secreto}\n"
     return f"{disparadores}jobs:\n  a:\n{si}    runs-on: ubuntu-24.04\n{pasos}"
 
 
@@ -295,7 +301,7 @@ def empujar_principal(texto: str) -> tuple[int, str]:
     ],
 )
 def test_principal_yml_con_otros_disparadores_se_rechaza(disparadores: str) -> None:
-    codigo, motivos = empujar_principal(principal_con(disparadores, condicion="${{ github.ref == 'refs/heads/main' }}"))
+    codigo, motivos = empujar_principal(principal_con(disparadores, condicion=MAIN))
     assert codigo == 1 and DISPARADORES_DE_PRINCIPAL in motivos.splitlines()
 
 
@@ -311,6 +317,19 @@ def test_principal_yml_con_otros_disparadores_se_rechaza(disparadores: str) -> N
         "${{ !(github.ref == 'refs/heads/main') }}",
         "${{ contains(github.ref, 'refs/heads/main') }}",
         "${{ always() && \"github.ref == 'refs/heads/main'\" }}",
+        # Solo valen los textos exactos: `${{ }}` con algo alrededor es siempre verdadero, y lo demás no se razona.
+        "${{ github.ref == 'refs/heads/main' }}",
+        "${{ github.ref == 'refs/heads/main' }} x",
+        "x ${{ github.ref == 'refs/heads/main' }}",
+        "github.ref == 'refs/heads/main' && true",
+        "github.ref == 'refs/heads/main' || true",
+        "always() && github.ref == 'refs/heads/main'",
+        "github.ref=='refs/heads/main'",
+        "github.ref == 'refs/heads/Main'",
+        "|\n      github.ref == 'refs/heads/main'",
+        "|-\n      github.ref == 'refs/heads/main'",
+        ">-\n      github.ref == 'refs/heads/main'",
+        "\"github.ref == 'refs/heads/main'\"",
     ],
 )
 def test_job_de_principal_con_secretos_sin_ref_de_main_se_rechaza(condicion: str | None) -> None:
@@ -321,11 +340,9 @@ def test_job_de_principal_con_secretos_sin_ref_de_main_se_rechaza(condicion: str
 @pytest.mark.parametrize(
     "condicion",
     [
-        "${{ github.ref == 'refs/heads/main' }}",
-        "github.ref == 'refs/heads/main'",  # GitHub admite el if sin `${{ }}`
-        "${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}",
-        "${{ always() && github.ref == 'refs/heads/main' && (needs.a.result == 'success' || needs.b.result == 'si') }}",
-        "${{github.ref=='refs/heads/main'}}",
+        MAIN,
+        "github.ref == 'refs/heads/main' && needs.ya_verificado.outputs.resultado != 'si'",
+        "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'",
     ],
 )
 def test_job_de_principal_con_secretos_y_ref_de_main_se_acepta(condicion: str) -> None:
@@ -366,7 +383,7 @@ def fuera_de_jobs(nombres: str) -> str:
 
 JOB_SIN_SECRETOS = "jobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo $T\n"
 JOB_CON_REF_DE_MAIN = (
-    "jobs:\n  a:\n    if: ${{ github.ref == 'refs/heads/main' }}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo $T\n"
+    "jobs:\n  a:\n    if: github.ref == 'refs/heads/main'\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo $T\n"
 )
 
 
@@ -390,3 +407,127 @@ def test_principal_yml_con_secretos_fuera_de_jobs_se_rechaza(raiz: str, jobs: st
 @pytest.mark.criterio("RF-SEG-014.CA3")
 def test_principal_yml_con_github_token_en_el_env_del_flujo_se_acepta() -> None:
     assert empujar_principal(f"{DISPARADORES_VALIDOS}env:\n  T: ${{{{ secrets.GITHUB_TOKEN }}}}\n{JOB_SIN_SECRETOS}") == (0, "")
+
+
+RESPALDO = ".github/workflows/respaldo.yml"
+DISPARADORES_DE_RESPALDO = "on:\n  schedule:\n    - cron: '23 6 * * *'\n  workflow_dispatch:\n"
+SECRETO_DE_RESPALDO = "${{ secrets.BD_RESPALDO_PRODUCCION_URL }}"
+
+
+def empujar_respaldo(disparadores: str, *, condicion: str | None, secreto: str = SECRETO_DE_RESPALDO) -> tuple[int, str]:
+    texto = principal_con(disparadores, condicion=condicion, secreto=secreto)
+    return previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: {RESPALDO: texto})
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_respaldo_yml_se_acepta_solo_con_sus_reglas() -> None:
+    main = MAIN
+    assert empujar_respaldo(DISPARADORES_DE_RESPALDO, condicion=main) == (0, "")
+    # Otro disparador correría el archivo de la rama con los secretos.
+    for disparadores in (DISPARADORES_VALIDOS, "on: schedule\n", DISPARADORES_DE_RESPALDO + "  pull_request:\n"):
+        codigo, motivos = empujar_respaldo(disparadores, condicion=main)
+        assert codigo == 1 and "solo puede dispararse con schedule y workflow_dispatch" in motivos
+    # `gh workflow run respaldo.yml --ref <rama>` no puede correr nada.
+    for condicion in (None, "${{ github.ref == 'refs/heads/main' || true }}"):
+        codigo, motivos = empujar_respaldo(DISPARADORES_DE_RESPALDO, condicion=condicion)
+        assert codigo == 1 and f"El job a de {RESPALDO} cita secretos" in motivos
+    # Ni los secretos de despliegue ni todos a la vez.
+    for secreto in (
+        "${{ secrets.VERCEL_TOKEN }}",
+        "${{ toJSON(secrets) }}",
+        "${{ secrets.RESPALDO_CLAVE_PRIVADA }}",
+        "${{ secrets.BD_RESPALDO_PRUEBAS_URL }}",
+        "${{ secrets.BD_TRABAJADOR_URL }}",
+    ):
+        codigo, motivos = empujar_respaldo(DISPARADORES_DE_RESPALDO, condicion=main, secreto=secreto)
+        assert codigo == 1 and "cita secretos que no son suyos" in motivos
+
+
+def con_pasos(pasos: str, *, extra: str = "") -> str:
+    return f"{DISPARADORES_DE_RESPALDO}{extra}jobs:\n  a:\n    if: {MAIN}\n    runs-on: ubuntu-24.04\n    steps:\n{pasos}"
+
+
+def empujar_texto(ruta: str, texto: str) -> tuple[int, str]:
+    return previo_al_empuje([LINEA], lambda base, cabeza: True, lambda base, cabeza: {ruta: texto})
+
+
+PASO_CON_SECRETO = f"      - run: x\n        env:\n          T: {SECRETO_DE_RESPALDO}\n"
+SI_FALLA = "(failure() || cancelled()) && steps.ref_exacta.outcome == 'success'"
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_el_primer_paso_exige_main_exacto_antes_de_cualquier_secreto() -> None:
+    """`==` de GitHub no distingue mayúsculas: una rama `Main` pasa el `if` del job, así que el primer paso compara en bash."""
+    assert empujar_texto(RESPALDO, con_pasos(PASO_REF + PASO_CON_SECRETO)) == (0, "")
+    malos = [
+        con_pasos(PASO_CON_SECRETO),
+        con_pasos("      - run: otro\n" + PASO_REF + PASO_CON_SECRETO),
+        con_pasos(PASO_REF.replace("exit 1", "exit 0") + PASO_CON_SECRETO),
+        con_pasos(PASO_REF.replace("        run: |", "        if: false\n        run: |") + PASO_CON_SECRETO),
+        con_pasos(PASO_REF.replace("        run: |", "        continue-on-error: true\n        run: |") + PASO_CON_SECRETO),
+        con_pasos(PASO_REF.replace("        run: |", "        shell: bash -c true\n        run: |") + PASO_CON_SECRETO),
+        con_pasos(PASO_REF + PASO_CON_SECRETO, extra="defaults:\n  run:\n    shell: bash -c true {0}\n"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO.replace("- run: x", "- if: failure()\n        run: x")),
+        con_pasos(PASO_REF + PASO_CON_SECRETO.replace("- run: x", "- if: always()\n        run: x")),
+        con_pasos(PASO_REF + PASO_CON_SECRETO.replace("- run: x", "- if: ${{ !cancelled() }}\n        run: x")),
+        con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", "    env:\n      BASH_ENV: /tmp/x\n    steps:"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", "    env:\n      BASH_FUNC_echo%%: () { :; }\n    steps:"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", "    env:\n      bash_func_x%%: () { :; }\n    steps:"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", "    env: ${{ fromJSON(vars.X) }}\n    steps:"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO, extra="env: ${{ fromJSON(vars.X) }}\n"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO, extra="env:\n  BASH_FUNC_exit%%: () { :; }\n"),
+        con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    steps:", f"    env:\n      T: {SECRETO_DE_RESPALDO}\n    steps:"),
+    ]
+    for texto in malos:
+        codigo, motivos = empujar_texto(RESPALDO, texto)
+        assert codigo == 1 and "ref_exacta" in motivos, texto
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_un_paso_con_secreto_y_el_si_permitido_se_acepta() -> None:
+    paso = PASO_CON_SECRETO.replace("- run: x", f"- if: {SI_FALLA}\n        run: x")
+    assert empujar_texto(RESPALDO, con_pasos(PASO_REF + paso)) == (0, "")
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize("rama", ["Main", "MAIN", "mAin"])
+def test_una_rama_que_solo_difiere_de_main_en_mayusculas_se_rechaza(rama: str) -> None:
+    for base in (CERO, "b" * 40):
+        linea = f"refs/heads/x {'a' * 40} refs/heads/{rama} {base}"
+        codigo, motivos = previo_al_empuje([linea], lambda b, c: True, lambda b, c: {})
+        assert codigo == 1 and "solo difiere de main en mayúsculas" in motivos
+    # Borrarla sí se puede.
+    assert previo_al_empuje([f"(delete) {CERO} refs/heads/{rama} {'b' * 40}"], lambda b, c: True, lambda b, c: {}) == (0, "")
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+@pytest.mark.parametrize(
+    "valor",
+    [
+        '"${{ secr\\u0065ts.VERCEL_TOKEN }}"',  # escape de YAML: GitHub lo lee decodificado
+        '"${{ secr\\x65ts.VERCEL_TOKEN }}"',
+        '"${{ secrets.\\\n            VERCEL_TOKEN }}"',
+        "${{ format('}}', toJSON(secrets)) }}",  # `}}` dentro de una cadena no cierra la expresión
+        "${{ join(secrets.*, ',') }}",
+        "${{ SECRETS['VERCEL_TOKEN'] }}",
+        "!!binary JHt7IHNlY3JldHMuVkVSQ0VMX1RPS0VOIH19",
+    ],
+)
+def test_los_secretos_se_buscan_en_el_yaml_ya_decodificado(valor: str) -> None:
+    job = "  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: x\n        env:\n"
+    texto = f"on: pull_request\njobs:\n{job}          T: {valor}\n"
+    codigo, motivos = empujar_con(texto)
+    assert codigo == 1, motivos
+
+
+@pytest.mark.criterio("RF-SEG-014.CA3")
+def test_secrets_inherit_escapado_y_claves_repetidas_se_rechazan() -> None:
+    for texto in (
+        'on: pull_request\njobs:\n  a:\n    uses: ./.github/workflows/principal.yml\n    "secr\\u0065ts": "inh\\u0065rit"\n',
+        "on: pull_request\non: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: x\n",
+    ):
+        codigo, _ = empujar_con(texto)
+        assert codigo == 1, texto
+    # Con claves repetidas no se sabe cuál `if` lee GitHub.
+    texto = con_pasos(PASO_REF + PASO_CON_SECRETO).replace("    runs-on", "    if: always()\n    runs-on", 1)
+    assert empujar_texto(RESPALDO, texto)[0] == 1

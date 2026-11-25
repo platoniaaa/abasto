@@ -100,8 +100,7 @@ Los `FROM` de `infra/docker/*.Dockerfile` van por etiqueta exacta (`python:3.14.
 - Topes del enlace del proveedor en `tasa_enlace_proveedor_por_minuto` y `tasa_enlace_proveedor_token_por_minuto` (revisión
   `f7b9d1e3a5c6`).
 
-Variables nuevas: `WHATSAPP_NUMERO_PUBLICO` (API; reemplaza a `WHATSAPP_PLANTILLA` y `WHATSAPP_PLANTILLA_BOTONES`, que ya no se usan), `BD_RESPALDO_REGISTRO_URL` (cron de respaldo: URL de
-`abasto_worker`), `RESPALDO_ARCHIVOS_ORIGEN` y `ALMACENAMIENTO_S3_ENDPOINT` (cron, cuando exista el almacenamiento).
+Variables nuevas: `WHATSAPP_NUMERO_PUBLICO` (API; reemplaza a `WHATSAPP_PLANTILLA` y `WHATSAPP_PLANTILLA_BOTONES`, que ya no se usan), `RESPALDO_ARCHIVOS_ORIGEN` y `ALMACENAMIENTO_S3_ENDPOINT` (cron, cuando exista el almacenamiento).
 
 ## Lo que falta
 

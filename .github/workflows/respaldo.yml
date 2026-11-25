@@ -1,0 +1,134 @@
+# Respaldo diario cifrado de la base con planes gratis (06 RF-OPS-007; docs/operacion/respaldos.md): Supabase Free no guarda
+# copias y Render Free no tiene cron.
+#
+# La base se cifra con la clave PÚBLICA antes de tocar el disco y antes de subir: el artefacto solo lleva el volcado cifrado (con sus
+# conteos y su catálogo adentro) y un archivo con su nombre, tamaño, duración y SHA-256. La clave pública debe tener la huella fijada
+# en infra/respaldo/clave_publica.huella. La clave privada la tiene solo el fundador; este flujo no la usa ni puede saber si alguien
+# la guardó en GitHub.
+#
+# Cita un solo secreto de producción (el rol `abasto_respaldo`, que lee todo y no escribe ninguna tabla), así que el gancho
+# `pre-push` y test_flujos.py exigen que se dispare exactamente con `schedule` y
+# `workflow_dispatch`, que solo cite el suyo, que su job lleve `github.ref == 'refs/heads/main'` y que su primer paso compare la rama
+# en bash (el `==` de GitHub no distingue mayúsculas). Lo que eso no impide está en `secretos.md` (riesgo D5). Sin caché: nada que otro flujo
+# haya escrito entra a este job. El secreto va solo en el `env` del paso que lo usa.
+#
+# Falla cerrado: sin el secreto o una variable, o si la subida falla, queda en rojo, abre el aviso `respaldo-fallido` y no registra
+# el éxito que vigila la API (`mantencion.respaldo_ausente`, 26 h).
+name: Respaldo
+
+on:
+  schedule:
+    # Todos los días a las 06:23 UTC (03:23 en Santiago con horario de verano); a la hora en punto GitHub atrasa más.
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: respaldo
+  cancel-in-progress: false
+
+jobs:
+  respaldar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    env:
+      UV_PYTHON_DOWNLOADS: never
+      UV_FROZEN: "1"
+      UV_LINK_MODE: copy
+      # Los envoltorios de Docker montan /tmp: ahí va el certificado raíz.
+      PGSSLROOTCERT: /tmp/supabase-ca.crt
+      ABASTO_PG_BIN: ${{ github.workspace }}/infra/respaldo/pg_docker
+      RESPALDO_DESTINO: ${{ github.workspace }}/respaldo
+      RESPALDO_CLAVE_PUBLICA: ${{ vars.RESPALDO_CLAVE_PUBLICA }}
+      RESPALDO_UBICACION: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - id: ref_exacta
+        name: Exigir main exacto
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Este flujo solo corre en main."; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      - name: Instalar uv con su hash
+        run: pip install --disable-pip-version-check --require-hashes -r infra/render/requisitos-uv.txt
+      - run: uv sync --frozen
+      - name: Dejar el certificado raíz de la base
+        run: printf '%s\n' "$CERTIFICADO" > "$PGSSLROOTCERT"
+        env:
+          CERTIFICADO: ${{ vars.BD_CERTIFICADO_PRODUCCION }}
+      - name: Comprobar que está todo (falla cerrado)
+        run: uv run python -m infra.respaldo.respaldo comprobar
+        env:
+          BD_RESPALDO_URL: ${{ secrets.BD_RESPALDO_PRODUCCION_URL }}
+      - name: Respaldar y cifrar
+        # El éxito se registra recién después de subir el artefacto.
+        run: uv run python -m infra.respaldo.respaldo respaldar --sin-registrar
+        env:
+          BD_RESPALDO_URL: ${{ secrets.BD_RESPALDO_PRODUCCION_URL }}
+      - name: Revisar lo que se va a subir
+        run: |
+          shopt -s nullglob
+          archivos=("$RESPALDO_DESTINO"/*)
+          cifrados=("$RESPALDO_DESTINO"/abasto_*.dump.cifrado)
+          manifiestos=("$RESPALDO_DESTINO"/abasto_*.dump.cifrado.manifiesto.json)
+          if [ "${#archivos[@]}" != 2 ] || [ "${#cifrados[@]}" != 1 ] || [ "${#manifiestos[@]}" != 1 ]; then
+            echo "Solo se sube un volcado cifrado y su manifiesto, y la carpeta tiene otra cosa."
+            exit 1
+          fi
+          if [ "$(head -c 11 "${cifrados[0]}")" != ABASTORESP2 ]; then
+            echo "El archivo no está cifrado: no se sube."
+            exit 1
+          fi
+          # GitHub Free guarda 500 MB de artefactos en toda la cuenta y aquí viven 30 respaldos.
+          if [ "$(stat -c %s "${cifrados[0]}")" -gt 13000000 ]; then
+            echo "::warning::El respaldo pasa de 13 MB: 30 copias ya no caben en los 500 MB de GitHub Free (respaldos.md)."
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: respaldo-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            respaldo/abasto_*.dump.cifrado
+            respaldo/abasto_*.manifiesto.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Registrar el éxito en la base
+        # El resumen de la corrida guarda la huella: es el registro independiente si se pierde la base.
+        run: uv run python -m infra.respaldo.respaldo registrar-exito | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env:
+          BD_RESPALDO_URL: ${{ secrets.BD_RESPALDO_PRODUCCION_URL }}
+      - name: Matar contenedores del respaldo
+        # Por si se canceló o falló con uno corriendo: ninguno queda leyendo la base.
+        if: always()
+        run: docker ps -q --filter label=abasto-respaldo | xargs -r docker kill
+      - name: Registrar la falla en la base
+        if: (failure() || cancelled()) && steps.ref_exacta.outcome == 'success'
+        continue-on-error: true
+        run: uv run python -m infra.respaldo.respaldo registrar-falla
+        env:
+          BD_RESPALDO_URL: ${{ secrets.BD_RESPALDO_PRODUCCION_URL }}
+      - name: Abrir el aviso respaldo-fallido
+        # Un solo aviso abierto: si ya hay uno, se le suma un comentario.
+        if: (failure() || cancelled()) && steps.ref_exacta.outcome == 'success'
+        run: |
+          texto="El respaldo diario falló. Corrida: ${RESPALDO_UBICACION}. Qué revisar: docs/operacion/respaldos.md."
+          gh label create respaldo-fallido --color B60205 --force
+          abierto="$(gh issue list --label respaldo-fallido --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$abierto" ]; then
+            gh issue comment "$abierto" --body "$texto"
+          else
+            gh issue create --label respaldo-fallido --title "Respaldo diario fallido" --body "$texto"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

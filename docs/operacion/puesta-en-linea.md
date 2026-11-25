@@ -299,7 +299,7 @@ claves largas y distintas, correo real por Resend y nada simulado). Lo que cambi
 | Pieza | Producción pagada | Prueba gratis |
 | --- | --- | --- |
 | Supabase (paso 3) | Pro | **Free**: igual que el paso 3 (roles con `roles-supabase.sql`, pooler **modo sesión** puerto `5432`, servidor `aws-1-us-east-1.pooler.supabase.com`, `?sslmode=verify-full`) |
-| Respaldo R2 (paso 4) | cron `abasto-respaldo` | **No hay** (Render Free no tiene cron). Sáltate el paso 4 |
+| Respaldo (paso 4) | cron `abasto-respaldo` hacia R2 | Sáltate el paso 4: el flujo `Respaldo` de GitHub, diario y cifrado, 30 días. Configúralo con «Planes gratis, paso a paso» de `respaldos.md` |
 | Render (paso 5) | `infra/render.produccion.yaml`: API, trabajador y respaldo, Starter | `infra/render.prueba.yaml`: **un solo** web service `abasto-api`, plan **Free**, Virginia |
 | Trabajador | servicio `abasto-trabajador` aparte | dentro de la API (`TRABAJADOR_EN_PROCESO=si`), con su propio rol `abasto_worker` y su URL `BD_TRABAJADOR_URL` |
 | Migraciones | `preDeployCommand` | al iniciar: `apps/api/migraciones/arrancar_gratis.py` migra con `abasto_migraciones` (con candado: dos arranques a la vez no migran dos veces) y después arranca la API **sin** `BD_MIGRACIONES_URL` en su entorno. Si la migración falla, la versión nueva no arranca y la anterior sigue atendiendo |
@@ -349,8 +349,8 @@ Revisa con `uv run python -m infra.produccion.revisar_entorno web C:/ruta/web.en
   despierte (al despertar, las pasadas periódicas retoman lo pendiente). Para que no se duerma, crea un monitor gratis
   (UptimeRobot o cron-job.org) que abra `https://api.abastoapp.cl/api/v1/salud` cada 10 minutos. Un servicio despierto todo el
   mes cabe en las 750 horas gratis de Render.
-- **Sin respaldo nocturno** y Supabase Free no guarda copias diarias: la alerta `respaldo_fallido` quedará abierta (es un aviso
-  verdadero, no un error). Antes de cargar datos reales, saca un respaldo a mano (`respaldos.md`) y repítelo seguido.
+- **Respaldo:** Supabase Free no guarda copias. Hasta que configures el flujo `Respaldo` de GitHub (`respaldos.md`), la alerta
+  `respaldo_fallido` quedará abierta (es un aviso verdadero). No cargues datos reales antes de un simulacro aprobado.
 - **Supabase Free** pausa el proyecto tras 7 días sin actividad (el monitor de arriba lo evita) y tiene 500 MB de base.
 - **Una sola copia** de la API, 512 MB de memoria y CPU compartida: alcanza para pilotos chicos, no para la prueba de escala.
 - **Vercel Hobby** no permite uso comercial: sirve para probar, no para cobrar.
@@ -364,7 +364,8 @@ Revisa con `uv run python -m infra.produccion.revisar_entorno web C:/ruta/web.en
    `api.abastoapp.cl` al servicio nuevo.
 3. Copia las variables del servicio gratis al grupo `abasto-produccion-comun` y a cada servicio (paso 5.4); en el grupo queda
    `TRABAJADOR_EN_PROCESO=no`. El inicio vuelve a ser `.venv/bin/abasto-api` y las migraciones pasan al `preDeployCommand`.
-4. Haz el paso 4 (respaldo en R2) y verifica que la alerta `respaldo_fallido` se cierre tras el primer respaldo.
+4. Haz el paso 4 (respaldo en R2) y verifica que la alerta `respaldo_fallido` se cierre tras el primer respaldo. Entonces borra de
+   GitHub el secreto `BD_RESPALDO_PRODUCCION_URL` y desactiva el flujo `Respaldo` (*Actions → Respaldo → Disable workflow*).
 5. Revisa con `revisar_entorno api`, `trabajador` y `web` (sin avisos) y quita el monitor que mantenía despierta la API.
 
 ---
