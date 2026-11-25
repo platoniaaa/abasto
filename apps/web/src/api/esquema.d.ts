@@ -1427,6 +1427,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notificaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Notificaciones
+         * @description Los avisos de la persona en la empresa activa, del más nuevo al más antiguo; `no_leidas=true` deja solo los pendientes.
+         */
+        get: operations["listar_notificaciones_api_v1_notificaciones_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notificaciones/marcar_todas_leidas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marcar Todas Leidas
+         * @description Marca leídos los avisos pendientes de la persona en la empresa activa. Repetible.
+         */
+        post: operations["marcar_todas_leidas_api_v1_notificaciones_marcar_todas_leidas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notificaciones/{notificacion_id}/marcar_leida": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marcar Leida
+         * @description Marca leído un aviso propio y lo devuelve. Repetible: conserva el primer `leida_en`.
+         */
+        post: operations["marcar_leida_api_v1_notificaciones__notificacion_id__marcar_leida_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/onboarding": {
         parameters: {
             query?: never;
@@ -2444,6 +2504,30 @@ export interface paths {
         /** Ver Precios */
         get: operations["ver_precios_api_v1_precios_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/preferencias_aviso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Preferencias
+         * @description Qué avisos llegan también por correo a la persona.
+         */
+        get: operations["ver_preferencias_api_v1_preferencias_aviso_get"];
+        /**
+         * Cambiar Preferencias
+         * @description Prende o apaga el correo de cada evento. Un evento obligatorio o que no es de la persona responde 422 sin cambiar nada.
+         */
+        put: operations["cambiar_preferencias_api_v1_preferencias_aviso_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3594,6 +3678,11 @@ export interface components {
             /** Duracion Horas */
             duracion_horas?: number | null;
         };
+        /** AvisosMarcados */
+        AvisosMarcados: {
+            /** Marcadas */
+            marcadas: number;
+        };
         /** BajaConsultada */
         BajaConsultada: {
             /**
@@ -3705,6 +3794,13 @@ export interface components {
             plan_codigo?: ("una_sucursal" | "pago" | "corporativo") | null;
             /** Precio Acordado Clp */
             precio_acordado_clp?: number | string | null;
+        };
+        /** CambiarPreferenciaAviso */
+        CambiarPreferenciaAviso: {
+            /** Evento */
+            evento: string;
+            /** Por Correo */
+            por_correo: boolean;
         };
         /** CambioConfiguracion */
         CambioConfiguracion: {
@@ -4855,6 +4951,26 @@ export interface components {
             /** Notas */
             notas?: string | null;
         };
+        /** NotificacionSalida */
+        NotificacionSalida: {
+            /** Creado En */
+            creado_en: string;
+            /** Entidad */
+            entidad: string | null;
+            /** Entidad Id */
+            entidad_id: string | null;
+            /** Evento */
+            evento: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Leida En */
+            leida_en: string | null;
+            /** Texto */
+            texto: string;
+        };
         /**
          * NovedadProveedor
          * @description Una OC que el proveedor confirmó o despachó por su enlace (el aviso del canal `app`).
@@ -5323,6 +5439,17 @@ export interface components {
             /** Sucursal Adicional Uf */
             sucursal_adicional_uf?: number | string | null;
         };
+        /** PreferenciaAviso */
+        PreferenciaAviso: {
+            /** Es Obligatorio */
+            es_obligatorio: boolean;
+            /** Evento */
+            evento: string;
+            /** Por Correo */
+            por_correo: boolean;
+            /** Por Defecto */
+            por_defecto: boolean;
+        };
         /** PreguntaAbastin */
         PreguntaAbastin: {
             /** Conversacion Id */
@@ -5546,6 +5673,12 @@ export interface components {
         RespuestaLista_MembresiaSalida_: {
             /** Datos */
             datos: components["schemas"]["MembresiaSalida"][];
+            pagina: components["schemas"]["Pagina"];
+        };
+        /** RespuestaLista[NotificacionSalida] */
+        RespuestaLista_NotificacionSalida_: {
+            /** Datos */
+            datos: components["schemas"]["NotificacionSalida"][];
             pagina: components["schemas"]["Pagina"];
         };
         /** RespuestaOnboarding */
@@ -8481,6 +8614,77 @@ export interface operations {
             };
         };
     };
+    listar_notificaciones_api_v1_notificaciones_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaLista_NotificacionSalida_"];
+                };
+            };
+        };
+    };
+    marcar_todas_leidas_api_v1_notificaciones_marcar_todas_leidas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisosMarcados"];
+                };
+            };
+        };
+    };
+    marcar_leida_api_v1_notificaciones__notificacion_id__marcar_leida_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificacion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ver_api_v1_onboarding_get: {
         parameters: {
             query?: never;
@@ -10385,6 +10589,59 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    ver_preferencias_api_v1_preferencias_aviso_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferenciaAviso"][];
+                };
+            };
+        };
+    };
+    cambiar_preferencias_api_v1_preferencias_aviso_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarPreferenciaAviso"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferenciaAviso"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

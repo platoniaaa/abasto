@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AvisoInvitacion } from "../../../componentes/acceso/AvisoInvitacion";
@@ -76,6 +77,9 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
           <p>Al crear tu empresa te dejamos pedido el plan {NOMBRE_PLAN[elegido]}. Partes con la prueba y, cuando lo conversemos, pasas al plan con todos tus datos.</p>
         </div>
       )}
+      <p className="sec">
+        ¿No vas a usar Abasto? <Link href="/eliminar-cuenta">Elimina tu cuenta</Link>
+      </p>
       <Salir />
     </>
   );

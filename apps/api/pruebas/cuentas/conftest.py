@@ -36,7 +36,7 @@ from utiles_auth import (
 )
 from utiles_bd import UrlsBase, config_hacia
 from utiles_correo import REMITENTE
-from utiles_puerta import fijar_contexto, insertar_usuario_ba, marcar_super_admin
+from utiles_puerta import TERMINOS_VIGENTES, fijar_contexto, insertar_usuario_ba, marcar_super_admin
 
 from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.autenticacion.tasa import CacheClavesSolicitud
@@ -124,7 +124,7 @@ class Cuentas:
 
     # --- personas, empresas y membresías
     def persona(
-        self, correo: str, nombre: str = "Ana Prueba", *, super_admin: bool = False, terminos_version: str = "1"
+        self, correo: str, nombre: str = "Ana Prueba", *, super_admin: bool = False, terminos_version: str = TERMINOS_VIGENTES
     ) -> Persona:
         """Una cuenta de Better Auth con su `account` de contraseña; el espejo crea `abasto.usuario`.
 

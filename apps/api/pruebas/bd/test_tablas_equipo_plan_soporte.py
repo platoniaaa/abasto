@@ -99,6 +99,7 @@ DISPARADORES = {
         "membresia_validar_transicion",
         "membresia_exigir_administrador",
         "membresia_espejo_miembro",  # B1, Tarea 5
+        "membresia_borrar_canales",  # dejar una empresa (24-11-2026)
     },
     "membresia_sucursal": {"membresia_sucursal_validar_encargado"},
     "invitacion": {"invitacion_marcar_actualizacion", "invitacion_validar_transicion", "invitacion_validar_sucursales"},
@@ -342,6 +343,8 @@ def test_indices_y_unicidades(conexion_migrada) -> None:
 @pytest.mark.bd
 @pytest.mark.esquema_vigente
 @pytest.mark.criterio("RF-BD-010.CA1", "RF-BD-010.CA2")
+# Atada a la cabeza: la lista exacta crece con cada disparador que se agrega (24-11-2026, `b7d9f1a3c5e8`).
+@pytest.mark.cabeza_propia
 def test_disparadores_de_las_tablas(conexion_migrada) -> None:
     filas = conexion_migrada.execute(
         "SELECT c.relname, t.tgname, t.tgdeferrable, t.tginitdeferred FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "

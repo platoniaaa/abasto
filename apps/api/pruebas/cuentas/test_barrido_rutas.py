@@ -52,6 +52,9 @@ _SIN_PERMISO_DE_MATRIZ = {
     ("GET", "/usuarios/yo/correos_opcionales"),
     ("POST", "/usuarios/yo/correos_opcionales"),
     ("POST", "/sesion/dispositivo"),
+    # Preferencias de aviso de la persona (07 RF-API-008): ruta "U", sin empresa.
+    ("GET", "/preferencias_aviso"),
+    ("PUT", "/preferencias_aviso"),
     ("POST", "/correo/baja/consultar"),
     ("POST", "/correo/baja"),
 }
@@ -133,7 +136,7 @@ def _ids_al_azar() -> dict[str, str]:
     nombres = (
         "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id"
         " solicitud_id acceso_id proveedor_id traslado_id carga_id politica_id equivalencia_id conector_id"
-        " reunion_id"
+        " reunion_id notificacion_id"
     )
     return {
         "tipo": "productos",
@@ -254,7 +257,15 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
     conector = cuentas.valor(
         "INSERT INTO abasto.conector (empresa_id, tipo, nombre) VALUES (%(e)s, 'archivo', 'Archivo de A') RETURNING id", e=a
     )
+    # Un aviso de Ana en A (01 RF-PLAT-110): Beto no debe verlo ni marcarlo leído.
+    aviso = cuentas.valor(
+        "INSERT INTO abasto.notificacion (empresa_id, usuario_id, evento, texto, requiere_correo) "
+        "VALUES (%(e)s, %(u)s, 'oc.atrasada', 'Aviso de A', false) RETURNING id",
+        e=a,
+        u=mundo["ana"].usuario_id,
+    )
     return {
+        "notificacion_id": str(aviso),
         "tipo": "productos",
         "numero": "0",
         "nombre": "abastin_aprobacion_oc",

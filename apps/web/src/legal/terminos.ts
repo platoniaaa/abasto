@@ -10,12 +10,12 @@ export const TERMINOS: DocumentoLegal = {
     parrafo(
       "servicio",
       "Qué es Abasto",
-      "Abasto usa las ventas y el stock de tu empresa para sugerir qué comprar, cuánto y cuándo. Esta es una versión de prueba.",
+      "Abasto usa las ventas y el stock de tu empresa para sugerir qué comprar, cuánto y cuándo. Está en un piloto gratuito y limitado.",
     ),
     parrafo(
       "cuenta",
       "Tu cuenta",
-      "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes pedir la baja de tu cuenta cuando quieras desde Perfil.",
+      "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google o Microsoft, si esa opción está disponible. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes eliminar tu cuenta desde Perfil o en la página /eliminar-cuenta, aunque no tengas una empresa o no aceptes estos términos; si eres el único Administrador de una empresa, antes tienes que nombrar a otro o pedir el borrado de la empresa.",
     ),
     parrafo(
       "empresas",
@@ -25,12 +25,12 @@ export const TERMINOS: DocumentoLegal = {
     parrafo(
       "planes",
       "Planes y límites",
-      "El plan Gratis tiene límites de sucursales, usuarios y productos. Cuando llegas a un límite, Abasto te avisa y no te deja pasar de él. El plan Pago se acuerda con el equipo de Abasto.",
+      "El piloto es gratuito: no pedimos medio de pago ni cobramos. La app muestra los planes Premium y Corporativo con sus precios: hasta la revisión legal son una referencia, «Contratar» solo registra tu solicitud y no se cobra. La prueba tiene fecha de término. La prueba y cada plan tienen límites de sucursales, usuarios y productos; cuando llegas a un límite, Abasto te avisa y no te deja pasar de él. Al terminar la prueba puedes ver tus datos, pero no cambiarlos hasta que tu empresa tenga un plan.",
     ),
     parrafo(
       "datos",
       "Tus datos",
-      "Los datos que cargas son de tu empresa. Abasto los usa solo para prestarte el servicio, no los vende y no los usa para entrenar modelos. La política de privacidad explica qué datos guardamos, por cuánto tiempo y con qué proveedores.",
+      "Hasta la revisión legal, el piloto no es para datos de clientes reales: úsalo con datos de ejemplo. Los datos que cargas son de tu empresa. Abasto los usa solo para prestarte el servicio, no los vende y no los usa para entrenar modelos. La política de privacidad explica qué datos guardamos, por cuánto tiempo y con qué proveedores.",
     ),
     parrafo(
       "uso",
@@ -40,17 +40,17 @@ export const TERMINOS: DocumentoLegal = {
     parrafo(
       "disponibilidad",
       "Disponibilidad",
-      "Esta es una versión de prueba: puede tener fallas, cambios y pausas por mantención, y no garantiza continuidad.",
+      "Esta es una versión de prueba: puede tener fallas, cambios y pausas por mantención, y no garantiza continuidad. Puede no tener copias de respaldo automáticas: conserva tus archivos originales.",
     ),
     parrafo(
       "baja",
       "Baja de una empresa",
-      `El Administrador puede pedir el borrado de su empresa. La empresa queda sin acceso y se borra definitivamente a los ${CLAVES_WEB.eliminacion_gracia_dias_corridos} días corridos del pedido; hasta entonces se puede cancelar.`,
+      `El Administrador puede pedir el borrado de su empresa escribiendo a ${CORREO_PRIVACIDAD}. Hoy no hay un botón para hacerlo: lo hace a mano el equipo de Abasto. El plazo previsto es de ${CLAVES_WEB.eliminacion_gracia_dias_corridos} días corridos desde el pedido; hasta entonces se puede cancelar.`,
     ),
     parrafo(
       "cambios",
       "Cambios en estos términos",
-      "Si cambiamos estos términos o la política de privacidad, publicamos la versión nueva en esta página y te pedimos aceptarla en tu siguiente ingreso, antes de seguir usando Abasto.",
+      "Publicamos cada cambio en esta página, con la fecha del texto. Cuando hay una versión nueva, te pedimos aceptarla en tu siguiente ingreso, antes de seguir usando Abasto.",
     ),
     parrafo("contacto", "Ley aplicable y contacto", `Estos términos se rigen por las leyes de Chile. Para consultas, escribe a ${CORREO_PRIVACIDAD}.`),
   ],

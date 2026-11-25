@@ -9,7 +9,8 @@ import type { ReactNode } from "react";
 import { COOKIE_ACCESO_SOPORTE, llamarApi } from "../../lib/api";
 import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../lib/auth/segunda_clave";
 import { sesionActual } from "../../lib/auth/sesion";
-import type { SesionApi } from "../../lib/entrada";
+import { MAXIMO_CONTADOR } from "../../lib/avisos";
+import { RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../lib/entrada";
 import { type Actor, puede } from "../../lib/permisos";
 import { type Enlace, MarcoFlujo, TRAZO_PLAN, TRAZO_TRASLADOS } from "./MarcoFlujo";
 import type { Uso } from "./PanelAbastin";
@@ -100,6 +101,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   }
   if (!sesion.empresaActivaId) redirect("/crear-empresa");
   const datos = await llamarApi<SesionApi>("/api/v1/sesion");
+  if (datos.ok && datos.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS); // 01 RF-PLAT-007.CA3
   if (!datos.ok || !datos.datos.empresa_activa) redirect("/entrar?error=sesion");
   const empresa: EmpresaConFunciones = datos.datos.empresa_activa;
   const esAdmin = puede("soporte.autorizar", empresa.rol as Actor);
@@ -108,6 +110,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   const abastin = await llamarApi<{ aviso: string | null; uso: Uso }>("/api/v1/abastin/estado");
   // Una sesión abierta antes de activar la segunda clave no la verificó: hay que volver a entrar con el código.
   if (!abastin.ok && abastin.error.codigo === "SEGUNDO_FACTOR_REQUERIDO") redirect("/entrar?error=sesion");
+  const noLeidos = await llamarApi<{ datos: unknown[] }>(`/api/v1/notificaciones?no_leidas=true&limite=${MAXIMO_CONTADOR + 1}`);
   const publicos = empresa.prueba_vencida ? await llamarApi<{ precios: Precios }>("/api/v1/precios") : null;
   const plan = empresa.plan_codigo === "prueba" ? "Prueba gratis" : `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
   const extras: Enlace[] = [];
@@ -135,6 +138,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
       avisoAbastin={abastin.ok ? abastin.datos.aviso : null}
       usoAbastin={abastin.ok ? abastin.datos.uso : null}
       extras={extras}
+      noLeidos={noLeidos.ok ? noLeidos.datos.datos.length : 0}
       aviso={
         <>
           {avisoReunion}

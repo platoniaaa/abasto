@@ -293,6 +293,19 @@ def _exigir_membresia_activa(lectura: _Lectura | None) -> _Lectura:
     return lectura
 
 
+def faltan_terminos(aceptada: str | None, vigente: str) -> bool:
+    """Si la persona debe aceptar los términos (01 RF-PLAT-007.CA3).
+
+    Quien aceptó una versión posterior a la vigente no la acepta otra vez: entre publicar la web con un texto nuevo y activarlo
+    (`abasto-admin activar-terminos`), quien se registra acepta el texto nuevo, que es el que ve.
+    """
+    if aceptada == vigente:
+        return False
+    if aceptada is not None and aceptada.isdecimal() and vigente.isdecimal():
+        return int(aceptada) < int(vigente)
+    return True
+
+
 def _verificar_estado(lectura: _Lectura, admitir: Mapping[EstadoEmpresa, frozenset[str]] | None) -> None:
     """Membresía y estado de la empresa de una ruta de empresa (07 RF-API-002.CA2 y CA6)."""
     _exigir_membresia_activa(lectura)
@@ -313,6 +326,7 @@ def _verificar_estado(lectura: _Lectura, admitir: Mapping[EstadoEmpresa, frozens
 _RUTAS_CON_PRUEBA_VENCIDA: tuple[str, ...] = (
     "/api/v1/solicitudes_plan_pago",
     "/api/v1/accesos_soporte",
+    "/api/v1/notificaciones",  # marcar leído lo propio no cambia datos de la empresa
     "/api/v1/reunion_puesta_en_marcha",  # quien contrató con la prueba vencida agenda su reunión (01 RF-PLAT-074)
 )
 MENSAJE_PRUEBA_VENCIDA = (
@@ -410,7 +424,7 @@ async def _resolver(
     if lectura is None:  # la persona no se ve a sí misma: la sesión no corresponde a una cuenta usable
         raise ErrorAbasto(CodigoError.SESION_INVALIDA)
 
-    pendientes = lectura.terminos_version != lectura.terminos_vigente
+    pendientes = faltan_terminos(lectura.terminos_version, lectura.terminos_vigente)
     if pendientes and not terminos_pendientes:
         raise _error_de_terminos(lectura.terminos_vigente)
     actor = ActorTipo.SUPER_ADMIN if lectura.es_super_admin else ActorTipo.USUARIO
@@ -605,7 +619,7 @@ async def identidad_de_persona(motor: AsyncEngine, usuario_id: UUID, empresa_id:
     """
     lectura = _exigir_membresia_activa(await _consultar_membresia(motor, usuario_id, empresa_id))
     _verificar_estado(lectura, None)
-    if lectura.terminos_version != lectura.terminos_vigente:
+    if faltan_terminos(lectura.terminos_version, lectura.terminos_vigente):
         raise _error_de_terminos(lectura.terminos_vigente)
     assert lectura.membresia_id is not None and lectura.rol is not None
     sucursales: Literal["todas"] | tuple[UUID, ...] = TODAS

@@ -1,5 +1,7 @@
 import { type ClaveWeb, CLAVES_WEB, clavesDeRetencion } from "../lib/claves_web";
-import { CORREO_PRIVACIDAD, type DocumentoLegal } from "./modelo";
+import { CORREO_PRIVACIDAD, type DocumentoLegal, FECHA_VIGENCIA, fechaLarga } from "./modelo";
+import { textoResponsable } from "./responsable";
+import { AVISO_CAMBIO_SUBENCARGADOS, COMPROMISO_ACUERDOS } from "./subencargados";
 
 /** Qué dato cubre cada plazo de la tabla única de retención (06 RF-SEG-031). Una prueba exige que estén las 19 claves. */
 export const DATO_DE_RETENCION: Record<string, string> = {
@@ -21,7 +23,7 @@ export const DATO_DE_RETENCION: Record<string, string> = {
   retencion_sesion_vencida_dias_corridos: "Sesiones y verificaciones vencidas",
   retencion_trabajo_cola_dias_corridos: "Trabajos terminados de la cola",
   retencion_incidente_anios: "Registro de incidentes de seguridad",
-  retencion_respaldo_dias_corridos: "Copias de respaldo externas",
+  retencion_respaldo_dias_corridos: "Copias de respaldo externas, cuando existan",
 };
 
 /** `90 días corridos`, `36 meses` o `5 años`, según el sufijo de la clave. */
@@ -43,7 +45,7 @@ export const PRIVACIDAD: DocumentoLegal = {
       bloques: [
         {
           tipo: "parrafo",
-          texto: `Responsable: el equipo de Abasto (versión de prueba). Correo de contacto de privacidad: ${CORREO_PRIVACIDAD} (dirección de prueba). Cuando Abasto atienda a clientes reales, aquí aparecerán los datos del responsable.`,
+          texto: `${textoResponsable()} Correo de contacto de privacidad: ${CORREO_PRIVACIDAD}.`,
         },
       ],
     },
@@ -74,13 +76,19 @@ export const PRIVACIDAD: DocumentoLegal = {
           columnas: ["Dato", "De quién", "Para qué", "Por cuánto tiempo"],
           filas: [
             ["Correo y nombre", "Tú", "Identificarte y avisarte", "Mientras exista tu cuenta"],
-            ["Contraseña (solo su huella cifrada) y vínculo con Google", "Tú", "Comprobar que eres tú", "Mientras exista tu cuenta"],
+            ["Contraseña (solo su huella cifrada) y vínculo con Google o Microsoft", "Tú", "Comprobar que eres tú", "Mientras exista tu cuenta"],
             [
               "Dirección IP y navegador de cada sesión",
               "Tú",
-              "Mostrarte y cerrar tus sesiones",
+              "Mantener tu sesión y proteger tu cuenta",
               `La vigencia de la sesión más ${textoDePlazo("retencion_sesion_vencida_dias_corridos")}`,
             ],
+            ["Secreto y códigos de tu segunda clave, si la activas (cifrados)", "Tú", "Comprobar que eres tú", "Mientras exista tu cuenta"],
+            ["Huella del navegador con que entras", "Tú", "Avisarte de un dispositivo nuevo", "Hasta un tiempo sin usarlo o hasta eliminar tu cuenta"],
+            ["Suscripción a notificaciones de tu navegador, si la activas", "Tú", "Enviarte avisos", "Hasta que la desactives, dejes la empresa o elimines tu cuenta"],
+            ["Número de WhatsApp o cuenta de Teams, si los conectas", "Tú", "Enviarte los avisos de Abastín", "Hasta que los quites, dejes la empresa o elimines tu cuenta"],
+            ["Tus conversaciones con Abastín", "Tú", "Responderte", `${textoDePlazo("retencion_conversacion_dias_corridos")} o hasta que elimines tu cuenta`],
+            ["Nombre, correo y teléfono de los contactos de tus proveedores", "Proveedores que carga la empresa", "Enviar y seguir órdenes de compra", "Mientras exista la empresa"],
             ["Dirección IP en acciones de seguridad", "Tú", "Investigar incidentes", textoDePlazo("retencion_auditoria_meses")],
             [
               "Correo de la persona invitada",
@@ -90,7 +98,7 @@ export const PRIVACIDAD: DocumentoLegal = {
             ],
             [
               "Nombre, correo y teléfono de contacto",
-              "Quien pide el plan Pago",
+              "Quien pide un plan Premium o Corporativo",
               "Agendar y seguir la solicitud",
               `${textoDePlazo("retencion_solicitud_plan_pago_meses")} desde que la solicitud termina`,
             ],
@@ -116,23 +124,23 @@ export const PRIVACIDAD: DocumentoLegal = {
         {
           tipo: "parrafo",
           texto:
-            "Lo demás (productos, proveedores, órdenes de compra, recepciones, traslados y registros de carga) se conserva mientras exista la empresa y se borra con ella.",
+            "Lo demás (productos, proveedores, órdenes de compra, recepciones, traslados y registros de carga) se conserva mientras exista la empresa y se borra con ella. Estos son los plazos previstos: en la versión de prueba todavía no hay un borrado automático para todos ellos, y algunos datos se pueden conservar más tiempo hasta que los borremos a mano o lo pidas.",
         },
       ],
     },
     {
       id: "proveedores",
       titulo: "Con quién compartimos los datos",
-      bloques: [{ tipo: "parrafo", texto: "Usamos los proveedores de la lista de subencargados, cada uno con su país. No vendemos tus datos." }],
+      bloques: [{ tipo: "parrafo", texto: "Usamos los proveedores de la lista de subencargados, cada uno con su país. Si entras con Google o Microsoft, o conectas WhatsApp o Teams, ese servicio también recibe los datos necesarios según sus propias condiciones. No vendemos tus datos." }],
     },
     {
       id: "transferencia",
-      titulo: "Transferencia a Estados Unidos",
+      titulo: "Transferencia a otros países",
       bloques: [
         {
           tipo: "parrafo",
           texto:
-            "Guardamos y procesamos los datos en Estados Unidos (costa este). Cada proveedor trata los datos según un acuerdo de tratamiento de datos que Abasto acepta antes de atender a clientes reales.",
+            "Guardamos y procesamos los datos en Estados Unidos (costa este). El correo sale por São Paulo, Brasil, y el dominio y el correo de contacto pasan por la red mundial de Cloudflare. " + COMPROMISO_ACUERDOS,
         },
       ],
     },
@@ -142,7 +150,7 @@ export const PRIVACIDAD: DocumentoLegal = {
       bloques: [
         {
           tipo: "parrafo",
-          texto: `Puedes ver, corregir y borrar tus datos. Desde Perfil puedes corregir tu nombre y pedir la baja de tu cuenta. Para descargar tus datos o ejercer otro derecho, escribe a ${CORREO_PRIVACIDAD}; respondemos en un máximo de ${CLAVES_WEB.derechos_respuesta_dias_corridos} días corridos. Si tu solicitud trata de datos de clientes o proveedores de una empresa, la derivamos a esa empresa, que es la responsable.`,
+          texto: `Puedes pedir ver, corregir y borrar tus datos. Desde Perfil puedes corregir tu nombre, cambiar tu contraseña y eliminar tu cuenta; esto último también en la página /eliminar-cuenta, aunque no tengas una empresa o no hayas aceptado los términos. Para pedir una copia de tus datos o ejercer otro derecho, escribe a ${CORREO_PRIVACIDAD}; respondemos en un máximo de ${CLAVES_WEB.derechos_respuesta_dias_corridos} días corridos. Si tu solicitud trata de datos de clientes o proveedores de una empresa, la derivamos a esa empresa, que es la responsable.`,
         },
       ],
     },
@@ -157,8 +165,8 @@ export const PRIVACIDAD: DocumentoLegal = {
             "Cada empresa ve únicamente sus propios datos, y cada persona solo lo que su rol permite.",
             "Todo viaja cifrado entre tu navegador y Abasto.",
             "Las acciones importantes quedan registradas en la auditoría de la empresa.",
-            "Las sesiones vencen y puedes cerrarlas.",
-            "Hacemos copias de respaldo.",
+            "Las sesiones vencen y puedes cerrar la tuya; al cambiar tu contraseña se cierran las demás.",
+            "En el piloto puede no haber copias de respaldo automáticas.",
           ],
         },
       ],
@@ -169,7 +177,7 @@ export const PRIVACIDAD: DocumentoLegal = {
       bloques: [
         {
           tipo: "parrafo",
-          texto: `Si confirmamos una vulneración que afecte datos personales con riesgo razonable para sus titulares, avisamos a los Administradores de las empresas afectadas, por correo y dentro de Abasto, en un máximo de ${CLAVES_WEB.incidente_aviso_empresas_horas} horas: qué pasó, cuándo, qué datos, qué hicimos y a quién contactar.`,
+          texto: `Si confirmamos una vulneración que afecte datos personales con riesgo razonable para sus titulares, avisamos a los Administradores de las empresas afectadas, por correo, en un máximo de ${CLAVES_WEB.incidente_aviso_empresas_horas} horas: qué pasó, cuándo, qué datos, qué hicimos y a quién contactar.`,
         },
       ],
     },
@@ -179,7 +187,11 @@ export const PRIVACIDAD: DocumentoLegal = {
       bloques: [
         {
           tipo: "parrafo",
-          texto: `Al borrar una empresa o una cuenta quedan fuera de Abasto los registros del correo transaccional (por el plazo de ese proveedor), los eventos del monitoreo con identificadores, los registros del servidor y lo que conserve el proveedor del modelo de lenguaje. Las copias de respaldo con esos datos vencen a más tardar a los ${CLAVES_WEB.retencion_respaldo_dias_corridos} días corridos.`,
+          texto: `Al eliminar tu cuenta borramos tus formas de entrar, tus sesiones, tus preferencias, tus canales (WhatsApp y Teams), tus suscripciones a notificaciones y el contenido de tus conversaciones con Abastín, y reemplazamos tu nombre y tu correo por un valor anónimo. El registro de auditoría no se puede modificar: conserva tu identificador, que se muestra como «Usuario eliminado», y los cambios de nombre anteriores al ${fechaLarga(FECHA_VIGENCIA)} pueden conservar el nombre escrito hasta ${textoDePlazo("retencion_auditoria_meses")}. Tu nombre también puede seguir en textos ya escritos, como avisos, correos enviados u observaciones de órdenes.`,
+        },
+        {
+          tipo: "parrafo",
+          texto: `Al borrar una empresa o una cuenta quedan fuera de Abasto los registros del correo transaccional (por el plazo de ese proveedor), los eventos del monitoreo con identificadores, los registros del servidor y lo que conserve el proveedor del modelo de lenguaje. Si hay copias de respaldo con esos datos, vencen a más tardar a los ${CLAVES_WEB.retencion_respaldo_dias_corridos} días corridos.`,
         },
       ],
     },
@@ -189,7 +201,7 @@ export const PRIVACIDAD: DocumentoLegal = {
       bloques: [
         {
           tipo: "parrafo",
-          texto: `Publicamos cada versión nueva en esta página y te pedimos aceptarla en tu siguiente ingreso. Si agregamos o cambiamos un proveedor, avisamos a los Administradores con al menos ${CLAVES_WEB.subencargado_aviso_dias_corridos} días corridos de anticipación; pueden oponerse y descargar sus datos.`,
+          texto: `Publicamos cada cambio en esta página, con la fecha del texto. Cuando hay una versión nueva, te pedimos aceptarla en tu siguiente ingreso. ${AVISO_CAMBIO_SUBENCARGADOS}`,
         },
       ],
     },

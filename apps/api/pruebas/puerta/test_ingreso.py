@@ -1,5 +1,6 @@
 """Ingreso: último acceso, actividad de la empresa, inicio de sesión del super-admin y bloqueo por intentos (Tarea 5 de B1)."""
 
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -99,3 +100,18 @@ def test_bloqueo_por_intentos_de_un_administrador_queda_en_cada_empresa(conexion
             (ingreso.dos, "sistema", "usuario", ingreso.ana.id, {"intentos": 10}),
         ]
     )
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-PLAT-004.CA8", "RF-ADM-001.CA5")
+def test_una_sesion_que_nace_vencida_no_es_un_ingreso(conexiones: Conexiones, ingreso: SimpleNamespace) -> None:
+    """Con la segunda clave, el cambio de contraseña abre una sesión ya vencida: la persona todavía no entró."""
+    vencida = datetime.now(UTC) - timedelta(seconds=1)
+    antes = usuario_por_auth(conexiones.admin, ingreso.beto_auth).ultimo_acceso_en
+    insertar_sesion_ba(conexiones.auth, ingreso.beto_auth, organizacion=ingreso.uno, expira_en=vencida)
+    insertar_sesion_ba(conexiones.auth, ingreso.sa_auth, expira_en=vencida)
+    assert usuario_por_auth(conexiones.admin, ingreso.beto_auth).ultimo_acceso_en == antes
+    assert auditoria_de(conexiones.admin, "super_admin.inicio_sesion") == []
+    assert conexiones.admin.execute(
+        "SELECT count(*) FROM abasto.empresa WHERE ultima_actividad_en <> %s", (ingreso.actividad_inicial,)
+    ).fetchone() == (0,)

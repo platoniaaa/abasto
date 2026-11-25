@@ -17,6 +17,7 @@ import { conexionConCa } from "./ssl_bd";
 import { CLAVES_AUTH } from "./claves_auth.generado";
 import { type ConfiguracionAuth, cookiesSeguras, leerConfiguracionAuth } from "./configuracion_auth";
 import { codigoProblemaDeContrasena, LARGO_MAX_CONTRASENA, mensajeDelProblema } from "./contrasena";
+import { VERSION_LEGAL } from "../../legal/modelo";
 import { anotarDispositivo } from "./dispositivo";
 import { type AdaptadorCorreoWeb, adaptadorCorreoDelEntorno, correoDeVerificacion } from "./correo_auth";
 import { CODIGO_PROVEEDOR_SIN_VERIFICAR } from "./errores";
@@ -139,6 +140,19 @@ export async function avisarBloqueo(config: ConfiguracionAuth, dependencias: Dep
     });
   } catch (error) {
     console.error(`auth: no se pudo enviar el aviso de bloqueo (${error instanceof Error ? error.name : "desconocido"})`);
+  }
+}
+
+/** Avisa por correo que la contraseña cambió (01 RF-PLAT-006.CA3). Como el del bloqueo, un fallo del envío no cambia la respuesta. */
+async function avisarContrasenaCambiada(config: ConfiguracionAuth, dependencias: DependenciasAuth, correo: string, nombre: string): Promise<void> {
+  try {
+    await dependencias.correo.enviar({
+      plantilla: "contrasena_cambiada",
+      destinatario: correo,
+      datos: { nombre, enlace_recuperar: `${config.urlWeb}/recuperar-contrasena` },
+    });
+  } catch (error) {
+    console.error(`auth: no se pudo enviar el aviso de contraseña cambiada (${error instanceof Error ? error.name : "desconocido"})`);
   }
 }
 
@@ -284,7 +298,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           before: async (usuario, ctx) => {
             const datos: Cuerpo = { ...usuario, email: usuario.email.trim().toLowerCase() };
             if (ctx?.path === RUTA_REGISTRO) {
-              datos.terminos_version = CLAVES_AUTH.terminos_version_vigente;
+              datos.terminos_version = VERSION_LEGAL; // la que muestra el registro
               datos.terminos_aceptados_en = new Date();
             }
             return { data: datos };
@@ -297,11 +311,20 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           // con Google o Microsoft cuenta como reautenticada y se saltaría la 2FA. Agregar la prueba que lo exija.
           // D15: toda sesión nueva cuenta como reautenticada (acaba de escribir su contraseña o de volver con Google).
           // 14.11: la del super-admin dura `sesion_super_admin_vigencia_horas` desde que se crea.
-          before: async (sesion) => {
+          // Con la segunda clave activa, la sesión que abre el cambio de contraseña nace vencida: no pasó por el código, así que la
+          // persona entra de nuevo con él. No depende de que después se pueda cerrar.
+          before: async (sesion, ctx) => {
             const datos: Cuerpo = { ...sesion, reautenticado_en: new Date() };
-            const { rows } = await dependencias.pool.query<{ role: string | null }>('SELECT role FROM "user" WHERE id = $1', [sesion.userId]);
+            const { rows } = await dependencias.pool.query<{ role: string | null; twoFactorEnabled: boolean | null }>(
+              'SELECT role, "twoFactorEnabled" FROM "user" WHERE id = $1',
+              [sesion.userId],
+            );
             if (rows[0]?.role === "admin") {
               datos.expiresAt = new Date(Date.now() + CLAVES_AUTH.sesion_super_admin_vigencia_horas * MS_POR_HORA);
+            }
+            if (ctx?.path === RUTA_CAMBIO_CONTRASENA && rows[0]?.twoFactorEnabled === true) {
+              datos.expiresAt = new Date(Date.now() - 1000);
+              datos.reautenticado_en = null;
             }
             return { data: datos };
           },
@@ -424,6 +447,10 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           if (persona) await sumarIntentoFallido(persona.id, persona.correo);
         } else if (typeof devuelto === "object" && devuelto !== null && "user" in devuelto) {
           await limpiarIntentos(dependencias.pool, (devuelto as { user: { id: string } }).user.id);
+          if (ctx.path === RUTA_CAMBIO_CONTRASENA) {
+            const { email, name } = (devuelto as { user: { email: string; name: string } }).user;
+            await avisarContrasenaCambiada(config, dependencias, email, name);
+          }
         }
       }),
     },

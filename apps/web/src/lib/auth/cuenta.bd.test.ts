@@ -26,7 +26,7 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     expect(await r.json()).toEqual(RESPUESTA_REGISTRO);
     expect(r.headers.get("set-cookie")).toBeNull();
     const fila = (await consulta<{ emailVerified: boolean; terminos_version: string }>(inst.pool, 'SELECT "emailVerified", terminos_version FROM "user" WHERE email = $1', [correo]))[0];
-    expect(fila).toEqual({ emailVerified: false, terminos_version: "1" });
+    expect(fila).toEqual({ emailVerified: false, terminos_version: "2" });
     const entrada = await entrar(inst, correo, CLAVE);
     expect(entrada.respuesta.status).toBe(403);
     expect((await entrada.respuesta.json()).error.codigo).toBe("CORREO_NO_VERIFICADO");
@@ -259,6 +259,19 @@ describe("RF-SEG-013 · registro, verificación, bloqueo y restablecimiento", ()
     const nueva = cookieDe(r) || a;
     expect(await (await pedir(inst, "/get-session", { cookie: b })).json()).toBeNull();
     expect(await (await pedir(inst, "/get-session", { cookie: nueva })).json()).not.toBeNull();
+    const aviso = await esperarCorreo(inst, correo, "contrasena_cambiada"); // 01 RF-PLAT-006.CA3
+    expect(aviso.enlaces).toEqual(["http://localhost:3000/recuperar-contrasena"]);
+  });
+
+  it("RF-SEG-011.CA9 · con la segunda clave, cambiar la contraseña no deja ninguna sesión usable, aunque después no se pueda cerrar", async () => {
+    const correo = correoDePrueba("cuenta-cambia-2fa");
+    const id = await registrarYVerificar(inst, correo, CLAVE);
+    const cookie = (await entrar(inst, correo, CLAVE)).cookie;
+    await consulta(inst.pool, 'UPDATE "user" SET "twoFactorEnabled" = true WHERE id = $1', [id]);
+    const r = await pedir(inst, "/change-password", { metodo: "POST", cookie, cuerpo: { currentPassword: CLAVE, newPassword: "contrasena-nueva-0002" } });  // gitleaks:allow (valor sintético de prueba)
+    expect(r.status).toBe(200);
+    expect(await consulta(inst.pool, 'SELECT 1 FROM session WHERE "userId" = $1 AND "expiresAt" > now()', [id])).toEqual([]);
+    for (const c of [cookie, cookieDe(r)]) expect(await (await pedir(inst, "/get-session", { cookie: c })).json()).toBeNull();
   });
 
   it("RF-SEG-013.CA6 · la contraseña se guarda solo como hash scrypt y no aparece en el buzón", async () => {

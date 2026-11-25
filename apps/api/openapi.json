@@ -640,6 +640,19 @@
         "title": "Autorizar",
         "type": "object"
       },
+      "AvisosMarcados": {
+        "properties": {
+          "marcadas": {
+            "title": "Marcadas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "marcadas"
+        ],
+        "title": "AvisosMarcados",
+        "type": "object"
+      },
       "BajaConsultada": {
         "properties": {
           "activo": {
@@ -957,6 +970,26 @@
           "motivo"
         ],
         "title": "CambiarPlan",
+        "type": "object"
+      },
+      "CambiarPreferenciaAviso": {
+        "additionalProperties": false,
+        "properties": {
+          "evento": {
+            "maxLength": 60,
+            "title": "Evento",
+            "type": "string"
+          },
+          "por_correo": {
+            "title": "Por Correo",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "evento",
+          "por_correo"
+        ],
+        "title": "CambiarPreferenciaAviso",
         "type": "object"
       },
       "CambioConfiguracion": {
@@ -4203,6 +4236,72 @@
         "title": "Notas",
         "type": "object"
       },
+      "NotificacionSalida": {
+        "properties": {
+          "creado_en": {
+            "title": "Creado En",
+            "type": "string"
+          },
+          "entidad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entidad"
+          },
+          "entidad_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entidad Id"
+          },
+          "evento": {
+            "title": "Evento",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "leida_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leida En"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "evento",
+          "texto",
+          "entidad",
+          "entidad_id",
+          "leida_en",
+          "creado_en"
+        ],
+        "title": "NotificacionSalida",
+        "type": "object"
+      },
       "NovedadProveedor": {
         "description": "Una OC que el proveedor confirmó o despachó por su enlace (el aviso del canal `app`).",
         "properties": {
@@ -5863,6 +5962,34 @@
         "title": "PreciosPlan",
         "type": "object"
       },
+      "PreferenciaAviso": {
+        "properties": {
+          "es_obligatorio": {
+            "title": "Es Obligatorio",
+            "type": "boolean"
+          },
+          "evento": {
+            "title": "Evento",
+            "type": "string"
+          },
+          "por_correo": {
+            "title": "Por Correo",
+            "type": "boolean"
+          },
+          "por_defecto": {
+            "title": "Por Defecto",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "evento",
+          "por_correo",
+          "es_obligatorio",
+          "por_defecto"
+        ],
+        "title": "PreferenciaAviso",
+        "type": "object"
+      },
       "PreguntaAbastin": {
         "additionalProperties": false,
         "properties": {
@@ -6470,6 +6597,26 @@
           "pagina"
         ],
         "title": "RespuestaLista[MembresiaSalida]",
+        "type": "object"
+      },
+      "RespuestaLista_NotificacionSalida_": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/NotificacionSalida"
+            },
+            "title": "Datos",
+            "type": "array"
+          },
+          "pagina": {
+            "$ref": "#/components/schemas/Pagina"
+          }
+        },
+        "required": [
+          "datos",
+          "pagina"
+        ],
+        "title": "RespuestaLista[NotificacionSalida]",
         "type": "object"
       },
       "RespuestaOnboarding": {
@@ -11755,6 +11902,94 @@
         ]
       }
     },
+    "/api/v1/notificaciones": {
+      "get": {
+        "description": "Los avisos de la persona en la empresa activa, del más nuevo al más antiguo; `no_leidas=true` deja solo los pendientes.",
+        "operationId": "listar_notificaciones_api_v1_notificaciones_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaLista_NotificacionSalida_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar Notificaciones",
+        "tags": [
+          "avisos"
+        ]
+      }
+    },
+    "/api/v1/notificaciones/marcar_todas_leidas": {
+      "post": {
+        "description": "Marca leídos los avisos pendientes de la persona en la empresa activa. Repetible.",
+        "operationId": "marcar_todas_leidas_api_v1_notificaciones_marcar_todas_leidas_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvisosMarcados"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Marcar Todas Leidas",
+        "tags": [
+          "avisos"
+        ]
+      }
+    },
+    "/api/v1/notificaciones/{notificacion_id}/marcar_leida": {
+      "post": {
+        "description": "Marca leído un aviso propio y lo devuelve. Repetible: conserva el primer `leida_en`.",
+        "operationId": "marcar_leida_api_v1_notificaciones__notificacion_id__marcar_leida_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notificacion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Notificacion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Marcar Leida",
+        "tags": [
+          "avisos"
+        ]
+      }
+    },
     "/api/v1/onboarding": {
       "get": {
         "description": "En qué va el arranque. Sin fila, no se ha iniciado.",
@@ -14948,6 +15183,81 @@
         "summary": "Ver Precios",
         "tags": [
           "plan"
+        ]
+      }
+    },
+    "/api/v1/preferencias_aviso": {
+      "get": {
+        "description": "Qué avisos llegan también por correo a la persona.",
+        "operationId": "ver_preferencias_api_v1_preferencias_aviso_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PreferenciaAviso"
+                  },
+                  "title": "Response Ver Preferencias Api V1 Preferencias Aviso Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Preferencias",
+        "tags": [
+          "avisos"
+        ]
+      },
+      "put": {
+        "description": "Prende o apaga el correo de cada evento. Un evento obligatorio o que no es de la persona responde 422 sin cambiar nada.",
+        "operationId": "cambiar_preferencias_api_v1_preferencias_aviso_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/CambiarPreferenciaAviso"
+                },
+                "maxItems": 42,
+                "title": "Datos",
+                "type": "array"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PreferenciaAviso"
+                  },
+                  "title": "Response Cambiar Preferencias Api V1 Preferencias Aviso Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Preferencias",
+        "tags": [
+          "avisos"
         ]
       }
     },
