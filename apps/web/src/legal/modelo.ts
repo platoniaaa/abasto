@@ -1,5 +1,3 @@
-import { CLAVES_WEB } from "../lib/claves_web";
-
 export type BloqueLegal =
   | { tipo: "parrafo"; texto: string }
   | { tipo: "lista"; items: readonly string[] }
@@ -20,15 +18,15 @@ export interface DocumentoLegal {
 /** El contacto de Abasto, también para privacidad. */
 export const CORREO_PRIVACIDAD = "contacto@abastoapp.cl";
 
-/** Versión de los términos y la política: es `terminos_version_vigente` de la semilla (01 RF-PLAT-007). */
-export const VERSION_LEGAL: string = CLAVES_WEB.terminos_version_vigente;
+/** La versión del texto que muestra esta web: la que acepta quien se registra. Rige para los demás desde que se activa. */
+export const VERSION_LEGAL: string = "2";
 
 /**
  * Cómo se versiona la aceptación: cada persona guarda en `usuario.terminos_version` la versión que aceptó y la API la compara con
- * `terminos_version_vigente` de `configuracion_plataforma` (solo inserción, sembrada por migraciones). Cambiar el texto no pide
- * aceptarlo de nuevo: para eso hay que sembrar una versión nueva con una migración de datos, correr `abasto_api.claves_web exportar`
- * e `infra.local.claves_auth --escribir`, guardar el texto nuevo en `versiones/` y poner aquí su fecha (la de la siembra). Una prueba compara el texto
- * vigente con el guardado de su versión: ningún cambio pasa sin una versión nueva, y siempre se puede probar qué texto se aceptó.
+ * `terminos_version_vigente` de `configuracion_plataforma` (solo inserción). Para publicar un texto nuevo: subir `VERSION_LEGAL`,
+ * guardar el texto en `versiones/`, poner aquí su fecha, publicar la API y la web, y recién entonces activarlo con
+ * `abasto-admin activar-terminos <versión>`. Nunca con una migración: el código anterior no sabe pedir la aceptación a quien ya
+ * tiene cuenta. Una prueba compara el texto vigente con el guardado de su versión: siempre se puede probar qué texto se aceptó.
  *
  * Desde cuándo rige esta versión.
  */

@@ -16,6 +16,7 @@ from abasto_api.autenticacion.contexto import (
     abrir_transaccion,
     contexto_de_usuario,
     contexto_de_usuario_con_terminos_pendientes,
+    faltan_terminos,
 )
 from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion_con_codigo
 from abasto_api.correo.adaptador import AdaptadorCorreo
@@ -78,7 +79,7 @@ async def aceptar_terminos(
     aceptados_en: datetime | None = None
     async with abrir_transaccion(solicitud, identidad) as sesion:
         anterior = (await sesion.execute(_BLOQUEAR_TERMINOS)).scalar_one()
-        if anterior != vigente:
+        if faltan_terminos(anterior, vigente):  # nunca vuelve a una versión anterior a la que ya aceptó
             aceptados_en = (await sesion.execute(_ACEPTAR_TERMINOS, {"version": vigente})).scalar_one()
         usuario = UsuarioSalida.model_validate((await sesion.execute(_USUARIO)).one())
     if aceptados_en is not None:

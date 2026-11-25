@@ -143,6 +143,7 @@ def test_cambiar_el_nombre_queda_auditado_sin_el_nombre(cuentas: Any) -> None:
 @pytest.mark.bd
 @pytest.mark.criterio("RF-PLAT-007.CA3", "RF-PLAT-008.CA1")
 def test_quien_acepto_la_version_1_debe_aceptar_la_2_y_puede_eliminar_su_cuenta_sin_aceptarla(cuentas: Any) -> None:
+    cuentas.fijar_configuracion("terminos_version_vigente", "2")  # lo que hace `abasto-admin activar-terminos 2`
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba", terminos_version="1")
     r = cuentas.cliente.get("/api/v1/usuarios/yo/correos_opcionales", headers=cuentas.cabeceras(ana))
     assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["detalle"]) == (
@@ -159,3 +160,17 @@ def test_quien_acepto_la_version_1_debe_aceptar_la_2_y_puede_eliminar_su_cuenta_
     assert cuentas.valor("SELECT terminos_version FROM abasto.usuario WHERE id = %(u)s", u=beto.usuario_id) == "2"
     # Sin empresa activa y con los términos pendientes, la baja funciona igual.
     assert _eliminar(cuentas, ana).status_code == 202
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-PLAT-007.CA3", "RF-ARQ-012.CA3")
+def test_antes_de_activar_la_2_siguen_entrando_quien_acepto_la_1_y_quien_acepto_la_2(cuentas: Any) -> None:
+    for correo, version in (("ana@abasto.test", "1"), ("beto@abasto.test", "2")):
+        persona = cuentas.persona(correo, "Persona Prueba", terminos_version=version)
+        r = cuentas.cliente.get("/api/v1/usuarios/yo/correos_opcionales", headers=cuentas.cabeceras(persona))
+        assert r.status_code == 200, r.text
+    r = cuentas.cliente.post(
+        "/api/v1/usuarios/yo/aceptar_terminos", json={"terminos_version": "1"}, headers=cuentas.cabeceras(persona)
+    )
+    assert r.status_code == 200
+    assert cuentas.valor("SELECT terminos_version FROM abasto.usuario WHERE id = %(u)s", u=persona.usuario_id) == "2"

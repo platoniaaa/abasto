@@ -9,13 +9,13 @@ def test_aceptar_terminos(cuentas) -> None:
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba", terminos_version="0")
     assert cuentas.cliente.get("/api/v1/sesion", headers=cuentas.cabeceras(ana)).json()["terminos_pendientes"] is True
     r = cuentas.cliente.post(
-        "/api/v1/usuarios/yo/aceptar_terminos", json={"terminos_version": "2"}, headers=cuentas.cabeceras(ana)
+        "/api/v1/usuarios/yo/aceptar_terminos", json={"terminos_version": "1"}, headers=cuentas.cabeceras(ana)
     )
     assert (r.status_code, r.json()["id"]) == (200, str(ana.usuario_id))
     version, aceptados_en = cuentas.fila(
         "SELECT terminos_version, terminos_aceptados_en FROM abasto.usuario WHERE id = %(u)s", u=ana.usuario_id
     )
-    assert version == "2" and aceptados_en is not None
+    assert version == "1" and aceptados_en is not None
     assert cuentas.cliente.get("/api/v1/sesion", headers=cuentas.cabeceras(ana)).json()["terminos_pendientes"] is False
 
 
@@ -40,7 +40,7 @@ def test_aceptar_terminos_audita_en_cada_empresa(cuentas) -> None:
     a = cuentas.empresa(ana, "Ferretería Prueba Uno SpA")
     cuentas.ejecutar("UPDATE abasto.usuario SET terminos_version = '0' WHERE id = %(u)s", u=ana.usuario_id)
     cuentas.cliente.post(
-        "/api/v1/usuarios/yo/aceptar_terminos", json={"terminos_version": "2"}, headers=cuentas.cabeceras(ana, a)
+        "/api/v1/usuarios/yo/aceptar_terminos", json={"terminos_version": "1"}, headers=cuentas.cabeceras(ana, a)
     )
     assert [(f.accion, f.actor_tipo, f.entidad_id) for f in cuentas.auditoria(a) if f.accion == "usuario.terminos_aceptados"] == [
         ("usuario.terminos_aceptados", "usuario", ana.usuario_id)
@@ -103,8 +103,8 @@ def test_nombre_fuera_de_largo(cuentas, nombre: str) -> None:
 @pytest.mark.bd
 def test_cambiar_nombre_no_revierte_los_terminos_aceptados(cuentas) -> None:
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba", terminos_version="0")
-    cuentas.cliente.post("/api/v1/usuarios/yo/aceptar_terminos", json={"terminos_version": "2"}, headers=cuentas.cabeceras(ana))
+    cuentas.cliente.post("/api/v1/usuarios/yo/aceptar_terminos", json={"terminos_version": "1"}, headers=cuentas.cabeceras(ana))
     cuentas.cliente.patch(
         "/api/v1/usuarios/yo", json={"nombre": "Ana María"}, headers={**cuentas.cabeceras(ana), "If-Match": '"1"'}
     )
-    assert cuentas.valor("SELECT terminos_version FROM abasto.usuario WHERE id = %(u)s", u=ana.usuario_id) == "2"
+    assert cuentas.valor("SELECT terminos_version FROM abasto.usuario WHERE id = %(u)s", u=ana.usuario_id) == "1"

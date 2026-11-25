@@ -1,5 +1,6 @@
 """Los comandos de `abasto-admin`: `otorgar-super-admin <correo>` (07 RF-BD-026.CA6; 01 RF-ADM-001.CA1 y CA4; 06
-RF-SEG-009.CA6) y `pasar-gratis-a-prueba` (decisión del fundador del 17-11-2026, 00 §7.2).
+RF-SEG-009.CA6), `activar-terminos <versión>` (01 RF-PLAT-007.CA4)
+y `pasar-gratis-a-prueba` (decisión del fundador del 17-11-2026, 00 §7.2).
 
 Es la única forma de fijar la marca de super-admin: corre con el rol `abasto_migraciones` (`BD_MIGRACIONES_URL`), el único que la
 guarda de `app.espejo_usuario` deja escribir `better_auth."user".role = 'admin'`. Este módulo es el único de `abasto_api`
@@ -203,6 +204,74 @@ async def pasar_gratis_a_prueba(url_migraciones: str, *, dias: int | None = None
         await motor.dispose()
 
 
+# --- activar una versión de los términos, después de publicar la web y la API que la muestran (01 RF-PLAT-007.CA4)
+
+CLAVE_TERMINOS: Final = "terminos_version_vigente"
+_CANDADO_TERMINOS = text("SELECT pg_advisory_xact_lock(hashtext('abasto.activar_terminos'))")
+_TERMINOS_VIGENTES = text("SELECT coalesce(app.configuracion_vigente(:clave) #>> '{}', '')")
+_ACTIVAR_TERMINOS = text(
+    "INSERT INTO abasto.configuracion_plataforma (clave, valor, vigente_desde, motivo) "
+    "VALUES (:clave, to_jsonb(CAST(:version AS text)), now(), :motivo) RETURNING id"
+)
+
+
+class ErrorVersionTerminos(Exception):  # noqa: N818 -- como los demás errores de los comandos
+    """La versión pedida no es la siguiente a la vigente."""
+
+
+async def activar_terminos(url_migraciones: str, version: str) -> bool:
+    """Deja `version` como la vigente desde ahora, con su auditoría. `False` si ya lo era (no cambia nada).
+
+    Va después de publicar la web y la API con ese texto, nunca en una migración: el código anterior no sabe pedir la aceptación a
+    quien ya tiene cuenta y lo dejaría fuera (06 RF-ARQ-012.CA3). Solo acepta la versión siguiente a la vigente.
+    """
+    motor = crear_motor_de_comando(url_migraciones)
+    try:
+        await verificar_rol_de_comando(motor)
+        async with sesion_de_plataforma(motor, _contexto()) as sesion:
+            await sesion.execute(_CANDADO_TERMINOS)
+            vigente = str((await sesion.execute(_TERMINOS_VIGENTES, {"clave": CLAVE_TERMINOS})).scalar_one())
+            if version == vigente:
+                return False
+            if not (vigente.isdecimal() and version.isdecimal() and int(version) == int(vigente) + 1):
+                raise ErrorVersionTerminos(
+                    f"La versión vigente es la {vigente or '(ninguna)'}: solo se puede activar la siguiente."
+                )
+            fila = await sesion.execute(
+                _ACTIVAR_TERMINOS,
+                {"clave": CLAVE_TERMINOS, "version": version, "motivo": f"Versión {version} de los términos y la política"},
+            )
+            await registrar_auditoria(
+                sesion,
+                Accion.CONFIGURACION_PLATAFORMA_CAMBIADA,
+                "configuracion_plataforma",
+                fila.scalar_one(),
+                {CLAVE_TERMINOS: vigente},
+                {CLAVE_TERMINOS: version},
+                None,
+                sin_empresa=True,
+            )
+            return True
+    finally:
+        await motor.dispose()
+
+
+def _principal_terminos(url: str, version: str) -> int:
+    try:
+        activada = asyncio.run(activar_terminos(url, version), loop_factory=fabrica_de_bucle)
+    except ErrorVersionTerminos as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    except ErrorRolIndebido:
+        print(f"Este comando corre solo con el rol abasto_migraciones ({VARIABLE_DE_URL}).", file=sys.stderr)
+        return 2
+    except (ErrorConfiguracionBase, ErrorBaseInalcanzable) as error:
+        print(f"No pude conectarme a la base: {error}", file=sys.stderr)
+        return 2
+    print(f"Listo: rige la versión {version} de los términos." if activada else f"La versión {version} ya regía. No cambié nada.")
+    return 0
+
+
 def _correo(valor: str) -> str:
     limpio = valor.strip().lower()
     if "@" not in limpio:
@@ -217,6 +286,10 @@ def _parser() -> argparse.ArgumentParser:
         "otorgar-super-admin", help="Marca como super-admin una cuenta que ya existe, con correo verificado y sin empresas."
     )
     otorgar.add_argument("correo", type=_correo, help="correo de la cuenta")
+    terminos = subcomandos.add_parser(
+        "activar-terminos", help="Deja vigente la versión siguiente de los términos. Va después de publicar la web y la API."
+    )
+    terminos.add_argument("version", help="la versión que muestra la web publicada, por ejemplo 2")
     pasar = subcomandos.add_parser(
         "pasar-gratis-a-prueba", help="Pasa las empresas que siguen en el plan Gratis a la prueba de 30 días con todo."
     )
@@ -237,6 +310,8 @@ def principal(argv: Sequence[str] | None = None, entorno: Mapping[str, str] = os
             f"Falta {VARIABLE_DE_URL}. Corre: uv run --env-file .env abasto-admin otorgar-super-admin <correo>", file=sys.stderr
         )
         return 2
+    if argumentos.comando == "activar-terminos":
+        return _principal_terminos(url, argumentos.version)
     if argumentos.comando == "pasar-gratis-a-prueba":
         return _principal_paso(url, argumentos.dias, simular=argumentos.simular)
     try:

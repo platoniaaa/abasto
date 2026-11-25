@@ -26,7 +26,7 @@ def test_el_archivo_de_la_web_coincide_con_la_semilla() -> None:
     assert RUTA_EXPORTACION.read_text(encoding="utf-8") == exportar_claves_web()
     guardado = json.loads(RUTA_EXPORTACION.read_text(encoding="utf-8"))
     semilla = valores_configuracion_semilla()
-    assert guardado["terminos_version_vigente"] == semilla["terminos_version_vigente"] == "2"
+    assert guardado["terminos_version_vigente"] == semilla["terminos_version_vigente"] == "1"
     assert guardado["avisos_refresco_segundos"] == semilla["avisos_refresco_segundos"] == 60
 
 

@@ -41,7 +41,7 @@ def test_sesion_de_usuario_sin_empresa(cuentas) -> None:
         "empresa_no_disponible": None,
         "empresas": [],
         "terminos_pendientes": False,
-        "terminos_version_vigente": "2",
+        "terminos_version_vigente": "1",
         "requiere_reautenticacion": False,
     }
 

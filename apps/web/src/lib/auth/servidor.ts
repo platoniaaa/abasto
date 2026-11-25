@@ -17,6 +17,7 @@ import { conexionConCa } from "./ssl_bd";
 import { CLAVES_AUTH } from "./claves_auth.generado";
 import { type ConfiguracionAuth, cookiesSeguras, leerConfiguracionAuth } from "./configuracion_auth";
 import { codigoProblemaDeContrasena, LARGO_MAX_CONTRASENA, mensajeDelProblema } from "./contrasena";
+import { VERSION_LEGAL } from "../../legal/modelo";
 import { anotarDispositivo } from "./dispositivo";
 import { type AdaptadorCorreoWeb, adaptadorCorreoDelEntorno, correoDeVerificacion } from "./correo_auth";
 import { CODIGO_PROVEEDOR_SIN_VERIFICAR } from "./errores";
@@ -297,7 +298,7 @@ export function crearAuth(config: ConfiguracionAuth, dependencias: DependenciasA
           before: async (usuario, ctx) => {
             const datos: Cuerpo = { ...usuario, email: usuario.email.trim().toLowerCase() };
             if (ctx?.path === RUTA_REGISTRO) {
-              datos.terminos_version = CLAVES_AUTH.terminos_version_vigente;
+              datos.terminos_version = VERSION_LEGAL; // la que muestra el registro
               datos.terminos_aceptados_en = new Date();
             }
             return { data: datos };

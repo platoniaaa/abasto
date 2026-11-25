@@ -9,6 +9,6 @@ export const CLAVES_AUTH = {
   sesion_super_admin_vigencia_horas: 12,
   sesion_vigencia_dias_corridos: 7,
   tasa_correo_cuenta_por_destinatario_hora: 3,
-  terminos_version_vigente: "2",
+  terminos_version_vigente: "1",
   verificacion_correo_vigencia_horas: 24,
 } as const;

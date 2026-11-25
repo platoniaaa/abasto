@@ -103,7 +103,7 @@ def test_terminos_pendientes(mundo_auth) -> None:
         assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["detalle"]) == (
             403,
             "TERMINOS_PENDIENTES",
-            {"terminos_version_vigente": "2"},
+            {"terminos_version_vigente": "1"},
         )
     assert mundo_auth.post("/api/v1/pruebas_auth/terminos", actor).status_code == 200
     assert mundo_auth.get("/api/v1/pruebas_auth/sesion", actor).json()["terminos_pendientes"] is True
@@ -123,7 +123,7 @@ def test_terminos_pendientes_ganan_a_la_empresa_activa(mundo_auth, emp_en_el_tok
     assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["detalle"]) == (
         403,
         "TERMINOS_PENDIENTES",
-        {"terminos_version_vigente": "2"},
+        {"terminos_version_vigente": "1"},
     )
     al_dia = mundo_auth.crear_actor_sin_membresia(terminos="al_dia", emp_en_el_token=emp_en_el_token, super_admin=super_admin)
     r = mundo_auth.get("/api/v1/pruebas_auth/empresa", al_dia)
@@ -150,12 +150,12 @@ def test_el_encargado_se_resuelve_sin_el_rol_sistema(mundo_auth, transacciones) 
 def test_version_nueva_rige_desde_la_siguiente_peticion(mundo_auth) -> None:
     token = mundo_auth.token(mundo_auth.administrador)
     assert mundo_auth.get("/api/v1/pruebas_auth/empresa", token=token).status_code == 200
-    mundo_auth.fijar_configuracion("terminos_version_vigente", "3")
+    mundo_auth.fijar_configuracion("terminos_version_vigente", "2")
     r = mundo_auth.get("/api/v1/pruebas_auth/empresa", token=token)
     assert (r.status_code, r.json()["error"]["codigo"], r.json()["error"]["detalle"]) == (
         403,
         "TERMINOS_PENDIENTES",
-        {"terminos_version_vigente": "3"},
+        {"terminos_version_vigente": "2"},
     )
 
 

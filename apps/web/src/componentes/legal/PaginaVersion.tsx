@@ -9,7 +9,7 @@ export function PaginaVersion({ texto }: { texto: TextoDeVersion }) {
     <article className="legal">
       <h1>Textos legales anteriores</h1>
       <p className="legal__vigencia">{`Versión ${texto.version} · Vigente desde el ${fechaLarga(texto.vigente_desde)}`}</p>
-      <Aviso variante="atencion">Esta versión ya no está vigente: se conserva para saber qué texto se aceptó.</Aviso>
+      <Aviso variante="atencion">Hay una versión más nueva publicada. Esta se conserva para saber qué texto se aceptó.</Aviso>
       <p>Huella SHA-256 del texto: {HUELLAS[texto.version]}</p>
       <p>{texto.aviso}</p>
       {Object.entries(texto.documentos).map(([clave, documento]) => (

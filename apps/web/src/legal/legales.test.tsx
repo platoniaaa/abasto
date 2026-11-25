@@ -196,16 +196,13 @@ test("RF-PLAT-007 · el texto de cada versión es el de su huella y el vigente e
   }
   expect(VERSIONES[VERSION_LEGAL]).toEqual(vigente);
   expect(html(TERMINOS)).toContain('Versiones anteriores: <a href="/versiones-legales/1">versión 1</a>.');
-  // La fecha que se muestra es la que siembra la migración.
-  const utiles = readFileSync(resolve(__dirname, "../../../api/migraciones/utiles.py"), "utf-8");
-  expect(utiles).toContain(`VIGENTE_DESDE_TERMINOS_V${VERSION_LEGAL} = "${FECHA_VIGENCIA}T`);
 });
 
-test("la página de una versión anterior la muestra entera y dice que ya no rige", () => {
+test("la página de una versión anterior la muestra entera y dice que hay una más nueva", () => {
   const salida = renderToStaticMarkup(<PaginaVersion texto={VERSIONES["1"]} />);
   expect(salida).toContain("Versión 1 · Vigente desde el 2 de noviembre de 2026");
   expect(salida).toContain("privacidad@abasto.test");
-  expect(salida).toContain("ya no está vigente");
+  expect(salida).toContain("Hay una versión más nueva");
   expect(salida).toContain(HUELLAS["1"]);
   for (const titulo of ["Términos de servicio", "Política de privacidad", "Subencargados"]) expect(salida).toContain(`<h2>${titulo}</h2>`);
 });
