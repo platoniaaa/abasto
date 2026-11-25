@@ -353,6 +353,8 @@ def test_indices_y_unicidades(conexion_migrada) -> None:
 @pytest.mark.bd
 @pytest.mark.esquema_vigente
 @pytest.mark.criterio("RF-BD-010.CA1", "RF-BD-010.CA2")
+# Atada a la cabeza: la lista exacta crece con cada disparador que se agrega (24-11-2026, `a1c4e7b0d3f6`).
+@pytest.mark.cabeza_propia
 def test_disparadores_de_las_tablas(conexion_migrada) -> None:
     filas = conexion_migrada.execute(
         "SELECT c.relname, t.tgname, t.tgdeferrable, t.tginitdeferred FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
