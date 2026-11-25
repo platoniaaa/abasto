@@ -47,6 +47,26 @@ describe("RF-OPS-003.CA2 · los enlaces con token salen sin el token", () => {
     expect(limpio.exception?.values?.[0]?.stacktrace?.frames?.[0]).toEqual({ filename: "https://web.test/invitacion/[token]", abs_path: "https://web.test/invitacion/[token]", lineno: 3 });
   });
 
+  test.each([
+    "/var/task/apps/web/src/app/(acceso)/invitacion/acciones.ts",
+    "app:///_next/server/app/(publico)/aprobar/page.js",
+    "https://web.test/_next/static/chunks/app/(publico)/proveedor/page-0a1b2c3d4e5f6789.js",
+    "webpack-internal:///(rsc)/./src/app/(acceso)/invitacion/acciones.tsx",
+    "node_modules/better-auth/dist/api/reset-password/index.mjs",
+  ])("el archivo de un marco conserva su ruta para los mapas de código: %s", (archivo) => {
+    const marco = { filename: archivo, abs_path: archivo, function: "unirme", lineno: 3 };
+    const limpio = limpiarEventoWeb({ type: undefined, exception: { values: [{ type: "Error", value: "x", stacktrace: { frames: [marco] } }] } } as unknown as ErrorEvent);
+    expect(limpio.exception?.values?.[0]?.stacktrace?.frames?.[0]).toEqual(marco);
+  });
+
+  test.each([`https://web.test/invitacion/${T}`, `/aprobar/${T}/x`, `https://web.test/entrar.js?token=${T}`, `https://web.test/invitacion/${T}?volver=/a.js`, `https://web.test/invitacion/${T}#a.js`])(
+    "la dirección de una página en un marco sigue sin token: %s",
+    (pagina) => {
+      const limpio = limpiarEventoWeb({ type: undefined, exception: { values: [{ type: "Error", value: "x", stacktrace: { frames: [{ filename: pagina, abs_path: pagina, module: pagina }] } }] } } as unknown as ErrorEvent);
+      expect(JSON.stringify(limpio)).not.toContain(T);
+    },
+  );
+
   test("en los tramos: nombre y atributos", () => {
     const tramo = limpiarTramoWeb({ name: `GET /aprobar/${T}`, attributes: { "url.path": { type: "string", value: `/aprobar/${T}` }, "http.target": `/invitacion/${T}?x=1` } });
     expect(JSON.stringify(tramo)).not.toContain(T);

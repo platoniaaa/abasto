@@ -220,11 +220,17 @@ function codigoDeExcepcion(excepcion: Objeto): string | null {
   return typeof codigo === "string" ? codigo : null;
 }
 
-/** La traza no cambia, salvo el token que traiga la dirección de un marco (un guion en línea lleva la de la página). */
+/** Un archivo de código, sin consulta ni fragmento. Sus carpetas se llaman como las rutas (`…/invitacion/acciones.ts`) y no llevan token. */
+const ARCHIVO_DE_CODIGO = /^[^?#]*\.(?:[cm]?js|jsx|tsx?)$/i;
+
+/**
+ * La traza no cambia, salvo el token que traiga la dirección de un marco (un guion en línea lleva la de la página). La ruta de un archivo
+ * de código queda entera: con ella Sentry encuentra su mapa.
+ */
 function limpiarTraza(traza: unknown): unknown {
   if (!esObjeto(traza) || !Array.isArray(traza.frames)) return traza;
   const limpiarMarco = (marco: unknown) =>
-    esObjeto(marco) ? Object.fromEntries(Object.entries(marco).map(([campo, v]) => [campo, typeof v === "string" ? ocultarTokens(v) : v])) : marco;
+    esObjeto(marco) ? Object.fromEntries(Object.entries(marco).map(([campo, v]) => [campo, typeof v === "string" && !ARCHIVO_DE_CODIGO.test(v) ? ocultarTokens(v) : v])) : marco;
   return { ...traza, frames: traza.frames.map(limpiarMarco) };
 }
 

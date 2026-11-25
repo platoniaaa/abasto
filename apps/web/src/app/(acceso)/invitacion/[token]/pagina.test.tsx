@@ -1,6 +1,6 @@
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sesionActual = vi.fn();
 const llamarApi = vi.fn();
@@ -18,13 +18,19 @@ vi.mock("../../../../lib/auth/manejador", () => ({ llamarAuth: async () => ({ ok
 vi.mock("../../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(...a) }));
 
 import { seguirSinUnirme } from "../acciones";
-import Invitacion from "./page";
+import { PLAZO_PAGINA_MS } from "../../../../lib/invitacion";
+import Cargando from "./loading";
+import Invitacion, { maxDuration } from "./page";
 
 const ANA = { correo: "ana@ejemplo.cl", correoVerificado: true };
 const INVITACION = { correo: "Ana@ejemplo.cl", rol: "comprador", empresa_nombre: "Empresa Invitante", invitada_por_nombre: "Pedro Dueño", vence_en: "2026-12-30T00:00:00Z" };
 const consulta = vi.fn();
 const pagina = (busqueda: { error?: string } = {}) => Invitacion({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve(busqueda) });
 const html = async (busqueda = {}) => renderToStaticMarkup(await pagina(busqueda));
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   galletas.clear();
@@ -74,9 +80,40 @@ describe("/invitacion/[token]", () => {
     expect(t).not.toContain("Seguir con mi cuenta");
   });
 
+  it("espera a que la API despierte: reintenta sola las fallas pasajeras", async () => {
+    vi.useFakeTimers();
+    consulta
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(new Response("despertando", { status: 503 }))
+      .mockImplementation(async () => Response.json(INVITACION));
+    const espera = html();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await espera).toContain("Unirme a Empresa Invitante");
+    expect(consulta).toHaveBeenCalledTimes(3);
+  });
+
+  it("la espera cabe en el plazo de la función, y muestra un mensaje amable mientras tanto", async () => {
+    expect(maxDuration).toBe(60);
+    expect(PLAZO_PAGINA_MS).toBeGreaterThanOrEqual(45_000);
+    expect(PLAZO_PAGINA_MS).toBeLessThan(maxDuration * 1000 - 5_000);
+    const t = renderToStaticMarkup(<Cargando />);
+    expect(t).toContain("Estamos abriendo tu invitación");
+    expect(t).toContain("hasta un minuto");
+    expect(t).toContain('role="status"');
+  });
+
+  it("lo que no es pasajero responde al tiro, sin esperar", async () => {
+    consulta.mockImplementation(async () => Response.json({ error: { mensaje: "Ya no está vigente." } }, { status: 409 }));
+    await html();
+    expect(consulta).toHaveBeenCalledTimes(1);
+  });
+
   it("si la consulta falla: reintentar, y con sesión también seguir", async () => {
+    vi.useFakeTimers();
     consulta.mockRejectedValue(new TypeError("fetch failed"));
-    const t = await html();
+    const espera = html();
+    await vi.advanceTimersByTimeAsync(PLAZO_PAGINA_MS + 1000);
+    const t = await espera;
     expect(t).toContain("No pudimos revisar tu invitación");
     expect(t).toContain("Reintentar");
     expect(t).toContain("Seguir con mi cuenta");

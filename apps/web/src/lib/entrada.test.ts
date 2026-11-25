@@ -153,6 +153,19 @@ describe("el plan elegido en la portada es de quien se registró con él", () =>
 });
 
 describe("invitacionDeLaPersona", () => {
+  it("al entrar espera la consulta 3 segundos y no la repite", async () => {
+    const plazo = vi.spyOn(AbortSignal, "timeout");
+    let veces = 0;
+    consulta = async () => {
+      veces += 1;
+      return new Response("", { status: 503 });
+    };
+    expect((await invitacionDeLaPersona("tok", { correo: ANA.email, correoVerificado: true })).tipo).toBe("sin_respuesta");
+    expect(plazo).toHaveBeenCalledWith(3000);
+    expect(veces).toBe(1);
+    plazo.mockRestore();
+  });
+
   it("una respuesta sin correo no confirma nada: se trata como falla pasajera", async () => {
     consulta = async () => Response.json({});
     expect((await invitacionDeLaPersona("tok", { correo: ANA.email, correoVerificado: true })).tipo).toBe("sin_respuesta");

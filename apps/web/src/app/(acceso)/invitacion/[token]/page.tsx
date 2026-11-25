@@ -7,9 +7,12 @@ import { redirect } from "next/navigation";
 import { llamarApi } from "../../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../../lib/auth/manejador";
 import { sesionActual } from "../../../../lib/auth/sesion";
-import { COOKIE_INVITACION, consultarInvitacion, esParaLaPersona } from "../../../../lib/invitacion";
+import { COOKIE_INVITACION, esParaLaPersona, esperarInvitacion } from "../../../../lib/invitacion";
 import { salir } from "../../../(app)/acciones";
 import { seguirSinUnirme } from "../acciones";
+
+/** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_PAGINA_MS`). */
+export const maxDuration = 60;
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
 const QUE_HACE: Record<string, string> = {
@@ -50,13 +53,13 @@ function Seguir({ texto }: { texto: string }) {
 export default async function Invitacion({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ error?: string }> }) {
   const { token } = await params;
   const { error } = await searchParams;
-  const [consulta, sesion] = await Promise.all([consultarInvitacion(token), sesionActual()]);
+  const [consulta, sesion] = await Promise.all([esperarInvitacion(token), sesionActual()]);
   const salida = sesion ? <Seguir texto="Seguir con mi cuenta" /> : <Link href="/entrar">Ir a entrar</Link>;
   if (consulta.estado === "sin_respuesta") {
     return (
       <>
         <h1>No pudimos revisar tu invitación</h1>
-        <p>Puede ser algo pasajero. Espera un momento y prueba de nuevo.</p>
+        <p>Abasto tardó más de lo normal en responder. Tu invitación sigue ahí: espera un momento y prueba de nuevo.</p>
         <div className="form-col">
           <a className="btn" href={`/invitacion/${encodeURIComponent(token)}`}>
             Reintentar
