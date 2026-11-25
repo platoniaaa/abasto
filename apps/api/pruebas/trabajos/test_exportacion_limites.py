@@ -2,6 +2,7 @@
 """Los límites de la exportación completa: cola, una por empresa, tiempo, disco, descarga lenta y permiso tras la espera."""
 
 import asyncio
+import gc
 import tempfile
 import time
 from collections.abc import Callable
@@ -86,7 +87,7 @@ async def test_la_cola_y_la_espera_tienen_tope(mundo: Mundo, monkeypatch: pytest
     inicio = time.monotonic()
     codigo, espera = await _codigo(_pedir(mundo, b))  # espera su turno y se cansa
     assert codigo is CodigoError.SERVICIO_NO_DISPONIBLE and espera and time.monotonic() - inicio < 5
-    monkeypatch.setattr(exportacion, "MAXIMO_A_LA_VEZ", 1)
+    monkeypatch.setattr(exportacion, "MAXIMO_EN_COLA", 1)
     inicio = time.monotonic()
     codigo, _ = await _codigo(_pedir(mundo, b))  # sin lugar en la cola: ni espera
     assert codigo is CodigoError.SERVICIO_NO_DISPONIBLE and time.monotonic() - inicio < 0.25
@@ -209,3 +210,28 @@ async def test_si_el_cliente_corta_se_libera(carpeta_temporal: Path) -> None:
             {"type": "http", "method": "POST"}, _recibir, enviar
         )
     assert len(cierres) == 1
+
+
+@pytest.mark.bd
+async def test_las_descargas_tienen_su_propio_tope(mundo: Mundo, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(exportacion, "MAXIMO_DESCARGANDO", 1)
+    lista = await _pedir(mundo, mundo.datos.a)
+    assert (await _codigo(_pedir(mundo, mundo.datos.b)))[0] is CodigoError.SERVICIO_NO_DISPONIBLE
+    lista.cerrar()
+    (await _pedir(mundo, mundo.datos.b)).cerrar()
+
+
+@pytest.mark.bd
+async def test_una_respuesta_que_nunca_se_envia_no_deja_el_lugar_tomado(mundo: Mundo, monkeypatch: pytest.MonkeyPatch) -> None:
+    a = mundo.datos.a
+    respuesta = DescargaAcotada(await _pedir(mundo, a))
+    del respuesta
+    gc.collect()
+    retenida = await _pedir(mundo, a)
+    with monkeypatch.context() as parche:
+        parche.setattr(exportacion, "TIEMPO_DESCARGA", -1000.0)  # el lugar vencido se olvida aunque nadie lo suelte
+        otra = await _pedir(mundo, a)
+    retenida.cerrar()  # la vencida no libera el lugar de la otra
+    assert a.id in exportacion._turnos().descargando
+    otra.cerrar()
+    assert a.id not in exportacion._turnos().descargando

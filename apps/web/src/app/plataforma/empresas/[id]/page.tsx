@@ -444,8 +444,8 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
                 <input id="bo-m" name="motivo" required minLength={3} maxLength={300} />
               </div>
               <div className="campo">
-                <label htmlFor="bo-r">Referencia del pedido escrito (sin direcciones de correo)</label>
-                <input id="bo-r" name="referencia_pedido_escrito" required minLength={3} maxLength={300} placeholder="Correo del 30-10-2026 de su Administradora" />
+                <label htmlFor="bo-r">Código del pedido escrito (PED-AAAAMMDD-NN, sin nombres)</label>
+                <input id="bo-r" name="referencia_pedido_escrito" required pattern="PED-[0-9]{8}-[0-9]{2,4}" placeholder="PED-20261030-01" />
               </div>
               <div className="campo">
                 <label htmlFor="bo-n">Escribe el nombre tal como aparece: {e.nombre_fantasia}</label>

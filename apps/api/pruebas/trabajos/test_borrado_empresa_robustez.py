@@ -106,7 +106,7 @@ def test_la_api_no_puede_acortar_el_plazo(mundo: Mundo, plataforma: bool) -> Non
             "estado = 'eliminada', eliminada_en = now()",
         ):
             _como(con, contexto)
-            with pytest.raises(psycopg.errors.RaiseException, match="ELIMINACION_"):
+            with pytest.raises(psycopg.errors.RaiseException, match="(?s)^TRANSICION_NO_PERMITIDA.*ELIMINACION_"):
                 con.execute(f"UPDATE abasto.empresa SET {cambio} WHERE id = %s", (a,))
             con.rollback()
         _como(con, contexto)  # la fecha del pedido tampoco se mueve, y alargar sí se puede
@@ -185,7 +185,7 @@ async def test_una_empresa_eliminada_no_recibe_mas_filas(mundo: Mundo) -> None: 
     for url in (mundo.base.api, mundo.base.trabajador):
         with psycopg.connect(url) as con:
             fijar_contexto(con, empresa_id=a.id, rol="sistema", actor_tipo="sistema")
-            with pytest.raises(psycopg.errors.RaiseException, match="EMPRESA_ELIMINADA"):
+            with pytest.raises(psycopg.errors.ForeignKeyViolation, match="EMPRESA_ELIMINADA"):
                 con.execute(
                     "INSERT INTO abasto.auditoria (empresa_id, actor_tipo, accion, entidad, canal) "
                     "VALUES (%s, 'sistema', 'exportacion.generada', 'empresa', 'web')",
@@ -318,7 +318,7 @@ async def test_la_auditoria_de_plataforma_queda_sin_texto_libre(escenario: Any) 
             empresa.id,
             Jsonb({"nota": "Juana Soto"}),
             Jsonb({"id": str(empresa.id)}),
-            Jsonb({"empresa_id": str(empresa.id), "referencia_pedido_escrito": "correo de Juana Soto"}),
+            Jsonb({"empresa_id": str(empresa.id), "motivo": "pidió Juana Soto", "referencia_pedido_escrito": "PED-20261120-01"}),
         )
     programar(admin, a.id)
     (antes,) = fila(admin, "SELECT count(*) FROM abasto.auditoria WHERE empresa_id IS NULL")
@@ -329,7 +329,9 @@ async def test_la_auditoria_de_plataforma_queda_sin_texto_libre(escenario: Any) 
         "AND entidad_id = %s AND empresa_id IS NULL",
         a.id,
     )
-    assert quedan == [("super_admin", None, None, {"empresa_id": str(a.id), "redactada": True})]  # el hecho queda, el texto no
+    assert quedan == [
+        ("super_admin", None, None, {"empresa_id": str(a.id), "redactada": True, "referencia_pedido_escrito": "PED-20261120-01"})
+    ]  # el hecho queda, el texto no
     (despues,) = fila(admin, "SELECT count(*) FROM abasto.auditoria WHERE empresa_id IS NULL")
     assert despues > antes  # no se pierde ninguna fila
     assert fila(admin, "SELECT count(*) FROM abasto.auditoria WHERE to_jsonb(auditoria)::text LIKE '%%Juana%%'") == (

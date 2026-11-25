@@ -336,10 +336,10 @@ async def test_una_falla_deja_alerta_y_no_detiene_a_las_demas(escenario: Any, mo
     programar(admin, b.id)
     real = borrado_empresa.borrar_datos
 
-    async def falla_en_a(motor: Any, empresa_id: UUID, trabajo_id: str, limite: int) -> None:
+    async def falla_en_a(motor: Any, empresa_id: UUID, trabajo_id: str, limite: int, latido: Any) -> None:
         if empresa_id == a.id:
             raise RuntimeError("falla de prueba")
-        await real(motor, empresa_id, trabajo_id, limite)
+        await real(motor, empresa_id, trabajo_id, limite, latido)
 
     monkeypatch.setattr(borrado_empresa, "borrar_datos", falla_en_a)
     for trabajo in ("t1", "t2"):

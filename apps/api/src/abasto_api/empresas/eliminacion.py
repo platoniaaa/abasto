@@ -4,7 +4,7 @@ Lo usan las rutas de la empresa (su Administrador) y las del panel (el super-adm
 `por_eliminar` con su plazo (`eliminacion_gracia_dias_corridos`); aquí no se borra nada: eso es solo del trabajador
 (`trabajos.borrado_empresa`), con el plazo cumplido.
 
-El plazo no depende de este código: en la base, el disparador `empresa_proteger_eliminacion` pone el instante del pedido, aplica
+El plazo no depende de este código: en la base, el disparador `empresa_vigilar_eliminacion` pone el instante del pedido, aplica
 el piso y no deja adelantar la fecha.
 
 Los avisos salen por correo (`correos_ciclo.envios_del_borrado`) y no por la bandeja: mientras está por eliminar nadie de la
@@ -34,9 +34,9 @@ MENSAJE_SOLO_SUPER_ADMIN = "Tu empresa estaba suspendida antes de este pedido. E
 _FILA = text(
     "SELECT id, nombre_fantasia, estado, estado_antes_de_eliminar, eliminacion_pedida_en, eliminacion_programada_en, revision, "
     "motivo_suspension, eliminacion_programada_en <= now() AS plazo_vencido, "
-    "(app.configuracion_vigente('eliminacion_gracia_dias_corridos') #>> '{}')::int AS gracia_dias, "
+    "greatest(7, (app.configuracion_vigente('eliminacion_gracia_dias_corridos') #>> '{}')::int) AS gracia_dias, "
     "(app.configuracion_vigente('retencion_respaldo_dias_corridos') #>> '{}')::int AS respaldo_dias, "
-    "now() + make_interval(days => (app.configuracion_vigente('eliminacion_gracia_dias_corridos') #>> '{}')::int) "
+    "now() + make_interval(days => greatest(7, (app.configuracion_vigente('eliminacion_gracia_dias_corridos') #>> '{}')::int)) "
     "AS fecha_si_se_pide_ahora FROM abasto.empresa WHERE id = :id"
 )
 _FILA_BLOQUEADA = text(f"{_FILA.text} FOR UPDATE")

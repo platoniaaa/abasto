@@ -290,7 +290,7 @@ def test_el_panel_programa_y_cancela(cuentas: Any, dos: dict[str, Any]) -> None:
     cuerpo = {
         "confirmacion_nombre": _NOMBRE_A,
         "motivo": "La Administradora perdió su acceso",
-        "referencia_pedido_escrito": "correo del 20-11-2026 de Ana",
+        "referencia_pedido_escrito": "PED-20261120-01",
     }
 
     def pedir(accion: str, datos: object = None, persona: Any = None, **k: Any) -> Any:
@@ -304,7 +304,7 @@ def test_el_panel_programa_y_cancela(cuentas: Any, dos: dict[str, Any]) -> None:
 
     assert _codigo(pedir("solicitar_eliminacion", cuerpo, dos["ana"])) == "SIN_PERMISO"
     assert _codigo(pedir("solicitar_eliminacion", cuerpo | {"confirmacion_nombre": "Otra"})) == "NOMBRE_NO_COINCIDE"
-    assert pedir("solicitar_eliminacion", cuerpo | {"referencia_pedido_escrito": "de ana@abasto.test"}).status_code == 422
+    assert pedir("solicitar_eliminacion", cuerpo | {"referencia_pedido_escrito": "correo de Ana"}).status_code == 422
     r = pedir("solicitar_eliminacion", cuerpo, reautenticado_hace=timedelta(minutes=11))
     assert _codigo(r) == "REAUTENTICACION_REQUERIDA"
     r = pedir("solicitar_eliminacion", cuerpo)
@@ -367,3 +367,15 @@ def test_la_sesion_que_apuntaba_a_la_empresa_eliminada_no_abre_nada_suyo(cuentas
     assert r.json()["empresa_sugerida_id"] == str(dos["b"])
     assert [e["empresa_id"] for e in r.json()["empresas"]] == [str(dos["b"])]
     assert _codigo(cuentas.cliente.get("/api/v1/sucursales", headers=cabeceras)) == "SIN_EMPRESA_ACTIVA"
+
+
+@pytest.mark.bd
+def test_la_fecha_que_se_muestra_respeta_el_piso(cuentas: Any, dos: dict[str, Any]) -> None:
+    cuentas.fijar_configuracion("eliminacion_gracia_dias_corridos", 2)
+    ver = cuentas.cliente.get(f"{_RUTA}/eliminacion", headers=cuentas.cabeceras(dos["ana"], dos["a"])).json()
+    hecha = _solicitar(cuentas, dos).json()
+    assert ver["gracia_dias"] == 7
+    diferencia = datetime.fromisoformat(hecha["eliminacion_programada_en"]) - datetime.fromisoformat(
+        ver["fecha_si_se_pide_ahora"]
+    )
+    assert abs(diferencia) < timedelta(minutes=5)

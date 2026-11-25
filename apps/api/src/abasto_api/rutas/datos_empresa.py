@@ -75,11 +75,12 @@ class SolicitarEliminacion(ModeloEntrada):
 class SolicitarEliminacionPanel(ModeloEntrada):
     confirmacion_nombre: _Nombre
     motivo: Annotated[str, Field(min_length=3, max_length=300)]
-    referencia_pedido_escrito: Annotated[str, Field(min_length=3, max_length=300)]
+    referencia_pedido_escrito: Annotated[str, Field(pattern=r"^PED-[0-9]{8}-[0-9]{2,4}$")]
+    """Código sin nombres (PED-AAAAMMDD-NN) del pedido archivado: es lo único que se conserva después del borrado."""
 
     @model_validator(mode="after")
     def _sin_correos(self) -> Self:
-        if contiene_correo(self.motivo) or contiene_correo(self.referencia_pedido_escrito):
+        if contiene_correo(self.motivo):
             raise ValueError("La auditoría no guarda correos: di quién y cuándo lo pidió, sin la dirección.")
         return self
 
@@ -234,10 +235,10 @@ async def exportar(solicitud: Request) -> StreamingResponse:
                 {"tipo": "empresa_completa", "filas": lista.filas, "bytes": lista.tamano} | _reautenticacion(solicitud),
                 ip_origen=ip_del_cliente(solicitud),
             )
+        return DescargaAcotada(lista)
     except BaseException:
         lista.cerrar()
         raise
-    return DescargaAcotada(lista)
 
 
 @enrutador_panel.get(

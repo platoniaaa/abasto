@@ -5,7 +5,7 @@ Revision ID: a1c4e7b0d3f6
 Revises: f6a8c0e2b4d5
 Create Date: 2026-11-24 10:00:00
 
-Solo agrega. El plazo se cuida en la base (`empresa_proteger_eliminacion`): el instante del pedido lo pone el disparador, la
+Solo agrega. El plazo se cuida en la base (`empresa_vigilar_eliminacion`): el instante del pedido lo pone el disparador, la
 fecha de borrado nunca es antes de `eliminacion_gracia_dias_corridos` (con un piso de 7 días) ni se adelanta, y ni la API ni el
 trabajador pasan una empresa a `eliminada` por su cuenta. Toda tabla con `empresa_id` rechaza filas nuevas de una empresa
 eliminada (`app.rechazar_empresa_eliminada`), también las que esperaban el candado del cierre.
@@ -167,6 +167,8 @@ def _borrar_cuenta(actor: str, tipo: str, canal: str) -> None:
 def upgrade() -> None:
     op.execute("ALTER TABLE abasto.empresa ADD COLUMN eliminacion_filas jsonb, ADD COLUMN eliminacion_cancelada_en timestamptz")
 
+    # Corre después de `empresa_validar_transicion` (van por nombre) y rechaza con su mismo mensaje y SQLSTATE: la versión
+    # anterior de la API ya lo traduce a 409. El motivo propio va en DETAIL. `EMPRESA_ELIMINADA` usa 23503 por lo mismo.
     # El plazo, en la base: nadie que escriba en `empresa` puede acortarlo.
     op.execute(
         """
@@ -175,7 +177,7 @@ def upgrade() -> None:
             v_dias integer;
         BEGIN
             IF NEW.estado = 'eliminada' AND OLD.estado <> 'eliminada' AND current_user IN ('abasto_api', 'abasto_worker') THEN
-                RAISE EXCEPTION 'ELIMINACION_SOLO_POR_LA_PUERTA' USING ERRCODE = 'P0001';
+                RAISE EXCEPTION 'TRANSICION_NO_PERMITIDA' USING ERRCODE = 'P0001', DETAIL = 'ELIMINACION_SOLO_POR_LA_PUERTA';
             END IF;
             IF NEW.estado <> 'por_eliminar' THEN
                 IF OLD.estado = 'por_eliminar' AND NEW.estado <> 'eliminada' THEN
@@ -196,7 +198,7 @@ def upgrade() -> None:
             NEW.eliminacion_pedida_en := OLD.eliminacion_pedida_en;
             NEW.eliminacion_cancelada_en := OLD.eliminacion_cancelada_en;
             IF NEW.eliminacion_programada_en < OLD.eliminacion_programada_en THEN
-                RAISE EXCEPTION 'ELIMINACION_NO_SE_ADELANTA' USING ERRCODE = 'P0001';
+                RAISE EXCEPTION 'TRANSICION_NO_PERMITIDA' USING ERRCODE = 'P0001', DETAIL = 'ELIMINACION_NO_SE_ADELANTA';
             END IF;
             RETURN NEW;
         END $cuerpo$
@@ -204,7 +206,7 @@ def upgrade() -> None:
     )
     op.execute("REVOKE EXECUTE ON FUNCTION app.proteger_eliminacion() FROM PUBLIC")
     op.execute(
-        "CREATE TRIGGER empresa_proteger_eliminacion BEFORE UPDATE ON abasto.empresa FOR EACH ROW "
+        "CREATE TRIGGER empresa_vigilar_eliminacion BEFORE UPDATE ON abasto.empresa FOR EACH ROW "
         "EXECUTE FUNCTION app.proteger_eliminacion()"
     )
 
@@ -216,7 +218,7 @@ def upgrade() -> None:
         BEGIN
             IF EXISTS (SELECT 1 FROM abasto.empresa e
                         WHERE e.estado = 'eliminada' AND e.id IN (SELECT DISTINCT n.empresa_id FROM nuevas n)) THEN
-                RAISE EXCEPTION 'EMPRESA_ELIMINADA' USING ERRCODE = 'P0001', DETAIL = TG_TABLE_NAME;
+                RAISE EXCEPTION 'EMPRESA_ELIMINADA' USING ERRCODE = '23503', DETAIL = TG_TABLE_NAME;
             END IF;
             RETURN NULL;
         END $cuerpo$
@@ -371,7 +373,10 @@ def upgrade() -> None:
             INSERT INTO abasto.auditoria (id, empresa_id, instante, actor_usuario_id, actor_tipo, accion, entidad, entidad_id,
                                           detalle, traza_id, canal)
             SELECT b.id, NULL, b.instante, b.actor_usuario_id, b.actor_tipo, b.accion, b.entidad, b.entidad_id,
-                   jsonb_build_object('empresa_id', p_empresa_id, 'redactada', true), b.traza_id, b.canal
+                   jsonb_build_object('empresa_id', p_empresa_id, 'redactada', true)
+                     || CASE WHEN b.detalle ->> 'referencia_pedido_escrito' ~ '^PED-[0-9]{8}-[0-9]{2,4}$'
+                             THEN jsonb_build_object('referencia_pedido_escrito', b.detalle ->> 'referencia_pedido_escrito')
+                             ELSE '{}'::jsonb END, b.traza_id, b.canal
               FROM borradas b;
             -- El registro mínimo de 00 §6.7: id, estado, fechas y el tipo de quien lo pidió. `nombre_fantasia` no admite nulo.
             UPDATE abasto.empresa
@@ -414,7 +419,7 @@ def downgrade() -> None:
     for tabla in TABLAS_CON_EMPRESA:
         op.execute(f"DROP TRIGGER {tabla}_empresa_eliminada ON abasto.{tabla}")
     op.execute("DROP FUNCTION app.rechazar_empresa_eliminada()")
-    op.execute("DROP TRIGGER empresa_proteger_eliminacion ON abasto.empresa")
+    op.execute("DROP TRIGGER empresa_vigilar_eliminacion ON abasto.empresa")
     op.execute("DROP FUNCTION app.proteger_eliminacion()")
     op.execute('REVOKE UPDATE ("activeOrganizationId") ON better_auth.session FROM abasto_puerta')
     op.execute(f"REVOKE UPDATE ({COLUMNAS_DEL_REGISTRO_MINIMO}) ON abasto.empresa FROM abasto_puerta")

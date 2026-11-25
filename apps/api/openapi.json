@@ -6930,8 +6930,7 @@
             "type": "string"
           },
           "referencia_pedido_escrito": {
-            "maxLength": 300,
-            "minLength": 3,
+            "pattern": "^PED-[0-9]{8}-[0-9]{2,4}$",
             "title": "Referencia Pedido Escrito",
             "type": "string"
           }

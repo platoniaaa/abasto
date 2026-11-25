@@ -21,7 +21,7 @@ TODO(definitiva): borrar `empresas/{empresa_id}/` del almacenamiento y dejar `bo
 (06 RF-SEG-028.CA2 y CA5); la versión 1 no tiene almacenamiento de objetos ni esa credencial.
 """
 
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Final
@@ -106,6 +106,10 @@ ORDEN_DE_BORRADO: Final[tuple[str, ...]] = (
 
 Una prueba compara la lista con el catálogo y con las claves foráneas: una tabla nueva con `empresa_id` la hace fallar."""
 
+Latido = Callable[[], Awaitable[None]]
+ESPERA_SIN_LATIDO: Final = "10min"
+"""Cuánto puede callar la conexión del candado: cada lote la despierta; si el proceso se cuelga, la base suelta la empresa."""
+
 RETENIDAS: Final[Mapping[str, str]] = {}
 """Tablas con `empresa_id` que se conservan, con su motivo. Hoy ninguna: solo queda la fila de `empresa` (registro mínimo de 00
 §6.7) y la fila de plataforma `empresa.eliminada` de `auditoria`, que no lleva `empresa_id`."""
@@ -183,14 +187,18 @@ async def _envios_de_despedida(sesion: AsyncSession, empresa_id: UUID) -> list[E
 
 
 @asynccontextmanager
-async def candado_de_empresa(motor: AsyncEngine, empresa_id: UUID, trabajo_id: str) -> AsyncIterator[bool]:
-    """`True` si esta pasada tomó la empresa; `False` si otra la tiene. Un proceso muerto la suelta con su conexión.
+async def candado_de_empresa(motor: AsyncEngine, empresa_id: UUID, trabajo_id: str) -> AsyncIterator[Latido | None]:
+    """El latido si esta pasada tomó la empresa; `None` si otra la tiene. Un proceso muerto la suelta con su conexión.
 
     Es de transacción (no de sesión) para que sirva detrás de un pooler, en una conexión aparte que no hace nada más.
     """
     async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
-        await sesion.execute(text("SET LOCAL idle_in_transaction_session_timeout = 0"))  # dura lo que dure el borrado
-        yield bool((await sesion.execute(_TOMAR)).scalar_one())
+        await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{ESPERA_SIN_LATIDO}'"))
+
+        async def latido() -> None:
+            await sesion.execute(text("SELECT 1"))
+
+        yield latido if (await sesion.execute(_TOMAR)).scalar_one() else None
 
 
 async def _enviar(
@@ -222,7 +230,7 @@ async def _despedir(
     return await _enviar(motor, adaptador, opciones, envios, trabajo_id)
 
 
-async def borrar_datos(motor: AsyncEngine, empresa_id: UUID, trabajo_id: str, limite: int) -> None:
+async def borrar_datos(motor: AsyncEngine, empresa_id: UUID, trabajo_id: str, limite: int, latido: Latido | None = None) -> None:
     """Bajas, borrado por lotes y cierre. Idempotente: repetirlo tras un corte termina lo que faltaba."""
     contexto = contexto_de_trabajo(empresa_id, trabajo_id, None)
     async with sesion_de_empresa(motor, contexto) as sesion:
@@ -231,6 +239,8 @@ async def borrar_datos(motor: AsyncEngine, empresa_id: UUID, trabajo_id: str, li
         while True:
             async with sesion_de_empresa(motor, contexto) as sesion:
                 borradas = int((await sesion.execute(_LOTE, {"tabla": tabla, "limite": limite})).scalar_one())
+            if latido is not None:
+                await latido()
             if borradas < limite:
                 break
     async with sesion_de_empresa(motor, contexto) as sesion:
@@ -257,9 +267,9 @@ async def pasada(motor: AsyncEngine, adaptador: AdaptadorCorreo, opciones: Opcio
                 await _avisar(motor, adaptador, opciones, empresa_id, trabajo_id)
                 en_espera += por_eliminar
                 continue
-            async with candado_de_empresa(motor, empresa_id, trabajo_id) as tomada:
-                if tomada and await _despedir(motor, adaptador, opciones, empresa_id, trabajo_id):
-                    await borrar_datos(motor, empresa_id, trabajo_id, limite)
+            async with candado_de_empresa(motor, empresa_id, trabajo_id) as latido:
+                if latido is not None and await _despedir(motor, adaptador, opciones, empresa_id, trabajo_id):
+                    await borrar_datos(motor, empresa_id, trabajo_id, limite, latido)
                     eliminadas += 1
                 else:
                     en_espera += 1

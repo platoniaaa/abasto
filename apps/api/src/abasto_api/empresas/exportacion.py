@@ -7,8 +7,9 @@ Memoria acotada (el servidor tiene 512 MB y poca CPU): cada CSV lo escribe Postg
 llega por trozos, y el ZIP se escribe en un archivo temporal del disco. La conexión se devuelve antes de empezar la descarga, así
 que una descarga lenta no ocupa la base, y una falla llega como error y no como un ZIP cortado.
 
-Topes: se arma un ZIP a la vez por proceso, con a lo más `MAXIMO_A_LA_VEZ` exportaciones entre la cola, el armado y la descarga
-(503 si no hay lugar o si la espera pasa de `ESPERA_MAXIMA`); una activa por empresa, también entre instancias (429);
+Topes: se arma un ZIP a la vez por proceso, con a lo más `MAXIMO_EN_COLA` esperando o armándose y, aparte,
+`MAXIMO_DESCARGANDO` descargas (503 si no hay lugar o si la espera pasa de `ESPERA_MAXIMA`);
+una activa por empresa, también entre instancias (429);
 `TIEMPO_TOTAL` para armarla, con el `statement_timeout` de lo que quede; `TAMANO_MAXIMO` de disco; y una descarga no dura más que
 `TIEMPO_DESCARGA`. Al terminar la espera se vuelve a comprobar la sesión, el rol y el estado de la empresa.
 
@@ -25,6 +26,7 @@ no tiene almacenamiento de objetos, así que el archivo se arma y se entrega en 
 import asyncio
 import re
 import tempfile
+import time
 import zipfile
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -46,13 +48,16 @@ from abasto_api.permisos import MATRIZ, Accion
 from abasto_api.planes import FILA_PLAN_ASIGNADO
 
 TAMANO_TROZO: Final = 256 * 1024
-MAXIMO_A_LA_VEZ = 3
-"""Exportaciones en cola, armándose o descargándose. Con `TAMANO_MAXIMO` acota el disco."""
+MAXIMO_EN_COLA = 3
+"""Exportaciones esperando o armándose."""
+MAXIMO_DESCARGANDO = 3
+"""ZIP terminados que se están descargando. Con `TAMANO_MAXIMO` acota el disco."""
 ESPERA_MAXIMA = 30.0
 TIEMPO_TOTAL = 180.0
 """Segundos para armar el ZIP. Cada `COPY` es una sola sentencia y el `statement_timeout` de la API (15 s) no alcanza."""
 TAMANO_MAXIMO = 150 * 1024 * 1024
 TIEMPO_DESCARGA: Final = 600.0
+MARGEN_DE_LUGAR: Final = 60.0
 REINTENTAR_EN_SEGUNDOS: Final = 60
 BOM: Final = "﻿"
 SEPARADOR: Final = ";"
@@ -312,23 +317,39 @@ class _Turnos:
     """Los lugares de un proceso: qué empresas tienen una exportación activa y quién la arma ahora."""
 
     def __init__(self) -> None:
-        self.activas: set[UUID] = set()
+        self.en_cola: dict[UUID, float] = {}
+        self.descargando: dict[UUID, float] = {}
         self.armando = asyncio.Semaphore(1)
 
-    def tomar(self, empresa_id: UUID) -> Callable[[], None]:
-        """Ocupa un lugar hasta que se llame lo que devuelve (al terminar la descarga o al fallar). Repetirlo no hace nada."""
-        if empresa_id in self.activas:
+    def _olvidar_vencidas(self) -> None:
+        """Un lugar de descarga no dura más que su tope, aunque algo impida soltarlo. El de la cola se suelta con su tarea."""
+        limite = time.monotonic() - TIEMPO_DESCARGA - MARGEN_DE_LUGAR
+        for empresa_id in [e for e, desde in self.descargando.items() if desde < limite]:
+            del self.descargando[empresa_id]
+
+    def tomar(self, empresa_id: UUID) -> None:
+        self._olvidar_vencidas()
+        if empresa_id in self.en_cola or empresa_id in self.descargando:
             raise _ya_en_curso()
-        if len(self.activas) >= MAXIMO_A_LA_VEZ:
+        if len(self.en_cola) >= MAXIMO_EN_COLA:
             raise _no_disponible("Hay varias descargas en curso. Intenta de nuevo en un minuto.")
-        self.activas.add(empresa_id)
-        libre = False
+        self.en_cola[empresa_id] = time.monotonic()
+
+    def exigir_lugar_de_descarga(self) -> None:
+        """Antes de armar: como se arma una a la vez, al terminar el lugar sigue libre."""
+        self._olvidar_vencidas()
+        if len(self.descargando) >= MAXIMO_DESCARGANDO:
+            raise _no_disponible("Hay varias descargas en curso. Intenta de nuevo en un minuto.")
+
+    def pasar_a_descarga(self, empresa_id: UUID) -> Callable[[], None]:
+        """Del armado a la descarga. Devuelve cómo soltar ese lugar; si venció y ya es de otra exportación, no lo toca."""
+        self.en_cola.pop(empresa_id, None)
+        desde = time.monotonic()
+        self.descargando[empresa_id] = desde
 
         def soltar() -> None:
-            nonlocal libre
-            if not libre:
-                libre = True
-                self.activas.discard(empresa_id)
+            if self.descargando.get(empresa_id) == desde:
+                del self.descargando[empresa_id]
 
         return soltar
 
@@ -369,6 +390,9 @@ class ExportacionLista:
             self.archivo.close()
             self.al_cerrar()
 
+    def __del__(self) -> None:  # una respuesta que nunca se llegó a enviar
+        self.cerrar()
+
     def trozos(self) -> Iterator[bytes]:
         try:
             while trozo := self.archivo.read(TAMANO_TROZO):
@@ -406,10 +430,11 @@ async def exportar_empresa(motor: AsyncEngine, contexto: ContextoC7, sid: str | 
     if contexto.empresa_id is None or contexto.es_plataforma or contexto.usuario_id is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     turnos = _turnos()
-    soltar = turnos.tomar(contexto.empresa_id)
+    turnos.tomar(contexto.empresa_id)
     archivo: Any = None
     try:
         async with turnos.armar():
+            turnos.exigir_lugar_de_descarga()
             archivo = tempfile.TemporaryFile(prefix="abasto-exportacion-")  # noqa: SIM115 -- lo cierra `ExportacionLista`
             try:
                 async with asyncio.timeout(TIEMPO_TOTAL):
@@ -424,12 +449,14 @@ async def exportar_empresa(motor: AsyncEngine, contexto: ContextoC7, sid: str | 
                 raise _no_disponible(
                     "Tardamos demasiado en preparar tus datos. Intenta de nuevo; si se repite, escríbenos."
                 ) from None
-        tamano = archivo.tell()
-        archivo.seek(0)
-        dia = ahora.astimezone(ZONA_SANTIAGO).strftime("%Y-%m-%d")
-        return ExportacionLista(archivo, f"abasto-datos-empresa-{dia}.zip", tamano, conteo, soltar)
+            tamano = archivo.tell()
+            archivo.seek(0)
+            dia = ahora.astimezone(ZONA_SANTIAGO).strftime("%Y-%m-%d")
+            soltar = turnos.pasar_a_descarga(contexto.empresa_id)
+            return ExportacionLista(archivo, f"abasto-datos-empresa-{dia}.zip", tamano, conteo, soltar)
     except BaseException:
         if archivo is not None:
             archivo.close()
-        soltar()
         raise
+    finally:
+        turnos.en_cola.pop(contexto.empresa_id, None)
