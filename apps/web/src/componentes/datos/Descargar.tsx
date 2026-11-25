@@ -18,7 +18,7 @@ export function Descargar({ segundaClave, volver }: { segundaClave: boolean; vol
           </button>
         </div>
       </form>
-      <p className="sec">Con mucha historia puede tardar un par de minutos. La descarga queda en la auditoría de tu empresa.</p>
+      <p className="sec">Puede tardar hasta un minuto. Si no alcanza, o el archivo queda incompleto, intenta de nuevo; si se repite, escríbenos. La descarga queda en la auditoría de tu empresa.</p>
     </section>
   );
 }

@@ -10,3 +10,9 @@ export async function reportarError(error: unknown): Promise<void> {
   const solicitud = solicitudDeCabeceras(Object.fromEntries(await headers()));
   Sentry.captureException(error, { tags: solicitud ? { solicitud_id: solicitud } : {} });
 }
+
+/** Para `.catch`: manda la falla al monitoreo y sigue sin respuesta. */
+export async function reportarYSeguir(error: unknown): Promise<null> {
+  await reportarError(error);
+  return null;
+}

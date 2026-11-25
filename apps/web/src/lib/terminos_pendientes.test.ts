@@ -18,7 +18,7 @@ test.each([false, true])("RF-PLAT-007.CA3 · quien aceptó otra versión va a ac
     Response.json({ usuario: { id: "u", nombre: null, correo: "a@abasto.test", es_super_admin }, empresa_activa: null, empresa_sugerida_id: "e", empresas: [], terminos_pendientes: true, terminos_version_vigente: "2" }),
   );
   expect(await destinoTrasEntrar("c=1", new Headers(), { set: vi.fn(), get: () => undefined, delete: vi.fn() })).toBe(RUTA_ACEPTAR_TERMINOS);
-  expect(m.llamarAuth).not.toHaveBeenCalled();
+  expect(m.llamarAuth).toHaveBeenCalledTimes(es_super_admin ? 0 : 1); // abre su empresa para exportar o cancelar un borrado
 });
 
 test("RF-PLAT-007.CA3 · con una sesión ya abierta, la app y el panel también llevan a aceptar", () => {

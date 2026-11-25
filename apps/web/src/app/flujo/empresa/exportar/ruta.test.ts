@@ -7,7 +7,7 @@ vi.mock("../../../../lib/auth/servidor", () => ({ obtenerAuth: () => ({ config: 
 vi.mock("../../../../lib/auth/confirmar", () => ({ confirmarIdentidad: dobles.confirmar, TEXTO_SIN_SESION: "Tu sesión terminó." }));
 vi.mock("../../../../lib/flujo", () => ({ llamarApiCruda: dobles.cruda }));
 
-import { POST } from "./route";
+import { maxDuration, POST } from "./route";
 
 function pedir(campos: Record<string, string> = {}, origen: string | null = URL_WEB): Request {
   const cuerpo = new FormData();
@@ -52,12 +52,37 @@ describe("06 RF-SEG-032 · la descarga de los datos de la empresa", () => {
       new Response("PK", { headers: { "Content-Disposition": 'attachment; filename="a.zip"', "Content-Length": "2" } }),
     );
     const r = await POST(pedir());
-    expect(dobles.cruda).toHaveBeenCalledWith("empresa/exportar", { metodo: "POST" });
+    expect(dobles.cruda).toHaveBeenCalledWith("empresa/exportar", { metodo: "POST", senal: expect.any(AbortSignal) });
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toBe("application/zip");
     expect(r.headers.get("cache-control")).toBe("no-store");
     expect(r.headers.get("content-disposition")).toContain("a.zip");
     expect(await r.text()).toBe("PK");
+  });
+
+  it("si la API se demora o se corta, vuelve antes de que se acabe la función con un mensaje para reintentar", async () => {
+    vi.useFakeTimers();
+    dobles.cruda.mockImplementation((_r: string, o: { senal: AbortSignal }) => new Promise((_s, no) => o.senal.addEventListener("abort", () => no(o.senal.reason))));
+    const respuesta = POST(pedir({ volver: "/descargar-datos" }));
+    await vi.advanceTimersByTimeAsync(50_000);
+    vi.useRealTimers();
+    expect(maxDuration).toBe(60);
+    expect(error(await respuesta)).toContain("Intenta de nuevo en un minuto");
+    dobles.cruda.mockRejectedValue(new TypeError("fetch failed"));
+    expect(error(await POST(pedir()))).toContain("Intenta de nuevo");
+  });
+
+  it("con los encabezados ya recibidos, ese plazo no corta la descarga", async () => {
+    vi.useFakeTimers();
+    let senal: AbortSignal | undefined;
+    dobles.cruda.mockImplementation(async (_r: string, o: { senal: AbortSignal }) => {
+      senal = o.senal;
+      return new Response("PK");
+    });
+    await POST(pedir());
+    await vi.advanceTimersByTimeAsync(55_000);
+    vi.useRealTimers();
+    expect(senal?.aborted).toBe(false);
   });
 
   it("muestra el error de la API, o el genérico si no lo trae", async () => {

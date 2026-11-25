@@ -2,11 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { SinRespuesta } from "../../../componentes/acceso/SinRespuesta";
 import { Descargar } from "../../../componentes/datos/Descargar";
 import { llamarApi } from "../../../lib/api";
+import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../../lib/auth/segunda_clave";
 import { sesionActual } from "../../../lib/auth/sesion";
 import type { SesionApi } from "../../../lib/entrada";
 import { type Actor, puede } from "../../../lib/permisos";
+import { PLAZO_TOTAL_MS } from "../../../lib/plazo";
+import { reportarYSeguir } from "../../../lib/reportar";
+
+/** Segundos de la función en Vercel: cubre `PLAZO_TOTAL_MS`. */
+export const maxDuration = 60;
 
 export const metadata: Metadata = { title: "Descargar los datos de la empresa · Abasto" };
 
@@ -17,10 +24,12 @@ export default async function DescargarDatos({ searchParams }: { searchParams: P
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) redirect("/plataforma");
-  const s = await llamarApi<SesionApi>("/api/v1/sesion");
+  const s = await llamarApi<SesionApi>("/api/v1/sesion", { plazoMs: PLAZO_TOTAL_MS }).catch(reportarYSeguir);
+  if (!s) return <SinRespuesta ruta={RUTA} />;
   if (!s.ok || !s.datos.empresa_activa) redirect("/entrar/continuar");
   const empresa = s.datos.empresa_activa;
   if (empresa.estado === "por_eliminar") redirect("/empresa-por-eliminar");
+  if (debeActivarSegundaClave({ ...sesion, esAdministrador: puede("soporte.autorizar", empresa.rol as Actor) })) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`);
   const { error } = await searchParams;
   return (
     <>

@@ -4,16 +4,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { SinRespuesta } from "../../../componentes/acceso/SinRespuesta";
 import { CamposIdentidad } from "../../../componentes/datos/CamposIdentidad";
 import { Descargar } from "../../../componentes/datos/Descargar";
 import { llamarApi } from "../../../lib/api";
 import { confirmarIdentidad } from "../../../lib/auth/confirmar";
+import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../../lib/auth/segunda_clave";
 import { sesionActual } from "../../../lib/auth/sesion";
 import type { Eliminacion } from "../../../lib/eliminacion";
 import type { SesionApi } from "../../../lib/entrada";
 import { type Actor, puede } from "../../../lib/permisos";
+import { PLAZO_TOTAL_MS, presupuesto } from "../../../lib/plazo";
 import { fechaHora } from "../../../lib/plataforma";
 import { salir } from "../../(app)/acciones";
+import { reportarYSeguir } from "../../../lib/reportar";
+
+/** Segundos de la función en Vercel: cubre `PLAZO_TOTAL_MS`. */
+export const maxDuration = 60;
 
 export const metadata: Metadata = { title: "Empresa por eliminar · Abasto" };
 
@@ -28,7 +35,8 @@ async function cancelarBorrado(revision: number, datos: FormData) {
   "use server";
   const error = await confirmarIdentidad(datos);
   if (error !== null) conError(error);
-  const r = await llamarApi<Eliminacion>("/api/v1/empresa/cancelar_eliminacion", { metodo: "POST", revision, idempotencia: randomUUID() });
+  const r = await llamarApi<Eliminacion>("/api/v1/empresa/cancelar_eliminacion", { metodo: "POST", revision, idempotencia: randomUUID(), plazoMs: PLAZO_TOTAL_MS }).catch(reportarYSeguir);
+  if (!r) conError("Abasto no alcanzó a responder. Intenta de nuevo en un minuto; si el borrado ya se canceló, vas a llegar a Inicio.");
   if (!r.ok) conError(r.error.mensaje);
   redirect("/inicio");
 }
@@ -38,13 +46,18 @@ export default async function EmpresaPorEliminar({ searchParams }: { searchParam
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) redirect("/plataforma");
-  const s = await llamarApi<SesionApi>("/api/v1/sesion");
+  const queda = presupuesto();
+  const s = await llamarApi<SesionApi>("/api/v1/sesion", { plazoMs: queda() }).catch(reportarYSeguir);
+  if (!s) return <SinRespuesta ruta={RUTA} />;
   if (!s.ok || !s.datos.empresa_activa) redirect("/entrar?error=sesion");
   const empresa = s.datos.empresa_activa;
   if (empresa.estado !== "por_eliminar") redirect("/inicio");
+  if (debeActivarSegundaClave({ ...sesion, esAdministrador: puede("soporte.autorizar", empresa.rol as Actor) })) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`);
   const { error } = await searchParams;
   const esAdmin = puede("empresa.borrado_cancelar", empresa.rol as Actor);
-  const r = esAdmin ? await llamarApi<Eliminacion>("/api/v1/empresa/eliminacion") : null;
+  const r = esAdmin ? await llamarApi<Eliminacion>("/api/v1/empresa/eliminacion", { plazoMs: queda() }).catch(reportarYSeguir) : undefined;
+  if (r === null) return <SinRespuesta ruta={RUTA} />;
+  if (r && !r.ok && r.error.codigo === "SEGUNDO_FACTOR_REQUERIDO") redirect("/entrar?error=sesion"); // la sesión no verificó el código
   return (
     <>
       <h1>

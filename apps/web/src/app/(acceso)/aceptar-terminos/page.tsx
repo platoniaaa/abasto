@@ -1,14 +1,21 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { SinRespuesta } from "../../../componentes/acceso/SinRespuesta";
+import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../../lib/auth/segunda_clave";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { fechaLarga, VERSION_LEGAL } from "../../../legal/modelo";
 import { llamarApi } from "../../../lib/api";
 import type { SesionApi } from "../../../lib/entrada";
 import { type Actor, puede } from "../../../lib/permisos";
+import { PLAZO_TOTAL_MS } from "../../../lib/plazo";
 import { VERSIONES } from "../../../legal/versiones";
 import { salir } from "../../(app)/acciones";
 import { aceptar } from "./acciones";
+import { reportarYSeguir } from "../../../lib/reportar";
+
+/** Segundos de la función en Vercel: cubre `PLAZO_TOTAL_MS`. */
+export const maxDuration = 60;
 
 const ERRORES: Record<string, string> = {
   falta: "Para seguir tienes que aceptar los términos y la política de privacidad.",
@@ -21,12 +28,14 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
   if (!sesion) redirect("/entrar");
   const { error } = await searchParams;
   // Se muestra y se acepta la versión que rige en la API; esta web puede traer ya una posterior, o todavía no traer la nueva.
-  const r = await llamarApi<SesionApi>("/api/v1/sesion");
+  const r = await llamarApi<SesionApi>("/api/v1/sesion", { plazoMs: PLAZO_TOTAL_MS }).catch(reportarYSeguir);
+  if (!r) return <SinRespuesta ruta="/aceptar-terminos" />;
   if (!r.ok) redirect("/entrar?error=sesion");
   const vigente = VERSIONES[r.datos.terminos_version_vigente];
   if (!vigente) return <p role="alert">Estamos publicando una versión nueva de los términos. Vuelve a cargar esta página en unos minutos.</p>;
   const [terminos, privacidad] = vigente.version === VERSION_LEGAL ? ["/terminos", "/privacidad"] : Array(2).fill(`/versiones-legales/${vigente.version}`);
   const empresa = r.datos.empresa_activa;
+  const faltaSegundaClave = empresa && debeActivarSegundaClave({ ...sesion, esAdministrador: puede("soporte.autorizar", empresa.rol as Actor) });
   return (
     <>
       <h1>Un paso antes de seguir</h1>
@@ -71,6 +80,12 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
           </>
         )}
         <Link href="/eliminar-cuenta">eliminar tu cuenta</Link>.
+        {faltaSegundaClave && (
+          <>
+            {" "}
+            Antes te pediremos <Link href={`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`}>activar tu segunda clave</Link>.
+          </>
+        )}
       </p>
     </>
   );

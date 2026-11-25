@@ -9,33 +9,29 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
-import { sesionActual } from "../../../lib/auth/sesion";
-import { AVISO_OTRO_CORREO } from "../../../lib/aviso_invitacion";
 import { type SesionApi, seguirTrasEntrar } from "../../../lib/entrada";
-import { COOKIE_INVITACION, invitacionDeLaPersona } from "../../../lib/invitacion";
+import { presupuesto } from "../../../lib/plazo";
+import { reportarYSeguir } from "../../../lib/reportar";
 
 export async function aceptar(datos: FormData) {
   if (datos.get("terminos") !== "si") redirect("/aceptar-terminos?error=falta");
-  const sesion = await llamarApi<SesionApi>("/api/v1/sesion");
+  const queda = presupuesto();
+  const sesion = await llamarApi<SesionApi>("/api/v1/sesion", { plazoMs: queda() }).catch(reportarYSeguir);
+  if (!sesion) redirect("/aceptar-terminos?error=api");
   if (!sesion.ok) redirect("/entrar?error=sesion");
   if (sesion.datos.terminos_pendientes) {
     const r = await llamarApi("/api/v1/usuarios/yo/aceptar_terminos", {
       metodo: "POST",
       cuerpo: { terminos_version: String(datos.get("version") ?? "") },
       idempotencia: randomUUID(),
-    });
+      plazoMs: queda(),
+    }).catch(reportarYSeguir);
+    if (!r) redirect("/aceptar-terminos?error=api");
     if (!r.ok) redirect(`/aceptar-terminos?error=${r.error.codigo === "VALIDACION" ? "version" : "api"}`);
   }
   const cabeceras = new Headers(await headers());
   const galletas = await cookies();
-  // Quien estaba en una empresa que todavía puede abrir vuelve a ella, salvo que una invitación suya la lleve a otra parte. Si perdió esa
-  // membresía (`empresa_activa` nula), el camino del ingreso elige otra de sus empresas.
-  if (sesion.datos.empresa_activa && !sesion.datos.usuario.es_super_admin) {
-    const persona = await sesionActual();
-    const invitacion = persona ? await invitacionDeLaPersona(galletas.get(COOKIE_INVITACION)?.value, persona) : null;
-    if (invitacion?.tipo === "suya") redirect(invitacion.destino);
-    if (invitacion?.tipo === "ajena") galletas.delete(COOKIE_INVITACION);
-    redirect(invitacion?.tipo === "ajena" && invitacion.deOtroCorreo ? `/inicio?aviso=${AVISO_OTRO_CORREO}` : "/inicio");
-  }
-  redirect(await seguirTrasEntrar(cabeceras.get("cookie") ?? "", cabeceras, galletas));
+  // Quien tenía una empresa abierta vuelve a ella y quien perdió esa membresía sigue en otra de las suyas, salvo que una invitación suya la
+  // lleve a otra parte: lo decide el camino del ingreso.
+  redirect(await seguirTrasEntrar(cabeceras.get("cookie") ?? "", cabeceras, galletas, queda));
 }

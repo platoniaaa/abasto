@@ -129,13 +129,13 @@ export const REFRESCO_PUBLICO_S = 300;
  * Las rutas públicas de la API (hoy solo `GET /api/v1/precios`): sin sesión ni cabeceras de la persona, así que la respuesta es igual
  * para todos y se puede guardar. `null` si no hay nada guardado y la API no responde en el plazo: la página se arma sin esos datos.
  */
-export async function llamarApiPublica<T>(ruta: "/api/v1/precios"): Promise<T | null> {
+export async function llamarApiPublica<T>(ruta: "/api/v1/precios", plazoMs = PLAZO_PUBLICO_MS): Promise<T | null> {
   try {
     const { config } = obtenerAuth();
     const respuesta = await fetch(`${config.urlApi}${ruta}`, {
       headers: { Accept: "application/json" },
       next: { revalidate: REFRESCO_PUBLICO_S },
-      signal: AbortSignal.timeout(PLAZO_PUBLICO_MS),
+      signal: AbortSignal.timeout(plazoMs),
     });
     return respuesta.ok ? ((await respuesta.json()) as T) : null;
   } catch {

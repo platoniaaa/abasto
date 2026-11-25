@@ -79,7 +79,7 @@ describe("la cookie de una invitación no desvía por sí sola", () => {
   it("/aceptar-terminos", async () => {
     const accion = accionDe(await AceptarTerminos(sinBusqueda));
     await expect(accion(datos({ terminos: "si" }))).rejects.toThrow("REDIRECT:/inicio");
-    expect(seguirTrasEntrar.mock.calls[0]).toHaveLength(3);
+    expect(seguirTrasEntrar.mock.calls[0]!.slice(3)).toEqual([expect.any(Function)]); // solo el plazo: ninguna invitación
   });
 
   it("/entrar/continuar", async () => {
