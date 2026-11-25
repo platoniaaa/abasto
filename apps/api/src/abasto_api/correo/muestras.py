@@ -42,6 +42,28 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
     "ya_tienes_cuenta": {"enlace_entrar": f"{_WEB}/entrar", "enlace_recuperar": f"{_WEB}/recuperar-contrasena"},
     "contrasena_cambiada": {"nombre": "Ana", "enlace_recuperar": f"{_WEB}/recuperar-contrasena"},
     "cuenta_eliminada": {"nombre": "Ana"},
+    "borrado_programado": {
+        "nombre": "Ana",
+        "empresa": _EMPRESA,
+        "fecha": "08-12-2026 10:00",
+        "dias_respaldo": "30",
+        "enlace": f"{_WEB}/empresa-por-eliminar",
+    },
+    "borrado_recordatorio": {
+        "nombre": "Ana",
+        "empresa": _EMPRESA,
+        "fecha": "08-12-2026 10:00",
+        "dias_respaldo": "30",
+        "enlace": f"{_WEB}/empresa-por-eliminar",
+    },
+    "borrado_cancelado": {"nombre": "Ana", "empresa": _EMPRESA, "enlace": f"{_WEB}/inicio"},
+    "empresa_eliminada": {
+        "nombre": "Ana",
+        "empresa": _EMPRESA,
+        "fecha": "08-12-2026 10:00",
+        "cuenta": "Tu cuenta de Abasto también se eliminará, porque solo pertenece a esta empresa.",
+        "dias_respaldo": "30",
+    },
     "bloqueo_por_intentos": {"minutos": "15", "enlace_recuperar": f"{_WEB}/recuperar-contrasena"},
     "oc_proveedor": {
         "proveedor": "Distribuidora Andes Ltda.",

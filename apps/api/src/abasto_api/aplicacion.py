@@ -47,6 +47,7 @@ from abasto_api.rutas import (
     compras,
     conectores,
     correos_persona,
+    datos_empresa,
     empresa,
     invitaciones,
     membresias,
@@ -280,6 +281,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(invitaciones.enrutador)
     enrutador.include_router(membresias.enrutador)
     enrutador.include_router(empresa.enrutador)
+    enrutador.include_router(datos_empresa.enrutador)
     enrutador.include_router(sucursales.enrutador)
     enrutador.include_router(compras.enrutador)
     enrutador.include_router(cargas.enrutador)
@@ -291,6 +293,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(onboarding.enrutador)
     enrutador.include_router(enrutador_de_plataforma())
     enrutador.include_router(panel_fundador.enrutador)
+    enrutador.include_router(datos_empresa.enrutador_panel)
     enrutador.include_router(plan_y_soporte.enrutador)
     enrutador.include_router(agenda.enrutador)
     enrutador.include_router(agenda.enrutador_panel)

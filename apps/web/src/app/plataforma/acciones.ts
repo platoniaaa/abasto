@@ -223,6 +223,31 @@ export async function reactivarEmpresa(empresaId: string, revision: number) {
   volver(`/plataforma/empresas/${empresaId}`, r, "Empresa reactivada.");
 }
 
+/** Programar el borrado a pedido escrito de la empresa (01 RF-ADM-021), con el código del fundador. */
+export async function programarBorradoEmpresa(empresaId: string, revision: number, datos: FormData) {
+  const destino = `/plataforma/empresas/${empresaId}`;
+  await exigirCodigo(datos, destino);
+  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/solicitar_eliminacion`, {
+    metodo: "POST",
+    revision,
+    idempotencia: randomUUID(),
+    cuerpo: {
+      confirmacion_nombre: String(datos.get("confirmacion_nombre") ?? ""),
+      motivo: texto(datos, "motivo") ?? "",
+      referencia_pedido_escrito: texto(datos, "referencia_pedido_escrito") ?? "",
+    },
+  });
+  volver(destino, r, "Borrado programado. Les avisamos a los Administradores.");
+}
+
+/** Cancelar el borrado dentro del plazo (01 RF-PLAT-082): la empresa vuelve a como estaba. */
+export async function cancelarBorradoEmpresa(empresaId: string, revision: number, datos: FormData) {
+  const destino = `/plataforma/empresas/${empresaId}`;
+  await exigirCodigo(datos, destino);
+  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/cancelar_eliminacion`, { metodo: "POST", revision, idempotencia: randomUUID() });
+  volver(destino, r, "Borrado cancelado. Les avisamos a los Administradores.");
+}
+
 /** Bajar de plan o cambiar las condiciones: plan asignado nuevo, auditado `empresa.condiciones_cambiadas`. */
 export async function cambiarPlanEmpresa(empresaId: string, datos: FormData) {
   const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/plan`, {

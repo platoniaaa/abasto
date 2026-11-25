@@ -37,7 +37,7 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
   if (sesion.empresaActivaId) redirect("/inicio");
   const estado = await llamarApi<SesionApi>("/api/v1/sesion");
   if (estado.ok && estado.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS);
-  // Ya pertenece a una empresa, pero esta sesión no la abrió: la ruta de entrada la activa y lleva a Inicio.
+  // Ya pertenece a una empresa, pero esta sesión no la abrió (o la que tenía activa se eliminó): la ruta de entrada la activa y lleva a Inicio.
   if (estado.ok && estado.datos.empresas.length > 0) redirect("/entrar/continuar");
   const galletas = await cookies();
   const { aviso, invitacion: alEntrar } = await searchParams;

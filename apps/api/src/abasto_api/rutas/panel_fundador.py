@@ -27,6 +27,7 @@ from abasto_api.canales.estado import ESTADO
 from abasto_api.canales.mensajeria import AMBIENTES_SIMULADOS
 from abasto_api.controles import dependencias_de_plataforma
 from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea
+from abasto_api.empresas import eliminacion
 from abasto_api.empresas.datos import rut_o_error
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -128,6 +129,7 @@ async def listar_empresas(
 ) -> dict[str, Any]:
     """01 RF-ADM-002: empresas con plan, estado, uso frente a límite, solicitud, alertas y soporte vigente."""
     await resumen.refrescar_todos(solicitud.app.state.motores.api, _identidad(solicitud).contexto.solicitud_id)
+    await eliminacion.alertar_atrasados_sin_fallar(solicitud.app.state.motores.api, _identidad(solicitud).contexto.solicitud_id)
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         datos = await panel.listar_empresas(
             sesion,

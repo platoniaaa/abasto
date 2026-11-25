@@ -25,7 +25,7 @@ guardan datos de referencia de la plataforma.
 | `usuario.nombre` | Nombre de la persona | Mostrar quién hizo qué | Se anonimiza al borrar la cuenta o la empresa (01 RF-PLAT-008; 06 RF-SEG-028) |
 | `usuario.correo_cambiado_en` | Fecha del último cambio de correo asistido | Para entrar, avisar y mostrar quién hizo qué tras un cambio de correo | Se anonimiza al borrar la cuenta o la empresa (01 RF-PLAT-008; 06 RF-SEG-028) |
 | `empresa.razon_social` | Razón social de la pyme | Identificar la empresa y facturar en el plan Pago | Se anula al quedar la empresa `eliminada` (06 RF-SEG-028.CA3) |
-| `empresa.nombre_fantasia` | Nombre visible de la pyme | Identificar la empresa y facturar en el plan Pago | Se anula al quedar la empresa `eliminada` (06 RF-SEG-028.CA3) |
+| `empresa.nombre_fantasia` | Nombre visible de la pyme | Identificar la empresa y facturar en el plan Pago | Se reemplaza por «Empresa eliminada» al quedar la empresa `eliminada` (06 RF-SEG-028.CA3) |
 | `empresa.rut` | RUT de la pyme | Identificar la empresa y facturar en el plan Pago | Se anula al quedar la empresa `eliminada` (06 RF-SEG-028.CA3) |
 | `empresa.correo_oc_pausado_en` | Fecha desde la que se pausó el envío de órdenes de compra por correo | Que el envío por correo respete la pausa de la empresa (04 RF-COM-024.CA4) | Se anula al quedar la empresa `eliminada` (06 RF-SEG-028.CA3); no es dato de una persona |
 | `sucursal.nombre` | Nombre de un local de la empresa | Identificar la sucursal en pantallas, órdenes y avisos | Mientras la empresa exista; se borran con ella (06 RF-SEG-028) |

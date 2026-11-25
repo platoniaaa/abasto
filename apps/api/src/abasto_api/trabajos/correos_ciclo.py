@@ -35,7 +35,7 @@ from abasto_api.bd.adaptador import sesion_de_empresa, sesion_de_plataforma
 from abasto_api.correo.adaptador import AdaptadorCorreo, crear_adaptador_correo
 from abasto_api.correo.ciclo import MAX_INTENTOS, PLAZO_TOMA_MINUTOS, EnvioCiclo, ResultadoCiclo, enviar_del_ciclo
 from abasto_api.correo.opciones import OpcionesCorreo
-from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea
+from abasto_api.correo.plantillas import CATEGORIA_OPCIONAL, ZONA_SANTIAGO, limpiar_linea, texto_de_instante
 from abasto_api.correo.programacion import (
     DIAS_DISPOSITIVO,
     HORA_RESUMEN_MATUTINO,
@@ -65,7 +65,15 @@ CANALES_CON_MENSAJERIA: Final = ("whatsapp", "teams")
 ESPERA_REINTENTO_EVENTO: Final = (PLAZO_TOMA_MINUTOS + 5) * 60
 """Segundos entre ejecuciones de `correo.evento`: más que el plazo de toma, para que la fila pendiente se pueda retomar."""
 POR_REINTENTAR: Final = frozenset({ResultadoCiclo.PENDIENTE, ResultadoCiclo.EN_CURSO})
-Evento = Literal["prueba_iniciada", "contratacion_transferencia", "transferencia_corregida", "pago_recibido", "nuevo_dispositivo"]
+Evento = Literal[
+    "prueba_iniciada",
+    "contratacion_transferencia",
+    "transferencia_corregida",
+    "pago_recibido",
+    "nuevo_dispositivo",
+    "borrado_programado",
+    "borrado_cancelado",
+]
 
 _REGISTRO = obtener_registrador("trabajador")
 
@@ -233,8 +241,8 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
     """Lo que toca mandar hoy a la empresa del contexto. Solo decide; no manda nada."""
     hoy = fecha_local(ahora)
     empresa = (await sesion.execute(_EMPRESA)).first()
-    if empresa is None or empresa.estado == "eliminada":
-        return []
+    if empresa is None or empresa.estado in ("por_eliminar", "eliminada"):
+        return []  # 01 RF-PLAT-080.CA8: por eliminar, solo salen los avisos obligatorios de su borrado
     nombre_empresa = str(empresa.nombre_fantasia)
     admins = await administradores(sesion)
     envios: list[EnvioCiclo] = []
@@ -329,6 +337,8 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
                     "enlace": f"{web}/inicio",
                 }
                 envios.append(_envio(empresa_id, persona, "resumen_matutino", hoy.isoformat(), datos))
+    if empresa.estado != "activa":  # suspendida: solo lo que siempre llega (01 RF-PLAT-080.CA3)
+        return [e for e in envios if e.plantilla not in CATEGORIA_OPCIONAL]
     return envios
 
 
@@ -524,6 +534,50 @@ async def envios_de_dispositivo(sesion: AsyncSession, argumentos: ArgumentosEven
     return [_envio(None, persona, "nuevo_dispositivo", etapa, datos, "usuario", persona.id)]
 
 
+DIAS_RECORDATORIO_BORRADO: Final = 3
+"""Cuántos días antes del borrado se recuerda que todavía se puede cancelar."""
+_BORRADO = text(
+    "SELECT nombre_fantasia, estado, eliminacion_pedida_en, eliminacion_programada_en, eliminacion_cancelada_en, "
+    "eliminacion_programada_en > now() AS a_tiempo, "
+    "eliminacion_programada_en <= now() + make_interval(days => :dias) AS recordar, "
+    "eliminacion_cancelada_en > now() - interval '7 days' AS cancelado_hace_poco, "
+    "(app.configuracion_vigente('retencion_respaldo_dias_corridos') #>> '{}')::int AS dias_respaldo "
+    "FROM abasto.empresa WHERE id = app.empresa_actual()"
+)
+
+
+async def envios_del_borrado(sesion: AsyncSession, empresa_id: UUID, web: str) -> list[EnvioCiclo]:
+    """Los avisos que corresponden al borrado de la empresa del contexto: programado, recordatorio o cancelado.
+
+    Salen de las columnas de la empresa y no de un mensaje en la cola: los pide la API al confirmar y los repite cada hora
+    `empresa.eliminar`, así que un aviso no se pierde aunque la cola o el proveedor fallen. La clave de `envio_correo` (el
+    instante del pedido, de la fecha o de la cancelación) evita repetirlos. Van a todos los Administradores (01 RF-PLAT-081.CA4).
+    """
+    fila = (await sesion.execute(_BORRADO, {"dias": DIAS_RECORDATORIO_BORRADO})).first()
+    if fila is None:
+        return []
+    comunes = {"empresa": str(fila.nombre_fantasia)}
+    pendientes: list[tuple[str, str, dict[str, str]]] = []
+    if fila.estado == "por_eliminar" and fila.a_tiempo:
+        datos = comunes | {
+            "fecha": texto_de_instante(fila.eliminacion_programada_en),
+            "dias_respaldo": str(fila.dias_respaldo),
+            "enlace": f"{web}/empresa-por-eliminar",
+        }
+        pendientes.append(("borrado_programado", fila.eliminacion_pedida_en.isoformat(), datos))
+        if fila.recordar:
+            pendientes.append(("borrado_recordatorio", fila.eliminacion_programada_en.isoformat(), datos))
+    elif fila.estado in ("activa", "suspendida") and fila.cancelado_hace_poco:
+        datos = comunes | {"enlace": f"{web}/inicio"}
+        pendientes.append(("borrado_cancelado", fila.eliminacion_cancelada_en.isoformat(), datos))
+    admins = await administradores(sesion)
+    return [
+        _envio(empresa_id, a, plantilla, etapa, {"nombre": a.nombre} | datos)
+        for plantilla, etapa, datos in pendientes
+        for a in admins
+    ]
+
+
 async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, web: str) -> list[EnvioCiclo]:
     """Lo que manda un evento de empresa, leído en la empresa del trabajo (contexto de sistema)."""
     empresa_id = argumentos.empresa_id
@@ -542,6 +596,9 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
             return []
         datos = {"nombre": persona.nombre, "empresa": nombre_empresa, "vence": _fecha(vence_prueba), "enlace": f"{web}/inicio"}
         return [_envio(empresa_id, persona, "bienvenida_prueba", "inicio", datos)]
+    if argumentos.evento in ("borrado_programado", "borrado_cancelado"):
+        # Si el estado ya cambió, el aviso dejó de ser cierto y no sale.
+        return [e for e in await envios_del_borrado(sesion, empresa_id, web) if e.plantilla == argumentos.evento]
     solicitud = (await sesion.execute(_SOLICITUD, {"id": argumentos.referencia_id})).first()
     if solicitud is None:
         return []

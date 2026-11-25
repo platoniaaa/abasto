@@ -71,7 +71,16 @@ Con `RESPALDO_ARCHIVOS_ORIGEN` (`s3://depósito/prefijo` con una credencial de s
 ella el cron falla en vez de usar la misma; o una carpeta local), el mismo cron
 empaqueta los archivos, los cifra con la misma clave pública y los sube al prefijo `archivos/` (o a `RESPALDO_ARCHIVOS_DESTINO`).
 
+## Empresas borradas y respaldos
+
+Un respaldo anterior a un borrado todavía trae los datos de esa empresa hasta que vence (30 días). Si alguna vez se restaura uno en
+producción, antes de abrir la web: anota las filas `empresa.eliminada` de `abasto.auditoria` de la base que se reemplaza y vuelve a
+borrar esas empresas. Las que en el respaldo ya estaban `por_eliminar` con el plazo vencido las borra solo el trabajador
+(`empresa.eliminar`, cada hora); las demás hay que programarlas otra vez.
+
 ## Pendiente (TODO(definitiva))
+
+- Dejar `borrados/{empresa_id}.json` en el bucket al borrar una empresa, para no depender de la base reemplazada (06 RF-SEG-028.CA5).
 
 - Copiar solo los objetos nuevos o cambiados desde la corrida anterior (RF-OPS-007.CA3); hoy se copian todos.
 - Correr las pruebas de aislamiento sobre la copia restaurada (RF-OPS-008.CA2).

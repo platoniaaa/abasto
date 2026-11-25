@@ -1,0 +1,14 @@
+Asunto: Falta poco: el 08-12-2026 10:00 se borran los datos de Ferretería Los Aromos SpA
+
+Hola Ana:
+
+El 08-12-2026 10:00 se borran los datos de Ferretería Los Aromos SpA. Después no se puede deshacer; las copias de respaldo vencen solas a más tardar 30 días después.
+
+Todavía puedes descargar los datos o cancelar el borrado aquí:
+http://localhost:3040/empresa-por-eliminar
+
+Equipo Abasto
+
+--
+Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto.
+Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad.

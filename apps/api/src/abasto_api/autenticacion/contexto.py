@@ -327,6 +327,10 @@ _RUTAS_CON_PRUEBA_VENCIDA: tuple[str, ...] = (
     "/api/v1/solicitudes_plan_pago",
     "/api/v1/accesos_soporte",
     "/api/v1/notificaciones",  # marcar leído lo propio no cambia datos de la empresa
+    # Con la prueba vencida también se puede uno llevar sus datos e irse (06 RF-SEG-032; 01 RF-PLAT-081 y 082).
+    "/api/v1/empresa/exportar",
+    "/api/v1/empresa/solicitar_eliminacion",
+    "/api/v1/empresa/cancelar_eliminacion",
     "/api/v1/reunion_puesta_en_marcha",  # quien contrató con la prueba vencida agenda su reunión (01 RF-PLAT-074)
 )
 MENSAJE_PRUEBA_VENCIDA = (

@@ -145,3 +145,37 @@ def test_roles_del_evento_salen_del_catalogo() -> None:
     assert _roles_del_evento("oc.por_aprobar") == (["administrador"], False)
     assert _roles_del_evento("ia.tope_alcanzado") == (["administrador"], True)
     assert _roles_del_evento("oc.envio_fallido") == (None, False)
+
+
+@pytest.mark.bd
+async def test_empresa_no_activa_solo_recibe_lo_obligatorio_y_solo_sus_administradores(escenario: Any, tmp_path: Path) -> None:
+    """01 RF-PLAT-080.CA3: el push ya encolado se vuelve a comprobar al enviar, igual que el correo."""
+    a = escenario.a
+    await suscribir(escenario, a.id, a.admin1, "https://push.invalid/local/admin")
+    await suscribir(escenario, a.id, a.comprador, "https://push.invalid/local/compra", "comprador")
+    avisos = {}
+    for usuario, evento in ((a.admin1, "oc.por_aprobar"), (a.admin1, "empresa.suspendida"), (a.comprador, "oc.envio_fallido")):
+        avisos[(usuario, evento)] = fila(
+            escenario.admin,
+            "INSERT INTO abasto.notificacion (empresa_id, usuario_id, evento, texto, requiere_correo) "
+            "VALUES (%s, %s, %s, 'Aviso', false) RETURNING id",
+            a.id,
+            usuario,
+            evento,
+        )[0]
+    llevar = {
+        "suspendida": "estado = 'suspendida', motivo_suspension = 'falta_de_pago'",
+        "por_eliminar": "estado = 'por_eliminar', estado_antes_de_eliminar = 'activa', "
+        "eliminacion_programada_en = now() + interval '14 days'",
+    }
+    for cambio in llevar.values():  # suspendida, y de ahí por eliminar
+        ejecutar_sql(escenario.admin, f"UPDATE abasto.empresa SET {cambio} WHERE id = %s", a.id)  # noqa: S608
+        enviados = {}
+        for (usuario, evento), aviso in avisos.items():
+            cuenta = await enviar_push(escenario.motores.trabajador, PushSimulado(tmp_path), a.id, aviso, "t")
+            enviados[(usuario, evento)] = cuenta["enviados"]
+        assert enviados == {
+            (a.admin1, "oc.por_aprobar"): 0,
+            (a.admin1, "empresa.suspendida"): 1,
+            (a.comprador, "oc.envio_fallido"): 0,
+        }

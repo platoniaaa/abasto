@@ -14,6 +14,7 @@ export type SesionApi = {
   empresa_activa: {
     id: string;
     nombre_fantasia: string;
+    estado?: "activa" | "suspendida" | "por_eliminar";
     rol: string;
     plan_codigo: string;
     /** La prueba de 30 días (decisión del fundador, 17-11-2026). */
