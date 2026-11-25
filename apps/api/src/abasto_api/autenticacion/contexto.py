@@ -68,9 +68,13 @@ RUTAS_CON_TERMINOS_PENDIENTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/v1/sesion"),
         ("POST", "/api/v1/usuarios/yo/aceptar_terminos"),
         ("POST", "/api/v1/usuarios/yo/eliminar"),
+        ("GET", "/api/v1/empresa/eliminacion"),
+        ("POST", "/api/v1/empresa/cancelar_eliminacion"),
+        ("POST", "/api/v1/empresa/exportar"),
     }
 )
-"""Las únicas rutas que responden aunque los términos estén pendientes (07 RF-API-002.CA5)."""
+"""Las únicas rutas que responden aunque los términos estén pendientes (07 RF-API-002.CA5): quien no acepta una versión nueva
+puede irse, llevarse los datos de su empresa y cancelar un borrado antes de que venza el plazo."""
 
 _REGISTRO = logging.getLogger("abasto_api.autenticacion.contexto")
 _AccionPlataforma: Final = "plataforma.panel"
@@ -592,13 +596,17 @@ async def contexto_de_empresa(solicitud: Request) -> ContextoSolicitud:
 
 
 def contexto_de_empresa_admitiendo(
-    estados: Mapping[EstadoEmpresa, frozenset[str]],
+    estados: Mapping[EstadoEmpresa, frozenset[str]], *, terminos_pendientes: bool = False
 ) -> Callable[[Request], Awaitable[ContextoSolicitud]]:
-    """Como `contexto_de_empresa`, y admite además esos estados de la empresa para esos roles (07 RF-API-002.CA6)."""
+    """Como `contexto_de_empresa`, y admite además esos estados de la empresa para esos roles (07 RF-API-002.CA6).
+
+    Con `terminos_pendientes` no exige los términos: solo para `RUTAS_CON_TERMINOS_PENDIENTES`.
+    """
 
     async def dependencia(solicitud: Request) -> ContextoSolicitud:
-        return await _resolver(solicitud, "empresa", admitir=estados)
+        return await _resolver(solicitud, "empresa", terminos_pendientes=terminos_pendientes, admitir=estados)
 
+    dependencia.admite_terminos_pendientes = terminos_pendientes  # type: ignore[attr-defined]
     return dependencia
 
 

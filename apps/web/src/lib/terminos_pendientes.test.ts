@@ -25,6 +25,14 @@ test("RF-PLAT-007.CA3 · con una sesión ya abierta, la app y el panel también 
   for (const ruta of ["(app)/layout.tsx", "plataforma/layout.tsx", "(acceso)/invitacion/[token]/page.tsx"]) expect(fuente(ruta), ruta).toContain("RUTA_ACEPTAR_TERMINOS");
 });
 
+test("RF-PLAT-082.CA1 · una empresa por eliminar llega a cancelar y descargar sin aceptar la versión nueva", () => {
+  const marco = fuente("(app)/layout.tsx");
+  expect(marco.indexOf('redirect("/empresa-por-eliminar")')).toBeGreaterThan(-1);
+  expect(marco.indexOf('redirect("/empresa-por-eliminar")')).toBeLessThan(marco.indexOf("redirect(RUTA_ACEPTAR_TERMINOS)"));
+  for (const ruta of ["empresa-por-eliminar", "descargar-datos", "eliminar-cuenta"]) expect(fuente(`(acceso)/${ruta}/page.tsx`)).not.toContain("terminos_pendientes");
+  for (const enlace of ["/empresa-por-eliminar", "/descargar-datos"]) expect(fuente("(acceso)/aceptar-terminos/page.tsx")).toContain(`href="${enlace}"`);
+});
+
 test("la pantalla de aceptar toma la versión, la fecha y los cambios de los datos de la versión, sin decir «actualizamos» a una cuenta nueva", () => {
   const pagina = fuente("(acceso)/aceptar-terminos/page.tsx");
   for (const dato of ["vigente.version", "vigente.vigente_desde", "vigente.cambios"]) expect(pagina).toContain(dato);

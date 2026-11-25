@@ -101,11 +101,12 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   }
   if (!sesion.empresaActivaId) redirect("/crear-empresa");
   const datos = await llamarApi<SesionApi>("/api/v1/sesion");
+  // 01 RF-PLAT-082.CA1: por eliminar, la única pantalla es la de cancelación (con la descarga de los datos). Antes que los términos:
+  // el plazo corre y cancelar no exige aceptar una versión nueva (07 RF-API-002.CA5).
+  if (datos.ok && datos.datos.empresa_activa?.estado === "por_eliminar") redirect("/empresa-por-eliminar");
   if (datos.ok && datos.datos.terminos_pendientes) redirect(RUTA_ACEPTAR_TERMINOS); // 01 RF-PLAT-007.CA3
   if (!datos.ok || !datos.datos.empresa_activa) redirect("/entrar?error=sesion");
   const empresa: EmpresaConFunciones = datos.datos.empresa_activa;
-  // 01 RF-PLAT-082.CA1: por eliminar, la única pantalla es la de cancelación (con la descarga de los datos).
-  if (empresa.estado === "por_eliminar") redirect("/empresa-por-eliminar");
   const esAdmin = puede("soporte.autorizar", empresa.rol as Actor);
   // Antes de pedirle nada más a la API: sin la segunda clave, la API responde SEGUNDO_FACTOR_REQUERIDO a un Administrador (B10).
   if (debeActivarSegundaClave({ ...sesion, esAdministrador: esAdmin })) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`);

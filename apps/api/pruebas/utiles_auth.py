@@ -156,6 +156,14 @@ def usa_dependencia(app: FastAPI, metodo: str, ruta: str, *dependencias: Callabl
     raise LookupError(f"no hay ruta {metodo} {ruta}")
 
 
+def admite_terminos_pendientes(app: FastAPI, metodo: str, ruta: str) -> bool:
+    """`True` si la ruta es de empresa y su contexto no exige los términos (`contexto_de_empresa_admitiendo`)."""
+    for objeto, verbo in _rutas_con_metodo(app):
+        if (verbo, objeto.path) == (metodo, ruta):
+            return any(getattr(d, "admite_terminos_pendientes", False) for d in _dependencias_de(objeto.dependant))
+    raise LookupError(f"no hay ruta {metodo} {ruta}")
+
+
 def montar_ruta_con_cuerpo(app: FastAPI, ruta: str, modelo: type[BaseModel]) -> None:
     """Agrega a `app` un `POST` en `ruta` cuyo cuerpo es `modelo` (para probar el detector de entradas con contexto)."""
 

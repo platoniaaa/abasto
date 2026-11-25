@@ -5,6 +5,7 @@ import { sesionActual } from "../../../lib/auth/sesion";
 import { fechaLarga, VERSION_LEGAL } from "../../../legal/modelo";
 import { llamarApi } from "../../../lib/api";
 import type { SesionApi } from "../../../lib/entrada";
+import { type Actor, puede } from "../../../lib/permisos";
 import { VERSIONES } from "../../../legal/versiones";
 import { salir } from "../../(app)/acciones";
 import { aceptar } from "./acciones";
@@ -25,6 +26,7 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
   const vigente = VERSIONES[r.datos.terminos_version_vigente];
   if (!vigente) return <p role="alert">Estamos publicando una versión nueva de los términos. Vuelve a cargar esta página en unos minutos.</p>;
   const [terminos, privacidad] = vigente.version === VERSION_LEGAL ? ["/terminos", "/privacidad"] : Array(2).fill(`/versiones-legales/${vigente.version}`);
+  const empresa = r.datos.empresa_activa;
   return (
     <>
       <h1>Un paso antes de seguir</h1>
@@ -55,8 +57,20 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
           Cerrar sesión
         </button>
       </form>
+      {empresa?.estado === "por_eliminar" && (
+        <p className="sec">
+          {empresa.nombre_fantasia} está programada para eliminarse: <Link href="/empresa-por-eliminar">ver, cancelar o descargar sus datos</Link>, sin aceptar esta
+          versión.
+        </p>
+      )}
       <p className="sec">
-        Si no quieres aceptarlos, puedes <Link href="/eliminar-cuenta">eliminar tu cuenta</Link>.
+        Si no quieres aceptarlos, puedes{" "}
+        {empresa?.estado !== "por_eliminar" && empresa && puede("empresa.exportar", empresa.rol as Actor) && (
+          <>
+            <Link href="/descargar-datos">descargar los datos de tu empresa</Link> y{" "}
+          </>
+        )}
+        <Link href="/eliminar-cuenta">eliminar tu cuenta</Link>.
       </p>
     </>
   );

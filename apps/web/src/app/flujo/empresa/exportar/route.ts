@@ -5,7 +5,7 @@ import { exigirOrigen } from "../../../../lib/origen_flujo";
 
 export const dynamic = "force-dynamic";
 
-const DESTINOS = ["/configuracion/datos", "/empresa-por-eliminar"];
+const DESTINOS = ["/configuracion/datos", "/empresa-por-eliminar", "/descargar-datos"];
 const TEXTO_FALLA = "No pudimos generar el archivo. Intenta de nuevo; si se repite, escríbenos.";
 
 /** Confirma la identidad y entrega el ZIP de la empresa tal como llega de la API, sin juntarlo en memoria. */

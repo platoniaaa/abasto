@@ -24,7 +24,7 @@ vi.mock("../../lib/entrada", () => ({
 vi.mock("../../lib/auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth(...a), copiarCookies: vi.fn() }));
 vi.mock("../../lib/auth/servidor", () => ({ obtenerAuth: () => ({ config: { urlWeb: "http://web.test" } }) }));
 vi.mock("../../lib/auth/sesion", () => ({ sesionActual: async () => ({ nombre: "Ana", correo: "ana@ejemplo.cl" }) }));
-vi.mock("../../lib/api", () => ({ llamarApi: async () => ({ ok: true, datos: { terminos_pendientes: false } }) }));
+vi.mock("../../lib/api", () => ({ llamarApi: async () => ({ ok: true, datos: { terminos_pendientes: false, terminos_version_vigente: "2" } }) }));
 vi.mock("../../componentes/acceso/BotonesProveedor", () => ({ BotonesProveedor: () => null }));
 vi.mock("../../componentes/app/LimpiezaSesion", () => ({ LimpiezaSesion: () => null }));
 

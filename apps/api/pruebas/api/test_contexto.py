@@ -1,7 +1,7 @@
 """El contexto C7 por solicitud: rol, sucursales, estado de la empresa, términos y plataforma (Tarea 8 de B1; 07 RF-API-002)."""
 
 import pytest
-from utiles_auth import bearer, rutas_de, usa_dependencia
+from utiles_auth import admite_terminos_pendientes, bearer, rutas_de, usa_dependencia
 
 from abasto_api.aplicacion import crear_aplicacion
 from abasto_api.autenticacion.contexto import (
@@ -160,14 +160,15 @@ def test_version_nueva_rige_desde_la_siguiente_peticion(mundo_auth) -> None:
 
 
 @pytest.mark.criterio("RF-API-002.CA5")
-def test_solo_tres_rutas_admiten_terminos_pendientes(config_pruebas) -> None:
+def test_solo_estas_rutas_admiten_terminos_pendientes(config_pruebas) -> None:
     app = crear_aplicacion(config_pruebas)
     con_pendientes = {
         (m, r)
         for m, r in rutas_de(app)
         if usa_dependencia(app, m, r, contexto_de_usuario_con_terminos_pendientes, contexto_de_sesion)
+        or admite_terminos_pendientes(app, m, r)
     }
-    assert con_pendientes <= RUTAS_CON_TERMINOS_PENDIENTES and len(RUTAS_CON_TERMINOS_PENDIENTES) == 3
+    assert con_pendientes == RUTAS_CON_TERMINOS_PENDIENTES and len(RUTAS_CON_TERMINOS_PENDIENTES) == 6
 
 
 @pytest.mark.bd

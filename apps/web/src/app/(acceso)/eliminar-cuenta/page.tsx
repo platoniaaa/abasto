@@ -9,7 +9,7 @@ import { EliminarCuenta } from "../../(app)/perfil/FormulariosCuenta";
 
 export const metadata: Metadata = { title: "Eliminar mi cuenta · Abasto" };
 
-/** La baja para quien no llega al perfil: sin empresa, con los términos pendientes o con su empresa suspendida (01 RF-PLAT-007.CA3 y RF-PLAT-008). */
+/** La baja para quien no llega al perfil: sin empresa, con los términos pendientes o con su empresa suspendida o por eliminar (01 RF-PLAT-007.CA3 y RF-PLAT-008). */
 export default async function PaginaEliminarCuenta() {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");

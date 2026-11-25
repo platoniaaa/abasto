@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CamposIdentidad } from "../../../componentes/datos/CamposIdentidad";
@@ -80,6 +81,9 @@ export default async function EmpresaPorEliminar({ searchParams }: { searchParam
           Cerrar sesión
         </button>
       </form>
+      <p className="sec">
+        También puedes <Link href="/eliminar-cuenta">eliminar tu cuenta</Link>.
+      </p>
     </>
   );
 }

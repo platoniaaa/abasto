@@ -1,7 +1,7 @@
 import { CamposIdentidad } from "./CamposIdentidad";
 
 /** "Descargar todos los datos de la empresa" (06 RF-SEG-032; 01 RF-PLAT-081.CA6). El formulario va a la ruta que entrega el ZIP. */
-export function Descargar({ segundaClave, volver }: { segundaClave: boolean; volver: "/configuracion/datos" | "/empresa-por-eliminar" }) {
+export function Descargar({ segundaClave, volver }: { segundaClave: boolean; volver: "/configuracion/datos" | "/empresa-por-eliminar" | "/descargar-datos" }) {
   return (
     <section className="tarjeta mb" aria-labelledby="t-descargar">
       <h2 id="t-descargar">Descargar todos los datos de la empresa</h2>

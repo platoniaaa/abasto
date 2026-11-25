@@ -1,7 +1,8 @@
 """Descargar los datos de la empresa y pedir o cancelar su borrado (06 RF-SEG-032; 01 RF-PLAT-081, RF-PLAT-082 y RF-ADM-021).
 
 Las de la empresa son del Administrador y, salvo pedir el borrado, también valen con la empresa `por_eliminar` (07
-RF-API-002.CA6). Todas las que escriben o descargan exigen reautenticación (06 RF-SEG-012.CA1). Las del panel son del super-admin.
+RF-API-002.CA6). Ver, cancelar y exportar no exigen los términos al día (CA5).
+Todas las que escriben o descargan exigen reautenticación (06 RF-SEG-012.CA1). Las del panel son del super-admin.
 """
 
 import asyncio
@@ -47,7 +48,7 @@ enrutador_panel = APIRouter(prefix="/plataforma", tags=["plataforma"])
 POR_ELIMINAR: Final[Mapping[EstadoEmpresa, frozenset[str]]] = {"por_eliminar": frozenset({"administrador"})}
 
 _idem = con_idempotencia(contexto_de_empresa)
-_idem_por_eliminar = con_idempotencia(contexto_de_empresa_admitiendo(POR_ELIMINAR))
+_idem_por_eliminar = con_idempotencia(contexto_de_empresa_admitiendo(POR_ELIMINAR, terminos_pendientes=True))
 _idem_panel = con_idempotencia(contexto_de_plataforma)
 
 _Nombre = Annotated[str, Field(min_length=1, max_length=80)]
@@ -152,7 +153,7 @@ async def _despues(
     status_code=200,
     response_model=EliminacionSalida,
     response_class=RespuestaEditable,
-    dependencies=dependencias_de_empresa(Accion.EMPRESA_BORRADO_CANCELAR, admitir=POR_ELIMINAR),
+    dependencies=dependencias_de_empresa(Accion.EMPRESA_BORRADO_CANCELAR, admitir=POR_ELIMINAR, terminos_pendientes=True),
 )
 async def ver(solicitud: Request) -> EliminacionSalida:
     """El borrado programado, o cuándo ocurriría si se pidiera ahora (01 RF-PLAT-081.CA1 y 082.CA1)."""
@@ -192,7 +193,9 @@ async def solicitar(
     status_code=200,
     response_model=EliminacionSalida,
     response_class=RespuestaEditable,
-    dependencies=dependencias_de_empresa(Accion.EMPRESA_BORRADO_CANCELAR, admitir=POR_ELIMINAR, reautenticar=True),
+    dependencies=dependencias_de_empresa(
+        Accion.EMPRESA_BORRADO_CANCELAR, admitir=POR_ELIMINAR, terminos_pendientes=True, reautenticar=True
+    ),
 )
 async def cancelar(
     solicitud: Request,
@@ -213,7 +216,7 @@ async def cancelar(
     response_class=StreamingResponse,
     responses={200: {"content": {"application/zip": {}}, "description": "ZIP con un CSV por tabla"}},
     dependencies=[
-        *dependencias_de_empresa(Accion.EMPRESA_EXPORTAR, admitir=POR_ELIMINAR, reautenticar=True),
+        *dependencias_de_empresa(Accion.EMPRESA_EXPORTAR, admitir=POR_ELIMINAR, terminos_pendientes=True, reautenticar=True),
         Depends(exigir_tasa("tasa_exportaciones_por_hora")),
     ],
 )

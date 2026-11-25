@@ -265,6 +265,28 @@ def test_cancelar_dentro_del_plazo(cuentas: Any, dos: dict[str, Any]) -> None:
 
 
 @pytest.mark.bd
+@pytest.mark.criterio("RF-API-002.CA5", "RF-PLAT-082.CA2", "RF-SEG-032.CA4")
+def test_con_una_version_nueva_sin_aceptar_se_exporta_y_se_cancela_pero_no_se_pide(cuentas: Any, dos: dict[str, Any]) -> None:
+    assert _solicitar(cuentas, dos).status_code == 200
+    cuentas.ejecutar("UPDATE abasto.usuario SET terminos_version = '0'")
+    cab = cuentas.cabeceras(dos["ana"], dos["a"])
+    assert _pedir(cuentas, f"{_RUTA}/exportar", cab).status_code == 200
+    vista = cuentas.cliente.get(f"{_RUTA}/eliminacion", headers=cab)
+    assert vista.status_code == 200 and vista.json()["puede_cancelar"] is True
+    ruta = f"{_RUTA}/cancelar_eliminacion"
+    # Los demás controles siguen: ni otra empresa, ni otro rol.
+    ajeno = cuentas.cabeceras(dos["beto"], dos["a"])
+    assert _codigo(_pedir(cuentas, ruta, ajeno, None, vista.json()["revision"])) == "SIN_EMPRESA_ACTIVA"
+    assert _codigo(_pedir(cuentas, f"{_RUTA}/exportar", cuentas.cabeceras(dos["carla"], dos["a"]))) == "EMPRESA_POR_ELIMINAR"
+    r = _pedir(cuentas, ruta, cuentas.cabeceras(dos["ana"], dos["a"]), None, vista.json()["revision"])
+    assert r.status_code == 200 and r.json()["estado"] == "activa"
+    assert _pedir(cuentas, f"{_RUTA}/exportar", cuentas.cabeceras(dos["ana"], dos["a"])).status_code == 200
+    assert _codigo(_pedir(cuentas, f"{_RUTA}/exportar", cuentas.cabeceras(dos["carla"], dos["a"]))) == "SIN_PERMISO"
+    assert _codigo(_solicitar(cuentas, dos)) == "TERMINOS_PENDIENTES"
+    assert _codigo(cuentas.cliente.get(_RUTA, headers=cuentas.cabeceras(dos["ana"], dos["a"]))) == "TERMINOS_PENDIENTES"
+
+
+@pytest.mark.bd
 @pytest.mark.criterio("RF-PLAT-082.CA4")
 def test_no_se_cancela_vencido_el_plazo(cuentas: Any, dos: dict[str, Any]) -> None:
     assert _solicitar(cuentas, dos).status_code == 200
