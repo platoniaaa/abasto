@@ -11,6 +11,8 @@ compartirlas con soporte.
 """
 
 import json
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Any, Final, Literal
 from uuid import UUID
@@ -139,13 +141,15 @@ def _sin_modelo(
     )
 
 
-def _sin_tope(libreta: conversaciones.LibretaIA, conversacion_id: UUID | None) -> RespuestaAbastin:
+def _sin_tope(libreta: conversaciones.LibretaIA, conversacion_id: UUID | None, *, nueva: bool) -> RespuestaAbastin:
+    """`nueva`: la pregunta abre su conversación, así que empezar otra no la haría más corta."""
     uso, cupo = libreta.uso, libreta.cupo
     assert uso is not None and cupo != "si"  # `apartar` los deja siempre
     if cupo == "tope":
         texto = conversaciones.TEXTO_TOPE.format(usado=f"{uso.usado_usd:.2f}", tope=f"{uso.tope_usd:.2f}")
         return _sin_modelo(texto, conversacion_id, disponible=True, uso=uso)
-    texto = conversaciones.TEXTO_EN_CURSO if cupo == "en_curso" else conversaciones.TEXTO_LARGA
+    larga = conversaciones.TEXTO_LARGA_NUEVA if nueva else conversaciones.TEXTO_LARGA
+    texto = conversaciones.TEXTO_EN_CURSO if cupo == "en_curso" else larga
     return _sin_modelo(texto, conversacion_id, disponible=True, uso=uso).model_copy(update={"sin_cupo": cupo})
 
 
@@ -195,29 +199,61 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
     # La reserva y la pregunta quedan juntas o no queda ninguna: si no cabe en el tope no se abre la conversación.
     async with abrir_transaccion(solicitud, identidad) as sesion:
         anteriores: list[dict[str, Any]] = []
-        if cuerpo.conversacion_id is not None:
-            encontrada = await conversaciones.historia(sesion, cuerpo.conversacion_id)
+        conversacion_id = cuerpo.conversacion_id
+        previa: conversaciones.PreguntaPrevia | None = None
+        if cuerpo.mensaje_cliente_id is not None:
+            previa = await conversaciones.pregunta_previa(
+                sesion, identidad.usuario_id, cuerpo.mensaje_cliente_id, pregunta, conversacion_id
+            )
+            conversacion_id = conversacion_id if previa is None else previa.conversacion_id
+        if conversacion_id is not None:
+            encontrada = await conversaciones.historia(sesion, conversacion_id)
             if encontrada is None:
                 raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
-            anteriores = encontrada
+            anteriores = encontrada if previa is None else [t for t in encontrada if t["creado_en"] < previa.creado_en]
+        if previa is not None and previa.respuesta is not None:  # ya respondida: ni se llama ni se paga otra vez
+            return RespuestaAbastin(
+                disponible=True,
+                texto=previa.respuesta,
+                herramientas=list(previa.herramientas),
+                conversacion_id=conversacion_id,
+                tope_alcanzado=False,
+                uso=_uso(await conversaciones.uso(sesion)),
+            )
+        revisado = () if previa is None else previa.revisado
         mensajes: list[dict[str, Any]] = [
             {"role": "user" if t["rol"] == "usuario" else "assistant", "content": t["texto"]}
             for t in anteriores[-conversaciones.MENSAJES_DE_HISTORIA :]
         ]
-        mensajes.append({"role": "user", "content": pregunta})
+        mensajes.append({"role": "user", "content": conversaciones.con_lo_revisado(pregunta, revisado)})
         maxima = proveedor.abrir(sistema, herramientas.DEFINICIONES, mensajes).maxima()
         if not await libreta.apartar_en(sesion, maxima):
-            return _sin_tope(libreta, cuerpo.conversacion_id)
-        conversacion_id = cuerpo.conversacion_id
+            return _sin_tope(libreta, conversacion_id, nueva=not anteriores)
         if conversacion_id is None:
             contexto = None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}
             conversacion_id = await conversaciones.abrir(sesion, pregunta, contexto, VERSION_INSTRUCCIONES, VERSION_HERRAMIENTAS)
-        await conversaciones.guardar_pregunta(sesion, conversacion_id, pregunta, cuerpo.mensaje_cliente_id)
+        guardada = await conversaciones.guardar_pregunta(sesion, conversacion_id, pregunta, cuerpo.mensaje_cliente_id)
     libreta.conversacion_id = conversacion_id
+    turno = _TurnoAbastin(conversacion_id, guardada or (None if previa is None else previa.id), bool(anteriores), revisado)
     try:
-        return await _responder(solicitud, identidad, proveedor, sistema, mensajes, conversacion_id, libreta)
+        return await _responder(solicitud, identidad, proveedor, sistema, mensajes, turno, libreta)
     finally:
         await sin_interrupcion(libreta.cerrar())
+
+
+@dataclass(frozen=True)
+class _TurnoAbastin:
+    conversacion_id: UUID
+    pregunta_id: UUID | None
+    con_historia: bool
+    revisado: Sequence[tuple[str, Any]]
+    """Lo que un intento anterior de la misma pregunta ya revisó."""
+
+
+def _tarjeta(nombre: str, resultado: Any) -> AprobacionPreparada | None:
+    if nombre != "preparar_aprobacion" or not isinstance(resultado, dict) or "orden_id" not in resultado:
+        return None
+    return AprobacionPreparada.model_validate({k: v for k, v in resultado.items() if k != "instruccion"})
 
 
 async def _responder(
@@ -226,27 +262,38 @@ async def _responder(
     proveedor: ProveedorIA,
     sistema: str,
     mensajes: list[dict[str, Any]],
-    conversacion_id: UUID,
+    turno: _TurnoAbastin,
     libreta: conversaciones.LibretaIA,
 ) -> RespuestaAbastin:
     """El turno, con la reserva del tope y la pregunta ya guardadas: llama al modelo y guarda la respuesta."""
-    aprobaciones: dict[UUID, AprobacionPreparada] = {}
+    conversacion_id = turno.conversacion_id
+    tarjetas = [_tarjeta(nombre, resultado) for nombre, resultado in turno.revisado]
+    aprobaciones = {t.orden_id: t for t in tarjetas if t is not None}
+    revisado: list[tuple[str, Any]] = []
+
+    async def guardar_revisado() -> None:
+        if revisado and turno.pregunta_id is not None:
+            async with abrir_transaccion(solicitud, identidad) as sesion_revisado:
+                await conversaciones.guardar_revisado(sesion_revisado, conversacion_id, turno.pregunta_id, revisado)
 
     async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
         # Una transacción por herramienta: ninguna queda abierta mientras se espera al modelo.
         async with abrir_transaccion(solicitud, identidad) as sesion_herramienta:
             resultado = await herramientas.ejecutar(sesion_herramienta, nombre, entrada)
-        if nombre == "preparar_aprobacion" and isinstance(resultado, dict) and "orden_id" in resultado:
-            tarjeta = AprobacionPreparada.model_validate({k: v for k, v in resultado.items() if k != "instruccion"})
+        tarjeta = _tarjeta(nombre, resultado)
+        if tarjeta is not None:
             aprobaciones[tarjeta.orden_id] = tarjeta
+        revisado.append((nombre, resultado))
         return resultado
 
     try:
         respuesta = await conversar(proveedor, sistema, herramientas.DEFINICIONES, mensajes, ejecutar, libreta)
     except IANoDisponibleError as error:
+        await guardar_revisado()
         return _sin_modelo(error.motivo, conversacion_id, disponible=False, uso=None)
     if respuesta.sin_presupuesto:
-        return _sin_tope(libreta, conversacion_id)
+        await guardar_revisado()
+        return _sin_tope(libreta, conversacion_id, nueva=not turno.con_historia)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await conversaciones.guardar_respuesta(
             sesion, conversacion_id, respuesta.texto, respuesta.herramientas, libreta.ultimo_consumo

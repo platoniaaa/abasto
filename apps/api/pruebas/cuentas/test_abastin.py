@@ -11,6 +11,7 @@ from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -18,7 +19,7 @@ from cuentas.test_flujo_compra import _calcular, _empresa_con_datos
 from sqlalchemy import text
 
 from abasto_api.abastin import conversaciones, herramientas, precios
-from abasto_api.abastin.ia import Llamada, Turno
+from abasto_api.abastin.ia import Llamada, Pedido, Turno
 from abasto_api.adaptadores.claude.conversacion import MODELO
 from abasto_api.adaptadores.gemini import conversacion as gemini
 from abasto_api.adaptadores.gemini.conversacion import ProveedorGemini
@@ -541,6 +542,109 @@ def test_una_conversacion_larga_que_no_cabe_no_es_el_tope(cuentas: Any) -> None:
     assert cuentas.fila(avisos, e=empresa) == (0,)
     r = _preguntar(cuentas, cab, "¿Y ahora?").json()
     assert r["sin_cupo"] is None and r["tope_alcanzado"] is False and len(eco.llamadas) == 2
+
+
+class _CharlaCara:
+    """Pide una herramienta y luego responde. La segunda vuelta de una pregunta cuesta más: lleva lo que devolvió la primera."""
+
+    def __init__(self, dueno: Any, mensajes: list[dict[str, Any]]) -> None:
+        self._dueno, self._mensajes, self._revisado = dueno, mensajes, "ver_ordenes" in mensajes[-1]["content"]
+
+    def maxima(self) -> Llamada:
+        return Llamada("gemini-sin-precio", 0, 20_000 if self._revisado else 4_000, 0, 0, None, None)  # 0,50 o 0,10 USD
+
+    async def pedir(self) -> Turno:
+        self._dueno.pedidas.append([m["content"] for m in self._mensajes])
+        llamada = Llamada("gemini-sin-precio", 0, 4_000, 0, 0, None, None)  # 0,10 USD
+        if self._revisado:
+            return Turno("final", llamada, texto="Listo")
+        return Turno("herramientas", llamada, pedidos=(Pedido("f1", "ver_ordenes", {}),))
+
+    def entregar(self, resultados: Any) -> None:
+        self._revisado = True
+
+
+class _ProveedorCaro:
+    def __init__(self) -> None:
+        self.pedidas: list[list[str]] = []
+
+    def abrir(self, _sistema: str, _herramientas: Any, mensajes: list[dict[str, Any]]) -> _CharlaCara:
+        return _CharlaCara(self, mensajes)
+
+
+def _con_usado(cuentas: Any, correo: str, usado: float) -> tuple[Any, Any, _ProveedorCaro]:
+    admin = cuentas.persona(correo)
+    empresa = cuentas.empresa(admin, "Reintento")
+    cuentas.ejecutar(
+        "INSERT INTO abasto.consumo_ia (empresa_id, funcion, modelo, tokens_entrada, tokens_salida, costo_usd_estimado) "
+        "VALUES (%(e)s, 'asesor', 'm', 0, 0, %(u)s)",
+        e=empresa,
+        u=usado,
+    )
+    proveedor = _ProveedorCaro()
+    cuentas.cliente.app.state.proveedor_ia = proveedor
+    return empresa, cuentas.cabeceras(admin, empresa), proveedor
+
+
+def _de_la_empresa(cuentas: Any, empresa: Any, tabla: str, donde: str = "true") -> int:
+    return int(cuentas.valor(f"SELECT count(*) FROM abasto.{tabla} WHERE empresa_id = %(e)s AND {donde}", e=empresa))  # noqa: S608
+
+
+@pytest.mark.bd
+def test_reintentar_la_misma_pregunta_no_la_duplica_ni_vuelve_a_pagar_lo_revisado(cuentas: Any) -> None:
+    empresa, cab, proveedor = _con_usado(cuentas, "reintento@abasto.test", 1.2)
+    # Otra pregunta en curso: la primera vuelta cabe (0,10 de 0,80 menos 0,45 apartado) y la segunda (0,50), no.
+    cuentas.ejecutar(
+        "INSERT INTO abasto.reserva_ia (empresa_id, monto_usd, vence_en) VALUES (%(e)s, 0.45, now() + interval '5 minutes')",
+        e=empresa,
+    )
+    ids = {"mensaje_cliente_id": str(uuid4())}
+    r = _preguntar(cuentas, cab, "¿Qué órdenes hay?", **ids).json()
+    assert (r["sin_cupo"], r["tope_alcanzado"]) == ("en_curso", False) and r["conversacion_id"] is not None
+    assert len(proveedor.pedidas) == 1
+    cuentas.ejecutar("DELETE FROM abasto.reserva_ia WHERE empresa_id = %(e)s", e=empresa)
+    # El mismo id sigue en su conversación aunque el navegador no alcanzó a saber cuál era.
+    otra = _preguntar(cuentas, cab, "¿Qué órdenes hay?", **ids).json()
+    assert (otra["texto"], otra["conversacion_id"], otra["sin_cupo"]) == ("Listo", r["conversacion_id"], None)
+    assert len(proveedor.pedidas) == 2  # la segunda vuelta sola: no pidió otra vez la herramienta
+    (ultima,) = proveedor.pedidas[1:]
+    assert len(ultima) == 1 and ultima[0].startswith("¿Qué órdenes hay?") and "ver_ordenes" in ultima[0]
+    assert _de_la_empresa(cuentas, empresa, "mensaje", "rol = 'usuario'") == 1
+    assert _de_la_empresa(cuentas, empresa, "conversacion") == 1
+    consumos = _de_la_empresa(cuentas, empresa, "consumo_ia")
+    # Ya respondida: devuelve lo guardado, sin llamar ni cobrar.
+    repetida = _preguntar(cuentas, cab, "¿Qué órdenes hay?", r["conversacion_id"], **ids).json()
+    assert (repetida["texto"], repetida["conversacion_id"]) == ("Listo", r["conversacion_id"])
+    assert len(proveedor.pedidas) == 2 and _de_la_empresa(cuentas, empresa, "consumo_ia") == consumos
+    visibles = cuentas.cliente.get(f"/api/v1/abastin/conversaciones/{r['conversacion_id']}", headers=cab).json()["mensajes"]
+    assert [(m["rol"], m["texto"]) for m in visibles] == [("usuario", "¿Qué órdenes hay?"), ("abastin", "Listo")]
+
+
+@pytest.mark.bd
+def test_una_pregunta_larga_en_una_conversacion_nueva_no_propone_otra_ni_se_cobra_de_nuevo(cuentas: Any) -> None:
+    empresa, cab, proveedor = _con_usado(cuentas, "larga.nueva@abasto.test", 1.6)  # quedan 0,40: cabe la primera vuelta
+    ids = {"mensaje_cliente_id": str(uuid4())}
+    r = _preguntar(cuentas, cab, "¿Qué órdenes hay?", **ids).json()
+    assert r["sin_cupo"] == "larga" and r["conversacion_id"] is not None and len(proveedor.pedidas) == 1
+    assert "conversación nueva" not in r["texto"] and "más corta" in r["texto"]
+    for _ in range(2):
+        r = _preguntar(cuentas, cab, "¿Qué órdenes hay?", r["conversacion_id"], **ids).json()
+        assert r["sin_cupo"] == "larga"
+    assert len(proveedor.pedidas) == 1 and _de_la_empresa(cuentas, empresa, "consumo_ia") == 2
+    assert _de_la_empresa(cuentas, empresa, "mensaje", "rol = 'usuario'") == 1
+
+
+@pytest.mark.bd
+def test_el_id_de_la_pregunta_de_otra_persona_no_sirve(cuentas: Any) -> None:
+    empresa, cab, _ = _con_usado(cuentas, "id.ajeno@abasto.test", 0)
+    ids = {"mensaje_cliente_id": str(uuid4())}
+    mia = _preguntar(cuentas, cab, "¿Qué órdenes hay?", **ids).json()
+    colega = cuentas.persona("id.colega@abasto.test")
+    cuentas.miembro(empresa, colega, "comprador")
+    suya = _preguntar(cuentas, cuentas.cabeceras(colega, empresa), "¿Qué órdenes hay?", **ids).json()
+    assert suya["conversacion_id"] != mia["conversacion_id"]
+    otra = _empresa_con_datos(cuentas, "Id Ajeno", "id.otra@abasto.test")
+    assert _preguntar(cuentas, otra, "¿Qué órdenes hay?", **ids).json()["conversacion_id"] != mia["conversacion_id"]
 
 
 @pytest.mark.bd

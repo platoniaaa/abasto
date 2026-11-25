@@ -36,7 +36,7 @@ async function preguntar(respuesta: object, pregunta = "¿Cuánto compro?") {
     campo().dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () => boton("Enviar")?.click());
-  return JSON.parse(llamado.mock.calls[0]?.[1].body ?? "{}") as { conversacion_id: string | null };
+  return JSON.parse(llamado.mock.calls[0]?.[1].body ?? "{}") as { conversacion_id: string | null; mensaje_cliente_id: string };
 }
 
 function abrir() {
@@ -67,6 +67,52 @@ test("conversación larga: ofrece una nueva con la misma pregunta, sin bloquear"
   expect(contenedor.textContent).not.toContain("Esta conversación ya es larga.");
   expect(campo().value).toBe("¿Cuánto compro?");
   expect((await preguntar({ texto: "Compra 24." })).conversacion_id).toBeNull();
+});
+
+test("reintentar tras «en curso» sigue la misma conversación con el mismo id; una pregunta distinta lleva otro", async () => {
+  abrir();
+  const primera = await preguntar({ sin_cupo: "en_curso", texto: "Hay otra pregunta en curso.", conversacion_id: "c1" });
+  const otra = await preguntar({ sin_cupo: "en_curso", texto: "Hay otra pregunta en curso.", conversacion_id: "c1" });
+  expect(otra).toMatchObject({ conversacion_id: "c1", mensaje_cliente_id: primera.mensaje_cliente_id });
+  const distinta = await preguntar({ texto: "Compra 24.", conversacion_id: "c1" }, "¿Y mañana?");
+  expect(distinta.conversacion_id).toBe("c1");
+  expect(distinta.mensaje_cliente_id).not.toBe(primera.mensaje_cliente_id);
+  // Respondida, la misma pregunta otra vez es una pregunta nueva.
+  expect((await preguntar({ texto: "Compra 12." }, "¿Y mañana?")).mensaje_cliente_id).not.toBe(distinta.mensaje_cliente_id);
+});
+
+test("si se corta la conexión, la pregunta queda escrita y se reintenta con el mismo id", async () => {
+  abrir();
+  const cortada = vi.fn<(ruta: string, opciones: { body: string }) => Promise<unknown>>(async () => Promise.reject(new TypeError("red")));
+  vi.stubGlobal("fetch", cortada);
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(campo(), "¿Cuánto compro?");
+    campo().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => boton("Enviar")?.click());
+  expect(campo().value).toBe("¿Cuánto compro?");
+  const id = (JSON.parse(cortada.mock.calls[0]?.[1].body ?? "{}") as { mensaje_cliente_id: string }).mensaje_cliente_id;
+  expect((await preguntar({ texto: "Compra 24." })).mensaje_cliente_id).toBe(id);
+  expect(contenedor.querySelectorAll(".msg.yo")).toHaveLength(1);
+});
+
+test("larga en una conversación nueva: no propone otra igual", async () => {
+  abrir();
+  await preguntar({ sin_cupo: "larga", texto: "Prueba con una pregunta más corta.", conversacion_id: "c1" });
+  expect(boton("Empezar una conversación nueva")).toBeUndefined();
+  expect(campo().value).toBe("¿Cuánto compro?");
+  expect((await preguntar({ sin_cupo: "larga", texto: "Prueba con una pregunta más corta.", conversacion_id: "c1" })).conversacion_id).toBe("c1");
+  expect(boton("Empezar una conversación nueva")).toBeUndefined();
+});
+
+test("la conversación nueva que se propone lleva otro id", async () => {
+  abrir();
+  await preguntar({ texto: "Hola.", conversacion_id: "c1" }, "Hola");
+  const larga = await preguntar({ sin_cupo: "larga", texto: "Es larga.", conversacion_id: "c1" });
+  act(() => boton("Empezar una conversación nueva")?.click());
+  const nueva = await preguntar({ texto: "Compra 24.", conversacion_id: "c2" });
+  expect(nueva.conversacion_id).toBeNull();
+  expect(nueva.mensaje_cliente_id).not.toBe(larga.mensaje_cliente_id);
 });
 
 test("tope del mes: bloquea", async () => {

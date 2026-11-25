@@ -128,6 +128,8 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
   const [texto, setTexto] = useState("");
   const [proponeNueva, setProponeNueva] = useState(false);
   const conversacion = useRef<HTMLDivElement>(null);
+  /** La pregunta que quedó sin respuesta: al reintentarla lleva el mismo id, y la API ni la duplica ni la cobra otra vez. */
+  const sinResponder = useRef<{ texto: string; id: string } | null>(null);
 
   useEffect(() => {
     const abrir = (e: Event) => {
@@ -164,6 +166,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
     const r = await fetch(`/flujo/abastin/conversaciones/${id}`);
     if (!r.ok) return;
     const datos = (await r.json()) as { mensajes: { rol: string; texto: string }[] };
+    sinResponder.current = null;
     setConversacionId(id);
     setContexto(null);
     setMensajes(datos.mensajes.map((m) => ({ autor: m.rol === "usuario" ? "persona" : "abastin", texto: m.texto })));
@@ -171,6 +174,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
   }
 
   function nueva() {
+    sinResponder.current = null;
     setConversacionId(null);
     setMensajes([]);
     if (proponeNueva) setAviso(null);
@@ -180,6 +184,8 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
 
   async function preguntar(pregunta: string) {
     const lista: Mensaje[] = [...mensajes, { autor: "persona", texto: pregunta }];
+    const id = sinResponder.current?.texto === pregunta ? sinResponder.current.id : crypto.randomUUID();
+    sinResponder.current = { texto: pregunta, id };
     setMensajes(lista);
     setTexto("");
     setProponeNueva(false);
@@ -188,10 +194,11 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
       const r = await fetch("/flujo/abastin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto: pregunta, conversacion_id: conversacionId, producto: contexto?.codigo, mensaje_cliente_id: crypto.randomUUID() }),
+        body: JSON.stringify({ texto: pregunta, conversacion_id: conversacionId, producto: contexto?.codigo, mensaje_cliente_id: id }),
       });
       const datos = (await r.json()) as Respuesta;
       if (datos.uso) setUso(datos.uso);
+      if (datos.conversacion_id) setConversacionId(datos.conversacion_id);
       if (datos.disponible === false) {
         setAviso(datos.texto ?? "Abastín no está disponible.");
         setMensajes(mensajes);
@@ -202,14 +209,17 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
         setAviso(datos.texto ?? "Ahora no pude responder. Prueba de nuevo en un momento.");
         setMensajes(mensajes);
         setTexto(pregunta);
-        setProponeNueva(datos.sin_cupo === "larga" && conversacionId !== null);
+        // En una conversación sin historia, empezar otra no haría más corta la pregunta.
+        setProponeNueva(datos.sin_cupo === "larga" && mensajes.length > 0);
       } else {
         setAviso(null);
-        if (datos.conversacion_id) setConversacionId(datos.conversacion_id);
+        if (!datos.error) sinResponder.current = null;
         setMensajes([...lista, { autor: "abastin", texto: datos.texto ?? datos.error?.mensaje ?? "No pude responder.", aprobaciones: datos.aprobaciones }]);
       }
     } catch {
       setAviso("No pude conectarme. Prueba de nuevo.");
+      setMensajes(mensajes);
+      setTexto(pregunta);
     } finally {
       setRevisando(false);
     }

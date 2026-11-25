@@ -11,6 +11,7 @@ import logging
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final, Literal
 from uuid import UUID, uuid4
@@ -41,6 +42,10 @@ TEXTO_EN_CURSO: Final = (
 TEXTO_LARGA: Final = (
     "Lo que queda del tope de Abastín este mes no alcanza para seguir esta consulta: es larga o revisó muchos datos."
     " Prueba en una conversación nueva o con una pregunta más corta."
+)
+TEXTO_LARGA_NUEVA: Final = (
+    "Lo que queda del tope de Abastín este mes no alcanza para esta consulta: es larga o revisó muchos datos."
+    " Prueba con una pregunta más corta."
 )
 
 _USO_DEL_MES = text(
@@ -258,14 +263,105 @@ async def historia(sesion: AsyncSession, conversacion_id: UUID) -> list[dict[str
     return [{"rol": f.rol, "texto": f.contenido, "creado_en": f.creado_en} for f in filas]
 
 
-async def guardar_pregunta(sesion: AsyncSession, conversacion_id: UUID, texto_pregunta: str, cliente_id: UUID | None) -> None:
-    await sesion.execute(
-        text(
-            "INSERT INTO abasto.mensaje (conversacion_id, rol, contenido, mensaje_cliente_id) VALUES (:c, 'usuario', :t, :m) "
-            "ON CONFLICT (conversacion_id, mensaje_cliente_id) WHERE mensaje_cliente_id IS NOT NULL DO NOTHING"
-        ),
-        {"c": conversacion_id, "t": texto_pregunta, "m": cliente_id},
+REVISADO_VIGENCIA_MINUTOS: Final = 30
+"""Cuánto sirve lo que ya se revisó para una pregunta que quedó sin responder: pasado eso, los datos pudieron cambiar."""
+
+
+@dataclass(frozen=True)
+class PreguntaPrevia:
+    """Una pregunta que la web manda otra vez con el mismo id."""
+
+    id: UUID
+    conversacion_id: UUID
+    creado_en: datetime
+    respuesta: str | None
+    herramientas: tuple[str, ...]
+    revisado: tuple[tuple[str, Any], ...]
+    """(herramienta, resultado) de lo que ya se pagó y no alcanzó a responderse, si sigue vigente."""
+
+
+_PREVIA = text(
+    "SELECT m.id, m.conversacion_id, m.creado_en FROM abasto.mensaje m JOIN abasto.conversacion c ON c.id = m.conversacion_id "
+    "WHERE m.mensaje_cliente_id = :m AND m.rol = 'usuario' AND m.contenido = :t AND m.creado_por = :u "
+    "AND (CAST(:c AS uuid) IS NULL OR m.conversacion_id = :c) ORDER BY m.creado_en LIMIT 1"
+)
+_SU_RESPUESTA = text(
+    "SELECT r.contenido, r.datos FROM abasto.mensaje r WHERE r.conversacion_id = :c AND r.rol = 'abastin' AND r.creado_en > :d "
+    "AND NOT EXISTS (SELECT 1 FROM abasto.mensaje s WHERE s.conversacion_id = :c AND s.rol = 'usuario' AND s.creado_en > :d "
+    "AND s.creado_en < r.creado_en) ORDER BY r.creado_en LIMIT 1"
+)
+_REVISADO = text(
+    "SELECT herramienta, datos -> 'resultado' AS resultado FROM abasto.mensaje WHERE conversacion_id = :c "
+    "AND rol = 'herramienta' AND datos ->> 'pregunta' = :p AND creado_en > now() - make_interval(mins => :minutos) "
+    "ORDER BY creado_en, (datos ->> 'orden')::int"
+)
+
+
+async def pregunta_previa(
+    sesion: AsyncSession, usuario_id: UUID, cliente_id: UUID, texto_pregunta: str, conversacion_id: UUID | None
+) -> PreguntaPrevia | None:
+    """La misma pregunta de la misma persona, si ya se guardó. Sirve aunque el navegador no sepa en qué conversación quedó."""
+    parametros = {"m": cliente_id, "t": texto_pregunta, "u": usuario_id, "c": conversacion_id}
+    fila = (await sesion.execute(_PREVIA, parametros)).first()
+    if fila is None:
+        return None
+    respuesta = (await sesion.execute(_SU_RESPUESTA, {"c": fila.conversacion_id, "d": fila.creado_en})).first()
+    revisado = await sesion.execute(
+        _REVISADO, {"c": fila.conversacion_id, "p": str(fila.id), "minutos": REVISADO_VIGENCIA_MINUTOS}
     )
+    return PreguntaPrevia(
+        id=fila.id,
+        conversacion_id=fila.conversacion_id,
+        creado_en=fila.creado_en,
+        respuesta=None if respuesta is None else str(respuesta.contenido),
+        herramientas=() if respuesta is None else tuple((respuesta.datos or {}).get("herramientas", ())),
+        revisado=tuple((str(f.herramienta), f.resultado) for f in revisado),
+    )
+
+
+async def guardar_revisado(
+    sesion: AsyncSession, conversacion_id: UUID, pregunta_id: UUID, revisado: Sequence[tuple[str, Any]]
+) -> None:
+    """Lo que devolvieron las herramientas de una pregunta que no alcanzó a responderse: al reintentarla no se paga otra vez."""
+    for orden, (herramienta, resultado) in enumerate(revisado):
+        await sesion.execute(
+            text(
+                "INSERT INTO abasto.mensaje (conversacion_id, rol, herramienta, datos) "
+                "VALUES (:c, 'herramienta', :h, CAST(:d AS jsonb))"
+            ),
+            {
+                "c": conversacion_id,
+                "h": herramienta,
+                "d": json.dumps(
+                    {"pregunta": str(pregunta_id), "orden": orden, "resultado": resultado}, ensure_ascii=False, default=str
+                ),
+            },
+        )
+
+
+def con_lo_revisado(pregunta: str, revisado: Sequence[tuple[str, Any]]) -> str:
+    """La pregunta con los datos de Abasto que ya se revisaron para ella. Sin lo que escribió el modelo al pedirlos: eso nunca
+    respalda una cifra."""
+    if not revisado:
+        return pregunta
+    datos = "\n".join(f"{h}: {json.dumps(r, ensure_ascii=False, default=str)}" for h, r in revisado)
+    return f"{pregunta}\n\nDatos de Abasto ya revisados para esta pregunta (úsalos, no los pidas de nuevo):\n{datos}"
+
+
+async def guardar_pregunta(
+    sesion: AsyncSession, conversacion_id: UUID, texto_pregunta: str, cliente_id: UUID | None
+) -> UUID | None:
+    """El id del mensaje, o `None` si la conversación ya tenía uno con ese id de la web."""
+    pregunta_id: UUID | None = (
+        await sesion.execute(
+            text(
+                "INSERT INTO abasto.mensaje (conversacion_id, rol, contenido, mensaje_cliente_id) VALUES (:c, 'usuario', :t, :m) "
+                "ON CONFLICT (conversacion_id, mensaje_cliente_id) WHERE mensaje_cliente_id IS NOT NULL DO NOTHING RETURNING id"
+            ),
+            {"c": conversacion_id, "t": texto_pregunta, "m": cliente_id},
+        )
+    ).scalar()
+    return pregunta_id
 
 
 async def guardar_consumo(sesion: AsyncSession, conversacion_id: UUID, usuario_id: UUID, llamada: Llamada, intento: int) -> UUID:
