@@ -52,6 +52,9 @@ TEXTO_MODO: Final = {
     NO_COMPRAR: "no comprar",
 }
 
+MOTIVO_FUERA_DEL_PLAN: Final = "FUERA_DEL_PLAN"
+"""El producto quedó fuera de los que calcula el plan gratis (T2 de confianza): la API le asigna `NO_COMPRAR` con este motivo."""
+
 TEXTO_MOTIVO: Final = {
     "FORMULA_PIDE": "Te falta para llegar a tu nivel objetivo.",
     "FORMULA_CUBIERTO": "Lo que tienes y lo que viene alcanza hasta el próximo pedido.",
@@ -78,6 +81,9 @@ TEXTO_MOTIVO: Final = {
     "TRASLADO_EXCESO_REACTIVO": "Trae desde otra sucursal antes de comprar.",
     "TRASLADO_EXCESO_PROACTIVO": "A otra sucursal le sobran: trae en vez de comprar.",
     "SIN_DATOS": "Me faltan datos; súbeme más meses.",
+    "FUERA_DEL_PLAN": (
+        "Tu plan gratis calcula 300 productos (los críticos y los que más vendes). Este quedó fuera; con Premium entran todos."
+    ),
     "PROVISIONAL_ROJO": "Estimación provisional: con menos de 3 meses de ventas pido poco, solo para unos días.",
     "COBERTURA_SOBRE_TOPE": "Con esto tendrías más días de stock que tu tope: no lo sugiero.",
     "TOPE_BAJO_MINIMO_PROVEEDOR": "El mínimo del proveedor es más de lo prudente para lo que vendes: no lo sugiero; decide tú.",
@@ -692,7 +698,9 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
     elif decision.motivo and modo == decision.modo and origen == "arbol":
         principal = decision.motivo
     elif modo == NO_COMPRAR:
-        principal = "NO_COMPRAR_POLITICA"
+        principal = (
+            MOTIVO_FUERA_DEL_PLAN if politica is not None and politica.motivo == MOTIVO_FUERA_DEL_PLAN else "NO_COMPRAR_POLITICA"
+        )
     elif modo == CONTRA_PEDIDO:
         principal = "CONTRA_PEDIDO"
     elif modo == MINIMO_FIJO:

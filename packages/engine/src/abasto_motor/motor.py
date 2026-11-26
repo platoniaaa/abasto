@@ -16,6 +16,7 @@ from typing import Any
 
 from abasto_motor.arbol import (
     CONTRA_PEDIDO,
+    MOTIVO_FUERA_DEL_PLAN,
     Asignada,
     Configuracion,
     EntradaFila,
@@ -314,6 +315,7 @@ def aplicar_monto_minimo(filas: list[dict[str, Any]], entrada: Entrada) -> None:
                 f["clase_frecuencia"] in ("F-A", "F-B") and f["patron_demanda"] == PATRON_REGULAR
                 and f["paso_arbol"] in (7, 8) and f["modo"] != CONTRA_PEDIDO and "MOQ_EXCESIVO" not in f["banderas"]
                 and f["stock"] is not None and not f.get("es_referencial")
+                and f["motivo"] != MOTIVO_FUERA_DEL_PLAN
             )  # fmt: skip
             lineas.append(
                 LineaProveedor(

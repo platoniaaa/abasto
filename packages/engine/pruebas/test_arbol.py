@@ -9,8 +9,10 @@ from abasto_motor.arbol import (
     CONTRA_PEDIDO,
     MINIMO_FIJO,
     MINIMO_MAXIMO,
+    MOTIVO_FUERA_DEL_PLAN,
     NO_COMPRAR,
     PERIODICO,
+    TEXTO_MOTIVO,
     Configuracion,
     EntradaFila,
     Politica,
@@ -257,6 +259,15 @@ def test_gd62_no_comprar_por_politica() -> None:
         20.0,
         "producto",
     )
+
+
+def test_fuera_del_plan_sugiere_cero_aunque_sea_critico() -> None:
+    """Gratis para siempre (25-11-2026): la API marca los productos que pasan del plan con `NO_COMPRAR` y `FUERA_DEL_PLAN`."""
+    fuera = Politica(modo=NO_COMPRAR, origen_modo="producto", motivo=MOTIVO_FUERA_DEL_PLAN)
+    for critico in (False, True):
+        f = calcular_fila(_e(stock=0.0, es_critico=critico, politica=fuera))
+        assert (f["sugerido"], f["modo"], f["motivo"]) == (0.0, NO_COMPRAR, MOTIVO_FUERA_DEL_PLAN)
+    assert TEXTO_MOTIVO[MOTIVO_FUERA_DEL_PLAN].startswith("Tu plan gratis calcula 300 productos")
 
 
 @pytest.mark.criterio("RF-MOT-095.CA7")
