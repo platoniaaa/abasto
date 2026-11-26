@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("../acciones", () => ({ armarOrdenes: vi.fn() }));
 
-import { Lista, type Sugerencia } from "./Lista";
+import { Lista, type Sugerencia, enlaceModelos } from "./Lista";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -66,4 +66,26 @@ test("etiquetas por historia: sin datos, provisional y sin temporada; verde no m
   expect(texto).toContain("Sin datos");
   expect(texto).toContain("Sin temporada");
   expect(texto).not.toContain("Provisional");
+});
+
+test("«Cambiar modelo a estos {n}» lleva los productos elegidos, sin repetir los de otra sucursal", () => {
+  const filas = [
+    { ...BASE, producto_id: "p1" },
+    { ...BASE, id: "s3", sucursal: "Bodega", producto_id: "p1" },
+    { ...BASE, id: "s4", codigo: "AR-4", descripcion: "Producto Cuatro", producto_id: "p4", modelo_elegido_por_ti: true },
+  ];
+  expect(enlaceModelos(filas, new Set(["s1", "s3", "s4"]))).toEqual({ href: "/sugerencias/modelos?p=p1&p=p4", n: 2 });
+  expect(enlaceModelos(filas, new Set())).toBeNull();
+  act(() => raiz.render(<Lista sugerencias={filas} filtro={undefined} puedeArmar puedeCambiarModelo />));
+  expect(contenedor.textContent).toContain("Modelo elegido por ti");
+  expect(contenedor.textContent).not.toContain("Cambiar modelo a estos");
+  act(() => casilla("Elegir todos los visibles")?.click());
+  const enlace = [...contenedor.querySelectorAll("a")].find((a) => a.textContent === "Cambiar modelo a estos 2");
+  expect(enlace?.getAttribute("href")).toBe("/sugerencias/modelos?p=p1&p=p4");
+});
+
+test("sin permiso de editar el motor no aparece «Cambiar modelo»", () => {
+  act(() => raiz.render(<Lista sugerencias={[{ ...BASE, producto_id: "p1" }]} filtro={undefined} puedeArmar />));
+  act(() => casilla("Elegir todos los visibles")?.click());
+  expect(contenedor.textContent).not.toContain("Cambiar modelo a estos");
 });

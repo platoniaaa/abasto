@@ -1,11 +1,14 @@
 import Link from "next/link";
 
+import type { components } from "../../../../api/esquema";
 import { llamarApi } from "../../../../lib/api";
 import { PieHistorial } from "../../../../componentes/app/PieHistorial";
 import { clp, num } from "../../../../lib/flujo";
+import { puedo } from "../../../../lib/rol";
 import { ajustar } from "../../acciones";
 import { BotonAbastin } from "../../PanelAbastin";
 import { ETIQUETA_BANDA, LEYENDA_APROBACION, type Sugerencia } from "../Lista";
+import { TablaModelos, type VistaModelos } from "../modelos/TablaModelos";
 import { Ajustar } from "./Ajustar";
 
 // La política efectiva en palabras (03 RF-MOT-047.CA5: las clases se ven solo en el detalle).
@@ -17,7 +20,57 @@ const TEXTO_MODO: Record<string, string> = {
   no_comprar: "No comprar",
 };
 
-type Detalle ={ sugerencia: Sugerencia; ventas: { mes: string; unidades: number }[] };
+type Esquema = components["schemas"]["SugerenciaDetalle"];
+export type Detalle = { sugerencia: Sugerencia; ventas: { mes: string; unidades: number }[] } & Partial<
+  Pick<Esquema, "formula" | "datos_usados" | "explicacion_pasos" | "modelo_elegido_por_ti" | "politica_elegida" | "detalle_incompleto">
+>;
+
+const SEMAFORO: Record<string, string> = { verde: "verde (confiable)", amarillo: "amarillo (revisar)", rojo: "rojo (provisional)" };
+const fechaCorta = (iso: string) => iso.split("-").reverse().join("-");
+
+/** «¿Por qué esta cantidad?» (confianza T4): el modelo, la fórmula en símbolos y con los números del producto, y los datos. */
+function PorQue({ d }: { d: Detalle }) {
+  const s = d.sugerencia;
+  const du = d.datos_usados;
+  return (
+    <section className="tarjeta" aria-labelledby="d-porque">
+      <h2 id="d-porque">¿Por qué esta cantidad?</h2>
+      <p className="sec">{LEYENDA_APROBACION}</p>
+      <p>{s.motivo_texto}</p>
+      {s.modo && <p className="sin-margen">Modelo: <strong>{TEXTO_MODO[s.modo] ?? s.modo}</strong></p>}
+      {d.modelo_elegido_por_ti && d.politica_elegida && (
+        <p className="aviso info">Este modelo lo elegiste tú el {fechaCorta(d.politica_elegida.fecha)}. Motivo: {d.politica_elegida.motivo}.</p>
+      )}
+      {d.formula && (
+        <>
+          <h3 className="etq">La fórmula</h3>
+          <p className="formula"><code>{d.formula.simbolica}</code></p>
+          <h3 className="etq">Con tus números</h3>
+          <p className="formula"><code>{d.formula.con_numeros}</code></p>
+        </>
+      )}
+      {du && (
+        <>
+          <h3 className="etq">Datos que usé</h3>
+          <ul className="sin-margen">
+            <li>{du.meses_ventas} meses de ventas ({num(du.dias_ventas, 0)} días).</li>
+            <li>Plazo: {num(du.plazo_dias_habiles, 1)} días hábiles ({du.fuente_plazo_texto}).</li>
+            <li>En bodega: {du.stock === null ? "sin dato" : `${num(du.stock, 0)} u`} · en camino: {num(du.transito, 0)} u · vendido por entregar: {num(du.comprometido, 0)} u.</li>
+            <li>
+              Confianza: {SEMAFORO[du.semaforo] ?? du.semaforo}
+              {du.semaforo_motivos.length > 0 && ` (falta ${du.semaforo_motivos.map((m) => m.toLowerCase()).join(", ")})`}.
+            </li>
+          </ul>
+        </>
+      )}
+      {d.detalle_incompleto && <p className="sec">{d.detalle_incompleto}</p>}
+      <h3 className="etq">Paso a paso</h3>
+      <ol className="sin-margen">
+        {s.explicacion.map((paso) => <li key={paso}>{paso}</li>)}
+      </ol>
+    </section>
+  );
+}
 
 function Grafico({ ventas }: { ventas: Detalle["ventas"] }) {
   const alto = Math.max(...ventas.map((v) => v.unidades), 1);
@@ -39,12 +92,19 @@ function Grafico({ ventas }: { ventas: Detalle["ventas"] }) {
   );
 }
 
-export default async function DetalleSugerencia({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+type Busqueda = { error?: string; ok?: string; modelos?: string; confirmar?: string };
+
+export default async function DetalleSugerencia({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Busqueda> }) {
   const { id } = await params;
-  const { error } = await searchParams;
-  const r = await llamarApi<Detalle>(`/api/v1/sugerencias/${id}`);
+  const { error, ok, modelos, confirmar } = await searchParams;
+  const [r, puedeCambiar] = await Promise.all([llamarApi<Detalle>(`/api/v1/sugerencias/${id}`), puedo("motor.editar")]);
   if (!r.ok) return <p>No encontré ese producto. <Link href="/sugerencias">Volver a Sugerencias</Link></p>;
   const { sugerencia: s, ventas } = r.datos;
+  const producto = s.producto_id ?? null;
+  const vista =
+    modelos === "1" && puedeCambiar && producto
+      ? await llamarApi<VistaModelos>("/api/v1/modelos/vista_previa", { metodo: "POST", cuerpo: { alcance: "producto", producto_ids: [producto] } })
+      : null;
   const nombre = s.descripcion ?? s.codigo;
   const disponible = Math.max(0, s.stock_fisico ?? 0);
   const banda = s.banda_historia ? ETIQUETA_BANDA[s.banda_historia] : undefined;
@@ -63,6 +123,18 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
         </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+      {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      {vista && (
+        <section className="tarjeta mb" id="modelos" aria-labelledby="d-modelos">
+          <h2 id="d-modelos">Cambiar modelo</h2>
+          {vista.ok ? (
+            <TablaModelos vista={vista.datos} productoIds={[producto as string]} destino={`/sugerencias/${s.id}`} confirmar={confirmar === "1"} />
+          ) : (
+            <p className="aviso error">{vista.error.mensaje}</p>
+          )}
+          <p className="sin-margen"><Link href={`/sugerencias/${s.id}`}>Cerrar sin cambiar</Link></p>
+        </section>
+      )}
       <div className="grid g2">
         <div className="grid">
           <section className="tarjeta destacada" aria-labelledby="d-comprar">
@@ -108,18 +180,14 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
               {s.es_referencial && (
                 <p className="aviso">Número referencial: para pedirlo tienes que marcar «Entiendo que es provisional» en Sugerencias.</p>
               )}
+              {puedeCambiar && producto && !vista && (
+                <p className="sin-margen"><Link className="btn sec2" href={`/sugerencias/${s.id}?modelos=1#modelos`}>Cambiar modelo</Link></p>
+              )}
             </section>
           )}
         </div>
         <div className="grid">
-          <section className="tarjeta" aria-labelledby="d-pasos">
-            <h2 id="d-pasos">Cómo llegué a este número</h2>
-            <p className="sec">{LEYENDA_APROBACION}</p>
-            <p>{s.motivo_texto}</p>
-            <ol className="sin-margen">
-              {s.explicacion.map((paso) => <li key={paso}>{paso}</li>)}
-            </ol>
-          </section>
+          <PorQue d={r.datos} />
           <section className="tarjeta" aria-labelledby="d-ventas">
             <h2 id="d-ventas">Venta de los últimos meses</h2>
             <Grafico ventas={ventas} />

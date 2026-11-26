@@ -9,13 +9,14 @@ import { Lista, type Sugerencia } from "./Lista";
 
 type Salida = { corrida: { fecha_corte: string; creado_en: string } | null; sugerencias: Sugerencia[] };
 
-export default async function Sugerencias({ searchParams }: { searchParams: Promise<{ error?: string; filtro?: string }> }) {
-  const { error, filtro } = await searchParams;
-  const [r, tab, puedeCalcular, puedeArmar] = await Promise.all([
+export default async function Sugerencias({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; filtro?: string }> }) {
+  const { error, ok, filtro } = await searchParams;
+  const [r, tab, puedeCalcular, puedeArmar, puedeCambiarModelo] = await Promise.all([
     llamarApi<Salida>("/api/v1/sugerencias"),
     llamarApi<Tablero>("/api/v1/indicadores/tablero"),
     puedo("productos.editar"),
     puedo("ordenes_compra.editar"),
+    puedo("motor.editar"),
   ]);
   if (!r.ok) return <div className="aviso error"><p>{r.error.mensaje}</p></div>;
   if (!tab.ok) return <div className="aviso error"><p>{tab.error.mensaje}</p></div>;
@@ -42,6 +43,7 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
         </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
+      {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
       {!corrida && <p className="tarjeta">Aún no hay cálculo. <Link href="/datos">Sube tus datos</Link> y presiona Calcular.</p>}
       {corrida && s && (
         <>
@@ -66,7 +68,7 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
               <details className="ayuda"><summary>¿Qué es esto?</summary><p>Lo que tienes más lo que viene, por sobre lo máximo que necesitas. Es plata parada.</p></details>
             </section>
           </div>
-          <Lista sugerencias={sugerencias} filtro={filtro} puedeArmar={puedeArmar} />
+          <Lista sugerencias={sugerencias} filtro={filtro} puedeArmar={puedeArmar} puedeCambiarModelo={puedeCambiarModelo} />
         </>
       )}
     </>

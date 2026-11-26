@@ -41,6 +41,9 @@ export type Sugerencia = {
   tope_unidades?: number | null;
   cantidad_minima_posible?: number | null;
   banderas?: string[];
+  producto_id?: string | null;
+  /** El modelo lo eligió la persona en el selector o en sus reglas (confianza T4). */
+  modelo_elegido_por_ti?: boolean;
 };
 
 export type BandaHistoria = "sin_datos" | "rojo" | "amarillo" | "verde";
@@ -79,7 +82,24 @@ const AYUDAS: [string, string, boolean][] = [
   ["Valor", "Lo que cuesta, sin IVA.", true],
 ];
 
-export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugerencia[]; filtro: string | undefined; puedeArmar: boolean }) {
+/** El enlace a «Cambiar modelo a estos {n}» con los productos de las filas elegidas (sin repetir los de varias sucursales). */
+export function enlaceModelos(sugerencias: Sugerencia[], elegidas: ReadonlySet<string>): { href: string; n: number } | null {
+  const ids = [...new Set(sugerencias.filter((s) => elegidas.has(s.id) && s.producto_id).map((s) => s.producto_id as string))];
+  if (ids.length === 0) return null;
+  return { href: `/sugerencias/modelos?${ids.map((id) => `p=${encodeURIComponent(id)}`).join("&")}`, n: ids.length };
+}
+
+export function Lista({
+  sugerencias,
+  filtro,
+  puedeArmar,
+  puedeCambiarModelo = false,
+}: {
+  sugerencias: Sugerencia[];
+  filtro: string | undefined;
+  puedeArmar: boolean;
+  puedeCambiarModelo?: boolean;
+}) {
   const [buscar, setBuscar] = useState("");
   const [proveedor, setProveedor] = useState("");
   const [soloCompra, setSoloCompra] = useState(filtro === undefined);
@@ -126,6 +146,7 @@ export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugere
     const etiqueta = s.banda_historia ? ETIQUETA_BANDA[s.banda_historia] : undefined;
     return etiqueta ? <span className={`chip ${etiqueta[1]}`}>{etiqueta[0]}</span> : null;
   };
+  const modelos = puedeCambiarModelo ? enlaceModelos(sugerencias, elegidas) : null;
   const valorElegido = sugerencias.filter((s) => elegidas.has(s.id)).reduce((t, s) => t + s.cantidad_final * (s.costo_unitario_clp ?? 0), 0);
   return (
     <>
@@ -162,6 +183,7 @@ export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugere
             {[...elegidas].filter((id) => entendidas.has(id)).map((id) => <input key={`p-${id}`} type="hidden" name="provisional" value={id} />)}
             <span className="sec">{elegidas.size} elegidos · {clp(valorElegido)}</span>
             <button className="btn" type="submit" disabled={elegidas.size === 0}>Crear OC con los elegidos</button>
+            {modelos && <Link className="btn sec2" href={modelos.href}>Cambiar modelo a estos {modelos.n}</Link>}
           </form>
         )}
       </div>
@@ -201,6 +223,7 @@ export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugere
                       <Link href={`/sugerencias/${s.id}`}>{s.descripcion ?? s.codigo}</Link>
                       <div className="cod">{s.codigo}</div>
                       <span className={`chip ${COLOR_SEMAFORO[semaforoDe(s)]}`}>{TEXTO_SEMAFORO[semaforoDe(s)]}</span> {banda(s)}
+                      {s.modelo_elegido_por_ti && <span className="chip">Modelo elegido por ti</span>}
                     </td>
                     <td>{s.proveedor ?? "Sin proveedor"}</td>
                     <td className="num">{n(Math.max(0, s.stock_fisico ?? 0))} u{(s.stock_fisico ?? 0) < 0 && <div className="sec">físico {n(s.stock_fisico ?? 0)} u</div>}</td>

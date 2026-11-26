@@ -1447,6 +1447,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/modelos/elegir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Elegir Modelo
+         * @description Guarda el modelo que eligió la persona como su regla (origen `usuario`, con auditoría), o vuelve al de Abasto.
+         */
+        post: operations["elegir_modelo_api_v1_modelos_elegir_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modelos/vista_previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vista Previa Modelos
+         * @description Cantidad, monto y días de cobertura de cada modelo para lo elegido, sin guardar nada (confianza T4).
+         */
+        post: operations["vista_previa_modelos_api_v1_modelos_vista_previa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/motor/configuracion": {
         parameters: {
             query?: never;
@@ -4632,6 +4672,33 @@ export interface components {
             /** Nombre Fantasia */
             nombre_fantasia: string;
         };
+        /** DatosUsados */
+        DatosUsados: {
+            /** Banda Historia */
+            banda_historia: string;
+            /** Comprometido */
+            comprometido: number;
+            /** Dias Ventas */
+            dias_ventas: number;
+            /** Fuente Plazo */
+            fuente_plazo: string;
+            /** Fuente Plazo Texto */
+            fuente_plazo_texto: string;
+            /** Meses Ventas */
+            meses_ventas: number;
+            /** N Recepciones Plazo */
+            n_recepciones_plazo: number;
+            /** Plazo Dias Habiles */
+            plazo_dias_habiles: number;
+            /** Semaforo */
+            semaforo: string;
+            /** Semaforo Motivos */
+            semaforo_motivos: string[];
+            /** Stock */
+            stock: number | null;
+            /** Transito */
+            transito: number;
+        };
         /** Descartar */
         Descartar: {
             /**
@@ -4676,6 +4743,40 @@ export interface components {
              * @default
              */
             ip: string;
+        };
+        /** EleccionModelo */
+        EleccionModelo: {
+            /**
+             * Alcance
+             * @default producto
+             * @enum {string}
+             */
+            alcance: "producto" | "proveedor" | "segmento";
+            /**
+             * Confirmar Cobertura
+             * @default false
+             */
+            confirmar_cobertura: boolean;
+            /** Modo */
+            modo: ("periodico" | "minimo_maximo" | "minimo_fijo" | "contra_pedido" | "no_comprar") | null;
+            /** Motivo */
+            motivo?: string | null;
+            /**
+             * Producto Ids
+             * @default []
+             */
+            producto_ids: string[];
+            /** Proveedor Id */
+            proveedor_id?: string | null;
+            /** Segmento */
+            segmento?: string | null;
+        };
+        /** EleccionSalida */
+        EleccionSalida: {
+            /** Cambiadas */
+            cambiadas: number;
+            /** Mensaje */
+            mensaje: string;
         };
         /**
          * EliminacionSalida
@@ -5071,6 +5172,26 @@ export interface components {
             revision: number;
             /** Whatsapp Pedidos */
             whatsapp_pedidos: string | null;
+        };
+        /** FilaModelosSalida */
+        FilaModelosSalida: {
+            /** Codigo */
+            codigo: string;
+            /** Opciones */
+            opciones: components["schemas"]["OpcionFilaSalida"][];
+            /** Producto Id */
+            producto_id: string;
+            /** Sucursal */
+            sucursal: string | null;
+            /** Sucursal Id */
+            sucursal_id: string;
+        };
+        /** Formula */
+        Formula: {
+            /** Con Numeros */
+            con_numeros: string;
+            /** Simbolica */
+            simbolica: string;
         };
         /** Franja */
         Franja: {
@@ -5571,6 +5692,66 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** OpcionFilaSalida */
+        OpcionFilaSalida: {
+            /** Bloqueado */
+            bloqueado: string | null;
+            /** Cobertura Dias Corridos */
+            cobertura_dias_corridos: number | null;
+            /** Cobertura Dias Habiles */
+            cobertura_dias_habiles: number | null;
+            /** Es Actual */
+            es_actual: boolean;
+            /** Es Del Motor */
+            es_del_motor: boolean;
+            /** Es Provisional */
+            es_provisional: boolean;
+            /** Minimo Fijo */
+            minimo_fijo: number | null;
+            /** Modo */
+            modo: string;
+            /** Monto Clp */
+            monto_clp: number;
+            /** Motivo */
+            motivo: string;
+            /** Nota */
+            nota: string | null;
+            /** Sugerido */
+            sugerido: number;
+            /** Texto Modo */
+            texto_modo: string;
+        };
+        /** OpcionGrupoSalida */
+        OpcionGrupoSalida: {
+            /** Bloqueado */
+            bloqueado: string | null;
+            /** Cobertura Dias Corridos */
+            cobertura_dias_corridos: number | null;
+            /** Cobertura Dias Habiles */
+            cobertura_dias_habiles: number | null;
+            /** Es Actual */
+            es_actual: boolean;
+            /** Es Del Motor */
+            es_del_motor: boolean;
+            /** Es Provisional */
+            es_provisional: boolean;
+            /** Modo */
+            modo: string;
+            /** Monto Clp */
+            monto_clp: number;
+            /** N Actual */
+            n_actual: number;
+            /** N Del Motor */
+            n_del_motor: number;
+            /** Nota */
+            nota: string | null;
+            /** Sugerido */
+            sugerido: number;
+            /** Texto Modo */
+            texto_modo: string;
+            /** Todas Bloqueadas */
+            todas_bloqueadas: boolean;
+        };
         /** OpcionesCarga */
         OpcionesCarga: {
             /** Fila Encabezado */
@@ -5740,6 +5921,15 @@ export interface components {
             /** Valor */
             valor: unknown;
         };
+        /** PasoExplicacion */
+        PasoExplicacion: {
+            /** Codigo Paso */
+            codigo_paso: string;
+            /** Texto */
+            texto: string;
+            /** Titulo */
+            titulo: string;
+        };
         /**
          * PedidoProveedor
          * @description Solo lo que ya trae la OC que recibió el proveedor: sin ids, correos, montos ni datos de otras OC.
@@ -5846,6 +6036,16 @@ export interface components {
             piso?: number | string | null;
             /** Revisar En */
             revisar_en?: string | null;
+        };
+        /** PoliticaElegida */
+        PoliticaElegida: {
+            /**
+             * Fecha
+             * Format: date
+             */
+            fecha: string;
+            /** Motivo */
+            motivo: string;
         };
         /** PoliticaEntrada */
         PoliticaEntrada: {
@@ -6433,6 +6633,24 @@ export interface components {
              */
             tipo: "atrasada" | "llega_hoy";
         };
+        /** SeleccionModelos */
+        SeleccionModelos: {
+            /**
+             * Alcance
+             * @default producto
+             * @enum {string}
+             */
+            alcance: "producto" | "proveedor" | "segmento";
+            /**
+             * Producto Ids
+             * @default []
+             */
+            producto_ids: string[];
+            /** Proveedor Id */
+            proveedor_id?: string | null;
+            /** Segmento */
+            segmento?: string | null;
+        };
         /** SolicitarEliminacion */
         SolicitarEliminacion: {
             /** Confirmacion Nombre */
@@ -6533,6 +6751,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Modelo Elegido Por Ti
+             * @default false
+             */
+            modelo_elegido_por_ti: boolean;
             /** Modo */
             modo?: string | null;
             /** Moq */
@@ -6553,6 +6776,8 @@ export interface components {
             plazo_dias: number | null;
             /** Plazo Dias Habiles */
             plazo_dias_habiles?: number | null;
+            /** Producto Id */
+            producto_id?: string | null;
             /** Proveedor */
             proveedor: string | null;
             /** Punto Pedido */
@@ -6582,6 +6807,23 @@ export interface components {
         };
         /** SugerenciaDetalle */
         SugerenciaDetalle: {
+            datos_usados?: components["schemas"]["DatosUsados"] | null;
+            /** Detalle Incompleto */
+            detalle_incompleto?: string | null;
+            /**
+             * Explicacion Pasos
+             * @default []
+             */
+            explicacion_pasos: components["schemas"]["PasoExplicacion"][];
+            formula?: components["schemas"]["Formula"] | null;
+            /**
+             * Modelo Elegido Por Ti
+             * @default false
+             */
+            modelo_elegido_por_ti: boolean;
+            /** Origen Politica */
+            origen_politica?: string | null;
+            politica_elegida?: components["schemas"]["PoliticaElegida"] | null;
             sugerencia: components["schemas"]["Sugerencia"];
             /** Ventas */
             ventas: components["schemas"]["VentaMes"][];
@@ -6838,6 +7080,23 @@ export interface components {
             motivo: string;
             /** Version */
             version: number;
+        };
+        /** VistaModelosSalida */
+        VistaModelosSalida: {
+            /** Alcance */
+            alcance: string;
+            /** Filas */
+            filas: components["schemas"]["FilaModelosSalida"][];
+            /** Leyenda */
+            leyenda: string;
+            /** N Filas */
+            n_filas: number;
+            /** N Productos */
+            n_productos: number;
+            /** Opciones */
+            opciones: components["schemas"]["OpcionGrupoSalida"][];
+            /** Pie */
+            pie: string;
         };
         /** Agendar */
         abasto_api__rutas__agenda__Agendar: {
@@ -9239,6 +9498,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembresiaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    elegir_modelo_api_v1_modelos_elegir_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EleccionModelo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EleccionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vista_previa_modelos_api_v1_modelos_vista_previa_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeleccionModelos"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaModelosSalida"];
                 };
             };
             /** @description Validation Error */
