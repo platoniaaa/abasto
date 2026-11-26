@@ -828,12 +828,29 @@ _SUGERENCIAS = text(
                 THEN array_append(r.banderas, 'TOPE_SUPERADO_POR_TI') ELSE r.banderas END AS banderas,
            r.quiebres_esperados_anio, r.banda_historia, r.historia_meses, r.tope_aplicado, r.tope_unidades,
            CASE WHEN r.motivo IN ('COBERTURA_SOBRE_TOPE', 'TOPE_BAJO_MINIMO_PROVEEDOR') AND r.multiplo > 0
-                THEN ceil(r.moq / r.multiplo) * r.multiplo END AS cantidad_minima_posible
+                THEN ceil(r.moq / r.multiplo) * r.multiplo END AS cantidad_minima_posible,
+           r.producto_id, coalesce(pol.origen = 'usuario', false) AS modelo_elegido_por_ti,
+           pol.motivo AS motivo_politica, pol.actualizado_en AS politica_actualizada_en
       FROM abasto.resultado_motor r
       JOIN abasto.producto p ON p.id = r.producto_id
       JOIN abasto.sucursal s ON s.id = r.sucursal_id
       LEFT JOIN abasto.proveedor pv ON pv.id = r.proveedor_id
       LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id
+      -- La regla de la persona que fijó el modo (confianza T4): la del alcance que dice `origen_politica`.
+      LEFT JOIN LATERAL (
+          SELECT pa.origen, pa.motivo, pa.actualizado_en FROM abasto.politica_asignada pa
+           WHERE pa.eliminado_en IS NULL AND pa.modo IS NOT NULL
+             AND pa.alcance = split_part(r.origen_politica, '_', 1)
+             AND CASE WHEN right(r.origen_politica, 9) = '_sucursal' THEN pa.sucursal_id = r.sucursal_id
+                      ELSE pa.sucursal_id IS NULL END
+             AND CASE pa.alcance
+                     WHEN 'producto' THEN pa.producto_id = r.producto_id
+                     WHEN 'proveedor' THEN pa.proveedor_id = r.proveedor_id
+                     WHEN 'segmento' THEN pa.segmento_codigo = CASE WHEN p.es_critico THEN 'CRITICO'
+                         ELSE 'F' || right(r.clase_frecuencia, 1) || '_V' || right(coalesce(r.clase_valor, 'V-C'), 1) END
+                     ELSE true END
+           LIMIT 1
+      ) pol ON r.origen_politica IS NOT NULL AND r.origen_politica <> 'arbol'
      WHERE r.corrida_id = :corrida
      ORDER BY r.es_riesgo_quiebre DESC, coalesce(a.cantidad, r.sugerido) * coalesce(r.costo_unitario_clp, 0) DESC,
               p.codigo, s.nombre
@@ -863,6 +880,14 @@ _SUGERENCIA = text(_solo_una_fila(_SUGERENCIAS.text))
 
 async def sugerencia(sesion: AsyncSession, corrida_id: UUID, resultado_id: UUID) -> Any | None:
     return (await sesion.execute(_SUGERENCIA, {"corrida": corrida_id, "id": resultado_id})).first()
+
+
+async def pasos_de_explicacion(sesion: AsyncSession, resultado_id: UUID) -> list[dict[str, Any]]:
+    """Los pasos de la explicación de una sugerencia, con la fórmula y los datos usados (confianza T4)."""
+    pasos = (
+        await sesion.execute(text("SELECT explicacion_pasos FROM abasto.resultado_motor WHERE id = :id"), {"id": resultado_id})
+    ).scalar_one_or_none()
+    return list(pasos or [])
 
 
 async def ajustar(sesion: AsyncSession, resultado_id: UUID, cantidad: Decimal, motivo: str) -> None:

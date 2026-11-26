@@ -2819,6 +2819,84 @@
         "title": "DatosRegistro",
         "type": "object"
       },
+      "DatosUsados": {
+        "properties": {
+          "banda_historia": {
+            "title": "Banda Historia",
+            "type": "string"
+          },
+          "comprometido": {
+            "title": "Comprometido",
+            "type": "number"
+          },
+          "dias_ventas": {
+            "title": "Dias Ventas",
+            "type": "integer"
+          },
+          "fuente_plazo": {
+            "title": "Fuente Plazo",
+            "type": "string"
+          },
+          "fuente_plazo_texto": {
+            "title": "Fuente Plazo Texto",
+            "type": "string"
+          },
+          "meses_ventas": {
+            "title": "Meses Ventas",
+            "type": "integer"
+          },
+          "n_recepciones_plazo": {
+            "title": "N Recepciones Plazo",
+            "type": "integer"
+          },
+          "plazo_dias_habiles": {
+            "title": "Plazo Dias Habiles",
+            "type": "number"
+          },
+          "semaforo": {
+            "title": "Semaforo",
+            "type": "string"
+          },
+          "semaforo_motivos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Semaforo Motivos",
+            "type": "array"
+          },
+          "stock": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock"
+          },
+          "transito": {
+            "title": "Transito",
+            "type": "number"
+          }
+        },
+        "required": [
+          "meses_ventas",
+          "dias_ventas",
+          "banda_historia",
+          "plazo_dias_habiles",
+          "fuente_plazo",
+          "fuente_plazo_texto",
+          "n_recepciones_plazo",
+          "stock",
+          "transito",
+          "comprometido",
+          "semaforo",
+          "semaforo_motivos"
+        ],
+        "title": "DatosUsados",
+        "type": "object"
+      },
       "Descartar": {
         "additionalProperties": false,
         "properties": {
@@ -2949,6 +3027,113 @@
           }
         },
         "title": "Dispositivo",
+        "type": "object"
+      },
+      "EleccionModelo": {
+        "additionalProperties": false,
+        "properties": {
+          "alcance": {
+            "default": "producto",
+            "enum": [
+              "producto",
+              "proveedor",
+              "segmento"
+            ],
+            "title": "Alcance",
+            "type": "string"
+          },
+          "confirmar_cobertura": {
+            "default": false,
+            "title": "Confirmar Cobertura",
+            "type": "boolean"
+          },
+          "modo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "periodico",
+                  "minimo_maximo",
+                  "minimo_fijo",
+                  "contra_pedido",
+                  "no_comprar"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modo"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "producto_ids": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 300,
+            "title": "Producto Ids",
+            "type": "array"
+          },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id"
+          },
+          "segmento": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segmento"
+          }
+        },
+        "required": [
+          "modo"
+        ],
+        "title": "EleccionModelo",
+        "type": "object"
+      },
+      "EleccionSalida": {
+        "properties": {
+          "cambiadas": {
+            "title": "Cambiadas",
+            "type": "integer"
+          },
+          "mensaje": {
+            "title": "Mensaje",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cambiadas",
+          "mensaje"
+        ],
+        "title": "EleccionSalida",
         "type": "object"
       },
       "EliminacionSalida": {
@@ -4052,6 +4237,67 @@
           "productos"
         ],
         "title": "FichaProveedor",
+        "type": "object"
+      },
+      "FilaModelosSalida": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "opciones": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionFilaSalida"
+            },
+            "title": "Opciones",
+            "type": "array"
+          },
+          "producto_id": {
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "sucursal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal"
+          },
+          "sucursal_id": {
+            "title": "Sucursal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "producto_id",
+          "sucursal_id",
+          "sucursal",
+          "codigo",
+          "opciones"
+        ],
+        "title": "FilaModelosSalida",
+        "type": "object"
+      },
+      "Formula": {
+        "properties": {
+          "con_numeros": {
+            "title": "Con Numeros",
+            "type": "string"
+          },
+          "simbolica": {
+            "title": "Simbolica",
+            "type": "string"
+          }
+        },
+        "required": [
+          "simbolica",
+          "con_numeros"
+        ],
+        "title": "Formula",
         "type": "object"
       },
       "Franja": {
@@ -5506,6 +5752,220 @@
         "title": "Onboarding",
         "type": "object"
       },
+      "OpcionFilaSalida": {
+        "properties": {
+          "bloqueado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bloqueado"
+          },
+          "cobertura_dias_corridos": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cobertura Dias Corridos"
+          },
+          "cobertura_dias_habiles": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cobertura Dias Habiles"
+          },
+          "es_actual": {
+            "title": "Es Actual",
+            "type": "boolean"
+          },
+          "es_del_motor": {
+            "title": "Es Del Motor",
+            "type": "boolean"
+          },
+          "es_provisional": {
+            "title": "Es Provisional",
+            "type": "boolean"
+          },
+          "minimo_fijo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimo Fijo"
+          },
+          "modo": {
+            "title": "Modo",
+            "type": "string"
+          },
+          "monto_clp": {
+            "title": "Monto Clp",
+            "type": "integer"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
+          "sugerido": {
+            "title": "Sugerido",
+            "type": "number"
+          },
+          "texto_modo": {
+            "title": "Texto Modo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "modo",
+          "texto_modo",
+          "sugerido",
+          "monto_clp",
+          "cobertura_dias_habiles",
+          "cobertura_dias_corridos",
+          "es_actual",
+          "es_del_motor",
+          "bloqueado",
+          "nota",
+          "es_provisional",
+          "motivo",
+          "minimo_fijo"
+        ],
+        "title": "OpcionFilaSalida",
+        "type": "object"
+      },
+      "OpcionGrupoSalida": {
+        "properties": {
+          "bloqueado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bloqueado"
+          },
+          "cobertura_dias_corridos": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cobertura Dias Corridos"
+          },
+          "cobertura_dias_habiles": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cobertura Dias Habiles"
+          },
+          "es_actual": {
+            "title": "Es Actual",
+            "type": "boolean"
+          },
+          "es_del_motor": {
+            "title": "Es Del Motor",
+            "type": "boolean"
+          },
+          "es_provisional": {
+            "title": "Es Provisional",
+            "type": "boolean"
+          },
+          "modo": {
+            "title": "Modo",
+            "type": "string"
+          },
+          "monto_clp": {
+            "title": "Monto Clp",
+            "type": "integer"
+          },
+          "n_actual": {
+            "title": "N Actual",
+            "type": "integer"
+          },
+          "n_del_motor": {
+            "title": "N Del Motor",
+            "type": "integer"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
+          "sugerido": {
+            "title": "Sugerido",
+            "type": "number"
+          },
+          "texto_modo": {
+            "title": "Texto Modo",
+            "type": "string"
+          },
+          "todas_bloqueadas": {
+            "title": "Todas Bloqueadas",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "modo",
+          "texto_modo",
+          "sugerido",
+          "monto_clp",
+          "cobertura_dias_habiles",
+          "cobertura_dias_corridos",
+          "es_actual",
+          "es_del_motor",
+          "bloqueado",
+          "nota",
+          "es_provisional",
+          "n_actual",
+          "n_del_motor",
+          "todas_bloqueadas"
+        ],
+        "title": "OpcionGrupoSalida",
+        "type": "object"
+      },
       "OpcionesCarga": {
         "additionalProperties": false,
         "properties": {
@@ -6093,6 +6553,29 @@
         "title": "ParametroSalida",
         "type": "object"
       },
+      "PasoExplicacion": {
+        "properties": {
+          "codigo_paso": {
+            "title": "Codigo Paso",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo_paso",
+          "titulo",
+          "texto"
+        ],
+        "title": "PasoExplicacion",
+        "type": "object"
+      },
       "PedidoProveedor": {
         "description": "Solo lo que ya trae la OC que recibió el proveedor: sin ids, correos, montos ni datos de otras OC.",
         "properties": {
@@ -6405,6 +6888,25 @@
           }
         },
         "title": "PoliticaCambio",
+        "type": "object"
+      },
+      "PoliticaElegida": {
+        "properties": {
+          "fecha": {
+            "format": "date",
+            "title": "Fecha",
+            "type": "string"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo",
+          "fecha"
+        ],
+        "title": "PoliticaElegida",
         "type": "object"
       },
       "PoliticaEntrada": {
@@ -8265,6 +8767,57 @@
         "title": "SeguimientoSalida",
         "type": "object"
       },
+      "SeleccionModelos": {
+        "additionalProperties": false,
+        "properties": {
+          "alcance": {
+            "default": "producto",
+            "enum": [
+              "producto",
+              "proveedor",
+              "segmento"
+            ],
+            "title": "Alcance",
+            "type": "string"
+          },
+          "producto_ids": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 300,
+            "title": "Producto Ids",
+            "type": "array"
+          },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id"
+          },
+          "segmento": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segmento"
+          }
+        },
+        "title": "SeleccionModelos",
+        "type": "object"
+      },
       "SolicitarEliminacion": {
         "additionalProperties": false,
         "properties": {
@@ -8551,6 +9104,11 @@
             "title": "Id",
             "type": "string"
           },
+          "modelo_elegido_por_ti": {
+            "default": false,
+            "title": "Modelo Elegido Por Ti",
+            "type": "boolean"
+          },
           "modo": {
             "anyOf": [
               {
@@ -8625,6 +9183,18 @@
               }
             ],
             "title": "Plazo Dias Habiles"
+          },
+          "producto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto Id"
           },
           "proveedor": {
             "anyOf": [
@@ -8774,6 +9344,71 @@
       },
       "SugerenciaDetalle": {
         "properties": {
+          "datos_usados": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatosUsados"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detalle_incompleto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalle Incompleto"
+          },
+          "explicacion_pasos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PasoExplicacion"
+            },
+            "title": "Explicacion Pasos",
+            "type": "array"
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Formula"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "modelo_elegido_por_ti": {
+            "default": false,
+            "title": "Modelo Elegido Por Ti",
+            "type": "boolean"
+          },
+          "origen_politica": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origen Politica"
+          },
+          "politica_elegida": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PoliticaElegida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sugerencia": {
             "$ref": "#/components/schemas/Sugerencia"
           },
@@ -9576,6 +10211,55 @@
           "cambios"
         ],
         "title": "VersionSalida",
+        "type": "object"
+      },
+      "VistaModelosSalida": {
+        "properties": {
+          "alcance": {
+            "title": "Alcance",
+            "type": "string"
+          },
+          "filas": {
+            "items": {
+              "$ref": "#/components/schemas/FilaModelosSalida"
+            },
+            "title": "Filas",
+            "type": "array"
+          },
+          "leyenda": {
+            "title": "Leyenda",
+            "type": "string"
+          },
+          "n_filas": {
+            "title": "N Filas",
+            "type": "integer"
+          },
+          "n_productos": {
+            "title": "N Productos",
+            "type": "integer"
+          },
+          "opciones": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionGrupoSalida"
+            },
+            "title": "Opciones",
+            "type": "array"
+          },
+          "pie": {
+            "title": "Pie",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alcance",
+          "n_productos",
+          "n_filas",
+          "opciones",
+          "filas",
+          "pie",
+          "leyenda"
+        ],
+        "title": "VistaModelosSalida",
         "type": "object"
       },
       "abasto_api__rutas__agenda__Agendar": {
@@ -13194,6 +13878,90 @@
         "summary": "Desactivar",
         "tags": [
           "membresias"
+        ]
+      }
+    },
+    "/api/v1/modelos/elegir": {
+      "post": {
+        "description": "Guarda el modelo que eligió la persona como su regla (origen `usuario`, con auditoría), o vuelve al de Abasto.",
+        "operationId": "elegir_modelo_api_v1_modelos_elegir_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EleccionModelo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EleccionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Elegir Modelo",
+        "tags": [
+          "motor"
+        ]
+      }
+    },
+    "/api/v1/modelos/vista_previa": {
+      "post": {
+        "description": "Cantidad, monto y días de cobertura de cada modelo para lo elegido, sin guardar nada (confianza T4).",
+        "operationId": "vista_previa_modelos_api_v1_modelos_vista_previa_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeleccionModelos"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VistaModelosSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vista Previa Modelos",
+        "tags": [
+          "motor"
         ]
       }
     },

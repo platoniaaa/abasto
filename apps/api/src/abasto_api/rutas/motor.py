@@ -3,6 +3,7 @@
 - Políticas por alcance: ver con `motor.ver` (Administrador, Comprador y soporte); crear, cambiar y borrar con `motor.editar`
   (Administrador y soporte LE). El Encargado no ve esta pantalla (RF-MOT-076.CA1).
 - Configuración del motor: igual que las políticas (RF-MOT-141.CA1). La vista previa corre el motor sin guardar nada.
+- Selector de modelo (confianza T4): vista previa y elección con `motor.editar`, como las políticas que guarda.
 - Equivalencias: ver con `productos.ver`; crear y borrar con `equivalencias.editar` (02 RF-DAT-140).
 
 Como en el resto de la API, crear pide `Idempotency-Key` y cambiar o borrar pide `If-Match` con la revisión de la fila. Borrar es
@@ -11,14 +12,14 @@ Como en el resto de la API, crear pide `Idempotency-Key` y cambiar o borrar pide
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, BeforeValidator, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
-from abasto_api.compras import configuracion_motor, equivalencias, politicas
+from abasto_api.compras import configuracion_motor, equivalencias, modelos, politicas
 from abasto_api.compras.planillas import ValorInvalido, leer_numero
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.esquemas.base import ModeloEntrada
@@ -309,3 +310,92 @@ async def crear_version(
             con_datos_nuevos=cuerpo.confirmar_con_datos_nuevos,
         )
     return VersionCreada(version=nueva)
+
+
+# Selector de modelo con vista previa (confianza T4)
+
+
+class SeleccionModelos(ModeloEntrada):
+    alcance: Literal["producto", "proveedor", "segmento"] = "producto"
+    producto_ids: Annotated[list[UUID], Field(max_length=300)] = []
+    """Con alcance `producto`: los productos elegidos (hasta 300)."""
+    proveedor_id: UUID | None = None
+    segmento: Annotated[str | None, Field(max_length=20)] = None
+
+
+class EleccionModelo(SeleccionModelos):
+    modo: Literal["periodico", "minimo_maximo", "minimo_fijo", "contra_pedido", "no_comprar"] | None
+    """`null`: volver al modelo que elige Abasto."""
+    motivo: Annotated[str | None, Field(max_length=300)] = None
+    confirmar_cobertura: bool = False
+
+
+class OpcionModeloSalida(BaseModel):
+    modo: str
+    texto_modo: str
+    sugerido: float
+    monto_clp: int
+    cobertura_dias_habiles: float | None
+    cobertura_dias_corridos: float | None
+    es_actual: bool
+    es_del_motor: bool
+    bloqueado: str | None
+    nota: str | None
+    es_provisional: bool
+
+
+class OpcionFilaSalida(OpcionModeloSalida):
+    motivo: str
+    minimo_fijo: float | None
+
+
+class OpcionGrupoSalida(OpcionModeloSalida):
+    n_actual: int
+    n_del_motor: int
+    todas_bloqueadas: bool
+
+
+class FilaModelosSalida(BaseModel):
+    producto_id: str
+    sucursal_id: str
+    sucursal: str | None
+    codigo: str
+    opciones: list[OpcionFilaSalida]
+
+
+class VistaModelosSalida(BaseModel):
+    alcance: str
+    n_productos: int
+    n_filas: int
+    opciones: list[OpcionGrupoSalida]
+    """Por modelo: suma de unidades y de monto y la cobertura mediana de las filas (producto × sucursal)."""
+    filas: list[FilaModelosSalida]
+    """El detalle por sucursal, solo cuando la vista previa es de un producto."""
+    pie: str
+    leyenda: str
+
+
+class EleccionSalida(BaseModel):
+    cambiadas: int
+    mensaje: str
+
+
+def _seleccion(cuerpo: SeleccionModelos) -> modelos.Seleccion:
+    return modelos.Seleccion(cuerpo.alcance, tuple(cuerpo.producto_ids), cuerpo.proveedor_id, cuerpo.segmento)
+
+
+@enrutador.post("/modelos/vista_previa", response_model=VistaModelosSalida, dependencies=_EDITAR)
+async def vista_previa_modelos(solicitud: Request, cuerpo: SeleccionModelos) -> VistaModelosSalida:
+    """Cantidad, monto y días de cobertura de cada modelo para lo elegido, sin guardar nada (confianza T4)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return VistaModelosSalida(**await modelos.vista_previa_modelos(sesion, _seleccion(cuerpo)))
+
+
+@enrutador.post("/modelos/elegir", response_model=EleccionSalida, dependencies=_EDITAR)
+async def elegir_modelo(solicitud: Request, cuerpo: EleccionModelo) -> EleccionSalida:
+    """Guarda el modelo que eligió la persona como su regla (origen `usuario`, con auditoría), o vuelve al de Abasto."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        datos = await modelos.elegir_modelo(
+            sesion, _seleccion(cuerpo), cuerpo.modo, cuerpo.motivo, confirmar_cobertura=cuerpo.confirmar_cobertura
+        )
+    return EleccionSalida(**datos)

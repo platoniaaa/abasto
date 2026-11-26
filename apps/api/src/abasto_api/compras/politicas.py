@@ -108,7 +108,7 @@ async def _resolver_alcance(sesion: AsyncSession, d: DatosPolitica) -> dict[str,
     return columnas
 
 
-async def _revisar_cobertura(sesion: AsyncSession, producto_id: UUID | None, sucursal_id: UUID | None, d: DatosPolitica) -> None:
+async def revisar_cobertura(sesion: AsyncSession, producto_id: UUID | None, sucursal_id: UUID | None, d: DatosPolitica) -> None:
     """RF-MOT-076.CA3, con la DD que dejó el motor en la corrida vigente y el tope de la configuración vigente."""
     unidades = max(d.piso or 0, d.minimo_fijo or 0)
     if producto_id is None or unidades <= 0 or d.confirmar_cobertura:
@@ -200,7 +200,7 @@ async def crear(sesion: AsyncSession, d: DatosPolitica) -> UUID:
         raise ErrorAbasto(
             CodigoError.CONFLICTO_UNICIDAD, mensaje=f"Ya hay una regla para {_a_quien(d)}: cámbiala en vez de crear otra."
         )
-    await _revisar_cobertura(sesion, columnas["producto_id"], columnas["sucursal_id"], d)
+    await revisar_cobertura(sesion, columnas["producto_id"], columnas["sucursal_id"], d)
     fila = (
         await sesion.execute(
             text(
@@ -261,7 +261,7 @@ async def cambiar(sesion: AsyncSession, politica_id: UUID, revision: int, cambio
     _validar_valores(d)
     # CA3 mira las unidades: si el piso y el mínimo fijo no cambian (por ejemplo, solo el motivo), no se vuelve a preguntar.
     if any(valores[c] != getattr(antes, c) for c in ("piso", "minimo_fijo")):
-        await _revisar_cobertura(sesion, antes.producto_id, antes.sucursal_id, d)
+        await revisar_cobertura(sesion, antes.producto_id, antes.sucursal_id, d)
     valores["motivo"] = d.motivo.strip()[:300]
     despues = (
         await sesion.execute(

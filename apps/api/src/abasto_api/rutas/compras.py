@@ -24,6 +24,7 @@ from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plant
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.revision_fila import exigir_if_match
@@ -31,6 +32,7 @@ from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
 enrutador = APIRouter(tags=["compras"])
 
+TEXTO_RECALCULA = "Recalcula para ver el detalle completo."
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -118,6 +120,40 @@ class Sugerencia(BaseModel):
     tope_unidades: float | None = None
     cantidad_minima_posible: float | None = None
     """Cuando un tope dejó la sugerencia en 0 por el mínimo del proveedor: ese mínimo, para que la persona decida."""
+    producto_id: UUID | None = None
+    modelo_elegido_por_ti: bool = False
+    """El modo viene de una regla que guardó la persona (`politica_asignada.origen = 'usuario'`, confianza T4)."""
+
+
+class Formula(BaseModel):
+    simbolica: str
+    con_numeros: str
+
+
+class DatosUsados(BaseModel):
+    meses_ventas: int
+    dias_ventas: int
+    banda_historia: str
+    plazo_dias_habiles: float
+    fuente_plazo: str
+    fuente_plazo_texto: str
+    n_recepciones_plazo: int
+    stock: float | None
+    transito: float
+    comprometido: float
+    semaforo: str
+    semaforo_motivos: list[str]
+
+
+class PasoExplicacion(BaseModel):
+    codigo_paso: str
+    titulo: str
+    texto: str
+
+
+class PoliticaElegida(BaseModel):
+    motivo: str
+    fecha: date
 
 
 class VentaMes(BaseModel):
@@ -128,6 +164,16 @@ class VentaMes(BaseModel):
 class SugerenciaDetalle(BaseModel):
     sugerencia: Sugerencia
     ventas: list[VentaMes]
+    explicacion_pasos: list[PasoExplicacion] = []
+    formula: Formula | None = None
+    """«¿Por qué esta cantidad?» (confianza T4): la fórmula del modelo en símbolos y con los números del producto."""
+    datos_usados: DatosUsados | None = None
+    origen_politica: str | None = None
+    modelo_elegido_por_ti: bool = False
+    politica_elegida: PoliticaElegida | None = None
+    """Cuándo y por qué la persona eligió este modelo, si fue su decisión."""
+    detalle_incompleto: str | None = None
+    """En corridas anteriores a la fórmula: «Recalcula para ver el detalle completo.»"""
 
 
 class Corrida(BaseModel):
@@ -363,8 +409,24 @@ async def ver_sugerencia(solicitud: Request, sugerencia_id: UUID) -> SugerenciaD
         if fila is None:
             raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
         ventas = await indicadores.venta_mensual(sesion, sugerencia_id, await planes.desde_historial(sesion))
+        pasos = await servicio.pasos_de_explicacion(sesion, sugerencia_id)
+    detalle = {p.get("codigo_paso"): p.get("detalle") for p in pasos if isinstance(p, dict)}
+    formula, datos = detalle.get("FORMULA"), detalle.get("DATOS_USADOS")
+    elegida = None
+    if fila.modelo_elegido_por_ti and fila.politica_actualizada_en is not None:
+        elegida = PoliticaElegida(
+            motivo=fila.motivo_politica, fecha=fila.politica_actualizada_en.astimezone(ZONA_SANTIAGO).date()
+        )
     return SugerenciaDetalle(
-        sugerencia=Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo]), ventas=[VentaMes(**v) for v in ventas]
+        sugerencia=Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo]),
+        ventas=[VentaMes(**v) for v in ventas],
+        explicacion_pasos=[PasoExplicacion(**{k: p[k] for k in ("codigo_paso", "titulo", "texto")}) for p in pasos],
+        formula=Formula(**formula) if formula else None,
+        datos_usados=DatosUsados(**datos) if datos else None,
+        origen_politica=fila.origen_politica,
+        modelo_elegido_por_ti=bool(fila.modelo_elegido_por_ti),
+        politica_elegida=elegida,
+        detalle_incompleto=None if formula and datos else TEXTO_RECALCULA,
     )
 
 

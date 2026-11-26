@@ -2809,6 +2809,8 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/politicas_asignadas` | A, S-E | — | Campos de `politica_asignada` | 201; corrida encolada | Idem |
 | `PATCH /api/v1/politicas_asignadas/{id}` | A, S-E | — | Campos que cambian | 200 con la fila nueva (la anterior queda cerrada) | Rev |
 | `DELETE /api/v1/politicas_asignadas/{id}` | A, S-E | — | — | 204 (cierra la fila) | Rev |
+| `POST /api/v1/modelos/vista_previa` | A, S-E | ≤ 300 productos | `alcance` (`producto`, `proveedor`, `segmento`), `producto_ids` / `proveedor_id` / `segmento` | Por modelo: unidades, monto, cobertura mediana y si es el actual o el del motor; detalle por sucursal si es un producto. No guarda nada (confianza T4, 25-11-2026) | — |
+| `POST /api/v1/modelos/elegir` | A, S-E | — | Lo mismo + `modo` (`null` vuelve al del motor), `motivo`, `confirmar_cobertura` | 200 `{cambiadas, mensaje}`; regla `politica_asignada` con `origen = 'usuario'` que solo cambia el modo (confianza T4) | — |
 | `GET /api/v1/clasificaciones` | A, C, E, S-L | — | Filtros `mes`, `producto_id`, `sucursal_id`, `clase_frecuencia`, `clase_valor`, `patron_demanda` | Lista | — |
 | `GET /api/v1/plazos_medidos` | A, C, S-L | — | Filtros `proveedor_id`, `sucursal_id` (de la corrida vigente) | Lista | — |
 | `GET /api/v1/corridas` | A, C, E, S-L | — | Filtros `tipo`, `estado`, `fecha_datos_desde`, `fecha_datos_hasta`; orden `-creado_en` | Lista | — |
