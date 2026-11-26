@@ -41,7 +41,8 @@ async def portal_disponible(sesion: AsyncSession) -> bool:
     return await funcion_habilitada(sesion, ClaveFuncion.PORTAL_B2B)
 
 
-TEXTO_ENLACE_NO_SIRVE: Final = "Este enlace ya no sirve: venció, se reemplazó por uno nuevo o la orden ya se cerró."
+TEXTO_ENLACE_NO_SIRVE: Final = "Este enlace ya no está disponible. Si lo necesitas, escríbele a tu cliente."
+"""Neutro: el mismo para un enlace inventado, vencido, reemplazado o de una empresa que no está activa (01 RF-PLAT-080)."""
 
 
 # ------------------------------------------------------------------------------------------------------- canal del proveedor
@@ -238,7 +239,8 @@ class PedidoPublico:
 
 
 async def _orden_del_enlace(sesion: AsyncSession, enlace: Enlace, bloquear: bool = False) -> Any:
-    """La OC del enlace en la empresa del enlace, si el nonce es el vigente y sigue en camino. Si no, 404 sin decir por qué."""
+    """La OC del enlace en la empresa del enlace, si el nonce es el vigente, sigue en camino y la empresa está activa (01
+    RF-PLAT-080.CA2 y CA8). Si no, 404 sin decir por qué. Al escribir toma la empresa: suspenderla o pedir su borrado espera."""
     fila = (
         await sesion.execute(
             text(
@@ -249,7 +251,8 @@ async def _orden_del_enlace(sesion: AsyncSession, enlace: Enlace, bloquear: bool
                 "FROM abasto.orden_compra o JOIN abasto.empresa e ON e.id = o.empresa_id "
                 "JOIN abasto.sucursal s ON s.id = o.sucursal_destino_id JOIN abasto.proveedor pv ON pv.id = o.proveedor_id "
                 "WHERE o.id = :id AND o.empresa_id = :empresa AND o.proveedor_enlace_hash = :h "
-                "AND o.estado = ANY(CAST(:estados AS text[]))" + (" FOR UPDATE OF o" if bloquear else "")
+                "AND e.estado = 'activa' AND o.estado = ANY(CAST(:estados AS text[]))"
+                + (" FOR UPDATE OF o FOR SHARE OF e" if bloquear else "")
             ),
             {"id": enlace.orden_id, "empresa": enlace.empresa_id, "h": enlace.nonce_hash, "estados": list(ESTADOS_CON_ENLACE)},
         )

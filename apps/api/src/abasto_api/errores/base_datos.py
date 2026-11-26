@@ -14,6 +14,8 @@ from abasto_api.errores.excepciones import ErrorAbasto
 
 PREFIJO_TRANSICION = "TRANSICION_NO_PERMITIDA"
 MENSAJE_ULTIMO_ADMINISTRADOR = "ULTIMO_ADMINISTRADOR"
+EMPRESA_ELIMINADA = "EMPRESA_ELIMINADA"
+"""`app.rechazar_empresa_eliminada`: una escritura que llegó después de eliminada la empresa."""
 
 _SQLSTATE_UNICIDAD = "23505"
 _SQLSTATE_REFERENCIA = "23503"
@@ -47,7 +49,8 @@ def _restriccion(original: BaseException) -> dict[str, object]:
 def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
     """El `ErrorAbasto` que corresponde a un error de la base (o del pool).
 
-    23505 → 409 `CONFLICTO_UNICIDAD`; 23503 → 422 `REFERENCIA_INVALIDA`; 23514 → 422 `VALIDACION`; `P0001` con prefijo
+    23505 → 409 `CONFLICTO_UNICIDAD`; 23503 → 422 `REFERENCIA_INVALIDA` (403 si es `EMPRESA_ELIMINADA`);
+    23514 → 422 `VALIDACION`; `P0001` con prefijo
     `TRANSICION_NO_PERMITIDA` → 409; `P0001` con mensaje `ULTIMO_ADMINISTRADOR` → 409; 42501 → 404 `NO_ENCONTRADO` con alerta;
     consulta cancelada o base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "base"` y alerta;
     cualquier otro → 500 `ERROR_INTERNO` con alerta.
@@ -59,6 +62,8 @@ def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
             CodigoError.CONFLICTO_UNICIDAD, mensaje="Ya existe un registro con esos datos.", detalle=_restriccion(original)
         )
     if sqlstate == _SQLSTATE_REFERENCIA:
+        if isinstance(original, psycopg.Error) and original.diag.message_primary == EMPRESA_ELIMINADA:
+            return ErrorAbasto(CodigoError.SIN_EMPRESA_ACTIVA)
         return ErrorAbasto(
             CodigoError.REFERENCIA_INVALIDA, mensaje="Uno de los datos que elegiste ya no existe o no está disponible."
         )

@@ -27,7 +27,7 @@ from abasto_api.correo.baja import clave_de_baja, firmar_baja
 from abasto_api.correo.ciclo import MAX_INTENTOS, EnvioCiclo, ResultadoCiclo, enviar_del_ciclo
 from abasto_api.correo.mensaje import ErrorEnvioTemporal, MensajeCorreo, ResultadoEnvio
 from abasto_api.correo.opciones import OpcionesCorreo
-from abasto_api.correo.plantillas import ZONA_SANTIAGO
+from abasto_api.correo.plantillas import CATEGORIA_OPCIONAL, ZONA_SANTIAGO
 from abasto_api.correo.programacion import resumen_por_correo, un_anio_despues
 from abasto_api.trabajos.correos_ciclo import (
     ESPERA_REINTENTO_EVENTO,
@@ -178,6 +178,27 @@ async def test_datos_sin_actualizar_respeta_la_preferencia_y_lleva_baja(escenari
     _sin_datos_desde(escenario.admin, escenario.b.id, 4)
     await pasada_diaria(escenario.motores.trabajador, otro, escenario.opciones, "t2", OCHO_DE_LA_MANANA)
     assert [m for m in otro.mensajes if m.plantilla == "datos_sin_actualizar"] == []
+
+
+async def test_una_empresa_no_activa_no_recibe_correos_opcionales(escenario) -> None:
+    """01 RF-PLAT-080.CA3 y CA8: suspendida, solo lo que siempre llega; por eliminar, solo los avisos de su borrado."""
+    _sin_datos_desde(escenario.admin, escenario.a.id, 4)
+    _sin_datos_desde(escenario.admin, escenario.b.id, 4)
+    ejecutar_sql(
+        escenario.admin,
+        "UPDATE abasto.empresa SET estado = 'suspendida', motivo_suspension = 'falta_de_pago' WHERE id = %s",
+        escenario.a.id,
+    )
+    ejecutar_sql(
+        escenario.admin,
+        "UPDATE abasto.empresa SET estado = 'por_eliminar', estado_antes_de_eliminar = 'activa', "
+        "eliminacion_programada_en = now() + interval '14 days' WHERE id = %s",
+        escenario.b.id,
+    )
+    adaptador = AdaptadorFalso()
+    await pasada_diaria(escenario.motores.trabajador, adaptador, _opciones(escenario), "t1", OCHO_DE_LA_MANANA)
+    assert [m for m in adaptador.mensajes if m.plantilla in CATEGORIA_OPCIONAL] == []
+    assert [m for m in adaptador.mensajes if m.empresa_id == escenario.b.id] == []
 
 
 async def test_una_falla_temporal_se_reintenta_en_otra_pasada(escenario) -> None:

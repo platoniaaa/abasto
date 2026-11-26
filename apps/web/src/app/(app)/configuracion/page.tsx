@@ -78,7 +78,7 @@ async function cambiarRol(id: string, revision: number, datos: FormData) {
 
 export default async function Configuracion({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { error, ok } = await searchParams;
-  const [verMotor, verProductos] = await Promise.all([puedo("motor.ver"), puedo("productos.ver")]);
+  const [verMotor, verProductos, verDatos] = await Promise.all([puedo("motor.ver"), puedo("productos.ver"), puedo("empresa.borrado_pedir")]);
   const [e, s, m, i] = await Promise.all([
     llamarApi<Empresa>("/api/v1/empresa"),
     llamarApi<Sucursales>("/api/v1/sucursales"),
@@ -94,7 +94,7 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
       <div className="encabezado">
         <div>
           <h1>Configuración</h1>
-          <p className="sec sin-margen"><Link href="/arranque">Volver a la configuración inicial con Abastín</Link> · <Link href="/configuracion/integraciones">Integraciones con tu sistema de ventas</Link></p>
+          <p className="sec sin-margen"><Link href="/arranque">Volver a la configuración inicial con Abastín</Link> · <Link href="/configuracion/integraciones">Integraciones con tu sistema de ventas</Link>{verDatos && <> · <Link href="/configuracion/datos">Descargar los datos o eliminar la empresa</Link></>}</p>
         </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}

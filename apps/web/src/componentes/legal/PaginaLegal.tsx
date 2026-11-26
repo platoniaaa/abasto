@@ -1,4 +1,8 @@
+import Link from "next/link";
+import { Fragment } from "react";
+
 import { AVISO_TEXTO_DE_PRUEBA, type BloqueLegal, type DocumentoLegal, FECHA_VIGENCIA, fechaLarga, VERSION_LEGAL } from "../../legal/modelo";
+import { VERSIONES_ANTERIORES } from "../../legal/versiones";
 import { Aviso } from "../Aviso";
 import { Tabla } from "../Tabla";
 
@@ -40,6 +44,16 @@ export function PaginaLegal({ documento }: { documento: DocumentoLegal }) {
           ))}
         </section>
       ))}
+      <p>
+        Versiones anteriores:{" "}
+        {VERSIONES_ANTERIORES.map((version, indice) => (
+          <Fragment key={version}>
+            {indice > 0 && ", "}
+            <Link href={`/versiones-legales/${version}`}>{`versión ${version}`}</Link>
+          </Fragment>
+        ))}
+        .
+      </p>
     </article>
   );
 }

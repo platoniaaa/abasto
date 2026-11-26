@@ -2,15 +2,16 @@
 // Las páginas vigentes de la versión de prueba siguen en `terminos.ts`, `privacidad.ts` y `subencargados.ts`.
 // Lo que va entre corchetes ([RAZÓN SOCIAL], [RUT], ...) lo completa el fundador con la SpA constituida.
 import { CLAVES_WEB } from "../lib/claves_web";
-import type { DocumentoLegal, SeccionLegal } from "./modelo";
+import { CORREO_PRIVACIDAD, type DocumentoLegal, type SeccionLegal } from "./modelo";
+import { responsableDeBorrador } from "./responsable";
 import { SUBENCARGADOS } from "./subencargados";
 
 export const MARCA_BORRADOR = "BORRADOR — revisar con abogado";
 export const AVISO_BORRADOR =
   "Este documento es un BORRADOR preparado para revisión legal. No está vigente, no reemplaza a los términos y la política que aceptaste y no constituye asesoría legal.";
 
-const RESPONSABLE = "[RAZÓN SOCIAL SpA], RUT [RUT], con domicilio en [DOMICILIO], Chile (en adelante, «Abasto»)";
-const CORREO = "[privacidad@DOMINIO]";
+const RESPONSABLE = responsableDeBorrador();
+const CORREO = CORREO_PRIVACIDAD;
 
 const p = (texto: string) => ({ tipo: "parrafo" as const, texto });
 const l = (...items: string[]) => ({ tipo: "lista" as const, items });
@@ -41,7 +42,7 @@ export const BORRADOR_TERMINOS: DocumentoLegal = {
       "planes",
       "4. Planes, precios y pago",
       p("Los planes, sus límites y sus precios son los publicados en la página de precios al momento de contratar. Los precios se expresan [en UF / en pesos] más IVA y se facturan [mensualmente / anualmente] por adelantado. [Condiciones de pago, mora y suspensión por no pago: completar con el abogado y el contador.]"),
-      p("El período de prueba dura lo publicado en la página de precios. Al terminar, la empresa elige un plan o pasa al plan que corresponda."),
+      p("El período de prueba dura lo publicado en la página de precios. Al terminar, la empresa elige un plan o queda en solo lectura. Durante el piloto gratuito y limitado no se cobra."),
     ),
     s(
       "datos",
@@ -89,7 +90,7 @@ export const BORRADOR_PRIVACIDAD: DocumentoLegal = {
       "datos",
       "2. Qué datos tratamos",
       l(
-        "Cuenta: nombre, correo, huella cifrada de la contraseña, vínculo con Google si lo usas, y la configuración de tu segunda clave (2FA), guardada cifrada.",
+        "Cuenta: nombre, correo, huella cifrada de la contraseña, vínculo con Google o Microsoft si los usas, y la configuración de tu segunda clave (2FA), guardada cifrada.",
         "Seguridad: dirección IP, navegador y fecha de cada sesión y de las acciones sensibles.",
         "Empresa: datos que carga la empresa (productos, ventas, stock, proveedores con su contacto), y quién hizo cada cambio.",
         "Canales: número de WhatsApp o cuenta de Teams de quien recibe avisos, cuando la empresa los activa.",
@@ -113,9 +114,9 @@ export const BORRADOR_PRIVACIDAD: DocumentoLegal = {
       "terceros",
       "5. Con quién los compartimos",
       p("Solo con los proveedores que nos ayudan a prestar el servicio (subencargados), bajo contratos que los obligan a la confidencialidad y a la seguridad, y con autoridades cuando la ley lo exige. No vendemos datos."),
-      { tipo: "tabla", titulo: "Subencargados", columnas: ["Proveedor", "Para qué", "País"], filas: [...SUBENCARGADOS.map(([prov, para]) => [prov, para, "Estados Unidos"]), ["Meta (WhatsApp)", "Mensajes por WhatsApp, si la empresa lo activa", "Estados Unidos"], ["Microsoft (Teams)", "Mensajes por Teams, si la empresa lo activa", "Estados Unidos"]] },
+      { tipo: "tabla", titulo: "Subencargados", columnas: ["Proveedor", "Para qué", "País"], filas: [...SUBENCARGADOS.map(([prov, para, , pais]) => [prov, para, pais]), ["Meta (WhatsApp)", "Mensajes por WhatsApp, si la empresa lo activa", "Estados Unidos"], ["Microsoft (Teams)", "Mensajes por Teams, si la empresa lo activa", "Estados Unidos"]] },
     ),
-    s("transferencia", "6. Transferencia internacional", p("Los datos se almacenan y procesan en Estados Unidos (costa este). La transferencia se ampara en [cláusulas contractuales tipo / garantías adecuadas que apruebe la Agencia de Protección de Datos Personales: revisar con abogado] y en las medidas de seguridad descritas abajo.")),
+    s("transferencia", "6. Transferencia internacional", p("Los datos se almacenan y procesan en Estados Unidos (costa este); el correo sale por São Paulo, Brasil. La transferencia se ampara en [cláusulas contractuales tipo / garantías adecuadas que apruebe la Agencia de Protección de Datos Personales: revisar con abogado] y en las medidas de seguridad descritas abajo.")),
     s(
       "derechos",
       "7. Tus derechos",

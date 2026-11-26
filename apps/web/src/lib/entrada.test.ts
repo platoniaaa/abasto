@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getSession = vi.fn();
 const llamarAuth = vi.fn();
+const copiar = vi.hoisted(() => vi.fn());
 const capturar = vi.hoisted(() => vi.fn());
 vi.mock("@sentry/nextjs", () => ({ captureException: capturar }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => new Map() }));
 vi.mock("./auth/servidor", () => ({
   obtenerAuth: () => ({ auth: { api: { getSession, getToken: async () => ({ token: "t" }) } }, config: { urlApi: "http://api.test", urlWeb: "http://web.test" } }),
 }));
-vi.mock("./auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth(...a), copiarCookies: vi.fn() }));
+vi.mock("./auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth(...a), copiarCookies: copiar }));
 
 import { destinoTrasEntrar, seguirTrasEntrar } from "./entrada";
 import { COOKIE_INVITACION, invitacionDeLaPersona } from "./invitacion";
@@ -30,6 +31,7 @@ const consultas = vi.fn();
 
 beforeEach(() => {
   galletas.clear();
+  copiar.mockReset();
   consultas.mockReset();
   getSession.mockReset().mockResolvedValue({ user: ANA });
   llamarAuth.mockReset().mockResolvedValue({ ok: true, headers: new Headers() });
@@ -125,6 +127,77 @@ describe("destino tras entrar, con una invitación recordada en el navegador", (
     galletas.set(COOKIE_INVITACION, "tok");
     sesionApi.terminos_pendientes = true;
     expect(await seguirTrasEntrar("c=1", new Headers(), frasco)).toBe("/aceptar-terminos");
+    expect(consultas).not.toHaveBeenCalled();
+    expect(galletas.get(COOKIE_INVITACION)).toBe("tok"); // se decide después de aceptar
+  });
+
+  it.each([
+    ["con contraseña", destinoTrasEntrar],
+    ["con un proveedor", seguirTrasEntrar],
+  ])("recién entrado %s y con términos pendientes, abre la empresa sugerida: puede exportar o cancelar un borrado sin aceptar", async (_, entrar) => {
+    Object.assign(sesionApi, { terminos_pendientes: true, empresa_activa: null, empresa_sugerida_id: "e1", empresas: [EMPRESA] });
+    expect(await entrar("c=1", new Headers(), frasco)).toBe("/aceptar-terminos");
+    expect(llamarAuth).toHaveBeenCalledTimes(1);
+    expect(llamarAuth.mock.calls[0]![0]).toBe("/organization/set-active");
+    expect(llamarAuth.mock.calls[0]![1].cuerpo).toEqual({ organizationId: "e1" });
+    expect(llamarAuth.mock.calls[0]![1].cabeceras.get("cookie")).toBe("c=1");
+    expect(copiar).toHaveBeenCalledTimes(1);
+  });
+
+  it("con términos pendientes no cambia la empresa ya abierta, ni abre ninguna para el super-admin o quien no tiene", async () => {
+    Object.assign(sesionApi, { terminos_pendientes: true, empresa_activa: { id: "e9" }, empresa_sugerida_id: null, empresas: [EMPRESA] });
+    expect(await destino()).toBe("/aceptar-terminos");
+    Object.assign(sesionApi, { empresa_activa: null, empresas: [] });
+    expect(await destino()).toBe("/aceptar-terminos");
+    Object.assign(sesionApi, { usuario: { es_super_admin: true, correo: ANA.email }, empresas: [EMPRESA] });
+    expect(await destino()).toBe("/aceptar-terminos");
+    expect(llamarAuth).not.toHaveBeenCalled();
+  });
+
+  it("si no se puede abrir la empresa, igual llega a aceptar los términos", async () => {
+    Object.assign(sesionApi, { terminos_pendientes: true, empresas: [EMPRESA] });
+    llamarAuth.mockResolvedValueOnce({ ok: false, headers: new Headers() }).mockRejectedValueOnce(new Error("base"));
+    expect(await destino()).toBe("/aceptar-terminos");
+    expect(await destino()).toBe("/aceptar-terminos");
+  });
+
+  it("las esperas encadenadas gastan un solo plazo, menor que los 60 s de la función", async () => {
+    vi.useFakeTimers();
+    const plazo = vi.spyOn(AbortSignal, "timeout");
+    const despierta = Date.now() + 48_000;
+    galletas.set(COOKIE_INVITACION, "tok");
+    sesionApi.empresas = [EMPRESA];
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("/invitaciones/consultar")) return new Response("", { status: 503 });
+      if (url.endsWith("/sesion") && Date.now() < despierta) vi.setSystemTime(despierta);
+      return Response.json(url.endsWith("/onboarding") ? { estado: onboarding } : sesionApi);
+    });
+    expect(await seguirTrasEntrar("c=1", new Headers(), frasco)).toBe("/inicio");
+    vi.useRealTimers();
+    expect(plazo.mock.calls.map(([ms]) => ms)).toEqual([50_000, 2000, 2000]);
+    plazo.mockRestore();
+  });
+
+  it("con la API sin responder lleva a entrar de nuevo, con el plazo puesto, y sin el onboarding entra igual", async () => {
+    const plazos: boolean[] = [];
+    vi.stubGlobal("fetch", async (_u: string, init?: RequestInit) => {
+      plazos.push(init?.signal instanceof AbortSignal);
+      throw new DOMException("plazo", "TimeoutError");
+    });
+    expect(await destino()).toBe("/entrar?error=sesion");
+    expect(plazos).toEqual([true]);
+    sesionApi.empresas = [EMPRESA];
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("/onboarding")) throw new DOMException("plazo", "TimeoutError");
+      return Response.json(sesionApi);
+    });
+    expect(await destino()).toBe("/inicio");
+  });
+
+  it("quien ya tiene una empresa abierta vuelve a ella, no a la primera de su lista", async () => {
+    Object.assign(sesionApi, { empresa_activa: { id: "e9" }, empresas: [EMPRESA] });
+    expect(await destino()).toBe("/inicio");
+    expect(llamarAuth.mock.calls[0]![1].cuerpo).toEqual({ organizationId: "e9" });
   });
 
   it("sin invitación recordada no se consulta nada", async () => {

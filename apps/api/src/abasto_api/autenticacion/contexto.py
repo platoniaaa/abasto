@@ -68,9 +68,13 @@ RUTAS_CON_TERMINOS_PENDIENTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/v1/sesion"),
         ("POST", "/api/v1/usuarios/yo/aceptar_terminos"),
         ("POST", "/api/v1/usuarios/yo/eliminar"),
+        ("GET", "/api/v1/empresa/eliminacion"),
+        ("POST", "/api/v1/empresa/cancelar_eliminacion"),
+        ("POST", "/api/v1/empresa/exportar"),
     }
 )
-"""Las únicas rutas que responden aunque los términos estén pendientes (07 RF-API-002.CA5)."""
+"""Las únicas rutas que responden aunque los términos estén pendientes (07 RF-API-002.CA5): quien no acepta una versión nueva
+puede irse, llevarse los datos de su empresa y cancelar un borrado antes de que venza el plazo."""
 
 _REGISTRO = logging.getLogger("abasto_api.autenticacion.contexto")
 _AccionPlataforma: Final = "plataforma.panel"
@@ -293,6 +297,19 @@ def _exigir_membresia_activa(lectura: _Lectura | None) -> _Lectura:
     return lectura
 
 
+def faltan_terminos(aceptada: str | None, vigente: str) -> bool:
+    """Si la persona debe aceptar los términos (01 RF-PLAT-007.CA3).
+
+    Quien aceptó una versión posterior a la vigente no la acepta otra vez: entre publicar la web con un texto nuevo y activarlo
+    (`abasto-admin activar-terminos`), quien se registra acepta el texto nuevo, que es el que ve.
+    """
+    if aceptada == vigente:
+        return False
+    if aceptada is not None and aceptada.isdecimal() and vigente.isdecimal():
+        return int(aceptada) < int(vigente)
+    return True
+
+
 def _verificar_estado(lectura: _Lectura, admitir: Mapping[EstadoEmpresa, frozenset[str]] | None) -> None:
     """Membresía y estado de la empresa de una ruta de empresa (07 RF-API-002.CA2 y CA6)."""
     _exigir_membresia_activa(lectura)
@@ -313,6 +330,11 @@ def _verificar_estado(lectura: _Lectura, admitir: Mapping[EstadoEmpresa, frozens
 _RUTAS_CON_PRUEBA_VENCIDA: tuple[str, ...] = (
     "/api/v1/solicitudes_plan_pago",
     "/api/v1/accesos_soporte",
+    "/api/v1/notificaciones",  # marcar leído lo propio no cambia datos de la empresa
+    # Con la prueba vencida también se puede uno llevar sus datos e irse (06 RF-SEG-032; 01 RF-PLAT-081 y 082).
+    "/api/v1/empresa/exportar",
+    "/api/v1/empresa/solicitar_eliminacion",
+    "/api/v1/empresa/cancelar_eliminacion",
     "/api/v1/reunion_puesta_en_marcha",  # quien contrató con la prueba vencida agenda su reunión (01 RF-PLAT-074)
 )
 MENSAJE_PRUEBA_VENCIDA = (
@@ -410,7 +432,7 @@ async def _resolver(
     if lectura is None:  # la persona no se ve a sí misma: la sesión no corresponde a una cuenta usable
         raise ErrorAbasto(CodigoError.SESION_INVALIDA)
 
-    pendientes = lectura.terminos_version != lectura.terminos_vigente
+    pendientes = faltan_terminos(lectura.terminos_version, lectura.terminos_vigente)
     if pendientes and not terminos_pendientes:
         raise _error_de_terminos(lectura.terminos_vigente)
     actor = ActorTipo.SUPER_ADMIN if lectura.es_super_admin else ActorTipo.USUARIO
@@ -574,13 +596,17 @@ async def contexto_de_empresa(solicitud: Request) -> ContextoSolicitud:
 
 
 def contexto_de_empresa_admitiendo(
-    estados: Mapping[EstadoEmpresa, frozenset[str]],
+    estados: Mapping[EstadoEmpresa, frozenset[str]], *, terminos_pendientes: bool = False
 ) -> Callable[[Request], Awaitable[ContextoSolicitud]]:
-    """Como `contexto_de_empresa`, y admite además esos estados de la empresa para esos roles (07 RF-API-002.CA6)."""
+    """Como `contexto_de_empresa`, y admite además esos estados de la empresa para esos roles (07 RF-API-002.CA6).
+
+    Con `terminos_pendientes` no exige los términos: solo para `RUTAS_CON_TERMINOS_PENDIENTES`.
+    """
 
     async def dependencia(solicitud: Request) -> ContextoSolicitud:
-        return await _resolver(solicitud, "empresa", admitir=estados)
+        return await _resolver(solicitud, "empresa", terminos_pendientes=terminos_pendientes, admitir=estados)
 
+    dependencia.admite_terminos_pendientes = terminos_pendientes  # type: ignore[attr-defined]
     return dependencia
 
 
@@ -605,7 +631,7 @@ async def identidad_de_persona(motor: AsyncEngine, usuario_id: UUID, empresa_id:
     """
     lectura = _exigir_membresia_activa(await _consultar_membresia(motor, usuario_id, empresa_id))
     _verificar_estado(lectura, None)
-    if lectura.terminos_version != lectura.terminos_vigente:
+    if faltan_terminos(lectura.terminos_version, lectura.terminos_vigente):
         raise _error_de_terminos(lectura.terminos_vigente)
     assert lectura.membresia_id is not None and lectura.rol is not None
     sucursales: Literal["todas"] | tuple[UUID, ...] = TODAS

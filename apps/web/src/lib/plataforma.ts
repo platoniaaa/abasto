@@ -13,6 +13,10 @@ export type EmpresaPanel = {
   sistema_ventas: string | null;
   creado_en: string;
   ultima_actividad_en: string | null;
+  eliminacion_programada_en: string | null;
+  eliminacion_pedida_en: string | null;
+  eliminacion_pedida_por_tipo: string | null;
+  estado_antes_de_eliminar: string | null;
   revision: number;
   plan_codigo: string | null;
   /** Término de la prueba (decisión del fundador, 17-11-2026); nulo si la empresa no está en prueba. */
@@ -146,6 +150,8 @@ export const ACCION_HISTORIA: Record<string, string> = {
   "acceso_soporte.solicitado": "Pidió acceso de soporte",
   "acceso_soporte.revocado": "Terminó el acceso de soporte",
   "empresa.datos_actualizados": "Actualizó la integración",
+  "empresa.borrado_programado": "Programó el borrado de la empresa",
+  "empresa.borrado_cancelado": "Canceló el borrado de la empresa",
 };
 
 const ZONA = { timeZone: "America/Santiago" } as const;

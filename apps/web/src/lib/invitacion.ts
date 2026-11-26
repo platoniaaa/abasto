@@ -1,6 +1,7 @@
 import "server-only";
 
 import { obtenerAuth } from "./auth/servidor";
+import { PLAZO_AL_ENTRAR_MS, PLAZO_TOTAL_MS } from "./plazo";
 import { reportarError } from "./reportar";
 
 // La invitación que la persona abrió antes de tener sesión: al entrar o crear su cuenta vuelve a esa página para unirse.
@@ -11,10 +12,8 @@ export const COOKIE_INVITACION = "abasto_invitacion";
 type InvitacionPublica = { correo: string; rol: string; empresa_nombre: string; invitada_por_nombre: string | null; vence_en: string };
 type Consulta = { estado: "vigente"; datos: InvitacionPublica } | { estado: "no_sirve"; mensaje: string } | { estado: "sin_respuesta"; demasiadas?: boolean };
 
-/** Al entrar no se hace esperar: si la API no responde, se ofrece reintentar. */
-const PLAZO_AL_ENTRAR_MS = 3000;
 /** La página de la invitación espera a que la API despierte (Render gratis tarda hasta un minuto). Cabe en su `maxDuration`. */
-export const PLAZO_PAGINA_MS = 50_000;
+export const PLAZO_PAGINA_MS = PLAZO_TOTAL_MS;
 const ENTRE_INTENTOS_MS = 2000;
 const ESTADO_DEMASIADAS = 429;
 const MENSAJE_NO_SIRVE = "Esta invitación ya no sirve. Pídele a quien te invitó que la reenvíe.";
@@ -60,10 +59,10 @@ export function esParaLaPersona(invitacion: { correo: string }, persona: Persona
 export type InvitacionRecordada = { tipo: "ninguna" } | { tipo: "suya"; destino: string } | { tipo: "ajena"; deOtroCorreo: boolean } | { tipo: "sin_respuesta" };
 
 /** Qué hacer con la invitación recordada: ir a ella solo si es «suya»; «ajena» (de otro correo, o que no sirve) se ignora y se olvida. */
-export async function invitacionDeLaPersona(token: string | undefined, persona: Persona): Promise<InvitacionRecordada> {
+export async function invitacionDeLaPersona(token: string | undefined, persona: Persona, plazoMs?: number): Promise<InvitacionRecordada> {
   if (!token) return { tipo: "ninguna" };
   if (!persona.correoVerificado) return { tipo: "ajena", deOtroCorreo: false };
-  const consulta = await consultarInvitacion(token);
+  const consulta = await consultarInvitacion(token, plazoMs);
   if (consulta.estado === "sin_respuesta") return { tipo: "sin_respuesta" };
   if (consulta.estado === "no_sirve") return { tipo: "ajena", deOtroCorreo: false };
   if (!esParaLaPersona(consulta.datos, persona)) return { tipo: "ajena", deOtroCorreo: true };

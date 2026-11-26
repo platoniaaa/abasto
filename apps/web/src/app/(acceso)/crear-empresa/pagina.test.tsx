@@ -23,7 +23,7 @@ vi.mock("next/headers", () => ({
 vi.mock("../../../lib/auth/sesion", () => ({ sesionActual: () => sesionActual() }));
 vi.mock("../../../lib/auth/servidor", () => ({ obtenerAuth: () => ({ config: { urlApi: "http://api.test" } }) }));
 vi.mock("../../../lib/auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth(...a), copiarCookies: (...a: unknown[]) => copiarCookies(...a) }));
-vi.mock("../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(...a), llamarApiPublica: async () => ({ prueba_dias: 45 }) }));
+vi.mock("../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(...a), PLAZO_PUBLICO_MS: 2000, llamarApiPublica: async () => ({ prueba_dias: 45 }) }));
 
 vi.mock("../../../lib/entrada", async (original) => ({
   ...(await original<typeof import("../../../lib/entrada")>()),
@@ -111,6 +111,14 @@ describe("/crear-empresa tras entrar", () => {
     expect(consulta).not.toHaveBeenCalled();
   });
 
+  it("si la API no responde a tiempo ofrece reintentar, sin ofrecer crear una empresa", async () => {
+    llamarApi.mockRejectedValue(new DOMException("plazo", "TimeoutError"));
+    const html = renderToStaticMarkup(await pagina());
+    expect(html).toContain("Abasto está tardando en responder");
+    expect(html).toContain('href="/crear-empresa"');
+    expect(html).not.toContain("Registrar mi empresa");
+  });
+
   it("avisa que la invitación abierta era para otro correo, sin decir de quién", async () => {
     const html = renderToStaticMarkup(await pagina({ aviso: "invitacion_otro_correo" }));
     expect(html).toContain("La invitación que abriste es para otro correo");
@@ -189,7 +197,7 @@ describe("registrar", () => {
   it("crea, activa la empresa y sigue al arranque", async () => {
     conRegistro({ ok: true, datos: { id: "e1" } });
     await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:/arranque");
-    expect(llamarApi).toHaveBeenCalledWith("/api/v1/registro", { metodo: "POST", cuerpo: { nombre_fantasia: "Los Aromos" }, idempotencia: expect.stringMatching(UUID) });
+    expect(llamarApi).toHaveBeenCalledWith("/api/v1/registro", { plazoMs: expect.any(Number), metodo: "POST", cuerpo: { nombre_fantasia: "Los Aromos" }, idempotencia: expect.stringMatching(UUID) });
     expect(llamarAuth).toHaveBeenCalledWith("/organization/set-active", expect.objectContaining({ cuerpo: { organizationId: "e1" } }));
   });
 
@@ -252,6 +260,7 @@ describe("registrar", () => {
     await expect(registrar(PREVIO, formulario("Los Aromos"))).rejects.toThrow("REDIRECT:/arranque");
     expect(llamarApiConCookie).toHaveBeenCalledTimes(1);
     expect(llamarApiConCookie).toHaveBeenCalledWith("sesion=nueva", "/api/v1/solicitudes_plan_pago", {
+      plazoMs: expect.any(Number),
       metodo: "POST",
       idempotencia: expect.stringMatching(UUID),
       cuerpo: { contacto_nombre: "Ana", contacto_correo: "ana@ejemplo.cl", plan_codigo: "corporativo" },

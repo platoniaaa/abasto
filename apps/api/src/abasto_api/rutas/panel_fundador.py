@@ -27,6 +27,7 @@ from abasto_api.canales.estado import ESTADO
 from abasto_api.canales.mensajeria import AMBIENTES_SIMULADOS
 from abasto_api.controles import dependencias_de_plataforma
 from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea
+from abasto_api.empresas import eliminacion
 from abasto_api.empresas.datos import rut_o_error
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -128,6 +129,7 @@ async def listar_empresas(
 ) -> dict[str, Any]:
     """01 RF-ADM-002: empresas con plan, estado, uso frente a límite, solicitud, alertas y soporte vigente."""
     await resumen.refrescar_todos(solicitud.app.state.motores.api, _identidad(solicitud).contexto.solicitud_id)
+    await eliminacion.alertar_atrasados_sin_fallar(solicitud.app.state.motores.api, _identidad(solicitud).contexto.solicitud_id)
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         datos = await panel.listar_empresas(
             sesion,
@@ -325,12 +327,15 @@ async def activar(
             empresa_id=UUID(str(activada.empresa_id)),
             referencia_id=solicitud_id,
         )
+    detalle = f"Terminamos la puesta en marcha: tu plan {_NOMBRE_PLAN[activada.plan_codigo]} quedó activo."
+    if cuerpo.forma_cobro == "transferencia" and not activada.por_cobrar:
+        detalle += " No tienes ningún pago pendiente."  # con factura, lo que se cobra va fuera de Abasto
     await correos.avisar_solicitud(
         solicitud,
         solicitud_id,
         al_fundador="Activaste el plan",
         al_cliente="Tu plan de Abasto está activo",
-        detalle=f"Terminamos la puesta en marcha: tu plan {_NOMBRE_PLAN[activada.plan_codigo]} quedó activo.",
+        detalle=detalle,
         administradores_avisados=avisados,
         falta_pago=activada.por_cobrar,
     )

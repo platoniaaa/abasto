@@ -24,7 +24,7 @@ vi.mock("../../lib/entrada", () => ({
 vi.mock("../../lib/auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth(...a), copiarCookies: vi.fn() }));
 vi.mock("../../lib/auth/servidor", () => ({ obtenerAuth: () => ({ config: { urlWeb: "http://web.test" } }) }));
 vi.mock("../../lib/auth/sesion", () => ({ sesionActual: async () => ({ nombre: "Ana", correo: "ana@ejemplo.cl" }) }));
-vi.mock("../../lib/api", () => ({ llamarApi: async () => ({ ok: true, datos: { terminos_pendientes: false } }) }));
+vi.mock("../../lib/api", () => ({ llamarApi: async () => ({ ok: true, datos: { terminos_pendientes: false, terminos_version_vigente: "2" } }) }));
 vi.mock("../../componentes/acceso/BotonesProveedor", () => ({ BotonesProveedor: () => null }));
 vi.mock("../../componentes/app/LimpiezaSesion", () => ({ LimpiezaSesion: () => null }));
 
@@ -79,7 +79,7 @@ describe("la cookie de una invitación no desvía por sí sola", () => {
   it("/aceptar-terminos", async () => {
     const accion = accionDe(await AceptarTerminos(sinBusqueda));
     await expect(accion(datos({ terminos: "si" }))).rejects.toThrow("REDIRECT:/inicio");
-    expect(seguirTrasEntrar.mock.calls[0]).toHaveLength(3);
+    expect(seguirTrasEntrar.mock.calls[0]!.slice(3)).toEqual([expect.any(Function)]); // solo el plazo: ninguna invitación
   });
 
   it("/entrar/continuar", async () => {

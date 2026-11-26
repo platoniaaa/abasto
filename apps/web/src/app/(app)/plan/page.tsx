@@ -5,6 +5,7 @@ import { Fragment } from "react";
 
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
+import { AVISO_PILOTO_PLAN, mensajeContratado } from "../../../lib/piloto";
 import { type CodigoPlan, NOMBRE_PLAN, type Precios, diasRestantes, textoPrecio } from "../../../lib/planes";
 import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
 
@@ -76,8 +77,8 @@ async function contratar(datos: FormData) {
     },
   });
   // Premium y Corporativo: altiro a elegir la hora de la reunión de puesta en marcha (01 RF-PLAT-074.CA2).
-  if (r.ok && r.datos.estado === "solicitada") redirect(`/plan/agendar?ok=${encodeURIComponent(`¡Listo! Contrataste el plan ${NOMBRE_PLAN[codigo] ?? codigo}. Ahora elige la hora de tu reunión de puesta en marcha.`)}`);
-  volver(r, `¡Listo! Contrataste el plan ${NOMBRE_PLAN[codigo] ?? codigo}. Te mandamos un correo a ${texto(datos, "contacto_correo")} con los pasos.`);
+  if (r.ok && r.datos.estado === "solicitada") redirect(`/plan/agendar?ok=${encodeURIComponent(`${mensajeContratado(NOMBRE_PLAN[codigo] ?? codigo)} Ahora elige la hora de tu reunión de puesta en marcha.`)}`);
+  volver(r, `${mensajeContratado(NOMBRE_PLAN[codigo] ?? codigo)} Te mandamos un correo a ${texto(datos, "contacto_correo")} con los pasos.`);
 }
 
 async function retirar(id: string, revision: number) {
@@ -120,6 +121,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
           </p>
         </div>
       </div>
+      {AVISO_PILOTO_PLAN && !plan.transferencia_pendiente && <div className="aviso info" role="note"><p>{AVISO_PILOTO_PLAN}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {pedido && (
@@ -153,7 +155,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         {s && <p className="sin-margen">Elegiste el plan {NOMBRE_PLAN[s.plan_codigo] ?? s.plan_codigo}.</p>}
         {s?.estado === "solicitada" && (
           <p>
-            Recibimos tu contratación. Falta <a href="/plan/agendar">agendar tu reunión de puesta en marcha</a>.
+            Registramos tu solicitud. Falta <a href="/plan/agendar">agendar tu reunión de puesta en marcha</a>.
           </p>
         )}
         {s?.estado === "llamada_agendada" && (

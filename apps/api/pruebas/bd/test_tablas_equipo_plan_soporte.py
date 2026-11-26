@@ -93,24 +93,36 @@ INDICES = {
     "cambio_correo": {"pk_cambio_correo", "uq_cambio_correo_pendiente"},
 }
 DISPARADORES = {
-    "sucursal": {"sucursal_marcar_actualizacion"},
+    "sucursal": {"sucursal_empresa_eliminada", "sucursal_marcar_actualizacion"},
     "membresia": {
+        "membresia_empresa_eliminada",
         "membresia_marcar_actualizacion",
         "membresia_validar_transicion",
         "membresia_exigir_administrador",
         "membresia_espejo_miembro",  # B1, Tarea 5
+        "membresia_borrar_canales",  # dejar una empresa (24-11-2026)
     },
-    "membresia_sucursal": {"membresia_sucursal_validar_encargado"},
-    "invitacion": {"invitacion_marcar_actualizacion", "invitacion_validar_transicion", "invitacion_validar_sucursales"},
-    "plan_asignado": {"plan_asignado_marcar_actualizacion"},
+    "membresia_sucursal": {"membresia_sucursal_empresa_eliminada", "membresia_sucursal_validar_encargado"},
+    "invitacion": {
+        "invitacion_empresa_eliminada",
+        "invitacion_marcar_actualizacion",
+        "invitacion_validar_transicion",
+        "invitacion_validar_sucursales",
+    },
+    "plan_asignado": {"plan_asignado_empresa_eliminada", "plan_asignado_marcar_actualizacion"},
     "preferencia_aviso": {"preferencia_aviso_marcar_actualizacion"},
-    "solicitud_plan_pago": {"solicitud_plan_pago_marcar_actualizacion", "solicitud_plan_pago_validar_transicion"},
+    "solicitud_plan_pago": {
+        "solicitud_plan_pago_empresa_eliminada",
+        "solicitud_plan_pago_marcar_actualizacion",
+        "solicitud_plan_pago_validar_transicion",
+    },
     "acceso_soporte": {
+        "acceso_soporte_empresa_eliminada",
         "acceso_soporte_marcar_actualizacion",
         "acceso_soporte_validar_transicion",
         "acceso_soporte_validar_autorizacion",
     },
-    "alerta_plataforma": {"alerta_plataforma_validar_transicion"},
+    "alerta_plataforma": {"alerta_plataforma_empresa_eliminada", "alerta_plataforma_validar_transicion"},
     "cambio_correo": {"cambio_correo_validar_transicion", "cambio_correo_correo_nuevo_libre"},
 }
 # PostgreSQL corta los identificadores a 63 bytes; el nombre de la convención de esta clave foránea tiene 70.
@@ -342,6 +354,8 @@ def test_indices_y_unicidades(conexion_migrada) -> None:
 @pytest.mark.bd
 @pytest.mark.esquema_vigente
 @pytest.mark.criterio("RF-BD-010.CA1", "RF-BD-010.CA2")
+# Atada a la cabeza: la lista exacta crece con cada disparador que se agrega (24-11-2026, `b7d9f1a3c5e8` y `a1c4e7b0d3f6`).
+@pytest.mark.cabeza_propia
 def test_disparadores_de_las_tablas(conexion_migrada) -> None:
     filas = conexion_migrada.execute(
         "SELECT c.relname, t.tgname, t.tgdeferrable, t.tginitdeferred FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "

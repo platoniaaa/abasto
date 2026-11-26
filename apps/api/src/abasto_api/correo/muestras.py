@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from abasto_api.correo.plantillas import CATEGORIA_OPCIONAL, PLANTILLAS, renderizar
+from abasto_api.piloto import detalle_de_solicitud, titulo_de_solicitud
 from abasto_api.ubicaciones import RAIZ_REPO
 
 RUTA_MUESTRAS = RAIZ_REPO / "docs" / "operacion" / "muestras-correos"
@@ -42,6 +43,28 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
     "ya_tienes_cuenta": {"enlace_entrar": f"{_WEB}/entrar", "enlace_recuperar": f"{_WEB}/recuperar-contrasena"},
     "contrasena_cambiada": {"nombre": "Ana", "enlace_recuperar": f"{_WEB}/recuperar-contrasena"},
     "cuenta_eliminada": {"nombre": "Ana"},
+    "borrado_programado": {
+        "nombre": "Ana",
+        "empresa": _EMPRESA,
+        "fecha": "08-12-2026 10:00",
+        "dias_respaldo": "30",
+        "enlace": f"{_WEB}/empresa-por-eliminar",
+    },
+    "borrado_recordatorio": {
+        "nombre": "Ana",
+        "empresa": _EMPRESA,
+        "fecha": "08-12-2026 10:00",
+        "dias_respaldo": "30",
+        "enlace": f"{_WEB}/empresa-por-eliminar",
+    },
+    "borrado_cancelado": {"nombre": "Ana", "empresa": _EMPRESA, "enlace": f"{_WEB}/inicio"},
+    "empresa_eliminada": {
+        "nombre": "Ana",
+        "empresa": _EMPRESA,
+        "fecha": "08-12-2026 10:00",
+        "cuenta": "Tu cuenta de Abasto también se eliminará, porque solo pertenece a esta empresa.",
+        "dias_respaldo": "30",
+    },
     "bloqueo_por_intentos": {"minutos": "15", "enlace_recuperar": f"{_WEB}/recuperar-contrasena"},
     "oc_proveedor": {
         "proveedor": "Distribuidora Andes Ltda.",
@@ -73,7 +96,11 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
         "firmante": "Carolina Muñoz",
         "correo_firmante": "compras@aromos.example",
     },
-    "contratacion": {"titulo": "Contrataste el plan Crecimiento", "empresa": _EMPRESA, "detalle": "Anual, 20 UF/año + IVA."},
+    "contratacion": {
+        "titulo": titulo_de_solicitud("Crecimiento"),
+        "empresa": _EMPRESA,
+        "detalle": detalle_de_solicitud("Anual, 20 UF/año + IVA."),
+    },
     "reunion_puesta_en_marcha": {
         "titulo": "Tu reunión de puesta en marcha quedó agendada",
         "empresa": _EMPRESA,

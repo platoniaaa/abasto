@@ -28,6 +28,7 @@ _PENDIENTES = text(
      WHERE id IN (SELECT id FROM abasto.reunion
                    WHERE estado = 'agendada' AND recordatorio_enviado_en IS NULL
                      AND inicia_en > now() AND inicia_en <= now() + interval '24 hours'
+                     AND EXISTS (SELECT 1 FROM abasto.empresa e WHERE e.id = reunion.empresa_id AND e.estado = 'activa')
                    ORDER BY inicia_en FOR UPDATE SKIP LOCKED)
     RETURNING id
     """

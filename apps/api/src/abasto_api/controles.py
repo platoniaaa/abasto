@@ -71,6 +71,7 @@ def dependencias_de_empresa(
     accion: Accion,
     *,
     admitir: Mapping[EstadoEmpresa, frozenset[str]] | None = None,
+    terminos_pendientes: bool = False,
     funcion: Callable[..., Awaitable[None]] | None = None,
     reautenticar: bool = False,
     existencia: Callable[..., Awaitable[object]] | None = None,
@@ -79,15 +80,20 @@ def dependencias_de_empresa(
     """Las dependencias de una ruta de empresa, en el orden de `ORDEN_DE_CONTROLES`.
 
     Sesión, tasa, términos, empresa activa y estado (`contexto_de_empresa`, o `contexto_de_empresa_admitiendo(admitir)` si la ruta
-    admite empresas en otro estado), función del plan (`funcion`, de la Tarea 9), permiso, reautenticación, existencia y
-    encabezados (de la Tarea 9). El cuerpo lo valida FastAPI después; revisión, estado de la entidad y límite van en la ruta.
+    admite empresas en otro estado; con `terminos_pendientes` no exige los términos), función del plan (`funcion`, de la Tarea 9),
+    permiso, reautenticación, existencia y encabezados (de la Tarea 9). El cuerpo lo valida FastAPI después;
+    revisión, estado de la entidad y límite van en la ruta.
     """
     from fastapi import Depends
 
     from abasto_api.autenticacion.contexto import contexto_de_empresa, contexto_de_empresa_admitiendo
     from abasto_api.autenticacion.reautenticacion import exigir_reautenticacion_con_codigo
 
-    lista: list[params.Depends] = [Depends(contexto_de_empresa if admitir is None else contexto_de_empresa_admitiendo(admitir))]
+    if admitir is None and not terminos_pendientes:
+        contexto: Callable[..., Awaitable[object]] = contexto_de_empresa
+    else:
+        contexto = contexto_de_empresa_admitiendo(admitir or {}, terminos_pendientes=terminos_pendientes)
+    lista: list[params.Depends] = [Depends(contexto)]
     if funcion is not None:
         lista.append(Depends(funcion))
     lista.append(Depends(exigir_permiso(accion)))

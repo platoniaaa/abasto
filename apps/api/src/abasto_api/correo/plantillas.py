@@ -67,7 +67,7 @@ _ESTILO_SELLO = (
 )
 _ESTILO_MARCA = f"color:#FFFFFF;font-weight:bold;font-size:20px;vertical-align:middle;padding-left:8px;{_FUENTE}"
 
-LINEA_LEGAL = "Abasto · Santiago, Chile · Tratamos tus datos según la Ley 21.719 y nuestra política de privacidad."
+LINEA_LEGAL = "Abasto · Santiago, Chile · Tratamos tus datos según nuestra política de privacidad."
 """Pie legal común. TODO(definitiva): razón social, RUT y dirección cuando el fundador constituya la sociedad."""
 _LINEA_ESENCIAL = "Este correo es parte de tu cuenta y siempre llega. Los correos opcionales los eliges en tu perfil de Abasto."
 _LINEA_EXTERNA = "Te escribimos por una orden de compra. Abasto es el sistema de compras de quien te la envía."
@@ -284,6 +284,73 @@ def _todas() -> dict[str, Plantilla]:
             "Si no pediste esto, avísanos de inmediato.",
         ),
         _plantilla(
+            "borrado_programado",
+            "Programamos el borrado de {empresa} para el {fecha}",
+            ("nombre", "empresa", "fecha", "dias_respaldo", "enlace"),
+            "Hola {nombre}:\n\nProgramamos el borrado de {empresa} para el {fecha}. Hasta entonces nadie de la empresa puede "
+            "usar Abasto y los datos siguen intactos. Después se borran y no se puede deshacer; las copias de respaldo con esos "
+            "datos vencen solas a más tardar {dias_respaldo} días después.\n\n"
+            "Si fue un error, cancela el borrado antes de esa fecha (también puedes descargar los datos ahí):\n{enlace}\n\n"
+            "Equipo Abasto\n",
+            "Programamos el borrado de {empresa}",
+            [
+                "Hola {nombre}:",
+                "Programamos el borrado de <strong>{empresa}</strong> para el <strong>{fecha}</strong>. Hasta entonces nadie de "
+                "la empresa puede usar Abasto y los datos siguen intactos.",
+                "Después se borran y no se puede deshacer; las copias de respaldo con esos datos vencen solas a más tardar "
+                "{dias_respaldo} días después. Mientras tanto puedes descargar los datos.",
+            ],
+            ("Cancelar el borrado", "enlace"),
+        ),
+        _plantilla(
+            "borrado_recordatorio",
+            "Falta poco: el {fecha} se borran los datos de {empresa}",
+            ("nombre", "empresa", "fecha", "dias_respaldo", "enlace"),
+            "Hola {nombre}:\n\nEl {fecha} se borran los datos de {empresa}. Después no se puede deshacer; las copias de respaldo "
+            "vencen solas a más tardar {dias_respaldo} días después.\n\n"
+            "Todavía puedes descargar los datos o cancelar el borrado aquí:\n{enlace}\n\nEquipo Abasto\n",
+            "Falta poco para borrar los datos de {empresa}",
+            [
+                "Hola {nombre}:",
+                "El <strong>{fecha}</strong> se borran los datos de <strong>{empresa}</strong>. Después no se puede deshacer; "
+                "las copias de respaldo vencen solas a más tardar {dias_respaldo} días después.",
+                "Todavía puedes descargar los datos o cancelar el borrado.",
+            ],
+            ("Descargar o cancelar", "enlace"),
+        ),
+        _plantilla(
+            "borrado_cancelado",
+            "Cancelamos el borrado de {empresa}",
+            ("nombre", "empresa", "enlace"),
+            "Hola {nombre}:\n\nEl borrado de {empresa} se canceló y sus datos siguen como estaban.\n\n"
+            "Entra a Abasto: {enlace}\n\nEquipo Abasto\n",
+            "Cancelamos el borrado de {empresa}",
+            ["Hola {nombre}:", "El borrado de <strong>{empresa}</strong> se canceló y sus datos siguen como estaban."],
+            ("Entrar a Abasto", "enlace"),
+        ),
+        # Sale justo antes de borrar (después ya no hay a quién escribirle), así que dice lo que va a pasar.
+        _plantilla(
+            "empresa_eliminada",
+            "Vamos a eliminar {empresa} de Abasto",
+            ("nombre", "empresa", "fecha", "cuenta", "dias_respaldo"),
+            "Hola {nombre}:\n\nVamos a eliminar {empresa} de Abasto: el plazo para cancelar terminó y el borrado empieza el "
+            "{fecha}. {cuenta}\n\n"
+            "Ya no se puede deshacer. Quedarán fuera de Abasto, por un tiempo, los registros del correo, del monitoreo y del "
+            "servidor (con identificadores) y lo que conserve el proveedor del modelo de lenguaje. Las copias de respaldo con "
+            "esos datos vencen a más tardar a los {dias_respaldo} días corridos. Este es el último correo sobre esta empresa.\n\n"
+            "Equipo Abasto\n",
+            "Vamos a eliminar {empresa} de Abasto",
+            [
+                "Hola {nombre}:",
+                "Vamos a eliminar <strong>{empresa}</strong> de Abasto: el plazo para cancelar terminó y el borrado "
+                "empieza el {fecha}. {cuenta}",
+                "Ya no se puede deshacer. Quedarán fuera de Abasto, por un tiempo, los registros del correo, del monitoreo y del "
+                "servidor (con identificadores) y lo que conserve el proveedor del modelo de lenguaje. Las copias de respaldo "
+                "con esos datos vencen a más tardar a los {dias_respaldo} días corridos. Este es el último correo sobre esta "
+                "empresa.",
+            ],
+        ),
+        _plantilla(
             "bloqueo_por_intentos",
             "Bloqueamos tu entrada a Abasto por unos minutos",
             ("minutos", "enlace_recuperar"),
@@ -464,14 +531,14 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
                 "referencia",
                 "vence",
             ),
-            "Hola {nombre}:\n\nTu plan {plan} de {empresa} ya está activo. ¡Gracias por contratarlo!\n\n"
+            "Hola {nombre}:\n\nTu plan {plan} de {empresa} ya está activo y tiene un pago pendiente.\n\n"
             "Monto a pagar: {monto}.\nPaga por transferencia antes del {vence}:\n\n"
             "{datos_cuenta}\nReferencia: {referencia}\n\n"
             "Envía el comprobante a {correo_comprobante}. Te avisamos apenas registremos el pago." + firma,
             "Datos para pagar tu plan",
             [
                 "Hola {nombre}:",
-                "Tu plan {plan} de {empresa} ya está activo. ¡Gracias por contratarlo!",
+                "Tu plan {plan} de {empresa} ya está activo y tiene un pago pendiente.",
                 "<strong>Monto a pagar: {monto}.</strong> Paga por transferencia antes del {vence}.",
                 "{datos_cuenta}<br>Referencia: {referencia}",
                 "Envía el comprobante a {correo_comprobante}. Te avisamos apenas registremos el pago.",

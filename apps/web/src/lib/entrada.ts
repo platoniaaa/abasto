@@ -6,6 +6,7 @@ import { copiarCookies, llamarAuth } from "./auth/manejador";
 import { obtenerAuth } from "./auth/servidor";
 import { AVISO_OTRO_CORREO } from "./aviso_invitacion";
 import { COOKIE_INVITACION, type InvitacionRecordada, invitacionDeLaPersona } from "./invitacion";
+import { PLAZO_AL_ENTRAR_MS, type Presupuesto, presupuesto } from "./plazo";
 import { planDeInteres } from "./plan_interes";
 import { COOKIE_PLAN_INTERES } from "./planes";
 
@@ -14,6 +15,7 @@ export type SesionApi = {
   empresa_activa: {
     id: string;
     nombre_fantasia: string;
+    estado?: "activa" | "suspendida" | "por_eliminar";
     rol: string;
     plan_codigo: string;
     /** La prueba de 30 días (decisión del fundador, 17-11-2026). */
@@ -25,6 +27,11 @@ export type SesionApi = {
   terminos_pendientes: boolean;
   terminos_version_vigente: string;
 };
+
+/** La pantalla donde se aceptan los términos antes de seguir: con Google o Microsoft, o con una versión nueva (01 RF-PLAT-002.CA1, RF-PLAT-007.CA3). */
+export const RUTA_ACEPTAR_TERMINOS = "/aceptar-terminos";
+
+const PLAZO_ONBOARDING_MS = 5000;
 
 type Galletas = Parameters<typeof copiarCookies>[1] & {
   get(nombre: string): { value: string } | undefined;
@@ -50,57 +57,61 @@ export function cookieDe(respuesta: Response): string {
 }
 
 /** La invitación que abrió antes de entrar; una que no es suya se olvida. Si la consulta falló, la cookie queda. */
-async function invitacionParaSeguir(cookie: string, galletas: Galletas): Promise<InvitacionRecordada> {
+async function invitacionParaSeguir(cookie: string, galletas: Galletas, queda: Presupuesto): Promise<InvitacionRecordada> {
   const token = galletas.get(COOKIE_INVITACION)?.value;
   if (!token) return { tipo: "ninguna" };
   const sesion = await obtenerAuth().auth.api.getSession({ headers: new Headers({ cookie }) });
   if (!sesion) return { tipo: "ninguna" };
-  const invitacion = await invitacionDeLaPersona(token, { correo: sesion.user.email, correoVerificado: sesion.user.emailVerified });
+  const invitacion = await invitacionDeLaPersona(token, { correo: sesion.user.email, correoVerificado: sesion.user.emailVerified }, queda(PLAZO_AL_ENTRAR_MS));
   if (invitacion.tipo === "ajena") galletas.delete(COOKIE_INVITACION);
   return invitacion;
 }
 
-/** La invitación abierta, si es suya; si no, activa la empresa de la persona, si tiene, y devuelve la ruta de destino. */
-export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas): Promise<string> {
-  const llamar = clienteConCookie(cookie);
-  const sesion = await llamar<SesionApi>("/api/v1/sesion");
-  if (!sesion.ok) return "/entrar?error=sesion";
-  // El plan elegido en la portada por otra persona en este navegador no es de quien entra.
-  const plan = galletas.get(COOKIE_PLAN_INTERES)?.value;
-  if (plan !== undefined && !planDeInteres(plan, sesion.datos.usuario.correo)) galletas.delete(COOKIE_PLAN_INTERES);
-  if (sesion.datos.usuario.es_super_admin) return "/plataforma"; // el fundador no pertenece a empresas (01 RF-ADM-001)
-  const invitacion = await invitacionParaSeguir(cookie, galletas);
-  if (invitacion.tipo === "suya") return invitacion.destino;
-  const aviso = invitacion.tipo === "ajena" && invitacion.deOtroCorreo ? `?aviso=${AVISO_OTRO_CORREO}` : "";
-  const empresaId = sesion.datos.empresa_sugerida_id ?? sesion.datos.empresas[0]?.empresa_id;
-  // Ya se esperó la consulta una vez: /crear-empresa ofrece reintentarla en vez de esperarla de nuevo.
-  if (!empresaId) return invitacion.tipo === "sin_respuesta" ? "/crear-empresa?invitacion=sin_revisar" : `/crear-empresa${aviso}`;
+/** Abre la empresa en la sesión y pasa su cookie al navegador. */
+async function activarEmpresa(empresaId: string, cookie: string, cabeceras: Headers, galletas: Galletas): Promise<boolean> {
   const conCookie = new Headers(cabeceras);
   conCookie.set("cookie", cookie);
   const activa = await llamarAuth("/organization/set-active", { cuerpo: { organizationId: empresaId }, cabeceras: conCookie });
-  if (!activa.ok) return "/entrar?error=sesion";
-  copiarCookies(activa, galletas);
-  // El dispositivo ya lo anotó el gancho `after` de Better Auth al crear la sesión (lib/auth/dispositivo.ts).
-  const onboarding = await llamar<{ estado: string }>("/api/v1/onboarding");
-  const administra = sesion.datos.empresas.find((e) => e.empresa_id === empresaId);
-  return onboarding.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra ? `/arranque${aviso}` : `/inicio${aviso}`;
+  if (activa.ok) copiarCookies(activa, galletas);
+  return activa.ok;
 }
 
-/** La pantalla donde quien entró con Google o Microsoft acepta los términos antes de seguir (01 RF-PLAT-002.CA1). */
-export const RUTA_ACEPTAR_TERMINOS = "/aceptar-terminos";
-
-/**
- * Después de entrar con un proveedor (o de aceptar los términos): términos pendientes primero y después el mismo camino que el ingreso con
- * contraseña. Solo devuelve rutas internas.
- */
-export async function seguirTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas): Promise<string> {
+/** La invitación abierta, si es suya; si no, activa la empresa de la persona, si tiene, y devuelve la ruta de destino. */
+export async function destinoTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas, queda: Presupuesto = presupuesto()): Promise<string> {
+  const llamar = clienteConCookie(cookie);
   let sesion: RespuestaApi<SesionApi>;
   try {
-    sesion = await llamarApiConCookie<SesionApi>(cookie, "/api/v1/sesion");
+    sesion = await llamar<SesionApi>("/api/v1/sesion", { plazoMs: queda() });
   } catch {
     return "/entrar?error=sesion";
   }
   if (!sesion.ok) return "/entrar?error=sesion";
-  if (sesion.datos.terminos_pendientes) return RUTA_ACEPTAR_TERMINOS;
-  return destinoTrasEntrar(cookie, cabeceras, galletas);
+  // El plan elegido en la portada por otra persona en este navegador no es de quien entra.
+  const plan = galletas.get(COOKIE_PLAN_INTERES)?.value;
+  if (plan !== undefined && !planDeInteres(plan, sesion.datos.usuario.correo)) galletas.delete(COOKIE_PLAN_INTERES);
+  const empresaId = sesion.datos.empresa_activa?.id ?? sesion.datos.empresa_sugerida_id ?? sesion.datos.empresas[0]?.empresa_id;
+  if (sesion.datos.terminos_pendientes) {
+    // Con la empresa abierta puede exportar sus datos o cancelar su borrado sin aceptar (07 RF-API-002.CA5). Si no se abre, igual acepta.
+    if (empresaId && !sesion.datos.empresa_activa && !sesion.datos.usuario.es_super_admin) {
+      await activarEmpresa(empresaId, cookie, cabeceras, galletas).catch(() => false);
+    }
+    return RUTA_ACEPTAR_TERMINOS;
+  }
+  if (sesion.datos.usuario.es_super_admin) return "/plataforma"; // el fundador no pertenece a empresas (01 RF-ADM-001)
+  const invitacion = await invitacionParaSeguir(cookie, galletas, queda);
+  if (invitacion.tipo === "suya") return invitacion.destino;
+  const aviso = invitacion.tipo === "ajena" && invitacion.deOtroCorreo ? `?aviso=${AVISO_OTRO_CORREO}` : "";
+  // Ya se esperó la consulta una vez: /crear-empresa ofrece reintentarla en vez de esperarla de nuevo.
+  if (!empresaId) return invitacion.tipo === "sin_respuesta" ? "/crear-empresa?invitacion=sin_revisar" : `/crear-empresa${aviso}`;
+  if (!(await activarEmpresa(empresaId, cookie, cabeceras, galletas))) return "/entrar?error=sesion";
+  // El dispositivo ya lo anotó el gancho `after` de Better Auth al crear la sesión (lib/auth/dispositivo.ts).
+  // Solo elige entre dos pantallas: si no responde, la persona entra igual.
+  const onboarding = await llamar<{ estado: string }>("/api/v1/onboarding", { plazoMs: queda(PLAZO_ONBOARDING_MS) }).catch(() => null);
+  const administra = sesion.datos.empresas.find((e) => e.empresa_id === empresaId);
+  return onboarding?.ok && ["no_iniciado", "en_curso"].includes(onboarding.datos.estado) && administra ? `/arranque${aviso}` : `/inicio${aviso}`;
+}
+
+/** Después de entrar con un proveedor o de aceptar los términos: el mismo camino que el ingreso con contraseña. Solo devuelve rutas internas. */
+export async function seguirTrasEntrar(cookie: string, cabeceras: Headers, galletas: Galletas, queda?: Presupuesto): Promise<string> {
+  return destinoTrasEntrar(cookie, cabeceras, galletas, queda);
 }

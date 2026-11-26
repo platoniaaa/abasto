@@ -21,6 +21,7 @@ from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
+from abasto_api.piloto import detalle_de_solicitud, titulo_de_solicitud
 from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
 from abasto_api.plataforma import correos, correos_reunion, de_la_empresa, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
@@ -203,7 +204,9 @@ async def contratar(solicitud: Request, cuerpo: Contratar, _clave: Annotated[Cla
             )
         if cuerpo.plan_codigo == "corporativo":
             detalle += " La carga de pedidos en los portales B2B de tus proveedores se coordina en la puesta en marcha."
-        titulos = (f"Nueva contratación {NOMBRE_PLAN[cuerpo.plan_codigo]}", "Recibimos tu contratación")
+        detalle = detalle_de_solicitud(detalle)  # sin un pago pendiente
+        nombre_plan = NOMBRE_PLAN[cuerpo.plan_codigo]
+        titulos = (f"Nueva contratación {nombre_plan}", titulo_de_solicitud(nombre_plan))
     empresa_id = identidad.contexto.empresa_id
     if empresa_id is not None:
         if hecha["estado"] == "activo":

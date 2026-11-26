@@ -33,6 +33,7 @@ from utiles_api import cliente_de
 from utiles_bd import UrlsBase
 from utiles_puerta import (
     INSTANTE_TERMINOS,
+    TERMINOS_VIGENTES,
     auditoria_de,
     desactivar_membresia,
     fijar_contexto,
@@ -152,6 +153,14 @@ def usa_dependencia(app: FastAPI, metodo: str, ruta: str, *dependencias: Callabl
         if (verbo, objeto.path) == (metodo, ruta):
             usadas = _dependencias_de(objeto.dependant)
             return any(dependencia in usadas for dependencia in dependencias)
+    raise LookupError(f"no hay ruta {metodo} {ruta}")
+
+
+def admite_terminos_pendientes(app: FastAPI, metodo: str, ruta: str) -> bool:
+    """`True` si la ruta es de empresa y su contexto no exige los términos (`contexto_de_empresa_admitiendo`)."""
+    for objeto, verbo in _rutas_con_metodo(app):
+        if (verbo, objeto.path) == (metodo, ruta):
+            return any(getattr(d, "admite_terminos_pendientes", False) for d in _dependencias_de(objeto.dependant))
     raise LookupError(f"no hay ruta {metodo} {ruta}")
 
 
@@ -332,7 +341,7 @@ def crear_usuario_ba(
     *,
     nombre: str = "Persona Prueba",
     es_super_admin: bool = False,
-    terminos_version: str | None = "1",
+    terminos_version: str | None = TERMINOS_VIGENTES,
     conexion_admin: psycopg.Connection[Any],
     conexion_migraciones: psycopg.Connection[Any] | None = None,
 ) -> UsuarioBA:
@@ -714,7 +723,7 @@ class MundoAuth:
             self._auth,
             self._correo(),
             es_super_admin=es_super_admin,
-            terminos_version="1" if terminos == "al_dia" else None,
+            terminos_version=TERMINOS_VIGENTES if terminos == "al_dia" else None,
             conexion_admin=self._admin,
             conexion_migraciones=self._migraciones,
         )

@@ -640,6 +640,19 @@
         "title": "Autorizar",
         "type": "object"
       },
+      "AvisosMarcados": {
+        "properties": {
+          "marcadas": {
+            "title": "Marcadas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "marcadas"
+        ],
+        "title": "AvisosMarcados",
+        "type": "object"
+      },
       "BajaConsultada": {
         "properties": {
           "activo": {
@@ -957,6 +970,26 @@
           "motivo"
         ],
         "title": "CambiarPlan",
+        "type": "object"
+      },
+      "CambiarPreferenciaAviso": {
+        "additionalProperties": false,
+        "properties": {
+          "evento": {
+            "maxLength": 60,
+            "title": "Evento",
+            "type": "string"
+          },
+          "por_correo": {
+            "title": "Por Correo",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "evento",
+          "por_correo"
+        ],
+        "title": "CambiarPreferenciaAviso",
         "type": "object"
       },
       "CambioConfiguracion": {
@@ -2566,6 +2599,85 @@
           }
         },
         "title": "Dispositivo",
+        "type": "object"
+      },
+      "EliminacionSalida": {
+        "description": "El borrado de la empresa: su estado, los plazos y, si está programado, cuándo.",
+        "properties": {
+          "eliminacion_pedida_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eliminacion Pedida En"
+          },
+          "eliminacion_programada_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eliminacion Programada En"
+          },
+          "estado": {
+            "enum": [
+              "activa",
+              "suspendida",
+              "por_eliminar"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "fecha_si_se_pide_ahora": {
+            "title": "Fecha Si Se Pide Ahora",
+            "type": "string"
+          },
+          "gracia_dias": {
+            "title": "Gracia Dias",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nombre_fantasia": {
+            "title": "Nombre Fantasia",
+            "type": "string"
+          },
+          "puede_cancelar": {
+            "title": "Puede Cancelar",
+            "type": "boolean"
+          },
+          "respaldo_dias": {
+            "title": "Respaldo Dias",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "id",
+          "nombre_fantasia",
+          "estado",
+          "eliminacion_pedida_en",
+          "eliminacion_programada_en",
+          "gracia_dias",
+          "respaldo_dias",
+          "fecha_si_se_pide_ahora",
+          "puede_cancelar"
+        ],
+        "title": "EliminacionSalida",
         "type": "object"
       },
       "EmpresaActiva": {
@@ -4201,6 +4313,72 @@
           }
         },
         "title": "Notas",
+        "type": "object"
+      },
+      "NotificacionSalida": {
+        "properties": {
+          "creado_en": {
+            "title": "Creado En",
+            "type": "string"
+          },
+          "entidad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entidad"
+          },
+          "entidad_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entidad Id"
+          },
+          "evento": {
+            "title": "Evento",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "leida_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leida En"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "evento",
+          "texto",
+          "entidad",
+          "entidad_id",
+          "leida_en",
+          "creado_en"
+        ],
+        "title": "NotificacionSalida",
         "type": "object"
       },
       "NovedadProveedor": {
@@ -5863,6 +6041,34 @@
         "title": "PreciosPlan",
         "type": "object"
       },
+      "PreferenciaAviso": {
+        "properties": {
+          "es_obligatorio": {
+            "title": "Es Obligatorio",
+            "type": "boolean"
+          },
+          "evento": {
+            "title": "Evento",
+            "type": "string"
+          },
+          "por_correo": {
+            "title": "Por Correo",
+            "type": "boolean"
+          },
+          "por_defecto": {
+            "title": "Por Defecto",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "evento",
+          "por_correo",
+          "es_obligatorio",
+          "por_defecto"
+        ],
+        "title": "PreferenciaAviso",
+        "type": "object"
+      },
       "PreguntaAbastin": {
         "additionalProperties": false,
         "properties": {
@@ -6472,6 +6678,26 @@
         "title": "RespuestaLista[MembresiaSalida]",
         "type": "object"
       },
+      "RespuestaLista_NotificacionSalida_": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/NotificacionSalida"
+            },
+            "title": "Datos",
+            "type": "array"
+          },
+          "pagina": {
+            "$ref": "#/components/schemas/Pagina"
+          }
+        },
+        "required": [
+          "datos",
+          "pagina"
+        ],
+        "title": "RespuestaLista[NotificacionSalida]",
+        "type": "object"
+      },
       "RespuestaOnboarding": {
         "additionalProperties": false,
         "properties": {
@@ -6977,6 +7203,51 @@
           "texto"
         ],
         "title": "SeguimientoSalida",
+        "type": "object"
+      },
+      "SolicitarEliminacion": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmacion_nombre": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Confirmacion Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmacion_nombre"
+        ],
+        "title": "SolicitarEliminacion",
+        "type": "object"
+      },
+      "SolicitarEliminacionPanel": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmacion_nombre": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Confirmacion Nombre",
+            "type": "string"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "referencia_pedido_escrito": {
+            "pattern": "^PED-[0-9]{8}-[0-9]{2,4}$",
+            "title": "Referencia Pedido Escrito",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmacion_nombre",
+          "motivo",
+          "referencia_pedido_escrito"
+        ],
+        "title": "SolicitarEliminacionPanel",
         "type": "object"
       },
       "SucursalEliminada": {
@@ -10780,6 +11051,188 @@
         ]
       }
     },
+    "/api/v1/empresa/cancelar_eliminacion": {
+      "post": {
+        "description": "01 RF-PLAT-082.CA2: dentro del plazo, la empresa vuelve a como estaba.",
+        "operationId": "cancelar_api_v1_empresa_cancelar_eliminacion_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EliminacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancelar",
+        "tags": [
+          "empresa"
+        ]
+      }
+    },
+    "/api/v1/empresa/eliminacion": {
+      "get": {
+        "description": "El borrado programado, o cuándo ocurriría si se pidiera ahora (01 RF-PLAT-081.CA1 y 082.CA1).",
+        "operationId": "ver_api_v1_empresa_eliminacion_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EliminacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "empresa"
+        ]
+      }
+    },
+    "/api/v1/empresa/exportar": {
+      "post": {
+        "description": "06 RF-SEG-032: todos los datos de la empresa de la sesión, en un ZIP. Queda `exportacion.generada` antes de entregarlo.",
+        "operationId": "exportar_api_v1_empresa_exportar_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "ZIP con un CSV por tabla"
+          }
+        },
+        "summary": "Exportar",
+        "tags": [
+          "empresa"
+        ]
+      }
+    },
+    "/api/v1/empresa/solicitar_eliminacion": {
+      "post": {
+        "description": "01 RF-PLAT-081.CA2: programa el borrado con el nombre escrito exactamente.",
+        "operationId": "solicitar_api_v1_empresa_solicitar_eliminacion_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitarEliminacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EliminacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Solicitar",
+        "tags": [
+          "empresa"
+        ]
+      }
+    },
     "/api/v1/equivalencias": {
       "get": {
         "description": "Las equivalencias vigentes; las que forman un ciclo vienen con REEMPLAZO_CICLO (03 RF-MOT-031.CA4).",
@@ -11752,6 +12205,94 @@
         "summary": "Vista Previa",
         "tags": [
           "motor"
+        ]
+      }
+    },
+    "/api/v1/notificaciones": {
+      "get": {
+        "description": "Los avisos de la persona en la empresa activa, del más nuevo al más antiguo; `no_leidas=true` deja solo los pendientes.",
+        "operationId": "listar_notificaciones_api_v1_notificaciones_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaLista_NotificacionSalida_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar Notificaciones",
+        "tags": [
+          "avisos"
+        ]
+      }
+    },
+    "/api/v1/notificaciones/marcar_todas_leidas": {
+      "post": {
+        "description": "Marca leídos los avisos pendientes de la persona en la empresa activa. Repetible.",
+        "operationId": "marcar_todas_leidas_api_v1_notificaciones_marcar_todas_leidas_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvisosMarcados"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Marcar Todas Leidas",
+        "tags": [
+          "avisos"
+        ]
+      }
+    },
+    "/api/v1/notificaciones/{notificacion_id}/marcar_leida": {
+      "post": {
+        "description": "Marca leído un aviso propio y lo devuelve. Repetible: conserva el primer `leida_en`.",
+        "operationId": "marcar_leida_api_v1_notificaciones__notificacion_id__marcar_leida_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notificacion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Notificacion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Marcar Leida",
+        "tags": [
+          "avisos"
         ]
       }
     },
@@ -13089,6 +13630,82 @@
         ]
       }
     },
+    "/api/v1/plataforma/empresas/{empresa_id}/cancelar_eliminacion": {
+      "post": {
+        "description": "01 RF-PLAT-082.CA2 y CA3: si estaba suspendida, vuelve suspendida.",
+        "operationId": "cancelar_desde_el_panel_api_v1_plataforma_empresas__empresa_id__cancelar_eliminacion_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EliminacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancelar Desde El Panel",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
     "/api/v1/plataforma/empresas/{empresa_id}/conectores": {
       "get": {
         "description": "Para el fundador: tipo, si tiene credenciales, última sincronización, fallas y error. Nunca credenciales ni datos.",
@@ -13128,6 +13745,49 @@
           }
         },
         "summary": "Conectores De La Empresa",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/empresas/{empresa_id}/eliminacion": {
+      "get": {
+        "operationId": "ver_desde_el_panel_api_v1_plataforma_empresas__empresa_id__eliminacion_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EliminacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Desde El Panel",
         "tags": [
           "plataforma"
         ]
@@ -13415,6 +14075,92 @@
           }
         },
         "summary": "Reactivar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/empresas/{empresa_id}/solicitar_eliminacion": {
+      "post": {
+        "description": "01 RF-ADM-021: a pedido escrito, con su motivo y la referencia del pedido en la auditoría.",
+        "operationId": "solicitar_desde_el_panel_api_v1_plataforma_empresas__empresa_id__solicitar_eliminacion_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitarEliminacionPanel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EliminacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Solicitar Desde El Panel",
         "tags": [
           "plataforma"
         ]
@@ -14948,6 +15694,81 @@
         "summary": "Ver Precios",
         "tags": [
           "plan"
+        ]
+      }
+    },
+    "/api/v1/preferencias_aviso": {
+      "get": {
+        "description": "Qué avisos llegan también por correo a la persona.",
+        "operationId": "ver_preferencias_api_v1_preferencias_aviso_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PreferenciaAviso"
+                  },
+                  "title": "Response Ver Preferencias Api V1 Preferencias Aviso Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Preferencias",
+        "tags": [
+          "avisos"
+        ]
+      },
+      "put": {
+        "description": "Prende o apaga el correo de cada evento. Un evento obligatorio o que no es de la persona responde 422 sin cambiar nada.",
+        "operationId": "cambiar_preferencias_api_v1_preferencias_aviso_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/CambiarPreferenciaAviso"
+                },
+                "maxItems": 42,
+                "title": "Datos",
+                "type": "array"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PreferenciaAviso"
+                  },
+                  "title": "Response Cambiar Preferencias Api V1 Preferencias Aviso Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Preferencias",
+        "tags": [
+          "avisos"
         ]
       }
     },

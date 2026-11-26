@@ -1,0 +1,453 @@
+{
+  "version": "1",
+  "vigente_desde": "2026-11-02",
+  "aviso": "Este es el texto de la versión de prueba de Abasto: todavía no tiene revisión legal y no se atiende a clientes reales.",
+  "documentos": {
+    "terminos": {
+      "titulo": "Términos de servicio",
+      "introduccion": "Estos términos regulan el uso de Abasto, el servicio que dice a las pymes de Chile qué comprar, cuánto y cuándo.",
+      "secciones": [
+        {
+          "id": "servicio",
+          "titulo": "Qué es Abasto",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Abasto usa las ventas y el stock de tu empresa para sugerir qué comprar, cuánto y cuándo. Esta es una versión de prueba."
+            }
+          ]
+        },
+        {
+          "id": "cuenta",
+          "titulo": "Tu cuenta",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Cada persona usa su propia cuenta, con su correo y una contraseña o con Google. No compartas tu contraseña: eres responsable de lo que se haga con tu cuenta. Puedes pedir la baja de tu cuenta cuando quieras desde Perfil."
+            }
+          ]
+        },
+        {
+          "id": "empresas",
+          "titulo": "Empresas y equipo",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Quien crea una empresa queda como su Administrador. El Administrador invita a su equipo, elige el rol de cada persona (Administrador, Comprador o Encargado de sucursal) y responde por quién accede a los datos de su empresa. Cada empresa ve solo sus propios datos."
+            }
+          ]
+        },
+        {
+          "id": "planes",
+          "titulo": "Planes y límites",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "El plan Gratis tiene límites de sucursales, usuarios y productos. Cuando llegas a un límite, Abasto te avisa y no te deja pasar de él. El plan Pago se acuerda con el equipo de Abasto."
+            }
+          ]
+        },
+        {
+          "id": "datos",
+          "titulo": "Tus datos",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Los datos que cargas son de tu empresa. Abasto los usa solo para prestarte el servicio, no los vende y no los usa para entrenar modelos. La política de privacidad explica qué datos guardamos, por cuánto tiempo y con qué proveedores."
+            }
+          ]
+        },
+        {
+          "id": "uso",
+          "titulo": "Uso aceptable",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "No uses Abasto para fines ilícitos, para acceder a datos de otras empresas ni para dañar o sobrecargar el servicio."
+            }
+          ]
+        },
+        {
+          "id": "disponibilidad",
+          "titulo": "Disponibilidad",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Esta es una versión de prueba: puede tener fallas, cambios y pausas por mantención, y no garantiza continuidad."
+            }
+          ]
+        },
+        {
+          "id": "baja",
+          "titulo": "Baja de una empresa",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "El Administrador puede pedir el borrado de su empresa. La empresa queda sin acceso y se borra definitivamente a los 14 días corridos del pedido; hasta entonces se puede cancelar."
+            }
+          ]
+        },
+        {
+          "id": "cambios",
+          "titulo": "Cambios en estos términos",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Si cambiamos estos términos o la política de privacidad, publicamos la versión nueva en esta página y te pedimos aceptarla en tu siguiente ingreso, antes de seguir usando Abasto."
+            }
+          ]
+        },
+        {
+          "id": "contacto",
+          "titulo": "Ley aplicable y contacto",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Estos términos se rigen por las leyes de Chile. Para consultas, escribe a privacidad@abasto.test."
+            }
+          ]
+        }
+      ]
+    },
+    "privacidad": {
+      "titulo": "Política de privacidad",
+      "introduccion": "Esta política explica qué datos personales guarda Abasto, para qué, por cuánto tiempo y con quién los comparte.",
+      "secciones": [
+        {
+          "id": "responsable",
+          "titulo": "Quién es el responsable",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Responsable: el equipo de Abasto (versión de prueba). Correo de contacto de privacidad: privacidad@abasto.test (dirección de prueba). Cuando Abasto atienda a clientes reales, aquí aparecerán los datos del responsable."
+            }
+          ]
+        },
+        {
+          "id": "finalidades",
+          "titulo": "Para qué usamos tus datos",
+          "bloques": [
+            {
+              "tipo": "lista",
+              "items": [
+                "Crear y proteger tu cuenta.",
+                "Identificar a las personas de cada empresa y darles el acceso que les corresponde.",
+                "Avisarte de lo que pasa en tu empresa.",
+                "Registrar quién hizo qué, para que la empresa pueda revisarlo.",
+                "Enviarte los correos necesarios del servicio.",
+                "Investigar incidentes de seguridad."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "datos",
+          "titulo": "Qué datos guardamos",
+          "bloques": [
+            {
+              "tipo": "tabla",
+              "titulo": "Datos personales que guarda Abasto",
+              "columnas": [
+                "Dato",
+                "De quién",
+                "Para qué",
+                "Por cuánto tiempo"
+              ],
+              "filas": [
+                [
+                  "Correo y nombre",
+                  "Tú",
+                  "Identificarte y avisarte",
+                  "Mientras exista tu cuenta"
+                ],
+                [
+                  "Contraseña (solo su huella cifrada) y vínculo con Google",
+                  "Tú",
+                  "Comprobar que eres tú",
+                  "Mientras exista tu cuenta"
+                ],
+                [
+                  "Dirección IP y navegador de cada sesión",
+                  "Tú",
+                  "Mostrarte y cerrar tus sesiones",
+                  "La vigencia de la sesión más 30 días corridos"
+                ],
+                [
+                  "Dirección IP en acciones de seguridad",
+                  "Tú",
+                  "Investigar incidentes",
+                  "24 meses"
+                ],
+                [
+                  "Correo de la persona invitada",
+                  "Persona invitada",
+                  "Enviar y aceptar la invitación",
+                  "Se reemplaza por un valor anónimo a los 30 días corridos de quedar aceptada, vencida o revocada"
+                ],
+                [
+                  "Nombre, correo y teléfono de contacto",
+                  "Quien pide el plan Pago",
+                  "Agendar y seguir la solicitud",
+                  "24 meses desde que la solicitud termina"
+                ]
+              ]
+            },
+            {
+              "tipo": "parrafo",
+              "texto": "Los datos de tu empresa (ventas, stock, productos y proveedores) los guardamos solo para prestarte el servicio, por los plazos de la sección siguiente."
+            }
+          ]
+        },
+        {
+          "id": "plazos",
+          "titulo": "Cuánto tiempo los guardamos",
+          "bloques": [
+            {
+              "tipo": "tabla",
+              "titulo": "Plazos de conservación",
+              "columnas": [
+                "Dato",
+                "Plazo"
+              ],
+              "filas": [
+                [
+                  "Archivos originales de cargas aceptadas o reemplazadas",
+                  "90 días corridos"
+                ],
+                [
+                  "Archivos de cargas rechazadas o descartadas",
+                  "30 días corridos"
+                ],
+                [
+                  "Registro de auditoría",
+                  "24 meses"
+                ],
+                [
+                  "Clasificación de productos",
+                  "24 meses"
+                ],
+                [
+                  "Contenido de las conversaciones con Abastín",
+                  "180 días corridos"
+                ],
+                [
+                  "Resultados de cálculos de prueba, fallidos o que no son los del día",
+                  "7 días corridos"
+                ],
+                [
+                  "Registro de correos enviados",
+                  "12 meses"
+                ],
+                [
+                  "Explicación paso a paso de cada cálculo",
+                  "35 días corridos"
+                ],
+                [
+                  "Exportaciones",
+                  "7 días corridos"
+                ],
+                [
+                  "Foto mensual de los resultados",
+                  "25 meses"
+                ],
+                [
+                  "Ventas, stock y comprometido",
+                  "36 meses"
+                ],
+                [
+                  "Ventas y stock de una carga reemplazada",
+                  "90 días corridos"
+                ],
+                [
+                  "Registro de incidentes de seguridad",
+                  "5 años"
+                ],
+                [
+                  "Correo de una invitación terminada",
+                  "30 días corridos"
+                ],
+                [
+                  "Copias de respaldo externas",
+                  "30 días corridos"
+                ],
+                [
+                  "Números de cada cálculo diario",
+                  "90 días corridos"
+                ],
+                [
+                  "Sesiones y verificaciones vencidas",
+                  "30 días corridos"
+                ],
+                [
+                  "Datos de contacto de una solicitud de plan terminada",
+                  "24 meses"
+                ],
+                [
+                  "Trabajos terminados de la cola",
+                  "30 días corridos"
+                ]
+              ]
+            },
+            {
+              "tipo": "parrafo",
+              "texto": "Lo demás (productos, proveedores, órdenes de compra, recepciones, traslados y registros de carga) se conserva mientras exista la empresa y se borra con ella."
+            }
+          ]
+        },
+        {
+          "id": "proveedores",
+          "titulo": "Con quién compartimos los datos",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Usamos los proveedores de la lista de subencargados, cada uno con su país. No vendemos tus datos."
+            }
+          ]
+        },
+        {
+          "id": "transferencia",
+          "titulo": "Transferencia a Estados Unidos",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Guardamos y procesamos los datos en Estados Unidos (costa este). Cada proveedor trata los datos según un acuerdo de tratamiento de datos que Abasto acepta antes de atender a clientes reales."
+            }
+          ]
+        },
+        {
+          "id": "derechos",
+          "titulo": "Tus derechos",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Puedes ver, corregir y borrar tus datos. Desde Perfil puedes corregir tu nombre y pedir la baja de tu cuenta. Para descargar tus datos o ejercer otro derecho, escribe a privacidad@abasto.test; respondemos en un máximo de 30 días corridos. Si tu solicitud trata de datos de clientes o proveedores de una empresa, la derivamos a esa empresa, que es la responsable."
+            }
+          ]
+        },
+        {
+          "id": "seguridad",
+          "titulo": "Cómo protegemos tus datos",
+          "bloques": [
+            {
+              "tipo": "lista",
+              "items": [
+                "Las contraseñas se guardan solo como una huella cifrada.",
+                "Cada empresa ve únicamente sus propios datos, y cada persona solo lo que su rol permite.",
+                "Todo viaja cifrado entre tu navegador y Abasto.",
+                "Las acciones importantes quedan registradas en la auditoría de la empresa.",
+                "Las sesiones vencen y puedes cerrarlas.",
+                "Hacemos copias de respaldo."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "vulneraciones",
+          "titulo": "Si hay una vulneración de seguridad",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Si confirmamos una vulneración que afecte datos personales con riesgo razonable para sus titulares, avisamos a los Administradores de las empresas afectadas, por correo y dentro de Abasto, en un máximo de 24 horas: qué pasó, cuándo, qué datos, qué hicimos y a quién contactar."
+            }
+          ]
+        },
+        {
+          "id": "despues_del_borrado",
+          "titulo": "Qué queda fuera de Abasto después de un borrado",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Al borrar una empresa o una cuenta quedan fuera de Abasto los registros del correo transaccional (por el plazo de ese proveedor), los eventos del monitoreo con identificadores, los registros del servidor y lo que conserve el proveedor del modelo de lenguaje. Las copias de respaldo con esos datos vencen a más tardar a los 30 días corridos."
+            }
+          ]
+        },
+        {
+          "id": "cambios",
+          "titulo": "Cómo te avisamos de los cambios",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Publicamos cada versión nueva en esta página y te pedimos aceptarla en tu siguiente ingreso. Si agregamos o cambiamos un proveedor, avisamos a los Administradores con al menos 30 días corridos de anticipación; pueden oponerse y descargar sus datos."
+            }
+          ]
+        }
+      ]
+    },
+    "subencargados": {
+      "titulo": "Subencargados",
+      "introduccion": "Estos son los proveedores que procesan datos por encargo de Abasto, qué datos procesa cada uno y en qué país.",
+      "secciones": [
+        {
+          "id": "lista",
+          "titulo": "Lista de subencargados",
+          "bloques": [
+            {
+              "tipo": "tabla",
+              "titulo": "Subencargados de Abasto",
+              "columnas": [
+                "Proveedor",
+                "Para qué",
+                "Qué datos procesa",
+                "País"
+              ],
+              "filas": [
+                [
+                  "Supabase",
+                  "Base de datos",
+                  "Todos los datos de las cuentas y de las empresas",
+                  "Estados Unidos"
+                ],
+                [
+                  "Vercel",
+                  "Alojamiento de la web",
+                  "Las páginas que ves, direcciones IP y registros de solicitudes",
+                  "Estados Unidos"
+                ],
+                [
+                  "Render",
+                  "Alojamiento de la API y del trabajador",
+                  "Los datos de la empresa mientras se procesan, y registros sin contenido de negocio",
+                  "Estados Unidos"
+                ],
+                [
+                  "Anthropic",
+                  "Modelo de lenguaje de Abastín",
+                  "El texto de tus conversaciones con Abastín y los datos de la empresa que se usen para responder",
+                  "Estados Unidos"
+                ],
+                [
+                  "Resend",
+                  "Envío de correo",
+                  "Nombre y correo de quien recibe el correo, y el contenido del correo",
+                  "Estados Unidos"
+                ],
+                [
+                  "Sentry",
+                  "Monitoreo de errores",
+                  "Códigos de error e identificadores, sin datos personales ni de negocio",
+                  "Estados Unidos"
+                ],
+                [
+                  "AWS (respaldo)",
+                  "Copias de respaldo externas",
+                  "Una copia de la base de datos",
+                  "Estados Unidos"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cambios",
+          "titulo": "Cómo te avisamos si cambian",
+          "bloques": [
+            {
+              "tipo": "parrafo",
+              "texto": "Si agregamos o cambiamos un proveedor, actualizamos esta página y avisamos a los Administradores de cada empresa con anticipación. Pueden oponerse y descargar sus datos."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

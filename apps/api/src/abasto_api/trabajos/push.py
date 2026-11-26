@@ -26,6 +26,7 @@ NOMBRE_TRABAJO: Final = "push.enviar"
 COLA_PUSH: Final = "push"
 
 _AVISO = text("SELECT id, usuario_id, evento, entidad, entidad_id, texto FROM abasto.notificacion WHERE id = :id")
+_ESTADO = text("SELECT estado FROM abasto.empresa WHERE id = app.empresa_actual()")
 _VENCIDAS = text("DELETE FROM abasto.suscripcion_push WHERE expira_en IS NOT NULL AND expira_en < now()")
 _SUSCRIPCIONES = text(
     "SELECT id, endpoint, clave_p256dh, clave_auth FROM abasto.suscripcion_push WHERE usuario_id = :u ORDER BY creado_en"
@@ -74,6 +75,13 @@ async def enviar_push(
         if aviso is None or adaptador is None:
             return cuenta
         roles, super_admin = _roles_del_evento(aviso.evento)
+        estado = (await sesion.execute(_ESTADO)).scalar()
+        if estado != "activa":
+            # 01 RF-PLAT-080.CA3 y CA8: con la empresa suspendida o por eliminar, solo lo obligatorio y solo a Administradores.
+            definicion = CATALOGO.get(aviso.evento)
+            if estado not in ("suspendida", "por_eliminar") or definicion is None or not definicion.obligatorio:
+                return cuenta
+            roles = [_ROL_DE_DESTINO[Destino_.ADMINISTRADORES]]
         vigente = (await sesion.execute(_VIGENTE, {"u": aviso.usuario_id, "roles": roles, "s": super_admin})).scalar_one()
         if not vigente:
             return cuenta  # ya no es miembro activo, o perdió el rol del evento entre que se encoló y se envía

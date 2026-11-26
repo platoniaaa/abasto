@@ -35,6 +35,9 @@
       "soporte_escritura",
       "administrador"
     ],
+    "empresa.exportar": [
+      "administrador"
+    ],
     "empresa.ver": [
       "soporte_lectura",
       "soporte_escritura",
@@ -177,6 +180,7 @@
     "empresa.borrado_cancelar": "cancelar el borrado de la empresa",
     "empresa.borrado_pedir": "pedir el borrado de la empresa",
     "empresa.editar": "editar los datos de la empresa",
+    "empresa.exportar": "descargar todos los datos de la empresa",
     "empresa.ver": "ver los datos de la empresa",
     "equivalencias.editar": "cambiar las equivalencias de productos",
     "motor.editar": "cambiar las políticas y la configuración del motor",

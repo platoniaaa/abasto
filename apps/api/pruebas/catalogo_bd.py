@@ -817,7 +817,6 @@ FUNCIONES_PENDIENTES: Mapping[str, str] = {
     "app.buscar_usuario_por_correo": "B2",
     "app.bloquear_usuario": "B2",
     "app.cambiar_correo_usuario": "B2",
-    "app.eliminar_datos_empresa_lote": "B2",
     "app.empresas_para_mantencion": "B3",
     "app.purgar_idempotencia": "B3",
     "app.purgar_auditoria": "B3",

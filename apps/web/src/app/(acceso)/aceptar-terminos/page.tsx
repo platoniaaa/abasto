@@ -1,57 +1,92 @@
-import { randomUUID } from "node:crypto";
-
-import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { llamarApi } from "../../../lib/api";
+import { SinRespuesta } from "../../../componentes/acceso/SinRespuesta";
+import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../../lib/auth/segunda_clave";
 import { sesionActual } from "../../../lib/auth/sesion";
-import { type SesionApi, seguirTrasEntrar } from "../../../lib/entrada";
+import { fechaLarga, VERSION_LEGAL } from "../../../legal/modelo";
+import { llamarApi } from "../../../lib/api";
+import type { SesionApi } from "../../../lib/entrada";
+import { type Actor, puede } from "../../../lib/permisos";
+import { PLAZO_TOTAL_MS } from "../../../lib/plazo";
+import { VERSIONES } from "../../../legal/versiones";
+import { salir } from "../../(app)/acciones";
+import { aceptar } from "./acciones";
+import { reportarYSeguir } from "../../../lib/reportar";
 
-// Quien crea su cuenta con Google o Microsoft acepta aquí los términos y la privacidad, con la versión vigente, antes de seguir
-// (01 RF-PLAT-002.CA1). La API la guarda y la audita (`usuario.terminos_aceptados`), igual que el registro con correo.
-async function aceptar(datos: FormData) {
-  "use server";
-  if (datos.get("terminos") !== "si") redirect("/aceptar-terminos?error=falta");
-  const sesion = await llamarApi<SesionApi>("/api/v1/sesion");
-  if (!sesion.ok) redirect("/entrar?error=sesion");
-  if (sesion.datos.terminos_pendientes) {
-    const r = await llamarApi("/api/v1/usuarios/yo/aceptar_terminos", {
-      metodo: "POST",
-      cuerpo: { terminos_version: sesion.datos.terminos_version_vigente },
-      idempotencia: randomUUID(),
-    });
-    if (!r.ok) redirect("/aceptar-terminos?error=api");
-  }
-  const cabeceras = new Headers(await headers());
-  const galletas = await cookies();
-  redirect(await seguirTrasEntrar(cabeceras.get("cookie") ?? "", cabeceras, galletas));
-}
+/** Segundos de la función en Vercel: cubre `PLAZO_TOTAL_MS`. */
+export const maxDuration = 60;
+
+const ERRORES: Record<string, string> = {
+  falta: "Para seguir tienes que aceptar los términos y la política de privacidad.",
+  version: "Los términos cambiaron mientras los leías. Vuelve a cargar esta página, lee la versión nueva y acéptala.",
+  api: "No pudimos registrar tu aceptación. Inténtalo de nuevo.",
+};
 
 export default async function AceptarTerminos({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   const { error } = await searchParams;
+  // Se muestra y se acepta la versión que rige en la API; esta web puede traer ya una posterior, o todavía no traer la nueva.
+  const r = await llamarApi<SesionApi>("/api/v1/sesion", { plazoMs: PLAZO_TOTAL_MS }).catch(reportarYSeguir);
+  if (!r) return <SinRespuesta ruta="/aceptar-terminos" />;
+  if (!r.ok) redirect("/entrar?error=sesion");
+  const vigente = VERSIONES[r.datos.terminos_version_vigente];
+  if (!vigente) return <p role="alert">Estamos publicando una versión nueva de los términos. Vuelve a cargar esta página en unos minutos.</p>;
+  const [terminos, privacidad] = vigente.version === VERSION_LEGAL ? ["/terminos", "/privacidad"] : Array(2).fill(`/versiones-legales/${vigente.version}`);
+  const empresa = r.datos.empresa_activa;
+  const faltaSegundaClave = empresa && debeActivarSegundaClave({ ...sesion, esAdministrador: puede("soporte.autorizar", empresa.rol as Actor) });
   return (
     <>
       <h1>Un paso antes de seguir</h1>
-      <p className="sec">Hola, {sesion.nombre || sesion.correo}. Para usar Abasto tienes que aceptar los términos y la política de privacidad.</p>
+      <p className="sec">
+        Hola, {sesion.nombre || sesion.correo}. Para usar Abasto tienes que aceptar la versión {vigente.version} de los términos de servicio y de la política de privacidad,
+        vigente desde el {fechaLarga(vigente.vigente_desde)}.
+      </p>
+      {vigente.cambios && <p className="sec">Si ya habías aceptado una versión anterior, esto cambia: {vigente.cambios}</p>}
       <form className="form-col" action={aceptar}>
+        <input type="hidden" name="version" value={vigente.version} />
         <label className="check">
           <input type="checkbox" name="terminos" value="si" required />
           <span>
-            Acepto los <Link href="/terminos" target="_blank">términos de servicio</Link> y la <Link href="/privacidad" target="_blank">política de privacidad</Link>
+            Acepto los <Link href={terminos} target="_blank">términos de servicio</Link> y la <Link href={privacidad} target="_blank">política de privacidad</Link>
           </span>
         </label>
         {error && (
           <div className="error-campo" role="alert">
-            {error === "falta" ? "Para seguir tienes que aceptar los términos y la política de privacidad." : "No pudimos registrar tu aceptación. Inténtalo de nuevo."}
+            {Object.hasOwn(ERRORES, error) ? ERRORES[error] : ERRORES.api}
           </div>
         )}
         <button className="btn" type="submit">
           Aceptar y seguir
         </button>
       </form>
+      <form className="mt" action={salir}>
+        <button className="btn fantasma peq" type="submit">
+          Cerrar sesión
+        </button>
+      </form>
+      {empresa?.estado === "por_eliminar" && (
+        <p className="sec">
+          {empresa.nombre_fantasia} está programada para eliminarse: <Link href="/empresa-por-eliminar">ver, cancelar o descargar sus datos</Link>, sin aceptar esta
+          versión.
+        </p>
+      )}
+      <p className="sec">
+        Si no quieres aceptarlos, puedes{" "}
+        {empresa?.estado !== "por_eliminar" && empresa && puede("empresa.exportar", empresa.rol as Actor) && (
+          <>
+            <Link href="/descargar-datos">descargar los datos de tu empresa</Link> y{" "}
+          </>
+        )}
+        <Link href="/eliminar-cuenta">eliminar tu cuenta</Link>.
+        {faltaSegundaClave && (
+          <>
+            {" "}
+            Antes te pediremos <Link href={`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`}>activar tu segunda clave</Link>.
+          </>
+        )}
+      </p>
     </>
   );
 }

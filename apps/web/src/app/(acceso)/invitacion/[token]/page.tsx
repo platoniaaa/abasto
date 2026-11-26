@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { llamarApi } from "../../../../lib/api";
 import { copiarCookies, llamarAuth } from "../../../../lib/auth/manejador";
 import { sesionActual } from "../../../../lib/auth/sesion";
+import { RUTA_ACEPTAR_TERMINOS } from "../../../../lib/entrada";
 import { COOKIE_INVITACION, esParaLaPersona, esperarInvitacion } from "../../../../lib/invitacion";
 import { salir } from "../../../(app)/acciones";
 import { seguirSinUnirme } from "../acciones";
@@ -32,6 +33,7 @@ async function unirme(token: string) {
   const r = await llamarApi<{ empresa_id: string }>("/api/v1/invitaciones/aceptar", { metodo: "POST", cuerpo: { token }, idempotencia: randomUUID() });
   // El mensaje de este error trae el correo invitado: la página ya dice, sin él, que no es para esta cuenta.
   if (!r.ok && r.error.codigo === "CORREO_NO_COINCIDE") redirect(`/invitacion/${token}`);
+  if (!r.ok && r.error.codigo === "TERMINOS_PENDIENTES") await recordar(token, RUTA_ACEPTAR_TERMINOS); // vuelve aquí después de aceptar
   if (!r.ok) redirect(`/invitacion/${token}?error=${encodeURIComponent(r.error.mensaje)}`);
   const galletas = await cookies();
   galletas.delete(COOKIE_INVITACION);
