@@ -107,13 +107,16 @@ async def leer_entrada(
     base: list[Any],
     nivel_servicio: float,
     parametros_propuestos: Mapping[str, Any] | None = None,
+    *,
+    dias_historia: int = _DIAS_HISTORIA,
 ) -> Entrada:
     """`base`: las filas de `servicio._ITEMS` (una por producto × sucursal con su stock disponible y su tránsito).
 
     `parametros_propuestos` reemplaza la versión vigente de la configuración (la vista previa de RF-MOT-142).
     El límite de productos del plan (C6; `None` = sin límite) deja fuera del cálculo a los que pasan del plan gratis. Solo la
     corrida real deja el aviso del mes (`cupo_suave` escribe); la vista previa solo lee el límite, porque promete no guardar
-    nada y podría correr en una transacción de solo lectura.
+    nada y podría correr en una transacción de solo lectura. `dias_historia`: cuántos días de ventas y fotos lee (la prueba con
+    el pasado de confianza T5 lee más, para que el motor de hace 3 meses también vea 24 meses).
     """
     if parametros_propuestos is None:
         limite_productos = (await planes.cupo_suave(sesion, planes.ClaveLimite.LIMITE_PRODUCTOS, 0)).limite
@@ -132,7 +135,7 @@ async def leer_entrada(
     fecha_datos: date = limites.foto or limites.venta  # RF-MOT-001.CA4
     if limites.venta is not None and limites.venta > fecha_datos:
         fecha_datos = limites.venta  # TODO(definitiva): el prototipo calcula hasta la última venta aunque la foto sea anterior
-    desde = fecha_datos - timedelta(days=_DIAS_HISTORIA)
+    desde = fecha_datos - timedelta(days=dias_historia)
     cals = await calendarios(sesion)
     # Las ventas mensuales llegan repartidas en los días del mes con `granularidad = 'mes'` (02 §3.4.1): esos meses van en
     # `meses_resumidos` y el motor no busca quiebres diarios en ellos.
@@ -339,6 +342,7 @@ async def leer_proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fe
     abiertas: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
     ultima: dict[str, dict[str, date]] = defaultdict(dict)
     envios: dict[str, dict[str, list[date]]] = defaultdict(lambda: defaultdict(list))
+    fechados: dict[str, dict[str, list[tuple[date, float]]]] = defaultdict(lambda: defaultdict(list))
     por_oc: dict[Any, list[tuple[float, int]]] = defaultdict(list)
     ocs = (
         await sesion.execute(
@@ -376,6 +380,7 @@ async def leer_proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fe
         lt = lt_oc(por_oc[o.id]) if por_oc[o.id] else None
         if lt is not None:
             observados[prov][suc].append(lt)
+            fechados[prov][suc].append((max(f for f, _ in fechas_rec[o.id]), lt))
         elif not fechas_rec.get(o.id) and o.estado in ("enviada", "recepcion_parcial"):
             abiertas[prov][suc].append(cal.duracion(o.fecha_envio, fecha_datos))
     salida = {}
@@ -402,5 +407,6 @@ async def leer_proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fe
             plazos_observados={k: list(v) for k, v in observados.get(clave, {}).items()},
             edades_abiertas={k: list(v) for k, v in abiertas.get(clave, {}).items()},
             envios_oc={k: sorted(v) for k, v in envios.get(clave, {}).items()},
+            plazos_fechados={k: sorted(v) for k, v in fechados.get(clave, {}).items()},
         )
     return salida

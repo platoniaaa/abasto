@@ -7607,6 +7607,138 @@
         "title": "ProductoDeProveedor",
         "type": "object"
       },
+      "ProductoSimulacion": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "dias_quiebre_abasto": {
+            "title": "Dias Quiebre Abasto",
+            "type": "integer"
+          },
+          "dias_quiebre_real": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Quiebre Real"
+          },
+          "evaluable": {
+            "title": "Evaluable",
+            "type": "boolean"
+          },
+          "inmovilizado_abasto_clp": {
+            "title": "Inmovilizado Abasto Clp",
+            "type": "integer"
+          },
+          "inmovilizado_real_clp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inmovilizado Real Clp"
+          },
+          "motivo_no_evaluable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo No Evaluable"
+          },
+          "pedidos_abasto": {
+            "title": "Pedidos Abasto",
+            "type": "integer"
+          },
+          "pedidos_reales": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pedidos Reales"
+          },
+          "producto_id": {
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "sucursal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal"
+          },
+          "sucursal_id": {
+            "title": "Sucursal Id",
+            "type": "string"
+          },
+          "texto_no_evaluable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto No Evaluable"
+          },
+          "venta_perdida_abasto_unidades": {
+            "title": "Venta Perdida Abasto Unidades",
+            "type": "number"
+          }
+        },
+        "required": [
+          "producto_id",
+          "sucursal_id",
+          "codigo",
+          "descripcion",
+          "sucursal",
+          "dias_quiebre_real",
+          "dias_quiebre_abasto",
+          "venta_perdida_abasto_unidades",
+          "inmovilizado_real_clp",
+          "inmovilizado_abasto_clp",
+          "pedidos_abasto",
+          "pedidos_reales",
+          "evaluable",
+          "motivo_no_evaluable",
+          "texto_no_evaluable"
+        ],
+        "title": "ProductoSimulacion",
+        "type": "object"
+      },
       "PropuestaProveedor": {
         "description": "La tarjeta «Esto voy a guardar en {proveedor}» que deja `proponer_datos_proveedor` (confianza T3). Nada se guarda hasta\nque la persona aprieta Guardar, que llama `PATCH /proveedores/{id}` con `origen = abastin_confirmado` y esta `revision`.",
         "properties": {
@@ -8831,6 +8963,143 @@
           }
         },
         "title": "SeleccionModelos",
+        "type": "object"
+      },
+      "SimulacionSalida": {
+        "properties": {
+          "desde": {
+            "format": "date",
+            "title": "Desde",
+            "type": "string"
+          },
+          "destacados": {
+            "items": {
+              "$ref": "#/components/schemas/ProductoSimulacion"
+            },
+            "title": "Destacados",
+            "type": "array"
+          },
+          "dias_quiebre_abasto": {
+            "title": "Dias Quiebre Abasto",
+            "type": "integer"
+          },
+          "dias_quiebre_real": {
+            "title": "Dias Quiebre Real",
+            "type": "integer"
+          },
+          "hasta": {
+            "format": "date",
+            "title": "Hasta",
+            "type": "string"
+          },
+          "inmovilizado_abasto_clp": {
+            "title": "Inmovilizado Abasto Clp",
+            "type": "integer"
+          },
+          "inmovilizado_real_clp": {
+            "title": "Inmovilizado Real Clp",
+            "type": "integer"
+          },
+          "meses": {
+            "title": "Meses",
+            "type": "integer"
+          },
+          "n_comparables_inmovilizado": {
+            "title": "N Comparables Inmovilizado",
+            "type": "integer"
+          },
+          "n_comparables_quiebre": {
+            "title": "N Comparables Quiebre",
+            "type": "integer"
+          },
+          "n_evaluables": {
+            "title": "N Evaluables",
+            "type": "integer"
+          },
+          "n_total": {
+            "title": "N Total",
+            "type": "integer"
+          },
+          "no_evaluables": {
+            "items": {
+              "$ref": "#/components/schemas/ProductoSimulacion"
+            },
+            "title": "No Evaluables",
+            "type": "array"
+          },
+          "nota": {
+            "title": "Nota",
+            "type": "string"
+          },
+          "pedidos_abasto": {
+            "title": "Pedidos Abasto",
+            "type": "integer"
+          },
+          "pedidos_reales": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pedidos Reales"
+          },
+          "suficiente": {
+            "title": "Suficiente",
+            "type": "boolean"
+          },
+          "texto_insuficiente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Insuficiente"
+          },
+          "texto_sin_pedidos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Sin Pedidos"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "titulo",
+          "meses",
+          "desde",
+          "hasta",
+          "suficiente",
+          "texto_insuficiente",
+          "dias_quiebre_real",
+          "dias_quiebre_abasto",
+          "inmovilizado_real_clp",
+          "inmovilizado_abasto_clp",
+          "pedidos_reales",
+          "pedidos_abasto",
+          "texto_sin_pedidos",
+          "n_evaluables",
+          "n_total",
+          "n_comparables_quiebre",
+          "n_comparables_inmovilizado",
+          "destacados",
+          "no_evaluables",
+          "nota"
+        ],
+        "title": "SimulacionSalida",
         "type": "object"
       },
       "SolicitarEliminacion": {
@@ -18853,6 +19122,52 @@
         "summary": "Fijar Activa",
         "tags": [
           "sesion"
+        ]
+      }
+    },
+    "/api/v1/simulacion": {
+      "get": {
+        "description": "«Si hubieras seguido a Abasto los últimos 3 meses»: la política simulada con las ventas reales, sin guardar nada.",
+        "operationId": "ver_simulacion_api_v1_simulacion_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "meses",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "maximum": 12,
+              "minimum": 1,
+              "title": "Meses",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulacionSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Simulacion",
+        "tags": [
+          "compras"
         ]
       }
     },

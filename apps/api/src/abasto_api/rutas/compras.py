@@ -12,13 +12,13 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from abasto_api import planes
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import hilos, indicadores, lector, ordenes, servicio
+from abasto_api.compras import hilos, indicadores, lector, ordenes, servicio, simulacion
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
@@ -595,3 +595,57 @@ async def descargar_pdf(solicitud: Request, orden_id: UUID) -> Response:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         orden = await servicio.orden_para_documento(sesion, orden_id)
     return _adjunto(orden_a_pdf(orden), "application/pdf", f"orden_compra_{orden.numero}.pdf")
+
+
+# Prueba con el pasado (confianza T5)
+
+
+class ProductoSimulacion(BaseModel):
+    producto_id: str
+    sucursal_id: str
+    codigo: str
+    descripcion: str | None
+    sucursal: str | None
+    dias_quiebre_real: int | None
+    dias_quiebre_abasto: int
+    venta_perdida_abasto_unidades: float
+    inmovilizado_real_clp: int | None
+    inmovilizado_abasto_clp: int
+    pedidos_abasto: int
+    pedidos_reales: int | None
+    evaluable: bool
+    motivo_no_evaluable: str | None
+    texto_no_evaluable: str | None
+
+
+class SimulacionSalida(BaseModel):
+    titulo: str
+    meses: int
+    desde: date
+    hasta: date
+    suficiente: bool
+    texto_insuficiente: str | None
+    dias_quiebre_real: int
+    dias_quiebre_abasto: int
+    """Sobre los mismos productos que tienen días sin stock reales (`n_comparables_quiebre`)."""
+    inmovilizado_real_clp: int
+    inmovilizado_abasto_clp: int
+    """Promedio diario de stock × costo, sobre los productos con fotos (`n_comparables_inmovilizado`)."""
+    pedidos_reales: int | None
+    pedidos_abasto: int
+    texto_sin_pedidos: str | None
+    n_evaluables: int
+    n_total: int
+    n_comparables_quiebre: int
+    n_comparables_inmovilizado: int
+    destacados: list[ProductoSimulacion]
+    no_evaluables: list[ProductoSimulacion]
+    nota: str
+
+
+@enrutador.get("/simulacion", response_model=SimulacionSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_simulacion(solicitud: Request, meses: Annotated[int, Query(ge=1, le=12)] = 3) -> SimulacionSalida:
+    """«Si hubieras seguido a Abasto los últimos 3 meses»: la política simulada con las ventas reales, sin guardar nada."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        resultado = await simulacion.correr_simulacion(sesion, meses)
+        return SimulacionSalida(**await simulacion.salida(sesion, resultado, meses))

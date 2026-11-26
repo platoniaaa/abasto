@@ -10,6 +10,9 @@ Comprador digital (05 RF-ABA-145): `ver_propuestas`, `explicar_linea_propuesta`,
 Ficha del proveedor (confianza T3): `ver_faltantes_proveedor` y `proponer_datos_proveedor`. Proponer valida con el mismo
 `CambioProveedor` de la ruta y devuelve la tarjeta «Esto voy a guardar»; no escribe (la transacción es de solo lectura).
 Guardar es el botón de la persona, que llama `PATCH /proveedores/{id}` con su sesión.
+
+Prueba con el pasado (confianza T5): `ver_prueba_con_el_pasado` devuelve los totales de la simulación de los últimos 3 meses y
+los 5 productos con más diferencia. La simulación la corre el motor (`compras.simulacion`) y no escribe en la base.
 """
 
 from decimal import Decimal
@@ -21,7 +24,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
-from abasto_api.compras import comprador, indicadores, proveedor_confirma, seguimiento, servicio
+from abasto_api.compras import comprador, indicadores, proveedor_confirma, seguimiento, servicio, simulacion
 from abasto_api.compras import proveedores as fichas
 from abasto_api.errores import ErrorAbasto
 from abasto_motor.reposicion import TEXTO_MOTIVO
@@ -161,6 +164,18 @@ DEFINICIONES_PROVEEDOR: Final[list[dict[str, Any]]] = [
     },
 ]
 DEFINICIONES.extend(DEFINICIONES_PROVEEDOR)
+DEFINICIONES.append(
+    {
+        "name": "ver_prueba_con_el_pasado",
+        "description": (
+            "Si la persona hubiera seguido a Abasto los últimos 3 meses: días sin stock, plata inmovilizada promedio y pedidos, "
+            "lo que pasó contra lo que habría pasado (simulación con sus ventas reales), y los 5 productos con más diferencia. "
+            "Si suficiente es falso, trae texto_insuficiente. Puede tardar unos segundos."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    }
+)
+DESTACADOS_ABASTIN: Final = 5
 
 TEXTO_BANDA_HISTORIA: Final = {
     "sin_datos": "Menos de un mes de ventas: no sugiero cantidad.",
@@ -425,6 +440,17 @@ async def _ficha_proveedor(sesion: AsyncSession, nombre: str, entrada: dict[str,
 HERRAMIENTAS_PROVEEDOR: Final = frozenset(d["name"] for d in DEFINICIONES_PROVEEDOR)
 
 
+async def _prueba_con_el_pasado(sesion: AsyncSession) -> dict[str, Any]:
+    try:
+        resultado = await simulacion.correr_simulacion(sesion)
+    except ErrorAbasto as error:
+        return {"error": error.mensaje}
+    datos = await simulacion.salida(sesion, resultado)
+    datos["destacados"] = datos["destacados"][:DESTACADOS_ABASTIN]
+    datos.pop("no_evaluables")
+    return datos
+
+
 async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -> Any:
     """Corre una herramienta en la transacción que recibe. Un nombre desconocido devuelve un error, no una excepción."""
     await sesion.execute(text("SET TRANSACTION READ ONLY"))
@@ -442,6 +468,8 @@ async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -
         return await _ordenes(sesion)
     if nombre == "ver_carga_ventas":
         return await _carga_ventas(sesion)
+    if nombre == "ver_prueba_con_el_pasado":
+        return await _prueba_con_el_pasado(sesion)
     if nombre not in ("ver_sugerencias", "explicar_producto"):
         return {"error": f"No existe la herramienta {nombre}."}
     filas = await _filas(sesion)
