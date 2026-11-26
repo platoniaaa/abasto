@@ -53,6 +53,10 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
         CheckConstraint("portal_url ~ '^https?://' AND char_length(portal_url) <= 500", name="portal_url_formato"),
         CheckConstraint("dias_pedido <@ '{1,2,3,4,5,6,7}'::smallint[]", name="dias_pedido_validos"),
         CheckConstraint("cada_dias_habiles > 0", name="cada_dias_habiles_positivo"),
+        CheckConstraint("char_length(contacto_nombre) <= 120", name="contacto_nombre_largo"),
+        CheckConstraint("char_length(contacto_telefono) <= 30", name="contacto_telefono_largo"),
+        CheckConstraint("dias_despacho <@ '{1,2,3,4,5,6,7}'::smallint[]", name="dias_despacho_validos"),
+        CheckConstraint("forma_envio IN ('despacho', 'retiro')", name="forma_envio_valida"),
         Index("uq_proveedor_codigo", "empresa_id", "codigo", unique=True, postgresql_where=text("eliminado_en IS NULL")),
         _MAESTROS,
     )
@@ -69,11 +73,20 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
     whatsapp_pedidos: Mapped[str | None] = mapped_column(Text)
     portal_url: Mapped[str | None] = mapped_column(Text)
     monto_minimo_clp: Mapped[Decimal] = mapped_column(MONTO_CLP, server_default=text("0"))
-    costo_flete_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    costo_flete_clp: Mapped[Decimal | None] = mapped_column(
+        MONTO_CLP, comment="Costo de pedir: flete o costo de ir a buscar, por pedido. Lo ingresa la persona."
+    )
+    """«Costo de pedir»: flete o lo que cuesta ir a buscarlo, por pedido. Lo ingresa la persona (confianza T3)."""
     dias_pedido: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
     """Días de la semana en que toma pedidos, ISO (1 = lunes): R y E de 03 RF-MOT-013."""
     cada_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
     es_importado: Mapped[bool] = mapped_column(server_default=text("false"))
+    contacto_nombre: Mapped[str | None] = mapped_column(Text)
+    contacto_telefono: Mapped[str | None] = mapped_column(Text)
+    dias_despacho: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
+    """Días ISO en que despacha (1 = lunes). Solo informativo en la ficha (confianza T3)."""
+    forma_envio: Mapped[str | None] = mapped_column(Text)
+    """`despacho` (lo traen) o `retiro` (lo vas a buscar)."""
 
 
 class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
