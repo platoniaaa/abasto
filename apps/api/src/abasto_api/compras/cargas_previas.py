@@ -6,6 +6,7 @@
    los errores que dependen de la base (un producto que no existe) se vean antes de confirmar. Nada queda guardado.
 3. `confirmar`: lo mismo, pero se queda con lo guardado si no hay errores, recuerda el mapeo de la empresa y borra el archivo.
    En ventas, si reemplazar el período borraría productos que el archivo no trae, la persona elige antes cómo reemplazar.
+   En stock, si el archivo no trae Fecha, la persona dice antes de qué fecha es.
 
 Los archivos grandes se analizan y confirman en segundo plano (`UMBRAL_SEGUNDO_PLANO_BYTES`); la web consulta el estado y el
 avance. TODO(definitiva): el trabajo `cargas.procesar` en el trabajador de Procrastinate (06 RF-ARQ-007) en vez de una tarea
@@ -38,6 +39,8 @@ UMBRAL_SEGUNDO_PLANO_BYTES: Final = 2 * 1024 * 1024
 
 _TIPOS: Final = ("proveedores", "productos", "ventas", "stock")
 
+
+PREGUNTA_FECHA_STOCK: Final = "¿De qué fecha es este stock?"
 
 Modo = Literal["periodo", "pares"]
 AvisoMeses = Literal["ideal", "ok", "sin_temporada", "provisional", "muy_corto"]
@@ -173,8 +176,9 @@ async def _meses_de_la_carga(
 
 
 async def _revision(sesion: AsyncSession, analisis: lector.Analisis, cuerpo: dict[str, Any]) -> dict[str, Any]:
-    """Lo que la persona ve antes de confirmar. En ventas y stock suma el aviso de sucursal; en ventas, además, lo que se
-    borraría de productos que no vienen (`reemplazo`, nulo si nada) y los meses según cada forma de reemplazar."""
+    """Lo que la persona ve antes de confirmar. En ventas y stock suma el aviso de sucursal; en stock, la pregunta por la fecha
+    si el archivo no la trae (`fecha_stock`, nulo si no hace falta); en ventas, lo que se borraría de productos que no vienen
+    (`reemplazo`, nulo si nada) y los meses según cada forma de reemplazar."""
     datos = analisis.a_json()
     tipo, lectura = analisis.tipo, analisis.lectura
     datos["opciones"] = {**cuerpo}
@@ -184,6 +188,8 @@ async def _revision(sesion: AsyncSession, analisis: lector.Analisis, cuerpo: dic
     sin_columna = bool(analisis.columnas) and all(c.campo != "sucursal" for c in analisis.columnas)
     datos["aviso_sucursal"] = await servicio.aviso_sin_sucursal(sesion) if sin_columna and not analisis.faltantes else None
     if tipo == "stock":
+        preguntar = datos["lista_para_confirmar"] and servicio.filas_sin_fecha(lectura)
+        datos["fecha_stock"] = {"pregunta": PREGUNTA_FECHA_STOCK, "maxima": servicio.hoy().isoformat()} if preguntar else None
         return datos
     resueltas = await servicio.ventas_resueltas(sesion, lectura)
     perdidas = await servicio.perdidas_de_ventas(sesion, resueltas) if datos["lista_para_confirmar"] else []
@@ -223,6 +229,28 @@ async def _como_reemplazar(sesion: AsyncSession, previa: Any, lectura: Lectura, 
         return None if cuerpo.get("elige_reemplazo") else "pares"
     visto = (previa.analisis or {}).get("reemplazo")
     return elegido if _lo_que_se_borraria(visto) == _lo_que_se_borraria(servicio.reemplazo_a_json(perdidas)) else None
+
+
+def validar_fecha_stock(cuerpo: dict[str, Any]) -> None:
+    """La fecha elegida para un stock sin Fecha no puede ser futura."""
+    elegida = cuerpo.get("fecha_stock")
+    if elegida is not None and date.fromisoformat(elegida) > servicio.hoy():
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="La fecha no puede ser posterior a hoy.")
+
+
+def _poner_fecha_de_stock(lectura: Lectura, cuerpo: dict[str, Any]) -> bool:
+    """Pone la fecha elegida en las filas de stock que no la traen. `False` si hay que preguntársela a la persona.
+
+    Un cliente que no sabe preguntar (`elige_fecha_stock` falso: la web publicada antes de esta versión) carga como antes: esas
+    filas quedan con la fecha de hoy.
+    """
+    sin_fecha = servicio.filas_sin_fecha(lectura)
+    elegida = cuerpo.get("fecha_stock")
+    if elegida is None:
+        return not (sin_fecha and cuerpo.get("elige_fecha_stock"))
+    for fila in sin_fecha:
+        fila["fecha"] = date.fromisoformat(elegida)
+    return True
 
 
 class _Deshacer(Exception):  # noqa: N818 -- es un control de flujo, no un error
@@ -421,6 +449,16 @@ async def _recordar_mapeo(sesion: AsyncSession, tipo: str, columnas: list[lector
         )
 
 
+async def _preguntar(
+    sesion: AsyncSession, carga_id: UUID, analisis: lector.Analisis, cuerpo: dict[str, Any], marca: str
+) -> dict[str, Any]:
+    """No guarda: la carga queda lista, con la pregunta que falta responder (`marca`)."""
+    datos = await _revision(sesion, analisis, cuerpo)
+    datos[marca] = True
+    await _cambiar(sesion, carga_id, estado="lista", progreso=100, analisis=datos, resultado=None, mensaje_error=None)
+    return {"estado": "lista", "confirmada": False, "analisis": datos}
+
+
 async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dict[str, Any], hoy: date | None) -> dict[str, Any]:
     previa = await _previa(sesion, carga_id, bloquear=True)
     tipo: TipoPlanilla = previa.tipo
@@ -440,10 +478,11 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
         await servicio.bloquear_ventas(sesion)  # lo que se decide aquí sigue valiendo al borrar
         modo = await _como_reemplazar(sesion, previa, lectura, cuerpo)
     if modo is None:
-        datos = await _revision(sesion, analisis, {**cuerpo, "reemplazar": None})
-        datos["reemplazo_pendiente"] = True
-        await _cambiar(sesion, carga_id, estado="lista", progreso=100, analisis=datos, resultado=None, mensaje_error=None)
-        return {"estado": "lista", "confirmada": False, "analisis": datos}
+        return await _preguntar(sesion, carga_id, analisis, {**cuerpo, "reemplazar": None}, "reemplazo_pendiente")
+    if tipo == "stock" and not analisis.faltantes and not lectura.errores and not _poner_fecha_de_stock(lectura, cuerpo):
+        # Antes de preguntar se prueba guardar: los errores que dependen de la base se ven junto con la pregunta.
+        await _probar_guardado(sesion, tipo, lectura, quedarse=False)
+        return await _preguntar(sesion, carga_id, analisis, cuerpo, "fecha_stock_pendiente")
     if analisis.faltantes:
         guardadas = 0
     else:
@@ -554,9 +593,12 @@ async def en_segundo_plano(
                 progreso=100,
                 mensaje_error="No pudimos terminar de revisar el archivo. Inténtalo de nuevo.",
             )
-            # Una pregunta de reemplazo anterior no es la respuesta de este intento.
+            # Una pregunta anterior (reemplazo o fecha del stock) no es la respuesta de este intento.
             await sesion.execute(
-                text("UPDATE abasto.carga_previa SET analisis = analisis - 'reemplazo_pendiente' WHERE id = :c"),
+                text(
+                    "UPDATE abasto.carga_previa SET analisis = analisis - 'reemplazo_pendiente' - 'fecha_stock_pendiente' "
+                    "WHERE id = :c"
+                ),
                 {"c": carga_id},
             )
 

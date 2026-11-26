@@ -657,6 +657,13 @@ async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura, politica: Polit
     return len(resueltas)
 
 
+def filas_sin_fecha(lectura: Lectura) -> list[dict[str, Any]]:
+    """Las filas buenas de una planilla de stock sin Fecha (no hay columna o la celda está vacía): si nadie dice otra, quedan
+    como la foto de hoy."""
+    malas = {e.fila for e in lectura.errores}
+    return [fila for numero, fila in lectura.filas if numero not in malas and fila.get("fecha") is None]
+
+
 async def _cargar_stock(sesion: AsyncSession, lectura: Lectura) -> int:
     resueltas = await _resolver_hechos(sesion, lectura)
     if lectura.errores:

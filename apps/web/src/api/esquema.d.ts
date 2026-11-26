@@ -5834,10 +5834,17 @@ export interface components {
         /** OpcionesCarga */
         OpcionesCarga: {
             /**
+             * Elige Fecha Stock
+             * @default false
+             */
+            elige_fecha_stock: boolean;
+            /**
              * Elige Reemplazo
              * @default false
              */
             elige_reemplazo: boolean;
+            /** Fecha Stock */
+            fecha_stock?: string | null;
             /** Fila Encabezado */
             fila_encabezado?: number | null;
             /** Fusiones */

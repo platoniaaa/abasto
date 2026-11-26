@@ -6132,10 +6132,27 @@
       "OpcionesCarga": {
         "additionalProperties": false,
         "properties": {
+          "elige_fecha_stock": {
+            "default": false,
+            "title": "Elige Fecha Stock",
+            "type": "boolean"
+          },
           "elige_reemplazo": {
             "default": false,
             "title": "Elige Reemplazo",
             "type": "boolean"
+          },
+          "fecha_stock": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Stock"
           },
           "fila_encabezado": {
             "anyOf": [

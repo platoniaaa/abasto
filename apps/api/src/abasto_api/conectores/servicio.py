@@ -583,25 +583,45 @@ async def _guardar_api(
 
 
 def _clave_de_archivo(recibido: ArchivoRecibido, hoy: date) -> str:
-    """La huella con que un archivo se toma una sola vez. Una foto de stock sin fecha vale por el día en que llega: el mismo
-    archivo de stock de ayer (un fin de semana sin movimiento) hoy sí se guarda como la foto de hoy."""
+    """La clave con que un archivo se toma una sola vez: su huella y, en stock, además el día."""
     return f"{recibido.huella}:{hoy.isoformat()}" if recibido.tipo == "stock" else recibido.huella
 
 
+def _tomado_otro_dia(vistas: Sequence[str], huella: str) -> bool:
+    """El mismo contenido de stock quedó anotado con la fecha de algún día (`huella:aaaa-mm-dd`)."""
+    largo = len(huella) + len(":aaaa-mm-dd")
+    return any(len(v) == largo and v.startswith(f"{huella}:") for v in vistas)
+
+
 async def _guardar_archivos(sesion: AsyncSession, archivos: Sequence[ArchivoRecibido], fila: RowMapping, hoy: date) -> _Corrida:
+    """Toma los archivos nuevos. Un stock sin Fecha idéntico a uno ya tomado no vuelve a ser la foto de hoy: su fecha envejece
+    (especificación del 26-11-2026, 7.6). Con Fecha, el mismo archivo se vuelve a tomar otro día."""
     avance = dict(fila["avance"] or {})
     vistas: list[str] = list(avance.get("archivos") or [])
     resumenes = []
     for recibido in archivos:
         clave = _clave_de_archivo(recibido, hoy)
-        if clave in vistas:
+        sin_guardar = f"{clave}:sin_guardar"  # stock sin fecha del que no entró ninguna fila: se reintenta otro día
+        stock = recibido.tipo == "stock"
+        if stock and recibido.huella in vistas:  # ya tomado sin fecha: pasa al final para que no se caiga de la lista
+            vistas.remove(recibido.huella)
+            vistas.append(recibido.huella)
+            continue
+        if clave in vistas or sin_guardar in vistas:
             continue
         resumen = norm.ResumenTipo(recibido.tipo)
         resumen.avisos.append(f"Archivo {recibido.nombre}.")
         tipo_planilla: TipoPlanilla = recibido.tipo  # type: ignore[assignment]
-        await norm.cargar_archivo(sesion, tipo_planilla, recibido.contenido, recibido.nombre, resumen, hoy)
-        if not resumen.esperando_mapeo:
-            vistas.append(clave)  # un archivo sin mapeo se vuelve a intentar cuando la empresa lo enseñe
+        ya_tomado = stock and _tomado_otro_dia(vistas, recibido.huella)
+        await norm.cargar_archivo(sesion, tipo_planilla, recibido.contenido, recibido.nombre, resumen, hoy, ya_tomado=ya_tomado)
+        if resumen.repetido:  # anotado antes de este cambio: desde ahora queda como tomado sin fecha
+            vistas.append(recibido.huella)
+            continue
+        if not resumen.esperando_mapeo:  # un archivo sin mapeo se vuelve a intentar cuando la empresa lo enseñe
+            if not resumen.sin_fecha:
+                vistas.append(clave)
+            else:
+                vistas.append(recibido.huella if resumen.guardadas else sin_guardar)
         resumenes.append(resumen)
     avance["archivos"] = vistas[-MAX_HUELLAS:]
     return _Corrida(resumenes, avance)

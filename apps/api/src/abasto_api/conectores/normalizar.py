@@ -50,11 +50,16 @@ class ResumenTipo:
     omitidas_sin_fecha: bool = False
     sin_producto: bool = False
     """Llegó una venta que no se sabe de qué producto es: no se puede reemplazar el período completo."""
+    sin_fecha: bool = False
+    """El archivo de stock tiene filas sin Fecha: quedan como la foto del día en que se toma."""
+    repetido: bool = False
+    """El archivo de stock sin Fecha ya se había tomado: no se guardó."""
 
     def a_json(self) -> dict[str, Any]:
         datos = asdict(self)
         datos["errores"] = self.errores[:MAX_MENSAJES]
-        del datos["primera_omitida"], datos["omitidas_sin_fecha"], datos["sin_producto"]
+        for interno in ("primera_omitida", "omitidas_sin_fecha", "sin_producto", "sin_fecha", "repetido"):
+            del datos[interno]
         return datos
 
     def anotar_omitida(self, fecha: Any) -> None:
@@ -291,9 +296,19 @@ async def cargar_registros(
 
 
 async def cargar_archivo(
-    sesion: AsyncSession, tipo: TipoPlanilla, contenido: bytes, nombre: str, resumen: ResumenTipo, hoy: date | None = None
+    sesion: AsyncSession,
+    tipo: TipoPlanilla,
+    contenido: bytes,
+    nombre: str,
+    resumen: ResumenTipo,
+    hoy: date | None = None,
+    *,
+    ya_tomado: bool = False,
 ) -> ResumenTipo:
-    """Un CSV o Excel con el mapeo recordado de la empresa. Sin columnas reconocidas, queda esperando mapeo."""
+    """Un CSV o Excel con el mapeo recordado de la empresa. Sin columnas reconocidas, queda esperando mapeo.
+
+    `ya_tomado`: el mismo contenido se tomó otro día. Si además es stock sin Fecha, no se vuelve a guardar (`repetido`).
+    """
     try:
         analisis = lector.analizar(tipo, contenido, nombre, recordado=await cargas_previas.recordado(sesion, tipo), hoy=hoy)
     except lector.ArchivoInvalido as error:
@@ -305,6 +320,10 @@ async def cargar_archivo(
         resumen.avisos.append(
             f"{nombre}: no reconocimos {faltan}. Sube este archivo una vez a mano en Datos para enseñarle a Abasto sus columnas."
         )
+        return resumen
+    resumen.sin_fecha = tipo == "stock" and bool(servicio.filas_sin_fecha(analisis.lectura))
+    if ya_tomado and resumen.sin_fecha:
+        resumen.repetido = True
         return resumen
     await guardar(sesion, tipo, analisis.lectura, resumen)
     return resumen
