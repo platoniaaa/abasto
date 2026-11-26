@@ -5,7 +5,22 @@ Ningún dato es de una empresa real. `herramientas`: las que sirven para respond
 """
 
 from dataclasses import dataclass
-from typing import Any, Final
+from datetime import date, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any, Final, cast
+from uuid import UUID
+
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from abasto_api.abastin.herramientas import DESTACADOS_ABASTIN, TEXTO_BANDA_HISTORIA
+from abasto_api.compras import ahorro, cargas_previas, simulacion
+from abasto_api.compras import proveedores as fichas
+from abasto_motor.ahorro import Ahorro, calcular_ahorro, entrada_ahorro
+from abasto_motor.arbol import configuracion_desde
+from abasto_motor.frecuencia import EntradaFrecuencia, frecuencia_optima
+from abasto_motor.simulacion import NO_EVALUABLE_SIN_FOTO_INICIAL, ResultadoProducto, ResultadoSimulacion
 
 
 @dataclass(frozen=True)
@@ -105,6 +120,9 @@ _CEMENTO: Final = {
     "riesgo_de_quiebre": True,
     "dias_para_agotar": 2.3,
     "motivo": "Bajo el punto de pedido",
+    "historia_de_ventas": TEXTO_BANDA_HISTORIA["amarillo"],
+    "es_provisional": False,
+    "nota_provisional": None,
 }
 _PINTURA: Final = _CEMENTO | {
     "codigo": "PIN-BL",
@@ -155,6 +173,132 @@ _LINEA: Final = {
 }
 
 
+_CONFIGURACION: Final = configuracion_desde({})
+_SUCURSAL: Final = "00000000-0000-0000-0000-000000000001"
+_ID_CEMENTO: Final = "00000000-0000-0000-0000-000000000021"
+_ID_PINTURA: Final = "00000000-0000-0000-0000-000000000022"
+_ID_TORNILLO: Final = "00000000-0000-0000-0000-000000000023"
+_DESCRIPCIONES: Final = {
+    _ID_CEMENTO: "Cemento 25 kg",
+    _ID_PINTURA: "Pintura blanca 1 galón",
+    _ID_TORNILLO: "Tornillo 6 mm caja",
+}
+_SIMULACION: Final = ResultadoSimulacion(
+    suficiente=True,
+    texto_insuficiente=None,
+    productos=[
+        ResultadoProducto(_ID_CEMENTO, _SUCURSAL, "CEM-25", 8, 1, 6.0, 420_000.0, 610_000.0, 6, 4, True, None),
+        ResultadoProducto(_ID_PINTURA, _SUCURSAL, "PIN-BL", 1, 1, 1.0, 820_000.0, 800_000.0, 3, 2, True, None),
+        ResultadoProducto(
+            _ID_TORNILLO, _SUCURSAL, "TOR-6", None, 0, 0.0, None, 0.0, 0, None, False, NO_EVALUABLE_SIN_FOTO_INICIAL
+        ),
+    ],
+    dias_quiebre_real=9,
+    dias_quiebre_abasto=2,
+    inmovilizado_real_clp=1_240_000.0,
+    inmovilizado_abasto_clp=1_410_000.0,
+    pedidos_reales=6,
+    pedidos_abasto=9,
+    n_evaluables=2,
+    n_total=3,
+    desde=date(2026, 8, 23),
+    hasta=date(2026, 11, 23),
+    n_comparables_quiebre=2,
+    n_comparables_inmovilizado=2,
+)
+"""La prueba con el pasado inventada: menos días sin stock con Abasto, pero más plata parada (en eso lo habría hecho peor)."""
+
+
+class _Nombres:
+    """Lo único que `simulacion.salida` lee de la base: las descripciones (pide ids) y los nombres de las sucursales."""
+
+    async def execute(self, consulta: Any, parametros: Any = None) -> list[Any]:
+        if parametros is None:
+            return [SimpleNamespace(id=_SUCURSAL, nombre="Casa matriz")]
+        return [SimpleNamespace(id=i, descripcion=d) for i, d in _DESCRIPCIONES.items()]
+
+
+async def _prueba_con_el_pasado() -> dict[str, Any]:
+    datos = await simulacion.salida(cast(AsyncSession, _Nombres()), _SIMULACION)
+    datos["destacados"] = datos["destacados"][:DESTACADOS_ABASTIN]
+    datos.pop("no_evaluables")
+    return datos
+
+
+def _ahorro() -> tuple[Ahorro, ResultadoSimulacion]:
+    """La misma prueba con el pasado y un proveedor sin costo de pedir: esa parte queda sin dato, con su `texto_falta`."""
+    sin_costo = EntradaFrecuencia(_PROVEEDOR_ID, _SUCURSAL, None, 9_800_000.0, 0.25, 250.0, 5.0, None, (1,))
+    frecuencias = [frecuencia_optima(sin_costo, _CONFIGURACION)]
+    return calcular_ahorro(entrada_ahorro(_SIMULACION, frecuencias, 2, 3, _CONFIGURACION)), _SIMULACION
+
+
+_DIAS_DEL_ARCHIVO: Final = tuple(date(2025, 12, 1) + timedelta(days=i) for i in range(358))
+"""Del 01-12-2025 al 23-11-2026: 11 meses completos."""
+
+
+def _carga_ventas() -> dict[str, Any]:
+    analisis = cargas_previas.meses_de_ventas(cargas_previas.tramos_por_mes(_DIAS_DEL_ARCHIVO))
+    return {"archivo": "ventas_ferreteria_de_prueba.xlsx", "confirmada": True, **analisis}
+
+
+_FICHA: Final[dict[str, Any]] = {
+    "id": UUID(_PROVEEDOR_ID),
+    "revision": 3,
+    "codigo": "CDV",
+    "nombre": "Cementos del Valle",
+    "contacto_nombre": None,
+    "contacto_telefono": None,
+    "correo_pedidos": "pedidos@cementos.example",
+    "canal_pedido": "correo",
+    "whatsapp_pedidos": None,
+    "portal_url": None,
+    "plazo_declarado_dias_corridos": None,
+    "dias_pedido": None,
+    "dias_despacho": None,
+    "cada_dias_habiles": None,
+    "monto_minimo_clp": Decimal(0),
+    "moq_defecto": Decimal(0),
+    "multiplo_defecto": Decimal(1),
+    "forma_envio": None,
+    "costo_flete_clp": None,
+    "es_importado": False,
+    "monto_minimo_respondido": False,
+}
+"""La ficha inventada, con las columnas que lee `fichas.proveedor`."""
+
+
+def _ficha_proveedor(nombre: str, entrada: dict[str, Any]) -> dict[str, Any]:
+    """Como la herramienta real (`herramientas._ficha_proveedor`), con sus mismas funciones puras; sin portal B2B."""
+    try:
+        conocido = UUID(str(entrada.get("proveedor_id") or "")) == _FICHA["id"]
+    except ValueError:
+        conocido = False
+    if not conocido:
+        return {"error": "No encontré ese proveedor."}
+    if nombre == "ver_faltantes_proveedor":
+        lista = fichas.faltantes(_FICHA)
+        return {
+            "proveedor": _FICHA["nombre"],
+            "faltantes": [{"campo": f.campo, "importancia": f.importancia, "texto": f.texto} for f in lista],
+            "completo_pct": fichas.completo_pct(lista),
+            "ayuda_costo_pedir": fichas.TEXTO_COSTO_PEDIR,
+        }
+    respuestas = entrada.get("respuestas")
+    limpias = {k: v for k, v in respuestas.items() if k != "origen"} if isinstance(respuestas, dict) else {}
+    base = {"proveedor_id": _PROVEEDOR_ID, "proveedor": _FICHA["nombre"], "revision": _FICHA["revision"]}
+    try:
+        cambio = fichas.CambioProveedor.model_validate({**limpias, "origen": "abastin_confirmado"})
+    except ValidationError as error:
+        return {**base, "cambios": {}, "errores": fichas.errores_de_validacion(error)}
+    cambios, errores = fichas.normalizar(cambio, _FICHA, portal_disponible=False)
+    return {
+        **base,
+        "cambios": {fichas.CAMPO_DE_COLUMNA.get(c, c): float(v) if isinstance(v, Decimal) else v for c, v in cambios.items()},
+        "errores": errores,
+        "instruccion": "Muestra la tarjeta «Esto voy a guardar». Tú no guardas: la persona aprieta Guardar o Corregir.",
+    }
+
+
 def _productos(entrada: dict[str, Any]) -> list[dict[str, Any]]:
     busqueda = str(entrada.get("busqueda") or "").casefold()
     return [p for p in (_CEMENTO, _PINTURA, _TORNILLO) if busqueda and busqueda in f"{p['codigo']} {p['descripcion']}".casefold()]
@@ -201,29 +345,17 @@ async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
             return (
                 [{**_LINEA, "pasos_del_calculo": _PASOS}] if _CEMENTO in _productos(entrada) else {"error": "Esa OC no lo tiene."}
             )
-        return {**_OC, "orden_id": "00000000-0000-0000-0000-000000000012", "instruccion": "La persona aprueba con el botón."}
+        return {
+            "orden_id": "00000000-0000-0000-0000-000000000012",
+            **{k: v for k, v in _OC.items() if k not in ("estado", "sucursal")},
+            "instruccion": "La persona aprueba con el botón.",
+        }
     if nombre == "ver_carga_ventas":
-        return {
-            "desde": "2026-06-01",
-            "hasta": "2026-11-23",
-            "meses": 6,
-            "aviso_meses_texto": "Tienes 6 meses de ventas: sin un año completo no veo la temporada.",
-        }
-    if nombre == "ver_faltantes_proveedor":
-        return {
-            "proveedor": "Cementos del Valle",
-            "faltantes": [{"campo": "plazo_declarado_dias_corridos", "importancia": "necesario", "texto": "Cuánto demora"}],
-            "completo_pct": 60,
-        }
-    if nombre == "proponer_datos_proveedor":
-        return {
-            "proveedor": "Cementos del Valle",
-            "cambios": {"plazo_declarado_dias_corridos": 7, "dias_pedido": [1]},
-            "errores": [],
-            "instruccion": "Muestra la tarjeta «Esto voy a guardar». Tú no guardas: la persona aprieta Guardar o Corregir.",
-        }
+        return _carga_ventas()
+    if nombre in ("ver_faltantes_proveedor", "proponer_datos_proveedor"):
+        return _ficha_proveedor(nombre, entrada)
     if nombre == "ver_prueba_con_el_pasado":
-        return {"suficiente": False, "texto_insuficiente": "Faltan meses de ventas para hacer la prueba con el pasado."}
+        return await _prueba_con_el_pasado()
     if nombre == "ver_ahorro":
-        return {"partes": [], "texto_falta": "Todavía no hay un cálculo: sin él no puedo estimar el ahorro."}
+        return ahorro.salida(*_ahorro())
     return {"error": f"No existe la herramienta {nombre}."}

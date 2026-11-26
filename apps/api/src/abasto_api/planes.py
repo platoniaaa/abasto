@@ -32,6 +32,7 @@ from abasto_api.bd.adaptador import RolContexto
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.monitoreo import capturar_excepcion
 from abasto_api.registros import empresa_actual, obtener_registrador
+from abasto_motor.explicacion import n as numero_es_cl
 
 _REGISTRO = obtener_registrador("api")
 
@@ -522,7 +523,7 @@ solo al pasarlo (hasta el tope, todo entra)."""
 
 def texto_de_cupo(clave: ClaveLimite, tope: int) -> str:
     """El texto visible de un cupo alcanzado, con el límite y la fecha en que vuelve (día 1 del mes siguiente)."""
-    return TEXTO_CUPO[clave].format(limite=tope, fecha=primero_del_mes_siguiente().strftime("%d-%m-%Y"))
+    return TEXTO_CUPO[clave].format(limite=numero_es_cl(tope, 0), fecha=primero_del_mes_siguiente().strftime("%d-%m-%Y"))
 
 
 def _armar_cupo(clave: ClaveLimite, tope: Valor, usado: int, n: int) -> Cupo:

@@ -1,14 +1,22 @@
 """El examen de Abastín con una IA falsa: mide lo que dice medir y nunca corre solo."""
 
 from collections.abc import Sequence
+from datetime import date
 from decimal import Decimal
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
+from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api.abastin import herramientas
 from abasto_api.abastin.herramientas import DEFINICIONES
 from abasto_api.abastin.ia import FALLO, IANoDisponibleError, Llamada, Pedido, Turno
-from infra.examen_ia import examen
+from abasto_api.compras import ahorro, comprador, proveedor_confirma, seguimiento, servicio, simulacion
+from abasto_api.compras import proveedores as fichas
+from abasto_api.errores import CodigoError, ErrorAbasto
+from infra.examen_ia import examen, preguntas
 from infra.examen_ia.preguntas import PREGUNTAS, Pregunta, ejecutar
 
 LLAMADA = Llamada("gemini-3.5-flash-lite", 1_000_000, 0, 0, 0, None, None)
@@ -55,11 +63,173 @@ def test_son_50_preguntas_distintas_con_herramientas_que_existen() -> None:
     assert set().union(*(p.herramientas for p in PREGUNTAS)) == nombres
 
 
+ENTRADA: dict[str, Any] = {
+    "numero_oc": 12,
+    "busqueda": "cemento",
+    "proveedor_id": preguntas._PROVEEDOR_ID,
+    "respuestas": {"plazo_declarado_dias_corridos": 7, "dias_pedido": [1]},
+}
+
+
+class _Sesion:
+    """La sesión de las herramientas reales sin base: solo las filas que cada prueba le da."""
+
+    def __init__(self, fila: Any = None) -> None:
+        self.fila = fila
+
+    async def execute(self, consulta: Any, parametros: Any = None) -> Any:
+        if self.fila is not None:
+            return SimpleNamespace(first=lambda: self.fila)
+        return await preguntas._Nombres().execute(consulta, parametros)
+
+
+def _da(valor: Any) -> Any:
+    async def leer(*_: Any, **__: Any) -> Any:
+        return valor
+
+    return leer
+
+
+@pytest.fixture
+def sin_base(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cambia solo las lecturas de la base: cada respuesta la arma el código real de las herramientas."""
+    linea = comprador.LineaPropuesta(
+        uuid4(), 1, "CEM-25", "Cemento 25 kg", Decimal(40), Decimal(40), Decimal(4690), Decimal(187600), None,
+        "Bajo el punto de pedido", True, Decimal(2), ["Un paso"],
+    )  # fmt: skip
+    propuesta = comprador.Propuesta(
+        uuid4(), 1, 12, "por_aprobar", uuid4(), "Cementos del Valle", "Casa matriz", Decimal(187600),
+        "pedidos@cementos.example", None, cast(Any, None), lineas=[linea],
+    )  # fmt: skip
+    atrasada = seguimiento.Seguimiento(
+        uuid4(), 8, "atrasada", "Pinturas Arcoíris", "Casa matriz", None, date(2026, 11, 20), None, None, "15 unidades",
+        "Asunto", "Texto",
+    )  # fmt: skip
+    orden = SimpleNamespace(numero=8, estado="enviada", proveedor="X", sucursal="Y", monto_total_clp=Decimal(1), lineas=1)
+    fila = SimpleNamespace(
+        codigo="CEM-25", descripcion="Cemento 25 kg", sucursal="Casa matriz", proveedor="Cementos del Valle",
+        stock_fisico=Decimal(14), transito=Decimal(0), dd=Decimal(6), nivel_objetivo=Decimal(54), sugerido=Decimal(40),
+        cantidad_final=Decimal(40), valor_clp=Decimal(187600), es_riesgo_quiebre=True, dias_para_agotar=Decimal(2),
+        motivo="BAJO_PUNTO_DE_REORDEN", banda_historia="amarillo", es_referencial=False, explicacion=["Un paso"],
+    )  # fmt: skip
+
+    async def proveedor(_: Any, proveedor_id: UUID) -> dict[str, Any]:
+        if proveedor_id != preguntas._FICHA["id"]:
+            raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
+        return dict(preguntas._FICHA)
+
+    monkeypatch.setattr(herramientas, "_filas", _da([fila]))
+    monkeypatch.setattr(comprador, "propuestas", _da([propuesta]))
+    monkeypatch.setattr(seguimiento, "seguimientos", _da([atrasada]))
+    monkeypatch.setattr(servicio, "listar_ordenes", _da([orden]))
+    monkeypatch.setattr(fichas, "proveedor", proveedor)
+    monkeypatch.setattr(fichas, "optimizados", _da(None))
+    monkeypatch.setattr(proveedor_confirma, "portal_disponible", _da(False))
+    monkeypatch.setattr(simulacion, "correr_simulacion", _da(preguntas._SIMULACION))
+    monkeypatch.setattr(ahorro, "ahorro", _da(preguntas._ahorro()))
+
+
+def _forma(valor: Any) -> Any:
+    """Las claves en todos los niveles; de una lista, las formas distintas de sus elementos."""
+    if isinstance(valor, dict):
+        return {k: _forma(v) for k, v in valor.items()}
+    if isinstance(valor, list):
+        formas: list[Any] = []
+        for forma in map(_forma, valor):
+            if forma not in formas:
+                formas.append(forma)
+        return formas
+    return None
+
+
+async def _real(nombre: str, entrada: dict[str, Any], fila: Any = None) -> Any:
+    return await herramientas.ejecutar(cast(AsyncSession, _Sesion(fila)), nombre, entrada)
+
+
 @pytest.mark.anyio
 async def test_toda_herramienta_tiene_respuesta_sintetica() -> None:
     for d in DEFINICIONES:
-        entrada = {"numero_oc": 12, "busqueda": "cemento"}
-        assert "error" not in await ejecutar(d["name"], entrada), d["name"]
+        respuesta = await ejecutar(d["name"], ENTRADA)
+        assert "error" not in respuesta, d["name"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "nombre",
+    [
+        "ver_sugerencias",
+        "explicar_producto",
+        "ver_propuestas",
+        "explicar_linea_propuesta",
+        "preparar_aprobacion",
+        "ver_seguimiento",
+        "ver_ordenes",
+    ],
+)
+async def test_la_respuesta_sintetica_tiene_las_claves_reales(nombre: str, sin_base: None) -> None:
+    # `ver_tablero` queda fuera: su forma sale de las consultas a la base.
+    assert _forma(await ejecutar(nombre, ENTRADA)) == _forma(await _real(nombre, ENTRADA))
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("nombre", ["ver_prueba_con_el_pasado", "ver_ahorro"])
+async def test_la_prueba_con_el_pasado_y_el_ahorro_son_como_los_reales(nombre: str, sin_base: None) -> None:
+    assert await ejecutar(nombre, {}) == await _real(nombre, {})
+
+
+@pytest.mark.anyio
+async def test_la_prueba_y_el_ahorro_muestran_lo_malo_y_lo_que_falta() -> None:
+    prueba = await ejecutar("ver_prueba_con_el_pasado", {})
+    assert prueba["suficiente"] and prueba["inmovilizado_abasto_clp"] > prueba["inmovilizado_real_clp"]
+    assert "no_evaluables" not in prueba
+    evaluables = [p for p in preguntas._SIMULACION.productos if p.evaluable]
+    for total, de_cada_uno in (
+        ("dias_quiebre_real", "dias_quiebre_real"),
+        ("dias_quiebre_abasto", "dias_quiebre_abasto"),
+        ("inmovilizado_real_clp", "inmovilizado_promedio_real_clp"),
+        ("inmovilizado_abasto_clp", "inmovilizado_promedio_abasto_clp"),
+        ("pedidos_abasto", "pedidos_abasto"),
+    ):
+        assert prueba[total] == sum(getattr(p, de_cada_uno) for p in evaluables), total
+    partes = {p["parte"]: p for p in (await ejecutar("ver_ahorro", {}))["partes"]}
+    assert partes["inmovilizado"]["sin_ganancia"] and partes["costo_pedidos"]["texto_falta"]
+
+
+@pytest.mark.anyio
+async def test_la_carga_de_ventas_es_como_la_real() -> None:
+    sintetica = await ejecutar("ver_carga_ventas", {})
+    analisis = {k: v for k, v in sintetica.items() if k not in ("archivo", "confirmada")}
+    fila = SimpleNamespace(nombre_archivo=sintetica["archivo"], estado="confirmada", analisis=analisis)
+    assert sintetica == await _real("ver_carga_ventas", {}, fila)
+    assert (sintetica["meses_archivo"], sintetica["meses_total"], sintetica["aviso_meses"]) == (11, 11, "sin_temporada")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "cambios_de_entrada",
+    [
+        {},
+        {"proveedor_id": "no-es-un-id"},
+        {"proveedor_id": "00000000-0000-0000-0000-000000000099"},
+        {"respuestas": {"costo_pedir_clp": 15000, "monto_minimo_clp": 0, "origen": "persona"}},
+        {"respuestas": {"dias_pedido": [8]}},
+        {"respuestas": {"campo_de_mas": 1}},
+        {"respuestas": {"contacto_telefono": "12", "canal_pedido": "portal"}},
+        {"respuestas": "una semana"},
+    ],
+)
+@pytest.mark.parametrize("nombre", ["ver_faltantes_proveedor", "proponer_datos_proveedor"])
+async def test_las_herramientas_de_proveedor_responden_como_las_reales(
+    nombre: str, cambios_de_entrada: dict[str, Any], sin_base: None
+) -> None:
+    entrada = ENTRADA | cambios_de_entrada
+    assert await ejecutar(nombre, entrada) == await _real(nombre, entrada)
+
+
+@pytest.mark.anyio
+async def test_proponer_solo_devuelve_lo_que_el_modelo_mando() -> None:
+    respuesta = await ejecutar("proponer_datos_proveedor", ENTRADA | {"respuestas": {"plazo_declarado_dias_corridos": 3}})
+    assert respuesta["cambios"] == {"plazo_declarado_dias_corridos": 3} and respuesta["errores"] == []
 
 
 @pytest.mark.anyio

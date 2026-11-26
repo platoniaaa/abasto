@@ -304,7 +304,7 @@ async def optimizados(sesion: AsyncSession) -> set[UUID] | None:
 
 
 def texto_fuera_del_plan(tope: int) -> str:
-    return planes.TEXTO_CUPO[planes.ClaveLimite.LIMITE_PROVEEDORES].format(limite=tope)
+    return planes.texto_de_cupo(planes.ClaveLimite.LIMITE_PROVEEDORES, tope)
 
 
 async def frecuencias(sesion: AsyncSession, proveedor_id: UUID | None = None) -> dict[UUID, Frecuencia]:

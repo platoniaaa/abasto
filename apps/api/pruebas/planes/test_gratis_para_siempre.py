@@ -56,7 +56,7 @@ def test_los_textos_de_los_cupos_son_los_definitivos() -> None:
     assert texto_de_cupo(ClaveLimite.LIMITE_PROVEEDORES, 10) == (
         "Tu plan gratis optimiza 10 proveedores. Los demás se guardan y siguen en tus sugerencias."
     )
-    assert texto_de_cupo(ClaveLimite.LIMITE_PRODUCTOS, 5000).startswith("Tu plan gratis calcula 5000 productos")
+    assert texto_de_cupo(ClaveLimite.LIMITE_PRODUCTOS, 5000).startswith("Tu plan gratis calcula 5.000 productos")
 
 
 def _producto(con: Any, empresa: EmpresaC6, codigo: str) -> None:
