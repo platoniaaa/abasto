@@ -13,6 +13,9 @@ Guardar es el botón de la persona, que llama `PATCH /proveedores/{id}` con su s
 
 Prueba con el pasado (confianza T5): `ver_prueba_con_el_pasado` devuelve los totales de la simulación de los últimos 3 meses y
 los 5 productos con más diferencia. La simulación la corre el motor (`compras.simulacion`) y no escribe en la base.
+
+Lo que habrías ahorrado (confianza T6): `ver_ahorro` devuelve las cuatro partes de `compras.ahorro` (horas, días sin stock
+evitados, plata parada y costo de pedir), cada una con su fórmula y lo que falta. Es la única fuente de ahorros de Abastín.
 """
 
 from decimal import Decimal
@@ -24,7 +27,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
-from abasto_api.compras import comprador, indicadores, proveedor_confirma, seguimiento, servicio, simulacion
+from abasto_api.compras import ahorro, comprador, indicadores, proveedor_confirma, seguimiento, servicio, simulacion
 from abasto_api.compras import proveedores as fichas
 from abasto_api.errores import ErrorAbasto
 from abasto_motor.reposicion import TEXTO_MOTIVO
@@ -171,6 +174,18 @@ DEFINICIONES.append(
             "Si la persona hubiera seguido a Abasto los últimos 3 meses: días sin stock, plata inmovilizada promedio y pedidos, "
             "lo que pasó contra lo que habría pasado (simulación con sus ventas reales), y los 5 productos con más diferencia. "
             "Si suficiente es falso, trae texto_insuficiente. Puede tardar unos segundos."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    }
+)
+DEFINICIONES.append(
+    {
+        "name": "ver_ahorro",
+        "description": (
+            "Lo que la persona habría ahorrado con Abasto, en cuatro partes por separado: horas al mes en revisar y pedir, días "
+            "sin stock evitados y plata parada de menos en los últimos 3 meses (simulación), y lo que podría ahorrar al año "
+            "pidiendo cada cuánto conviene. Cada parte trae su fórmula con números; si no tiene dato, trae texto_falta. Puede "
+            "tardar unos segundos."
         ),
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     }
@@ -451,6 +466,11 @@ async def _prueba_con_el_pasado(sesion: AsyncSession) -> dict[str, Any]:
     return datos
 
 
+async def _ahorro(sesion: AsyncSession) -> dict[str, Any]:
+    resultado = await ahorro.ahorro(sesion)
+    return ahorro.sin_calcular() if resultado is None else ahorro.salida(*resultado)
+
+
 async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -> Any:
     """Corre una herramienta en la transacción que recibe. Un nombre desconocido devuelve un error, no una excepción."""
     await sesion.execute(text("SET TRANSACTION READ ONLY"))
@@ -470,6 +490,8 @@ async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -
         return await _carga_ventas(sesion)
     if nombre == "ver_prueba_con_el_pasado":
         return await _prueba_con_el_pasado(sesion)
+    if nombre == "ver_ahorro":
+        return await _ahorro(sesion)
     if nombre not in ("ver_sugerencias", "explicar_producto"):
         return {"error": f"No existe la herramienta {nombre}."}
     filas = await _filas(sesion)

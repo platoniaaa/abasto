@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from abasto_api import planes
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import hilos, indicadores, lector, ordenes, servicio, simulacion
+from abasto_api.compras import ahorro, hilos, indicadores, lector, ordenes, servicio, simulacion
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
@@ -649,3 +649,50 @@ async def ver_simulacion(solicitud: Request, meses: Annotated[int, Query(ge=1, l
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         resultado = await simulacion.correr_simulacion(sesion, meses)
         return SimulacionSalida(**await simulacion.salida(sesion, resultado, meses))
+
+
+# Lo que habrías ahorrado (confianza T6)
+
+
+class ParteAhorro(BaseModel):
+    parte: Literal["horas", "quiebres", "inmovilizado", "costo_pedidos"]
+    valor: float | None
+    formula: str
+    formula_con_numeros: str
+    origen: str
+    falta: Literal["historia", "fotos_stock", "costo_pedir", "frecuencia_actual"] | None
+    texto_falta: str | None
+    sin_ganancia: bool
+    """La prueba con el pasado dice que Abasto lo habría hecho peor: el ahorro queda en 0 y se dice."""
+    texto_sin_ganancia: str | None
+    provisional: bool
+
+
+class AhorroSalida(BaseModel):
+    disponible: bool
+    """Falso solo con `en_cache=true` si la prueba con el pasado no está calculada: la pantalla muestra el botón."""
+    horas_mes: float | None
+    minutos_por_producto: float | None
+    minutos_por_pedido: float | None
+    quiebres_evitados_dias: int | None
+    inmovilizado_liberado_clp: int | None
+    costo_pedidos_ahorro_anual_clp: int | None
+    partes_sin_dato: list[str]
+    partes: list[ParteAhorro]
+    desde: date | None
+    hasta: date | None
+    leyenda: str
+    nota: str
+
+
+@enrutador.get("/ahorro", response_model=AhorroSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_ahorro(solicitud: Request, en_cache: bool = False) -> AhorroSalida:
+    """Lo que habrías ahorrado con Abasto: horas, días sin stock evitados, plata parada y costo de pedir, por separado.
+
+    Con `en_cache=true` no corre la prueba con el pasado (tarda): usa la que ya esté calculada o responde `disponible=false`.
+    """
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        resultado = await ahorro.ahorro(sesion, calcular=not en_cache)
+        if resultado is None:
+            return AhorroSalida(**ahorro.sin_calcular())
+        return AhorroSalida(**ahorro.salida(*resultado))

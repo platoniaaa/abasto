@@ -7,18 +7,24 @@ el mismo resumen es la tarjeta de Inicio (`GET /abastin/matutino`), para todos l
 El texto se arma aquí con plantillas, no con el modelo: todos los números (cantidades, días para agotar, montos) salen de
 `resultado_motor` y de las OC que armó el motor. No llama a Claude ni gasta tope de IA. Nada se aprueba ni se envía con este
 mensaje: aprobar sigue pidiendo el «dale» de una persona.
+
+Una vez por semana (los lunes) el resumen suma una línea con lo que habría ahorrado la empresa (confianza T6), solo si la prueba
+con el pasado ya está en caché: el resumen no la dispara porque tarda. Los números salen de `compras.ahorro`.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import date
 from decimal import Decimal
 from typing import Final
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_api.compras import comprador
+from abasto_api.compras import comprador, servicio
 
+DIA_DEL_AHORRO: Final = 0
+"""El lunes: el día de la semana en que el resumen trae la línea de lo que habrías ahorrado."""
 DESTACADOS: Final = 3
 """Las líneas que el resumen explica una por una: primero las con riesgo de quiebre, luego las de mayor monto."""
 
@@ -41,6 +47,8 @@ class Matutino:
     total_clp: Decimal
     proveedores: tuple[str, ...]
     destacados: tuple[Destacado, ...] = field(default_factory=tuple)
+    ahorro: str | None = None
+    """La línea semanal de lo que habrías ahorrado (confianza T6), con los números de `compras.ahorro`."""
 
     @property
     def hay_pedido(self) -> bool:
@@ -65,13 +73,14 @@ def _linea(d: Destacado) -> str:
 
 def cuerpo(m: Matutino) -> str:
     """El resumen sin el saludo, corto. Solo formato: cada número viene del motor."""
+    extra = f" {m.ahorro}" if m.ahorro else ""
     if not m.hay_pedido:
-        return "Revisé tus datos y hoy no hace falta pedir nada."
+        return "Revisé tus datos y hoy no hace falta pedir nada." + extra
     cuantas = "1 orden" if m.ordenes == 1 else f"{m.ordenes} órdenes"
     resumen = f"Hoy conviene pedir {cuantas} por {comprador.texto_clp(m.total_clp)}."
     if m.destacados:
         resumen += " Lo más urgente: " + "; ".join(_linea(d) for d in m.destacados[:EN_TEXTO]) + "."
-    return resumen + " Nada se envía sin tu «dale»."
+    return resumen + " Nada se envía sin tu «dale»." + extra
 
 
 def texto(m: Matutino, nombre: str | None = None) -> str:
@@ -103,9 +112,23 @@ def de_propuestas(lista: Sequence[comprador.Propuesta]) -> Matutino:
     )
 
 
-async def armar(sesion: AsyncSession) -> Matutino:
-    """El resumen de las propuestas de Abastín que esperan aprobación en la empresa del contexto (la RLS la aísla)."""
-    return de_propuestas(await comprador.propuestas(sesion))
+async def linea_de_ahorro(sesion: AsyncSession) -> str | None:
+    """Lo que habrías ahorrado, si la prueba con el pasado ya está en caché; si no, nada (no la calcula)."""
+    from abasto_api.compras import ahorro  # noqa: PLC0415 -- ahorro importa proveedores, que importa más de compras
+
+    resultado = await ahorro.ahorro(sesion, calcular=False)
+    return None if resultado is None else ahorro.linea_semanal(resultado[0])
+
+
+async def armar(sesion: AsyncSession, hoy: date | None = None) -> Matutino:
+    """El resumen de las propuestas de Abastín que esperan aprobación en la empresa del contexto (la RLS la aísla).
+
+    Los lunes trae además la línea de lo que habrías ahorrado, si está en caché.
+    """
+    resumen = de_propuestas(await comprador.propuestas(sesion))
+    if (hoy or servicio.hoy()).weekday() != DIA_DEL_AHORRO:
+        return resumen
+    return replace(resumen, ahorro=await linea_de_ahorro(sesion))
 
 
 @dataclass(frozen=True)

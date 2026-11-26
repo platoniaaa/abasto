@@ -504,6 +504,143 @@
         "title": "ActualizarSucursal",
         "type": "object"
       },
+      "AhorroSalida": {
+        "properties": {
+          "costo_pedidos_ahorro_anual_clp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Pedidos Ahorro Anual Clp"
+          },
+          "desde": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desde"
+          },
+          "disponible": {
+            "title": "Disponible",
+            "type": "boolean"
+          },
+          "hasta": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hasta"
+          },
+          "horas_mes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Horas Mes"
+          },
+          "inmovilizado_liberado_clp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inmovilizado Liberado Clp"
+          },
+          "leyenda": {
+            "title": "Leyenda",
+            "type": "string"
+          },
+          "minutos_por_pedido": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutos Por Pedido"
+          },
+          "minutos_por_producto": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutos Por Producto"
+          },
+          "nota": {
+            "title": "Nota",
+            "type": "string"
+          },
+          "partes": {
+            "items": {
+              "$ref": "#/components/schemas/ParteAhorro"
+            },
+            "title": "Partes",
+            "type": "array"
+          },
+          "partes_sin_dato": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Partes Sin Dato",
+            "type": "array"
+          },
+          "quiebres_evitados_dias": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiebres Evitados Dias"
+          }
+        },
+        "required": [
+          "disponible",
+          "horas_mes",
+          "minutos_por_producto",
+          "minutos_por_pedido",
+          "quiebres_evitados_dias",
+          "inmovilizado_liberado_clp",
+          "costo_pedidos_ahorro_anual_clp",
+          "partes_sin_dato",
+          "partes",
+          "desde",
+          "hasta",
+          "leyenda",
+          "nota"
+        ],
+        "title": "AhorroSalida",
+        "type": "object"
+      },
       "AjusteEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -5092,6 +5229,17 @@
       },
       "MatutinoSalida": {
         "properties": {
+          "ahorro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ahorro"
+          },
           "canal": {
             "enum": [
               "app",
@@ -6566,6 +6714,104 @@
           "opciones"
         ],
         "title": "ParametroSalida",
+        "type": "object"
+      },
+      "ParteAhorro": {
+        "properties": {
+          "falta": {
+            "anyOf": [
+              {
+                "enum": [
+                  "historia",
+                  "fotos_stock",
+                  "costo_pedir",
+                  "frecuencia_actual"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Falta"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "formula_con_numeros": {
+            "title": "Formula Con Numeros",
+            "type": "string"
+          },
+          "origen": {
+            "title": "Origen",
+            "type": "string"
+          },
+          "parte": {
+            "enum": [
+              "horas",
+              "quiebres",
+              "inmovilizado",
+              "costo_pedidos"
+            ],
+            "title": "Parte",
+            "type": "string"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "sin_ganancia": {
+            "title": "Sin Ganancia",
+            "type": "boolean"
+          },
+          "texto_falta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Falta"
+          },
+          "texto_sin_ganancia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Sin Ganancia"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "required": [
+          "parte",
+          "valor",
+          "formula",
+          "formula_con_numeros",
+          "origen",
+          "falta",
+          "texto_falta",
+          "sin_ganancia",
+          "texto_sin_ganancia",
+          "provisional"
+        ],
+        "title": "ParteAhorro",
         "type": "object"
       },
       "PasoExplicacion": {
@@ -11926,6 +12172,50 @@
         "summary": "Revocar",
         "tags": [
           "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/ahorro": {
+      "get": {
+        "description": "Lo que habrías ahorrado con Abasto: horas, días sin stock evitados, plata parada y costo de pedir, por separado.\n\nCon `en_cache=true` no corre la prueba con el pasado (tarda): usa la que ya esté calculada o responde `disponible=false`.",
+        "operationId": "ver_ahorro_api_v1_ahorro_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "en_cache",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "En Cache",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AhorroSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Ahorro",
+        "tags": [
+          "compras"
         ]
       }
     },
