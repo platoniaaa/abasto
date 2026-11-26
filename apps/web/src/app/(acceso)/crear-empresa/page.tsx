@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 
 import { AvisoInvitacion } from "../../../componentes/acceso/AvisoInvitacion";
 import { SinRespuesta } from "../../../componentes/acceso/SinRespuesta";
-import { llamarApi, llamarApiPublica, PLAZO_PUBLICO_MS } from "../../../lib/api";
+import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../../lib/entrada";
 import { COOKIE_INVITACION, invitacionDeLaPersona } from "../../../lib/invitacion";
@@ -81,15 +81,14 @@ export default async function CrearEmpresa({ searchParams }: { searchParams: Pro
       </>
     );
   }
-  const publicos = await llamarApiPublica<{ prueba_dias?: number }>("/api/v1/precios", queda(PLAZO_PUBLICO_MS));
   const elegido = planDeInteres(galletas.get(COOKIE_PLAN_INTERES)?.value, sesion.correo);
   return (
     <>
       <AvisoInvitacion aviso={aviso} />
-      <Bienvenida nombre={sesion.nombre.trim().split(/\s+/)[0] ?? ""} correo={sesion.correo} diasPrueba={publicos?.prueba_dias ?? null} clave={randomUUID()} accion={registrar} />
+      <Bienvenida nombre={sesion.nombre.trim().split(/\s+/)[0] ?? ""} correo={sesion.correo} clave={randomUUID()} accion={registrar} />
       {elegido && (
         <div className="aviso info mt" role="status">
-          <p>Al crear tu empresa te dejamos pedido el plan {NOMBRE_PLAN[elegido]}. Partes con la prueba y, cuando lo conversemos, pasas al plan con todos tus datos.</p>
+          <p>Al crear tu empresa te dejamos pedido el plan {NOMBRE_PLAN[elegido]}. Tu cuenta es gratis para siempre y, cuando lo conversemos, pasas al plan con todos tus datos.</p>
         </div>
       )}
       <p className="sec">

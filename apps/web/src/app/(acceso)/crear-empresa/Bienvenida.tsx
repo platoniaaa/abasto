@@ -7,16 +7,18 @@ import type { EstadoRegistro } from "./estado";
 type Paso = "inicio" | "invitado" | "nombre" | "confirmar";
 type Dicho = { de: "aba" | "yo"; texto: string };
 type Accion = (previo: EstadoRegistro, datos: FormData) => Promise<EstadoRegistro>;
-type Props = { nombre: string; correo: string; diasPrueba: number | null; clave: string; accion: Accion };
+type Props = { nombre: string; correo: string; clave: string; accion: Accion };
 
 const MIN_NOMBRE = 2;
 const MAX_NOMBRE = 80;
 /** El nombre del grupo de respuestas de cada paso (el de confirmar lleva el nombre escrito). */
 const GRUPO: Partial<Record<Paso, string>> = { inicio: "¿Cómo quieres partir?", invitado: "Te invitaron" };
 const sinCambios = () => () => {};
+/** Gratis para siempre (decisión del fundador, 25-11-2026): no hay prueba ni fecha de término. */
+const GRATIS_PARA_SIEMPRE = "Tu cuenta es gratis para siempre.";
 
 /** La bienvenida con guion (sin IA ni costo): nada se crea hasta «Sí, créala». Sin JavaScript queda el formulario. */
-export function Bienvenida({ nombre, correo, diasPrueba, clave, accion }: Props) {
+export function Bienvenida({ nombre, correo, clave, accion }: Props) {
   const [estado, enviar, creando] = useActionState(accion, { error: null, empresa: "", desde: null, clave });
   const [paso, setPaso] = useState<Paso>("inicio");
   const [empresa, setEmpresa] = useState("");
@@ -28,7 +30,6 @@ export function Bienvenida({ nombre, correo, diasPrueba, clave, accion }: Props)
   const listo = useSyncExternalStore(sinCambios, () => true, () => false);
   const campo = useRef<HTMLInputElement>(null);
   const opciones = useRef<HTMLDivElement>(null);
-  const prueba = diasPrueba ? `Tienes ${diasPrueba} días gratis, sin tarjeta.` : "Partes con una prueba gratis, sin tarjeta.";
   const fallo = paso === "confirmar" && !creando && estado.desde === "chat" && estado.empresa === empresa ? estado.error : null;
 
   // El foco sigue a la conversación: al campo, o al grupo de opciones (no a «Sí, créala», para que un Enter de más no la cree).
@@ -52,7 +53,7 @@ export function Bienvenida({ nombre, correo, diasPrueba, clave, accion }: Props)
       return;
     }
     setEmpresa(escrito);
-    ir("confirmar", escrito, `¿La creo como ${escrito}? ${prueba}`);
+    ir("confirmar", escrito, `¿La creo como ${escrito}? ${GRATIS_PARA_SIEMPRE}`);
   }
 
   return (
@@ -172,7 +173,7 @@ export function Bienvenida({ nombre, correo, diasPrueba, clave, accion }: Props)
         <form className="form-col" action={enviar}>
           <input type="hidden" name="desde" value="formulario" />
           <input type="hidden" name="clave" value={estado.clave} />
-          <p className="sec sin-margen">{prueba} La empresa se crea al apretar el botón.</p>
+          <p className="sec sin-margen">{GRATIS_PARA_SIEMPRE} La empresa se crea al apretar el botón.</p>
           <div className="campo">
             <label htmlFor="empresa">Nombre de tu empresa</label>
             <input id="empresa" name="empresa" type="text" required minLength={MIN_NOMBRE} maxLength={MAX_NOMBRE} defaultValue={estado.desde === "formulario" ? estado.empresa : ""} />

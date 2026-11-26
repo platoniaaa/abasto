@@ -81,7 +81,7 @@ def _codigo(r: Any) -> tuple[int, str | None]:
 @pytest.fixture
 def red(cuentas: Any) -> dict[str, Any]:
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
-    a = cuentas.empresa(ana, "Ferretería Uno", plan=None)
+    a = cuentas.empresa(ana, "Ferretería Uno", plan="prueba")  # la prueba, con todo
     principal = cuentas.sucursal_principal(a)
     norte = cuentas.sucursal(a, "N1", "Sucursal Norte")
     sur = cuentas.sucursal(a, "S3", "Sucursal Sur")
@@ -96,7 +96,7 @@ def red(cuentas: Any) -> dict[str, Any]:
         gente[nombre] = cuentas.persona(f"{nombre}@abasto.test", f"{nombre.title()} Prueba")
         cuentas.miembro(a, gente[nombre], rol, sucursales)
     beto = cuentas.persona("beto@abasto.test", "Beto Prueba")
-    b = cuentas.empresa(beto, "Distribuidora Dos", plan=None)
+    b = cuentas.empresa(beto, "Distribuidora Dos", plan="prueba")  # la prueba, con todo
 
     def cab(quien: str) -> dict[str, str]:
         if quien == "beto":

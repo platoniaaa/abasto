@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from cuentas.caso_a1 import AYER, caso_a1
+from cuentas.caso_a1 import AYER, caso_a1, permitir_historia_corta_de
 from openpyxl import Workbook
 
 SECRETOS_COMERCIALES = ("A1", "Producto A", "PV1", "Proveedor Uno")
@@ -48,6 +48,7 @@ def _datos(cuentas: Any, cab: dict[str, str], stock_central: float | None = None
     _subir(cuentas, cab, "productos", _xlsx(["SKU", "Glosa", "Costo", "Proveedor"], [["A1", "Producto A", 1000, "PV1"]]))
     ventas = [["A1", "", AYER - timedelta(days=i), 3 if i % 2 == 0 else 5] for i in range(10)]
     _subir(cuentas, cab, "ventas", _xlsx(["Producto", "Local", "Fecha", "Unidades"], ventas))
+    permitir_historia_corta_de(cuentas, cab)  # 10 días de ventas: ver caso_a1.HISTORIA_CORTA_PERMITIDA
     filas: list[list[Any]] = [["A1", "", 30, AYER]]
     if stock_central is not None:
         filas.append(["A1", "Bodega Central", stock_central, AYER])
@@ -100,6 +101,8 @@ def _llevar_a_pago(cuentas: Any, fundador: Any, ana: Any, a: UUID) -> str:
     return solicitud_id
 
 
+# Atada a la cabeza: los valores sembrados de Gratis cambiaron a propósito (Gratis para siempre, 25-11-2026).
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 @pytest.mark.criterio("RF-ADM-001.CA3", "RF-ADM-002.CA5", "RF-ADM-003.CA7")
 def test_el_panel_es_solo_del_super_admin_y_no_devuelve_datos_comerciales(cuentas: Any) -> None:
@@ -127,7 +130,7 @@ def test_el_panel_es_solo_del_super_admin_y_no_devuelve_datos_comerciales(cuenta
     ) == (
         "gratis",
         1,
-        5000,
+        5000,  # Gratis para siempre (25-11-2026)
         1,
         1,
     )

@@ -12,15 +12,16 @@ de fondo de la API, y la clave `carga_tamano_max_mb` leída de `configuracion_pl
 """
 
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import asdict
-from datetime import date
-from typing import Any, Final
+from datetime import date, timedelta
+from typing import Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from abasto_api import planes
 from abasto_api.bd.adaptador import ContextoC7, punto_de_guardado, sesion_de_empresa
 from abasto_api.compras import lector, servicio
 from abasto_api.compras.planillas import CAMPOS, Lectura, TipoPlanilla, normalizar
@@ -35,6 +36,117 @@ UMBRAL_SEGUNDO_PLANO_BYTES: Final = 2 * 1024 * 1024
 """Desde aquí el análisis y la confirmación no esperan en la solicitud: corren en segundo plano y la web consulta el avance."""
 
 _TIPOS: Final = ("proveedores", "productos", "ventas", "stock")
+
+
+AvisoMeses = Literal["ideal", "ok", "sin_temporada", "provisional", "muy_corto"]
+TEXTO_AVISO_MESES: Final[dict[str, str]] = {
+    "ideal": "Con esta carga tengo {n} meses de ventas. Con eso veo bien la temporada.",
+    "ok": "Con esta carga tengo {n} meses de ventas. Sirve; con 24 meses vería mejor la temporada.",
+    "sin_temporada": (
+        "Con esta carga tengo solo {n} meses de ventas. Te sugiero cantidades, pero sin un año completo no veo la "
+        "temporada. Lo ideal son 12 meses (mejor 24)."
+    ),
+    "provisional": (
+        "Con esta carga tengo solo {n} meses de ventas. Mis cantidades serán provisionales y chicas, y tendrás que "
+        "confirmarlas. Súbeme 12 meses (ideal 24)."
+    ),
+    "muy_corto": "Tengo menos de un mes de ventas. Así no puedo sugerir cantidades: súbeme al menos 12 meses (ideal 24).",
+}
+"""Lo que Abastín y la pantalla de revisión dicen tal cual según los meses de ventas que tendrá la empresa (confianza T1)."""
+
+
+def meses_entre(desde: date, hasta: date) -> int:
+    """Meses completos de `desde` a `hasta`, ambos incluidos: del 01-01 al 31-12 son 12; del 01-01 al 15-01, 0."""
+    fin = hasta + timedelta(days=1)
+    meses = (fin.year - desde.year) * 12 + fin.month - desde.month
+    return max(0, meses - (1 if fin.day < desde.day else 0))
+
+
+def aviso_de_meses(meses_total: int) -> AvisoMeses:
+    """≥ 24 ideal, 12–23 ok, 3–11 sin temporada, 1–2 provisional, < 1 muy corto."""
+    if meses_total >= 24:
+        return "ideal"
+    if meses_total >= 12:
+        return "ok"
+    if meses_total >= 3:
+        return "sin_temporada"
+    if meses_total >= 1:
+        return "provisional"
+    return "muy_corto"
+
+
+Tramo = tuple[date, date]
+"""La primera y la última fecha con ventas de un mes calendario."""
+
+
+def tramos_por_mes(fechas: Iterable[date]) -> list[Tramo]:
+    """Cada mes con ventas, con su primera y su última fecha."""
+    por_mes: dict[tuple[int, int], Tramo] = {}
+    for fecha in fechas:
+        clave = (fecha.year, fecha.month)
+        inicio, fin = por_mes.get(clave, (fecha, fecha))
+        por_mes[clave] = (min(inicio, fecha), max(fin, fecha))
+    return sorted(por_mes.values())
+
+
+def _mes(fecha: date) -> int:
+    return fecha.year * 12 + fecha.month
+
+
+def meses_continuos(tramos: Iterable[Tramo]) -> int:
+    """Los meses con ventas sin contar los huecos: une los tramos de meses seguidos y suma `meses_entre` de cada bloque.
+
+    Dos meses de 2024 y dos de 2026 son 4 meses, no 26: el hueco de 2025 no es historia.
+    """
+    total = 0
+    bloque: Tramo | None = None
+    for inicio, fin in sorted(tramos):
+        if bloque is not None and _mes(inicio) <= _mes(bloque[1]) + 1:
+            bloque = (bloque[0], max(bloque[1], fin))
+            continue
+        if bloque is not None:
+            total += meses_entre(*bloque)
+        bloque = (inicio, fin)
+    return total + (meses_entre(*bloque) if bloque is not None else 0)
+
+
+def meses_de_ventas(archivo: Sequence[Tramo], guardado: Sequence[Tramo] = ()) -> dict[str, Any]:
+    """Los meses del archivo y los que tendrá la empresa sumando lo ya guardado (una carga de 1 mes que completa 24 es ideal).
+
+    `archivo` y `guardado` son tramos por mes (`tramos_por_mes`); `guardado` ya viene sin lo que la carga reemplaza. Los
+    huecos no cuentan como meses.
+    """
+    desde, hasta = min(t[0] for t in archivo), max(t[1] for t in archivo)
+    total = meses_continuos([*archivo, *guardado])
+    aviso = aviso_de_meses(total)
+    return {
+        "meses_archivo": meses_continuos(archivo),
+        "desde": desde.isoformat(),
+        "hasta": hasta.isoformat(),
+        "meses_total": total,
+        "aviso_meses": aviso,
+        "aviso_meses_texto": TEXTO_AVISO_MESES[aviso].format(n=total),
+    }
+
+
+_MESES_GUARDADOS: Final = text(
+    """
+    SELECT min(fecha), max(fecha) FROM abasto.venta
+     WHERE fecha NOT BETWEEN :desde AND :hasta
+     GROUP BY date_trunc('month', fecha)
+    """
+)
+"""Lo ya guardado sin el período que la carga reemplaza (al confirmar, `_cargar_ventas` borra ese período y lo vuelve a
+escribir; por sucursal, aquí se aproxima con el período del archivo completo)."""
+
+
+async def _meses_de_la_carga(sesion: AsyncSession, lectura: Lectura) -> dict[str, Any]:
+    fechas = [f["fecha"] for _, f in lectura.filas if isinstance(f.get("fecha"), date)]
+    if not fechas:
+        return {}
+    archivo = tramos_por_mes(fechas)
+    filas = (await sesion.execute(_MESES_GUARDADOS, {"desde": min(fechas), "hasta": max(fechas)})).all()
+    return meses_de_ventas(archivo, [(f[0], f[1]) for f in filas])
 
 
 class _Deshacer(Exception):  # noqa: N818 -- es un control de flujo, no un error
@@ -209,6 +321,8 @@ async def _analizar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dict
     if not analisis.faltantes and analisis.lectura.filas and not analisis.lectura.errores:
         await _probar_guardado(sesion, tipo, analisis.lectura, quedarse=False)
     datos = analisis.a_json()
+    if tipo == "ventas":
+        datos.update(await _meses_de_la_carga(sesion, analisis.lectura))
     datos["opciones"] = {**cuerpo}
     datos["lista_para_confirmar"] = not analisis.faltantes and not analisis.lectura.errores and bool(analisis.lectura.filas)
     await _cambiar(sesion, carga_id, estado="lista", progreso=100, analisis=datos, mensaje_error=None)
@@ -273,7 +387,33 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
         datos["total_errores"] = resultado["total_errores"]
         datos["lista_para_confirmar"] = False
         await _cambiar(sesion, carga_id, estado="lista", progreso=100, resultado=resultado, analisis=datos)
-    return {"estado": "confirmada" if aceptada else "lista", "resultado": resultado}
+    return {"estado": "confirmada" if aceptada else "lista", "confirmada": aceptada, "resultado": resultado}
+
+
+TIPOS_CON_CUPO: Final = ("ventas", "productos")
+"""Las cargas que gastan el cupo mensual de Gratis. Las de stock (lo esencial) y las de proveedores no (T2 de confianza)."""
+
+
+async def cupo_para_confirmar(sesion: AsyncSession, carga_id: UUID) -> dict[str, Any] | None:
+    """`None` si la carga se puede confirmar; si no, la respuesta de «esperando»: el cupo de cargas del mes se gastó.
+
+    Se revisa al pedir confirmar, antes de pasar a `confirmando`. La carga sigue `lista` (no se borra ni se confirma sola: un
+    archivo viejo podría pisar datos más nuevos) hasta que la persona la confirme el mes siguiente o con Premium. Las cargas
+    de los primeros días desde el alta no gastan el cupo.
+    """
+    previa = await _previa(sesion, carga_id)
+    if previa.tipo not in TIPOS_CON_CUPO or previa.estado != "lista" or await planes.en_puesta_en_marcha(sesion):
+        return None
+    cupo = await planes.cupo_suave(sesion, planes.ClaveLimite.LIMITE_CARGAS_MES)
+    if not cupo.alcanzado:
+        return None
+    return {
+        "estado": "lista",
+        "confirmada": False,
+        "aviso": cupo.texto,
+        "confirmable_desde": planes.primero_del_mes_siguiente().isoformat(),
+        "cupo": {"clave": cupo.clave.value, "limite": cupo.limite, "usado": cupo.usado},
+    }
 
 
 async def pasar_a(sesion: AsyncSession, carga_id: UUID, estado: str, desde: tuple[str, ...], mensaje: str) -> Any:

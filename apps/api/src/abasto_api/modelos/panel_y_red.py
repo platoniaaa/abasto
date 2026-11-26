@@ -35,7 +35,10 @@ class ResumenEmpresa(Base):
     """Conteos y fechas de una empresa para el panel (06 RF-SEG-006): nunca nombres, códigos, cantidades ni montos."""
 
     __tablename__ = "resumen_empresa"
-    __table_args__ = ({"info": {"modulo": "tecnicas"}},)
+    __table_args__ = (
+        CheckConstraint("limite_alcanzado_mes ~ '^[0-9]{4}-[0-9]{2}$'", name="limite_alcanzado_mes_formato"),
+        {"info": {"modulo": "tecnicas"}},
+    )
 
     empresa_id: Mapped[UUID] = mapped_column(
         ForeignKey("abasto.empresa.id"), primary_key=True, server_default=text("app.empresa_actual()")
@@ -63,6 +66,8 @@ class ResumenEmpresa(Base):
     prueba_vence_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     whatsapp_conectados: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     """Personas con WhatsApp verificado (`d2e4f6a8b0c3`): solo el conteo, nunca el número."""
+    limite_alcanzado_mes: Mapped[str | None] = mapped_column(Text)
+    """El mes (`AAAA-MM`) en que la empresa tocó un límite suave del plan; lo cuenta el resumen del fundador (25-11-2026)."""
     actualizado_en: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=_AHORA)
 
 

@@ -203,6 +203,7 @@ def test_csv_de_stock_y_ventas_por_mes(cuentas: Any) -> None:
     ventas = _archivo(cuentas, cab, "ventas", "03_ventas_mensuales_latin1.csv")
     analisis = _paso(cuentas, cab, ventas, "analizar", mapeo={"3": "cantidad"})["analisis"]
     assert analisis["granularidad"] == "mes"
+    assert (analisis["meses_total"], analisis["aviso_meses"]) == (3, "sin_temporada")  # agosto a octubre (confianza T1)
     assert analisis["lista_para_confirmar"], analisis["errores"]
     assert _paso(cuentas, cab, ventas, "confirmar", mapeo={"3": "cantidad"})["estado"] == "confirmada"
     resumen = _resumen(cuentas, cab)

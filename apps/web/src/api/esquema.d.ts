@@ -550,6 +550,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ahorro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Ahorro
+         * @description Lo que habrías ahorrado con Abasto: horas, días sin stock evitados, plata parada y costo de pedir, por separado.
+         *
+         *     Con `en_cache=true` no corre la prueba con el pasado (tarda): usa la que ya esté calculada o responde `disponible=false`.
+         */
+        get: operations["ver_ahorro_api_v1_ahorro_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calculos": {
         parameters: {
             query?: never;
@@ -1447,6 +1469,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/modelos/elegir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Elegir Modelo
+         * @description Guarda el modelo que eligió la persona como su regla (origen `usuario`, con auditoría), o vuelve al de Abasto.
+         */
+        post: operations["elegir_modelo_api_v1_modelos_elegir_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modelos/vista_previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vista Previa Modelos
+         * @description Cantidad, monto y días de cobertura de cada modelo para lo elegido, sin guardar nada (confianza T4).
+         */
+        post: operations["vista_previa_modelos_api_v1_modelos_vista_previa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/motor/configuracion": {
         parameters: {
             query?: never;
@@ -2179,7 +2241,8 @@ export interface paths {
         put?: never;
         /**
          * Extender Prueba
-         * @description Decisión del fundador del 17-11-2026: alarga la prueba de una empresa (desde su término, o desde hoy si ya venció).
+         * @description Retirada el 25-11-2026 (Gratis para siempre): la prueba de 30 días ya no existe. Responde 410 y no cambia nada; la ruta
+         *     queda una versión para que la web vieja reciba un mensaje claro.
          */
         post: operations["extender_prueba_api_v1_plataforma_empresas__empresa_id__prueba_extender_post"];
         delete?: never;
@@ -2740,6 +2803,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proveedores/{proveedor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar
+         * @description Cambia los datos de la ficha; `origen` dice si fue la persona o una propuesta de Abastín que ella confirmó.
+         */
+        patch: operations["cambiar_api_v1_proveedores__proveedor_id__patch"];
+        trace?: never;
+    };
     "/api/v1/proveedores/{proveedor_id}/canal": {
         parameters: {
             query?: never;
@@ -2774,6 +2857,106 @@ export interface paths {
          * @description El correo de pedidos del proveedor, el único destinatario de sus OC (04 RF-COM-011.CA4).
          */
         post: operations["cambiar_correo_api_v1_proveedores__proveedor_id__correo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/ficha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Ficha
+         * @description Todos los datos, lo que falta, la frecuencia óptima (si hay costo de pedir) y los productos que provee.
+         */
+        get: operations["ver_ficha_api_v1_proveedores__proveedor_id__ficha_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/frecuencia/aceptar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aceptar Frecuencia
+         * @description «Usar esta frecuencia»: guarda la frecuencia óptima como cada cuántos días hábiles se le pide.
+         */
+        post: operations["aceptar_frecuencia_api_v1_proveedores__proveedor_id__frecuencia_aceptar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/productos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asociar Producto
+         * @description Agrega un producto que ya existe a los que provee este proveedor.
+         */
+        post: operations["asociar_producto_api_v1_proveedores__proveedor_id__productos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/productos/{producto_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar Producto
+         * @description MOQ, múltiplo o principal; `If-Match` lleva la revisión de la fila del producto en este proveedor.
+         */
+        patch: operations["cambiar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/productos/{producto_id}/quitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quitar Producto
+         * @description Lo quita de los que provee (borrado lógico). Si era su principal, el producto queda sin principal y se avisa.
+         */
+        post: operations["quitar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__quitar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3002,6 +3185,26 @@ export interface paths {
          * @description Guarda la empresa del token como la última usada. 403 `SIN_EMPRESA_ACTIVA` o `MEMBRESIA_DESACTIVADA` si no es suya.
          */
         post: operations["fijar_activa_api_v1_sesion_empresa_activa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/simulacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Simulacion
+         * @description «Si hubieras seguido a Abasto los últimos 3 meses»: la política simulada con las ventas reales, sin guardar nada.
+         */
+        get: operations["ver_simulacion_api_v1_simulacion_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3769,6 +3972,35 @@ export interface components {
             /** Vende Al Publico */
             vende_al_publico?: boolean | null;
         };
+        /** AhorroSalida */
+        AhorroSalida: {
+            /** Costo Pedidos Ahorro Anual Clp */
+            costo_pedidos_ahorro_anual_clp: number | null;
+            /** Desde */
+            desde: string | null;
+            /** Disponible */
+            disponible: boolean;
+            /** Hasta */
+            hasta: string | null;
+            /** Horas Mes */
+            horas_mes: number | null;
+            /** Inmovilizado Liberado Clp */
+            inmovilizado_liberado_clp: number | null;
+            /** Leyenda */
+            leyenda: string;
+            /** Minutos Por Pedido */
+            minutos_por_pedido: number | null;
+            /** Minutos Por Producto */
+            minutos_por_producto: number | null;
+            /** Nota */
+            nota: string;
+            /** Partes */
+            partes: components["schemas"]["ParteAhorro"][];
+            /** Partes Sin Dato */
+            partes_sin_dato: string[];
+            /** Quiebres Evitados Dias */
+            quiebres_evitados_dias: number | null;
+        };
         /** AjusteEntrada */
         AjusteEntrada: {
             /** Cantidad */
@@ -3805,6 +4037,11 @@ export interface components {
         };
         /** ArmarEntrada */
         ArmarEntrada: {
+            /**
+             * Provisionales Entendidas
+             * @default []
+             */
+            provisionales_entendidas: string[];
             /** Sugerencia Ids */
             sugerencia_ids?: string[] | null;
         };
@@ -3950,6 +4187,59 @@ export interface components {
             parametros: {
                 [key: string]: unknown;
             };
+        };
+        /** CambioProducto */
+        CambioProducto: {
+            /** Es Principal */
+            es_principal?: boolean | null;
+            /** Moq */
+            moq?: number | string | null;
+            /** Multiplo */
+            multiplo?: number | string | null;
+        };
+        /**
+         * CambioProveedor
+         * @description Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional.
+         */
+        CambioProveedor: {
+            /** Cada Dias Habiles */
+            cada_dias_habiles?: number | null;
+            /** Canal Pedido */
+            canal_pedido?: ("correo" | "whatsapp" | "portal") | null;
+            /** Contacto Nombre */
+            contacto_nombre?: string | null;
+            /** Contacto Telefono */
+            contacto_telefono?: string | null;
+            /** Correo Pedidos */
+            correo_pedidos?: string | null;
+            /** Costo Pedir Clp */
+            costo_pedir_clp?: number | string | null;
+            /** Dias Despacho */
+            dias_despacho?: number[] | null;
+            /** Dias Pedido */
+            dias_pedido?: number[] | null;
+            /** Es Importado */
+            es_importado?: boolean | null;
+            /** Forma Envio */
+            forma_envio?: ("despacho" | "retiro") | null;
+            /** Monto Minimo Clp */
+            monto_minimo_clp?: number | string | null;
+            /** Moq Defecto */
+            moq_defecto?: number | string | null;
+            /** Multiplo Defecto */
+            multiplo_defecto?: number | string | null;
+            /**
+             * Origen
+             * @default persona
+             * @enum {string}
+             */
+            origen: "persona" | "abastin_confirmado";
+            /** Plazo Declarado Dias Corridos */
+            plazo_declarado_dias_corridos?: number | null;
+            /** Portal Url */
+            portal_url?: string | null;
+            /** Whatsapp Pedidos */
+            whatsapp_pedidos?: string | null;
         };
         /** CambiosConector */
         CambiosConector: {
@@ -4427,12 +4717,58 @@ export interface components {
             titular?: string | null;
         };
         /**
+         * CupoPlan
+         * @description Un límite suave del plan (Gratis para siempre, 25-11-2026): `limite` nulo es sin límite; `texto` solo si se alcanzó.
+         */
+        CupoPlan: {
+            /** Alcanzado */
+            alcanzado: boolean;
+            /**
+             * Clave
+             * @enum {string}
+             */
+            clave: "limite_sucursales" | "limite_usuarios" | "limite_productos" | "limite_proveedores" | "limite_cargas_mes" | "limite_mensajes_abastin_mes" | "historial_meses";
+            /** Limite */
+            limite: number | null;
+            /** Texto */
+            texto: string | null;
+            /** Usado */
+            usado: number;
+        };
+        /**
          * DatosRegistro
          * @description Solo el nombre de fantasía: los demás datos de la empresa se completan después (01 RF-PLAT-010.CA2 y CA6).
          */
         DatosRegistro: {
             /** Nombre Fantasia */
             nombre_fantasia: string;
+        };
+        /** DatosUsados */
+        DatosUsados: {
+            /** Banda Historia */
+            banda_historia: string;
+            /** Comprometido */
+            comprometido: number;
+            /** Dias Ventas */
+            dias_ventas: number;
+            /** Fuente Plazo */
+            fuente_plazo: string;
+            /** Fuente Plazo Texto */
+            fuente_plazo_texto: string;
+            /** Meses Ventas */
+            meses_ventas: number;
+            /** N Recepciones Plazo */
+            n_recepciones_plazo: number;
+            /** Plazo Dias Habiles */
+            plazo_dias_habiles: number;
+            /** Semaforo */
+            semaforo: string;
+            /** Semaforo Motivos */
+            semaforo_motivos: string[];
+            /** Stock */
+            stock: number | null;
+            /** Transito */
+            transito: number;
         };
         /** Descartar */
         Descartar: {
@@ -4479,6 +4815,42 @@ export interface components {
              */
             ip: string;
         };
+        /** EleccionModelo */
+        EleccionModelo: {
+            /**
+             * Alcance
+             * @default producto
+             * @enum {string}
+             */
+            alcance: "producto" | "proveedor" | "segmento";
+            /**
+             * Confirmar Cobertura
+             * @default false
+             */
+            confirmar_cobertura: boolean;
+            /** Minimo Fijo */
+            minimo_fijo?: number | string | null;
+            /** Modo */
+            modo: ("periodico" | "minimo_maximo" | "minimo_fijo" | "contra_pedido" | "no_comprar") | null;
+            /** Motivo */
+            motivo?: string | null;
+            /**
+             * Producto Ids
+             * @default []
+             */
+            producto_ids: string[];
+            /** Proveedor Id */
+            proveedor_id?: string | null;
+            /** Segmento */
+            segmento?: string | null;
+        };
+        /** EleccionSalida */
+        EleccionSalida: {
+            /** Cambiadas */
+            cambiadas: number;
+            /** Mensaje */
+            mensaje: string;
+        };
         /**
          * EliminacionSalida
          * @description El borrado de la empresa: su estado, los plazos y, si está programado, cuándo.
@@ -4516,6 +4888,8 @@ export interface components {
          * @description Lo que la sesión dice de la empresa activa. `uso` es nulo para el Encargado, que no ve toda la empresa.
          */
         EmpresaActiva: {
+            /** Cupos */
+            cupos?: components["schemas"]["CupoPlan"][];
             /**
              * Estado
              * @enum {string}
@@ -4721,7 +5095,7 @@ export interface components {
              * Estado
              * @enum {string}
              */
-            estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible";
+            estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan";
             /** Mensaje */
             mensaje: string;
             /** Numero */
@@ -4791,6 +5165,107 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** FaltanteSalida */
+        FaltanteSalida: {
+            /** Campo */
+            campo: string;
+            /**
+             * Importancia
+             * @enum {string}
+             */
+            importancia: "necesario" | "util";
+            /** Texto */
+            texto: string;
+        };
+        /** FichaProveedor */
+        FichaProveedor: {
+            /** Aviso */
+            aviso?: string | null;
+            /** Aviso Plan */
+            aviso_plan: string | null;
+            /**
+             * Ayuda Costo Pedir
+             * @default Lo que te cuesta cada pedido: el flete, o lo que gastas en ir a buscarlo (bencina, tiempo, peajes). Abasto no puede calcularlo: si lo pones, te digo cada cuánto conviene pedir.
+             */
+            ayuda_costo_pedir: string;
+            /** Cada Dias Habiles */
+            cada_dias_habiles: number | null;
+            /**
+             * Canal Pedido
+             * @enum {string}
+             */
+            canal_pedido: "correo" | "whatsapp" | "portal";
+            /** Codigo */
+            codigo: string;
+            /** Completo Pct */
+            completo_pct: number;
+            /** Contacto Nombre */
+            contacto_nombre: string | null;
+            /** Contacto Telefono */
+            contacto_telefono: string | null;
+            /** Correo Pedidos */
+            correo_pedidos: string | null;
+            /** Costo Pedir Clp */
+            costo_pedir_clp: number | null;
+            /** Dias Despacho */
+            dias_despacho: number[] | null;
+            /** Dias Pedido */
+            dias_pedido: number[] | null;
+            /** En Plan */
+            en_plan: boolean;
+            /** Es Importado */
+            es_importado: boolean;
+            /** Faltantes */
+            faltantes: components["schemas"]["FaltanteSalida"][];
+            /** Forma Envio */
+            forma_envio: ("despacho" | "retiro") | null;
+            frecuencia: components["schemas"]["FrecuenciaSalida"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Monto Minimo Clp */
+            monto_minimo_clp: number;
+            /** Moq Defecto */
+            moq_defecto: number;
+            /** Multiplo Defecto */
+            multiplo_defecto: number;
+            /** Nombre */
+            nombre: string;
+            /** Plazo Declarado Dias Corridos */
+            plazo_declarado_dias_corridos: number;
+            /** Portal Disponible */
+            portal_disponible: boolean;
+            /** Portal Url */
+            portal_url: string | null;
+            /** Productos */
+            productos: components["schemas"]["ProductoDeProveedor"][];
+            /** Revision */
+            revision: number;
+            /** Whatsapp Pedidos */
+            whatsapp_pedidos: string | null;
+        };
+        /** FilaModelosSalida */
+        FilaModelosSalida: {
+            /** Codigo */
+            codigo: string;
+            /** Opciones */
+            opciones: components["schemas"]["OpcionFilaSalida"][];
+            /** Producto Id */
+            producto_id: string;
+            /** Sucursal */
+            sucursal: string | null;
+            /** Sucursal Id */
+            sucursal_id: string;
+        };
+        /** Formula */
+        Formula: {
+            /** Con Numeros */
+            con_numeros: string;
+            /** Simbolica */
+            simbolica: string;
+        };
         /** Franja */
         Franja: {
             /** Dia Semana */
@@ -4807,18 +5282,78 @@ export interface components {
             hora_inicio: string;
         };
         /**
+         * FrecuenciaSalida
+         * @description Lo que calculó el motor (`abasto_motor.frecuencia`); la pantalla y Abastín solo lo muestran.
+         */
+        FrecuenciaSalida: {
+            /** Ahorro Anual Clp */
+            ahorro_anual_clp: number | null;
+            /**
+             * Aviso
+             * @default Desde tu próximo cálculo, las sugerencias usarán esta frecuencia.
+             */
+            aviso: string;
+            /** Ciclo Minimo Dias Habiles */
+            ciclo_minimo_dias_habiles: number | null;
+            /** Costo Anual Actual Clp */
+            costo_anual_actual_clp: number | null;
+            /** Costo Anual Optimo Clp */
+            costo_anual_optimo_clp: number | null;
+            /** Costo Pedir Clp */
+            costo_pedir_clp: number | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "ok" | "falta_costo_pedir" | "sin_compras" | "sin_actual";
+            /** Formula */
+            formula: string;
+            /** Formula Con Numeros */
+            formula_con_numeros: string;
+            /** Pedidos Al Anio Optimo */
+            pedidos_al_anio_optimo: number | null;
+            /**
+             * Provisional
+             * @default false
+             */
+            provisional: boolean;
+            /** Revision Actual Dias Habiles */
+            revision_actual_dias_habiles: number | null;
+            /** Revision Libro Dias Habiles */
+            revision_libro_dias_habiles: number | null;
+            /** Revision Optima Dias Habiles */
+            revision_optima_dias_habiles: number | null;
+            /** Valor Anual Clp */
+            valor_anual_clp: number;
+            /**
+             * Vida Util Limita
+             * @default false
+             */
+            vida_util_limita: boolean;
+        };
+        /**
          * FuncionesPlan
          * @description Las funciones que enciende el plan de la empresa (00 §7).
          */
         FuncionesPlan: {
             /** Abastin Permanente */
             abastin_permanente: boolean;
+            /**
+             * Avisos Externos
+             * @default false
+             */
+            avisos_externos: boolean;
             /** Canales Mensajeria */
             canales_mensajeria: boolean;
             /** Cobro En Linea */
             cobro_en_linea: boolean;
             /** Conectores */
             conectores: boolean;
+            /**
+             * Envio Pedidos Proveedor
+             * @default false
+             */
+            envio_pedidos_proveedor: boolean;
             /** Onboarding Conversacional */
             onboarding_conversacional: boolean;
             /** Portal B2B */
@@ -5005,6 +5540,8 @@ export interface components {
         };
         /** MatutinoSalida */
         MatutinoSalida: {
+            /** Ahorro */
+            ahorro?: string | null;
             /**
              * Canal
              * @enum {string}
@@ -5195,6 +5732,22 @@ export interface components {
             /** Navegador */
             navegador?: string | null;
         };
+        /**
+         * NuevoProducto
+         * @description El producto que se agrega, por su id o por su código (la pantalla lo pide por código).
+         */
+        NuevoProducto: {
+            /** Codigo */
+            codigo?: string | null;
+            /** Es Principal */
+            es_principal?: boolean | null;
+            /** Moq */
+            moq?: number | string | null;
+            /** Multiplo */
+            multiplo?: number | string | null;
+            /** Producto Id */
+            producto_id?: string | null;
+        };
         /** NumeroEntrada */
         NumeroEntrada: {
             /** Numero */
@@ -5213,6 +5766,66 @@ export interface components {
             };
             /** Revision */
             revision: number;
+        };
+        /** OpcionFilaSalida */
+        OpcionFilaSalida: {
+            /** Bloqueado */
+            bloqueado: string | null;
+            /** Cobertura Dias Corridos */
+            cobertura_dias_corridos: number | null;
+            /** Cobertura Dias Habiles */
+            cobertura_dias_habiles: number | null;
+            /** Es Actual */
+            es_actual: boolean;
+            /** Es Del Motor */
+            es_del_motor: boolean;
+            /** Es Provisional */
+            es_provisional: boolean;
+            /** Minimo Fijo */
+            minimo_fijo: number | null;
+            /** Modo */
+            modo: string;
+            /** Monto Clp */
+            monto_clp: number;
+            /** Motivo */
+            motivo: string;
+            /** Nota */
+            nota: string | null;
+            /** Sugerido */
+            sugerido: number;
+            /** Texto Modo */
+            texto_modo: string;
+        };
+        /** OpcionGrupoSalida */
+        OpcionGrupoSalida: {
+            /** Bloqueado */
+            bloqueado: string | null;
+            /** Cobertura Dias Corridos */
+            cobertura_dias_corridos: number | null;
+            /** Cobertura Dias Habiles */
+            cobertura_dias_habiles: number | null;
+            /** Es Actual */
+            es_actual: boolean;
+            /** Es Del Motor */
+            es_del_motor: boolean;
+            /** Es Provisional */
+            es_provisional: boolean;
+            /** Modo */
+            modo: string;
+            /** Monto Clp */
+            monto_clp: number;
+            /** N Actual */
+            n_actual: number;
+            /** N Del Motor */
+            n_del_motor: number;
+            /** Nota */
+            nota: string | null;
+            /** Sugerido */
+            sugerido: number;
+            /** Texto Modo */
+            texto_modo: string;
+            /** Todas Bloqueadas */
+            todas_bloqueadas: boolean;
         };
         /** OpcionesCarga */
         OpcionesCarga: {
@@ -5342,6 +5955,11 @@ export interface components {
         OrdenesArmadas: {
             /** Ordenes */
             ordenes: string[];
+            /**
+             * Pendientes Provisional
+             * @default []
+             */
+            pendientes_provisional: string[];
         };
         /**
          * Pagina
@@ -5377,6 +5995,41 @@ export interface components {
             unidad: string;
             /** Valor */
             valor: unknown;
+        };
+        /** ParteAhorro */
+        ParteAhorro: {
+            /** Falta */
+            falta: ("historia" | "fotos_stock" | "costo_pedir" | "frecuencia_actual") | null;
+            /** Formula */
+            formula: string;
+            /** Formula Con Numeros */
+            formula_con_numeros: string;
+            /** Origen */
+            origen: string;
+            /**
+             * Parte
+             * @enum {string}
+             */
+            parte: "horas" | "quiebres" | "inmovilizado" | "costo_pedidos";
+            /** Provisional */
+            provisional: boolean;
+            /** Sin Ganancia */
+            sin_ganancia: boolean;
+            /** Texto Falta */
+            texto_falta: string | null;
+            /** Texto Sin Ganancia */
+            texto_sin_ganancia: string | null;
+            /** Valor */
+            valor: number | null;
+        };
+        /** PasoExplicacion */
+        PasoExplicacion: {
+            /** Codigo Paso */
+            codigo_paso: string;
+            /** Texto */
+            texto: string;
+            /** Titulo */
+            titulo: string;
         };
         /**
          * PedidoProveedor
@@ -5484,6 +6137,16 @@ export interface components {
             piso?: number | string | null;
             /** Revisar En */
             revisar_en?: string | null;
+        };
+        /** PoliticaElegida */
+        PoliticaElegida: {
+            /**
+             * Fecha
+             * Format: date
+             */
+            fecha: string;
+            /** Motivo */
+            motivo: string;
         };
         /** PoliticaEntrada */
         PoliticaEntrada: {
@@ -5627,8 +6290,85 @@ export interface components {
             mensaje_cliente_id?: string | null;
             /** Producto */
             producto?: string | null;
+            /** Proveedor Id */
+            proveedor_id?: string | null;
             /** Texto */
             texto: string;
+        };
+        /** ProductoDeProveedor */
+        ProductoDeProveedor: {
+            /** Codigo */
+            codigo: string;
+            /** Es Principal */
+            es_principal: boolean;
+            /** Moq */
+            moq: number | null;
+            /** Multiplo */
+            multiplo: number | null;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Revision */
+            revision: number;
+        };
+        /** ProductoSimulacion */
+        ProductoSimulacion: {
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Dias Quiebre Abasto */
+            dias_quiebre_abasto: number;
+            /** Dias Quiebre Real */
+            dias_quiebre_real: number | null;
+            /** Evaluable */
+            evaluable: boolean;
+            /** Inmovilizado Abasto Clp */
+            inmovilizado_abasto_clp: number;
+            /** Inmovilizado Real Clp */
+            inmovilizado_real_clp: number | null;
+            /** Motivo No Evaluable */
+            motivo_no_evaluable: string | null;
+            /** Pedidos Abasto */
+            pedidos_abasto: number;
+            /** Pedidos Reales */
+            pedidos_reales: number | null;
+            /** Producto Id */
+            producto_id: string;
+            /** Sucursal */
+            sucursal: string | null;
+            /** Sucursal Id */
+            sucursal_id: string;
+            /** Texto No Evaluable */
+            texto_no_evaluable: string | null;
+            /** Venta Perdida Abasto Unidades */
+            venta_perdida_abasto_unidades: number;
+        };
+        /**
+         * PropuestaProveedor
+         * @description La tarjeta «Esto voy a guardar en {proveedor}» que deja `proponer_datos_proveedor` (confianza T3). Nada se guarda hasta
+         *     que la persona aprieta Guardar, que llama `PATCH /proveedores/{id}` con `origen = abastin_confirmado` y esta `revision`.
+         */
+        PropuestaProveedor: {
+            /** Cambios */
+            cambios: {
+                [key: string]: unknown;
+            };
+            /** Errores */
+            errores: string[];
+            /** Proveedor */
+            proveedor: string;
+            /**
+             * Proveedor Id
+             * Format: uuid
+             */
+            proveedor_id: string;
+            /** Revision */
+            revision: number;
         };
         /** PropuestaSalida */
         PropuestaSalida: {
@@ -5681,13 +6421,24 @@ export interface components {
             canal_pedido: "correo" | "whatsapp" | "portal";
             /** Codigo */
             codigo: string;
+            /** Completo Pct */
+            completo_pct?: number | null;
             /** Correo Pedidos */
             correo_pedidos: string | null;
+            /** Costo Pedir Clp */
+            costo_pedir_clp?: number | null;
+            /**
+             * En Plan
+             * @default true
+             */
+            en_plan: boolean;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** N Faltantes */
+            n_faltantes?: number | null;
             /** Nombre */
             nombre: string;
             /** Plazo Dias */
@@ -5800,6 +6551,16 @@ export interface components {
             /** Herramientas */
             herramientas: string[];
             /**
+             * Mensajes Del Mes Alcanzado
+             * @default false
+             */
+            mensajes_del_mes_alcanzado: boolean;
+            /**
+             * Propuestas Proveedor
+             * @default []
+             */
+            propuestas_proveedor: components["schemas"]["PropuestaProveedor"][];
+            /**
              * Respondiendo
              * @default false
              */
@@ -5862,7 +6623,7 @@ export interface components {
         /** RespuestaSalida */
         RespuestaSalida: {
             /** Estado Envio */
-            estado_envio: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible") | null;
+            estado_envio: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan") | null;
             /** Mensaje */
             mensaje: string;
             /** Numero */
@@ -6006,6 +6767,73 @@ export interface components {
              */
             tipo: "atrasada" | "llega_hoy";
         };
+        /** SeleccionModelos */
+        SeleccionModelos: {
+            /**
+             * Alcance
+             * @default producto
+             * @enum {string}
+             */
+            alcance: "producto" | "proveedor" | "segmento";
+            /**
+             * Producto Ids
+             * @default []
+             */
+            producto_ids: string[];
+            /** Proveedor Id */
+            proveedor_id?: string | null;
+            /** Segmento */
+            segmento?: string | null;
+        };
+        /** SimulacionSalida */
+        SimulacionSalida: {
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /** Destacados */
+            destacados: components["schemas"]["ProductoSimulacion"][];
+            /** Dias Quiebre Abasto */
+            dias_quiebre_abasto: number;
+            /** Dias Quiebre Real */
+            dias_quiebre_real: number;
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /** Inmovilizado Abasto Clp */
+            inmovilizado_abasto_clp: number;
+            /** Inmovilizado Real Clp */
+            inmovilizado_real_clp: number;
+            /** Meses */
+            meses: number;
+            /** N Comparables Inmovilizado */
+            n_comparables_inmovilizado: number;
+            /** N Comparables Quiebre */
+            n_comparables_quiebre: number;
+            /** N Evaluables */
+            n_evaluables: number;
+            /** N Total */
+            n_total: number;
+            /** No Evaluables */
+            no_evaluables: components["schemas"]["ProductoSimulacion"][];
+            /** Nota */
+            nota: string;
+            /** Pedidos Abasto */
+            pedidos_abasto: number;
+            /** Pedidos Reales */
+            pedidos_reales: number | null;
+            /** Suficiente */
+            suficiente: boolean;
+            /** Texto Insuficiente */
+            texto_insuficiente: string | null;
+            /** Texto Sin Pedidos */
+            texto_sin_pedidos: string | null;
+            /** Titulo */
+            titulo: string;
+        };
         /** SolicitarEliminacion */
         SolicitarEliminacion: {
             /** Confirmacion Nombre */
@@ -6059,6 +6887,8 @@ export interface components {
         };
         /** Sugerencia */
         Sugerencia: {
+            /** Banda Historia */
+            banda_historia?: string | null;
             /**
              * Banderas
              * @default []
@@ -6068,6 +6898,8 @@ export interface components {
             cantidad_ajustada: number | null;
             /** Cantidad Final */
             cantidad_final: number;
+            /** Cantidad Minima Posible */
+            cantidad_minima_posible?: number | null;
             /** Clase Frecuencia */
             clase_frecuencia?: string | null;
             /** Clase Valor */
@@ -6095,11 +6927,18 @@ export interface components {
             exceso: number;
             /** Explicacion */
             explicacion: string[];
+            /** Historia Meses */
+            historia_meses?: number | null;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /**
+             * Modelo Elegido Por Ti
+             * @default false
+             */
+            modelo_elegido_por_ti: boolean;
             /** Modo */
             modo?: string | null;
             /** Moq */
@@ -6120,6 +6959,8 @@ export interface components {
             plazo_dias: number | null;
             /** Plazo Dias Habiles */
             plazo_dias_habiles?: number | null;
+            /** Producto Id */
+            producto_id?: string | null;
             /** Proveedor */
             proveedor: string | null;
             /** Punto Pedido */
@@ -6138,6 +6979,10 @@ export interface components {
             sugerido: number;
             /** Sugerido Unidades Compra */
             sugerido_unidades_compra?: number | null;
+            /** Tope Aplicado */
+            tope_aplicado?: string | null;
+            /** Tope Unidades */
+            tope_unidades?: number | null;
             /** Transito */
             transito: number;
             /** Unidad Compra */
@@ -6145,6 +6990,23 @@ export interface components {
         };
         /** SugerenciaDetalle */
         SugerenciaDetalle: {
+            datos_usados?: components["schemas"]["DatosUsados"] | null;
+            /** Detalle Incompleto */
+            detalle_incompleto?: string | null;
+            /**
+             * Explicacion Pasos
+             * @default []
+             */
+            explicacion_pasos: components["schemas"]["PasoExplicacion"][];
+            formula?: components["schemas"]["Formula"] | null;
+            /**
+             * Modelo Elegido Por Ti
+             * @default false
+             */
+            modelo_elegido_por_ti: boolean;
+            /** Origen Politica */
+            origen_politica?: string | null;
+            politica_elegida?: components["schemas"]["PoliticaElegida"] | null;
             sugerencia: components["schemas"]["Sugerencia"];
             /** Ventas */
             ventas: components["schemas"]["VentaMes"][];
@@ -6401,6 +7263,23 @@ export interface components {
             motivo: string;
             /** Version */
             version: number;
+        };
+        /** VistaModelosSalida */
+        VistaModelosSalida: {
+            /** Alcance */
+            alcance: string;
+            /** Filas */
+            filas: components["schemas"]["FilaModelosSalida"][];
+            /** Leyenda */
+            leyenda: string;
+            /** N Filas */
+            n_filas: number;
+            /** N Productos */
+            n_productos: number;
+            /** Opciones */
+            opciones: components["schemas"]["OpcionGrupoSalida"][];
+            /** Pie */
+            pie: string;
         };
         /** Agendar */
         abasto_api__rutas__agenda__Agendar: {
@@ -7328,6 +8207,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_ahorro_api_v1_ahorro_get: {
+        parameters: {
+            query?: {
+                en_cache?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AhorroSalida"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -8802,6 +9712,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembresiaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    elegir_modelo_api_v1_modelos_elegir_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EleccionModelo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EleccionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vista_previa_modelos_api_v1_modelos_vista_previa_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeleccionModelos"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaModelosSalida"];
                 };
             };
             /** @description Validation Error */
@@ -11159,6 +12137,43 @@ export interface operations {
             };
         };
     };
+    cambiar_api_v1_proveedores__proveedor_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioProveedor"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cambiar_canal_api_v1_proveedores__proveedor_id__canal_post: {
         parameters: {
             query?: never;
@@ -11216,6 +12231,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProveedorSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_ficha_api_v1_proveedores__proveedor_id__ficha_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aceptar_frecuencia_api_v1_proveedores__proveedor_id__frecuencia_aceptar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asociar_producto_api_v1_proveedores__proveedor_id__productos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NuevoProducto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cambiar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                proveedor_id: string;
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioProducto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quitar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__quitar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor_id: string;
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
                 };
             };
             /** @description Validation Error */
@@ -11584,6 +12768,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaSesion"];
+                };
+            };
+        };
+    };
+    ver_simulacion_api_v1_simulacion_get: {
+        parameters: {
+            query?: {
+                meses?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

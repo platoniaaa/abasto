@@ -57,7 +57,7 @@ _VENTA_MENSUAL = text(
     SELECT to_char(date_trunc('month', v.fecha), 'YYYY-MM') AS mes, sum(v.cantidad) AS unidades
       FROM abasto.venta v
       JOIN abasto.resultado_motor r ON r.producto_id = v.producto_id AND r.sucursal_id = v.sucursal_id
-     WHERE r.id = :id
+     WHERE r.id = :id AND (CAST(:desde AS date) IS NULL OR v.fecha >= CAST(:desde AS date))
      GROUP BY 1 ORDER BY 1 DESC LIMIT 12
     """
 )
@@ -114,6 +114,8 @@ async def tablero(sesion: AsyncSession) -> dict[str, Any]:
     return salida
 
 
-async def venta_mensual(sesion: AsyncSession, resultado_id: UUID) -> list[dict[str, Any]]:
-    filas = (await sesion.execute(_VENTA_MENSUAL, {"id": resultado_id})).all()
+async def venta_mensual(sesion: AsyncSession, resultado_id: UUID, desde: date | None = None) -> list[dict[str, Any]]:
+    """La venta de los últimos 12 meses del producto; con `desde` (historial visible del plan), solo desde ese día. Es solo la
+    vista: el motor calcula con toda la historia."""
+    filas = (await sesion.execute(_VENTA_MENSUAL, {"id": resultado_id, "desde": desde})).all()
     return [{"mes": f.mes, "unidades": float(f.unidades)} for f in reversed(filas)]

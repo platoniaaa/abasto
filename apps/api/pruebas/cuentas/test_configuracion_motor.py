@@ -10,12 +10,14 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from cuentas.caso_a1 import HISTORIA_CORTA_PERMITIDA
 from cuentas.test_flujo_compra import _calcular, _empresa_con_datos, _subir, _xlsx
 
 from abasto_api.compras.configuracion_motor import valores_iniciales
 
 
 def _empresa(cuentas: Any, nombre: str) -> tuple[UUID, dict[str, str]]:
+    """Con el caso A1, que deja la versión 2 de la configuración (`caso_a1.permitir_historia_corta`)."""
     cab = _empresa_con_datos(cuentas, nombre, f"{nombre.lower().replace(' ', '')}@abasto.test")
     return cuentas.valor("SELECT id FROM abasto.empresa WHERE nombre_fantasia = %(n)s", n=nombre), cab
 
@@ -40,14 +42,13 @@ def _post(cuentas: Any, cab: dict[str, str], ruta: str, cuerpo: Any, revision: i
 @pytest.mark.criterio("RF-MOT-140.CA1", "RF-MOT-140.CA2", "RF-MOT-140.CA3", "RF-MOT-140.CA4", "RF-MOT-142.CA4")
 def test_versiones_de_la_configuracion_con_vista_previa(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Configura Uno")
-    # La versión 1 nace con la empresa, con los valores por defecto (RF-MOT-140.CA1).
-    assert cuentas.filas("SELECT version, motivo FROM abasto.configuracion_motor WHERE empresa_id = %(e)s", e=empresa) == [
-        (1, "valores iniciales")
-    ]
+    # La versión 1 nace con la empresa, con los valores por defecto (RF-MOT-140.CA1); la 2 es la del caso A1.
+    versiones = "SELECT version, motivo FROM abasto.configuracion_motor WHERE empresa_id = %(e)s ORDER BY version"
+    assert cuentas.filas(versiones, e=empresa) == [(1, "valores iniciales"), (2, "pruebas del caso A1: 10 días de ventas")]
     config = cuentas.cliente.get("/api/v1/motor/configuracion", headers=cab).json()
-    assert (config["version_vigente"], config["tiene_corrida"]) == (1, False)
+    assert (config["version_vigente"], config["tiene_corrida"]) == (2, False)
     valores = {p["clave"]: p["valor"] for p in config["parametros"]}
-    assert valores == valores_iniciales()
+    assert valores == {**valores_iniciales(), **HISTORIA_CORTA_PERMITIDA}
 
     # Fuera de rango: se rechaza el cambio completo con el texto de RF-MOT-140.CA3.
     r = _post(
@@ -64,25 +65,25 @@ def test_versiones_de_la_configuracion_con_vista_previa(cuentas: Any) -> None:
     r = _post(
         cuentas, cab, "motor/configuracion/versiones", {"parametros": {"lote_cobertura_dias_habiles": 6}, "motivo": "onboarding"}
     )
-    assert (r.status_code, r.json()) == (201, {"version": 2}), r.text
+    assert (r.status_code, r.json()) == (201, {"version": 3}), r.text
 
     _calcular(cuentas, cab)
     assert _fila(cuentas, cab)["sugerido"] == 36  # caso A1
-    assert cuentas.valor("SELECT configuracion_version FROM abasto.corrida_motor WHERE empresa_id = %(e)s", e=empresa) == 2
+    assert cuentas.valor("SELECT configuracion_version FROM abasto.corrida_motor WHERE empresa_id = %(e)s", e=empresa) == 3
 
     # Con corrida, un cambio que altera el cálculo pide su vista previa.
     cambio = {"lote_cobertura_dias_habiles": 30}
     r = _post(cuentas, cab, "motor/configuracion/versiones", {"parametros": cambio, "motivo": "pedidos más grandes"})
     assert (r.status_code, r.json()["error"]["codigo"]) == (409, "VISTA_PREVIA_REQUERIDA")
     previa = cuentas.cliente.post("/api/v1/motor/configuracion/vista_previa", json={"parametros": cambio}, headers=cab).json()
-    assert previa["version_vigente"] == 2 and previa["con_datos"] and previa["productos"] == 1
+    assert previa["version_vigente"] == 3 and previa["con_datos"] and previa["productos"] == 1
     assert [(c["clave"], c["antes"], c["despues"]) for c in previa["cambios"]] == [("lote_cobertura_dias_habiles", 6, 30)]
     assert previa["antes"]["monto_sugerido_clp"] == 36000  # lo vigente es lo que ya mostró la corrida
     # La vista previa no deja corrida ni versión (RF-MOT-142.CA6).
     assert cuentas.valor("SELECT count(*) FROM abasto.corrida_motor WHERE empresa_id = %(e)s", e=empresa) == 1
-    assert cuentas.valor("SELECT max(version) FROM abasto.configuracion_motor WHERE empresa_id = %(e)s", e=empresa) == 2
+    assert cuentas.valor("SELECT max(version) FROM abasto.configuracion_motor WHERE empresa_id = %(e)s", e=empresa) == 3
 
-    # Se confirma con la huella de la prueba, y la corrida con la versión 3 da lo que mostró la vista previa.
+    # Se confirma con la huella de la prueba, y la corrida con la versión 4 da lo que mostró la vista previa.
     confirmar = {
         "parametros": cambio,
         "motivo": "pedidos más grandes",
@@ -92,7 +93,7 @@ def test_versiones_de_la_configuracion_con_vista_previa(cuentas: Any) -> None:
     r = _post(cuentas, cab, "motor/configuracion/versiones", {**confirmar, "huella": "otra"})
     assert r.json()["error"]["codigo"] == "VISTA_PREVIA_REQUERIDA"
     r = _post(cuentas, cab, "motor/configuracion/versiones", confirmar)
-    assert (r.status_code, r.json()) == (201, {"version": 3}), r.text
+    assert (r.status_code, r.json()) == (201, {"version": 4}), r.text
     _calcular(cuentas, cab)
     fila = _fila(cuentas, cab)
     assert fila["sugerido"] * 1000 == previa["despues"]["monto_sugerido_clp"]
@@ -104,28 +105,28 @@ def test_versiones_de_la_configuracion_con_vista_previa(cuentas: Any) -> None:
         "motor/configuracion/versiones",
         {"parametros": {"oc_gracia_min_dias_habiles": 5}, "motivo": "proveedores lentos"},
     )
-    assert (r.status_code, r.json()) == (201, {"version": 4}), r.text
+    assert (r.status_code, r.json()) == (201, {"version": 5}), r.text
 
-    # Volver a la versión 2 copia sus parámetros en una versión nueva (RF-MOT-140.CA4), con su vista previa. Si llegan datos
+    # Volver a la versión 3 copia sus parámetros en una versión nueva (RF-MOT-140.CA4), con su vista previa. Si llegan datos
     # nuevos entre la prueba y la confirmación (RF-MOT-142.CA4), se avisa y se puede confirmar igual.
-    previa = cuentas.cliente.post("/api/v1/motor/configuracion/vista_previa", json={"desde_version": 2}, headers=cab).json()
+    previa = cuentas.cliente.post("/api/v1/motor/configuracion/vista_previa", json={"desde_version": 3}, headers=cab).json()
     assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], [["A1", 31, "2026-03-18"]]))["aceptada"]
-    volver = {"desde_version": 2, "motivo": "no convenció", "huella": previa["huella"], "huella_datos": previa["huella_datos"]}
+    volver = {"desde_version": 3, "motivo": "no convenció", "huella": previa["huella"], "huella_datos": previa["huella_datos"]}
     r = _post(cuentas, cab, "motor/configuracion/versiones", volver)
     assert (r.status_code, r.json()["error"]["codigo"]) == (409, "CONFIRMACION_REQUERIDA"), r.text
     assert "Llegaron datos nuevos" in r.json()["error"]["mensaje"]
     r = _post(cuentas, cab, "motor/configuracion/versiones", {**volver, "confirmar_con_datos_nuevos": True})
-    assert (r.status_code, r.json()) == (201, {"version": 5}), r.text
+    assert (r.status_code, r.json()) == (201, {"version": 6}), r.text
     config = cuentas.cliente.get("/api/v1/motor/configuracion", headers=cab).json()
     ultima = config["versiones"][0]
-    assert (ultima["version"], ultima["motivo"]) == (5, "vuelta a la versión 2: no convenció")
+    assert (ultima["version"], ultima["motivo"]) == (6, "vuelta a la versión 3: no convenció")
     assert {(c["clave"], c["antes"], c["despues"]) for c in ultima["cambios"]} == {
         ("lote_cobertura_dias_habiles", 30, 6),
         ("oc_gracia_min_dias_habiles", 5, 3),
     }
-    assert [v["version"] for v in config["versiones"]] == [5, 4, 3, 2, 1]
+    assert [v["version"] for v in config["versiones"]] == [6, 5, 4, 3, 2, 1]
     acciones = [a.accion for a in cuentas.auditoria(empresa)]
-    assert acciones.count("configuracion_motor.version_creada") == 4  # la versión 1 es parte del alta
+    assert acciones.count("configuracion_motor.version_creada") == 4  # la 1 es del alta y la 2, del caso A1 (SQL directo)
 
 
 @pytest.mark.bd
@@ -352,7 +353,7 @@ def test_una_empresa_no_ve_ni_toca_las_entradas_del_motor_de_otra(cuentas: Any) 
     )
     assert r.status_code == 422, r.text
     assert len(cuentas.cliente.get("/api/v1/politicas", headers=cab_a).json()["datos"]) == 1
-    assert cuentas.valor("SELECT max(version) FROM abasto.configuracion_motor WHERE empresa_id = %(e)s", e=empresa_a) == 2
+    assert cuentas.valor("SELECT max(version) FROM abasto.configuracion_motor WHERE empresa_id = %(e)s", e=empresa_a) == 3
 
 
 @pytest.mark.bd
@@ -461,8 +462,8 @@ def test_la_confirmacion_ve_los_datos_que_mueven_la_vista_previa(cuentas: Any) -
 
     # Sin cambios entre la prueba y la confirmación, se guarda el valor leído a la chilena.
     r = _post(cuentas, cab, "motor/configuracion/versiones", probar())
-    assert (r.status_code, r.json()) == (201, {"version": 2}), r.text
+    assert (r.status_code, r.json()) == (201, {"version": 3}), r.text
     parametros = cuentas.valor(
-        "SELECT parametros FROM abasto.configuracion_motor WHERE empresa_id = %(e)s AND version = 2", e=empresa
+        "SELECT parametros FROM abasto.configuracion_motor WHERE empresa_id = %(e)s AND version = 3", e=empresa
     )
     assert parametros["contra_pedido_costo_extra_clp"] == 10000

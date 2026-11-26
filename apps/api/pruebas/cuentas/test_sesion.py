@@ -9,13 +9,18 @@ from abasto_api.cuentas.sesion import clave_alfabetica
 
 FUNCIONES_GRATIS = {
     "red_multisucursal": False,
-    "abastin_permanente": False,
+    "abastin_permanente": True,
     "conectores": False,
     "canales_mensajeria": False,
     "cobro_en_linea": False,
     "portal_b2b": False,
     "onboarding_conversacional": True,
+    "envio_pedidos_proveedor": False,
+    "avisos_externos": False,
 }
+
+
+TEXTO_SUCURSALES = "Ya tienes todas las sucursales de tu plan. Para agregar otra, cambia de plan."
 
 
 def sesion(cuentas, persona, empresa_id=None, **opciones) -> Any:
@@ -46,6 +51,8 @@ def test_sesion_de_usuario_sin_empresa(cuentas) -> None:
     }
 
 
+# Atada a la cabeza: los valores sembrados de Gratis cambiaron a propósito (Gratis para siempre, 25-11-2026).
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 @pytest.mark.criterio("RF-API-008.CA3")
 def test_sesion_con_empresa_activa_trae_c6(cuentas) -> None:
@@ -64,6 +71,15 @@ def test_sesion_con_empresa_activa_trae_c6(cuentas) -> None:
         "uso": {"limite_sucursales": 1, "limite_usuarios": 1, "limite_productos": 0},
         "prueba_vence_en": None,
         "prueba_vencida": False,
+        "cupos": [
+            {"clave": "limite_sucursales", "limite": 1, "usado": 1, "alcanzado": True, "texto": TEXTO_SUCURSALES},
+            {"clave": "limite_usuarios", "limite": 2, "usado": 1, "alcanzado": False, "texto": None},
+            {"clave": "limite_productos", "limite": 5000, "usado": 0, "alcanzado": False, "texto": None},
+            {"clave": "limite_proveedores", "limite": 10, "usado": 0, "alcanzado": False, "texto": None},
+            {"clave": "limite_cargas_mes", "limite": 4, "usado": 0, "alcanzado": False, "texto": None},
+            {"clave": "limite_mensajes_abastin_mes", "limite": 100, "usado": 0, "alcanzado": False, "texto": None},
+            {"clave": "historial_meses", "limite": 3, "usado": 0, "alcanzado": False, "texto": None},
+        ],
     }
     cuentas.ejecutar(
         "UPDATE abasto.plan_asignado SET limites_propios = '{\"limite_sucursales\": 3}' "

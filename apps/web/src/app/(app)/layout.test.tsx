@@ -1,24 +1,53 @@
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
-const plan = vi.hoisted(() => ({ codigo: "prueba" }));
+const plan = vi.hoisted(() => ({ codigo: "gratis", cupos: [] as unknown[] }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => new Map() }));
 vi.mock("../../lib/auth/sesion", () => ({ sesionActual: async () => ({ nombre: "Ana", esSuperAdmin: false, empresaActivaId: "e1", segundaClave: true }) }));
 vi.mock("../../lib/api", () => ({
   COOKIE_ACCESO_SOPORTE: "x",
   llamarApi: async (ruta: string) =>
-    ruta === "/api/v1/sesion" ? { ok: true, datos: { empresa_activa: { id: "e1", nombre_fantasia: "Los Aromos", rol: "comprador", plan_codigo: plan.codigo } } } : { ok: false, estado: 404, error: { codigo: "X", mensaje: "x" } },
+    ruta === "/api/v1/sesion" ? { ok: true, datos: { empresa_activa: { id: "e1", nombre_fantasia: "Los Aromos", rol: "comprador", plan_codigo: plan.codigo, cupos: plan.cupos } } } : { ok: false, estado: 404, error: { codigo: "X", mensaje: "x" } },
 }));
-vi.mock("./MarcoFlujo", () => ({ TRAZO_PLAN: "", TRAZO_TRASLADOS: "", MarcoFlujo: ({ detalle }: { detalle: string }) => <p>{detalle}</p> }));
+vi.mock("./MarcoFlujo", () => ({
+  TRAZO_PLAN: "",
+  TRAZO_TRASLADOS: "",
+  MarcoFlujo: ({ detalle, aviso }: { detalle: string; aviso: ReactNode }) => (
+    <>
+      <p>{detalle}</p>
+      {aviso}
+    </>
+  ),
+}));
 vi.mock("./soporte", () => ({ salirDeSoporte: vi.fn() }));
 
 import LayoutFlujo from "./layout";
 
 it.each([
-  ["prueba", "Ana · Comprador · Prueba gratis"],
+  ["gratis", "Ana · Comprador · Gratis"],
+  ["prueba", "Ana · Comprador · Gratis"],
   ["pago", "Ana · Comprador · Plan Premium"],
 ])("el encabezado con el plan %s dice «%s»", async (codigo, detalle) => {
   plan.codigo = codigo;
-  expect(renderToStaticMarkup(await LayoutFlujo({ children: null }))).toContain(detalle);
+  plan.cupos = [];
+  const html = renderToStaticMarkup(await LayoutFlujo({ children: null }));
+  expect(html).toContain(detalle);
+  expect(html).not.toMatch(/prueba/i);
+});
+
+it("el aviso de límite aparece solo con un cupo que deja algo en pausa, con el texto de la API; nunca por el historial ni la sucursal", async () => {
+  plan.codigo = "gratis";
+  const cupo = (clave: string, alcanzado: boolean, texto: string | null) => ({ clave, limite: 4, usado: 4, alcanzado, texto });
+  plan.cupos = [
+    cupo("historial_meses", true, "Ves los últimos 3 meses."),
+    cupo("limite_sucursales", true, "Ya tienes todas las sucursales de tu plan."),
+    cupo("limite_proveedores", false, null),
+  ];
+  expect(renderToStaticMarkup(await LayoutFlujo({ children: null }))).not.toContain('role="status"');
+  plan.cupos = [cupo("limite_cargas_mes", true, "Ya usaste tus 4 cargas de este mes.")];
+  const html = renderToStaticMarkup(await LayoutFlujo({ children: null }));
+  expect(html).toContain("Ya usaste tus 4 cargas de este mes.");
+  expect(html).not.toContain("Ver planes"); // el Comprador no elige plan
 });

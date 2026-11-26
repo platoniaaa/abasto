@@ -10,6 +10,22 @@ import { PLAZO_AL_ENTRAR_MS, type Presupuesto, presupuesto } from "./plazo";
 import { planDeInteres } from "./plan_interes";
 import { COOKIE_PLAN_INTERES } from "./planes";
 
+/** Un límite del plan con su uso: `limite` nulo es sin límite; `texto` solo si se alcanzó (lo escribe la API, no la web). */
+export type Cupo = {
+  clave:
+    | "limite_sucursales"
+    | "limite_usuarios"
+    | "limite_productos"
+    | "limite_proveedores"
+    | "limite_cargas_mes"
+    | "limite_mensajes_abastin_mes"
+    | "historial_meses";
+  limite: number | null;
+  usado: number;
+  alcanzado: boolean;
+  texto: string | null;
+};
+
 export type SesionApi = {
   usuario: { id: string; nombre: string | null; correo: string; es_super_admin?: boolean };
   empresa_activa: {
@@ -18,9 +34,8 @@ export type SesionApi = {
     estado?: "activa" | "suspendida" | "por_eliminar";
     rol: string;
     plan_codigo: string;
-    /** La prueba de 30 días (decisión del fundador, 17-11-2026). */
-    prueba_vence_en?: string | null;
-    prueba_vencida?: boolean;
+    /** Los límites suaves del plan (Gratis para siempre, 25-11-2026); vacío para el Encargado. */
+    cupos?: Cupo[];
   } | null;
   empresa_sugerida_id: string | null;
   empresas: { empresa_id: string; nombre_fantasia: string }[];

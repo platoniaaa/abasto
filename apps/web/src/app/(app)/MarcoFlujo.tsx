@@ -17,6 +17,7 @@ const ENLACES: { ruta: string; texto: string; trazo: string; accion: Accion }[] 
   { ruta: "/inicio", texto: "Inicio", trazo: "M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z", accion: "productos.ver" },
   { ruta: "/abastin", texto: "Abastín te trae", trazo: "M4 5h16v11H9l-5 4zM8 10l2 2 4-4", accion: "productos.ver" },
   { ruta: "/sugerencias", texto: "Sugerencias", trazo: "M4 6h16M4 12h10M4 18h6M17 15l2 2 3-4", accion: "productos.ver" },
+  { ruta: "/prueba-con-el-pasado", texto: "Prueba con el pasado", trazo: "M3 12a9 9 0 109-9 9 9 0 00-7 3.3M3 4v4h4M12 7v5l3 2", accion: "productos.ver" },
   { ruta: "/datos", texto: "Cargas", trazo: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3", accion: "productos.editar" },
   { ruta: "/ordenes", texto: "Órdenes de compra", trazo: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", accion: "productos.ver" },
   { ruta: "/proveedores", texto: "Proveedores", trazo: "M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z", accion: "proveedores.ver" },
@@ -44,6 +45,7 @@ export function MarcoFlujo({
   rol = null,
   avisoAbastin,
   usoAbastin = null,
+  enviaPedidos = true,
   extras = [],
   noLeidos = 0,
   soporte = null,
@@ -56,6 +58,8 @@ export function MarcoFlujo({
   rol?: Actor | null;
   avisoAbastin: string | null;
   usoAbastin?: Uso | null;
+  /** El plan deja que Abastín envíe el pedido al proveedor (Premium); en Gratis el botón de la tarjeta solo aprueba. */
+  enviaPedidos?: boolean;
   extras?: Enlace[];
   /** Avisos sin leer de la persona en esta empresa (se cuenta al cargar la página). */
   noLeidos?: number;
@@ -162,7 +166,7 @@ export function MarcoFlujo({
           <Link href="/privacidad">Política de privacidad</Link>
         </footer>
       </div>
-      <PanelAbastin avisoInicial={avisoAbastin} usoInicial={usoAbastin} />
+      <PanelAbastin avisoInicial={avisoAbastin} usoInicial={usoAbastin} enviaPedidos={enviaPedidos} />
     </div>
   );
 }

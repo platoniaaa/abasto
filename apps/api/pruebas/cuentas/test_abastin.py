@@ -23,6 +23,7 @@ from abasto_api.abastin.ia import Llamada, Pedido, Turno
 from abasto_api.adaptadores.claude.conversacion import MODELO
 from abasto_api.adaptadores.gemini import conversacion as gemini
 from abasto_api.adaptadores.gemini.conversacion import ProveedorGemini
+from abasto_api.compras import cargas_previas
 
 PREGUNTA = {"texto": "¿Qué compro?"}
 
@@ -64,6 +65,12 @@ def _sin_cliente(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     yield
     cuentas.cliente.app.state.cliente_claude = None
     cuentas.cliente.app.state.proveedor_ia = None
+
+
+@pytest.fixture(autouse=True)
+def _tope_de_dos_dolares(cuentas: Any) -> None:
+    """Estas pruebas cuentan con el tope de 2 USD de Gratis; desde el 25-11-2026 es 5 USD (ajustable): se fija 2 aquí."""
+    cuentas.fijar_tope_ia_de_gratis("2.00")
 
 
 @pytest.mark.bd
@@ -171,6 +178,8 @@ def _eco(cuentas: Any) -> _Eco:
     return eco
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_guarda_la_conversacion_y_sigue_con_su_historia(cuentas: Any) -> None:
     cab = _empresa_con_datos(cuentas, "Conversa", "conversa@abasto.test")
@@ -215,6 +224,8 @@ def test_las_conversaciones_son_personales_y_de_cada_empresa(cuentas: Any) -> No
     assert cuentas.cliente.get("/api/v1/abastin/conversaciones", headers=otra).json() == []
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None:
     admin = cuentas.persona("tope@abasto.test")
@@ -240,6 +251,8 @@ def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None
     assert len(eco.llamadas) == 1
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any) -> None:
     """Con 1 USD usado de 2, una pregunta en curso (0,95 apartado) deja sin espacio a la siguiente hasta que termina."""
@@ -313,6 +326,8 @@ def _de_gemini(parte: dict[str, Any], modelo: str = "gemini-3.8-flash") -> httpx
     return httpx.Response(200, json={"candidates": [candidato], "usageMetadata": uso, "modelVersion": modelo})
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_gemini_cuenta_su_precio_y_respeta_el_tope(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     admin = cuentas.persona("gemini.tope@abasto.test")
@@ -471,6 +486,8 @@ def test_lo_pagado_queda_aunque_la_herramienta_falle_o_cancelen(cuentas: Any, mo
     assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE empresa_id = %(e)s", e=empresa) == (0,)
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_el_tope_se_vuelve_a_mirar_entre_vueltas_y_avisa_una_vez(cuentas: Any) -> None:
     admin = cuentas.persona("gemini.vueltas@abasto.test")
@@ -498,6 +515,8 @@ def test_el_tope_se_vuelve_a_mirar_entre_vueltas_y_avisa_una_vez(cuentas: Any) -
     assert len(pedidas) == 1 and cuentas.fila(avisos, e=empresa) == primero
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_una_peticion_que_no_cabe_entera_en_el_tope_no_se_hace(cuentas: Any) -> None:
     """Quedan 0,02 USD y la salida máxima de Gemini cuesta más de 0,03: antes bastaba con que quedara algo."""
@@ -514,6 +533,8 @@ def test_una_peticion_que_no_cabe_entera_en_el_tope_no_se_hace(cuentas: Any) -> 
     assert r["tope_alcanzado"] is True and pedidas == []
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_una_conversacion_larga_que_no_cabe_no_es_el_tope(cuentas: Any) -> None:
     """Una conversación larga no cabe en lo que queda y una nueva sí: se propone, sin bloquear ni avisar."""
@@ -590,6 +611,8 @@ def _de_la_empresa(cuentas: Any, empresa: Any, tabla: str, donde: str = "true") 
     return int(cuentas.valor(f"SELECT count(*) FROM abasto.{tabla} WHERE empresa_id = %(e)s AND {donde}", e=empresa))  # noqa: S608
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_reintentar_la_misma_pregunta_no_la_duplica_ni_vuelve_a_pagar_lo_revisado(cuentas: Any) -> None:
     empresa, cab, proveedor = _con_usado(cuentas, "reintento@abasto.test", 1.2)
@@ -620,6 +643,8 @@ def test_reintentar_la_misma_pregunta_no_la_duplica_ni_vuelve_a_pagar_lo_revisad
     assert [(m["rol"], m["texto"]) for m in visibles] == [("usuario", "¿Qué órdenes hay?"), ("abastin", "Listo")]
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_una_pregunta_larga_en_una_conversacion_nueva_no_propone_otra_ni_se_cobra_de_nuevo(cuentas: Any) -> None:
     empresa, cab, proveedor = _con_usado(cuentas, "larga.nueva@abasto.test", 1.6)  # quedan 0,40: cabe la primera vuelta
@@ -690,6 +715,8 @@ def test_la_misma_pregunta_a_la_vez_se_paga_una_sola_vez(cuentas: Any) -> None:
     assert (repetida["texto"], repetida["respondiendo"], len(llamadas)) == ("Listo", False, 2)
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_la_marca_en_curso_se_borra_al_terminar_y_vence_si_la_api_se_cayo(cuentas: Any) -> None:
     empresa, cab, proveedor = _con_usado(cuentas, "marca@abasto.test", 1.2)
@@ -746,6 +773,8 @@ async def _pedir_aprobacion(charla: _CharlaCara) -> Turno:
     return Turno("herramientas", llamada, pedidos=(Pedido("f1", "preparar_aprobacion", {}),))
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_un_modelo_sin_precio_no_pasa_lo_apartado(cuentas: Any) -> None:
     """Se pide un modelo barato y responde uno sin precio con todo el uso posible: aun así el gasto queda bajo el tope."""
@@ -777,6 +806,8 @@ def test_un_gasto_mayor_que_lo_apartado_queda_en_el_registro(cuentas: Any, caplo
     assert "costó más que lo apartado" in caplog.text and "dato-privado" not in caplog.text
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_preguntas_a_la_vez_no_pasan_el_tope(cuentas: Any) -> None:
     """Seis preguntas juntas; en lo que queda del tope caben dos llamadas máximas. El proveedor cobra siempre el máximo."""
@@ -865,3 +896,38 @@ def test_configuracion_invalida_da_el_mensaje_amable(
     assert r.status_code == 200 and r.json()["disponible"] is False
     assert "no está disponible" in r.json()["texto"]
     assert not any(t in r.text.lower() for t in ("gemini", "claude", "api_key", "abasto_ia"))
+
+
+@pytest.mark.bd
+def test_abastin_repite_el_aviso_de_meses_de_la_carga_de_ventas(cuentas: Any) -> None:
+    # Confianza T1: el aviso de meses lo calcula el análisis de la carga; Abastín solo lo lee y lo repite tal cual.
+    persona = cuentas.persona("avisomeses@abasto.test")
+    empresa = cuentas.empresa(persona, "Aviso Meses")
+    cab = cuentas.cabeceras(persona, empresa)
+    _falso(cuentas, "ver_carga_ventas")
+    vacia = json.loads(cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).json()["texto"])
+    assert "error" in vacia
+    texto = cargas_previas.meses_de_ventas([(date(2026, 8, 1), date(2026, 8, 31)), (date(2026, 9, 1), date(2026, 10, 31))])
+    cuentas.ejecutar(
+        """
+        INSERT INTO abasto.carga_previa (empresa_id, tipo, nombre_archivo, tamano_bytes, partes_esperadas)
+        VALUES (%(e)s, 'ventas', 'ventas.csv', 10, 1)
+        """,
+        e=empresa,
+    )
+    for estado in ("analizando", "lista"):
+        cuentas.ejecutar(
+            "UPDATE abasto.carga_previa SET estado = %(s)s, analisis = %(a)s::jsonb WHERE empresa_id = %(e)s",
+            s=estado,
+            a=json.dumps(texto),
+            e=empresa,
+        )
+    otra_persona = cuentas.persona("avisootra@abasto.test")
+    otra = cuentas.cabeceras(otra_persona, cuentas.empresa(otra_persona, "Aviso Otra"))
+    _falso(cuentas, "ver_carga_ventas")
+    assert "error" in json.loads(cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra).json()["texto"])
+    _falso(cuentas, "ver_carga_ventas")
+    leida = json.loads(cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).json()["texto"])
+    assert (leida["meses_total"], leida["aviso_meses"]) == (3, "sin_temporada")
+    assert leida["aviso_meses_texto"] == texto["aviso_meses_texto"]
+    assert "sin un año completo no veo la temporada" in leida["aviso_meses_texto"]

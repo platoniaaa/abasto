@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { PLANES, type Precios, PRUEBA, textoPrecio } from "../../lib/planes";
+import { GRATIS, PLANES, type Precios, textoPrecio } from "../../lib/planes";
 
 const PROBLEMAS = [
   {
@@ -52,12 +52,12 @@ const PREGUNTAS = [
     respuesta: "Por ahora no. Trabajas con planillas que exportas de tu sistema o que ya llevas a mano.",
   },
   {
-    pregunta: "¿Necesito tarjeta para la prueba?",
-    respuesta: "No. La prueba de 30 días no pide medio de pago y trae todo. Creas tu cuenta, registras tu empresa y partes.",
+    pregunta: "¿Es gratis de verdad?",
+    respuesta: "Sí. El plan Gratis no vence. Pagas solo si quieres que Abastín envíe tus pedidos, use WhatsApp o se conecte con tu sistema.",
   },
   {
-    pregunta: "¿Qué pasa cuando termina la prueba?",
-    respuesta: "Eliges Premium o Corporativo y lo contratas desde tu cuenta. No pierdes nada: hasta que elijas, puedes ver todo lo que cargaste.",
+    pregunta: "¿Qué pasa si llego a un límite?",
+    respuesta: "No se borra nada y lo esencial sigue funcionando: tus sugerencias, órdenes y stock. Abastín te avisa qué queda en pausa hasta el mes siguiente.",
   },
   {
     pregunta: "¿Quién ve mis datos?",
@@ -103,17 +103,17 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
               <p className="pt-heroe__subtitulo">Qué comprar, cuánto y cuándo.</p>
               <p className="pt-heroe__bajada">
                 Abastín es como un empleado más que compra por ti: Abasto calcula qué, cuánto y cuándo con tus ventas, tu stock y tus proveedores; Abastín
-                arma el pedido, te pide aprobación y, cuando dices «dale», lo envía al proveedor. La decisión sigue siendo tuya.
+                arma el pedido y te pide aprobación; con Premium, cuando dices «dale», lo envía al proveedor. La decisión sigue siendo tuya.
               </p>
               <div className="pt-heroe__acciones">
-                <Link href={PRUEBA.accion.href} className="pt-btn pt-btn--grande">
-                  {PRUEBA.accion.texto}
+                <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande">
+                  {GRATIS.accion.texto}
                 </Link>
                 <a href="#como-funciona" className="pt-btn pt-btn--borde pt-btn--grande">
                   Ver cómo funciona
                 </a>
               </div>
-              <p className="pt-nota">Hecho para pymes chilenas. La prueba trae todo y no pide medio de pago.</p>
+              <p className="pt-nota">Hecho para pymes chilenas. Gratis para siempre, sin medio de pago.</p>
             </div>
             <figure className="pt-heroe__visual">
               {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
@@ -201,7 +201,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
               </p>
               <ul className="pt-abastin__lista">
                 <li>Explica cada sugerencia y te enseña lo que hay detrás: plazo, stock de seguridad, punto de pedido.</li>
-                <li>Arma el pedido y te pide «dale»; con tu aprobación lo envía al proveedor. Sin ella no sale nada.</li>
+                <li>Arma el pedido y te pide «dale». En Gratis tú lo envías desde la orden; con Premium Abastín lo envía por ti. Sin tu aprobación no sale nada.</li>
                 <li>No inventa números. Las cantidades salen del motor de cálculo, no de la conversación.</li>
                 <li>Nada se guarda hasta que aprietas «Confirmar».</li>
               </ul>
@@ -231,7 +231,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
               Planes
             </h2>
             <p className="pt-intro">
-              <strong>{PRUEBA.titulo}.</strong> {PRUEBA.detalle} Al terminar, eliges el plan que te acomoda.
+              <strong>{GRATIS.titulo}.</strong> {GRATIS.detalle} Cuando quieras que Abastín envíe tus pedidos, pasas a Premium.
             </p>
             <ul className="pt-planes">
               {PLANES.map((plan) => (
@@ -274,10 +274,10 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
 
         <section className="pt-cierre" aria-labelledby="pt-cierre">
           <div className="pt-ancho pt-cierre__fila">
-            <h2 id="pt-cierre">Prueba con tus propios datos.</h2>
+            <h2 id="pt-cierre">Empieza gratis con tus propios datos.</h2>
             <div className="pt-heroe__acciones">
-              <Link href={PRUEBA.accion.href} className="pt-btn pt-btn--grande pt-btn--crema">
-                {PRUEBA.accion.texto}
+              <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--crema">
+                {GRATIS.accion.texto}
               </Link>
               <Link href="/entrar" className="pt-btn pt-btn--grande pt-btn--borde-claro">
                 Ya tengo cuenta

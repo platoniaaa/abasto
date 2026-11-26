@@ -53,6 +53,10 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
         CheckConstraint("portal_url ~ '^https?://' AND char_length(portal_url) <= 500", name="portal_url_formato"),
         CheckConstraint("dias_pedido <@ '{1,2,3,4,5,6,7}'::smallint[]", name="dias_pedido_validos"),
         CheckConstraint("cada_dias_habiles > 0", name="cada_dias_habiles_positivo"),
+        CheckConstraint("char_length(contacto_nombre) <= 120", name="contacto_nombre_largo"),
+        CheckConstraint("char_length(contacto_telefono) <= 30", name="contacto_telefono_largo"),
+        CheckConstraint("dias_despacho <@ '{1,2,3,4,5,6,7}'::smallint[]", name="dias_despacho_validos"),
+        CheckConstraint("forma_envio IN ('despacho', 'retiro')", name="forma_envio_valida"),
         Index("uq_proveedor_codigo", "empresa_id", "codigo", unique=True, postgresql_where=text("eliminado_en IS NULL")),
         _MAESTROS,
     )
@@ -69,11 +73,22 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
     whatsapp_pedidos: Mapped[str | None] = mapped_column(Text)
     portal_url: Mapped[str | None] = mapped_column(Text)
     monto_minimo_clp: Mapped[Decimal] = mapped_column(MONTO_CLP, server_default=text("0"))
-    costo_flete_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    monto_minimo_respondido: Mapped[bool] = mapped_column(server_default=text("false"))
+    """Alguien dijo el monto mínimo, aunque sea 0 («sin monto mínimo»); sin esto, 0 es el valor de partida (confianza T3)."""
+    costo_flete_clp: Mapped[Decimal | None] = mapped_column(
+        MONTO_CLP, comment="Costo de pedir: flete o costo de ir a buscar, por pedido. Lo ingresa la persona."
+    )
+    """«Costo de pedir»: flete o lo que cuesta ir a buscarlo, por pedido. Lo ingresa la persona (confianza T3)."""
     dias_pedido: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
     """Días de la semana en que toma pedidos, ISO (1 = lunes): R y E de 03 RF-MOT-013."""
     cada_dias_habiles: Mapped[Decimal | None] = mapped_column(DIAS_HABILES)
     es_importado: Mapped[bool] = mapped_column(server_default=text("false"))
+    contacto_nombre: Mapped[str | None] = mapped_column(Text)
+    contacto_telefono: Mapped[str | None] = mapped_column(Text)
+    dias_despacho: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
+    """Días ISO en que despacha (1 = lunes). Solo informativo en la ficha (confianza T3)."""
+    forma_envio: Mapped[str | None] = mapped_column(Text)
+    """`despacho` (lo traen) o `retiro` (lo vas a buscar)."""
 
 
 class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
@@ -222,6 +237,8 @@ class ResultadoMotor(BloqueEmpresa, Base):
         _fk("producto_id", "producto"),
         _fk("sucursal_id", "sucursal"),
         _fk("proveedor_id", "proveedor"),
+        CheckConstraint("banda_historia IN ('sin_datos', 'rojo', 'amarillo', 'verde')", name="banda_historia"),
+        CheckConstraint("tope_aplicado IN ('mes_mayor', 'cobertura')", name="tope_aplicado"),
         _MOTOR,
     )
 
@@ -276,6 +293,15 @@ class ResultadoMotor(BloqueEmpresa, Base):
     motivos: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     banderas: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     explicacion_pasos: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
+    banda_historia: Mapped[str | None] = mapped_column(Text)
+    """Historia mínima (confianza T1): `sin_datos`, `rojo`, `amarillo` o `verde`; nula en corridas anteriores."""
+    historia_meses: Mapped[int | None] = mapped_column(SmallInteger)
+    historia_dias_corridos: Mapped[int | None]
+    semaforo_motivos: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    tope_aplicado: Mapped[str | None] = mapped_column(Text)
+    """El tope de seguridad que recortó la cantidad: `mes_mayor` o `cobertura`."""
+    tope_unidades: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    """El menor de los topes de la fila; un ajuste manual sobre él muestra TOPE_SUPERADO_POR_TI."""
 
 
 class AjusteManual(BloqueEmpresa, BloqueAutoriaEditable, Base):
@@ -419,6 +445,8 @@ class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
     cantidad_sugerida: Mapped[Decimal | None] = mapped_column(CANTIDAD)
     resultado_motor_id: Mapped[UUID | None]
     motivo_cambio: Mapped[str | None] = mapped_column(Text)
+    provisional_entendida: Mapped[bool] = mapped_column(server_default=text("false"))
+    """La persona marcó «Entiendo que es provisional» para una sugerencia referencial (confianza T1)."""
     cantidad_recibida: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
     cantidad_cancelada: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
     saldo: Mapped[Decimal] = mapped_column(

@@ -30,9 +30,26 @@ def test_planes_sembrados(conexion_migrada) -> None:
         gratis.limite_productos,
         gratis.ia_tope_mensual_usd,
         gratis.precio_mensual_clp,
-    ) == (1, 2, 5000, Decimal("2.00"), Decimal("0"))
-    assert gratis.onboarding_conversacional and not any(
-        (gratis.red_multisucursal, gratis.abastin_permanente, gratis.conectores, gratis.canales_mensajeria, gratis.cobro_en_linea)
+    ) == (1, 2, 5000, Decimal("5.00"), Decimal("0"))
+    # Gratis para siempre (25-11-2026): límites suaves y Abastín incluido; el envío al proveedor y los avisos externos son de
+    # Premium.
+    assert (gratis.limite_proveedores, gratis.limite_cargas_mes, gratis.limite_mensajes_abastin_mes, gratis.historial_meses) == (
+        10,
+        4,
+        100,
+        3,
+    )
+    assert gratis.onboarding_conversacional and gratis.abastin_permanente
+    assert not any(
+        (
+            gratis.red_multisucursal,
+            gratis.conectores,
+            gratis.canales_mensajeria,
+            gratis.cobro_en_linea,
+            gratis.portal_b2b,
+            gratis.envio_pedidos_proveedor,
+            gratis.avisos_externos,
+        )
     )
     assert (
         pago.limite_sucursales,
@@ -49,8 +66,10 @@ def test_planes_sembrados(conexion_migrada) -> None:
         and pago.conectores  # 20-11-2026: Premium integra el sistema de ventas del cliente (conectores)
         and not any((pago.onboarding_conversacional, pago.cobro_en_linea, pago.portal_b2b))
     )
+    assert pago.envio_pedidos_proveedor and pago.avisos_externos and pago.limite_cargas_mes is None
     corporativo = plan_vigente(conexion_migrada, "corporativo")
     assert corporativo.portal_b2b and corporativo.canales_mensajeria and corporativo.conectores
+    assert corporativo.envio_pedidos_proveedor and corporativo.avisos_externos and corporativo.historial_meses is None
 
 
 @pytest.mark.bd

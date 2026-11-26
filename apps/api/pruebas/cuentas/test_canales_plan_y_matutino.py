@@ -128,8 +128,11 @@ def test_tope_de_ia_desde_plataforma_con_permisos_y_auditoria(cuentas: Any) -> N
         _put_tope(cuentas, cuerpo | {"ia_tope_mensual_usd": original, "motivo": "Vuelve"}, cab_f)
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_avisa_al_80_y_al_100_por_ciento_una_vez(cuentas: Any) -> None:
+    cuentas.fijar_tope_ia_de_gratis("2.00")  # la prueba se escribió con el tope de 2 USD (hoy Gratis tiene 5)
     admin = cuentas.persona("tope.avisos@abasto.test")
     empresa = cuentas.empresa(admin, "Tope Avisos")  # Gratis: 2 USD
     cab = cuentas.cabeceras(admin, empresa)

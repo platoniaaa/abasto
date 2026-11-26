@@ -9,13 +9,14 @@ TODO(definitiva): la red del plan Pago por regla única (RF-MOT-111: compra por 
 en la API sobre estas filas (`abasto_motor.red`); `cantidades.compra_por_escalon` ya calcula el escalón.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
 from abasto_motor.arbol import (
     CONTRA_PEDIDO,
+    MOTIVO_FUERA_DEL_PLAN,
     Asignada,
     Configuracion,
     EntradaFila,
@@ -44,7 +45,7 @@ from abasto_motor.demanda import (
     media_y_sigma,
     primera_disponibilidad,
 )
-from abasto_motor.explicacion import explicar
+from abasto_motor.explicacion import PASOS_DETALLE, explicar
 from abasto_motor.plazo import plazo_medido, plazo_vigente
 
 
@@ -64,6 +65,11 @@ class Proveedor:
     plazos_observados: Mapping[str, Sequence[float]] = field(default_factory=dict)
     """Sucursal → LT_oc de sus OC con recepciones, en días hábiles de esa sucursal."""
     edades_abiertas: Mapping[str, Sequence[int]] = field(default_factory=dict)
+    envios_oc: Mapping[str, Sequence[date]] = field(default_factory=dict)
+    """Sucursal → fechas de envío de sus OC de los últimos 6 meses: la frecuencia con que se le pide de verdad (confianza T3)."""
+    plazos_fechados: Mapping[str, Sequence[tuple[date, float]]] = field(default_factory=dict)
+    """Sucursal → (fecha de la última recepción, LT_oc) de cada OC medida: la prueba con el pasado (confianza T5) usa solo los
+    plazos medidos hasta cada día, sin mirar el futuro."""
 
 
 @dataclass(frozen=True)
@@ -116,12 +122,32 @@ def _ultima_venta(historia: HistoriaDia) -> date | None:
     return max((d for d, q in historia.ventas_base.items() if q > 0), default=None)
 
 
-def calcular(entrada: Entrada) -> list[dict[str, Any]]:
-    """Una fila por ítem, en el orden de los ítems."""
+@dataclass(frozen=True)
+class Preparada:
+    """Un ítem listo para el árbol: su `EntradaFila` y los campos que la fila suma después (proveedor, serie, censura...)."""
+
+    item: Item
+    entrada_fila: EntradaFila
+    extra: dict[str, Any]
+
+
+def preparar(
+    entrada: Entrada,
+    incluir: Callable[[Item], bool] | None = None,
+    clases_valor: Mapping[str, str] | None = None,
+) -> list[Preparada]:
+    """Etapas 2 a 15 hasta la `EntradaFila` de cada ítem, en el orden de los ítems.
+
+    La clase de valor se mide siempre con todos los ítems (es de la red, RF-MOT-041); `incluir` solo elige de qué ítems se
+    arma la `EntradaFila` (la vista previa de modelos de confianza T4 no arma las de toda la empresa). Con `clases_valor` ya
+    medidas (la prueba con el pasado de confianza T5 las fija al inicio), no se depura la demanda de los ítems no incluidos.
+    """
     d = entrada.fecha_datos
     cfg = entrada.configuracion
     previos: list[dict[str, Any]] = []
     for item in entrada.items:
+        if clases_valor is not None and incluir is not None and not incluir(item):
+            continue
         cal = entrada.calendarios.get(item.sucursal_id, Calendario())
         primera = primera_disponibilidad(item.historia)
         demanda = depurar(cal, item.historia, d, primera, entrada.demanda)
@@ -144,10 +170,12 @@ def calcular(entrada: Entrada) -> list[dict[str, Any]]:
             continue
         codigos[item.producto_id] = item.codigo
         pesos[item.producto_id] = pesos.get(item.producto_id, 0.0) + (item.costo or 0.0) * sum(m.d for m in p["meses12"])
-    valor = clases_de_valor(pesos, codigos)
-    filas: list[dict[str, Any]] = []
+    valor = dict(clases_valor) if clases_valor is not None else clases_de_valor(pesos, codigos)
+    preparadas: list[Preparada] = []
     for p in previos:
         item, cal, demanda = p["item"], p["cal"], p["demanda"]
+        if incluir is not None and not incluir(item):
+            continue
         h_anio = cal.h_anio(d)
         h_medio = h_anio / 12
         frec = frecuencia(p["meses12"])
@@ -198,6 +226,16 @@ def calcular(entrada: Entrada) -> list[dict[str, Any]]:
         desde12 = d - timedelta(days=365)
         lineas = [q for f, q in item.historia.ventas_base.items() if q > 0 and f > desde12]
         compra = datos_de_compra(item.factor, item.multiplo, item.moq, item.unidad_compra)
+        desde_historia = max(entrada.inicio_historia, p["primera"]) if entrada.inicio_historia and p["primera"] else None
+        politica = item.politica or (
+            resolver_politica(item.asignadas, segmento(frec.clase, valor.get(item.producto_id), item.es_critico))
+            if item.asignadas
+            else None
+        )
+        minimo_producto = (
+            politica is not None and politica.minimo_fijo is not None
+            and politica.origen_modo in ("producto", "producto_sucursal")
+        )  # fmt: skip
         fila_entrada = EntradaFila(
             producto_id=item.producto_id,
             sucursal_id=item.sucursal_id,
@@ -239,46 +277,53 @@ def calcular(entrada: Entrada) -> list[dict[str, Any]]:
             temporada=temporada,
             historia_meses=e.historia_meses,
             fraccion_quiebre=demanda.reconstruccion.fraccion_quiebre,
-            politica=item.politica
-            or (
-                resolver_politica(item.asignadas, segmento(frec.clase, valor.get(item.producto_id), item.es_critico))
-                if item.asignadas
-                else None
-            ),
+            politica=politica,
             piso=item.piso,
             banderas_entrada=tuple(banderas),
+            historia_dias=(d - desde_historia).days if desde_historia else 0,
+            mes_mayor_unidades=max((m.d for m in p["meses12"]), default=0.0),
+            dias_habiles_tope_cobertura=float(cal.dh(d, d + timedelta(days=cfg.tope_cobertura_dias_corridos))),
+            fijado_por_persona=bool(item.piso) or bool(politica and politica.piso) or minimo_producto,
         )
-        fila = calcular_fila(fila_entrada, cfg)
-        fila.update(
-            {
-                "proveedor_id": item.proveedor_id,
-                "proveedor": prov.nombre if prov else None,
-                "proximo_dia_pedido": rev.o1,
-                "siguiente_dia_pedido": rev.o2,
-                "h_medio": h_medio,
-                "h_anio": h_anio,
-                "serie": [(m.etiqueta, m.x, m.x_w, m.censurado) for m in demanda.meses[-12:]],
-                "dias_censurados_ventana": demanda.reconstruccion.n_censurados,
-                "ventana_censura": demanda.reconstruccion.ventana,
-                "tasa_censura": demanda.reconstruccion.tasa,
-                "unidades_reconstruidas": demanda.reconstruccion.unidades,
-                "unidades_especiales": sum(m.especiales for m in demanda.meses[-12:]),
-                "recortados": list(demanda.winsor.recortados),
-                "tope_winsor": demanda.winsor.tope,
-                "meses_media": ms.meses_media,
-                "meses_sigma": ms.meses_sigma,
-                "ic_estacional": p["est"].ic,
-                "temporada": p["est"].temporada,
-                "costo_compra": item.costo_compra,
-                "vida_util_dias_corridos": item.vida_util_dias_corridos,
-                "nombre_sucursal": entrada.nombres_sucursal.get(item.sucursal_id),
-            }
-        )
+        extra: dict[str, Any] = {
+            "proveedor_id": item.proveedor_id,
+            "proveedor": prov.nombre if prov else None,
+            "proximo_dia_pedido": rev.o1,
+            "siguiente_dia_pedido": rev.o2,
+            "h_medio": h_medio,
+            "h_anio": h_anio,
+            "serie": [(m.etiqueta, m.x, m.x_w, m.censurado) for m in demanda.meses[-12:]],
+            "dias_censurados_ventana": demanda.reconstruccion.n_censurados,
+            "ventana_censura": demanda.reconstruccion.ventana,
+            "tasa_censura": demanda.reconstruccion.tasa,
+            "unidades_reconstruidas": demanda.reconstruccion.unidades,
+            "unidades_especiales": sum(m.especiales for m in demanda.meses[-12:]),
+            "recortados": list(demanda.winsor.recortados),
+            "tope_winsor": demanda.winsor.tope,
+            "meses_media": ms.meses_media,
+            "meses_sigma": ms.meses_sigma,
+            "ic_estacional": p["est"].ic,
+            "temporada": p["est"].temporada,
+            "costo_compra": item.costo_compra,
+            "vida_util_dias_corridos": item.vida_util_dias_corridos,
+            "nombre_sucursal": entrada.nombres_sucursal.get(item.sucursal_id),
+        }
+        preparadas.append(Preparada(item, fila_entrada, extra))
+    return preparadas
+
+
+def calcular(entrada: Entrada) -> list[dict[str, Any]]:
+    """Una fila por ítem, en el orden de los ítems."""
+    filas: list[dict[str, Any]] = []
+    for p in preparar(entrada):
+        fila = calcular_fila(p.entrada_fila, entrada.configuracion)
+        fila.update(p.extra)
         filas.append(fila)
     aplicar_monto_minimo(filas, entrada)
     for fila in filas:
         fila["explicacion_pasos"] = explicar(fila)
-        fila["explicacion"] = [paso["texto"] for paso in fila["explicacion_pasos"]]
+        # Los pasos de detalle (fórmula y datos usados, confianza T4) van a la pantalla, no al texto corrido de la explicación.
+        fila["explicacion"] = [paso["texto"] for paso in fila["explicacion_pasos"] if paso["codigo_paso"] not in PASOS_DETALLE]
     return filas
 
 
@@ -304,7 +349,8 @@ def aplicar_monto_minimo(filas: list[dict[str, Any]], entrada: Entrada) -> None:
             candidato = (
                 f["clase_frecuencia"] in ("F-A", "F-B") and f["patron_demanda"] == PATRON_REGULAR
                 and f["paso_arbol"] in (7, 8) and f["modo"] != CONTRA_PEDIDO and "MOQ_EXCESIVO" not in f["banderas"]
-                and f["stock"] is not None
+                and f["stock"] is not None and not f.get("es_referencial")
+                and f["motivo"] != MOTIVO_FUERA_DEL_PLAN
             )  # fmt: skip
             lineas.append(
                 LineaProveedor(
@@ -322,6 +368,7 @@ def aplicar_monto_minimo(filas: list[dict[str, Any]], entrada: Entrada) -> None:
                     moq=f["minimo"],
                     es_candidato=candidato,
                     n_vida=n_vida,
+                    tope=f.get("tope_unidades"),
                 )  # fmt: skip
             )
         r = relleno_monto_minimo(

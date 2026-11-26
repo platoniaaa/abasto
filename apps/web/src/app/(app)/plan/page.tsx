@@ -6,7 +6,8 @@ import { Fragment } from "react";
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { AVISO_PILOTO_PLAN, mensajeContratado } from "../../../lib/piloto";
-import { type CodigoPlan, NOMBRE_PLAN, type Precios, diasRestantes, textoPrecio } from "../../../lib/planes";
+import type { Cupo } from "../../../lib/entrada";
+import { type CodigoPlan, NOMBRE_PLAN, PREMIUM_AGREGA, type Precios, textoPrecio } from "../../../lib/planes";
 import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
 
 type Solicitud = { id: string; estado: string; plan_codigo: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
@@ -25,12 +26,12 @@ type Plan = {
   plan_codigo: string;
   codigo_asignado: string | null;
   por_integracion: boolean;
-  limites: Record<string, number>;
+  limites: Record<string, number | null>;
   uso: Record<string, number> | null;
+  /** Los siete límites suaves con su uso (Gratis para siempre, 25-11-2026). */
+  cupos?: Cupo[];
   solicitud_abierta: Solicitud | null;
   puede_pedir_pago: boolean;
-  prueba_vence_en: string | null;
-  prueba_vencida: boolean;
   planes_elegibles: PlanElegible[];
   precios: Precios | null;
   enlace_agenda: string | null;
@@ -93,11 +94,15 @@ async function decidir(id: string, revision: number, paso: "autorizar" | "rechaz
   volver(await llamarApi(`/api/v1/accesos_soporte/${id}/${paso}`, { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() }), listo);
 }
 
-const RECURSOS: [string, string][] = [
-  ["limite_sucursales", "Sucursales activas"],
-  ["limite_usuarios", "Usuarios"],
-  ["limite_productos", "Productos"],
-];
+const CUPOS: Record<Cupo["clave"], string> = {
+  limite_sucursales: "Sucursales activas",
+  limite_usuarios: "Usuarios",
+  limite_productos: "Productos",
+  limite_proveedores: "Proveedores",
+  limite_cargas_mes: "Cargas de Excel este mes",
+  limite_mensajes_abastin_mes: "Mensajes con Abastín este mes",
+  historial_meses: "Meses de historial",
+};
 
 /** "Plan y uso" con la solicitud de Pago (01 RF-PLAT-065, 070, 071) y "Seguridad › Acceso de soporte" (RF-PLAT-090). */
 export default async function PlanYSoporte({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
@@ -115,8 +120,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
           <h1>Plan y soporte</h1>
           <p className="sec sin-margen">
             Plan {NOMBRE_PLAN[plan.codigo_asignado ?? ""] ?? plan.codigo_asignado}
-            {plan.prueba_vence_en && !plan.prueba_vencida && ` · tu prueba dura hasta el ${fecha(plan.prueba_vence_en)} (${diasRestantes(plan.prueba_vence_en)} días)`}
-            {plan.prueba_vencida && " · tu prueba terminó: elige un plan para seguir cambiando datos"}
+            {["gratis", "prueba"].includes(plan.codigo_asignado ?? "") && " · gratis para siempre, sin fecha de término"}
             {plan.por_integracion && ` · estamos configurando tu cuenta: ya tienes las funciones de ${NOMBRE_PLAN[plan.plan_codigo] ?? plan.plan_codigo}`}
           </p>
         </div>
@@ -132,17 +136,23 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         </div>
       )}
       <section className="tarjeta mb" aria-labelledby="t-uso">
-        <h2 id="t-uso">Uso</h2>
+        <h2 id="t-uso">Lo que usas</h2>
         <dl className="dato-lista">
-          {RECURSOS.map(([clave, nombre]) => (
-            <Fragment key={clave}>
-              <dt>{nombre}</dt>
+          {(plan.cupos ?? []).map((c) => (
+            <Fragment key={c.clave}>
+              <dt>{CUPOS[c.clave]}</dt>
               <dd>
-                {plan.uso?.[clave]?.toLocaleString("es-CL") ?? "—"} de {plan.limites[clave]?.toLocaleString("es-CL")}
+                {c.limite === null ? `${c.usado.toLocaleString("es-CL")} (sin límite)` : `${c.usado.toLocaleString("es-CL")} de ${c.limite.toLocaleString("es-CL")}`}
+                {c.alcanzado && c.texto && <span className="sec"> · {c.texto}</span>}
               </dd>
             </Fragment>
           ))}
         </dl>
+        <p className="sec sin-margen">Al llegar a un límite no se borra nada y lo esencial sigue funcionando: tus sugerencias, órdenes y stock.</p>
+      </section>
+      <section className="tarjeta mb" aria-labelledby="t-premium">
+        <h2 id="t-premium">Lo que agrega Premium</h2>
+        <p className="sin-margen">{PREMIUM_AGREGA}</p>
       </section>
       <section className="tarjeta mb" aria-labelledby="t-pago">
         <h2 id="t-pago">Elige tu plan</h2>

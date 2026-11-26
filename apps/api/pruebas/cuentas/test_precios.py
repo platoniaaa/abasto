@@ -35,7 +35,7 @@ def test_precios_desde_configuracion_y_solo_el_fundador_los_cambia(cuentas: Any)
     )
     assert publico.json()["precios"]["iva_incluido"] is False
     assert "transferencia_datos" not in publico.json()
-    assert publico.json()["prueba_dias"] == 30  # los días que ofrece la bienvenida de /crear-empresa
+    assert publico.json()["prueba_dias"] is None  # Gratis para siempre (25-11-2026): ya no hay días de prueba
 
     _, cab = _empresa(cuentas, "Precios Uno", "precios1@abasto.test")
     assert _put(cuentas, PRECIOS, cab).status_code == 403

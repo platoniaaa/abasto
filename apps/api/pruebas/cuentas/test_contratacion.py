@@ -105,7 +105,7 @@ def test_premium_y_corporativo_piden_puesta_en_marcha_y_siguen_la_integracion(cu
     assert hecha["condiciones"]["puesta_en_marcha_a_pagar_uf"] == 0  # gratis con contrato anual
     if plan == "corporativo":
         assert hecha["condiciones"]["mensual_uf"] is None  # «a conversar» mientras el fundador no lo fije
-    assert _plan(cuentas, a) == "prueba"
+    assert _plan(cuentas, a) == "gratis"  # el alta deja Gratis para siempre (25-11-2026)
     cab_c = cuentas.cabeceras(fundador, con_clave=False)
     rev = cuentas.cliente.get("/api/v1/plataforma/agenda", headers=cab_c).json()["revision"]
     franjas = [{"dia_semana": d, "hora_inicio": "09:00", "hora_fin": "18:00"} for d in range(1, 8)]
@@ -307,7 +307,7 @@ def test_no_se_activa_con_datos_de_cuenta_a_medias(cuentas: Any) -> None:
     r = post("activar", _transferencia(150000))
     assert r.status_code == 422, r.text
     assert "Plataforma > Precios" in r.text and "banco" in r.text and "cuenta" in r.text
-    assert _plan(cuentas, a) == "prueba"
+    assert _plan(cuentas, a) == "gratis"  # el alta deja Gratis para siempre (25-11-2026)
 
 
 def test_datos_de_cuenta_que_sirven_para_transferir() -> None:

@@ -1,6 +1,6 @@
 // Tipos y textos del panel del fundador (B2). Las cifras son conteos y fechas: el panel nunca recibe datos comerciales.
 
-import { NOMBRE_PLAN, diasRestantes } from "./planes";
+import { NOMBRE_PLAN } from "./planes";
 
 export type EmpresaPanel = {
   id: string;
@@ -19,8 +19,8 @@ export type EmpresaPanel = {
   estado_antes_de_eliminar: string | null;
   revision: number;
   plan_codigo: string | null;
-  /** Término de la prueba (decisión del fundador, 17-11-2026); nulo si la empresa no está en prueba. */
-  prueba_vence_en: string | null;
+  /** Término de la antigua prueba, que ya no existe (25-11-2026): la API lo manda una versión más; la web no lo usa. */
+  prueba_vence_en?: string | null;
   productos: number | null;
   limite_productos: number | null;
   sucursales_activas: number | null;
@@ -163,10 +163,4 @@ export function haceDias(iso: string | null): string {
   const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
   return dias <= 0 ? "hoy" : dias === 1 ? "hace 1 día" : `hace ${dias} días`;
 }
-export const plan = (codigo: string | null) => NOMBRE_PLAN[codigo ?? "prueba"] ?? codigo ?? "Prueba";
-/** El estado de la prueba para el panel: días que quedan o "vencida", con la fecha de término. */
-export function estadoPrueba(venceEn: string | null): { texto: string; vencida: boolean } | null {
-  if (!venceEn) return null;
-  const dias = diasRestantes(venceEn);
-  return dias === 0 ? { texto: `Vencida el ${fecha(venceEn)}`, vencida: true } : { texto: `Vence el ${fecha(venceEn)} (${dias} días)`, vencida: false };
-}
+export const plan = (codigo: string | null) => NOMBRE_PLAN[codigo ?? "gratis"] ?? codigo ?? "Gratis";

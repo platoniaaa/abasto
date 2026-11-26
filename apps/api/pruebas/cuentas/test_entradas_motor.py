@@ -4,6 +4,7 @@ import json
 from typing import Any
 
 import pytest
+from cuentas.caso_a1 import HISTORIA_CORTA_PERMITIDA
 from cuentas.test_flujo_compra import _calcular, _empresa_con_datos
 
 
@@ -25,9 +26,9 @@ def test_politica_comprometido_y_version_de_configuracion(cuentas: Any) -> None:
     )
     cuentas.ejecutar(
         "INSERT INTO abasto.configuracion_motor (empresa_id, version, parametros, motivo) "
-        "VALUES (%(e)s, 2, %(j)s, 'cambio de prueba')",
+        "VALUES (%(e)s, 3, %(j)s, 'cambio de prueba')",
         e=empresa,
-        j=json.dumps({"poisson_lambda_max": 10}),
+        j=json.dumps({**HISTORIA_CORTA_PERMITIDA, "poisson_lambda_max": 10}),  # la 2 es la del caso A1
     )
     _calcular(cuentas, cab)
     con_politica = _fila(cuentas, cab)
@@ -38,7 +39,7 @@ def test_politica_comprometido_y_version_de_configuracion(cuentas: Any) -> None:
             "SELECT configuracion_version FROM abasto.corrida_motor WHERE empresa_id = %(e)s ORDER BY creado_en DESC LIMIT 1",
             e=empresa,
         )
-        == 2  # la versión 1 nace con la empresa (RF-MOT-140.CA1)
+        == 3  # la versión 1 nace con la empresa (RF-MOT-140.CA1) y la 2 es la del caso A1
     )
 
     cuentas.ejecutar(

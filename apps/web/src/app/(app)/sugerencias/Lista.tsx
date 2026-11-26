@@ -35,7 +35,26 @@ export type Sugerencia = {
   plazo_dias_habiles?: number | null;
   sugerido_unidades_compra?: number | null;
   unidad_compra?: string | null;
+  banda_historia?: BandaHistoria | null;
+  historia_meses?: number | null;
+  tope_aplicado?: "mes_mayor" | "cobertura" | null;
+  tope_unidades?: number | null;
+  cantidad_minima_posible?: number | null;
+  banderas?: string[];
+  producto_id?: string | null;
+  /** El modelo lo eligió la persona en el selector o en sus reglas (confianza T4). */
+  modelo_elegido_por_ti?: boolean;
 };
+
+export type BandaHistoria = "sin_datos" | "rojo" | "amarillo" | "verde";
+/** La etiqueta por historia de ventas (confianza T1); en verde y en corridas viejas (nula) no se muestra nada. */
+export const ETIQUETA_BANDA: Partial<Record<BandaHistoria, [string, string]>> = {
+  sin_datos: ["Sin datos", "rojo"],
+  rojo: ["Provisional", "rojo"],
+  amarillo: ["Sin temporada", "amarillo"],
+};
+export const LEYENDA_APROBACION = "Abasto sugiere, tú decides: nada se pide sin tu aprobación.";
+export const TEXTO_PROVISIONAL = "Entiendo que es provisional";
 
 const n = (v: number, d = 0) => v.toLocaleString("es-CL", { maximumFractionDigits: d });
 const clp = (v: number) => `$${Math.round(v).toLocaleString("es-CL")}`;
@@ -46,7 +65,9 @@ export type Semaforo = "riesgo" | "sobrestock" | "en_rango";
 export const semaforoDe = (s: Sugerencia): Semaforo => (s.es_riesgo_quiebre ? "riesgo" : s.exceso > 0 ? "sobrestock" : "en_rango");
 const TEXTO_SEMAFORO: Record<Semaforo, string> = { riesgo: "Riesgo de quiebre", sobrestock: "Sobrestock", en_rango: "En rango" };
 const COLOR_SEMAFORO: Record<Semaforo, string> = { riesgo: "rojo", sobrestock: "amarillo", en_rango: "verde" };
-const ordenable = (s: Sugerencia) => s.cantidad_final > 0 && s.proveedor !== null;
+const conCompra = (s: Sugerencia) => s.cantidad_final > 0 && s.proveedor !== null;
+/** Una sugerencia referencial entra a la orden solo si la persona marcó «Entiendo que es provisional». */
+export const ordenable = (s: Sugerencia, entendidas: ReadonlySet<string>) => conCompra(s) && (!s.es_referencial || entendidas.has(s.id));
 
 const AYUDAS: [string, string, boolean][] = [
   ["Proveedor", "A quién se le compra este producto para esta sucursal.", false],
@@ -61,13 +82,31 @@ const AYUDAS: [string, string, boolean][] = [
   ["Valor", "Lo que cuesta, sin IVA.", true],
 ];
 
-export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugerencia[]; filtro: string | undefined; puedeArmar: boolean }) {
+/** El enlace a «Cambiar modelo a estos {n}» con los productos de las filas elegidas (sin repetir los de varias sucursales). */
+export function enlaceModelos(sugerencias: Sugerencia[], elegidas: ReadonlySet<string>): { href: string; n: number } | null {
+  const ids = [...new Set(sugerencias.filter((s) => elegidas.has(s.id) && s.producto_id).map((s) => s.producto_id as string))];
+  if (ids.length === 0) return null;
+  return { href: `/sugerencias/modelos?${ids.map((id) => `p=${encodeURIComponent(id)}`).join("&")}`, n: ids.length };
+}
+
+export function Lista({
+  sugerencias,
+  filtro,
+  puedeArmar,
+  puedeCambiarModelo = false,
+}: {
+  sugerencias: Sugerencia[];
+  filtro: string | undefined;
+  puedeArmar: boolean;
+  puedeCambiarModelo?: boolean;
+}) {
   const [buscar, setBuscar] = useState("");
   const [proveedor, setProveedor] = useState("");
   const [soloCompra, setSoloCompra] = useState(filtro === undefined);
   const inicial = filtro === "riesgo" || filtro === "sobrestock" || filtro === "en_rango" ? filtro : "";
   const [semaforo, setSemaforo] = useState<Semaforo | "">(inicial);
   const [elegidas, setElegidas] = useState<Set<string>>(new Set());
+  const [entendidas, setEntendidas] = useState<Set<string>>(new Set());
   const proveedores = useMemo(() => [...new Set(sugerencias.map((s) => s.proveedor).filter((p) => p !== null))].sort(), [sugerencias]);
   const b = sinTildes(buscar.trim());
   const lista = sugerencias.filter((s) => {
@@ -76,7 +115,7 @@ export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugere
     if (soloCompra && s.cantidad_final <= 0) return false;
     return !semaforo || semaforoDe(s) === semaforo;
   });
-  const ordenables = lista.filter(ordenable);
+  const ordenables = lista.filter((s) => ordenable(s, entendidas));
   const todasElegidas = ordenables.length > 0 && ordenables.every((s) => elegidas.has(s.id));
   const marcar = (ids: string[], si: boolean) =>
     setElegidas((antes) => {
@@ -87,6 +126,27 @@ export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugere
       }
       return nuevas;
     });
+  const entender = (id: string, si: boolean) => {
+    setEntendidas((antes) => {
+      const nuevas = new Set(antes);
+      if (si) nuevas.add(id);
+      else nuevas.delete(id);
+      return nuevas;
+    });
+    if (!si) marcar([id], false);
+  };
+  const provisional = (s: Sugerencia) =>
+    s.es_referencial && conCompra(s) ? (
+      <label className="check sec">
+        <input type="checkbox" checked={entendidas.has(s.id)} onChange={(e) => entender(s.id, e.target.checked)} />
+        {TEXTO_PROVISIONAL}
+      </label>
+    ) : null;
+  const banda = (s: Sugerencia) => {
+    const etiqueta = s.banda_historia ? ETIQUETA_BANDA[s.banda_historia] : undefined;
+    return etiqueta ? <span className={`chip ${etiqueta[1]}`}>{etiqueta[0]}</span> : null;
+  };
+  const modelos = puedeCambiarModelo ? enlaceModelos(sugerencias, elegidas) : null;
   const valorElegido = sugerencias.filter((s) => elegidas.has(s.id)).reduce((t, s) => t + s.cantidad_final * (s.costo_unitario_clp ?? 0), 0);
   return (
     <>
@@ -120,11 +180,14 @@ export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugere
         {puedeArmar && (
           <form action={armarOrdenes} className="acciones-fila">
             {[...elegidas].map((id) => <input key={id} type="hidden" name="sugerencia" value={id} />)}
+            {[...elegidas].filter((id) => entendidas.has(id)).map((id) => <input key={`p-${id}`} type="hidden" name="provisional" value={id} />)}
             <span className="sec">{elegidas.size} elegidos · {clp(valorElegido)}</span>
             <button className="btn" type="submit" disabled={elegidas.size === 0}>Crear OC con los elegidos</button>
+            {modelos && <Link className="btn sec2" href={modelos.href}>Cambiar modelo a estos {modelos.n}</Link>}
           </form>
         )}
       </div>
+      <p className="sec">{LEYENDA_APROBACION}</p>
       {lista.length === 0 && <div className="tarjeta"><p className="sin-margen">No hay productos con estos filtros.</p></div>}
       {lista.length > 0 && (
         <>
@@ -152,13 +215,15 @@ export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugere
                   <tr key={s.id}>
                     {puedeArmar && (
                       <td>
-                        <input type="checkbox" aria-label={`Elegir ${s.descripcion ?? s.codigo}`} checked={elegidas.has(s.id)} disabled={!ordenable(s)} onChange={(e) => marcar([s.id], e.target.checked)} />
+                        <input type="checkbox" aria-label={`Elegir ${s.descripcion ?? s.codigo}`} checked={elegidas.has(s.id)} disabled={!ordenable(s, entendidas)} onChange={(e) => marcar([s.id], e.target.checked)} />
+                        {provisional(s)}
                       </td>
                     )}
                     <td className="prod">
                       <Link href={`/sugerencias/${s.id}`}>{s.descripcion ?? s.codigo}</Link>
                       <div className="cod">{s.codigo}</div>
-                      <span className={`chip ${COLOR_SEMAFORO[semaforoDe(s)]}`}>{TEXTO_SEMAFORO[semaforoDe(s)]}</span>
+                      <span className={`chip ${COLOR_SEMAFORO[semaforoDe(s)]}`}>{TEXTO_SEMAFORO[semaforoDe(s)]}</span> {banda(s)}
+                      {s.modelo_elegido_por_ti && <span className="chip">Modelo elegido por ti</span>}
                     </td>
                     <td>{s.proveedor ?? "Sin proveedor"}</td>
                     <td className="num">{n(Math.max(0, s.stock_fisico ?? 0))} u{(s.stock_fisico ?? 0) < 0 && <div className="sec">físico {n(s.stock_fisico ?? 0)} u</div>}</td>
@@ -181,11 +246,12 @@ export function Lista({ sugerencias, filtro, puedeArmar }: { sugerencias: Sugere
               <article className="tarjeta" key={s.id}>
                 {puedeArmar && (
                   <label className="check">
-                    <input type="checkbox" checked={elegidas.has(s.id)} disabled={!ordenable(s)} onChange={(e) => marcar([s.id], e.target.checked)} />
+                    <input type="checkbox" checked={elegidas.has(s.id)} disabled={!ordenable(s, entendidas)} onChange={(e) => marcar([s.id], e.target.checked)} />
                     Elegir
                   </label>
                 )}
-                <Link href={`/sugerencias/${s.id}`}><strong>{s.descripcion ?? s.codigo}</strong></Link>
+                {puedeArmar && provisional(s)}
+                <Link href={`/sugerencias/${s.id}`}><strong>{s.descripcion ?? s.codigo}</strong></Link> {banda(s)}
                 <div className="cod">{s.codigo} · {s.proveedor ?? "Sin proveedor"}</div>
                 <div className="fila-dato"><span>A comprar</span><strong>{n(s.cantidad_final)} u</strong></div>
                 <div className="fila-dato"><span>Valor</span><span>{s.cantidad_final > 0 ? clp(s.cantidad_final * (s.costo_unitario_clp ?? 0)) : "—"}</span></div>

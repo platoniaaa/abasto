@@ -19,6 +19,8 @@ export type Matutino = {
     porque: string | null;
   }[];
   texto: string;
+  /** Los lunes, la línea de lo que habrías ahorrado (ya va en `texto`), si la prueba con el pasado está en caché. */
+  ahorro?: string | null;
   canal: "app" | "correo" | "whatsapp" | "teams";
   hora: number | null;
   revisado_en: string | null;

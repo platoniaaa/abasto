@@ -67,16 +67,6 @@ export async function avanzarSolicitud(id: string, revision: number, paso: strin
   volver(destino, r, sinCola ? "Monto guardado. Intentamos avisar por correo a los Administradores: confirma con ellos que les llegó." : (LISTO[paso] ?? "Listo."));
 }
 
-/** Decisión del fundador del 17-11-2026: alarga la prueba de una empresa desde su término (o desde hoy si ya venció). */
-export async function extenderPrueba(empresaId: string, datos: FormData) {
-  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/prueba/extender`, {
-    metodo: "POST",
-    idempotencia: randomUUID(),
-    cuerpo: { dias: entero(datos, "dias"), motivo: texto(datos, "motivo") },
-  });
-  volver(`/plataforma/empresas/${empresaId}`, r, `Prueba extendida en ${texto(datos, "dias")} días.`);
-}
-
 export async function anotarSolicitud(id: string, revision: number, destino: string, datos: FormData) {
   const r = await llamarApi(`/api/v1/plataforma/solicitudes_plan_pago/${id}`, { metodo: "PATCH", cuerpo: { notas: texto(datos, "notas") }, revision });
   volver(destino, r, "Notas guardadas.");

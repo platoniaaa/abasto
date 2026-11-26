@@ -15,7 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from abasto_api.bd.adaptador import TODAS, ActorTipo, ContextoC7, RolContexto, sesion_de_empresa, sesion_de_plataforma
 from abasto_api.errores.base_datos import EMPRESA_ELIMINADA
-from abasto_api.planes import ClaveLimite, plan_efectivo
+from abasto_api.planes import (
+    CLAVES_QUE_SE_AVISAN,
+    ClaveLimite,
+    UsoNoDisponible,
+    Valor,
+    cupos_del_plan,
+    inicio_del_mes,
+    plan_efectivo,
+)
 
 _CONTEOS = text(
     """
@@ -50,12 +58,12 @@ _GUARDAR = text(
          limite_sucursales, membresias_activas, invitaciones_pendientes, usuarios, limite_usuarios, compradores_activos,
          encargados_activos, ultima_carga_aceptada_en, corridas_exitosas_7_dias_corridos, ultima_corrida_exitosa_en,
          ultima_corrida_fecha_datos, solicitud_plan_pago_estado, tiene_bodega_central, prueba_vence_en, whatsapp_conectados,
-         actualizado_en)
+         limite_alcanzado_mes, actualizado_en)
     VALUES (:plan_codigo, :estado, :empresa_creado_en, :ultima_actividad_en, :productos, :limite_productos, :sucursales_activas,
             :limite_sucursales, :membresias_activas, :invitaciones_pendientes, :usuarios, :limite_usuarios, :compradores_activos,
             :encargados_activos, :ultima_carga_aceptada_en, :corridas_exitosas_7_dias_corridos, :ultima_corrida_exitosa_en,
             :ultima_corrida_fecha_datos, :solicitud_plan_pago_estado, :tiene_bodega_central, :prueba_vence_en,
-            :whatsapp_conectados, now())
+            :whatsapp_conectados, :limite_alcanzado_mes, now())
     ON CONFLICT (empresa_id) DO UPDATE SET
         plan_codigo = EXCLUDED.plan_codigo, estado = EXCLUDED.estado, empresa_creado_en = EXCLUDED.empresa_creado_en,
         ultima_actividad_en = EXCLUDED.ultima_actividad_en, productos = EXCLUDED.productos,
@@ -69,10 +77,29 @@ _GUARDAR = text(
         ultima_corrida_fecha_datos = EXCLUDED.ultima_corrida_fecha_datos,
         solicitud_plan_pago_estado = EXCLUDED.solicitud_plan_pago_estado,
         tiene_bodega_central = EXCLUDED.tiene_bodega_central, prueba_vence_en = EXCLUDED.prueba_vence_en,
-        whatsapp_conectados = EXCLUDED.whatsapp_conectados, actualizado_en = now()
+        whatsapp_conectados = EXCLUDED.whatsapp_conectados,
+        limite_alcanzado_mes = coalesce(EXCLUDED.limite_alcanzado_mes, r.limite_alcanzado_mes), actualizado_en = now()
     """
 )
 _EMPRESAS = text("SELECT id FROM abasto.empresa WHERE estado <> 'eliminada' ORDER BY id")
+
+
+def _entero(valor: Valor) -> int:
+    """Sucursales, usuarios y productos son NOT NULL en `plan`; el resumen los guarda como enteros."""
+    if valor is None:
+        raise RuntimeError("Un límite de sucursales, usuarios o productos no puede ser nulo")
+    return int(valor)
+
+
+async def _mes_con_limite(sesion: AsyncSession) -> str | None:
+    """El mes en curso (`AAAA-MM`) si la empresa tiene alcanzado algún límite que deja algo en pausa (`CLAVES_QUE_SE_AVISAN`);
+    `None` si no. El resumen conserva el mes ya marcado aunque después baje del límite."""
+    try:
+        cupos = await cupos_del_plan(sesion)
+    except UsoNoDisponible:
+        return None
+    tocado = any(c.alcanzado for c in cupos if c.clave in CLAVES_QUE_SE_AVISAN)
+    return f"{inicio_del_mes():%Y-%m}" if tocado else None
 
 
 async def refrescar_resumen(sesion: AsyncSession) -> None:
@@ -88,10 +115,11 @@ async def refrescar_resumen(sesion: AsyncSession) -> None:
         {
             **conteos,
             "plan_codigo": efectivo.codigo_asignado or efectivo.codigo,
-            "limite_productos": int(efectivo.limites[ClaveLimite.LIMITE_PRODUCTOS]),
-            "limite_sucursales": int(efectivo.limites[ClaveLimite.LIMITE_SUCURSALES]),
-            "limite_usuarios": int(efectivo.limites[ClaveLimite.LIMITE_USUARIOS]),
+            "limite_productos": _entero(efectivo.limites[ClaveLimite.LIMITE_PRODUCTOS]),
+            "limite_sucursales": _entero(efectivo.limites[ClaveLimite.LIMITE_SUCURSALES]),
+            "limite_usuarios": _entero(efectivo.limites[ClaveLimite.LIMITE_USUARIOS]),
             "prueba_vence_en": efectivo.prueba_vence_en,
+            "limite_alcanzado_mes": await _mes_con_limite(sesion),
         },
     )
 

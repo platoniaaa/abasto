@@ -166,7 +166,40 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
         },
     )
     await _condiciones_de_pedido(sesion, filas)
+    await _ficha_desde_planilla(sesion, filas)
     return len(filas)
+
+
+async def _ficha_desde_planilla(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
+    """Costo de pedir, contacto, días de despacho y forma de envío (confianza T3): sin la columna, queda lo que tenía."""
+    campos = ("costo_pedir", "contacto", "telefono", "dias_despacho", "forma_envio")
+    con_dato = [f for f in filas if any(f.get(c) is not None for c in campos)]
+    if not con_dato:
+        return
+    await sesion.execute(
+        text(
+            """
+            UPDATE abasto.proveedor p SET
+                costo_flete_clp = coalesce(t.costo, p.costo_flete_clp),
+                contacto_nombre = coalesce(t.contacto, p.contacto_nombre),
+                contacto_telefono = coalesce(t.telefono, p.contacto_telefono),
+                dias_despacho = coalesce(CAST(t.despacho AS smallint[]), p.dias_despacho),
+                forma_envio = coalesce(t.forma, p.forma_envio)
+              FROM unnest(CAST(:codigos AS text[]), CAST(:costos AS numeric[]), CAST(:contactos AS text[]),
+                          CAST(:telefonos AS text[]), CAST(:despachos AS text[]), CAST(:formas AS text[]))
+                   AS t(codigo, costo, contacto, telefono, despacho, forma)
+             WHERE p.codigo = t.codigo AND p.eliminado_en IS NULL
+            """
+        ),
+        {
+            "codigos": [_codigo(f["codigo"]) for f in con_dato],
+            "costos": [f.get("costo_pedir") for f in con_dato],
+            "contactos": [f.get("contacto") for f in con_dato],
+            "telefonos": [f.get("telefono") for f in con_dato],
+            "despachos": [_arreglo_pg(f["dias_despacho"]) if f.get("dias_despacho") else None for f in con_dato],
+            "formas": [f.get("forma_envio") for f in con_dato],
+        },
+    )
 
 
 def _arreglo_pg(valores: tuple[int, ...]) -> str:
@@ -184,6 +217,7 @@ async def _condiciones_de_pedido(sesion: AsyncSession, filas: list[dict[str, Any
             """
             UPDATE abasto.proveedor p SET
                 monto_minimo_clp = coalesce(t.monto, p.monto_minimo_clp),
+                monto_minimo_respondido = p.monto_minimo_respondido OR t.monto IS NOT NULL,
                 dias_pedido = CASE WHEN t.con_dias THEN CAST(t.dias AS smallint[]) ELSE p.dias_pedido END,
                 cada_dias_habiles = CASE WHEN t.con_dias THEN t.cada ELSE p.cada_dias_habiles END
               FROM unnest(CAST(:codigos AS text[]), CAST(:montos AS numeric[]), CAST(:con_dias AS boolean[]),
@@ -554,7 +588,8 @@ _INSERTAR_RESULTADO = text(
          plazo_dias_habiles, fuente_plazo, revision_dias_habiles, espera_dias_habiles, proximo_dia_pedido, clase_frecuencia,
          clase_valor, patron_demanda, semaforo, es_referencial, paso_arbol, modo, variante, origen_politica, csl_objetivo,
          factor_seguridad, distribucion, quiebres_esperados_anio, fill_rate_estimado, sugerido_unidades_compra, factor_compra,
-         unidad_compra, redondeo_aplicado, cantidad_relleno, motivos, banderas, explicacion_pasos)
+         unidad_compra, redondeo_aplicado, cantidad_relleno, motivos, banderas, explicacion_pasos, banda_historia,
+         historia_meses, historia_dias_corridos, semaforo_motivos, tope_aplicado, tope_unidades)
     VALUES (:corrida_id, :producto_id, :sucursal_id, :proveedor_id, :dd, :sigma, :plazo_dias, :stock_fisico, :transito, :posicion,
             :stock_seguridad, :punto_pedido, :nivel_objetivo, :q_bruta, :sugerido, :moq, :multiplo, :costo, :riesgo,
             :dias_para_agotar, :exceso, :motivo, CAST(:explicacion AS text[]),
@@ -562,13 +597,14 @@ _INSERTAR_RESULTADO = text(
             :patron_demanda, :semaforo, :es_referencial, :paso_arbol, :modo, :variante, :origen_politica, :csl_objetivo,
             :factor_seguridad, :distribucion, :quiebres, :fill_rate, :sugerido_compra, :factor_compra, :unidad_compra,
             :redondeo_aplicado, :cantidad_relleno, CAST(:motivos AS text[]), CAST(:banderas AS text[]),
-            CAST(:explicacion_pasos AS jsonb))
+            CAST(:explicacion_pasos AS jsonb), :banda_historia, :historia_meses, :historia_dias,
+            CAST(:semaforo_motivos AS text[]), :tope_aplicado, :tope_unidades)
     """
 )
 
 
 FILAS_POR_INSERT: Final = 400
-"""Filas de resultado por sentencia: 400 × 50 columnas = 20.000 parámetros, bajo el tope de 65.535 del protocolo de
+"""Filas de resultado por sentencia: 400 × 56 columnas = 22.400 parámetros, bajo el tope de 65.535 del protocolo de
 PostgreSQL que aplica psycopg (el controlador de la API). Con asyncpg el tope sería 32.767: revisar si cambia el
 controlador."""
 
@@ -759,6 +795,12 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros, *, espera
                 "motivos": r["motivos"],
                 "banderas": r["banderas"],
                 "explicacion_pasos": json.dumps(_json(r["explicacion_pasos"]), ensure_ascii=False),
+                "banda_historia": r.get("banda_historia"),
+                "historia_meses": r.get("historia_meses"),
+                "historia_dias": r.get("historia_dias"),
+                "semaforo_motivos": r.get("semaforo_motivos"),
+                "tope_aplicado": r.get("tope_aplicado"),
+                "tope_unidades": _d(r.get("tope_unidades")),
             }
         )
     await insertar_resultados(sesion, filas)
@@ -781,12 +823,34 @@ _SUGERENCIAS = text(
            round(coalesce(a.cantidad, r.sugerido) * r.costo_unitario_clp) AS valor_clp,
            r.plazo_dias_habiles, r.modo, r.origen_politica, r.clase_frecuencia, r.clase_valor, r.csl_objetivo, r.semaforo,
            r.es_referencial,
-           r.sugerido_unidades_compra, r.unidad_compra, r.banderas, r.quiebres_esperados_anio
+           r.sugerido_unidades_compra, r.unidad_compra,
+           CASE WHEN a.cantidad > r.tope_unidades AND NOT 'TOPE_SUPERADO_POR_TI' = ANY(r.banderas)
+                THEN array_append(r.banderas, 'TOPE_SUPERADO_POR_TI') ELSE r.banderas END AS banderas,
+           r.quiebres_esperados_anio, r.banda_historia, r.historia_meses, r.tope_aplicado, r.tope_unidades,
+           CASE WHEN r.motivo IN ('COBERTURA_SOBRE_TOPE', 'TOPE_BAJO_MINIMO_PROVEEDOR') AND r.multiplo > 0
+                THEN ceil(r.moq / r.multiplo) * r.multiplo END AS cantidad_minima_posible,
+           r.producto_id, coalesce(pol.origen = 'usuario', false) AS modelo_elegido_por_ti,
+           pol.motivo AS motivo_politica, pol.actualizado_en AS politica_actualizada_en
       FROM abasto.resultado_motor r
       JOIN abasto.producto p ON p.id = r.producto_id
       JOIN abasto.sucursal s ON s.id = r.sucursal_id
       LEFT JOIN abasto.proveedor pv ON pv.id = r.proveedor_id
       LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id
+      -- La regla de la persona que fijó el modo (confianza T4): la del alcance que dice `origen_politica`.
+      LEFT JOIN LATERAL (
+          SELECT pa.origen, pa.motivo, pa.actualizado_en FROM abasto.politica_asignada pa
+           WHERE pa.eliminado_en IS NULL AND pa.modo IS NOT NULL
+             AND pa.alcance = split_part(r.origen_politica, '_', 1)
+             AND CASE WHEN right(r.origen_politica, 9) = '_sucursal' THEN pa.sucursal_id = r.sucursal_id
+                      ELSE pa.sucursal_id IS NULL END
+             AND CASE pa.alcance
+                     WHEN 'producto' THEN pa.producto_id = r.producto_id
+                     WHEN 'proveedor' THEN pa.proveedor_id = r.proveedor_id
+                     WHEN 'segmento' THEN pa.segmento_codigo = CASE WHEN p.es_critico THEN 'CRITICO'
+                         ELSE 'F' || right(r.clase_frecuencia, 1) || '_V' || right(coalesce(r.clase_valor, 'V-C'), 1) END
+                     ELSE true END
+           LIMIT 1
+      ) pol ON r.origen_politica IS NOT NULL AND r.origen_politica <> 'arbol'
      WHERE r.corrida_id = :corrida
      ORDER BY r.es_riesgo_quiebre DESC, coalesce(a.cantidad, r.sugerido) * coalesce(r.costo_unitario_clp, 0) DESC,
               p.codigo, s.nombre
@@ -818,6 +882,14 @@ async def sugerencia(sesion: AsyncSession, corrida_id: UUID, resultado_id: UUID)
     return (await sesion.execute(_SUGERENCIA, {"corrida": corrida_id, "id": resultado_id})).first()
 
 
+async def pasos_de_explicacion(sesion: AsyncSession, resultado_id: UUID) -> list[dict[str, Any]]:
+    """Los pasos de la explicación de una sugerencia, con la fórmula y los datos usados (confianza T4)."""
+    pasos = (
+        await sesion.execute(text("SELECT explicacion_pasos FROM abasto.resultado_motor WHERE id = :id"), {"id": resultado_id})
+    ).scalar_one_or_none()
+    return list(pasos or [])
+
+
 async def ajustar(sesion: AsyncSession, resultado_id: UUID, cantidad: Decimal, motivo: str) -> None:
     existe = (await sesion.execute(text("SELECT 1 FROM abasto.resultado_motor WHERE id = :id"), {"id": resultado_id})).first()
     if existe is None:
@@ -836,7 +908,7 @@ async def ajustar(sesion: AsyncSession, resultado_id: UUID, cantidad: Decimal, m
 _LINEAS_A_ORDENAR = text(
     """
     SELECT r.id, r.producto_id, r.sucursal_id, r.proveedor_id, r.sugerido, coalesce(r.costo_unitario_clp, 0) AS costo,
-           coalesce(a.cantidad, r.sugerido) AS cantidad, a.motivo
+           coalesce(a.cantidad, r.sugerido) AS cantidad, a.motivo, r.es_referencial
       FROM abasto.resultado_motor r
       LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = r.id
      WHERE r.corrida_id = :corrida AND r.proveedor_id IS NOT NULL AND coalesce(a.cantidad, r.sugerido) > 0
@@ -845,10 +917,42 @@ _LINEAS_A_ORDENAR = text(
 )
 
 
-async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None = None, *, origen: str = "abasto") -> list[UUID]:
+_PROVISIONALES_CONFIRMADAS = text(
+    """
+    SELECT o.proveedor_id, o.sucursal_destino_id, l.producto_id
+      FROM abasto.orden_compra_linea l JOIN abasto.orden_compra o ON o.id = l.orden_compra_id
+     WHERE o.estado = 'borrador' AND o.origen = :origen AND l.provisional_entendida
+    """
+)
+_ORIGEN_ABASTIN: Final = "abastin"
+"""El de `comprador.ORIGEN_ABASTIN` (sin importarlo: comprador importa este módulo)."""
+MENSAJE_FALTA_PROVISIONAL: Final = "Marca «Entiendo que es provisional» para pedir este producto."
+
+
+@dataclass(frozen=True)
+class ResultadoArmado:
+    """Lo que dejó `armar_ordenes`: las órdenes tocadas y las sugerencias referenciales que quedaron fuera sin la marca."""
+
+    ordenes: list[UUID]
+    pendientes_provisional: list[UUID]
+
+
+async def armar_ordenes(
+    sesion: AsyncSession,
+    seleccion: Sequence[UUID] | None = None,
+    *,
+    origen: str = "abasto",
+    provisionales_entendidas: Sequence[UUID] = (),
+) -> ResultadoArmado:
     """Una orden en borrador por proveedor × sucursal (04 RF-COM-001).
 
-    Sin `seleccion`, toma todas las sugerencias con compra y rehace el borrador de cada par con la corrida vigente. Con
+    Una sugerencia referencial (semáforo rojo o historia `sin_datos`/`rojo`, confianza T1) entra solo si su id viene en
+    `provisionales_entendidas` (la persona marcó «Entiendo que es provisional»); si no, queda en `pendientes_provisional`.
+    Sin selección las referenciales nunca entran solas, y Abastín (`origen="abastin"`) nunca las marca. Si una persona elige
+    solo referenciales sin marcar, la respuesta es un error de validación con `MENSAJE_FALTA_PROVISIONAL`.
+
+    Sin `seleccion`, toma todas las sugerencias con compra y rehace el borrador de cada par con la corrida vigente (una
+    provisional que la persona ya marcó en ese borrador se conserva con la cantidad vigente). Con
     `seleccion` (ids de sugerencias), solo agrega o actualiza esas líneas en el borrador del par y deja las demás como están.
     `origen` separa los borradores de una persona (`abasto`) de los que propone Abastín (`abastin`, 05 RF-ABA-140): cada uno
     rehace solo los suyos. Las cantidades y los costos salen siempre de `resultado_motor` y de `ajuste_manual`.
@@ -861,6 +965,15 @@ async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None =
     filas = (await sesion.execute(_LINEAS_A_ORDENAR, {"corrida": corrida.id, "ids": ids})).all()
     if seleccion is not None and not filas:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige al menos un producto con cantidad a comprar y proveedor.")
+    entendidas = set() if origen == _ORIGEN_ABASTIN else set(provisionales_entendidas)
+    if seleccion is None and origen != _ORIGEN_ABASTIN:
+        # Rehacer el borrador no borra una provisional que la persona ya confirmó con «Entiendo que es provisional».
+        ya = {tuple(x) for x in (await sesion.execute(_PROVISIONALES_CONFIRMADAS, {"origen": origen})).all()}
+        entendidas |= {x.id for x in filas if x.es_referencial and (x.proveedor_id, x.sucursal_id, x.producto_id) in ya}
+    pendientes = [x.id for x in filas if x.es_referencial and x.id not in entendidas]
+    filas = [x for x in filas if not x.es_referencial or x.id in entendidas]
+    if seleccion is not None and not filas and origen != _ORIGEN_ABASTIN:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=MENSAJE_FALTA_PROVISIONAL)
     for linea in filas:
         grupos.setdefault((linea.proveedor_id, linea.sucursal_id), []).append(linea)
     await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
@@ -895,12 +1008,12 @@ async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None =
                 """
                 INSERT INTO abasto.orden_compra_linea
                     (orden_compra_id, producto_id, cantidad, costo_unitario_clp, cantidad_sugerida, resultado_motor_id,
-                     motivo_cambio)
-                VALUES (:orden, :producto, :cantidad, :costo, :sugerido, :resultado, :motivo)
+                     motivo_cambio, provisional_entendida)
+                VALUES (:orden, :producto, :cantidad, :costo, :sugerido, :resultado, :motivo, :provisional)
                 ON CONFLICT (orden_compra_id, producto_id) DO UPDATE SET
                     cantidad = EXCLUDED.cantidad, costo_unitario_clp = EXCLUDED.costo_unitario_clp,
                     cantidad_sugerida = EXCLUDED.cantidad_sugerida, resultado_motor_id = EXCLUDED.resultado_motor_id,
-                    motivo_cambio = EXCLUDED.motivo_cambio
+                    motivo_cambio = EXCLUDED.motivo_cambio, provisional_entendida = EXCLUDED.provisional_entendida
                 """
             ),
             [
@@ -912,6 +1025,7 @@ async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None =
                     "sugerido": x.sugerido,
                     "resultado": x.id,
                     "motivo": x.motivo,
+                    "provisional": bool(x.es_referencial),
                 }
                 for x in lineas
             ],
@@ -927,7 +1041,7 @@ async def armar_ordenes(sesion: AsyncSession, seleccion: Sequence[UUID] | None =
             {"o": orden_id, "c": corrida.id},
         )
         creadas.append(orden_id)
-    return creadas
+    return ResultadoArmado(creadas, pendientes)
 
 
 _ORDENES = """
@@ -947,8 +1061,20 @@ _ORDENES = """
 """
 
 
-async def listar_ordenes(sesion: AsyncSession) -> Sequence[Any]:
-    return (await sesion.execute(text(_ORDENES + " ORDER BY o.numero DESC"))).all()
+ESTADOS_CERRADOS: Final = ("cerrada", "cerrada_con_faltante", "anulada")
+"""Las órdenes ya terminadas: las únicas que recorta el historial visible del plan gratis."""
+
+
+async def listar_ordenes(sesion: AsyncSession, desde: date | None = None) -> Sequence[Any]:
+    """Las órdenes, de la más nueva a la más vieja. Con `desde` (el historial visible del plan), las cerradas o anuladas antes
+    de ese día no se muestran; las abiertas se muestran siempre, aunque sean viejas. La base guarda todo."""
+    if desde is None:
+        return (await sesion.execute(text(_ORDENES + " ORDER BY o.numero DESC"))).all()
+    filtro = (
+        " WHERE o.estado NOT IN ('cerrada', 'cerrada_con_faltante', 'anulada') "
+        "OR coalesce(o.cerrada_en, o.actualizado_en)::date >= :desde ORDER BY o.numero DESC"
+    )
+    return (await sesion.execute(text(_ORDENES + filtro), {"desde": desde})).all()
 
 
 async def ver_orden(sesion: AsyncSession, orden_id: UUID) -> tuple[Any, Sequence[Any]]:

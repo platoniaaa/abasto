@@ -1,0 +1,26 @@
+[
+  {
+    "codigo": "gratis",
+    "nombre": "Gratis",
+    "limite_sucursales": 1,
+    "limite_usuarios": 2,
+    "limite_productos": 5000,
+    "ia_tope_mensual_usd": "5.00",
+    "red_multisucursal": false,
+    "abastin_permanente": true,
+    "conectores": false,
+    "canales_mensajeria": false,
+    "cobro_en_linea": false,
+    "onboarding_conversacional": true,
+    "portal_b2b": false,
+    "precio_mensual_clp": "0",
+    "limite_proveedores": 10,
+    "limite_cargas_mes": 4,
+    "limite_mensajes_abastin_mes": 100,
+    "historial_meses": 3,
+    "envio_pedidos_proveedor": false,
+    "avisos_externos": false,
+    "vigente_desde": "2026-11-25T11:00:00-03:00",
+    "motivo": "Gratis para siempre: límites suaves; Premium agrega envío al proveedor"
+  }
+]

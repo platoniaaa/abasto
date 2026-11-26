@@ -85,6 +85,8 @@ def revocar(base: UrlsBase, invitacion_id: UUID) -> None:
 
 
 @pytest.mark.bd
+# Atada a la cabeza: los valores sembrados de Gratis cambiaron a propósito (Gratis para siempre, 25-11-2026).
+@pytest.mark.cabeza_propia
 @pytest.mark.criterio("RF-PLAT-060.CA1", "RF-PLAT-060.CA3")
 async def test_catalogo_de_dos_planes_con_sus_valores_iniciales(entorno_c6: EntornoC6, abrir: Abrir) -> None:
     # Decisión del fundador del 17-11-2026: a Gratis y Pago se suman `prueba` y `una_sucursal` (Pago se llama "Multisucursal");
@@ -99,10 +101,18 @@ async def test_catalogo_de_dos_planes_con_sus_valores_iniciales(entorno_c6: Ento
             ClaveLimite.LIMITE_SUCURSALES: 1,
             ClaveLimite.LIMITE_USUARIOS: 2,
             ClaveLimite.LIMITE_PRODUCTOS: 5000,
-            ClaveLimite.IA_TOPE_MENSUAL_USD: Decimal("2.00"),
+            ClaveLimite.IA_TOPE_MENSUAL_USD: Decimal("5.00"),
+            ClaveLimite.LIMITE_PROVEEDORES: 10,
+            ClaveLimite.LIMITE_CARGAS_MES: 4,
+            ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES: 100,
+            ClaveLimite.HISTORIAL_MESES: 3,
         },
     )
-    assert {c for c, v in efectivo.funciones.items() if v} == {ClaveFuncion.ONBOARDING_CONVERSACIONAL}
+    # Gratis para siempre (25-11-2026): Abastín es parte del plan; enviar pedidos y los avisos externos son de Premium.
+    assert {c for c, v in efectivo.funciones.items() if v} == {
+        ClaveFuncion.ONBOARDING_CONVERSACIONAL,
+        ClaveFuncion.ABASTIN_PERMANENTE,
+    }
     pago = crear_empresa_c6(entorno_c6.base, solicitud="integrando")
     async with abrir(pago) as s:
         efectivo = await plan_efectivo(s)
@@ -112,17 +122,22 @@ async def test_catalogo_de_dos_planes_con_sus_valores_iniciales(entorno_c6: Ento
         efectivo.limites[ClaveLimite.LIMITE_PRODUCTOS],
         efectivo.limites[ClaveLimite.IA_TOPE_MENSUAL_USD],
     ) == (16, 30, 50000, Decimal("30.00"))
+    # Los límites nuevos en NULL son «sin límite» y no rompen `plan_efectivo`.
+    assert [efectivo.limites[c] for c in (ClaveLimite.LIMITE_CARGAS_MES, ClaveLimite.HISTORIAL_MESES)] == [None, None]
     # Desde e11008e (canales de Abastín por plan) Premium también trae los canales de mensajería (WhatsApp y Teams).
     assert {c for c, v in efectivo.funciones.items() if v} == {
         ClaveFuncion.RED_MULTISUCURSAL,
         ClaveFuncion.ABASTIN_PERMANENTE,
         ClaveFuncion.CANALES_MENSAJERIA,
         ClaveFuncion.CONECTORES,  # 20-11-2026: Premium integra el sistema de ventas del cliente
+        ClaveFuncion.ENVIO_PEDIDOS_PROVEEDOR,  # 25-11-2026: Abastín envía y carga los pedidos
+        ClaveFuncion.AVISOS_EXTERNOS,  # 25-11-2026: avisos por correo y WhatsApp
     }
-    assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'gratis' AND precio_mensual_clp = 0") == 1
-    # Cuatro versiones de Pago: la inicial, "Multisucursal" (17-11-2026), "Premium" (18-11-2026) y Premium con conectores
-    # (20-11-2026), todas sin precio de lista.
-    assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'pago' AND precio_mensual_clp IS NULL") == 4
+    # Dos versiones de Gratis, las dos a $0: la inicial y Gratis para siempre (25-11-2026).
+    assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'gratis' AND precio_mensual_clp = 0") == 2
+    # Cinco versiones de Pago: la inicial, "Multisucursal" (17-11-2026), "Premium" (18-11-2026), Premium con conectores
+    # (20-11-2026) y con envío al proveedor (25-11-2026), todas sin precio de lista.
+    assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'pago' AND precio_mensual_clp IS NULL") == 5
 
 
 @pytest.mark.bd
@@ -253,13 +268,12 @@ async def test_uso_de_usuarios(entorno_c6: EntornoC6, abrir: Abrir) -> None:
 
 
 @pytest.mark.bd
-async def test_productos_e_ia_cuentan_cero_en_b1(
-    entorno_c6: EntornoC6, abrir: Abrir
-) -> None:  # D32: B3 y B7 registran su contador
+async def test_productos_cuentan_de_verdad_y_la_ia_por_b7(entorno_c6: EntornoC6, abrir: Abrir) -> None:
+    # Gratis para siempre (25-11-2026): productos deja `contador_cero` y cuenta los productos no eliminados.
     empresa = crear_empresa_c6(entorno_c6.base)
     async with abrir(empresa) as s:
         assert (await uso(s, ClaveLimite.LIMITE_PRODUCTOS), await uso(s, ClaveLimite.IA_TOPE_MENSUAL_USD)) == (0, 0)
-    assert CONTADORES[ClaveLimite.LIMITE_PRODUCTOS] is contador_cero
+    assert CONTADORES[ClaveLimite.LIMITE_PRODUCTOS] is not contador_cero
     with pytest.raises(ValueError, match="ya tiene contador"):
         registrar_contador(ClaveLimite.LIMITE_USUARIOS, contador_cero)
 

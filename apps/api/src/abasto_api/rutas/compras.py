@@ -12,17 +12,19 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from abasto_api import planes
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import hilos, indicadores, lector, ordenes, servicio
+from abasto_api.compras import ahorro, hilos, indicadores, lector, ordenes, servicio, simulacion
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.revision_fila import exigir_if_match
@@ -30,6 +32,7 @@ from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
 enrutador = APIRouter(tags=["compras"])
 
+TEXTO_RECALCULA = "Recalcula para ver el detalle completo."
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -109,6 +112,48 @@ class Sugerencia(BaseModel):
     unidad_compra: str | None = None
     banderas: list[str] = []
     quiebres_esperados_anio: float | None = None
+    banda_historia: str | None = None
+    """Historia mínima (confianza T1): `sin_datos`, `rojo`, `amarillo` o `verde`; nula en corridas anteriores."""
+    historia_meses: int | None = None
+    tope_aplicado: str | None = None
+    """El tope de seguridad que recortó la cantidad: `mes_mayor` o `cobertura`."""
+    tope_unidades: float | None = None
+    cantidad_minima_posible: float | None = None
+    """Cuando un tope dejó la sugerencia en 0 por el mínimo del proveedor: ese mínimo, para que la persona decida."""
+    producto_id: UUID | None = None
+    modelo_elegido_por_ti: bool = False
+    """El modo viene de una regla que guardó la persona (`politica_asignada.origen = 'usuario'`, confianza T4)."""
+
+
+class Formula(BaseModel):
+    simbolica: str
+    con_numeros: str
+
+
+class DatosUsados(BaseModel):
+    meses_ventas: int
+    dias_ventas: int
+    banda_historia: str
+    plazo_dias_habiles: float
+    fuente_plazo: str
+    fuente_plazo_texto: str
+    n_recepciones_plazo: int
+    stock: float | None
+    transito: float
+    comprometido: float
+    semaforo: str
+    semaforo_motivos: list[str]
+
+
+class PasoExplicacion(BaseModel):
+    codigo_paso: str
+    titulo: str
+    texto: str
+
+
+class PoliticaElegida(BaseModel):
+    motivo: str
+    fecha: date
 
 
 class VentaMes(BaseModel):
@@ -119,6 +164,16 @@ class VentaMes(BaseModel):
 class SugerenciaDetalle(BaseModel):
     sugerencia: Sugerencia
     ventas: list[VentaMes]
+    explicacion_pasos: list[PasoExplicacion] = []
+    formula: Formula | None = None
+    """«¿Por qué esta cantidad?» (confianza T4): la fórmula del modelo en símbolos y con los números del producto."""
+    datos_usados: DatosUsados | None = None
+    origen_politica: str | None = None
+    modelo_elegido_por_ti: bool = False
+    politica_elegida: PoliticaElegida | None = None
+    """Cuándo y por qué la persona eligió este modelo, si fue su decisión."""
+    detalle_incompleto: str | None = None
+    """En corridas anteriores a la fórmula: «Recalcula para ver el detalle completo.»"""
 
 
 class Corrida(BaseModel):
@@ -207,11 +262,15 @@ class OrdenDetalle(BaseModel):
 
 class OrdenesArmadas(BaseModel):
     ordenes: list[UUID]
+    pendientes_provisional: list[UUID] = []
+    """Sugerencias referenciales que no entraron porque falta marcar «Entiendo que es provisional»."""
 
 
 class ArmarEntrada(ModeloEntrada):
     sugerencia_ids: Annotated[list[UUID] | None, Field(max_length=5000)] = None
     """Las sugerencias que van a la orden; sin la lista, todas las que tienen compra (04 RF-COM-001)."""
+    provisionales_entendidas: Annotated[list[UUID], Field(max_length=5000)] = []
+    """Las sugerencias referenciales para las que la persona marcó «Entiendo que es provisional» (confianza T1)."""
 
 
 class LineaEntrada(ModeloEntrada):
@@ -349,9 +408,25 @@ async def ver_sugerencia(solicitud: Request, sugerencia_id: UUID) -> SugerenciaD
         fila = None if corrida is None else await servicio.sugerencia(sesion, corrida.id, sugerencia_id)
         if fila is None:
             raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
-        ventas = await indicadores.venta_mensual(sesion, sugerencia_id)
+        ventas = await indicadores.venta_mensual(sesion, sugerencia_id, await planes.desde_historial(sesion))
+        pasos = await servicio.pasos_de_explicacion(sesion, sugerencia_id)
+    detalle = {p.get("codigo_paso"): p.get("detalle") for p in pasos if isinstance(p, dict)}
+    formula, datos = detalle.get("FORMULA"), detalle.get("DATOS_USADOS")
+    elegida = None
+    if fila.modelo_elegido_por_ti and fila.politica_actualizada_en is not None:
+        elegida = PoliticaElegida(
+            motivo=fila.motivo_politica, fecha=fila.politica_actualizada_en.astimezone(ZONA_SANTIAGO).date()
+        )
     return SugerenciaDetalle(
-        sugerencia=Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo]), ventas=[VentaMes(**v) for v in ventas]
+        sugerencia=Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo]),
+        ventas=[VentaMes(**v) for v in ventas],
+        explicacion_pasos=[PasoExplicacion(**{k: p[k] for k in ("codigo_paso", "titulo", "texto")}) for p in pasos],
+        formula=Formula(**formula) if formula else None,
+        datos_usados=DatosUsados(**datos) if datos else None,
+        origen_politica=fila.origen_politica,
+        modelo_elegido_por_ti=bool(fila.modelo_elegido_por_ti),
+        politica_elegida=elegida,
+        detalle_incompleto=None if formula and datos else TEXTO_RECALCULA,
     )
 
 
@@ -375,8 +450,10 @@ async def ajustar(solicitud: Request, sugerencia_id: UUID, cuerpo: AjusteEntrada
 async def armar(solicitud: Request, cuerpo: ArmarEntrada | None = None) -> OrdenesArmadas:
     """Arma los borradores por proveedor y sucursal desde la corrida vigente, con todas las sugerencias o con las elegidas."""
     seleccion = None if cuerpo is None else cuerpo.sugerencia_ids
+    entendidas = [] if cuerpo is None else cuerpo.provisionales_entendidas
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        return OrdenesArmadas(ordenes=await servicio.armar_ordenes(sesion, seleccion))
+        armado = await servicio.armar_ordenes(sesion, seleccion, provisionales_entendidas=entendidas)
+    return OrdenesArmadas(ordenes=armado.ordenes, pendientes_provisional=armado.pendientes_provisional)
 
 
 def _resumen(fila: Any) -> OrdenResumen:
@@ -388,7 +465,7 @@ def _resumen(fila: Any) -> OrdenResumen:
 async def listar(solicitud: Request) -> list[OrdenResumen]:
     """Las órdenes de la empresa (el Encargado ve solo las de sus sucursales)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        return [_resumen(f) for f in await servicio.listar_ordenes(sesion)]
+        return [_resumen(f) for f in await servicio.listar_ordenes(sesion, await planes.desde_historial(sesion))]
 
 
 @enrutador.get("/ordenes/{orden_id}", response_model=OrdenDetalle, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
@@ -518,3 +595,104 @@ async def descargar_pdf(solicitud: Request, orden_id: UUID) -> Response:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         orden = await servicio.orden_para_documento(sesion, orden_id)
     return _adjunto(orden_a_pdf(orden), "application/pdf", f"orden_compra_{orden.numero}.pdf")
+
+
+# Prueba con el pasado (confianza T5)
+
+
+class ProductoSimulacion(BaseModel):
+    producto_id: str
+    sucursal_id: str
+    codigo: str
+    descripcion: str | None
+    sucursal: str | None
+    dias_quiebre_real: int | None
+    dias_quiebre_abasto: int
+    venta_perdida_abasto_unidades: float
+    inmovilizado_real_clp: int | None
+    inmovilizado_abasto_clp: int
+    pedidos_abasto: int
+    pedidos_reales: int | None
+    evaluable: bool
+    motivo_no_evaluable: str | None
+    texto_no_evaluable: str | None
+
+
+class SimulacionSalida(BaseModel):
+    titulo: str
+    meses: int
+    desde: date
+    hasta: date
+    suficiente: bool
+    texto_insuficiente: str | None
+    dias_quiebre_real: int
+    dias_quiebre_abasto: int
+    """Sobre los mismos productos que tienen días sin stock reales (`n_comparables_quiebre`)."""
+    inmovilizado_real_clp: int
+    inmovilizado_abasto_clp: int
+    """Promedio diario de stock × costo, sobre los productos con fotos (`n_comparables_inmovilizado`)."""
+    pedidos_reales: int | None
+    pedidos_abasto: int
+    texto_sin_pedidos: str | None
+    n_evaluables: int
+    n_total: int
+    n_comparables_quiebre: int
+    n_comparables_inmovilizado: int
+    destacados: list[ProductoSimulacion]
+    no_evaluables: list[ProductoSimulacion]
+    nota: str
+
+
+@enrutador.get("/simulacion", response_model=SimulacionSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_simulacion(solicitud: Request, meses: Annotated[int, Query(ge=1, le=12)] = 3) -> SimulacionSalida:
+    """«Si hubieras seguido a Abasto los últimos 3 meses»: la política simulada con las ventas reales, sin guardar nada."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        resultado = await simulacion.correr_simulacion(sesion, meses)
+        return SimulacionSalida(**await simulacion.salida(sesion, resultado, meses))
+
+
+# Lo que habrías ahorrado (confianza T6)
+
+
+class ParteAhorro(BaseModel):
+    parte: Literal["horas", "quiebres", "inmovilizado", "costo_pedidos"]
+    valor: float | None
+    formula: str
+    formula_con_numeros: str
+    origen: str
+    falta: Literal["historia", "fotos_stock", "costo_pedir", "frecuencia_actual"] | None
+    texto_falta: str | None
+    sin_ganancia: bool
+    """La prueba con el pasado dice que Abasto lo habría hecho peor: el ahorro queda en 0 y se dice."""
+    texto_sin_ganancia: str | None
+    provisional: bool
+
+
+class AhorroSalida(BaseModel):
+    disponible: bool
+    """Falso solo con `en_cache=true` si la prueba con el pasado no está calculada: la pantalla muestra el botón."""
+    horas_mes: float | None
+    minutos_por_producto: float | None
+    minutos_por_pedido: float | None
+    quiebres_evitados_dias: int | None
+    inmovilizado_liberado_clp: int | None
+    costo_pedidos_ahorro_anual_clp: int | None
+    partes_sin_dato: list[str]
+    partes: list[ParteAhorro]
+    desde: date | None
+    hasta: date | None
+    leyenda: str
+    nota: str
+
+
+@enrutador.get("/ahorro", response_model=AhorroSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_ahorro(solicitud: Request, en_cache: bool = False) -> AhorroSalida:
+    """Lo que habrías ahorrado con Abasto: horas, días sin stock evitados, plata parada y costo de pedir, por separado.
+
+    Con `en_cache=true` no corre la prueba con el pasado (tarda): usa la que ya esté calculada o responde `disponible=false`.
+    """
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        resultado = await ahorro.ahorro(sesion, calcular=not en_cache)
+        if resultado is None:
+            return AhorroSalida(**ahorro.sin_calcular())
+        return AhorroSalida(**ahorro.salida(*resultado))

@@ -29,6 +29,14 @@ class Plan(Base):
         CheckConstraint("codigo IN ('gratis', 'prueba', 'una_sucursal', 'pago', 'corporativo')", name="codigo_valido"),
         CheckConstraint("limite_sucursales >= 1 AND limite_usuarios >= 1 AND limite_productos >= 1", name="limites_minimos"),
         CheckConstraint("ia_tope_mensual_usd >= 0", name="ia_tope_no_negativo"),
+        # T2 de confianza (25-11-2026): los límites suaves de Gratis; NULL = sin límite (Premium y Corporativo).
+        CheckConstraint("limite_proveedores IS NULL OR limite_proveedores >= 0", name="limite_proveedores_no_negativo"),
+        CheckConstraint("limite_cargas_mes IS NULL OR limite_cargas_mes >= 0", name="limite_cargas_mes_no_negativo"),
+        CheckConstraint(
+            "limite_mensajes_abastin_mes IS NULL OR limite_mensajes_abastin_mes >= 0",
+            name="limite_mensajes_abastin_mes_no_negativo",
+        ),
+        CheckConstraint("historial_meses IS NULL OR historial_meses >= 0", name="historial_meses_no_negativo"),
         {"info": {"modulo": "plataforma"}},
     )
 
@@ -46,6 +54,12 @@ class Plan(Base):
     cobro_en_linea: Mapped[bool]
     onboarding_conversacional: Mapped[bool]
     portal_b2b: Mapped[bool] = mapped_column(server_default=text("false"))
+    limite_proveedores: Mapped[int | None] = mapped_column(Integer)
+    limite_cargas_mes: Mapped[int | None] = mapped_column(Integer)
+    limite_mensajes_abastin_mes: Mapped[int | None] = mapped_column(Integer)
+    historial_meses: Mapped[int | None] = mapped_column(Integer)
+    envio_pedidos_proveedor: Mapped[bool] = mapped_column(server_default=text("false"))
+    avisos_externos: Mapped[bool] = mapped_column(server_default=text("false"))
     precio_mensual_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
     vigente_desde: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True))
     motivo: Mapped[str | None] = mapped_column(Text)

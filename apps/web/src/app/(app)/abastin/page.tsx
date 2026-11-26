@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
-import { puedo } from "../../../lib/rol";
+import { textoBotonAprobar } from "../../../lib/planes";
+import { planIncluye, puedo } from "../../../lib/rol";
 
 import { ajustarLinea, aprobar, enviarCorreo, enviarSeguimiento, guardarCorreo, rechazar, revisarAhora } from "./acciones";
 import { ConfigAprobacionAbastin } from "./ConfigAprobacion";
@@ -22,7 +23,7 @@ const ESTADOS: Record<string, string> = {
   anulada: "Descartada",
 };
 
-type Permisos = { editar: boolean; aprobar: boolean; enviar: boolean; proveedores: boolean };
+type Permisos = { editar: boolean; aprobar: boolean; enviar: boolean; proveedores: boolean; enviaPedidos: boolean };
 
 function CorreoProveedor({ p, permisos }: { p: Propuesta; permisos: Permisos }) {
   if (!permisos.proveedores) {
@@ -134,7 +135,7 @@ function TarjetaPropuesta({ p, permisos }: { p: Propuesta; permisos: Permisos })
       <div className="acciones mt">
         {espera && permisos.aprobar && (
           <form action={aprobar.bind(null, p.id)}>
-            <button className="btn" type="submit">Dale, aprobar y enviar</button>
+            <button className="btn" type="submit">{textoBotonAprobar(permisos.enviaPedidos)}</button>
           </form>
         )}
         {espera && !permisos.aprobar && <p className="sec sin-margen">Solo un Administrador puede aprobarla.</p>}
@@ -250,7 +251,7 @@ function ActividadAbastin({ a }: { a: Actividad }) {
 
 export default async function AbastinPropone({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { error, ok } = await searchParams;
-  const [r, actividad, editar, aprobarOc, enviar, proveedores, empresa] = await Promise.all([
+  const [r, actividad, editar, aprobarOc, enviar, proveedores, empresa, enviaPedidos] = await Promise.all([
     llamarApi<Bandeja>("/api/v1/abastin/propuestas"),
     llamarApi<Actividad>("/api/v1/abastin/actividad"),
     puedo("ordenes_compra.editar"),
@@ -258,10 +259,11 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
     puedo("ordenes_compra.enviar"),
     puedo("proveedores.editar"),
     puedo("empresa.editar"),
+    planIncluye("envio_pedidos_proveedor"),
   ]);
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   const b = r.datos;
-  const permisos: Permisos = { editar, aprobar: aprobarOc, enviar, proveedores };
+  const permisos: Permisos = { editar, aprobar: aprobarOc, enviar, proveedores, enviaPedidos };
   const atrasadas = b.seguimiento.filter((s) => s.tipo === "atrasada");
   const hora = b.configuracion.hora;
   return (

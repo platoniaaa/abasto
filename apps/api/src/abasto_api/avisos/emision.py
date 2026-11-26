@@ -119,6 +119,13 @@ _INSERTAR = text(
 )
 
 
+async def _avisos_externos(sesion: AsyncSession) -> bool:
+    """`True` si el plan de la empresa del contexto manda los avisos no obligatorios por correo (Premium y Corporativo)."""
+    from abasto_api.planes import ClaveFuncion, funcion_habilitada  # noqa: PLC0415 -- planes importa este módulo
+
+    return await funcion_habilitada(sesion, ClaveFuncion.AVISOS_EXTERNOS)
+
+
 async def _escribir(sesion: AsyncSession, evento: str, contenido: ContenidoEvento, empresa_id: UUID) -> tuple[AvisoCreado, ...]:
     definicion = verificar_destinos(evento)
     destinatarios = await resolver_destinatarios(sesion, definicion, contenido, empresa_id)
@@ -126,9 +133,12 @@ async def _escribir(sesion: AsyncSession, evento: str, contenido: ContenidoEvent
         return ()
     filas = (await sesion.execute(_PREFERENCIAS, {"evento": evento, "usuarios": list(destinatarios)})).all()
     preferencias = {UUID(str(usuario)): bool(por_correo) for usuario, por_correo in filas}
+    # Gratis para siempre (25-11-2026): los avisos no obligatorios salen por correo solo con `avisos_externos` (Premium); en
+    # Gratis quedan en la bandeja. Los obligatorios (seguridad, cuenta, cobro) salen siempre.
+    externos = definicion.obligatorio or await _avisos_externos(sesion)
     creados: list[AvisoCreado] = []
     for usuario in destinatarios:  # ordenados por id: dos emisores a la vez toman los candados en el mismo orden
-        requiere = definicion.obligatorio or preferencias.get(usuario, definicion.correo_por_defecto)
+        requiere = definicion.obligatorio or (externos and preferencias.get(usuario, definicion.correo_por_defecto))
         push = evento in EVENTOS_PUSH and (definicion.obligatorio or preferencias.get(usuario, True))
         fila = (
             await sesion.execute(

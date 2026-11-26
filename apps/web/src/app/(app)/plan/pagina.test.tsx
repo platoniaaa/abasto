@@ -16,8 +16,6 @@ const PLAN = {
   uso: null,
   solicitud_abierta: null,
   puede_pedir_pago: false,
-  prueba_vence_en: null,
-  prueba_vencida: false,
   planes_elegibles: [],
   precios: null,
   enlace_agenda: null,
@@ -32,6 +30,43 @@ async function pagina(plan: object): Promise<string> {
   llamarApi.mockImplementation(async (ruta: string) => ({ ok: true, datos: ruta.endsWith("/plan") ? { ...PLAN, ...plan } : [] }));
   return renderToStaticMarkup(await PlanYSoporte({ searchParams: Promise.resolve({}) }));
 }
+
+describe("/plan con Gratis para siempre", () => {
+  beforeEach(() => {
+    llamarApi.mockReset();
+  });
+
+  it("muestra los siete límites con su uso, el texto del que se alcanzó y lo que agrega Premium, sin prueba", async () => {
+    const cupo = (clave: string, limite: number | null, usado: number, texto: string | null = null) => ({ clave, limite, usado, alcanzado: texto !== null, texto });
+    const html = await pagina({
+      plan_codigo: "gratis",
+      codigo_asignado: "gratis",
+      cupos: [
+        cupo("limite_sucursales", 1, 1),
+        cupo("limite_usuarios", 2, 1),
+        cupo("limite_productos", 5000, 120),
+        cupo("limite_proveedores", 10, 3),
+        cupo("limite_cargas_mes", 4, 4, "Ya usaste tus 4 cargas de este mes."),
+        cupo("limite_mensajes_abastin_mes", 100, 12),
+        cupo("historial_meses", 3, 2),
+      ],
+    });
+    for (const texto of ["Lo que usas", "Sucursales activas", "1 de 1", "120 de 5.000", "Proveedores", "3 de 10", "4 de 4", "12 de 100", "Meses de historial"]) {
+      expect(html).toContain(texto);
+    }
+    expect(html).toContain("Ya usaste tus 4 cargas de este mes.");
+    expect(html).toContain("Lo que agrega Premium");
+    expect(html).toContain("Abastín envía tus pedidos al proveedor");
+    expect(html).not.toContain("sus portales"); // el portal B2B es de Corporativo
+    expect(html).toContain("gratis para siempre, sin fecha de término");
+    expect(html).not.toMatch(/tu prueba/i);
+  });
+
+  it("en Premium los límites nuevos dicen «sin límite»", async () => {
+    const html = await pagina({ cupos: [{ clave: "limite_cargas_mes", limite: null, usado: 9, alcanzado: false, texto: null }] });
+    expect(html).toContain("9 (sin límite)");
+  });
+});
 
 describe("/plan con una transferencia por confirmar", () => {
   beforeEach(() => {

@@ -127,7 +127,8 @@ async def listar(solicitud: Request) -> RespuestaSucursales:
         filas = (await sesion.execute(aplicar(base, parametros, ESPECIFICACION_SUCURSALES, clave_hmac))).all()
         total = (await sesion.execute(consulta_total(base, parametros, ESPECIFICACION_SUCURSALES))).scalar_one()
         en_uso = int(await uso(sesion, ClaveLimite.LIMITE_SUCURSALES)) if ve_el_plan else None
-        tope = int(await limite(sesion, ClaveLimite.LIMITE_SUCURSALES)) if ve_el_plan else None
+        tope_plan = await limite(sesion, ClaveLimite.LIMITE_SUCURSALES) if ve_el_plan else None
+        tope = None if tope_plan is None else int(tope_plan)
     return RespuestaSucursales(
         datos=[SucursalSalida.model_validate(f._mapping) for f in filas_de_la_pagina(filas, parametros)],
         pagina=armar_pagina(filas, parametros, ESPECIFICACION_SUCURSALES, clave_hmac, int(total)),

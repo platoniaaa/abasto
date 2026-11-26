@@ -35,13 +35,25 @@ export type Analisis = {
   vista_previa: { fila: number; valores: Record<string, string> }[];
   lista_para_confirmar: boolean;
   opciones?: Partial<Opciones>;
+  /** Solo en ventas: los meses del archivo y los que tendrá la empresa sumando lo ya guardado (confianza T1). */
+  meses_archivo?: number;
+  meses_total?: number;
+  aviso_meses?: AvisoMeses;
+  aviso_meses_texto?: string;
 };
+export type AvisoMeses = "ideal" | "ok" | "sin_temporada" | "provisional" | "muy_corto";
+
+/** El aviso de meses de ventas: el texto lo arma la API (`aviso_meses_texto`), el mismo que repite Abastín. */
+export const avisoDeMeses = (a: Pick<Analisis, "aviso_meses_texto">): string | null => a.aviso_meses_texto ?? null;
 export type Resultado = { aceptada: boolean; filas_leidas: number; filas_guardadas: number; total_errores: number; errores: ErrorFila[]; resumen: string[] };
 export type EstadoCarga = {
   estado: "subiendo" | "analizando" | "lista" | "confirmando" | "confirmada" | "rechazada" | "descartada";
   analisis?: Analisis | null;
   resultado?: Resultado | null;
   mensaje_error?: string | null;
+  /** `false` con `aviso`: el plan gratis ya usó sus cargas del mes; el archivo quedó guardado esperando (25-11-2026). */
+  confirmada?: boolean;
+  aviso?: string | null;
 };
 export type Opciones = { hoja?: string; fila_encabezado?: number; mapeo: Record<string, string | null>; fusiones: { variantes: string[]; destino: string }[] };
 

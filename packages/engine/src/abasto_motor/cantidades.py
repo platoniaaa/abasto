@@ -146,6 +146,8 @@ class LineaProveedor:
     """A o B, regular, IP < S, fuera de los Pasos 1 a 6, no estacional fuera de ventana, sin MOQ_EXCESIVO."""
     n_vida: int | None = None
     """Días hábiles de la mitad de la vida útil, si tiene."""
+    tope: float | None = None
+    """El tope de seguridad de la línea (`tope_unidades` de T1): el relleno no lleva la línea sobre él."""
     relleno: float = field(default=0.0)
 
 
@@ -191,6 +193,8 @@ def relleno_monto_minimo(
         delta_max = piso_a_multiplo(x.dd * (x.plazo + tope_cobertura * x.revision) - x.ip - x.q, x.multiplo)
         if x.n_vida is not None:
             delta_max = min(delta_max, piso_a_multiplo(x.dd * x.n_vida - x.ip - x.q, x.multiplo))
+        if x.tope is not None:
+            delta_max = min(delta_max, piso_a_multiplo(x.tope - x.q, x.multiplo))
         delta = min(delta_max, techo_a_multiplo(g / x.costo, x.multiplo))
         if x.q == 0 and delta > 0:
             subido = techo_a_multiplo(max(delta, x.moq), x.multiplo)

@@ -1,7 +1,6 @@
-// Los planes que muestra la portada (00 §7.2, decisiones del fundador del 17-11-2026 y del 18-11-2026): una prueba de 30 días
-// con todo y, al terminarla, dos planes de pago con precio visible en UF + IVA. Los precios salen de `GET /api/v1/precios`
-// (clave `precios_planes` de `configuracion_plataforma`, que el fundador edita en el panel). La API manda con los límites.
-// Cambio del fundador del 18-11-2026: se ofrecen Gratis (la prueba), Premium (`pago`) y Corporativo. «1 sucursal» queda en la
+// Los planes que muestra la portada (decisión del fundador del 25-11-2026): Gratis para siempre, con límites suaves, y dos
+// planes de pago con precio visible en UF + IVA. Los precios salen de `GET /api/v1/precios` (clave `precios_planes` de
+// `configuracion_plataforma`, que el fundador edita en el panel). La API manda con los límites. «1 sucursal» queda en la
 // base sin ofrecerse. TODO(definitiva): volver a ofrecer «1 sucursal» si el fundador lo decide.
 // TODO(definitiva): leerlos del catálogo `plan` vigente (00 §5.1) a través de la API, en vez de repetirlos aquí.
 
@@ -15,12 +14,21 @@ export type PlanPublico = {
   accion: { texto: string; href: string };
 };
 
-/** La prueba: todo completo, sin medio de pago. Los días los fija `configuracion_plataforma.prueba_dias` en la API. */
-export const PRUEBA = {
-  titulo: "Prueba 30 días gratis",
-  detalle: "Con todo: varias sucursales, bodega central, traslados y Abastín. Sin tarjeta.",
-  accion: { texto: "Prueba 30 días gratis", href: "/registro" },
+/** Gratis para siempre (25-11-2026): sin medio de pago y sin fecha de término. Los límites los fija el plan en la API. */
+export const GRATIS = {
+  titulo: "Gratis para siempre",
+  detalle: "1 sucursal, 2 usuarios, 5.000 productos, 10 proveedores. Sin tarjeta y sin fecha de término.",
+  accion: { texto: "Crear cuenta gratis", href: "/registro" },
 } as const;
+
+/** Lo que Premium agrega a Gratis: lo que necesita integraciones o WhatsApp. */
+export const PREMIUM_AGREGA =
+  "Abastín envía tus pedidos al proveedor, WhatsApp, avisos por correo y WhatsApp, conexión con Bsale y Defontana, y sin tope de proveedores, cargas, mensajes ni historial.";
+
+/** El botón con que la persona aprueba una propuesta de Abastín: en Gratis solo aprueba (la persona envía la orden después). */
+export function textoBotonAprobar(enviaAlProveedor: boolean): string {
+  return enviaAlProveedor ? "Dale, aprobar y enviar" : "Dale, aprobar";
+}
 
 export const PLANES: readonly PlanPublico[] = [
   {
@@ -32,9 +40,9 @@ export const PLANES: readonly PlanPublico[] = [
       "Integración con tu sistema de ventas y stock en la puesta en marcha",
       "Aprobaciones por WhatsApp o Teams",
       "30 usuarios · hasta 50.000 productos",
-      "Abastín de forma permanente",
+      PREMIUM_AGREGA,
     ],
-    accion: { texto: "Prueba 30 días gratis", href: "/registro?plan=pago" },
+    accion: { texto: "Contratar", href: "/registro?plan=pago" },
   },
   {
     codigo: "corporativo",
@@ -45,7 +53,7 @@ export const PLANES: readonly PlanPublico[] = [
       "Carga de pedidos en los portales B2B de tus proveedores",
       "Puesta en marcha acompañada",
     ],
-    accion: { texto: "Prueba 30 días gratis", href: "/registro?plan=corporativo" },
+    accion: { texto: "Hablemos", href: "/registro?plan=corporativo" },
   },
 ];
 
@@ -79,11 +87,11 @@ export function textoPrecio(precios: Precios | null | undefined, codigo: CodigoP
 }
 
 export const NOMBRE_PLAN: Record<string, string> = {
+  gratis: "Gratis",
   prueba: "Gratis",
   una_sucursal: "1 sucursal",
   pago: "Premium",
   corporativo: "Corporativo",
-  gratis: "Gratis (anterior)",
 };
 
 /** El plan que alguien eligió en la portada, si es uno conocido. */
@@ -91,10 +99,6 @@ export function planElegido(valor: string | undefined | null): CodigoPlan | null
   return valor === "una_sucursal" || valor === "pago" || valor === "corporativo" ? valor : null;
 }
 
-/** Días que faltan para un término (redondeado hacia arriba; 0 si ya pasó). */
-export function diasRestantes(venceEn: string, ahora: Date = new Date()): number {
-  return Math.max(0, Math.ceil((new Date(venceEn).getTime() - ahora.getTime()) / 86_400_000));
-}
 
 /** Galleta que recuerda, entre el registro y el alta de la empresa, qué plan eligió la persona en la portada. */
 export const COOKIE_PLAN_INTERES = "abasto_plan_interes";

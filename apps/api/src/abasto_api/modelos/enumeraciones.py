@@ -119,7 +119,16 @@ class EstadoClaveIdempotencia(StrEnum):
     COMPLETADA = "completada"
 
 
-CLAVES_LIMITES_PROPIOS: tuple[str, ...] = ("limite_sucursales", "limite_usuarios", "limite_productos", "ia_tope_mensual_usd")
+CLAVES_LIMITES_PROPIOS: tuple[str, ...] = (
+    "limite_sucursales",
+    "limite_usuarios",
+    "limite_productos",
+    "ia_tope_mensual_usd",
+    "limite_proveedores",
+    "limite_cargas_mes",
+    "limite_mensajes_abastin_mes",
+    "historial_meses",
+)
 """Las únicas claves que admite `plan_asignado.limites_propios` (07 RF-BD-010.CA7)."""
 
 

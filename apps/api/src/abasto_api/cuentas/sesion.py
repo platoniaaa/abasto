@@ -8,7 +8,7 @@ del token firmado (RF-PLAT-012.CA4).
 
 import unicodedata
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -24,6 +24,7 @@ from abasto_api.claves import ClavesSolicitud
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.cuentas import (
     CifrasPlan,
+    CupoPlan,
     EmpresaActiva,
     EmpresaDelUsuario,
     EmpresaNoDisponible,
@@ -31,7 +32,7 @@ from abasto_api.esquemas.cuentas import (
     RespuestaSesion,
     UsuarioSalida,
 )
-from abasto_api.planes import ClaveFuncion, ClaveLimite, Valor, resumen_c6
+from abasto_api.planes import ClaveFuncion, ClaveLimite, Uso, Valor, resumen_c6
 from abasto_api.solicitud import solicitud_o_nueva
 
 _USUARIO = text(
@@ -100,11 +101,18 @@ async def leer_empresas(motor: AsyncEngine, identidad: ContextoSolicitud) -> lis
     return ordenar_empresas([EmpresaDelUsuario.model_validate(f, from_attributes=True) for f in filas])
 
 
-def _cifras(valores: Mapping[ClaveLimite, Valor]) -> CifrasPlan:
+def _entero(valor: Valor) -> int:
+    """Un límite NOT NULL del plan (sucursales, usuarios, productos) como entero."""
+    if valor is None:
+        raise RuntimeError("Un límite de sucursales, usuarios o productos no puede ser nulo")
+    return int(valor)
+
+
+def _cifras(valores: Mapping[ClaveLimite, Valor] | Mapping[ClaveLimite, Uso]) -> CifrasPlan:
     return CifrasPlan(
-        limite_sucursales=int(valores[ClaveLimite.LIMITE_SUCURSALES]),
-        limite_usuarios=int(valores[ClaveLimite.LIMITE_USUARIOS]),
-        limite_productos=int(valores[ClaveLimite.LIMITE_PRODUCTOS]),
+        limite_sucursales=_entero(valores[ClaveLimite.LIMITE_SUCURSALES]),
+        limite_usuarios=_entero(valores[ClaveLimite.LIMITE_USUARIOS]),
+        limite_productos=_entero(valores[ClaveLimite.LIMITE_PRODUCTOS]),
     )
 
 
@@ -124,6 +132,7 @@ async def _empresa_activa(motor: AsyncEngine, contexto: ContextoC7, empresa: Emp
         uso=None if resumen.uso is None else _cifras(resumen.uso),
         prueba_vence_en=resumen.prueba_vence_en,
         prueba_vencida=resumen.prueba_vencida,
+        cupos=[CupoPlan.model_validate(asdict(c)) for c in resumen.cupos],
     )
 
 

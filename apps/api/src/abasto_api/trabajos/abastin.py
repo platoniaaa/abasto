@@ -55,9 +55,10 @@ async def revisar_empresas(motor: AsyncEngine, trabajo_id: str, opciones: Opcion
     revisadas = fallidas = 0
     for empresa_id in await empresas_pendientes(motor, trabajo_id):
         try:
+            ahorro = await _linea_de_ahorro(motor, empresa_id, trabajo_id) if opciones is not None else None
             async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
                 revision = await comprador.revisar(sesion, "automatica")
-                matutinos = tuple(await matutino.avisos(sesion))
+                matutinos = tuple(await matutino.avisos(sesion, ahorro=ahorro))
             revisadas += 1
             if opciones is not None and (revision.avisos or revision.novedades or matutinos):
                 await _entregar(opciones, empresa_id, revision.avisos, revision.novedades, matutinos)
@@ -68,6 +69,25 @@ async def revisar_empresas(motor: AsyncEngine, trabajo_id: str, opciones: Opcion
         f"{NOMBRE_TRABAJO}: {revisadas} revisadas, {fallidas} con error", extra={"trabajo": NOMBRE_TRABAJO}
     )
     return {"revisadas": revisadas, "fallidas": fallidas}
+
+
+async def _linea_de_ahorro(motor: AsyncEngine, empresa_id: UUID, trabajo_id: str) -> str | None:
+    """La línea del lunes de lo que habrías ahorrado, para el mensaje por canal, en su propia transacción de solo lectura.
+
+    Va antes de la revisión para no tener tomadas las OC mientras corre la prueba con el pasado. Si falla, el mensaje sale sin
+    la línea: el error va al monitoreo y la revisión sigue. No deja la simulación en la caché del trabajador.
+    """
+    from abasto_api.abastin import matutino  # noqa: PLC0415
+    from abasto_api.compras import simulacion  # noqa: PLC0415
+
+    try:
+        async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
+            return await matutino.linea_para_canal(sesion)
+    except Exception as error:  # noqa: BLE001 -- la línea de ahorro es opcional; el resumen sale igual
+        capturar_excepcion(error, trabajo_id)
+        return None
+    finally:
+        simulacion.olvidar_empresa(empresa_id)
 
 
 async def _entregar(

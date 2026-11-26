@@ -132,31 +132,18 @@ async def test_antes_de_las_siete_no_manda_nada(escenario) -> None:
     assert adaptador.mensajes == []
 
 
-async def test_prueba_por_vencer_sale_una_vez_y_solo_a_la_empresa(escenario) -> None:
+async def test_ya_no_salen_los_correos_de_la_prueba(escenario) -> None:
+    """Gratis para siempre (25-11-2026): una empresa que sigue en la prueba no recibe «tu prueba vence» ni «terminó»."""
     a = escenario.a
     _plan_de_prueba(escenario.admin, a.id, OCHO_DE_LA_MANANA + timedelta(days=5))
     adaptador = AdaptadorFalso()
     opciones = _opciones(escenario)
-    await pasada_diaria(escenario.motores.trabajador, adaptador, opciones, "t1", OCHO_DE_LA_MANANA)
-    assert _destinatarios(adaptador, "prueba_por_vencer") == ["admin1.a@abasto.test", "admin2.a@abasto.test"]
-    assert all("@abasto.test" in m.destinatario and ".b@" not in m.destinatario for m in adaptador.mensajes)
-    mensaje = next(m for m in adaptador.mensajes if m.plantilla == "prueba_por_vencer")
-    assert "5 días" in mensaje.texto and mensaje.baja is None  # esencial: sin baja
-    # La misma pasada otra vez, y media hora después: la clave en la base no deja repetir.
-    await pasada_diaria(escenario.motores.trabajador, adaptador, opciones, "t2", OCHO_DE_LA_MANANA)
-    await pasada_diaria(escenario.motores.trabajador, adaptador, opciones, "t3", OCHO_DE_LA_MANANA + timedelta(minutes=30))
-    assert len(_destinatarios(adaptador, "prueba_por_vencer")) == 2
-    claves = filas(
-        escenario.admin,
-        "SELECT clave_idempotencia, estado, empresa_id FROM abasto.envio_correo WHERE plantilla = 'prueba_por_vencer'",
-    )
-    assert len(claves) == 2 and all(c[1] == "enviado" and c[2] == a.id for c in claves)
-    assert all(c[0].startswith(f"prueba_por_vencer:{a.id}:") for c in claves)
-    # A falta de 1 día sale la etapa siguiente; vencida, la de «vencida».
-    await pasada_diaria(escenario.motores.trabajador, adaptador, opciones, "t4", OCHO_DE_LA_MANANA + timedelta(days=4))
-    assert len(_destinatarios(adaptador, "prueba_por_vencer")) == 4
-    await pasada_diaria(escenario.motores.trabajador, adaptador, opciones, "t5", OCHO_DE_LA_MANANA + timedelta(days=7))
-    assert _destinatarios(adaptador, "prueba_vencida") == ["admin1.a@abasto.test", "admin2.a@abasto.test"]
+    for dias in (0, 4, 7):
+        await pasada_diaria(
+            escenario.motores.trabajador, adaptador, opciones, f"t{dias}", OCHO_DE_LA_MANANA + timedelta(days=dias)
+        )
+    assert _destinatarios(adaptador, "prueba_por_vencer") == []
+    assert _destinatarios(adaptador, "prueba_vencida") == []
 
 
 async def test_datos_sin_actualizar_respeta_la_preferencia_y_lleva_baja(escenario) -> None:
@@ -552,7 +539,8 @@ async def test_bienvenida_y_dispositivo_nuevo_por_evento(escenario) -> None:
     adaptador = AdaptadorFalso()
     await ejecutar_evento(motor, adaptador, opciones, _evento(escenario, "prueba_iniciada", a.id, a.admin1), "t1")
     await ejecutar_evento(motor, adaptador, opciones, _evento(escenario, "prueba_iniciada", a.id, a.admin1), "t2")
-    assert _destinatarios(adaptador, "bienvenida_prueba") == ["admin1.a@abasto.test"]
+    assert _destinatarios(adaptador, "bienvenida_gratis") == ["admin1.a@abasto.test"]  # Gratis para siempre (25-11-2026)
+    assert _destinatarios(adaptador, "bienvenida_prueba") == []
     huella = secrets.token_hex(32)
     evento = _evento(escenario, "nuevo_dispositivo", a.admin1, a.admin1, navegador="Edge en Windows", huella=huella)
     await ejecutar_evento(motor, adaptador, opciones, evento, "t3")

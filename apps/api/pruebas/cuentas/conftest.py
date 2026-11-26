@@ -180,6 +180,30 @@ class Cuentas:
             {"codigo": codigo, "vence": vence_en, "empresa": empresa_id},
         )
 
+    def fijar_tope_ia_de_gratis(self, tope: str) -> None:
+        """Una versión nueva de Gratis, desde ahora, con otro tope de IA (USD/mes). Las pruebas de B7 se escribieron con el tope
+        de 2 USD; desde Gratis para siempre (25-11-2026) es 5 USD. Va antes de crear las empresas de la prueba."""
+        columnas = (
+            "codigo, nombre, limite_sucursales, limite_usuarios, limite_productos, red_multisucursal, abastin_permanente, "
+            "conectores, canales_mensajeria, cobro_en_linea, onboarding_conversacional, portal_b2b, precio_mensual_clp, "
+            "limite_proveedores, limite_cargas_mes, limite_mensajes_abastin_mes, historial_meses, envio_pedidos_proveedor, "
+            "avisos_externos"
+        )
+        self._admin.execute(
+            f"INSERT INTO abasto.plan ({columnas}, ia_tope_mensual_usd, vigente_desde, motivo) "  # noqa: S608
+            f"SELECT {columnas}, CAST(%(tope)s AS numeric), now(), 'Tope de IA de la prueba' FROM app.plan_vigente('gratis')",
+            {"tope": tope},
+        )
+
+    def ver_historial_completo(self, empresa_id: UUID) -> None:
+        """Límite propio de 120 meses de historial visible: las pruebas con fechas fijas (caso A1, marzo de 2026) siguen viendo
+        sus ventas aunque el plan gratis muestre solo los últimos 3 meses (25-11-2026)."""
+        self._admin.execute(
+            "UPDATE abasto.plan_asignado SET limites_propios = limites_propios || '{\"historial_meses\": 120}'::jsonb "
+            "WHERE empresa_id = %(e)s AND hasta IS NULL",
+            {"e": empresa_id},
+        )
+
     def llevar_empresa_a(self, empresa_id: UUID, estado: str) -> None:
         """Lleva una empresa `activa` a `suspendida` o `por_eliminar` con las transiciones de 00 §6.7."""
         llevar_empresa_a_estado(self._admin, empresa_id, estado)  # type: ignore[arg-type]

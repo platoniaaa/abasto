@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
+import { PieHistorial } from "../../../componentes/app/PieHistorial";
 import { llamarApi } from "../../../lib/api";
 import { clp } from "../../../lib/flujo";
 import { puedo } from "../../../lib/rol";
@@ -91,6 +92,7 @@ export default async function Ordenes() {
           <Tabla ordenes={resto} titulo="Órdenes de compra" />
         </section>
       )}
+      <PieHistorial />
     </>
   );
 }

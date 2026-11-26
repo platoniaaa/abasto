@@ -262,6 +262,8 @@ class MatutinoSalida(BaseModel):
     destacados: list[DestacadoSalida]
     texto: str
     """El mismo resumen que llega por el canal: números del motor, sin el modelo."""
+    ahorro: str | None = None
+    """Los lunes, la línea de lo que habrías ahorrado (ya va también en `texto`), si la prueba con el pasado está en caché."""
     canal: Literal["app", "correo", "whatsapp", "teams"]
     hora: int | None
     revisado_en: str | None
@@ -290,6 +292,7 @@ async def ver_matutino(solicitud: Request) -> MatutinoSalida:
             for d in resumen.destacados
         ],
         texto=matutino.texto(resumen),
+        ahorro=resumen.ahorro,
         canal=config.canal,
         hora=config.hora,
         revisado_en=None if config.ultima_en is None else config.ultima_en.isoformat(),

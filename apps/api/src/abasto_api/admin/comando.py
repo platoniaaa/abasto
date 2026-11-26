@@ -1,6 +1,7 @@
 """Los comandos de `abasto-admin`: `otorgar-super-admin <correo>` (07 RF-BD-026.CA6; 01 RF-ADM-001.CA1 y CA4; 06
 RF-SEG-009.CA6), `activar-terminos <versión>` (01 RF-PLAT-007.CA4)
-y `pasar-gratis-a-prueba` (decisión del fundador del 17-11-2026, 00 §7.2).
+y `pasar-prueba-a-gratis [--simular]` (Gratis para siempre, decisión del fundador del 25-11-2026). `pasar-gratis-a-prueba`
+(17-11-2026) ya no existe: responde que las empresas están en Gratis para siempre.
 
 Es la única forma de fijar la marca de super-admin: corre con el rol `abasto_migraciones` (`BD_MIGRACIONES_URL`), el único que la
 guarda de `app.espejo_usuario` deja escribir `better_auth."user".role = 'admin'`. Este módulo es el único de `abasto_api`
@@ -19,8 +20,8 @@ import os
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from typing import Final, Literal
+from decimal import Decimal
+from typing import Any, Final, Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
@@ -40,7 +41,16 @@ from abasto_api.bd.adaptador import (
     sesion_de_plataforma,
     verificar_rol_de_comando,
 )
-from abasto_api.planes import FILA_PLAN_ASIGNADO, PLAN_DE_ALTA, asignar_plan, dias_de_prueba, empresas_en_plan
+from abasto_api.planes import (
+    FILA_PLAN_ASIGNADO,
+    PLAN_DE_ALTA,
+    PLAN_PRUEBA,
+    ClaveLimite,
+    asignar_plan,
+    empresas_en_plan,
+    limites_del_plan,
+    limites_propios_para_cambiar,
+)
 from abasto_api.plataforma import resumen
 
 VARIABLE_DE_URL: Final = "BD_MIGRACIONES_URL"
@@ -151,41 +161,76 @@ async def otorgar_super_admin(url_migraciones: str, correo: str) -> ResultadoOto
         await motor.dispose()
 
 
-# --- pasar las empresas en Gratis a la prueba (decisión del fundador del 17-11-2026)
+# --- pasar las empresas de la prueba a Gratis para siempre (decisión del fundador del 25-11-2026)
 
-PLAN_ANTIGUO: Final = "gratis"
-MOTIVO_PASO_A_PRUEBA: Final = "Paso de Gratis a la prueba de 30 días (decisión del fundador, 17-11-2026)"
+MOTIVO_PASO_A_GRATIS: Final = "Paso a Gratis para siempre (2026-11-25)"
+TEXTO_PASO_RETIRADO: Final = "pasar-gratis-a-prueba ya no existe: las empresas están en Gratis para siempre."
+_USO_DE_LA_EMPRESA = text(
+    "SELECT (SELECT count(*) FROM abasto.sucursal WHERE empresa_id = :e AND activa AND eliminado_en IS NULL) AS sucursales, "
+    "(SELECT count(*) FROM abasto.membresia WHERE empresa_id = :e AND estado = 'activa') "
+    "+ (SELECT count(*) FROM abasto.invitacion WHERE empresa_id = :e AND estado = 'pendiente' AND vence_en > clock_timestamp()) "
+    "AS usuarios"
+)
 
 
 @dataclass(frozen=True)
-class ResultadoPaso:
-    """Las empresas que pasaron (o pasarían, con `simular`) a la prueba, y su término."""
+class PasoAGratis:
+    """Una empresa que pasó (o pasaría) de la prueba a Gratis, con los límites propios que queda (o quedaría) teniendo."""
 
-    empresas: tuple[UUID, ...]
-    vence_en: datetime | None
+    empresa_id: UUID
+    limites_propios: Mapping[str, Any]
+    agregados: Mapping[str, int]
+    """Los límites propios nuevos: sucursales o usuarios iguales a su uso de hoy, si pasa el de Gratis."""
+
+
+@dataclass(frozen=True)
+class ResultadoPasoAGratis:
+    empresas: tuple[PasoAGratis, ...]
     simulado: bool
 
 
-async def pasar_gratis_a_prueba(url_migraciones: str, *, dias: int | None = None, simular: bool = False) -> ResultadoPaso:
-    """Pasa cada empresa con plan `gratis` vigente a la prueba, con término en `dias` (por defecto `prueba_dias`) desde hoy.
+async def _paso_de(sesion: Any, empresa_id: UUID, tope_sucursales: int, tope_usuarios: int) -> PasoAGratis:
+    propios = await limites_propios_para_cambiar(sesion, empresa_id)
+    uso = (await sesion.execute(_USO_DE_LA_EMPRESA, {"e": empresa_id})).one()
+    agregados: dict[str, int] = {}
+    for clave, usado, tope in (
+        ("limite_sucursales", int(uso.sucursales), tope_sucursales),
+        ("limite_usuarios", int(uso.usuarios), tope_usuarios),
+    ):
+        vigente = propios.get(clave, tope)
+        if usado > vigente:
+            agregados[clave] = usado
+    return PasoAGratis(empresa_id, {**propios, **agregados}, agregados)
 
-    Una sola transacción de plataforma: cierra el plan Gratis, abre el de la prueba con `vence_en` y deja la auditoría
-    `plan_asignado.creado` del sistema por empresa. Correrlo otra vez no hace nada (ya no quedan empresas en Gratis). Con
-    `simular`, solo cuenta. Lanza `ErrorRolIndebido` si la conexión no es de `abasto_migraciones`.
+
+async def pasar_prueba_a_gratis(url_migraciones: str, *, simular: bool = False) -> ResultadoPasoAGratis:
+    """Pasa cada empresa con la prueba vigente (vencida o no) a Gratis para siempre, sin término.
+
+    Una sola transacción de plataforma: cierra la fila de la prueba y abre la de Gratis con `vence_en` nulo, conservando los
+    `limites_propios` y agregando sucursales o usuarios iguales a su uso de hoy solo si pasa el límite de Gratis (nadie pierde
+    sucursales ni usuarios; solo no puede agregar más). Deja la auditoría `plan_asignado.creado` del sistema por empresa.
+    Correrlo otra vez no hace nada. Con `simular`, solo cuenta y muestra qué límites propios quedarían. Lanza
+    `ErrorRolIndebido` si la conexión no es de `abasto_migraciones`.
     """
     motor = crear_motor_de_comando(url_migraciones)
     try:
         await verificar_rol_de_comando(motor)
         contexto = _contexto()
         async with sesion_de_plataforma(motor, contexto) as sesion:
-            ids = await empresas_en_plan(sesion, PLAN_ANTIGUO)
-            if simular or not ids:
-                return ResultadoPaso(ids, None, simulado=simular)
-            plazo = dias if dias is not None else await dias_de_prueba(sesion)
-            vence_en = datetime.now(UTC) + timedelta(days=plazo)
-            for empresa_id in ids:
+            ids = await empresas_en_plan(sesion, PLAN_PRUEBA)
+            topes = await limites_del_plan(sesion, PLAN_DE_ALTA)
+            sucursales, usuarios = int(topes[ClaveLimite.LIMITE_SUCURSALES] or 0), int(topes[ClaveLimite.LIMITE_USUARIOS] or 0)
+            pasos = tuple([await _paso_de(sesion, e, sucursales, usuarios) for e in ids])
+            if simular or not pasos:
+                return ResultadoPasoAGratis(pasos, simulado=simular)
+            for paso in pasos:
                 plan_id = await asignar_plan(
-                    sesion, empresa_id, PLAN_DE_ALTA, MOTIVO_PASO_A_PRUEBA, precio_acordado_clp=None, vence_en=vence_en
+                    sesion,
+                    paso.empresa_id,
+                    PLAN_DE_ALTA,
+                    MOTIVO_PASO_A_GRATIS,
+                    limites_propios=paso.limites_propios,
+                    precio_acordado_clp=Decimal(0),
                 )
                 await registrar_auditoria(
                     sesion,
@@ -193,13 +238,13 @@ async def pasar_gratis_a_prueba(url_migraciones: str, *, dias: int | None = None
                     FILA_PLAN_ASIGNADO,
                     plan_id,
                     None,
-                    {"plan": PLAN_DE_ALTA, "vence_en": vence_en.isoformat()},
-                    {"empresa_id": str(empresa_id), "motivo": MOTIVO_PASO_A_PRUEBA, "desde": PLAN_ANTIGUO},
+                    {"plan": PLAN_DE_ALTA, "vence_en": None, "limites_propios": dict(paso.limites_propios)},
+                    {"empresa_id": str(paso.empresa_id), "motivo": MOTIVO_PASO_A_GRATIS, "desde": PLAN_PRUEBA},
                     sin_empresa=True,
                 )
-        for empresa_id in ids:
-            await resumen.refrescar_una(motor, empresa_id, contexto.solicitud_id)
-        return ResultadoPaso(ids, vence_en, simulado=False)
+        for paso in pasos:
+            await resumen.refrescar_una(motor, paso.empresa_id, contexto.solicitud_id)
+        return ResultadoPasoAGratis(pasos, simulado=False)
     finally:
         await motor.dispose()
 
@@ -290,11 +335,13 @@ def _parser() -> argparse.ArgumentParser:
         "activar-terminos", help="Deja vigente la versión siguiente de los términos. Va después de publicar la web y la API."
     )
     terminos.add_argument("version", help="la versión que muestra la web publicada, por ejemplo 2")
+    retirado = subcomandos.add_parser("pasar-gratis-a-prueba", help="Ya no existe: las empresas están en Gratis para siempre.")
+    retirado.add_argument("--dias", type=int, default=None, help=argparse.SUPPRESS)
+    retirado.add_argument("--simular", action="store_true", help=argparse.SUPPRESS)
     pasar = subcomandos.add_parser(
-        "pasar-gratis-a-prueba", help="Pasa las empresas que siguen en el plan Gratis a la prueba de 30 días con todo."
+        "pasar-prueba-a-gratis", help="Pasa las empresas que siguen en la prueba de 30 días a Gratis para siempre."
     )
-    pasar.add_argument("--dias", type=int, default=None, help="días de la prueba desde hoy (por defecto, prueba_dias)")
-    pasar.add_argument("--simular", action="store_true", help="solo cuenta las empresas, sin cambiar nada")
+    pasar.add_argument("--simular", action="store_true", help="solo muestra las empresas y sus límites, sin cambiar nada")
     return parser
 
 
@@ -304,6 +351,9 @@ def principal(argv: Sequence[str] | None = None, entorno: Mapping[str, str] = os
         argumentos = _parser().parse_args(argv)
     except SystemExit as salida:
         return salida.code if isinstance(salida.code, int) else 2
+    if argumentos.comando == "pasar-gratis-a-prueba":
+        print(TEXTO_PASO_RETIRADO, file=sys.stderr)
+        return 2
     url = entorno.get(VARIABLE_DE_URL, "")
     if not url:
         print(
@@ -312,8 +362,8 @@ def principal(argv: Sequence[str] | None = None, entorno: Mapping[str, str] = os
         return 2
     if argumentos.comando == "activar-terminos":
         return _principal_terminos(url, argumentos.version)
-    if argumentos.comando == "pasar-gratis-a-prueba":
-        return _principal_paso(url, argumentos.dias, simular=argumentos.simular)
+    if argumentos.comando == "pasar-prueba-a-gratis":
+        return _principal_paso(url, simular=argumentos.simular)
     try:
         resultado = asyncio.run(otorgar_super_admin(url, argumentos.correo), loop_factory=fabrica_de_bucle)
     except ErrorOtorgamiento as error:
@@ -332,12 +382,9 @@ def principal(argv: Sequence[str] | None = None, entorno: Mapping[str, str] = os
     return 0
 
 
-def _principal_paso(url: str, dias: int | None, *, simular: bool) -> int:
-    if dias is not None and dias < 1:
-        print("--dias debe ser 1 o más.", file=sys.stderr)
-        return 2
+def _principal_paso(url: str, *, simular: bool) -> int:
     try:
-        resultado = asyncio.run(pasar_gratis_a_prueba(url, dias=dias, simular=simular), loop_factory=fabrica_de_bucle)
+        resultado = asyncio.run(pasar_prueba_a_gratis(url, simular=simular), loop_factory=fabrica_de_bucle)
     except ErrorRolIndebido:
         print(f"Este comando corre solo con el rol abasto_migraciones ({VARIABLE_DE_URL}).", file=sys.stderr)
         return 2
@@ -346,12 +393,14 @@ def _principal_paso(url: str, dias: int | None, *, simular: bool) -> int:
         return 2
     total = len(resultado.empresas)
     if resultado.simulado:
-        print(f"Hay {total} empresas en Gratis. No cambié nada (--simular).")
+        print(f"Hay {total} empresas en la prueba. No cambié nada (--simular).")
+        for paso in resultado.empresas:
+            agregados = ", ".join(f"{k}={v}" for k, v in paso.agregados.items()) or "sin límites propios nuevos"
+            print(f"- {paso.empresa_id}: {agregados}")
     elif total == 0:
-        print("No quedan empresas en Gratis. No cambié nada.")
+        print("No quedan empresas en la prueba. No cambié nada.")
     else:
-        assert resultado.vence_en is not None
-        print(f"Listo: {total} empresas pasaron a la prueba, que termina el {resultado.vence_en:%d-%m-%Y}.")
+        print(f"Listo: {total} empresas pasaron a Gratis para siempre.")
     return 0
 
 

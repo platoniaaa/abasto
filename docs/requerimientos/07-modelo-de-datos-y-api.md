@@ -1002,7 +1002,11 @@ La reunión de puesta en marcha de una contratación Premium o Corporativo (01 R
 | `portal_url` | `text` | sí | Portal B2B del proveedor. CHECK `~ '^https?://'` y hasta 500 caracteres. Abasto no entra al portal (TODO(definitiva): servicio aparte) |
 | `telefono` | `text` | sí | |
 | `es_importado` | `boolean` | no | Defecto `false` |
-| `monto_minimo_clp`, `costo_flete_clp` | `monto_clp` | sí | CHECK ≥ 0 |
+| `monto_minimo_clp`, `costo_flete_clp` | `monto_clp` | sí | CHECK ≥ 0. `costo_flete_clp` se muestra como «Costo de pedir»: flete o lo que cuesta ir a buscarlo, por pedido; lo ingresa la persona (confianza T3, 25-11-2026) |
+| `contacto_nombre` | `text` | sí | Dato personal. CHECK hasta 120 caracteres (confianza T3) |
+| `contacto_telefono` | `text` | sí | Dato personal. CHECK hasta 30 caracteres (confianza T3) |
+| `dias_despacho` | `smallint[]` | sí | Días ISO en que despacha. CHECK `<@ {1..7}` (confianza T3) |
+| `forma_envio` | `text` | sí | Enum: `despacho`, `retiro` (confianza T3) |
 | `plazo_declarado_dias_habiles` | `dias_habiles` | sí | |
 | `acepta_pedidos` | `text` | no | Enum: `dias_fijos`, `cualquier_dia`. Defecto `cualquier_dia` |
 | `revision_defecto_dias_habiles` | `dias_habiles` | sí | Valor Pv de `revision_defecto_dias_habiles` (00 §8.2); nulo = el de la empresa |
@@ -2508,6 +2512,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `CORREO_NO_COINCIDE` | 403 | La sesión no es del correo invitado (01 RF-PLAT-031) | — |
 | `NO_ENCONTRADO` | 404 | Id inexistente, de otra empresa o fuera de alcance | — |
 | `RESULTADOS_PURGADOS`, `ARCHIVO_PURGADO` | 410 | Detalle o archivo ya borrado por conservación | `purgado_en` |
+| `FUNCION_RETIRADA` | 410 | La función ya no existe; p. ej. extender la prueba de 30 días, que dejó de existir con el plan Gratis para siempre (decisión del fundador, 25-11-2026) | — |
 | `IDEMPOTENCIA_REQUERIDA` | 428 | Falta `Idempotency-Key` | — |
 | `REVISION_REQUERIDA` | 428 | Falta `If-Match` | — |
 | `REVISION_DESACTUALIZADA` | 412 | La revisión cambió | `revision_actual` |
@@ -2804,6 +2809,10 @@ Leyenda de roles: **A** Administrador; **C** Comprador; **E** Encargado de sucur
 | `POST /api/v1/politicas_asignadas` | A, S-E | — | Campos de `politica_asignada` | 201; corrida encolada | Idem |
 | `PATCH /api/v1/politicas_asignadas/{id}` | A, S-E | — | Campos que cambian | 200 con la fila nueva (la anterior queda cerrada) | Rev |
 | `DELETE /api/v1/politicas_asignadas/{id}` | A, S-E | — | — | 204 (cierra la fila) | Rev |
+| `POST /api/v1/modelos/vista_previa` | A, S-E | ≤ 300 productos | `alcance` (`producto`, `proveedor`, `segmento`), `producto_ids` / `proveedor_id` / `segmento` | Por modelo: unidades, monto, cobertura mediana y si es el actual o el del motor; detalle por sucursal si es un producto. No guarda nada (confianza T4, 25-11-2026) | — |
+| `POST /api/v1/modelos/elegir` | A, S-E | — | Lo mismo + `modo` (`null` vuelve al del motor y borra el mínimo fijo de ese modelo), `motivo`, `confirmar_cobertura`, `minimo_fijo` (opcional, solo con `minimo_fijo` y alcance `producto`) | 200 `{cambiadas, mensaje}`; regla `politica_asignada` con `origen = 'usuario'` que solo cambia el modo (confianza T4). Sin `minimo_fijo`, guarda el de la vista previa: si lo calculó Abasto, queda bajo los topes de seguridad y con `revisar_en` | Idem |
+| `GET /api/v1/simulacion` | A, C, E, S-L | ≤ 300 productos A y B | `meses` (por ahora solo 3) | Prueba con el pasado: días sin stock, plata inmovilizada promedio y pedidos, lo real contra lo simulado con las ventas reales; productos con más diferencia y los que no se pudieron simular; `suficiente = false` con el texto si falta historia. No guarda nada; caché en memoria por corrida vigente (confianza T5, 26-11-2026) | — |
+| `GET /api/v1/ahorro` | A, C, E, S-L | — | `en_cache` (verdadero: no corre la prueba con el pasado; si no está calculada, `disponible = false`) | Lo que habrías ahorrado, en cuatro partes por separado: horas al mes en revisar y pedir (`ahorro_minutos_por_producto` / `ahorro_minutos_por_pedido`), días sin stock evitados y plata parada de menos (de la prueba con el pasado) y el ahorro anual pidiendo cada cuánto conviene (de la frecuencia óptima). Cada parte con su fórmula, su origen y el dato que falta; nunca negativo (`sin_ganancia` si Abasto lo habría hecho peor). No guarda nada (confianza T6, 26-11-2026) | — |
 | `GET /api/v1/clasificaciones` | A, C, E, S-L | — | Filtros `mes`, `producto_id`, `sucursal_id`, `clase_frecuencia`, `clase_valor`, `patron_demanda` | Lista | — |
 | `GET /api/v1/plazos_medidos` | A, C, S-L | — | Filtros `proveedor_id`, `sucursal_id` (de la corrida vigente) | Lista | — |
 | `GET /api/v1/corridas` | A, C, E, S-L | — | Filtros `tipo`, `estado`, `fecha_datos_desde`, `fecha_datos_hasta`; orden `-creado_en` | Lista | — |

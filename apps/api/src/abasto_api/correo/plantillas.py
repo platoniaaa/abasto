@@ -478,6 +478,22 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
     firma = "\n\nEquipo Abasto\n"
     return [
         _plantilla(
+            "bienvenida_gratis",
+            "Bienvenido a Abasto",
+            ("nombre", "empresa", "enlace"),
+            "Hola {nombre}:\n\nTu cuenta gratis ya está lista, sin fecha de término. Sube tus ventas y Abastín te ayuda con el "
+            "primer pedido.\n\nEmpresa: {empresa}\n\nEntra aquí: {enlace}" + firma,
+            "Bienvenido a Abasto",
+            [
+                "Hola {nombre}:",
+                "Tu cuenta gratis ya está lista, sin fecha de término. Sube tus ventas y Abastín te ayuda con el primer pedido.",
+                "Empresa: {empresa}",
+            ],
+            ("Entrar a Abasto", "enlace"),
+            vista_previa="Tu cuenta gratis no vence.",
+        ),
+        # La prueba de 30 días ya no existe (25-11-2026): estas tres quedan registradas para el historial, pero no se envían.
+        _plantilla(
             "bienvenida_prueba",
             "Bienvenido a Abasto: tu prueba gratis de 30 días ya empezó",
             ("nombre", "empresa", "vence", "enlace"),
@@ -686,20 +702,20 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
         _plantilla(
             "resumen_fundador",
             "[Abasto] Resumen del {fecha}",
-            ("fecha", "contrataciones", "pruebas_por_vencer", "pagos_pendientes", "alertas_abiertas", "reuniones", "enlace"),
+            ("fecha", "contrataciones", "empresas_en_limite", "pagos_pendientes", "alertas_abiertas", "reuniones", "enlace"),
             "Resumen del {fecha}:\n\n- Contrataciones nuevas (últimas 24 h): {contrataciones}\n"
-            "- Pruebas que vencen en 7 días: {pruebas_por_vencer}\n- Pagos por registrar: {pagos_pendientes}\n"
+            "- Empresas que llegaron a un límite este mes: {empresas_en_limite}\n- Pagos por registrar: {pagos_pendientes}\n"
             "- Alertas abiertas: {alertas_abiertas}\n- Reuniones de hoy: {reuniones}\n\nAbrir /plataforma: {enlace}\n",
             "Resumen del {fecha}",
             [
                 "Contrataciones nuevas (últimas 24 h): <strong>{contrataciones}</strong><br>"
-                "Pruebas que vencen en 7 días: <strong>{pruebas_por_vencer}</strong><br>"
+                "Empresas que llegaron a un límite este mes: <strong>{empresas_en_limite}</strong><br>"
                 "Pagos por registrar: <strong>{pagos_pendientes}</strong><br>"
                 "Alertas abiertas: <strong>{alertas_abiertas}</strong><br>"
                 "Reuniones de hoy: <strong>{reuniones}</strong>",
             ],
             ("Abrir la plataforma", "enlace"),
-            vista_previa="Contrataciones, pruebas, pagos y alertas del día.",
+            vista_previa="Contrataciones, límites, pagos y alertas del día.",
         ),
     ]
 
@@ -721,6 +737,8 @@ CATEGORIAS: Mapping[str, str] = {
 
 
 PLANTILLAS: Mapping[str, Plantilla] = _todas()
+PLANTILLAS_RETIRADAS: frozenset[str] = frozenset({"bienvenida_prueba", "prueba_por_vencer", "prueba_vencida"})
+"""Las de la prueba de 30 días (ya no existe desde el 25-11-2026): siguen registradas para el historial, pero no se envían."""
 """Las nueve plantillas de la Tarea 7, las dos del correo al proveedor (comprador digital, 05 RF-ABA-142 y RF-ABA-143) y la de
 la contratación directa (01 RF-PLAT-073.CA4)."""
 

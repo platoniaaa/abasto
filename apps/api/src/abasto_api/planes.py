@@ -12,14 +12,16 @@ solicitud de plan de pago en `integrando`, responde con el plan `pago` sin cambi
 """
 
 import json
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any, Final
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import RowMapping, text
 from sqlalchemy.exc import DBAPIError
@@ -30,11 +32,14 @@ from abasto_api.bd.adaptador import RolContexto
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.monitoreo import capturar_excepcion
 from abasto_api.registros import empresa_actual, obtener_registrador
+from abasto_motor.explicacion import n as numero_es_cl
 
 _REGISTRO = obtener_registrador("api")
 
-Valor = int | Decimal
-Contador = Callable[[AsyncSession], Awaitable[Valor]]
+Valor = int | Decimal | None
+"""Un límite: `int` o `Decimal` (tope de IA); `None` = sin límite (los límites nuevos en Premium y Corporativo)."""
+Uso = int | Decimal
+Contador = Callable[[AsyncSession], Awaitable[Uso]]
 
 
 class ClaveFuncion(StrEnum):
@@ -47,21 +52,50 @@ class ClaveFuncion(StrEnum):
     CANALES_MENSAJERIA = "canales_mensajeria"
     COBRO_EN_LINEA = "cobro_en_linea"
     PORTAL_B2B = "portal_b2b"
+    ENVIO_PEDIDOS_PROVEEDOR = "envio_pedidos_proveedor"
+    """Abastín envía o carga el pedido al proveedor por la persona (Premium; T2 de confianza, 25-11-2026)."""
+    AVISOS_EXTERNOS = "avisos_externos"
+    """Los avisos no obligatorios salen también por correo y WhatsApp (Premium); en Gratis quedan en la bandeja."""
 
 
 class ClaveLimite(StrEnum):
-    """Los límites que fija el plan (00 §7)."""
+    """Los límites que fija el plan (00 §7). Los cuatro últimos son los límites suaves de Gratis (25-11-2026)."""
 
     LIMITE_SUCURSALES = "limite_sucursales"
     LIMITE_USUARIOS = "limite_usuarios"
     LIMITE_PRODUCTOS = "limite_productos"
     IA_TOPE_MENSUAL_USD = "ia_tope_mensual_usd"
+    LIMITE_PROVEEDORES = "limite_proveedores"
+    LIMITE_CARGAS_MES = "limite_cargas_mes"
+    LIMITE_MENSAJES_ABASTIN_MES = "limite_mensajes_abastin_mes"
+    HISTORIAL_MESES = "historial_meses"
 
 
-CLAVES_DE_CUPO: Final[frozenset[ClaveLimite]] = frozenset(
-    {ClaveLimite.LIMITE_SUCURSALES, ClaveLimite.LIMITE_USUARIOS, ClaveLimite.LIMITE_PRODUCTOS}
+CLAVES_DE_CUPO: Final[frozenset[ClaveLimite]] = frozenset({ClaveLimite.LIMITE_SUCURSALES, ClaveLimite.LIMITE_USUARIOS})
+"""Los límites que detienen con 409 (`verificar_cupo`): solo agregar una sucursal o un usuario. Desde el 25-11-2026 productos,
+proveedores, cargas y mensajes son suaves (`cupo_suave`): nunca bloquean lo básico. El tope de IA es de B7."""
+
+CLAVES_SUAVES: Final[tuple[ClaveLimite, ...]] = (
+    ClaveLimite.LIMITE_SUCURSALES,
+    ClaveLimite.LIMITE_USUARIOS,
+    ClaveLimite.LIMITE_PRODUCTOS,
+    ClaveLimite.LIMITE_PROVEEDORES,
+    ClaveLimite.LIMITE_CARGAS_MES,
+    ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES,
+    ClaveLimite.HISTORIAL_MESES,
 )
-"""Los límites que suman unidades. El tope mensual de IA es de B7 (`TOPE_IA_ALCANZADO`) y no pasa por `verificar_cupo`."""
+"""Los siete topes que muestra `/plan` («Lo que usas»), en ese orden."""
+
+CLAVES_QUE_SE_AVISAN: Final[frozenset[ClaveLimite]] = frozenset(
+    {
+        ClaveLimite.LIMITE_PRODUCTOS,
+        ClaveLimite.LIMITE_PROVEEDORES,
+        ClaveLimite.LIMITE_CARGAS_MES,
+        ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES,
+    }
+)
+"""Los límites que, alcanzados, dejan algo en pausa y por eso se avisan (franja de la web, Abastín y el resumen del fundador).
+Sucursales y usuarios llenos son lo normal en Gratis (se detiene solo al agregar) y el historial se alcanza solo con el tiempo."""
 
 TEXTO_LIMITE_ALCANZADO: Final = "Tu empresa llegó al límite de {recurso} de su plan: {uso} de {limite}."
 RECURSO: Final[Mapping[ClaveLimite, tuple[str, str]]] = MappingProxyType(
@@ -69,17 +103,51 @@ RECURSO: Final[Mapping[ClaveLimite, tuple[str, str]]] = MappingProxyType(
         ClaveLimite.LIMITE_SUCURSALES: ("sucursal activa", "sucursales activas"),
         ClaveLimite.LIMITE_USUARIOS: ("usuario", "usuarios"),
         ClaveLimite.LIMITE_PRODUCTOS: ("producto", "productos"),
+        ClaveLimite.LIMITE_PROVEEDORES: ("proveedor", "proveedores"),
+        ClaveLimite.LIMITE_CARGAS_MES: ("carga de Excel del mes", "cargas de Excel del mes"),
+        ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES: ("mensaje con Abastín del mes", "mensajes con Abastín del mes"),
+        ClaveLimite.HISTORIAL_MESES: ("mes de historial", "meses de historial"),
     }
 )
 """Cómo se llama lo que se cuenta, en singular y en plural."""
+
+TEXTO_CUPO: Final[Mapping[ClaveLimite, str]] = MappingProxyType(
+    {
+        ClaveLimite.LIMITE_SUCURSALES: "Ya tienes todas las sucursales de tu plan. Para agregar otra, cambia de plan.",
+        ClaveLimite.LIMITE_USUARIOS: "Ya tienes todos los usuarios de tu plan. Para invitar a otra persona, cambia de plan.",
+        ClaveLimite.LIMITE_PRODUCTOS: (
+            "Tu plan gratis calcula {limite} productos (los críticos y los que más vendes). Los demás se guardan; con Premium "
+            "entran todos."
+        ),
+        ClaveLimite.LIMITE_PROVEEDORES: (
+            "Tu plan gratis optimiza {limite} proveedores. Los demás se guardan y siguen en tus sugerencias."
+        ),
+        ClaveLimite.LIMITE_CARGAS_MES: (
+            "Ya usaste tus {limite} cargas de este mes. Guardé el archivo: puedes confirmarlo desde el {fecha}, o antes si pasas "
+            "a Premium. Tu stock lo puedes seguir subiendo sin límite."
+        ),
+        ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES: (
+            "Llegamos a los {limite} mensajes de este mes en el plan gratis. Tus sugerencias, órdenes y datos siguen funcionando "
+            "igual. El {fecha} vuelvo a conversar, o antes con Premium."
+        ),
+        ClaveLimite.HISTORIAL_MESES: "Ves los últimos {limite} meses. Guardamos todo tu historial; con Premium lo ves completo.",
+    }
+)
+"""El texto visible de cada cupo alcanzado (T2 de confianza). `{fecha}` es el día 1 del mes siguiente."""
 
 EVENTO_LIMITE_ALCANZADO: Final = "empresa.limite_alcanzado"
 PLAN_POR_DEFECTO: Final = "gratis"
 FILA_PLAN_ASIGNADO: Final = "plan_asignado"
 """La tabla que el alta de una empresa llena con el plan (`empresas/crear.py` la nombra sin leer el plan)."""
 PLAN_DE_INTEGRACION: Final = "pago"
-PLAN_DE_ALTA: Final = "prueba"
-"""Decisión del fundador del 17-11-2026 (00 §7.2): toda empresa nueva parte en la prueba, con todo y fecha de término."""
+PLAN_DE_ALTA: Final = "gratis"
+"""Decisión del fundador del 25-11-2026: toda empresa nueva parte en Gratis para siempre, sin fecha de término."""
+PLAN_PRUEBA: Final = "prueba"
+"""El plan de la prueba que existió hasta el 25-11-2026; ya no se asigna (sus empresas pasan a Gratis por comando)."""
+ZONA_DE_LOS_CUPOS: Final = ZoneInfo("America/Santiago")
+"""El mes de los cupos mensuales (cargas y mensajes) es el de Chile continental."""
+DIAS_DE_PUESTA_EN_MARCHA: Final = 7
+"""Las cargas de los primeros 7 días corridos desde el alta no cuentan (elegido por Claude, ajustable)."""
 PLAN_CORPORATIVO: Final = "corporativo"
 PLANES_ELEGIBLES: Final = ("una_sucursal", PLAN_DE_INTEGRACION, PLAN_CORPORATIVO)
 """Los planes de pago que se pueden asignar. Cambio del fundador del 18-11-2026: Gratis (la prueba), Premium (`pago`) y
@@ -127,9 +195,11 @@ class ResumenC6:
     plan_codigo: str
     funciones: Mapping[ClaveFuncion, bool]
     limites: Mapping[ClaveLimite, Valor]
-    uso: Mapping[ClaveLimite, Valor] | None
+    uso: Mapping[ClaveLimite, Uso] | None
     prueba_vence_en: datetime | None = None
     prueba_vencida: bool = False
+    cupos: tuple[Cupo, ...] = ()
+    """Los siete topes de `CLAVES_SUAVES` con su uso; vacío para el Encargado (no ve toda la empresa)."""
 
 
 _CONTEXTO = text("SELECT app.empresa_actual(), app.rol_actual()")
@@ -187,7 +257,9 @@ async def _version_vigente(sesion: AsyncSession, codigo: str) -> RowMapping:
 
 
 def _como_valor(clave: ClaveLimite, valor: object) -> Valor:
-    """Un valor de límite como `int` (sucursales, usuarios, productos) o `Decimal` (tope de IA)."""
+    """Un valor de límite como `int` (sucursales, usuarios, productos) o `Decimal` (tope de IA); `None` es sin límite."""
+    if valor is None:
+        return None
     if clave is ClaveLimite.IA_TOPE_MENSUAL_USD:
         return valor if isinstance(valor, Decimal) else Decimal(str(valor))
     return int(Decimal(str(valor)))
@@ -225,9 +297,10 @@ async def plan_efectivo(sesion: AsyncSession) -> PlanEfectivo:
     integrando = (await sesion.execute(_INTEGRANDO)).scalar()
     por_integracion = integrando is not None and codigo_asignado != integrando
     codigo = str(integrando) if por_integracion else (codigo_asignado or PLAN_POR_DEFECTO)
-    # La prueba vencida deja la empresa en solo lectura hasta que elija plan; una solicitud en integración ya le da el plan.
-    prueba_vence_en = vence_en if codigo_asignado == PLAN_DE_ALTA else None
-    vencida = prueba_vence_en is not None and not por_integracion and prueba_vence_en <= datetime.now(prueba_vence_en.tzinfo)
+    # Inerte desde 2026-11-25 (Gratis para siempre): ninguna empresa queda en solo lectura, ni siquiera una en `prueba` vencida
+    # antes de correr `pasar-prueba-a-gratis`. El término se sigue informando; el código se borra en una rama futura.
+    prueba_vence_en = vence_en if codigo_asignado == PLAN_PRUEBA else None
+    vencida = False
     version = await _version_vigente(sesion, codigo)
     limites = {
         clave: _como_valor(clave, propios[clave.value] if clave.value in propios else version[clave.value])
@@ -247,7 +320,7 @@ async def plan_efectivo(sesion: AsyncSession) -> PlanEfectivo:
 
 
 async def prueba_vencida(sesion: AsyncSession) -> bool:
-    """`True` si la empresa del contexto terminó su prueba sin plan de pago: queda en solo lectura (00 §7.2, 17-11-2026)."""
+    """Siempre `False` desde el 25-11-2026 (Gratis para siempre). Se deja por compatibilidad con main; inerte."""
     return (await plan_efectivo(sesion)).prueba_vencida
 
 
@@ -299,32 +372,106 @@ async def precio_acordado_vigente(sesion: AsyncSession) -> tuple[str, Decimal | 
     return None if fila is None or not es_plan_elegible(fila.codigo) else (str(fila.codigo), fila.precio_acordado_clp)
 
 
-async def contador_cero(sesion: AsyncSession) -> Valor:
-    """El contador de lo que aún no existe (D32): `limite_productos` e `ia_tope_mensual_usd` hasta que B3 y B7 registren el
-    suyo."""
+async def contador_cero(sesion: AsyncSession) -> Uso:
+    """El contador de lo que aún no se cuenta (D32): `ia_tope_mensual_usd` hasta que B7 registre el suyo."""
     return 0
 
 
-async def _contar_sucursales(sesion: AsyncSession) -> Valor:
+def inicio_del_mes(ahora: datetime | None = None) -> datetime:
+    """El primer instante del mes en curso en Chile continental (el de los cupos mensuales)."""
+    local = (ahora or datetime.now(ZONA_DE_LOS_CUPOS)).astimezone(ZONA_DE_LOS_CUPOS)
+    return local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def primero_del_mes_siguiente(ahora: datetime | None = None) -> date:
+    """El día en que vuelven los cupos mensuales: el 1 del mes siguiente (hora de Chile)."""
+    inicio = inicio_del_mes(ahora).date()
+    return date(inicio.year + 1, 1, 1) if inicio.month == 12 else date(inicio.year, inicio.month + 1, 1)
+
+
+_CONTAR_PRODUCTOS = text("SELECT count(*) FROM abasto.producto WHERE empresa_id = app.empresa_actual() AND eliminado_en IS NULL")
+_CONTAR_PROVEEDORES = text(
+    "SELECT count(*) FROM abasto.proveedor WHERE empresa_id = app.empresa_actual() AND eliminado_en IS NULL"
+)
+_CONTAR_CARGAS_MES = text(
+    "SELECT count(*) FROM abasto.carga_previa c JOIN abasto.empresa e ON e.id = c.empresa_id "
+    "WHERE c.empresa_id = app.empresa_actual() AND c.estado = 'confirmada' AND c.tipo IN ('ventas', 'productos') "
+    "AND c.actualizado_en >= :desde AND c.actualizado_en >= e.creado_en + make_interval(days => :gracia)"
+)
+"""Las cargas de ventas o productos confirmadas este mes, sin las de la puesta en marcha (stock y proveedores no cuentan)."""
+_CONTAR_MENSAJES_MES = text(
+    "SELECT count(*) FROM abasto.mensaje m JOIN abasto.conversacion c ON c.id = m.conversacion_id "
+    "WHERE m.empresa_id = app.empresa_actual() AND m.rol = 'usuario' AND c.tipo = 'asesor' AND m.creado_en >= :desde"
+)
+"""Los mensajes de toda la empresa este mes en conversaciones con el asesor; `onboarding` y `carga` no cuentan."""
+_PRIMERA_VENTA = text("SELECT min(fecha) FROM abasto.venta WHERE empresa_id = app.empresa_actual()")
+_EN_PUESTA_EN_MARCHA = text(
+    "SELECT now() < creado_en + make_interval(days => :gracia) FROM abasto.empresa WHERE id = app.empresa_actual()"
+)
+
+
+async def _contar_sucursales(sesion: AsyncSession) -> Uso:
     return int((await sesion.execute(_CONTAR_SUCURSALES)).scalar_one())
 
 
-async def _contar_usuarios(sesion: AsyncSession) -> Valor:
+async def _contar_usuarios(sesion: AsyncSession) -> Uso:
     return int((await sesion.execute(_CONTAR_USUARIOS)).scalar_one())
+
+
+async def _contar_productos(sesion: AsyncSession) -> Uso:
+    return int((await sesion.execute(_CONTAR_PRODUCTOS)).scalar_one())
+
+
+async def _contar_proveedores(sesion: AsyncSession) -> Uso:
+    return int((await sesion.execute(_CONTAR_PROVEEDORES)).scalar_one())
+
+
+async def _contar_cargas_mes(sesion: AsyncSession) -> Uso:
+    parametros = {"desde": inicio_del_mes(), "gracia": DIAS_DE_PUESTA_EN_MARCHA}
+    return int((await sesion.execute(_CONTAR_CARGAS_MES, parametros)).scalar_one())
+
+
+async def _contar_mensajes_mes(sesion: AsyncSession) -> Uso:
+    """El cupo es de la empresa: `conversacion_usuario` deja ver a cada persona solo sus conversaciones, así que se cuenta
+    como `sistema` (salvo soporte, que ya ve todas)."""
+    _empresa_id, rol = await _contexto(sesion)
+    parametros = {"desde": inicio_del_mes()}
+    if rol in (RolContexto.SOPORTE_LECTURA, RolContexto.SOPORTE_ESCRITURA):
+        return int((await sesion.execute(_CONTAR_MENSAJES_MES, parametros)).scalar_one())
+    async with _viendo_toda_la_empresa(sesion):
+        return int((await sesion.execute(_CONTAR_MENSAJES_MES, parametros)).scalar_one())
+
+
+async def _contar_meses_de_historial(sesion: AsyncSession) -> Uso:
+    """Cuántos meses de ventas tiene guardados la empresa (desde el mes de la venta más antigua hasta el actual, ambos)."""
+    primera: date | None = (await sesion.execute(_PRIMERA_VENTA)).scalar()
+    if primera is None:
+        return 0
+    hoy = datetime.now(ZONA_DE_LOS_CUPOS).date()
+    return max((hoy.year - primera.year) * 12 + hoy.month - primera.month + 1, 0)
+
+
+async def en_puesta_en_marcha(sesion: AsyncSession) -> bool:
+    """`True` en los primeros `DIAS_DE_PUESTA_EN_MARCHA` días corridos desde el alta: las cargas no gastan el cupo del mes."""
+    return bool((await sesion.execute(_EN_PUESTA_EN_MARCHA, {"gracia": DIAS_DE_PUESTA_EN_MARCHA})).scalar())
 
 
 _CONTADORES: dict[ClaveLimite, Contador] = {
     ClaveLimite.LIMITE_SUCURSALES: _contar_sucursales,
     ClaveLimite.LIMITE_USUARIOS: _contar_usuarios,
-    ClaveLimite.LIMITE_PRODUCTOS: contador_cero,
+    ClaveLimite.LIMITE_PRODUCTOS: _contar_productos,
     ClaveLimite.IA_TOPE_MENSUAL_USD: contador_cero,
+    ClaveLimite.LIMITE_PROVEEDORES: _contar_proveedores,
+    ClaveLimite.LIMITE_CARGAS_MES: _contar_cargas_mes,
+    ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES: _contar_mensajes_mes,
+    ClaveLimite.HISTORIAL_MESES: _contar_meses_de_historial,
 }
 CONTADORES: Final[Mapping[ClaveLimite, Contador]] = MappingProxyType(_CONTADORES)
 """Una vista de solo lectura del registro de contadores."""
 
 
 def registrar_contador(clave: ClaveLimite, contador: Contador, *, reemplazar: bool = False) -> None:
-    """Registra el contador de `clave`. `ValueError` si ya tiene uno y no se pidió `reemplazar` (B3 y B7 reemplazan el de D32)."""
+    """Registra el contador de `clave`. `ValueError` si ya tiene uno y no se pidió `reemplazar` (B7 reemplaza el de D32)."""
     if clave in _CONTADORES and not reemplazar:
         raise ValueError(f"El límite {clave.value} ya tiene contador; usa reemplazar=True para cambiarlo")
     _CONTADORES[clave] = contador
@@ -337,11 +484,11 @@ async def _exigir_contexto_completo(sesion: AsyncSession) -> None:
         raise UsoNoDisponible("El contexto del Encargado no ve toda la empresa")
 
 
-async def _uso_de(sesion: AsyncSession, clave: ClaveLimite) -> Valor:
+async def _uso_de(sesion: AsyncSession, clave: ClaveLimite) -> Uso:
     return await _CONTADORES[clave](sesion)
 
 
-async def uso(sesion: AsyncSession, clave: ClaveLimite) -> Valor:
+async def uso(sesion: AsyncSession, clave: ClaveLimite) -> Uso:
     """Cuánto usa la empresa de ese límite, contado en el momento de la consulta.
 
     Exige un contexto que vea toda la empresa: sin empresa o con rol de Encargado la RLS recortaría la cuenta, y se lanza
@@ -351,13 +498,147 @@ async def uso(sesion: AsyncSession, clave: ClaveLimite) -> Valor:
     return await _uso_de(sesion, clave)
 
 
+@dataclass(frozen=True)
+class Cupo:
+    """El estado de un límite suave: cuánto permite (`None` = sin límite), cuánto se usa y el texto si se alcanzó."""
+
+    clave: ClaveLimite
+    limite: int | None
+    usado: int
+    alcanzado: bool
+    texto: str | None
+
+
+_ALCANZA_AL_LLENARSE: Final = frozenset(
+    {
+        ClaveLimite.LIMITE_SUCURSALES,
+        ClaveLimite.LIMITE_USUARIOS,
+        ClaveLimite.LIMITE_CARGAS_MES,
+        ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES,
+    }
+)
+"""Los cupos que se gastan: al llegar al tope ya no queda para el siguiente. Productos, proveedores e historial se alcanzan
+solo al pasarlo (hasta el tope, todo entra)."""
+
+
+def texto_de_cupo(clave: ClaveLimite, tope: int) -> str:
+    """El texto visible de un cupo alcanzado, con el límite y la fecha en que vuelve (día 1 del mes siguiente)."""
+    return TEXTO_CUPO[clave].format(limite=numero_es_cl(tope, 0), fecha=primero_del_mes_siguiente().strftime("%d-%m-%Y"))
+
+
+def _armar_cupo(clave: ClaveLimite, tope: Valor, usado: int, n: int) -> Cupo:
+    """`n > 0`: ¿pasan `n` unidades más? `n = 0`: el estado que se muestra (lleno o pasado, según `_ALCANZA_AL_LLENARSE`)."""
+    if tope is None:
+        return Cupo(clave=clave, limite=None, usado=usado, alcanzado=False, texto=None)
+    maximo = int(tope)
+    if n > 0:
+        alcanzado = usado + n > maximo
+    else:
+        alcanzado = usado >= maximo if clave in _ALCANZA_AL_LLENARSE else usado > maximo
+    return Cupo(clave, maximo, usado, alcanzado, texto_de_cupo(clave, maximo) if alcanzado else None)
+
+
+_AVISO_DE_CRUCE = text(
+    "SELECT EXISTS (SELECT 1 FROM abasto.notificacion WHERE empresa_id = app.empresa_actual() AND evento = :evento "
+    "AND agrupacion_clave = :marca)"
+)
+_CUPOS_AVISADOS = "_abasto_cupos_avisados"
+
+
+@asynccontextmanager
+async def _viendo_toda_la_empresa(sesion: AsyncSession) -> AsyncIterator[None]:
+    """Cuenta como `sistema` si el rol no ve toda la empresa (Encargado) o la fila buscada es de otra persona (la bandeja).
+
+    Usa `contexto_de_sistema_temporal`, que vuelve al contexto anterior al salir. Si ya es `sistema` (un trabajo), no cambia nada.
+    """
+    from abasto_api.bd.adaptador import contexto_de_sistema_temporal  # noqa: PLC0415 -- adaptador importa poco de aquí
+
+    _empresa_id, rol = await _contexto(sesion)
+    if rol == RolContexto.SISTEMA:
+        yield
+        return
+    async with contexto_de_sistema_temporal(sesion):
+        yield
+
+
+async def _cruce_ya_avisado(sesion: AsyncSession, marca: str) -> bool:
+    async with _viendo_toda_la_empresa(sesion):
+        return bool((await sesion.execute(_AVISO_DE_CRUCE, {"evento": EVENTO_LIMITE_ALCANZADO, "marca": marca})).scalar())
+
+
+async def _uso_suave(sesion: AsyncSession, clave: ClaveLimite) -> int:
+    """El uso para un cupo suave: con el Encargado se cuenta como sistema (su RLS recortaría la cuenta)."""
+    _empresa_id, rol = await _contexto(sesion)
+    if rol != RolContexto.ENCARGADO_SUCURSAL:
+        return int(await _uso_de(sesion, clave))
+    async with _viendo_toda_la_empresa(sesion):
+        return int(await _uso_de(sesion, clave))
+
+
+async def registrar_cruce(sesion: AsyncSession, clave: ClaveLimite, tope: int, usado: int) -> None:
+    """`empresa.limite_alcanzado`, una vez por mes y clave: el aviso se agrupa con `limite:<clave>:<mes>` y, si ese aviso ya
+    existe, no se vuelve a emitir (no reaparece como no leído en cada corrida)."""
+    marca = f"limite:{clave.value}:{inicio_del_mes():%Y-%m}"
+    avisados: set[str] = sesion.info.setdefault(_CUPOS_AVISADOS, set())
+    if marca in avisados:
+        return
+    avisados.add(marca)
+    if await _cruce_ya_avisado(sesion, marca):
+        return
+    await emitir_evento(
+        sesion,
+        EVENTO_LIMITE_ALCANZADO,
+        ContenidoEvento(proceso_id=marca, texto=TEXTO_LIMITE_ALCANZADO.format(recurso=RECURSO[clave][1], uso=usado, limite=tope)),
+    )
+
+
+async def cupo_suave(sesion: AsyncSession, clave: ClaveLimite, n: int = 1) -> Cupo:
+    """El estado del límite `clave` si se suman `n` unidades (`n = 0`: el estado actual). Nunca lanza por el límite.
+
+    Si con las `n` unidades se llega al tope o se pasa, deja el aviso `empresa.limite_alcanzado`, una vez por mes y clave. Cuenta
+    en la misma transacción que la escritura, sin bloquear fila: dos cargas simultáneas pueden pasar juntas, y es aceptable
+    porque el límite es suave (sucursales y usuarios siguen con `verificar_cupo`, que sí bloquea). `UsoNoDisponible` si el
+    contexto no ve toda la empresa, salvo el Encargado, cuyo uso se cuenta como sistema.
+    """
+    if n < 0:
+        raise ValueError("n no puede ser negativo")
+    tope = await limite(sesion, clave)
+    usado = await _uso_suave(sesion, clave)
+    cupo = _armar_cupo(clave, tope, usado, n)
+    if cupo.limite is not None and (cupo.alcanzado or usado + n >= cupo.limite):
+        await registrar_cruce(sesion, clave, cupo.limite, usado + n)
+    return cupo
+
+
+async def cupos_del_plan(sesion: AsyncSession) -> tuple[Cupo, ...]:
+    """Los siete topes de `CLAVES_SUAVES` con su uso, sin avisar nada (para `/plan` y el aviso de la web)."""
+    efectivo = await plan_efectivo(sesion)
+    return tuple([_armar_cupo(clave, efectivo.limites[clave], int(await uso(sesion, clave)), 0) for clave in CLAVES_SUAVES])
+
+
+async def desde_historial(sesion: AsyncSession) -> date | None:
+    """Desde qué día se muestra lo ya cerrado (órdenes, cargas, gráficos); `None` = sin filtro (Premium y Corporativo).
+
+    Con 3 meses, en noviembre se ve desde el 1 de septiembre. Solo recorta la vista: la base guarda todo y el motor y los
+    indicadores calculan con la historia completa.
+    """
+    meses = (await plan_efectivo(sesion)).limites[ClaveLimite.HISTORIAL_MESES]
+    if meses is None:
+        return None
+    inicio = inicio_del_mes().date()
+    total = inicio.year * 12 + inicio.month - 1 - max(int(meses) - 1, 0)
+    return date(total // 12, total % 12 + 1, 1)
+
+
 async def resumen_c6(sesion: AsyncSession) -> ResumenC6:
     """Plan, funciones, límites y uso para `GET /api/v1/sesion`; `uso` es `None` para el Encargado (T9-2)."""
     _empresa_id, rol = await _contexto(sesion)
     efectivo = await plan_efectivo(sesion)
-    usos: Mapping[ClaveLimite, Valor] | None = None
+    usos: Mapping[ClaveLimite, Uso] | None = None
+    cupos: tuple[Cupo, ...] = ()
     if rol != RolContexto.ENCARGADO_SUCURSAL:
         usos = MappingProxyType({clave: await _uso_de(sesion, clave) for clave in ClaveLimite})
+        cupos = tuple(_armar_cupo(clave, efectivo.limites[clave], int(usos[clave]), 0) for clave in CLAVES_SUAVES)
     return ResumenC6(
         plan_codigo=efectivo.codigo,
         funciones=efectivo.funciones,
@@ -365,6 +646,7 @@ async def resumen_c6(sesion: AsyncSession) -> ResumenC6:
         uso=usos,
         prueba_vence_en=efectivo.prueba_vence_en,
         prueba_vencida=efectivo.prueba_vencida,
+        cupos=cupos,
     )
 
 
@@ -380,7 +662,7 @@ async def _bloquear_fila_de_cupo(sesion: AsyncSession) -> UUID | None:
     return None if fila is None else UUID(str(fila[0]))
 
 
-def _mensaje_de_limite(clave: ClaveLimite, tope: Valor, actual: Valor) -> str:
+def _mensaje_de_limite(clave: ClaveLimite, tope: int | Decimal, actual: Uso) -> str:
     singular, plural = RECURSO[clave]
     recurso = singular if tope == 1 else plural
     aclaracion = _AVISO_DE_USUARIOS if clave is ClaveLimite.LIMITE_USUARIOS else ""
@@ -402,6 +684,8 @@ async def verificar_cupo(sesion: AsyncSession, clave: ClaveLimite, n: int = 1) -
     await _exigir_contexto_completo(sesion)  # falla antes de bloquear si el contexto no ve toda la empresa
     bloqueada = await _bloquear_fila_de_cupo(sesion)
     tope = await limite(sesion, clave)
+    if tope is None:  # sin límite (solo podría venir de un plan futuro: sucursales y usuarios son NOT NULL)
+        return
     actual = await uso(sesion, clave)
     if actual + n > tope:
         raise ErrorAbasto(
@@ -441,6 +725,8 @@ async def contar_membresias_con_bloqueo(sesion: AsyncSession) -> CupoMembresias:
     await _bloquear_fila_de_cupo(sesion)
     tope = await limite(sesion, ClaveLimite.LIMITE_USUARIOS)
     activas = int((await sesion.execute(_CONTAR_MEMBRESIAS_ACTIVAS)).scalar_one())
+    if tope is None:
+        raise RuntimeError("limite_usuarios no puede ser nulo")
     return CupoMembresias(limite=int(tope), activas=activas)
 
 
@@ -509,7 +795,7 @@ _HISTORIAL = text(
 
 def es_plan_sin_pago(codigo: str | None) -> bool:
     """`True` si la empresa aún no tiene plan de pago: Gratis (el de antes del 17-11-2026), la prueba, o sin plan asignado."""
-    return codigo is None or codigo in (PLAN_POR_DEFECTO, PLAN_DE_ALTA)
+    return codigo is None or codigo in (PLAN_POR_DEFECTO, PLAN_PRUEBA)
 
 
 def es_plan_elegible(codigo: str) -> bool:
@@ -584,13 +870,13 @@ async def extender_prueba(
             mensaje=f"La prueba se extiende entre 1 y {maximo} días de una vez.",
             detalle={"maximo": maximo},
         )
-    actual = (await sesion.execute(_PRUEBA_VIGENTE_DE, {"empresa_id": empresa_id, "codigo": PLAN_DE_ALTA})).first()
+    actual = (await sesion.execute(_PRUEBA_VIGENTE_DE, {"empresa_id": empresa_id, "codigo": PLAN_PRUEBA})).first()
     if actual is None:
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta empresa ya no está en prueba.")
     desde: datetime = max(actual[0], datetime.now(actual[0].tzinfo)) if actual[0] is not None else datetime.now().astimezone()
     vence_en = desde + timedelta(days=dias)
     nuevo = await asignar_plan(
-        sesion, empresa_id, PLAN_DE_ALTA, motivo, activado_por=activado_por, precio_acordado_clp=Decimal(0), vence_en=vence_en
+        sesion, empresa_id, PLAN_PRUEBA, motivo, activado_por=activado_por, precio_acordado_clp=Decimal(0), vence_en=vence_en
     )
     return nuevo, vence_en
 
@@ -600,6 +886,22 @@ _EN_PLAN = text(
     "JOIN abasto.empresa e ON e.id = pa.empresa_id "
     "WHERE pa.hasta IS NULL AND p.codigo = :codigo AND e.estado <> 'eliminada' ORDER BY e.creado_en, e.id"
 )
+
+
+_PROPIOS_PARA_CAMBIAR = text(
+    "SELECT limites_propios FROM abasto.plan_asignado WHERE empresa_id = :e AND hasta IS NULL FOR UPDATE"
+)
+
+
+async def limites_propios_para_cambiar(sesion: AsyncSession, empresa_id: UUID) -> dict[str, Any]:
+    """Los `limites_propios` del plan asignado vigente de `empresa_id` (bloqueado), desde el contexto de plataforma."""
+    return dict((await sesion.execute(_PROPIOS_PARA_CAMBIAR, {"e": empresa_id})).scalar() or {})
+
+
+async def limites_del_plan(sesion: AsyncSession, codigo: str) -> Mapping[ClaveLimite, Valor]:
+    """Los límites de la versión vigente del plan `codigo` (sin los límites propios de ninguna empresa)."""
+    version = await _version_vigente(sesion, codigo)
+    return MappingProxyType({clave: _como_valor(clave, version[clave.value]) for clave in ClaveLimite})
 
 
 async def empresas_en_plan(sesion: AsyncSession, codigo: str) -> tuple[UUID, ...]:
@@ -626,7 +928,8 @@ PLANES_CON_TOPE_IA: Final = ("prueba", "gratis", "una_sucursal", "pago", "corpor
 TOPE_IA_MAXIMO_USD: Final = Decimal(10000)
 _COLUMNAS_PLAN: Final = (
     "codigo, nombre, limite_sucursales, limite_usuarios, limite_productos, red_multisucursal, abastin_permanente, conectores, "
-    "canales_mensajeria, cobro_en_linea, onboarding_conversacional, portal_b2b, precio_mensual_clp"
+    "canales_mensajeria, cobro_en_linea, onboarding_conversacional, portal_b2b, precio_mensual_clp, limite_proveedores, "
+    "limite_cargas_mes, limite_mensajes_abastin_mes, historial_meses, envio_pedidos_proveedor, avisos_externos"
 )
 _TOPES = text(
     "SELECT c.codigo, v.nombre, v.ia_tope_mensual_usd, "

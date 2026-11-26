@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
-import { diasRestantes, planElegido, PLANES, type Precios, textoPrecio } from "../../lib/planes";
+import { GRATIS, planElegido, PLANES, PREMIUM_AGREGA, type Precios, textoBotonAprobar, textoPrecio } from "../../lib/planes";
 import { Portada } from "./Portada";
 
 const html = renderToStaticMarkup(<Portada />);
@@ -19,7 +19,8 @@ test("la portada ofrece Gratis, Premium y Corporativo, sin «1 sucursal» (decis
   expect(PLANES.find((p) => p.codigo === "corporativo")?.incluye.join(" ")).toMatch(/portales B2B/);
   expect(multi?.incluye.join(" ")).toMatch(/16 sucursales.*bodega central.*30 usuarios.*50\.000 productos/);
   expect(html).not.toContain("A conversar");
-  expect(html).toContain("Prueba 30 días gratis");
+  expect(html).toContain("Crear cuenta gratis");
+  expect(html).toContain("Gratis para siempre.");
   expect(html).toContain('href="/registro?plan=pago"');
   expect(html).toContain('href="/registro?plan=corporativo"');
   expect(html).not.toContain('href="/registro?plan=una_sucursal"');
@@ -40,11 +41,21 @@ test("solo se aceptan planes conocidos desde la dirección", () => {
   expect(planElegido(undefined)).toBeNull();
 });
 
-test("los días restantes de la prueba se redondean hacia arriba y no bajan de cero", () => {
-  const ahora = new Date("2026-11-17T12:00:00-03:00");
-  expect(diasRestantes("2026-11-18T11:00:00-03:00", ahora)).toBe(1);
-  expect(diasRestantes("2026-12-17T12:00:00-03:00", ahora)).toBe(30);
-  expect(diasRestantes("2026-11-10T12:00:00-03:00", ahora)).toBe(0);
+test("Gratis para siempre: sin fecha de término, y Premium agrega lo que necesita integraciones (25-11-2026)", () => {
+  expect(GRATIS).toEqual({
+    titulo: "Gratis para siempre",
+    detalle: "1 sucursal, 2 usuarios, 5.000 productos, 10 proveedores. Sin tarjeta y sin fecha de término.",
+    accion: { texto: "Crear cuenta gratis", href: "/registro" },
+  });
+  expect(PLANES.map((p) => p.accion.texto)).toEqual(["Contratar", "Hablemos"]);
+  expect(PLANES.find((p) => p.codigo === "pago")?.incluye).toContain(PREMIUM_AGREGA);
+  expect(html).toContain("¿Es gratis de verdad?");
+  expect(html).toContain("Sí. El plan Gratis no vence. Pagas solo si quieres que Abastín envíe tus pedidos, use WhatsApp o se conecte con tu sistema.");
+  expect(html).toContain("¿Qué pasa si llego a un límite?");
+  expect(html).toContain(
+    "No se borra nada y lo esencial sigue funcionando: tus sugerencias, órdenes y stock. Abastín te avisa qué queda en pausa hasta el mes siguiente.",
+  );
+  expect(html).not.toContain("nada se bloquea");
 });
 
 const PRECIOS: Precios = {
@@ -67,4 +78,12 @@ test("los precios visibles salen de la configuración, en UF + IVA (decisión de
   expect(textoPrecio(PRECIOS, "corporativo").precio).toBe("A conversar");
   expect(conPrecios).toContain("A conversar");
   expect(conPrecios).toContain("4 UF/mes + IVA");
+});
+
+test("en Gratis nada promete que Abastín envía el pedido: el botón solo aprueba", () => {
+  expect(html).not.toMatch(/aprobación y lo envía/);
+  expect(html).toContain("con Premium Abastín lo envía por ti");
+  expect(PREMIUM_AGREGA).not.toContain("portales"); // el portal B2B es de Corporativo
+  expect(textoBotonAprobar(false)).toBe("Dale, aprobar");
+  expect(textoBotonAprobar(true)).toBe("Dale, aprobar y enviar");
 });

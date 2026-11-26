@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.abastin import precios
 from abasto_api.abastin.ia import Llamada
-from abasto_api.planes import ClaveLimite, Valor, limite, registrar_contador
+from abasto_api.planes import ClaveLimite, limite, registrar_contador
 
 _REGISTRO = logging.getLogger("abasto_api.abastin.conversaciones")
 
@@ -66,7 +66,7 @@ async def uso_del_mes(sesion: AsyncSession) -> Decimal:
     return Decimal((await sesion.execute(_USO_DEL_MES)).scalar_one())
 
 
-async def _contador(sesion: AsyncSession) -> Valor:
+async def _contador(sesion: AsyncSession) -> Decimal:
     return await uso_del_mes(sesion)
 
 
@@ -89,7 +89,10 @@ async def _clave(sesion: AsyncSession, nombre: str) -> Any:
 
 async def uso(sesion: AsyncSession) -> Uso:
     usado = float(await uso_del_mes(sesion))
-    tope = float(await limite(sesion, ClaveLimite.IA_TOPE_MENSUAL_USD))
+    tope_plan = await limite(sesion, ClaveLimite.IA_TOPE_MENSUAL_USD)
+    if tope_plan is None:
+        raise RuntimeError("ia_tope_mensual_usd no puede ser nulo")
+    tope = float(tope_plan)
     aviso_fraccion = await _clave(sesion, "ia_tope_aviso_fraccion")
     umbral = float(aviso_fraccion) if isinstance(aviso_fraccion, int | float) else AVISO_FRACCION_DEFECTO
     fraccion = usado / tope if tope > 0 else 1.0
@@ -234,16 +237,29 @@ async def _costo_reserva(sesion: AsyncSession, llamada: Llamada) -> Decimal:
 
 
 async def abrir(
-    sesion: AsyncSession, primer_texto: str, contexto: dict[str, Any] | None, instrucciones: str, herramientas: str
+    sesion: AsyncSession,
+    primer_texto: str,
+    contexto: dict[str, Any] | None,
+    instrucciones: str,
+    herramientas: str,
+    tipo: str = "asesor",
 ) -> UUID:
+    """Abre una conversación. `tipo = 'onboarding'` es la ayuda de puesta en marcha (p. ej. completar un proveedor, T3 de
+    confianza): no gasta el cupo de mensajes del plan gratis; el tope de IA en US$ sigue acotando su costo."""
     titulo = primer_texto.strip().replace("\n", " ")[:LARGO_TITULO]
     conversacion_id: UUID = (
         await sesion.execute(
             text(
-                "INSERT INTO abasto.conversacion (titulo, contexto_pagina, instrucciones_version, herramientas_version) "
-                "VALUES (:t, CAST(:c AS jsonb), :i, :h) RETURNING id"
+                "INSERT INTO abasto.conversacion (titulo, contexto_pagina, instrucciones_version, herramientas_version, tipo) "
+                "VALUES (:t, CAST(:c AS jsonb), :i, :h, :tipo) RETURNING id"
             ),
-            {"t": titulo, "c": None if contexto is None else json.dumps(contexto), "i": instrucciones, "h": herramientas},
+            {
+                "t": titulo,
+                "c": None if contexto is None else json.dumps(contexto),
+                "i": instrucciones,
+                "h": herramientas,
+                "tipo": tipo,
+            },
         )
     ).scalar_one()
     return conversacion_id
@@ -287,6 +303,8 @@ class PreguntaPrevia:
     """Otro envío de la misma pregunta se está respondiendo ahora."""
     revisado: tuple[tuple[str, Any], ...]
     """(herramienta, resultado) de lo que ya se pagó y no alcanzó a responderse, si sigue vigente."""
+    propuestas_proveedor: tuple[dict[str, Any], ...] = ()
+    """Las tarjetas «Esto voy a guardar» de la respuesta ya dada (confianza T3)."""
 
 
 _PREVIA = text(
@@ -332,6 +350,7 @@ async def pregunta_previa(
         herramientas=tuple(datos.get("herramientas", ())),
         aprobaciones=tuple(datos.get("aprobaciones", ())),
         en_curso=bool(fila.en_curso),
+        propuestas_proveedor=tuple(datos.get("propuestas_proveedor", ())),
         revisado=tuple((str(f.herramienta), f.resultado) for f in revisado),
     )
 
@@ -429,6 +448,29 @@ async def guardar_consumo(sesion: AsyncSession, conversacion_id: UUID, usuario_i
     return consumo_id
 
 
+TIPO_ASESOR: Final = "asesor"
+TIPO_ONBOARDING: Final = "onboarding"
+"""Las únicas conversaciones que gastan el cupo de mensajes de Gratis; `onboarding` y `carga` no (T2 de confianza)."""
+
+
+async def tipo_de(sesion: AsyncSession, conversacion_id: UUID) -> str | None:
+    """El tipo de la conversación (`asesor`, `onboarding` o `carga`); `None` si no existe o no es de la persona."""
+    fila = (await sesion.execute(text("SELECT tipo FROM abasto.conversacion WHERE id = :c"), {"c": conversacion_id})).first()
+    return None if fila is None else str(fila[0])
+
+
+async def guardar_aviso_de_sistema(
+    sesion: AsyncSession, conversacion_id: UUID, texto_aviso: str, pregunta_id: UUID | None
+) -> None:
+    """Un texto fijo de Abasto (rol `sistema`), sin llamar a la IA: p. ej. el cupo de mensajes del mes alcanzado."""
+    datos = {} if pregunta_id is None else {"pregunta": str(pregunta_id)}
+    await sesion.execute(
+        text("INSERT INTO abasto.mensaje (conversacion_id, rol, contenido, datos) VALUES (:c, 'sistema', :t, CAST(:d AS jsonb))"),
+        {"c": conversacion_id, "t": texto_aviso, "d": json.dumps(datos, ensure_ascii=False)},
+    )
+    await sesion.execute(text("UPDATE abasto.conversacion SET ultima_actividad_en = now() WHERE id = :c"), {"c": conversacion_id})
+
+
 async def guardar_respuesta(
     sesion: AsyncSession,
     conversacion_id: UUID,
@@ -437,9 +479,12 @@ async def guardar_respuesta(
     consumo_id: UUID | None,
     pregunta_id: UUID | None = None,
     aprobaciones: Sequence[dict[str, Any]] = (),
+    propuestas_proveedor: Sequence[dict[str, Any]] = (),
 ) -> None:
     """El mensaje de Abastín, ligado a su pregunta y al consumo de su última llamada."""
     datos: dict[str, Any] = {"herramientas": list(herramientas_usadas), "aprobaciones": list(aprobaciones)}
+    if propuestas_proveedor:
+        datos["propuestas_proveedor"] = list(propuestas_proveedor)
     if pregunta_id is not None:
         datos["pregunta"] = str(pregunta_id)
     await sesion.execute(

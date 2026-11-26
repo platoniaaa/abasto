@@ -10,11 +10,11 @@ import { COOKIE_ACCESO_SOPORTE, llamarApi } from "../../lib/api";
 import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../lib/auth/segunda_clave";
 import { sesionActual } from "../../lib/auth/sesion";
 import { MAXIMO_CONTADOR } from "../../lib/avisos";
-import { RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../lib/entrada";
+import { type Cupo, RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../lib/entrada";
 import { type Actor, puede } from "../../lib/permisos";
 import { type Enlace, MarcoFlujo, TRAZO_PLAN, TRAZO_TRASLADOS } from "./MarcoFlujo";
 import type { Uso } from "./PanelAbastin";
-import { diasRestantes, NOMBRE_PLAN, PLANES, type Precios, textoPrecio } from "../../lib/planes";
+import { NOMBRE_PLAN } from "../../lib/planes";
 import { salirDeSoporte } from "./soporte";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
@@ -50,38 +50,22 @@ async function marcoDeSoporte(children: ReactNode, nombre: string) {
   );
 }
 
-/** Decisión del fundador del 17-11-2026: cuántos días quedan de prueba y, al vencer, que hay que elegir plan (solo lectura). */
-function AvisoPrueba({ venceEn, vencida, esAdmin, precios }: { venceEn: string | null; vencida: boolean; esAdmin: boolean; precios: Precios | null }) {
-  if (!venceEn) return null;
-  const elegir = esAdmin ? (
-    <Link href="/plan" className="btn peq">
-      Elegir plan
-    </Link>
-  ) : (
-    <span>Pídele a un Administrador de tu empresa que elija el plan.</span>
-  );
-  if (vencida) {
-    return (
-      <div className="aviso alerta franja-prueba" role="alert">
-        <p>
-          <strong>Tu prueba terminó.</strong> Tus datos siguen aquí y puedes verlos, pero para seguir cargando y comprando hay que elegir un plan.
-        </p>
-        <p className="sin-margen">
-          {PLANES.map((x) => `${x.nombre}: ${textoPrecio(precios, x.codigo).precio}`).join(" · ")}
-        </p>
-        {elegir}
-      </div>
-    );
-  }
-  const dias = diasRestantes(venceEn);
+/** Los límites que, alcanzados, dejan algo en pausa. Sucursales y usuarios llenos son lo normal en Gratis (se detiene solo al
+ * agregar) y el historial se alcanza solo con el tiempo (lo dice el pie de cada pantalla). */
+const SE_AVISAN: ReadonlySet<Cupo["clave"]> = new Set(["limite_productos", "limite_proveedores", "limite_cargas_mes", "limite_mensajes_abastin_mes"]);
+
+/** Gratis para siempre (25-11-2026): solo aparece si un límite que deja algo en pausa está alcanzado, con el texto que manda la
+ * API. Nada se bloquea aquí. */
+export function AvisoLimite({ cupos, esAdmin }: { cupos: Cupo[]; esAdmin: boolean }) {
+  const alcanzados = cupos.filter((c) => c.alcanzado && c.texto && SE_AVISAN.has(c.clave));
+  if (alcanzados.length === 0) return null;
   return (
     <div className="aviso info franja-prueba" role="status">
-      <p>
-        <strong>
-          Te {dias === 1 ? "queda 1 día" : `quedan ${dias} días`} de prueba
-        </strong>{" "}
-        (hasta el {fecha(venceEn)}). Tienes todo Abasto mientras tanto.
-      </p>
+      {alcanzados.map((c) => (
+        <p key={c.clave} className="sin-margen">
+          {c.texto}
+        </p>
+      ))}
       {esAdmin && (
         <Link href="/plan" className="btn sec2 peq">
           Ver planes
@@ -114,8 +98,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   // Una sesión abierta antes de activar la segunda clave no la verificó: hay que volver a entrar con el código.
   if (!abastin.ok && abastin.error.codigo === "SEGUNDO_FACTOR_REQUERIDO") redirect("/entrar?error=sesion");
   const noLeidos = await llamarApi<{ datos: unknown[] }>(`/api/v1/notificaciones?no_leidas=true&limite=${MAXIMO_CONTADOR + 1}`);
-  const publicos = empresa.prueba_vencida ? await llamarApi<{ precios: Precios }>("/api/v1/precios") : null;
-  const plan = empresa.plan_codigo === "prueba" ? "Prueba gratis" : `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
+  const plan = ["gratis", "prueba"].includes(empresa.plan_codigo) ? "Gratis" : `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
   const extras: Enlace[] = [];
   if (empresa.funciones?.red_multisucursal) extras.push({ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS });
   if (esAdmin) extras.push({ ruta: "/plan", texto: "Plan y soporte", trazo: TRAZO_PLAN });
@@ -140,12 +123,13 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
       rol={empresa.rol as Actor}
       avisoAbastin={abastin.ok ? abastin.datos.aviso : null}
       usoAbastin={abastin.ok ? abastin.datos.uso : null}
+      enviaPedidos={empresa.funciones?.envio_pedidos_proveedor === true}
       extras={extras}
       noLeidos={noLeidos.ok ? noLeidos.datos.datos.length : 0}
       aviso={
         <>
           {avisoReunion}
-          <AvisoPrueba venceEn={empresa.prueba_vence_en ?? null} vencida={empresa.prueba_vencida ?? false} esAdmin={esAdmin} precios={publicos?.ok ? publicos.datos.precios : null} />
+          <AvisoLimite cupos={empresa.cupos ?? []} esAdmin={esAdmin} />
         </>
       }
     >
