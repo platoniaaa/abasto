@@ -23,6 +23,7 @@ from abasto_api.abastin.ia import Llamada, Pedido, Turno
 from abasto_api.adaptadores.claude.conversacion import MODELO
 from abasto_api.adaptadores.gemini import conversacion as gemini
 from abasto_api.adaptadores.gemini.conversacion import ProveedorGemini
+from abasto_api.compras import cargas_previas
 
 PREGUNTA = {"texto": "¿Qué compro?"}
 
@@ -865,3 +866,38 @@ def test_configuracion_invalida_da_el_mensaje_amable(
     assert r.status_code == 200 and r.json()["disponible"] is False
     assert "no está disponible" in r.json()["texto"]
     assert not any(t in r.text.lower() for t in ("gemini", "claude", "api_key", "abasto_ia"))
+
+
+@pytest.mark.bd
+def test_abastin_repite_el_aviso_de_meses_de_la_carga_de_ventas(cuentas: Any) -> None:
+    # Confianza T1: el aviso de meses lo calcula el análisis de la carga; Abastín solo lo lee y lo repite tal cual.
+    persona = cuentas.persona("avisomeses@abasto.test")
+    empresa = cuentas.empresa(persona, "Aviso Meses")
+    cab = cuentas.cabeceras(persona, empresa)
+    _falso(cuentas, "ver_carga_ventas")
+    vacia = json.loads(cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).json()["texto"])
+    assert "error" in vacia
+    texto = cargas_previas.meses_de_ventas([(date(2026, 8, 1), date(2026, 8, 31)), (date(2026, 9, 1), date(2026, 10, 31))])
+    cuentas.ejecutar(
+        """
+        INSERT INTO abasto.carga_previa (empresa_id, tipo, nombre_archivo, tamano_bytes, partes_esperadas)
+        VALUES (%(e)s, 'ventas', 'ventas.csv', 10, 1)
+        """,
+        e=empresa,
+    )
+    for estado in ("analizando", "lista"):
+        cuentas.ejecutar(
+            "UPDATE abasto.carga_previa SET estado = %(s)s, analisis = %(a)s::jsonb WHERE empresa_id = %(e)s",
+            s=estado,
+            a=json.dumps(texto),
+            e=empresa,
+        )
+    otra_persona = cuentas.persona("avisootra@abasto.test")
+    otra = cuentas.cabeceras(otra_persona, cuentas.empresa(otra_persona, "Aviso Otra"))
+    _falso(cuentas, "ver_carga_ventas")
+    assert "error" in json.loads(cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra).json()["texto"])
+    _falso(cuentas, "ver_carga_ventas")
+    leida = json.loads(cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab).json()["texto"])
+    assert (leida["meses_total"], leida["aviso_meses"]) == (3, "sin_temporada")
+    assert leida["aviso_meses_texto"] == texto["aviso_meses_texto"]
+    assert "sin un año completo no veo la temporada" in leida["aviso_meses_texto"]

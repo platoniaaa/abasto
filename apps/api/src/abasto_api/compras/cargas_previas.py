@@ -12,7 +12,7 @@ de fondo de la API, y la clave `carga_tamano_max_mb` leída de `configuracion_pl
 """
 
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import asdict
 from datetime import date, timedelta
 from typing import Any, Final, Literal
@@ -74,14 +74,52 @@ def aviso_de_meses(meses_total: int) -> AvisoMeses:
     return "muy_corto"
 
 
-def meses_de_ventas(desde: date, hasta: date, guardado: tuple[date | None, date | None]) -> dict[str, Any]:
-    """Los meses del archivo y los que tendrá la empresa sumando lo ya guardado (una carga de 1 mes que completa 24 es ideal)."""
-    inicio = min(desde, guardado[0]) if guardado[0] else desde
-    fin = max(hasta, guardado[1]) if guardado[1] else hasta
-    total = meses_entre(inicio, fin)
+Tramo = tuple[date, date]
+"""La primera y la última fecha con ventas de un mes calendario."""
+
+
+def tramos_por_mes(fechas: Iterable[date]) -> list[Tramo]:
+    """Cada mes con ventas, con su primera y su última fecha."""
+    por_mes: dict[tuple[int, int], Tramo] = {}
+    for fecha in fechas:
+        clave = (fecha.year, fecha.month)
+        inicio, fin = por_mes.get(clave, (fecha, fecha))
+        por_mes[clave] = (min(inicio, fecha), max(fin, fecha))
+    return sorted(por_mes.values())
+
+
+def _mes(fecha: date) -> int:
+    return fecha.year * 12 + fecha.month
+
+
+def meses_continuos(tramos: Iterable[Tramo]) -> int:
+    """Los meses con ventas sin contar los huecos: une los tramos de meses seguidos y suma `meses_entre` de cada bloque.
+
+    Dos meses de 2024 y dos de 2026 son 4 meses, no 26: el hueco de 2025 no es historia.
+    """
+    total = 0
+    bloque: Tramo | None = None
+    for inicio, fin in sorted(tramos):
+        if bloque is not None and _mes(inicio) <= _mes(bloque[1]) + 1:
+            bloque = (bloque[0], max(bloque[1], fin))
+            continue
+        if bloque is not None:
+            total += meses_entre(*bloque)
+        bloque = (inicio, fin)
+    return total + (meses_entre(*bloque) if bloque is not None else 0)
+
+
+def meses_de_ventas(archivo: Sequence[Tramo], guardado: Sequence[Tramo] = ()) -> dict[str, Any]:
+    """Los meses del archivo y los que tendrá la empresa sumando lo ya guardado (una carga de 1 mes que completa 24 es ideal).
+
+    `archivo` y `guardado` son tramos por mes (`tramos_por_mes`); `guardado` ya viene sin lo que la carga reemplaza. Los
+    huecos no cuentan como meses.
+    """
+    desde, hasta = min(t[0] for t in archivo), max(t[1] for t in archivo)
+    total = meses_continuos([*archivo, *guardado])
     aviso = aviso_de_meses(total)
     return {
-        "meses_archivo": meses_entre(desde, hasta),
+        "meses_archivo": meses_continuos(archivo),
         "desde": desde.isoformat(),
         "hasta": hasta.isoformat(),
         "meses_total": total,
@@ -90,12 +128,24 @@ def meses_de_ventas(desde: date, hasta: date, guardado: tuple[date | None, date 
     }
 
 
+_MESES_GUARDADOS: Final = text(
+    """
+    SELECT min(fecha), max(fecha) FROM abasto.venta
+     WHERE fecha NOT BETWEEN :desde AND :hasta
+     GROUP BY date_trunc('month', fecha)
+    """
+)
+"""Lo ya guardado sin el período que la carga reemplaza (al confirmar, `_cargar_ventas` borra ese período y lo vuelve a
+escribir; por sucursal, aquí se aproxima con el período del archivo completo)."""
+
+
 async def _meses_de_la_carga(sesion: AsyncSession, lectura: Lectura) -> dict[str, Any]:
     fechas = [f["fecha"] for _, f in lectura.filas if isinstance(f.get("fecha"), date)]
     if not fechas:
         return {}
-    guardado = (await sesion.execute(text("SELECT min(fecha), max(fecha) FROM abasto.venta"))).one()
-    return meses_de_ventas(min(fechas), max(fechas), (guardado[0], guardado[1]))
+    archivo = tramos_por_mes(fechas)
+    filas = (await sesion.execute(_MESES_GUARDADOS, {"desde": min(fechas), "hasta": max(fechas)})).all()
+    return meses_de_ventas(archivo, [(f[0], f[1]) for f in filas])
 
 
 class _Deshacer(Exception):  # noqa: N818 -- es un control de flujo, no un error

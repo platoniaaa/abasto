@@ -208,3 +208,40 @@ def test_explicacion_entre_sucursales() -> None:
         "Antes de comprar, trae 20 u desde Sucursal Norte: le sobran 30 u sobre su nivel objetivo.",
         "Sucursal Norte queda con al menos 20 u, su nivel objetivo: el traslado no la deja corta.",
     ]
+
+
+def test_el_traslado_no_deshace_el_tope_por_mes_mayor() -> None:
+    # Bruta 1000, pero el tope por mes mayor la dejó en 300. Recibe 100 de S1: le faltan 900, pero la compra sigue en 300.
+    s1 = _fila("s1", stock=200, posicion=200, dd=1, nivel=100, bruta=0)
+    s2 = _fila("s2", stock=0, posicion=0, dd=10, nivel=1000, bruta=1000)
+    s2.update(sugerido=300.0, tope_aplicado="mes_mayor", tope_unidades=300.0)
+    (traslado,) = traslados_entre_sucursales([s1, s2], None, CODIGOS_RED)
+    assert traslado.cantidad == 100
+    assert (s2["cantidad_bruta"], s2["sugerido"]) == (900, 300)
+
+
+def test_el_traslado_baja_el_tope_de_cobertura_en_lo_recibido() -> None:
+    # El tope de cobertura (300) mide lo que llega en total: con 100 trasladadas, la compra baja a 200.
+    s1 = _fila("s1", stock=200, posicion=200, dd=1, nivel=100, bruta=0)
+    s2 = _fila("s2", stock=0, posicion=0, dd=10, nivel=1000, bruta=1000, multiplo=6)
+    s2.update(sugerido=300.0, tope_aplicado="cobertura", tope_unidades=300.0)
+    traslados_entre_sucursales([s1, s2], None, CODIGOS_RED)
+    assert s2["sugerido"] == 198  # piso de 200 al múltiplo 6
+
+
+def test_el_traslado_no_hace_comprar_sin_historia() -> None:
+    # Banda sin_datos: el motor no sugiere (0) aunque falten 50. Con 10 trasladadas sigue sin sugerir compra.
+    central = _fila("cd", stock=10, posicion=10, dd=0, nivel=0, bruta=0)
+    s1 = _fila("s1", stock=0, posicion=0, dd=1, nivel=50, bruta=50)
+    s1.update(sugerido=0.0, banda_historia="sin_datos", motivo="SIN_DATOS")
+    traslados_desde_central([central, s1], "cd", CODIGOS)
+    assert (s1["cantidad_bruta"], s1["sugerido"], s1["motivo"]) == (40, 0, "SIN_DATOS")
+
+
+def test_si_bajo_el_tope_no_alcanza_el_minimo_no_compra() -> None:
+    # Tope de cobertura 15 con mínimo 12: recibe 5 y bajo el tope quedan 10 < 12, así que no compra.
+    s1 = _fila("s1", stock=25, posicion=25, dd=1, nivel=20, bruta=0)
+    s2 = _fila("s2", stock=0, posicion=0, dd=1, nivel=40, bruta=40, minimo=12)
+    s2.update(sugerido=15.0, tope_aplicado="cobertura", tope_unidades=15.0)
+    traslados_entre_sucursales([s1, s2], None, CODIGOS_RED)
+    assert s2["sugerido"] == 0

@@ -130,14 +130,14 @@ def aplicar_topes(fila: dict[str, Any], e: EntradaFila, cfg: Configuracion) -> d
 - `TEXTO_MOTIVO` agrega:
   - `SIN_DATOS`: `Me faltan datos; súbeme más meses.`
   - `PROVISIONAL_ROJO`: `Estimación provisional: con menos de 3 meses de ventas pido poco, solo para unos días.`
-  - `COBERTURA_SOBRE_TOPE`: `Con esto tendrías más de 90 días de stock: no lo sugiero.`
+  - `COBERTURA_SOBRE_TOPE`: `Con esto tendrías más días de stock que tu tope: no lo sugiero.` (sin el número: el tope se ajusta de 30 a 180 días; el paso TOPES da los días)
   - `TOPE_BAJO_MINIMO_PROVEEDOR`: `El mínimo del proveedor es más de lo prudente para lo que vendes: no lo sugiero; decide tú.`
 - `TEXTO_BANDERA` (explicacion.py): `HISTORIA_CORTA` cambia su texto a
   `Solo hay {historia_meses} meses de ventas: sin un año completo no veo la temporada.` (la clave se mantiene: corridas viejas
   ya la tienen guardada). `TEXTO_BANDERA` y `ORDEN_BANDERAS` agregan:
   - `SIN_DATOS`: `Me faltan datos de este producto; respeto el mínimo que fijaste.`
   - `TOPE_MES_MAYOR`: `Recorté la cantidad: nunca sugiero más de {n} veces tu mejor mes ({mes_mayor} u.).`
-  - `TOPE_COBERTURA`: `Recorté la cantidad para no pasar de 90 días de stock cuando llegue el pedido.`
+  - `TOPE_COBERTURA`: `Recorté la cantidad para no pasar de tu tope de días de stock cuando llegue el pedido.`
   - `TOPE_SUPERADO_POR_TI`: `Pediste más que el tope prudente. Es tu decisión.` (la agrega la API, no el motor)
 - `calcular_fila`: devuelve además `banda_historia: str`, `historia_dias: int`, `mes_mayor_unidades: float`,
   `tope_aplicado: str | None` (`"mes_mayor" | "cobertura" | None`), `sugerido_antes_de_tope: float`,

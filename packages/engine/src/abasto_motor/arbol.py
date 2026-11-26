@@ -79,7 +79,7 @@ TEXTO_MOTIVO: Final = {
     "TRASLADO_EXCESO_PROACTIVO": "A otra sucursal le sobran: trae en vez de comprar.",
     "SIN_DATOS": "Me faltan datos; súbeme más meses.",
     "PROVISIONAL_ROJO": "Estimación provisional: con menos de 3 meses de ventas pido poco, solo para unos días.",
-    "COBERTURA_SOBRE_TOPE": "Con esto tendrías más de 90 días de stock: no lo sugiero.",
+    "COBERTURA_SOBRE_TOPE": "Con esto tendrías más días de stock que tu tope: no lo sugiero.",
     "TOPE_BAJO_MINIMO_PROVEEDOR": "El mínimo del proveedor es más de lo prudente para lo que vendes: no lo sugiero; decide tú.",
 }
 """03 RF-MOT-131. FALTA_STOCK es del prototipo: sin foto de stock no se calcula (TODO(definitiva): 02 exige la foto)."""

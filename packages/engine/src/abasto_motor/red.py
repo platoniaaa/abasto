@@ -39,6 +39,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
+from abasto_motor.cantidades import piso_a_multiplo
 from abasto_motor.reposicion import redondear_cantidad
 
 MOTIVO_REACTIVO: Final = "TRASLADO_EXCESO_REACTIVO"
@@ -202,8 +203,20 @@ class _Origen:
 
 
 def _recibir(destino: dict[str, Any], q: float) -> None:
+    """Descuenta lo recibido y vuelve a redondear la compra sin deshacer lo que el motor ya recortó (T1).
+
+    El traslado solo baja la necesidad, así que la compra nunca sube sobre la que dejaron los topes y la banda de
+    historia: `sin_datos` sigue en 0 y el tope por mes mayor sigue mandando. El tope de cobertura se mide sobre lo que
+    llega en total, así que baja en lo recibido. Si lo que queda bajo el tope no alcanza el mínimo, no se compra.
+    """
+    antes = float(destino["sugerido"])
     destino["cantidad_bruta"] = float(destino["cantidad_bruta"]) - q
-    destino["sugerido"] = redondear_cantidad(destino["cantidad_bruta"], destino["minimo"], destino["multiplo"])
+    nuevo = min(redondear_cantidad(destino["cantidad_bruta"], destino["minimo"], destino["multiplo"]), antes)
+    if destino.get("tope_aplicado") == "cobertura":
+        nuevo = min(nuevo, piso_a_multiplo(max(0.0, antes - q), destino["multiplo"]))
+    if 0 < nuevo < float(destino["minimo"]) - _TOLERANCIA:
+        nuevo = 0.0
+    destino["sugerido"] = nuevo
     destino["traslado_recibido"] = destino.get("traslado_recibido", 0.0) + q
 
 

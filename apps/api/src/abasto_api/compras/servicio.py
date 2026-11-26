@@ -858,6 +858,13 @@ _LINEAS_A_ORDENAR = text(
 )
 
 
+_PROVISIONALES_CONFIRMADAS = text(
+    """
+    SELECT o.proveedor_id, o.sucursal_destino_id, l.producto_id
+      FROM abasto.orden_compra_linea l JOIN abasto.orden_compra o ON o.id = l.orden_compra_id
+     WHERE o.estado = 'borrador' AND o.origen = :origen AND l.provisional_entendida
+    """
+)
 _ORIGEN_ABASTIN: Final = "abastin"
 """El de `comprador.ORIGEN_ABASTIN` (sin importarlo: comprador importa este módulo)."""
 MENSAJE_FALTA_PROVISIONAL: Final = "Marca «Entiendo que es provisional» para pedir este producto."
@@ -885,7 +892,8 @@ async def armar_ordenes(
     Sin selección las referenciales nunca entran solas, y Abastín (`origen="abastin"`) nunca las marca. Si una persona elige
     solo referenciales sin marcar, la respuesta es un error de validación con `MENSAJE_FALTA_PROVISIONAL`.
 
-    Sin `seleccion`, toma todas las sugerencias con compra y rehace el borrador de cada par con la corrida vigente. Con
+    Sin `seleccion`, toma todas las sugerencias con compra y rehace el borrador de cada par con la corrida vigente (una
+    provisional que la persona ya marcó en ese borrador se conserva con la cantidad vigente). Con
     `seleccion` (ids de sugerencias), solo agrega o actualiza esas líneas en el borrador del par y deja las demás como están.
     `origen` separa los borradores de una persona (`abasto`) de los que propone Abastín (`abastin`, 05 RF-ABA-140): cada uno
     rehace solo los suyos. Las cantidades y los costos salen siempre de `resultado_motor` y de `ajuste_manual`.
@@ -899,6 +907,10 @@ async def armar_ordenes(
     if seleccion is not None and not filas:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige al menos un producto con cantidad a comprar y proveedor.")
     entendidas = set() if origen == _ORIGEN_ABASTIN else set(provisionales_entendidas)
+    if seleccion is None and origen != _ORIGEN_ABASTIN:
+        # Rehacer el borrador no borra una provisional que la persona ya confirmó con «Entiendo que es provisional».
+        ya = {tuple(x) for x in (await sesion.execute(_PROVISIONALES_CONFIRMADAS, {"origen": origen})).all()}
+        entendidas |= {x.id for x in filas if x.es_referencial and (x.proveedor_id, x.sucursal_id, x.producto_id) in ya}
     pendientes = [x.id for x in filas if x.es_referencial and x.id not in entendidas]
     filas = [x for x in filas if not x.es_referencial or x.id in entendidas]
     if seleccion is not None and not filas and origen != _ORIGEN_ABASTIN:

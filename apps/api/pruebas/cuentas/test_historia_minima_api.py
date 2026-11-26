@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 from cuentas.test_flujo_compra import _subir, _xlsx
 
-from abasto_api.compras.cargas_previas import aviso_de_meses, meses_de_ventas, meses_entre
+from abasto_api.compras.cargas_previas import aviso_de_meses, meses_continuos, meses_de_ventas, meses_entre, tramos_por_mes
 from abasto_api.compras.servicio import MENSAJE_FALTA_PROVISIONAL
 
 AYER = date(2026, 3, 18)
@@ -79,6 +79,12 @@ def test_la_provisional_entra_solo_si_la_persona_la_marca(cuentas: Any) -> None:
     assert r.json()["pendientes_provisional"] == []
     assert _lineas(cuentas, empresa, "abasto") == {"A1": False, "R1": True}
 
+    # Armar todo de nuevo rehace el borrador, pero no borra la provisional que la persona ya confirmó.
+    r = _ordenes(cuentas, cab)
+    assert r.status_code == 200, r.text
+    assert r.json()["pendientes_provisional"] == []
+    assert _lineas(cuentas, empresa, "abasto") == {"A1": False, "R1": True}
+
 
 @pytest.mark.bd
 def test_abastin_nunca_incluye_una_provisional(cuentas: Any) -> None:
@@ -101,6 +107,10 @@ def test_un_ajuste_sobre_el_tope_se_marca_como_decision_tuya(cuentas: Any) -> No
     assert empresa
 
 
+def _corridos(desde: date, hasta: date) -> list[date]:
+    return [desde + timedelta(days=i) for i in range((hasta - desde).days + 1)]
+
+
 @pytest.mark.parametrize(
     ("desde", "hasta", "meses", "aviso"),
     [
@@ -114,11 +124,21 @@ def test_un_ajuste_sobre_el_tope_se_marca_como_decision_tuya(cuentas: Any) -> No
 def test_aviso_de_meses_de_ventas(desde: date, hasta: date, meses: int, aviso: str) -> None:
     assert meses_entre(desde, hasta) == meses
     assert aviso_de_meses(meses) == aviso
-    datos = meses_de_ventas(desde, hasta, (None, None))
+    datos = meses_de_ventas(tramos_por_mes(_corridos(desde, hasta)))
     assert (datos["meses_archivo"], datos["meses_total"], datos["aviso_meses"]) == (meses, meses, aviso)
 
 
 def test_una_carga_de_un_mes_que_completa_24_es_ideal() -> None:
-    datos = meses_de_ventas(date(2026, 1, 1), date(2026, 1, 31), (date(2024, 2, 1), date(2025, 12, 31)))
+    datos = meses_de_ventas(
+        tramos_por_mes(_corridos(date(2026, 1, 1), date(2026, 1, 31))), [(date(2024, 2, 1), date(2025, 12, 31))]
+    )
     assert (datos["meses_archivo"], datos["meses_total"], datos["aviso_meses"]) == (1, 24, "ideal")
     assert datos["aviso_meses_texto"] == "Con esta carga tengo 24 meses de ventas. Con eso veo bien la temporada."
+
+
+def test_los_huecos_no_cuentan_como_meses() -> None:
+    # Dos meses guardados de 2024 y un archivo de dos meses de 2026: son 4 meses, no 26 ("ideal" sería falso).
+    guardado = tramos_por_mes(_corridos(date(2024, 1, 1), date(2024, 2, 29)))
+    datos = meses_de_ventas(tramos_por_mes(_corridos(date(2026, 1, 1), date(2026, 2, 28))), guardado)
+    assert (datos["meses_archivo"], datos["meses_total"], datos["aviso_meses"]) == (2, 4, "sin_temporada")
+    assert meses_continuos([(date(2025, 11, 3), date(2025, 11, 30)), (date(2025, 12, 1), date(2026, 1, 2))]) == 2

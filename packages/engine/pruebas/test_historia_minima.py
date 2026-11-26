@@ -158,7 +158,7 @@ def test_moq_que_deja_demasiada_cobertura_no_se_sugiere() -> None:
     assert f["sugerido_antes_de_tope"] >= 160.0  # más de 150 días tras la llegada
     assert (f["sugerido"], f["motivo"], f["tope_aplicado"]) == (0.0, "COBERTURA_SOBRE_TOPE", "cobertura")
     assert f["cantidad_minima_posible"] == 160.0
-    assert TEXTO_MOTIVO["COBERTURA_SOBRE_TOPE"] == "Con esto tendrías más de 90 días de stock: no lo sugiero."
+    assert TEXTO_MOTIVO["COBERTURA_SOBRE_TOPE"] == "Con esto tendrías más días de stock que tu tope: no lo sugiero."
 
 
 def test_tope_por_mes_mayor_bajo_el_minimo_del_proveedor() -> None:

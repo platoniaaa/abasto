@@ -87,6 +87,14 @@ DEFINICIONES: Final[list[dict[str, Any]]] = [
         "description": "Las órdenes de compra de la empresa con su estado, proveedor y monto.",
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
+    {
+        "name": "ver_carga_ventas",
+        "description": (
+            "La última planilla de ventas revisada: fechas, meses que tendrá la empresa y el aviso de meses "
+            "(aviso_meses_texto), que se repite tal cual."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
 ]
 
 TEXTO_BANDA_HISTORIA: Final = {
@@ -141,6 +149,29 @@ async def _ordenes(sesion: AsyncSession) -> list[dict[str, Any]]:
         }
         for o in (await servicio.listar_ordenes(sesion))[:MAX_FILAS]
     ]
+
+
+_ULTIMA_CARGA_VENTAS: Final = text(
+    """
+    SELECT nombre_archivo, estado, analisis FROM abasto.carga_previa
+     WHERE tipo = 'ventas' AND estado IN ('lista', 'confirmando', 'confirmada') AND analisis->>'aviso_meses' IS NOT NULL
+     ORDER BY creado_en DESC, id DESC LIMIT 1
+    """
+)
+_CAMPOS_CARGA: Final = ("desde", "hasta", "meses_archivo", "meses_total", "aviso_meses", "aviso_meses_texto")
+
+
+async def _carga_ventas(sesion: AsyncSession) -> dict[str, Any]:
+    """El aviso de meses que calculó el análisis de la carga (confianza T1): Abastín lo repite, no lo calcula."""
+    fila = (await sesion.execute(_ULTIMA_CARGA_VENTAS)).first()
+    if fila is None:
+        return {"error": "Todavía no hay una planilla de ventas revisada."}
+    analisis = fila.analisis or {}
+    return {
+        "archivo": fila.nombre_archivo,
+        "confirmada": fila.estado == "confirmada",
+        **{campo: analisis.get(campo) for campo in _CAMPOS_CARGA},
+    }
 
 
 def _sugerencias(filas: list[Any], entrada: dict[str, Any]) -> dict[str, Any]:
@@ -253,6 +284,8 @@ async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -
         return await indicadores.tablero(sesion)
     if nombre == "ver_ordenes":
         return await _ordenes(sesion)
+    if nombre == "ver_carga_ventas":
+        return await _carga_ventas(sesion)
     if nombre not in ("ver_sugerencias", "explicar_producto"):
         return {"error": f"No existe la herramienta {nombre}."}
     filas = await _filas(sesion)

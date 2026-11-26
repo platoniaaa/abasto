@@ -78,7 +78,7 @@ test.each([
   ["provisional", 2, "Con esta carga tengo solo 2 meses de ventas. Mis cantidades serán provisionales y chicas, y tendrás que confirmarlas. Súbeme 12 meses (ideal 24)."],
   ["muy_corto", 0, "Tengo menos de un mes de ventas. Así no puedo sugerir cantidades: súbeme al menos 12 meses (ideal 24)."],
 ] as const)("en ventas avisa los meses que tendré (%s)", (aviso, meses, texto) => {
-  const ventas: Analisis = { ...ANALISIS, tipo: "ventas", aviso_meses: aviso, meses_total: meses, meses_archivo: meses };
+  const ventas: Analisis = { ...ANALISIS, tipo: "ventas", aviso_meses: aviso, aviso_meses_texto: texto, meses_total: meses, meses_archivo: meses };
   act(() =>
     raiz.render(
       <Revision archivo="v.xlsx" analisis={ventas} opciones={{ mapeo: {}, fusiones: [] }} error={null} alCambiar={vi.fn()} alRevisar={vi.fn()} alConfirmar={vi.fn()} alDescartar={vi.fn()} />,

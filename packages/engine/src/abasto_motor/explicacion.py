@@ -32,7 +32,7 @@ TEXTO_BANDERA: Final = {
     "HISTORIA_CORTA": "Solo hay {historia_meses} meses de ventas: sin un año completo no veo la temporada.",
     "SIN_DATOS": "Me faltan datos de este producto; respeto el mínimo que fijaste.",
     "TOPE_MES_MAYOR": "Recorté la cantidad: nunca sugiero más de {n} veces tu mejor mes ({mes_mayor} u.).",
-    "TOPE_COBERTURA": "Recorté la cantidad para no pasar de 90 días de stock cuando llegue el pedido.",
+    "TOPE_COBERTURA": "Recorté la cantidad para no pasar de tu tope de días de stock cuando llegue el pedido.",
     "TOPE_SUPERADO_POR_TI": "Pediste más que el tope prudente. Es tu decisión.",
     "MUESTRA_INSUFICIENTE": "Muy pocos meses para medir la variación.",
     "CENSURA_ALTA": "Hubo demasiados días sin stock para saber cuánto se habría vendido.",
