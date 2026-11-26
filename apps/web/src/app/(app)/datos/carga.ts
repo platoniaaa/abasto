@@ -40,6 +40,17 @@ export type Analisis = {
   meses_total?: number;
   aviso_meses?: AvisoMeses;
   aviso_meses_texto?: string;
+  /** Solo en ventas: lo que se borraría de productos que no vienen en el archivo, o nulo si nada. Textos y cifras de la API. */
+  reemplazo?: Reemplazo | null;
+  /** La API volvió a preguntar al confirmar: faltaba elegir, o lo que se borraría cambió. */
+  reemplazo_pendiente?: boolean;
+  /** En ventas y stock: el archivo no trae Sucursal y hay más de una. */
+  aviso_sucursal?: string | null;
+};
+export type Modo = "periodo" | "pares";
+export type Reemplazo = {
+  sucursales: { sucursal_id: string; texto: string }[];
+  opciones: { valor: Modo; texto: string; aviso_meses?: AvisoMeses; aviso_meses_texto?: string }[];
 };
 export type AvisoMeses = "ideal" | "ok" | "sin_temporada" | "provisional" | "muy_corto";
 
@@ -55,7 +66,7 @@ export type EstadoCarga = {
   confirmada?: boolean;
   aviso?: string | null;
 };
-export type Opciones = { hoja?: string; fila_encabezado?: number; mapeo: Record<string, string | null>; fusiones: { variantes: string[]; destino: string }[] };
+export type Opciones = { hoja?: string; fila_encabezado?: number; mapeo: Record<string, string | null>; fusiones: { variantes: string[]; destino: string }[]; reemplazar?: Modo };
 
 /** El tipo que sugiere el nombre del archivo ("ventas_octubre.csv" → ventas), o `null`. */
 export function tipoDe(nombre: string): Tipo | null {

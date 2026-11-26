@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { type Analisis, GRANULARIDAD, ORIGEN, type Opciones, avisoDeMeses, faltantes, repetidos } from "./carga";
 
 type Props = {
@@ -23,9 +25,13 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
   const pendientes = faltantes(a.campos, opciones.mapeo, a.tipo);
   const dobles = repetidos(opciones.mapeo);
   const hayCambios = mapeoCambio || fusionCambio || hojaCambio;
-  const puedeConfirmar = a.lista_para_confirmar && !hayCambios && pendientes.length === 0 && dobles.length === 0;
-  const avisoMeses = a.tipo === "ventas" ? avisoDeMeses(a) : null;
-  const mesesCortos = a.aviso_meses === "sin_temporada" || a.aviso_meses === "provisional" || a.aviso_meses === "muy_corto";
+  const [sucursalConfirmada, setSucursalConfirmada] = useState(false);
+  const elegida = a.reemplazo?.opciones.find((o) => o.valor === opciones.reemplazar);
+  const faltaDecidir = (Boolean(a.reemplazo) && !elegida) || (Boolean(a.aviso_sucursal) && !sucursalConfirmada);
+  const puedeConfirmar = a.lista_para_confirmar && !hayCambios && !faltaDecidir && pendientes.length === 0 && dobles.length === 0;
+  const meses = elegida ?? a;
+  const avisoMeses = a.tipo === "ventas" ? avisoDeMeses(meses) : null;
+  const mesesCortos = meses.aviso_meses === "sin_temporada" || meses.aviso_meses === "provisional" || meses.aviso_meses === "muy_corto";
 
   function elegir(posicion: number, campo: string) {
     alCambiar({ ...opciones, mapeo: { ...opciones.mapeo, [String(posicion)]: campo || null } });
@@ -138,6 +144,27 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
       {avisoMeses && (
         <div className={`aviso ${mesesCortos ? "alerta" : "info"} mt`} role="status" aria-label="Meses de ventas">
           <p>{avisoMeses}</p>
+        </div>
+      )}
+      {a.aviso_sucursal && (
+        <div className="aviso alerta mt">
+          <label className="check">
+            <input type="checkbox" checked={sucursalConfirmada} onChange={(e) => setSucursalConfirmada(e.target.checked)} />
+            <span>{a.aviso_sucursal}</span>
+          </label>
+        </div>
+      )}
+      {a.reemplazo && (
+        <div className="aviso alerta mt">
+          <div role="radiogroup" aria-labelledby="t-reemplazo">
+            <div id="t-reemplazo">{a.reemplazo.sucursales.map((s) => <p key={s.sucursal_id}>{s.texto}</p>)}</div>
+            {a.reemplazo.opciones.map((o) => (
+              <label className="check" key={o.valor}>
+                <input type="radio" name="reemplazar" value={o.valor} checked={opciones.reemplazar === o.valor} onChange={() => alCambiar({ ...opciones, reemplazar: o.valor })} />
+                <span>{o.texto}</span>
+              </label>
+            ))}
+          </div>
         </div>
       )}
 

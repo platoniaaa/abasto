@@ -29,7 +29,8 @@ async function esperar(id: string, alAvanzar: (n: number) => void): Promise<Esta
 }
 
 async function paso(id: string, accion: "analizar" | "confirmar", cuerpo: Opciones, alAvanzar: (n: number) => void): Promise<EstadoCarga> {
-  const r = await fetch(`/flujo/cargas/previas/${id}/${accion}`, { method: "POST", body: JSON.stringify(cuerpo) });
+  // `elige_reemplazo`: esta pantalla sabe preguntar cómo reemplazar las ventas, así que la API no decide por la persona.
+  const r = await fetch(`/flujo/cargas/previas/${id}/${accion}`, { method: "POST", body: JSON.stringify({ ...cuerpo, elige_reemplazo: true }) });
   const datos = await json<EstadoCarga>(r);
   if (!r.ok) throw new Error(datos.error?.mensaje ?? "No pudimos revisar el archivo.");
   // El plan gratis ya usó sus cargas del mes: la carga queda guardada esperando, sin errores que revisar.
@@ -133,6 +134,13 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
         return;
       }
       if (estado.analisis) setAnalisis(estado.analisis);
+      if (estado.analisis?.reemplazo_pendiente) {
+        // No es un error: la API pide elegir (otra vez) antes de guardar. La elección anterior no vale.
+        setOpciones({ ...cuerpo, reemplazar: undefined });
+        setError(null);
+        setFase("revision");
+        return;
+      }
       setError(`Encontré ${(estado.resultado?.total_errores ?? 0).toLocaleString("es-CL")} errores, así que no guardé ninguna fila. Corrige el archivo o el mapeo.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos guardar.");
