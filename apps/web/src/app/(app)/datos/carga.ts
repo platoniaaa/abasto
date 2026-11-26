@@ -46,6 +46,10 @@ export type Analisis = {
   reemplazo_pendiente?: boolean;
   /** En ventas y stock: el archivo no trae Sucursal y hay más de una. */
   aviso_sucursal?: string | null;
+  /** Solo en stock: el archivo no trae Fecha y hay que preguntarla. Pregunta y fecha máxima de la API. */
+  fecha_stock?: { pregunta: string; maxima: string } | null;
+  /** La API volvió a preguntar al confirmar: faltaba la fecha del stock. */
+  fecha_stock_pendiente?: boolean;
 };
 export type Modo = "periodo" | "pares";
 export type Reemplazo = {
@@ -66,7 +70,7 @@ export type EstadoCarga = {
   confirmada?: boolean;
   aviso?: string | null;
 };
-export type Opciones = { hoja?: string; fila_encabezado?: number; mapeo: Record<string, string | null>; fusiones: { variantes: string[]; destino: string }[]; reemplazar?: Modo };
+export type Opciones = { hoja?: string; fila_encabezado?: number; mapeo: Record<string, string | null>; fusiones: { variantes: string[]; destino: string }[]; reemplazar?: Modo; fecha_stock?: string };
 
 /** El tipo que sugiere el nombre del archivo ("ventas_octubre.csv" → ventas), o `null`. */
 export function tipoDe(nombre: string): Tipo | null {

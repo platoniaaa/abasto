@@ -27,7 +27,8 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
   const hayCambios = mapeoCambio || fusionCambio || hojaCambio;
   const [sucursalConfirmada, setSucursalConfirmada] = useState(false);
   const elegida = a.reemplazo?.opciones.find((o) => o.valor === opciones.reemplazar);
-  const faltaDecidir = (Boolean(a.reemplazo) && !elegida) || (Boolean(a.aviso_sucursal) && !sucursalConfirmada);
+  const faltaDecidir =
+    (Boolean(a.reemplazo) && !elegida) || (Boolean(a.aviso_sucursal) && !sucursalConfirmada) || (Boolean(a.fecha_stock) && !opciones.fecha_stock);
   const puedeConfirmar = a.lista_para_confirmar && !hayCambios && !faltaDecidir && pendientes.length === 0 && dobles.length === 0;
   const meses = elegida ?? a;
   const avisoMeses = a.tipo === "ventas" ? avisoDeMeses(meses) : null;
@@ -144,6 +145,12 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
       {avisoMeses && (
         <div className={`aviso ${mesesCortos ? "alerta" : "info"} mt`} role="status" aria-label="Meses de ventas">
           <p>{avisoMeses}</p>
+        </div>
+      )}
+      {a.fecha_stock && (
+        <div className="campo mt">
+          <label htmlFor="fecha-stock">{a.fecha_stock.pregunta}</label>
+          <input id="fecha-stock" type="date" required max={a.fecha_stock.maxima} value={opciones.fecha_stock ?? ""} onChange={(e) => alCambiar({ ...opciones, fecha_stock: e.target.value || undefined })} />
         </div>
       )}
       {a.aviso_sucursal && (

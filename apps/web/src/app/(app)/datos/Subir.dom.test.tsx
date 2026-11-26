@@ -88,3 +88,40 @@ test("si la confirmación falla en segundo plano, muestra el motivo de la API", 
   expect(contenedor.querySelector('[role="alert"]')?.textContent).toContain(motivo);
   expect(contenedor.textContent).not.toContain("errores, así que no guardé");
 });
+
+test("declara que sabe preguntar la fecha del stock y la envía al confirmar", async () => {
+  const pregunta = "¿De qué fecha es este stock?";
+  const stock = { ...ANALISIS, tipo: "stock", fecha_stock: { pregunta, maxima: "2026-11-26" } };
+  const confirmaciones: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+    if (url === "/flujo/cargas/previas") return Response.json({ id: "c1", partes: 1, parte_max_bytes: 1000 }, { status: 201 });
+    if (url.endsWith("/analizar")) return Response.json({ estado: "lista", analisis: stock });
+    if (url.endsWith("/confirmar")) {
+      confirmaciones.push(JSON.parse(init?.body ?? "{}"));
+      return Response.json(confirmaciones.length === 1 ? { estado: "lista", confirmada: false } : { estado: "confirmada", confirmada: true, resultado: { filas_guardadas: 1, resumen: [] } });
+    }
+    if (url === "/flujo/cargas/previas/c1") return Response.json({ estado: "lista", analisis: { ...stock, fecha_stock_pendiente: true }, resultado: null });
+    return Response.json({});
+  }));
+  act(() => raiz.render(<Subir cargados={{ proveedores: 0, productos: 0, ventas: 0, stock: 0 }} />));
+  const entrada = contenedor.querySelector<HTMLInputElement>("#archivo") as HTMLInputElement;
+  Object.defineProperty(entrada, "files", { value: [new File(["x"], "stock.csv")], configurable: true });
+  await act(async () => { entrada.dispatchEvent(new Event("change", { bubbles: true })); });
+  await pulsar("Subir y revisar");
+  const elegir = async (valor: string) => {
+    await act(async () => {
+      const campo = contenedor.querySelector<HTMLInputElement>('input[type="date"]') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(campo, valor);
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  await elegir("2026-11-20");
+  await pulsar("Confirmar y guardar");
+  // La API volvió a preguntar: se muestra sin errores y la fecha elegida sigue puesta.
+  expect(contenedor.querySelector('[role="alert"]')).toBeNull();
+  expect(contenedor.querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe("2026-11-20");
+  await pulsar("Confirmar y guardar");
+  const esperado = expect.objectContaining({ elige_fecha_stock: true, fecha_stock: "2026-11-20" });
+  expect(confirmaciones).toEqual([esperado, esperado]);
+  expect(contenedor.textContent).toContain("Guardé 1 filas.");
+});

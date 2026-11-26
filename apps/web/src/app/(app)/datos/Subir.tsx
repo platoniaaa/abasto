@@ -29,8 +29,9 @@ async function esperar(id: string, alAvanzar: (n: number) => void): Promise<Esta
 }
 
 async function paso(id: string, accion: "analizar" | "confirmar", cuerpo: Opciones, alAvanzar: (n: number) => void): Promise<EstadoCarga> {
-  // `elige_reemplazo`: esta pantalla sabe preguntar cómo reemplazar las ventas, así que la API no decide por la persona.
-  const r = await fetch(`/flujo/cargas/previas/${id}/${accion}`, { method: "POST", body: JSON.stringify({ ...cuerpo, elige_reemplazo: true }) });
+  // `elige_reemplazo` y `elige_fecha_stock`: esta pantalla sabe preguntar cómo reemplazar las ventas y de qué fecha es el stock,
+  // así que la API no decide por la persona.
+  const r = await fetch(`/flujo/cargas/previas/${id}/${accion}`, { method: "POST", body: JSON.stringify({ ...cuerpo, elige_reemplazo: true, elige_fecha_stock: true }) });
   const datos = await json<EstadoCarga>(r);
   if (!r.ok) throw new Error(datos.error?.mensaje ?? "No pudimos revisar el archivo.");
   // El plan gratis ya usó sus cargas del mes: la carga queda guardada esperando, sin errores que revisar.
@@ -140,8 +141,8 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
         setFase("revision");
         return;
       }
-      if (estado.analisis?.reemplazo_pendiente) {
-        // No es un error: la API pide elegir (otra vez) antes de guardar. La elección anterior no vale.
+      if (estado.analisis?.reemplazo_pendiente || estado.analisis?.fecha_stock_pendiente) {
+        // No es un error: la API pide elegir (otra vez) antes de guardar. La elección anterior de reemplazo no vale.
         setOpciones({ ...cuerpo, reemplazar: undefined });
         setError(null);
         setFase("revision");

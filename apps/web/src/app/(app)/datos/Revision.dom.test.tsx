@@ -150,3 +150,36 @@ test.each(["ventas", "stock"] as const)("un archivo de %s sin sucursal pide conf
   act(() => opcion(SIN_SUCURSAL).click());
   expect(boton().disabled).toBe(false);
 });
+
+const PREGUNTA = "¿De qué fecha es este stock?";
+const SIN_FECHA: Analisis = { ...LISTA, tipo: "stock", fecha_stock: { pregunta: PREGUNTA, maxima: "2026-11-26" } };
+const campoFecha = () => contenedor.querySelector<HTMLInputElement>('input[type="date"]');
+const escribirFecha = (valor: string) =>
+  act(() => {
+    const campo = campoFecha() as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(campo, valor);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+test("un stock sin fecha la pregunta, sin valor puesto y no futura, y no confirma sin ella", () => {
+  const alConfirmar = vi.fn();
+  act(() => raiz.render(<Vivo analisis={SIN_FECHA} alConfirmar={alConfirmar} />));
+  expect(contenedor.querySelector('label[for="fecha-stock"]')?.textContent).toBe(PREGUNTA);
+  expect(campoFecha()?.value).toBe("");
+  expect(campoFecha()?.max).toBe("2026-11-26");
+  expect(campoFecha()?.required).toBe(true);
+  expect(boton().disabled).toBe(true);
+  escribirFecha("2026-11-20");
+  expect(boton().disabled).toBe(false);
+  escribirFecha("");
+  expect(boton().disabled).toBe(true);
+  escribirFecha("2026-11-20");
+  act(() => boton().click());
+  expect(alConfirmar).toHaveBeenCalledWith({ ...INICIAL, fecha_stock: "2026-11-20" });
+});
+
+test("un stock con fecha en el archivo no pregunta", () => {
+  act(() => raiz.render(<Vivo analisis={{ ...LISTA, tipo: "stock", fecha_stock: null }} alConfirmar={vi.fn()} />));
+  expect(campoFecha()).toBeNull();
+  expect(boton().disabled).toBe(false);
+});
