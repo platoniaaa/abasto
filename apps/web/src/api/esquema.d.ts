@@ -550,6 +550,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ahorro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Ahorro
+         * @description Lo que habrías ahorrado con Abasto: horas, días sin stock evitados, plata parada y costo de pedir, por separado.
+         *
+         *     Con `en_cache=true` no corre la prueba con el pasado (tarda): usa la que ya esté calculada o responde `disponible=false`.
+         */
+        get: operations["ver_ahorro_api_v1_ahorro_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calculos": {
         parameters: {
             query?: never;
@@ -3950,6 +3972,35 @@ export interface components {
             /** Vende Al Publico */
             vende_al_publico?: boolean | null;
         };
+        /** AhorroSalida */
+        AhorroSalida: {
+            /** Costo Pedidos Ahorro Anual Clp */
+            costo_pedidos_ahorro_anual_clp: number | null;
+            /** Desde */
+            desde: string | null;
+            /** Disponible */
+            disponible: boolean;
+            /** Hasta */
+            hasta: string | null;
+            /** Horas Mes */
+            horas_mes: number | null;
+            /** Inmovilizado Liberado Clp */
+            inmovilizado_liberado_clp: number | null;
+            /** Leyenda */
+            leyenda: string;
+            /** Minutos Por Pedido */
+            minutos_por_pedido: number | null;
+            /** Minutos Por Producto */
+            minutos_por_producto: number | null;
+            /** Nota */
+            nota: string;
+            /** Partes */
+            partes: components["schemas"]["ParteAhorro"][];
+            /** Partes Sin Dato */
+            partes_sin_dato: string[];
+            /** Quiebres Evitados Dias */
+            quiebres_evitados_dias: number | null;
+        };
         /** AjusteEntrada */
         AjusteEntrada: {
             /** Cantidad */
@@ -5489,6 +5540,8 @@ export interface components {
         };
         /** MatutinoSalida */
         MatutinoSalida: {
+            /** Ahorro */
+            ahorro?: string | null;
             /**
              * Canal
              * @enum {string}
@@ -5942,6 +5995,32 @@ export interface components {
             unidad: string;
             /** Valor */
             valor: unknown;
+        };
+        /** ParteAhorro */
+        ParteAhorro: {
+            /** Falta */
+            falta: ("historia" | "fotos_stock" | "costo_pedir" | "frecuencia_actual") | null;
+            /** Formula */
+            formula: string;
+            /** Formula Con Numeros */
+            formula_con_numeros: string;
+            /** Origen */
+            origen: string;
+            /**
+             * Parte
+             * @enum {string}
+             */
+            parte: "horas" | "quiebres" | "inmovilizado" | "costo_pedidos";
+            /** Provisional */
+            provisional: boolean;
+            /** Sin Ganancia */
+            sin_ganancia: boolean;
+            /** Texto Falta */
+            texto_falta: string | null;
+            /** Texto Sin Ganancia */
+            texto_sin_ganancia: string | null;
+            /** Valor */
+            valor: number | null;
         };
         /** PasoExplicacion */
         PasoExplicacion: {
@@ -8128,6 +8207,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_ahorro_api_v1_ahorro_get: {
+        parameters: {
+            query?: {
+                en_cache?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AhorroSalida"];
+                };
             };
             /** @description Validation Error */
             422: {

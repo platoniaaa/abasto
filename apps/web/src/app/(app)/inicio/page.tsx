@@ -4,6 +4,7 @@ import { AvisoInvitacion } from "../../../componentes/acceso/AvisoInvitacion";
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { clp, num } from "../../../lib/flujo";
+import { type Ahorro, SeccionAhorro } from "../abastin/Ahorro";
 import { MensajeMatutino } from "../abastin/Matutino";
 import { PasoWhatsapp } from "../abastin/PasoWhatsapp";
 import { AbastinPropone } from "../abastin/Resumen";
@@ -35,9 +36,14 @@ function Luz({ color, clase, n, titulo, detalle, href, destino }: { color: "rojo
   );
 }
 
-export default async function Inicio({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; aviso?: string }> }) {
-  const { error, ok, aviso } = await searchParams;
-  const [r, sesion] = await Promise.all([llamarApi<Tablero>("/api/v1/indicadores/tablero"), sesionActual()]);
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; aviso?: string; ahorro?: string }> }) {
+  const { error, ok, aviso, ahorro } = await searchParams;
+  const calcularAhorro = ahorro === "calcular";
+  const [r, sesion, rAhorro] = await Promise.all([
+    llamarApi<Tablero>("/api/v1/indicadores/tablero"),
+    sesionActual(),
+    llamarApi<Ahorro>(calcularAhorro ? "/api/v1/ahorro" : "/api/v1/ahorro?en_cache=true"),
+  ]);
   if (!r.ok) return <div className="aviso error"><p>{r.error.mensaje}</p></div>;
   const t = r.datos;
   const nombre = sesion?.nombre.split(" ")[0] ?? "";
@@ -123,6 +129,9 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                 ))}
               </ul>
             </section>
+          </div>
+          <div className="mt">
+            <SeccionAhorro r={rAhorro} calcular={calcularAhorro} />
           </div>
         </>
       )}

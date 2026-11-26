@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { components } from "../../../api/esquema";
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
+import { type Ahorro, TarjetaAhorro } from "../abastin/Ahorro";
 
 export type Simulacion = components["schemas"]["SimulacionSalida"];
 type Producto = components["schemas"]["ProductoSimulacion"];
@@ -122,6 +123,8 @@ export default async function PruebaConElPasado() {
     );
   }
   const s = r.datos;
+  // La simulación ya quedó en caché: el ahorro la reutiliza sin volver a simular.
+  const a = s.suficiente ? await llamarApi<Ahorro>("/api/v1/ahorro?en_cache=true") : null;
   return (
     <>
       {volver}
@@ -146,6 +149,7 @@ export default async function PruebaConElPasado() {
               <p className="sec">{avisoComparables(s.n_comparables_inmovilizado, s.n_evaluables, "la plata inmovilizada")}</p>
             )}
           </section>
+          {a?.ok && a.datos.disponible && <TarjetaAhorro a={a.datos} />}
           {s.destacados.length > 0 && (
             <section className="tarjeta mb" aria-labelledby="t-destacados">
               <h2 id="t-destacados">Los productos con más diferencia</h2>

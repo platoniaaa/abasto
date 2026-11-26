@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const llamarApi = vi.fn();
 vi.mock("../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llamarApi(...args) }));
 
+import type { Ahorro } from "../abastin/Ahorro";
 import PruebaConElPasado, { type Simulacion, avisoComparables, fecha } from "./page";
 
 const NOTA =
@@ -45,10 +46,24 @@ const BASE: Simulacion = {
   nota: NOTA,
 };
 
-async function pagina(datos: Partial<Simulacion> | null, error?: string): Promise<string> {
-  llamarApi.mockResolvedValue(error ? { ok: false, error: { mensaje: error } } : { ok: true, datos: { ...BASE, ...datos } });
+async function pagina(datos: Partial<Simulacion> | null, error?: string, ahorro?: Ahorro): Promise<string> {
+  llamarApi.mockImplementation(async (...a: unknown[]) => {
+    const ruta = String(a[0]);
+    if (ruta.startsWith("/api/v1/ahorro")) return ahorro ? { ok: true, datos: ahorro } : { ok: false, error: { mensaje: "sin ahorro" } };
+    return error ? { ok: false, error: { mensaje: error } } : { ok: true, datos: { ...BASE, ...datos } };
+  });
   return renderToStaticMarkup(await PruebaConElPasado());
 }
+
+const AHORRO: Ahorro = {
+  disponible: true, horas_mes: 6, minutos_por_producto: 2, minutos_por_pedido: 15, quiebres_evitados_dias: 39,
+  inmovilizado_liberado_clp: 0, costo_pedidos_ahorro_anual_clp: null, partes_sin_dato: ["costo_pedir"],
+  partes: [
+    { parte: "quiebres", valor: 39, formula: "", formula_con_numeros: "42 − 3 = 39 días", origen: "", falta: null, texto_falta: null, sin_ganancia: false, texto_sin_ganancia: null, provisional: false },
+    { parte: "costo_pedidos", valor: null, formula: "", formula_con_numeros: "", origen: "", falta: "costo_pedir", texto_falta: "Pon el costo de pedir de tus proveedores para ver este ahorro.", sin_ganancia: false, texto_sin_ganancia: null, provisional: false },
+  ],
+  desde: "2026-07-30", hasta: "2026-10-30", leyenda: "Son estimaciones de Abasto con tus datos. Tú decides qué hacer.", nota: "",
+};
 
 describe("/prueba-con-el-pasado", () => {
   beforeEach(() => llamarApi.mockReset());
@@ -73,6 +88,16 @@ describe("/prueba-con-el-pasado", () => {
     expect(html).toContain("No tengo una foto de stock de hace 3 meses.");
     expect(html).toContain(NOTA);
     expect(html).toContain("Abasto sugiere, tú decides: nada se pide sin tu aprobación.");
+  });
+
+  it("con la simulación en caché muestra lo que habrías ahorrado", async () => {
+    const html = await pagina({}, undefined, AHORRO);
+    expect(llamarApi).toHaveBeenCalledWith("/api/v1/ahorro?en_cache=true");
+    expect(html).toContain("Lo que habrías ahorrado");
+    expect(html).toContain("39 días sin stock evitados en los últimos 3 meses");
+    expect(html).toContain("Pon el costo de pedir de tus proveedores para ver este ahorro.");
+    expect(html).toContain("Son estimaciones de Abasto con tus datos. Tú decides qué hacer.");
+    expect(await pagina({})).not.toContain("Lo que habrías ahorrado"); // si el ahorro falla, la página sigue
   });
 
   it("sin historia suficiente lo dice y no muestra números", async () => {
