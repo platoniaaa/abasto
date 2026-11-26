@@ -27,7 +27,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from typing import Any, Final
 
-from abasto_motor.cantidades import DatosCompra, redondear, redondear_fraccionable, techo_a_multiplo, umbral
+from abasto_motor.cantidades import (
+    DatosCompra,
+    piso_a_multiplo,
+    redondear,
+    redondear_fraccionable,
+    techo_a_multiplo,
+    umbral,
+)
 from abasto_motor.clasificacion import PATRON_GRUMOSO, Estados, Frecuencia, Patron, Temporada
 from abasto_motor.plazo import FUENTE_DECLARADO, FUENTE_DEFECTO, FUENTE_MEDIDO_PROVEEDOR, FUENTE_MEDIDO_SUCURSAL
 from abasto_motor.servicio import TABLA_CSL, Nivel, csl_economico, csl_objetivo, nivel, quiebres_y_fill_rate
@@ -70,16 +77,21 @@ TEXTO_MOTIVO: Final = {
     "POLITICA_ASIGNADA": "Sigue tu regla.",
     "TRASLADO_EXCESO_REACTIVO": "Trae desde otra sucursal antes de comprar.",
     "TRASLADO_EXCESO_PROACTIVO": "A otra sucursal le sobran: trae en vez de comprar.",
+    "SIN_DATOS": "Me faltan datos; súbeme más meses.",
+    "PROVISIONAL_ROJO": "Estimación provisional: con menos de 3 meses de ventas pido poco, solo para unos días.",
+    "COBERTURA_SOBRE_TOPE": "Con esto tendrías más de 90 días de stock: no lo sugiero.",
+    "TOPE_BAJO_MINIMO_PROVEEDOR": "El mínimo del proveedor es más de lo prudente para lo que vendes: no lo sugiero; decide tú.",
 }
 """03 RF-MOT-131. FALTA_STOCK es del prototipo: sin foto de stock no se calcula (TODO(definitiva): 02 exige la foto)."""
 
 ORDEN_BANDERAS: Final = (
-    "REFERENCIAL", "STOCK_NEGATIVO", "COMPROMETIDO_SIN_DATO", "DATOS_ANTIGUOS", "CARGA_EN_CUARENTENA",
+    "REFERENCIAL", "SIN_DATOS", "STOCK_NEGATIVO", "COMPROMETIDO_SIN_DATO", "DATOS_ANTIGUOS", "CARGA_EN_CUARENTENA",
     "CALENDARIO_INCOMPLETO", "DOCUMENTO_SIN_MAPEO", "MINIMO_POR_DEFECTO", "MULTIPLO_POR_DEFECTO", "FACTOR_POR_DEFECTO",
     "UNIDAD_DUDOSA", "MULTIPLO_AJUSTADO", "SIN_PROVEEDOR", "COSTO_SIN_DATO", "MARGEN_SIN_DATO", "HISTORIA_CORTA",
     "MUESTRA_INSUFICIENTE", "CENSURA_ALTA", "WINSOR_SIN_BASE", "PLAZO_DECLARADO", "PLAZO_POR_DEFECTO",
     "RUTA_POR_DEFECTO", "CICLO_EMBARQUE_SIN_DATO", "PROVEEDOR_PLAZO_MAYOR", "OC_ATRASADA", "YA_EN_BORRADOR",
-    "RECEPCION_INFERIDA_PENDIENTE", "STOCK_SUBIO_SIN_OC", "MOQ_EXCESIVO", "COBERTURA_EXCESIVA", "PISO_POR_REVISAR",
+    "RECEPCION_INFERIDA_PENDIENTE", "STOCK_SUBIO_SIN_OC", "MOQ_EXCESIVO", "COBERTURA_EXCESIVA", "TOPE_MES_MAYOR",
+    "TOPE_COBERTURA", "TOPE_SUPERADO_POR_TI", "PISO_POR_REVISAR",
     "QUIEBRE_ANTES_DE_ETA", "REPARTO_INSUFICIENTE", "VENTA_ESPECIAL_CANDIDATA", "ESTACIONAL_CANDIDATO",
     "ESTACIONAL_NO_VALIDADO", "REEMPLAZO_CANDIDATO", "REEMPLAZO_CICLO", "CLASE_EN_OBSERVACION", "NUEVO_SIN_REFERENCIA",
     "FRACCIONABLE_NORMAL", "AJUSTE_SIN_DEMANDA", "ERROR_CALCULO",
@@ -112,6 +124,16 @@ class Configuracion:
     semaforo_verde_quiebre_max_fraccion: float = 0.30
     semaforo_rojo_historia_meses: int = 3
     semaforo_rojo_negativo_dias_habiles: int = 7
+    sin_datos_min_dias_corridos: int = 30
+    """Con menos días corridos de historia no sugiero cantidad (banda `sin_datos`)."""
+    rojo_cobertura_max_dias_habiles: float = 20.0
+    """Elegido por Claude, ajustable: en rojo, días hábiles de stock como máximo cuando llega el pedido."""
+    rojo_tope_mes_mayor: float = 1.0
+    """Elegido por Claude, ajustable: en rojo, la cantidad no pasa de este múltiplo del mes de mayor venta."""
+    tope_multiplo_mes_mayor: float = 3.0
+    """Elegido por Claude, ajustable: nunca más de este múltiplo del mes de mayor venta (o lo que cubra E + L + R)."""
+    tope_cobertura_dias_corridos: int = 90
+    """Pedido del fundador: nunca más de 90 días corridos de stock cuando llega el pedido."""
 
 
 @dataclass(frozen=True)
@@ -257,6 +279,129 @@ class EntradaFila:
     politica: Politica | None = None
     piso: float | None = None
     banderas_entrada: tuple[str, ...] = ()
+    historia_dias: int | None = None
+    """Días corridos desde máx(inicio_historia, primera_disponibilidad) hasta fecha_datos. `None`: no medido (llamadas
+    directas de antes); la banda sale solo de `historia_meses` y nunca es `sin_datos`."""
+    mes_mayor_unidades: float = 0.0
+    """La mayor D_m de los últimos 12 meses cerrados depurados (unidades base). 0: el tope por mes mayor no recorta."""
+    dias_habiles_tope_cobertura: float | None = None
+    """`tope_cobertura_dias_corridos` en días hábiles de la sucursal. `None`: sin tope de cobertura general."""
+    fijado_por_persona: bool = False
+    """La persona fijó un piso o un mínimo fijo de producto (excepción de `sin_datos`)."""
+
+
+BANDAS_HISTORIA: Final = ("sin_datos", "rojo", "amarillo", "verde")
+
+
+def banda_historia(e: EntradaFila, cfg: Configuracion) -> str:
+    """La banda por historia del producto × sucursal (también para productos nuevos); no cambia el semáforo."""
+    if e.historia_dias is not None and e.historia_dias < cfg.sin_datos_min_dias_corridos:
+        return "sin_datos"
+    if e.historia_meses < cfg.semaforo_rojo_historia_meses:
+        return "rojo"
+    if e.historia_meses < cfg.semaforo_verde_historia_meses:
+        return "amarillo"
+    return "verde"
+
+
+def _fijado_por_persona(e: EntradaFila) -> bool:
+    p = e.politica
+    minimo_producto = p is not None and p.minimo_fijo is not None and p.origen_modo in ("producto", "producto_sucursal")
+    return e.fijado_por_persona or bool(e.piso) or (p is not None and bool(p.piso)) or minimo_producto
+
+
+def _cantidad_para_nivel(nivel: float, ip: float, compra: DatosCompra) -> float:
+    falta = nivel - ip
+    if falta <= 1e-9:
+        return 0.0
+    return techo_a_multiplo(max(falta, compra.moq), compra.multiplo)
+
+
+def aplicar_topes(fila: dict[str, Any], e: EntradaFila, cfg: Configuracion) -> dict[str, Any]:
+    """Banda de historia y topes de seguridad sobre la fila ya redondeada, antes del monto mínimo (Paso 13).
+
+    - `sin_datos`: no sugiere (motivo SIN_DATOS), salvo el piso o el mínimo fijo de la persona.
+    - Tope por mes mayor: múltiplo × mes_mayor (en rojo `rojo_tope_mes_mayor`; si no, máx(tope; ⌈(E + L + R) / H̄⌉ + 1)).
+    - Tope de cobertura tras la llegada: Q_max = piso_a_múltiplo(DD × (E + L + C_max) − IP) (en rojo, el C_max de rojo).
+    - No recortan: contra pedido ni lo que pide el piso o el mínimo fijo de la persona (ni el piso de crítico).
+    Si el tope deja la cantidad bajo el MOQ, sugiere 0 y expone `cantidad_minima_posible`.
+    """
+    banda = banda_historia(e, cfg)
+    q0 = fila["sugerido"]
+    banderas = list(fila["banderas"])
+    motivos = list(fila["motivos"])
+    principal = fila["motivo"]
+    referencial = fila["semaforo"] == "rojo" or banda in ("sin_datos", "rojo")
+    if referencial:
+        banderas.append("REFERENCIAL")
+    fila.update(
+        banda_historia=banda,
+        historia_dias=e.historia_dias,
+        mes_mayor_unidades=e.mes_mayor_unidades,
+        es_referencial=referencial,
+        sugerido_antes_de_tope=q0,
+        tope_aplicado=None,
+        tope_unidades=None,
+        tope_multiplo_mes_mayor=None,
+        tope_cobertura_dias_habiles=None,
+        cantidad_minima_posible=None,
+        cobertura_tras_llegada=None,
+    )
+    q = q0
+    dd, ip, modo, compra = fila["dd"], fila["posicion"], fila["modo"], e.compra
+    llegada = fila["espera_dias_habiles"] + fila["plazo_dias_habiles"]
+    if fila["stock"] is not None and modo != CONTRA_PEDIDO:
+        niveles = [x for x in (fila["piso"], fila["minimo_fijo"] if fila["origen_politica"] != "arbol" else None) if x]
+        q_persona = _cantidad_para_nivel(max(niveles), ip, compra) if niveles else 0.0
+        if banda == "sin_datos":
+            if _fijado_por_persona(e):
+                q = min(q0, q_persona)
+                banderas.append("SIN_DATOS")
+            else:
+                q = 0.0
+            if q <= 0 and modo != NO_COMPRAR:
+                principal = "SIN_DATOS"
+        elif modo != NO_COMPRAR:
+            rojo = banda == "rojo"
+            pi = llegada + fila["revision_dias_habiles"]
+            cubre_plazo = math.ceil(pi / e.h_medio - 1e-9) + 1 if e.h_medio > 0 else 0
+            mult = cfg.rojo_tope_mes_mayor if rojo else max(cfg.tope_multiplo_mes_mayor, float(cubre_plazo))
+            topes: list[tuple[float, str]] = []
+            if e.mes_mayor_unidades > 0:
+                topes.append((max(0.0, piso_a_multiplo(mult * e.mes_mayor_unidades, compra.multiplo)), "mes_mayor"))
+            c_max = e.dias_habiles_tope_cobertura
+            if rojo:
+                c_max = min(cfg.rojo_cobertura_max_dias_habiles, c_max if c_max is not None else math.inf)
+            if c_max is not None and dd > 0:
+                topes.append((max(0.0, piso_a_multiplo(dd * (llegada + c_max) - ip, compra.multiplo)), "cobertura"))
+            if topes:
+                unidades, tipo = min(topes, key=lambda t: t[0])
+                fila.update(
+                    tope_unidades=unidades,
+                    tope_multiplo_mes_mayor=mult if e.mes_mayor_unidades > 0 else None,
+                    tope_cobertura_dias_habiles=c_max if dd > 0 else None,
+                )
+                limite = max(unidades, q_persona)
+                if q0 > limite + 1e-9:
+                    q = limite if limite >= compra.moq - 1e-9 else 0.0
+                    fila["tope_aplicado"] = tipo
+                    if q <= 0:
+                        sobre = tipo == "cobertura" and not rojo
+                        principal = "COBERTURA_SOBRE_TOPE" if sobre else "TOPE_BAJO_MINIMO_PROVEEDOR"
+                        fila["cantidad_minima_posible"] = techo_a_multiplo(compra.moq, compra.multiplo)
+                    elif not rojo:
+                        banderas.append("TOPE_MES_MAYOR" if tipo == "mes_mayor" else "TOPE_COBERTURA")
+            if rojo and q > 0:
+                motivos.append("PROVISIONAL_ROJO")
+    fila["sugerido"] = q
+    fila["sugerido_unidades_compra"] = q / compra.factor if compra.factor else q
+    fila["monto_sugerido_clp"] = q * (e.costo or 0.0)
+    fila["motivo"] = principal
+    fila["motivos"] = [principal, *dict.fromkeys(m for m in motivos[1:] if m != principal)]
+    fila["banderas"] = sorted(set(banderas), key=lambda b: ORDEN_BANDERAS.index(b) if b in ORDEN_BANDERAS else 999)
+    if dd > 0 and fila["stock"] is not None:
+        fila["cobertura_tras_llegada"] = (ip + q - dd * llegada) / dd
+    return fila
 
 
 def _cobertura_excesiva(m: float, dd: float, cfg: Configuracion) -> bool:
@@ -659,4 +804,4 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
         "cantidad_relleno": 0.0,
         "monto_minimo": None,
     }
-    return fila
+    return aplicar_topes(fila, e, cfg)

@@ -29,7 +29,11 @@ TEXTO_BANDERA: Final = {
     "SIN_PROVEEDOR": "Este producto no tiene proveedor asignado.",
     "COSTO_SIN_DATO": "No tengo el costo de este producto.",
     "MARGEN_SIN_DATO": "No tengo el precio de venta: supuse que conviene tener 1.",
-    "HISTORIA_CORTA": "Solo hay {historia_meses} meses de historia.",
+    "HISTORIA_CORTA": "Solo hay {historia_meses} meses de ventas: sin un año completo no veo la temporada.",
+    "SIN_DATOS": "Me faltan datos de este producto; respeto el mínimo que fijaste.",
+    "TOPE_MES_MAYOR": "Recorté la cantidad: nunca sugiero más de {n} veces tu mejor mes ({mes_mayor} u.).",
+    "TOPE_COBERTURA": "Recorté la cantidad para no pasar de 90 días de stock cuando llegue el pedido.",
+    "TOPE_SUPERADO_POR_TI": "Pediste más que el tope prudente. Es tu decisión.",
     "MUESTRA_INSUFICIENTE": "Muy pocos meses para medir la variación.",
     "CENSURA_ALTA": "Hubo demasiados días sin stock para saber cuánto se habría vendido.",
     "WINSOR_SIN_BASE": "Pocos meses con venta: no recorté meses atípicos.",
@@ -157,6 +161,37 @@ def _origen(f: Mapping[str, Any]) -> str:
     return f"La política de {f['codigo']} es {modo} y viene de {de_donde}."
 
 
+def _paso_topes(f: Mapping[str, Any]) -> dict[str, Any]:
+    """Paso TOPES (T1): por qué se recortó la cantidad, con los números de la fila."""
+    antes, despues = f["sugerido_antes_de_tope"], f["sugerido"]
+    if f["tope_aplicado"] == "mes_mayor":
+        texto = (
+            f"Tu mejor mes de los últimos 12 fue de {n(f['mes_mayor_unidades'])} u. y nunca sugiero más de "
+            f"{n(f['tope_multiplo_mes_mayor'])} veces eso ({n(f['tope_unidades'])} u.)."
+        )
+    else:
+        texto = (
+            f"Con {n(antes)} u. te quedarían más de {n(f['tope_cobertura_dias_habiles'], 0)} días hábiles de stock cuando "
+            f"llegue el pedido; el tope es {n(f['tope_unidades'])} u."
+        )
+    if despues > 0:
+        texto += f" Recorté de {n(antes)} a {n(despues)} unidades."
+    else:
+        texto += (
+            f" El mínimo del proveedor ({n(f['cantidad_minima_posible'])} u.) pasa ese tope: no lo sugiero; si igual lo "
+            "necesitas, ajústalo tú."
+        )
+    return _paso(
+        "TOPES",
+        "Topes",
+        texto,
+        sugerido_antes_de_tope=antes,
+        mes_mayor_unidades=f["mes_mayor_unidades"],
+        tope_multiplo_mes_mayor=f["tope_multiplo_mes_mayor"],
+        cobertura_tras_llegada=f["cobertura_tras_llegada"],
+    )
+
+
 def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Los pasos que aplican, en el orden de la tabla de RF-MOT-133."""
     pasos: list[dict[str, Any]] = []
@@ -279,7 +314,8 @@ def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
 
         cantidad = f"No pides: {TEXTO_MOTIVO.get(f['motivo'], f['motivo']).rstrip('.').lower()}."
     pasos.append(_paso("CANTIDAD", "Cantidad", cantidad, q_bruta=f["q_bruta"]))
-    if f["sugerido"] > 0:
+    tope = f.get("tope_aplicado")
+    if f["sugerido"] > 0 and not tope:
         unidad = f.get("unidad_compra") or "unidad de compra"
         pasos.append(
             _paso(
@@ -292,6 +328,18 @@ def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
                 sugerido_unidades_compra=f["sugerido_unidades_compra"],
             )
         )
+    elif tope and f["sugerido_antes_de_tope"] > 0:
+        pasos.append(
+            _paso(
+                "REDONDEO",
+                "Redondeo",
+                f"{f.get('proveedor') or 'El proveedor'} vende de a {n(f['multiplo'])}, mínimo {n(f['minimo'])}: "
+                f"{n(f['q_bruta'])} → {n(f['sugerido_antes_de_tope'])} unidades.",
+                sugerido_antes_de_tope=f["sugerido_antes_de_tope"],
+            )
+        )
+    if tope:
+        pasos.append(_paso_topes(f))
     mm = f.get("monto_minimo")
     if mm:
         if mm["resultado"] == "RELLENO_MONTO_MINIMO":
@@ -328,6 +376,8 @@ def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
                     plazo=n(f["plazo_dias_habiles"]),
                     proveedor=f.get("proveedor") or "tu proveedor",
                     cobertura_lote=n(f["cobertura_lote_dias_habiles"], 0),
+                    n=n(f.get("tope_multiplo_mes_mayor")),
+                    mes_mayor=n(f.get("mes_mayor_unidades")),
                 )  # fmt: skip
             )
     if textos:

@@ -14,7 +14,7 @@ from abasto_motor.motor import Entrada, Item, Proveedor, calcular
 D = date(2026, 11, 4)
 CAL = Calendario(feriados={date(2026, 9, 18): "irrenunciable", date(2026, 9, 19): "irrenunciable"})
 ORDEN = ["DATOS", "DEMANDA", "VARIABILIDAD", "CLASES", "PLAZO", "REVISION", "POLITICA", "SERVICIO", "NIVELES", "POSICION",
-         "CANTIDAD", "REDONDEO", "MONTO_MINIMO", "BANDERAS"]  # fmt: skip
+         "CANTIDAD", "REDONDEO", "TOPES", "MONTO_MINIMO", "BANDERAS"]  # fmt: skip
 
 
 def _ventas(por_dia: float, desde: date = date(2026, 7, 8)) -> dict[date, float]:

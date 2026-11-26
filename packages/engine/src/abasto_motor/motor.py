@@ -198,6 +198,16 @@ def calcular(entrada: Entrada) -> list[dict[str, Any]]:
         desde12 = d - timedelta(days=365)
         lineas = [q for f, q in item.historia.ventas_base.items() if q > 0 and f > desde12]
         compra = datos_de_compra(item.factor, item.multiplo, item.moq, item.unidad_compra)
+        desde_historia = max(entrada.inicio_historia, p["primera"]) if entrada.inicio_historia and p["primera"] else None
+        politica = item.politica or (
+            resolver_politica(item.asignadas, segmento(frec.clase, valor.get(item.producto_id), item.es_critico))
+            if item.asignadas
+            else None
+        )
+        minimo_producto = (
+            politica is not None and politica.minimo_fijo is not None
+            and politica.origen_modo in ("producto", "producto_sucursal")
+        )  # fmt: skip
         fila_entrada = EntradaFila(
             producto_id=item.producto_id,
             sucursal_id=item.sucursal_id,
@@ -239,14 +249,13 @@ def calcular(entrada: Entrada) -> list[dict[str, Any]]:
             temporada=temporada,
             historia_meses=e.historia_meses,
             fraccion_quiebre=demanda.reconstruccion.fraccion_quiebre,
-            politica=item.politica
-            or (
-                resolver_politica(item.asignadas, segmento(frec.clase, valor.get(item.producto_id), item.es_critico))
-                if item.asignadas
-                else None
-            ),
+            politica=politica,
             piso=item.piso,
             banderas_entrada=tuple(banderas),
+            historia_dias=(d - desde_historia).days if desde_historia else 0,
+            mes_mayor_unidades=max((m.d for m in p["meses12"]), default=0.0),
+            dias_habiles_tope_cobertura=float(cal.dh(d, d + timedelta(days=cfg.tope_cobertura_dias_corridos))),
+            fijado_por_persona=bool(item.piso) or bool(politica and politica.piso) or minimo_producto,
         )
         fila = calcular_fila(fila_entrada, cfg)
         fila.update(
@@ -304,7 +313,7 @@ def aplicar_monto_minimo(filas: list[dict[str, Any]], entrada: Entrada) -> None:
             candidato = (
                 f["clase_frecuencia"] in ("F-A", "F-B") and f["patron_demanda"] == PATRON_REGULAR
                 and f["paso_arbol"] in (7, 8) and f["modo"] != CONTRA_PEDIDO and "MOQ_EXCESIVO" not in f["banderas"]
-                and f["stock"] is not None
+                and f["stock"] is not None and not f.get("es_referencial")
             )  # fmt: skip
             lineas.append(
                 LineaProveedor(
@@ -322,6 +331,7 @@ def aplicar_monto_minimo(filas: list[dict[str, Any]], entrada: Entrada) -> None:
                     moq=f["minimo"],
                     es_candidato=candidato,
                     n_vida=n_vida,
+                    tope=f.get("tope_unidades"),
                 )  # fmt: skip
             )
         r = relleno_monto_minimo(
