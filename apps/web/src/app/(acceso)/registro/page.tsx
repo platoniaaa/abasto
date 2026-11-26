@@ -41,8 +41,7 @@ export default async function CrearCuenta({ searchParams }: { searchParams: Prom
       {plan && (
         <div className="aviso info" role="status">
           <p>
-            Te interesa el plan {NOMBRE_PLAN[plan]}. Tu empresa parte con la prueba de 30 días con todo, y conversamos el plan sin que pierdas nada de lo que
-            cargues.
+            Te interesa el plan {NOMBRE_PLAN[plan]}. Parte gratis, sin fecha de término, y conversamos el plan sin que pierdas nada de lo que cargues.
           </p>
         </div>
       )}

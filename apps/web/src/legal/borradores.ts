@@ -5,6 +5,7 @@ import { CLAVES_WEB } from "../lib/claves_web";
 import { CORREO_PRIVACIDAD, type DocumentoLegal, type SeccionLegal } from "./modelo";
 import { responsableDeBorrador } from "./responsable";
 import { SUBENCARGADOS } from "./subencargados";
+import { TERMINOS } from "./terminos";
 
 export const MARCA_BORRADOR = "BORRADOR — revisar con abogado";
 export const AVISO_BORRADOR =
@@ -42,7 +43,7 @@ export const BORRADOR_TERMINOS: DocumentoLegal = {
       "planes",
       "4. Planes, precios y pago",
       p("Los planes, sus límites y sus precios son los publicados en la página de precios al momento de contratar. Los precios se expresan [en UF / en pesos] más IVA y se facturan [mensualmente / anualmente] por adelantado. [Condiciones de pago, mora y suspensión por no pago: completar con el abogado y el contador.]"),
-      p("El período de prueba dura lo publicado en la página de precios. Al terminar, la empresa elige un plan o queda en solo lectura. Durante el piloto gratuito y limitado no se cobra."),
+      p("El plan Gratis no vence. Tiene límites de uso; al llegar a uno, Abasto te avisa, no borra tus datos y lo esencial sigue funcionando. Durante el piloto gratuito y limitado no se cobra."),
     ),
     s(
       "datos",
@@ -152,6 +153,26 @@ export const BORRADOR_TRATAMIENTO: DocumentoLegal = {
     s("fin", "9. Devolución y borrado", p(`Al terminar el contrato el Cliente puede exportar sus datos. Luego Abasto los borra en ${CLAVES_WEB.eliminacion_gracia_dias_corridos} días corridos, y de los respaldos en ${CLAVES_WEB.retencion_respaldo_dias_corridos} días corridos, salvo lo que la ley obligue a conservar.`)),
     s("auditoria", "10. Información y auditorías", p("Abasto pondrá a disposición del Cliente la información necesaria para demostrar el cumplimiento de este acuerdo. [Auditorías presenciales: condiciones, aviso previo y costos a convenir: revisar con abogado.]")),
   ],
+};
+
+/** El texto de la sección «Planes y límites» de la versión 3 de los términos (Gratis para siempre, 25-11-2026). */
+export const PLANES_VERSION_3 =
+  "El piloto es gratuito: no pedimos medio de pago ni cobramos. La app muestra los planes Premium y Corporativo con sus precios: hasta la revisión legal son una referencia, «Contratar» solo registra tu solicitud y no se cobra. El plan Gratis no vence. Tiene límites de uso; al llegar a uno, Abasto te avisa, no borra tus datos y lo esencial sigue funcionando.";
+
+/**
+ * Borrador de la versión 3 de los términos vigentes (Gratis para siempre, 25-11-2026): la versión 2 con «Planes y límites» nuevo,
+ * sin la fecha de término de la prueba ni el «no te deja pasar» de los límites, y llamando «versión piloto» a lo que la versión 2
+ * llama «versión de prueba». Las versiones 1 y 2 (`versiones/*.json`) no se tocan: son lo que la gente aceptó. Publicarla (con
+ * su aviso de cambios y `VERSION_LEGAL = "3"`) lo decide el fundador después de la revisión legal.
+ */
+export const TERMINOS_VERSION_3: DocumentoLegal = {
+  ...TERMINOS,
+  secciones: TERMINOS.secciones.map((seccion) => ({
+    ...seccion,
+    bloques: seccion.bloques.map((bloque) =>
+      bloque.tipo !== "parrafo" ? bloque : { ...bloque, texto: seccion.id === "planes" ? PLANES_VERSION_3 : bloque.texto.replaceAll("versión de prueba", "versión piloto") },
+    ),
+  })),
 };
 
 export const BORRADORES = { terminos: BORRADOR_TERMINOS, privacidad: BORRADOR_PRIVACIDAD, "tratamiento-de-datos": BORRADOR_TRATAMIENTO } as const;

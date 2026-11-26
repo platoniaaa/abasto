@@ -23,7 +23,7 @@ vi.mock("next/headers", () => ({
 vi.mock("../../../lib/auth/sesion", () => ({ sesionActual: () => sesionActual() }));
 vi.mock("../../../lib/auth/servidor", () => ({ obtenerAuth: () => ({ config: { urlApi: "http://api.test" } }) }));
 vi.mock("../../../lib/auth/manejador", () => ({ llamarAuth: (...a: unknown[]) => llamarAuth(...a), copiarCookies: (...a: unknown[]) => copiarCookies(...a) }));
-vi.mock("../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(...a), PLAZO_PUBLICO_MS: 2000, llamarApiPublica: async () => ({ prueba_dias: 45 }) }));
+vi.mock("../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(...a) }));
 
 vi.mock("../../../lib/entrada", async (original) => ({
   ...(await original<typeof import("../../../lib/entrada")>()),
@@ -66,10 +66,10 @@ beforeEach(() => {
 });
 
 describe("/crear-empresa", () => {
-  it("quien no tiene empresa conversa, con los días de prueba de la configuración y la salida a otra cuenta", async () => {
+  it("quien no tiene empresa conversa, gratis para siempre y con la salida a otra cuenta", async () => {
     const html = renderToStaticMarkup(await pagina());
     expect(html).toContain("¡Hola, Ana!");
-    expect(html).toContain("45 días gratis, sin tarjeta");
+    expect(html).toContain("Tu cuenta es gratis para siempre.");
     expect(html).toContain("Salir o entrar con otra cuenta");
     expect(consulta).not.toHaveBeenCalled();
   });

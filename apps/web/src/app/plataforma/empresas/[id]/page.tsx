@@ -13,7 +13,6 @@ import {
   SISTEMA_VENTAS,
   fecha,
   fechaHora,
-  estadoPrueba,
   haceDias,
   plan,
 } from "../../../../lib/plataforma";
@@ -21,7 +20,6 @@ import {
   cambiarPlanEmpresa,
   cancelarBorradoEmpresa,
   entrarEnSoporte,
-  extenderPrueba,
   guardarIntegracion,
   pedirAcceso,
   programarBorradoEmpresa,
@@ -53,7 +51,6 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
   const enPago = ["pago", "corporativo", "una_sucursal"].includes(e.plan_codigo ?? "") || abierta?.estado === "integrando";
   const anual = f.solicitudes.find((s) => s.estado === "activo")?.periodicidad === "anual";
   const deDePago = ["pago", "corporativo", "una_sucursal"].includes(e.plan_codigo ?? "");
-  const prueba = estadoPrueba(e.prueba_vence_en);
   const usos = [
     ["Sucursales activas", e.sucursales_activas, e.limite_sucursales],
     ["Usuarios (con invitaciones)", e.usuarios, e.limite_usuarios],
@@ -69,7 +66,7 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
           <h1>{e.nombre_fantasia}</h1>
           <p className="sec sin-margen">
             Plan {plan(e.plan_codigo)}
-            {prueba && ` (${prueba.texto.toLowerCase()})`} · {ESTADO_EMPRESA[e.estado] ?? e.estado} · alta el {fecha(e.creado_en)} · última actividad {haceDias(e.ultima_actividad_en)}
+ · {ESTADO_EMPRESA[e.estado] ?? e.estado} · alta el {fecha(e.creado_en)} · última actividad {haceDias(e.ultima_actividad_en)}
           </p>
         </div>
       </div>
@@ -124,30 +121,6 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
           </dl>
         </section>
       </div>
-
-      {prueba && (
-        <section className="tarjeta mb" aria-labelledby="t-prueba">
-          <h2 id="t-prueba">Prueba</h2>
-          <p className={prueba.vencida ? "texto-alerta" : undefined}>
-            {prueba.texto}. {prueba.vencida ? "La empresa está en solo lectura hasta que elija plan." : "Tiene todo Abasto hasta esa fecha."}
-          </p>
-          <form className="form-grid" action={extenderPrueba.bind(null, id)}>
-            <div className="campo">
-              <label htmlFor="pd">Días a sumar</label>
-              <input id="pd" name="dias" type="number" min={1} max={90} required defaultValue={15} />
-            </div>
-            <div className="campo">
-              <label htmlFor="pm">Motivo</label>
-              <input id="pm" name="motivo" required minLength={3} maxLength={300} placeholder="Por ejemplo: falta cargar el stock de una sucursal" />
-            </div>
-            <div>
-              <button className="btn peq" type="submit">
-                Extender la prueba
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
 
       <section className="tarjeta mb" aria-labelledby="t-plan">
         <h2 id="t-plan">Plan y solicitudes</h2>

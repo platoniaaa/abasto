@@ -3,7 +3,7 @@ import Link from "next/link";
 import { llamarApi } from "../../lib/api";
 import { CampoCodigo } from "../CampoCodigo";
 import { restablecerSegundaClave } from "./acciones";
-import { ALCANCE, ESTADO_EMPRESA, ESTADO_SOLICITUD, type EmpresaPanel, estadoPrueba, fecha, fechaHora, haceDias, plan } from "../../lib/plataforma";
+import { ALCANCE, ESTADO_EMPRESA, ESTADO_SOLICITUD, type EmpresaPanel, fecha, fechaHora, haceDias, plan } from "../../lib/plataforma";
 
 type Filtros = { q?: string; plan_codigo?: string; estado?: string; con_solicitud_abierta?: string; sobre_limite?: string; error?: string };
 
@@ -65,7 +65,7 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
             <label htmlFor="plan_codigo">Plan</label>
             <select id="plan_codigo" name="plan_codigo" defaultValue={filtros.plan_codigo ?? ""}>
               <option value="">Todos</option>
-              <option value="prueba">Prueba</option>
+              <option value="prueba">Prueba (antigua)</option>
               <option value="una_sucursal">1 sucursal</option>
               <option value="pago">Multisucursal</option>
               <option value="gratis">Gratis (anterior)</option>
@@ -126,9 +126,6 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
                 </td>
                 <td>
                   <span className={e.plan_codigo === "pago" || e.plan_codigo === "una_sucursal" ? "chip verde" : "chip gris"}>{plan(e.plan_codigo)}</span>
-                  {estadoPrueba(e.prueba_vence_en) && (
-                    <div className={estadoPrueba(e.prueba_vence_en)?.vencida ? "sec texto-alerta" : "sec"}>{estadoPrueba(e.prueba_vence_en)?.texto}</div>
-                  )}
                 </td>
                 <td>{ESTADO_EMPRESA[e.estado] ?? e.estado}</td>
                 <td>{fecha(e.creado_en)}</td>

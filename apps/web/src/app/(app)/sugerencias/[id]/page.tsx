@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { llamarApi } from "../../../../lib/api";
+import { PieHistorial } from "../../../../componentes/app/PieHistorial";
 import { clp, num } from "../../../../lib/flujo";
 import { ajustar } from "../../acciones";
 import { BotonAbastin } from "../../PanelAbastin";
@@ -123,6 +124,7 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
             <h2 id="d-ventas">Venta de los últimos meses</h2>
             <Grafico ventas={ventas} />
             <p className="sec sin-margen">Unidades vendidas por mes.</p>
+            <PieHistorial />
           </section>
         </div>
       </div>

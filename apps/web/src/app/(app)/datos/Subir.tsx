@@ -7,7 +7,7 @@ import { type Analisis, type EstadoCarga, NOMBRE, type Opciones, type Resultado,
 import { Revision } from "./Revision";
 
 type Fase = "inicio" | "tipo" | "subiendo" | "revisando" | "revision" | "resultado";
-type Final = { archivo: string; aceptada: boolean; texto: string; resultado?: Resultado | null };
+type Final = { archivo: string; aceptada: boolean; texto: string; resultado?: Resultado | null; esperando?: boolean };
 type ConError = { error?: { mensaje?: string } };
 
 const ESPERA_MS = 800;
@@ -32,6 +32,8 @@ async function paso(id: string, accion: "analizar" | "confirmar", cuerpo: Opcion
   const r = await fetch(`/flujo/cargas/previas/${id}/${accion}`, { method: "POST", body: JSON.stringify(cuerpo) });
   const datos = await json<EstadoCarga>(r);
   if (!r.ok) throw new Error(datos.error?.mensaje ?? "No pudimos revisar el archivo.");
+  // El plan gratis ya usó sus cargas del mes: la carga queda guardada esperando, sin errores que revisar.
+  if (accion === "confirmar" && datos.confirmada === false && datos.aviso) return datos;
   // 202: corre en segundo plano. Una confirmación con errores deja el análisis nuevo en la carga.
   if (r.status === 202 || (accion === "confirmar" && datos.estado === "lista")) return esperar(id, alAvanzar);
   return datos;
@@ -122,6 +124,10 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     setAvance(0);
     try {
       const estado = await paso(cargaId, "confirmar", cuerpo, setAvance);
+      if (estado.confirmada === false && estado.aviso) {
+        terminar({ archivo: actual.name, aceptada: false, esperando: true, texto: estado.aviso });
+        return;
+      }
       if (estado.estado === "confirmada") {
         terminar({ archivo: actual.name, aceptada: true, texto: `Guardé ${(estado.resultado?.filas_guardadas ?? 0).toLocaleString("es-CL")} filas.`, resultado: estado.resultado });
         return;
@@ -218,9 +224,9 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
       )}
 
       {finales.map((r, i) => (
-        <div key={`${r.archivo}-${i}`} className={r.aceptada ? "aviso exito" : "aviso error"} role={r.aceptada ? "status" : "alert"}>
+        <div key={`${r.archivo}-${i}`} className={r.aceptada ? "aviso exito" : r.esperando ? "aviso info" : "aviso error"} role={r.aceptada || r.esperando ? "status" : "alert"}>
           <div>
-            <p><strong>{r.aceptada ? "Aceptado" : "Sin guardar"}: «{r.archivo}».</strong> {r.texto}</p>
+            <p><strong>{r.aceptada ? "Aceptado" : r.esperando ? "Guardado, en espera" : "Sin guardar"}: «{r.archivo}».</strong> {r.texto}</p>
             {r.resultado?.resumen.length ? <ul>{r.resultado.resumen.map((frase) => <li key={frase}>{frase}</li>)}</ul> : null}
           </div>
         </div>

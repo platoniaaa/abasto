@@ -51,6 +51,9 @@ export type EstadoCarga = {
   analisis?: Analisis | null;
   resultado?: Resultado | null;
   mensaje_error?: string | null;
+  /** `false` con `aviso`: el plan gratis ya usó sus cargas del mes; el archivo quedó guardado esperando (25-11-2026). */
+  confirmada?: boolean;
+  aviso?: string | null;
 };
 export type Opciones = { hoja?: string; fila_encabezado?: number; mapeo: Record<string, string | null>; fusiones: { variantes: string[]; destino: string }[] };
 

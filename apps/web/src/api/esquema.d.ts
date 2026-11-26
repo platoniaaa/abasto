@@ -2179,7 +2179,8 @@ export interface paths {
         put?: never;
         /**
          * Extender Prueba
-         * @description Decisión del fundador del 17-11-2026: alarga la prueba de una empresa (desde su término, o desde hoy si ya venció).
+         * @description Retirada el 25-11-2026 (Gratis para siempre): la prueba de 30 días ya no existe. Responde 410 y no cambia nada; la ruta
+         *     queda una versión para que la web vieja reciba un mensaje claro.
          */
         post: operations["extender_prueba_api_v1_plataforma_empresas__empresa_id__prueba_extender_post"];
         delete?: never;
@@ -4432,6 +4433,25 @@ export interface components {
             titular?: string | null;
         };
         /**
+         * CupoPlan
+         * @description Un límite suave del plan (Gratis para siempre, 25-11-2026): `limite` nulo es sin límite; `texto` solo si se alcanzó.
+         */
+        CupoPlan: {
+            /** Alcanzado */
+            alcanzado: boolean;
+            /**
+             * Clave
+             * @enum {string}
+             */
+            clave: "limite_sucursales" | "limite_usuarios" | "limite_productos" | "limite_proveedores" | "limite_cargas_mes" | "limite_mensajes_abastin_mes" | "historial_meses";
+            /** Limite */
+            limite: number | null;
+            /** Texto */
+            texto: string | null;
+            /** Usado */
+            usado: number;
+        };
+        /**
          * DatosRegistro
          * @description Solo el nombre de fantasía: los demás datos de la empresa se completan después (01 RF-PLAT-010.CA2 y CA6).
          */
@@ -4521,6 +4541,8 @@ export interface components {
          * @description Lo que la sesión dice de la empresa activa. `uso` es nulo para el Encargado, que no ve toda la empresa.
          */
         EmpresaActiva: {
+            /** Cupos */
+            cupos?: components["schemas"]["CupoPlan"][];
             /**
              * Estado
              * @enum {string}
@@ -4726,7 +4748,7 @@ export interface components {
              * Estado
              * @enum {string}
              */
-            estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible";
+            estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan";
             /** Mensaje */
             mensaje: string;
             /** Numero */
@@ -4818,12 +4840,22 @@ export interface components {
         FuncionesPlan: {
             /** Abastin Permanente */
             abastin_permanente: boolean;
+            /**
+             * Avisos Externos
+             * @default false
+             */
+            avisos_externos: boolean;
             /** Canales Mensajeria */
             canales_mensajeria: boolean;
             /** Cobro En Linea */
             cobro_en_linea: boolean;
             /** Conectores */
             conectores: boolean;
+            /**
+             * Envio Pedidos Proveedor
+             * @default false
+             */
+            envio_pedidos_proveedor: boolean;
             /** Onboarding Conversacional */
             onboarding_conversacional: boolean;
             /** Portal B2B */
@@ -5810,6 +5842,11 @@ export interface components {
             /** Herramientas */
             herramientas: string[];
             /**
+             * Mensajes Del Mes Alcanzado
+             * @default false
+             */
+            mensajes_del_mes_alcanzado: boolean;
+            /**
              * Respondiendo
              * @default false
              */
@@ -5872,7 +5909,7 @@ export interface components {
         /** RespuestaSalida */
         RespuestaSalida: {
             /** Estado Envio */
-            estado_envio: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible") | null;
+            estado_envio: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan") | null;
             /** Mensaje */
             mensaje: string;
             /** Numero */

@@ -10,7 +10,7 @@ import type { EstadoRegistro } from "./estado";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const accion = vi.fn<(previo: EstadoRegistro, datos: FormData) => Promise<EstadoRegistro>>();
-const vista = (dias: number | null = 30) => <Bienvenida nombre="Ana" correo="ana@ejemplo.cl" diasPrueba={dias} clave="clave-1" accion={accion} />;
+const vista = () => <Bienvenida nombre="Ana" correo="ana@ejemplo.cl" clave="clave-1" accion={accion} />;
 let contenedor: HTMLElement;
 let raiz: Root;
 
@@ -41,7 +41,7 @@ test("el guion llega a la confirmación sin crear nada y «Sí, créala» manda 
   expect(registro()).toContain("¡Perfecto! ¿Cómo se llama tu empresa?");
   expect(document.activeElement?.id).toBe("nombre-empresa");
   await nombrar("  Los Aromos  ");
-  expect(registro()).toContain("¿La creo como Los Aromos? Tienes 30 días gratis, sin tarjeta.");
+  expect(registro()).toContain("¿La creo como Los Aromos? Tu cuenta es gratis para siempre.");
   expect(document.activeElement?.getAttribute("role")).toBe("group"); // un Enter de más no la crea
   expect(accion).not.toHaveBeenCalled();
   accion.mockResolvedValue({ error: null, empresa: "Los Aromos", desde: "chat", clave: "clave-1" });
@@ -104,9 +104,9 @@ test("«Me invitaron» explica cómo seguir y deja volver", async () => {
   expect(boton("Registrar mi empresa")).toBeTruthy();
 });
 
-test("sin JavaScript queda el formulario, y sin los días de la API no se inventa un número", () => {
-  const html = renderToStaticMarkup(vista(null));
+test("sin JavaScript queda el formulario, y la cuenta es gratis para siempre (sin días de prueba)", () => {
+  const html = renderToStaticMarkup(vista());
   expect(html).toMatch(/<summary>Prefiero un formulario<\/summary><form/);
-  expect(html).toContain("Partes con una prueba gratis, sin tarjeta.");
+  expect(html).toContain("Tu cuenta es gratis para siempre.");
   expect(html).not.toMatch(/\d+ días/);
 });
