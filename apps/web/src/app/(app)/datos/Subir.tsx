@@ -134,6 +134,12 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
         return;
       }
       if (estado.analisis) setAnalisis(estado.analisis);
+      if (estado.mensaje_error) {
+        // La API no pudo terminar (o ya no puede leer el archivo): se dice por qué, con su texto.
+        setError(estado.mensaje_error);
+        setFase("revision");
+        return;
+      }
       if (estado.analisis?.reemplazo_pendiente) {
         // No es un error: la API pide elegir (otra vez) antes de guardar. La elección anterior no vale.
         setOpciones({ ...cuerpo, reemplazar: undefined });

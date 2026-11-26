@@ -426,6 +426,8 @@ class Perdida:
     hasta: date
     filas: int
     productos: int
+    huella: str
+    """Resume el contenido de esas filas: cambia aunque los conteos sigan iguales."""
 
     @property
     def texto(self) -> str:
@@ -455,6 +457,7 @@ def reemplazo_a_json(perdidas: Sequence[Perdida]) -> dict[str, Any]:
                 "hasta": p.hasta.isoformat(),
                 "filas": p.filas,
                 "productos": p.productos,
+                "huella": p.huella,
                 "texto": p.texto,
             }
             for p in perdidas
@@ -481,7 +484,8 @@ def rangos_de_ventas(resueltas: Sequence[Resuelta]) -> tuple[dict[UUID, tuple[da
 
 _PERDIDAS: Final = text(
     """
-    SELECT s.id, s.nombre, r.desde, r.hasta, count(*) AS filas, count(DISTINCT v.producto_id) AS productos
+    SELECT s.id, s.nombre, r.desde, r.hasta, count(*) AS filas, count(DISTINCT v.producto_id) AS productos,
+           sum(hashtextextended(concat_ws('|', v.producto_id, v.fecha, v.cantidad, v.granularidad), 0)::numeric) AS huella
       FROM unnest(CAST(:sucursales AS uuid[]), CAST(:desdes AS date[]), CAST(:hastas AS date[])) AS r(sucursal, desde, hasta)
       JOIN abasto.sucursal s ON s.id = r.sucursal
       JOIN abasto.venta v ON v.sucursal_id = r.sucursal AND v.fecha BETWEEN r.desde AND r.hasta
@@ -492,6 +496,21 @@ _PERDIDAS: Final = text(
      ORDER BY s.nombre, s.id
     """
 )
+
+
+_CANDADO_DE_VENTAS: Final = text(
+    "SELECT pg_advisory_xact_lock(hashtext('abasto.ventas'), hashtext(CAST(app.empresa_actual() AS text)))"
+)
+
+
+async def bloquear_ventas(sesion: AsyncSession) -> None:
+    """Una sola carga de ventas a la vez por empresa, hasta el fin de la transacción.
+
+    Va antes de mirar qué se perdería y de borrar: en READ COMMITTED, sin él otra carga podría confirmar ventas entre medio
+    (se borrarían sin aviso) o dos cargas del mismo período insertarían las dos (ventas duplicadas). Toda carga que escribe
+    en `abasto.venta` pasa por aquí.
+    """
+    await sesion.execute(_CANDADO_DE_VENTAS)
 
 
 async def perdidas_de_ventas(sesion: AsyncSession, resueltas: Sequence[Resuelta]) -> list[Perdida]:
@@ -509,7 +528,7 @@ async def perdidas_de_ventas(sesion: AsyncSession, resueltas: Sequence[Resuelta]
             "par_productos": [p for _, p in pares],
         },
     )
-    return [Perdida(f.id, f.nombre, f.desde, f.hasta, f.filas, f.productos) for f in filas]
+    return [Perdida(f.id, f.nombre, f.desde, f.hasta, f.filas, f.productos, str(f.huella)) for f in filas]
 
 
 async def ventas_resueltas(sesion: AsyncSession, lectura: Lectura) -> list[Resuelta]:
@@ -601,6 +620,7 @@ async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura, politica: Polit
     resueltas = await _resolver_hechos(sesion, lectura)
     if lectura.errores:
         return 0
+    await bloquear_ventas(sesion)
     if politica is None:
         # Sin una elección, la carga entra solo si no se pierde nada de productos que no trae: nunca se borra en silencio.
         perdidas = await perdidas_de_ventas(sesion, resueltas)

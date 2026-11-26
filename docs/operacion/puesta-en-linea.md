@@ -461,6 +461,10 @@ Revisa con `uv run python -m infra.produccion.revisar_entorno web C:/ruta/web.en
 
 - Configuración: `infra/render.produccion.yaml` (Blueprint), `apps/web/vercel.json` (región `iad1`, despliegue manual),
   `infra/docker/*.Dockerfile` (alternativa fuera de Render/Vercel).
+- Orden al publicar la carga con elección de reemplazo de ventas (26-11-2026): **primero la API (Render) y después la web
+  (Vercel)**. La web nueva envía el campo `elige_reemplazo` en los cuatro tipos de carga y una API anterior rechaza campos
+  desconocidos: todas las subidas fallarían con 422. La API nueva con la web anterior sí funciona. Para revertir, al revés:
+  primero la web y después la API. Los dos despliegues son manuales.
 - `infra/produccion/secretos.py` genera los secretos y `roles-supabase.sql` (equivalente a `infra/sql/roles.sql`, que exige psql;
   `test_produccion.py` comprueba que la tabla de roles es la misma). Incluye además `ALTER ROLE abasto_auth SET search_path =
   better_auth`, por si Supavisor no reenvía la opción de arranque `-c search_path` que usa la web.

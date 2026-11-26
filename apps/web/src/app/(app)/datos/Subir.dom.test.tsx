@@ -69,3 +69,22 @@ test("declara que sabe preguntar y, si la API pide elegir, muestra la pregunta s
   ]);
   expect(contenedor.textContent).toContain("Guardé 1 filas.");
 });
+
+test("si la confirmación falla en segundo plano, muestra el motivo de la API", async () => {
+  const motivo = "No pudimos terminar de revisar el archivo. Inténtalo de nuevo.";
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/flujo/cargas/previas") return Response.json({ id: "c1", partes: 1, parte_max_bytes: 1000 }, { status: 201 });
+    if (url.endsWith("/analizar")) return Response.json({ estado: "lista", analisis: ANALISIS });
+    if (url.endsWith("/confirmar")) return Response.json({ estado: "confirmando" }, { status: 202 });
+    if (url === "/flujo/cargas/previas/c1") return Response.json({ estado: "lista", analisis: ANALISIS, resultado: null, mensaje_error: motivo });
+    return Response.json({});
+  }));
+  act(() => raiz.render(<Subir cargados={{ proveedores: 0, productos: 0, ventas: 0, stock: 0 }} />));
+  const entrada = contenedor.querySelector<HTMLInputElement>("#archivo") as HTMLInputElement;
+  Object.defineProperty(entrada, "files", { value: [new File(["x"], "ventas.csv")], configurable: true });
+  await act(async () => { entrada.dispatchEvent(new Event("change", { bubbles: true })); });
+  await pulsar("Subir y revisar");
+  await pulsar("Confirmar y guardar");
+  expect(contenedor.querySelector('[role="alert"]')?.textContent).toContain(motivo);
+  expect(contenedor.textContent).not.toContain("errores, así que no guardé");
+});

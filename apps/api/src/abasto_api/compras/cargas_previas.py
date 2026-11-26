@@ -203,7 +203,7 @@ async def _revision(sesion: AsyncSession, analisis: lector.Analisis, cuerpo: dic
 
 def _lo_que_se_borraria(reemplazo: dict[str, Any] | None) -> list[tuple[Any, ...]]:
     sucursales = (reemplazo or {}).get("sucursales", [])
-    return [(s["sucursal_id"], s["desde"], s["hasta"], s["filas"], s["productos"]) for s in sucursales]
+    return [(s["sucursal_id"], s["desde"], s["hasta"], s["filas"], s["productos"], s.get("huella")) for s in sucursales]
 
 
 async def _como_reemplazar(sesion: AsyncSession, previa: Any, lectura: Lectura, cuerpo: dict[str, Any]) -> Modo | None:
@@ -437,6 +437,7 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
     lectura = analisis.lectura
     modo: Modo | None = "periodo"
     if tipo == "ventas" and not analisis.faltantes and not lectura.errores:
+        await servicio.bloquear_ventas(sesion)  # lo que se decide aquí sigue valiendo al borrar
         modo = await _como_reemplazar(sesion, previa, lectura, cuerpo)
     if modo is None:
         datos = await _revision(sesion, analisis, {**cuerpo, "reemplazar": None})
@@ -503,7 +504,10 @@ async def pasar_a(sesion: AsyncSession, carga_id: UUID, estado: str, desde: tupl
     previa = await _previa(sesion, carga_id, bloquear=True)
     if previa.estado not in desde:
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=mensaje)
-    await _cambiar(sesion, carga_id, estado=estado, progreso=5 if estado in ("analizando", "confirmando") else previa.progreso)
+    valores: dict[str, Any] = {"estado": estado, "progreso": previa.progreso}
+    if estado in ("analizando", "confirmando"):
+        valores |= {"progreso": 5, "mensaje_error": None}  # la falla de un intento anterior ya no vale
+    await _cambiar(sesion, carga_id, **valores)
     return previa
 
 
@@ -549,6 +553,11 @@ async def en_segundo_plano(
                 estado=vuelta,
                 progreso=100,
                 mensaje_error="No pudimos terminar de revisar el archivo. Inténtalo de nuevo.",
+            )
+            # Una pregunta de reemplazo anterior no es la respuesta de este intento.
+            await sesion.execute(
+                text("UPDATE abasto.carga_previa SET analisis = analisis - 'reemplazo_pendiente' WHERE id = :c"),
+                {"c": carga_id},
             )
 
 

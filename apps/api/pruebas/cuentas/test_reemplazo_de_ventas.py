@@ -4,8 +4,12 @@ Cubre todos los caminos que reescriben `abasto.venta`: Excel o CSV en dos pasos 
 elegir, y con la nueva), POST directo, receptor, carpeta o URL y los conectores API. Datos sintéticos.
 """
 
+import asyncio
 import io
 import json
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -13,6 +17,7 @@ from uuid import UUID
 import pytest
 from openpyxl import Workbook
 
+from abasto_api.compras import cargas_previas, servicio
 from abasto_api.compras.servicio import hoy as hoy_de_santiago
 from abasto_api.conectores import webhook
 from abasto_api.conectores.http import ClienteGrabado, Grabada
@@ -198,6 +203,115 @@ def test_si_lo_que_se_borraria_cambio_desde_la_vista_previa_se_pregunta_de_nuevo
     assert estado["analisis"]["reemplazo"]["filas"] == 4
     assert _confirmar(cuentas, cab, carga, elige_reemplazo=True, reemplazar="periodo")["confirmada"]
     assert _de(cuentas, empresa) == CON_PERIODO
+
+
+@pytest.mark.bd
+def test_si_cambia_el_contenido_con_los_mismos_conteos_se_pregunta_de_nuevo(cuentas: Any) -> None:
+    cab, empresa = _con_base(cuentas, "contenido@abasto.test", "Contenido")
+    carga, analisis = _previa(cuentas, cab, _ventas(SOLO_A), elige_reemplazo=True)
+    assert analisis["reemplazo"]["filas"] == 3
+    assert _ok(_directo(cuentas, cab, _ventas([("B", D2, 77)]), "pares"))["aceptada"]  # siguen siendo 3 filas de B
+    antes = _de(cuentas, empresa)
+    r = _confirmar(cuentas, cab, carga, elige_reemplazo=True, reemplazar="periodo")
+    assert r["confirmada"] is False, r
+    assert _de(cuentas, empresa) == antes
+    assert _confirmar(cuentas, cab, carga, elige_reemplazo=True, reemplazar="periodo")["confirmada"]
+    assert _de(cuentas, empresa) == CON_PERIODO
+
+
+@pytest.mark.bd
+def test_una_falla_en_segundo_plano_no_se_confunde_con_la_pregunta(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    cab, empresa = _con_base(cuentas, "falla@abasto.test", "Falla")
+    monkeypatch.setattr(cargas_previas, "UMBRAL_SEGUNDO_PLANO_BYTES", 0)
+    contenido = _ventas(SOLO_A)
+    nueva = {"tipo": "ventas", "nombre_archivo": "v.xlsx", "tamano_bytes": len(contenido)}
+    creada = _ok(cuentas.cliente.post("/api/v1/cargas/previas", json=nueva, headers=cab), 201)
+    ruta = f"/api/v1/cargas/previas/{creada['id']}"
+    _ok(cuentas.cliente.post(f"{ruta}/partes/0", content=contenido, headers=cab))
+
+    def paso(accion: str, **opciones: Any) -> Any:
+        cuerpo = {"elige_reemplazo": True, **opciones}
+        _ok(cuentas.cliente.post(f"{ruta}/{accion}", json=cuerpo, headers=cab), 202)
+        return _ok(cuentas.cliente.get(ruta, headers=cab))
+
+    paso("analizar")
+    assert paso("confirmar")["analisis"]["reemplazo_pendiente"] is True
+
+    async def fallar(*_: Any) -> None:
+        raise RuntimeError("falla sintética")
+
+    with monkeypatch.context() as parche:
+        parche.setattr(cargas_previas, "_como_reemplazar", fallar)
+        estado = paso("confirmar", reemplazar="periodo")
+    assert estado["estado"] == "lista"
+    assert estado["mensaje_error"] == "No pudimos terminar de revisar el archivo. Inténtalo de nuevo."
+    assert "reemplazo_pendiente" not in estado["analisis"]
+    assert _de(cuentas, empresa) == BASE
+    estado = paso("confirmar", reemplazar="periodo")
+    assert (estado["estado"], estado["mensaje_error"]) == ("confirmada", None)
+    assert _de(cuentas, empresa) == CON_PERIODO
+
+
+# --- Dos cargas a la vez ---------------------------------------------------------------------------------------------------
+
+
+def _a_la_vez(
+    monkeypatch: pytest.MonkeyPatch, primera: Callable[[], Any], segunda: Callable[[], Any], *, antes_de_borrar: bool
+) -> tuple[Any, Any]:
+    """Corre `segunda` mientras `primera` está detenida 1,5 s justo antes (o después) de borrar, sin haber confirmado."""
+    original = servicio._borrar_ventas
+    detenida = threading.Event()
+
+    async def borrar(*args: Any) -> None:
+        if detenida.is_set():
+            await original(*args)
+            return
+        if not antes_de_borrar:
+            await original(*args)
+        detenida.set()
+        await asyncio.sleep(1.5)
+        if antes_de_borrar:
+            await original(*args)
+
+    monkeypatch.setattr(servicio, "_borrar_ventas", borrar)
+    with ThreadPoolExecutor(2) as hilos:
+        una = hilos.submit(primera)
+        assert detenida.wait(30), "la primera carga no llegó a borrar"
+        otra = hilos.submit(segunda)
+        return una.result(60), otra.result(60)
+
+
+@pytest.mark.bd
+def test_dos_cargas_del_mismo_periodo_a_la_vez_no_duplican(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    cab, empresa = _con_base(cuentas, "doble@abasto.test", "Doble")
+
+    def subir() -> Any:
+        return _directo(cuentas, cab, _ventas(BASE))
+
+    una, otra = _a_la_vez(monkeypatch, subir, subir, antes_de_borrar=False)
+    assert _ok(una)["aceptada"] and _ok(otra)["aceptada"]
+    assert _de(cuentas, empresa) == BASE
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("via", ["directo", "web_publicada", "web_nueva"])
+def test_una_venta_que_llega_mientras_se_reemplaza_no_se_borra(cuentas: Any, monkeypatch: pytest.MonkeyPatch, via: str) -> None:
+    cab, empresa = _empresa(cuentas, f"cruce-{via}@abasto.test", f"Cruce {via}")
+    assert _ok(_directo(cuentas, cab, _ventas(BASE[:3])))["aceptada"]  # solo A: el período no pierde nada
+    opciones: dict[str, Any] = {"elige_reemplazo": True} if via == "web_nueva" else {}
+    carga = None if via == "directo" else _previa(cuentas, cab, _ventas(SOLO_A), **opciones)[0]
+
+    def primera() -> Any:
+        if carga is None:
+            return _ok(_directo(cuentas, cab, _ventas(SOLO_A)))
+        return _confirmar(cuentas, cab, carga, **opciones)
+
+    def segunda() -> Any:
+        return _ok(_directo(cuentas, cab, _ventas([("B", D2, 99)]), "pares"))
+
+    una, otra = _a_la_vez(monkeypatch, primera, segunda, antes_de_borrar=True)
+    assert una["filas_guardadas" if carga is None else "confirmada"] and otra["aceptada"], (una, otra)
+    assert _de(cuentas, empresa) == [("A", D1, 10), ("A", D3, 30), ("B", D2, 99)]
 
 
 @pytest.mark.bd
