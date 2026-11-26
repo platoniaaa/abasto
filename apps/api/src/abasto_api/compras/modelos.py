@@ -225,15 +225,18 @@ async def elegir_modelo(
     codigos = await _comprobar(sesion, s)
     texto = (motivo or "").strip() or motivo_por_defecto(modo)
     filas: list[VistaFila] = []
+    omitidos: set[str] = set()
     if modo is not None:
         filas, _ = await _filas(sesion, s)
         indice = MODOS.index(modo)
         por_producto: dict[str, list[OpcionModelo]] = defaultdict(list)
         for f in filas:
             por_producto[f.producto_id].append(f.opciones[indice])
-        bloqueadas = [ops for ops in por_producto.values() if all(o.bloqueado for o in ops)]
+        bloqueadas = {p: ops for p, ops in por_producto.items() if all(o.bloqueado for o in ops)}
         if por_producto and len(bloqueadas) == len(por_producto):
-            raise _error(str(bloqueadas[0][0].bloqueado))
+            raise _error(str(next(iter(bloqueadas.values()))[0].bloqueado))
+        # En una selección de varios, el producto al que el modelo no aplica (p. ej. descontinuado) queda como estaba.
+        omitidos = set(bloqueadas) if s.alcance == "producto" else set()
     objetivos: list[dict[str, Any]]
     if s.alcance == "producto":
         objetivos = [{"producto": p, "proveedor": None, "segmento": None, "codigo": codigos[p]} for p in sorted(codigos)]
@@ -244,6 +247,8 @@ async def elegir_modelo(
         objetivos = [{"producto": None, "proveedor": None, "segmento": (s.segmento or "").strip().upper(), "codigo": None}]
     cambiadas = 0
     for o in objetivos:
+        if str(o["producto"]) in omitidos:
+            continue
         actual = (
             await sesion.execute(
                 _POLITICA_DEL_ALCANCE,
@@ -286,4 +291,4 @@ async def elegir_modelo(
                 await politicas.revisar_cobertura(sesion, o["producto"], None, d)
             await politicas.cambiar(sesion, actual.id, int(actual.revision), cambios)
         cambiadas += 1
-    return {"cambiadas": cambiadas, "mensaje": confirmacion(modo, s.alcance, len(objetivos))}
+    return {"cambiadas": cambiadas, "mensaje": confirmacion(modo, s.alcance, len(objetivos) - len(omitidos))}
