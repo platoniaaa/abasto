@@ -2741,6 +2741,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proveedores/{proveedor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar
+         * @description Cambia los datos de la ficha; `origen` dice si fue la persona o una propuesta de Abastín que ella confirmó.
+         */
+        patch: operations["cambiar_api_v1_proveedores__proveedor_id__patch"];
+        trace?: never;
+    };
     "/api/v1/proveedores/{proveedor_id}/canal": {
         parameters: {
             query?: never;
@@ -2775,6 +2795,106 @@ export interface paths {
          * @description El correo de pedidos del proveedor, el único destinatario de sus OC (04 RF-COM-011.CA4).
          */
         post: operations["cambiar_correo_api_v1_proveedores__proveedor_id__correo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/ficha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Ficha
+         * @description Todos los datos, lo que falta, la frecuencia óptima (si hay costo de pedir) y los productos que provee.
+         */
+        get: operations["ver_ficha_api_v1_proveedores__proveedor_id__ficha_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/frecuencia/aceptar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aceptar Frecuencia
+         * @description «Usar esta frecuencia»: guarda la frecuencia óptima como cada cuántos días hábiles se le pide.
+         */
+        post: operations["aceptar_frecuencia_api_v1_proveedores__proveedor_id__frecuencia_aceptar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/productos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asociar Producto
+         * @description Agrega un producto que ya existe a los que provee este proveedor.
+         */
+        post: operations["asociar_producto_api_v1_proveedores__proveedor_id__productos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/productos/{producto_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar Producto
+         * @description MOQ, múltiplo o principal; `If-Match` lleva la revisión de la fila del producto en este proveedor.
+         */
+        patch: operations["cambiar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/proveedores/{proveedor_id}/productos/{producto_id}/quitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quitar Producto
+         * @description Lo quita de los que provee (borrado lógico). Si era su principal, el producto queda sin principal y se avisa.
+         */
+        post: operations["quitar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__quitar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3957,6 +4077,59 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** CambioProducto */
+        CambioProducto: {
+            /** Es Principal */
+            es_principal?: boolean | null;
+            /** Moq */
+            moq?: number | string | null;
+            /** Multiplo */
+            multiplo?: number | string | null;
+        };
+        /**
+         * CambioProveedor
+         * @description Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional.
+         */
+        CambioProveedor: {
+            /** Cada Dias Habiles */
+            cada_dias_habiles?: number | string | null;
+            /** Canal Pedido */
+            canal_pedido?: ("correo" | "whatsapp" | "portal") | null;
+            /** Contacto Nombre */
+            contacto_nombre?: string | null;
+            /** Contacto Telefono */
+            contacto_telefono?: string | null;
+            /** Correo Pedidos */
+            correo_pedidos?: string | null;
+            /** Costo Pedir Clp */
+            costo_pedir_clp?: number | string | null;
+            /** Dias Despacho */
+            dias_despacho?: number[] | null;
+            /** Dias Pedido */
+            dias_pedido?: number[] | null;
+            /** Es Importado */
+            es_importado?: boolean | null;
+            /** Forma Envio */
+            forma_envio?: ("despacho" | "retiro") | null;
+            /** Monto Minimo Clp */
+            monto_minimo_clp?: number | string | null;
+            /** Moq Defecto */
+            moq_defecto?: number | string | null;
+            /** Multiplo Defecto */
+            multiplo_defecto?: number | string | null;
+            /**
+             * Origen
+             * @default persona
+             * @enum {string}
+             */
+            origen: "persona" | "abastin_confirmado";
+            /** Plazo Declarado Dias Corridos */
+            plazo_declarado_dias_corridos?: number | null;
+            /** Portal Url */
+            portal_url?: string | null;
+            /** Whatsapp Pedidos */
+            whatsapp_pedidos?: string | null;
+        };
         /** CambiosConector */
         CambiosConector: {
             /** Activo */
@@ -4818,6 +4991,87 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** FaltanteSalida */
+        FaltanteSalida: {
+            /** Campo */
+            campo: string;
+            /**
+             * Importancia
+             * @enum {string}
+             */
+            importancia: "necesario" | "util";
+            /** Texto */
+            texto: string;
+        };
+        /** FichaProveedor */
+        FichaProveedor: {
+            /** Aviso */
+            aviso?: string | null;
+            /** Aviso Plan */
+            aviso_plan: string | null;
+            /**
+             * Ayuda Costo Pedir
+             * @default Lo que te cuesta cada pedido: el flete, o lo que gastas en ir a buscarlo (bencina, tiempo, peajes). Abasto no puede calcularlo: si lo pones, te digo cada cuánto conviene pedir.
+             */
+            ayuda_costo_pedir: string;
+            /** Cada Dias Habiles */
+            cada_dias_habiles: number | null;
+            /**
+             * Canal Pedido
+             * @enum {string}
+             */
+            canal_pedido: "correo" | "whatsapp" | "portal";
+            /** Codigo */
+            codigo: string;
+            /** Completo Pct */
+            completo_pct: number;
+            /** Contacto Nombre */
+            contacto_nombre: string | null;
+            /** Contacto Telefono */
+            contacto_telefono: string | null;
+            /** Correo Pedidos */
+            correo_pedidos: string | null;
+            /** Costo Pedir Clp */
+            costo_pedir_clp: number | null;
+            /** Dias Despacho */
+            dias_despacho: number[] | null;
+            /** Dias Pedido */
+            dias_pedido: number[] | null;
+            /** En Plan */
+            en_plan: boolean;
+            /** Es Importado */
+            es_importado: boolean;
+            /** Faltantes */
+            faltantes: components["schemas"]["FaltanteSalida"][];
+            /** Forma Envio */
+            forma_envio: ("despacho" | "retiro") | null;
+            frecuencia: components["schemas"]["FrecuenciaSalida"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Monto Minimo Clp */
+            monto_minimo_clp: number;
+            /** Moq Defecto */
+            moq_defecto: number;
+            /** Multiplo Defecto */
+            multiplo_defecto: number;
+            /** Nombre */
+            nombre: string;
+            /** Plazo Declarado Dias Corridos */
+            plazo_declarado_dias_corridos: number;
+            /** Portal Disponible */
+            portal_disponible: boolean;
+            /** Portal Url */
+            portal_url: string | null;
+            /** Productos */
+            productos: components["schemas"]["ProductoDeProveedor"][];
+            /** Revision */
+            revision: number;
+            /** Whatsapp Pedidos */
+            whatsapp_pedidos: string | null;
+        };
         /** Franja */
         Franja: {
             /** Dia Semana */
@@ -4832,6 +5086,46 @@ export interface components {
              * Format: time
              */
             hora_inicio: string;
+        };
+        /**
+         * FrecuenciaSalida
+         * @description Lo que calculó el motor (`abasto_motor.frecuencia`); la pantalla y Abastín solo lo muestran.
+         */
+        FrecuenciaSalida: {
+            /** Ahorro Anual Clp */
+            ahorro_anual_clp: number | null;
+            /**
+             * Aviso
+             * @default Desde tu próximo cálculo, las sugerencias usarán esta frecuencia.
+             */
+            aviso: string;
+            /** Ciclo Minimo Dias Habiles */
+            ciclo_minimo_dias_habiles: number | null;
+            /** Costo Anual Actual Clp */
+            costo_anual_actual_clp: number | null;
+            /** Costo Anual Optimo Clp */
+            costo_anual_optimo_clp: number | null;
+            /** Costo Pedir Clp */
+            costo_pedir_clp: number | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "ok" | "falta_costo_pedir" | "sin_compras" | "sin_actual";
+            /** Formula */
+            formula: string;
+            /** Formula Con Numeros */
+            formula_con_numeros: string;
+            /** Pedidos Al Anio Optimo */
+            pedidos_al_anio_optimo: number | null;
+            /** Revision Actual Dias Habiles */
+            revision_actual_dias_habiles: number | null;
+            /** Revision Libro Dias Habiles */
+            revision_libro_dias_habiles: number | null;
+            /** Revision Optima Dias Habiles */
+            revision_optima_dias_habiles: number | null;
+            /** Valor Anual Clp */
+            valor_anual_clp: number;
         };
         /**
          * FuncionesPlan
@@ -5231,6 +5525,22 @@ export interface components {
             expira_en?: string | null;
             /** Navegador */
             navegador?: string | null;
+        };
+        /**
+         * NuevoProducto
+         * @description El producto que se agrega, por su id o por su código (la pantalla lo pide por código).
+         */
+        NuevoProducto: {
+            /** Codigo */
+            codigo?: string | null;
+            /** Es Principal */
+            es_principal?: boolean | null;
+            /** Moq */
+            moq?: number | string | null;
+            /** Multiplo */
+            multiplo?: number | string | null;
+            /** Producto Id */
+            producto_id?: string | null;
         };
         /** NumeroEntrada */
         NumeroEntrada: {
@@ -5669,8 +5979,52 @@ export interface components {
             mensaje_cliente_id?: string | null;
             /** Producto */
             producto?: string | null;
+            /** Proveedor Id */
+            proveedor_id?: string | null;
             /** Texto */
             texto: string;
+        };
+        /** ProductoDeProveedor */
+        ProductoDeProveedor: {
+            /** Codigo */
+            codigo: string;
+            /** Es Principal */
+            es_principal: boolean;
+            /** Moq */
+            moq: number | null;
+            /** Multiplo */
+            multiplo: number | null;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Revision */
+            revision: number;
+        };
+        /**
+         * PropuestaProveedor
+         * @description La tarjeta «Esto voy a guardar en {proveedor}» que deja `proponer_datos_proveedor` (confianza T3). Nada se guarda hasta
+         *     que la persona aprieta Guardar, que llama `PATCH /proveedores/{id}` con `origen = abastin_confirmado` y esta `revision`.
+         */
+        PropuestaProveedor: {
+            /** Cambios */
+            cambios: {
+                [key: string]: unknown;
+            };
+            /** Errores */
+            errores: string[];
+            /** Proveedor */
+            proveedor: string;
+            /**
+             * Proveedor Id
+             * Format: uuid
+             */
+            proveedor_id: string;
+            /** Revision */
+            revision: number;
         };
         /** PropuestaSalida */
         PropuestaSalida: {
@@ -5723,13 +6077,24 @@ export interface components {
             canal_pedido: "correo" | "whatsapp" | "portal";
             /** Codigo */
             codigo: string;
+            /** Completo Pct */
+            completo_pct?: number | null;
             /** Correo Pedidos */
             correo_pedidos: string | null;
+            /** Costo Pedir Clp */
+            costo_pedir_clp?: number | null;
+            /**
+             * En Plan
+             * @default true
+             */
+            en_plan: boolean;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** N Faltantes */
+            n_faltantes?: number | null;
             /** Nombre */
             nombre: string;
             /** Plazo Dias */
@@ -5846,6 +6211,11 @@ export interface components {
              * @default false
              */
             mensajes_del_mes_alcanzado: boolean;
+            /**
+             * Propuestas Proveedor
+             * @default []
+             */
+            propuestas_proveedor: components["schemas"]["PropuestaProveedor"][];
             /**
              * Respondiendo
              * @default false
@@ -11216,6 +11586,43 @@ export interface operations {
             };
         };
     };
+    cambiar_api_v1_proveedores__proveedor_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioProveedor"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cambiar_canal_api_v1_proveedores__proveedor_id__canal_post: {
         parameters: {
             query?: never;
@@ -11273,6 +11680,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProveedorSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_ficha_api_v1_proveedores__proveedor_id__ficha_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aceptar_frecuencia_api_v1_proveedores__proveedor_id__frecuencia_aceptar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asociar_producto_api_v1_proveedores__proveedor_id__productos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NuevoProducto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cambiar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                proveedor_id: string;
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioProducto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quitar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__quitar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor_id: string;
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
                 };
             };
             /** @description Validation Error */

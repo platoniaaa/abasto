@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
-import { type Pregunta, PREGUNTAS } from "./catalogo";
+import { PASO_PROVEEDORES, type Pregunta, PREGUNTAS } from "./catalogo";
+
+const POR_PROVEEDOR = PREGUNTAS.filter((p) => p.porProveedor).map((p) => p.codigo);
 import { confirmar, terminar } from "./acciones";
 import { ConectarWhatsapp } from "../abastin/ConectarWhatsapp";
 
@@ -65,10 +68,18 @@ export function Conversacion({ respuestas, empresa, ofrecerWhatsapp = false }: {
       {respondidas.slice(-3).map((p) => (
         <div key={p.codigo} className="arranque">
           <div className="msg aba"><span className="quien">Abastín</span><p>{redaccion(p)}</p></div>
-          <div className="msg yo">{guardadas[p.codigo] ? textoDe(p, guardadas[p.codigo]) : `Lo salto. ${p.siNoResponde}`}</div>
+          <div className="msg yo">{guardadas[p.codigo] ? textoDe(p, guardadas[p.codigo]) : p.porProveedor ? "Lo completo en la ficha de cada proveedor." : `Lo salto. ${p.siNoResponde}`}</div>
         </div>
       ))}
-      {actual ? (
+      {actual?.porProveedor ? (
+        <div className="arranque">
+          <div className="msg aba"><span className="quien">Abastín</span><p>{PASO_PROVEEDORES}</p></div>
+          <div className="acciones-fila">
+            <Link className="btn" href="/proveedores">Completar mis proveedores</Link>
+            <button className="btn fantasma" type="button" onClick={() => setSaltadas([...saltadas, ...POR_PROVEEDOR])}>Seguir con las otras preguntas</button>
+          </div>
+        </div>
+      ) : actual ? (
         <>
           <div className="msg aba"><span className="quien">Abastín</span><p>{redaccion(actual)}</p></div>
           <form className="propuesta form-col" key={actual.codigo} onSubmit={enviar}>
