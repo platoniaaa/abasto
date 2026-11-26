@@ -16,7 +16,9 @@ from abasto_api.compras import simulacion
 HASTA = date(2026, 10, 30)
 DESDE = date(2026, 7, 30)
 NOTA = (
-    "Es una simulación con tus ventas reales. No sabe de ofertas ni de problemas del proveedor, así que tómala como referencia."
+    "Es una simulación con tus ventas reales. Los días que no tuviste stock estimo lo que habrías vendido, salvo que hayas "
+    "estado sin stock casi todo el tiempo: ahí cuento solo lo que vendiste, y eso me favorece. No sabe de ofertas ni de "
+    "problemas del proveedor, así que tómala como referencia."
 )
 INSUFICIENTE = (
     "Todavía no tengo historia suficiente para probar con el pasado: necesito al menos 6 meses de ventas y una foto de stock "
@@ -95,14 +97,14 @@ def test_sin_historia_suficiente_lo_dice(cuentas: Any) -> None:
 @pytest.mark.bd
 def test_respeta_el_maximo_de_productos(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Pasado Tope")
+    assert _simular(cuentas, cab).json()["n_total"] == 2
     cuentas.ejecutar(
         "INSERT INTO abasto.configuracion_motor (empresa_id, version, parametros, motivo) "
         "SELECT empresa_id, version + 1, parametros || '{\"simulacion_max_productos\": 1}'::jsonb, 'prueba del tope' "
         "FROM abasto.configuracion_motor WHERE empresa_id = %(e)s ORDER BY version DESC LIMIT 1",
         e=empresa,
     )
-    simulacion.vaciar_cache()
-    d = _simular(cuentas, cab).json()
+    d = _simular(cuentas, cab).json()  # sin vaciar la caché: la versión nueva de la configuración no usa la vieja
     assert d["n_total"] == 1
     assert simulacion.MESES_PERMITIDOS == (3,)
 

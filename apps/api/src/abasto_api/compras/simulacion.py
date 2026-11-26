@@ -5,8 +5,11 @@ el cálculo, más 3 meses para que el motor de hace 3 meses también vea 24) y c
 Abasto calcula: todos los números salen del motor. No guarda nada en la base:
 
 - Lee el límite de productos del plan sin dejar el aviso de cupo (pasa los parámetros vigentes explícitos a `leer_entrada`).
-- El resultado queda en una caché en memoria por (empresa, corrida vigente, meses) mientras vive el proceso (elegido por Claude;
-  se puede persistir después). Si ya hay una simulación corriendo para esa empresa, la segunda llamada espera la misma.
+- El resultado queda en una caché en memoria por (empresa, sucursales que ve la persona, corrida vigente, versión de la
+  configuración, meses) mientras vive el proceso (elegido por Claude; se puede persistir después). Las sucursales van en la
+  clave porque ventas, fotos y OC se filtran por sucursal (RLS): un Encargado nunca recibe lo que simuló un Administrador, ni
+  al revés. La versión de la configuración, porque los parámetros `simulacion_*` no generan corrida nueva. Si ya hay una
+  simulación corriendo con esa clave, la segunda llamada espera la misma; si la primera se cancela, la calcula de nuevo.
 - Una sola simulación a la vez por proceso (además del tope de motores de `hilos`): tarda y usa CPU.
 """
 
@@ -32,14 +35,17 @@ from abasto_motor.simulacion import (
 MESES_PERMITIDOS: Final = (3,)
 """Con Premium se permitirán 6 y 12 en una versión futura."""
 NOTA: Final = (
-    "Es una simulación con tus ventas reales. No sabe de ofertas ni de problemas del proveedor, así que tómala como referencia."
+    "Es una simulación con tus ventas reales. Los días que no tuviste stock estimo lo que habrías vendido, salvo que hayas "
+    "estado sin stock casi todo el tiempo: ahí cuento solo lo que vendiste, y eso me favorece. No sabe de ofertas ni de "
+    "problemas del proveedor, así que tómala como referencia."
 )
 TEXTO_SIN_PEDIDOS: Final = "No sé cuántos pedidos hiciste: no los registraste en Abasto."
 TITULO: Final = "Si hubieras seguido a Abasto los últimos {meses} meses"
 DESTACADOS: Final = 10
 _DIAS_EXTRA_POR_MES: Final = 31
 
-type Clave = tuple[str, str | None, int]
+type Clave = tuple[str, str, str | None, int | None, int]
+"""(empresa, sucursales que ve la persona, corrida vigente, versión de la configuración, meses)."""
 
 
 @dataclass
@@ -65,9 +71,18 @@ def vaciar_cache() -> None:
 
 
 async def _clave(sesion: AsyncSession, meses: int) -> Clave:
-    empresa = (await sesion.execute(text("SELECT CAST(app.empresa_actual() AS text)"))).scalar_one()
+    fila = (
+        await sesion.execute(
+            text(
+                "SELECT CAST(app.empresa_actual() AS text) AS empresa, "
+                "coalesce(current_setting('app.sucursal_ids', true), '') AS sucursales, "
+                "(SELECT max(version) FROM abasto.configuracion_motor) AS version"
+            )
+        )
+    ).one()
     corrida = await servicio.corrida_vigente(sesion)
-    return str(empresa), None if corrida is None else str(corrida.id), meses
+    version = None if fila.version is None else int(fila.version)
+    return str(fila.empresa), str(fila.sucursales), None if corrida is None else str(corrida.id), version, meses
 
 
 async def en_cache(sesion: AsyncSession, meses: int = 3) -> ResultadoSimulacion | None:
@@ -101,18 +116,24 @@ async def correr_simulacion(sesion: AsyncSession, meses: int = 3) -> ResultadoSi
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Sube la planilla de ventas para probar con el pasado.")
     clave = await _clave(sesion, meses)
     estado = _estado()
+    while (otro := estado.en_curso.get(clave)) is not None and clave not in _CACHE:
+        try:
+            return await asyncio.shield(otro)
+        except asyncio.CancelledError:
+            tarea = asyncio.current_task()
+            if not otro.cancelled() or (tarea is not None and tarea.cancelling()):
+                raise  # la cancelada es esta llamada
+            # Se canceló la llamada que calculaba (el cliente se fue): esta la calcula de nuevo.
     if clave in _CACHE:
         return _CACHE[clave]
-    if clave in estado.en_curso:
-        return await asyncio.shield(estado.en_curso[clave])
     futuro: asyncio.Future[ResultadoSimulacion] = asyncio.get_running_loop().create_future()
     futuro.add_done_callback(lambda f: None if f.cancelled() else f.exception())
     estado.en_curso[clave] = futuro
     try:
         async with estado.candado:
             resultado = await _calcular(sesion, meses)
-        for vieja in [k for k in _CACHE if k[0] == clave[0]]:
-            del _CACHE[vieja]  # una por empresa: la de la corrida vigente
+        for vieja in [k for k in _CACHE if k[0] == clave[0] and k[2:4] != clave[2:4]]:
+            del _CACHE[vieja]  # de cada empresa, solo las de la corrida y la configuración vigentes
         _CACHE[clave] = resultado
         futuro.set_result(resultado)
         return resultado
@@ -123,7 +144,8 @@ async def correr_simulacion(sesion: AsyncSession, meses: int = 3) -> ResultadoSi
         futuro.set_exception(error)
         raise
     finally:
-        del estado.en_curso[clave]
+        if estado.en_curso.get(clave) is futuro:
+            del estado.en_curso[clave]
 
 
 def _diferencia(p: ResultadoProducto) -> tuple[float, float]:

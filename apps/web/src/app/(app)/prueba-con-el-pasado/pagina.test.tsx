@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const llamarApi = vi.fn();
 vi.mock("../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llamarApi(...args) }));
 
-import PruebaConElPasado, { type Simulacion, fecha } from "./page";
+import PruebaConElPasado, { type Simulacion, avisoComparables, fecha } from "./page";
 
-const NOTA = "Es una simulación con tus ventas reales. No sabe de ofertas ni de problemas del proveedor, así que tómala como referencia.";
+const NOTA =
+  "Es una simulación con tus ventas reales. Los días que no tuviste stock estimo lo que habrías vendido, salvo que hayas estado sin stock casi todo el tiempo: ahí cuento solo lo que vendiste, y eso me favorece. No sabe de ofertas ni de problemas del proveedor, así que tómala como referencia.";
 const BASE: Simulacion = {
   titulo: "Si hubieras seguido a Abasto los últimos 3 meses",
   meses: 3,
@@ -80,6 +81,15 @@ describe("/prueba-con-el-pasado", () => {
     expect(html).toContain(texto);
     expect(html).not.toContain("Días sin stock");
     expect(html).not.toContain("$");
+  });
+
+  it("avisa cuando no todos los productos tienen con qué comparar, también con cero", async () => {
+    const html = await pagina({ n_comparables_quiebre: 0, n_comparables_inmovilizado: 1 });
+    expect(html).toContain("No puedo comparar los días sin stock: no tengo fotos de stock suficientes de lo que pasó.");
+    expect(html).toContain("Comparo la plata inmovilizada solo de 1 producto: de los demás no tengo fotos de stock suficientes.");
+    expect(html).not.toContain("de 0 productos");
+    expect(avisoComparables(2, 2, "los días sin stock")).toBeNull();
+    expect(avisoComparables(3, 5, "los días sin stock")).toBe("Comparo los días sin stock solo de 3 productos: de los demás no tengo fotos de stock suficientes.");
   });
 
   it("si la API falla muestra su mensaje", async () => {

@@ -7,12 +7,17 @@ Función pura (RNF-MOT-005): recibe la foto de entrada del motor con la historia
     Decisión     = el motor con `fecha_datos = día − 1` y la historia hasta ese día (nunca mira el futuro), con la posición
                    simulada: stock simulado y lo pedido que aún no llega. En rojo, la cantidad provisional chica.
     Llegada      = día + ⌈P80 de los plazos medidos hasta ese día⌉ hábiles (o el declarado, o el por defecto): conservador
-    Cada día     = llega lo pedido; se vende la venta real; si no alcanza, venta perdida y día sin stock (no se vende de más)
+    Cada día     = llega lo pedido; se vende la venta real; si no alcanza, venta perdida y día sin stock (no se vende de más).
+                   En los días que de verdad no hubo stock (CENSURADO) la venta real es 0 o poca: ahí se vende la demanda que
+                   reconstruye `demanda.reconstruir` (la misma del cálculo), para no darle a Abasto días fáciles. Si la
+                   reconstrucción no es confiable (mucho quiebre), queda la venta real y la nota lo dice
     Sin stock    = día hábil que termina con stock ≤ 0
     Real         = días hábiles con foto ≤ 0 o CENSURADO (`demanda.estados_de_los_dias`; DESCONOCIDO no cuenta), solo si hay
                    fotos en al menos `simulacion_min_fraccion_dias_con_foto` de los días hábiles
     Inmovilizado = promedio diario de stock × costo (real: interpolado entre fotos; simulado: el del día)
     Totales      = se comparan solo los productos que tienen el dato real
+    Pedidos      = los reales solo si la empresa registra sus OC en Abasto (envíos de OC en el período); por producto, los
+                   días en que llegó mercadería
 """
 
 import math
@@ -23,7 +28,7 @@ from typing import Final
 
 from abasto_motor.arbol import MOTIVO_FUERA_DEL_PLAN, Configuracion, banda_historia, calcular_fila
 from abasto_motor.calendario import Calendario, oportunidades, plazo_habil_desde_corridos, sumar_meses_fecha
-from abasto_motor.demanda import CENSURADO, HistoriaDia, estados_de_los_dias
+from abasto_motor.demanda import CENSURADO, HistoriaDia, ParametrosDemanda, estados_de_los_dias, reconstruir
 from abasto_motor.motor import Entrada, Item, Proveedor, aplicar_monto_minimo, preparar
 from abasto_motor.plazo import percentil, plazo_vigente
 
@@ -79,7 +84,7 @@ class ResultadoProducto:
     inmovilizado_promedio_abasto_clp: float
     pedidos_abasto: int
     pedidos_reales: int | None
-    """Días con recepciones del producto en el período; `None` si la empresa no registra sus órdenes en Abasto."""
+    """Días en que llegó mercadería del producto en el período; `None` si la empresa no registra sus OC en Abasto."""
     evaluable: bool
     motivo_no_evaluable: str | None
     pedidos: tuple[PedidoSimulado, ...] = ()
@@ -188,6 +193,21 @@ def _revisiones(cal: Calendario, prov: Proveedor | None, desde: date, hasta: dat
     return salida
 
 
+def demanda_del_periodo(item: Item, cal: Calendario, desde: date, hasta: date, p: ParametrosDemanda) -> dict[date, float]:
+    """Lo que se vende cada día del período en la simulación: la venta real y, en los días sin stock reales (CENSURADO), lo
+    que suma `demanda.reconstruir` (C × máx(0; tasa − venta)). Es la demanda del mundo simulado, no lo que ve el motor."""
+    h = item.historia
+    dias = [desde + timedelta(days=n) for n in range(1, (hasta - desde).days + 1)]
+    venta = {d: h.ventas_base.get(d, 0.0) + h.especiales.get(d, 0.0) for d in dias}
+    estados = estados_de_los_dias(cal, h, hasta - timedelta(days=400), hasta)
+    reconstruccion, _ = reconstruir(cal, h, hasta, estados, p)
+    if reconstruccion.tasa > 0:
+        for d in dias:
+            if estados.get(d) == CENSURADO:
+                venta[d] += p.censura_factor_c * max(0.0, reconstruccion.tasa - h.ventas_base.get(d, 0.0))
+    return venta
+
+
 def _interpolado(anclas: list[tuple[date, float]], dia: date) -> float:
     """Stock real del día, lineal entre fotos y constante después de la última."""
     previa = anclas[0]
@@ -209,6 +229,7 @@ class _Estado:
     prov: Proveedor | None
     stock: float
     revisiones: frozenset[date]
+    demanda: Mapping[date, float]
     pendientes: list[PedidoSimulado] = field(default_factory=list)
     pedidos: list[PedidoSimulado] = field(default_factory=list)
     dias_quiebre: int = 0
@@ -321,6 +342,7 @@ def simular(e: EntradaSimulacion, cfg: Configuracion) -> ResultadoSimulacion:
                 prov=prov,
                 stock=max(0.0, e.stock_inicial[(i.producto_id, i.sucursal_id)]),
                 revisiones=frozenset(_revisiones(cal, prov, e.desde, e.hasta)),
+                demanda=demanda_del_periodo(i, cal, e.desde, e.hasta, entrada.demanda),
             )
         )
     dias = [e.desde + timedelta(days=n) for n in range(1, (e.hasta - e.desde).days + 1)]
@@ -331,7 +353,7 @@ def simular(e: EntradaSimulacion, cfg: Configuracion) -> ResultadoSimulacion:
             if llegan:
                 s.stock += sum(p.cantidad for p in llegan)
                 s.pendientes = [p for p in s.pendientes if p.llegada > dia]
-            venta = s.item.historia.ventas_base.get(dia, 0.0) + s.item.historia.especiales.get(dia, 0.0)
+            venta = s.demanda[dia]
             if venta > s.stock:
                 s.venta_perdida += venta - s.stock
                 s.stock = 0.0
@@ -341,9 +363,11 @@ def simular(e: EntradaSimulacion, cfg: Configuracion) -> ResultadoSimulacion:
                 s.dias_quiebre += 1
             s.suma_valor += s.stock * (s.item.costo or 0.0)
 
+    # Solo las OC enviadas dicen si la empresa registra sus pedidos en Abasto: con recepciones sueltas el total de pedidos
+    # sería 0 en vez de «sin dato».
     registra = any(
         e.desde < f <= e.hasta for p in entrada.proveedores.values() for envios in p.envios_oc.values() for f in envios
-    ) or any(e.desde < f <= e.hasta and q > 0 for i in items for f, q in i.historia.recepciones.items())
+    )
     evaluados: list[ResultadoProducto] = []
     for s in estados:
         i = s.item

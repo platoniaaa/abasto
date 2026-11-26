@@ -23,6 +23,15 @@ function Mejor({ real, abasto }: { real: number | null; abasto: number }) {
   return <span className="chip neutro">Igual</span>;
 }
 
+/** Cuando no todos los productos probados tienen el dato real con que comparar. */
+export function avisoComparables(n: number, evaluables: number, que: string): string | null {
+  if (n >= evaluables) return null;
+  const motivo = "no tengo fotos de stock suficientes";
+  if (n === 0) return `No puedo comparar ${que}: ${motivo} de lo que pasó.`;
+  const cuantos = n === 1 ? "1 producto" : `${num(n, 0)} productos`;
+  return `Comparo ${que} solo de ${cuantos}: de los demás ${motivo}.`;
+}
+
 function dias(n: number | null): string {
   if (n === null) return "sin dato";
   return n === 1 ? "1 día" : `${num(n, 0)} días`;
@@ -130,8 +139,11 @@ export default async function PruebaConElPasado() {
             <h2 id="t-comparacion">Lo que pasó y lo que habría pasado</h2>
             <Comparacion s={s} />
             {s.texto_sin_pedidos && <p className="sec">{s.texto_sin_pedidos}</p>}
-            {s.n_comparables_quiebre < s.n_evaluables && (
-              <p className="sec">Comparo los días sin stock solo de {s.n_comparables_quiebre} productos: de los demás no tengo fotos de stock suficientes.</p>
+            {avisoComparables(s.n_comparables_quiebre, s.n_evaluables, "los días sin stock") && (
+              <p className="sec">{avisoComparables(s.n_comparables_quiebre, s.n_evaluables, "los días sin stock")}</p>
+            )}
+            {avisoComparables(s.n_comparables_inmovilizado, s.n_evaluables, "la plata inmovilizada") && (
+              <p className="sec">{avisoComparables(s.n_comparables_inmovilizado, s.n_evaluables, "la plata inmovilizada")}</p>
             )}
           </section>
           {s.destacados.length > 0 && (

@@ -12,14 +12,16 @@ import pytest
 
 from abasto_motor.arbol import MOTIVO_FUERA_DEL_PLAN, NO_COMPRAR, Configuracion, Politica
 from abasto_motor.calendario import Calendario, sumar_meses_fecha
-from abasto_motor.demanda import HistoriaDia
+from abasto_motor.demanda import PARAMETROS_DEMANDA, HistoriaDia
 from abasto_motor.motor import Entrada, Item, Proveedor
 from abasto_motor.plazo import percentil
 from abasto_motor.simulacion import (
     NO_EVALUABLE_FUERA_DEL_PLAN,
+    NO_EVALUABLE_SIN_DATOS,
     NO_EVALUABLE_SIN_FOTO_INICIAL,
     TEXTO_INSUFICIENTE,
     EntradaSimulacion,
+    demanda_del_periodo,
     entrada_simulacion,
     plazo_conservador,
     simular,
@@ -160,6 +162,63 @@ def test_con_oc_registradas_cuenta_las_del_periodo() -> None:
     r = simular(entrada_simulacion(_entrada(_quiebre_real(), proveedor=prov)), CFG)
     assert r.pedidos_reales == 2  # la de junio es de antes del período
     assert r.productos[0].pedidos_reales == 0
+
+
+def test_recepciones_sin_oc_no_cuentan_como_pedidos_registrados() -> None:
+    item = replace(_quiebre_real(), historia=replace(_quiebre_real().historia, recepciones={date(2026, 8, 12): 30.0}))
+    r = simular(entrada_simulacion(_entrada(item)), CFG)
+    assert r.pedidos_reales is None and r.productos[0].pedidos_reales is None
+
+
+def _quiebre_con_dias_con_stock() -> Item:
+    """Lo real: fotos diarias, 3 u diarias con stock hasta el 15-10 y después 0 sin ventas (CENSURADO) hasta el final."""
+    corte = date(2026, 10, 15)
+    fotos = {d: (100.0 if d <= corte else 0.0) for d in _habiles(DESDE - timedelta(days=60), HASTA)}
+    return _item(fotos=fotos, ventas=lambda d: 3.0 if d <= corte else 0.0)
+
+
+def test_en_los_dias_sin_stock_reales_vende_la_demanda_reconstruida() -> None:
+    item = _quiebre_con_dias_con_stock()
+    demanda = demanda_del_periodo(item, CAL, DESDE, HASTA, PARAMETROS_DEMANDA)
+    censurados = _habiles(date(2026, 10, 16), HASTA)
+    assert censurados and all(demanda[d] == pytest.approx(PARAMETROS_DEMANDA.censura_factor_c * 3.0) for d in censurados)
+    assert demanda[date(2026, 10, 14)] == 3.0  # con stock: la venta real
+    # Sin reconstrucción confiable (casi todo el período sin stock) queda la venta real.
+    sin_reconstruir = demanda_del_periodo(_quiebre_real(), CAL, DESDE, HASTA, PARAMETROS_DEMANDA)
+    assert all(v == 0.0 for d, v in sin_reconstruir.items() if d > HASTA - timedelta(days=30))
+    (p,) = simular(entrada_simulacion(_entrada(item)), CFG).productos
+    assert p.dias_quiebre_real == len(censurados)
+
+
+def test_en_rojo_pide_solo_la_cantidad_provisional_chica() -> None:
+    corto = date(2026, 6, 1)  # 2 meses de ventas al inicio: banda roja
+    rojo = _item("R", fotos={DESDE: 0.0}, ventas=lambda d: 3.0 if d >= corto else 0.0)
+    verde = _item("V", fotos={DESDE: 0.0})
+    chico = replace(CFG, rojo_cobertura_max_dias_habiles=2.0)
+    (pr,) = simular(entrada_simulacion(_entrada(rojo)), chico).productos
+    (normal,) = simular(entrada_simulacion(_entrada(rojo)), CFG).productos
+    assert pr.evaluable and pr.pedidos
+    primero = pr.pedidos[0]
+    # En rojo manda el tope de cobertura de rojo: a lo más 2 días hábiles de venta cuando llega.
+    assert primero.cantidad <= 3.0 * (primero.plazo_dias_habiles + 2.0) + 1e-9
+    assert primero.cantidad < normal.pedidos[0].cantidad
+    # Con historia (verde) ese tope no aplica.
+    assert simular(entrada_simulacion(_entrada(verde)), chico).productos[0].pedidos == (
+        simular(entrada_simulacion(_entrada(verde)), CFG).productos[0].pedidos
+    )
+
+
+def test_sin_datos_al_inicio_no_se_simula() -> None:
+    # Con datos al 04-11 el inicio es el 04-08: julio ya cerró y un producto que vende desde el 10-07 (25 días) es A por
+    # valor, pero `sin_datos` (menos de 30 días de historia): no se simula.
+    hasta = date(2026, 11, 4)
+    desde = sumar_meses_fecha(hasta, -3)
+    nuevo = _item("N", fotos={desde: 5.0}, ventas=lambda d: 3.0 if d >= date(2026, 7, 10) else 0.0, costo=1_000_000.0)
+    viejo = _item("P1", fotos=dict.fromkeys(_habiles(desde, hasta), 500.0), costo=500_000.0)
+    r = simular(entrada_simulacion(Entrada(hasta, [viejo, nuevo], {"v": _proveedor()}, {"s": CAL}, INICIO)), CFG)
+    nn = next(p for p in r.productos if p.codigo == "N")
+    assert not nn.evaluable and nn.motivo_no_evaluable == NO_EVALUABLE_SIN_DATOS and nn.pedidos == ()
+    assert r.suficiente and r.n_evaluables == 1
 
 
 def test_historia_insuficiente() -> None:
