@@ -10,6 +10,7 @@ desde la primera venta (o el promedio de los meses cerrados, si los 10 días cru
 múltiplo. Con la fecha fija: DD = 40 / 8 = 5, L = 7, S = 60, Q = 30 → 36 y riesgo de quiebre (30 / 5 = 6 < 7).
 """
 
+import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -60,3 +61,28 @@ def caso_a1(cuentas: Any, stock: float = 30) -> CasoA1:
     # Con u > 0 el redondeo bajaría, pero IP + q quedaría bajo S − SS = S: sube al múltiplo (03 §3.10).
     compra = 0.0 if falta <= 0 else 12.0 * math.ceil(max(falta, 24.0) / 12 - 1e-9)
     return CasoA1(dd, plazo, nivel, falta, compra)
+
+
+HISTORIA_CORTA_PERMITIDA: dict[str, int] = {"sin_datos_min_dias_corridos": 0, "semaforo_rojo_historia_meses": 0}
+"""El caso A1 tiene 10 días de ventas: con las reglas de historia mínima (confianza T1) no se sugeriría nada y sus sugerencias
+serían provisionales. Las pruebas que lo usan son de órdenes, aprobación, canales y red, no de historia: su empresa lleva
+una versión de `configuracion_motor` sin esas reglas. Las reglas mismas las prueban `test_historia_minima*.py`."""
+
+
+def permitir_historia_corta(cuentas: Any, empresa: Any) -> None:
+    """Una versión nueva de `configuracion_motor` de `empresa` (copia de la vigente) con `HISTORIA_CORTA_PERMITIDA`."""
+    cuentas.ejecutar(
+        "INSERT INTO abasto.configuracion_motor (empresa_id, version, parametros, motivo) "
+        "SELECT %(e)s, coalesce(max(version), 0) + 1, coalesce((SELECT parametros FROM abasto.configuracion_motor "
+        "WHERE empresa_id = %(e)s ORDER BY version DESC LIMIT 1), '{}'::jsonb) || CAST(%(p)s AS jsonb), "
+        "'pruebas del caso A1: 10 días de ventas' FROM abasto.configuracion_motor WHERE empresa_id = %(e)s",
+        e=empresa,
+        p=json.dumps(HISTORIA_CORTA_PERMITIDA),
+    )
+
+
+def permitir_historia_corta_de(cuentas: Any, cab: dict[str, str]) -> None:
+    """`permitir_historia_corta` de la empresa activa de la sesión de `cab`."""
+    sesion = cuentas.cliente.get("/api/v1/sesion", headers=cab)
+    assert sesion.status_code == 200, sesion.text
+    permitir_historia_corta(cuentas, sesion.json()["empresa_activa"]["id"])

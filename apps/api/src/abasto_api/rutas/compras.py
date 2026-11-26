@@ -109,6 +109,14 @@ class Sugerencia(BaseModel):
     unidad_compra: str | None = None
     banderas: list[str] = []
     quiebres_esperados_anio: float | None = None
+    banda_historia: str | None = None
+    """Historia mínima (confianza T1): `sin_datos`, `rojo`, `amarillo` o `verde`; nula en corridas anteriores."""
+    historia_meses: int | None = None
+    tope_aplicado: str | None = None
+    """El tope de seguridad que recortó la cantidad: `mes_mayor` o `cobertura`."""
+    tope_unidades: float | None = None
+    cantidad_minima_posible: float | None = None
+    """Cuando un tope dejó la sugerencia en 0 por el mínimo del proveedor: ese mínimo, para que la persona decida."""
 
 
 class VentaMes(BaseModel):
@@ -207,11 +215,15 @@ class OrdenDetalle(BaseModel):
 
 class OrdenesArmadas(BaseModel):
     ordenes: list[UUID]
+    pendientes_provisional: list[UUID] = []
+    """Sugerencias referenciales que no entraron porque falta marcar «Entiendo que es provisional»."""
 
 
 class ArmarEntrada(ModeloEntrada):
     sugerencia_ids: Annotated[list[UUID] | None, Field(max_length=5000)] = None
     """Las sugerencias que van a la orden; sin la lista, todas las que tienen compra (04 RF-COM-001)."""
+    provisionales_entendidas: Annotated[list[UUID], Field(max_length=5000)] = []
+    """Las sugerencias referenciales para las que la persona marcó «Entiendo que es provisional» (confianza T1)."""
 
 
 class LineaEntrada(ModeloEntrada):
@@ -375,8 +387,10 @@ async def ajustar(solicitud: Request, sugerencia_id: UUID, cuerpo: AjusteEntrada
 async def armar(solicitud: Request, cuerpo: ArmarEntrada | None = None) -> OrdenesArmadas:
     """Arma los borradores por proveedor y sucursal desde la corrida vigente, con todas las sugerencias o con las elegidas."""
     seleccion = None if cuerpo is None else cuerpo.sugerencia_ids
+    entendidas = [] if cuerpo is None else cuerpo.provisionales_entendidas
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        return OrdenesArmadas(ordenes=await servicio.armar_ordenes(sesion, seleccion))
+        armado = await servicio.armar_ordenes(sesion, seleccion, provisionales_entendidas=entendidas)
+    return OrdenesArmadas(ordenes=armado.ordenes, pendientes_provisional=armado.pendientes_provisional)
 
 
 def _resumen(fila: Any) -> OrdenResumen:

@@ -5,7 +5,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from cuentas.caso_a1 import AYER, caso_a1
+from cuentas.caso_a1 import AYER, caso_a1, permitir_historia_corta_de
 from openpyxl import Workbook, load_workbook
 
 
@@ -38,6 +38,7 @@ def _empresa_con_datos(cuentas: Any, nombre: str, correo: str) -> Any:
     # 10 días alternando 3 y 5: DD 4, σ 1,054093 (el mismo caso de test_reposicion.py).
     ventas = [["A1", "", AYER - timedelta(days=i), 3 if i % 2 == 0 else 5] for i in range(10)]
     assert _subir(cuentas, cab, "ventas", _xlsx(["Producto", "Local", "Fecha", "Unidades"], ventas))["aceptada"]
+    permitir_historia_corta_de(cuentas, cab)  # 10 días de ventas: ver caso_a1.HISTORIA_CORTA_PERMITIDA
     assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], [["A1", 30, AYER]]))["aceptada"]
     return cab
 

@@ -222,6 +222,8 @@ class ResultadoMotor(BloqueEmpresa, Base):
         _fk("producto_id", "producto"),
         _fk("sucursal_id", "sucursal"),
         _fk("proveedor_id", "proveedor"),
+        CheckConstraint("banda_historia IN ('sin_datos', 'rojo', 'amarillo', 'verde')", name="banda_historia"),
+        CheckConstraint("tope_aplicado IN ('mes_mayor', 'cobertura')", name="tope_aplicado"),
         _MOTOR,
     )
 
@@ -276,6 +278,15 @@ class ResultadoMotor(BloqueEmpresa, Base):
     motivos: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     banderas: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     explicacion_pasos: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
+    banda_historia: Mapped[str | None] = mapped_column(Text)
+    """Historia mínima (confianza T1): `sin_datos`, `rojo`, `amarillo` o `verde`; nula en corridas anteriores."""
+    historia_meses: Mapped[int | None] = mapped_column(SmallInteger)
+    historia_dias_corridos: Mapped[int | None]
+    semaforo_motivos: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    tope_aplicado: Mapped[str | None] = mapped_column(Text)
+    """El tope de seguridad que recortó la cantidad: `mes_mayor` o `cobertura`."""
+    tope_unidades: Mapped[Decimal | None] = mapped_column(CANTIDAD)
+    """El menor de los topes de la fila; un ajuste manual sobre él muestra TOPE_SUPERADO_POR_TI."""
 
 
 class AjusteManual(BloqueEmpresa, BloqueAutoriaEditable, Base):
@@ -419,6 +430,8 @@ class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
     cantidad_sugerida: Mapped[Decimal | None] = mapped_column(CANTIDAD)
     resultado_motor_id: Mapped[UUID | None]
     motivo_cambio: Mapped[str | None] = mapped_column(Text)
+    provisional_entendida: Mapped[bool] = mapped_column(server_default=text("false"))
+    """La persona marcó «Entiendo que es provisional» para una sugerencia referencial (confianza T1)."""
     cantidad_recibida: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
     cantidad_cancelada: Mapped[Decimal] = mapped_column(CANTIDAD, server_default=text("0"))
     saldo: Mapped[Decimal] = mapped_column(

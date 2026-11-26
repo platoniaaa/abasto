@@ -89,6 +89,14 @@ DEFINICIONES: Final[list[dict[str, Any]]] = [
     },
 ]
 
+TEXTO_BANDA_HISTORIA: Final = {
+    "sin_datos": "Menos de un mes de ventas: no sugiero cantidad.",
+    "rojo": "Menos de 3 meses de ventas: cantidad provisional y chica.",
+    "amarillo": "Menos de 12 meses de ventas: sin un año completo no veo la temporada.",
+    "verde": "Un año o más de ventas.",
+}
+"""La banda de historia en palabras (confianza T1): Abastín la repite tal cual."""
+
 _SIN_CALCULO: Final = {"error": "Todavía no hay cálculo: faltan datos o la persona no ha calculado."}
 
 
@@ -108,6 +116,11 @@ def _fila(f: Any) -> dict[str, Any]:
         "riesgo_de_quiebre": f.es_riesgo_quiebre,
         "dias_para_agotar": None if f.dias_para_agotar is None else float(f.dias_para_agotar),
         "motivo": TEXTO_MOTIVO[f.motivo],
+        "historia_de_ventas": TEXTO_BANDA_HISTORIA.get(f.banda_historia or ""),
+        "es_provisional": bool(f.es_referencial),
+        "nota_provisional": "Para pedirlo, la persona debe marcar «Entiendo que es provisional»; tú nunca lo marcas."
+        if f.es_referencial
+        else None,
     }
 
 

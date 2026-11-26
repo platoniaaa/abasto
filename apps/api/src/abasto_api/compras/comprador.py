@@ -123,7 +123,8 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
             {"ids": [str(x) for x in propias]},
         )
     seleccion = [f.id for f in await sesion.execute(_RESERVADOS, {"corrida": corrida_id, "reservan": list(ESTADOS_RESERVAN)})]
-    armadas = await servicio.armar_ordenes(sesion, seleccion, origen=ORIGEN_ABASTIN) if seleccion else []
+    # Abastín nunca marca «Entiendo que es provisional»: las referenciales quedan para que la persona decida.
+    armadas = (await servicio.armar_ordenes(sesion, seleccion, origen=ORIGEN_ABASTIN)).ordenes if seleccion else []
     for orden_id in propias:
         if orden_id not in armadas:
             await ordenes.anular(sesion, orden_id, MOTIVO_SIN_COMPRA)

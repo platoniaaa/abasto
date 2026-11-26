@@ -14,8 +14,8 @@ de fondo de la API, y la clave `carga_tamano_max_mb` leída de `configuracion_pl
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
-from datetime import date
-from typing import Any, Final
+from datetime import date, timedelta
+from typing import Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import text
@@ -35,6 +35,67 @@ UMBRAL_SEGUNDO_PLANO_BYTES: Final = 2 * 1024 * 1024
 """Desde aquí el análisis y la confirmación no esperan en la solicitud: corren en segundo plano y la web consulta el avance."""
 
 _TIPOS: Final = ("proveedores", "productos", "ventas", "stock")
+
+
+AvisoMeses = Literal["ideal", "ok", "sin_temporada", "provisional", "muy_corto"]
+TEXTO_AVISO_MESES: Final[dict[str, str]] = {
+    "ideal": "Con esta carga tengo {n} meses de ventas. Con eso veo bien la temporada.",
+    "ok": "Con esta carga tengo {n} meses de ventas. Sirve; con 24 meses vería mejor la temporada.",
+    "sin_temporada": (
+        "Con esta carga tengo solo {n} meses de ventas. Te sugiero cantidades, pero sin un año completo no veo la "
+        "temporada. Lo ideal son 12 meses (mejor 24)."
+    ),
+    "provisional": (
+        "Con esta carga tengo solo {n} meses de ventas. Mis cantidades serán provisionales y chicas, y tendrás que "
+        "confirmarlas. Súbeme 12 meses (ideal 24)."
+    ),
+    "muy_corto": "Tengo menos de un mes de ventas. Así no puedo sugerir cantidades: súbeme al menos 12 meses (ideal 24).",
+}
+"""Lo que Abastín y la pantalla de revisión dicen tal cual según los meses de ventas que tendrá la empresa (confianza T1)."""
+
+
+def meses_entre(desde: date, hasta: date) -> int:
+    """Meses completos de `desde` a `hasta`, ambos incluidos: del 01-01 al 31-12 son 12; del 01-01 al 15-01, 0."""
+    fin = hasta + timedelta(days=1)
+    meses = (fin.year - desde.year) * 12 + fin.month - desde.month
+    return max(0, meses - (1 if fin.day < desde.day else 0))
+
+
+def aviso_de_meses(meses_total: int) -> AvisoMeses:
+    """≥ 24 ideal, 12–23 ok, 3–11 sin temporada, 1–2 provisional, < 1 muy corto."""
+    if meses_total >= 24:
+        return "ideal"
+    if meses_total >= 12:
+        return "ok"
+    if meses_total >= 3:
+        return "sin_temporada"
+    if meses_total >= 1:
+        return "provisional"
+    return "muy_corto"
+
+
+def meses_de_ventas(desde: date, hasta: date, guardado: tuple[date | None, date | None]) -> dict[str, Any]:
+    """Los meses del archivo y los que tendrá la empresa sumando lo ya guardado (una carga de 1 mes que completa 24 es ideal)."""
+    inicio = min(desde, guardado[0]) if guardado[0] else desde
+    fin = max(hasta, guardado[1]) if guardado[1] else hasta
+    total = meses_entre(inicio, fin)
+    aviso = aviso_de_meses(total)
+    return {
+        "meses_archivo": meses_entre(desde, hasta),
+        "desde": desde.isoformat(),
+        "hasta": hasta.isoformat(),
+        "meses_total": total,
+        "aviso_meses": aviso,
+        "aviso_meses_texto": TEXTO_AVISO_MESES[aviso].format(n=total),
+    }
+
+
+async def _meses_de_la_carga(sesion: AsyncSession, lectura: Lectura) -> dict[str, Any]:
+    fechas = [f["fecha"] for _, f in lectura.filas if isinstance(f.get("fecha"), date)]
+    if not fechas:
+        return {}
+    guardado = (await sesion.execute(text("SELECT min(fecha), max(fecha) FROM abasto.venta"))).one()
+    return meses_de_ventas(min(fechas), max(fechas), (guardado[0], guardado[1]))
 
 
 class _Deshacer(Exception):  # noqa: N818 -- es un control de flujo, no un error
@@ -209,6 +270,8 @@ async def _analizar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dict
     if not analisis.faltantes and analisis.lectura.filas and not analisis.lectura.errores:
         await _probar_guardado(sesion, tipo, analisis.lectura, quedarse=False)
     datos = analisis.a_json()
+    if tipo == "ventas":
+        datos.update(await _meses_de_la_carga(sesion, analisis.lectura))
     datos["opciones"] = {**cuerpo}
     datos["lista_para_confirmar"] = not analisis.faltantes and not analisis.lectura.errores and bool(analisis.lectura.filas)
     await _cambiar(sesion, carga_id, estado="lista", progreso=100, analisis=datos, mensaje_error=None)

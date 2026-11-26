@@ -586,6 +586,16 @@
       "ArmarEntrada": {
         "additionalProperties": false,
         "properties": {
+          "provisionales_entendidas": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "title": "Provisionales Entendidas",
+            "type": "array"
+          },
           "sugerencia_ids": {
             "anyOf": [
               {
@@ -5075,6 +5085,15 @@
             },
             "title": "Ordenes",
             "type": "array"
+          },
+          "pendientes_provisional": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Pendientes Provisional",
+            "type": "array"
           }
         },
         "required": [
@@ -7336,6 +7355,17 @@
       },
       "Sugerencia": {
         "properties": {
+          "banda_historia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banda Historia"
+          },
           "banderas": {
             "default": [],
             "items": {
@@ -7358,6 +7388,17 @@
           "cantidad_final": {
             "title": "Cantidad Final",
             "type": "number"
+          },
+          "cantidad_minima_posible": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantidad Minima Posible"
           },
           "clase_frecuencia": {
             "anyOf": [
@@ -7452,6 +7493,17 @@
             },
             "title": "Explicacion",
             "type": "array"
+          },
+          "historia_meses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Historia Meses"
           },
           "id": {
             "format": "uuid",
@@ -7610,6 +7662,28 @@
               }
             ],
             "title": "Sugerido Unidades Compra"
+          },
+          "tope_aplicado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tope Aplicado"
+          },
+          "tope_unidades": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tope Unidades"
           },
           "transito": {
             "title": "Transito",

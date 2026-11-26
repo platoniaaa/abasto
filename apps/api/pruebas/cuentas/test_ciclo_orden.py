@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
-from cuentas.caso_a1 import AYER, caso_a1
+from cuentas.caso_a1 import AYER, caso_a1, permitir_historia_corta_de
 from cuentas.test_flujo_compra import _subir, _xlsx
 
 # La API fecha en America/Santiago: con la fecha UTC del runner la prueba falla entre las 21:00 y las 24:00 de Chile.
@@ -30,6 +30,7 @@ def _empresa(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, st
     ventas = [["A1", "", AYER - timedelta(days=i), 3 if i % 2 == 0 else 5] for i in range(10)]
     ventas += [["B1", "", AYER - timedelta(days=i), 2] for i in range(10)]
     assert _subir(cuentas, cab, "ventas", _xlsx(["Producto", "Local", "Fecha", "Unidades"], ventas))["aceptada"]
+    permitir_historia_corta_de(cuentas, cab)  # 10 días de ventas: ver caso_a1.HISTORIA_CORTA_PERMITIDA
     # El stock deja a A1 con 36 < S − stock ≤ 48 en días hábiles (caso_a1): la compra es 48 (AYER fijo: S = 60, stock 18).
     stock = [["A1", math.floor(caso_a1(cuentas).nivel - 42), AYER], ["B1", 0, AYER]]
     assert _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], stock))["aceptada"]
