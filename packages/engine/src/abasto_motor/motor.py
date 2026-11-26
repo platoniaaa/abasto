@@ -9,7 +9,7 @@ TODO(definitiva): la red del plan Pago por regla única (RF-MOT-111: compra por 
 en la API sobre estas filas (`abasto_motor.red`); `cantidades.compra_por_escalon` ya calcula el escalón.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
@@ -45,7 +45,7 @@ from abasto_motor.demanda import (
     media_y_sigma,
     primera_disponibilidad,
 )
-from abasto_motor.explicacion import explicar
+from abasto_motor.explicacion import PASOS_DETALLE, explicar
 from abasto_motor.plazo import plazo_medido, plazo_vigente
 
 
@@ -119,8 +119,21 @@ def _ultima_venta(historia: HistoriaDia) -> date | None:
     return max((d for d, q in historia.ventas_base.items() if q > 0), default=None)
 
 
-def calcular(entrada: Entrada) -> list[dict[str, Any]]:
-    """Una fila por ítem, en el orden de los ítems."""
+@dataclass(frozen=True)
+class Preparada:
+    """Un ítem listo para el árbol: su `EntradaFila` y los campos que la fila suma después (proveedor, serie, censura...)."""
+
+    item: Item
+    entrada_fila: EntradaFila
+    extra: dict[str, Any]
+
+
+def preparar(entrada: Entrada, incluir: Callable[[Item], bool] | None = None) -> list[Preparada]:
+    """Etapas 2 a 15 hasta la `EntradaFila` de cada ítem, en el orden de los ítems.
+
+    La clase de valor se mide siempre con todos los ítems (es de la red, RF-MOT-041); `incluir` solo elige de qué ítems se
+    arma la `EntradaFila` (la vista previa de modelos de confianza T4 no arma las de toda la empresa).
+    """
     d = entrada.fecha_datos
     cfg = entrada.configuracion
     previos: list[dict[str, Any]] = []
@@ -148,9 +161,11 @@ def calcular(entrada: Entrada) -> list[dict[str, Any]]:
         codigos[item.producto_id] = item.codigo
         pesos[item.producto_id] = pesos.get(item.producto_id, 0.0) + (item.costo or 0.0) * sum(m.d for m in p["meses12"])
     valor = clases_de_valor(pesos, codigos)
-    filas: list[dict[str, Any]] = []
+    preparadas: list[Preparada] = []
     for p in previos:
         item, cal, demanda = p["item"], p["cal"], p["demanda"]
+        if incluir is not None and not incluir(item):
+            continue
         h_anio = cal.h_anio(d)
         h_medio = h_anio / 12
         frec = frecuencia(p["meses12"])
@@ -260,37 +275,45 @@ def calcular(entrada: Entrada) -> list[dict[str, Any]]:
             dias_habiles_tope_cobertura=float(cal.dh(d, d + timedelta(days=cfg.tope_cobertura_dias_corridos))),
             fijado_por_persona=bool(item.piso) or bool(politica and politica.piso) or minimo_producto,
         )
-        fila = calcular_fila(fila_entrada, cfg)
-        fila.update(
-            {
-                "proveedor_id": item.proveedor_id,
-                "proveedor": prov.nombre if prov else None,
-                "proximo_dia_pedido": rev.o1,
-                "siguiente_dia_pedido": rev.o2,
-                "h_medio": h_medio,
-                "h_anio": h_anio,
-                "serie": [(m.etiqueta, m.x, m.x_w, m.censurado) for m in demanda.meses[-12:]],
-                "dias_censurados_ventana": demanda.reconstruccion.n_censurados,
-                "ventana_censura": demanda.reconstruccion.ventana,
-                "tasa_censura": demanda.reconstruccion.tasa,
-                "unidades_reconstruidas": demanda.reconstruccion.unidades,
-                "unidades_especiales": sum(m.especiales for m in demanda.meses[-12:]),
-                "recortados": list(demanda.winsor.recortados),
-                "tope_winsor": demanda.winsor.tope,
-                "meses_media": ms.meses_media,
-                "meses_sigma": ms.meses_sigma,
-                "ic_estacional": p["est"].ic,
-                "temporada": p["est"].temporada,
-                "costo_compra": item.costo_compra,
-                "vida_util_dias_corridos": item.vida_util_dias_corridos,
-                "nombre_sucursal": entrada.nombres_sucursal.get(item.sucursal_id),
-            }
-        )
+        extra: dict[str, Any] = {
+            "proveedor_id": item.proveedor_id,
+            "proveedor": prov.nombre if prov else None,
+            "proximo_dia_pedido": rev.o1,
+            "siguiente_dia_pedido": rev.o2,
+            "h_medio": h_medio,
+            "h_anio": h_anio,
+            "serie": [(m.etiqueta, m.x, m.x_w, m.censurado) for m in demanda.meses[-12:]],
+            "dias_censurados_ventana": demanda.reconstruccion.n_censurados,
+            "ventana_censura": demanda.reconstruccion.ventana,
+            "tasa_censura": demanda.reconstruccion.tasa,
+            "unidades_reconstruidas": demanda.reconstruccion.unidades,
+            "unidades_especiales": sum(m.especiales for m in demanda.meses[-12:]),
+            "recortados": list(demanda.winsor.recortados),
+            "tope_winsor": demanda.winsor.tope,
+            "meses_media": ms.meses_media,
+            "meses_sigma": ms.meses_sigma,
+            "ic_estacional": p["est"].ic,
+            "temporada": p["est"].temporada,
+            "costo_compra": item.costo_compra,
+            "vida_util_dias_corridos": item.vida_util_dias_corridos,
+            "nombre_sucursal": entrada.nombres_sucursal.get(item.sucursal_id),
+        }
+        preparadas.append(Preparada(item, fila_entrada, extra))
+    return preparadas
+
+
+def calcular(entrada: Entrada) -> list[dict[str, Any]]:
+    """Una fila por ítem, en el orden de los ítems."""
+    filas: list[dict[str, Any]] = []
+    for p in preparar(entrada):
+        fila = calcular_fila(p.entrada_fila, entrada.configuracion)
+        fila.update(p.extra)
         filas.append(fila)
     aplicar_monto_minimo(filas, entrada)
     for fila in filas:
         fila["explicacion_pasos"] = explicar(fila)
-        fila["explicacion"] = [paso["texto"] for paso in fila["explicacion_pasos"]]
+        # Los pasos de detalle (fórmula y datos usados, confianza T4) van a la pantalla, no al texto corrido de la explicación.
+        fila["explicacion"] = [paso["texto"] for paso in fila["explicacion_pasos"] if paso["codigo_paso"] not in PASOS_DETALLE]
     return filas
 
 

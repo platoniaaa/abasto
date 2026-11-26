@@ -11,7 +11,7 @@ Pasos 1 a 8, gana el primero que se cumple (`paso_arbol`):
 Modificadores (`pasos_modificadores`): 9 lote mínimo (C_Q > R → rss), 10 CSL por segmento, 11 piso y crítico,
 13 monto mínimo (por proveedor, en `motor`), 14 importado o L ≥ 60 (rss), 15 política asignada.
 
-Modos (todo en unidades base):
+Modos (todo en unidades base; la fórmula que ve la persona es `explicacion.FORMULA_POR_MODO`, la fuente única en símbolos):
     periodico rs:   PI = E + R + L;  S = nivel(PI);  Q = máx(0, S − IP)
     periodico rss:  s = nivel(PI);  Q_lote = techo_a_multiplo(máx(MOQ; DD × 5), m);  S = s + Q_lote;  Q = S − IP si IP ≤ s
     minimo_maximo:  R = 1, E = 0;  s = nivel(L + 1);  S = s + Q_lote;  Q = S − IP si IP ≤ s

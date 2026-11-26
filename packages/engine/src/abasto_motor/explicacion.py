@@ -6,6 +6,7 @@ campos citados para que una prueba compare el texto con la fila. Números en es-
 """
 
 from collections.abc import Mapping
+from dataclasses import asdict, dataclass
 from datetime import date
 from typing import Any, Final
 
@@ -192,8 +193,191 @@ def _paso_topes(f: Mapping[str, Any]) -> dict[str, Any]:
     )
 
 
+# ---------- "¿Por qué esta cantidad?" (confianza T4) ----------
+
+FORMULA_POR_MODO: Final[dict[str, str]] = {
+    "periodico": "Q = S − IP;  S = d·(E + R + L) + SS;  SS = z·σ·√((E + R + L) / H̄)",
+    "minimo_maximo": "si IP ≤ s: Q = S − IP;  s = d·(L + 1) + SS;  S = s + lote",
+    "minimo_fijo": "si IP < mínimo: Q = mínimo − IP",
+    "contra_pedido": "Q = pedidos de clientes − IP",
+    "no_comprar": "Q = 0",
+}
+"""La fórmula de cada modo en símbolos: la fuente única que cita el docstring de `arbol.py`. d: venta por día hábil; E, R y L:
+espera hasta el pedido, días entre pedidos y plazo (días hábiles); σ: variación de la venta mensual; H̄: días hábiles del mes;
+z: factor de seguridad del nivel de servicio; IP: posición (en bodega + en camino − vendido por entregar)."""
+FORMULA_VARIANTE: Final[dict[str, str]] = {
+    "periodico_rss": "si IP ≤ s: Q = S − IP;  s = d·(E + R + L) + SS;  S = s + lote",
+    "periodico_poisson": "Q = S − IP;  S = Poisson⁻¹(CSL; λ);  λ = d·(E + R + L)",
+    "periodico_rss_poisson": "si IP ≤ s: Q = S − IP;  s = Poisson⁻¹(CSL; λ);  λ = d·(E + R + L);  S = s + lote",
+    "minimo_maximo_poisson": "si IP ≤ s: Q = S − IP;  s = Poisson⁻¹(CSL; λ);  λ = d·(L + 1);  S = s + lote",
+}
+"""Variantes: lote mínimo o plazo largo (`rss`) y venta lenta en unidades enteras (Poisson, según `distribucion`)."""
+FORMULA_POSICION: Final = "IP = en bodega + en camino − vendido por entregar"
+FORMULA_REDONDEO: Final = "Q se lleva a la caja y al mínimo del proveedor, y nunca pasa los topes de seguridad."
+PASOS_DETALLE: Final = frozenset({"FORMULA", "DATOS_USADOS"})
+"""Pasos que van solo a la pantalla de detalle, no al texto corrido de `explicacion`."""
+
+
+def _clave_formula(f: Mapping[str, Any]) -> str:
+    modo = str(f["modo"])
+    poisson = f.get("distribucion") == "poisson"
+    if modo == "periodico":
+        return "periodico" + ("_rss" if f.get("variante") == "rss" else "") + ("_poisson" if poisson else "")
+    if modo == "minimo_maximo" and poisson:
+        return "minimo_maximo_poisson"
+    return modo
+
+
+def _simbolica(f: Mapping[str, Any]) -> str:
+    clave = _clave_formula(f)
+    return FORMULA_VARIANTE.get(clave) or FORMULA_POR_MODO[clave]
+
+
+def _nivel_con_numeros(f: Mapping[str, Any], simbolo: str) -> str:
+    """S (o s) con los números de la fila: λ = d·PI y el colchón, o Poisson⁻¹."""
+    pi = f["intervalo_proteccion_dias_habiles"]
+    calculado = f["nivel_calculado"] if simbolo == "S" else f["punto_pedido"]
+    if f.get("distribucion") == "poisson":
+        return (
+            f"{simbolo} = Poisson⁻¹({pct(f['csl_objetivo'])}; λ = {n(f['dd'], 3)}·{n(pi)} = {n(f['lambda_intervalo'])}) "
+            f"= {n(calculado)}"
+        )
+    texto = f"{simbolo} = {n(f['dd'], 3)}·{n(pi)} + {n(f['stock_seguridad'])} = {n(calculado)}"
+    if f.get("h_medio") and f.get("factor_seguridad") is not None:
+        texto += (
+            f";  SS = {n(f['factor_seguridad'], 3)}·{n(f['sigma_mensual'])}·√({n(pi)} / {n(f['h_medio'])}) "
+            f"= {n(f['stock_seguridad'])}"
+        )
+    return texto
+
+
+def _flecha(f: Mapping[str, Any]) -> str:
+    """Del Q bruto a lo sugerido: la caja y el mínimo del proveedor, y el tope si recortó."""
+    q, sug = f["q_bruta"], f["sugerido"]
+    if f.get("tope_aplicado"):
+        return f" → {n(f['sugerido_antes_de_tope'])} u. con la caja; con el tope de {n(f['tope_unidades'])} u.: {n(sug)} u."
+    if q > 0 and sug != q:
+        return f" → {n(sug)} u. (caja de {n(f['multiplo'])}, mínimo {n(f['minimo'])})"
+    return f" → {n(sug)} u."
+
+
+def _con_numeros(f: Mapping[str, Any]) -> str:
+    """La fórmula con los valores de la fila (RNF-MOT-004: nada se recalcula; solo se muestran los campos)."""
+    modo, ip, s_obj, q = f["modo"], f["posicion"], f["nivel_objetivo"], f["q_bruta"]
+    stock = f["stock"]
+    posicion = (
+        f"IP = {n(max(stock, 0.0))} + {n(f['transito'])} − {n(f['comprometido'])} = {n(ip)}"
+        if stock is not None
+        else f"IP = sin stock cargado = {n(ip)}"
+    )
+    flecha = _flecha(f)
+    if modo in ("periodico", "minimo_maximo"):
+        if f.get("punto_pedido") is not None:
+            s_bajo = f["punto_pedido"]
+            partes = [_nivel_con_numeros(f, "s"), f"S = {n(s_bajo)} + {n(f['lote_minimo'])} = {n(s_obj)}"]
+            if ip <= s_bajo + 1e-9:
+                cuenta = f"IP = {n(ip)} ≤ s = {n(s_bajo)}: Q = {n(s_obj)} − {n(ip)} = {n(q)}{flecha}"
+            else:
+                cuenta = f"IP = {n(ip)} > s = {n(s_bajo)}: no pides (S = {n(s_obj)}){flecha}"
+        else:
+            partes = [_nivel_con_numeros(f, "S")]
+            if f.get("piso") is not None and f["nivel_calculado"] is not None and s_obj > f["nivel_calculado"] + 1e-9:
+                partes.append(f"con tu piso de {n(f['piso'])}, S = {n(s_obj)}")
+            if q > 0:
+                cuenta = f"Q = {n(s_obj)} − {n(ip)} = {n(q)}{flecha}"
+            else:
+                cuenta = f"Q = {n(s_obj)} − {n(ip)} ≤ 0: no pides{flecha}"
+        return ";  ".join([cuenta, *partes, posicion])
+    if modo == "minimo_fijo":
+        minimo = f["minimo_fijo"] if f.get("minimo_fijo") is not None else s_obj
+        if q > 0:
+            cuenta = f"IP = {n(ip)} < mínimo = {n(minimo)}: Q = {n(minimo)} − {n(ip)} = {n(q)}{flecha}"
+        else:
+            cuenta = f"IP = {n(ip)} ≥ mínimo = {n(minimo)}: no pides{flecha}"
+        return ";  ".join([cuenta, f"S = {n(s_obj)}", posicion])
+    if modo == "contra_pedido":
+        cuenta = f"Q = máx(0; 0 − {n(ip)}) = {n(q)}{flecha} (no mantengo stock: nivel objetivo {n(s_obj)})"
+        return ";  ".join([cuenta, posicion])
+    return ";  ".join([f"Q = 0 (no se repone; nivel objetivo {n(s_obj)}){flecha}", posicion])
+
+
+def formula(f: Mapping[str, Any]) -> dict[str, str]:
+    """La fórmula del modo de la fila: `simbolica` y `con_numeros` (con los números reales del producto)."""
+    return {
+        "simbolica": f"{_simbolica(f)};  {FORMULA_POSICION}. {FORMULA_REDONDEO}",
+        "con_numeros": _con_numeros(f),
+    }
+
+
+@dataclass(frozen=True)
+class DatosUsados:
+    """Los datos con que el motor calculó la fila, para «Datos que usé»."""
+
+    meses_ventas: int
+    dias_ventas: int
+    banda_historia: str
+    plazo_dias_habiles: float
+    fuente_plazo: str
+    fuente_plazo_texto: str
+    n_recepciones_plazo: int
+    stock: float | None
+    transito: float
+    comprometido: float
+    semaforo: str
+    semaforo_motivos: list[str]
+
+
+def datos_usados(f: Mapping[str, Any]) -> DatosUsados:
+    fuente = str(f["fuente_plazo"])
+    return DatosUsados(
+        meses_ventas=int(f["historia_meses"]),
+        dias_ventas=int(f.get("historia_dias") or 0),
+        banda_historia=str(f.get("banda_historia") or ""),
+        plazo_dias_habiles=float(f["plazo_dias_habiles"]),
+        fuente_plazo=fuente,
+        fuente_plazo_texto=FUENTE_EN_PALABRAS.get(fuente, fuente).format(n=f["n_recepciones_plazo"]),
+        n_recepciones_plazo=int(f["n_recepciones_plazo"]),
+        stock=f["stock"],
+        transito=float(f["transito"]),
+        comprometido=float(f["comprometido"]),
+        semaforo=str(f["semaforo"]),
+        semaforo_motivos=list(f["semaforo_motivos"]),
+    )
+
+
+def _pasos_detalle(f: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Los pasos FORMULA y DATOS_USADOS: `detalle` trae la fórmula o los datos; `valores`, los campos de la fila citados."""
+    fo = formula(f)
+    du = datos_usados(f)
+    formula_paso = _paso(
+        "FORMULA",
+        "Fórmula",
+        fo["con_numeros"],
+        sugerido=f["sugerido"],
+        nivel_objetivo=f["nivel_objetivo"],
+        posicion=f["posicion"],
+    )
+    formula_paso["detalle"] = fo
+    motivos = f": {', '.join(m.lower() for m in du.semaforo_motivos)}" if du.semaforo_motivos else ""
+    datos_paso = _paso(
+        "DATOS_USADOS",
+        "Datos que usé",
+        f"{du.meses_ventas} meses de ventas; plazo {n(du.plazo_dias_habiles)} días hábiles ({du.fuente_plazo_texto}); "
+        f"{n(du.stock)} en bodega, {n(du.transito)} en camino y {n(du.comprometido)} vendido por entregar; "
+        f"confianza {du.semaforo}{motivos}.",
+        historia_meses=f["historia_meses"],
+        plazo_dias_habiles=f["plazo_dias_habiles"],
+        stock=f["stock"],
+        transito=f["transito"],
+        comprometido=f["comprometido"],
+        semaforo=f["semaforo"],
+    )
+    datos_paso["detalle"] = asdict(du)
+    return [formula_paso, datos_paso]
+
+
 def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Los pasos que aplican, en el orden de la tabla de RF-MOT-133."""
+    """Los pasos que aplican, en el orden de la tabla de RF-MOT-133, con FORMULA y DATOS_USADOS al inicio (confianza T4)."""
     pasos: list[dict[str, Any]] = []
     if f["motivo"] == "FALTA_STOCK":
         return [
@@ -203,6 +387,7 @@ def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "No hay stock cargado para este producto en esta sucursal: sube la planilla de stock para calcularlo.",
             )
         ]
+    pasos.extend(_pasos_detalle(f))
     falta = f["semaforo_motivos"]
     quiebre = f["dias_censurados_ventana"] / f["ventana_censura"] if f["ventana_censura"] else 0
     pasos.append(

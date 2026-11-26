@@ -13,7 +13,8 @@ from abasto_motor.motor import Entrada, Item, Proveedor, calcular
 
 D = date(2026, 11, 4)
 CAL = Calendario(feriados={date(2026, 9, 18): "irrenunciable", date(2026, 9, 19): "irrenunciable"})
-ORDEN = ["DATOS", "DEMANDA", "VARIABILIDAD", "CLASES", "PLAZO", "REVISION", "POLITICA", "SERVICIO", "NIVELES", "POSICION",
+ORDEN = ["FORMULA", "DATOS_USADOS", "DATOS", "DEMANDA", "VARIABILIDAD", "CLASES", "PLAZO", "REVISION", "POLITICA",
+         "SERVICIO", "NIVELES", "POSICION",
          "CANTIDAD", "REDONDEO", "TOPES", "MONTO_MINIMO", "BANDERAS"]  # fmt: skip
 
 
@@ -69,7 +70,7 @@ def test_explicacion_en_orden_y_con_los_valores_de_la_fila() -> None:
     (f,) = calcular(_entrada(_item(), monto_minimo_clp=10000.0))
     codigos = [p["codigo_paso"] for p in f["explicacion_pasos"]]
     assert codigos == [c for c in ORDEN if c in codigos]
-    assert codigos[:2] == ["DATOS", "DEMANDA"] and "REDONDEO" in codigos and "MONTO_MINIMO" in codigos
+    assert codigos[:4] == ["FORMULA", "DATOS_USADOS", "DATOS", "DEMANDA"] and "REDONDEO" in codigos and "MONTO_MINIMO" in codigos
     for paso in f["explicacion_pasos"]:  # RNF-MOT-004.CA2: cada valor citado es un campo de la fila
         for campo, valor in paso["valores"].items():
             clave = {"intervalo": "intervalo_proteccion_dias_habiles", "dd": "dd_historica"}.get(campo, campo)
@@ -94,7 +95,7 @@ def test_gd22_explicacion_de_datos_a_redondeo() -> None:
         "tasa_censura": 0.0, "proveedor": "Pernos del Sur", "proximo_dia_pedido": None, "siguiente_dia_pedido": None,
     }  # fmt: skip
     pasos = explicar(fila)
-    assert [p["codigo_paso"] for p in pasos][:12] == [
+    assert [p["codigo_paso"] for p in pasos][2:14] == [
         "DATOS", "DEMANDA", "VARIABILIDAD", "CLASES", "PLAZO", "REVISION", "POLITICA", "SERVICIO", "NIVELES", "POSICION",
         "CANTIDAD", "REDONDEO",
     ]  # fmt: skip
