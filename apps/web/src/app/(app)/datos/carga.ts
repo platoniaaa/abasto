@@ -35,7 +35,26 @@ export type Analisis = {
   vista_previa: { fila: number; valores: Record<string, string> }[];
   lista_para_confirmar: boolean;
   opciones?: Partial<Opciones>;
+  /** Solo en ventas: los meses del archivo y los que tendrá la empresa sumando lo ya guardado (confianza T1). */
+  meses_archivo?: number;
+  meses_total?: number;
+  aviso_meses?: AvisoMeses;
 };
+export type AvisoMeses = "ideal" | "ok" | "sin_temporada" | "provisional" | "muy_corto";
+
+/** El aviso de meses de ventas (`{n}` = meses que tendrá la empresa); la API manda el mismo texto a Abastín. */
+export const TEXTO_AVISO_MESES: Record<AvisoMeses, string> = {
+  ideal: "Con esta carga tengo {n} meses de ventas. Con eso veo bien la temporada.",
+  ok: "Con esta carga tengo {n} meses de ventas. Sirve; con 24 meses vería mejor la temporada.",
+  sin_temporada:
+    "Con esta carga tengo solo {n} meses de ventas. Te sugiero cantidades, pero sin un año completo no veo la temporada. Lo ideal son 12 meses (mejor 24).",
+  provisional:
+    "Con esta carga tengo solo {n} meses de ventas. Mis cantidades serán provisionales y chicas, y tendrás que confirmarlas. Súbeme 12 meses (ideal 24).",
+  muy_corto: "Tengo menos de un mes de ventas. Así no puedo sugerir cantidades: súbeme al menos 12 meses (ideal 24).",
+};
+
+export const avisoDeMeses = (a: Pick<Analisis, "aviso_meses" | "meses_total">): string | null =>
+  a.aviso_meses ? TEXTO_AVISO_MESES[a.aviso_meses].replace("{n}", String(a.meses_total ?? 0)) : null;
 export type Resultado = { aceptada: boolean; filas_leidas: number; filas_guardadas: number; total_errores: number; errores: ErrorFila[]; resumen: string[] };
 export type EstadoCarga = {
   estado: "subiendo" | "analizando" | "lista" | "confirmando" | "confirmada" | "rechazada" | "descartada";

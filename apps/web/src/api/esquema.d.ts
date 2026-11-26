@@ -3805,6 +3805,11 @@ export interface components {
         };
         /** ArmarEntrada */
         ArmarEntrada: {
+            /**
+             * Provisionales Entendidas
+             * @default []
+             */
+            provisionales_entendidas: string[];
             /** Sugerencia Ids */
             sugerencia_ids?: string[] | null;
         };
@@ -5342,6 +5347,11 @@ export interface components {
         OrdenesArmadas: {
             /** Ordenes */
             ordenes: string[];
+            /**
+             * Pendientes Provisional
+             * @default []
+             */
+            pendientes_provisional: string[];
         };
         /**
          * Pagina
@@ -6059,6 +6069,8 @@ export interface components {
         };
         /** Sugerencia */
         Sugerencia: {
+            /** Banda Historia */
+            banda_historia?: string | null;
             /**
              * Banderas
              * @default []
@@ -6068,6 +6080,8 @@ export interface components {
             cantidad_ajustada: number | null;
             /** Cantidad Final */
             cantidad_final: number;
+            /** Cantidad Minima Posible */
+            cantidad_minima_posible?: number | null;
             /** Clase Frecuencia */
             clase_frecuencia?: string | null;
             /** Clase Valor */
@@ -6095,6 +6109,8 @@ export interface components {
             exceso: number;
             /** Explicacion */
             explicacion: string[];
+            /** Historia Meses */
+            historia_meses?: number | null;
             /**
              * Id
              * Format: uuid
@@ -6138,6 +6154,10 @@ export interface components {
             sugerido: number;
             /** Sugerido Unidades Compra */
             sugerido_unidades_compra?: number | null;
+            /** Tope Aplicado */
+            tope_aplicado?: string | null;
+            /** Tope Unidades */
+            tope_unidades?: number | null;
             /** Transito */
             transito: number;
             /** Unidad Compra */

@@ -30,9 +30,15 @@ export async function calcular(destino: string) {
 /** Arma los borradores de OC: con todo lo sugerido o, si el formulario trae `sugerencia`, solo con las elegidas (04 RF-COM-001). */
 export async function armarOrdenes(datos?: FormData) {
   const elegidas = datos?.getAll("sugerencia").map(String) ?? [];
-  const cuerpo = elegidas.length > 0 ? { sugerencia_ids: elegidas } : undefined;
-  const r = await llamarApi<{ ordenes: string[] }>("/api/v1/ordenes", { metodo: "POST", cuerpo });
+  // Las referenciales solo entran si la persona marcó «Entiendo que es provisional» (confianza T1).
+  const provisionales = datos?.getAll("provisional").map(String) ?? [];
+  const cuerpo = elegidas.length > 0 ? { sugerencia_ids: elegidas, provisionales_entendidas: provisionales } : undefined;
+  const r = await llamarApi<{ ordenes: string[]; pendientes_provisional?: string[] }>("/api/v1/ordenes", { metodo: "POST", cuerpo });
   if (!r.ok) redirect(`/sugerencias?error=${encodeURIComponent(r.error.mensaje)}`);
+  if (r.datos.ordenes.length === 0 && (r.datos.pendientes_provisional?.length ?? 0) > 0) {
+    const aviso = "Los productos con números provisionales no entran solos: márcalos con «Entiendo que es provisional» y elígelos.";
+    redirect(`/sugerencias?error=${encodeURIComponent(aviso)}`);
+  }
   redirect(r.datos.ordenes.length === 1 ? `/ordenes/${r.datos.ordenes[0]}` : "/ordenes");
 }
 

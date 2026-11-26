@@ -51,7 +51,7 @@ export const PREGUNTAS: Pregunta[] = [
   },
   {
     codigo: "OB06",
-    texto: "¿Cuántos meses de ventas puedes sacar de tu sistema, por documento o por producto y mes?",
+    texto: "¿Cuántos meses de ventas puedes sacar de tu sistema, por documento o por producto y mes? Súbeme 12 meses de ventas, ideal 24. Con menos igual te ayudo, pero te aviso qué números son provisionales.",
     siNoResponde: "Uso lo que subas.",
     campos: [
       { nombre: "meses_ventas_disponibles", etiqueta: "Meses disponibles", tipo: "numero" },

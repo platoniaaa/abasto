@@ -2,8 +2,9 @@ import Link from "next/link";
 
 import { llamarApi } from "../../../../lib/api";
 import { clp, num } from "../../../../lib/flujo";
+import { ajustar } from "../../acciones";
 import { BotonAbastin } from "../../PanelAbastin";
-import type { Sugerencia } from "../Lista";
+import { ETIQUETA_BANDA, LEYENDA_APROBACION, type Sugerencia } from "../Lista";
 import { Ajustar } from "./Ajustar";
 
 // La política efectiva en palabras (03 RF-MOT-047.CA5: las clases se ven solo en el detalle).
@@ -45,6 +46,8 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
   const { sugerencia: s, ventas } = r.datos;
   const nombre = s.descripcion ?? s.codigo;
   const disponible = Math.max(0, s.stock_fisico ?? 0);
+  const banda = s.banda_historia ? ETIQUETA_BANDA[s.banda_historia] : undefined;
+  const minimo = s.cantidad_minima_posible ?? null;
   return (
     <>
       <p className="sin-margen"><Link href="/sugerencias">← Volver a Sugerencias</Link></p>
@@ -53,7 +56,10 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
           <h1>{nombre}</h1>
           <p className="sec sin-margen"><span className="cod">{s.codigo}</span> · {s.proveedor ?? "Sin proveedor"} · {s.sucursal}</p>
         </div>
-        {s.es_riesgo_quiebre && <div className="der"><span className="chip rojo">Riesgo de quiebre</span></div>}
+        <div className="der">
+          {s.es_riesgo_quiebre && <span className="chip rojo">Riesgo de quiebre</span>}{" "}
+          {banda && <span className={`chip ${banda[1]}`}>{banda[0]}</span>}
+        </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       <div className="grid g2">
@@ -63,6 +69,15 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
             <div className="cifra">{num(s.cantidad_final, 0)} u</div>
             <p className="sin-margen">{s.cantidad_final > 0 ? `${clp(s.cantidad_final * (s.costo_unitario_clp ?? 0))} sin IVA` : "Hoy no hace falta comprar"}</p>
             <p className="sec">Abasto pide {num(s.sugerido, 0)}{s.cantidad_ajustada !== null && ` · tu ajuste: ${num(s.cantidad_ajustada, 0)} (${s.motivo_ajuste})`}</p>
+            {s.banderas?.includes("TOPE_SUPERADO_POR_TI") && <p className="aviso alerta">Pediste más que el tope prudente. Es tu decisión.</p>}
+            {minimo !== null && s.cantidad_final === 0 && (
+              <form action={ajustar.bind(null, s.id)} className="aviso info">
+                <p className="sin-margen">Lo mínimo que te vende el proveedor es {num(minimo, 0)} u. Si igual lo necesitas, ajústalo tú.</p>
+                <input type="hidden" name="cantidad" value={String(minimo)} />
+                <input type="hidden" name="motivo" value="Mínimo del proveedor: lo decido yo" />
+                <button className="btn sec" type="submit">Usar {num(minimo, 0)}</button>
+              </form>
+            )}
             <div className="acciones-fila">
               <Ajustar id={s.id} nombre={nombre} cantidad={s.cantidad_final} resumen={`${num(disponible, 0)} para vender · ${num(s.transito, 0)} en camino · Abasto pide ${num(s.sugerido, 0)}`} />
               <BotonAbastin codigo={s.codigo} descripcion={nombre} />
@@ -89,13 +104,16 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
                 {s.plazo_dias_habiles != null && ` · plazo ${num(s.plazo_dias_habiles, 0)} días hábiles`}
                 {s.sugerido_unidades_compra != null && s.sugerido > 0 && ` · ${num(s.sugerido_unidades_compra, 2)} ${s.unidad_compra ?? "unidades de compra"}`}
               </p>
-              {s.es_referencial && <p className="aviso">Número referencial: confírmalo antes de pedir.</p>}
+              {s.es_referencial && (
+                <p className="aviso">Número referencial: para pedirlo tienes que marcar «Entiendo que es provisional» en Sugerencias.</p>
+              )}
             </section>
           )}
         </div>
         <div className="grid">
           <section className="tarjeta" aria-labelledby="d-pasos">
             <h2 id="d-pasos">Cómo llegué a este número</h2>
+            <p className="sec">{LEYENDA_APROBACION}</p>
             <p>{s.motivo_texto}</p>
             <ol className="sin-margen">
               {s.explicacion.map((paso) => <li key={paso}>{paso}</li>)}

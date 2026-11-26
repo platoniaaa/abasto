@@ -1,6 +1,6 @@
 "use client";
 
-import { type Analisis, GRANULARIDAD, ORIGEN, type Opciones, faltantes, repetidos } from "./carga";
+import { type Analisis, GRANULARIDAD, ORIGEN, type Opciones, avisoDeMeses, faltantes, repetidos } from "./carga";
 
 type Props = {
   archivo: string;
@@ -24,6 +24,8 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
   const dobles = repetidos(opciones.mapeo);
   const hayCambios = mapeoCambio || fusionCambio || hojaCambio;
   const puedeConfirmar = a.lista_para_confirmar && !hayCambios && pendientes.length === 0 && dobles.length === 0;
+  const avisoMeses = a.tipo === "ventas" ? avisoDeMeses(a) : null;
+  const mesesCortos = a.aviso_meses === "sin_temporada" || a.aviso_meses === "provisional" || a.aviso_meses === "muy_corto";
 
   function elegir(posicion: number, campo: string) {
     alCambiar({ ...opciones, mapeo: { ...opciones.mapeo, [String(posicion)]: campo || null } });
@@ -132,6 +134,11 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
             </table>
           </div>
         </>
+      )}
+      {avisoMeses && (
+        <div className={`aviso ${mesesCortos ? "alerta" : "info"} mt`} role="status" aria-label="Meses de ventas">
+          <p>{avisoMeses}</p>
+        </div>
       )}
 
       <div className="mt">

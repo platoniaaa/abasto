@@ -70,3 +70,24 @@ test("muestra la propuesta, lo que se limpió y los duplicados sin fusionar; no 
   act(() => casilla?.click());
   expect(alCambiar).toHaveBeenLastCalledWith({ mapeo: { "0": null, "3": null }, fusiones: [{ variantes: ["AB-100", "ab100"], destino: "AB-100" }] });
 });
+
+test.each([
+  ["ideal", 25, "Con esta carga tengo 25 meses de ventas. Con eso veo bien la temporada."],
+  ["ok", 13, "Con esta carga tengo 13 meses de ventas. Sirve; con 24 meses vería mejor la temporada."],
+  ["sin_temporada", 6, "Con esta carga tengo solo 6 meses de ventas. Te sugiero cantidades, pero sin un año completo no veo la temporada. Lo ideal son 12 meses (mejor 24)."],
+  ["provisional", 2, "Con esta carga tengo solo 2 meses de ventas. Mis cantidades serán provisionales y chicas, y tendrás que confirmarlas. Súbeme 12 meses (ideal 24)."],
+  ["muy_corto", 0, "Tengo menos de un mes de ventas. Así no puedo sugerir cantidades: súbeme al menos 12 meses (ideal 24)."],
+] as const)("en ventas avisa los meses que tendré (%s)", (aviso, meses, texto) => {
+  const ventas: Analisis = { ...ANALISIS, tipo: "ventas", aviso_meses: aviso, meses_total: meses, meses_archivo: meses };
+  act(() =>
+    raiz.render(
+      <Revision archivo="v.xlsx" analisis={ventas} opciones={{ mapeo: {}, fusiones: [] }} error={null} alCambiar={vi.fn()} alRevisar={vi.fn()} alConfirmar={vi.fn()} alDescartar={vi.fn()} />,
+    ),
+  );
+  expect(contenedor.querySelector('[aria-label="Meses de ventas"]')?.textContent).toBe(texto);
+});
+
+test("en productos no hay aviso de meses", () => {
+  pintar({ mapeo: {}, fusiones: [] });
+  expect(contenedor.querySelector('[aria-label="Meses de ventas"]')).toBeNull();
+});
