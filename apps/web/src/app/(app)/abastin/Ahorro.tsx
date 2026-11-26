@@ -11,6 +11,7 @@ type Parte = components["schemas"]["ParteAhorro"];
 
 export const TITULO_AHORRO = "Lo que habrías ahorrado";
 export const BOTON_CALCULAR = "Calcular lo que habrías ahorrado";
+export const SIN_ACTIVIDAD = "Todavía no hay sugerencias ni pedidos este mes: cuando los haya, te digo cuántas horas te ahorras.";
 
 function dias(n: number): string {
   return n === 1 ? "1 día" : `${num(n, 0)} días`;
@@ -21,6 +22,7 @@ export function frase(a: Ahorro, p: Parte): string | null {
   if (p.valor === null) return null;
   switch (p.parte) {
     case "horas":
+      if (p.valor === 0) return null; // sin productos ni pedidos en el mes: se muestra SIN_ACTIVIDAD
       return `Unas ${num(p.valor, 1)} horas al mes en revisar y pedir (calculo ${num(a.minutos_por_producto, 1)} min por producto y ${num(a.minutos_por_pedido, 1)} min por pedido)`;
     case "quiebres":
       return `${dias(p.valor)} sin stock evitados en los últimos 3 meses`;
@@ -33,10 +35,13 @@ export function frase(a: Ahorro, p: Parte): string | null {
 
 function Linea({ a, p }: { a: Ahorro; p: Parte }) {
   const texto = frase(a, p);
+  const sinActividad = p.parte === "horas" && p.valor === 0;
   return (
     <li className="fila-dato">
       <div>
-        {texto === null ? (
+        {sinActividad ? (
+          <span className="sec">{SIN_ACTIVIDAD}</span>
+        ) : texto === null ? (
           <span className="sec">
             {p.texto_falta}
             {p.falta === "costo_pedir" || p.falta === "frecuencia_actual" ? (

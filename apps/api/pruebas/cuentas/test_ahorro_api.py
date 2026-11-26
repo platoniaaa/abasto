@@ -6,16 +6,20 @@ Datos sintéticos: la misma empresa de la prueba con el pasado ("Proveedor Uno",
 
 import json
 from datetime import date
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 import pytest
 from cuentas.test_abastin import _falso
+from cuentas.test_aprobacion_canal import _config
+from cuentas.test_canales_plan_y_matutino import _revision_diaria
 from cuentas.test_flujo_compra import _calcular
 from cuentas.test_simulacion_api import _cuenta, _empresa, _simular
 
 from abasto_api.abastin import instrucciones, matutino
-from abasto_api.compras import servicio, simulacion
+from abasto_api.canales.mensajeria import WhatsAppSimulado
+from abasto_api.compras import comprador, servicio, simulacion
 
 REGLA = (
     "Nunca inventes ni estimes ahorros. Solo menciona los que entrega la herramienta ver_ahorro, con sus números exactos y "
@@ -133,3 +137,57 @@ def test_el_resumen_del_lunes_trae_el_ahorro_solo_si_esta_en_cache(cuentas: Any,
     assert resumen["ahorro"] is not None and f"{dias} días sin stock evitados" in resumen["ahorro"]
     assert "es una simulación" in resumen["ahorro"] and resumen["ahorro"] in resumen["texto"]
     assert _resumen(martes)["ahorro"] is None
+
+
+@pytest.mark.bd
+def test_las_ordenes_anuladas_no_suman_horas(cuentas: Any) -> None:
+    simulacion.vaciar_cache()
+    empresa, cab = _empresa(cuentas, "Ahorro Anuladas")
+    _calcular(cuentas, cab)
+    r = cuentas.cliente.post("/api/v1/ordenes", headers=cab)
+    assert r.status_code == 200, r.text
+    ordenes = r.json()["ordenes"]
+    assert len(ordenes) >= 1
+    productos = cuentas.valor(
+        "SELECT count(DISTINCT (producto_id, sucursal_id)) FROM abasto.resultado_motor WHERE empresa_id = %(e)s AND sugerido > 0",
+        e=empresa,
+    )
+    assert _ahorro(cuentas, cab)["horas_mes"] == round((productos * 2 + len(ordenes) * 15) / 60, 1)
+    # Una orden descartada o un borrador de Abastín que quedó sin compra no es un pedido: no ahorra tiempo.
+    cuentas.ejecutar(
+        "UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = %(m)s WHERE empresa_id = %(e)s",
+        m=comprador.MOTIVO_SIN_COMPRA,
+        e=empresa,
+    )
+    simulacion.vaciar_cache()
+    assert _ahorro(cuentas, cab)["horas_mes"] == round(productos * 2 / 60, 1)
+
+
+@pytest.fixture
+def whatsapp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> WhatsAppSimulado:
+    carpeta = tmp_path / "whatsapp"
+    monkeypatch.setenv("ABASTO_WHATSAPP_DIR", str(carpeta))
+    return WhatsAppSimulado(carpeta)
+
+
+@pytest.mark.bd
+def test_el_mensaje_del_lunes_por_whatsapp_trae_el_ahorro(
+    cuentas: Any, whatsapp: WhatsAppSimulado, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El trabajador arma el mensaje en otro proceso y tras una corrida nueva: la caché de la API no le sirve, así que la
+    calcula él (y no la deja en su caché)."""
+    simulacion.vaciar_cache()
+    empresa, cab = _empresa(cuentas, "Ahorro Canal")
+    _calcular(cuentas, cab)
+    _con_costo_de_pedir(cuentas, empresa)
+    cuentas.cambiar_plan(empresa, "pago")
+    assert _config(cuentas, cab, canal="whatsapp", hora=0).status_code == 200
+    monkeypatch.setattr(servicio, "hoy", lambda: date(2026, 11, 23))  # un lunes
+    assert _revision_diaria(cuentas, tmp_path / "buzon")["fallidas"] == 0
+    (mensaje,) = [m for m in whatsapp.leer(empresa) if "Buenos días" in m["texto"]]
+    assert "Lo que habrías ahorrado con Abasto (es una simulación con tus datos)" in mensaje["texto"]
+    assert "días sin stock evitados" in mensaje["texto"]
+    assert not [k for k in simulacion._CACHE if k[0] == str(empresa)]  # noqa: SLF001
+    # Los números son los mismos que muestra la pantalla.
+    d = _ahorro(cuentas, cab)
+    assert f"{d['quiebres_evitados_dias']} días sin stock evitados" in mensaje["texto"]

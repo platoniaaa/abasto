@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { type Ahorro, BOTON_CALCULAR, SeccionAhorro, TarjetaAhorro, frase } from "./Ahorro";
+import { type Ahorro, BOTON_CALCULAR, SIN_ACTIVIDAD, SeccionAhorro, TarjetaAhorro, frase } from "./Ahorro";
 
 const LEYENDA = "Son estimaciones de Abasto con tus datos. Tú decides qué hacer.";
 const NOTA =
@@ -83,7 +83,10 @@ describe("Lo que habrías ahorrado", () => {
     expect(html).toContain("Pon el costo de pedir de tus proveedores para ver este ahorro.");
     expect(html).toContain('href="/proveedores"');
     expect(html).not.toContain("$");
-    expect(html.match(/¿Cómo lo calculé\?/g)).toHaveLength(1);
+    // Sin productos ni pedidos en el mes no destaca «0 horas»: dice que todavía no hay actividad.
+    expect(html).toContain(SIN_ACTIVIDAD);
+    expect(html).not.toContain("0 horas");
+    expect(html).not.toContain("¿Cómo lo calculé?");
   });
 
   it("si Abasto lo habría hecho peor, lo dice", () => {

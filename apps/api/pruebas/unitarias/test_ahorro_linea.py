@@ -1,5 +1,6 @@
 """La línea semanal de lo que habrías ahorrado (confianza T6): solo formato de los números del motor."""
 
+from dataclasses import replace
 from datetime import date
 
 from abasto_api.abastin import matutino
@@ -52,3 +53,10 @@ def test_el_matutino_suma_la_linea_al_cuerpo() -> None:
     m = matutino.Matutino(0, 0, (), ahorro="Con Abasto podrías ahorrar unos $1 al año.")  # type: ignore[arg-type]
     assert matutino.cuerpo(m) == "Revisé tus datos y hoy no hace falta pedir nada. Con Abasto podrías ahorrar unos $1 al año."
     assert matutino.cuerpo(matutino.Matutino(0, 0, ())) == "Revisé tus datos y hoy no hace falta pedir nada."  # type: ignore[arg-type]
+
+
+def test_la_linea_dice_cuando_el_ahorro_en_pedidos_es_provisional() -> None:
+    linea = ahorro.linea_semanal(_a(frecs=[replace(FREC, provisional=True)]))
+    assert linea is not None
+    assert linea.endswith("cada cuánto conviene (es provisional: sale de productos con pocos meses de ventas).")
+    assert "provisional" not in (ahorro.linea_semanal(_a()) or "")

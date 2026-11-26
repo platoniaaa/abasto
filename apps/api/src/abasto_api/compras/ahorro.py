@@ -1,13 +1,15 @@
 """Lo que habrías ahorrado (confianza T6): las cuatro partes de `abasto_motor.ahorro` con los datos de la empresa.
 
-- Horas: productos con sugerencia (corridas de los últimos 30 días) y órdenes armadas en los últimos 30 días, por los minutos
+- Horas: productos con sugerencia (corridas de los últimos 30 días) y órdenes armadas en los últimos 30 días que no se
+  anularon (ni las que descartó la persona ni los borradores que Abastín rearmó o dejó sin compra), por los minutos
   de `configuracion_motor` (`ahorro_minutos_por_producto` / `ahorro_minutos_por_pedido`).
 - Días sin stock evitados y plata parada liberada: de la prueba con el pasado (`compras.simulacion`, T5).
 - Costo de pedir: la frecuencia óptima de los proveedores (`compras.proveedores.frecuencias`, T3); en Gratis, solo de los
   proveedores con ficha completa del plan (los mismos que muestran la frecuencia en su ficha).
 
 Abasto calcula: todos los números salen del motor. No guarda nada. `calcular=False` usa solo la prueba con el pasado que ya
-esté en caché (el tablero y el resumen semanal no la disparan porque tarda) y devuelve `None` si no hay.
+esté en caché (el tablero y la tarjeta de Inicio no la disparan porque tarda) y devuelve `None` si no hay. El mensaje del
+lunes por correo o WhatsApp sí la calcula, en el trabajador (`abastin.matutino.linea_para_canal`).
 """
 
 from typing import Any, Final
@@ -24,6 +26,7 @@ from abasto_motor.ahorro import (
     FALTA_FOTOS,
     FALTA_FRECUENCIA_ACTUAL,
     FALTA_HISTORIA,
+    PARTE_COSTO,
     Ahorro,
     calcular_ahorro,
     entrada_ahorro,
@@ -51,7 +54,8 @@ _CONTEOS: Final = text(
     SELECT (SELECT count(DISTINCT (r.producto_id, r.sucursal_id))
               FROM abasto.resultado_motor r JOIN abasto.corrida_motor c ON c.id = r.corrida_id
              WHERE c.creado_en >= now() - make_interval(days => :dias) AND r.sugerido > 0) AS productos,
-           (SELECT count(*) FROM abasto.orden_compra o WHERE o.creado_en >= now() - make_interval(days => :dias)) AS pedidos
+           (SELECT count(*) FROM abasto.orden_compra o
+             WHERE o.creado_en >= now() - make_interval(days => :dias) AND o.estado <> 'anulada') AS pedidos
     """
 )
 
@@ -156,8 +160,10 @@ def linea_semanal(a: Ahorro) -> str | None:
         pasado.append(f"{dias} sin stock evitados en los últimos 3 meses")
     if a.inmovilizado_liberado_clp:
         pasado.append(f"{texto_clp(a.inmovilizado_liberado_clp)} menos de plata parada en bodega, en promedio")
+    costo = next((d for d in a.detalle if d["parte"] == PARTE_COSTO), {})
+    provisional = " (es provisional: sale de productos con pocos meses de ventas)" if costo.get("provisional") else ""
     futuro = (
-        f"podrías ahorrar unos {texto_clp(a.costo_pedidos_ahorro_anual_clp)} al año pidiendo cada cuánto conviene"
+        f"podrías ahorrar unos {texto_clp(a.costo_pedidos_ahorro_anual_clp)} al año pidiendo cada cuánto conviene{provisional}"
         if a.costo_pedidos_ahorro_anual_clp
         else None
     )

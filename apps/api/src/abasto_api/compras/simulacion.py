@@ -17,6 +17,7 @@ import asyncio
 import weakref
 from dataclasses import dataclass
 from typing import Any, Final
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,6 +69,12 @@ def _estado() -> _Estado:
 
 def vaciar_cache() -> None:
     _CACHE.clear()
+
+
+def olvidar_empresa(empresa_id: UUID | str) -> None:
+    """Saca de la caché lo de una empresa: el trabajador calcula la del lunes y no la guarda (no la vuelve a pedir)."""
+    for clave in [k for k in _CACHE if k[0] == str(empresa_id)]:
+        del _CACHE[clave]
 
 
 async def _clave(sesion: AsyncSession, meses: int) -> Clave:

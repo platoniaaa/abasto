@@ -8,8 +8,11 @@ El texto se arma aquí con plantillas, no con el modelo: todos los números (can
 `resultado_motor` y de las OC que armó el motor. No llama a Claude ni gasta tope de IA. Nada se aprueba ni se envía con este
 mensaje: aprobar sigue pidiendo el «dale» de una persona.
 
-Una vez por semana (los lunes) el resumen suma una línea con lo que habría ahorrado la empresa (confianza T6), solo si la prueba
-con el pasado ya está en caché: el resumen no la dispara porque tarda. Los números salen de `compras.ahorro`.
+Una vez por semana (los lunes) el resumen suma una línea con lo que habría ahorrado la empresa (confianza T6). La tarjeta de
+Inicio la muestra solo si la prueba con el pasado ya está en caché (no la dispara porque tarda). El mensaje por correo o
+WhatsApp lo arma el trabajador, en otro proceso y justo después de una corrida nueva, así que esa caché nunca le sirve: ahí
+`linea_para_canal` calcula la prueba con el pasado en su propia transacción, antes de la revisión. Los números salen de
+`compras.ahorro`.
 """
 
 from collections.abc import Sequence
@@ -120,15 +123,31 @@ async def linea_de_ahorro(sesion: AsyncSession) -> str | None:
     return None if resultado is None else ahorro.linea_semanal(resultado[0])
 
 
-async def armar(sesion: AsyncSession, hoy: date | None = None) -> Matutino:
+async def linea_para_canal(sesion: AsyncSession) -> str | None:
+    """La línea del lunes para el mensaje por correo o WhatsApp: calcula la prueba con el pasado (tarda; solo en el trabajador).
+
+    Otro día, o si la empresa aprueba solo en la app (la tarjeta de Inicio usa la caché), no calcula nada y devuelve `None`.
+    """
+    if servicio.hoy().weekday() != DIA_DEL_AHORRO:
+        return None
+    from abasto_api.compras import ahorro, aprobacion  # noqa: PLC0415 -- importan comprador
+
+    if (await aprobacion.leer(sesion)).canal == "app":
+        return None
+    resultado = await ahorro.ahorro(sesion, calcular=True)
+    return None if resultado is None else ahorro.linea_semanal(resultado[0])
+
+
+async def armar(sesion: AsyncSession, hoy: date | None = None, ahorro: str | None = None) -> Matutino:
     """El resumen de las propuestas de Abastín que esperan aprobación en la empresa del contexto (la RLS la aísla).
 
-    Los lunes trae además la línea de lo que habrías ahorrado, si está en caché.
+    Los lunes trae además la línea de lo que habrías ahorrado: la que ya calculó el trabajador (`ahorro`) o, si no, la de la
+    caché.
     """
     resumen = de_propuestas(await comprador.propuestas(sesion))
     if (hoy or servicio.hoy()).weekday() != DIA_DEL_AHORRO:
         return resumen
-    return replace(resumen, ahorro=await linea_de_ahorro(sesion))
+    return replace(resumen, ahorro=ahorro or await linea_de_ahorro(sesion))
 
 
 @dataclass(frozen=True)
@@ -145,7 +164,7 @@ class AvisoMatutino:
     """El resumen sin el saludo: la variable `{{2}}` de la plantilla `abastin_resumen_matutino` de WhatsApp."""
 
 
-async def avisos(sesion: AsyncSession) -> list[AvisoMatutino]:
+async def avisos(sesion: AsyncSession, ahorro: str | None = None) -> list[AvisoMatutino]:
     """Un mensaje por persona que aprueba, por el canal que eligió el dueño y que el plan permite. Con `app`, ninguno: la
     tarjeta de Inicio lo muestra."""
     from abasto_api.compras import aprobacion  # noqa: PLC0415 -- aprobacion importa comprador
@@ -155,7 +174,7 @@ async def avisos(sesion: AsyncSession) -> list[AvisoMatutino]:
         return []
     from abasto_api.canales import personas as canales_persona  # noqa: PLC0415
 
-    resumen = await armar(sesion)
+    resumen = await armar(sesion, ahorro=ahorro)
     personas = [
         p for p in await aprobacion.personas_que_aprueban(sesion) if config.aprobadores is None or p.id in config.aprobadores
     ]
