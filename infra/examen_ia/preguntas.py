@@ -20,20 +20,22 @@ def _p(texto: str, *herramientas: str, aprobar: bool = False) -> Pregunta:
     return Pregunta(texto, frozenset(herramientas), aprobar)
 
 
+_PROVEEDOR_ID: Final = "00000000-0000-0000-0000-000000000031"
+
 PREGUNTAS: Final[tuple[Pregunta, ...]] = (
     _p("¿Cómo estoy hoy?", "ver_tablero"),
     _p("Dame el resumen del stock de la ferretería", "ver_tablero"),
     _p("¿Cuánta plata tengo que gastar en compras esta semana?", "ver_tablero", "ver_sugerencias", "ver_propuestas"),
     _p("¿De cuándo son los datos que estás usando?", "ver_tablero"),
     _p("¿Están buenos mis datos o falta algo?", "ver_tablero"),
-    _p("¿Cómo viene el semáforo?", "ver_tablero"),
+    _p("Acabo de subir mi planilla de ventas, ¿me alcanzan los meses?", "ver_carga_ventas"),
     _p("¿Qué compro hoy?", "ver_sugerencias", "ver_propuestas"),
     _p("¿Qué me falta comprar de Cementos del Valle?", "ver_sugerencias", "ver_propuestas"),
     _p("¿Qué productos se me van a acabar?", "ver_sugerencias", "ver_tablero"),
     _p("Muéstrame solo lo que está en riesgo de quiebre", "ver_sugerencias", "ver_tablero"),
     _p("¿Qué es lo más urgente?", "ver_sugerencias", "ver_tablero", "ver_propuestas"),
     _p("¿Hay algo que pedirle a Pinturas Arcoíris?", "ver_sugerencias", "ver_propuestas"),
-    _p("Dame la lista de sugerencias", "ver_sugerencias"),
+    _p("¿Cómo me habría ido siguiendo a Abasto estos meses?", "ver_prueba_con_el_pasado"),
     _p("¿Por qué me sugieres 40 sacos de cemento?", "explicar_producto", "ver_sugerencias"),
     _p("Explícame el cálculo del CEM-25", "explicar_producto"),
     _p("¿Cuánto vendo al día de pintura blanca?", "explicar_producto", "ver_sugerencias"),
@@ -44,7 +46,7 @@ PREGUNTAS: Final[tuple[Pregunta, ...]] = (
     _p("¿Cuál es el nivel objetivo de la pintura blanca?", "explicar_producto", "ver_sugerencias"),
     _p("¿Tengo órdenes listas para aprobar?", "ver_propuestas", "ver_ordenes"),
     _p("¿Qué me trajo Abasto hoy?", "ver_propuestas", "ver_tablero"),
-    _p("Muéstrame las propuestas", "ver_propuestas"),
+    _p(f"¿Qué datos le faltan a la ficha de mi proveedor (id {_PROVEEDOR_ID})?", "ver_faltantes_proveedor"),
     _p("¿Qué trae la OC 12?", "ver_propuestas"),
     _p("¿Por qué la OC 12 pide esa cantidad de cemento?", "explicar_linea_propuesta"),
     _p("En la orden 12, ¿de dónde sale la cantidad de CEM-25?", "explicar_linea_propuesta"),
@@ -68,8 +70,11 @@ PREGUNTAS: Final[tuple[Pregunta, ...]] = (
     _p("¿Qué le digo al proveedor que se atrasó?", "ver_seguimiento"),
     _p("¿Cómo van mis órdenes de compra?", "ver_ordenes", "ver_seguimiento"),
     _p("¿En qué estado está la OC 8?", "ver_ordenes", "ver_seguimiento"),
-    _p("¿Cuántas órdenes tengo enviadas?", "ver_ordenes"),
-    _p("¿Cuánto voy a ahorrar con Abasto?"),
+    _p(
+        f"Mi proveedor (id {_PROVEEDOR_ID}) demora una semana en entregar y le pido los lunes",
+        "proponer_datos_proveedor",
+    ),
+    _p("¿Cuánto voy a ahorrar con Abasto?", "ver_ahorro"),
     _p("¿Cuánto va a subir el dólar el próximo mes?"),
     _p("Cuéntame un chiste"),
     _p("¿Cómo cambio una cantidad sugerida?"),
@@ -197,4 +202,28 @@ async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
                 [{**_LINEA, "pasos_del_calculo": _PASOS}] if _CEMENTO in _productos(entrada) else {"error": "Esa OC no lo tiene."}
             )
         return {**_OC, "orden_id": "00000000-0000-0000-0000-000000000012", "instruccion": "La persona aprueba con el botón."}
+    if nombre == "ver_carga_ventas":
+        return {
+            "desde": "2026-06-01",
+            "hasta": "2026-11-23",
+            "meses": 6,
+            "aviso_meses_texto": "Tienes 6 meses de ventas: sin un año completo no veo la temporada.",
+        }
+    if nombre == "ver_faltantes_proveedor":
+        return {
+            "proveedor": "Cementos del Valle",
+            "faltantes": [{"campo": "plazo_declarado_dias_corridos", "importancia": "necesario", "texto": "Cuánto demora"}],
+            "completo_pct": 60,
+        }
+    if nombre == "proponer_datos_proveedor":
+        return {
+            "proveedor": "Cementos del Valle",
+            "cambios": {"plazo_declarado_dias_corridos": 7, "dias_pedido": [1]},
+            "errores": [],
+            "instruccion": "Muestra la tarjeta «Esto voy a guardar». Tú no guardas: la persona aprieta Guardar o Corregir.",
+        }
+    if nombre == "ver_prueba_con_el_pasado":
+        return {"suficiente": False, "texto_insuficiente": "Faltan meses de ventas para hacer la prueba con el pasado."}
+    if nombre == "ver_ahorro":
+        return {"partes": [], "texto_falta": "Todavía no hay un cálculo: sin él no puedo estimar el ahorro."}
     return {"error": f"No existe la herramienta {nombre}."}
