@@ -141,6 +141,10 @@ class Configuracion:
     """Elegido por Claude, ajustable: nunca más de este múltiplo del mes de mayor venta (o lo que cubra E + L + R)."""
     tope_cobertura_dias_corridos: int = 90
     """Pedido del fundador: nunca más de 90 días corridos de stock cuando llega el pedido."""
+    frecuencia_min_dias_habiles: float = 1.0
+    """Elegido por Claude, ajustable: la frecuencia óptima no pide más seguido que esto (confianza T3)."""
+    frecuencia_max_dias_habiles: float = 40.0
+    """Elegido por Claude, ajustable: ni más espaciado que esto, para no chocar con el tope de 90 días corridos (~63 hábiles)."""
 
 
 @dataclass(frozen=True)

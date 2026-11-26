@@ -65,6 +65,8 @@ class Proveedor:
     plazos_observados: Mapping[str, Sequence[float]] = field(default_factory=dict)
     """Sucursal → LT_oc de sus OC con recepciones, en días hábiles de esa sucursal."""
     edades_abiertas: Mapping[str, Sequence[int]] = field(default_factory=dict)
+    envios_oc: Mapping[str, Sequence[date]] = field(default_factory=dict)
+    """Sucursal → fechas de envío de sus OC de los últimos 6 meses: la frecuencia con que se le pide de verdad (confianza T3)."""
 
 
 @dataclass(frozen=True)
