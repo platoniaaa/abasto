@@ -31,6 +31,12 @@ export function TablaModelos({
   confirmar?: boolean;
 }) {
   const varios = vista.n_productos > 1;
+  // Con un producto, la persona puede escribir cuántas unidades quiere mantener; si no, queda el mínimo de la vista previa.
+  const minimoVista = vista.filas
+    .map((f) => f.opciones.find((o) => o.modo === "minimo_fijo")?.minimo_fijo)
+    .filter((m): m is number => m != null);
+  const opcionMinimo = vista.opciones.find((o) => o.modo === "minimo_fijo");
+  const pedirMinimo = !varios && opcionMinimo != null && !opcionMinimo.todas_bloqueadas;
   return (
     <form action={elegirModelo.bind(null, productoIds, destino, tabla)} className="form-col" aria-label="Cambiar modelo">
       <p className="sec sin-margen">{vista.leyenda}</p>
@@ -80,6 +86,18 @@ export function TablaModelos({
         </table>
       </div>
       <p className="sec sin-margen">{vista.pie}</p>
+      {pedirMinimo && (
+        <div className="campo">
+          <label htmlFor="modelo-minimo">Si eliges mínimo fijo: cuántas unidades quieres tener (opcional)</label>
+          <input
+            id="modelo-minimo"
+            name="minimo_fijo"
+            inputMode="decimal"
+            maxLength={20}
+            placeholder={minimoVista.length > 0 ? `Si lo dejas en blanco: ${num(Math.max(...minimoVista), 0)} u` : "Unidades"}
+          />
+        </div>
+      )}
       <div className="campo">
         <label htmlFor="modelo-motivo">Motivo (opcional)</label>
         <input id="modelo-motivo" name="motivo" maxLength={300} placeholder="Por qué lo cambias" />

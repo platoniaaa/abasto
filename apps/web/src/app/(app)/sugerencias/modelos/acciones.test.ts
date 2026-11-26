@@ -36,8 +36,18 @@ describe("elegirModelo", () => {
     expect(llamarApi).toHaveBeenCalledWith("/api/v1/modelos/elegir", {
       metodo: "POST",
       cuerpo: { alcance: "producto", producto_ids: ["p1"], modo: "minimo_fijo", motivo: "exhibición", confirmar_cobertura: false },
+      idempotencia: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     expect(redirect).toHaveBeenCalledWith(`/sugerencias/s1?ok=${new URLSearchParams({ ok: mensaje }).toString().slice(3)}`);
+  });
+
+  it("manda las unidades del mínimo que escribió la persona solo con el mínimo fijo, y una clave nueva cada vez", async () => {
+    llamarApi.mockResolvedValue({ ok: true, datos: { cambiadas: 1, mensaje: "Listo" } });
+    await expect(elegirModelo(["p1"], "/sugerencias/s1", null, formulario({ modo: "minimo_fijo", minimo_fijo: " 1.000 " }))).rejects.toThrow();
+    await expect(elegirModelo(["p1"], "/sugerencias/s1", null, formulario({ modo: "periodico", minimo_fijo: "12" }))).rejects.toThrow();
+    expect(llamarApi.mock.calls[0][1].cuerpo.minimo_fijo).toBe("1.000");
+    expect(llamarApi.mock.calls[1][1].cuerpo).not.toHaveProperty("minimo_fijo");
+    expect(llamarApi.mock.calls[0][1].idempotencia).not.toBe(llamarApi.mock.calls[1][1].idempotencia);
   });
 
   it("volver al de Abasto manda modo nulo", async () => {

@@ -4757,6 +4757,8 @@ export interface components {
              * @default false
              */
             confirmar_cobertura: boolean;
+            /** Minimo Fijo */
+            minimo_fijo?: number | string | null;
             /** Modo */
             modo: ("periodico" | "minimo_maximo" | "minimo_fijo" | "contra_pedido" | "no_comprar") | null;
             /** Motivo */
@@ -9514,7 +9516,9 @@ export interface operations {
     elegir_modelo_api_v1_modelos_elegir_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

@@ -27,6 +27,9 @@ export type Detalle = { sugerencia: Sugerencia; ventas: { mes: string; unidades:
 
 const SEMAFORO: Record<string, string> = { verde: "verde (confiable)", amarillo: "amarillo (revisar)", rojo: "rojo (provisional)" };
 const fechaCorta = (iso: string) => iso.split("-").reverse().join("-");
+/** Los motivos y lo que escribe la persona ya son frases: se juntan sin repetir el punto. */
+const sinPuntoFinal = (texto: string) => texto.trim().replace(/\.+$/, "");
+const minusculaInicial = (texto: string) => texto.charAt(0).toLowerCase() + texto.slice(1);
 
 /** «¿Por qué esta cantidad?» (confianza T4): el modelo, la fórmula en símbolos y con los números del producto, y los datos. */
 function PorQue({ d }: { d: Detalle }) {
@@ -39,7 +42,7 @@ function PorQue({ d }: { d: Detalle }) {
       <p>{s.motivo_texto}</p>
       {s.modo && <p className="sin-margen">Modelo: <strong>{TEXTO_MODO[s.modo] ?? s.modo}</strong></p>}
       {d.modelo_elegido_por_ti && d.politica_elegida && (
-        <p className="aviso info">Este modelo lo elegiste tú el {fechaCorta(d.politica_elegida.fecha)}. Motivo: {d.politica_elegida.motivo}.</p>
+        <p className="aviso info">Este modelo lo elegiste tú el {fechaCorta(d.politica_elegida.fecha)}. Motivo: {sinPuntoFinal(d.politica_elegida.motivo)}.</p>
       )}
       {d.formula && (
         <>
@@ -57,8 +60,8 @@ function PorQue({ d }: { d: Detalle }) {
             <li>Plazo: {num(du.plazo_dias_habiles, 1)} días hábiles ({du.fuente_plazo_texto}).</li>
             <li>En bodega: {du.stock === null ? "sin dato" : `${num(du.stock, 0)} u`} · en camino: {num(du.transito, 0)} u · vendido por entregar: {num(du.comprometido, 0)} u.</li>
             <li>
-              Confianza: {SEMAFORO[du.semaforo] ?? du.semaforo}
-              {du.semaforo_motivos.length > 0 && ` (falta ${du.semaforo_motivos.map((m) => m.toLowerCase()).join(", ")})`}.
+              Confianza: {SEMAFORO[du.semaforo] ?? du.semaforo}.
+              {du.semaforo_motivos.length > 0 && ` Ojo: ${du.semaforo_motivos.map((m) => minusculaInicial(sinPuntoFinal(m))).join("; ")}.`}
             </li>
           </ul>
         </>

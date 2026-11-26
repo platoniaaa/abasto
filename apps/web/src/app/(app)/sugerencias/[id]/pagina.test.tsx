@@ -28,7 +28,7 @@ const DETALLE: Detalle = {
   datos_usados: {
     meses_ventas: 14, dias_ventas: 430, banda_historia: "verde", plazo_dias_habiles: 7, fuente_plazo: "declarado",
     fuente_plazo_texto: "el plazo que declaraste", n_recepciones_plazo: 0, stock: 30, transito: 0, comprometido: 2,
-    semaforo: "amarillo", semaforo_motivos: ["HISTORIA"],
+    semaforo: "amarillo", semaforo_motivos: ["Tienes pocos meses de historia", "Uso el plazo que declaraste"],
   },
   explicacion_pasos: [],
   modelo_elegido_por_ti: false,
@@ -67,7 +67,7 @@ describe("/sugerencias/[id]", () => {
     for (const texto of [
       "¿Por qué esta cantidad?", "Modelo: <strong>Reposición periódica</strong>", "Q = S − IP;  S = d·(E + R + L) + SS",
       "Q = 60 − 30 = 30 → 36 u. (caja de 12, mínimo 24)", "Datos que usé", "14 meses de ventas (430 días).",
-      "Plazo: 7 días hábiles (el plazo que declaraste).", "vendido por entregar: 2 u.", "amarillo (revisar) (falta historia)",
+      "Plazo: 7 días hábiles (el plazo que declaraste).", "vendido por entregar: 2 u.", "Confianza: amarillo (revisar). Ojo: tienes pocos meses de historia; uso el plazo que declaraste.",
       "Abasto sugiere, tú decides: nada se pide sin tu aprobación.", "Paso a paso", "Datos: 4 meses.", "Cambiar modelo",
     ]) {
       expect(html).toContain(texto);
@@ -79,6 +79,10 @@ describe("/sugerencias/[id]", () => {
   it("si el modelo lo eligió la persona, dice cuándo y por qué", async () => {
     const html = await pagina({ modelo_elegido_por_ti: true, politica_elegida: { fecha: "2026-11-25", motivo: "lo pido por encargo" } });
     expect(html).toContain("Este modelo lo elegiste tú el 25-11-2026. Motivo: lo pido por encargo.");
+    const porDefecto = { fecha: "2026-11-25", motivo: "Elegiste el modelo mínimo fijo viendo la vista previa." };
+    const conPunto = await pagina({ modelo_elegido_por_ti: true, politica_elegida: porDefecto });
+    expect(conPunto).toContain("Motivo: Elegiste el modelo mínimo fijo viendo la vista previa.</p>");
+    expect(conPunto).not.toContain("previa..");
   });
 
   it("en una corrida vieja pide recalcular", async () => {
@@ -103,6 +107,7 @@ describe("/sugerencias/[id]", () => {
     expect(html).toContain('<input type="radio" disabled="" required="" name="modo" value="no_comprar"/>');
     expect(html).not.toContain("Sí, quiero mantener ese stock igual");
     expect(await pagina({}, { modelos: "1", confirmar: "1" })).toContain("Sí, quiero mantener ese stock igual");
+    expect(html).toContain('name="minimo_fijo"'); // un producto: la persona puede escribir las unidades del mínimo
   });
 
   it("sin permiso de editar el motor no ofrece cambiar el modelo", async () => {

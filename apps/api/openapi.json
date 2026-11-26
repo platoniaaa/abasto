@@ -3047,6 +3047,21 @@
             "title": "Confirmar Cobertura",
             "type": "boolean"
           },
+          "minimo_fijo": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimo Fijo"
+          },
           "modo": {
             "anyOf": [
               {
@@ -13885,6 +13900,24 @@
       "post": {
         "description": "Guarda el modelo que eligió la persona como su regla (origen `usuario`, con auditoría), o vuelve al de Abasto.",
         "operationId": "elegir_modelo_api_v1_modelos_elegir_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

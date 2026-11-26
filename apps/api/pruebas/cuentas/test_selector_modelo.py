@@ -1,12 +1,14 @@
 """«¿Por qué esta cantidad?» y el selector de modelo con vista previa por HTTP (confianza T4), con el caso A1."""
 
+from datetime import date
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
 import pytest
 from cuentas.test_configuracion_motor import _empresa, _fila, _post
-from cuentas.test_flujo_compra import _calcular
+from cuentas.test_flujo_compra import _calcular, _subir, _xlsx
+from cuentas.test_historia_minima_api import AYER, _dias
 
 PIE = "Sin contar el mínimo de compra del proveedor ni traslados entre sucursales."
 
@@ -185,3 +187,91 @@ def test_grupo_por_proveedor_y_validaciones(cuentas: Any) -> None:
     malo = _post(cuentas, cab, "modelos/vista_previa", {"alcance": "segmento", "segmento": "nada"})
     assert malo.status_code == 422
     assert _post(cuentas, cab, "modelos/vista_previa", {"producto_ids": []}).status_code == 422
+
+
+def _empresa_roja(cuentas: Any, nombre: str) -> tuple[UUID, dict[str, str]]:
+    """R1 con 2 meses de ventas (rojo) y un proveedor que tarda 40 días: el mínimo de un intervalo de venta pasa los topes."""
+    admin = cuentas.persona(f"{nombre.lower().replace(' ', '')}@abasto.test")
+    empresa = cuentas.empresa(admin, nombre)
+    cab = cuentas.cabeceras(admin, empresa)
+    columnas = ["Código proveedor", "Razón social", "Lead time", "MOQ", "Múltiplo"]
+    proveedores = _xlsx(columnas, [["PV1", "Proveedor Lejos", 40, 1, 1]])
+    assert _subir(cuentas, cab, "proveedores", proveedores)["aceptada"]
+    productos = [["R1", "Producto R", 1000, "PV1"], ["N1", "Producto N", 1000, "PV1"]]
+    assert _subir(cuentas, cab, "productos", _xlsx(["SKU", "Glosa", "Costo", "Proveedor"], productos))["aceptada"]
+    ventas = [["R1", "", d, 2] for d in _dias(date(2026, 1, 1))] + [["N1", "", d, 2] for d in _dias(date(2026, 3, 9))]
+    assert _subir(cuentas, cab, "ventas", _xlsx(["Producto", "Local", "Fecha", "Unidades"], ventas))["aceptada"]
+    stock = _xlsx(["Producto", "Existencia", "Fecha"], [["R1", 0, AYER], ["N1", 0, AYER]])
+    assert _subir(cuentas, cab, "stock", stock)["aceptada"]
+    _calcular(cuentas, cab)
+    return empresa, cab
+
+
+@pytest.mark.bd
+def test_en_rojo_el_minimo_que_calcula_abasto_queda_bajo_los_topes_y_la_corrida_tambien(cuentas: Any) -> None:
+    """Revisión T4: con poca historia y plazo largo, elegir «mínimo fijo» sin escribir las unidades no se salta los topes."""
+    empresa, cab = _empresa_roja(cuentas, "Roja Uno")
+    r1 = _fila(cuentas, cab, "R1")
+    assert (r1["banda_historia"], r1["es_referencial"]) == ("rojo", True)
+    tope = r1["tope_unidades"]
+    assert tope is not None and tope > 0
+    producto = _producto(cuentas, empresa, "R1")
+    v = _vista(cuentas, cab, {"producto_ids": [producto]})
+    minimo = next(o for o in v["filas"][0]["opciones"] if o["modo"] == "minimo_fijo")
+    assert minimo["es_provisional"] and minimo["minimo_fijo"] <= tope and minimo["sugerido"] <= tope
+    assert "topes de seguridad" in minimo["nota"]
+    r = _elegir(cuentas, cab, {"producto_ids": [producto], "modo": "minimo_fijo"})
+    assert r.status_code == 200, r.text
+    assert "lo calculé con tu venta de hoy" in r.json()["mensaje"]
+    revisar = cuentas.valor(
+        "SELECT revisar_en IS NOT NULL FROM abasto.politica_asignada WHERE empresa_id = %(e)s AND eliminado_en IS NULL", e=empresa
+    )
+    assert revisar is True  # el mínimo lo calculó Abasto: queda con fecha para revisarlo
+    _calcular(cuentas, cab)
+    despues = _fila(cuentas, cab, "R1")
+    assert despues["modo"] == "minimo_fijo" and despues["sugerido"] == minimo["sugerido"] <= tope
+
+
+@pytest.mark.bd
+def test_minimo_escrito_por_la_persona_se_guarda_tal_cual_y_volver_lo_borra(cuentas: Any) -> None:
+    empresa, cab = _empresa_roja(cuentas, "Roja Dos")
+    producto = _producto(cuentas, empresa, "R1")
+    cuerpo = {"producto_ids": [producto], "modo": "minimo_fijo", "minimo_fijo": "12", "confirmar_cobertura": True}
+    r = _elegir(cuentas, cab, cuerpo)
+    assert r.status_code == 200, r.text
+    assert "lo calculé" not in r.json()["mensaje"]
+    (p,) = _politicas(cuentas, empresa)
+    assert (p.modo, float(p.minimo_fijo)) == ("minimo_fijo", 12.0)
+    # Volver al de Abasto borra la regla: el mínimo era de ese modelo y no queda para reusarlo.
+    assert _elegir(cuentas, cab, {"producto_ids": [producto], "modo": None}).status_code == 200
+    assert [x.borrada for x in _politicas(cuentas, empresa)] == [True]
+    malo = _elegir(cuentas, cab, {"producto_ids": [producto], "modo": "periodico", "minimo_fijo": "12"})
+    assert malo.status_code == 422
+
+
+@pytest.mark.bd
+def test_sin_datos_no_sugiere_y_no_deja_elegir_un_minimo_que_no_es_tuyo(cuentas: Any) -> None:
+    empresa, cab = _empresa_roja(cuentas, "Sin Datos Uno")
+    n1 = _fila(cuentas, cab, "N1")
+    assert n1["banda_historia"] == "sin_datos"
+    producto = _producto(cuentas, empresa, "N1")
+    v = _vista(cuentas, cab, {"producto_ids": [producto]})
+    assert all(o["sugerido"] == 0 and o["monto_clp"] == 0 for o in v["opciones"])
+    minimo = next(o for o in v["opciones"] if o["modo"] == "minimo_fijo")
+    assert minimo["todas_bloqueadas"] and "escribe tú cuántas unidades" in minimo["bloqueado"]
+    r = _elegir(cuentas, cab, {"producto_ids": [producto], "modo": "minimo_fijo"})
+    assert r.status_code == 422 and _politicas(cuentas, empresa) == []
+
+
+@pytest.mark.bd
+def test_en_un_grupo_el_producto_con_regla_propia_no_cambia(cuentas: Any) -> None:
+    empresa, cab = _empresa_roja(cuentas, "Grupo Dos")
+    propia = {"alcance": "producto", "producto_codigo": "R1", "modo": "contra_pedido", "motivo": "por encargo"}
+    assert _post(cuentas, cab, "politicas", propia).status_code == 201
+    proveedor = str(cuentas.valor("SELECT id FROM abasto.proveedor WHERE empresa_id = %(e)s", e=empresa))
+    v = _vista(cuentas, cab, {"alcance": "proveedor", "proveedor_id": proveedor})
+    periodico = next(o for o in v["opciones"] if o["modo"] == "periodico")
+    assert periodico["bloqueado"] is not None and "propia regla" in periodico["bloqueado"]
+    r = _elegir(cuentas, cab, {"alcance": "proveedor", "proveedor_id": proveedor, "modo": "periodico"})
+    assert r.status_code == 200, r.text
+    assert "salvo 1 que sigue como estaba" in r.json()["mensaje"]

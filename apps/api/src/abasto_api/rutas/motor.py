@@ -328,6 +328,8 @@ class EleccionModelo(SeleccionModelos):
     """`null`: volver al modelo que elige Abasto."""
     motivo: Annotated[str | None, Field(max_length=300)] = None
     confirmar_cobertura: bool = False
+    minimo_fijo: Annotated[Decimal | None, Field(gt=0, max_digits=14, decimal_places=4), _NUMERO] = None
+    """Con `minimo_fijo` y un producto: las unidades que escribe la persona. Sin ellas, las de la vista previa."""
 
 
 class OpcionModeloSalida(BaseModel):
@@ -392,10 +394,17 @@ async def vista_previa_modelos(solicitud: Request, cuerpo: SeleccionModelos) -> 
 
 
 @enrutador.post("/modelos/elegir", response_model=EleccionSalida, dependencies=_EDITAR)
-async def elegir_modelo(solicitud: Request, cuerpo: EleccionModelo) -> EleccionSalida:
+async def elegir_modelo(
+    solicitud: Request, _clave: Annotated[ClaveRegistrada, Depends(_control)], cuerpo: EleccionModelo
+) -> EleccionSalida:
     """Guarda el modelo que eligió la persona como su regla (origen `usuario`, con auditoría), o vuelve al de Abasto."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         datos = await modelos.elegir_modelo(
-            sesion, _seleccion(cuerpo), cuerpo.modo, cuerpo.motivo, confirmar_cobertura=cuerpo.confirmar_cobertura
+            sesion,
+            _seleccion(cuerpo),
+            cuerpo.modo,
+            cuerpo.motivo,
+            confirmar_cobertura=cuerpo.confirmar_cobertura,
+            minimo_fijo=cuerpo.minimo_fijo,
         )
     return EleccionSalida(**datos)

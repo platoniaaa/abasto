@@ -5,12 +5,16 @@
   el monto y los días de cobertura. Abasto calcula: todos los números salen de `abasto_motor.vista_modelos`.
 - `elegir_modelo` guarda la decisión de la persona en `politica_asignada` (origen `usuario`, con auditoría) por las rutas de
   `politicas`: si ya hay una regla de ese alcance, solo cambia el modo y conserva nivel de servicio, piso, mínimo fijo y
-  revisión. Volver al del motor deja el modo en blanco, o borra la regla si no le queda nada fijado.
+  revisión. Volver al del motor deja el modo en blanco, o borra la regla si no le queda nada fijado; el mínimo fijo era de ese
+  modelo, así que al volver se borra también.
+- Mínimo fijo: la persona puede escribir las unidades. Si no, se guarda el que mostró la vista previa; cuando lo calculó Abasto
+  (no es su mínimo ni su piso) queda bajo los topes de seguridad y con fecha de revisión (`minimo_fijo_revision_dias_corridos`).
 """
 
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 from uuid import UUID
@@ -19,8 +23,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.compras import hilos, motor_entrada, politicas, servicio
+from abasto_api.compras.configuracion_motor import completos
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_motor.arbol import TEXTO_MODO
+from abasto_motor.explicacion import n as numero_es
 from abasto_motor.reposicion import Parametros
 from abasto_motor.vista_modelos import LIMITE_PRODUCTOS, MODOS, PIE_VISTA_PREVIA, OpcionModelo, VistaFila, vista_previa
 
@@ -33,8 +39,8 @@ def motivo_por_defecto(modo: str | None) -> str:
     return TEXTO_VOLVER if modo is None else f"Elegiste el modelo {TEXTO_MODO[modo]} viendo la vista previa."
 
 
-def confirmacion(modo: str | None, alcance: Alcance, n: int) -> str:
-    """El texto que confirma la elección (spec T4)."""
+def confirmacion(modo: str | None, alcance: Alcance, n: int, sin_cambio: int = 0) -> str:
+    """El texto que confirma la elección (spec T4). `sin_cambio`: en un grupo, los productos que siguen como estaban."""
     if modo is None:
         return "Listo: vuelve a mandar el modelo que sugiere Abasto."
     if alcance == "producto" and n == 1:
@@ -43,7 +49,11 @@ def confirmacion(modo: str | None, alcance: Alcance, n: int) -> str:
         quien = f"estos {n} productos usan"
     else:
         quien = "los productos de este proveedor usan" if alcance == "proveedor" else "los productos de este grupo usan"
-    return f"Desde ahora {quien} {TEXTO_MODO[modo]}. Queda registrado que lo decidiste tú."
+    salvo = ""
+    if sin_cambio and alcance != "producto":
+        cuantos = "1 que sigue como estaba" if sin_cambio == 1 else f"{sin_cambio} que siguen como estaban"
+        salvo = f", salvo {cuantos} (tienen su propia regla o este modelo no les aplica)"
+    return f"Desde ahora {quien} {TEXTO_MODO[modo]}{salvo}. Queda registrado que lo decidiste tú."
 
 
 @dataclass(frozen=True)
@@ -209,23 +219,46 @@ _POLITICA_DEL_ALCANCE = text(
 )
 
 
-def _minimo_de(filas: list[VistaFila], producto: str, indice: int) -> Decimal | None:
-    """Las unidades de mínimo fijo que mostró la vista previa: con varias sucursales, la mayor (no deja corta a ninguna)."""
-    valores = [f.opciones[indice].minimo_fijo for f in filas if f.producto_id == producto]
-    numeros = [v for v in valores if v is not None]
-    return Decimal(str(max(numeros))) if numeros else None
+def _minimo_de(filas: list[VistaFila], producto: str, indice: int) -> tuple[Decimal | None, bool]:
+    """Las unidades de mínimo fijo que mostró la vista previa (con varias sucursales, la mayor: no deja corta a ninguna) y si
+    las calculó Abasto."""
+    opciones = [f.opciones[indice] for f in filas if f.producto_id == producto]
+    numeros = [o.minimo_fijo for o in opciones if o.minimo_fijo is not None]
+    calculado = any(o.minimo_lo_calcula_abasto for o in opciones)
+    return (Decimal(str(max(numeros))) if numeros else None), calculado
+
+
+async def _revisar_minimo_en(sesion: AsyncSession) -> datetime:
+    vigente = await motor_entrada.configuracion_vigente(sesion)
+    dias = int(completos(None if vigente is None else vigente[1]).get("minimo_fijo_revision_dias_corridos", 90))
+    return datetime.now(UTC) + timedelta(days=dias)
 
 
 async def elegir_modelo(
-    sesion: AsyncSession, s: Seleccion, modo: str | None, motivo: str | None, *, confirmar_cobertura: bool = False
+    sesion: AsyncSession,
+    s: Seleccion,
+    modo: str | None,
+    motivo: str | None,
+    *,
+    confirmar_cobertura: bool = False,
+    minimo_fijo: Decimal | None = None,
 ) -> dict[str, Any]:
-    """Guarda el modelo que eligió la persona (o vuelve al del motor con `modo=None`), todo en la transacción de la ruta."""
+    """Guarda el modelo que eligió la persona (o vuelve al del motor con `modo=None`), todo en la transacción de la ruta.
+
+    `minimo_fijo`: las unidades que escribió la persona (solo con el modelo mínimo fijo, producto por producto).
+    """
     if modo is not None and modo not in MODOS:
         raise _error("Ese modelo no existe.")
+    if minimo_fijo is not None and (modo != "minimo_fijo" or s.alcance != "producto"):
+        raise _error("Las unidades del mínimo van solo con el modelo mínimo fijo, producto por producto.")
+    if minimo_fijo is not None and minimo_fijo <= 0:
+        raise _error("El mínimo fijo debe ser mayor que cero.")
     codigos = await _comprobar(sesion, s)
     texto = (motivo or "").strip() or motivo_por_defecto(modo)
     filas: list[VistaFila] = []
     omitidos: set[str] = set()
+    sin_cambio = 0
+    calculados: list[Decimal] = []
     if modo is not None:
         filas, _ = await _filas(sesion, s)
         indice = MODOS.index(modo)
@@ -237,6 +270,7 @@ async def elegir_modelo(
             raise _error(str(next(iter(bloqueadas.values()))[0].bloqueado))
         # En una selección de varios, el producto al que el modelo no aplica (p. ej. descontinuado) queda como estaba.
         omitidos = set(bloqueadas) if s.alcance == "producto" else set()
+        sin_cambio = len(bloqueadas)
     objetivos: list[dict[str, Any]]
     if s.alcance == "producto":
         objetivos = [{"producto": p, "proveedor": None, "segmento": None, "codigo": codigos[p]} for p in sorted(codigos)]
@@ -255,16 +289,26 @@ async def elegir_modelo(
                 {"alcance": s.alcance, "producto": o["producto"], "proveedor": o["proveedor"], "segmento": o["segmento"]},
             )
         ).first()
-        minimo = None
-        if modo == "minimo_fijo" and (actual is None or not actual.minimo_fijo):
-            minimo = _minimo_de(filas, str(o["producto"]), MODOS.index(modo))
+        minimo = minimo_fijo
+        revisar_en = None
+        if modo == "minimo_fijo" and minimo is None and (actual is None or not actual.minimo_fijo):
+            minimo, calculado = _minimo_de(filas, str(o["producto"]), MODOS.index(modo))
+            if calculado and minimo is not None:
+                # No lo fijó la persona: queda bajo los topes de hoy y con fecha para revisarlo cuando cambie la venta.
+                revisar_en = await _revisar_minimo_en(sesion)
+                calculados.append(minimo)
         if modo is None:
             if actual is None or actual.modo is None:
                 continue
-            if actual.csl_objetivo is None and actual.piso is None and actual.minimo_fijo is None:
+            # El mínimo fijo es de ese modelo: al volver al de Abasto no queda guardado para reusarlo más adelante.
+            sin_minimo = actual.modo == "minimo_fijo" or actual.minimo_fijo is None
+            if actual.csl_objetivo is None and actual.piso is None and sin_minimo:
                 await politicas.borrar(sesion, actual.id, int(actual.revision))
             else:
-                await politicas.cambiar(sesion, actual.id, int(actual.revision), {"modo": None, "motivo": texto})
+                volver: dict[str, Any] = {"modo": None, "motivo": texto}
+                if actual.modo == "minimo_fijo":
+                    volver["minimo_fijo"] = None
+                await politicas.cambiar(sesion, actual.id, int(actual.revision), volver)
             cambiadas += 1
             continue
         if actual is None:
@@ -275,6 +319,7 @@ async def elegir_modelo(
                 segmento_codigo=o["segmento"],
                 modo=modo,
                 minimo_fijo=minimo,
+                revisar_en=revisar_en,
                 motivo=texto,
                 confirmar_cobertura=confirmar_cobertura,
             )
@@ -283,6 +328,8 @@ async def elegir_modelo(
             cambios: dict[str, Any] = {"modo": modo, "motivo": texto, "confirmar_cobertura": confirmar_cobertura}
             if minimo is not None:
                 cambios["minimo_fijo"] = minimo
+            if revisar_en is not None:
+                cambios["revisar_en"] = revisar_en
             # La persona ve en la vista previa lo que cubre el piso o el mínimo que queda: si pasa la alerta, lo confirma.
             if s.alcance == "producto" and not confirmar_cobertura:
                 d = politicas.DatosPolitica(
@@ -291,4 +338,9 @@ async def elegir_modelo(
                 await politicas.revisar_cobertura(sesion, o["producto"], None, d)
             await politicas.cambiar(sesion, actual.id, int(actual.revision), cambios)
         cambiadas += 1
-    return {"cambiadas": cambiadas, "mensaje": confirmacion(modo, s.alcance, len(objetivos) - len(omitidos))}
+    mensaje = confirmacion(modo, s.alcance, len(objetivos) - len(omitidos), sin_cambio)
+    if len(calculados) == 1:
+        mensaje += f" El mínimo de {numero_es(float(calculados[0]))} u. lo calculé con tu venta de hoy: revísalo si cambia."
+    elif calculados:
+        mensaje += " Los mínimos los calculé con tu venta de hoy: revísalos si cambia la venta."
+    return {"cambiadas": cambiadas, "mensaje": mensaje}
