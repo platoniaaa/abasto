@@ -153,6 +153,10 @@ class Configuracion:
     """Elegido por Claude, ajustable: con fotos en menos de esta parte de los días hábiles no cuento los días sin stock reales."""
     simulacion_max_productos: int = 300
     """Elegido por Claude, ajustable: cuántos productos × sucursal (A y B por valor) simula como máximo la prueba."""
+    ahorro_minutos_por_producto: float = 2.0
+    """Elegido por Claude, ajustable: minutos que toma revisar a mano un producto para decidir cuánto pedir (T6)."""
+    ahorro_minutos_por_pedido: float = 15.0
+    """Elegido por Claude, ajustable: minutos que toma armar a mano un pedido a un proveedor (T6)."""
 
 
 @dataclass(frozen=True)
