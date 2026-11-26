@@ -3169,6 +3169,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/simulacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Simulacion
+         * @description «Si hubieras seguido a Abasto los últimos 3 meses»: la política simulada con las ventas reales, sin guardar nada.
+         */
+        get: operations["ver_simulacion_api_v1_simulacion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/solicitudes_plan_pago": {
         parameters: {
             query?: never;
@@ -6216,6 +6236,39 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** ProductoSimulacion */
+        ProductoSimulacion: {
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Dias Quiebre Abasto */
+            dias_quiebre_abasto: number;
+            /** Dias Quiebre Real */
+            dias_quiebre_real: number | null;
+            /** Evaluable */
+            evaluable: boolean;
+            /** Inmovilizado Abasto Clp */
+            inmovilizado_abasto_clp: number;
+            /** Inmovilizado Real Clp */
+            inmovilizado_real_clp: number | null;
+            /** Motivo No Evaluable */
+            motivo_no_evaluable: string | null;
+            /** Pedidos Abasto */
+            pedidos_abasto: number;
+            /** Pedidos Reales */
+            pedidos_reales: number | null;
+            /** Producto Id */
+            producto_id: string;
+            /** Sucursal */
+            sucursal: string | null;
+            /** Sucursal Id */
+            sucursal_id: string;
+            /** Texto No Evaluable */
+            texto_no_evaluable: string | null;
+            /** Venta Perdida Abasto Unidades */
+            venta_perdida_abasto_unidades: number;
+        };
         /**
          * PropuestaProveedor
          * @description La tarjeta «Esto voy a guardar en {proveedor}» que deja `proponer_datos_proveedor` (confianza T3). Nada se guarda hasta
@@ -6652,6 +6705,55 @@ export interface components {
             proveedor_id?: string | null;
             /** Segmento */
             segmento?: string | null;
+        };
+        /** SimulacionSalida */
+        SimulacionSalida: {
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /** Destacados */
+            destacados: components["schemas"]["ProductoSimulacion"][];
+            /** Dias Quiebre Abasto */
+            dias_quiebre_abasto: number;
+            /** Dias Quiebre Real */
+            dias_quiebre_real: number;
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /** Inmovilizado Abasto Clp */
+            inmovilizado_abasto_clp: number;
+            /** Inmovilizado Real Clp */
+            inmovilizado_real_clp: number;
+            /** Meses */
+            meses: number;
+            /** N Comparables Inmovilizado */
+            n_comparables_inmovilizado: number;
+            /** N Comparables Quiebre */
+            n_comparables_quiebre: number;
+            /** N Evaluables */
+            n_evaluables: number;
+            /** N Total */
+            n_total: number;
+            /** No Evaluables */
+            no_evaluables: components["schemas"]["ProductoSimulacion"][];
+            /** Nota */
+            nota: string;
+            /** Pedidos Abasto */
+            pedidos_abasto: number;
+            /** Pedidos Reales */
+            pedidos_reales: number | null;
+            /** Suficiente */
+            suficiente: boolean;
+            /** Texto Insuficiente */
+            texto_insuficiente: string | null;
+            /** Texto Sin Pedidos */
+            texto_sin_pedidos: string | null;
+            /** Titulo */
+            titulo: string;
         };
         /** SolicitarEliminacion */
         SolicitarEliminacion: {
@@ -12556,6 +12658,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaSesion"];
+                };
+            };
+        };
+    };
+    ver_simulacion_api_v1_simulacion_get: {
+        parameters: {
+            query?: {
+                meses?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
