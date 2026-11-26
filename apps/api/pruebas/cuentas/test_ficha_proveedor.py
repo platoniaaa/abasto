@@ -69,7 +69,7 @@ def test_ficha_con_faltantes_y_frecuencia_sin_costo_de_pedir(cuentas: Any) -> No
     assert campos == {
         "dias_pedido": "necesario",
         "canal": "necesario",
-        "monto_minimo": "util",  # 0 de partida y la ficha nunca se editó
+        "monto_minimo": "util",  # 0 de partida: nadie lo ha dicho
         "costo_pedir": "util",
         "contacto": "util",
         "dias_despacho": "util",
@@ -101,6 +101,8 @@ def test_patch_valida_guarda_y_audita_con_origen_sin_datos_personales(cuentas: A
         {"costo_pedir_clp": -1},
         {"monto_minimo_clp": None},
         {"canal_pedido": "whatsapp"},
+        {"cada_dias_habiles": 2.5},  # el motor pide en días hábiles enteros
+        {"cada_dias_habiles": 0},
     ):
         r = _patch(cuentas, cab, proveedor, ficha["revision"], malo)
         assert r.status_code == 422, (malo, r.text)
@@ -120,13 +122,20 @@ def test_patch_valida_guarda_y_audita_con_origen_sin_datos_personales(cuentas: A
     nueva = r.json()
     assert nueva["revision"] == ficha["revision"] + 1 and r.headers["ETag"] == f'"{nueva["revision"]}"'
     assert (nueva["dias_pedido"], nueva["dias_despacho"], nueva["forma_envio"]) == ([1, 4], [2], "retiro")
-    assert nueva["costo_pedir_clp"] == 10000 and nueva["faltantes"] == [] and nueva["completo_pct"] == 100
+    assert nueva["costo_pedir_clp"] == 10000
+    # Editar otros datos no da por respondido el monto mínimo: el 0 de partida sigue pidiéndose.
+    assert [f["campo"] for f in nueva["faltantes"]] == ["monto_minimo"]
+    r = _patch(cuentas, cab, proveedor, nueva["revision"], {"monto_minimo_clp": 0})
+    assert r.status_code == 200, r.text
+    nueva = r.json()
+    assert nueva["revision"] == ficha["revision"] + 2 and nueva["monto_minimo_clp"] == 0
+    assert nueva["faltantes"] == [] and nueva["completo_pct"] == 100
     assert cuentas.valor("SELECT costo_flete_clp FROM abasto.proveedor WHERE id = %(p)s", p=proveedor) == 10000
     # Con costo de pedir el motor calcula la frecuencia; la fórmula con números sale del motor.
     fr = nueva["frecuencia"]
     assert fr["estado"] == "ok" and fr["revision_optima_dias_habiles"] > 0 and fr["ahorro_anual_clp"] >= 0
     assert "$10.000" in fr["formula_con_numeros"] and fr["revision_actual_dias_habiles"] is not None
-    (fila,) = [a for a in cuentas.auditoria(empresa) if a.accion == "proveedor.cambiado"]
+    fila, _monto = [a for a in cuentas.auditoria(empresa) if a.accion == "proveedor.cambiado"]
     assert fila.detalle == {"origen": "abastin_confirmado"}
     assert fila.despues["tiene_contacto_nombre"] is True and fila.antes["tiene_contacto_nombre"] is False
     texto = json.dumps([fila.antes, fila.despues], ensure_ascii=False)
@@ -240,10 +249,28 @@ def test_planilla_con_costo_de_pedir_y_contacto(cuentas: Any) -> None:
         "WHERE empresa_id = %(e)s",
         e=empresa,
     ) == (8000, "Beto Demo", "+56 2 2345 6789", [2, 4], "retiro")
+    # Sin columna de monto mínimo, el 0 de partida sigue sin responder.
+    assert "monto_minimo" in [f["campo"] for f in _ficha(cuentas, cab, _id(cuentas, empresa))["faltantes"]]
     # Una planilla sin esas columnas no borra lo que había.
     sin = _xlsx(["Código proveedor", "Nombre", "Plazo"], [["PV1", "Proveedor Uno", 9]])
     assert _subir(cuentas, cab, "proveedores", sin)["aceptada"]
     assert cuentas.valor("SELECT costo_flete_clp FROM abasto.proveedor WHERE empresa_id = %(e)s", e=empresa) == 8000
+
+
+@pytest.mark.bd
+def test_planilla_con_columna_contacto_y_monto_minimo_cero(cuentas: Any) -> None:
+    """«Contacto» es el nombre de contacto (no el correo); un 0 en «Monto mínimo» responde «sin monto mínimo»."""
+    empresa, cab = _empresa(cuentas, "Ficha Contacto", "fichacontacto@abasto.test")
+    planilla = _xlsx(
+        ["Código proveedor", "Nombre", "Plazo", "Contacto", "Correo", "Monto mínimo"],
+        [["PV1", "Proveedor Uno", 9, "Beto Demo", "pedidos@proveedor-uno.test", 0]],
+    )
+    assert _subir(cuentas, cab, "proveedores", planilla)["aceptada"]
+    assert cuentas.fila(
+        "SELECT contacto_nombre, correo_pedidos, monto_minimo_respondido FROM abasto.proveedor WHERE empresa_id = %(e)s",
+        e=empresa,
+    ) == ("Beto Demo", "pedidos@proveedor-uno.test", True)
+    assert "monto_minimo" not in [f["campo"] for f in _ficha(cuentas, cab, _id(cuentas, empresa))["faltantes"]]
 
 
 @pytest.mark.bd
@@ -278,7 +305,8 @@ def test_abastin_propone_datos_del_proveedor_sin_escribir(cuentas: Any) -> None:
     assert guardado.status_code == 200 and guardado.json()["plazo_declarado_dias_corridos"] == 7
     _falso(cuentas, "ver_faltantes_proveedor", {"proveedor_id": str(proveedor)})
     faltan = json.loads(cuentas.cliente.post("/api/v1/abastin/mensajes", json=pregunta, headers=cab).json()["texto"])
-    assert [f["campo"] for f in faltan["faltantes"]] == ["canal", "contacto", "dias_despacho"]
+    # Nadie dijo el monto mínimo: guardar otros datos no lo da por respondido.
+    assert [f["campo"] for f in faltan["faltantes"]] == ["canal", "monto_minimo", "contacto", "dias_despacho"]
 
 
 @pytest.mark.bd

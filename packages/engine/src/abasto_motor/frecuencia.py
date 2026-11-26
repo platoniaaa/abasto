@@ -32,6 +32,8 @@ FORMULA: Final = "R* = √(2·K / (h·V)) × H;  C(R) = K·H/R + h·V·R/(2·H)"
 DIAS_HABILES_SEMANA: Final = 5
 ENVIOS_OC_DIAS: Final = 182
 """Ventana de las OC enviadas con que se mide cada cuánto se pide hoy (6 meses)."""
+BANDAS_DEBILES: Final = frozenset({"sin_datos", "rojo"})
+"""Historia de ventas de T1 que no alcanza para un valor anual firme: menos de 1 mes, o en rojo."""
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,8 @@ class EntradaFrecuencia:
     dias_pedido: tuple[int, ...]
     vida_util_min_dias_habiles: float | None = None
     """La menor vida útil (en días hábiles) de sus productos perecibles: R no pasa de la mitad."""
+    provisional: bool = False
+    """El valor anual sale sobre todo de productos con poca historia de ventas (banda `sin_datos` o `rojo` de T1)."""
 
 
 @dataclass(frozen=True)
@@ -69,6 +73,11 @@ class Frecuencia:
     valor_anual_clp: float = 0.0
     costo_pedir_clp: float | None = None
     ciclo_minimo_dias_habiles: float | None = None
+    vida_util_limita: bool = False
+    """Con el ritmo de los días de pedido no se alcanza a pedir dentro de la mitad de la vida útil de sus perecibles: la
+    frecuencia que da es la más seguida que se puede, y la pantalla lo avisa."""
+    provisional: bool = False
+    """El valor anual (y con él el óptimo y el ahorro) sale sobre todo de productos con poca historia: es provisional."""
 
 
 def costo_anual(k: float, h: float, v: float, dias_anio: float, revision: float) -> float:
@@ -102,7 +111,7 @@ def _vacia(e: EntradaFrecuencia, estado: str) -> Frecuencia:
     return Frecuencia(
         e.proveedor_id, e.sucursal_id, estado, None, None, None, None, None, FORMULA, "",
         revision_actual_dias_habiles=e.revision_actual_dias_habiles, valor_anual_clp=e.valor_anual_clp,
-        costo_pedir_clp=e.costo_pedir_clp, ciclo_minimo_dias_habiles=e.ciclo_minimo_dias_habiles,
+        costo_pedir_clp=e.costo_pedir_clp, ciclo_minimo_dias_habiles=e.ciclo_minimo_dias_habiles, provisional=e.provisional,
     )  # fmt: skip
 
 
@@ -115,6 +124,8 @@ def frecuencia_optima(e: EntradaFrecuencia, cfg: Configuracion) -> Frecuencia:
     k, h, v, dias = e.costo_pedir_clp, e.costo_mantener_anual, e.valor_anual_clp, e.dias_habiles_anio
     libro = math.sqrt(2 * k / (h * v)) * dias
     optima = _ajustar(libro, e, cfg)
+    # El piso del ritmo (solo los lunes = cada 5) puede pasar la mitad de la vida útil: se avisa en vez de esconderlo.
+    vida_util_limita = bool(e.vida_util_min_dias_habiles) and optima > (e.vida_util_min_dias_habiles or 0.0) / 2 + 1e-9
     costo_optimo = costo_anual(k, h, v, dias, optima)
     actual = e.revision_actual_dias_habiles if e.revision_actual_dias_habiles and e.revision_actual_dias_habiles > 0 else None
     costo_actual = None if actual is None else costo_anual(k, h, v, dias, actual)
@@ -143,6 +154,8 @@ def frecuencia_optima(e: EntradaFrecuencia, cfg: Configuracion) -> Frecuencia:
         valor_anual_clp=v,
         costo_pedir_clp=k,
         ciclo_minimo_dias_habiles=e.ciclo_minimo_dias_habiles,
+        vida_util_limita=vida_util_limita,
+        provisional=e.provisional,
     )
 
 
@@ -154,11 +167,20 @@ def _revision_observada(cal: Calendario, envios: Sequence[Any]) -> float | None:
     return float(statistics.median(cal.dh(a, b) for a, b in zip(fechas, fechas[1:], strict=False)))
 
 
+def _valor(f: Mapping[str, Any], dias: float) -> float:
+    """dd × días hábiles del año × costo: lo que se le compra al año por ese producto."""
+    return float(f.get("dd") or 0.0) * dias * float(f.get("costo_compra") or f.get("costo_unitario_clp") or 0.0)
+
+
 def calcular_frecuencias(entrada: Entrada, filas: Sequence[Mapping[str, Any]]) -> list[Frecuencia]:
     """Una `Frecuencia` por proveedor × sucursal de las filas del motor, ordenadas por proveedor y sucursal.
 
-    Se llama después de `calcular` (no cambia su firma). Usa de cada fila `dd`, el costo, `h_anio`, la revisión del motor y la
-    vida útil; del proveedor, el costo de pedir, `cada_dias_habiles`, los días de pedido, el monto mínimo y las OC enviadas.
+    Se llama después de `calcular` (no cambia su firma). Usa de cada fila `dd`, el costo, `h_anio`, la revisión del motor, la
+    vida útil y la banda de historia; del proveedor, el costo de pedir, `cada_dias_habiles`, los días de pedido, el monto
+    mínimo y las OC enviadas.
+
+    El valor anual suma solo los productos con historia firme (no `sin_datos` ni `rojo`). Si no hay ninguno, suma todos; si
+    los de poca historia pesan más que los firmes, o no hay firmes, la frecuencia queda marcada `provisional`.
     """
     grupos: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
     for f in filas:
@@ -171,9 +193,10 @@ def calcular_frecuencias(entrada: Entrada, filas: Sequence[Mapping[str, Any]]) -
         prov = entrada.proveedores[prov_id]
         cal = entrada.calendarios.get(suc_id, Calendario())
         dias = float(grupo[0].get("h_anio") or cal.h_anio(d))
-        valor = sum(
-            float(f.get("dd") or 0.0) * dias * float(f.get("costo_compra") or f.get("costo_unitario_clp") or 0.0) for f in grupo
-        )
+        firme = sum(_valor(f, dias) for f in grupo if f.get("banda_historia") not in BANDAS_DEBILES)
+        debil = sum(_valor(f, dias) for f in grupo if f.get("banda_historia") in BANDAS_DEBILES)
+        valor = firme if firme > 0 else debil
+        provisional = debil > firme
         actual: float | None = float(prov.cada_dias_habiles) if prov.cada_dias_habiles else None
         if actual is None:
             desde = d - timedelta(days=ENVIOS_OC_DIAS)
@@ -194,6 +217,7 @@ def calcular_frecuencias(entrada: Entrada, filas: Sequence[Mapping[str, Any]]) -
             ciclo_minimo_dias_habiles=ciclo_minimo(valor, prov.monto_minimo_clp, dias),
             dias_pedido=tuple(sorted(prov.dias_pedido or ())),
             vida_util_min_dias_habiles=vida,
+            provisional=provisional,
         )
         salida.append(frecuencia_optima(e, cfg))
     return salida

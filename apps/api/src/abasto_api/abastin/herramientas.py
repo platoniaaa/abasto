@@ -116,7 +116,10 @@ _RESPUESTAS_PROVEEDOR: Final[dict[str, Any]] = {
     "properties": {
         "plazo_declarado_dias_corridos": {"type": "integer", "description": "Días corridos que demora en entregar."},
         "dias_pedido": {"type": "array", "items": {"type": "integer"}, "description": "Días en que se le pide, 1 = lunes."},
-        "cada_dias_habiles": {"type": "number", "description": "Cada cuántos días hábiles se le pide, si no tiene días fijos."},
+        "cada_dias_habiles": {
+            "type": "integer",
+            "description": "Cada cuántos días hábiles se le pide (entero, 1 o más), si no tiene días fijos.",
+        },
         "monto_minimo_clp": {"type": "number", "description": "Monto mínimo de compra, en pesos sin IVA; 0 si no tiene."},
         "costo_pedir_clp": {"type": "number", "description": "Lo que cuesta cada pedido: flete o ir a buscarlo, en pesos."},
         "forma_envio": {"type": "string", "enum": ["despacho", "retiro"]},

@@ -74,8 +74,8 @@ def faltantes(p: Mapping[str, Any]) -> list[Faltante]:
     if not p.get(_DATO_DEL_CANAL.get(canal, "correo_pedidos")):
         dato = {"correo": "el correo de pedidos", "whatsapp": "el WhatsApp de pedidos", "portal": "la dirección del portal"}
         salida.append(Faltante("canal", "necesario", f"Por dónde le pides: falta {dato.get(canal, dato['correo'])}."))
-    # 0 es el valor de partida («sin monto mínimo»): cuenta como dato cuando alguien ya editó la ficha o la planilla lo trajo.
-    if not p.get("monto_minimo_clp") and int(p.get("revision") or 1) <= 1:
+    # 0 es el valor de partida: cuenta como «sin monto mínimo» solo cuando alguien lo dijo (ficha, Abastín o planilla).
+    if not p.get("monto_minimo_clp") and not p.get("monto_minimo_respondido"):
         salida.append(Faltante("monto_minimo", "util", "Si tiene monto mínimo de compra."))
     if p.get("costo_flete_clp") is None:
         salida.append(Faltante("costo_pedir", "util", "Cuánto te cuesta cada pedido (el flete, o ir a buscarlo)."))
@@ -123,7 +123,8 @@ class CambioProveedor(ModeloEntrada):
     plazo_declarado_dias_corridos: Annotated[int | None, Field(ge=0, le=PLAZO_MAXIMO_DIAS)] = None
     dias_pedido: Annotated[list[int] | None, Field(max_length=7)] = None
     dias_despacho: Annotated[list[int] | None, Field(max_length=7)] = None
-    cada_dias_habiles: Annotated[Decimal | None, Field(gt=0, le=MAX_DIAS_HABILES_FRECUENCIA)] = None
+    cada_dias_habiles: Annotated[int | None, Field(ge=1, le=MAX_DIAS_HABILES_FRECUENCIA)] = None
+    """Días hábiles enteros: el motor no pide cada 2,5 días."""
     monto_minimo_clp: Annotated[Decimal | None, Field(ge=0)] = None
     moq_defecto: Annotated[Decimal | None, Field(ge=0)] = None
     multiplo_defecto: Annotated[Decimal | None, Field(gt=0)] = None
@@ -202,7 +203,9 @@ def normalizar(
         except ErrorAbasto as error:
             errores.append(error.mensaje or "Revisa ese dato.")
             continue
-        if valor != actual.get(columna):
+        # Decir «0» cuando nunca se había dicho también es un dato: deja el monto mínimo respondido.
+        primera_respuesta = columna == "monto_minimo_clp" and not actual.get("monto_minimo_respondido")
+        if valor != actual.get(columna) or primera_respuesta:
             cambios[columna] = valor
     canal = cambios.get("canal_pedido", actual.get("canal_pedido") or "correo")
     if {"canal_pedido", *_DATO_DEL_CANAL.values()} & cambios.keys():
@@ -242,7 +245,7 @@ _PROVEEDOR: Final = text(
     """
     SELECT id, revision, codigo, nombre, contacto_nombre, contacto_telefono, correo_pedidos, canal_pedido, whatsapp_pedidos,
            portal_url, plazo_declarado_dias_corridos, dias_pedido, dias_despacho, cada_dias_habiles, monto_minimo_clp,
-           moq_defecto, multiplo_defecto, forma_envio, costo_flete_clp, es_importado
+           moq_defecto, multiplo_defecto, forma_envio, costo_flete_clp, es_importado, monto_minimo_respondido
       FROM abasto.proveedor WHERE eliminado_en IS NULL AND (CAST(:id AS uuid) IS NULL OR id = :id)
      ORDER BY nombre, codigo
     """
@@ -317,7 +320,7 @@ async def frecuencias(sesion: AsyncSession, proveedor_id: UUID | None = None) ->
         text(
             """
             SELECT r.proveedor_id, r.sucursal_id, r.dd, r.costo_unitario_clp, r.revision_dias_habiles,
-                   p.vida_util_dias_corridos
+                   p.vida_util_dias_corridos, r.banda_historia
               FROM abasto.resultado_motor r JOIN abasto.producto p ON p.id = r.producto_id
              WHERE r.corrida_id = :c AND r.proveedor_id IS NOT NULL
                AND (CAST(:p AS uuid) IS NULL OR r.proveedor_id = :p)
@@ -345,6 +348,7 @@ async def frecuencias(sesion: AsyncSession, proveedor_id: UUID | None = None) ->
                 "revision_dias_habiles": float(f.revision_dias_habiles) if f.revision_dias_habiles else None,
                 "revision_por_defecto": not (prov.cada_dias_habiles or prov.dias_pedido),
                 "vida_util_dias_corridos": f.vida_util_dias_corridos,
+                "banda_historia": f.banda_historia,
             }
         )
     entrada = Entrada(corrida.fecha_corte, [], provs, cals, None, configuracion=cfg)
@@ -379,6 +383,8 @@ async def cambiar(sesion: AsyncSession, proveedor_id: UUID, revision: int, cambi
     asignaciones = ", ".join(
         f"{c} = CAST(:{c} AS smallint[])" if c in ("dias_pedido", "dias_despacho") else f"{c} = :{c}" for c in cambios
     )
+    if "monto_minimo_clp" in cambios:
+        asignaciones += ", monto_minimo_respondido = true"
     await sesion.execute(text(f"UPDATE abasto.proveedor SET {asignaciones} WHERE id = :id"), {"id": proveedor_id, **cambios})  # noqa: S608 -- columnas de la lista fija
     await registrar_auditoria(
         sesion,

@@ -73,6 +73,8 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
     whatsapp_pedidos: Mapped[str | None] = mapped_column(Text)
     portal_url: Mapped[str | None] = mapped_column(Text)
     monto_minimo_clp: Mapped[Decimal] = mapped_column(MONTO_CLP, server_default=text("0"))
+    monto_minimo_respondido: Mapped[bool] = mapped_column(server_default=text("false"))
+    """Alguien dijo el monto mínimo, aunque sea 0 («sin monto mínimo»); sin esto, 0 es el valor de partida (confianza T3)."""
     costo_flete_clp: Mapped[Decimal | None] = mapped_column(
         MONTO_CLP, comment="Costo de pedir: flete o costo de ir a buscar, por pedido. Lo ingresa la persona."
     )

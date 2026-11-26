@@ -238,3 +238,28 @@ def test_calcular_frecuencias_ordena_por_proveedor_y_sucursal() -> None:
     )
     filas = [_fila("a", 1, 1, proveedor_id="w"), _fila("b", 1, 1, sucursal_id="t"), _fila("c", 1, 1)]
     assert [(f.proveedor_id, f.sucursal_id) for f in calcular_frecuencias(entrada, filas)] == [("v", "s"), ("v", "t"), ("w", "s")]
+
+
+def test_el_ritmo_de_pedido_que_pasa_la_mitad_de_la_vida_util_se_avisa() -> None:
+    # Solo los lunes (cada 5) y vida útil de 6 días hábiles (tope 3): no se puede pedir más seguido que cada 5.
+    f = frecuencia_optima(replace(LIBRO, dias_pedido=(1,), vida_util_min_dias_habiles=6.0), CFG)
+    assert f.revision_optima_dias_habiles == 5.0 and f.vida_util_limita is True
+    # Si el ritmo cabe en la mitad de la vida útil, no hay aviso.
+    assert frecuencia_optima(replace(LIBRO, vida_util_min_dias_habiles=24.0), CFG).vida_util_limita is False
+    assert frecuencia_optima(LIBRO, CFG).vida_util_limita is False
+
+
+def test_el_valor_anual_deja_fuera_la_historia_debil() -> None:
+    entrada = _entrada(costo_flete_clp=10_000.0, cada_dias_habiles=5)
+    firme = [_fila("a", 40.0, 600.0, banda_historia="verde"), _fila("b", 8.0, 1500.0, banda_historia="amarillo")]
+    debil = [_fila("c", 100.0, 1000.0, banda_historia="rojo"), _fila("d", 50.0, 1000.0, banda_historia="sin_datos")]
+    # Firmes = 9.000.000 al año; los de poca historia (37.500.000) no entran y, como pesan más, queda provisional.
+    (f,) = calcular_frecuencias(entrada, firme + debil)
+    assert math.isclose(f.valor_anual_clp, 9_000_000.0) and f.provisional is True
+    # Solo con historia firme no es provisional.
+    (f,) = calcular_frecuencias(entrada, firme)
+    assert math.isclose(f.valor_anual_clp, 9_000_000.0) and f.provisional is False
+    # Sin ningún producto firme se usa todo, marcado provisional.
+    (f,) = calcular_frecuencias(entrada, debil)
+    assert math.isclose(f.valor_anual_clp, 37_500_000.0) and f.provisional is True
+    assert f.revision_optima_dias_habiles is not None

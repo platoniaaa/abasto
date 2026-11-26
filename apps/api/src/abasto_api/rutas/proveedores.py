@@ -57,6 +57,10 @@ class FrecuenciaSalida(BaseModel):
     ciclo_minimo_dias_habiles: float | None
     formula: str
     formula_con_numeros: str
+    vida_util_limita: bool = False
+    """Con sus días de pedido no se alcanza a pedir dentro de la mitad de la vida útil de sus perecibles."""
+    provisional: bool = False
+    """El valor anual sale sobre todo de productos con poca historia de ventas (menos de 1 mes, o en rojo)."""
     aviso: str = servicio.TEXTO_PROXIMO_CALCULO
 
 

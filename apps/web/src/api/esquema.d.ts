@@ -4092,7 +4092,7 @@ export interface components {
          */
         CambioProveedor: {
             /** Cada Dias Habiles */
-            cada_dias_habiles?: number | string | null;
+            cada_dias_habiles?: number | null;
             /** Canal Pedido */
             canal_pedido?: ("correo" | "whatsapp" | "portal") | null;
             /** Contacto Nombre */
@@ -5118,6 +5118,11 @@ export interface components {
             formula_con_numeros: string;
             /** Pedidos Al Anio Optimo */
             pedidos_al_anio_optimo: number | null;
+            /**
+             * Provisional
+             * @default false
+             */
+            provisional: boolean;
             /** Revision Actual Dias Habiles */
             revision_actual_dias_habiles: number | null;
             /** Revision Libro Dias Habiles */
@@ -5126,6 +5131,11 @@ export interface components {
             revision_optima_dias_habiles: number | null;
             /** Valor Anual Clp */
             valor_anual_clp: number;
+            /**
+             * Vida Util Limita
+             * @default false
+             */
+            vida_util_limita: boolean;
         };
         /**
          * FuncionesPlan

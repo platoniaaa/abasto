@@ -12,7 +12,8 @@ REVISION = "e4a6c8e0f2b3"
 ANTERIOR = "d3f5b7c9e1a2"
 _COLUMNAS = (
     "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'abasto' AND table_name = 'proveedor' "
-    "AND column_name IN ('contacto_nombre', 'contacto_telefono', 'dias_despacho', 'forma_envio') ORDER BY column_name"
+    "AND column_name IN ('contacto_nombre', 'contacto_telefono', 'dias_despacho', 'forma_envio', 'monto_minimo_respondido') "
+    "ORDER BY column_name"
 )
 _COMENTARIO = "SELECT col_description('abasto.proveedor'::regclass, attnum) FROM pg_attribute WHERE attrelid = 'abasto.proveedor'::regclass AND attname = 'costo_flete_clp'"  # noqa: E501
 _EMPRESA = "00000000-0000-0000-0000-0000000000e1"
@@ -37,6 +38,7 @@ def test_ficha_de_proveedor_sube_valida_y_baja(base_vacia) -> None:
             ("contacto_telefono", "text"),
             ("dias_despacho", "ARRAY"),
             ("forma_envio", "text"),
+            ("monto_minimo_respondido", "boolean"),
         ]
         assert con.execute(_COMENTARIO).fetchone() == (
             "Costo de pedir: flete o costo de ir a buscar, por pedido. Lo ingresa la persona.",
@@ -48,6 +50,8 @@ def test_ficha_de_proveedor_sube_valida_y_baja(base_vacia) -> None:
             )
             con.execute("INSERT INTO abasto.empresa (id, nombre_fantasia) VALUES (%s, 'Ferretería Demo')", (_EMPRESA,))
             _proveedor(con, "P1")  # todas nulas: lo que hace main
+            fila = con.execute("SELECT monto_minimo_respondido FROM abasto.proveedor WHERE codigo = 'P1'").fetchone()
+            assert fila == (False,)  # el 0 de partida no es una respuesta
             _proveedor(
                 con, "P2", contacto_nombre="Ana Demo", contacto_telefono="+56 9 1234 5678", dias_despacho=[2, 4],
                 forma_envio="retiro",

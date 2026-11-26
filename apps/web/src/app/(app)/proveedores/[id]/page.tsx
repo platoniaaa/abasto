@@ -6,7 +6,7 @@ import { clp, num } from "../../../../lib/flujo";
 import { puedo } from "../../../../lib/rol";
 import { aceptarFrecuencia, asociarProducto, cambiarProducto, guardarFicha, quitarProducto } from "../acciones";
 import { CompletarConAbastin } from "../CompletarConAbastin";
-import { DIAS, type Ficha, textoFaltantes, textoFrecuencia } from "../ficha";
+import { DIAS, type Ficha, TEXTO_VIDA_UTIL, textoFaltantes, textoFrecuencia } from "../ficha";
 
 function Dias({ nombre, elegidos, editar }: { nombre: string; elegidos: number[] | null; editar: boolean }) {
   return (
@@ -44,7 +44,7 @@ export default async function FichaProveedor({
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   const f = r.datos;
   const fr = f.frecuencia;
-  const textoFr = textoFrecuencia(fr);
+  const textoFr = textoFrecuencia(fr, f.costo_pedir_clp);
   const guardar = guardarFicha.bind(null, f.id, f.revision);
   const necesarios = f.faltantes.filter((x) => x.importancia === "necesario");
   const utiles = f.faltantes.filter((x) => x.importancia === "util");
@@ -83,11 +83,12 @@ export default async function FichaProveedor({
         </section>
       )}
 
-      {f.en_plan && textoFr && fr && (
+      {f.en_plan && textoFr && (
         <section className="tarjeta" aria-labelledby="frecuencia">
           <h2 id="frecuencia">Cada cuánto conviene pedir</h2>
           <p>{textoFr}</p>
-          {fr.revision_optima_dias_habiles !== null && (
+          {fr?.vida_util_limita && <p className="sec">{TEXTO_VIDA_UTIL}</p>}
+          {fr && fr.revision_optima_dias_habiles !== null && (
             <>
               {editar && fr.revision_optima_dias_habiles !== fr.revision_actual_dias_habiles && (
                 <form action={aceptarFrecuencia.bind(null, f.id, f.revision)}>
@@ -148,7 +149,7 @@ export default async function FichaProveedor({
             <Dias nombre="dias_pedido" elegidos={f.dias_pedido} editar={editar} />
           </fieldset>
           <Campo id="cada" etiqueta="O cada cuántos días hábiles le pides" ayuda="Déjalo vacío si le pides los días de arriba.">
-            <input id="cada" name="cada_dias_habiles" inputMode="decimal" defaultValue={f.cada_dias_habiles ?? ""} disabled={!editar} />
+            <input id="cada" name="cada_dias_habiles" inputMode="numeric" defaultValue={f.cada_dias_habiles ?? ""} disabled={!editar} />
           </Campo>
           <fieldset>
             <legend>Días en que despacha</legend>

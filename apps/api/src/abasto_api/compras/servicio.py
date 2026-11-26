@@ -217,6 +217,7 @@ async def _condiciones_de_pedido(sesion: AsyncSession, filas: list[dict[str, Any
             """
             UPDATE abasto.proveedor p SET
                 monto_minimo_clp = coalesce(t.monto, p.monto_minimo_clp),
+                monto_minimo_respondido = p.monto_minimo_respondido OR t.monto IS NOT NULL,
                 dias_pedido = CASE WHEN t.con_dias THEN CAST(t.dias AS smallint[]) ELSE p.dias_pedido END,
                 cada_dias_habiles = CASE WHEN t.con_dias THEN t.cada ELSE p.cada_dias_habiles END
               FROM unnest(CAST(:codigos AS text[]), CAST(:montos AS numeric[]), CAST(:con_dias AS boolean[]),

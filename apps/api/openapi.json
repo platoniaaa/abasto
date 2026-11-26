@@ -1083,12 +1083,9 @@
           "cada_dias_habiles": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
                 "maximum": 60.0,
-                "type": "number"
-              },
-              {
-                "type": "string"
+                "minimum": 1.0,
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -4177,6 +4174,11 @@
             ],
             "title": "Pedidos Al Anio Optimo"
           },
+          "provisional": {
+            "default": false,
+            "title": "Provisional",
+            "type": "boolean"
+          },
           "revision_actual_dias_habiles": {
             "anyOf": [
               {
@@ -4213,6 +4215,11 @@
           "valor_anual_clp": {
             "title": "Valor Anual Clp",
             "type": "number"
+          },
+          "vida_util_limita": {
+            "default": false,
+            "title": "Vida Util Limita",
+            "type": "boolean"
           }
         },
         "required": [

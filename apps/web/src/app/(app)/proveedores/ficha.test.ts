@@ -16,6 +16,8 @@ const FR: Frecuencia = {
   ciclo_minimo_dias_habiles: null,
   formula: "R* = √(2·K / (h·V)) × H",
   formula_con_numeros: "R* = …",
+  vida_util_limita: false,
+  provisional: false,
   aviso: "Desde tu próximo cálculo, las sugerencias usarán esta frecuencia.",
 };
 const pesos = (n: number) => "$" + n.toLocaleString("es-CL");
@@ -35,7 +37,10 @@ describe("ficha del proveedor", () => {
     expect(textoFrecuencia(sinActual)).toContain("conviene pedir cada 20 días hábiles");
     expect(textoFrecuencia({ ...FR, ahorro_anual_clp: 0 })).toContain("ya estás pidiendo cada cuánto conviene");
     expect(textoFrecuencia({ ...FR, estado: "sin_compras" })).toBeNull();
-    expect(textoFrecuencia(null)).toBeNull();
+    expect(textoFrecuencia(null)).toBe("Pon tu costo de pedir y te digo cada cuánto conviene pedir.");
+    expect(textoFrecuencia(null, 15000)).toBeNull();
+    expect(textoFrecuencia({ ...FR, provisional: true })).toContain("al año (es provisional: sale de pocos meses de ventas).");
+    expect(textoFrecuencia({ ...sinActual, provisional: true })).toContain("días hábiles (es provisional");
   });
 
   it("arma el cuerpo del PATCH: vacío borra, números a la chilena y los días marcados", () => {
@@ -69,6 +74,7 @@ describe("ficha del proveedor", () => {
     expect(valorLegible("plazo_declarado_dias_corridos", 7)).toBe("7 días corridos");
     expect(valorLegible("dias_pedido", [1, 4])).toBe("Lun, Jue");
     expect(valorLegible("costo_pedir_clp", 12000)).toBe(pesos(12000));
+    expect(valorLegible("monto_minimo_clp", 0)).toBe("Sin monto mínimo");
     expect(valorLegible("forma_envio", "retiro")).toBe("Lo vas a buscar");
     expect(valorLegible("contacto_nombre", null)).toBe("Sin dato");
   });

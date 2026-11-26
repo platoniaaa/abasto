@@ -512,7 +512,9 @@ peajes). Abasto no puede calcularlo: si lo pones, te digo cada cuánto conviene 
 ### Indicador de datos faltantes
 Función pura en API `compras/proveedores.py::faltantes(p) -> list[Faltante]` con `Faltante(campo, importancia: "necesario" |
 "util", texto)`. Necesarios: plazo, días de pedido o cada cuántos días, canal con su dato (correo/WhatsApp/portal). Útiles:
-monto mínimo, costo de pedir, contacto, días de despacho, forma de envío. Puntaje `completo_pct` = necesarios×2 + útiles,
+monto mínimo, costo de pedir, contacto, días de despacho, forma de envío. El monto mínimo en 0 (valor de partida) cuenta
+como dato solo con `proveedor.monto_minimo_respondido = true`, que se marca cuando alguien lo dice en la ficha, con Abastín
+o en la planilla (aunque sea 0, «sin monto mínimo»); editar otros datos no lo marca. Puntaje `completo_pct` = necesarios×2 + útiles,
 normalizado a 0–100. Texto en lista: `Faltan {n} datos` / `Completo`.
 
 ### Frecuencia óptima (motor, función pura)
@@ -553,7 +555,12 @@ def frecuencia_optima(e: EntradaFrecuencia, cfg: Configuracion) -> Frecuencia: .
   supera la mitad de la menor vida útil (`vida_util_dias_corridos`, en hábiles) de los productos del proveedor que la tengan
   (perecibles); redondeo al ritmo de
   `dias_pedido` (si pide lunes y jueves, R se redondea a múltiplos de los intervalos posibles 2,5 / 5 / 10…; regla simple:
-  múltiplo de `5 / len(dias_pedido)` días hábiles).
+  múltiplo de `5 / len(dias_pedido)` días hábiles). No se pide más seguido que ese ritmo: si el ritmo pasa la mitad de la
+  vida útil (p. ej. solo los lunes y 6 días hábiles de vida útil), queda el ritmo y `vida_util_limita = true` (la ficha lo
+  avisa).
+- Valor anual `V`: solo productos con historia firme de T1 (banda distinta de `sin_datos` y `rojo`). Sin ninguno firme se
+  usan todos. Si los de poca historia pesan más que los firmes (o no hay firmes), `provisional = true` y la ficha dice
+  `(es provisional: sale de pocos meses de ventas)` junto al ahorro.
 - Costo anual con revisión R: `C(R) = K·(H/R) + h·V·R/(2H)` (H = días hábiles del año, R en días hábiles).
 - Sin `K` → `estado="falta_costo_pedir"` y sin números (la pantalla lo pide). Sin compras → `"sin_compras"`.
 - Consolidación: si dos proveedores comparten `forma_envio='retiro'` y dirección no se modela, **no** se consolida entre
@@ -570,9 +577,10 @@ def frecuencia_optima(e: EntradaFrecuencia, cfg: Configuracion) -> Frecuencia: .
   `frecuencia: Frecuencia | None` + `productos: list[ProductoDeProveedor]` (id, código, nombre, moq, múltiplo, es_principal)).
 - `PATCH /api/v1/proveedores/{id}` con `CambioProveedor` (todos opcionales; validaciones: plazo 0–365, días 1–7 sin repetir,
   montos ≥ 0, teléfono formato chileno flexible, `forma_envio` en la lista) + `origen: Literal["persona","abastin_confirmado"]`
-  + `revision: int` obligatoria (la columna `proveedor.revision` existe): si no coincide, 409 `CONFLICTO` con
-  `Alguien cambió este proveedor mientras tanto. Revisa los datos nuevos.` (la tarjeta de Abastín puede ser vieja). Incrementa
-  `revision`. Permiso `proveedores.editar`. Auditoría `proveedor.cambiar` con antes/después y origen.
+  + la revisión en `If-Match` (convención RF-API-006 del repo; sin él, 428): si no coincide, 412 `REVISION_DESACTUALIZADA`
+  con `Alguien cambió este proveedor mientras tanto. Revisa los datos nuevos.` (la tarjeta de Abastín puede ser vieja).
+  Incrementa `revision`. Permiso `proveedores.editar`. Auditoría `proveedor.cambiado` con antes/después y origen.
+  `cada_dias_habiles` es entero de 1 a 60 (el motor pide en días hábiles enteros).
 - `POST /api/v1/proveedores/{id}/frecuencia/aceptar` (con `revision`) → guarda `cada_dias_habiles = revision_optima`
   (redondeado), auditoría `proveedor.frecuencia_aceptada`.
 - `PATCH /api/v1/proveedores/{id}/productos/{producto_id}` (moq, múltiplo, es_principal, con `revision` de
@@ -580,7 +588,8 @@ def frecuencia_optima(e: EntradaFrecuencia, cfg: Configuracion) -> Frecuencia: .
   `uq_producto_proveedor_principal`).
 - "Productos que provee": `POST /api/v1/proveedores/{id}/productos` (asociar un producto existente) y
   `POST /api/v1/proveedores/{id}/productos/{producto_id}/quitar` (borrado lógico con `eliminado_en`; si era principal, el
-  producto queda sin principal y la pantalla lo avisa). Auditoría `producto_proveedor.asociar` / `producto_proveedor.quitar`.
+  producto queda sin principal y la pantalla lo avisa). Auditoría `producto_proveedor.asociado` / `producto_proveedor.quitado` / `producto_proveedor.cambiado` (en
+  participio, como las acciones existentes).
 - `GET /api/v1/proveedores` agrega `completo_pct` y `n_faltantes`.
 - `compras/planillas.py` planilla "proveedores": columnas opcionales nuevas `costo_pedir`, `contacto`, `telefono`,
   `dias_despacho`, `forma_envio` (las viejas siguen igual).
@@ -618,7 +627,8 @@ def frecuencia_optima(e: EntradaFrecuencia, cfg: Configuracion) -> Frecuencia: .
 ### Migración T3 (`e4a6c8e0f2b3_ficha_de_proveedor`)
 - `abasto.proveedor` ADD `contacto_nombre text NULL CHECK (char_length ≤ 120)`, `contacto_telefono text NULL CHECK
   (char_length ≤ 30)`, `dias_despacho smallint[] NULL CHECK (dias_despacho <@ ARRAY[1,2,3,4,5,6,7]::smallint[])`,
-  `forma_envio text NULL CHECK (forma_envio IN ('despacho','retiro'))`.
+  `forma_envio text NULL CHECK (forma_envio IN ('despacho','retiro'))`, `monto_minimo_respondido boolean NOT NULL DEFAULT
+  false` (true de entrada donde `monto_minimo_clp > 0`).
 - `COMMENT ON COLUMN abasto.proveedor.costo_flete_clp IS 'Costo de pedir: flete o costo de ir a buscar, por pedido. Lo ingresa
   la persona.'`
 - Acciones de auditoría nuevas solo en `auditoria/acciones.py`: en la BD `ck_auditoria_accion_valida` es una expresión
@@ -629,7 +639,7 @@ def frecuencia_optima(e: EntradaFrecuencia, cfg: Configuracion) -> Frecuencia: .
 - `packages/engine/pruebas/test_frecuencia.py`: caso de libro (K=10.000, V=12.000.000, h=0,25, H=250 → R* = √(20.000 / 3.000.000) año ≈ 0,0816 año ≈ 20,4 días hábiles);
   `C(R*) ≤ C(R)` para R en una grilla; respeta ciclo mínimo, máximo 40 y la mitad de la vida útil; sin K →
   `falta_costo_pedir`; ahorro nunca negativo; fórmula con números coincide con los valores; pureza (sin BD).
-- API `apps/api/pruebas/cuentas/test_ficha_proveedor.py`: PATCH valida y audita con origen; PATCH con `revision` vieja → 409
+- API `apps/api/pruebas/cuentas/test_ficha_proveedor.py`: PATCH valida y audita con origen; PATCH con `revision` vieja → 412
   sin cambiar nada; cambiar principal desmarca al anterior; quitar producto es lógico; aceptar frecuencia cambia
   `cada_dias_habiles`; `faltantes` correcto; Abastín `proponer_datos_proveedor` **no** cambia la BD (comparar antes/después);
   planilla con `costo_pedir` llena `costo_flete_clp`.

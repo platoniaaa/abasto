@@ -22,6 +22,8 @@ export type Frecuencia = {
   ciclo_minimo_dias_habiles: number | null;
   formula: string;
   formula_con_numeros: string;
+  vida_util_limita: boolean;
+  provisional: boolean;
   aviso: string;
 };
 
@@ -89,18 +91,28 @@ export function textoDias(dias: number[] | null): string {
 }
 
 /** El bloque «Cada cuánto conviene pedir» en palabras. `null` si no hay qué decir (sin compras en el cálculo). */
-export function textoFrecuencia(fr: Frecuencia | null): string | null {
-  if (fr === null || fr.estado === "sin_compras") return null;
-  if (fr.estado === "falta_costo_pedir" || fr.revision_optima_dias_habiles === null) return "Pon tu costo de pedir y te digo cada cuánto conviene pedir.";
+const PROVISIONAL = " (es provisional: sale de pocos meses de ventas)";
+const FALTA_COSTO_PEDIR = "Pon tu costo de pedir y te digo cada cuánto conviene pedir.";
+
+export function textoFrecuencia(fr: Frecuencia | null, costoPedir: number | null = null): string | null {
+  // Sin corrida del motor no hay frecuencia, pero si falta el costo de pedir igual se pide (empresa nueva).
+  if (fr === null) return costoPedir === null ? FALTA_COSTO_PEDIR : null;
+  if (fr.estado === "sin_compras") return null;
+  if (fr.estado === "falta_costo_pedir" || fr.revision_optima_dias_habiles === null) return FALTA_COSTO_PEDIR;
   const optimo = num(fr.revision_optima_dias_habiles, 1);
   const k = clp(fr.costo_pedir_clp ?? 0);
   if (fr.revision_actual_dias_habiles === null || fr.ahorro_anual_clp === null) {
-    return `Con un costo de pedir de ${k}, conviene pedir cada ${optimo} días hábiles.`;
+    return `Con un costo de pedir de ${k}, conviene pedir cada ${optimo} días hábiles${fr.provisional ? PROVISIONAL : ""}.`;
   }
   const actual = num(fr.revision_actual_dias_habiles, 1);
   if (fr.ahorro_anual_clp <= 0) return `Hoy pides cada ${actual} días hábiles. Con un costo de pedir de ${k}, ya estás pidiendo cada cuánto conviene.`;
-  return `Hoy pides cada ${actual} días hábiles. Con un costo de pedir de ${k}, conviene cada ${optimo}. Ahorrarías unos ${clp(fr.ahorro_anual_clp)} al año.`;
+  const ahorro = `Ahorrarías unos ${clp(fr.ahorro_anual_clp)} al año${fr.provisional ? PROVISIONAL : ""}.`;
+  return `Hoy pides cada ${actual} días hábiles. Con un costo de pedir de ${k}, conviene cada ${optimo}. ${ahorro}`;
 }
+
+/** El aviso cuando, por los días en que toma pedidos, no se alcanza a pedir antes de la mitad de la vida útil. */
+export const TEXTO_VIDA_UTIL =
+  "Ojo: con los días en que le pides, no alcanzas a pedir antes de la mitad de la vida útil de sus productos que vencen. Pide justo lo necesario.";
 
 const ENTEROS = ["plazo_declarado_dias_corridos"] as const;
 const NUMEROS_OBLIGATORIOS = ["monto_minimo_clp", "moq_defecto", "multiplo_defecto"] as const;
@@ -166,6 +178,7 @@ export function valorLegible(campo: string, valor: unknown): string {
   if (campo === "dias_pedido" || campo === "dias_despacho") return textoDias(valor as number[]);
   if (campo === "plazo_declarado_dias_corridos") return `${num(Number(valor), 0)} días corridos`;
   if (campo === "cada_dias_habiles") return `${num(Number(valor), 1)} días hábiles`;
+  if (campo === "monto_minimo_clp" && Number(valor) === 0) return "Sin monto mínimo";
   if (campo === "monto_minimo_clp" || campo === "costo_pedir_clp") return clp(Number(valor));
   if (campo === "forma_envio") return valor === "retiro" ? "Lo vas a buscar" : "Te lo despachan";
   if (typeof valor === "boolean") return valor ? "Sí" : "No";

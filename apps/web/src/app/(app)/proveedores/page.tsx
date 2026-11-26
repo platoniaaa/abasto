@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
+import { puedo } from "../../../lib/rol";
 import { clp } from "../../../lib/flujo";
 import type { CanalPedido } from "../abastin/tipos";
 import { CompletarConAbastin } from "./CompletarConAbastin";
@@ -28,7 +29,7 @@ const CANALES: Record<CanalPedido, string> = { correo: "Correo", whatsapp: "What
 /** Los proveedores con lo que le falta a su ficha (confianza T3). Cada uno se completa en su ficha o con ayuda de Abastín. */
 export default async function Proveedores({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { error, ok } = await searchParams;
-  const r = await llamarApi<Proveedor[]>("/api/v1/proveedores");
+  const [r, editar] = await Promise.all([llamarApi<Proveedor[]>("/api/v1/proveedores"), puedo("proveedores.editar")]);
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   const fuera = r.datos.filter((p) => !p.en_plan).length;
   return (
@@ -72,7 +73,7 @@ export default async function Proveedores({ searchParams }: { searchParams: Prom
                   <td>
                     <div className="acciones-fila">
                       <Link className="btn sec2 peq" href={`/proveedores/${p.id}`}>Ver ficha</Link>
-                      {p.en_plan && (p.n_faltantes ?? 0) > 0 && <CompletarConAbastin id={p.id} nombre={p.nombre} />}
+                      {editar && p.en_plan && (p.n_faltantes ?? 0) > 0 && <CompletarConAbastin id={p.id} nombre={p.nombre} />}
                     </div>
                   </td>
                 </tr>

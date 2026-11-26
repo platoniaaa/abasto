@@ -23,6 +23,8 @@ const FR: Frecuencia = {
   ciclo_minimo_dias_habiles: null,
   formula: "R* = √(2·K / (h·V)) × H;  C(R) = K·H/R + h·V·R/(2·H)",
   formula_con_numeros: "R* = √(2·$10.000 / (0,25·$12.000.000)) × 250 = 20,4 días hábiles",
+  vida_util_limita: false,
+  provisional: false,
   aviso: "Desde tu próximo cálculo, las sugerencias usarán esta frecuencia.",
 };
 
@@ -93,6 +95,19 @@ describe("/proveedores/[id]", () => {
     const html = await pagina({ costo_pedir_clp: null, frecuencia: { ...FR, estado: "falta_costo_pedir", revision_optima_dias_habiles: null, ahorro_anual_clp: null } });
     expect(html).toContain("Pon tu costo de pedir y te digo cada cuánto conviene pedir.");
     expect(html).not.toContain("Usar esta frecuencia");
+  });
+
+  it("si los días de pedido no alcanzan para la vida útil, lo avisa", async () => {
+    const html = await pagina({ frecuencia: { ...FR, vida_util_limita: true } });
+    expect(html).toContain("no alcanzas a pedir antes de la mitad de la vida útil");
+    expect(await pagina({})).not.toContain("no alcanzas a pedir");
+  });
+
+  it("empresa nueva sin corrida del motor ni costo de pedir: igual pide el costo de pedir", async () => {
+    const html = await pagina({ costo_pedir_clp: null, frecuencia: null });
+    expect(html).toContain("Pon tu costo de pedir y te digo cada cuánto conviene pedir.");
+    expect(html).not.toContain("Usar esta frecuencia");
+    expect(html).not.toContain("¿Por qué?");
   });
 
   it("fuera del plan gratis: avisa y no muestra la frecuencia ni la ayuda de Abastín", async () => {
