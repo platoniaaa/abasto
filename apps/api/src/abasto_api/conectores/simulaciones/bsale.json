@@ -11,6 +11,7 @@
       {"id": 102, "description": "", "code": "MAR-010", "barCode": "", "state": 0, "product": {"id": 12, "name": "Martillo carpintero"}},
       {"id": 103, "description": "negra", "code": "", "barCode": "7800000000013", "state": 0, "product": {"id": 13, "name": "Cinta aisladora"}}
     ]}},
+    {"metodo": "GET", "ruta": "/v1/variants.json", "consulta": {"state": "1"}, "cuerpo": {"count": 0, "limit": 50, "offset": 0, "items": []}},
     {"metodo": "GET", "ruta": "/v1/variants/101/costs.json", "cuerpo": {"averageCost": 85.5, "history": []}},
     {"metodo": "GET", "ruta": "/v1/variants/102/costs.json", "cuerpo": {"averageCost": 7990, "history": []}},
     {"metodo": "GET", "ruta": "/v1/variants/103/costs.json", "cuerpo": {"averageCost": null, "history": []}},

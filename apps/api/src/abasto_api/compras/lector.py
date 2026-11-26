@@ -535,6 +535,7 @@ def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
             continue
         if periodo >= inicio_mes_actual:
             lectura.errores.append(ErrorFila(numero, "Mes", f"El mes {periodo:%Y-%m} no ha terminado; sube solo meses cerrados."))
+            nuevas.append((numero, fila))  # sin fecha: no se guarda, pero se sabe de qué producto era
             continue
         cantidad = fila.get("cantidad")
         dias = calendar.monthrange(periodo.year, periodo.month)[1]
@@ -554,8 +555,14 @@ def leer_filas(
     columnas: list[Columna],
     limpieza: Limpieza,
     hoy: date | None = None,
+    *,
+    con_totales: bool = True,
 ) -> Lectura:
-    """Las filas bajo el encabezado, leídas con el campo de cada columna. Vacías y totales se omiten y se cuentan."""
+    """Las filas bajo el encabezado, leídas con el campo de cada columna. Vacías y totales se omiten y se cuentan.
+
+    `con_totales=False` es para filas que ya vienen estructuradas (conectores): ahí no hay filas de totales y un código que
+    empieza con «total» es un producto.
+    """
     lectura = Lectura()
     por_nombre = {c.nombre: c for c in CAMPOS[tipo]}
     asignadas = {c.posicion: por_nombre[c.campo] for c in columnas if c.campo in por_nombre}
@@ -567,7 +574,7 @@ def leer_filas(
         if all(_vacia(c) for c in fila):
             limpieza.filas_vacias += 1
             continue
-        if _es_total(fila, codigo_pos):
+        if con_totales and _es_total(fila, codigo_pos):
             limpieza.filas_totales.append(numero)
             continue
         limpia: dict[str, Any] = {}

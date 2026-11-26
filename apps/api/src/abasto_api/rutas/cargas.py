@@ -41,6 +41,10 @@ class OpcionesCarga(ModeloEntrada):
     mapeo: Annotated[dict[str, Annotated[str, Field(max_length=60)] | None], Field(max_length=500)] = Field(default_factory=dict)
     """Posición de la columna (desde 0, como texto) → campo, o nulo para "No usar esta columna"."""
     fusiones: Annotated[list[FusionEntrada], Field(max_length=500)] = Field(default_factory=list)
+    reemplazar: Literal["periodo", "pares"] | None = None
+    """Ventas: reemplazar todo el período del archivo, o solo los productos que trae."""
+    elige_reemplazo: bool = False
+    """El cliente sabe preguntar cómo reemplazar. Sin esto y sin `reemplazar`, se reemplaza solo lo que trae el archivo."""
 
 
 def _identidad(solicitud: Request) -> ContextoSolicitud:

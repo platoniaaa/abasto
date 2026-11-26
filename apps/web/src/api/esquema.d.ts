@@ -824,6 +824,10 @@ export interface paths {
         /**
          * Cargar Ventas
          * @description Sube la planilla de ventas; reemplaza el período que trae.
+         *
+         *     `reemplazar=periodo` borra lo guardado de cada sucursal entre la primera y la última fecha del archivo;
+         *     `reemplazar=pares`, solo lo de los productos que trae, entre sus fechas. Sin elegir, una carga que borraría ventas de
+         *     productos que no vienen en ella responde `CONFIRMACION_REQUERIDA` con el detalle y no guarda nada.
          */
         post: operations["cargar_ventas_api_v1_cargas_ventas_post"];
         delete?: never;
@@ -5829,6 +5833,11 @@ export interface components {
         };
         /** OpcionesCarga */
         OpcionesCarga: {
+            /**
+             * Elige Reemplazo
+             * @default false
+             */
+            elige_reemplazo: boolean;
             /** Fila Encabezado */
             fila_encabezado?: number | null;
             /** Fusiones */
@@ -5839,6 +5848,8 @@ export interface components {
             mapeo?: {
                 [key: string]: string | null;
             };
+            /** Reemplazar */
+            reemplazar?: ("periodo" | "pares") | null;
         };
         /** OrdenDetalle */
         OrdenDetalle: {
@@ -8601,7 +8612,9 @@ export interface operations {
     };
     cargar_ventas_api_v1_cargas_ventas_post: {
         parameters: {
-            query?: never;
+            query?: {
+                reemplazar?: ("periodo" | "pares") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8615,6 +8628,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CargaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

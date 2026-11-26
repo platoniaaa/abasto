@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Final
+from typing import Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import text
@@ -394,20 +394,228 @@ async def _resolver_hechos(sesion: AsyncSession, lectura: Lectura) -> list[tuple
     return resueltas
 
 
-async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura) -> int:
+Par = tuple[UUID, UUID]
+"""(sucursal, producto)."""
+Resuelta = tuple[dict[str, Any], UUID, UUID]
+"""Una fila leída, con su producto y su sucursal."""
+
+
+@dataclass(frozen=True)
+class PoliticaReemplazo:
+    """Qué ventas guardadas reemplaza una carga (especificación del 26-11-2026, 7.1).
+
+    - `periodo`: por sucursal, todo lo guardado entre la primera y la última fecha de la carga, o en `rango` cuando es el
+      período que un conector pidió completo.
+    - `pares`: por sucursal y producto, solo entre la primera y la última fecha que llegó de ese par.
+
+    De los pares `protegidos` (con filas omitidas) no se borra ni se inserta nada.
+    """
+
+    modo: Literal["periodo", "pares"]
+    protegidos: frozenset[Par] = frozenset()
+    rango: tuple[date, date] | None = None
+
+
+@dataclass(frozen=True)
+class Perdida:
+    """Lo que `periodo` borraría en una sucursal de productos que no vienen en la carga."""
+
+    sucursal_id: UUID
+    sucursal: str
+    desde: date
+    hasta: date
+    filas: int
+    productos: int
+
+    @property
+    def texto(self) -> str:
+        return (
+            f"Este archivo reemplaza las ventas de {self.sucursal} del {self.desde:%d-%m-%Y} al {self.hasta:%d-%m-%Y}. "
+            f"Hay {_miles(self.filas)} filas de {_miles(self.productos)} productos que no vienen en él."
+        )
+
+
+def _miles(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+TEXTO_SOLO_LO_QUE_VIENE: Final = "Actualizar solo los productos de este archivo (las demás se conservan)"
+
+
+def reemplazo_a_json(perdidas: Sequence[Perdida]) -> dict[str, Any]:
+    """Lo que la persona ve antes de elegir: los números y los textos los arma la API."""
+    filas = sum(p.filas for p in perdidas)
+    return {
+        "filas": filas,
+        "sucursales": [
+            {
+                "sucursal_id": str(p.sucursal_id),
+                "sucursal": p.sucursal,
+                "desde": p.desde.isoformat(),
+                "hasta": p.hasta.isoformat(),
+                "filas": p.filas,
+                "productos": p.productos,
+                "texto": p.texto,
+            }
+            for p in perdidas
+        ],
+        "opciones": [
+            {"valor": "periodo", "texto": f"Reemplazar todo el período (esas {_miles(filas)} filas se borran)"},
+            {"valor": "pares", "texto": TEXTO_SOLO_LO_QUE_VIENE},
+        ],
+    }
+
+
+def rangos_de_ventas(resueltas: Sequence[Resuelta]) -> tuple[dict[UUID, tuple[date, date]], dict[Par, tuple[date, date]]]:
+    """La primera y la última fecha que trae la carga, por sucursal y por (sucursal, producto)."""
+    sucursales: dict[UUID, tuple[date, date]] = {}
+    pares: dict[Par, tuple[date, date]] = {}
+    for fila, producto, sucursal in resueltas:
+        fecha = fila["fecha"]
+        desde, hasta = sucursales.get(sucursal, (fecha, fecha))
+        sucursales[sucursal] = (min(desde, fecha), max(hasta, fecha))
+        desde, hasta = pares.get((sucursal, producto), (fecha, fecha))
+        pares[(sucursal, producto)] = (min(desde, fecha), max(hasta, fecha))
+    return sucursales, pares
+
+
+_PERDIDAS: Final = text(
+    """
+    SELECT s.id, s.nombre, r.desde, r.hasta, count(*) AS filas, count(DISTINCT v.producto_id) AS productos
+      FROM unnest(CAST(:sucursales AS uuid[]), CAST(:desdes AS date[]), CAST(:hastas AS date[])) AS r(sucursal, desde, hasta)
+      JOIN abasto.sucursal s ON s.id = r.sucursal
+      JOIN abasto.venta v ON v.sucursal_id = r.sucursal AND v.fecha BETWEEN r.desde AND r.hasta
+     WHERE NOT EXISTS (
+           SELECT 1 FROM unnest(CAST(:par_sucursales AS uuid[]), CAST(:par_productos AS uuid[])) AS x(sucursal, producto)
+            WHERE x.sucursal = v.sucursal_id AND x.producto = v.producto_id)
+     GROUP BY s.id, s.nombre, r.desde, r.hasta
+     ORDER BY s.nombre, s.id
+    """
+)
+
+
+async def perdidas_de_ventas(sesion: AsyncSession, resueltas: Sequence[Resuelta]) -> list[Perdida]:
+    """Por sucursal, lo guardado de productos que no vienen en la carga y que `periodo` borraría."""
+    if not resueltas:
+        return []
+    sucursales, pares = rangos_de_ventas(resueltas)
+    filas = await sesion.execute(
+        _PERDIDAS,
+        {
+            "sucursales": list(sucursales),
+            "desdes": [d for d, _ in sucursales.values()],
+            "hastas": [h for _, h in sucursales.values()],
+            "par_sucursales": [s for s, _ in pares],
+            "par_productos": [p for _, p in pares],
+        },
+    )
+    return [Perdida(f.id, f.nombre, f.desde, f.hasta, f.filas, f.productos) for f in filas]
+
+
+async def ventas_resueltas(sesion: AsyncSession, lectura: Lectura) -> list[Resuelta]:
+    """Las filas de una planilla de ventas que se pueden resolver, sin tocar los errores de `lectura`."""
+    copia = Lectura([(n, f) for n, f in lectura.filas if f.get("fecha") is not None])
+    return await _resolver_hechos(sesion, copia)
+
+
+async def pares_de_ventas(sesion: AsyncSession, filas: Sequence[dict[str, Any]]) -> list[frozenset[Par]]:
+    """Los pares que toca cada fila, aunque esté mala o su producto esté eliminado (para no tocar lo que no se pudo leer).
+
+    Una fila sin código, de un código que Abasto no tiene o de una sucursal que no existe no toca ninguno.
+    """
+    sucursales, primera = await _sucursales(sesion)
+    productos: dict[str, list[UUID]] = {}
+    for f in await sesion.execute(text("SELECT id, codigo_normalizado FROM abasto.producto")):
+        productos.setdefault(f.codigo_normalizado, []).append(f.id)
+    salida = []
+    for fila in filas:
+        codigo, nombre = fila.get("codigo_producto"), fila.get("sucursal")
+        sucursal = primera if nombre is None else sucursales.get(normalizar(nombre))
+        ids = [] if codigo is None else productos.get(_codigo(codigo), [])
+        salida.append(frozenset() if sucursal is None else frozenset((sucursal, p) for p in ids))
+    return salida
+
+
+async def aviso_sin_sucursal(sesion: AsyncSession) -> str | None:
+    """El aviso de un archivo de ventas o de stock sin columna Sucursal cuando hay más de una (7.1)."""
+    filas = (
+        await sesion.execute(
+            text("SELECT nombre FROM abasto.sucursal WHERE activa AND eliminado_en IS NULL ORDER BY creado_en, codigo LIMIT 2")
+        )
+    ).all()
+    if len(filas) < 2:
+        return None
+    return f"Este archivo no indica sucursal: se guardará en {filas[0].nombre}. Confirma antes de seguir."
+
+
+_BORRAR_PERIODO: Final = text(
+    """
+    DELETE FROM abasto.venta v
+     WHERE v.sucursal_id = :s AND v.fecha BETWEEN :desde AND :hasta
+       AND NOT EXISTS (
+           SELECT 1 FROM unnest(CAST(:par_sucursales AS uuid[]), CAST(:par_productos AS uuid[])) AS x(sucursal, producto)
+            WHERE x.sucursal = v.sucursal_id AND x.producto = v.producto_id)
+    """
+)
+_BORRAR_PARES: Final = text(
+    """
+    DELETE FROM abasto.venta v
+     USING unnest(CAST(:sucursales AS uuid[]), CAST(:productos AS uuid[]), CAST(:desdes AS date[]), CAST(:hastas AS date[]))
+           AS x(sucursal, producto, desde, hasta)
+     WHERE v.sucursal_id = x.sucursal AND v.producto_id = x.producto AND v.fecha BETWEEN x.desde AND x.hasta
+    """
+)
+
+
+async def _borrar_ventas(sesion: AsyncSession, resueltas: Sequence[Resuelta], politica: PoliticaReemplazo) -> None:
+    """Borra lo guardado que la carga reemplaza. `resueltas` ya viene sin los pares protegidos."""
+    sucursales, pares = rangos_de_ventas(resueltas)
+    if politica.modo == "periodo":
+        for sucursal, propio in sucursales.items():
+            desde, hasta = politica.rango or propio
+            await sesion.execute(
+                _BORRAR_PERIODO,
+                {
+                    "s": sucursal,
+                    "desde": desde,
+                    "hasta": hasta,
+                    "par_sucursales": [s for s, _ in politica.protegidos],
+                    "par_productos": [p for _, p in politica.protegidos],
+                },
+            )
+        if politica.rango is None:
+            return
+    # En `pares` es todo lo que se borra. Con un período pedido, además cubre lo que llegue fechado fuera de él.
+    await sesion.execute(
+        _BORRAR_PARES,
+        {
+            "sucursales": [s for s, _ in pares],
+            "productos": [p for _, p in pares],
+            "desdes": [d for d, _ in pares.values()],
+            "hastas": [h for _, h in pares.values()],
+        },
+    )
+
+
+async def _cargar_ventas(sesion: AsyncSession, lectura: Lectura, politica: PoliticaReemplazo | None) -> int:
     resueltas = await _resolver_hechos(sesion, lectura)
     if lectura.errores:
         return 0
-    rangos: dict[UUID, tuple[date, date]] = {}
-    for fila, _, sucursal in resueltas:
-        desde, hasta = rangos.get(sucursal, (fila["fecha"], fila["fecha"]))
-        rangos[sucursal] = (min(desde, fila["fecha"]), max(hasta, fila["fecha"]))
+    if politica is None:
+        # Sin una elección, la carga entra solo si no se pierde nada de productos que no trae: nunca se borra en silencio.
+        perdidas = await perdidas_de_ventas(sesion, resueltas)
+        if perdidas:
+            raise ErrorAbasto(
+                CodigoError.CONFIRMACION_REQUERIDA,
+                mensaje=" ".join(p.texto for p in perdidas),
+                detalle={"reemplazo": reemplazo_a_json(perdidas)},
+            )
+        politica = PoliticaReemplazo("periodo")
+    resueltas = [r for r in resueltas if (r[2], r[1]) not in politica.protegidos]
+    if not resueltas:
+        return 0
     # Subir de nuevo un período lo reemplaza: las ventas no se duplican.
-    for sucursal, (desde, hasta) in rangos.items():
-        await sesion.execute(
-            text("DELETE FROM abasto.venta WHERE sucursal_id = :s AND fecha BETWEEN :desde AND :hasta"),
-            {"s": sucursal, "desde": desde, "hasta": hasta},
-        )
+    await _borrar_ventas(sesion, resueltas, politica)
     await sesion.execute(
         text(
             """
@@ -490,17 +698,21 @@ async def _cargar_stock(sesion: AsyncSession, lectura: Lectura) -> int:
     return len(resueltas)
 
 
-async def cargar(sesion: AsyncSession, tipo: TipoPlanilla, lectura: Lectura) -> ResultadoCarga:
-    """Guarda la planilla solo si ninguna fila tiene errores: un archivo con errores no se usa (07 §2)."""
+async def cargar(
+    sesion: AsyncSession, tipo: TipoPlanilla, lectura: Lectura, politica: PoliticaReemplazo | None = None
+) -> ResultadoCarga:
+    """Guarda la planilla solo si ninguna fila tiene errores: un archivo con errores no se usa (07 §2).
+
+    `politica` vale para ventas. Sin ella, una carga que borraría ventas de productos que no trae se rechaza con
+    `CONFIRMACION_REQUERIDA`.
+    """
     guardadas = 0
     if not (lectura.errores and not lectura.filas):
-        cargadores = {
-            "proveedores": _cargar_proveedores,
-            "productos": _cargar_productos,
-            "ventas": _cargar_ventas,
-            "stock": _cargar_stock,
-        }
-        guardadas = await cargadores[tipo](sesion, lectura)
+        if tipo == "ventas":
+            guardadas = await _cargar_ventas(sesion, lectura, politica)
+        else:
+            cargadores = {"proveedores": _cargar_proveedores, "productos": _cargar_productos, "stock": _cargar_stock}
+            guardadas = await cargadores[tipo](sesion, lectura)
     lectura.errores.sort(key=lambda e: e.fila)
     return ResultadoCarga(len(lectura.filas), guardadas, lectura.errores, lectura.columnas_ignoradas)
 

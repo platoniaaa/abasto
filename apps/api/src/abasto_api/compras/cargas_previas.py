@@ -5,6 +5,7 @@
 2. `analizar`: lee el archivo con `compras.lector` y prueba guardarlo dentro de un punto de guardado que se deshace, para que
    los errores que dependen de la base (un producto que no existe) se vean antes de confirmar. Nada queda guardado.
 3. `confirmar`: lo mismo, pero se queda con lo guardado si no hay errores, recuerda el mapeo de la empresa y borra el archivo.
+   En ventas, si reemplazar el período borraría productos que el archivo no trae, la persona elige antes cómo reemplazar.
 
 Los archivos grandes se analizan y confirman en segundo plano (`UMBRAL_SEGUNDO_PLANO_BYTES`); la web consulta el estado y el
 avance. TODO(definitiva): el trabajo `cargas.procesar` en el trabajador de Procrastinate (06 RF-ARQ-007) en vez de una tarea
@@ -38,6 +39,7 @@ UMBRAL_SEGUNDO_PLANO_BYTES: Final = 2 * 1024 * 1024
 _TIPOS: Final = ("proveedores", "productos", "ventas", "stock")
 
 
+Modo = Literal["periodo", "pares"]
 AvisoMeses = Literal["ideal", "ok", "sin_temporada", "provisional", "muy_corto"]
 TEXTO_AVISO_MESES: Final[dict[str, str]] = {
     "ideal": "Con esta carga tengo {n} meses de ventas. Con eso veo bien la temporada.",
@@ -129,24 +131,98 @@ def meses_de_ventas(archivo: Sequence[Tramo], guardado: Sequence[Tramo] = ()) ->
     }
 
 
-_MESES_GUARDADOS: Final = text(
+_MESES_SIN_PERIODO: Final = text(
     """
-    SELECT min(fecha), max(fecha) FROM abasto.venta
-     WHERE fecha NOT BETWEEN :desde AND :hasta
-     GROUP BY date_trunc('month', fecha)
+    SELECT min(v.fecha), max(v.fecha) FROM abasto.venta v
+     WHERE NOT EXISTS (
+           SELECT 1 FROM unnest(CAST(:sucursales AS uuid[]), CAST(:desdes AS date[]), CAST(:hastas AS date[]))
+                         AS x(sucursal, desde, hasta)
+            WHERE x.sucursal = v.sucursal_id AND v.fecha BETWEEN x.desde AND x.hasta)
+     GROUP BY date_trunc('month', v.fecha)
     """
 )
-"""Lo ya guardado sin el período que la carga reemplaza (al confirmar, `_cargar_ventas` borra ese período y lo vuelve a
-escribir; por sucursal, aquí se aproxima con el período del archivo completo)."""
+_MESES_SIN_PARES: Final = text(
+    """
+    SELECT min(v.fecha), max(v.fecha) FROM abasto.venta v
+     WHERE NOT EXISTS (
+           SELECT 1 FROM unnest(CAST(:sucursales AS uuid[]), CAST(:productos AS uuid[]), CAST(:desdes AS date[]),
+                                CAST(:hastas AS date[])) AS x(sucursal, producto, desde, hasta)
+            WHERE x.sucursal = v.sucursal_id AND x.producto = v.producto_id AND v.fecha BETWEEN x.desde AND x.hasta)
+     GROUP BY date_trunc('month', v.fecha)
+    """
+)
+"""Lo ya guardado sin lo que la carga reemplaza, según el modo (`servicio.PoliticaReemplazo`)."""
 
 
-async def _meses_de_la_carga(sesion: AsyncSession, lectura: Lectura) -> dict[str, Any]:
+async def _meses_de_la_carga(
+    sesion: AsyncSession, lectura: Lectura, resueltas: Sequence[servicio.Resuelta], modo: Modo
+) -> dict[str, Any]:
     fechas = [f["fecha"] for _, f in lectura.filas if isinstance(f.get("fecha"), date)]
     if not fechas:
         return {}
-    archivo = tramos_por_mes(fechas)
-    filas = (await sesion.execute(_MESES_GUARDADOS, {"desde": min(fechas), "hasta": max(fechas)})).all()
-    return meses_de_ventas(archivo, [(f[0], f[1]) for f in filas])
+    sucursales, pares = servicio.rangos_de_ventas(resueltas)
+    if modo == "periodo":
+        consulta, rangos = _MESES_SIN_PERIODO, list(sucursales.values())
+        parametros: dict[str, Any] = {"sucursales": list(sucursales)}
+    else:
+        consulta, rangos = _MESES_SIN_PARES, list(pares.values())
+        parametros = {"sucursales": [s for s, _ in pares], "productos": [p for _, p in pares]}
+    parametros |= {"desdes": [d for d, _ in rangos], "hastas": [h for _, h in rangos]}
+    filas = (await sesion.execute(consulta, parametros)).all()
+    return meses_de_ventas(tramos_por_mes(fechas), [(f[0], f[1]) for f in filas])
+
+
+async def _revision(sesion: AsyncSession, analisis: lector.Analisis, cuerpo: dict[str, Any]) -> dict[str, Any]:
+    """Lo que la persona ve antes de confirmar. En ventas y stock suma el aviso de sucursal; en ventas, además, lo que se
+    borraría de productos que no vienen (`reemplazo`, nulo si nada) y los meses según cada forma de reemplazar."""
+    datos = analisis.a_json()
+    tipo, lectura = analisis.tipo, analisis.lectura
+    datos["opciones"] = {**cuerpo}
+    datos["lista_para_confirmar"] = not analisis.faltantes and not lectura.errores and bool(lectura.filas)
+    if tipo not in ("ventas", "stock"):
+        return datos
+    sin_columna = bool(analisis.columnas) and all(c.campo != "sucursal" for c in analisis.columnas)
+    datos["aviso_sucursal"] = await servicio.aviso_sin_sucursal(sesion) if sin_columna and not analisis.faltantes else None
+    if tipo == "stock":
+        return datos
+    resueltas = await servicio.ventas_resueltas(sesion, lectura)
+    perdidas = await servicio.perdidas_de_ventas(sesion, resueltas) if datos["lista_para_confirmar"] else []
+    datos["reemplazo"] = None
+    if not perdidas:
+        datos.update(await _meses_de_la_carga(sesion, lectura, resueltas, cuerpo.get("reemplazar") or "periodo"))
+        return datos
+    datos["reemplazo"] = reemplazo = servicio.reemplazo_a_json(perdidas)
+    por_modo = {}
+    for opcion in reemplazo["opciones"]:
+        por_modo[opcion["valor"]] = meses = await _meses_de_la_carga(sesion, lectura, resueltas, opcion["valor"])
+        opcion.update(meses)
+    # Sin elegir, los meses se cuentan sin borrar nada que el archivo no traiga.
+    datos.update(por_modo[cuerpo.get("reemplazar") or "pares"])
+    return datos
+
+
+def _lo_que_se_borraria(reemplazo: dict[str, Any] | None) -> list[tuple[Any, ...]]:
+    sucursales = (reemplazo or {}).get("sucursales", [])
+    return [(s["sucursal_id"], s["desde"], s["hasta"], s["filas"], s["productos"]) for s in sucursales]
+
+
+async def _como_reemplazar(sesion: AsyncSession, previa: Any, lectura: Lectura, cuerpo: dict[str, Any]) -> Modo | None:
+    """Cómo reemplaza una confirmación de ventas, o `None` si hay que preguntarle (otra vez) a la persona.
+
+    Se pregunta si borrar el período perdería productos que no vienen y no eligió, o si eligió borrarlo y lo que se borraría
+    ya no es lo que vio. Un cliente que no sabe preguntar (`elige_reemplazo` falso: la web publicada antes de esta versión)
+    carga igual, pero reemplazando solo lo que trae el archivo: nunca se borra en silencio.
+    """
+    elegido: Modo | None = cuerpo.get("reemplazar")
+    if elegido == "pares":
+        return elegido
+    perdidas = await servicio.perdidas_de_ventas(sesion, await servicio.ventas_resueltas(sesion, lectura))
+    if not perdidas:
+        return "periodo"
+    if elegido is None:
+        return None if cuerpo.get("elige_reemplazo") else "pares"
+    visto = (previa.analisis or {}).get("reemplazo")
+    return elegido if _lo_que_se_borraria(visto) == _lo_que_se_borraria(servicio.reemplazo_a_json(perdidas)) else None
 
 
 class _Deshacer(Exception):  # noqa: N818 -- es un control de flujo, no un error
@@ -257,12 +333,14 @@ def _validar_opciones(tipo: TipoPlanilla, opciones: dict[str, Any]) -> None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje=f"Elegiste {repetidos[0]} para dos columnas; deja solo una.")
 
 
-async def _probar_guardado(sesion: AsyncSession, tipo: TipoPlanilla, lectura: Lectura, *, quedarse: bool) -> int:
+async def _probar_guardado(
+    sesion: AsyncSession, tipo: TipoPlanilla, lectura: Lectura, *, quedarse: bool, modo: Modo = "periodo"
+) -> int:
     """Corre el guardado de `servicio`. Sin `quedarse`, o con errores, lo deshace: la base queda como estaba."""
     guardadas = 0
     try:
         async with punto_de_guardado(sesion):
-            resultado = await servicio.cargar(sesion, tipo, lectura)
+            resultado = await servicio.cargar(sesion, tipo, lectura, servicio.PoliticaReemplazo(modo))
             guardadas = resultado.filas_guardadas
             if resultado.errores or not quedarse:
                 raise _Deshacer
@@ -320,11 +398,7 @@ async def _analizar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dict
         return {"estado": "rechazada", "mensaje_error": str(error), "codigo": error.codigo}
     if not analisis.faltantes and analisis.lectura.filas and not analisis.lectura.errores:
         await _probar_guardado(sesion, tipo, analisis.lectura, quedarse=False)
-    datos = analisis.a_json()
-    if tipo == "ventas":
-        datos.update(await _meses_de_la_carga(sesion, analisis.lectura))
-    datos["opciones"] = {**cuerpo}
-    datos["lista_para_confirmar"] = not analisis.faltantes and not analisis.lectura.errores and bool(analisis.lectura.filas)
+    datos = await _revision(sesion, analisis, cuerpo)
     await _cambiar(sesion, carga_id, estado="lista", progreso=100, analisis=datos, mensaje_error=None)
     return {"estado": "lista", "analisis": datos}
 
@@ -361,10 +435,18 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
         await _cambiar(sesion, carga_id, estado="rechazada", mensaje_error=str(error), progreso=100)
         return {"estado": "rechazada", "mensaje_error": str(error)}
     lectura = analisis.lectura
+    modo: Modo | None = "periodo"
+    if tipo == "ventas" and not analisis.faltantes and not lectura.errores:
+        modo = await _como_reemplazar(sesion, previa, lectura, cuerpo)
+    if modo is None:
+        datos = await _revision(sesion, analisis, {**cuerpo, "reemplazar": None})
+        datos["reemplazo_pendiente"] = True
+        await _cambiar(sesion, carga_id, estado="lista", progreso=100, analisis=datos, resultado=None, mensaje_error=None)
+        return {"estado": "lista", "confirmada": False, "analisis": datos}
     if analisis.faltantes:
         guardadas = 0
     else:
-        guardadas = await _probar_guardado(sesion, tipo, lectura, quedarse=True)
+        guardadas = await _probar_guardado(sesion, tipo, lectura, quedarse=True, modo=modo)
     lectura.errores.sort(key=lambda e: e.fila)
     aceptada = not lectura.errores and guardadas > 0
     resultado = {
@@ -376,13 +458,14 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
         "columnas_ignoradas": lectura.columnas_ignoradas,
         "resumen": analisis.resumen(),
     }
+    if modo == "pares" and cuerpo.get("reemplazar") is None:  # lo que se decidió sin la persona se dice en el resultado
+        resultado["resumen"] = [*analisis.resumen(), servicio.TEXTO_SOLO_LO_QUE_VIENE]
     if aceptada:
         await _recordar_mapeo(sesion, tipo, analisis.columnas)
         await sesion.execute(text("DELETE FROM abasto.carga_parte WHERE carga_previa_id = :c"), {"c": carga_id})
         await _cambiar(sesion, carga_id, estado="confirmada", progreso=100, resultado=resultado)
     else:
-        datos = analisis.a_json()
-        datos["opciones"] = {**cuerpo}
+        datos = await _revision(sesion, analisis, cuerpo)
         datos["errores"] = resultado["errores"]
         datos["total_errores"] = resultado["total_errores"]
         datos["lista_para_confirmar"] = False

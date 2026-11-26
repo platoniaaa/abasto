@@ -6132,6 +6132,11 @@
       "OpcionesCarga": {
         "additionalProperties": false,
         "properties": {
+          "elige_reemplazo": {
+            "default": false,
+            "title": "Elige Reemplazo",
+            "type": "boolean"
+          },
           "fila_encabezado": {
             "anyOf": [
               {
@@ -6180,6 +6185,21 @@
             "maxProperties": 500,
             "title": "Mapeo",
             "type": "object"
+          },
+          "reemplazar": {
+            "anyOf": [
+              {
+                "enum": [
+                  "periodo",
+                  "pares"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reemplazar"
           }
         },
         "title": "OpcionesCarga",
@@ -12706,8 +12726,30 @@
     },
     "/api/v1/cargas/ventas": {
       "post": {
-        "description": "Sube la planilla de ventas; reemplaza el período que trae.",
+        "description": "Sube la planilla de ventas; reemplaza el período que trae.\n\n`reemplazar=periodo` borra lo guardado de cada sucursal entre la primera y la última fecha del archivo;\n`reemplazar=pares`, solo lo de los productos que trae, entre sus fechas. Sin elegir, una carga que borraría ventas de\nproductos que no vienen en ella responde `CONFIRMACION_REQUERIDA` con el detalle y no guarda nada.",
         "operationId": "cargar_ventas_api_v1_cargas_ventas_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "reemplazar",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "periodo",
+                    "pares"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reemplazar"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -12718,6 +12760,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Cargar Ventas",
