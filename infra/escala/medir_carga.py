@@ -66,7 +66,8 @@ async def guardar(empresa_id: Any, lectura: Any, confirmar: bool) -> dict[str, A
     try:
         inicio = time.perf_counter()
         async with sesion_de_empresa(motor, contexto) as sesion:
-            resultado = await servicio.cargar(sesion, "ventas", lectura)
+            # La medición vuelve a subir la planilla sobre una base sembrada: reemplaza el período sin preguntar.
+            resultado = await servicio.cargar(sesion, "ventas", lectura, servicio.PoliticaReemplazo("periodo"))
             segundos = time.perf_counter() - inicio
             if not confirmar:
                 await sesion.rollback()
