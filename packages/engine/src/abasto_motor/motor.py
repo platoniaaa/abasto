@@ -67,6 +67,9 @@ class Proveedor:
     edades_abiertas: Mapping[str, Sequence[int]] = field(default_factory=dict)
     envios_oc: Mapping[str, Sequence[date]] = field(default_factory=dict)
     """Sucursal → fechas de envío de sus OC de los últimos 6 meses: la frecuencia con que se le pide de verdad (confianza T3)."""
+    plazos_fechados: Mapping[str, Sequence[tuple[date, float]]] = field(default_factory=dict)
+    """Sucursal → (fecha de la última recepción, LT_oc) de cada OC medida: la prueba con el pasado (confianza T5) usa solo los
+    plazos medidos hasta cada día, sin mirar el futuro."""
 
 
 @dataclass(frozen=True)
@@ -128,16 +131,23 @@ class Preparada:
     extra: dict[str, Any]
 
 
-def preparar(entrada: Entrada, incluir: Callable[[Item], bool] | None = None) -> list[Preparada]:
+def preparar(
+    entrada: Entrada,
+    incluir: Callable[[Item], bool] | None = None,
+    clases_valor: Mapping[str, str] | None = None,
+) -> list[Preparada]:
     """Etapas 2 a 15 hasta la `EntradaFila` de cada ítem, en el orden de los ítems.
 
     La clase de valor se mide siempre con todos los ítems (es de la red, RF-MOT-041); `incluir` solo elige de qué ítems se
-    arma la `EntradaFila` (la vista previa de modelos de confianza T4 no arma las de toda la empresa).
+    arma la `EntradaFila` (la vista previa de modelos de confianza T4 no arma las de toda la empresa). Con `clases_valor` ya
+    medidas (la prueba con el pasado de confianza T5 las fija al inicio), no se depura la demanda de los ítems no incluidos.
     """
     d = entrada.fecha_datos
     cfg = entrada.configuracion
     previos: list[dict[str, Any]] = []
     for item in entrada.items:
+        if clases_valor is not None and incluir is not None and not incluir(item):
+            continue
         cal = entrada.calendarios.get(item.sucursal_id, Calendario())
         primera = primera_disponibilidad(item.historia)
         demanda = depurar(cal, item.historia, d, primera, entrada.demanda)
@@ -160,7 +170,7 @@ def preparar(entrada: Entrada, incluir: Callable[[Item], bool] | None = None) ->
             continue
         codigos[item.producto_id] = item.codigo
         pesos[item.producto_id] = pesos.get(item.producto_id, 0.0) + (item.costo or 0.0) * sum(m.d for m in p["meses12"])
-    valor = clases_de_valor(pesos, codigos)
+    valor = dict(clases_valor) if clases_valor is not None else clases_de_valor(pesos, codigos)
     preparadas: list[Preparada] = []
     for p in previos:
         item, cal, demanda = p["item"], p["cal"], p["demanda"]

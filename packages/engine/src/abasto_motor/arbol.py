@@ -145,6 +145,14 @@ class Configuracion:
     """Elegido por Claude, ajustable: la frecuencia óptima no pide más seguido que esto (confianza T3)."""
     frecuencia_max_dias_habiles: float = 40.0
     """Elegido por Claude, ajustable: ni más espaciado que esto, para no chocar con el tope de 90 días corridos (~63 hábiles)."""
+    simulacion_min_historia_meses: int = 6
+    """Elegido por Claude, ajustable: meses de ventas que pide la prueba con el pasado (3 simulados + 3 previos; T5)."""
+    simulacion_min_fraccion_evaluable: float = 0.5
+    """Elegido por Claude, ajustable: parte de los productos que debe tener foto de stock al inicio de la prueba."""
+    simulacion_min_fraccion_dias_con_foto: float = 0.5
+    """Elegido por Claude, ajustable: con fotos en menos de esta parte de los días hábiles no cuento los días sin stock reales."""
+    simulacion_max_productos: int = 300
+    """Elegido por Claude, ajustable: cuántos productos × sucursal (A y B por valor) simula como máximo la prueba."""
 
 
 @dataclass(frozen=True)
