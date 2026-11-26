@@ -81,3 +81,18 @@ def test_el_motor_da_igual_que_con_partes_iguales_exactas() -> None:
     fila = _fila_del_motor(nuevo)
     assert fila["dd"] > 0 and fila["sugerido"] > 0
     _iguales(fila, _fila_del_motor(exacto))
+
+
+@pytest.mark.parametrize("cantidad", ["1e30", "-1e30", "10000000000", "-10000000000", "9999999999.99995"])
+def test_una_cantidad_que_no_cabe_en_la_base_es_un_error_de_su_fila(cantidad: str) -> None:
+    contenido = f"Mes;Código;Cantidad\n2026-09;A1;{cantidad}\n2026-09;B2;30\n".encode()
+    analisis = lector.analizar("ventas", contenido, "v.csv", hoy=HOY)
+    (error,) = analisis.lectura.errores
+    assert (error.fila, error.columna, error.mensaje) == (2, "Cantidad", "Cantidad: es un número demasiado grande.")
+    # La fila mala no se reparte (sin fecha no se guarda) y la otra se lee igual.
+    assert [f.get("fecha") for n, f in analisis.lectura.filas if n == 2] == [None]
+    assert sum(f["cantidad"] for n, f in analisis.lectura.filas if n == 3) == Decimal(30)
+
+
+def test_la_mayor_cantidad_que_cabe_se_reparte_exacta() -> None:
+    assert sum(_repartir("9999999999.9999", "2026-09")) == Decimal("9999999999.9999")

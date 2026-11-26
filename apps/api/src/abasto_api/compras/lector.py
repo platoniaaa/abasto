@@ -67,6 +67,8 @@ MAX_COLUMNAS_HOJA: Final = 256
 MAX_ERRORES_ANALISIS: Final = 100
 _DECIMALES_DE_CANTIDAD: Final = Decimal("0.0001")
 """Los 4 decimales que guarda la base (`abasto.cantidad`)."""
+_CANTIDAD_MAXIMA: Final = Decimal("9999999999.9999")
+"""Lo mayor que cabe en `abasto.cantidad`, `numeric(14,4)`."""
 EXTENSIONES: Final = (".xlsx", ".xlsm", ".xls", ".csv", ".txt")
 _PALABRAS_TOTAL: Final = ("total", "subtotal", "totales", "totalgeneral", "sumatotal", "granto")
 _DELIMITADORES: Final = ";,\t|"
@@ -554,6 +556,10 @@ def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
             nuevas.append((numero, fila))  # sin fecha: no se guarda, pero se sabe de qué producto era
             continue
         cantidad = fila.get("cantidad")
+        if cantidad is not None and abs(cantidad) > _CANTIDAD_MAXIMA:
+            lectura.errores.append(ErrorFila(numero, "Cantidad", "Cantidad: es un número demasiado grande."))
+            nuevas.append((numero, fila))  # sin fecha, como el mes sin terminar
+            continue
         dias = calendar.monthrange(periodo.year, periodo.month)[1]
         limpieza.meses_repartidos += 1
         partes = [None] * dias if cantidad is None else _partes_del_mes(Decimal(cantidad), dias)
