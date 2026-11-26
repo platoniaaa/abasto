@@ -100,7 +100,7 @@ async def test_catalogo_de_dos_planes_con_sus_valores_iniciales(entorno_c6: Ento
         {
             ClaveLimite.LIMITE_SUCURSALES: 1,
             ClaveLimite.LIMITE_USUARIOS: 2,
-            ClaveLimite.LIMITE_PRODUCTOS: 300,
+            ClaveLimite.LIMITE_PRODUCTOS: 5000,
             ClaveLimite.IA_TOPE_MENSUAL_USD: Decimal("5.00"),
             ClaveLimite.LIMITE_PROVEEDORES: 10,
             ClaveLimite.LIMITE_CARGAS_MES: 4,

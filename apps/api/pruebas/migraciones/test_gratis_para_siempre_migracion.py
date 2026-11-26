@@ -49,7 +49,7 @@ def test_gratis_para_siempre_sube_siembra_y_baja(base_vacia) -> None:
     aplicar_migraciones(base_vacia.migraciones, REVISION)
     with psycopg.connect(base_vacia.admin, autocommit=True) as con:
         assert _fila(con, _GRATIS) == (
-            1, 2, 300, 10, 4, 100, 3, Decimal("5.00"), True, True, False, False, False, False, False, False,
+            1, 2, 5000, 10, 4, 100, 3, Decimal("5.00"), True, True, False, False, False, False, False, False,
         )  # fmt: skip
         # Premium conserva el tope y el límite del fundador; los límites nuevos quedan sin tope y se encienden las funciones.
         assert _fila(con, _PAGO, codigo="pago") == (33, Decimal("55.00"), None, None, None, None, True, True, True)
@@ -102,7 +102,7 @@ def test_una_version_de_gratis_guardada_despues_de_la_fecha_fija_no_tapa_la_semb
     aplicar_migraciones(base_vacia.migraciones, REVISION)
     with psycopg.connect(base_vacia.admin, autocommit=True) as con:
         assert _fila(con, _GRATIS) == (
-            1, 2, 300, 10, 4, 100, 3, Decimal("5.00"), True, True, False, False, False, False, False, False,
+            1, 2, 5000, 10, 4, 100, 3, Decimal("5.00"), True, True, False, False, False, False, False, False,
         )  # fmt: skip
     bajar_migraciones(base_vacia.migraciones, ANTERIOR)
     with psycopg.connect(base_vacia.admin, autocommit=True) as con:

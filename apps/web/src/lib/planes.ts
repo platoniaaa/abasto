@@ -17,7 +17,7 @@ export type PlanPublico = {
 /** Gratis para siempre (25-11-2026): sin medio de pago y sin fecha de término. Los límites los fija el plan en la API. */
 export const GRATIS = {
   titulo: "Gratis para siempre",
-  detalle: "1 sucursal, 2 usuarios, 300 productos, 10 proveedores. Sin tarjeta y sin fecha de término.",
+  detalle: "1 sucursal, 2 usuarios, 5.000 productos, 10 proveedores. Sin tarjeta y sin fecha de término.",
   accion: { texto: "Crear cuenta gratis", href: "/registro" },
 } as const;
 

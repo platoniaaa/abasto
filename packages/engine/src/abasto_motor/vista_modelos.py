@@ -40,7 +40,7 @@ TEXTO_FUERA_DEL_PLAN: Final = "Este producto queda fuera de los que calcula tu p
 TEXTO_REGLA_PROPIA: Final = "Este producto tiene su propia regla: sigue con {modelo}."
 TEXTO_REGLA_PROPIA_SUCURSAL: Final = "En esta sucursal tiene su propia regla: sigue con {modelo}."
 LIMITE_PRODUCTOS: Final = 300
-"""Productos por vista previa (5 cálculos por producto); coincide con el plan Gratis."""
+"""Productos por vista previa (5 cálculos por producto); límite propio, independiente del plan."""
 
 
 @dataclass(frozen=True)

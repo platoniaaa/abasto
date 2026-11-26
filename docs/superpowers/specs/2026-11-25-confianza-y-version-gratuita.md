@@ -251,7 +251,7 @@ necesita integraciones.
 |---|---|---|
 | Sucursales | 1 | `limite_sucursales` (existe) |
 | Usuarios | 2 | `limite_usuarios` (existe) |
-| Productos | 300 | `limite_productos` (existe; hoy `contador_cero` → contar de verdad) |
+| Productos | 5000 (26-11-2026: el fundador lo dejó en 5000; antes 300) | `limite_productos` (existe; hoy `contador_cero` → contar de verdad) |
 | Proveedores | 10 | `limite_proveedores` (nueva) |
 | Cargas de Excel al mes | 4 | `limite_cargas_mes` (nueva) |
 | Mensajes con Abastín al mes | 100 | `limite_mensajes_abastin_mes` (nueva) |
@@ -274,13 +274,13 @@ Qué apaga cada función nueva en Gratis (nada de lo que hoy hace la persona por
   invitaciones, cobro, bienvenida) salen siempre. Esto implementa "Premium agrega avisos por correo/WhatsApp" del fundador.
 
 ### Comportamiento al llegar a un límite (nunca se pierden datos)
-- **Productos (300):** la carga guarda todos los productos. El motor calcula sugerencias para 300 en este orden determinista:
+- **Productos (5000; era 300 hasta el 26-11-2026):** la carga guarda todos los productos. El motor calcula sugerencias para los primeros 5000 en este orden determinista:
   primero los críticos (`es_critico`) y los que tienen piso o mínimo fijado por la persona, después por valor de venta anual
   desc, y código asc como desempate (un crítico de poco valor nunca queda fuera por uno caro). El resto queda con motivo
-  `FUERA_DEL_PLAN` y sugerido 0. Texto: `Tu plan gratis calcula 300 productos (los críticos y los que más vendes). Este quedó
+  `FUERA_DEL_PLAN` y sugerido 0. Texto: `Tu plan gratis calcula 5000 productos (los críticos y los que más vendes). Este quedó
   fuera; con Premium entran todos.` Productos **nunca** usa `verificar_cupo` (409): crear o cargar productos no se bloquea.
 - **Proveedores (10):** se guardan todos. Los productos de proveedores más allá de los 10 de mayor compra anual (desempate:
-  nombre) entran igual al cálculo si caben en los 300 (el límite de proveedores solo afecta la **ficha completa** de T3:
+  nombre) entran igual al cálculo si caben en los 5000 (el límite de proveedores solo afecta la **ficha completa** de T3:
   frecuencia óptima y ayuda de Abastín solo para 10). Texto: `Tu plan gratis optimiza 10 proveedores. Los demás se guardan y
   siguen en tus sugerencias.`
 - **Cargas (4/mes):** cuentan las `carga_previa` confirmadas en el mes (hora de America/Santiago) de tipo **ventas o
@@ -389,7 +389,7 @@ Puntos de uso
   interfaz; la ruta responde 410 con `La prueba de 30 días ya no existe.`
 
 Web (textos)
-- `lib/planes.ts`: `PRUEBA` → `GRATIS = { titulo: "Gratis para siempre", detalle: "1 sucursal, 2 usuarios, 300 productos, 10
+- `lib/planes.ts`: `PRUEBA` → `GRATIS = { titulo: "Gratis para siempre", detalle: "1 sucursal, 2 usuarios, 5.000 productos, 10
   proveedores. Sin tarjeta y sin fecha de término.", accion: "/registro", boton: "Crear cuenta gratis" }`. Botones de Premium y
   Corporativo: `Hablemos` / `Contratar` (sin "prueba").
 - Premium (texto): `Abastín envía y carga tus pedidos al proveedor y a sus portales, WhatsApp, avisos por correo y WhatsApp,
@@ -446,7 +446,7 @@ Web (textos)
   una empresa con 3 sucursales y 4 usuarios le deja límites propios 3 y 4 (no desactiva nada; la 4.ª sucursal da 409);
   `--simular` no escribe; 5.ª carga de ventas no se confirma pero queda `lista` y no se confirma sola; cargas de stock, de
   proveedores y de la primera semana no cuentan; mensaje 101 en `asesor` no llama a la IA (doble de IA con contador = 0) y se
-  guarda; mensajes de `onboarding` y `carga` no cuentan; 301 productos → el de menor valor `FUERA_DEL_PLAN`, pero un crítico
+  guarda; mensajes de `onboarding` y `carga` no cuentan; 5001 productos → el de menor valor `FUERA_DEL_PLAN`, pero un crítico
   de poco valor entra; historial filtra a 3 meses lo cerrado, una orden enviada hace 5 meses sigue visible, la exportación
   trae todo y la BD conserva todo; el motor recibe 24 meses aunque la vista muestre 3; `plan_efectivo` de Premium con
   límites nuevos NULL no falla; en Gratis, aprobar una propuesta de Abastín no encola envío; un aviso no obligatorio no pide
@@ -471,7 +471,7 @@ Web (textos)
   sus funciones por nombre, así que las columnas nuevas no lo afectan. La migración no mueve empresas, así que el esquema
   nuevo no cambia el plan de nadie bajo el código de main. Verificar con la prueba de compatibilidad que
   `test_prueba_30_dias.py` de main pasa contra el esquema nuevo.
-- **Datos existentes:** empresas con más de 300 productos o 10 proveedores no pierden nada: se calcula el subconjunto y se avisa.
+- **Datos existentes:** empresas con más de 5000 productos o 10 proveedores no pierden nada: se calcula el subconjunto y se avisa.
   Empresas de la prueba con varias sucursales o usuarios los conservan (límites propios). Pierden la red multisucursal
   (traslados) y los avisos externos no obligatorios: el comando con `--simular` muestra al fundador a quiénes afecta antes de
   correrlo.
@@ -753,8 +753,8 @@ Ninguna (usa `politica_asignada` con `origen='usuario'` y `resultado_motor.expli
 - Web: sección "¿Por qué?" renderiza fórmula y datos; tabla de modelos y guardado.
 
 ### Riesgos
-- **Rendimiento:** 5 cálculos por producto; para grupos grandes limitar a 300 productos por vista previa (coincide con el plan
-  gratis) y correr en hilo.
+- **Rendimiento:** 5 cálculos por producto; para grupos grandes limitar a 300 productos por vista previa (límite propio de la vista previa,
+   independiente del plan) y correr en hilo.
 - **Corridas viejas:** `explicacion_pasos` sin `FORMULA`/`DATOS_USADOS`; la API calcula `formula` y `datos_usados` desde las
   columnas guardadas si faltan, o muestra `Recalcula para ver el detalle completo.`
 - **Main:** sin cambios de esquema.

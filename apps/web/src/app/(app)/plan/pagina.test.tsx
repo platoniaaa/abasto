@@ -44,14 +44,14 @@ describe("/plan con Gratis para siempre", () => {
       cupos: [
         cupo("limite_sucursales", 1, 1),
         cupo("limite_usuarios", 2, 1),
-        cupo("limite_productos", 300, 120),
+        cupo("limite_productos", 5000, 120),
         cupo("limite_proveedores", 10, 3),
         cupo("limite_cargas_mes", 4, 4, "Ya usaste tus 4 cargas de este mes."),
         cupo("limite_mensajes_abastin_mes", 100, 12),
         cupo("historial_meses", 3, 2),
       ],
     });
-    for (const texto of ["Lo que usas", "Sucursales activas", "1 de 1", "120 de 300", "Proveedores", "3 de 10", "4 de 4", "12 de 100", "Meses de historial"]) {
+    for (const texto of ["Lo que usas", "Sucursales activas", "1 de 1", "120 de 5.000", "Proveedores", "3 de 10", "4 de 4", "12 de 100", "Meses de historial"]) {
       expect(html).toContain(texto);
     }
     expect(html).toContain("Ya usaste tus 4 cargas de este mes.");

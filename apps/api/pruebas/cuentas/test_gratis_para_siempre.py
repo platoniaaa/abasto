@@ -87,7 +87,7 @@ def test_el_alta_queda_en_gratis_sin_termino_y_muestra_los_cupos(cuentas: Any) -
     assert cupos == {
         "limite_sucursales": (1, 1, True),
         "limite_usuarios": (2, 1, False),
-        "limite_productos": (300, 0, False),
+        "limite_productos": (5000, 0, False),
         "limite_proveedores": (10, 0, False),
         "limite_cargas_mes": (4, 0, False),
         "limite_mensajes_abastin_mes": (100, 0, False),
@@ -371,7 +371,7 @@ def test_el_motor_usa_toda_la_historia_aunque_el_detalle_muestre_tres_meses(
 
 @pytest.mark.bd
 def test_el_producto_que_pasa_del_plan_se_sugiere_en_cero(cuentas: Any) -> None:
-    """De punta a punta por `leer_entrada`, con un tope de 1 producto (como el 301 con el tope de 300): A1 vende más."""
+    """De punta a punta por `leer_entrada`, con un tope de 1 producto (como el 5001 con el tope de 5000): A1 vende más."""
     empresa, cab = _empresa_con_ordenes(cuentas, "Tope Demo", "tope.productos@abasto.test")
     cuentas.ejecutar(
         "UPDATE abasto.plan_asignado SET limites_propios = limites_propios || '{\"limite_productos\": 1}'::jsonb "

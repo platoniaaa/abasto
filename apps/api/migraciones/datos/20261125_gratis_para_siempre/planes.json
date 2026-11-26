@@ -4,7 +4,7 @@
     "nombre": "Gratis",
     "limite_sucursales": 1,
     "limite_usuarios": 2,
-    "limite_productos": 300,
+    "limite_productos": 5000,
     "ia_tope_mensual_usd": "5.00",
     "red_multisucursal": false,
     "abastin_permanente": true,

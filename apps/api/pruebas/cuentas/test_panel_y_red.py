@@ -130,7 +130,7 @@ def test_el_panel_es_solo_del_super_admin_y_no_devuelve_datos_comerciales(cuenta
     ) == (
         "gratis",
         1,
-        300,  # Gratis para siempre (25-11-2026)
+        5000,  # Gratis para siempre (25-11-2026)
         1,
         1,
     )
