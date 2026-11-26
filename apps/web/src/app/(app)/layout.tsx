@@ -123,6 +123,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
       rol={empresa.rol as Actor}
       avisoAbastin={abastin.ok ? abastin.datos.aviso : null}
       usoAbastin={abastin.ok ? abastin.datos.uso : null}
+      enviaPedidos={empresa.funciones?.envio_pedidos_proveedor === true}
       extras={extras}
       noLeidos={noLeidos.ok ? noLeidos.datos.datos.length : 0}
       aviso={

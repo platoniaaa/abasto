@@ -267,7 +267,8 @@ def test_fuera_del_plan_sugiere_cero_aunque_sea_critico() -> None:
     for critico in (False, True):
         f = calcular_fila(_e(stock=0.0, es_critico=critico, politica=fuera))
         assert (f["sugerido"], f["modo"], f["motivo"]) == (0.0, NO_COMPRAR, MOTIVO_FUERA_DEL_PLAN)
-    assert TEXTO_MOTIVO[MOTIVO_FUERA_DEL_PLAN].startswith("Tu plan gratis calcula 300 productos")
+    assert TEXTO_MOTIVO[MOTIVO_FUERA_DEL_PLAN].startswith("Tu plan gratis calcula solo una parte de tus productos")
+    assert not any(c.isdigit() for c in TEXTO_MOTIVO[MOTIVO_FUERA_DEL_PLAN])  # vale con cualquier límite o versión del plan
 
 
 @pytest.mark.criterio("RF-MOT-095.CA7")

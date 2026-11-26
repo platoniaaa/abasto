@@ -91,8 +91,10 @@ async def _paso(
     mensaje = "Primero revisa el archivo." if confirmar else "Esta carga ya se confirmó o se descartó."
     paso = cargas_previas.confirmar_en_sesion if confirmar else cargas_previas.analizar_en_sesion
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        if confirmar and (esperando := await cargas_previas.cupo_para_confirmar(sesion, carga_id)) is not None:
-            return esperando  # 200: la carga queda guardada y lista; se confirma el mes siguiente o con Premium
+        if confirmar:
+            _exigir_tipo(identidad, (await cargas_previas.estado(sesion, carga_id))["tipo"])  # el 403 va antes que el cupo
+            if (esperando := await cargas_previas.cupo_para_confirmar(sesion, carga_id)) is not None:
+                return esperando  # 200: la carga queda guardada y lista; se confirma el mes siguiente o con Premium
         previa = await cargas_previas.pasar_a(sesion, carga_id, estado, desde, mensaje)
         _exigir_tipo(identidad, previa.tipo)
         if not cargas_previas.es_grande(previa.tamano_bytes):

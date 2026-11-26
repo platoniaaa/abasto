@@ -110,10 +110,15 @@ async def leer_entrada(
     """`base`: las filas de `servicio._ITEMS` (una por producto × sucursal con su stock disponible y su tránsito).
 
     `parametros_propuestos` reemplaza la versión vigente de la configuración (la vista previa de RF-MOT-142).
-    El límite de productos del plan (C6; `None` = sin límite) deja fuera del cálculo a los que pasan del plan gratis, y si se
-    pasa deja el aviso del mes (`cupo_suave`).
+    El límite de productos del plan (C6; `None` = sin límite) deja fuera del cálculo a los que pasan del plan gratis. Solo la
+    corrida real deja el aviso del mes (`cupo_suave` escribe); la vista previa solo lee el límite, porque promete no guardar
+    nada y podría correr en una transacción de solo lectura.
     """
-    limite_productos = (await planes.cupo_suave(sesion, planes.ClaveLimite.LIMITE_PRODUCTOS, 0)).limite
+    if parametros_propuestos is None:
+        limite_productos = (await planes.cupo_suave(sesion, planes.ClaveLimite.LIMITE_PRODUCTOS, 0)).limite
+    else:
+        tope = await planes.limite(sesion, planes.ClaveLimite.LIMITE_PRODUCTOS)
+        limite_productos = None if tope is None else int(tope)
     limites = (
         await sesion.execute(
             text(

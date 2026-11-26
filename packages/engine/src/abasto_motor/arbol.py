@@ -82,7 +82,8 @@ TEXTO_MOTIVO: Final = {
     "TRASLADO_EXCESO_PROACTIVO": "A otra sucursal le sobran: trae en vez de comprar.",
     "SIN_DATOS": "Me faltan datos; súbeme más meses.",
     "FUERA_DEL_PLAN": (
-        "Tu plan gratis calcula 300 productos (los críticos y los que más vendes). Este quedó fuera; con Premium entran todos."
+        "Tu plan gratis calcula solo una parte de tus productos (los críticos y los que más vendes). Este quedó fuera; "
+        "con Premium entran todos."
     ),
     "PROVISIONAL_ROJO": "Estimación provisional: con menos de 3 meses de ventas pido poco, solo para unos días.",
     "COBERTURA_SOBRE_TOPE": "Con esto tendrías más días de stock que tu tope: no lo sugiero.",

@@ -44,6 +44,7 @@ export function MarcoFlujo({
   rol = null,
   avisoAbastin,
   usoAbastin = null,
+  enviaPedidos = true,
   extras = [],
   noLeidos = 0,
   soporte = null,
@@ -56,6 +57,8 @@ export function MarcoFlujo({
   rol?: Actor | null;
   avisoAbastin: string | null;
   usoAbastin?: Uso | null;
+  /** El plan deja que Abastín envíe el pedido al proveedor (Premium); en Gratis el botón de la tarjeta solo aprueba. */
+  enviaPedidos?: boolean;
   extras?: Enlace[];
   /** Avisos sin leer de la persona en esta empresa (se cuenta al cargar la página). */
   noLeidos?: number;
@@ -162,7 +165,7 @@ export function MarcoFlujo({
           <Link href="/privacidad">Política de privacidad</Link>
         </footer>
       </div>
-      <PanelAbastin avisoInicial={avisoAbastin} usoInicial={usoAbastin} />
+      <PanelAbastin avisoInicial={avisoAbastin} usoInicial={usoAbastin} enviaPedidos={enviaPedidos} />
     </div>
   );
 }

@@ -3,9 +3,11 @@
 import asyncio
 from uuid import uuid4
 
+import psycopg
 import pytest
 from sqlalchemy import text
 from utiles_planes import EntornoC6, contar, crear_empresa_c6
+from utiles_puerta import fijar_contexto
 
 from abasto_api import planes
 from abasto_api.bd.adaptador import sesion_de_empresa
@@ -73,3 +75,32 @@ async def test_sin_bloqueo_la_carrera_deja_pasar_las_dos(entorno_c6: EntornoC6, 
     assert all(isinstance(r, int) for r in resultados)
     sql = "SELECT count(*) FROM abasto.invitacion WHERE empresa_id = %s AND estado = 'pendiente'"
     assert contar(entorno_c6.base, sql, empresa.id) == 2
+
+
+async def _contar_cupo_suave(entorno: EntornoC6, empresa, barrera: asyncio.Barrier) -> planes.Cupo:  # type: ignore[no-untyped-def]
+    async with sesion_de_empresa(entorno.motores.api, empresa.contexto()) as s:
+        await barrera.wait()
+        cupo = await planes.cupo_suave(s, ClaveLimite.LIMITE_PRODUCTOS, 0)
+        await asyncio.sleep(PAUSA_CARRERA_SEGUNDOS)
+    return cupo
+
+
+@pytest.mark.bd
+async def test_dos_cupos_suaves_a_la_vez_nunca_lanzan_y_avisan_una_vez(entorno_c6: EntornoC6) -> None:
+    """Las claves nuevas de Gratis para siempre (25-11-2026) son suaves: a la vez en el límite, ninguna lanza ni bloquea, y el
+    aviso del mes llega una sola vez a la otra Administradora. Sucursales y usuarios siguen con el bloqueo de fila de arriba."""
+    empresa = crear_empresa_c6(entorno_c6.base, limites_propios={"limite_productos": 2}, administradores=2)
+    with psycopg.connect(entorno_c6.base.admin, autocommit=True) as con, con.transaction():
+        fijar_contexto(con, empresa_id=empresa.id)
+        for codigo in ("A", "B", "C"):
+            con.execute("INSERT INTO abasto.producto (empresa_id, codigo) VALUES (%s, %s)", (empresa.id, codigo))
+    barrera = asyncio.Barrier(2)
+    resultados = await asyncio.gather(
+        _contar_cupo_suave(entorno_c6, empresa, barrera), _contar_cupo_suave(entorno_c6, empresa, barrera), return_exceptions=True
+    )
+    assert all(isinstance(r, planes.Cupo) and (r.limite, r.usado, r.alcanzado) == (2, 3, True) for r in resultados), resultados
+    sql = (
+        "SELECT count(*) FROM abasto.notificacion WHERE empresa_id = %s AND evento = 'empresa.limite_alcanzado' "
+        "AND agrupacion_clave LIKE 'limite:limite_productos:%%'"
+    )
+    assert contar(entorno_c6.base, sql, empresa.id) == 1

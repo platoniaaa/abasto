@@ -402,7 +402,7 @@ _CONTAR_MENSAJES_MES = text(
     "SELECT count(*) FROM abasto.mensaje m JOIN abasto.conversacion c ON c.id = m.conversacion_id "
     "WHERE m.empresa_id = app.empresa_actual() AND m.rol = 'usuario' AND c.tipo = 'asesor' AND m.creado_en >= :desde"
 )
-"""Los mensajes de la persona este mes en conversaciones con el asesor; `onboarding` y `carga` no cuentan."""
+"""Los mensajes de toda la empresa este mes en conversaciones con el asesor; `onboarding` y `carga` no cuentan."""
 _PRIMERA_VENTA = text("SELECT min(fecha) FROM abasto.venta WHERE empresa_id = app.empresa_actual()")
 _EN_PUESTA_EN_MARCHA = text(
     "SELECT now() < creado_en + make_interval(days => :gracia) FROM abasto.empresa WHERE id = app.empresa_actual()"
@@ -431,7 +431,14 @@ async def _contar_cargas_mes(sesion: AsyncSession) -> Uso:
 
 
 async def _contar_mensajes_mes(sesion: AsyncSession) -> Uso:
-    return int((await sesion.execute(_CONTAR_MENSAJES_MES, {"desde": inicio_del_mes()})).scalar_one())
+    """El cupo es de la empresa: `conversacion_usuario` deja ver a cada persona solo sus conversaciones, así que se cuenta
+    como `sistema` (salvo soporte, que ya ve todas)."""
+    _empresa_id, rol = await _contexto(sesion)
+    parametros = {"desde": inicio_del_mes()}
+    if rol in (RolContexto.SOPORTE_LECTURA, RolContexto.SOPORTE_ESCRITURA):
+        return int((await sesion.execute(_CONTAR_MENSAJES_MES, parametros)).scalar_one())
+    async with _viendo_toda_la_empresa(sesion):
+        return int((await sesion.execute(_CONTAR_MENSAJES_MES, parametros)).scalar_one())
 
 
 async def _contar_meses_de_historial(sesion: AsyncSession) -> Uso:

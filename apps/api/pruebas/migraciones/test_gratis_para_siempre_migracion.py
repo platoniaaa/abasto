@@ -90,3 +90,20 @@ def test_gratis_para_siempre_sube_siembra_y_baja(base_vacia) -> None:
         assert _fila(con, "SELECT limite_usuarios, ia_tope_mensual_usd FROM app.plan_vigente('pago')") == (33, Decimal("55.00"))
         assert con.execute("SELECT app.limites_validos('{\"limite_cargas_mes\": 8}'::jsonb)").fetchone() == (False,)
     aplicar_migraciones(base_vacia.migraciones, REVISION)
+
+
+@pytest.mark.bd
+def test_una_version_de_gratis_guardada_despues_de_la_fecha_fija_no_tapa_la_sembrada(base_vacia) -> None:
+    """El fundador cambió Gratis (otro tope de IA) entre la fecha fija de la siembra y el despliegue: la sembrada rige igual."""
+    aplicar_migraciones(base_vacia.migraciones, ANTERIOR)
+    with psycopg.connect(base_vacia.admin, autocommit=True) as con:
+        con.execute(_TOPE_DEL_FUNDADOR.replace("app.plan_vigente('pago')", "app.plan_vigente('gratis')"))
+        assert _fila(con, "SELECT limite_usuarios, ia_tope_mensual_usd FROM app.plan_vigente('gratis')") == (33, Decimal("55.00"))
+    aplicar_migraciones(base_vacia.migraciones, REVISION)
+    with psycopg.connect(base_vacia.admin, autocommit=True) as con:
+        assert _fila(con, _GRATIS) == (
+            1, 2, 300, 10, 4, 100, 3, Decimal("5.00"), True, True, False, False, False, False, False, False,
+        )  # fmt: skip
+    bajar_migraciones(base_vacia.migraciones, ANTERIOR)
+    with psycopg.connect(base_vacia.admin, autocommit=True) as con:
+        assert _fila(con, "SELECT limite_usuarios, ia_tope_mensual_usd FROM app.plan_vigente('gratis')") == (33, Decimal("55.00"))

@@ -10,7 +10,7 @@ import type { Precios } from "../lib/planes";
 
 export const metadata: Metadata = {
   title: "Abasto · Tu comprador digital",
-  description: "Abasto, tu comprador digital: calcula qué comprar, cuánto y cuándo con tus ventas, tu stock y tus proveedores, y Abastín arma el pedido, te pide aprobación y lo envía. Gratis para siempre, sin medio de pago.",
+  description: "Abasto, tu comprador digital: calcula qué comprar, cuánto y cuándo con tus ventas, tu stock y tus proveedores, y Abastín arma el pedido y te pide aprobación (con Premium, también lo envía). Gratis para siempre, sin medio de pago.",
 };
 
 /** "/": con sesión sigue llevando a la app, como antes; sin sesión muestra la portada pública. */

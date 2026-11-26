@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
-import { GRATIS, planElegido, PLANES, PREMIUM_AGREGA, type Precios, textoPrecio } from "../../lib/planes";
+import { GRATIS, planElegido, PLANES, PREMIUM_AGREGA, type Precios, textoBotonAprobar, textoPrecio } from "../../lib/planes";
 import { Portada } from "./Portada";
 
 const html = renderToStaticMarkup(<Portada />);
@@ -78,4 +78,12 @@ test("los precios visibles salen de la configuración, en UF + IVA (decisión de
   expect(textoPrecio(PRECIOS, "corporativo").precio).toBe("A conversar");
   expect(conPrecios).toContain("A conversar");
   expect(conPrecios).toContain("4 UF/mes + IVA");
+});
+
+test("en Gratis nada promete que Abastín envía el pedido: el botón solo aprueba", () => {
+  expect(html).not.toMatch(/aprobación y lo envía/);
+  expect(html).toContain("con Premium Abastín lo envía por ti");
+  expect(PREMIUM_AGREGA).not.toContain("portales"); // el portal B2B es de Corporativo
+  expect(textoBotonAprobar(false)).toBe("Dale, aprobar");
+  expect(textoBotonAprobar(true)).toBe("Dale, aprobar y enviar");
 });

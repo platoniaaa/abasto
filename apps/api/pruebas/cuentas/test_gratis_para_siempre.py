@@ -11,7 +11,9 @@ from uuid import UUID
 
 import pytest
 from cuentas.test_abastin import _falso
+from cuentas.test_ciclo_orden import _calcular
 from cuentas.test_ciclo_orden import _empresa as _empresa_con_ordenes
+from cuentas.test_datos_empresa import _csvs
 from cuentas.test_flujo_compra import _subir, _xlsx
 
 from abasto_api.admin.comando import principal
@@ -213,11 +215,13 @@ def test_en_la_puesta_en_marcha_las_cargas_no_gastan_el_cupo(cuentas: Any) -> No
     assert (cupo["usado"], cupo["alcanzado"]) == (0, False)
 
 
-def _conversacion(cuentas: Any, empresa: UUID, tipo: str, mensajes: int) -> UUID:
-    """Una conversación del Administrador con `mensajes` preguntas de este mes (sembradas en la base, sin IA)."""
-    usuario = cuentas.valor(
-        "SELECT usuario_id FROM abasto.membresia WHERE empresa_id = %(e)s AND rol = 'administrador' LIMIT 1", e=empresa
-    )
+def _conversacion(cuentas: Any, empresa: UUID, tipo: str, mensajes: int, usuario: UUID | None = None) -> UUID:
+    """Una conversación de `usuario` (el Administrador si no se indica) con `mensajes` preguntas de este mes (sembradas en
+    la base, sin IA)."""
+    if usuario is None:
+        usuario = cuentas.valor(
+            "SELECT usuario_id FROM abasto.membresia WHERE empresa_id = %(e)s AND rol = 'administrador' LIMIT 1", e=empresa
+        )
     conversacion: UUID = cuentas.valor(
         "INSERT INTO abasto.conversacion (empresa_id, usuario_id, tipo, titulo, instrucciones_version, herramientas_version) "
         "VALUES (%(e)s, %(u)s, %(t)s, 'Sembrada', 'x', 'x') RETURNING id",
@@ -261,6 +265,26 @@ def test_el_mensaje_101_se_guarda_y_no_llama_a_la_ia(cuentas: Any) -> None:
 
 
 @pytest.mark.bd
+def test_el_cupo_de_mensajes_es_de_la_empresa_y_no_de_cada_persona(cuentas: Any) -> None:
+    cab, empresa = _empresa(cuentas, "equipo@abasto.test", "Equipo Demo")
+    compradora = cuentas.persona("compradora.equipo@abasto.test")
+    cuentas.miembro(empresa, compradora, "comprador")
+    _conversacion(cuentas, empresa, "asesor", 60)  # los del Administrador
+    _conversacion(cuentas, empresa, "asesor", 60, usuario=compradora.usuario_id)
+    cab_compradora = cuentas.cabeceras(compradora, empresa)
+    # Cada persona ve el uso de toda la empresa, no solo el suyo.
+    for cabeceras in (cab, cab_compradora):
+        cupos = cuentas.cliente.get("/api/v1/sesion", headers=cabeceras).json()["empresa_activa"]["cupos"]
+        mensajes = next(c for c in cupos if c["clave"] == "limite_mensajes_abastin_mes")
+        assert (mensajes["usado"], mensajes["alcanzado"]) == (120, True)
+    falso = _falso(cuentas, "ver_tablero")
+    r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "¿Qué compro hoy?"}, headers=cab_compradora)
+    assert r.status_code == 200, r.text
+    assert r.json()["mensajes_del_mes_alcanzado"] is True
+    assert falso.llamadas == []  # la IA no se llamó
+
+
+@pytest.mark.bd
 def test_los_mensajes_de_puesta_en_marcha_y_de_carga_no_cuentan(cuentas: Any) -> None:
     cab, empresa = _empresa(cuentas, "onboarding@abasto.test", "Onboarding Demo")
     _conversacion(cuentas, empresa, "onboarding", 80)
@@ -291,10 +315,73 @@ def test_el_historial_muestra_tres_meses_de_lo_cerrado_y_la_base_guarda_todo(cue
     visibles = {UUID(o["id"]) for o in cuentas.cliente.get("/api/v1/ordenes", headers=cab).json()}
     assert visibles == {vieja_abierta}  # el borrador se ve aunque sea viejo; la anulada hace 5 meses, no
     assert cuentas.valor("SELECT count(*) FROM abasto.orden_compra WHERE empresa_id = %(e)s", e=empresa) == 2
+    # La exportación trae todo, también lo que la vista ya no muestra.
+    r = cuentas.cliente.post("/api/v1/empresa/exportar", headers=cab)
+    assert r.status_code == 200, r.text
+    assert {UUID(f["id"]) for f in _csvs(r.content)["orden_compra.csv"]} == {vieja_cerrada, vieja_abierta}
     # Con Premium se ve completo.
     cuentas.cambiar_plan(empresa, "pago")
     visibles = {UUID(o["id"]) for o in cuentas.cliente.get("/api/v1/ordenes", headers=cab).json()}
     assert visibles == {vieja_cerrada, vieja_abierta}
+
+
+@pytest.mark.bd
+def test_el_motor_usa_toda_la_historia_aunque_el_detalle_muestre_tres_meses(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from abasto_api.compras import motor_entrada
+
+    empresa, cab = _empresa_con_ordenes(cuentas, "Detalle Demo", "detalle@abasto.test")
+    cuentas.ejecutar("UPDATE abasto.plan_asignado SET limites_propios = '{}' WHERE empresa_id = %(e)s", e=empresa)
+    vieja = date.today().replace(day=1) - timedelta(days=240)  # unos 8 meses atrás: fuera de los 3 que muestra Gratis
+    cuentas.ejecutar(
+        "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad) "
+        "SELECT empresa_id, %(s)s, id, %(f)s, 7 FROM abasto.producto WHERE empresa_id = %(e)s AND codigo = 'A1'",
+        s=cuentas.sucursal_principal(empresa),
+        f=vieja,
+        e=empresa,
+    )
+    entradas: list[Any] = []
+    original = motor_entrada.leer_entrada
+
+    async def espia(*argumentos: Any, **opciones: Any) -> Any:
+        entrada = await original(*argumentos, **opciones)
+        entradas.append(entrada)
+        return entrada
+
+    monkeypatch.setattr(motor_entrada, "leer_entrada", espia)
+    _calcular(cuentas, cab)
+    assert entradas and entradas[-1].inicio_historia == vieja  # el motor recibe toda la historia guardada
+    # Una venta de este mes (después del cálculo, para no moverlo): la vista la muestra, pero no la de hace 8 meses.
+    cuentas.ejecutar(
+        "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad) "
+        "SELECT empresa_id, %(s)s, id, %(f)s, 2 FROM abasto.producto WHERE empresa_id = %(e)s AND codigo = 'A1'",
+        s=cuentas.sucursal_principal(empresa),
+        f=date.today(),
+        e=empresa,
+    )
+    sugerencias = cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"]
+    a1 = next(x for x in sugerencias if x["codigo"] == "A1")
+    meses = {v["mes"] for v in cuentas.cliente.get(f"/api/v1/sugerencias/{a1['id']}", headers=cab).json()["ventas"]}
+    assert f"{date.today():%Y-%m}" in meses and f"{vieja:%Y-%m}" not in meses  # la vista recorta a 3 meses
+    cuentas.cambiar_plan(empresa, "pago")
+    meses = {v["mes"] for v in cuentas.cliente.get(f"/api/v1/sugerencias/{a1['id']}", headers=cab).json()["ventas"]}
+    assert f"{vieja:%Y-%m}" in meses  # con Premium se ve completo
+
+
+@pytest.mark.bd
+def test_el_producto_que_pasa_del_plan_se_sugiere_en_cero(cuentas: Any) -> None:
+    """De punta a punta por `leer_entrada`, con un tope de 1 producto (como el 301 con el tope de 300): A1 vende más."""
+    empresa, cab = _empresa_con_ordenes(cuentas, "Tope Demo", "tope.productos@abasto.test")
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET limites_propios = limites_propios || '{\"limite_productos\": 1}'::jsonb "
+        "WHERE empresa_id = %(e)s AND hasta IS NULL",
+        e=empresa,
+    )
+    _calcular(cuentas, cab)
+    sugerencias = {x["codigo"]: x for x in cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"]}
+    assert (sugerencias["B1"]["motivo"], sugerencias["B1"]["sugerido"]) == ("FUERA_DEL_PLAN", 0)
+    assert sugerencias["A1"]["motivo"] != "FUERA_DEL_PLAN"
 
 
 @pytest.mark.bd

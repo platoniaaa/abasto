@@ -103,7 +103,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
               <p className="pt-heroe__subtitulo">Qué comprar, cuánto y cuándo.</p>
               <p className="pt-heroe__bajada">
                 Abastín es como un empleado más que compra por ti: Abasto calcula qué, cuánto y cuándo con tus ventas, tu stock y tus proveedores; Abastín
-                arma el pedido, te pide aprobación y, cuando dices «dale», lo envía al proveedor. La decisión sigue siendo tuya.
+                arma el pedido y te pide aprobación; con Premium, cuando dices «dale», lo envía al proveedor. La decisión sigue siendo tuya.
               </p>
               <div className="pt-heroe__acciones">
                 <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande">
@@ -201,7 +201,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
               </p>
               <ul className="pt-abastin__lista">
                 <li>Explica cada sugerencia y te enseña lo que hay detrás: plazo, stock de seguridad, punto de pedido.</li>
-                <li>Arma el pedido y te pide «dale»; con tu aprobación lo envía al proveedor. Sin ella no sale nada.</li>
+                <li>Arma el pedido y te pide «dale». En Gratis tú lo envías desde la orden; con Premium Abastín lo envía por ti. Sin tu aprobación no sale nada.</li>
                 <li>No inventa números. Las cantidades salen del motor de cálculo, no de la conversación.</li>
                 <li>Nada se guarda hasta que aprietas «Confirmar».</li>
               </ul>

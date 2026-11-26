@@ -268,7 +268,8 @@ async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
         "monto_total_clp_sin_iva": float(propuesta.monto_total_clp),
         "proveedor_tiene_correo": propuesta.correo_pedidos is not None,
         "instruccion": (
-            "Muestra la tarjeta: la persona aprueba con el botón «Dale, aprobar y enviar». Tú no apruebas ni envías. "
+            "Muestra la tarjeta: la persona aprueba con el botón «Dale, aprobar y enviar» "
+            "(en Gratis, «Dale, aprobar»: no sale sola al proveedor). Tú no apruebas ni envías. "
             "Solo un Administrador puede aprobar."
         ),
     }

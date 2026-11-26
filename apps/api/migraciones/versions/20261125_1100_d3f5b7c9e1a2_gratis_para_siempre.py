@@ -13,7 +13,8 @@ pedidos al proveedor y los avisos por correo y WhatsApp.
   NULL = sin límite) y dos funciones nuevas (`envio_pedidos_proveedor`, `avisos_externos`; `false` por defecto). La tabla es de
   solo inserción: ADD COLUMN con un valor constante no reescribe filas ni dispara `plan_prohibir_cambio`.
 - `app.limites_validos`: admite las cuatro claves nuevas en `plan_asignado.limites_propios` (mismas reglas: número, >= 0, entero).
-- Una versión nueva de Gratis, sembrada desde `datos/20261125_gratis_para_siempre/` con `vigente_desde` fijo. Premium (`pago`)
+- Una versión nueva de Gratis, sembrada desde `datos/20261125_gratis_para_siempre/` con `vigente_desde` fijo (o `now()` si
+  el fundador ya guardó una versión de Gratis igual o más nueva, que si no la taparía). Premium (`pago`)
   y Corporativo reciben una copia de su versión vigente en la base que se migra (con el tope de IA o los límites que haya fijado
   el fundador, como la revisión de conectores) con las dos funciones nuevas encendidas y los límites nuevos en NULL. Esta copia
   va en la misma revisión que las columnas: entre una y otra, Premium quedaría sin avisos externos. La prueba (`prueba`)
@@ -63,6 +64,15 @@ _COPIA_CON_FUNCIONES = f"""
 """
 """La versión vigente del plan (la misma consulta de `app.plan_vigente`) copiada con las dos funciones nuevas encendidas."""
 
+_DESDE_SIN_TAPAR = """
+    SELECT CASE WHEN EXISTS (
+      SELECT 1 FROM abasto.plan p
+      WHERE p.codigo = :codigo AND p.motivo IS DISTINCT FROM :motivo
+        AND p.vigente_desde >= CAST(:vigente_desde AS timestamptz) AND p.vigente_desde <= now()
+    ) THEN now() ELSE CAST(:vigente_desde AS timestamptz) END
+"""
+"""Cuándo rige la versión sembrada: la fecha fija, o `now()` si ya hay una versión de ese plan igual o más nueva."""
+
 _LIMITES_VALIDOS = """
     CREATE OR REPLACE FUNCTION app.limites_validos(p jsonb) RETURNS boolean
       LANGUAGE sql IMMUTABLE SET search_path = '' AS $cuerpo$
@@ -111,6 +121,11 @@ def upgrade() -> None:
     op.execute("RESET ROLE")
     try:
         planes = json.loads((CARPETA_GRATIS_PARA_SIEMPRE / "planes.json").read_text(encoding="utf-8"))
+        # Si el fundador guardó una versión de Gratis después de la fecha fija (p. ej. otro tope de IA), esa taparía a la
+        # sembrada (`app.plan_vigente` toma la más nueva): entonces la sembrada rige desde ahora.
+        for plan in planes:
+            parametros = {"codigo": plan["codigo"], "vigente_desde": plan["vigente_desde"], "motivo": _MOTIVO_GRATIS}
+            plan["vigente_desde"] = op.get_bind().execute(text(_DESDE_SIN_TAPAR), parametros).scalar_one()
         insertadas = insertar_si_no_existe(op.get_bind(), "plan", planes)
         for codigo in ("pago", "corporativo", "prueba"):
             insertadas += op.get_bind().execute(text(_COPIA_CON_FUNCIONES), {"codigo": codigo, "motivo": _MOTIVO_COPIA}).rowcount

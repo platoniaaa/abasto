@@ -2,6 +2,8 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
+import { textoBotonAprobar } from "../../lib/planes";
+
 /** La tarjeta que dejó la herramienta `preparar_aprobacion`: aprobar es este botón, nunca el modelo (05 RF-ABA-145). */
 type Aprobacion = { orden_id: string; numero_oc: number; proveedor: string; monto_total_clp_sin_iva: number; proveedor_tiene_correo: boolean };
 type Mensaje = { autor: "persona" | "abastin"; texto: string; aprobaciones?: Aprobacion[] };
@@ -61,7 +63,7 @@ export function BotonAbastin({ codigo, descripcion }: Contexto) {
   );
 }
 
-function TarjetaAprobacion({ a }: { a: Aprobacion }) {
+function TarjetaAprobacion({ a, envia }: { a: Aprobacion; envia: boolean }) {
   const [estado, setEstado] = useState<"lista" | "enviando" | "hecha">("lista");
   const [mensaje, setMensaje] = useState<string | null>(null);
   async function dale() {
@@ -85,7 +87,7 @@ function TarjetaAprobacion({ a }: { a: Aprobacion }) {
       {mensaje && <p className="sin-margen">{mensaje}</p>}
       {estado !== "hecha" && (
         <button className="btn peq mt" type="button" disabled={estado === "enviando"} onClick={() => void dale()}>
-          Dale, aprobar y enviar
+          {textoBotonAprobar(envia)}
         </button>
       )}
     </div>
@@ -136,7 +138,16 @@ function textoDeUso(uso: Uso): string | null {
 const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" });
 
-export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: string | null; usoInicial: Uso | null }) {
+export function PanelAbastin({
+  avisoInicial,
+  usoInicial,
+  enviaPedidos = true,
+}: {
+  avisoInicial: string | null;
+  usoInicial: Uso | null;
+  /** El plan deja que Abastín envíe el pedido al proveedor (Premium); en Gratis el botón solo aprueba. */
+  enviaPedidos?: boolean;
+}) {
   const [abierto, setAbierto] = useState(false);
   const [pestana, setPestana] = useState<"conversacion" | "conversaciones" | "propone">("conversacion");
   const [contexto, setContexto] = useState<Contexto | null>(null);
@@ -339,7 +350,7 @@ export function PanelAbastin({ avisoInicial, usoInicial }: { avisoInicial: strin
                     <span className="quien">Abastín</span>
                     <p>{m.texto}</p>
                     {m.aprobaciones?.map((a) => (
-                      <TarjetaAprobacion key={a.orden_id} a={a} />
+                      <TarjetaAprobacion key={a.orden_id} a={a} envia={enviaPedidos} />
                     ))}
                   </div>
                 ),

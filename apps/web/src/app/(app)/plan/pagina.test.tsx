@@ -56,7 +56,8 @@ describe("/plan con Gratis para siempre", () => {
     }
     expect(html).toContain("Ya usaste tus 4 cargas de este mes.");
     expect(html).toContain("Lo que agrega Premium");
-    expect(html).toContain("Abastín envía y carga tus pedidos al proveedor");
+    expect(html).toContain("Abastín envía tus pedidos al proveedor");
+    expect(html).not.toContain("sus portales"); // el portal B2B es de Corporativo
     expect(html).toContain("gratis para siempre, sin fecha de término");
     expect(html).not.toMatch(/tu prueba/i);
   });
