@@ -41,6 +41,8 @@ _TIPOS: Final = ("proveedores", "productos", "ventas", "stock")
 
 
 PREGUNTA_FECHA_STOCK: Final = "¿De qué fecha es este stock?"
+ANOS_DE_STOCK: Final = 10
+"""Lo más antiguo que se acepta al elegir la fecha de un stock."""
 
 Modo = Literal["periodo", "pares"]
 AvisoMeses = Literal["ideal", "ok", "sin_temporada", "provisional", "muy_corto"]
@@ -189,7 +191,18 @@ async def _revision(sesion: AsyncSession, analisis: lector.Analisis, cuerpo: dic
     datos["aviso_sucursal"] = await servicio.aviso_sin_sucursal(sesion) if sin_columna and not analisis.faltantes else None
     if tipo == "stock":
         preguntar = datos["lista_para_confirmar"] and servicio.filas_sin_fecha(lectura)
-        datos["fecha_stock"] = {"pregunta": PREGUNTA_FECHA_STOCK, "maxima": servicio.hoy().isoformat()} if preguntar else None
+        hoy = servicio.hoy()
+        minima = fecha_minima_de_stock(hoy)
+        datos["fecha_stock"] = (
+            {
+                "pregunta": PREGUNTA_FECHA_STOCK,
+                "minima": minima.isoformat(),
+                "maxima": hoy.isoformat(),
+                "aviso_minima": _aviso_fecha_antigua(minima),
+            }
+            if preguntar
+            else None
+        )
         return datos
     resueltas = await servicio.ventas_resueltas(sesion, lectura)
     perdidas = await servicio.perdidas_de_ventas(sesion, resueltas) if datos["lista_para_confirmar"] else []
@@ -231,11 +244,27 @@ async def _como_reemplazar(sesion: AsyncSession, previa: Any, lectura: Lectura, 
     return elegido if _lo_que_se_borraria(visto) == _lo_que_se_borraria(servicio.reemplazo_a_json(perdidas)) else None
 
 
+def fecha_minima_de_stock(hoy: date) -> date:
+    """El mismo día de hace `ANOS_DE_STOCK` años (un 29 de febrero pasa al 28)."""
+    dia = 28 if (hoy.month, hoy.day) == (2, 29) else hoy.day
+    return hoy.replace(year=hoy.year - ANOS_DE_STOCK, day=dia)
+
+
+def _aviso_fecha_antigua(minima: date) -> str:
+    return f"La fecha no puede ser anterior al {minima:%d-%m-%Y}: son más de {ANOS_DE_STOCK} años."
+
+
 def validar_fecha_stock(cuerpo: dict[str, Any]) -> None:
-    """La fecha elegida para un stock sin Fecha no puede ser futura."""
+    """La fecha elegida para un stock sin Fecha no puede ser futura ni de hace más de `ANOS_DE_STOCK` años (un año mal
+    escrito, como 0026, quedaría guardado como foto)."""
     elegida = cuerpo.get("fecha_stock")
-    if elegida is not None and date.fromisoformat(elegida) > servicio.hoy():
+    if elegida is None:
+        return
+    fecha, hoy = date.fromisoformat(elegida), servicio.hoy()
+    if fecha > hoy:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="La fecha no puede ser posterior a hoy.")
+    if fecha < (minima := fecha_minima_de_stock(hoy)):
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=_aviso_fecha_antigua(minima))
 
 
 def _poner_fecha_de_stock(lectura: Lectura, cuerpo: dict[str, Any]) -> bool:

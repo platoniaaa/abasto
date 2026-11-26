@@ -47,7 +47,7 @@ class OpcionesCarga(ModeloEntrada):
     elige_reemplazo: bool = False
     """El cliente sabe preguntar cómo reemplazar. Sin esto y sin `reemplazar`, se reemplaza solo lo que trae el archivo."""
     fecha_stock: date | None = None
-    """Stock: de qué fecha son las filas que no traen Fecha. No puede ser futura."""
+    """Stock: de qué fecha son las filas que no traen Fecha. No puede ser futura ni de hace más de 10 años."""
     elige_fecha_stock: bool = False
     """El cliente sabe preguntar la fecha del stock. Sin esto y sin `fecha_stock`, esas filas quedan con la fecha de hoy."""
 

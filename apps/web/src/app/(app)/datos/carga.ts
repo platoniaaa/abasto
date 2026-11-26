@@ -46,8 +46,8 @@ export type Analisis = {
   reemplazo_pendiente?: boolean;
   /** En ventas y stock: el archivo no trae Sucursal y hay más de una. */
   aviso_sucursal?: string | null;
-  /** Solo en stock: el archivo no trae Fecha y hay que preguntarla. Pregunta y fecha máxima de la API. */
-  fecha_stock?: { pregunta: string; maxima: string } | null;
+  /** Solo en stock: el archivo no trae Fecha y hay que preguntarla. Pregunta, rango de fechas y su aviso, de la API. */
+  fecha_stock?: { pregunta: string; minima?: string; maxima: string; aviso_minima?: string } | null;
   /** La API volvió a preguntar al confirmar: faltaba la fecha del stock. */
   fecha_stock_pendiente?: boolean;
 };

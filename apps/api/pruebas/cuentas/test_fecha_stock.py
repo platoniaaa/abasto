@@ -84,7 +84,7 @@ def _fotos(cuentas: Any, empresa: UUID) -> list[tuple[str, date, int]]:
 def test_sin_columna_fecha_se_pregunta_y_no_se_confirma_sin_elegirla(cuentas: Any) -> None:
     cab, empresa = _empresa(cuentas, "pregunta@abasto.test", "Pregunta")
     ruta, analisis = _previa(cuentas, cab, _xlsx(SIN_FECHA, [["A", 3], ["B", 4]]), elige_fecha_stock=True)
-    assert analisis["fecha_stock"] == {"pregunta": PREGUNTA, "maxima": HOY.isoformat()}
+    assert (analisis["fecha_stock"]["pregunta"], analisis["fecha_stock"]["maxima"]) == (PREGUNTA, HOY.isoformat())
     assert analisis["lista_para_confirmar"]
     r = _confirmar(cuentas, cab, ruta, elige_fecha_stock=True)
     assert (r["confirmada"], r["estado"]) == (False, "lista"), r
@@ -109,6 +109,29 @@ def test_una_fecha_futura_se_rechaza(cuentas: Any, paso: str) -> None:
     assert _fotos(cuentas, empresa) == []
     assert _confirmar(cuentas, cab, ruta, elige_fecha_stock=True, fecha_stock=HOY.isoformat())["confirmada"]
     assert _fotos(cuentas, empresa) == [("A", HOY, 3)]
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("paso", ["analizar", "confirmar"])
+def test_una_fecha_de_hace_mas_de_10_anos_se_rechaza(cuentas: Any, paso: str) -> None:
+    cab, empresa = _empresa(cuentas, f"antigua-{paso}@abasto.test", f"Antigua {paso}")
+    minima = HOY.replace(year=HOY.year - 10, day=min(HOY.day, 28) if HOY.month == 2 else HOY.day)
+    ruta, analisis = _previa(cuentas, cab, _xlsx(SIN_FECHA, [["A", 3]]), elige_fecha_stock=True)
+    aviso = f"La fecha no puede ser anterior al {minima:%d-%m-%Y}: son más de 10 años."
+    assert (analisis["fecha_stock"]["minima"], analisis["fecha_stock"]["aviso_minima"]) == (minima.isoformat(), aviso)
+    # El año mal escrito, el entero 0 (que se leería como 01-01-1970) y el día anterior a la mínima.
+    for mala in ("0026-11-20", 0, (minima - timedelta(days=1)).isoformat()):
+        r = cuentas.cliente.post(f"{ruta}/{paso}", json={"elige_fecha_stock": True, "fecha_stock": mala}, headers=cab)
+        assert (r.status_code, r.json()["error"]["mensaje"]) == (422, aviso), (mala, r.text)
+    assert _ok(cuentas.cliente.get(ruta, headers=cab))["estado"] == "lista"
+    assert _fotos(cuentas, empresa) == []
+    assert _confirmar(cuentas, cab, ruta, elige_fecha_stock=True, fecha_stock=minima.isoformat())["confirmada"]
+    assert _fotos(cuentas, empresa) == [("A", minima, 3)]
+
+
+@pytest.mark.parametrize(("hoy", "minima"), [(date(2026, 11, 26), date(2016, 11, 26)), (date(2028, 2, 29), date(2018, 2, 28))])
+def test_la_fecha_minima_de_stock_es_10_anos_atras(hoy: date, minima: date) -> None:
+    assert cargas_previas.fecha_minima_de_stock(hoy) == minima
 
 
 @pytest.mark.bd

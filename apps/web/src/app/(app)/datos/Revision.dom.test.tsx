@@ -178,6 +178,22 @@ test("un stock sin fecha la pregunta, sin valor puesto y no futura, y no confirm
   expect(alConfirmar).toHaveBeenCalledWith({ ...INICIAL, fecha_stock: "2026-11-20" });
 });
 
+test("un stock de hace más de 10 años no se confirma y dice por qué, con el texto de la API", () => {
+  const aviso = "La fecha no puede ser anterior al 26-11-2016: son más de 10 años.";
+  const analisis: Analisis = { ...SIN_FECHA, fecha_stock: { pregunta: PREGUNTA, minima: "2016-11-26", maxima: "2026-11-26", aviso_minima: aviso } };
+  act(() => raiz.render(<Vivo analisis={analisis} alConfirmar={vi.fn()} />));
+  expect(campoFecha()?.min).toBe("2016-11-26");
+  expect(contenedor.textContent).not.toContain(aviso);
+  for (const mala of ["0026-11-20", "2016-11-25"]) {
+    escribirFecha(mala);
+    expect(boton().disabled).toBe(true);
+    expect(contenedor.textContent).toContain(aviso);
+  }
+  escribirFecha("2016-11-26");
+  expect(boton().disabled).toBe(false);
+  expect(contenedor.textContent).not.toContain(aviso);
+});
+
 test("un stock con fecha en el archivo no pregunta", () => {
   act(() => raiz.render(<Vivo analisis={{ ...LISTA, tipo: "stock", fecha_stock: null }} alConfirmar={vi.fn()} />));
   expect(campoFecha()).toBeNull();

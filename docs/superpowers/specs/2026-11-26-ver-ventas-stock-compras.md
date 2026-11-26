@@ -451,7 +451,7 @@ Límite que queda y se documenta: en modo `pares`, si en tu sistema se anularon 
 
 ### 7.3 Fecha del stock a mano (P2)
 
-En la vista previa, si el archivo no trae Fecha: `¿De qué fecha es este stock?`, sin valor puesto, no futura; obligatoria para confirmar. Va en las opciones de la carga previa (RF-DAT-002). La ayuda de la plantilla pasa a `Si la dejas vacía, te preguntamos la fecha al subir.` El POST directo y el webhook mantienen "hoy" (compatibilidad).
+En la vista previa, si el archivo no trae Fecha: `¿De qué fecha es este stock?`, sin valor puesto, no futura ni de hace más de 10 años (`La fecha no puede ser anterior al {dd-mm-aaaa}: son más de 10 años.`); obligatoria para confirmar. Va en las opciones de la carga previa (RF-DAT-002). La ayuda de la plantilla pasa a `Si la dejas vacía, te preguntamos la fecha al subir.` El POST directo y el webhook mantienen "hoy" (compatibilidad).
 
 ### 7.4 La unidad no se borra al subir productos
 

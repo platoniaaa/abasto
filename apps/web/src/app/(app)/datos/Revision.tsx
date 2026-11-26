@@ -27,8 +27,10 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
   const hayCambios = mapeoCambio || fusionCambio || hojaCambio;
   const [sucursalConfirmada, setSucursalConfirmada] = useState(false);
   const elegida = a.reemplazo?.opciones.find((o) => o.valor === opciones.reemplazar);
+  // Las fechas van como aaaa-mm-dd: se comparan como texto. El límite lo pone la API.
+  const fechaAntigua = Boolean(opciones.fecha_stock && a.fecha_stock?.minima && opciones.fecha_stock < a.fecha_stock.minima);
   const faltaDecidir =
-    (Boolean(a.reemplazo) && !elegida) || (Boolean(a.aviso_sucursal) && !sucursalConfirmada) || (Boolean(a.fecha_stock) && !opciones.fecha_stock);
+    (Boolean(a.reemplazo) && !elegida) || (Boolean(a.aviso_sucursal) && !sucursalConfirmada) || (Boolean(a.fecha_stock) && (!opciones.fecha_stock || fechaAntigua));
   const puedeConfirmar = a.lista_para_confirmar && !hayCambios && !faltaDecidir && pendientes.length === 0 && dobles.length === 0;
   const meses = elegida ?? a;
   const avisoMeses = a.tipo === "ventas" ? avisoDeMeses(meses) : null;
@@ -150,7 +152,8 @@ export function Revision({ archivo, analisis: a, opciones, error, alCambiar, alR
       {a.fecha_stock && (
         <div className="campo mt">
           <label htmlFor="fecha-stock">{a.fecha_stock.pregunta}</label>
-          <input id="fecha-stock" type="date" required max={a.fecha_stock.maxima} value={opciones.fecha_stock ?? ""} onChange={(e) => alCambiar({ ...opciones, fecha_stock: e.target.value || undefined })} />
+          <input id="fecha-stock" type="date" required min={a.fecha_stock.minima} max={a.fecha_stock.maxima} value={opciones.fecha_stock ?? ""} onChange={(e) => alCambiar({ ...opciones, fecha_stock: e.target.value || undefined })} />
+          {fechaAntigua && <p className="error-campo" role="status">{a.fecha_stock.aviso_minima}</p>}
         </div>
       )}
       {a.aviso_sucursal && (
