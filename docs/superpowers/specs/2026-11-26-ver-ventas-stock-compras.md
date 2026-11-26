@@ -433,8 +433,11 @@ class PoliticaReemplazo:
 |---|---|
 | Excel o CSV a mano | La vista previa calcula, por sucursal, qué se borraría de productos que no vienen en el archivo. Si hay algo, la persona elige: `Reemplazar todo el período` o `Actualizar solo los productos de este archivo`. Sin elegir no se confirma |
 | `POST /cargas/ventas` directo | Si habría productos que se pierden y no viene `reemplazar=periodo` o `reemplazar=pares`, no guarda y devuelve el error con el detalle |
-| Conector API (período completo pedido) | `periodo`, sobre el rango **pedido** en cada sucursal que trajo alguna fila (no solo entre la primera y la última, para que una anulación en un borde no sobreviva), salvo los pares con filas omitidas: de esos no se borra **ni se inserta** nada y la ejecución queda `parcial` |
+| Conector API, primera sincronización (ese conector aún no tiene avance de ventas) | `pares`, con los mismos protegidos: solo se reemplaza lo que llega |
+| Conector API con avance previo (período completo pedido) | `periodo`, sobre el rango **pedido** en cada sucursal que trajo alguna fila (no solo entre la primera y la última, para que una anulación en un borde no sobreviva), salvo los pares con filas omitidas: de esos no se borra **ni se inserta** nada y la ejecución queda `parcial` |
 | Archivo por carpeta o URL y webhook | `pares`: solo se reemplaza, por sucursal y producto, entre su fecha mínima y máxima del envío; mismos protegidos |
+
+Primera sincronización por API (decidido el 26-11-2026): reemplazar el rango pedido (hasta 90 días) borraría ventas ya subidas por Excel o por el receptor de productos que el sistema no envía. Sin una persona que elija, se aplica lo aceptado en P1: solo se reemplaza lo que llega. Desde la segunda vez rige la fila `Conector API con avance previo`.
 
 Textos de la vista previa: `Este archivo reemplaza las ventas de {sucursal} del {desde} al {hasta}. Hay {n} filas de {m} productos que no vienen en él.` Opciones: `Reemplazar todo el período (esas {n} filas se borran)` / `Actualizar solo los productos de este archivo (las demás se conservan)`.
 

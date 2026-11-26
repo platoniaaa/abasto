@@ -566,7 +566,9 @@ async def _guardar_api(
             resumen.avisos.append(f"Ventas del {traido.desde.strftime('%d-%m-%Y')} al {hoy.strftime('%d-%m-%Y')}.")
         if tipo in TIPOS_QUE_SE_CARGAN:
             tipo_planilla: TipoPlanilla = tipo  # type: ignore[assignment]
-            periodo = None if traido.desde is None else (traido.desde, hoy)  # de lo que se carga, solo ventas trae `desde`
+            # De lo que se carga, solo ventas trae `desde`. En la primera sincronización (sin avance) no se reemplaza el período
+            # pedido: solo lo que llega, para no borrar lo subido por otra vía de productos que el sistema no envía (7.1).
+            periodo = (traido.desde, hoy) if traido.desde is not None and avance.get("ventas_hasta") else None
             await norm.cargar_registros(sesion, tipo_planilla, filas, resumen, hoy, periodo)
         avance[f"{tipo}_en"] = ahora.isoformat()
         if tipo == "ventas":

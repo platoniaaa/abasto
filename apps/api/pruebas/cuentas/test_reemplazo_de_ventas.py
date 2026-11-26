@@ -488,6 +488,24 @@ class _Bsale:
 
 
 @pytest.mark.bd
+def test_api_la_primera_sincronizacion_solo_reemplaza_lo_que_llega(cuentas: Any) -> None:
+    """Sin avance de ventas no se borra el período pedido: lo subido a mano de productos que el sistema no envía se queda."""
+    bsale = _Bsale(cuentas, "primera-api@abasto.test", "Primera API")
+    hoy = hoy_de_santiago()
+    antes, ayer = hoy - timedelta(days=10), hoy - timedelta(days=1)
+    a_mano = _ventas([("INA-001", antes, 4), ("INA-001", ayer, 6), ("TOR-001", antes, 8), ("TOR-001", ayer, 9)])
+    assert _ok(_directo(cuentas, bsale.cab, a_mano))["aceptada"]
+    r = bsale.sincronizar(_documento(ayer, [(101, 1)]), _documento(hoy, [(101, 2), (102, 3)]))
+    assert r["resultado"] == "exitosa", r
+    quedan = [("INA-001", antes, 4), ("INA-001", ayer, 6)]
+    assert bsale.ventas() == [*quedan, ("MAR-010", hoy, 3), ("TOR-001", antes, 8), ("TOR-001", ayer, 1), ("TOR-001", hoy, 2)]
+    # Con avance previo se reemplaza el período pedido (desde ayer): lo anterior a él no se toca.
+    r = bsale.sincronizar(_documento(hoy, [(101, 2)]))
+    assert r["resultado"] == "exitosa", r
+    assert bsale.ventas() == [("INA-001", antes, 4), ("TOR-001", antes, 8), ("TOR-001", hoy, 2)]
+
+
+@pytest.mark.bd
 @pytest.mark.parametrize("anulado", [0, 1], ids=["primer_dia", "ultimo_dia"])
 def test_api_una_anulacion_en_un_borde_del_rango_pedido_no_sobrevive(cuentas: Any, anulado: int) -> None:
     bsale = _Bsale(cuentas, f"borde{anulado}@abasto.test", f"Borde {anulado}")
