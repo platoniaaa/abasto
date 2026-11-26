@@ -270,14 +270,14 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
                                  CAST(:unidades AS text[]))
             ON CONFLICT (empresa_id, codigo) WHERE eliminado_en IS NULL DO UPDATE SET
                 descripcion = EXCLUDED.descripcion,
-                costo_unitario_clp = EXCLUDED.costo_unitario_clp,
-                unidad_base = EXCLUDED.unidad_base
+                costo_unitario_clp = EXCLUDED.costo_unitario_clp
             """
         ),
         {
             "codigos": [_codigo(f["codigo_producto"]) for f in filas],
             "descripciones": [f["descripcion"] for f in filas],
             "costos": [f["costo"] for f in filas],
+            # Solo vale para los productos nuevos: la de los que ya existen la cambia `_marcas_de_producto` si viene.
             "unidades": [f.get("unidad") or "unidad" for f in filas],
         },
     )
@@ -310,11 +310,11 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
     return len(filas)
 
 
-_MARCAS: tuple[str, ...] = ("critico", "estado", "vida_util", "fraccionable")
+_MARCAS: tuple[str, ...] = ("unidad", "critico", "estado", "vida_util", "fraccionable")
 
 
 async def _marcas_de_producto(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
-    """Crítico, estado, vida útil y fraccionable (02 T3): una celda vacía deja la marca que tenía."""
+    """Unidad, crítico, estado, vida útil y fraccionable (02 T3): sin la columna o con la celda vacía queda lo que tenía."""
     con_dato = [f for f in filas if any(f.get(m) is not None for m in _MARCAS)]
     if not con_dato:
         return
@@ -322,13 +322,14 @@ async def _marcas_de_producto(sesion: AsyncSession, filas: list[dict[str, Any]])
         text(
             """
             UPDATE abasto.producto p SET
+                unidad_base = coalesce(t.unidad, p.unidad_base),
                 es_critico = coalesce(t.critico, p.es_critico),
                 estado_ciclo_vida = coalesce(t.estado, p.estado_ciclo_vida),
                 vida_util_dias_corridos = coalesce(t.vida, p.vida_util_dias_corridos),
                 es_fraccionable = coalesce(t.fraccionable, p.es_fraccionable)
               FROM unnest(CAST(:codigos AS text[]), CAST(:criticos AS boolean[]), CAST(:estados AS text[]),
-                          CAST(:vidas AS integer[]), CAST(:fraccionables AS boolean[]))
-                       AS t(codigo, critico, estado, vida, fraccionable)
+                          CAST(:vidas AS integer[]), CAST(:fraccionables AS boolean[]), CAST(:unidades AS text[]))
+                       AS t(codigo, critico, estado, vida, fraccionable, unidad)
              WHERE p.codigo_normalizado = t.codigo AND p.eliminado_en IS NULL
             """
         ),
@@ -338,6 +339,7 @@ async def _marcas_de_producto(sesion: AsyncSession, filas: list[dict[str, Any]])
             "estados": [f.get("estado") for f in con_dato],
             "vidas": [f.get("vida_util") for f in con_dato],
             "fraccionables": [f.get("fraccionable") for f in con_dato],
+            "unidades": [f.get("unidad") for f in con_dato],
         },
     )
 

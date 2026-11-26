@@ -13,7 +13,8 @@ Lo que resuelve:
 - Números a la chilena (1.234,5), fechas en varios formatos, códigos con ceros a la izquierda (se leen como texto).
 - Columnas no reconocidas: se propone un campo por similitud y la persona confirma; el mapeo confirmado se recuerda por empresa.
 - Códigos casi iguales (mayúsculas, espacios, guiones, ceros a la izquierda): se proponen para fusionar, nunca se fusionan solos.
-- Ventas por mes (`periodo`): cada mes cerrado se reparte en partes iguales en sus días (decisión de 02 §3.4.1, ver abajo).
+- Ventas por mes (`periodo`): cada mes cerrado se reparte en partes iguales en sus días (decisión de 02 §3.4.1, ver abajo);
+  el último día lleva lo que falta para que las partes sumen exactamente el total.
 
 TODO(definitiva): la propuesta de Abastín (RF-DAT-043) cuando el plan la incluya.
 Las ventas mensuales repartidas se marcan `granularidad = 'mes'` y el motor no busca quiebres diarios en esos meses.
@@ -29,7 +30,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any, Final, Literal
 
 from openpyxl import load_workbook
@@ -64,6 +65,8 @@ MAX_FILAS_HOJA: Final = 1_048_576
 MAX_COLUMNAS_HOJA: Final = 256
 """Columnas que se leen de cada fila; las que siguen no se leen."""
 MAX_ERRORES_ANALISIS: Final = 100
+_DECIMALES_DE_CANTIDAD: Final = Decimal("0.0001")
+"""Los 4 decimales que guarda la base (`abasto.cantidad`)."""
 EXTENSIONES: Final = (".xlsx", ".xlsm", ".xls", ".csv", ".txt")
 _PALABRAS_TOTAL: Final = ("total", "subtotal", "totales", "totalgeneral", "sumatotal", "granto")
 _DELIMITADORES: Final = ";,\t|"
@@ -524,6 +527,19 @@ def _contar_formato(campo: Campo, valor: Any, limpieza: Limpieza) -> None:
             limpieza.codigos_como_numero += 1
 
 
+def _partes_del_mes(total: Decimal, dias: int) -> list[Decimal]:
+    """`dias` cantidades de 4 decimales que suman exactamente el total, como lo guardaría la base.
+
+    Las partes se redondean hacia cero y el último día lleva lo que falta: así ninguna cambia de signo (no se inventa una
+    devolución) y la base no vuelve a redondear (especificación del 26-11-2026, 7.2).
+    """
+    total = total.quantize(_DECIMALES_DE_CANTIDAD, ROUND_HALF_UP)
+    # `or`: un cero negativo se mostraría como «-0».
+    parte = (total / dias).quantize(_DECIMALES_DE_CANTIDAD, ROUND_DOWN) or Decimal("0.0000")
+    resto = total - parte * (dias - 1) or Decimal("0.0000")
+    return [parte] * (dias - 1) + [resto]
+
+
 def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
     """Cada venta mensual se reparte en partes iguales en los días del mes (decisión de 02 §3.4.1 para el prototipo)."""
     nuevas: list[tuple[int, dict[str, Any]]] = []
@@ -540,8 +556,8 @@ def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
         cantidad = fila.get("cantidad")
         dias = calendar.monthrange(periodo.year, periodo.month)[1]
         limpieza.meses_repartidos += 1
-        for dia in range(1, dias + 1):
-            parte = None if cantidad is None else (Decimal(cantidad) / dias).quantize(Decimal("0.000001"))
+        partes = [None] * dias if cantidad is None else _partes_del_mes(Decimal(cantidad), dias)
+        for dia, parte in enumerate(partes, start=1):
             nuevas.append(
                 (numero, {**fila, "fecha": date(periodo.year, periodo.month, dia), "cantidad": parte, "granularidad": "mes"})
             )

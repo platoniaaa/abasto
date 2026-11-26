@@ -1,0 +1,83 @@
+"""El reparto de una venta mensual suma exactamente el total (especificación del 26-11-2026, 7.2). Datos sintéticos."""
+
+import calendar
+import math
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+import pytest
+
+from abasto_api.compras import lector
+from abasto_motor.calendario import Calendario
+from abasto_motor.demanda import HistoriaDia
+from abasto_motor.motor import Entrada, Item, Proveedor, calcular
+
+HOY = date(2026, 11, 4)
+DIEZMILESIMA = Decimal("0.0001")
+
+
+def _repartir(cantidad: str, mes: str) -> list[Decimal]:
+    contenido = f"Mes;Código;Cantidad\n{mes};A1;{cantidad}\n".encode()
+    analisis = lector.analizar("ventas", contenido, "v.csv", hoy=HOY)
+    assert analisis.lectura.errores == []
+    return [f["cantidad"] for _, f in analisis.lectura.filas]
+
+
+@pytest.mark.parametrize(("mes", "dias"), [("2026-02", 28), ("2026-09", 30), ("2026-08", 31)])
+@pytest.mark.parametrize("total", ["100", "-100", "12,341", "1000000", "0,0016", "-0,0016", "0,0001", "0"])
+def test_las_partes_tienen_4_decimales_y_suman_el_total(total: str, mes: str, dias: int) -> None:
+    partes = _repartir(total, mes)
+    esperado = Decimal(total.replace(",", "."))
+    assert len(partes) == dias
+    assert sum(partes) == esperado
+    assert all(p == p.quantize(DIEZMILESIMA) for p in partes)  # la columna guarda 4: la base no vuelve a redondear
+    assert len(set(partes[:-1])) == 1
+    # Redondeo hacia cero: ni una parte ni el resto del último día cambian de signo (no se inventa una devolución).
+    assert all(p * esperado >= 0 for p in partes)
+    assert abs(partes[0]) <= abs(partes[-1])
+    assert not any(p.is_zero() and p.is_signed() for p in partes)  # sin «-0» en la vista previa
+
+
+@pytest.mark.parametrize(("total", "guardado"), [("1,00005", "1.0001"), ("-1,00005", "-1.0001"), ("2,00004", "2.0000")])
+def test_un_total_con_mas_de_4_decimales_queda_como_lo_guardaria_la_base(total: str, guardado: str) -> None:
+    assert sum(_repartir(total, "2026-09")) == Decimal(guardado)
+
+
+def _fila_del_motor(ventas: dict[date, float]) -> dict[str, Any]:
+    historia = HistoriaDia(ventas_base=ventas, meses_resumidos=frozenset((d.year, d.month) for d in ventas))
+    item = Item("A1", "s", "A1", historia, 20.0, proveedor_id="v", multiplo=1, moq=1, costo=1000.0)
+    proveedor = Proveedor("v", "Proveedor Uno", plazo_declarado_dias_corridos=7)
+    (fila,) = calcular(Entrada(date(2026, 10, 31), [item], {"v": proveedor}, {"s": Calendario()}, min(ventas)))
+    return fila
+
+
+def _iguales(a: Any, b: Any, ruta: str = "fila") -> None:
+    if isinstance(a, dict):
+        assert a.keys() == b.keys(), ruta
+        for clave in a:
+            _iguales(a[clave], b[clave], f"{ruta}.{clave}")
+    elif isinstance(a, list | tuple):
+        assert len(a) == len(b), ruta
+        for i, (x, y) in enumerate(zip(a, b, strict=True)):
+            _iguales(x, y, f"{ruta}[{i}]")
+    elif isinstance(a, float):
+        assert math.isclose(a, b, rel_tol=0, abs_tol=0.001), (ruta, a, b)
+    else:
+        assert a == b, ruta
+
+
+def test_el_motor_da_igual_que_con_partes_iguales_exactas() -> None:
+    """Cargar el resto en el último día no mueve ningún número del motor en más de 0,001."""
+    nuevo: dict[date, float] = {}
+    exacto: dict[date, float] = {}
+    for mes in range(1, 11):
+        total = 100 + mes
+        dias = calendar.monthrange(2026, mes)[1]
+        for dia, parte in enumerate(_repartir(str(total), f"2026-{mes:02d}"), start=1):
+            nuevo[date(2026, mes, dia)] = float(parte)
+            exacto[date(2026, mes, dia)] = total / dias
+    assert nuevo != exacto
+    fila = _fila_del_motor(nuevo)
+    assert fila["dd"] > 0 and fila["sugerido"] > 0
+    _iguales(fila, _fila_del_motor(exacto))
