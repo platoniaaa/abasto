@@ -74,6 +74,12 @@ ACCIONES_DE_04 = frozenset(
         "reunion.reprogramada",
         "reunion.cancelada",
         "agenda.configuracion_cambiada",
+        # Ficha del proveedor y frecuencia óptima (confianza T3, decisión del fundador del 25-11-2026).
+        "proveedor.cambiado",
+        "proveedor.frecuencia_aceptada",
+        "producto_proveedor.asociado",
+        "producto_proveedor.cambiado",
+        "producto_proveedor.quitado",
     }
 )
 

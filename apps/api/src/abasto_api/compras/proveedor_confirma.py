@@ -69,6 +69,16 @@ def _portal(valor: str | None) -> str | None:
     return url
 
 
+def normalizar_whatsapp(valor: str | None) -> str | None:
+    """El WhatsApp en E.164, o `None` si viene vacío; `VALIDACION` si no tiene la forma (ficha del proveedor, confianza T3)."""
+    return _whatsapp(valor)
+
+
+def normalizar_portal(valor: str | None) -> str | None:
+    """La dirección del portal, o `None` si viene vacía; `VALIDACION` si no es una dirección http(s)."""
+    return _portal(valor)
+
+
 def validar_canal(canal: str, correo: str | None, whatsapp: str | None, portal: str | None) -> tuple[str | None, str | None]:
     """El WhatsApp y la URL del portal normalizados. El canal elegido debe tener su dato (el correo se valida aparte)."""
     if canal not in CANALES_PEDIDO:

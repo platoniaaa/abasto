@@ -103,6 +103,11 @@ class Accion(StrEnum):
     ABASTIN_APROBACION_CONFIGURADA = "abastin.aprobacion_configurada"
     ABASTIN_APROBACION_POR_CANAL = "abastin.aprobacion_por_canal"
     PROVEEDOR_CANAL_CAMBIADO = "proveedor.canal_cambiado"
+    PROVEEDOR_CAMBIADO = "proveedor.cambiado"
+    PROVEEDOR_FRECUENCIA_ACEPTADA = "proveedor.frecuencia_aceptada"
+    PRODUCTO_PROVEEDOR_ASOCIADO = "producto_proveedor.asociado"
+    PRODUCTO_PROVEEDOR_CAMBIADO = "producto_proveedor.cambiado"
+    PRODUCTO_PROVEEDOR_QUITADO = "producto_proveedor.quitado"
     ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR = "orden_compra.confirmada_por_proveedor"
     ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR = "orden_compra.despachada_por_proveedor"
     ORDEN_COMPRA_CARGADA_EN_PORTAL = "orden_compra.cargada_en_portal"
@@ -239,6 +244,11 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.ABASTIN_APROBACION_CONFIGURADA: "Cambió cómo se aprueban las propuestas de Abastín",
     Accion.ABASTIN_APROBACION_POR_CANAL: "Respondió una propuesta de Abastín por correo, WhatsApp o Teams",
     Accion.PROVEEDOR_CANAL_CAMBIADO: "Cambió el canal de pedido de un proveedor",
+    Accion.PROVEEDOR_CAMBIADO: "Cambió los datos de la ficha de un proveedor",
+    Accion.PROVEEDOR_FRECUENCIA_ACEPTADA: "Aceptó cada cuánto conviene pedirle a un proveedor",
+    Accion.PRODUCTO_PROVEEDOR_ASOCIADO: "Agregó un producto a los que provee un proveedor",
+    Accion.PRODUCTO_PROVEEDOR_CAMBIADO: "Cambió el mínimo, el múltiplo o el proveedor principal de un producto",
+    Accion.PRODUCTO_PROVEEDOR_QUITADO: "Quitó un producto de los que provee un proveedor",
     Accion.ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR: "El proveedor confirmó la fecha de entrega de una orden de compra",
     Accion.ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR: "El proveedor marcó despachada una orden de compra",
     Accion.ORDEN_COMPRA_CARGADA_EN_PORTAL: "Cargó una orden de compra en el portal del proveedor",

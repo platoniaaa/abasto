@@ -166,7 +166,40 @@ async def _guardar_proveedores(sesion: AsyncSession, lectura: Lectura) -> int:
         },
     )
     await _condiciones_de_pedido(sesion, filas)
+    await _ficha_desde_planilla(sesion, filas)
     return len(filas)
+
+
+async def _ficha_desde_planilla(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
+    """Costo de pedir, contacto, días de despacho y forma de envío (confianza T3): sin la columna, queda lo que tenía."""
+    campos = ("costo_pedir", "contacto", "telefono", "dias_despacho", "forma_envio")
+    con_dato = [f for f in filas if any(f.get(c) is not None for c in campos)]
+    if not con_dato:
+        return
+    await sesion.execute(
+        text(
+            """
+            UPDATE abasto.proveedor p SET
+                costo_flete_clp = coalesce(t.costo, p.costo_flete_clp),
+                contacto_nombre = coalesce(t.contacto, p.contacto_nombre),
+                contacto_telefono = coalesce(t.telefono, p.contacto_telefono),
+                dias_despacho = coalesce(CAST(t.despacho AS smallint[]), p.dias_despacho),
+                forma_envio = coalesce(t.forma, p.forma_envio)
+              FROM unnest(CAST(:codigos AS text[]), CAST(:costos AS numeric[]), CAST(:contactos AS text[]),
+                          CAST(:telefonos AS text[]), CAST(:despachos AS text[]), CAST(:formas AS text[]))
+                   AS t(codigo, costo, contacto, telefono, despacho, forma)
+             WHERE p.codigo = t.codigo AND p.eliminado_en IS NULL
+            """
+        ),
+        {
+            "codigos": [_codigo(f["codigo"]) for f in con_dato],
+            "costos": [f.get("costo_pedir") for f in con_dato],
+            "contactos": [f.get("contacto") for f in con_dato],
+            "telefonos": [f.get("telefono") for f in con_dato],
+            "despachos": [_arreglo_pg(f["dias_despacho"]) if f.get("dias_despacho") else None for f in con_dato],
+            "formas": [f.get("forma_envio") for f in con_dato],
+        },
+    )
 
 
 def _arreglo_pg(valores: tuple[int, ...]) -> str:

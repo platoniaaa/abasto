@@ -226,6 +226,22 @@ PARAMETROS: Final[tuple[Parametro, ...]] = (
         entero=True,
     ),
     Parametro(
+        "frecuencia_min_dias_habiles",
+        "Frecuencia de pedido",
+        "Con el costo de pedir, cada cuántos días hábiles como mínimo te sugiero pedirle a un proveedor",
+        "días hábiles",
+        1,
+        10,
+    ),
+    Parametro(
+        "frecuencia_max_dias_habiles",
+        "Frecuencia de pedido",
+        "Y cada cuántos días hábiles como máximo (más espaciado llena la bodega)",
+        "días hábiles",
+        10,
+        60,
+    ),
+    Parametro(
         "oc_gracia_min_dias_habiles",
         "Compras",
         "Cuántos días hábiles espero como mínimo antes de dar por atrasada una orden",

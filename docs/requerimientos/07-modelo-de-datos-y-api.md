@@ -1002,7 +1002,11 @@ La reunión de puesta en marcha de una contratación Premium o Corporativo (01 R
 | `portal_url` | `text` | sí | Portal B2B del proveedor. CHECK `~ '^https?://'` y hasta 500 caracteres. Abasto no entra al portal (TODO(definitiva): servicio aparte) |
 | `telefono` | `text` | sí | |
 | `es_importado` | `boolean` | no | Defecto `false` |
-| `monto_minimo_clp`, `costo_flete_clp` | `monto_clp` | sí | CHECK ≥ 0 |
+| `monto_minimo_clp`, `costo_flete_clp` | `monto_clp` | sí | CHECK ≥ 0. `costo_flete_clp` se muestra como «Costo de pedir»: flete o lo que cuesta ir a buscarlo, por pedido; lo ingresa la persona (confianza T3, 25-11-2026) |
+| `contacto_nombre` | `text` | sí | Dato personal. CHECK hasta 120 caracteres (confianza T3) |
+| `contacto_telefono` | `text` | sí | Dato personal. CHECK hasta 30 caracteres (confianza T3) |
+| `dias_despacho` | `smallint[]` | sí | Días ISO en que despacha. CHECK `<@ {1..7}` (confianza T3) |
+| `forma_envio` | `text` | sí | Enum: `despacho`, `retiro` (confianza T3) |
 | `plazo_declarado_dias_habiles` | `dias_habiles` | sí | |
 | `acepta_pedidos` | `text` | no | Enum: `dias_fijos`, `cualquier_dia`. Defecto `cualquier_dia` |
 | `revision_defecto_dias_habiles` | `dias_habiles` | sí | Valor Pv de `revision_defecto_dias_habiles` (00 §8.2); nulo = el de la empresa |

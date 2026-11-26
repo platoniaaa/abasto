@@ -237,16 +237,29 @@ async def _costo_reserva(sesion: AsyncSession, llamada: Llamada) -> Decimal:
 
 
 async def abrir(
-    sesion: AsyncSession, primer_texto: str, contexto: dict[str, Any] | None, instrucciones: str, herramientas: str
+    sesion: AsyncSession,
+    primer_texto: str,
+    contexto: dict[str, Any] | None,
+    instrucciones: str,
+    herramientas: str,
+    tipo: str = "asesor",
 ) -> UUID:
+    """Abre una conversación. `tipo = 'onboarding'` es la ayuda de puesta en marcha (p. ej. completar un proveedor, T3 de
+    confianza): no gasta el cupo de mensajes del plan gratis; el tope de IA en US$ sigue acotando su costo."""
     titulo = primer_texto.strip().replace("\n", " ")[:LARGO_TITULO]
     conversacion_id: UUID = (
         await sesion.execute(
             text(
-                "INSERT INTO abasto.conversacion (titulo, contexto_pagina, instrucciones_version, herramientas_version) "
-                "VALUES (:t, CAST(:c AS jsonb), :i, :h) RETURNING id"
+                "INSERT INTO abasto.conversacion (titulo, contexto_pagina, instrucciones_version, herramientas_version, tipo) "
+                "VALUES (:t, CAST(:c AS jsonb), :i, :h, :tipo) RETURNING id"
             ),
-            {"t": titulo, "c": None if contexto is None else json.dumps(contexto), "i": instrucciones, "h": herramientas},
+            {
+                "t": titulo,
+                "c": None if contexto is None else json.dumps(contexto),
+                "i": instrucciones,
+                "h": herramientas,
+                "tipo": tipo,
+            },
         )
     ).scalar_one()
     return conversacion_id
@@ -290,6 +303,8 @@ class PreguntaPrevia:
     """Otro envío de la misma pregunta se está respondiendo ahora."""
     revisado: tuple[tuple[str, Any], ...]
     """(herramienta, resultado) de lo que ya se pagó y no alcanzó a responderse, si sigue vigente."""
+    propuestas_proveedor: tuple[dict[str, Any], ...] = ()
+    """Las tarjetas «Esto voy a guardar» de la respuesta ya dada (confianza T3)."""
 
 
 _PREVIA = text(
@@ -335,6 +350,7 @@ async def pregunta_previa(
         herramientas=tuple(datos.get("herramientas", ())),
         aprobaciones=tuple(datos.get("aprobaciones", ())),
         en_curso=bool(fila.en_curso),
+        propuestas_proveedor=tuple(datos.get("propuestas_proveedor", ())),
         revisado=tuple((str(f.herramienta), f.resultado) for f in revisado),
     )
 
@@ -433,6 +449,7 @@ async def guardar_consumo(sesion: AsyncSession, conversacion_id: UUID, usuario_i
 
 
 TIPO_ASESOR: Final = "asesor"
+TIPO_ONBOARDING: Final = "onboarding"
 """Las únicas conversaciones que gastan el cupo de mensajes de Gratis; `onboarding` y `carga` no (T2 de confianza)."""
 
 
@@ -462,9 +479,12 @@ async def guardar_respuesta(
     consumo_id: UUID | None,
     pregunta_id: UUID | None = None,
     aprobaciones: Sequence[dict[str, Any]] = (),
+    propuestas_proveedor: Sequence[dict[str, Any]] = (),
 ) -> None:
     """El mensaje de Abastín, ligado a su pregunta y al consumo de su última llamada."""
     datos: dict[str, Any] = {"herramientas": list(herramientas_usadas), "aprobaciones": list(aprobaciones)}
+    if propuestas_proveedor:
+        datos["propuestas_proveedor"] = list(propuestas_proveedor)
     if pregunta_id is not None:
         datos["pregunta"] = str(pregunta_id)
     await sesion.execute(

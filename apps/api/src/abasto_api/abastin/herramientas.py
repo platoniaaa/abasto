@@ -6,15 +6,24 @@ empresa, y en modo `READ ONLY`, así que la base rechaza cualquier escritura.
 
 Comprador digital (05 RF-ABA-145): `ver_propuestas`, `explicar_linea_propuesta`, `ver_seguimiento` y `preparar_aprobacion`.
 `preparar_aprobacion` no aprueba: devuelve la tarjeta con el botón "Dale, aprobar y enviar", que la persona aprieta (o no).
+
+Ficha del proveedor (confianza T3): `ver_faltantes_proveedor` y `proponer_datos_proveedor`. Proponer valida con el mismo
+`CambioProveedor` de la ruta y devuelve la tarjeta «Esto voy a guardar»; no escribe (la transacción es de solo lectura).
+Guardar es el botón de la persona, que llama `PATCH /proveedores/{id}` con su sesión.
 """
 
+from decimal import Decimal
 from typing import Any, Final
+from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
-from abasto_api.compras import comprador, indicadores, seguimiento, servicio
+from abasto_api.compras import comprador, indicadores, proveedor_confirma, seguimiento, servicio
+from abasto_api.compras import proveedores as fichas
+from abasto_api.errores import ErrorAbasto
 from abasto_motor.reposicion import TEXTO_MOTIVO
 
 MAX_FILAS: Final = 30
@@ -100,6 +109,55 @@ DEFINICIONES: Final[list[dict[str, Any]]] = [
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
 ]
+
+_RESPUESTAS_PROVEEDOR: Final[dict[str, Any]] = {
+    "type": "object",
+    "description": "Solo lo que la persona respondió, ya en número; lo que no dijo no va.",
+    "properties": {
+        "plazo_declarado_dias_corridos": {"type": "integer", "description": "Días corridos que demora en entregar."},
+        "dias_pedido": {"type": "array", "items": {"type": "integer"}, "description": "Días en que se le pide, 1 = lunes."},
+        "cada_dias_habiles": {"type": "number", "description": "Cada cuántos días hábiles se le pide, si no tiene días fijos."},
+        "monto_minimo_clp": {"type": "number", "description": "Monto mínimo de compra, en pesos sin IVA; 0 si no tiene."},
+        "costo_pedir_clp": {"type": "number", "description": "Lo que cuesta cada pedido: flete o ir a buscarlo, en pesos."},
+        "forma_envio": {"type": "string", "enum": ["despacho", "retiro"]},
+        "dias_despacho": {"type": "array", "items": {"type": "integer"}, "description": "Días en que despacha, 1 = lunes."},
+        "contacto_nombre": {"type": "string"},
+        "contacto_telefono": {"type": "string"},
+        "correo_pedidos": {"type": "string"},
+        "canal_pedido": {"type": "string", "enum": ["correo", "whatsapp", "portal"]},
+        "whatsapp_pedidos": {"type": "string"},
+        "moq_defecto": {"type": "number"},
+        "multiplo_defecto": {"type": "number"},
+    },
+}
+"""Sin `additionalProperties` anidado (Gemini no lo acepta): un campo de más lo rechaza `CambioProveedor` (va en `errores`)."""
+
+DEFINICIONES_PROVEEDOR: Final[list[dict[str, Any]]] = [
+    {
+        "name": "ver_faltantes_proveedor",
+        "description": "Los datos que le faltan a la ficha de un proveedor, primero los necesarios.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"proveedor_id": {"type": "string", "description": "El id del proveedor."}},
+            "required": ["proveedor_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "proponer_datos_proveedor",
+        "description": (
+            "Revisa las respuestas de la persona sobre un proveedor y arma la tarjeta «Esto voy a guardar». No guarda nada: "
+            "la persona aprieta Guardar o Corregir. Devuelve los cambios válidos y los errores para que la persona corrija."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"proveedor_id": {"type": "string"}, "respuestas": _RESPUESTAS_PROVEEDOR},
+            "required": ["proveedor_id", "respuestas"],
+            "additionalProperties": False,
+        },
+    },
+]
+DEFINICIONES.extend(DEFINICIONES_PROVEEDOR)
 
 TEXTO_BANDA_HISTORIA: Final = {
     "sin_datos": "Menos de un mes de ventas: no sugiero cantidad.",
@@ -307,9 +365,68 @@ async def _cargas_esperando(sesion: AsyncSession) -> int:
     return int((await sesion.execute(_CARGAS_ESPERANDO)).scalar_one())
 
 
+_SIN_PROVEEDOR: Final = {"error": "No encontré ese proveedor."}
+
+
+async def _proveedor_de(sesion: AsyncSession, entrada: dict[str, Any]) -> dict[str, Any] | None:
+    try:
+        proveedor_id = UUID(str(entrada.get("proveedor_id") or ""))
+        return await fichas.proveedor(sesion, proveedor_id)
+    except ValueError, ErrorAbasto:
+        return None
+
+
+async def _fuera_del_plan(sesion: AsyncSession, proveedor_id: UUID) -> dict[str, str] | None:
+    optimizados = await fichas.optimizados(sesion)
+    if optimizados is None or proveedor_id in optimizados:
+        return None
+    tope = await planes.limite(sesion, planes.ClaveLimite.LIMITE_PROVEEDORES)
+    return {"error": fichas.texto_fuera_del_plan(int(tope or 0))}
+
+
+def _a_json(valor: Any) -> Any:
+    return float(valor) if isinstance(valor, Decimal) else valor
+
+
+async def _ficha_proveedor(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -> Any:
+    """La ayuda guiada para completar la ficha (confianza T3): solo lee y valida; nunca escribe."""
+    p = await _proveedor_de(sesion, entrada)
+    if p is None:
+        return _SIN_PROVEEDOR
+    if (fuera := await _fuera_del_plan(sesion, p["id"])) is not None:
+        return fuera
+    if nombre == "ver_faltantes_proveedor":
+        lista = fichas.faltantes(p)
+        return {
+            "proveedor": p["nombre"],
+            "faltantes": [{"campo": f.campo, "importancia": f.importancia, "texto": f.texto} for f in lista],
+            "completo_pct": fichas.completo_pct(lista),
+            "ayuda_costo_pedir": fichas.TEXTO_COSTO_PEDIR,
+        }
+    respuestas = entrada.get("respuestas")
+    limpias = {k: v for k, v in respuestas.items() if k != "origen"} if isinstance(respuestas, dict) else {}
+    base = {"proveedor_id": str(p["id"]), "proveedor": p["nombre"], "revision": int(p["revision"])}
+    try:
+        cambio = fichas.CambioProveedor.model_validate({**limpias, "origen": "abastin_confirmado"})
+    except ValidationError as error:
+        return {**base, "cambios": {}, "errores": fichas.errores_de_validacion(error)}
+    cambios, errores = fichas.normalizar(cambio, p, portal_disponible=await proveedor_confirma.portal_disponible(sesion))
+    return {
+        **base,
+        "cambios": {fichas.CAMPO_DE_COLUMNA.get(c, c): _a_json(v) for c, v in cambios.items()},
+        "errores": errores,
+        "instruccion": "Muestra la tarjeta «Esto voy a guardar». Tú no guardas: la persona aprieta Guardar o Corregir.",
+    }
+
+
+HERRAMIENTAS_PROVEEDOR: Final = frozenset(d["name"] for d in DEFINICIONES_PROVEEDOR)
+
+
 async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -> Any:
     """Corre una herramienta en la transacción que recibe. Un nombre desconocido devuelve un error, no una excepción."""
     await sesion.execute(text("SET TRANSACTION READ ONLY"))
+    if nombre in HERRAMIENTAS_PROVEEDOR:
+        return await _ficha_proveedor(sesion, nombre, entrada)
     if nombre in HERRAMIENTAS_COMPRADOR:
         return await _comprador(sesion, nombre, entrada)
     if nombre == "ver_tablero":

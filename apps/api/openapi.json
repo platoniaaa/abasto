@@ -1028,6 +1028,292 @@
         "title": "CambioConfiguracion",
         "type": "object"
       },
+      "CambioProducto": {
+        "additionalProperties": false,
+        "properties": {
+          "es_principal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Principal"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "multiplo": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo"
+          }
+        },
+        "title": "CambioProducto",
+        "type": "object"
+      },
+      "CambioProveedor": {
+        "additionalProperties": false,
+        "description": "Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional.",
+        "properties": {
+          "cada_dias_habiles": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 60.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cada Dias Habiles"
+          },
+          "canal_pedido": {
+            "anyOf": [
+              {
+                "enum": [
+                  "correo",
+                  "whatsapp",
+                  "portal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canal Pedido"
+          },
+          "contacto_nombre": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contacto Nombre"
+          },
+          "contacto_telefono": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contacto Telefono"
+          },
+          "correo_pedidos": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Pedidos"
+          },
+          "costo_pedir_clp": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Pedir Clp"
+          },
+          "dias_despacho": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 7,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Despacho"
+          },
+          "dias_pedido": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 7,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Pedido"
+          },
+          "es_importado": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Importado"
+          },
+          "forma_envio": {
+            "anyOf": [
+              {
+                "enum": [
+                  "despacho",
+                  "retiro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forma Envio"
+          },
+          "monto_minimo_clp": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monto Minimo Clp"
+          },
+          "moq_defecto": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq Defecto"
+          },
+          "multiplo_defecto": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo Defecto"
+          },
+          "origen": {
+            "default": "persona",
+            "enum": [
+              "persona",
+              "abastin_confirmado"
+            ],
+            "title": "Origen",
+            "type": "string"
+          },
+          "plazo_declarado_dias_corridos": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plazo Declarado Dias Corridos"
+          },
+          "portal_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Url"
+          },
+          "whatsapp_pedidos": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp Pedidos"
+          }
+        },
+        "title": "CambioProveedor",
+        "type": "object"
+      },
       "CambiosConector": {
         "additionalProperties": false,
         "properties": {
@@ -3480,6 +3766,297 @@
         "title": "ExtenderPrueba",
         "type": "object"
       },
+      "FaltanteSalida": {
+        "properties": {
+          "campo": {
+            "title": "Campo",
+            "type": "string"
+          },
+          "importancia": {
+            "enum": [
+              "necesario",
+              "util"
+            ],
+            "title": "Importancia",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "campo",
+          "importancia",
+          "texto"
+        ],
+        "title": "FaltanteSalida",
+        "type": "object"
+      },
+      "FichaProveedor": {
+        "properties": {
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "aviso_plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso Plan"
+          },
+          "ayuda_costo_pedir": {
+            "default": "Lo que te cuesta cada pedido: el flete, o lo que gastas en ir a buscarlo (bencina, tiempo, peajes). Abasto no puede calcularlo: si lo pones, te digo cada cuánto conviene pedir.",
+            "title": "Ayuda Costo Pedir",
+            "type": "string"
+          },
+          "cada_dias_habiles": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cada Dias Habiles"
+          },
+          "canal_pedido": {
+            "enum": [
+              "correo",
+              "whatsapp",
+              "portal"
+            ],
+            "title": "Canal Pedido",
+            "type": "string"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "completo_pct": {
+            "title": "Completo Pct",
+            "type": "integer"
+          },
+          "contacto_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contacto Nombre"
+          },
+          "contacto_telefono": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contacto Telefono"
+          },
+          "correo_pedidos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Pedidos"
+          },
+          "costo_pedir_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Pedir Clp"
+          },
+          "dias_despacho": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Despacho"
+          },
+          "dias_pedido": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Pedido"
+          },
+          "en_plan": {
+            "title": "En Plan",
+            "type": "boolean"
+          },
+          "es_importado": {
+            "title": "Es Importado",
+            "type": "boolean"
+          },
+          "faltantes": {
+            "items": {
+              "$ref": "#/components/schemas/FaltanteSalida"
+            },
+            "title": "Faltantes",
+            "type": "array"
+          },
+          "forma_envio": {
+            "anyOf": [
+              {
+                "enum": [
+                  "despacho",
+                  "retiro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forma Envio"
+          },
+          "frecuencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrecuenciaSalida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "monto_minimo_clp": {
+            "title": "Monto Minimo Clp",
+            "type": "number"
+          },
+          "moq_defecto": {
+            "title": "Moq Defecto",
+            "type": "number"
+          },
+          "multiplo_defecto": {
+            "title": "Multiplo Defecto",
+            "type": "number"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "plazo_declarado_dias_corridos": {
+            "title": "Plazo Declarado Dias Corridos",
+            "type": "integer"
+          },
+          "portal_disponible": {
+            "title": "Portal Disponible",
+            "type": "boolean"
+          },
+          "portal_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Url"
+          },
+          "productos": {
+            "items": {
+              "$ref": "#/components/schemas/ProductoDeProveedor"
+            },
+            "title": "Productos",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "whatsapp_pedidos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp Pedidos"
+          }
+        },
+        "required": [
+          "revision",
+          "id",
+          "codigo",
+          "nombre",
+          "contacto_nombre",
+          "contacto_telefono",
+          "correo_pedidos",
+          "canal_pedido",
+          "whatsapp_pedidos",
+          "portal_url",
+          "portal_disponible",
+          "plazo_declarado_dias_corridos",
+          "dias_pedido",
+          "dias_despacho",
+          "cada_dias_habiles",
+          "monto_minimo_clp",
+          "moq_defecto",
+          "multiplo_defecto",
+          "forma_envio",
+          "costo_pedir_clp",
+          "es_importado",
+          "faltantes",
+          "completo_pct",
+          "en_plan",
+          "aviso_plan",
+          "frecuencia",
+          "productos"
+        ],
+        "title": "FichaProveedor",
+        "type": "object"
+      },
       "Franja": {
         "additionalProperties": false,
         "properties": {
@@ -3506,6 +4083,154 @@
           "hora_fin"
         ],
         "title": "Franja",
+        "type": "object"
+      },
+      "FrecuenciaSalida": {
+        "description": "Lo que calculó el motor (`abasto_motor.frecuencia`); la pantalla y Abastín solo lo muestran.",
+        "properties": {
+          "ahorro_anual_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ahorro Anual Clp"
+          },
+          "aviso": {
+            "default": "Desde tu próximo cálculo, las sugerencias usarán esta frecuencia.",
+            "title": "Aviso",
+            "type": "string"
+          },
+          "ciclo_minimo_dias_habiles": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ciclo Minimo Dias Habiles"
+          },
+          "costo_anual_actual_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Anual Actual Clp"
+          },
+          "costo_anual_optimo_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Anual Optimo Clp"
+          },
+          "costo_pedir_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Pedir Clp"
+          },
+          "estado": {
+            "enum": [
+              "ok",
+              "falta_costo_pedir",
+              "sin_compras",
+              "sin_actual"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "formula_con_numeros": {
+            "title": "Formula Con Numeros",
+            "type": "string"
+          },
+          "pedidos_al_anio_optimo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pedidos Al Anio Optimo"
+          },
+          "revision_actual_dias_habiles": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Actual Dias Habiles"
+          },
+          "revision_libro_dias_habiles": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Libro Dias Habiles"
+          },
+          "revision_optima_dias_habiles": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Optima Dias Habiles"
+          },
+          "valor_anual_clp": {
+            "title": "Valor Anual Clp",
+            "type": "number"
+          }
+        },
+        "required": [
+          "estado",
+          "revision_optima_dias_habiles",
+          "revision_libro_dias_habiles",
+          "revision_actual_dias_habiles",
+          "pedidos_al_anio_optimo",
+          "costo_anual_actual_clp",
+          "costo_anual_optimo_clp",
+          "ahorro_anual_clp",
+          "valor_anual_clp",
+          "costo_pedir_clp",
+          "ciclo_minimo_dias_habiles",
+          "formula",
+          "formula_con_numeros"
+        ],
+        "title": "FrecuenciaSalida",
         "type": "object"
       },
       "FuncionesPlan": {
@@ -4652,6 +5377,79 @@
           "claves"
         ],
         "title": "NuevaSuscripcion",
+        "type": "object"
+      },
+      "NuevoProducto": {
+        "additionalProperties": false,
+        "description": "El producto que se agrega, por su id o por su código (la pantalla lo pide por código).",
+        "properties": {
+          "codigo": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo"
+          },
+          "es_principal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Principal"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "multiplo": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo"
+          },
+          "producto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto Id"
+          }
+        },
+        "title": "NuevoProducto",
         "type": "object"
       },
       "NumeroEntrada": {
@@ -6202,6 +7000,18 @@
             ],
             "title": "Producto"
           },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id"
+          },
           "texto": {
             "maxLength": 4000,
             "minLength": 1,
@@ -6213,6 +7023,103 @@
           "texto"
         ],
         "title": "PreguntaAbastin",
+        "type": "object"
+      },
+      "ProductoDeProveedor": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "es_principal": {
+            "title": "Es Principal",
+            "type": "boolean"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "multiplo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "producto_id": {
+            "format": "uuid",
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "producto_id",
+          "revision",
+          "codigo",
+          "nombre",
+          "moq",
+          "multiplo",
+          "es_principal"
+        ],
+        "title": "ProductoDeProveedor",
+        "type": "object"
+      },
+      "PropuestaProveedor": {
+        "description": "La tarjeta «Esto voy a guardar en {proveedor}» que deja `proponer_datos_proveedor` (confianza T3). Nada se guarda hasta\nque la persona aprieta Guardar, que llama `PATCH /proveedores/{id}` con `origen = abastin_confirmado` y esta `revision`.",
+        "properties": {
+          "cambios": {
+            "additionalProperties": true,
+            "title": "Cambios",
+            "type": "object"
+          },
+          "errores": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errores",
+            "type": "array"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "proveedor_id": {
+            "format": "uuid",
+            "title": "Proveedor Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "proveedor_id",
+          "proveedor",
+          "revision",
+          "cambios",
+          "errores"
+        ],
+        "title": "PropuestaProveedor",
         "type": "object"
       },
       "PropuestaSalida": {
@@ -6328,6 +7235,17 @@
             "title": "Codigo",
             "type": "string"
           },
+          "completo_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completo Pct"
+          },
           "correo_pedidos": {
             "anyOf": [
               {
@@ -6339,10 +7257,37 @@
             ],
             "title": "Correo Pedidos"
           },
+          "costo_pedir_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Pedir Clp"
+          },
+          "en_plan": {
+            "default": true,
+            "title": "En Plan",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "n_faltantes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Faltantes"
           },
           "nombre": {
             "title": "Nombre",
@@ -6627,6 +7572,14 @@
             "default": false,
             "title": "Mensajes Del Mes Alcanzado",
             "type": "boolean"
+          },
+          "propuestas_proveedor": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PropuestaProveedor"
+            },
+            "title": "Propuestas Proveedor",
+            "type": "array"
           },
           "respondiendo": {
             "default": false,
@@ -16075,6 +17028,76 @@
         ]
       }
     },
+    "/api/v1/proveedores/{proveedor_id}": {
+      "patch": {
+        "description": "Cambia los datos de la ficha; `origen` dice si fue la persona o una propuesta de Abastín que ella confirmó.",
+        "operationId": "cambiar_api_v1_proveedores__proveedor_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proveedor Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioProveedor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaProveedor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar",
+        "tags": [
+          "proveedores"
+        ]
+      }
+    },
     "/api/v1/proveedores/{proveedor_id}/canal": {
       "post": {
         "description": "Por dónde se le pide a este proveedor: correo, WhatsApp o su portal B2B (decisión del fundador del 18-11-2026).",
@@ -16180,6 +17203,298 @@
         "summary": "Cambiar Correo",
         "tags": [
           "comprador digital"
+        ]
+      }
+    },
+    "/api/v1/proveedores/{proveedor_id}/ficha": {
+      "get": {
+        "description": "Todos los datos, lo que falta, la frecuencia óptima (si hay costo de pedir) y los productos que provee.",
+        "operationId": "ver_ficha_api_v1_proveedores__proveedor_id__ficha_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proveedor Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaProveedor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Ficha",
+        "tags": [
+          "proveedores"
+        ]
+      }
+    },
+    "/api/v1/proveedores/{proveedor_id}/frecuencia/aceptar": {
+      "post": {
+        "description": "«Usar esta frecuencia»: guarda la frecuencia óptima como cada cuántos días hábiles se le pide.",
+        "operationId": "aceptar_frecuencia_api_v1_proveedores__proveedor_id__frecuencia_aceptar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proveedor Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaProveedor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aceptar Frecuencia",
+        "tags": [
+          "proveedores"
+        ]
+      }
+    },
+    "/api/v1/proveedores/{proveedor_id}/productos": {
+      "post": {
+        "description": "Agrega un producto que ya existe a los que provee este proveedor.",
+        "operationId": "asociar_producto_api_v1_proveedores__proveedor_id__productos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proveedor Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuevoProducto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaProveedor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asociar Producto",
+        "tags": [
+          "proveedores"
+        ]
+      }
+    },
+    "/api/v1/proveedores/{proveedor_id}/productos/{producto_id}": {
+      "patch": {
+        "description": "MOQ, múltiplo o principal; `If-Match` lleva la revisión de la fila del producto en este proveedor.",
+        "operationId": "cambiar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proveedor Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "producto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Producto Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioProducto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaProveedor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar Producto",
+        "tags": [
+          "proveedores"
+        ]
+      }
+    },
+    "/api/v1/proveedores/{proveedor_id}/productos/{producto_id}/quitar": {
+      "post": {
+        "description": "Lo quita de los que provee (borrado lógico). Si era su principal, el producto queda sin principal y se avisa.",
+        "operationId": "quitar_producto_api_v1_proveedores__proveedor_id__productos__producto_id__quitar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proveedor Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "producto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Producto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaProveedor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quitar Producto",
+        "tags": [
+          "proveedores"
         ]
       }
     },

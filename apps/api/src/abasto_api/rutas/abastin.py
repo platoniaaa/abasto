@@ -29,6 +29,7 @@ from abasto_api.adaptadores.claude import simulado
 from abasto_api.adaptadores.claude.conversacion import ClienteClaude, ProveedorClaude
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.autenticacion.tasa import exigir_tasa
+from abasto_api.compras import proveedores as fichas_proveedor
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -54,6 +55,8 @@ class PreguntaAbastin(ModeloEntrada):
     """Id que pone la web para no guardar dos veces la misma pregunta (07 RF-BD-016.CA2)."""
     producto: Annotated[str | None, Field(max_length=120)] = None
     """El código del producto que la persona está mirando, si está en un detalle."""
+    proveedor_id: UUID | None = None
+    """«Completar con Abastín» desde la ficha del proveedor (confianza T3): la conversación nueva es de `onboarding`."""
 
 
 class UsoAbastin(BaseModel):
@@ -80,11 +83,23 @@ class AprobacionPreparada(BaseModel):
     proveedor_tiene_correo: bool
 
 
+class PropuestaProveedor(BaseModel):
+    """La tarjeta «Esto voy a guardar en {proveedor}» que deja `proponer_datos_proveedor` (confianza T3). Nada se guarda hasta
+    que la persona aprieta Guardar, que llama `PATCH /proveedores/{id}` con `origen = abastin_confirmado` y esta `revision`."""
+
+    proveedor_id: UUID
+    proveedor: str
+    revision: int
+    cambios: dict[str, Any]
+    errores: list[str]
+
+
 class RespuestaAbastin(BaseModel):
     disponible: bool
     texto: str
     herramientas: list[str]
     aprobaciones: list[AprobacionPreparada] = []
+    propuestas_proveedor: list[PropuestaProveedor] = []
     conversacion_id: UUID | None
     tope_alcanzado: bool
     sin_cupo: Literal["en_curso", "larga"] | None = None
@@ -199,6 +214,7 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
     empresa_id = identidad.contexto.empresa_id
     assert empresa_id is not None  # ruta de empresa: `contexto_de_empresa` la fija
     sistema = SISTEMA if cuerpo.producto is None else f"{SISTEMA}\n\nLa persona está mirando el producto {cuerpo.producto}."
+    tipo_nueva = conversaciones.TIPO_ASESOR
     # Lo más que cuesta empezar una conversación con una pregunta corta: si ni eso cabe, el tope del mes se alcanzó.
     minima = proveedor.abrir(SISTEMA, herramientas.DEFINICIONES, [{"role": "user", "content": "Hola"}]).maxima()
     libreta = conversaciones.LibretaIA(lambda: abrir_transaccion(solicitud, identidad), empresa_id, identidad.usuario_id, minima)
@@ -207,6 +223,10 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
         anteriores: list[dict[str, Any]] = []
         conversacion_id = cuerpo.conversacion_id
         previa: conversaciones.PreguntaPrevia | None = None
+        if cuerpo.proveedor_id is not None:
+            ayuda = await _ayuda_proveedor(sesion, cuerpo.proveedor_id)
+            sistema = f"{sistema}\n\n{ayuda.texto}"
+            tipo_nueva = ayuda.tipo
         if cuerpo.mensaje_cliente_id is not None:
             previa = await conversaciones.pregunta_previa(
                 sesion, identidad.usuario_id, cuerpo.mensaje_cliente_id, pregunta, conversacion_id
@@ -223,6 +243,7 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
                 texto=previa.respuesta,
                 herramientas=list(previa.herramientas),
                 aprobaciones=[AprobacionPreparada.model_validate(a) for a in previa.aprobaciones],
+                propuestas_proveedor=[PropuestaProveedor.model_validate(a) for a in previa.propuestas_proveedor],
                 conversacion_id=conversacion_id,
                 tope_alcanzado=False,
                 uso=_uso(await conversaciones.uso(sesion)),
@@ -231,7 +252,7 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
             actual = await conversaciones.uso(sesion)
             espera = _sin_modelo(conversaciones.TEXTO_RESPONDIENDO, conversacion_id, disponible=True, uso=actual)
             return espera.model_copy(update={"respondiendo": True, "sin_cupo": "en_curso", "tope_alcanzado": False})
-        if await _sin_mensajes_del_mes(sesion, conversacion_id, ya_guardada=previa is not None):
+        if await _sin_mensajes_del_mes(sesion, conversacion_id, ya_guardada=previa is not None, tipo_nueva=tipo_nueva):
             return await _responder_sin_ia(sesion, cuerpo, pregunta, conversacion_id, previa)
         revisado = () if previa is None else previa.revisado
         mensajes: list[dict[str, Any]] = [
@@ -243,8 +264,9 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
         if not await libreta.apartar_en(sesion, maxima):
             return _sin_tope(libreta, conversacion_id, nueva=not anteriores)
         if conversacion_id is None:
-            contexto = None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}
-            conversacion_id = await conversaciones.abrir(sesion, pregunta, contexto, VERSION_INSTRUCCIONES, VERSION_HERRAMIENTAS)
+            conversacion_id = await conversaciones.abrir(
+                sesion, pregunta, _contexto(cuerpo), VERSION_INSTRUCCIONES, VERSION_HERRAMIENTAS, tipo_nueva
+            )
         guardada = await conversaciones.guardar_pregunta(sesion, conversacion_id, pregunta, cuerpo.mensaje_cliente_id)
         pregunta_id = guardada or (None if previa is None else previa.id)
         intento = uuid4()
@@ -267,10 +289,40 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
             await sin_interrupcion(desmarcar())
 
 
-async def _sin_mensajes_del_mes(sesion: AsyncSession, conversacion_id: UUID | None, *, ya_guardada: bool) -> bool:
+def _contexto(cuerpo: PreguntaAbastin) -> dict[str, Any] | None:
+    if cuerpo.proveedor_id is not None:
+        return {"entidad": "proveedor", "id": str(cuerpo.proveedor_id)}
+    return None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}
+
+
+@dataclass(frozen=True)
+class _AyudaProveedor:
+    texto: str
+    tipo: str
+
+
+async def _ayuda_proveedor(sesion: AsyncSession, proveedor_id: UUID) -> _AyudaProveedor:
+    """Lo que Abastín sabe del proveedor que la persona completa. 404 si no es de la empresa.
+
+    Solo los proveedores con ficha completa en el plan abren una conversación de `onboarding` (que no gasta el cupo de
+    mensajes); con los demás, la conversación es la normal con el asesor (T2: «Tu plan gratis optimiza 10 proveedores»).
+    """
+    p = await fichas_proveedor.proveedor(sesion, proveedor_id)
+    optimizados = await fichas_proveedor.optimizados(sesion)
+    en_plan = optimizados is None or proveedor_id in optimizados
+    texto = (
+        f"La persona está completando la ficha del proveedor {p['nombre']} (proveedor_id {p['id']}). Usa "
+        "ver_faltantes_proveedor y proponer_datos_proveedor con ese id."
+    )
+    return _AyudaProveedor(texto, conversaciones.TIPO_ONBOARDING if en_plan else conversaciones.TIPO_ASESOR)
+
+
+async def _sin_mensajes_del_mes(
+    sesion: AsyncSession, conversacion_id: UUID | None, *, ya_guardada: bool, tipo_nueva: str = "asesor"
+) -> bool:
     """`True` si la pregunta pasa el cupo de mensajes del mes (solo conversaciones con el asesor). Una pregunta ya guardada (un
     reintento) se mira sin sumarla otra vez."""
-    tipo = conversaciones.TIPO_ASESOR if conversacion_id is None else await conversaciones.tipo_de(sesion, conversacion_id)
+    tipo = tipo_nueva if conversacion_id is None else await conversaciones.tipo_de(sesion, conversacion_id)
     if tipo != conversaciones.TIPO_ASESOR:
         return False
     cupo = await cupo_suave(sesion, ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES, 0 if ya_guardada else 1)
@@ -288,8 +340,9 @@ async def _responder_sin_ia(
 ) -> RespuestaAbastin:
     """Guarda la pregunta y el texto fijo del cupo alcanzado (rol `sistema`), sin llamar a la IA. Lo esencial sigue igual."""
     if conversacion_id is None:
-        contexto = None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}
-        conversacion_id = await conversaciones.abrir(sesion, pregunta, contexto, VERSION_INSTRUCCIONES, VERSION_HERRAMIENTAS)
+        conversacion_id = await conversaciones.abrir(
+            sesion, pregunta, _contexto(cuerpo), VERSION_INSTRUCCIONES, VERSION_HERRAMIENTAS
+        )
     pregunta_id = (
         None
         if previa is not None
@@ -312,6 +365,15 @@ class _TurnoAbastin:
     """Lo que un intento anterior de la misma pregunta ya revisó."""
 
 
+def _propuesta(nombre: str, resultado: Any) -> PropuestaProveedor | None:
+    """La tarjeta de `proponer_datos_proveedor`, si trae algo que mostrar (cambios o errores)."""
+    if nombre != "proponer_datos_proveedor" or not isinstance(resultado, dict) or "cambios" not in resultado:
+        return None
+    if not resultado.get("cambios") and not resultado.get("errores"):
+        return None
+    return PropuestaProveedor.model_validate({k: v for k, v in resultado.items() if k != "instruccion"})
+
+
 def _tarjeta(nombre: str, resultado: Any) -> AprobacionPreparada | None:
     if nombre != "preparar_aprobacion" or not isinstance(resultado, dict) or "orden_id" not in resultado:
         return None
@@ -331,6 +393,9 @@ async def _responder(
     conversacion_id = turno.conversacion_id
     tarjetas = [_tarjeta(nombre, resultado) for nombre, resultado in turno.revisado]
     aprobaciones = {t.orden_id: t for t in tarjetas if t is not None}
+    propuestas = {
+        p.proveedor_id: p for p in (_propuesta(nombre, resultado) for nombre, resultado in turno.revisado) if p is not None
+    }
     revisado: list[tuple[str, Any]] = []
 
     async def guardar_revisado() -> None:
@@ -345,6 +410,8 @@ async def _responder(
         tarjeta = _tarjeta(nombre, resultado)
         if tarjeta is not None:
             aprobaciones[tarjeta.orden_id] = tarjeta
+        if (propuesta := _propuesta(nombre, resultado)) is not None:
+            propuestas[propuesta.proveedor_id] = propuesta
         revisado.append((nombre, resultado))
         return resultado
 
@@ -365,6 +432,7 @@ async def _responder(
             libreta.ultimo_consumo,
             turno.pregunta_id,
             [a.model_dump(mode="json") for a in aprobaciones.values()],
+            [p.model_dump(mode="json") for p in propuestas.values()],
         )
         uso = await conversaciones.uso(sesion)
     return RespuestaAbastin(
@@ -372,6 +440,7 @@ async def _responder(
         texto=respuesta.texto,
         herramientas=list(respuesta.herramientas),
         aprobaciones=list(aprobaciones.values()),
+        propuestas_proveedor=list(propuestas.values()),
         conversacion_id=conversacion_id,
         tope_alcanzado=False,
         uso=_uso(uso),

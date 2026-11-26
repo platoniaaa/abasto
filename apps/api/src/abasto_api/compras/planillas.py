@@ -320,6 +320,46 @@ def leer_dias_pedido(valor: Any) -> DiasPedido:
     return DiasPedido(dias=tuple(sorted(dias)))
 
 
+def leer_dias_despacho(valor: Any) -> tuple[int, ...]:
+    """Los días ISO en que despacha: «mar, jue» (confianza T3). «Cualquier día» son los siete."""
+    dias = leer_dias_pedido(valor)
+    if dias.cada is not None:
+        raise ValorInvalido("los días de despacho van con su nombre, por ejemplo «mar, jue»")
+    return dias.dias or (1, 2, 3, 4, 5, 6, 7)
+
+
+_FORMAS_ENVIO: Final = {
+    "despacho": "despacho", "despachan": "despacho", "lotraen": "despacho", "envio": "despacho", "delivery": "despacho",
+    "retiro": "retiro", "retira": "retiro", "lovoyabuscar": "retiro", "voyabuscar": "retiro", "retiroentienda": "retiro",
+}  # fmt: skip
+
+
+def leer_forma_envio(valor: Any) -> str:
+    """Si te lo despachan o lo vas a buscar (confianza T3)."""
+    forma = _FORMAS_ENVIO.get(normalizar(valor))
+    if forma is None:
+        raise ValorInvalido(f"«{valor}» no es una forma de envío; escribe despacho o retiro")
+    return forma
+
+
+def _texto_corto(largo: int) -> Callable[[Any], str]:
+    def leer(valor: Any) -> str:
+        texto = leer_texto(valor)
+        if len(texto) > largo:
+            raise ValorInvalido(f"es muy largo; usa hasta {largo} caracteres")
+        return texto
+
+    return leer
+
+
+def leer_telefono(valor: Any) -> str:
+    texto = leer_texto(valor)
+    digitos = sum(c.isdigit() for c in texto)
+    if len(texto) > 30 or not 8 <= digitos <= 12 or any(not (c.isdigit() or c in "+ ()-.") for c in texto):
+        raise ValorInvalido(f"«{texto}» no es un teléfono; escríbelo completo, por ejemplo +56 9 1234 5678")
+    return texto
+
+
 _REGIONES: Final = {
     "aricayparinacota": "CL-AP", "tarapaca": "CL-TA", "antofagasta": "CL-AN", "atacama": "CL-AT", "coquimbo": "CL-CO",
     "valparaiso": "CL-VS", "metropolitana": "CL-RM", "metropolitanadesantiago": "CL-RM", "santiago": "CL-RM", "rm": "CL-RM",
@@ -424,6 +464,46 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             obligatorio=False,
             alias=("dias pedido", "dias de compra", "dia de pedido", "frecuencia pedido", "frecuencia"),
             ayuda="«lun, mié», «cualquier día» o «cada 7» (días hábiles). Si lo dejas vacío, queda el que tenía.",
+        ),
+        Campo(
+            "costo_pedir",
+            "Costo de pedir",
+            _no_negativo,
+            obligatorio=False,
+            alias=("costo pedir", "costo de pedido", "costo por pedido", "flete", "costo flete", "costo despacho"),
+            ayuda="CLP por pedido: el flete, o lo que gastas en ir a buscarlo. Si lo dejas vacío, queda el que tenía.",
+        ),
+        Campo(
+            "contacto",
+            "Nombre de contacto",
+            _texto_corto(120),
+            obligatorio=False,
+            alias=("nombre contacto", "contacto nombre", "vendedor", "ejecutivo", "ejecutivo de ventas"),
+            ayuda="Con quién hablas allá. Si lo dejas vacío, queda el que tenía.",
+        ),
+        Campo(
+            "telefono",
+            "Teléfono de contacto",
+            leer_telefono,
+            obligatorio=False,
+            alias=("telefono", "fono", "telefono contacto", "celular contacto"),
+            ayuda="Por ejemplo +56 9 1234 5678. Si lo dejas vacío, queda el que tenía.",
+        ),
+        Campo(
+            "dias_despacho",
+            "Días de despacho",
+            leer_dias_despacho,
+            obligatorio=False,
+            alias=("dias despacho", "despacha"),
+            ayuda="«mar, jue». Si lo dejas vacío, queda el que tenía.",
+        ),
+        Campo(
+            "forma_envio",
+            "Forma de envío",
+            leer_forma_envio,
+            obligatorio=False,
+            alias=("forma envio", "despacho o retiro"),
+            ayuda="despacho (te lo traen) o retiro (lo vas a buscar). Si lo dejas vacío, queda el que tenía.",
         ),
     ),
     "productos": (

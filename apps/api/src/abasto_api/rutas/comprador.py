@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.compras import comprador, proveedor_confirma, seguimiento
+from abasto_api.compras import proveedores as fichas_proveedor
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
@@ -167,6 +168,12 @@ class ProveedorSalida(BaseModel):
     portal_url: str | None
     portal_disponible: bool = False
     """El canal portal B2B es del plan Corporativo: en los demás se muestra como no disponible."""
+    completo_pct: int | None = None
+    """Qué tan completa está la ficha (confianza T3): necesarios × 2 + útiles, de 0 a 100."""
+    n_faltantes: int | None = None
+    costo_pedir_clp: float | None = None
+    en_plan: bool = True
+    """En Gratis, solo los 10 proveedores de mayor compra tienen frecuencia óptima y ayuda de Abastín."""
 
 
 class CanalEntrada(ModeloEntrada):
@@ -319,7 +326,24 @@ async def enviar_correo(solicitud: Request, orden_id: UUID) -> EnvioSalida:
 async def proveedores(solicitud: Request) -> list[ProveedorSalida]:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         portal = await proveedor_confirma.portal_disponible(sesion)
-        return [ProveedorSalida(**f._mapping, portal_disponible=portal) for f in await comprador.proveedores(sesion)]
+        fichas = {p["id"]: p for p in await fichas_proveedor.todos(sesion)}
+        optimizados = await fichas_proveedor.optimizados(sesion)
+        salida = []
+        for f in await comprador.proveedores(sesion):
+            ficha = fichas.get(f.id)
+            lista = fichas_proveedor.faltantes(ficha) if ficha else []
+            costo = ficha["costo_flete_clp"] if ficha else None
+            salida.append(
+                ProveedorSalida(
+                    **f._mapping,
+                    portal_disponible=portal,
+                    completo_pct=fichas_proveedor.completo_pct(lista) if ficha else None,
+                    n_faltantes=len(lista) if ficha else None,
+                    costo_pedir_clp=float(costo) if costo is not None else None,
+                    en_plan=optimizados is None or f.id in optimizados,
+                )
+            )
+        return salida
 
 
 @enrutador.post(

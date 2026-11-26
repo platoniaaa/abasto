@@ -30,6 +30,7 @@ from abasto_motor.arbol import (
 from abasto_motor.calendario import Calendario, Feriado, feriados_de_sucursal
 from abasto_motor.demanda import HistoriaDia
 from abasto_motor.equivalencias import Equivalencia, aplicar
+from abasto_motor.frecuencia import ENVIOS_OC_DIAS
 from abasto_motor.motor import Entrada, Item, Proveedor
 from abasto_motor.plazo import lt_oc
 from abasto_motor.servicio import TABLA_CSL, tabla_desde_nivel
@@ -337,6 +338,7 @@ async def leer_proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fe
     observados: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     abiertas: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
     ultima: dict[str, dict[str, date]] = defaultdict(dict)
+    envios: dict[str, dict[str, list[date]]] = defaultdict(lambda: defaultdict(list))
     por_oc: dict[Any, list[tuple[float, int]]] = defaultdict(list)
     ocs = (
         await sesion.execute(
@@ -367,6 +369,8 @@ async def leer_proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fe
         cal = cals.get(suc, Calendario())
         if o.fecha_envio > ultima[prov].get(suc, date.min):
             ultima[prov][suc] = o.fecha_envio
+        if o.fecha_envio > fecha_datos - timedelta(days=ENVIOS_OC_DIAS):
+            envios[prov][suc].append(o.fecha_envio)
         for fecha, q in fechas_rec.get(o.id, []):
             por_oc[o.id].append((q, cal.duracion(o.fecha_envio, fecha)))
         lt = lt_oc(por_oc[o.id]) if por_oc[o.id] else None
@@ -397,5 +401,6 @@ async def leer_proveedores(sesion: AsyncSession, cals: dict[str, Calendario], fe
             es_importado=p.es_importado,
             plazos_observados={k: list(v) for k, v in observados.get(clave, {}).items()},
             edades_abiertas={k: list(v) for k, v in abiertas.get(clave, {}).items()},
+            envios_oc={k: sorted(v) for k, v in envios.get(clave, {}).items()},
         )
     return salida

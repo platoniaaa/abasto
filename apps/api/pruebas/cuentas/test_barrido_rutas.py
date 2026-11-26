@@ -136,7 +136,7 @@ def _ids_al_azar() -> dict[str, str]:
     nombres = (
         "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id"
         " solicitud_id acceso_id proveedor_id traslado_id carga_id politica_id equivalencia_id conector_id"
-        " reunion_id notificacion_id"
+        " reunion_id notificacion_id producto_id"
     )
     return {
         "tipo": "productos",
@@ -278,6 +278,7 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
         "sugerencia_id": de("resultado_motor"),
         "orden_id": de("orden_compra"),
         "proveedor_id": de("proveedor"),
+        "producto_id": de("producto"),
         "linea_id": de("orden_compra_linea"),
         "conversacion_id": de("conversacion"),
         "traslado_id": de("traslado"),
