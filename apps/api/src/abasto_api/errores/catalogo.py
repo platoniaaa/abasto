@@ -35,6 +35,7 @@ class CodigoError(StrEnum):
     NO_ENCONTRADO = "NO_ENCONTRADO"
     RESULTADOS_PURGADOS = "RESULTADOS_PURGADOS"
     ARCHIVO_PURGADO = "ARCHIVO_PURGADO"
+    FUNCION_RETIRADA = "FUNCION_RETIRADA"
     IDEMPOTENCIA_REQUERIDA = "IDEMPOTENCIA_REQUERIDA"
     REVISION_REQUERIDA = "REVISION_REQUERIDA"
     REVISION_DESACTUALIZADA = "REVISION_DESACTUALIZADA"
@@ -106,6 +107,7 @@ ESTADO_HTTP: Mapping[CodigoError, int] = MappingProxyType(
         CodigoError.NO_ENCONTRADO: 404,
         CodigoError.RESULTADOS_PURGADOS: 410,
         CodigoError.ARCHIVO_PURGADO: 410,
+        CodigoError.FUNCION_RETIRADA: 410,
         CodigoError.IDEMPOTENCIA_REQUERIDA: 428,
         CodigoError.REVISION_REQUERIDA: 428,
         CodigoError.REVISION_DESACTUALIZADA: 412,
@@ -184,6 +186,7 @@ MENSAJE_POR_DEFECTO: Mapping[CodigoError, str] = MappingProxyType(
         CodigoError.REVISION_REQUERIDA: "Falta la versión de lo que estás editando. Vuelve a cargar la pantalla.",
         CodigoError.REVISION_DESACTUALIZADA: "Alguien cambió esto mientras lo editabas. Vuelve a cargarlo para ver los cambios.",
         CodigoError.FUNCION_NO_HABILITADA: "Tu plan no incluye esta función.",
+        CodigoError.FUNCION_RETIRADA: "Esta función ya no existe.",
         CodigoError.PRUEBA_VENCIDA: (
             "Tu prueba de Abasto terminó. Puedes ver todo, pero para seguir cambiando datos elige un plan en Plan y soporte."
         ),

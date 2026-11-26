@@ -4,6 +4,7 @@
 soporte para saber dónde está y dejar el inicio y el término de su sesión en la auditoría.
 """
 
+from dataclasses import asdict
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -125,8 +126,9 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         "codigo_asignado": efectivo.codigo_asignado,
         "por_integracion": efectivo.por_integracion,
         "funciones": dict(c6.funciones),
-        "limites": {k: int(v) for k, v in c6.limites.items()},
+        "limites": {k: None if v is None else int(v) for k, v in c6.limites.items()},
         "uso": None if c6.uso is None else {k: int(v) for k, v in c6.uso.items()},
+        "cupos": [asdict(c) for c in c6.cupos],
         "solicitud_abierta": abierta,
         "puede_pedir_pago": puede and abierta is None,
         "prueba_vence_en": efectivo.prueba_vence_en,

@@ -21,6 +21,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from abasto_api import planes
 from abasto_api.bd.adaptador import ContextoC7, punto_de_guardado, sesion_de_empresa
 from abasto_api.compras import lector, servicio
 from abasto_api.compras.planillas import CAMPOS, Lectura, TipoPlanilla, normalizar
@@ -386,7 +387,33 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
         datos["total_errores"] = resultado["total_errores"]
         datos["lista_para_confirmar"] = False
         await _cambiar(sesion, carga_id, estado="lista", progreso=100, resultado=resultado, analisis=datos)
-    return {"estado": "confirmada" if aceptada else "lista", "resultado": resultado}
+    return {"estado": "confirmada" if aceptada else "lista", "confirmada": aceptada, "resultado": resultado}
+
+
+TIPOS_CON_CUPO: Final = ("ventas", "productos")
+"""Las cargas que gastan el cupo mensual de Gratis. Las de stock (lo esencial) y las de proveedores no (T2 de confianza)."""
+
+
+async def cupo_para_confirmar(sesion: AsyncSession, carga_id: UUID) -> dict[str, Any] | None:
+    """`None` si la carga se puede confirmar; si no, la respuesta de «esperando»: el cupo de cargas del mes se gastó.
+
+    Se revisa al pedir confirmar, antes de pasar a `confirmando`. La carga sigue `lista` (no se borra ni se confirma sola: un
+    archivo viejo podría pisar datos más nuevos) hasta que la persona la confirme el mes siguiente o con Premium. Las cargas
+    de los primeros días desde el alta no gastan el cupo.
+    """
+    previa = await _previa(sesion, carga_id)
+    if previa.tipo not in TIPOS_CON_CUPO or previa.estado != "lista" or await planes.en_puesta_en_marcha(sesion):
+        return None
+    cupo = await planes.cupo_suave(sesion, planes.ClaveLimite.LIMITE_CARGAS_MES)
+    if not cupo.alcanzado:
+        return None
+    return {
+        "estado": "lista",
+        "confirmada": False,
+        "aviso": cupo.texto,
+        "confirmable_desde": planes.primero_del_mes_siguiente().isoformat(),
+        "cupo": {"clave": cupo.clave.value, "limite": cupo.limite, "usado": cupo.usado},
+    }
 
 
 async def pasar_a(sesion: AsyncSession, carga_id: UUID, estado: str, desde: tuple[str, ...], mensaje: str) -> Any:

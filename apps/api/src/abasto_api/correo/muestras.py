@@ -108,6 +108,7 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
         "persona": "Ana Pérez",
         "detalle": "Videollamada: https://meet.example/abasto-ejemplo",
     },
+    "bienvenida_gratis": {"nombre": "Ana", "empresa": _EMPRESA, "enlace": f"{_WEB}/inicio"},
     "bienvenida_prueba": {"nombre": "Ana", "empresa": _EMPRESA, "vence": "20-12-2026", "enlace": f"{_WEB}/inicio"},
     "prueba_por_vencer": {
         "nombre": "Ana",
@@ -205,7 +206,7 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
     "resumen_fundador": {
         "fecha": "20-11-2026",
         "contrataciones": "1",
-        "pruebas_por_vencer": "3",
+        "empresas_en_limite": "3",
         "pagos_pendientes": "2",
         "alertas_abiertas": "0",
         "reuniones": "2 (10:00 Ferretería Los Aromos SpA; 15:30 Bodega Central Ltda.)",

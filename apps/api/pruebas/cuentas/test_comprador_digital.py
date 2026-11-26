@@ -93,6 +93,13 @@ def trabajador(cuentas: Any, tmp_path: Path) -> _Trabajador:
     return _Trabajador(cuentas, tmp_path / "buzon_trabajador")
 
 
+def _premium(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, str]]:
+    """La empresa de `_empresa` en Premium: desde Gratis para siempre (25-11-2026) solo en Premium Abastín envía el pedido."""
+    empresa, cab = _empresa(cuentas, nombre, correo)
+    cuentas.cambiar_plan(empresa, "pago")
+    return empresa, cab
+
+
 def _revisar(cuentas: Any, cab: dict[str, str]) -> Any:
     r = cuentas.cliente.post("/api/v1/abastin/revision", headers=cab)
     assert r.status_code == 200, r.text
@@ -164,7 +171,7 @@ def test_la_revision_arma_propuestas_con_los_numeros_del_motor(cuentas: Any) -> 
 def test_solo_el_administrador_aprueba_y_nada_sale_sin_aprobacion(
     cuentas: Any, encolador: EncoladorFalso, trabajador: _Trabajador
 ) -> None:
-    empresa, cab = _empresa(cuentas, "Comprador Dos", "comprador2@abasto.test")
+    empresa, cab = _premium(cuentas, "Comprador Dos", "comprador2@abasto.test")
     _revisar(cuentas, cab)
     uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
     comprador = cuentas.persona("carla.comprador2@abasto.test", "Carla Compras")
@@ -249,7 +256,7 @@ def test_solo_el_administrador_aprueba_y_nada_sale_sin_aprobacion(
 def test_aprobar_con_correo_envia_y_otra_empresa_no_ve_nada(
     cuentas: Any, encolador: EncoladorFalso, trabajador: _Trabajador
 ) -> None:
-    _, cab = _empresa(cuentas, "Comprador Tres", "comprador3@abasto.test")
+    _, cab = _premium(cuentas, "Comprador Tres", "comprador3@abasto.test")
     proveedores = [["PV1", "Proveedor Uno", 9, 24, 12, CORREO_PV1], ["PV2", "Proveedor Dos", 5, 0, 1, None]]
     encabezados = ["Código proveedor", "Razón social", "Lead time", "MOQ", "Múltiplo", "Email"]
     assert _subir(cuentas, cab, "proveedores", _xlsx(encabezados, proveedores))["aceptada"]
@@ -281,7 +288,7 @@ def test_aprobar_con_correo_envia_y_otra_empresa_no_ve_nada(
 def test_oc_atrasada_avisa_y_deja_el_correo_de_seguimiento(
     cuentas: Any, encolador: EncoladorFalso, trabajador: _Trabajador
 ) -> None:
-    empresa, cab = _empresa(cuentas, "Comprador Cuatro", "comprador4@abasto.test")
+    empresa, cab = _premium(cuentas, "Comprador Cuatro", "comprador4@abasto.test")
     _revisar(cuentas, cab)
     uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
     cuentas.cliente.post(f"/api/v1/proveedores/{uno['proveedor_id']}/correo", json={"correo_pedidos": CORREO_PV1}, headers=cab)

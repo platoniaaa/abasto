@@ -15,6 +15,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
+from abasto_api import planes
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
 from abasto_api.compras import hilos, indicadores, lector, ordenes, servicio
@@ -361,7 +362,7 @@ async def ver_sugerencia(solicitud: Request, sugerencia_id: UUID) -> SugerenciaD
         fila = None if corrida is None else await servicio.sugerencia(sesion, corrida.id, sugerencia_id)
         if fila is None:
             raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
-        ventas = await indicadores.venta_mensual(sesion, sugerencia_id)
+        ventas = await indicadores.venta_mensual(sesion, sugerencia_id, await planes.desde_historial(sesion))
     return SugerenciaDetalle(
         sugerencia=Sugerencia(**fila._mapping, motivo_texto=TEXTO_MOTIVO[fila.motivo]), ventas=[VentaMes(**v) for v in ventas]
     )
@@ -402,7 +403,7 @@ def _resumen(fila: Any) -> OrdenResumen:
 async def listar(solicitud: Request) -> list[OrdenResumen]:
     """Las órdenes de la empresa (el Encargado ve solo las de sus sucursales)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
-        return [_resumen(f) for f in await servicio.listar_ordenes(sesion)]
+        return [_resumen(f) for f in await servicio.listar_ordenes(sesion, await planes.desde_historial(sesion))]
 
 
 @enrutador.get("/ordenes/{orden_id}", response_model=OrdenDetalle, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))

@@ -160,14 +160,14 @@ def test_cada_ruta_exige_un_permiso_de_la_matriz(cuentas: Any) -> None:
 def mundo(cuentas: Any) -> dict[str, Any]:
     """A (Ana, con un Comprador y una Encargada), B (Beto) y un super-admin; A en la prueba de 30 días (todas las funciones)."""
     ana = cuentas.persona("ana@abasto.test", "Ana Prueba")
-    empresa_a = cuentas.empresa(ana, "Ferretería Prueba Uno SpA", plan=None)
+    empresa_a = cuentas.empresa(ana, "Ferretería Prueba Uno SpA", plan="prueba")  # la prueba, con todo
     sucursal_a = cuentas.sucursal_principal(empresa_a)
     carla = cuentas.persona("carla@abasto.test", "Carla Prueba")
     elsa = cuentas.persona("elsa@abasto.test", "Elsa Prueba")
     membresia_carla = cuentas.miembro(empresa_a, carla, "comprador")
     cuentas.miembro(empresa_a, elsa, "encargado_sucursal", [sucursal_a])
     beto = cuentas.persona("beto@abasto.test", "Beto Prueba")
-    empresa_b = cuentas.empresa(beto, "Distribuidora Prueba Dos SpA", plan=None)
+    empresa_b = cuentas.empresa(beto, "Distribuidora Prueba Dos SpA", plan="prueba")  # la prueba, con todo
     sa = cuentas.persona("sara@abasto.test", "Sara Prueba", super_admin=True)
     # A contrató Premium (01 RF-PLAT-074): sin una contratación abierta la agenda de la reunión responde FUNCION_NO_HABILITADA.
     solicitud_a = cuentas.valor(

@@ -20,6 +20,7 @@ def _empresa(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, st
     (sugerido 48 u, con el stock ajustado a los días hábiles)."""
     admin = cuentas.persona(correo)
     empresa = cuentas.empresa(admin, nombre)
+    cuentas.ver_historial_completo(empresa)  # ventas de marzo de 2026: más atrás que los 3 meses que muestra Gratis
     cab = cuentas.cabeceras(admin, empresa)
     proveedores = [["PV1", "Proveedor Uno", 9, 24, 12], ["PV2", "Proveedor Dos", 5, 0, 1]]
     assert _subir(

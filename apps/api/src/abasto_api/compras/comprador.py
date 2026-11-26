@@ -27,6 +27,7 @@ from abasto_api.compras import ordenes, proveedor_confirma, servicio
 from abasto_api.correo.lista_permitida import validar_destinatario
 from abasto_api.correo.mensaje import ErrorDestinatario
 from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.planes import ClaveFuncion, funcion_habilitada
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
 ORIGEN_ABASTIN: Final = "abastin"
@@ -286,8 +287,11 @@ async def _propuesta_bloqueada(sesion: AsyncSession, orden_id: UUID) -> Any:
     return fila
 
 
-EstadoEnvio = Literal["en_cola", "falta_correo", "whatsapp", "falta_whatsapp", "portal", "falta_portal", "portal_no_disponible"]
-"""`en_cola`: el correo va al trabajador. `whatsapp` y `portal`: sigue la ruta. `falta_*`: falta el dato."""
+EstadoEnvio = Literal[
+    "en_cola", "falta_correo", "whatsapp", "falta_whatsapp", "portal", "falta_portal", "portal_no_disponible", "sin_envio_en_plan"
+]  # fmt: skip
+"""`en_cola`: el correo va al trabajador. `whatsapp` y `portal`: sigue la ruta. `falta_*`: falta el dato. `sin_envio_en_plan`:
+el plan gratis no tiene que Abastín envíe el pedido; la OC queda aprobada y la persona la envía desde Órdenes."""
 
 
 @dataclass(frozen=True)
@@ -305,6 +309,11 @@ async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> Env
     """
     await _propuesta_bloqueada(sesion, orden_id)
     await ordenes.aprobar(sesion, orden_id, usuario_id)  # exige el monto máximo y quema el enlace (origen `abastin`)
+    if not await funcion_habilitada(sesion, ClaveFuncion.ENVIO_PEDIDOS_PROVEEDOR):
+        numero = (
+            await sesion.execute(text("SELECT numero FROM abasto.orden_compra WHERE id = :id"), {"id": orden_id})
+        ).scalar_one()
+        return Envio("sin_envio_en_plan", orden_id, int(numero))
     return await preparar_envio(sesion, orden_id)
 
 

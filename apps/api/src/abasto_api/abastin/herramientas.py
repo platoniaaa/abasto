@@ -13,6 +13,7 @@ from typing import Any, Final
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api import planes
 from abasto_api.compras import comprador, indicadores, seguimiento, servicio
 from abasto_motor.reposicion import TEXTO_MOTIVO
 
@@ -21,7 +22,10 @@ MAX_FILAS: Final = 30
 DEFINICIONES: Final[list[dict[str, Any]]] = [
     {
         "name": "ver_tablero",
-        "description": "Resumen de hoy: semáforo de stock, cuánto comprar, salud de los datos y fechas de los datos cargados.",
+        "description": (
+            "Resumen de hoy: semáforo de stock, cuánto comprar, salud de los datos, fechas de los datos cargados y los límites "
+            "del plan gratis ya alcanzados (con su texto)."
+        ),
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
@@ -275,13 +279,44 @@ HERRAMIENTAS_COMPRADOR: Final = frozenset(
 )
 
 
+async def _cupos_alcanzados(sesion: AsyncSession) -> list[dict[str, str]]:
+    """Los límites del plan gratis ya alcanzados, con el texto fijo que Abastín repite (Gratis para siempre, 25-11-2026).
+
+    Solo los que dejan algo en pausa (`CLAVES_QUE_SE_AVISAN`): sucursales y usuarios llenos son lo normal en Gratis y el historial
+    ya lo dice el pie de cada pantalla. Para el Encargado, que no ve toda la empresa, la lista va vacía.
+    """
+    try:
+        cupos = await planes.cupos_del_plan(sesion)
+    except planes.UsoNoDisponible:
+        return []
+    return [
+        {"limite": c.clave.value, "texto": c.texto}
+        for c in cupos
+        if c.alcanzado and c.texto and c.clave in planes.CLAVES_QUE_SE_AVISAN
+    ]
+
+
+_CARGAS_ESPERANDO = text(
+    "SELECT count(*) FROM abasto.carga_previa WHERE estado = 'lista' AND tipo IN ('ventas', 'productos') AND resultado IS NULL"
+)
+
+
+async def _cargas_esperando(sesion: AsyncSession) -> int:
+    """Archivos de ventas o productos revisados que la persona aún no confirma (p. ej. los que esperan el cupo del mes)."""
+    return int((await sesion.execute(_CARGAS_ESPERANDO)).scalar_one())
+
+
 async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -> Any:
     """Corre una herramienta en la transacción que recibe. Un nombre desconocido devuelve un error, no una excepción."""
     await sesion.execute(text("SET TRANSACTION READ ONLY"))
     if nombre in HERRAMIENTAS_COMPRADOR:
         return await _comprador(sesion, nombre, entrada)
     if nombre == "ver_tablero":
-        return await indicadores.tablero(sesion)
+        return {
+            **await indicadores.tablero(sesion),
+            "cupos_del_plan_alcanzados": await _cupos_alcanzados(sesion),
+            "cargas_esperando_confirmar": await _cargas_esperando(sesion),
+        }
     if nombre == "ver_ordenes":
         return await _ordenes(sesion)
     if nombre == "ver_carga_ventas":

@@ -67,6 +67,12 @@ def _sin_cliente(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     cuentas.cliente.app.state.proveedor_ia = None
 
 
+@pytest.fixture(autouse=True)
+def _tope_de_dos_dolares(cuentas: Any) -> None:
+    """Estas pruebas cuentan con el tope de 2 USD de Gratis; desde el 25-11-2026 es 5 USD (ajustable): se fija 2 aquí."""
+    cuentas.fijar_tope_ia_de_gratis("2.00")
+
+
 @pytest.mark.bd
 def test_sin_clave_avisa_y_no_falla(cuentas: Any) -> None:
     cab = _empresa_con_datos(cuentas, "Sin Clave", "sinclave@abasto.test")
@@ -172,6 +178,8 @@ def _eco(cuentas: Any) -> _Eco:
     return eco
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_guarda_la_conversacion_y_sigue_con_su_historia(cuentas: Any) -> None:
     cab = _empresa_con_datos(cuentas, "Conversa", "conversa@abasto.test")
@@ -216,6 +224,8 @@ def test_las_conversaciones_son_personales_y_de_cada_empresa(cuentas: Any) -> No
     assert cuentas.cliente.get("/api/v1/abastin/conversaciones", headers=otra).json() == []
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None:
     admin = cuentas.persona("tope@abasto.test")
@@ -241,6 +251,8 @@ def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None
     assert len(eco.llamadas) == 1
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_la_reserva_del_tope_frena_las_preguntas_en_paralelo(cuentas: Any) -> None:
     """Con 1 USD usado de 2, una pregunta en curso (0,95 apartado) deja sin espacio a la siguiente hasta que termina."""
@@ -314,6 +326,8 @@ def _de_gemini(parte: dict[str, Any], modelo: str = "gemini-3.8-flash") -> httpx
     return httpx.Response(200, json={"candidates": [candidato], "usageMetadata": uso, "modelVersion": modelo})
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_gemini_cuenta_su_precio_y_respeta_el_tope(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     admin = cuentas.persona("gemini.tope@abasto.test")
@@ -472,6 +486,8 @@ def test_lo_pagado_queda_aunque_la_herramienta_falle_o_cancelen(cuentas: Any, mo
     assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE empresa_id = %(e)s", e=empresa) == (0,)
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_el_tope_se_vuelve_a_mirar_entre_vueltas_y_avisa_una_vez(cuentas: Any) -> None:
     admin = cuentas.persona("gemini.vueltas@abasto.test")
@@ -499,6 +515,8 @@ def test_el_tope_se_vuelve_a_mirar_entre_vueltas_y_avisa_una_vez(cuentas: Any) -
     assert len(pedidas) == 1 and cuentas.fila(avisos, e=empresa) == primero
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_una_peticion_que_no_cabe_entera_en_el_tope_no_se_hace(cuentas: Any) -> None:
     """Quedan 0,02 USD y la salida máxima de Gemini cuesta más de 0,03: antes bastaba con que quedara algo."""
@@ -515,6 +533,8 @@ def test_una_peticion_que_no_cabe_entera_en_el_tope_no_se_hace(cuentas: Any) -> 
     assert r["tope_alcanzado"] is True and pedidas == []
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_una_conversacion_larga_que_no_cabe_no_es_el_tope(cuentas: Any) -> None:
     """Una conversación larga no cabe en lo que queda y una nueva sí: se propone, sin bloquear ni avisar."""
@@ -591,6 +611,8 @@ def _de_la_empresa(cuentas: Any, empresa: Any, tabla: str, donde: str = "true") 
     return int(cuentas.valor(f"SELECT count(*) FROM abasto.{tabla} WHERE empresa_id = %(e)s AND {donde}", e=empresa))  # noqa: S608
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_reintentar_la_misma_pregunta_no_la_duplica_ni_vuelve_a_pagar_lo_revisado(cuentas: Any) -> None:
     empresa, cab, proveedor = _con_usado(cuentas, "reintento@abasto.test", 1.2)
@@ -621,6 +643,8 @@ def test_reintentar_la_misma_pregunta_no_la_duplica_ni_vuelve_a_pagar_lo_revisad
     assert [(m["rol"], m["texto"]) for m in visibles] == [("usuario", "¿Qué órdenes hay?"), ("abastin", "Listo")]
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_una_pregunta_larga_en_una_conversacion_nueva_no_propone_otra_ni_se_cobra_de_nuevo(cuentas: Any) -> None:
     empresa, cab, proveedor = _con_usado(cuentas, "larga.nueva@abasto.test", 1.6)  # quedan 0,40: cabe la primera vuelta
@@ -691,6 +715,8 @@ def test_la_misma_pregunta_a_la_vez_se_paga_una_sola_vez(cuentas: Any) -> None:
     assert (repetida["texto"], repetida["respondiendo"], len(llamadas)) == ("Listo", False, 2)
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_la_marca_en_curso_se_borra_al_terminar_y_vence_si_la_api_se_cayo(cuentas: Any) -> None:
     empresa, cab, proveedor = _con_usado(cuentas, "marca@abasto.test", 1.2)
@@ -747,6 +773,8 @@ async def _pedir_aprobacion(charla: _CharlaCara) -> Turno:
     return Turno("herramientas", llamada, pedidos=(Pedido("f1", "preparar_aprobacion", {}),))
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_un_modelo_sin_precio_no_pasa_lo_apartado(cuentas: Any) -> None:
     """Se pide un modelo barato y responde uno sin precio con todo el uso posible: aun así el gasto queda bajo el tope."""
@@ -778,6 +806,8 @@ def test_un_gasto_mayor_que_lo_apartado_queda_en_el_registro(cuentas: Any, caplo
     assert "costó más que lo apartado" in caplog.text and "dato-privado" not in caplog.text
 
 
+# Atada a la cabeza: cuenta con el tope de IA de Gratis, que la siembra del 25-11-2026 cambió de 2 a 5 USD.
+@pytest.mark.cabeza_propia
 @pytest.mark.bd
 def test_preguntas_a_la_vez_no_pasan_el_tope(cuentas: Any) -> None:
     """Seis preguntas juntas; en lo que queda del tope caben dos llamadas máximas. El proveedor cobra siempre el máximo."""

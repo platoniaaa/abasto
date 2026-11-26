@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.abastin import precios
 from abasto_api.abastin.ia import Llamada
-from abasto_api.planes import ClaveLimite, Valor, limite, registrar_contador
+from abasto_api.planes import ClaveLimite, limite, registrar_contador
 
 _REGISTRO = logging.getLogger("abasto_api.abastin.conversaciones")
 
@@ -66,7 +66,7 @@ async def uso_del_mes(sesion: AsyncSession) -> Decimal:
     return Decimal((await sesion.execute(_USO_DEL_MES)).scalar_one())
 
 
-async def _contador(sesion: AsyncSession) -> Valor:
+async def _contador(sesion: AsyncSession) -> Decimal:
     return await uso_del_mes(sesion)
 
 
@@ -89,7 +89,10 @@ async def _clave(sesion: AsyncSession, nombre: str) -> Any:
 
 async def uso(sesion: AsyncSession) -> Uso:
     usado = float(await uso_del_mes(sesion))
-    tope = float(await limite(sesion, ClaveLimite.IA_TOPE_MENSUAL_USD))
+    tope_plan = await limite(sesion, ClaveLimite.IA_TOPE_MENSUAL_USD)
+    if tope_plan is None:
+        raise RuntimeError("ia_tope_mensual_usd no puede ser nulo")
+    tope = float(tope_plan)
     aviso_fraccion = await _clave(sesion, "ia_tope_aviso_fraccion")
     umbral = float(aviso_fraccion) if isinstance(aviso_fraccion, int | float) else AVISO_FRACCION_DEFECTO
     fraccion = usado / tope if tope > 0 else 1.0
@@ -427,6 +430,28 @@ async def guardar_consumo(sesion: AsyncSession, conversacion_id: UUID, usuario_i
         )
     ).scalar_one()
     return consumo_id
+
+
+TIPO_ASESOR: Final = "asesor"
+"""Las únicas conversaciones que gastan el cupo de mensajes de Gratis; `onboarding` y `carga` no (T2 de confianza)."""
+
+
+async def tipo_de(sesion: AsyncSession, conversacion_id: UUID) -> str | None:
+    """El tipo de la conversación (`asesor`, `onboarding` o `carga`); `None` si no existe o no es de la persona."""
+    fila = (await sesion.execute(text("SELECT tipo FROM abasto.conversacion WHERE id = :c"), {"c": conversacion_id})).first()
+    return None if fila is None else str(fila[0])
+
+
+async def guardar_aviso_de_sistema(
+    sesion: AsyncSession, conversacion_id: UUID, texto_aviso: str, pregunta_id: UUID | None
+) -> None:
+    """Un texto fijo de Abasto (rol `sistema`), sin llamar a la IA: p. ej. el cupo de mensajes del mes alcanzado."""
+    datos = {} if pregunta_id is None else {"pregunta": str(pregunta_id)}
+    await sesion.execute(
+        text("INSERT INTO abasto.mensaje (conversacion_id, rol, contenido, datos) VALUES (:c, 'sistema', :t, CAST(:d AS jsonb))"),
+        {"c": conversacion_id, "t": texto_aviso, "d": json.dumps(datos, ensure_ascii=False)},
+    )
+    await sesion.execute(text("UPDATE abasto.conversacion SET ultima_actividad_en = now() WHERE id = :c"), {"c": conversacion_id})
 
 
 async def guardar_respuesta(

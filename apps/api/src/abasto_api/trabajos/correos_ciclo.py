@@ -41,7 +41,6 @@ from abasto_api.correo.programacion import (
     HORA_RESUMEN_MATUTINO,
     aviso_sin_datos,
     clave_idempotencia,
-    correo_de_prueba,
     en_ventana_matutina,
     etapa_recordatorio_pago,
     etapa_renovacion,
@@ -183,13 +182,6 @@ _EMPRESA = text(
 )
 
 
-async def _vence_la_prueba(sesion: AsyncSession) -> datetime | None:
-    """Cuándo vence la prueba de la empresa del contexto, o `None` si no está en prueba. Lo dice C6 (`planes`), no el plan."""
-    from abasto_api.planes import plan_efectivo  # noqa: PLC0415
-
-    return (await plan_efectivo(sesion)).prueba_vence_en
-
-
 async def _para_renovar(sesion: AsyncSession, plan: str, condiciones: dict[str, Any] | None) -> tuple[str, dict[str, Any]]:
     """El plan y las condiciones con que se renueva: los vigentes, si cambiaron después de activar. Los lee C6 (`planes`)."""
     from abasto_api.planes import precio_acordado_vigente  # noqa: PLC0415
@@ -246,16 +238,8 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
     nombre_empresa = str(empresa.nombre_fantasia)
     admins = await administradores(sesion)
     envios: list[EnvioCiclo] = []
-    vence_prueba = await _vence_la_prueba(sesion)
-    if vence_prueba is not None:
-        regla = correo_de_prueba(fecha_local(vence_prueba), hoy)
-        if regla is not None:
-            plantilla, etapa_prueba, dias_texto = regla
-            for a in admins:
-                datos = {"nombre": a.nombre, "empresa": nombre_empresa, "enlace_planes": f"{web}/plan"}
-                if plantilla == "prueba_por_vencer":
-                    datos |= {"dias": dias_texto or "", "vence": _fecha(vence_prueba)}
-                envios.append(_envio(empresa_id, a, plantilla, f"{fecha_local(vence_prueba)}/{etapa_prueba}", datos))
+    # Gratis para siempre (25-11-2026): ya no se programan «tu prueba vence» ni «tu prueba terminó»; las plantillas quedan
+    # registradas para el historial de envíos.
     contratacion = (await sesion.execute(_CONTRATACION)).first()
     if contratacion is not None and contratacion.activada_en is not None:
         nombre_plan = NOMBRE_PLAN.get(str(contratacion.plan_codigo), str(contratacion.plan_codigo))
@@ -350,8 +334,8 @@ _CIFRAS_FUNDADOR = text(
     """
     SELECT (SELECT count(*) FROM abasto.solicitud_plan_pago WHERE creado_en >= now() - interval '1 day') AS contrataciones,
            (SELECT count(*) FROM abasto.resumen_empresa
-             WHERE prueba_vence_en BETWEEN now() AND now() + interval '7 days')
-               AS pruebas_por_vencer,
+             WHERE limite_alcanzado_mes = to_char(now() AT TIME ZONE 'America/Santiago', 'YYYY-MM'))
+               AS empresas_en_limite,
            (SELECT count(*) FROM abasto.solicitud_plan_pago
              WHERE estado = 'activo' AND transferencia_confirmar_antes_de IS NOT NULL AND transferencia_confirmada_en IS NULL)
                AS pagos_pendientes,
@@ -390,7 +374,7 @@ async def envios_del_fundador(sesion: AsyncSession, web: str, ahora: datetime) -
     datos = {
         "fecha": _fecha(hoy),
         "contrataciones": str(cifras.contrataciones),
-        "pruebas_por_vencer": str(cifras.pruebas_por_vencer),
+        "empresas_en_limite": str(cifras.empresas_en_limite),
         "pagos_pendientes": str(cifras.pagos_pendientes),
         "alertas_abiertas": str(cifras.alertas_abiertas),
         "reuniones": texto_de_reuniones(reuniones),
@@ -591,11 +575,9 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
         persona = None if argumentos.usuario_id is None else await _persona(sesion, argumentos.usuario_id)
         if persona is None:
             return []
-        vence_prueba = await _vence_la_prueba(sesion)
-        if vence_prueba is None:
-            return []
-        datos = {"nombre": persona.nombre, "empresa": nombre_empresa, "vence": _fecha(vence_prueba), "enlace": f"{web}/inicio"}
-        return [_envio(empresa_id, persona, "bienvenida_prueba", "inicio", datos)]
+        # El evento conserva su nombre (lo encola el alta, también la de main); desde el 25-11-2026 da la bienvenida a Gratis.
+        datos = {"nombre": persona.nombre, "empresa": nombre_empresa, "enlace": f"{web}/inicio"}
+        return [_envio(empresa_id, persona, "bienvenida_gratis", "inicio", datos)]
     if argumentos.evento in ("borrado_programado", "borrado_cancelado"):
         # Si el estado ya cambió, el aviso dejó de ser cierto y no sale.
         return [e for e in await envios_del_borrado(sesion, empresa_id, web) if e.plantilla == argumentos.evento]

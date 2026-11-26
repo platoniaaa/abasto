@@ -45,6 +45,8 @@ TEXTO_PORTAL = (
 TEXTO_PORTAL_NO_DISPONIBLE = (
     "La OC N° {numero} quedó aprobada, pero el pedido por portal es del plan Corporativo. Cambia el canal del proveedor."
 )
+TEXTO_SIN_ENVIO_EN_PLAN = "Quedó aprobada. Envíala tú desde Órdenes; con Premium Abastín la envía por ti."
+"""Gratis para siempre (25-11-2026): en Gratis Abastín no envía ni carga el pedido; la persona lo envía desde la orden."""
 TEXTO_FALTA_PORTAL = (
     "La OC N° {numero} quedó aprobada, pero falta la dirección del portal del proveedor. Complétala en Proveedores."
 )
@@ -292,6 +294,7 @@ async def _responder_envio(solicitud: Request, identidad: ContextoSolicitud, env
         "falta_whatsapp": TEXTO_FALTA_WHATSAPP,
         "falta_portal": TEXTO_FALTA_PORTAL,
         "portal_no_disponible": TEXTO_PORTAL_NO_DISPONIBLE,
+        "sin_envio_en_plan": TEXTO_SIN_ENVIO_EN_PLAN,
     }
     return EnvioSalida(estado=envio.estado, numero=numero, mensaje=textos[envio.estado].format(numero=numero))
 

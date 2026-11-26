@@ -2462,6 +2462,63 @@
         "title": "CuentaTransferencia",
         "type": "object"
       },
+      "CupoPlan": {
+        "description": "Un límite suave del plan (Gratis para siempre, 25-11-2026): `limite` nulo es sin límite; `texto` solo si se alcanzó.",
+        "properties": {
+          "alcanzado": {
+            "title": "Alcanzado",
+            "type": "boolean"
+          },
+          "clave": {
+            "enum": [
+              "limite_sucursales",
+              "limite_usuarios",
+              "limite_productos",
+              "limite_proveedores",
+              "limite_cargas_mes",
+              "limite_mensajes_abastin_mes",
+              "historial_meses"
+            ],
+            "title": "Clave",
+            "type": "string"
+          },
+          "limite": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite"
+          },
+          "texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
+          },
+          "usado": {
+            "title": "Usado",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clave",
+          "limite",
+          "usado",
+          "alcanzado",
+          "texto"
+        ],
+        "title": "CupoPlan",
+        "type": "object"
+      },
       "DatosRegistro": {
         "additionalProperties": false,
         "description": "Solo el nombre de fantasía: los demás datos de la empresa se completan después (01 RF-PLAT-010.CA2 y CA6).",
@@ -2693,6 +2750,13 @@
       "EmpresaActiva": {
         "description": "Lo que la sesión dice de la empresa activa. `uso` es nulo para el Encargado, que no ve toda la empresa.",
         "properties": {
+          "cupos": {
+            "items": {
+              "$ref": "#/components/schemas/CupoPlan"
+            },
+            "title": "Cupos",
+            "type": "array"
+          },
           "estado": {
             "enum": [
               "activa",
@@ -3203,7 +3267,8 @@
               "falta_whatsapp",
               "portal",
               "falta_portal",
-              "portal_no_disponible"
+              "portal_no_disponible",
+              "sin_envio_en_plan"
             ],
             "title": "Estado",
             "type": "string"
@@ -3450,6 +3515,11 @@
             "title": "Abastin Permanente",
             "type": "boolean"
           },
+          "avisos_externos": {
+            "default": false,
+            "title": "Avisos Externos",
+            "type": "boolean"
+          },
           "canales_mensajeria": {
             "title": "Canales Mensajeria",
             "type": "boolean"
@@ -3460,6 +3530,11 @@
           },
           "conectores": {
             "title": "Conectores",
+            "type": "boolean"
+          },
+          "envio_pedidos_proveedor": {
+            "default": false,
+            "title": "Envio Pedidos Proveedor",
             "type": "boolean"
           },
           "onboarding_conversacional": {
@@ -6548,6 +6623,11 @@
             "title": "Herramientas",
             "type": "array"
           },
+          "mensajes_del_mes_alcanzado": {
+            "default": false,
+            "title": "Mensajes Del Mes Alcanzado",
+            "type": "boolean"
+          },
           "respondiendo": {
             "default": false,
             "title": "Respondiendo",
@@ -6771,7 +6851,8 @@
                   "falta_whatsapp",
                   "portal",
                   "falta_portal",
-                  "portal_no_disponible"
+                  "portal_no_disponible",
+                  "sin_envio_en_plan"
                 ],
                 "type": "string"
               },
@@ -14016,7 +14097,7 @@
     },
     "/api/v1/plataforma/empresas/{empresa_id}/prueba/extender": {
       "post": {
-        "description": "Decisión del fundador del 17-11-2026: alarga la prueba de una empresa (desde su término, o desde hoy si ya venció).",
+        "description": "Retirada el 25-11-2026 (Gratis para siempre): la prueba de 30 días ya no existe. Responde 410 y no cambia nada; la ruta\nqueda una versión para que la web vieja reciba un mensaje claro.",
         "operationId": "extender_prueba_api_v1_plataforma_empresas__empresa_id__prueba_extender_post",
         "parameters": [
           {

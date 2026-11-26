@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.abastin import conversaciones, herramientas
 from abasto_api.abastin.ia import NO_DISPONIBLE, IANoDisponibleError, ProveedorIA, conversar, sin_interrupcion
@@ -32,6 +33,7 @@ from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.permisos import Accion
+from abasto_api.planes import ClaveLimite, cupo_suave, limite, texto_de_cupo
 
 enrutador = APIRouter(prefix="/abastin", tags=["abastin"])
 
@@ -90,6 +92,8 @@ class RespuestaAbastin(BaseModel):
     respondiendo: bool = False
     """Otro envío de esta misma pregunta se está respondiendo: se espera y se manda de nuevo con el mismo `mensaje_cliente_id`."""
     uso: UsoAbastin | None
+    mensajes_del_mes_alcanzado: bool = False
+    """El plan gratis llegó a sus mensajes del mes: la pregunta se guardó y se respondió un texto fijo, sin llamar a la IA."""
 
 
 class ConversacionResumen(BaseModel):
@@ -227,6 +231,8 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
             actual = await conversaciones.uso(sesion)
             espera = _sin_modelo(conversaciones.TEXTO_RESPONDIENDO, conversacion_id, disponible=True, uso=actual)
             return espera.model_copy(update={"respondiendo": True, "sin_cupo": "en_curso", "tope_alcanzado": False})
+        if await _sin_mensajes_del_mes(sesion, conversacion_id, ya_guardada=previa is not None):
+            return await _responder_sin_ia(sesion, cuerpo, pregunta, conversacion_id, previa)
         revisado = () if previa is None else previa.revisado
         mensajes: list[dict[str, Any]] = [
             {"role": "user" if t["rol"] == "usuario" else "assistant", "content": t["texto"]}
@@ -259,6 +265,42 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
             await sin_interrupcion(libreta.cerrar())
         finally:
             await sin_interrupcion(desmarcar())
+
+
+async def _sin_mensajes_del_mes(sesion: AsyncSession, conversacion_id: UUID | None, *, ya_guardada: bool) -> bool:
+    """`True` si la pregunta pasa el cupo de mensajes del mes (solo conversaciones con el asesor). Una pregunta ya guardada (un
+    reintento) se mira sin sumarla otra vez."""
+    tipo = conversaciones.TIPO_ASESOR if conversacion_id is None else await conversaciones.tipo_de(sesion, conversacion_id)
+    if tipo != conversaciones.TIPO_ASESOR:
+        return False
+    cupo = await cupo_suave(sesion, ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES, 0 if ya_guardada else 1)
+    if ya_guardada:
+        return cupo.limite is not None and cupo.usado > cupo.limite
+    return cupo.alcanzado
+
+
+async def _responder_sin_ia(
+    sesion: AsyncSession,
+    cuerpo: PreguntaAbastin,
+    pregunta: str,
+    conversacion_id: UUID | None,
+    previa: conversaciones.PreguntaPrevia | None,
+) -> RespuestaAbastin:
+    """Guarda la pregunta y el texto fijo del cupo alcanzado (rol `sistema`), sin llamar a la IA. Lo esencial sigue igual."""
+    if conversacion_id is None:
+        contexto = None if cuerpo.producto is None else {"entidad": "producto", "codigo": cuerpo.producto}
+        conversacion_id = await conversaciones.abrir(sesion, pregunta, contexto, VERSION_INSTRUCCIONES, VERSION_HERRAMIENTAS)
+    pregunta_id = (
+        None
+        if previa is not None
+        else await conversaciones.guardar_pregunta(sesion, conversacion_id, pregunta, cuerpo.mensaje_cliente_id)
+    )
+    tope = await limite(sesion, ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES)
+    texto = texto_de_cupo(ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES, int(tope or 0))
+    ligada = pregunta_id if previa is None else previa.id
+    await conversaciones.guardar_aviso_de_sistema(sesion, conversacion_id, texto, ligada)
+    respuesta = _sin_modelo(texto, conversacion_id, disponible=True, uso=await conversaciones.uso(sesion))
+    return respuesta.model_copy(update={"mensajes_del_mes_alcanzado": True})
 
 
 @dataclass(frozen=True)

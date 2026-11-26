@@ -29,6 +29,7 @@ def _subir(cuentas: Any, cab: dict[str, str], tipo: str, contenido: bytes) -> An
 def _empresa_con_datos(cuentas: Any, nombre: str, correo: str) -> Any:
     persona = cuentas.persona(correo)
     empresa = cuentas.empresa(persona, nombre)
+    cuentas.ver_historial_completo(empresa)  # ventas de marzo de 2026: más atrás que los 3 meses que muestra Gratis
     cab = cuentas.cabeceras(persona, empresa)
     filas_proveedor = [["PV1", "Proveedor Uno", 9, 24, 12]]
     proveedores = _xlsx(["Código proveedor", "Razón social", "Lead time", "MOQ", "Múltiplo"], filas_proveedor)

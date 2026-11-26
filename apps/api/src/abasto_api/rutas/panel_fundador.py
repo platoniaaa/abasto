@@ -43,6 +43,7 @@ from abasto_api.trabajos.correos_ciclo import avisar_evento, referencia_de
 enrutador = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
 _idem = con_idempotencia(contexto_de_plataforma)
+TEXTO_PRUEBA_RETIRADA = "La prueba de 30 días ya no existe."
 
 
 class EntradaPlataforma(BaseModel):
@@ -181,12 +182,10 @@ async def guardar_integracion(
 async def extender_prueba(
     solicitud: Request, empresa_id: UUID, cuerpo: ExtenderPrueba, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
 ) -> dict[str, Any]:
-    """Decisión del fundador del 17-11-2026: alarga la prueba de una empresa (desde su término, o desde hoy si ya venció)."""
-    identidad = _identidad(solicitud)
-    async with abrir_transaccion(solicitud, identidad) as sesion:
-        vence_en = await panel.extender_prueba_de(sesion, empresa_id, cuerpo.dias, identidad.usuario_id, cuerpo.motivo.strip())
-    await resumen.refrescar_una(solicitud.app.state.motores.api, empresa_id, identidad.contexto.solicitud_id)
-    return {"prueba_vence_en": vence_en}
+    """Retirada el 25-11-2026 (Gratis para siempre): la prueba de 30 días ya no existe. Responde 410 y no cambia nada; la ruta
+    queda una versión para que la web vieja reciba un mensaje claro."""
+    del solicitud, empresa_id, cuerpo, _clave
+    raise ErrorAbasto(CodigoError.FUNCION_RETIRADA, mensaje=TEXTO_PRUEBA_RETIRADA)
 
 
 @enrutador.get("/solicitudes_plan_pago", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_SOLICITUDES_GESTIONAR))

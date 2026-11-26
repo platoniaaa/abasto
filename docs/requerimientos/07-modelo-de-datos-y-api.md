@@ -2508,6 +2508,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `CORREO_NO_COINCIDE` | 403 | La sesión no es del correo invitado (01 RF-PLAT-031) | — |
 | `NO_ENCONTRADO` | 404 | Id inexistente, de otra empresa o fuera de alcance | — |
 | `RESULTADOS_PURGADOS`, `ARCHIVO_PURGADO` | 410 | Detalle o archivo ya borrado por conservación | `purgado_en` |
+| `FUNCION_RETIRADA` | 410 | La función ya no existe; p. ej. extender la prueba de 30 días, que dejó de existir con el plan Gratis para siempre (decisión del fundador, 25-11-2026) | — |
 | `IDEMPOTENCIA_REQUERIDA` | 428 | Falta `Idempotency-Key` | — |
 | `REVISION_REQUERIDA` | 428 | Falta `If-Match` | — |
 | `REVISION_DESACTUALIZADA` | 412 | La revisión cambió | `revision_actual` |

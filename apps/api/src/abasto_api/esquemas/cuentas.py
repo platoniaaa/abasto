@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints
 
 from abasto_api.esquemas.base import ModeloEntrada, ModeloSalida
 from abasto_api.esquemas.tipos import Instante
@@ -32,6 +32,8 @@ class FuncionesPlan(ModeloSalida):
     cobro_en_linea: bool
     onboarding_conversacional: bool
     portal_b2b: bool
+    envio_pedidos_proveedor: bool = False
+    avisos_externos: bool = False
 
 
 class CifrasPlan(ModeloSalida):
@@ -40,6 +42,24 @@ class CifrasPlan(ModeloSalida):
     limite_sucursales: int
     limite_usuarios: int
     limite_productos: int
+
+
+class CupoPlan(ModeloSalida):
+    """Un límite suave del plan (Gratis para siempre, 25-11-2026): `limite` nulo es sin límite; `texto` solo si se alcanzó."""
+
+    clave: Literal[
+        "limite_sucursales",
+        "limite_usuarios",
+        "limite_productos",
+        "limite_proveedores",
+        "limite_cargas_mes",
+        "limite_mensajes_abastin_mes",
+        "historial_meses",
+    ]
+    limite: int | None
+    usado: int
+    alcanzado: bool
+    texto: str | None
 
 
 class EmpresaActiva(ModeloSalida):
@@ -54,9 +74,12 @@ class EmpresaActiva(ModeloSalida):
     funciones: FuncionesPlan
     limites: CifrasPlan
     uso: CifrasPlan | None
-    # La prueba de 30 días (decisión del fundador, 17-11-2026): su término y si ya venció (solo lectura hasta elegir plan).
+    # La prueba de 30 días ya no existe (25-11-2026): `prueba_vencida` es siempre falso; los dos campos quedan una versión por
+    # compatibilidad con la web vieja.
     prueba_vence_en: Instante | None = None
     prueba_vencida: bool = False
+    cupos: list[CupoPlan] = Field(default_factory=list)
+    """Los siete límites suaves con su uso; vacío para el Encargado."""
 
 
 class EmpresaDelUsuario(ModeloSalida):

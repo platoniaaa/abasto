@@ -31,6 +31,19 @@ async def emitir(esc, empresa, evento: str, *, encolador=None, contexto=None, **
     return resultado
 
 
+@pytest.fixture(autouse=True)
+def _en_premium(escenario) -> None:
+    """Estas pruebas miran el correo de los avisos: desde Gratis para siempre (25-11-2026) los no obligatorios salen por correo
+    solo en Premium (`avisos_externos`), así que las dos empresas quedan en Premium. Gratis se prueba en
+    `planes/test_gratis_para_siempre.py`."""
+    for empresa in (escenario.a, escenario.b):
+        ejecutar_sql(
+            escenario.admin,
+            "INSERT INTO abasto.plan_asignado (empresa_id, plan_id, desde) SELECT %s, id, now() FROM app.plan_vigente('pago')",
+            empresa.id,
+        )
+
+
 def total_avisos(esc) -> int:
     return int(fila(esc.admin, "SELECT count(*) FROM abasto.notificacion")[0])
 

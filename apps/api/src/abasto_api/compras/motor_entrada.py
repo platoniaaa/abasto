@@ -10,14 +10,23 @@ TODO(definitiva): días especiales.
 """
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_motor.arbol import Asignada, Configuracion, configuracion_desde
+from abasto_api import planes
+from abasto_motor.arbol import (
+    MOTIVO_FUERA_DEL_PLAN,
+    NO_COMPRAR,
+    Asignada,
+    Configuracion,
+    Politica,
+    configuracion_desde,
+)
 from abasto_motor.calendario import Calendario, Feriado, feriados_de_sucursal
 from abasto_motor.demanda import HistoriaDia
 from abasto_motor.equivalencias import Equivalencia, aplicar
@@ -61,13 +70,50 @@ async def calendarios(sesion: AsyncSession) -> dict[str, Calendario]:
     }
 
 
+_ALCANCES_DEL_PRODUCTO = ("producto", "producto_sucursal")
+
+
+def _fijado_por_la_persona(item: Item) -> bool:
+    """El producto es crítico o la persona le fijó un piso o un mínimo (en el producto o en una política del producto)."""
+    return (
+        item.es_critico
+        or bool(item.piso)
+        or any(a.alcance in _ALCANCES_DEL_PRODUCTO and (a.piso or a.minimo_fijo) for a in item.asignadas)
+    )
+
+
+def marcar_fuera_del_plan(items: Sequence[Item], limite_productos: int, valor_anual: Mapping[str, float]) -> list[Item]:
+    """Deja calcular solo `limite_productos` productos (Gratis, T2 de confianza); el resto queda en `NO_COMPRAR` con motivo
+    `FUERA_DEL_PLAN` y sugerido 0. Nada se borra: la carga guarda todos los productos.
+
+    Orden determinista: primero los críticos y los que tienen piso o mínimo fijado por la persona, después por valor de venta
+    anual (desc) y el código (asc) para desempatar. Así un crítico de poco valor nunca queda fuera por uno caro. El límite es
+    por producto: todas sus sucursales entran o quedan fuera juntas.
+    """
+    prioridad: dict[str, tuple[bool, str]] = {}
+    for item in items:
+        antes = prioridad.get(item.producto_id)
+        fijado = _fijado_por_la_persona(item) or (antes is not None and antes[0])
+        prioridad[item.producto_id] = (fijado, item.codigo)
+    orden = sorted(prioridad, key=lambda p: (not prioridad[p][0], -valor_anual.get(p, 0.0), prioridad[p][1]))
+    dentro = set(orden[: max(limite_productos, 0)])
+    fuera = Politica(modo=NO_COMPRAR, origen_modo="producto", motivo=MOTIVO_FUERA_DEL_PLAN)
+    return [item if item.producto_id in dentro else replace(item, politica=fuera) for item in items]
+
+
 async def leer_entrada(
-    sesion: AsyncSession, base: list[Any], nivel_servicio: float, parametros_propuestos: Mapping[str, Any] | None = None
+    sesion: AsyncSession,
+    base: list[Any],
+    nivel_servicio: float,
+    parametros_propuestos: Mapping[str, Any] | None = None,
 ) -> Entrada:
     """`base`: las filas de `servicio._ITEMS` (una por producto × sucursal con su stock disponible y su tránsito).
 
     `parametros_propuestos` reemplaza la versión vigente de la configuración (la vista previa de RF-MOT-142).
+    El límite de productos del plan (C6; `None` = sin límite) deja fuera del cálculo a los que pasan del plan gratis, y si se
+    pasa deja el aviso del mes (`cupo_suave`).
     """
+    limite_productos = (await planes.cupo_suave(sesion, planes.ClaveLimite.LIMITE_PRODUCTOS, 0)).limite
     limites = (
         await sesion.execute(
             text(
@@ -146,10 +192,15 @@ async def leer_entrada(
     nombres = {str(s.id): s.nombre for s in await sesion.execute(text("SELECT id, nombre FROM abasto.sucursal"))}
     codigos = {str(p.id): p.codigo for p in await sesion.execute(text("SELECT id, codigo FROM abasto.producto"))}
     items = []
+    valor_anual: dict[str, float] = defaultdict(float)
+    hace_un_anio = fecha_datos - timedelta(days=365)
     for fila in base:
         clave = (str(fila.producto_id), str(fila.sucursal_id))
         p = productos.get(clave[0])
         venta_par = ventas.get(clave, {})
+        precio = (_f(p.precio_venta_clp) if p else None) or _f(fila.costo) or 0.0
+        unidades = sum(q for f, q in venta_par.get("base", {}).items() if f > hace_un_anio and q > 0)
+        valor_anual[clave[0]] += unidades * precio
         historia = HistoriaDia(
             ventas_base=dict(venta_par.get("base", {})),
             devoluciones=dict(venta_par.get("devolucion", {})),
@@ -191,6 +242,8 @@ async def leer_entrada(
             )
         )
     items, _ciclo = aplicar(items, await _equivalencias(sesion))
+    if limite_productos is not None:
+        items = marcar_fuera_del_plan(items, limite_productos, valor_anual)
     configuracion = Configuracion(tabla_csl=tabla_desde_nivel(TABLA_CSL, nivel_servicio))
     vigente = await configuracion_vigente(sesion)
     parametros = parametros_propuestos if parametros_propuestos is not None else (None if vigente is None else vigente[1])
