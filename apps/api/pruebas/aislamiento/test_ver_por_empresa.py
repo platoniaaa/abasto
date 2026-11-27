@@ -9,8 +9,13 @@ sucursales de quien pregunta.
 
 Las ventas: lo mismo para las filas, el resumen, los totales, los huecos, las fechas de los datos y el detalle de un producto.
 Un `producto_id` de otra empresa da el mismo 404 que uno inexistente.
+
+Las compras y las recepciones: las órdenes, las líneas, las recepciones, sus montos y totales y las órdenes sin enviar son
+solo de la empresa y de las sucursales de quien pregunta. Un `proveedor_id` de otra empresa da el mismo 404 que uno
+inexistente.
 """
 
+from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Any
 from uuid import UUID, uuid4
@@ -25,6 +30,15 @@ from abasto_api.bd.adaptador import ContextoC7, sesion_de_lectura
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.compras.frescura import Frescura, frescura
 from abasto_api.compras.ver import StockSalida, parametros_de_stock, stock
+from abasto_api.compras.ver_compras import (
+    ESPECIFICACION_COMPRAS,
+    ESPECIFICACION_LINEAS,
+    ESPECIFICACION_RECEPCIONES,
+    compras,
+    lineas,
+    parametros_de_compras,
+    recepciones,
+)
 from abasto_api.compras.ver_ventas import (
     VentaProductoSalida,
     VentasSalida,
@@ -34,6 +48,7 @@ from abasto_api.compras.ver_ventas import (
     ventas,
 )
 from abasto_api.errores import CodigoError, ErrorAbasto
+from abasto_api.paginacion import EspecificacionLista
 
 HOY = date(2026, 11, 23)
 
@@ -332,3 +347,127 @@ async def test_las_ventas_no_cruzan_empresas_ni_sucursales(entorno_c6: EntornoC6
         with pytest.raises(ErrorAbasto) as error:
             await _ver_producto(entorno_c6, contexto, producto)
         assert error.value.codigo is CodigoError.NO_ENCONTRADO
+
+
+def _compra_de(con: psycopg.Connection[Any], empresa: EmpresaC6, sucursal: UUID, producto: UUID, numero: int, costo: str) -> UUID:
+    """Una orden enviada de una unidad con su recepción, y un borrador; devuelve el proveedor."""
+    fijar_contexto(con, empresa_id=empresa.id)
+    proveedor, orden, linea, recepcion = uuid4(), uuid4(), uuid4(), uuid4()
+    con.execute(
+        "INSERT INTO abasto.proveedor (id, empresa_id, codigo, nombre, plazo_declarado_dias_corridos) VALUES (%s, %s, %s, %s, 5)",
+        (proveedor, empresa.id, f"PV{numero}", f"Proveedor {numero}"),
+    )
+    for id_, n, estado in ((orden, numero, "enviada"), (uuid4(), numero + 100, "borrador")):
+        con.execute(
+            "INSERT INTO abasto.orden_compra (id, empresa_id, numero, proveedor_id, sucursal_destino_id, estado, medio_envio, "
+            "fecha_envio, monto_total_clp) VALUES (%s, %s, %s, %s, %s, %s, 'pdf', %s, %s)",
+            (id_, empresa.id, n, proveedor, sucursal, estado, date(2026, 11, 3), costo),
+        )
+    con.execute(
+        "INSERT INTO abasto.orden_compra_linea (id, empresa_id, orden_compra_id, producto_id, cantidad, costo_unitario_clp) "
+        "VALUES (%s, %s, %s, %s, 1, %s)",
+        (linea, empresa.id, orden, producto, costo),
+    )
+    con.execute(
+        "INSERT INTO abasto.recepcion (id, empresa_id, orden_compra_id, sucursal_id, fecha_recepcion) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (recepcion, empresa.id, orden, sucursal, date(2026, 11, 4)),
+    )
+    con.execute(
+        "INSERT INTO abasto.recepcion_linea (empresa_id, recepcion_id, orden_compra_linea_id, producto_id, cantidad) "
+        "VALUES (%s, %s, %s, %s, 1)",
+        (empresa.id, recepcion, linea, producto),
+    )
+    return proveedor
+
+
+_LISTAS_DE_COMPRAS: tuple[tuple[Callable[..., Awaitable[Any]], EspecificacionLista], ...] = (
+    (compras, ESPECIFICACION_COMPRAS),
+    (lineas, ESPECIFICACION_LINEAS),
+    (recepciones, ESPECIFICACION_RECEPCIONES),
+)
+
+
+async def _ver_compras(entorno: EntornoC6, contexto: ContextoC7, **consulta: str) -> list[Any]:
+    """Órdenes, productos pedidos y recepciones con los mismos parámetros (`q` busca por proveedor en las órdenes)."""
+    salidas = []
+    for funcion, especificacion in _LISTAS_DE_COMPRAS:
+        propia = {**consulta, "q": "Proveedor"} if funcion is compras and "q" in consulta else consulta
+        parametros = parametros_de_compras(propia, especificacion, ClavesPlataforma.por_defecto())
+        async with sesion_de_lectura(entorno.motores.api, contexto) as sesion:
+            salidas.append(await funcion(sesion, parametros, b"clave-de-prueba"))
+    return salidas
+
+
+@pytest.mark.bd
+async def test_las_compras_no_cruzan_empresas_ni_sucursales(entorno_c6: EntornoC6) -> None:
+    a, b = crear_empresa_c6(entorno_c6.base), crear_empresa_c6(entorno_c6.base)
+    norte = agregar_sucursal(entorno_c6.base, a)
+    cerrada = agregar_sucursal(entorno_c6.base, a, activa=False)
+    encargado = agregar_membresia(entorno_c6.base, a, rol="encargado_sucursal")  # solo la sucursal principal
+    principal = a.sucursal_principal_id
+    proveedores: dict[str, UUID] = {}
+    with psycopg.connect(entorno_c6.base.admin, autocommit=True) as con:
+        with con.transaction():
+            de_a = _producto(con, a)
+        with con.transaction():
+            de_b = _producto(con, b)
+        for nombre, empresa, sucursal, producto, numero, costo in (
+            ("principal", a, principal, de_a, 1, "111.5"),
+            ("norte", a, norte, de_a, 2, "700.5"),
+            ("cerrada", a, cerrada, de_a, 3, "800.5"),
+            ("de_b", b, b.sucursal_principal_id, de_b, 1, "900.5"),
+        ):
+            with con.transaction():
+                proveedores[nombre] = _compra_de(con, empresa, sucursal, producto, numero, costo)
+
+    def resumen(salidas: list[Any]) -> tuple[Any, ...]:
+        ordenes, pedidas, recibidas = salidas
+        return (
+            sorted(f.monto_estimado_clp for f in ordenes.datos),
+            (ordenes.totales.ordenes, ordenes.totales.monto_estimado_clp, ordenes.sin_enviar, ordenes.pagina.total),
+            (len(pedidas.datos), pedidas.monto_estimado_clp, [t.pedido for t in pedidas.totales], pedidas.pagina.total),
+            (len(recibidas.datos), recibidas.total_recepciones, recibidas.pagina.total),
+        )
+
+    de_toda_a = await _ver_compras(entorno_c6, a.contexto())
+    assert resumen(de_toda_a) == ([111.5, 700.5, 800.5], (3, 1612.5, 3, 3), (3, 1612.5, [3.0], 3), (3, 3, 3))
+    de_b_visto = await _ver_compras(entorno_c6, b.contexto())
+    assert resumen(de_b_visto) == ([900.5], (1, 900.5, 1, 1), (1, 900.5, [1.0], 1), (1, 1, 1))
+    for salida in de_b_visto:
+        for oculto in (str(principal), str(norte), str(de_a), "111.5", "700.5", "800.5"):
+            assert oculto not in salida.model_dump_json()
+
+    del_encargado = a.contexto(encargado, "encargado_sucursal", (principal,))
+    consultas: list[dict[str, str]] = [{}, {"q": "Producto"}, {"sucursal_id": str(principal)}]
+    for consulta in consultas:
+        suyo = await _ver_compras(entorno_c6, del_encargado, **consulta)
+        assert resumen(suyo) == ([111.5], (1, 111.5, 1, 1), (1, 111.5, [1.0], 1), (1, 1, 1))
+        for salida in suyo:
+            for oculto in (str(norte), str(cerrada), str(de_b), "700.5", "800.5", "900.5"):
+                assert oculto not in salida.model_dump_json()
+    # El proveedor de una orden de otra sucursal es de la empresa: se puede pedir y no trae nada.
+    nada: tuple[Any, ...] = ([], (0, 0.0, 1, 0), (0, 0.0, [], 0), (0, 0, 0))
+    assert resumen(await _ver_compras(entorno_c6, del_encargado, proveedor_id=str(proveedores["norte"]))) == nada
+    sin_sucursales = await _ver_compras(entorno_c6, a.contexto(encargado, "encargado_sucursal", ()))
+    assert resumen(sin_sucursales) == ([], (0, 0.0, 0, 0), (0, 0.0, [], 0), (0, 0, 0))
+
+    ajenas: list[tuple[ContextoC7, dict[str, str]]] = [
+        (del_encargado, {"sucursal_id": str(norte)}),
+        (del_encargado, {"sucursal_id": f"{principal},{norte}"}),
+        (a.contexto(), {"sucursal_id": str(b.sucursal_principal_id)}),
+        (b.contexto(), {"sucursal_id": str(principal)}),
+        (a.contexto(), {"sucursal_id": str(cerrada)}),
+        (a.contexto(), {"sucursal_id": str(uuid4())}),
+        (a.contexto(), {"proveedor_id": str(proveedores["de_b"])}),
+        (b.contexto(), {"proveedor_id": f"{proveedores['de_b']},{proveedores['principal']}"}),
+        (del_encargado, {"proveedor_id": str(proveedores["de_b"])}),
+        (a.contexto(), {"proveedor_id": str(uuid4())}),
+    ]
+    for contexto, consulta in ajenas:
+        for funcion, especificacion in _LISTAS_DE_COMPRAS:
+            parametros = parametros_de_compras(consulta, especificacion, ClavesPlataforma.por_defecto())
+            with pytest.raises(ErrorAbasto) as error:
+                async with sesion_de_lectura(entorno_c6.motores.api, contexto) as sesion:
+                    await funcion(sesion, parametros, b"clave-de-prueba")
+            assert error.value.codigo is CodigoError.NO_ENCONTRADO
