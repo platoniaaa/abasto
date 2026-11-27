@@ -83,7 +83,9 @@ def test_el_motor_da_igual_que_con_partes_iguales_exactas() -> None:
     _iguales(fila, _fila_del_motor(exacto))
 
 
-@pytest.mark.parametrize("cantidad", ["1e30", "-1e30", "10000000000", "-10000000000", "9999999999.99995"])
+@pytest.mark.parametrize(
+    "cantidad", ["1e30", "-1e30", "10000000000", "-10000000000", "9999999999.99995", "1e1000000", "-1e999999999"]
+)
 def test_una_cantidad_que_no_cabe_en_la_base_es_un_error_de_su_fila(cantidad: str) -> None:
     contenido = f"Mes;Código;Cantidad\n2026-09;A1;{cantidad}\n2026-09;B2;30\n".encode()
     analisis = lector.analizar("ventas", contenido, "v.csv", hoy=HOY)

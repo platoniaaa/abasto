@@ -556,7 +556,8 @@ def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
             nuevas.append((numero, fila))  # sin fecha: no se guarda, pero se sabe de qué producto era
             continue
         cantidad = fila.get("cantidad")
-        if cantidad is not None and abs(cantidad) > _CANTIDAD_MAXIMA:
+        # `copy_abs`: `abs` usa el contexto decimal y un exponente enorme lo desborda.
+        if cantidad is not None and Decimal(cantidad).copy_abs() > _CANTIDAD_MAXIMA:
             lectura.errores.append(ErrorFila(numero, "Cantidad", "Cantidad: es un número demasiado grande."))
             nuevas.append((numero, fila))  # sin fecha, como el mes sin terminar
             continue
@@ -716,7 +717,8 @@ def _texto_vista(valor: Any) -> str:
     if isinstance(valor, datetime | date):
         return valor.strftime("%d-%m-%Y")
     if isinstance(valor, Decimal):
-        return format(valor.normalize(), "f")
+        # Con un exponente enorme se muestra en notación científica: `normalize` se desborda y escribirlo entero llena la memoria.
+        return str(valor) if abs(valor.adjusted()) > 30 else format(valor.normalize(), "f")
     return str(valor)
 
 
