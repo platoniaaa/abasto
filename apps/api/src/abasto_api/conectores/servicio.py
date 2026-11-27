@@ -566,15 +566,17 @@ async def _guardar_api(
             resumen.avisos.append(f"Ventas del {traido.desde.strftime('%d-%m-%Y')} al {hoy.strftime('%d-%m-%Y')}.")
         if tipo in TIPOS_QUE_SE_CARGAN:
             tipo_planilla: TipoPlanilla = tipo  # type: ignore[assignment]
-            # De lo que se carga, solo ventas trae `desde`. En la primera sincronización (sin avance) no se reemplaza el período
-            # pedido: solo lo que llega, para no borrar lo subido por otra vía de productos que el sistema no envía (7.1).
-            periodo = (traido.desde, hoy) if traido.desde is not None and avance.get("ventas_hasta") else None
+            # De lo que se carga, solo ventas trae `desde`. El período pedido se reemplaza solo si la sincronización anterior de
+            # ventas quedó completa. La primera, y lo que se vuelve a pedir por filas omitidas, reemplaza solo lo que llega:
+            # no se borra lo subido por otra vía de productos que el sistema no envía (7.1).
+            periodo = (traido.desde, hoy) if traido.desde is not None and avance.get("ventas_completas") else None
             await norm.cargar_registros(sesion, tipo_planilla, filas, resumen, hoy, periodo)
         avance[f"{tipo}_en"] = ahora.isoformat()
         if tipo == "ventas":
             assert traido.desde is not None
             hasta = _ventas_hasta(resumen, traido.desde, hoy)
             avance["ventas_hasta"] = hasta.isoformat()
+            avance["ventas_completas"] = not (resumen.omitidas or resumen.errores)
             if hasta < hoy:
                 resumen.avisos.append(
                     f"Las ventas desde el {hasta.strftime('%d-%m-%Y')} se vuelven a pedir en la próxima sincronización, "

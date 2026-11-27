@@ -433,11 +433,11 @@ class PoliticaReemplazo:
 |---|---|
 | Excel o CSV a mano | La vista previa calcula, por sucursal, qué se borraría de productos que no vienen en el archivo. Si hay algo, la persona elige: `Reemplazar todo el período` o `Actualizar solo los productos de este archivo`. Sin elegir no se confirma |
 | `POST /cargas/ventas` directo | Si habría productos que se pierden y no viene `reemplazar=periodo` o `reemplazar=pares`, no guarda y devuelve el error con el detalle |
-| Conector API, primera sincronización (ese conector aún no tiene avance de ventas) | `pares`, con los mismos protegidos: solo se reemplaza lo que llega |
-| Conector API con avance previo (período completo pedido) | `periodo`, sobre el rango **pedido** en cada sucursal que trajo alguna fila (no solo entre la primera y la última, para que una anulación en un borde no sobreviva), salvo los pares con filas omitidas: de esos no se borra **ni se inserta** nada y la ejecución queda `parcial` |
+| Conector API sin una sincronización de ventas completa justo antes (la primera, o la anterior dejó filas omitidas o errores) | `pares`, con los mismos protegidos: solo se reemplaza lo que llega |
+| Conector API cuya sincronización de ventas anterior quedó completa (período completo pedido) | `periodo`, sobre el rango **pedido** en cada sucursal que trajo alguna fila (no solo entre la primera y la última, para que una anulación en un borde no sobreviva), salvo los pares con filas omitidas: de esos no se borra **ni se inserta** nada y la ejecución queda `parcial` |
 | Archivo por carpeta o URL y webhook | `pares`: solo se reemplaza, por sucursal y producto, entre su fecha mínima y máxima del envío; mismos protegidos |
 
-Primera sincronización por API (decidido el 26-11-2026): reemplazar el rango pedido (hasta 90 días) borraría ventas ya subidas por Excel o por el receptor de productos que el sistema no envía. Sin una persona que elija, se aplica lo aceptado en P1: solo se reemplaza lo que llega. Desde la segunda vez rige la fila `Conector API con avance previo`.
+Conector API (decidido el 26-11-2026): reemplazar el rango pedido (hasta 90 días) borraría ventas ya subidas por Excel o por el receptor de productos que el sistema no envía. Sin una persona que elija, se aplica lo aceptado en P1: en la primera sincronización, y mientras la anterior no haya quedado completa (lo que se vuelve a pedir por omisiones, o tras una vez sin nada guardado), solo se reemplaza lo que llega. El período se reemplaza recién en la sincronización que sigue a una completa; el avance del conector lo anota en `ventas_completas`. Un conector sin esa marca (anterior a este cambio) parte reemplazando solo lo que llega. Límite: mientras haya omisiones, una anulación puede sobrevivir como en el modo `pares`.
 
 Textos de la vista previa: `Este archivo reemplaza las ventas de {sucursal} del {desde} al {hasta}. Hay {n} filas de {m} productos que no vienen en él.` Opciones: `Reemplazar todo el período (esas {n} filas se borran)` / `Actualizar solo los productos de este archivo (las demás se conservan)`.
 
@@ -452,6 +452,8 @@ Límite que queda y se documenta: en modo `pares`, si en tu sistema se anularon 
 ### 7.3 Fecha del stock a mano (P2)
 
 En la vista previa, si el archivo no trae Fecha: `¿De qué fecha es este stock?`, sin valor puesto, no futura ni de hace más de 10 años (`La fecha no puede ser anterior al {dd-mm-aaaa}: son más de 10 años.`); obligatoria para confirmar. Va en las opciones de la carga previa (RF-DAT-002). La ayuda de la plantilla pasa a `Si la dejas vacía, te preguntamos la fecha al subir.` El POST directo y el webhook mantienen "hoy" (compatibilidad).
+
+Pendiente: ese mínimo rige solo para la fecha elegida en la pregunta. Una columna Fecha del archivo con un año como `0026` se sigue leyendo tal cual.
 
 ### 7.4 La unidad no se borra al subir productos
 

@@ -432,16 +432,16 @@ def test_un_archivo_por_url_solo_reemplaza_lo_que_trae(cuentas: Any) -> None:
 # --- Conectores API: el período pedido completo ---------------------------------------------------------------------------
 
 
-def _documento(dia: date, lineas: list[tuple[int, int]], total: int | None = None) -> dict[str, Any]:
+def _documento(dia: date, lineas: list[tuple[int, int]], total: int | None = None, oficina: int = 1) -> dict[str, Any]:
     emision = int(datetime(dia.year, dia.month, dia.day, tzinfo=UTC).timestamp())
     detalle: dict[str, Any] = {"items": [{"quantity": n, "variant": {"id": v}} for v, n in lineas]}
     if total is not None:
         detalle["count"] = total
     return {
-        "id": emision,
+        "id": emision + oficina - 1,
         "number": 1,
         "emissionDate": emision,
-        "office": {"id": 1},
+        "office": {"id": oficina},
         "document_type": {"isCreditNote": 0},
         "details": detalle,
     }
@@ -483,6 +483,18 @@ class _Bsale:
         grabada.cuerpo = {"count": len(documentos), "items": list(documentos)}
         return _ok(self.cuentas.cliente.post(f"/api/v1/conectores/{self.id}/sincronizar", headers=self.cab))
 
+    def mapear(self, mapeo: dict[str, str]) -> str:
+        """Cambia el mapeo de oficinas y devuelve el código de la sucursal principal."""
+        actual = _ok(self.cuentas.cliente.get(f"/api/v1/conectores/{self.id}", headers=self.cab))
+        _ok(
+            self.cuentas.cliente.patch(
+                f"/api/v1/conectores/{self.id}",
+                json={"mapeo_sucursales": mapeo},
+                headers={**self.cab, "If-Match": f'"{actual["revision"]}"'},
+            )
+        )
+        return str(self.cuentas.valor("SELECT codigo FROM abasto.sucursal WHERE empresa_id = %(e)s", e=self.empresa))
+
     def ventas(self) -> list[tuple[str, date, int]]:
         return _de(self.cuentas, self.empresa)
 
@@ -503,6 +515,52 @@ def test_api_la_primera_sincronizacion_solo_reemplaza_lo_que_llega(cuentas: Any)
     r = bsale.sincronizar(_documento(hoy, [(101, 2)]))
     assert r["resultado"] == "exitosa", r
     assert bsale.ventas() == [("INA-001", antes, 4), ("TOR-001", antes, 8), ("TOR-001", hoy, 2)]
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize("caso", ["parcial", "sin_guardar_nada"])
+def test_api_tras_una_primera_sincronizacion_incompleta_no_se_borra_lo_subido_a_mano(cuentas: Any, caso: str) -> None:
+    """Lo que se vuelve a pedir por filas omitidas, o tras una primera vez sin nada guardado, reemplaza solo lo que llega."""
+    bsale = _Bsale(cuentas, f"incompleta-{caso}@abasto.test", caso)
+    hoy = hoy_de_santiago()
+    a_mano = [("INA-001", hoy - timedelta(days=40), 4), ("INA-001", hoy - timedelta(days=10), 6)]
+    a_mano += [("MAR-010", hoy - timedelta(days=30), 5)]
+    assert _ok(_directo(cuentas, bsale.cab, _ventas(a_mano)))["aceptada"]
+    antigua = hoy - timedelta(days=60)
+    if caso == "parcial":  # una venta antigua de una oficina sin mapear: el cursor queda en esa fecha
+        documentos = [_documento(hoy, [(101, 2)]), _documento(antigua, [(101, 1)], oficina=2)]
+        assert bsale.sincronizar(*documentos)["resultado"] == "parcial"
+        esperado, resultado = [*a_mano, ("TOR-001", hoy, 2)], "parcial"
+    else:
+        documentos = [_documento(hoy, [(101, 2)]), _documento(antigua, [(101, 1)])]
+        principal = bsale.mapear({})
+        r = bsale.sincronizar(*documentos)
+        assert r["detalle"]["tipos"][0]["guardadas"] == 0, r
+        bsale.mapear({"1": principal})
+        esperado, resultado = [*a_mano, ("TOR-001", antigua, 1), ("TOR-001", hoy, 2)], "exitosa"
+    for _ in range(2 if caso == "parcial" else 1):
+        r = bsale.sincronizar(*documentos)
+        assert r["resultado"] == resultado, r
+        assert bsale.ventas() == sorted(esperado)
+
+
+@pytest.mark.bd
+def test_api_con_una_omision_que_persiste_solo_reemplaza_lo_que_llega(cuentas: Any) -> None:
+    bsale = _Bsale(cuentas, "persiste@abasto.test", "Persiste")
+    hoy = hoy_de_santiago()
+    ayer = hoy - timedelta(days=1)
+    bsale.sincronizar(_documento(hoy, [(101, 1)]))
+    documentos = [_documento(hoy, [(101, 2)]), _documento(ayer, [(101, 1)], oficina=2)]
+    assert bsale.sincronizar(*documentos)["resultado"] == "parcial"
+    assert _ok(_directo(cuentas, bsale.cab, _ventas([("INA-001", ayer, 6)])))["aceptada"]
+    for _ in range(2):
+        assert bsale.sincronizar(*documentos)["resultado"] == "parcial"
+        assert bsale.ventas() == [("INA-001", ayer, 6), ("TOR-001", hoy, 2)]
+    # Sin omisiones, la que completa todavía reemplaza solo lo que llega; la siguiente, otra vez el período pedido.
+    assert bsale.sincronizar(documentos[0])["resultado"] == "exitosa"
+    assert bsale.ventas() == [("INA-001", ayer, 6), ("TOR-001", hoy, 2)]
+    assert bsale.sincronizar(documentos[0])["resultado"] == "exitosa"
+    assert bsale.ventas() == [("TOR-001", hoy, 2)]
 
 
 @pytest.mark.bd
