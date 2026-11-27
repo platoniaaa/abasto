@@ -23,7 +23,8 @@ const ESTADOS = [
 ] as const;
 
 export function leerFiltros(consulta: Consulta) {
-  const vista: Vista = PESTANAS.find((p) => p.vista === uno(consulta.vista))?.vista ?? "ordenes";
+  const vista: Vista =
+    PESTANAS.find((p) => p.vista === uno(consulta.vista))?.vista ?? "ordenes";
   return {
     vista,
     fechaDesde: uno(consulta.fecha_desde),
@@ -48,12 +49,16 @@ export function parametros(f: Filtros): URLSearchParams {
     estado: f.vista === "recepciones" ? "" : f.estados.join(","),
     q: f.q,
   };
-  for (const [nombre, valor] of Object.entries(valores)) if (valor) p.set(nombre, valor);
+  for (const [nombre, valor] of Object.entries(valores))
+    if (valor) p.set(nombre, valor);
   return p;
 }
 
 export function direccion(f: Filtros, cursor?: string): string {
-  const p = new URLSearchParams([...(f.vista === "ordenes" ? [] : [["vista", f.vista]]), ...parametros(f)]);
+  const p = new URLSearchParams([
+    ...(f.vista === "ordenes" ? [] : [["vista", f.vista]]),
+    ...parametros(f),
+  ]);
   if (cursor) p.set("cursor", cursor);
   return p.size > 0 ? `/compras?${p}` : "/compras";
 }
@@ -69,7 +74,11 @@ export function Pestanas({ filtros }: { filtros: Filtros }) {
   return (
     <nav className="pestanas" aria-label="Vistas de compras">
       {PESTANAS.map((p) => (
-        <Link key={p.vista} href={direccionDePestana(filtros, p.vista)} aria-current={p.vista === filtros.vista ? "page" : undefined}>
+        <Link
+          key={p.vista}
+          href={direccionDePestana(filtros, p.vista)}
+          aria-current={p.vista === filtros.vista ? "page" : undefined}
+        >
           {p.texto}
         </Link>
       ))}
@@ -93,8 +102,15 @@ export function FormularioDeFiltros({
   return (
     // La clave vuelve a montar el formulario al cambiar la dirección, para que los campos muestren lo filtrado. Sin campo del
     // cursor: cambiar un filtro vuelve al inicio.
-    <form key={direccion(filtros)} className="filtros" method="get" action="/compras">
-      {filtros.vista !== "ordenes" && <input type="hidden" name="vista" value={filtros.vista} />}
+    <form
+      key={direccion(filtros)}
+      className="filtros"
+      method="get"
+      action="/compras"
+    >
+      {filtros.vista !== "ordenes" && (
+        <input type="hidden" name="vista" value={filtros.vista} />
+      )}
       {fechas.map(([nombre, rotulo, valor]) => (
         <div key={nombre} className="campo">
           <label htmlFor={nombre}>{rotulo}</label>
@@ -103,7 +119,11 @@ export function FormularioDeFiltros({
       ))}
       <div className="campo">
         <label htmlFor="proveedor_id">Proveedor</label>
-        <select id="proveedor_id" name="proveedor_id" defaultValue={filtros.proveedores[0] ?? ""}>
+        <select
+          id="proveedor_id"
+          name="proveedor_id"
+          defaultValue={filtros.proveedores[0] ?? ""}
+        >
           <option value="">Todos</option>
           {proveedores.map((p) => (
             <option key={p.id} value={p.id}>
@@ -118,16 +138,45 @@ export function FormularioDeFiltros({
           <legend>Estado</legend>
           {ESTADOS.map(([valor, texto]) => (
             <label key={valor} className="check">
-              <input type="checkbox" name="estado" value={valor} defaultChecked={filtros.estados.includes(valor)} />
+              <input
+                type="checkbox"
+                name="estado"
+                value={valor}
+                defaultChecked={filtros.estados.includes(valor)}
+              />
               {texto}
             </label>
           ))}
         </fieldset>
       )}
       <div className="campo">
-        <label htmlFor="q">{filtros.vista === "ordenes" ? "N° de orden o proveedor" : "Código o nombre"}</label>
-        {/* `pattern` cuenta las letras sin los espacios de los extremos, que la web recorta antes de pedir. */}
-        <input id="q" name="q" type="search" minLength={2} pattern="\s*\S.*\S\s*" title="mínimo 2 letras" defaultValue={filtros.q} />
+        <label htmlFor="q">
+          {filtros.vista === "ordenes"
+            ? "N° de orden o proveedor"
+            : "Código o nombre"}
+        </label>
+        {/* `pattern` cuenta las letras sin los espacios de los extremos, que la web recorta antes de pedir. En Órdenes también
+            vale un número de una cifra: la API busca esa orden exacta. */}
+        {filtros.vista === "ordenes" ? (
+          <input
+            id="q"
+            name="q"
+            type="search"
+            pattern="\s*(\d|\S.*\S)\s*"
+            title="mínimo 2 letras o el número de la orden"
+            defaultValue={filtros.q}
+          />
+        ) : (
+          <input
+            id="q"
+            name="q"
+            type="search"
+            minLength={2}
+            pattern="\s*\S.*\S\s*"
+            title="mínimo 2 letras"
+            defaultValue={filtros.q}
+          />
+        )}
       </div>
       <button className="btn" type="submit">
         Filtrar

@@ -66,6 +66,13 @@ class EspecificacionLista:
     campos_q: Sequence[ColumnElement[Any]]
     columna_id: ColumnElement[Any]
     total_nulo: bool = False
+    campo_numero: ColumnElement[Any] | None = None
+    """Un número entero que también se busca con `q`: un número más corto que `MIN_LARGO_BUSQUEDA` (la orden 7) se busca
+    exacto en esta columna, sin calzar con otros que lo contengan (la 17)."""
+
+
+def numero_corto(q: str, especificacion: EspecificacionLista) -> bool:
+    return especificacion.campo_numero is not None and len(q) < MIN_LARGO_BUSQUEDA and q.isascii() and q.isdigit()
 
 
 class ParametrosLista(BaseModel):
@@ -197,7 +204,7 @@ def leer_parametros(
     q: str | None = None
     if "q" in consulta and especificacion.campos_q:
         q = consulta["q"].strip()
-        if len(q) < MIN_LARGO_BUSQUEDA:
+        if len(q) < MIN_LARGO_BUSQUEDA and not numero_corto(q, especificacion):
             errores.append(_invalido("q", CodigoCampo.FUERA_DE_RANGO))
         elif _BYTE_NULO in q:
             errores.append(_invalido("q", CodigoCampo.FORMATO_INVALIDO))
@@ -340,7 +347,9 @@ def filtrada(consulta: Select[Any], parametros: ParametrosLista, especificacion:
     for nombre, texto in parametros.hasta.items():
         columna = especificacion.rangos[nombre]
         consulta = consulta.where(columna <= _valor_de(columna, texto, f"{nombre}_hasta"))
-    if parametros.q:
+    if parametros.q and especificacion.campo_numero is not None and numero_corto(parametros.q, especificacion):
+        consulta = consulta.where(especificacion.campo_numero == int(parametros.q))
+    elif parametros.q:
         patron = f"%{_escapar_like(parametros.q)}%"
         consulta = consulta.where(
             _unir_con_o([cast(columna, Text).ilike(patron, escape=_ESCAPE_ILIKE) for columna in especificacion.campos_q])

@@ -306,6 +306,7 @@ def _especificacion(
     *,
     estado: bool = True,
     otros_ordenes: Mapping[str, ColumnElement[Any]] | None = None,
+    campo_numero: ColumnElement[Any] | None = None,
 ) -> EspecificacionLista:
     filtros = {"proveedor_id": base.c.proveedor_id, "sucursal_id": base.c.sucursal_id}
     if estado:
@@ -317,12 +318,13 @@ def _especificacion(
         rangos={"fecha": base.c.fecha},
         campos_q=campos_q,
         columna_id=base.c[columna_id],
+        campo_numero=campo_numero,
     )
 
 
 # Dentro de una misma fecha las órdenes salen por su número (único en la empresa), no por su id, que es aleatorio.
 ESPECIFICACION_COMPRAS: Final = _especificacion(
-    _ORDENES, ("fecha", "numero"), (_ORDENES.c.numero, _ORDENES.c.proveedor), "numero"
+    _ORDENES, ("fecha", "numero"), (_ORDENES.c.numero, _ORDENES.c.proveedor), "numero", campo_numero=_ORDENES.c.numero
 )
 # En las otras dos listas se busca por producto: `q` se aplica sobre su tabla (`_productos_buscados`), no sobre la base.
 _POR_PRODUCTO: Final = (_PRODUCTO.c.codigo, _PRODUCTO.c.descripcion)

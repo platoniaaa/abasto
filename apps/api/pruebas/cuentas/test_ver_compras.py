@@ -407,6 +407,10 @@ def test_cada_filtro_y_su_combinacion_cambia_filas_y_totales(cuentas: Any, monke
     for _ in range(5, 13):
         mundo.orden((("TABLA", 1, 1),))
     assert mundo.numeros(q="12") == [12]
+    # Las órdenes del 1 al 9 se buscan por su número exacto: «2» no trae la 12.
+    assert mundo.numeros(q="2") == [2]
+    assert mundo.numeros(q=" 7 ") == [7]
+    assert mundo.error(COMPRAS, q="a")[0] == 422
     assert mundo.numeros(LINEAS, q="clav") == [1, 3]
     assert mundo.ver(LINEAS, q="producto clavo")["totales"][0]["pedido"] == 5
     assert mundo.numeros(LINEAS, q="Aceros") == []
