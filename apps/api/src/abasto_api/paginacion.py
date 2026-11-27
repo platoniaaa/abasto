@@ -8,6 +8,9 @@ Cada ruta de lista declara una `EspecificacionLista` y usa estas funciones, en e
 3. `consulta_total` arma el conteo con los mismos filtros (salvo que la lista no cuente: `total_nulo`).
 4. `armar_pagina` calcula `pagina` y `filas_de_la_pagina` recorta la fila de sobra.
 
+Una lista que además suma todo el filtro puede reemplazar 2 y 3 por `filtrada` en una CTE y `aplicar_a_filtradas` sobre ella,
+para que la página y las sumas salgan de las mismas filas en una sola sentencia.
+
 La consulta que se pasa a `aplicar` debe traer, entre sus columnas, la columna de cada campo de orden y `columna_id`, y los
 campos de orden no deben admitir NULL: el cursor guarda el último valor de orden y el último id.
 
@@ -29,7 +32,7 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, Row, Select, Text, cast, func, literal, select, tuple_
+from sqlalchemy import ColumnElement, FromClause, Row, Select, Text, cast, func, literal, select, tuple_
 
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.errores import CampoInvalido, CodigoCampo, CodigoError, ErrorAbasto
@@ -352,6 +355,16 @@ def _unir_con_o(condiciones: Sequence[ColumnElement[bool]]) -> ColumnElement[boo
     return resultado
 
 
+def orden_de(
+    origen: FromClause, parametros: ParametrosLista, especificacion: EspecificacionLista
+) -> tuple[ColumnElement[Any], ColumnElement[Any]]:
+    """El orden de la lista (el campo pedido y, para desempatar, el id) con las columnas de `origen`, una subconsulta o CTE de
+    la consulta de la especificación."""
+    nombre, descendente = _nombre_de_orden(parametros.orden)
+    columnas = (origen.c[str(especificacion.campos_orden[nombre].key)], origen.c[str(especificacion.columna_id.key)])
+    return (columnas[0].desc(), columnas[1].desc()) if descendente else (columnas[0].asc(), columnas[1].asc())
+
+
 def aplicar(
     consulta: Select[Any], parametros: ParametrosLista, especificacion: EspecificacionLista, clave_hmac: bytes
 ) -> Select[Any]:
@@ -361,8 +374,32 @@ def aplicar(
     """
     consulta = filtrada(consulta, parametros, especificacion)
     nombre, descendente = _nombre_de_orden(parametros.orden)
-    columna = especificacion.campos_orden[nombre]
-    columna_id = especificacion.columna_id
+    columnas = (especificacion.campos_orden[nombre], especificacion.columna_id)
+    return _cortar(consulta, columnas, descendente, parametros, clave_hmac)
+
+
+def aplicar_a_filtradas(
+    filtradas: FromClause, parametros: ParametrosLista, especificacion: EspecificacionLista, clave_hmac: bytes
+) -> Select[Any]:
+    """El cursor, el orden y `limite + 1` filas de `aplicar` sobre `filtradas`, una CTE de lo que devuelve `filtrada`: así la
+    página y los totales de todo el filtro pueden salir de las mismas filas, calculadas una sola vez."""
+    nombre, descendente = _nombre_de_orden(parametros.orden)
+    columnas = (
+        filtradas.c[str(especificacion.campos_orden[nombre].key)],
+        filtradas.c[str(especificacion.columna_id.key)],
+    )
+    return _cortar(select(filtradas), columnas, descendente, parametros, clave_hmac)
+
+
+def _cortar(
+    consulta: Select[Any],
+    columnas: tuple[ColumnElement[Any], ColumnElement[Any]],
+    descendente: bool,
+    parametros: ParametrosLista,
+    clave_hmac: bytes,
+) -> Select[Any]:
+    """Desde el cursor, en orden y hasta la fila de más; `columnas` son la del campo de orden y la del id."""
+    columna, columna_id = columnas
     if parametros.cursor is not None:
         texto_orden, texto_id = _leer_cursor(parametros.cursor, parametros, clave_hmac)
         try:
@@ -407,5 +444,7 @@ def armar_pagina(
     if len(filas) > parametros.limite:
         ultima = filas[parametros.limite - 1]._mapping
         columna = especificacion.campos_orden[_nombre_de_orden(parametros.orden)[0]]
-        siguiente = _crear_cursor(parametros, ultima[columna], ultima[especificacion.columna_id], clave_hmac)
+        # Las filas de `aplicar_a_filtradas` pueden pasar por más subconsultas: ahí la columna se busca por su nombre.
+        valores = [ultima[c if c in ultima else str(c.key)] for c in (columna, especificacion.columna_id)]
+        siguiente = _crear_cursor(parametros, valores[0], valores[1], clave_hmac)
     return Pagina(limite=parametros.limite, siguiente_cursor=siguiente, total=None if especificacion.total_nulo else total)

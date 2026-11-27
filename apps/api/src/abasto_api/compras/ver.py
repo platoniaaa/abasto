@@ -11,7 +11,23 @@ from datetime import date
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import Boolean, ColumnElement, Date, Numeric, Row, Select, Text, Uuid, column, distinct, func, or_, select, text
+from sqlalchemy import (
+    Boolean,
+    ColumnElement,
+    Date,
+    Numeric,
+    Select,
+    Text,
+    Uuid,
+    column,
+    distinct,
+    exists,
+    func,
+    or_,
+    select,
+    table,
+    text,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.selectable import Subquery
 
@@ -25,11 +41,12 @@ from abasto_api.paginacion import (
     EspecificacionLista,
     ParametrosLista,
     RespuestaLista,
-    aplicar,
+    aplicar_a_filtradas,
     armar_pagina,
     filas_de_la_pagina,
     filtrada,
     leer_parametros,
+    orden_de,
 )
 
 
@@ -94,76 +111,86 @@ _CON_DATOS: Final = """((SELECT true FROM abasto.foto_stock fs WHERE fs.producto
             OR (SELECT true FROM abasto.venta v WHERE v.producto_id = p.id AND v.sucursal_id = s.id LIMIT 1) IS NOT NULL)"""
 
 
-def _desde_la_foto(movimiento: transito.Movimiento, sin_foto: str = "NULL") -> str:
-    """La suma por par de lo posterior a la última foto del par; `sin_foto` es la fecha desde la que cuenta si no tiene.
+# La fecha de foto más antigua entre los pares: nada anterior o de ese día es posterior a la foto de alguno, así que no se
+# lee. Qué es posterior a la foto de cada par se decide después, al juntarlo con él.
+_PISO: Final = "(SELECT min(a.fecha_stock) FROM actual a)"
 
-    La foto se busca por índice en cada línea del movimiento y no uniendo con los pares: con RLS el planificador estima muy
-    pocas filas y esa unión terminaba comparando todas las líneas con todos los pares.
-    """
-    foto = f"""(SELECT max(uf.fecha_datos) FROM abasto.foto_stock uf
-                  WHERE uf.sucursal_id = {movimiento.sucursal} AND uf.producto_id = {movimiento.producto})"""  # noqa: S608
-    return movimiento.por_par(f"coalesce({foto}, CAST({sin_foto} AS date))")
-
-
-# Cada movimiento del tránsito se suma una sola vez para todas las sucursales pedidas, con las definiciones de `transito`, y
-# se une a los pares: como subconsulta repetida en cada par, el costo crece como pares por recepciones. Sin foto ningún
-# despacho es posterior a ella (solo sale lo aprobado o en preparación) y lo recibido no se muestra.
+# Cada movimiento del tránsito se lee una sola vez para todas las sucursales pedidas, con las definiciones de `transito`:
+# como subconsulta repetida en cada par, el costo crece como pares por recepciones.
 _MOVIMIENTOS: Final = " UNION ALL ".join(
-    f"SELECT sucursal_id, producto_id, {columnas} FROM ({consulta}) m"  # noqa: S608 -- solo fragmentos fijos del código
+    f"SELECT sucursal_id, producto_id, fecha, {columnas} FROM ({consulta}) m"  # noqa: S608 -- solo fragmentos fijos del código
     for columnas, consulta in (
         ("cantidad AS en_camino, 0 AS recibido, 0 AS sale", transito.ORDENES_ABIERTAS.por_par()),
         ("cantidad, 0, 0", transito.TRASLADOS_HACIA.por_par()),
-        ("0, cantidad, 0", _desde_la_foto(transito.RECIBIDO_DE_ORDENES)),
-        ("0, cantidad, 0", _desde_la_foto(transito.RECIBIDO_DE_TRASLADOS)),
-        ("0, 0, cantidad", _desde_la_foto(transito.SALIENTE, "'infinity'")),
+        ("0, cantidad, 0", transito.RECIBIDO_DE_ORDENES.por_par(_PISO)),
+        ("0, cantidad, 0", transito.RECIBIDO_DE_TRASLADOS.por_par(_PISO)),
+        ("0, 0, cantidad", transito.SALIENTE.por_par(_PISO)),
     )
 )
 
-# `actual` es cada par con su última foto, buscada por índice. `reservado` sigue la regla de `motor_entrada._comprometidos`
-# con corte hoy.
+# `actual` es cada par con su última foto y su reservado, buscados por índice una sola vez; `reservado` sigue la regla de
+# `motor_entrada._comprometidos` con corte hoy. Los movimientos no se cruzan con los pares con un `JOIN`: con RLS el
+# planificador estima muy pocas filas (menos aún con los filtros de afuera) y comparaba cada par con cada movimiento. Se
+# apilan con los pares y se agrupan por par, un plan que no depende de esas estimaciones. En la ventana, `foto` es la fecha
+# de la foto del par: cuenta como recibido lo posterior a ella, y como saliente lo que no tiene fecha (aprobado o en
+# preparación) y lo despachado después. Sin foto, lo recibido no se muestra y nada despachado es posterior.
 _FILAS_DE_STOCK: Final = f"""
     WITH elegidas AS (
         SELECT * FROM unnest(CAST(:sucursales AS uuid[]), CAST(:nombres AS text[]), CAST(:ultimas AS date[]),
                              CAST(:cortes AS date[])) AS s(id, nombre, ultima_carga, corte)
     ), actual AS MATERIALIZED (
         SELECT p.id AS producto_id, p.codigo, p.descripcion, p.unidad_base AS unidad, s.id AS sucursal_id,
-               s.nombre AS sucursal, s.ultima_carga, s.corte, f.stock_fisico AS stock, f.fecha_datos AS fecha_stock
+               s.nombre AS sucursal, s.ultima_carga, s.corte, f.stock_fisico AS stock, f.fecha_datos AS fecha_stock,
+               r.cantidad AS reservado, r.fecha_datos AS reservado_fecha
           FROM abasto.producto p CROSS JOIN elegidas s
           LEFT JOIN LATERAL (
               SELECT fs.stock_fisico, fs.fecha_datos FROM abasto.foto_stock fs
                WHERE fs.sucursal_id = s.id AND fs.producto_id = p.id
                ORDER BY fs.fecha_datos DESC LIMIT 1
           ) f ON true
-         WHERE p.eliminado_en IS NULL AND {_CON_DATOS}
-    ), movimiento AS MATERIALIZED (
-        SELECT sucursal_id, producto_id, sum(en_camino) AS en_camino, sum(recibido) AS recibido, sum(sale) AS sale
+          LEFT JOIN LATERAL (
+              SELECT c.cantidad, c.fecha_datos FROM abasto.comprometido c
+               WHERE c.sucursal_id = s.id AND c.producto_id = p.id AND c.fecha_datos <= :hoy
+                 AND c.fecha_datos >= coalesce(
+                         CASE WHEN f.fecha_datos <= :hoy THEN f.fecha_datos
+                              ELSE (SELECT max(h.fecha_datos) FROM abasto.foto_stock h
+                                     WHERE h.sucursal_id = s.id AND h.producto_id = p.id AND h.fecha_datos <= :hoy) END,
+                         c.fecha_datos)
+               ORDER BY c.fecha_datos DESC LIMIT 1
+          ) r ON true
+         WHERE p.eliminado_en IS NULL
+           AND (f.fecha_datos IS NOT NULL
+                OR (SELECT true FROM abasto.venta v WHERE v.producto_id = p.id AND v.sucursal_id = s.id LIMIT 1) IS NOT NULL)
+    ), junto AS (
+        SELECT sucursal_id, producto_id, true AS es_par, codigo, descripcion, unidad, sucursal, ultima_carga, corte, stock,
+               fecha_stock, reservado, reservado_fecha, CAST(NULL AS date) AS fecha, 0 AS en_camino, 0 AS recibido, 0 AS sale
+          FROM actual
+         UNION ALL
+        SELECT sucursal_id, producto_id, false, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+               NULL, NULL, NULL, fecha, en_camino, recibido, sale
           FROM ({_MOVIMIENTOS}) t
+    ), con_foto AS (
+        SELECT j.*, max(j.fecha_stock) OVER (PARTITION BY j.sucursal_id, j.producto_id) AS foto FROM junto j
+    ), par AS (
+        SELECT sucursal_id, producto_id, max(codigo) AS codigo, max(descripcion) AS descripcion, max(unidad) AS unidad,
+               max(sucursal) AS sucursal, max(ultima_carga) AS ultima_carga, max(corte) AS corte, max(stock) AS stock,
+               max(fecha_stock) AS fecha_stock, max(reservado) AS reservado, max(reservado_fecha) AS reservado_fecha,
+               sum(en_camino) AS en_camino,
+               coalesce(sum(recibido) FILTER (WHERE fecha > foto), 0) AS recibido,
+               coalesce(sum(sale) FILTER (WHERE fecha IS NULL OR fecha > foto), 0) AS sale
+          FROM con_foto
          GROUP BY sucursal_id, producto_id
+        HAVING bool_or(es_par)
     )
-    SELECT concat(par.producto_id, ':', par.sucursal_id) AS fila_id, par.producto_id, par.codigo, par.descripcion, par.unidad,
-           par.sucursal_id, par.sucursal, par.stock, par.fecha_stock,
-           r.cantidad AS reservado, r.fecha_datos AS reservado_fecha,
-           coalesce(m.en_camino, 0) AS en_camino,
-           CASE WHEN par.fecha_stock IS NOT NULL THEN coalesce(m.recibido, 0) END AS recibido_despues,
-           coalesce(m.sale, 0) AS sale_en_traslado,
-           coalesce(par.fecha_stock < par.ultima_carga, false) AS no_vino_en_ultima_carga,
-           coalesce(par.fecha_stock <= par.corte, false) AS atrasado,
-           EXISTS (SELECT 1 FROM abasto.venta v
-                    WHERE v.sucursal_id = par.sucursal_id AND v.producto_id = par.producto_id
-                      AND v.fecha > par.fecha_stock) AS con_ventas_posteriores,
-           coalesce(par.descripcion, '') AS orden_descripcion,
-           coalesce(par.fecha_stock, DATE '0001-01-01') AS orden_fecha
-      FROM actual par
-      LEFT JOIN movimiento m ON m.sucursal_id = par.sucursal_id AND m.producto_id = par.producto_id
-      LEFT JOIN LATERAL (
-          SELECT c.cantidad, c.fecha_datos FROM abasto.comprometido c
-           WHERE c.sucursal_id = par.sucursal_id AND c.producto_id = par.producto_id AND c.fecha_datos <= :hoy
-             AND c.fecha_datos >= coalesce(
-                     (SELECT max(h.fecha_datos) FROM abasto.foto_stock h
-                       WHERE h.sucursal_id = par.sucursal_id AND h.producto_id = par.producto_id AND h.fecha_datos <= :hoy),
-                     c.fecha_datos)
-           ORDER BY c.fecha_datos DESC LIMIT 1
-      ) r ON true
+    SELECT concat(producto_id, ':', sucursal_id) AS fila_id, producto_id, codigo, descripcion, unidad, sucursal_id, sucursal,
+           stock, fecha_stock, reservado, reservado_fecha, en_camino,
+           CASE WHEN fecha_stock IS NOT NULL THEN recibido END AS recibido_despues,
+           sale AS sale_en_traslado,
+           coalesce(fecha_stock < ultima_carga, false) AS no_vino_en_ultima_carga,
+           coalesce(fecha_stock <= corte, false) AS atrasado,
+           coalesce(descripcion, '') AS orden_descripcion,
+           coalesce(fecha_stock, DATE '0001-01-01') AS orden_fecha
+      FROM par
     """  # noqa: S608 -- solo une fragmentos fijos; los datos van como parámetros
 
 
@@ -185,7 +212,6 @@ def _subconsulta_de_stock() -> Subquery:
         column("sale_en_traslado", Numeric),
         column("no_vino_en_ultima_carga", Boolean),
         column("atrasado", Boolean),
-        column("con_ventas_posteriores", Boolean),
         column("orden_descripcion", Text),
         column("orden_fecha", Date),
     ]
@@ -193,6 +219,8 @@ def _subconsulta_de_stock() -> Subquery:
 
 
 _STOCK: Final = _subconsulta_de_stock()
+
+_VENTA: Final = table("venta", column("sucursal_id", Uuid), column("producto_id", Uuid), column("fecha", Date), schema="abasto")
 
 ESPECIFICACION_STOCK: Final = EspecificacionLista(
     campos_orden={"codigo": _STOCK.c.codigo, "descripcion": _STOCK.c.orden_descripcion, "fecha_stock": _STOCK.c.orden_fecha},
@@ -279,15 +307,41 @@ def _totales_por_unidad(base: Select[Any]) -> Select[Any]:
     )
 
 
-def _totales(unidades: Sequence[Row[Any]]) -> TotalesStock:
+def _pagina_y_totales(base: Select[Any], parametros: ParametrosLista, clave_hmac: bytes) -> Select[Any]:
+    """La página y los totales por unidad en una sola sentencia: las filas del filtro se calculan una vez y de ellas salen las
+    dos cosas. Cada fila del resultado junta la fila número `posicion` de la página (nula si ya no quedan) con la unidad número
+    `total_posicion` de los totales (nula igual), en las columnas `total_*`.
+
+    `con_ventas_posteriores` se busca solo para las filas de la página: ni los filtros ni los totales la usan.
+    """
+    filtradas = filtrada(base, parametros, ESPECIFICACION_STOCK).cte("filtradas").prefix_with("MATERIALIZED")
+    cortada = aplicar_a_filtradas(filtradas, parametros, ESPECIFICACION_STOCK, clave_hmac).subquery("cortada")
+    posicion = func.row_number().over(order_by=orden_de(cortada, parametros, ESPECIFICACION_STOCK))
+    pagina = select(*cortada.c, posicion.label("posicion")).subquery("pagina")
+    con_ventas = exists().where(
+        _VENTA.c.sucursal_id == pagina.c.sucursal_id,
+        _VENTA.c.producto_id == pagina.c.producto_id,
+        _VENTA.c.fecha > pagina.c.fecha_stock,
+    )
+    unidades = _totales_por_unidad(select(filtradas)).subquery("unidades")
+    totales = select(
+        *(c.label(f"total_{c.name}") for c in unidades.c),
+        func.row_number().over(order_by=unidades.c.unidad).label("total_posicion"),
+    ).subquery("totales")
+    return (
+        select(*pagina.c, con_ventas.label("con_ventas_posteriores"), *totales.c)
+        .select_from(pagina.join(totales, pagina.c.posicion == totales.c.total_posicion, full=True))
+        .order_by(pagina.c.posicion, totales.c.total_posicion)
+    )
+
+
+def _totales(unidades: Sequence[Mapping[str, Any]]) -> TotalesStock:
     # Cada producto tiene una sola unidad: los productos distintos del filtro son la suma de los de cada una.
-    conteos = {
-        c: sum(u._mapping[c] for u in unidades) for c in ("filas", "productos", "en_cero", "negativos", "atrasadas", "sin_dato")
-    }
+    conteos = {c: sum(u[c] for u in unidades) for c in ("filas", "productos", "en_cero", "negativos", "atrasadas", "sin_dato")}
     return TotalesStock(
         **conteos,
-        fecha_min=min((u.fecha_min for u in unidades if u.fecha_min is not None), default=None),
-        fecha_max=max((u.fecha_max for u in unidades if u.fecha_max is not None), default=None),
+        fecha_min=min((u["fecha_min"] for u in unidades if u["fecha_min"] is not None), default=None),
+        fecha_max=max((u["fecha_max"] for u in unidades if u["fecha_max"] is not None), default=None),
         por_unidad=[TotalUnidadStock.model_validate(u) for u in unidades],
     )
 
@@ -313,9 +367,15 @@ async def stock(sesion: AsyncSession, hoy: date, parametros: ParametrosLista, cl
     casillas = parametros.propios.get("situacion")
     if casillas:
         base = base.where(or_(*(_SITUACIONES[c] for c in casillas)))
-    filas = (await sesion.execute(aplicar(base, parametros, ESPECIFICACION_STOCK, clave_hmac), valores)).all()
-    resumen = _totales_por_unidad(filtrada(base, parametros, ESPECIFICACION_STOCK))
-    totales = _totales((await sesion.execute(resumen, valores)).all())
+    juntas = (await sesion.execute(_pagina_y_totales(base, parametros, clave_hmac), valores)).all()
+    filas = [f for f in juntas if f.posicion is not None]
+    totales = _totales(
+        [
+            {n.removeprefix("total_"): v for n, v in f._mapping.items() if n.startswith("total_")}
+            for f in juntas
+            if f.total_posicion is not None
+        ]
+    )
     no_mostrados = (await sesion.execute(_NO_MOSTRADOS, {"sucursales": ids})).one()
     corrida = (await sesion.execute(servicio._CORRIDA_VIGENTE)).first()  # noqa: SLF001 -- la misma corrida de Sugerencias
     return StockSalida(

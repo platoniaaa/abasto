@@ -5,8 +5,8 @@ la vista de Stock (`ver`) no discrepen:
 
 - `del_par`: una subconsulta de una consulta de afuera que nombra `par` a la fila del producto (`par.producto_id`,
   `par.sucursal_id`).
-- `por_par`: una sola agregación por sucursal y producto de las sucursales de `:sucursales`, para unirla a los pares. La usa
-  la vista, porque la subconsulta repetida en cada par no aguanta el tamaño de diseño.
+- `por_par`: una sola agregación de las sucursales de `:sucursales`, por sucursal, producto y fecha, para juntarla con los
+  pares. La usa la vista, porque la subconsulta repetida en cada par no aguanta el tamaño de diseño.
 
 `desde` es la expresión de SQL con la fecha desde la que cuenta un movimiento (solo lo posterior), en general la de la última
 foto de stock: nunca un dato de la persona.
@@ -26,6 +26,8 @@ class Movimiento:
     sucursal: str
     condicion: str
     """Puede nombrar `{desde}`."""
+    fecha: str = "CAST(NULL AS date)"
+    """La fecha desde la que se compara cada línea en `por_par`; nula si la línea cuenta siempre."""
 
     def del_par(self, desde: str = "") -> str:
         """La suma del par `par` de la consulta de afuera; 0 si no hay nada."""
@@ -35,13 +37,14 @@ class Movimiento:
                         AND ({self.condicion.format(desde=desde)})), 0)"""  # noqa: S608 -- solo fragmentos fijos del código
 
     def por_par(self, desde: str = "") -> str:
-        """`SELECT sucursal_id, producto_id, cantidad` con la suma de cada par que tiene algo. Si la fecha depende del par,
-        `desde` la busca con la sucursal y el producto de cada fila (`self.sucursal` y `self.producto`)."""
-        return f"""SELECT {self.sucursal} AS sucursal_id, {self.producto} AS producto_id, sum({self.cantidad}) AS cantidad
+        """`SELECT sucursal_id, producto_id, fecha, cantidad` con la suma de cada par y fecha que tiene algo. `desde` no puede
+        depender del par: es un piso común, y quien junta las sumas con los pares compara `fecha` con la de cada uno."""
+        return f"""SELECT {self.sucursal} AS sucursal_id, {self.producto} AS producto_id, {self.fecha} AS fecha,
+                          sum({self.cantidad}) AS cantidad
                      FROM {self.origen}
                     WHERE {self.sucursal} = ANY(CAST(:sucursales AS uuid[]))
                       AND ({self.condicion.format(desde=desde)})
-                    GROUP BY 1, 2"""  # noqa: S608 -- solo fragmentos fijos del código
+                    GROUP BY 1, 2, 3"""  # noqa: S608 -- solo fragmentos fijos del código
 
 
 ORDENES_ABIERTAS: Final = Movimiento(
@@ -69,6 +72,7 @@ RECIBIDO_DE_ORDENES: Final = Movimiento(
     producto="rl.producto_id",
     sucursal="r.sucursal_id",
     condicion="r.fecha_recepcion > {desde}",
+    fecha="r.fecha_recepcion",
 )
 """Lo recibido de órdenes después de `desde`."""
 
@@ -78,6 +82,7 @@ RECIBIDO_DE_TRASLADOS: Final = Movimiento(
     producto="tr.producto_id",
     sucursal="t.sucursal_destino_id",
     condicion="tr.fecha_recepcion > {desde}",
+    fecha="tr.fecha_recepcion",
 )
 """Lo recibido de traslados después de `desde`."""
 
@@ -88,5 +93,6 @@ SALIENTE: Final = Movimiento(
     sucursal="t.sucursal_origen_id",
     condicion="""t.estado IN ('aprobado', 'en_preparacion')
                  OR (t.estado IN ('enviado', 'recibido_parcial', 'recibido') AND t.fecha_envio > {desde})""",
+    fecha="CASE WHEN t.estado NOT IN ('aprobado', 'en_preparacion') THEN t.fecha_envio END",
 )
 """Lo que sale de la sucursal: lo aprobado o en preparación, más lo despachado después de `desde`."""

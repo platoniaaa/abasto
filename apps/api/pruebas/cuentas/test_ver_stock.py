@@ -12,12 +12,13 @@ from uuid import UUID, uuid4
 
 import pytest
 from openpyxl import Workbook
-from sqlalchemy import text
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from abasto_api.bd import adaptador
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.compras import frescura as modulo_frescura
-from abasto_api.compras import motor_entrada, servicio, ver
+from abasto_api.compras import motor_entrada, servicio
 
 RUTA = "/api/v1/stock"
 MAR, MIE, JUE, VIE, SAB, DOM, LUN = (date(2026, 11, n) for n in (17, 18, 19, 20, 21, 22, 23))
@@ -746,42 +747,134 @@ def _nodos(plan: dict[str, Any]) -> list[dict[str, Any]]:
     return [plan, *(n for hijo in plan.get("Plans", []) for n in _nodos(hijo))]
 
 
-@pytest.mark.bd
-def test_el_costo_de_los_movimientos_y_de_las_ventas_no_crece_con_los_pares(
-    cuentas: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Con 200 pares y pocos movimientos, ninguna lectura de órdenes, recepciones o traslados se repite una vez por par, y las
-    ventas se buscan producto por producto en vez de leer la tabla entera."""
-    codigos = tuple(f"P{i:03d}" for i in range(200))
-    mundo = _Mundo(cuentas, monkeypatch, "costo", codigos)
-    norte = mundo.sucursal("norte", "Norte")
-    cuentas.ejecutar(
-        "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad) "
-        "SELECT empresa_id, %(s)s, id, CAST(%(f)s AS date) - d, 1 FROM abasto.producto, generate_series(0, 19) d "
-        "WHERE empresa_id = %(e)s",
-        e=mundo.empresa,
-        s=mundo.centro,
-        f=VIE,
-    )
-    mundo.stock("P000", VIE)
-    parcial = mundo.orden("P000", 50)
-    mundo.recepcion(parcial, "P000", SAB, 7)
-    mundo.traslado("P000", norte, mundo.centro, ("aprobado", "enviado", "recibido_parcial"), 20, 8, SAB, recepciones=((SAB, 8),))
-    cuentas.ejecutar("ANALYZE")
-    valores = {"sucursales": [mundo.centro], "nombres": ["Centro"], "ultimas": [VIE], "cortes": [JUE], "hoy": LUN}
+def _sentencias(pedir: Callable[[], Any]) -> list[tuple[str, Any]]:
+    """Las sentencias, con sus parámetros, que manda a la base lo que haga `pedir`."""
+    enviadas: list[tuple[str, Any]] = []
+
+    def anotar(_con: Any, _cursor: Any, sql: str, parametros: Any, *_: Any) -> None:
+        enviadas.append((sql, parametros))
+
+    event.listen(Engine, "before_cursor_execute", anotar)
+    try:
+        pedir()
+    finally:
+        event.remove(Engine, "before_cursor_execute", anotar)
+    return enviadas
+
+
+def _plan(mundo: _Mundo, sentencia: tuple[str, Any]) -> list[dict[str, Any]]:
+    """Los nodos del plan ejecutado de una sentencia, con la RLS del Administrador."""
 
     async def explicar(sesion: Any) -> Any:
-        consulta = text("EXPLAIN (ANALYZE, FORMAT JSON) " + ver._FILAS_DE_STOCK)  # noqa: SLF001 -- el plan de la vista
-        return (await sesion.execute(consulta, valores)).scalar_one()
+        conexion = await sesion.connection()
+        sql, parametros = sentencia
+        return (await conexion.exec_driver_sql("EXPLAIN (ANALYZE, FORMAT JSON) " + sql, parametros)).scalar_one()
 
-    nodos = _nodos(mundo.en_sesion(explicar)[0]["Plan"])
-    assert nodos[0]["Actual Rows"] == 200
-    movimientos = ("orden_compra", "recepcion", "traslado")
-    repetidas = {
-        (n["Relation Name"], n["Actual Loops"])
-        for n in nodos
-        if n.get("Relation Name", "").startswith(movimientos) and n["Actual Loops"] > 10
-    }
-    assert not repetidas
-    de_ventas = [n for n in nodos if n.get("Relation Name") == "venta" and n["Actual Loops"]]
-    assert de_ventas and all("producto_id" in n.get("Index Cond", "") for n in de_ventas), de_ventas
+    return _nodos(mundo.en_sesion(explicar)[0]["Plan"])
+
+
+def _vueltas(nodos: list[dict[str, Any]], tabla: str) -> int:
+    """Cuántas veces se leyó esa tabla en total."""
+    return sum(int(n["Actual Loops"]) for n in nodos if n.get("Relation Name") == tabla)
+
+
+PRODUCTOS_A_ESCALA = 200
+ORDENES_POR_SUCURSAL = 6
+
+
+def _a_escala(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> tuple[_Mundo, UUID]:
+    """200 productos en dos sucursales, todos con foto, ventas y varias órdenes recibidas en parte por par."""
+    codigos = tuple(f"P{i:03d}" for i in range(PRODUCTOS_A_ESCALA))
+    mundo = _Mundo(cuentas, monkeypatch, "costo", codigos)
+    norte = mundo.sucursal("norte", "Norte")
+    sentencias = (
+        "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad, creado_en) "
+        "SELECT empresa_id, %(s)s, id, DATE '2026-11-20' - d, 1, TIMESTAMPTZ '2026-11-22 09:00-03' "
+        "FROM abasto.producto, generate_series(0, 19) d WHERE empresa_id = %(e)s",
+        "INSERT INTO abasto.foto_stock (empresa_id, sucursal_id, producto_id, fecha_datos, stock_fisico) "
+        "SELECT empresa_id, %(s)s, id, DATE '2026-11-19', 5 FROM abasto.producto WHERE empresa_id = %(e)s",
+        "INSERT INTO abasto.orden_compra (empresa_id, numero, proveedor_id, sucursal_destino_id, estado, medio_envio, "
+        "fecha_envio, enviada_en) SELECT %(e)s, %(n)s + g, %(v)s, %(s)s, 'enviada', 'pdf', DATE '2026-11-17', now() "
+        "FROM generate_series(1, %(o)s) g",
+        "INSERT INTO abasto.orden_compra_linea (empresa_id, orden_compra_id, producto_id, cantidad, costo_unitario_clp) "
+        "SELECT o.empresa_id, o.id, p.id, 10, 100 FROM abasto.orden_compra o JOIN abasto.producto p USING (empresa_id) "
+        "WHERE o.empresa_id = %(e)s AND o.sucursal_destino_id = %(s)s",
+        "INSERT INTO abasto.recepcion (empresa_id, orden_compra_id, sucursal_id, fecha_recepcion, origen) "
+        "SELECT empresa_id, id, sucursal_destino_id, DATE '2026-11-21', 'marcada' FROM abasto.orden_compra "
+        "WHERE empresa_id = %(e)s AND sucursal_destino_id = %(s)s",
+        "INSERT INTO abasto.recepcion_linea (empresa_id, recepcion_id, orden_compra_linea_id, producto_id, cantidad) "
+        "SELECT r.empresa_id, r.id, l.id, l.producto_id, 1 FROM abasto.recepcion r "
+        "JOIN abasto.orden_compra_linea l USING (empresa_id, orden_compra_id) "
+        "WHERE r.empresa_id = %(e)s AND r.sucursal_id = %(s)s",
+    )
+    for numero, sucursal in enumerate((mundo.centro, norte)):
+        valores = {"e": mundo.empresa, "v": mundo.proveedor, "s": sucursal, "n": numero * 100, "o": ORDENES_POR_SUCURSAL}
+        for sql in sentencias:
+            cuentas.ejecutar(sql, **valores)
+    mundo.traslado("P000", norte, mundo.centro, ("aprobado", "enviado", "recibido_parcial"), 20, 8, SAB, recepciones=((SAB, 8),))
+    cuentas.ejecutar("ANALYZE")
+    return mundo, norte
+
+
+@pytest.mark.bd
+def test_la_consulta_cara_corre_una_vez_y_su_costo_no_crece_con_ningun_filtro(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Con cada filtro, filas y totales salen de una sola sentencia, que no cruza los pares contra los movimientos uno por
+    uno, no busca la foto en cada recepción y mira las ventas posteriores solo en las filas de la página."""
+    mundo, norte = _a_escala(cuentas, monkeypatch)
+    filtros: list[dict[str, Any]] = [
+        {},
+        {"sucursal_id": str(norte)},
+        {"sucursal_id": f"{norte},{mundo.centro}"},
+        {"q": "P00"},
+        {"sucursal_id": str(norte), "q": "P007"},
+        {"situacion": "atrasado"},
+        {"sucursal_id": str(mundo.centro), "situacion": "cero,negativo,atrasado"},
+        {"sucursal_id": str(norte), "orden": "-fecha_stock"},
+    ]
+    for filtro in filtros:
+        respuesta: dict[str, Any] = {}
+
+        def pedir() -> None:
+            respuesta.update(mundo.ver(limite=5, **filtro))  # noqa: B023 -- se llama en esta misma vuelta
+
+        enviadas = _sentencias(pedir)
+        caras = [s for s in enviadas if "abasto.recepcion_linea" in s[0]]
+        assert len(caras) == 1, (filtro, len(caras))
+        pares = PRODUCTOS_A_ESCALA * len(respuesta["frescura"]["sucursales"])
+        nodos = _plan(mundo, caras[0])
+        cruces = [
+            (n["Node Type"], n["Rows Removed by Join Filter"] * n["Actual Loops"])
+            for n in nodos
+            if n.get("Rows Removed by Join Filter", 0) * n["Actual Loops"] > 2 * pares
+        ]
+        assert not cruces, (filtro, cruces)
+        assert _vueltas(nodos, "foto_stock") <= pares + 5, filtro  # una búsqueda por par
+        assert _vueltas(nodos, "venta") <= 6, filtro  # solo las filas de la página
+        de_ventas = [n for n in nodos if n.get("Relation Name") == "venta" and n["Actual Loops"]]
+        assert all("producto_id" in n.get("Index Cond", "") for n in de_ventas), (filtro, de_ventas)
+
+
+@pytest.mark.bd
+@pytest.mark.parametrize(
+    ("cargadas", "busquedas"),
+    # Una por par para la última fecha, más una por sucursal; el mismo día, otra pasada por los productos de cada sucursal.
+    [("2026-11-22 09:00-03", 2 * PRODUCTOS_A_ESCALA + 4), ("2026-11-20 18:00-03", 4 * PRODUCTOS_A_ESCALA + 4)],
+    ids=["despues", "ese-dia"],
+)
+def test_la_frescura_solo_recorre_el_ultimo_dia_si_nada_se_cargo_despues(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch, cargadas: str, busquedas: int
+) -> None:
+    """Para saber si el último día quedó parcial basta la primera fila cargada después en cada sucursal; solo si no hay
+    ninguna se miran los productos de ese día."""
+    mundo, _norte = _a_escala(cuentas, monkeypatch)
+    cuentas.ejecutar(
+        "UPDATE abasto.venta SET creado_en = CAST(%(c)s AS timestamptz) WHERE empresa_id = %(e)s", c=cargadas, e=mundo.empresa
+    )
+    respuesta: dict[str, Any] = {}
+    enviadas = _sentencias(lambda: respuesta.update(_ok(cuentas.cliente.get("/api/v1/datos/frescura", headers=mundo.cab))))
+    parciales = {s["ventas_ultimo_dia_parcial"] for s in respuesta["sucursales"]}
+    assert parciales == {cargadas.startswith("2026-11-20")}
+    (de_ventas,) = [s for s in enviadas if "abasto.venta" in s[0] and "creado_en" in s[0]]
+    assert _vueltas(_plan(mundo, de_ventas), "venta") <= busquedas
