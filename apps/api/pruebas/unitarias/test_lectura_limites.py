@@ -5,11 +5,12 @@ from datetime import date
 import pytest
 
 from abasto_api.compras import lector
+from abasto_api.compras.planillas import TipoPlanilla
 
 HOY = date(2026, 11, 4)
 
 
-def _errores(tipo: lector.TipoPlanilla, contenido: str) -> list[tuple[int, str, str]]:
+def _errores(tipo: TipoPlanilla, contenido: str) -> list[tuple[int, str, str]]:
     analisis = lector.analizar(tipo, contenido.encode(), "a.csv", hoy=HOY)
     return [(e.fila, e.columna, e.mensaje) for e in analisis.lectura.errores]
 
