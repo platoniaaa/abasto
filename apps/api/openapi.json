@@ -4465,6 +4465,140 @@
         "title": "FilaModelosSalida",
         "type": "object"
       },
+      "FilaStock": {
+        "properties": {
+          "atrasado": {
+            "title": "Atrasado",
+            "type": "boolean"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "con_ventas_posteriores": {
+            "title": "Con Ventas Posteriores",
+            "type": "boolean"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "en_camino": {
+            "title": "En Camino",
+            "type": "number"
+          },
+          "fecha_stock": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Stock"
+          },
+          "no_vino_en_ultima_carga": {
+            "title": "No Vino En Ultima Carga",
+            "type": "boolean"
+          },
+          "producto_id": {
+            "format": "uuid",
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "recibido_despues": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recibido Despues"
+          },
+          "reservado": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservado"
+          },
+          "reservado_fecha": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservado Fecha"
+          },
+          "sale_en_traslado": {
+            "title": "Sale En Traslado",
+            "type": "number"
+          },
+          "stock": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "producto_id",
+          "codigo",
+          "descripcion",
+          "unidad",
+          "sucursal_id",
+          "sucursal",
+          "stock",
+          "fecha_stock",
+          "reservado",
+          "reservado_fecha",
+          "en_camino",
+          "recibido_despues",
+          "sale_en_traslado",
+          "no_vino_en_ultima_carga",
+          "atrasado",
+          "con_ventas_posteriores"
+        ],
+        "title": "FilaStock",
+        "type": "object"
+      },
       "Formula": {
         "properties": {
           "con_numeros": {
@@ -9671,6 +9805,62 @@
         "title": "SolicitarEliminacionPanel",
         "type": "object"
       },
+      "StockSalida": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/FilaStock"
+            },
+            "title": "Datos",
+            "type": "array"
+          },
+          "eliminados_con_stock": {
+            "title": "Eliminados Con Stock",
+            "type": "integer"
+          },
+          "en_sucursales_inactivas": {
+            "title": "En Sucursales Inactivas",
+            "type": "integer"
+          },
+          "fecha_calculo": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Calculo"
+          },
+          "frescura": {
+            "$ref": "#/components/schemas/Frescura"
+          },
+          "pagina": {
+            "$ref": "#/components/schemas/Pagina"
+          },
+          "productos_sin_datos": {
+            "title": "Productos Sin Datos",
+            "type": "integer"
+          },
+          "totales": {
+            "$ref": "#/components/schemas/TotalesStock"
+          }
+        },
+        "required": [
+          "datos",
+          "pagina",
+          "totales",
+          "frescura",
+          "eliminados_con_stock",
+          "productos_sin_datos",
+          "en_sucursales_inactivas",
+          "fecha_calculo"
+        ],
+        "title": "StockSalida",
+        "type": "object"
+      },
       "SucursalEliminada": {
         "properties": {
           "eliminada_en": {
@@ -10385,6 +10575,140 @@
           "motivo"
         ],
         "title": "TopeIaEntrada",
+        "type": "object"
+      },
+      "TotalUnidadStock": {
+        "properties": {
+          "en_camino": {
+            "title": "En Camino",
+            "type": "number"
+          },
+          "filas": {
+            "title": "Filas",
+            "type": "integer"
+          },
+          "filas_con_reservado": {
+            "title": "Filas Con Reservado",
+            "type": "integer"
+          },
+          "recibido_despues": {
+            "title": "Recibido Despues",
+            "type": "number"
+          },
+          "reservado": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservado"
+          },
+          "sale_en_traslado": {
+            "title": "Sale En Traslado",
+            "type": "number"
+          },
+          "stock": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unidad",
+          "filas",
+          "stock",
+          "reservado",
+          "filas_con_reservado",
+          "en_camino",
+          "recibido_despues",
+          "sale_en_traslado"
+        ],
+        "title": "TotalUnidadStock",
+        "type": "object"
+      },
+      "TotalesStock": {
+        "properties": {
+          "atrasadas": {
+            "title": "Atrasadas",
+            "type": "integer"
+          },
+          "en_cero": {
+            "title": "En Cero",
+            "type": "integer"
+          },
+          "fecha_max": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Max"
+          },
+          "fecha_min": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Min"
+          },
+          "filas": {
+            "title": "Filas",
+            "type": "integer"
+          },
+          "negativos": {
+            "title": "Negativos",
+            "type": "integer"
+          },
+          "por_unidad": {
+            "items": {
+              "$ref": "#/components/schemas/TotalUnidadStock"
+            },
+            "title": "Por Unidad",
+            "type": "array"
+          },
+          "productos": {
+            "title": "Productos",
+            "type": "integer"
+          },
+          "sin_dato": {
+            "title": "Sin Dato",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filas",
+          "productos",
+          "en_cero",
+          "negativos",
+          "atrasadas",
+          "sin_dato",
+          "fecha_min",
+          "fecha_max",
+          "por_unidad"
+        ],
+        "title": "TotalesStock",
         "type": "object"
       },
       "TrasladoDetalle": {
@@ -20060,6 +20384,28 @@
         "summary": "Sesion De Soporte",
         "tags": [
           "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/stock": {
+      "get": {
+        "description": "Lo último que informó el sistema de la empresa por producto y sucursal, con los totales de todo el filtro. Parámetros:\n`sucursal_id` y `situacion` (`cero`, `negativo`, `atrasado`, `sin_dato`), listas separadas por comas; `q` (código o\nnombre); `orden` (`codigo`, `descripcion` o `fecha_stock`, con `-` para el inverso); `limite` y `cursor`.",
+        "operationId": "ver_stock_api_v1_stock_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Stock",
+        "tags": [
+          "ver"
         ]
       }
     },

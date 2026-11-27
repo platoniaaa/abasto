@@ -183,10 +183,34 @@ async def _visibles(sesion: AsyncSession, pedidas: Sequence[UUID] | None) -> lis
     return [(i, nombre) for i, nombre in visibles if i in pedidas]
 
 
+async def _dias_de_aviso(sesion: AsyncSession) -> int:
+    """Desde cuántos días hábiles de atraso un dato está atrasado."""
+    vigente = (await sesion.execute(text("SELECT (app.configuracion_vigente(:c))::int"), {"c": CLAVE_DIAS_DE_AVISO})).scalar()
+    return DIAS_DE_AVISO_POR_DEFECTO if vigente is None else int(vigente)
+
+
+def _corte(hoy: date, calendario: Calendario, limite: int) -> date:
+    """La última fecha que ya está atrasada: desde ella hasta ayer faltan `limite` días hábiles."""
+    if limite <= 0:
+        return date.max
+    dia, faltan = hoy - timedelta(days=1), limite
+    while faltan:
+        faltan -= calendario.es_habil(dia)
+        dia -= timedelta(days=1)
+    return dia
+
+
+async def cortes_de_atraso(sesion: AsyncSession, hoy: date, sucursales: Sequence[UUID]) -> dict[UUID, date]:
+    """Por sucursal, la última fecha atrasada: un dato de esa fecha o anterior tiene estado `atrasado`. Es la regla del
+    encabezado dicha como una fecha, para compararla en la base."""
+    calendario = await calendarios(sesion)
+    limite = await _dias_de_aviso(sesion)
+    return {s: _corte(hoy, calendario[str(s)], limite) for s in sucursales}
+
+
 async def _por_sucursal(sesion: AsyncSession, hoy: date, visibles: Sequence[tuple[UUID, str]]) -> list[FrescuraSucursal]:
     calendario = await calendarios(sesion)
-    vigente = (await sesion.execute(text("SELECT (app.configuracion_vigente(:c))::int"), {"c": CLAVE_DIAS_DE_AVISO})).scalar()
-    limite = DIAS_DE_AVISO_POR_DEFECTO if vigente is None else int(vigente)
+    limite = await _dias_de_aviso(sesion)
     ids = {"sucursales": [i for i, _ in visibles]}
     stock = {f.sucursal_id: f for f in await sesion.execute(_STOCK, ids)}
     ventas = {f.sucursal_id: f for f in await sesion.execute(_VENTAS, ids)}

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
-from abasto_api.compras import hilos, motor_entrada, traslados
+from abasto_api.compras import hilos, motor_entrada, transito, traslados
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
 from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -766,8 +766,10 @@ async def resumen_de_datos(sesion: AsyncSession) -> dict[str, Any]:
     return dict(fila._mapping)
 
 
+_DESDE_LA_FOTO: Final = "coalesce(f.fecha_datos, '-infinity'::date)"
+"""Sin foto de stock, todo lo recibido o despachado alguna vez es posterior a ella."""
 _ITEMS = text(
-    """
+    f"""
     -- Prueba de escala (docs/operacion/prueba-de-escala.md): con la RLS el planificador no sabe cuántas filas tiene la empresa
     -- (el filtro es un parámetro) y con un UNION de todas las ventas y un DISTINCT ON de todas las fotos elegía un bucle anidado
     -- que en una empresa de 10 sucursales tardaba más de 30 min. Los pares y la última foto se buscan por índice, par por par.
@@ -782,32 +784,14 @@ _ITEMS = text(
            p.costo_unitario_clp AS costo,
            -- Tránsito (04 RF-COM-023): el saldo de las OC enviadas y abiertas, más lo recibido después de la última foto de
            -- stock, que esa foto todavía no cuenta. Lo recibido antes de la foto ya está en el stock.
-           coalesce((SELECT sum(l.saldo)
-                       FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
-                      WHERE o.estado IN ('enviada', 'recepcion_parcial') AND l.producto_id = par.producto_id
-                        AND o.sucursal_destino_id = par.sucursal_id), 0)
-           + coalesce((SELECT sum(rl.cantidad)
-                         FROM abasto.recepcion r JOIN abasto.recepcion_linea rl ON rl.recepcion_id = r.id
-                        WHERE rl.producto_id = par.producto_id AND r.sucursal_id = par.sucursal_id
-                          AND r.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0)
+           {transito.SALDO_DE_ORDENES}
+           + {transito.recibido_de_ordenes(_DESDE_LA_FOTO)}
            -- Traslados (00 §6.2, decisión del 18-11-2026): lo aprobado que todavía no sale y el saldo de lo enviado vienen
            -- en camino al destino, más lo recibido después de la última foto.
-           + coalesce((SELECT sum(CASE WHEN t.estado IN ('aprobado', 'en_preparacion') THEN tl.cantidad_enviada
-                                       ELSE greatest(0, tl.cantidad_enviada - tl.cantidad_recibida) END)
-                         FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
-                        WHERE t.estado IN ('aprobado', 'en_preparacion', 'enviado', 'recibido_parcial')
-                          AND tl.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id), 0)
-           + coalesce((SELECT sum(tr.cantidad)
-                         FROM abasto.traslado_recepcion tr JOIN abasto.traslado t ON t.id = tr.traslado_id
-                        WHERE tr.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id
-                          AND tr.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0) AS transito,
+           + {transito.TRASLADOS_EN_CAMINO}
+           + {transito.recibido_de_traslados(_DESDE_LA_FOTO)} AS transito,
            -- Y salen del origen: lo aprobado queda comprometido, y lo despachado después de la última foto todavía está en ella.
-           coalesce((SELECT sum(tl.cantidad_enviada)
-                       FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
-                      WHERE tl.producto_id = par.producto_id AND t.sucursal_origen_id = par.sucursal_id
-                        AND (t.estado IN ('aprobado', 'en_preparacion')
-                             OR (t.estado IN ('enviado', 'recibido_parcial', 'recibido')
-                                 AND t.fecha_envio > coalesce(f.fecha_datos, '-infinity'::date)))), 0) AS saliente
+           {transito.saliente(_DESDE_LA_FOTO)} AS saliente
       FROM pares par
       JOIN abasto.producto p ON p.id = par.producto_id AND p.eliminado_en IS NULL
       JOIN abasto.sucursal s ON s.id = par.sucursal_id AND s.activa AND s.eliminado_en IS NULL
@@ -818,7 +802,7 @@ _ITEMS = text(
       ) f ON true
       LEFT JOIN abasto.producto_proveedor pp ON pp.producto_id = p.id AND pp.es_principal AND pp.eliminado_en IS NULL
       LEFT JOIN abasto.proveedor pv ON pv.id = pp.proveedor_id AND pv.eliminado_en IS NULL
-    """
+    """  # noqa: S608 -- solo une fragmentos fijos de `transito`
 )
 _INSERTAR_RESULTADO = text(
     """

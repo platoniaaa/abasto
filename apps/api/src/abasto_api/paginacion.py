@@ -73,6 +73,9 @@ class ParametrosLista(BaseModel):
     desde: dict[str, str]
     hasta: dict[str, str]
     q: str | None
+    propios: dict[str, list[str]] = {}
+    """Los parámetros que la ruta lee y aplica a la consulta ella misma (`leer_parametros` no los conoce): van en el
+    resumen del cursor para que uno de otra consulta no sirva."""
 
 
 class Pagina(ModeloSalida):
@@ -272,6 +275,8 @@ def _resumen_de_consulta(parametros: ParametrosLista) -> str:
         "q": parametros.q.casefold() if parametros.q else None,
         "orden": parametros.orden,
     }
+    if parametros.propios:
+        contenido["propios"] = {nombre: sorted(valores) for nombre, valores in parametros.propios.items()}
     return hashlib.sha256(_json(contenido)).hexdigest()
 
 
@@ -316,7 +321,9 @@ def _valor_de(columna: ColumnElement[Any], texto: str, campo: str) -> Any:
         raise ErrorAbasto(CodigoError.VALIDACION, campos=[_invalido(campo, CodigoCampo.FORMATO_INVALIDO)]) from error
 
 
-def _filtrada(consulta: Select[Any], parametros: ParametrosLista, especificacion: EspecificacionLista) -> Select[Any]:
+def filtrada(consulta: Select[Any], parametros: ParametrosLista, especificacion: EspecificacionLista) -> Select[Any]:
+    """`consulta` con los filtros, rangos y búsqueda, sin cursor, orden ni límite: la base de los totales de todo el
+    filtro."""
     for nombre, valores in parametros.filtros.items():
         columna = especificacion.filtros[nombre]
         consulta = consulta.where(columna.in_([_valor_de(columna, valor, nombre) for valor in valores]))
@@ -348,7 +355,7 @@ def aplicar(
 
     Lanza `ErrorAbasto(CURSOR_INVALIDO)` si `parametros.cursor` fue alterado, se firmó con otra clave o es de otra consulta.
     """
-    consulta = _filtrada(consulta, parametros, especificacion)
+    consulta = filtrada(consulta, parametros, especificacion)
     nombre, descendente = _nombre_de_orden(parametros.orden)
     columna = especificacion.campos_orden[nombre]
     columna_id = especificacion.columna_id
@@ -372,7 +379,7 @@ def aplicar(
 
 def consulta_total(consulta: Select[Any], parametros: ParametrosLista, especificacion: EspecificacionLista) -> Select[Any]:
     """El conteo de filas con los mismos filtros, rangos y búsqueda, sin cursor, orden ni límite (07 RF-API-004.CA2)."""
-    return select(func.count()).select_from(_filtrada(consulta, parametros, especificacion).order_by(None).subquery())
+    return select(func.count()).select_from(filtrada(consulta, parametros, especificacion).order_by(None).subquery())
 
 
 def filas_de_la_pagina[F](filas: Sequence[F], parametros: ParametrosLista) -> Sequence[F]:

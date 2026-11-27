@@ -3354,6 +3354,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Stock
+         * @description Lo último que informó el sistema de la empresa por producto y sucursal, con los totales de todo el filtro. Parámetros:
+         *     `sucursal_id` y `situacion` (`cero`, `negativo`, `atrasado`, `sin_dato`), listas separadas por comas; `q` (código o
+         *     nombre); `orden` (`codigo`, `descripcion` o `fecha_stock`, con `-` para el inverso); `limite` y `cursor`.
+         */
+        get: operations["ver_stock_api_v1_stock_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sucursales": {
         parameters: {
             query?: never;
@@ -5293,6 +5315,47 @@ export interface components {
             /** Sucursal Id */
             sucursal_id: string;
         };
+        /** FilaStock */
+        FilaStock: {
+            /** Atrasado */
+            atrasado: boolean;
+            /** Codigo */
+            codigo: string;
+            /** Con Ventas Posteriores */
+            con_ventas_posteriores: boolean;
+            /** Descripcion */
+            descripcion: string | null;
+            /** En Camino */
+            en_camino: number;
+            /** Fecha Stock */
+            fecha_stock: string | null;
+            /** No Vino En Ultima Carga */
+            no_vino_en_ultima_carga: boolean;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Recibido Despues */
+            recibido_despues: number | null;
+            /** Reservado */
+            reservado: number | null;
+            /** Reservado Fecha */
+            reservado_fecha: string | null;
+            /** Sale En Traslado */
+            sale_en_traslado: number;
+            /** Stock */
+            stock: number | null;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Unidad */
+            unidad: string;
+        };
         /** Formula */
         Formula: {
             /** Con Numeros */
@@ -6959,6 +7022,22 @@ export interface components {
             /** Referencia Pedido Escrito */
             referencia_pedido_escrito: string;
         };
+        /** StockSalida */
+        StockSalida: {
+            /** Datos */
+            datos: components["schemas"]["FilaStock"][];
+            /** Eliminados Con Stock */
+            eliminados_con_stock: number;
+            /** En Sucursales Inactivas */
+            en_sucursales_inactivas: number;
+            /** Fecha Calculo */
+            fecha_calculo: string | null;
+            frescura: components["schemas"]["Frescura"];
+            pagina: components["schemas"]["Pagina"];
+            /** Productos Sin Datos */
+            productos_sin_datos: number;
+            totales: components["schemas"]["TotalesStock"];
+        };
         /** SucursalEliminada */
         SucursalEliminada: {
             /** Eliminada En */
@@ -7168,6 +7247,46 @@ export interface components {
             ia_tope_mensual_usd: number | string;
             /** Motivo */
             motivo: string;
+        };
+        /** TotalUnidadStock */
+        TotalUnidadStock: {
+            /** En Camino */
+            en_camino: number;
+            /** Filas */
+            filas: number;
+            /** Filas Con Reservado */
+            filas_con_reservado: number;
+            /** Recibido Despues */
+            recibido_despues: number;
+            /** Reservado */
+            reservado: number | null;
+            /** Sale En Traslado */
+            sale_en_traslado: number;
+            /** Stock */
+            stock: number | null;
+            /** Unidad */
+            unidad: string;
+        };
+        /** TotalesStock */
+        TotalesStock: {
+            /** Atrasadas */
+            atrasadas: number;
+            /** En Cero */
+            en_cero: number;
+            /** Fecha Max */
+            fecha_max: string | null;
+            /** Fecha Min */
+            fecha_min: string | null;
+            /** Filas */
+            filas: number;
+            /** Negativos */
+            negativos: number;
+            /** Por Unidad */
+            por_unidad: components["schemas"]["TotalUnidadStock"][];
+            /** Productos */
+            productos: number;
+            /** Sin Dato */
+            sin_dato: number;
         };
         /** TrasladoDetalle */
         TrasladoDetalle: {
@@ -13127,6 +13246,26 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    ver_stock_api_v1_stock_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockSalida"];
                 };
             };
         };

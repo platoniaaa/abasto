@@ -3,6 +3,9 @@
 La frescura: A y B tienen sus sucursales, su stock, sus ventas y su conector, con fechas y nombres distintos. En el contexto de
 cada una solo sale lo suyo. La tabla `sucursal` y las de conectores no se filtran por sucursal en la base: un Encargado de una de
 varias sucursales no ve ni el nombre ni las fechas de las demás, y pedir una que no es suya da el mismo 404 que una inexistente.
+
+El stock: las filas, los totales, los conteos de lo que no se muestra y la fecha del cálculo son solo de la empresa y de las
+sucursales de quien pregunta.
 """
 
 from datetime import date
@@ -16,7 +19,9 @@ from utiles_planes import EmpresaC6, EntornoC6, agregar_membresia, agregar_sucur
 from utiles_puerta import fijar_contexto
 
 from abasto_api.bd.adaptador import ContextoC7, sesion_de_lectura
+from abasto_api.claves import ClavesPlataforma
 from abasto_api.compras.frescura import Frescura, frescura
+from abasto_api.compras.ver import StockSalida, parametros_de_stock, stock
 from abasto_api.errores import CodigoError, ErrorAbasto
 
 HOY = date(2026, 11, 23)
@@ -120,4 +125,102 @@ async def test_la_frescura_no_cruza_empresas_ni_sucursales(entorno_c6: EntornoC6
     for contexto, pedidas in ajenas:
         with pytest.raises(ErrorAbasto) as error:
             await _ver(entorno_c6, contexto, pedidas)
+        assert error.value.codigo is CodigoError.NO_ENCONTRADO
+
+
+def _stock_de(
+    con: psycopg.Connection[Any], empresa: EmpresaC6, sucursal: UUID, codigo: str, cantidad: str, *, eliminado: bool = False
+) -> None:
+    """Un producto nuevo con su foto de stock en `sucursal`."""
+    fijar_contexto(con, empresa_id=empresa.id)
+    fila = con.execute(
+        "INSERT INTO abasto.producto (empresa_id, codigo, descripcion, eliminado_en) "
+        "VALUES (%s, %s, %s, CASE WHEN %s THEN now() END) RETURNING id",
+        (empresa.id, codigo, f"Producto {codigo}", eliminado),
+    ).fetchone()
+    assert fila is not None
+    con.execute(
+        "INSERT INTO abasto.foto_stock (empresa_id, sucursal_id, producto_id, fecha_datos, stock_fisico) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (empresa.id, sucursal, fila[0], HOY, cantidad),
+    )
+
+
+def _sin_datos(con: psycopg.Connection[Any], empresa: EmpresaC6, codigo: str) -> None:
+    fijar_contexto(con, empresa_id=empresa.id)
+    con.execute("INSERT INTO abasto.producto (empresa_id, codigo) VALUES (%s, %s)", (empresa.id, codigo))
+
+
+async def _ver_stock(entorno: EntornoC6, contexto: ContextoC7, **consulta: str) -> StockSalida:
+    parametros = parametros_de_stock(consulta, ClavesPlataforma.por_defecto())
+    async with sesion_de_lectura(entorno.motores.api, contexto) as sesion:
+        return await stock(sesion, HOY, parametros, b"clave-de-prueba")
+
+
+@pytest.mark.bd
+async def test_el_stock_no_cruza_empresas_ni_sucursales(entorno_c6: EntornoC6) -> None:
+    a, b = crear_empresa_c6(entorno_c6.base), crear_empresa_c6(entorno_c6.base)
+    norte = agregar_sucursal(entorno_c6.base, a)
+    cerrada = agregar_sucursal(entorno_c6.base, a, activa=False)
+    encargado = agregar_membresia(entorno_c6.base, a, rol="encargado_sucursal")  # solo la sucursal principal
+    principal = a.sucursal_principal_id
+    with psycopg.connect(entorno_c6.base.admin, autocommit=True) as con:
+        for empresa, sucursal, codigo, cantidad, eliminado in (
+            (a, principal, "PROPIO", "1.5", False),
+            (a, norte, "NORTE", "700.5", False),
+            (a, norte, "BORRADO-NORTE", "700.5", True),
+            (a, cerrada, "CERRADA", "800.5", False),
+            (b, b.sucursal_principal_id, "DE-B", "900.5", False),
+            (b, b.sucursal_principal_id, "BORRADO-B", "900.5", True),
+        ):
+            with con.transaction():
+                _stock_de(con, empresa, sucursal, codigo, cantidad, eliminado=eliminado)
+        for empresa, codigo in ((a, "VACIO-A"), (b, "VACIO-B"), (b, "VACIO-B2")):
+            with con.transaction():
+                _sin_datos(con, empresa, codigo)
+        with con.transaction():
+            fijar_contexto(con, empresa_id=b.id)
+            con.execute(
+                "INSERT INTO abasto.corrida_motor (empresa_id, fecha_corte, dias_ventana, nivel_servicio, dias_recientes, "
+                "dias_cobertura) VALUES (%s, %s, 90, 0.95, 28, 14)",
+                (b.id, HOY),
+            )
+
+    def resumen(r: StockSalida) -> tuple[Any, ...]:
+        return (
+            sorted(f.codigo for f in r.datos),
+            r.totales.filas,
+            r.pagina.total,
+            [u.stock for u in r.totales.por_unidad],
+            (r.eliminados_con_stock, r.productos_sin_datos, r.en_sucursales_inactivas),
+            r.fecha_calculo,
+        )
+
+    de_a = await _ver_stock(entorno_c6, a.contexto())
+    assert resumen(de_a) == (["NORTE", "PROPIO"], 2, 2, [702.0], (1, 1, 1), None)
+    de_b_visto = await _ver_stock(entorno_c6, b.contexto())
+    assert resumen(de_b_visto) == (["DE-B"], 1, 1, [900.5], (1, 2, 0), HOY)
+    for oculto in (str(principal), str(norte), "PROPIO", "700.5", "800.5"):
+        assert oculto not in de_b_visto.model_dump_json()
+
+    del_encargado = a.contexto(encargado, "encargado_sucursal", (principal,))
+    suyo = await _ver_stock(entorno_c6, del_encargado)
+    # NORTE, BORRADO-NORTE y CERRADA son de otras sucursales: para él esos productos no tienen datos y no cuentan.
+    assert resumen(suyo) == (["PROPIO"], 1, 1, [1.5], (0, 3, 0), None)
+    for oculto in (str(norte), str(cerrada), "NORTE", "CERRADA", "700.5", "800.5", "DE-B"):
+        assert oculto not in suyo.model_dump_json()
+    nada = await _ver_stock(entorno_c6, a.contexto(encargado, "encargado_sucursal", ()))
+    assert (nada.datos, nada.totales.filas, nada.eliminados_con_stock, nada.en_sucursales_inactivas) == ([], 0, 0, 0)
+
+    ajenas = [
+        (del_encargado, str(norte)),
+        (del_encargado, f"{principal},{norte}"),
+        (a.contexto(), str(b.sucursal_principal_id)),
+        (b.contexto(), str(principal)),
+        (a.contexto(), str(cerrada)),
+        (a.contexto(), str(uuid4())),
+    ]
+    for contexto, pedida in ajenas:
+        with pytest.raises(ErrorAbasto) as error:
+            await _ver_stock(entorno_c6, contexto, sucursal_id=pedida)
         assert error.value.codigo is CodigoError.NO_ENCONTRADO
