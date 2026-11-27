@@ -1196,54 +1196,6 @@
         "title": "CambioConfiguracion",
         "type": "object"
       },
-      "CambioProducto": {
-        "additionalProperties": false,
-        "properties": {
-          "es_principal": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Es Principal"
-          },
-          "moq": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Moq"
-          },
-          "multiplo": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Multiplo"
-          }
-        },
-        "title": "CambioProducto",
-        "type": "object"
-      },
       "CambioProveedor": {
         "additionalProperties": false,
         "description": "Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional.",
@@ -8857,6 +8809,47 @@
         "title": "ProductoDeProveedor",
         "type": "object"
       },
+      "ProductoSalida": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "es_estacional_declarado": {
+            "title": "Es Estacional Declarado",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "id",
+          "codigo",
+          "descripcion",
+          "es_estacional_declarado"
+        ],
+        "title": "ProductoSalida",
+        "type": "object"
+      },
       "ProductoSimulacion": {
         "properties": {
           "codigo": {
@@ -12477,6 +12470,68 @@
           "leyenda"
         ],
         "title": "VistaModelosSalida",
+        "type": "object"
+      },
+      "abasto_api__compras__productos__CambioProducto": {
+        "additionalProperties": false,
+        "properties": {
+          "es_estacional_declarado": {
+            "title": "Es Estacional Declarado",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "es_estacional_declarado"
+        ],
+        "title": "CambioProducto",
+        "type": "object"
+      },
+      "abasto_api__compras__proveedores__CambioProducto": {
+        "additionalProperties": false,
+        "properties": {
+          "es_principal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Principal"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "multiplo": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo"
+          }
+        },
+        "title": "CambioProducto",
         "type": "object"
       },
       "abasto_api__rutas__agenda__Agendar": {
@@ -20032,6 +20087,118 @@
         ]
       }
     },
+    "/api/v1/productos/{producto_id}": {
+      "get": {
+        "description": "El código, la descripción, si está marcado como de temporada y la revisión de la fila.",
+        "operationId": "ver_api_v1_productos__producto_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "producto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Producto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "productos"
+        ]
+      },
+      "patch": {
+        "description": "«Sí, es de temporada» o lo contrario; se nota en el próximo cálculo.",
+        "operationId": "cambiar_api_v1_productos__producto_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "producto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Producto Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/abasto_api__compras__productos__CambioProducto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar",
+        "tags": [
+          "productos"
+        ]
+      }
+    },
     "/api/v1/proveedor/pedido/confirmar": {
       "post": {
         "operationId": "confirmar_api_v1_proveedor_pedido_confirmar_post",
@@ -20562,7 +20729,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CambioProducto"
+                "$ref": "#/components/schemas/abasto_api__compras__proveedores__CambioProducto"
               }
             }
           },

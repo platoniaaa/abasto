@@ -49,9 +49,15 @@ const VISTA: VistaModelos = {
   leyenda: "Abasto sugiere, tú decides: nada se pide sin tu aprobación.",
 };
 
-async function pagina(detalle: Partial<Detalle>, busqueda: Record<string, string> = {}): Promise<string> {
+const PRODUCTO = { id: "p1", codigo: "AR-1", descripcion: "Producto Uno", es_estacional_declarado: false, revision: 4 };
+
+async function pagina(detalle: Partial<Detalle>, busqueda: Record<string, string> = {}, producto = PRODUCTO): Promise<string> {
   llamarApi.mockImplementation(async (ruta: string) =>
-    ruta === "/api/v1/modelos/vista_previa" ? { ok: true, datos: VISTA } : { ok: true, datos: { ...DETALLE, ...detalle } },
+    ruta === "/api/v1/modelos/vista_previa"
+      ? { ok: true, datos: VISTA }
+      : ruta === "/api/v1/productos/p1"
+        ? { ok: true, datos: producto }
+        : { ok: true, datos: { ...DETALLE, ...detalle } },
   );
   return renderToStaticMarkup(await DetalleSugerencia({ params: Promise.resolve({ id: "s1" }), searchParams: Promise.resolve(busqueda) }));
 }
@@ -115,5 +121,25 @@ describe("/sugerencias/[id]", () => {
     const html = await pagina({}, { modelos: "1" });
     expect(html).not.toContain("Cambiar modelo");
     expect(llamarApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el motor cree que es de temporada, ofrece confirmarlo", async () => {
+    const candidato = { ...DETALLE, sugerencia: { ...S, banderas: ["ESTACIONAL_CANDIDATO"] } };
+    const html = await pagina(candidato);
+    expect(llamarApi).toHaveBeenCalledWith("/api/v1/productos/p1");
+    expect(html).toContain("Parece un producto de temporada: confírmalo.");
+    expect(html).toContain("Sí, es de temporada");
+    expect(html).not.toContain("Ya no es de temporada");
+    const declarado = await pagina({ ...DETALLE, sugerencia: { ...S, banderas: ["ESTACIONAL_NO_VALIDADO"] } }, {}, { ...PRODUCTO, es_estacional_declarado: true });
+    expect(declarado).toContain("Lo marcaste como de temporada.");
+    expect(declarado).toContain("Ya no es de temporada");
+  });
+
+  it("sin la bandera o sin permiso no pregunta por la temporada", async () => {
+    expect(await pagina({})).not.toContain("Sí, es de temporada");
+    puedo.mockImplementation(async () => false);
+    const html = await pagina({ ...DETALLE, sugerencia: { ...S, banderas: ["ESTACIONAL_CANDIDATO"] } });
+    expect(html).not.toContain("Sí, es de temporada");
+    expect(llamarApi).not.toHaveBeenCalledWith("/api/v1/productos/p1");
   });
 });

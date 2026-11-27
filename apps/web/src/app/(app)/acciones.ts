@@ -50,3 +50,11 @@ export async function ajustar(id: string, datos: FormData) {
   if (!r.ok) redirect(`/sugerencias/${id}?error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}`);
   redirect(`/sugerencias/${id}`);
 }
+
+/** «Sí, es de temporada» o «Ya no es de temporada» (bandera ESTACIONAL_CANDIDATO del motor); se nota en el próximo cálculo. */
+export async function marcarTemporada(producto: string, revision: number, valor: boolean, destino: string) {
+  const r = await llamarApi(`/api/v1/productos/${producto}`, { metodo: "PATCH", cuerpo: { es_estacional_declarado: valor }, revision });
+  if (!r.ok) redirect(`${destino}?error=${encodeURIComponent(r.error.mensaje)}`);
+  const ok = valor ? "Listo: lo marqué como de temporada. Se nota en el próximo cálculo." : "Listo: ya no es de temporada. Se nota en el próximo cálculo.";
+  redirect(`${destino}?ok=${encodeURIComponent(ok)}`);
+}

@@ -2804,6 +2804,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/productos/{producto_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description El código, la descripción, si está marcado como de temporada y la revisión de la fila.
+         */
+        get: operations["ver_api_v1_productos__producto_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar
+         * @description «Sí, es de temporada» o lo contrario; se nota en el próximo cálculo.
+         */
+        patch: operations["cambiar_api_v1_productos__producto_id__patch"];
+        trace?: never;
+    };
     "/api/v1/proveedor/pedido/confirmar": {
         parameters: {
             query?: never;
@@ -4337,15 +4361,6 @@ export interface components {
             parametros: {
                 [key: string]: unknown;
             };
-        };
-        /** CambioProducto */
-        CambioProducto: {
-            /** Es Principal */
-            es_principal?: boolean | null;
-            /** Moq */
-            moq?: number | string | null;
-            /** Multiplo */
-            multiplo?: number | string | null;
         };
         /**
          * CambioProveedor
@@ -6818,6 +6833,22 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** ProductoSalida */
+        ProductoSalida: {
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Es Estacional Declarado */
+            es_estacional_declarado: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+        };
         /** ProductoSimulacion */
         ProductoSimulacion: {
             /** Codigo */
@@ -7999,6 +8030,20 @@ export interface components {
             opciones: components["schemas"]["OpcionGrupoSalida"][];
             /** Pie */
             pie: string;
+        };
+        /** CambioProducto */
+        abasto_api__compras__productos__CambioProducto: {
+            /** Es Estacional Declarado */
+            es_estacional_declarado: boolean;
+        };
+        /** CambioProducto */
+        abasto_api__compras__proveedores__CambioProducto: {
+            /** Es Principal */
+            es_principal?: boolean | null;
+            /** Moq */
+            moq?: number | string | null;
+            /** Multiplo */
+            multiplo?: number | string | null;
         };
         /** Agendar */
         abasto_api__rutas__agenda__Agendar: {
@@ -12808,6 +12853,74 @@ export interface operations {
             };
         };
     };
+    ver_api_v1_productos__producto_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cambiar_api_v1_productos__producto_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["abasto_api__compras__productos__CambioProducto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     confirmar_api_v1_proveedor_pedido_confirmar_post: {
         parameters: {
             query?: never;
@@ -13147,7 +13260,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CambioProducto"];
+                "application/json": components["schemas"]["abasto_api__compras__proveedores__CambioProducto"];
             };
         };
         responses: {

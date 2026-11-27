@@ -5,7 +5,7 @@ import { llamarApi } from "../../../../lib/api";
 import { PieHistorial } from "../../../../componentes/app/PieHistorial";
 import { clp, num } from "../../../../lib/flujo";
 import { puedo } from "../../../../lib/rol";
-import { ajustar } from "../../acciones";
+import { ajustar, marcarTemporada } from "../../acciones";
 import { BotonAbastin } from "../../PanelAbastin";
 import { ETIQUETA_BANDA, LEYENDA_APROBACION, type Sugerencia } from "../Lista";
 import { TablaModelos, type VistaModelos } from "../modelos/TablaModelos";
@@ -95,18 +95,43 @@ function Grafico({ ventas }: { ventas: Detalle["ventas"] }) {
   );
 }
 
+type Producto = components["schemas"]["ProductoSalida"];
+const BANDERAS_TEMPORADA = ["ESTACIONAL_CANDIDATO", "ESTACIONAL_NO_VALIDADO"];
+
+/** La bandera ESTACIONAL_CANDIDATO pide confirmar la temporada; aquí la persona la marca o la quita. */
+function Temporada({ p, destino }: { p: Producto; destino: string }) {
+  const valor = !p.es_estacional_declarado;
+  return (
+    <section className="tarjeta" aria-labelledby="d-temporada">
+      <h2 id="d-temporada">Temporada</h2>
+      <p>{p.es_estacional_declarado ? "Lo marcaste como de temporada." : "Parece un producto de temporada: confírmalo."}</p>
+      <form action={marcarTemporada.bind(null, p.id, p.revision, valor, destino)}>
+        <button className={valor ? "btn" : "btn sec2"} type="submit">{valor ? "Sí, es de temporada" : "Ya no es de temporada"}</button>
+      </form>
+    </section>
+  );
+}
+
 type Busqueda = { error?: string; ok?: string; modelos?: string; confirmar?: string };
 
 export default async function DetalleSugerencia({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Busqueda> }) {
   const { id } = await params;
   const { error, ok, modelos, confirmar } = await searchParams;
-  const [r, puedeCambiar] = await Promise.all([llamarApi<Detalle>(`/api/v1/sugerencias/${id}`), puedo("motor.editar")]);
+  const [r, puedeCambiar, puedeEditarProducto] = await Promise.all([
+    llamarApi<Detalle>(`/api/v1/sugerencias/${id}`),
+    puedo("motor.editar"),
+    puedo("productos.editar"),
+  ]);
   if (!r.ok) return <p>No encontré ese producto. <Link href="/sugerencias">Volver a Sugerencias</Link></p>;
   const { sugerencia: s, ventas } = r.datos;
   const producto = s.producto_id ?? null;
   const vista =
     modelos === "1" && puedeCambiar && producto
       ? await llamarApi<VistaModelos>("/api/v1/modelos/vista_previa", { metodo: "POST", cuerpo: { alcance: "producto", producto_ids: [producto] } })
+      : null;
+  const temporada =
+    puedeEditarProducto && producto && s.banderas?.some((b) => BANDERAS_TEMPORADA.includes(b))
+      ? await llamarApi<Producto>(`/api/v1/productos/${producto}`)
       : null;
   const nombre = s.descripcion ?? s.codigo;
   const disponible = Math.max(0, s.stock_fisico ?? 0);
@@ -190,6 +215,7 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
           )}
         </div>
         <div className="grid">
+          {temporada?.ok && <Temporada p={temporada.datos} destino={`/sugerencias/${s.id}`} />}
           <PorQue d={r.datos} />
           <section className="tarjeta" aria-labelledby="d-ventas">
             <h2 id="d-ventas">Venta de los últimos meses</h2>
