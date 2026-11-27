@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from abasto_api import planes
-from abasto_api.compras import servicio
+from abasto_api.compras import servicio, ver_compras
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 
 COMPRAS, LINEAS, RECEPCIONES = "/api/v1/compras", "/api/v1/compras/lineas", "/api/v1/recepciones"
@@ -608,3 +608,36 @@ def test_el_encargado_ve_los_montos_solo_de_sus_sucursales(cuentas: Any, monkeyp
     comprador = cuentas.persona("comprador-compras@abasto.test")
     cuentas.miembro(mundo.empresa, comprador, "comprador", [])
     assert mundo.numeros(cab=cuentas.cabeceras(comprador, mundo.empresa)) == [1, 2]
+
+
+# --- La búsqueda por producto ------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.bd
+def test_buscar_muchos_productos_da_lo_mismo_que_buscar_pocos(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con más productos que `BUSQUEDA_ACOTADA` la consulta es otra: las filas, las coincidencias y los totales no cambian."""
+    mundo = _Mundo(cuentas, monkeypatch, "muchos", ("CLAVO-1", "CLAVO-2", "TABLA"))
+    una = mundo.orden((("CLAVO-1", 5, 10), ("CLAVO-2", 5, 0), ("TABLA", 5, 10)))
+    otra = mundo.orden((("TABLA", 5, 10),))
+    mundo.recibir(una, date(2026, 11, 5), {"CLAVO-1": 1, "CLAVO-2": 2, "TABLA": 3})
+    mundo.recibir(otra, date(2026, 11, 6), {"TABLA": 4})
+    # Una orden pidió el producto pero lo recibido fue otro: esa recepción no calza.
+    tercera = mundo.orden((("CLAVO-1", 5, 10), ("TABLA", 5, 10)))
+    mundo.recibir(tercera, date(2026, 11, 7), {"TABLA": 1})
+
+    def buscar() -> tuple[Any, Any]:
+        recibidas = mundo.ver(RECEPCIONES, q="clavo")
+        pedidas = mundo.ver(LINEAS, q="clavo", orden="codigo")
+        for respuesta in (recibidas, pedidas):
+            del respuesta["consultado_en"]
+        return recibidas, pedidas
+
+    pocos = buscar()
+    monkeypatch.setattr(ver_compras, "BUSQUEDA_ACOTADA", 1)
+    assert buscar() == pocos
+    recibidas, pedidas = pocos
+    assert [(f["numero_oc"], f["productos"], [c["cantidad"] for c in f["coincidencias"]]) for f in recibidas["datos"]] == [
+        (1, 2, [1, 2])
+    ]
+    assert (recibidas["total_recepciones"], pedidas["pagina"]["total"]) == (1, 3)
+    assert (pedidas["totales"][0]["pedido"], pedidas["monto_estimado_clp"], pedidas["lineas_sin_costo"]) == (15, 100, 1)

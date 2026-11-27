@@ -23,6 +23,7 @@ from sqlalchemy import (
     ColumnElement,
     Date,
     DateTime,
+    FromClause,
     Integer,
     Numeric,
     Select,
@@ -69,6 +70,10 @@ TEXTO_COMPRAS_RECORTADAS: Final = "Incluye las órdenes abiertas y las cerradas 
 
 ESTADOS_DE_COMPRA: Final = ("enviada", "recepcion_parcial", "cerrada", "cerrada_con_faltante")
 _ESTADOS_SIN_ENVIAR: Final = ("borrador", "por_aprobar", "aprobada")
+
+BUSQUEDA_ACOTADA: Final = 100
+"""Hasta cuántos productos que calzan se entra a las líneas por su índice (orden y producto). Con más, buscarlos uno por uno
+en cada orden no termina dentro del límite: conviene recorrer las líneas una vez y descartar las demás."""
 
 
 class FilaCompra(ModeloSalida):
@@ -394,7 +399,7 @@ async def _corte(sesion: AsyncSession, parametros: ParametrosLista) -> _Corte:
     return _Corte(corte, Historial(desde=corte, recortado=True, texto=texto))
 
 
-def _pagina(filtradas: CTE, parametros: ParametrosLista, especificacion: EspecificacionLista, clave_hmac: bytes) -> CTE:
+def _pagina(filtradas: FromClause, parametros: ParametrosLista, especificacion: EspecificacionLista, clave_hmac: bytes) -> CTE:
     """Las filas de la página (y la de más), numeradas en su orden."""
     cortada = aplicar_a_filtradas(filtradas, parametros, especificacion, clave_hmac).subquery("cortada")
     posicion = func.row_number().over(order_by=orden_de(cortada, parametros, especificacion))
@@ -406,12 +411,25 @@ def _de_todo_el_filtro(consulta: Select[Any]) -> CTE:
     return consulta.cte("filtradas").prefix_with("MATERIALIZED")
 
 
-def _productos_buscados(parametros: ParametrosLista, especificacion: EspecificacionLista) -> Select[Any] | None:
-    """Los ids de los productos que calzan con `q` (código o nombre), o `None` sin búsqueda."""
+async def _productos_buscados(
+    sesion: AsyncSession, parametros: ParametrosLista, especificacion: EspecificacionLista
+) -> list[UUID] | None:
+    """Los productos que calzan con `q` (código o nombre), o `None` sin búsqueda.
+
+    Se leen antes y van a la sentencia como una lista: como subconsulta, el planificador estima tan pocas líneas que puede
+    volver a buscarlos línea por línea, y a escala de diseño una búsqueda amplia no terminaba dentro del límite.
+    """
     if not parametros.q:
         return None
     solo_q = parametros.model_copy(update={"filtros": {}, "desde": {}, "hasta": {}})
-    return filtrada(select(_PRODUCTO.c.id), solo_q, especificacion)
+    return list((await sesion.execute(filtrada(select(_PRODUCTO.c.id), solo_q, especificacion))).scalars())
+
+
+def _es_alguno(columna: ColumnElement[Any], ids: list[UUID]) -> ColumnElement[bool]:
+    """`columna` es uno de `ids`. Sobre `BUSQUEDA_ACOTADA` la condición va envuelta en `IS TRUE`, que PostgreSQL no usa para
+    entrar por un índice (y la sigue resolviendo por dispersión)."""
+    condicion: ColumnElement[bool] = columna == any_(literal(ids, ARRAY(Uuid)))
+    return condicion if len(ids) <= BUSQUEDA_ACOTADA else condicion.self_group().is_(true())
 
 
 # --- Órdenes -----------------------------------------------------------------------------------------------------------------
@@ -509,20 +527,21 @@ async def compras(sesion: AsyncSession, parametros: ParametrosLista, clave_hmac:
 # --- Productos pedidos -------------------------------------------------------------------------------------------------------
 
 
-def _lista_de_lineas(parametros: ParametrosLista, clave_hmac: bytes) -> Select[Any]:
+def _lista_de_lineas(parametros: ParametrosLista, clave_hmac: bytes, buscados: list[UUID] | None) -> Select[Any]:
     """La página y los totales por unidad en una sola sentencia: cada fila del resultado junta la fila número `posicion` de la
     página (nula si ya no quedan) con la unidad número `total_posicion` de los totales (nula igual).
 
     Las líneas se suman primero por producto y de ahí por unidad: así el producto se junta una vez por producto y no por línea.
     """
     base = filtrada(select(_LINEAS), parametros.model_copy(update={"q": None}), ESPECIFICACION_LINEAS)
-    buscados = _productos_buscados(parametros, ESPECIFICACION_LINEAS)
     if buscados is not None:
-        base = base.where(_LINEAS.c.producto_id.in_(buscados))
-    if parametros.orden.removeprefix("-") == "codigo":
-        base = base.add_columns(_PRODUCTO.c.codigo).join(_PRODUCTO, _PRODUCTO.c.id == _LINEAS.c.producto_id)
+        base = base.where(_es_alguno(_LINEAS.c.producto_id, buscados))
     todas = _de_todo_el_filtro(base)
-    pagina = _pagina(todas, parametros, ESPECIFICACION_LINEAS, clave_hmac)
+    ordenables: FromClause = todas
+    if parametros.orden.removeprefix("-") == "codigo":
+        con_producto = todas.join(_PRODUCTO, _PRODUCTO.c.id == todas.c.producto_id)
+        ordenables = select(*todas.c, _PRODUCTO.c.codigo).select_from(con_producto).subquery("con_codigo")
+    pagina = _pagina(ordenables, parametros, ESPECIFICACION_LINEAS, clave_hmac)
     sumas = ("pedido", "recibido", "cancelado", "pendiente", "recibido_de_mas", "monto", "filas", "sin_costo")
     por_producto = (
         select(
@@ -579,7 +598,9 @@ async def lineas(sesion: AsyncSession, parametros: ParametrosLista, clave_hmac: 
     """
     await _comprobar_pedidos(sesion, parametros)
     corte = await _corte(sesion, parametros)
-    juntas = (await sesion.execute(_lista_de_lineas(parametros, clave_hmac), {"desde": corte.desde})).all()
+    buscados = await _productos_buscados(sesion, parametros, ESPECIFICACION_LINEAS)
+    sentencia = _lista_de_lineas(parametros, clave_hmac, buscados)
+    juntas = (await sesion.execute(sentencia, {"desde": corte.desde})).all()
     filas = [f for f in juntas if f.posicion is not None]
     unidades = [f for f in juntas if f.total_posicion is not None]
     # Sin nada en el filtro no llega ninguna fila: la hora de la foto se pregunta aparte.
@@ -640,18 +661,20 @@ def _lista_de_recepciones(parametros: ParametrosLista, clave_hmac: bytes, buscad
     base = filtrada(select(_RECEPCIONES), sin_busqueda, ESPECIFICACION_RECEPCIONES)
     rl = _RECEPCION_LINEA
     if buscados is not None:
-        # Se entra por las líneas de las órdenes, que tienen índice por orden y producto; las líneas recibidas no tienen uno
-        # por producto, y recorrerlas todas tarda segundos.
-        r, oc = _RECEPCION, _ORDEN_COMPRA_LINEA
-        con_el_producto = (
-            select(rl.c.recepcion_id)
-            .select_from(
-                r.join(oc, oc.c.orden_compra_id == r.c.orden_compra_id).join(
-                    rl, and_(rl.c.recepcion_id == r.c.id, rl.c.orden_compra_linea_id == oc.c.id)
+        con_el_producto = select(rl.c.recepcion_id).where(_es_alguno(rl.c.producto_id, buscados))
+        if len(buscados) <= BUSQUEDA_ACOTADA:
+            # Se entra por las líneas de las órdenes, que tienen índice por orden y producto; las líneas recibidas no tienen
+            # uno por producto, y recorrerlas todas para unos pocos tarda segundos.
+            r, oc = _RECEPCION, _ORDEN_COMPRA_LINEA
+            con_el_producto = (
+                select(rl.c.recepcion_id)
+                .select_from(
+                    r.join(oc, oc.c.orden_compra_id == r.c.orden_compra_id).join(
+                        rl, and_(rl.c.recepcion_id == r.c.id, rl.c.orden_compra_linea_id == oc.c.id)
+                    )
                 )
+                .where(_es_alguno(oc.c.producto_id, buscados))
             )
-            .where(oc.c.producto_id == any_(literal(buscados, ARRAY(Uuid))))
-        )
         base = base.where(_RECEPCIONES.c.recepcion_id.in_(con_el_producto))
     filtradas = _de_todo_el_filtro(base)
     pagina = _pagina(filtradas, parametros, ESPECIFICACION_RECEPCIONES, clave_hmac)
@@ -660,7 +683,7 @@ def _lista_de_recepciones(parametros: ParametrosLista, clave_hmac: bytes, buscad
         rl.c.recepcion_id.in_(select(pagina.c.recepcion_id))
     )
     if buscados is not None:
-        por_producto = por_producto.where(rl.c.producto_id == any_(literal(buscados, ARRAY(Uuid))))
+        por_producto = por_producto.where(_es_alguno(rl.c.producto_id, buscados))
     recibido = por_producto.group_by(rl.c.recepcion_id, rl.c.producto_id).subquery("recibido")
     coincidencias: ColumnElement[Any] = null()
     origen: Any = recibido
@@ -715,8 +738,7 @@ async def recepciones(sesion: AsyncSession, parametros: ParametrosLista, clave_h
     """
     await _comprobar_pedidos(sesion, parametros)
     corte = await _corte(sesion, parametros)
-    consulta = _productos_buscados(parametros, ESPECIFICACION_RECEPCIONES)
-    buscados = None if consulta is None else list((await sesion.execute(consulta)).scalars())
+    buscados = await _productos_buscados(sesion, parametros, ESPECIFICACION_RECEPCIONES)
     sentencia = _lista_de_recepciones(parametros, clave_hmac, buscados)
     juntas = (await sesion.execute(sentencia, {"desde": corte.desde})).all()
     filas = [f for f in juntas if f.posicion is not None]
