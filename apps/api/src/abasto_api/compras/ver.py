@@ -1,4 +1,5 @@
-"""Las consultas de las vistas de solo lectura (especificación del 26-11-2026, secciones 5 y 6). Hoy: Stock.
+"""Las consultas de las vistas de solo lectura (especificación del 26-11-2026, secciones 5 y 6). Hoy: Stock; Ventas está en
+`ver_ventas`.
 
 Solo `SELECT`: quien llama abre la transacción con `abrir_lectura`, así las filas, los totales, los conteos y la frescura salen
 de la misma foto de la base. Todo número lo calcula la base, en `numeric`; pasa a `float` solo al serializar. Abasto no suma ni
@@ -48,6 +49,15 @@ from abasto_api.paginacion import (
     leer_parametros,
     orden_de,
 )
+
+
+class Historial(ModeloSalida):
+    """Lo que el plan deja ver (sección 4): `desde` es el corte (nulo sin límite) y `recortado` dice si lo pedido empezaba
+    antes. `texto` es lo que la pantalla muestra junto a los totales en ese caso."""
+
+    desde: date | None
+    recortado: bool
+    texto: str | None
 
 
 class FilaStock(ModeloSalida):

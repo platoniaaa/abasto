@@ -3871,6 +3871,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ventas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Ventas Por Producto
+         * @description Las unidades vendidas por producto y mes, con el resumen por mes, los totales de todo el filtro, los huecos y la
+         *     frescura. Parámetros: `mes_desde` y `mes_hasta` (AAAA-MM; por defecto el mes en curso y los 2 anteriores; hasta 12 meses);
+         *     `sucursal_id`, lista separada por comas; `q` (código o nombre); `orden` (`netas`, `codigo` o `descripcion`, con `-` para el
+         *     inverso; por defecto `-netas`); `limite` y `cursor`.
+         */
+        get: operations["ver_ventas_por_producto_api_v1_ventas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ventas/producto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Venta De Producto
+         * @description Lo vendido de un producto (`producto_id`) por día, o por mes si así se informó, y sucursal. Acepta `mes_desde`,
+         *     `mes_hasta` y `sucursal_id` como `GET /ventas`.
+         */
+        get: operations["ver_venta_de_producto_api_v1_ventas_producto_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4395,6 +4439,19 @@ export interface components {
             codigo: string;
             /** Nombre */
             nombre: string;
+        };
+        /** CeldaMes */
+        CeldaMes: {
+            /** Devoluciones */
+            devoluciones: number | null;
+            /** Devoluciones Solo Diarias */
+            devoluciones_solo_diarias: boolean;
+            /** Incompleto */
+            incompleto: boolean;
+            /** Mes */
+            mes: string;
+            /** Netas */
+            netas: number | null;
         };
         /**
          * CifrasPlan
@@ -5356,6 +5413,58 @@ export interface components {
             /** Unidad */
             unidad: string;
         };
+        /** FilaVentaProducto */
+        FilaVentaProducto: {
+            /** Cargado En */
+            cargado_en: string;
+            /** Devoluciones */
+            devoluciones: number | null;
+            /**
+             * Fecha
+             * Format: date
+             */
+            fecha: string;
+            /**
+             * Granularidad
+             * @enum {string}
+             */
+            granularidad: "dia" | "mes";
+            /** Netas */
+            netas: number;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Sucursal Inactiva */
+            sucursal_inactiva: boolean;
+        };
+        /** FilaVentas */
+        FilaVentas: {
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Devoluciones */
+            devoluciones: number | null;
+            /** Devoluciones Solo Diarias */
+            devoluciones_solo_diarias: boolean;
+            /** Eliminado */
+            eliminado: boolean;
+            /** Meses */
+            meses: components["schemas"]["CeldaMes"][];
+            /** Netas */
+            netas: number;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Unidad */
+            unidad: string;
+        };
         /** Formula */
         Formula: {
             /** Con Numeros */
@@ -5515,10 +5624,39 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * Historial
+         * @description Lo que el plan deja ver (sección 4): `desde` es el corte (nulo sin límite) y `recortado` dice si lo pedido empezaba
+         *     antes. `texto` es lo que la pantalla muestra junto a los totales en ese caso.
+         */
+        Historial: {
+            /** Desde */
+            desde: string | null;
+            /** Recortado */
+            recortado: boolean;
+            /** Texto */
+            texto: string | null;
+        };
         /** HoraEntrada */
         HoraEntrada: {
             /** Hora */
             hora: number | null;
+        };
+        /** Hueco */
+        Hueco: {
+            /** Dias */
+            dias: number;
+            /** Fechas */
+            fechas: string[];
+            /** Mas */
+            mas: number;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
         };
         /** Integracion */
         Integracion: {
@@ -6876,6 +7014,30 @@ export interface components {
             /** Ventas Hasta */
             ventas_hasta: string | null;
         };
+        /** ResumenMes */
+        ResumenMes: {
+            /** Devoluciones */
+            devoluciones: number | null;
+            /** Devoluciones Solo Diarias */
+            devoluciones_solo_diarias: boolean;
+            /** Incompleto */
+            incompleto: boolean;
+            /** Mes */
+            mes: string;
+            /** Netas */
+            netas: number | null;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Sucursal Inactiva */
+            sucursal_inactiva: boolean;
+            /** Unidad */
+            unidad: string | null;
+        };
         /** RevisionSalida */
         RevisionSalida: {
             /** Atrasadas */
@@ -7267,6 +7429,17 @@ export interface components {
             /** Unidad */
             unidad: string;
         };
+        /** TotalUnidadVentas */
+        TotalUnidadVentas: {
+            /** Devoluciones */
+            devoluciones: number | null;
+            /** Devoluciones Solo Diarias */
+            devoluciones_solo_diarias: boolean;
+            /** Netas */
+            netas: number;
+            /** Unidad */
+            unidad: string;
+        };
         /** TotalesStock */
         TotalesStock: {
             /** Atrasadas */
@@ -7447,6 +7620,64 @@ export interface components {
             mes: string;
             /** Unidades */
             unidades: number;
+        };
+        /** VentaProductoSalida */
+        VentaProductoSalida: {
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Devoluciones */
+            devoluciones: number | null;
+            /** Devoluciones Solo Diarias */
+            devoluciones_solo_diarias: boolean;
+            /** Eliminado */
+            eliminado: boolean;
+            /** Filas */
+            filas: components["schemas"]["FilaVentaProducto"][];
+            frescura: components["schemas"]["Frescura"];
+            historial: components["schemas"]["Historial"];
+            /** Huecos */
+            huecos: components["schemas"]["Hueco"][];
+            /** Netas */
+            netas: number;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Unidad */
+            unidad: string;
+        };
+        /** VentasSalida */
+        VentasSalida: {
+            /** Datos */
+            datos: components["schemas"]["FilaVentas"][];
+            /** Datos Desde */
+            datos_desde: string | null;
+            /** Datos Hasta */
+            datos_hasta: string | null;
+            frescura: components["schemas"]["Frescura"];
+            /** Hay Mensuales */
+            hay_mensuales: boolean;
+            historial: components["schemas"]["Historial"];
+            /** Huecos */
+            huecos: components["schemas"]["Hueco"][];
+            pagina: components["schemas"]["Pagina"];
+            /**
+             * Periodo Desde
+             * Format: date
+             */
+            periodo_desde: string;
+            /**
+             * Periodo Hasta
+             * Format: date
+             */
+            periodo_hasta: string;
+            /** Resumen */
+            resumen: components["schemas"]["ResumenMes"][];
+            /** Totales */
+            totales: components["schemas"]["TotalUnidadVentas"][];
         };
         /** VersionCreada */
         VersionCreada: {
@@ -14153,6 +14384,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_ventas_por_producto_api_v1_ventas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentasSalida"];
+                };
+            };
+        };
+    };
+    ver_venta_de_producto_api_v1_ventas_producto_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentaProductoSalida"];
                 };
             };
         };

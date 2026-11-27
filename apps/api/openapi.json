@@ -1808,6 +1808,53 @@
         "title": "CategoriaCorreo",
         "type": "object"
       },
+      "CeldaMes": {
+        "properties": {
+          "devoluciones": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Devoluciones"
+          },
+          "devoluciones_solo_diarias": {
+            "title": "Devoluciones Solo Diarias",
+            "type": "boolean"
+          },
+          "incompleto": {
+            "title": "Incompleto",
+            "type": "boolean"
+          },
+          "mes": {
+            "title": "Mes",
+            "type": "string"
+          },
+          "netas": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Netas"
+          }
+        },
+        "required": [
+          "mes",
+          "netas",
+          "devoluciones",
+          "devoluciones_solo_diarias",
+          "incompleto"
+        ],
+        "title": "CeldaMes",
+        "type": "object"
+      },
       "CifrasPlan": {
         "description": "Los límites del plan (o lo usado de cada uno). Sin USD: el tope de IA es de B7 (07 RF-API-003, `TOPE_IA_ALCANZADO`).",
         "properties": {
@@ -4599,6 +4646,138 @@
         "title": "FilaStock",
         "type": "object"
       },
+      "FilaVentaProducto": {
+        "properties": {
+          "cargado_en": {
+            "title": "Cargado En",
+            "type": "string"
+          },
+          "devoluciones": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Devoluciones"
+          },
+          "fecha": {
+            "format": "date",
+            "title": "Fecha",
+            "type": "string"
+          },
+          "granularidad": {
+            "enum": [
+              "dia",
+              "mes"
+            ],
+            "title": "Granularidad",
+            "type": "string"
+          },
+          "netas": {
+            "title": "Netas",
+            "type": "number"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          },
+          "sucursal_inactiva": {
+            "title": "Sucursal Inactiva",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "granularidad",
+          "fecha",
+          "sucursal_id",
+          "sucursal",
+          "sucursal_inactiva",
+          "netas",
+          "devoluciones",
+          "cargado_en"
+        ],
+        "title": "FilaVentaProducto",
+        "type": "object"
+      },
+      "FilaVentas": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "devoluciones": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Devoluciones"
+          },
+          "devoluciones_solo_diarias": {
+            "title": "Devoluciones Solo Diarias",
+            "type": "boolean"
+          },
+          "eliminado": {
+            "title": "Eliminado",
+            "type": "boolean"
+          },
+          "meses": {
+            "items": {
+              "$ref": "#/components/schemas/CeldaMes"
+            },
+            "title": "Meses",
+            "type": "array"
+          },
+          "netas": {
+            "title": "Netas",
+            "type": "number"
+          },
+          "producto_id": {
+            "format": "uuid",
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "producto_id",
+          "codigo",
+          "descripcion",
+          "unidad",
+          "eliminado",
+          "meses",
+          "netas",
+          "devoluciones",
+          "devoluciones_solo_diarias"
+        ],
+        "title": "FilaVentas",
+        "type": "object"
+      },
       "Formula": {
         "properties": {
           "con_numeros": {
@@ -5038,6 +5217,45 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Historial": {
+        "description": "Lo que el plan deja ver (sección 4): `desde` es el corte (nulo sin límite) y `recortado` dice si lo pedido empezaba\nantes. `texto` es lo que la pantalla muestra junto a los totales en ese caso.",
+        "properties": {
+          "desde": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desde"
+          },
+          "recortado": {
+            "title": "Recortado",
+            "type": "boolean"
+          },
+          "texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
+          }
+        },
+        "required": [
+          "desde",
+          "recortado",
+          "texto"
+        ],
+        "title": "Historial",
+        "type": "object"
+      },
       "HoraEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -5059,6 +5277,44 @@
           "hora"
         ],
         "title": "HoraEntrada",
+        "type": "object"
+      },
+      "Hueco": {
+        "properties": {
+          "dias": {
+            "title": "Dias",
+            "type": "integer"
+          },
+          "fechas": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Fechas",
+            "type": "array"
+          },
+          "mas": {
+            "title": "Mas",
+            "type": "integer"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sucursal_id",
+          "sucursal",
+          "dias",
+          "fechas",
+          "mas"
+        ],
+        "title": "Hueco",
         "type": "object"
       },
       "Integracion": {
@@ -9343,6 +9599,81 @@
         "title": "ResumenDatos",
         "type": "object"
       },
+      "ResumenMes": {
+        "properties": {
+          "devoluciones": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Devoluciones"
+          },
+          "devoluciones_solo_diarias": {
+            "title": "Devoluciones Solo Diarias",
+            "type": "boolean"
+          },
+          "incompleto": {
+            "title": "Incompleto",
+            "type": "boolean"
+          },
+          "mes": {
+            "title": "Mes",
+            "type": "string"
+          },
+          "netas": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Netas"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          },
+          "sucursal_inactiva": {
+            "title": "Sucursal Inactiva",
+            "type": "boolean"
+          },
+          "unidad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad"
+          }
+        },
+        "required": [
+          "mes",
+          "sucursal_id",
+          "sucursal",
+          "sucursal_inactiva",
+          "unidad",
+          "netas",
+          "devoluciones",
+          "devoluciones_solo_diarias",
+          "incompleto"
+        ],
+        "title": "ResumenMes",
+        "type": "object"
+      },
       "RevisionSalida": {
         "properties": {
           "atrasadas": {
@@ -10639,6 +10970,41 @@
         "title": "TotalUnidadStock",
         "type": "object"
       },
+      "TotalUnidadVentas": {
+        "properties": {
+          "devoluciones": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Devoluciones"
+          },
+          "devoluciones_solo_diarias": {
+            "title": "Devoluciones Solo Diarias",
+            "type": "boolean"
+          },
+          "netas": {
+            "title": "Netas",
+            "type": "number"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unidad",
+          "netas",
+          "devoluciones",
+          "devoluciones_solo_diarias"
+        ],
+        "title": "TotalUnidadVentas",
+        "type": "object"
+      },
       "TotalesStock": {
         "properties": {
           "atrasadas": {
@@ -11221,6 +11587,188 @@
           "unidades"
         ],
         "title": "VentaMes",
+        "type": "object"
+      },
+      "VentaProductoSalida": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "devoluciones": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Devoluciones"
+          },
+          "devoluciones_solo_diarias": {
+            "title": "Devoluciones Solo Diarias",
+            "type": "boolean"
+          },
+          "eliminado": {
+            "title": "Eliminado",
+            "type": "boolean"
+          },
+          "filas": {
+            "items": {
+              "$ref": "#/components/schemas/FilaVentaProducto"
+            },
+            "title": "Filas",
+            "type": "array"
+          },
+          "frescura": {
+            "$ref": "#/components/schemas/Frescura"
+          },
+          "historial": {
+            "$ref": "#/components/schemas/Historial"
+          },
+          "huecos": {
+            "items": {
+              "$ref": "#/components/schemas/Hueco"
+            },
+            "title": "Huecos",
+            "type": "array"
+          },
+          "netas": {
+            "title": "Netas",
+            "type": "number"
+          },
+          "producto_id": {
+            "format": "uuid",
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "producto_id",
+          "codigo",
+          "descripcion",
+          "unidad",
+          "eliminado",
+          "filas",
+          "netas",
+          "devoluciones",
+          "devoluciones_solo_diarias",
+          "huecos",
+          "historial",
+          "frescura"
+        ],
+        "title": "VentaProductoSalida",
+        "type": "object"
+      },
+      "VentasSalida": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/FilaVentas"
+            },
+            "title": "Datos",
+            "type": "array"
+          },
+          "datos_desde": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datos Desde"
+          },
+          "datos_hasta": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datos Hasta"
+          },
+          "frescura": {
+            "$ref": "#/components/schemas/Frescura"
+          },
+          "hay_mensuales": {
+            "title": "Hay Mensuales",
+            "type": "boolean"
+          },
+          "historial": {
+            "$ref": "#/components/schemas/Historial"
+          },
+          "huecos": {
+            "items": {
+              "$ref": "#/components/schemas/Hueco"
+            },
+            "title": "Huecos",
+            "type": "array"
+          },
+          "pagina": {
+            "$ref": "#/components/schemas/Pagina"
+          },
+          "periodo_desde": {
+            "format": "date",
+            "title": "Periodo Desde",
+            "type": "string"
+          },
+          "periodo_hasta": {
+            "format": "date",
+            "title": "Periodo Hasta",
+            "type": "string"
+          },
+          "resumen": {
+            "items": {
+              "$ref": "#/components/schemas/ResumenMes"
+            },
+            "title": "Resumen",
+            "type": "array"
+          },
+          "totales": {
+            "items": {
+              "$ref": "#/components/schemas/TotalUnidadVentas"
+            },
+            "title": "Totales",
+            "type": "array"
+          }
+        },
+        "required": [
+          "datos",
+          "pagina",
+          "periodo_desde",
+          "periodo_hasta",
+          "datos_desde",
+          "datos_hasta",
+          "resumen",
+          "totales",
+          "huecos",
+          "hay_mensuales",
+          "historial",
+          "frescura"
+        ],
+        "title": "VentasSalida",
         "type": "object"
       },
       "VersionCreada": {
@@ -21832,6 +22380,50 @@
         "summary": "Quitar Push",
         "tags": [
           "push"
+        ]
+      }
+    },
+    "/api/v1/ventas": {
+      "get": {
+        "description": "Las unidades vendidas por producto y mes, con el resumen por mes, los totales de todo el filtro, los huecos y la\nfrescura. Parámetros: `mes_desde` y `mes_hasta` (AAAA-MM; por defecto el mes en curso y los 2 anteriores; hasta 12 meses);\n`sucursal_id`, lista separada por comas; `q` (código o nombre); `orden` (`netas`, `codigo` o `descripcion`, con `-` para el\ninverso; por defecto `-netas`); `limite` y `cursor`.",
+        "operationId": "ver_ventas_por_producto_api_v1_ventas_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentasSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Ventas Por Producto",
+        "tags": [
+          "ver"
+        ]
+      }
+    },
+    "/api/v1/ventas/producto": {
+      "get": {
+        "description": "Lo vendido de un producto (`producto_id`) por día, o por mes si así se informó, y sucursal. Acepta `mes_desde`,\n`mes_hasta` y `sucursal_id` como `GET /ventas`.",
+        "operationId": "ver_venta_de_producto_api_v1_ventas_producto_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaProductoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Venta De Producto",
+        "tags": [
+          "ver"
         ]
       }
     }

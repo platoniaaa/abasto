@@ -6,6 +6,9 @@ varias sucursales no ve ni el nombre ni las fechas de las demás, y pedir una qu
 
 El stock: las filas, los totales, los conteos de lo que no se muestra y la fecha del cálculo son solo de la empresa y de las
 sucursales de quien pregunta.
+
+Las ventas: lo mismo para las filas, el resumen, los totales, los huecos, las fechas de los datos y el detalle de un producto.
+Un `producto_id` de otra empresa da el mismo 404 que uno inexistente.
 """
 
 from datetime import date
@@ -22,6 +25,14 @@ from abasto_api.bd.adaptador import ContextoC7, sesion_de_lectura
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.compras.frescura import Frescura, frescura
 from abasto_api.compras.ver import StockSalida, parametros_de_stock, stock
+from abasto_api.compras.ver_ventas import (
+    VentaProductoSalida,
+    VentasSalida,
+    parametros_de_venta_producto,
+    parametros_de_ventas,
+    venta_de_producto,
+    ventas,
+)
 from abasto_api.errores import CodigoError, ErrorAbasto
 
 HOY = date(2026, 11, 23)
@@ -223,4 +234,101 @@ async def test_el_stock_no_cruza_empresas_ni_sucursales(entorno_c6: EntornoC6) -
     for contexto, pedida in ajenas:
         with pytest.raises(ErrorAbasto) as error:
             await _ver_stock(entorno_c6, contexto, sucursal_id=pedida)
+        assert error.value.codigo is CodigoError.NO_ENCONTRADO
+
+
+def _venta_de(con: psycopg.Connection[Any], empresa: EmpresaC6, sucursal: UUID, producto: UUID, cantidad: str) -> None:
+    fijar_contexto(con, empresa_id=empresa.id)
+    con.execute(
+        "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad) VALUES (%s, %s, %s, %s, %s)",
+        (empresa.id, sucursal, producto, date(2026, 11, 3), cantidad),
+    )
+
+
+async def _ver_ventas(entorno: EntornoC6, contexto: ContextoC7, **consulta: str) -> VentasSalida:
+    parametros = parametros_de_ventas(consulta, HOY, ClavesPlataforma.por_defecto())
+    async with sesion_de_lectura(entorno.motores.api, contexto) as sesion:
+        return await ventas(sesion, HOY, parametros, b"clave-de-prueba")
+
+
+async def _ver_producto(entorno: EntornoC6, contexto: ContextoC7, producto: UUID, **consulta: str) -> VentaProductoSalida:
+    parametros = parametros_de_venta_producto({"producto_id": str(producto), **consulta}, HOY)
+    async with sesion_de_lectura(entorno.motores.api, contexto) as sesion:
+        return await venta_de_producto(sesion, HOY, parametros)
+
+
+@pytest.mark.bd
+async def test_las_ventas_no_cruzan_empresas_ni_sucursales(entorno_c6: EntornoC6) -> None:
+    a, b = crear_empresa_c6(entorno_c6.base), crear_empresa_c6(entorno_c6.base)
+    norte = agregar_sucursal(entorno_c6.base, a)
+    cerrada = agregar_sucursal(entorno_c6.base, a, activa=False)
+    encargado = agregar_membresia(entorno_c6.base, a, rol="encargado_sucursal")  # solo la sucursal principal
+    principal = a.sucursal_principal_id
+    with psycopg.connect(entorno_c6.base.admin, autocommit=True) as con:
+        with con.transaction():
+            de_a = _producto(con, a)
+        with con.transaction():
+            de_b = _producto(con, b)
+        for empresa, sucursal, producto, cantidad in (
+            (a, principal, de_a, "1.5"),
+            (a, norte, de_a, "700.5"),
+            (a, cerrada, de_a, "800.5"),
+            (b, b.sucursal_principal_id, de_b, "900.5"),
+        ):
+            with con.transaction():
+                _venta_de(con, empresa, sucursal, producto, cantidad)
+
+    def resumen(r: VentasSalida) -> tuple[Any, ...]:
+        return (
+            [(f.producto_id, f.netas) for f in r.datos],
+            r.pagina.total,
+            [t.netas for t in r.totales],
+            {x.sucursal_id for x in r.resumen},
+        )
+
+    de_toda_a = await _ver_ventas(entorno_c6, a.contexto())
+    assert resumen(de_toda_a) == ([(de_a, 1502.5)], 1, [1502.5], {principal, norte, cerrada})
+    de_b_visto = await _ver_ventas(entorno_c6, b.contexto())
+    assert resumen(de_b_visto) == ([(de_b, 900.5)], 1, [900.5], {b.sucursal_principal_id})
+    for oculto in (str(principal), str(norte), str(de_a), "700.5", "800.5"):
+        assert oculto not in de_b_visto.model_dump_json()
+
+    del_encargado = a.contexto(encargado, "encargado_sucursal", (principal,))
+    suyo = await _ver_ventas(entorno_c6, del_encargado)
+    assert resumen(suyo) == ([(de_a, 1.5)], 1, [1.5], {principal})
+    detalle = await _ver_producto(entorno_c6, del_encargado, de_a)
+    assert ([(f.sucursal_id, f.netas) for f in detalle.filas], detalle.netas) == ([(principal, 1.5)], 1.5)
+    for visto in (suyo.model_dump_json(), detalle.model_dump_json()):
+        for oculto in (str(norte), str(cerrada), str(de_b), "700.5", "800.5", "900.5"):
+            assert oculto not in visto
+    sin = a.contexto(encargado, "encargado_sucursal", ())
+    nada = await _ver_ventas(entorno_c6, sin)
+    assert (nada.datos, nada.totales, nada.resumen, nada.huecos, nada.datos_desde, nada.datos_hasta) == (
+        [],
+        [],
+        [],
+        [],
+        None,
+        None,
+    )
+    assert (await _ver_producto(entorno_c6, sin, de_a)).filas == []
+
+    ajenas = [
+        (del_encargado, str(norte)),
+        (del_encargado, f"{principal},{norte}"),
+        (a.contexto(), str(b.sucursal_principal_id)),
+        (b.contexto(), str(principal)),
+        (a.contexto(), str(cerrada)),
+        (a.contexto(), str(uuid4())),
+    ]
+    for contexto, pedida in ajenas:
+        with pytest.raises(ErrorAbasto) as error:
+            await _ver_ventas(entorno_c6, contexto, sucursal_id=pedida)
+        assert error.value.codigo is CodigoError.NO_ENCONTRADO
+        with pytest.raises(ErrorAbasto) as error:
+            await _ver_producto(entorno_c6, contexto, de_b if contexto.empresa_id == b.id else de_a, sucursal_id=pedida)
+        assert error.value.codigo is CodigoError.NO_ENCONTRADO
+    for contexto, producto in ((a.contexto(), de_b), (b.contexto(), de_a), (del_encargado, de_b), (a.contexto(), uuid4())):
+        with pytest.raises(ErrorAbasto) as error:
+            await _ver_producto(entorno_c6, contexto, producto)
         assert error.value.codigo is CodigoError.NO_ENCONTRADO
