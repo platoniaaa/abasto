@@ -86,7 +86,7 @@ def test_anular_una_enviada_la_saca_del_transito_sin_avisar_si_no_se_aprueba(cue
     assert encolador.llamadas == []  # nadie aprobó el aviso: no sale nada al proveedor
     assert cuentas.valor("SELECT correo_estado FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) is None
 
-    # Deja de contar como en camino: en la vista de stock ya y en el próximo cálculo.
+    # Deja de contar como en camino en el próximo cálculo.
     _calcular(cuentas, cab)
     assert _sugerencias(cuentas, cab)["A1"]["transito"] == 0
 
