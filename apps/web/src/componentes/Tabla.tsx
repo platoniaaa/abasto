@@ -62,6 +62,10 @@ export function Tabla<T>({ titulo, columnas, filas, clave, vacio, tarjetas = fal
   return (
     <>
       {tabla}
+      {/* El `caption` se esconde con la tabla: este es el título que se ve. La lista ya lo anuncia con su nombre. */}
+      <p className="tarjetas-titulo" aria-hidden="true">
+        {titulo}
+      </p>
       {/* Fuera del teléfono la hoja de estilos esconde las tarjetas; en el teléfono, la tabla. */}
       <ul className="tarjetas-movil" aria-label={titulo}>
         {filas.length === 0 ? (

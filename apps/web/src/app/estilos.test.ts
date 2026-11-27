@@ -102,3 +102,11 @@ test("en el celular las tablas de las vistas pasan a tarjetas: se esconde la tab
   expect(maqueta).toMatch(/@media \(max-width:860px\)\{\.tabla-ancha\{display:none\}\}/);
   expect(maqueta.slice(maqueta.indexOf("@media (max-width:860px){"))).toMatch(/\.tarjetas-movil\{display:flex/);
 });
+
+test("en el celular los rótulos de las tarjetas no se parten y el título de cada grupo se ve", () => {
+  const maqueta = readFileSync(resolve(__dirname, "maqueta.css"), "utf-8").replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(maqueta).toMatch(/\.tarjetas-movil dt\{[^}]*flex:none/);
+  expect(maqueta).toMatch(/\.tarjetas-movil dd\{[^}]*min-width:0/);
+  expect(maqueta).toMatch(/\.tarjetas-titulo\{display:none[;}]/);
+  expect(maqueta).toMatch(/@media \(max-width:860px\)\{\.tarjetas-titulo\{display:block\}\}/);
+});

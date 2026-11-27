@@ -211,7 +211,8 @@ function FormularioDeFiltros({ filtros, sucursales }: { filtros: Filtros; sucurs
       )}
       <div className="campo">
         <label htmlFor="q">Código o nombre</label>
-        <input id="q" name="q" type="search" minLength={2} defaultValue={filtros.q} />
+        {/* `pattern` cuenta las letras sin los espacios de los extremos, que la web recorta antes de pedir. */}
+        <input id="q" name="q" type="search" minLength={2} pattern="\s*\S.*\S\s*" title="mínimo 2 letras" defaultValue={filtros.q} />
       </div>
       <fieldset>
         <legend className="oculto-visual">Situación</legend>

@@ -300,7 +300,9 @@ ul.tarjetas-movil{list-style:none;margin:0 0 1rem;padding:0}
 .tarjetas-movil dl{margin:0}
 .tarjetas-movil dl>div{display:flex;justify-content:space-between;gap:1rem;padding:.3rem 0;border-bottom:1px solid var(--borde)}
 .tarjetas-movil dl>div:last-child{border-bottom:0}
-.tarjetas-movil dt{color:var(--texto-2);font-size:.85rem;font-weight:600}
-.tarjetas-movil dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.tarjetas-movil dt{flex:none;color:var(--texto-2);font-size:.85rem;font-weight:600}
+.tarjetas-movil dd{margin:0;min-width:0;text-align:right;overflow-wrap:anywhere}
+.tarjetas-titulo{display:none;margin:0 0 .5rem;font-weight:700}
 .filtros fieldset{display:flex;flex-wrap:wrap;gap:0 1rem;margin:0}
 @media (max-width:860px){.tabla-ancha{display:none}}
+@media (max-width:860px){.tarjetas-titulo{display:block}}

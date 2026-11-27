@@ -149,6 +149,28 @@ describe("/stock", () => {
     expect(tabla(d, "Stock por producto")?.getAttribute("tabindex")).toBe("0");
   });
 
+  it("en el teléfono cada grupo de tarjetas lleva su título a la vista, sin repetirlo al lector de pantalla", async () => {
+    responder(salida());
+    const d = await pagina();
+    for (const titulo of ["Totales por unidad", "Stock por producto"]) {
+      const visible = tarjetas(d, titulo)?.previousElementSibling;
+      expect(visible?.className).toBe("tarjetas-titulo");
+      expect(visible?.textContent).toBe(titulo);
+      expect(visible?.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  it("el navegador no deja buscar menos de 2 letras aunque vengan rodeadas de espacios", async () => {
+    responder(salida());
+    const campo = (await pagina()).querySelector("input#q");
+    expect(campo?.getAttribute("minlength")).toBe("2");
+    expect(campo?.getAttribute("title")).toBe("mínimo 2 letras");
+    // Así evalúa el navegador `pattern`: la expresión completa, con la marca `v`.
+    const patron = new RegExp(`^(?:${campo?.getAttribute("pattern")})$`, "v");
+    for (const corta of ["a", "  a", "a  ", "  a  ", "   "]) expect(patron.test(corta), `«${corta}»`).toBe(false);
+    for (const valida of ["ab", "  ab ", "a b", "00123", "ñu", "perno 1/2"]) expect(patron.test(valida), `«${valida}»`).toBe(true);
+  });
+
   it("«Sin dato» no es 0; sin foto lo recibido es «—»; sin descripción se dice", async () => {
     responder(
       salida({
@@ -205,7 +227,9 @@ describe("/stock", () => {
     datos.frescura.avisos = [...avisos, ...deVentas].map(([codigo, t]) => ({ codigo, sucursal_id: S1, texto: t }));
     responder(datos);
     const d = await pagina();
-    const pintados = Array.from(d.querySelectorAll(".aviso.aviso--atencion"));
+    const pintados = Array.from(d.querySelectorAll(".aviso.aviso--info"));
+    // Verde, ámbar y rojo quedan para el estado del stock (2.2).
+    expect(d.querySelector(".aviso--atencion, .aviso--exito, .aviso--error")).toBeNull();
     expect(pintados.map((a) => a.querySelector(".aviso__texto > div")?.lastChild?.textContent)).toEqual(avisos.map(([, t]) => t));
     for (const a of pintados) expect(a.querySelector(".aviso__icono")).not.toBeNull();
     for (const [, t] of deVentas) expect(texto(d)).not.toContain(t);
