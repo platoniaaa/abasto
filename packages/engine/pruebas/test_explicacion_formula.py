@@ -128,3 +128,24 @@ def test_falta_stock_no_rompe_la_formula() -> None:
     f = _fila(stock=None)
     assert "sin stock cargado" in formula(f)["con_numeros"]
     assert replace(_e(), stock=None).stock is None
+
+
+def test_nuevo_sin_venta_esperada_no_dice_que_la_ingresaste() -> None:
+    from abasto_motor.clasificacion import Estados
+
+    nuevo = Estados(True, 1, 10, False, None, 0.0)
+    f = _fila(estados=nuevo, demanda_mensual_propia=[12.0], stock=3.0, compra=datos_de_compra(1, 1, 1))
+    assert "NUEVO_SIN_REFERENCIA" in f["banderas"]
+    texto = next(p["texto"] for p in explicar(f) if p["codigo_paso"] == "POLITICA")
+    assert "esperas vender" not in texto and "llevas vendido" in texto
+    con_ref = _fila(estados=nuevo, venta_mensual_esperada=20.0, demanda_mensual_propia=[14.0], stock=3.0,
+                    compra=datos_de_compra(1, 1, 1))  # fmt: skip
+    assert "esperas vender" in next(p["texto"] for p in explicar(con_ref) if p["codigo_paso"] == "POLITICA")
+
+
+def test_no_comprar_no_muestra_el_paso_del_monto_minimo() -> None:
+    items = (_item(stock=14.0), _item("AR-2", stock=14.0, estado_ciclo_vida="descontinuado"))
+    filas = {f["codigo"]: f for f in calcular(_entrada(*items, monto_minimo_clp=500000.0, costo_flete_clp=10000.0))}
+    assert any(p["codigo_paso"] == "MONTO_MINIMO" for p in explicar(filas["AR-1"]))
+    assert filas["AR-2"]["modo"] == NO_COMPRAR
+    assert not any(p["codigo_paso"] == "MONTO_MINIMO" for p in explicar(filas["AR-2"]))

@@ -89,9 +89,10 @@ def _politica(f: Mapping[str, Any]) -> str:
     if f["motivo"] == "NO_COMPRAR_KIT":
         return "Es un kit que se arma al vender: compra sus componentes, no el kit."
     if paso == 2:
+        fuente = "lo que llevas vendido" if "NUEVO_SIN_REFERENCIA" in f.get("banderas", ()) else "lo que esperas vender"
         return (
             f"Este producto es nuevo y todavía no tiene historia propia. Mientras tanto mantengo {n(f['minimo_fijo'])} "
-            f"unidades, según lo que esperas vender ({n(d.get('v_esp'))} al mes)."
+            f"unidades, según {fuente} ({n(d.get('v_esp'))} al mes)."
         )
     if f["motivo"] == "ESTACIONAL_FUERA_DE_TEMPORADA":
         return "Ahora está fuera de temporada: no te sugiero comprar."
@@ -526,7 +527,7 @@ def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
     if tope:
         pasos.append(_paso_topes(f))
     mm = f.get("monto_minimo")
-    if mm:
+    if mm and f["modo"] != "no_comprar":
         if mm["resultado"] == "RELLENO_MONTO_MINIMO":
             lista = ", ".join(f"{q:g} de {c}" for c, q in mm["rellenos"])
             texto = (
