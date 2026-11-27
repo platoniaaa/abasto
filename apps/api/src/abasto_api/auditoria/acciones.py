@@ -108,6 +108,7 @@ class Accion(StrEnum):
     PRODUCTO_PROVEEDOR_ASOCIADO = "producto_proveedor.asociado"
     PRODUCTO_PROVEEDOR_CAMBIADO = "producto_proveedor.cambiado"
     PRODUCTO_PROVEEDOR_QUITADO = "producto_proveedor.quitado"
+    PRODUCTO_TEMPORADA_CAMBIADA = "producto.temporada_cambiada"
     ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR = "orden_compra.confirmada_por_proveedor"
     ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR = "orden_compra.despachada_por_proveedor"
     ORDEN_COMPRA_CARGADA_EN_PORTAL = "orden_compra.cargada_en_portal"
@@ -249,6 +250,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.PRODUCTO_PROVEEDOR_ASOCIADO: "Agregó un producto a los que provee un proveedor",
     Accion.PRODUCTO_PROVEEDOR_CAMBIADO: "Cambió el mínimo, el múltiplo o el proveedor principal de un producto",
     Accion.PRODUCTO_PROVEEDOR_QUITADO: "Quitó un producto de los que provee un proveedor",
+    Accion.PRODUCTO_TEMPORADA_CAMBIADA: "Marcó o desmarcó un producto como de temporada",
     Accion.ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR: "El proveedor confirmó la fecha de entrega de una orden de compra",
     Accion.ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR: "El proveedor marcó despachada una orden de compra",
     Accion.ORDEN_COMPRA_CARGADA_EN_PORTAL: "Cargó una orden de compra en el portal del proveedor",

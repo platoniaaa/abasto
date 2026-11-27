@@ -56,6 +56,7 @@ from abasto_api.rutas import (
     panel_fundador,
     plan_y_soporte,
     precios,
+    productos,
     proveedor_publico,
     proveedores,
     push,
@@ -291,6 +292,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(abastin.enrutador)
     enrutador.include_router(comprador.enrutador)
     enrutador.include_router(proveedores.enrutador)
+    enrutador.include_router(productos.enrutador)
     enrutador.include_router(aprobacion_canal.enrutador)
     enrutador.include_router(proveedor_publico.enrutador)
     enrutador.include_router(precios.enrutador)

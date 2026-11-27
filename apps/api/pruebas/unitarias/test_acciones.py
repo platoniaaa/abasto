@@ -80,6 +80,8 @@ ACCIONES_DE_04 = frozenset(
         "producto_proveedor.asociado",
         "producto_proveedor.cambiado",
         "producto_proveedor.quitado",
+        # Marca de temporada del producto (bandera ESTACIONAL_CANDIDATO del motor, 27-11-2026).
+        "producto.temporada_cambiada",
     }
 )
 
