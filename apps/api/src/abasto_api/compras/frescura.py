@@ -183,7 +183,7 @@ def _atraso(fecha: date | None, hoy: date, calendario: Calendario, limite: int) 
     return atraso, "atrasado" if atraso >= limite else "al_dia"
 
 
-async def _visibles(sesion: AsyncSession, pedidas: Sequence[UUID] | None) -> list[tuple[UUID, str]]:
+async def sucursales_visibles(sesion: AsyncSession, pedidas: Sequence[UUID] | None) -> list[tuple[UUID, str]]:
     """Las sucursales activas que la persona ve, o las pedidas entre ellas; una que no es suya es 404 `NO_ENCONTRADO`."""
     visibles = [(s.id, str(s.nombre)) for s in await sesion.execute(_SUCURSALES)]
     if pedidas is None:
@@ -381,7 +381,7 @@ async def _sincronizaciones(sesion: AsyncSession) -> tuple[list[Sincronizacion],
 async def frescura(sesion: AsyncSession, hoy: date, sucursales: Sequence[UUID] | None) -> Frescura:
     """La fecha de los datos, las sincronizaciones y sus avisos. `sucursales`: las pedidas; `None` son todas las visibles."""
     calculada = (await sesion.execute(text("SELECT now()"))).scalar_one()
-    por_sucursal = await _por_sucursal(sesion, hoy, await _visibles(sesion, sucursales))
+    por_sucursal = await _por_sucursal(sesion, hoy, await sucursales_visibles(sesion, sucursales))
     sincronizaciones, de_sincronizacion = await _sincronizaciones(sesion)
     return Frescura(
         calculada_en=calculada,

@@ -1708,6 +1708,35 @@
         "title": "CantidadLinea",
         "type": "object"
       },
+      "CantidadProducto": {
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "producto_id": {
+            "format": "uuid",
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "producto_id",
+          "codigo",
+          "unidad",
+          "cantidad"
+        ],
+        "title": "CantidadProducto",
+        "type": "object"
+      },
       "CargaNueva": {
         "additionalProperties": false,
         "properties": {
@@ -1956,6 +1985,91 @@
           "codigo"
         ],
         "title": "CodigoTeamsSalida",
+        "type": "object"
+      },
+      "ComprasLineasSalida": {
+        "properties": {
+          "consultado_en": {
+            "title": "Consultado En",
+            "type": "string"
+          },
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/FilaCompraLinea"
+            },
+            "title": "Datos",
+            "type": "array"
+          },
+          "historial": {
+            "$ref": "#/components/schemas/Historial"
+          },
+          "lineas_sin_costo": {
+            "title": "Lineas Sin Costo",
+            "type": "integer"
+          },
+          "monto_estimado_clp": {
+            "title": "Monto Estimado Clp",
+            "type": "number"
+          },
+          "pagina": {
+            "$ref": "#/components/schemas/Pagina"
+          },
+          "totales": {
+            "items": {
+              "$ref": "#/components/schemas/TotalUnidadCompra"
+            },
+            "title": "Totales",
+            "type": "array"
+          }
+        },
+        "required": [
+          "datos",
+          "pagina",
+          "totales",
+          "monto_estimado_clp",
+          "lineas_sin_costo",
+          "historial",
+          "consultado_en"
+        ],
+        "title": "ComprasLineasSalida",
+        "type": "object"
+      },
+      "ComprasSalida": {
+        "properties": {
+          "consultado_en": {
+            "title": "Consultado En",
+            "type": "string"
+          },
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/FilaCompra"
+            },
+            "title": "Datos",
+            "type": "array"
+          },
+          "historial": {
+            "$ref": "#/components/schemas/Historial"
+          },
+          "pagina": {
+            "$ref": "#/components/schemas/Pagina"
+          },
+          "sin_enviar": {
+            "title": "Sin Enviar",
+            "type": "integer"
+          },
+          "totales": {
+            "$ref": "#/components/schemas/TotalesCompra"
+          }
+        },
+        "required": [
+          "datos",
+          "pagina",
+          "totales",
+          "sin_enviar",
+          "historial",
+          "consultado_en"
+        ],
+        "title": "ComprasSalida",
         "type": "object"
       },
       "ConectorNuevo": {
@@ -4469,6 +4583,219 @@
         "title": "FichaProveedor",
         "type": "object"
       },
+      "FilaCompra": {
+        "properties": {
+          "cerrada_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cerrada En"
+          },
+          "entrega_confirmada": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Confirmada"
+          },
+          "es_atrasada": {
+            "title": "Es Atrasada",
+            "type": "boolean"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "estado_texto": {
+            "title": "Estado Texto",
+            "type": "string"
+          },
+          "fecha": {
+            "format": "date",
+            "title": "Fecha",
+            "type": "string"
+          },
+          "lineas": {
+            "title": "Lineas",
+            "type": "integer"
+          },
+          "lineas_sin_costo": {
+            "title": "Lineas Sin Costo",
+            "type": "integer"
+          },
+          "monto_estimado_clp": {
+            "title": "Monto Estimado Clp",
+            "type": "number"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "orden_id",
+          "numero",
+          "fecha",
+          "proveedor",
+          "sucursal",
+          "estado",
+          "estado_texto",
+          "lineas",
+          "lineas_sin_costo",
+          "monto_estimado_clp",
+          "es_atrasada",
+          "entrega_confirmada",
+          "cerrada_en"
+        ],
+        "title": "FilaCompra",
+        "type": "object"
+      },
+      "FilaCompraLinea": {
+        "properties": {
+          "cancelado": {
+            "title": "Cancelado",
+            "type": "number"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "costo_unitario_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Unitario Clp"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "estado_texto": {
+            "title": "Estado Texto",
+            "type": "string"
+          },
+          "fecha": {
+            "format": "date",
+            "title": "Fecha",
+            "type": "string"
+          },
+          "linea_id": {
+            "format": "uuid",
+            "title": "Linea Id",
+            "type": "string"
+          },
+          "monto_estimado_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monto Estimado Clp"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "pedido": {
+            "title": "Pedido",
+            "type": "number"
+          },
+          "pendiente": {
+            "title": "Pendiente",
+            "type": "number"
+          },
+          "producto_id": {
+            "format": "uuid",
+            "title": "Producto Id",
+            "type": "string"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "recibido": {
+            "title": "Recibido",
+            "type": "number"
+          },
+          "recibido_de_mas": {
+            "title": "Recibido De Mas",
+            "type": "number"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "linea_id",
+          "orden_id",
+          "numero",
+          "fecha",
+          "proveedor",
+          "sucursal",
+          "estado_texto",
+          "producto_id",
+          "codigo",
+          "descripcion",
+          "unidad",
+          "pedido",
+          "recibido",
+          "cancelado",
+          "pendiente",
+          "recibido_de_mas",
+          "costo_unitario_clp",
+          "monto_estimado_clp"
+        ],
+        "title": "FilaCompraLinea",
+        "type": "object"
+      },
       "FilaModelosSalida": {
         "properties": {
           "codigo": {
@@ -4510,6 +4837,84 @@
           "opciones"
         ],
         "title": "FilaModelosSalida",
+        "type": "object"
+      },
+      "FilaRecepcion": {
+        "properties": {
+          "coincidencias": {
+            "items": {
+              "$ref": "#/components/schemas/CantidadProducto"
+            },
+            "title": "Coincidencias",
+            "type": "array"
+          },
+          "fecha": {
+            "format": "date",
+            "title": "Fecha",
+            "type": "string"
+          },
+          "numero_documento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Documento"
+          },
+          "numero_oc": {
+            "title": "Numero Oc",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "productos": {
+            "title": "Productos",
+            "type": "integer"
+          },
+          "proveedor": {
+            "title": "Proveedor",
+            "type": "string"
+          },
+          "recepcion_id": {
+            "format": "uuid",
+            "title": "Recepcion Id",
+            "type": "string"
+          },
+          "registrada_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrada Por"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recepcion_id",
+          "fecha",
+          "numero_documento",
+          "orden_id",
+          "numero_oc",
+          "proveedor",
+          "sucursal",
+          "registrada_por",
+          "productos",
+          "coincidencias"
+        ],
+        "title": "FilaRecepcion",
         "type": "object"
       },
       "FilaStock": {
@@ -8999,6 +9404,40 @@
         "title": "RecepcionSalida",
         "type": "object"
       },
+      "RecepcionesSalida": {
+        "properties": {
+          "consultado_en": {
+            "title": "Consultado En",
+            "type": "string"
+          },
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/FilaRecepcion"
+            },
+            "title": "Datos",
+            "type": "array"
+          },
+          "historial": {
+            "$ref": "#/components/schemas/Historial"
+          },
+          "pagina": {
+            "$ref": "#/components/schemas/Pagina"
+          },
+          "total_recepciones": {
+            "title": "Total Recepciones",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "datos",
+          "pagina",
+          "total_recepciones",
+          "historial",
+          "consultado_en"
+        ],
+        "title": "RecepcionesSalida",
+        "type": "object"
+      },
       "Reprogramar": {
         "additionalProperties": false,
         "properties": {
@@ -10908,6 +11347,44 @@
         "title": "TopeIaEntrada",
         "type": "object"
       },
+      "TotalUnidadCompra": {
+        "properties": {
+          "cancelado": {
+            "title": "Cancelado",
+            "type": "number"
+          },
+          "pedido": {
+            "title": "Pedido",
+            "type": "number"
+          },
+          "pendiente": {
+            "title": "Pendiente",
+            "type": "number"
+          },
+          "recibido": {
+            "title": "Recibido",
+            "type": "number"
+          },
+          "recibido_de_mas": {
+            "title": "Recibido De Mas",
+            "type": "number"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unidad",
+          "pedido",
+          "recibido",
+          "cancelado",
+          "pendiente",
+          "recibido_de_mas"
+        ],
+        "title": "TotalUnidadCompra",
+        "type": "object"
+      },
       "TotalUnidadStock": {
         "properties": {
           "en_camino": {
@@ -11003,6 +11480,29 @@
           "devoluciones_solo_diarias"
         ],
         "title": "TotalUnidadVentas",
+        "type": "object"
+      },
+      "TotalesCompra": {
+        "properties": {
+          "lineas_sin_costo": {
+            "title": "Lineas Sin Costo",
+            "type": "integer"
+          },
+          "monto_estimado_clp": {
+            "title": "Monto Estimado Clp",
+            "type": "number"
+          },
+          "ordenes": {
+            "title": "Ordenes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ordenes",
+          "monto_estimado_clp",
+          "lineas_sin_costo"
+        ],
+        "title": "TotalesCompra",
         "type": "object"
       },
       "TotalesStock": {
@@ -13905,6 +14405,50 @@
         "summary": "Cargar Ventas",
         "tags": [
           "compras"
+        ]
+      }
+    },
+    "/api/v1/compras": {
+      "get": {
+        "description": "Las órdenes enviadas desde Abasto, con su monto estimado y los totales de todo el filtro. Parámetros: `fecha_desde` y\n`fecha_hasta` (AAAA-MM-DD, la fecha de envío); `proveedor_id`, `sucursal_id` y `estado` (`enviada`, `recepcion_parcial`,\n`cerrada`, `cerrada_con_faltante`), listas separadas por comas; `q` (número de la orden o proveedor); `orden` (`fecha` o\n`numero`, con `-` para el inverso; por defecto `-fecha`); `limite` y `cursor`.",
+        "operationId": "ver_compras_por_orden_api_v1_compras_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComprasSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Compras Por Orden",
+        "tags": [
+          "ver"
+        ]
+      }
+    },
+    "/api/v1/compras/lineas": {
+      "get": {
+        "description": "Los productos pedidos, una fila por línea de orden, con lo recibido, cancelado y pendiente y los totales por unidad.\nParámetros como `GET /compras`, salvo `q` (código o nombre del producto) y `orden` (`fecha` o `codigo`).",
+        "operationId": "ver_compras_por_linea_api_v1_compras_lineas_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComprasLineasSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Compras Por Linea",
+        "tags": [
+          "ver"
         ]
       }
     },
@@ -20091,6 +20635,26 @@
       }
     },
     "/api/v1/recepciones": {
+      "get": {
+        "description": "Las recepciones de las órdenes visibles. Parámetros: `fecha_desde` y `fecha_hasta` (la fecha de recepción);\n`proveedor_id` y `sucursal_id`, listas separadas por comas; `q` (código o nombre de un producto: trae las recepciones que\nlo incluyen, con lo recibido de él); `orden` (`fecha` o `-fecha`, por defecto `-fecha`); `limite` y `cursor`.",
+        "operationId": "ver_recepciones_api_v1_recepciones_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecepcionesSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Recepciones",
+        "tags": [
+          "ver"
+        ]
+      },
       "post": {
         "description": "Registra una recepción total o parcial (04 RF-COM-014); la OC queda en `recepcion_parcial` o `cerrada`.",
         "operationId": "registrar_recepcion_api_v1_recepciones_post",

@@ -8,11 +8,11 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_lectura
-from abasto_api.compras import frescura, servicio, ver, ver_ventas
+from abasto_api.compras import frescura, servicio, ver, ver_compras, ver_ventas
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CampoInvalido, CodigoCampo, CodigoError, ErrorAbasto
 from abasto_api.errores.catalogo import MENSAJE_POR_CAMPO
-from abasto_api.paginacion import MAX_VALORES_POR_FILTRO
+from abasto_api.paginacion import MAX_VALORES_POR_FILTRO, EspecificacionLista, ParametrosLista
 from abasto_api.permisos import Accion
 
 enrutador = APIRouter(tags=["ver"])
@@ -81,3 +81,39 @@ async def ver_venta_de_producto(solicitud: Request) -> ver_ventas.VentaProductoS
     parametros = ver_ventas.parametros_de_venta_producto(solicitud.query_params, servicio.hoy())
     async with abrir_lectura(solicitud, _identidad(solicitud)) as sesion:
         return await ver_ventas.venta_de_producto(sesion, servicio.hoy(), parametros)
+
+
+def _parametros_de_compras(solicitud: Request, especificacion: EspecificacionLista) -> tuple[ParametrosLista, bytes]:
+    """Los parámetros validados de una lista de Compras y la clave que firma su cursor."""
+    parametros = ver_compras.parametros_de_compras(solicitud.query_params, especificacion, solicitud.app.state.claves)
+    return parametros, solicitud.app.state.config.cursor_clave_hmac.get_secret_value().encode("utf-8")
+
+
+@enrutador.get("/compras", dependencies=_VER)
+async def ver_compras_por_orden(solicitud: Request) -> ver_compras.ComprasSalida:
+    """Las órdenes enviadas desde Abasto, con su monto estimado y los totales de todo el filtro. Parámetros: `fecha_desde` y
+    `fecha_hasta` (AAAA-MM-DD, la fecha de envío); `proveedor_id`, `sucursal_id` y `estado` (`enviada`, `recepcion_parcial`,
+    `cerrada`, `cerrada_con_faltante`), listas separadas por comas; `q` (número de la orden o proveedor); `orden` (`fecha` o
+    `numero`, con `-` para el inverso; por defecto `-fecha`); `limite` y `cursor`."""
+    parametros, clave_hmac = _parametros_de_compras(solicitud, ver_compras.ESPECIFICACION_COMPRAS)
+    async with abrir_lectura(solicitud, _identidad(solicitud)) as sesion:
+        return await ver_compras.compras(sesion, parametros, clave_hmac)
+
+
+@enrutador.get("/compras/lineas", dependencies=_VER)
+async def ver_compras_por_linea(solicitud: Request) -> ver_compras.ComprasLineasSalida:
+    """Los productos pedidos, una fila por línea de orden, con lo recibido, cancelado y pendiente y los totales por unidad.
+    Parámetros como `GET /compras`, salvo `q` (código o nombre del producto) y `orden` (`fecha` o `codigo`)."""
+    parametros, clave_hmac = _parametros_de_compras(solicitud, ver_compras.ESPECIFICACION_LINEAS)
+    async with abrir_lectura(solicitud, _identidad(solicitud)) as sesion:
+        return await ver_compras.lineas(sesion, parametros, clave_hmac)
+
+
+@enrutador.get("/recepciones", dependencies=_VER)
+async def ver_recepciones(solicitud: Request) -> ver_compras.RecepcionesSalida:
+    """Las recepciones de las órdenes visibles. Parámetros: `fecha_desde` y `fecha_hasta` (la fecha de recepción);
+    `proveedor_id` y `sucursal_id`, listas separadas por comas; `q` (código o nombre de un producto: trae las recepciones que
+    lo incluyen, con lo recibido de él); `orden` (`fecha` o `-fecha`, por defecto `-fecha`); `limite` y `cursor`."""
+    parametros, clave_hmac = _parametros_de_compras(solicitud, ver_compras.ESPECIFICACION_RECEPCIONES)
+    async with abrir_lectura(solicitud, _identidad(solicitud)) as sesion:
+        return await ver_compras.recepciones(sesion, parametros, clave_hmac)

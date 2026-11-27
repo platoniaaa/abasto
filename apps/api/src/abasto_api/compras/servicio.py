@@ -1290,15 +1290,18 @@ ESTADOS_CERRADOS: Final = ("cerrada", "cerrada_con_faltante", "anulada")
 """Las órdenes ya terminadas: las únicas que recorta el historial visible del plan gratis."""
 
 
+RECORTE_DE_ORDENES: Final = (
+    "(o.estado NOT IN ('cerrada', 'cerrada_con_faltante', 'anulada') OR coalesce(o.cerrada_en, o.actualizado_en)::date >= :desde)"
+)
+"""Qué órdenes deja ver el historial del plan desde `:desde`; la usan Órdenes de compra y la vista de Compras."""
+
+
 async def listar_ordenes(sesion: AsyncSession, desde: date | None = None) -> Sequence[Any]:
     """Las órdenes, de la más nueva a la más vieja. Con `desde` (el historial visible del plan), las cerradas o anuladas antes
     de ese día no se muestran; las abiertas se muestran siempre, aunque sean viejas. La base guarda todo."""
     if desde is None:
         return (await sesion.execute(text(_ORDENES + " ORDER BY o.numero DESC"))).all()
-    filtro = (
-        " WHERE o.estado NOT IN ('cerrada', 'cerrada_con_faltante', 'anulada') "
-        "OR coalesce(o.cerrada_en, o.actualizado_en)::date >= :desde ORDER BY o.numero DESC"
-    )
+    filtro = f" WHERE {RECORTE_DE_ORDENES} ORDER BY o.numero DESC"
     return (await sesion.execute(text(_ORDENES + filtro), {"desde": desde})).all()
 
 

@@ -836,6 +836,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Compras Por Orden
+         * @description Las órdenes enviadas desde Abasto, con su monto estimado y los totales de todo el filtro. Parámetros: `fecha_desde` y
+         *     `fecha_hasta` (AAAA-MM-DD, la fecha de envío); `proveedor_id`, `sucursal_id` y `estado` (`enviada`, `recepcion_parcial`,
+         *     `cerrada`, `cerrada_con_faltante`), listas separadas por comas; `q` (número de la orden o proveedor); `orden` (`fecha` o
+         *     `numero`, con `-` para el inverso; por defecto `-fecha`); `limite` y `cursor`.
+         */
+        get: operations["ver_compras_por_orden_api_v1_compras_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compras/lineas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Compras Por Linea
+         * @description Los productos pedidos, una fila por línea de orden, con lo recibido, cancelado y pendiente y los totales por unidad.
+         *     Parámetros como `GET /compras`, salvo `q` (código o nombre del producto) y `orden` (`fecha` o `codigo`).
+         */
+        get: operations["ver_compras_por_linea_api_v1_compras_lineas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conectores": {
         parameters: {
             query?: never;
@@ -3012,7 +3056,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Ver Recepciones
+         * @description Las recepciones de las órdenes visibles. Parámetros: `fecha_desde` y `fecha_hasta` (la fecha de recepción);
+         *     `proveedor_id` y `sucursal_id`, listas separadas por comas; `q` (código o nombre de un producto: trae las recepciones que
+         *     lo incluyen, con lo recibido de él); `orden` (`fecha` o `-fecha`, por defecto `-fecha`); `limite` y `cursor`.
+         */
+        get: operations["ver_recepciones_api_v1_recepciones_get"];
         put?: never;
         /**
          * Registrar Recepcion
@@ -4404,6 +4454,20 @@ export interface components {
              */
             traslado_linea_id: string;
         };
+        /** CantidadProducto */
+        CantidadProducto: {
+            /** Cantidad */
+            cantidad: number;
+            /** Codigo */
+            codigo: string;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Unidad */
+            unidad: string;
+        };
         /** CargaNueva */
         CargaNueva: {
             /** Nombre Archivo */
@@ -4490,6 +4554,33 @@ export interface components {
         CodigoTeamsSalida: {
             /** Codigo */
             codigo: string;
+        };
+        /** ComprasLineasSalida */
+        ComprasLineasSalida: {
+            /** Consultado En */
+            consultado_en: string;
+            /** Datos */
+            datos: components["schemas"]["FilaCompraLinea"][];
+            historial: components["schemas"]["Historial"];
+            /** Lineas Sin Costo */
+            lineas_sin_costo: number;
+            /** Monto Estimado Clp */
+            monto_estimado_clp: number;
+            pagina: components["schemas"]["Pagina"];
+            /** Totales */
+            totales: components["schemas"]["TotalUnidadCompra"][];
+        };
+        /** ComprasSalida */
+        ComprasSalida: {
+            /** Consultado En */
+            consultado_en: string;
+            /** Datos */
+            datos: components["schemas"]["FilaCompra"][];
+            historial: components["schemas"]["Historial"];
+            pagina: components["schemas"]["Pagina"];
+            /** Sin Enviar */
+            sin_enviar: number;
+            totales: components["schemas"]["TotalesCompra"];
         };
         /** ConectorNuevo */
         ConectorNuevo: {
@@ -5359,6 +5450,92 @@ export interface components {
             /** Whatsapp Pedidos */
             whatsapp_pedidos: string | null;
         };
+        /** FilaCompra */
+        FilaCompra: {
+            /** Cerrada En */
+            cerrada_en: string | null;
+            /** Entrega Confirmada */
+            entrega_confirmada: string | null;
+            /** Es Atrasada */
+            es_atrasada: boolean;
+            /** Estado */
+            estado: string;
+            /** Estado Texto */
+            estado_texto: string;
+            /**
+             * Fecha
+             * Format: date
+             */
+            fecha: string;
+            /** Lineas */
+            lineas: number;
+            /** Lineas Sin Costo */
+            lineas_sin_costo: number;
+            /** Monto Estimado Clp */
+            monto_estimado_clp: number;
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Proveedor */
+            proveedor: string;
+            /** Sucursal */
+            sucursal: string;
+        };
+        /** FilaCompraLinea */
+        FilaCompraLinea: {
+            /** Cancelado */
+            cancelado: number;
+            /** Codigo */
+            codigo: string;
+            /** Costo Unitario Clp */
+            costo_unitario_clp: number | null;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Estado Texto */
+            estado_texto: string;
+            /**
+             * Fecha
+             * Format: date
+             */
+            fecha: string;
+            /**
+             * Linea Id
+             * Format: uuid
+             */
+            linea_id: string;
+            /** Monto Estimado Clp */
+            monto_estimado_clp: number | null;
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Pedido */
+            pedido: number;
+            /** Pendiente */
+            pendiente: number;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Proveedor */
+            proveedor: string;
+            /** Recibido */
+            recibido: number;
+            /** Recibido De Mas */
+            recibido_de_mas: number;
+            /** Sucursal */
+            sucursal: string;
+            /** Unidad */
+            unidad: string;
+        };
         /** FilaModelosSalida */
         FilaModelosSalida: {
             /** Codigo */
@@ -5371,6 +5548,38 @@ export interface components {
             sucursal: string | null;
             /** Sucursal Id */
             sucursal_id: string;
+        };
+        /** FilaRecepcion */
+        FilaRecepcion: {
+            /** Coincidencias */
+            coincidencias: components["schemas"]["CantidadProducto"][];
+            /**
+             * Fecha
+             * Format: date
+             */
+            fecha: string;
+            /** Numero Documento */
+            numero_documento: string | null;
+            /** Numero Oc */
+            numero_oc: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Productos */
+            productos: number;
+            /** Proveedor */
+            proveedor: string;
+            /**
+             * Recepcion Id
+             * Format: uuid
+             */
+            recepcion_id: string;
+            /** Registrada Por */
+            registrada_por: string | null;
+            /** Sucursal */
+            sucursal: string;
         };
         /** FilaStock */
         FilaStock: {
@@ -6813,6 +7022,17 @@ export interface components {
             /** Registrada Por */
             registrada_por: string | null;
         };
+        /** RecepcionesSalida */
+        RecepcionesSalida: {
+            /** Consultado En */
+            consultado_en: string;
+            /** Datos */
+            datos: components["schemas"]["FilaRecepcion"][];
+            historial: components["schemas"]["Historial"];
+            pagina: components["schemas"]["Pagina"];
+            /** Total Recepciones */
+            total_recepciones: number;
+        };
         /** Reprogramar */
         Reprogramar: {
             /**
@@ -7410,6 +7630,21 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** TotalUnidadCompra */
+        TotalUnidadCompra: {
+            /** Cancelado */
+            cancelado: number;
+            /** Pedido */
+            pedido: number;
+            /** Pendiente */
+            pendiente: number;
+            /** Recibido */
+            recibido: number;
+            /** Recibido De Mas */
+            recibido_de_mas: number;
+            /** Unidad */
+            unidad: string;
+        };
         /** TotalUnidadStock */
         TotalUnidadStock: {
             /** En Camino */
@@ -7439,6 +7674,15 @@ export interface components {
             netas: number;
             /** Unidad */
             unidad: string;
+        };
+        /** TotalesCompra */
+        TotalesCompra: {
+            /** Lineas Sin Costo */
+            lineas_sin_costo: number;
+            /** Monto Estimado Clp */
+            monto_estimado_clp: number;
+            /** Ordenes */
+            ordenes: number;
         };
         /** TotalesStock */
         TotalesStock: {
@@ -9087,6 +9331,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_compras_por_orden_api_v1_compras_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComprasSalida"];
+                };
+            };
+        };
+    };
+    ver_compras_por_linea_api_v1_compras_lineas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComprasLineasSalida"];
                 };
             };
         };
@@ -12921,6 +13205,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClavePush"];
+                };
+            };
+        };
+    };
+    ver_recepciones_api_v1_recepciones_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecepcionesSalida"];
                 };
             };
         };
