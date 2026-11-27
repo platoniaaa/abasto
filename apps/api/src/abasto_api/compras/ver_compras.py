@@ -28,15 +28,18 @@ from sqlalchemy import (
     Select,
     Text,
     Uuid,
+    and_,
+    any_,
     column,
     func,
+    literal,
     null,
     select,
     table,
     text,
     true,
 )
-from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.selectable import CTE, Subquery
 
@@ -200,18 +203,18 @@ _ORDENES: Final[Subquery] = (
     .subquery("compras")
 )
 
-# Sin los nombres del proveedor y la sucursal: se buscan solo para las filas de la página.
+# Sin los datos del producto ni los nombres del proveedor y la sucursal: se buscan solo para las filas de la página y los
+# totales. Juntar el producto con cada línea del historial y guardar esos textos tarda segundos a escala de diseño.
 _LINEAS: Final[Subquery] = (
     text(
         f"""
         SELECT l.id AS linea_id, o.id AS orden_id, o.numero, {_FECHA} AS fecha, o.proveedor_id,
-               o.sucursal_destino_id AS sucursal_id, o.estado, p.id AS producto_id, p.codigo, p.descripcion,
-               p.unidad_base AS unidad, l.cantidad AS pedido, l.cantidad_recibida AS recibido,
+               o.sucursal_destino_id AS sucursal_id, o.estado, l.producto_id, l.cantidad AS pedido,
+               l.cantidad_recibida AS recibido,
                l.cantidad_cancelada AS cancelado, l.saldo AS pendiente, l.costo_unitario_clp AS costo,
                l.monto_linea_clp AS monto
           FROM abasto.orden_compra o
           JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
-          JOIN abasto.producto p ON p.id = l.producto_id
          WHERE {_VISIBLES}
         """  # noqa: S608 -- solo une fragmentos fijos; los datos van como parámetros
     )
@@ -224,9 +227,6 @@ _LINEAS: Final[Subquery] = (
         column("sucursal_id", Uuid),
         column("estado", Text),
         column("producto_id", Uuid),
-        column("codigo", Text),
-        column("descripcion", Text),
-        column("unidad", Text),
         column("pedido", Numeric),
         column("recibido", Numeric),
         column("cancelado", Numeric),
@@ -262,10 +262,21 @@ _RECEPCIONES: Final[Subquery] = (
 )
 
 _ORDEN_COMPRA_LINEA: Final = table(
-    "orden_compra_linea", column("orden_compra_id", Uuid), column("costo_unitario_clp", Numeric), schema="abasto"
+    "orden_compra_linea",
+    column("id", Uuid),
+    column("orden_compra_id", Uuid),
+    column("producto_id", Uuid),
+    column("costo_unitario_clp", Numeric),
+    schema="abasto",
 )
+_RECEPCION: Final = table("recepcion", column("id", Uuid), column("orden_compra_id", Uuid), schema="abasto")
 _RECEPCION_LINEA: Final = table(
-    "recepcion_linea", column("recepcion_id", Uuid), column("producto_id", Uuid), column("cantidad", Numeric), schema="abasto"
+    "recepcion_linea",
+    column("recepcion_id", Uuid),
+    column("orden_compra_linea_id", Uuid),
+    column("producto_id", Uuid),
+    column("cantidad", Numeric),
+    schema="abasto",
 )
 _PRODUCTO: Final = table(
     "producto",
@@ -287,12 +298,13 @@ def _especificacion(
     columna_id: str,
     *,
     estado: bool = True,
+    otros_ordenes: Mapping[str, ColumnElement[Any]] | None = None,
 ) -> EspecificacionLista:
     filtros = {"proveedor_id": base.c.proveedor_id, "sucursal_id": base.c.sucursal_id}
     if estado:
         filtros["estado"] = base.c.estado
     return EspecificacionLista(
-        campos_orden={nombre: base.c[nombre] for nombre in ordenes},
+        campos_orden={**{nombre: base.c[nombre] for nombre in ordenes}, **(otros_ordenes or {})},
         orden_defecto="-fecha",
         filtros=filtros,
         rangos={"fecha": base.c.fecha},
@@ -304,13 +316,13 @@ def _especificacion(
 ESPECIFICACION_COMPRAS: Final = _especificacion(
     _ORDENES, ("fecha", "numero"), (_ORDENES.c.numero, _ORDENES.c.proveedor), "orden_id"
 )
+# En las otras dos listas se busca por producto: `q` se aplica sobre su tabla (`_productos_buscados`), no sobre la base.
+_POR_PRODUCTO: Final = (_PRODUCTO.c.codigo, _PRODUCTO.c.descripcion)
+# El código no está en la base de las líneas: el producto se junta a todas ellas solo si se ordena por él.
 ESPECIFICACION_LINEAS: Final = _especificacion(
-    _LINEAS, ("fecha", "codigo"), (_LINEAS.c.codigo, _LINEAS.c.descripcion), "linea_id"
+    _LINEAS, ("fecha",), _POR_PRODUCTO, "linea_id", otros_ordenes={"codigo": _PRODUCTO.c.codigo}
 )
-# La búsqueda de las recepciones es por producto: se aplica sobre la tabla de productos (`_lista_de_recepciones`).
-ESPECIFICACION_RECEPCIONES: Final = _especificacion(
-    _RECEPCIONES, ("fecha",), (_PRODUCTO.c.codigo, _PRODUCTO.c.descripcion), "recepcion_id", estado=False
-)
+ESPECIFICACION_RECEPCIONES: Final = _especificacion(_RECEPCIONES, ("fecha",), _POR_PRODUCTO, "recepcion_id", estado=False)
 
 
 # --- Parámetros y comprobaciones ---------------------------------------------------------------------------------------------
@@ -389,9 +401,17 @@ def _pagina(filtradas: CTE, parametros: ParametrosLista, especificacion: Especif
     return select(*cortada.c, posicion.label("posicion")).cte("pagina").prefix_with("MATERIALIZED")
 
 
-def _de_toda_la_fila(consulta: Select[Any]) -> CTE:
+def _de_todo_el_filtro(consulta: Select[Any]) -> CTE:
     """Las filas de todo el filtro, calculadas una sola vez: de ellas salen la página y los totales."""
     return consulta.cte("filtradas").prefix_with("MATERIALIZED")
+
+
+def _productos_buscados(parametros: ParametrosLista, especificacion: EspecificacionLista) -> Select[Any] | None:
+    """Los ids de los productos que calzan con `q` (código o nombre), o `None` sin búsqueda."""
+    if not parametros.q:
+        return None
+    solo_q = parametros.model_copy(update={"filtros": {}, "desde": {}, "hasta": {}})
+    return filtrada(select(_PRODUCTO.c.id), solo_q, especificacion)
 
 
 # --- Órdenes -----------------------------------------------------------------------------------------------------------------
@@ -402,7 +422,7 @@ def _lista_de_ordenes(parametros: ParametrosLista, clave_hmac: bytes) -> Select[
 
     Las líneas se cuentan una vez para todas las órdenes del filtro, porque los totales suman las que no tienen costo.
     """
-    filtradas = _de_toda_la_fila(filtrada(select(_ORDENES), parametros, ESPECIFICACION_COMPRAS))
+    filtradas = _de_todo_el_filtro(filtrada(select(_ORDENES), parametros, ESPECIFICACION_COMPRAS))
     lineas_oc = _ORDEN_COMPRA_LINEA
     cuentas = (
         select(
@@ -491,22 +511,38 @@ async def compras(sesion: AsyncSession, parametros: ParametrosLista, clave_hmac:
 
 def _lista_de_lineas(parametros: ParametrosLista, clave_hmac: bytes) -> Select[Any]:
     """La página y los totales por unidad en una sola sentencia: cada fila del resultado junta la fila número `posicion` de la
-    página (nula si ya no quedan) con la unidad número `total_posicion` de los totales (nula igual)."""
-    todas = _de_toda_la_fila(filtrada(select(_LINEAS), parametros, ESPECIFICACION_LINEAS))
+    página (nula si ya no quedan) con la unidad número `total_posicion` de los totales (nula igual).
+
+    Las líneas se suman primero por producto y de ahí por unidad: así el producto se junta una vez por producto y no por línea.
+    """
+    base = filtrada(select(_LINEAS), parametros.model_copy(update={"q": None}), ESPECIFICACION_LINEAS)
+    buscados = _productos_buscados(parametros, ESPECIFICACION_LINEAS)
+    if buscados is not None:
+        base = base.where(_LINEAS.c.producto_id.in_(buscados))
+    if parametros.orden.removeprefix("-") == "codigo":
+        base = base.add_columns(_PRODUCTO.c.codigo).join(_PRODUCTO, _PRODUCTO.c.id == _LINEAS.c.producto_id)
+    todas = _de_todo_el_filtro(base)
     pagina = _pagina(todas, parametros, ESPECIFICACION_LINEAS, clave_hmac)
-    unidades = (
+    sumas = ("pedido", "recibido", "cancelado", "pendiente", "recibido_de_mas", "monto", "filas", "sin_costo")
+    por_producto = (
         select(
-            todas.c.unidad,
-            func.count().label("filas"),
+            todas.c.producto_id,
             func.sum(todas.c.pedido).label("pedido"),
             func.sum(todas.c.recibido).label("recibido"),
             func.sum(todas.c.cancelado).label("cancelado"),
             func.sum(todas.c.pendiente).label("pendiente"),
             func.sum(func.greatest(todas.c.recibido - todas.c.pedido, 0)).label("recibido_de_mas"),
             func.sum(todas.c.monto).label("monto"),
+            func.count().label("filas"),
             func.count().filter(todas.c.costo == 0).label("sin_costo"),
         )
-        .group_by(todas.c.unidad)
+        .group_by(todas.c.producto_id)
+        .subquery("por_producto")
+    )
+    unidades = (
+        select(_PRODUCTO.c.unidad_base.label("unidad"), *(func.sum(por_producto.c[n]).label(n) for n in sumas))
+        .select_from(por_producto.join(_PRODUCTO, _PRODUCTO.c.id == por_producto.c.producto_id))
+        .group_by(_PRODUCTO.c.unidad_base)
         .subquery("unidades")
     )
     totales = select(
@@ -514,11 +550,18 @@ def _lista_de_lineas(parametros: ParametrosLista, clave_hmac: bytes) -> Select[A
         func.row_number().over(order_by=unidades.c.unidad).label("total_posicion"),
     ).subquery("totales")
     filas = (
-        select(*pagina.c, _PROVEEDOR.c.nombre.label("proveedor"), _SUCURSAL.c.nombre.label("sucursal"))
+        select(
+            *(c for c in pagina.c if c.name != "codigo"),
+            _PRODUCTO.c.codigo,
+            _PRODUCTO.c.descripcion,
+            _PRODUCTO.c.unidad_base.label("unidad"),
+            _PROVEEDOR.c.nombre.label("proveedor"),
+            _SUCURSAL.c.nombre.label("sucursal"),
+        )
         .select_from(
-            pagina.outerjoin(_PROVEEDOR, _PROVEEDOR.c.id == pagina.c.proveedor_id).outerjoin(
-                _SUCURSAL, _SUCURSAL.c.id == pagina.c.sucursal_id
-            )
+            pagina.outerjoin(_PRODUCTO, _PRODUCTO.c.id == pagina.c.producto_id)
+            .outerjoin(_PROVEEDOR, _PROVEEDOR.c.id == pagina.c.proveedor_id)
+            .outerjoin(_SUCURSAL, _SUCURSAL.c.id == pagina.c.sucursal_id)
         )
         .subquery("filas")
     )
@@ -565,7 +608,7 @@ async def lineas(sesion: AsyncSession, parametros: ParametrosLista, clave_hmac: 
             )
             for f in filas_de_la_pagina(filas, parametros)
         ],
-        pagina=armar_pagina(filas, parametros, ESPECIFICACION_LINEAS, clave_hmac, sum(u.total_filas for u in unidades)),
+        pagina=armar_pagina(filas, parametros, ESPECIFICACION_LINEAS, clave_hmac, int(sum(u.total_filas for u in unidades))),
         totales=[
             TotalUnidadCompra(
                 unidad=u.total_unidad,
@@ -578,7 +621,7 @@ async def lineas(sesion: AsyncSession, parametros: ParametrosLista, clave_hmac: 
             for u in unidades
         ],
         monto_estimado_clp=float(sum((u.total_monto for u in unidades), Decimal(0))),
-        lineas_sin_costo=sum(u.total_sin_costo for u in unidades),
+        lineas_sin_costo=int(sum(u.total_sin_costo for u in unidades)),
         historial=corte.historial,
         consultado_en=consultado,
     )
@@ -587,28 +630,37 @@ async def lineas(sesion: AsyncSession, parametros: ParametrosLista, clave_hmac: 
 # --- Recepciones -------------------------------------------------------------------------------------------------------------
 
 
-def _lista_de_recepciones(parametros: ParametrosLista, clave_hmac: bytes) -> Select[Any]:
+def _lista_de_recepciones(parametros: ParametrosLista, clave_hmac: bytes, buscados: list[UUID] | None) -> Select[Any]:
     """Una fila por recepción de la página, con el total repetido; sin recepciones en la página llega una con `posicion` nula.
 
-    Con búsqueda, las recepciones son las que traen un producto que calza, y de cada una se cuentan y detallan solo esos.
+    Con búsqueda (`buscados`, los productos que calzan), las recepciones son las que traen alguno, y de cada una se cuentan y
+    detallan solo esos.
     """
     sin_busqueda = parametros.model_copy(update={"q": None})
     base = filtrada(select(_RECEPCIONES), sin_busqueda, ESPECIFICACION_RECEPCIONES)
     rl = _RECEPCION_LINEA
-    buscados: Select[Any] | None = None
-    if parametros.q:
-        solo_q = parametros.model_copy(update={"filtros": {}, "desde": {}, "hasta": {}})
-        buscados = filtrada(select(_PRODUCTO.c.id), solo_q, ESPECIFICACION_RECEPCIONES)
-        con_el_producto = select(rl.c.recepcion_id).where(rl.c.producto_id.in_(buscados))
+    if buscados is not None:
+        # Se entra por las líneas de las órdenes, que tienen índice por orden y producto; las líneas recibidas no tienen uno
+        # por producto, y recorrerlas todas tarda segundos.
+        r, oc = _RECEPCION, _ORDEN_COMPRA_LINEA
+        con_el_producto = (
+            select(rl.c.recepcion_id)
+            .select_from(
+                r.join(oc, oc.c.orden_compra_id == r.c.orden_compra_id).join(
+                    rl, and_(rl.c.recepcion_id == r.c.id, rl.c.orden_compra_linea_id == oc.c.id)
+                )
+            )
+            .where(oc.c.producto_id == any_(literal(buscados, ARRAY(Uuid))))
+        )
         base = base.where(_RECEPCIONES.c.recepcion_id.in_(con_el_producto))
-    filtradas = _de_toda_la_fila(base)
+    filtradas = _de_todo_el_filtro(base)
     pagina = _pagina(filtradas, parametros, ESPECIFICACION_RECEPCIONES, clave_hmac)
     # Lo de cada recepción se busca solo para las de la página.
     por_producto = select(rl.c.recepcion_id, rl.c.producto_id, func.sum(rl.c.cantidad).label("cantidad")).where(
         rl.c.recepcion_id.in_(select(pagina.c.recepcion_id))
     )
     if buscados is not None:
-        por_producto = por_producto.where(rl.c.producto_id.in_(buscados))
+        por_producto = por_producto.where(rl.c.producto_id == any_(literal(buscados, ARRAY(Uuid))))
     recibido = por_producto.group_by(rl.c.recepcion_id, rl.c.producto_id).subquery("recibido")
     coincidencias: ColumnElement[Any] = null()
     origen: Any = recibido
@@ -663,7 +715,10 @@ async def recepciones(sesion: AsyncSession, parametros: ParametrosLista, clave_h
     """
     await _comprobar_pedidos(sesion, parametros)
     corte = await _corte(sesion, parametros)
-    juntas = (await sesion.execute(_lista_de_recepciones(parametros, clave_hmac), {"desde": corte.desde})).all()
+    consulta = _productos_buscados(parametros, ESPECIFICACION_RECEPCIONES)
+    buscados = None if consulta is None else list((await sesion.execute(consulta)).scalars())
+    sentencia = _lista_de_recepciones(parametros, clave_hmac, buscados)
+    juntas = (await sesion.execute(sentencia, {"desde": corte.desde})).all()
     filas = [f for f in juntas if f.posicion is not None]
     total = juntas[0]
     return RecepcionesSalida(
