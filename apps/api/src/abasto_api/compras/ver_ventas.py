@@ -156,6 +156,10 @@ class VentaProductoSalida(ModeloSalida):
     huecos: list[Hueco]
     historial: Historial
     frescura: Frescura
+    periodo_desde: date
+    periodo_hasta: date
+    datos_hasta: date | None
+    """Como en la lista: hasta qué día hay ventas en las sucursales elegidas, para avisar el mes en curso."""
 
 
 # --- Parámetros --------------------------------------------------------------------------------------------------------------
@@ -571,6 +575,14 @@ async def _primeras_para_huecos(sesion: AsyncSession, alcance: _Alcance, product
     return primeras
 
 
+async def _datos_hasta(sesion: AsyncSession, alcance: _Alcance) -> date | None:
+    """La última venta visible de las sucursales elegidas, con el mismo cálculo que `datos_hasta` de la lista."""
+    ultimas = [s.ventas_hasta for s in alcance.elegidas if s.ventas_hasta is not None and s.ventas_hasta >= alcance.corte]
+    extremos = await _extremos(sesion, alcance, list(alcance.nombres))
+    ultimas += [e.ultima for e in extremos.values() if e.ultima is not None]
+    return max(ultimas, default=None)
+
+
 def _dias_entre(desde: date, hasta: date) -> Iterable[date]:
     return (desde + timedelta(days=i) for i in range((hasta - desde).days + 1))
 
@@ -873,4 +885,7 @@ async def venta_de_producto(sesion: AsyncSession, hoy: date, parametros: Paramet
         huecos=_huecos(alcance, sin_filas),
         historial=alcance.historial,
         frescura=alcance.frescura,
+        periodo_desde=periodo.desde,
+        periodo_hasta=periodo.ultimo_dia,
+        datos_hasta=await _datos_hasta(sesion, alcance),
     )

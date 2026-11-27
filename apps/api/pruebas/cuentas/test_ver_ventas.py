@@ -429,6 +429,11 @@ def test_el_mes_en_curso_y_los_meses_futuros_salen_incompletos(cuentas: Any, mon
     mundo.cada_dia("A", date(2026, 11, 1), HOY)
     r = mundo.ver(mes_desde="2026-11", mes_hasta="2026-12")
     assert _celdas(r["datos"][0]) == {"2026-11": (23, 0, True), "2026-12": (None, None, True)}
+    # El detalle trae lo mismo que la lista para avisar el mes en curso: el período y hasta cuándo hay ventas.
+    d = mundo.detalle("A", mes_desde="2026-11", mes_hasta="2026-12")
+    claves = ("periodo_desde", "periodo_hasta", "datos_hasta")
+    assert {c: d[c] for c in claves} == {c: r[c] for c in claves}
+    assert d["datos_hasta"] == HOY.isoformat()
 
 
 # --- Lo eliminado, lo inactivo y el plan -----------------------------------------------------------------------------------

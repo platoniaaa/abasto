@@ -7869,6 +7869,8 @@ export interface components {
         VentaProductoSalida: {
             /** Codigo */
             codigo: string;
+            /** Datos Hasta */
+            datos_hasta: string | null;
             /** Descripcion */
             descripcion: string | null;
             /** Devoluciones */
@@ -7885,6 +7887,16 @@ export interface components {
             huecos: components["schemas"]["Hueco"][];
             /** Netas */
             netas: number;
+            /**
+             * Periodo Desde
+             * Format: date
+             */
+            periodo_desde: string;
+            /**
+             * Periodo Hasta
+             * Format: date
+             */
+            periodo_hasta: string;
             /**
              * Producto Id
              * Format: uuid

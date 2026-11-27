@@ -12095,6 +12095,18 @@
             "title": "Codigo",
             "type": "string"
           },
+          "datos_hasta": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datos Hasta"
+          },
           "descripcion": {
             "anyOf": [
               {
@@ -12149,6 +12161,16 @@
             "title": "Netas",
             "type": "number"
           },
+          "periodo_desde": {
+            "format": "date",
+            "title": "Periodo Desde",
+            "type": "string"
+          },
+          "periodo_hasta": {
+            "format": "date",
+            "title": "Periodo Hasta",
+            "type": "string"
+          },
           "producto_id": {
             "format": "uuid",
             "title": "Producto Id",
@@ -12171,7 +12193,10 @@
           "devoluciones_solo_diarias",
           "huecos",
           "historial",
-          "frescura"
+          "frescura",
+          "periodo_desde",
+          "periodo_hasta",
+          "datos_hasta"
         ],
         "title": "VentaProductoSalida",
         "type": "object"
