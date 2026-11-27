@@ -1,48 +1,92 @@
-"""Los fragmentos de SQL del tránsito y de lo que sale en traslado, por producto y sucursal (04 RF-COM-023; 00 §6.2).
+"""Los movimientos del tránsito y de lo que sale en traslado, por producto y sucursal (04 RF-COM-023; 00 §6.2).
 
-Los usan la foto de entrada del cálculo (`servicio._ITEMS`) y la vista de Stock (`ver`), para que no discrepen. Todos son
-subconsultas de una consulta de afuera que nombra `par` a la fila del producto (`par.producto_id`, `par.sucursal_id`). `desde`
-es la expresión de SQL con la fecha desde la que cuenta un movimiento (solo lo posterior), en general la de la última foto de
-stock: nunca un dato de la persona.
+Cada movimiento se define una sola vez y se usa de dos formas, para que la foto de entrada del cálculo (`servicio._ITEMS`) y
+la vista de Stock (`ver`) no discrepen:
+
+- `del_par`: una subconsulta de una consulta de afuera que nombra `par` a la fila del producto (`par.producto_id`,
+  `par.sucursal_id`).
+- `por_par`: una sola agregación por sucursal y producto de las sucursales de `:sucursales`, para unirla a los pares. La usa
+  la vista, porque la subconsulta repetida en cada par no aguanta el tamaño de diseño.
+
+`desde` es la expresión de SQL con la fecha desde la que cuenta un movimiento (solo lo posterior), en general la de la última
+foto de stock: nunca un dato de la persona.
 """
 
+from dataclasses import dataclass
 from typing import Final
 
-SALDO_DE_ORDENES: Final = """coalesce((SELECT sum(l.saldo)
-                       FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
-                      WHERE o.estado IN ('enviada', 'recepcion_parcial') AND l.producto_id = par.producto_id
-                        AND o.sucursal_destino_id = par.sucursal_id), 0)"""
+
+@dataclass(frozen=True)
+class Movimiento:
+    """Una suma de cantidades: de dónde sale, cuáles son su producto y su sucursal, y qué filas cuentan."""
+
+    cantidad: str
+    origen: str
+    producto: str
+    sucursal: str
+    condicion: str
+    """Puede nombrar `{desde}`."""
+
+    def del_par(self, desde: str = "") -> str:
+        """La suma del par `par` de la consulta de afuera; 0 si no hay nada."""
+        return f"""coalesce((SELECT sum({self.cantidad})
+                       FROM {self.origen}
+                      WHERE {self.producto} = par.producto_id AND {self.sucursal} = par.sucursal_id
+                        AND ({self.condicion.format(desde=desde)})), 0)"""  # noqa: S608 -- solo fragmentos fijos del código
+
+    def por_par(self, desde: str = "") -> str:
+        """`SELECT sucursal_id, producto_id, cantidad` con la suma de cada par que tiene algo. Si la fecha depende del par,
+        `desde` la busca con la sucursal y el producto de cada fila (`self.sucursal` y `self.producto`)."""
+        return f"""SELECT {self.sucursal} AS sucursal_id, {self.producto} AS producto_id, sum({self.cantidad}) AS cantidad
+                     FROM {self.origen}
+                    WHERE {self.sucursal} = ANY(CAST(:sucursales AS uuid[]))
+                      AND ({self.condicion.format(desde=desde)})
+                    GROUP BY 1, 2"""  # noqa: S608 -- solo fragmentos fijos del código
+
+
+ORDENES_ABIERTAS: Final = Movimiento(
+    cantidad="l.saldo",
+    origen="abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id",
+    producto="l.producto_id",
+    sucursal="o.sucursal_destino_id",
+    condicion="o.estado IN ('enviada', 'recepcion_parcial')",
+)
 """Lo que falta por llegar de las órdenes enviadas y abiertas."""
 
-TRASLADOS_EN_CAMINO: Final = """coalesce((SELECT sum(CASE WHEN t.estado IN ('aprobado', 'en_preparacion') THEN tl.cantidad_enviada
-                                       ELSE greatest(0, tl.cantidad_enviada - tl.cantidad_recibida) END)
-                         FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
-                        WHERE t.estado IN ('aprobado', 'en_preparacion', 'enviado', 'recibido_parcial')
-                          AND tl.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id), 0)"""
+TRASLADOS_HACIA: Final = Movimiento(
+    cantidad="""CASE WHEN t.estado IN ('aprobado', 'en_preparacion') THEN tl.cantidad_enviada
+                     ELSE greatest(0, tl.cantidad_enviada - tl.cantidad_recibida) END""",
+    origen="abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id",
+    producto="tl.producto_id",
+    sucursal="t.sucursal_destino_id",
+    condicion="t.estado IN ('aprobado', 'en_preparacion', 'enviado', 'recibido_parcial')",
+)
 """Lo aprobado o en preparación hacia la sucursal y el saldo de lo ya enviado."""
 
+RECIBIDO_DE_ORDENES: Final = Movimiento(
+    cantidad="rl.cantidad",
+    origen="abasto.recepcion r JOIN abasto.recepcion_linea rl ON rl.recepcion_id = r.id",
+    producto="rl.producto_id",
+    sucursal="r.sucursal_id",
+    condicion="r.fecha_recepcion > {desde}",
+)
+"""Lo recibido de órdenes después de `desde`."""
 
-def recibido_de_ordenes(desde: str) -> str:
-    """Lo recibido de órdenes después de `desde`."""
-    return f"""coalesce((SELECT sum(rl.cantidad)
-                         FROM abasto.recepcion r JOIN abasto.recepcion_linea rl ON rl.recepcion_id = r.id
-                        WHERE rl.producto_id = par.producto_id AND r.sucursal_id = par.sucursal_id
-                          AND r.fecha_recepcion > {desde}), 0)"""  # noqa: S608 -- `desde` es SQL fijo del código
+RECIBIDO_DE_TRASLADOS: Final = Movimiento(
+    cantidad="tr.cantidad",
+    origen="abasto.traslado_recepcion tr JOIN abasto.traslado t ON t.id = tr.traslado_id",
+    producto="tr.producto_id",
+    sucursal="t.sucursal_destino_id",
+    condicion="tr.fecha_recepcion > {desde}",
+)
+"""Lo recibido de traslados después de `desde`."""
 
-
-def recibido_de_traslados(desde: str) -> str:
-    """Lo recibido de traslados después de `desde`."""
-    return f"""coalesce((SELECT sum(tr.cantidad)
-                         FROM abasto.traslado_recepcion tr JOIN abasto.traslado t ON t.id = tr.traslado_id
-                        WHERE tr.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id
-                          AND tr.fecha_recepcion > {desde}), 0)"""  # noqa: S608 -- `desde` es SQL fijo del código
-
-
-def saliente(desde: str) -> str:
-    """Lo que sale de la sucursal: lo aprobado o en preparación, más lo despachado después de `desde`."""
-    return f"""coalesce((SELECT sum(tl.cantidad_enviada)
-                       FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
-                      WHERE tl.producto_id = par.producto_id AND t.sucursal_origen_id = par.sucursal_id
-                        AND (t.estado IN ('aprobado', 'en_preparacion')
-                             OR (t.estado IN ('enviado', 'recibido_parcial', 'recibido')
-                                 AND t.fecha_envio > {desde}))), 0)"""  # noqa: S608 -- `desde` es SQL fijo del código
+SALIENTE: Final = Movimiento(
+    cantidad="tl.cantidad_enviada",
+    origen="abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id",
+    producto="tl.producto_id",
+    sucursal="t.sucursal_origen_id",
+    condicion="""t.estado IN ('aprobado', 'en_preparacion')
+                 OR (t.estado IN ('enviado', 'recibido_parcial', 'recibido') AND t.fecha_envio > {desde})""",
+)
+"""Lo que sale de la sucursal: lo aprobado o en preparación, más lo despachado después de `desde`."""

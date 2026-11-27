@@ -86,48 +86,75 @@ class StockSalida(RespuestaLista[FilaStock]):
     fecha_calculo: date | None
 
 
-# Un producto en una sucursal es una fila si tiene alguna venta o foto de stock: los mismos pares de `servicio._ITEMS`.
-_CON_DATOS: Final = """(EXISTS (SELECT 1 FROM abasto.venta v WHERE v.producto_id = p.id AND v.sucursal_id = s.id)
-            OR EXISTS (SELECT 1 FROM abasto.foto_stock fs WHERE fs.producto_id = p.id AND fs.sucursal_id = s.id))"""
+# Un producto en una sucursal es una fila si tiene alguna venta o foto de stock: los mismos pares de `servicio._ITEMS`. Se
+# pregunta con subconsultas de un valor y no con `EXISTS`: con `EXISTS` el planificador puede preferir leer una vez toda la
+# tabla de ventas, y con RLS eso tarda segundos.
+_CON_DATOS: Final = """((SELECT true FROM abasto.foto_stock fs WHERE fs.producto_id = p.id AND fs.sucursal_id = s.id LIMIT 1)
+             IS NOT NULL
+            OR (SELECT true FROM abasto.venta v WHERE v.producto_id = p.id AND v.sucursal_id = s.id LIMIT 1) IS NOT NULL)"""
 
-_DESDE_LA_FOTO: Final = "coalesce(f.fecha_datos, '-infinity'::date)"
-# Sin foto ningún despacho es posterior a ella: solo sale lo aprobado o en preparación.
-_DESPACHADO_DESDE_LA_FOTO: Final = "coalesce(f.fecha_datos, 'infinity'::date)"
 
-# La última foto se busca par por par, por índice. `reservado` sigue la regla de `motor_entrada._comprometidos` con corte hoy.
+def _desde_la_foto(movimiento: transito.Movimiento, sin_foto: str = "NULL") -> str:
+    """La suma por par de lo posterior a la última foto del par; `sin_foto` es la fecha desde la que cuenta si no tiene.
+
+    La foto se busca por índice en cada línea del movimiento y no uniendo con los pares: con RLS el planificador estima muy
+    pocas filas y esa unión terminaba comparando todas las líneas con todos los pares.
+    """
+    foto = f"""(SELECT max(uf.fecha_datos) FROM abasto.foto_stock uf
+                  WHERE uf.sucursal_id = {movimiento.sucursal} AND uf.producto_id = {movimiento.producto})"""  # noqa: S608
+    return movimiento.por_par(f"coalesce({foto}, CAST({sin_foto} AS date))")
+
+
+# Cada movimiento del tránsito se suma una sola vez para todas las sucursales pedidas, con las definiciones de `transito`, y
+# se une a los pares: como subconsulta repetida en cada par, el costo crece como pares por recepciones. Sin foto ningún
+# despacho es posterior a ella (solo sale lo aprobado o en preparación) y lo recibido no se muestra.
+_MOVIMIENTOS: Final = " UNION ALL ".join(
+    f"SELECT sucursal_id, producto_id, {columnas} FROM ({consulta}) m"  # noqa: S608 -- solo fragmentos fijos del código
+    for columnas, consulta in (
+        ("cantidad AS en_camino, 0 AS recibido, 0 AS sale", transito.ORDENES_ABIERTAS.por_par()),
+        ("cantidad, 0, 0", transito.TRASLADOS_HACIA.por_par()),
+        ("0, cantidad, 0", _desde_la_foto(transito.RECIBIDO_DE_ORDENES)),
+        ("0, cantidad, 0", _desde_la_foto(transito.RECIBIDO_DE_TRASLADOS)),
+        ("0, 0, cantidad", _desde_la_foto(transito.SALIENTE, "'infinity'")),
+    )
+)
+
+# `actual` es cada par con su última foto, buscada por índice. `reservado` sigue la regla de `motor_entrada._comprometidos`
+# con corte hoy.
 _FILAS_DE_STOCK: Final = f"""
     WITH elegidas AS (
         SELECT * FROM unnest(CAST(:sucursales AS uuid[]), CAST(:nombres AS text[]), CAST(:ultimas AS date[]),
                              CAST(:cortes AS date[])) AS s(id, nombre, ultima_carga, corte)
-    ), par AS (
+    ), actual AS MATERIALIZED (
         SELECT p.id AS producto_id, p.codigo, p.descripcion, p.unidad_base AS unidad, s.id AS sucursal_id,
-               s.nombre AS sucursal, s.ultima_carga, s.corte
+               s.nombre AS sucursal, s.ultima_carga, s.corte, f.stock_fisico AS stock, f.fecha_datos AS fecha_stock
           FROM abasto.producto p CROSS JOIN elegidas s
+          LEFT JOIN LATERAL (
+              SELECT fs.stock_fisico, fs.fecha_datos FROM abasto.foto_stock fs
+               WHERE fs.sucursal_id = s.id AND fs.producto_id = p.id
+               ORDER BY fs.fecha_datos DESC LIMIT 1
+          ) f ON true
          WHERE p.eliminado_en IS NULL AND {_CON_DATOS}
+    ), movimiento AS MATERIALIZED (
+        SELECT sucursal_id, producto_id, sum(en_camino) AS en_camino, sum(recibido) AS recibido, sum(sale) AS sale
+          FROM ({_MOVIMIENTOS}) t
+         GROUP BY sucursal_id, producto_id
     )
     SELECT concat(par.producto_id, ':', par.sucursal_id) AS fila_id, par.producto_id, par.codigo, par.descripcion, par.unidad,
-           par.sucursal_id, par.sucursal, f.stock_fisico AS stock, f.fecha_datos AS fecha_stock,
+           par.sucursal_id, par.sucursal, par.stock, par.fecha_stock,
            r.cantidad AS reservado, r.fecha_datos AS reservado_fecha,
-           {transito.SALDO_DE_ORDENES}
-           + {transito.TRASLADOS_EN_CAMINO} AS en_camino,
-           CASE WHEN f.fecha_datos IS NOT NULL THEN
-               {transito.recibido_de_ordenes(_DESDE_LA_FOTO)}
-               + {transito.recibido_de_traslados(_DESDE_LA_FOTO)}
-           END AS recibido_despues,
-           {transito.saliente(_DESPACHADO_DESDE_LA_FOTO)} AS sale_en_traslado,
-           coalesce(f.fecha_datos < par.ultima_carga, false) AS no_vino_en_ultima_carga,
-           coalesce(f.fecha_datos <= par.corte, false) AS atrasado,
+           coalesce(m.en_camino, 0) AS en_camino,
+           CASE WHEN par.fecha_stock IS NOT NULL THEN coalesce(m.recibido, 0) END AS recibido_despues,
+           coalesce(m.sale, 0) AS sale_en_traslado,
+           coalesce(par.fecha_stock < par.ultima_carga, false) AS no_vino_en_ultima_carga,
+           coalesce(par.fecha_stock <= par.corte, false) AS atrasado,
            EXISTS (SELECT 1 FROM abasto.venta v
                     WHERE v.sucursal_id = par.sucursal_id AND v.producto_id = par.producto_id
-                      AND v.fecha > f.fecha_datos) AS con_ventas_posteriores,
+                      AND v.fecha > par.fecha_stock) AS con_ventas_posteriores,
            coalesce(par.descripcion, '') AS orden_descripcion,
-           coalesce(f.fecha_datos, DATE '0001-01-01') AS orden_fecha
-      FROM par
-      LEFT JOIN LATERAL (
-          SELECT fs.stock_fisico, fs.fecha_datos FROM abasto.foto_stock fs
-           WHERE fs.sucursal_id = par.sucursal_id AND fs.producto_id = par.producto_id
-           ORDER BY fs.fecha_datos DESC LIMIT 1
-      ) f ON true
+           coalesce(par.fecha_stock, DATE '0001-01-01') AS orden_fecha
+      FROM actual par
+      LEFT JOIN movimiento m ON m.sucursal_id = par.sucursal_id AND m.producto_id = par.producto_id
       LEFT JOIN LATERAL (
           SELECT c.cantidad, c.fecha_datos FROM abasto.comprometido c
            WHERE c.sucursal_id = par.sucursal_id AND c.producto_id = par.producto_id AND c.fecha_datos <= :hoy

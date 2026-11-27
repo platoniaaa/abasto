@@ -44,6 +44,8 @@ MIN_LARGO_BUSQUEDA = 2
 
 _PARAMETROS_PROPIOS = ("limite", "cursor", "orden", "q")
 _ESCAPE_ILIKE = "\\"
+_BYTE_NULO = chr(0)
+"""PostgreSQL no lo admite en un texto: sin rechazarlo aquí, la consulta falla con un 500."""
 
 
 @dataclass(frozen=True)
@@ -194,6 +196,8 @@ def leer_parametros(
         q = consulta["q"].strip()
         if len(q) < MIN_LARGO_BUSQUEDA:
             errores.append(_invalido("q", CodigoCampo.FUERA_DE_RANGO))
+        elif _BYTE_NULO in q:
+            errores.append(_invalido("q", CodigoCampo.FORMATO_INVALIDO))
 
     filtros: dict[str, list[str]] = {}
     for nombre, columna in especificacion.filtros.items():
@@ -234,7 +238,7 @@ def leer_parametros(
 def _hay_valor_invalido(columna: ColumnElement[Any], valores: Sequence[str]) -> bool:
     try:
         for valor in valores:
-            if valor == "":
+            if valor == "" or _BYTE_NULO in valor:
                 return True
             _convertir(columna, valor)
     except ValueError:

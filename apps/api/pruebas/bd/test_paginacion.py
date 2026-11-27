@@ -198,6 +198,8 @@ async def test_fila_nueva_entre_paginas_no_repite(lista) -> None:
         ({"creado_en_desde": "ayer"}, "creado_en_desde", "FORMATO_INVALIDO"),
         ({"creado_en_hasta": "2026-07-01T12:00:00"}, "creado_en_hasta", "FORMATO_INVALIDO"),
         ({"nombre": ""}, "nombre", "FORMATO_INVALIDO"),
+        ({"q": "a\x00b"}, "q", "FORMATO_INVALIDO"),
+        ({"nombre": "a\x00b"}, "nombre", "FORMATO_INVALIDO"),
     ],
 )
 def test_parametros_invalidos(especificacion, consulta, campo, codigo) -> None:

@@ -784,14 +784,14 @@ _ITEMS = text(
            p.costo_unitario_clp AS costo,
            -- Tránsito (04 RF-COM-023): el saldo de las OC enviadas y abiertas, más lo recibido después de la última foto de
            -- stock, que esa foto todavía no cuenta. Lo recibido antes de la foto ya está en el stock.
-           {transito.SALDO_DE_ORDENES}
-           + {transito.recibido_de_ordenes(_DESDE_LA_FOTO)}
+           {transito.ORDENES_ABIERTAS.del_par()}
+           + {transito.RECIBIDO_DE_ORDENES.del_par(_DESDE_LA_FOTO)}
            -- Traslados (00 §6.2, decisión del 18-11-2026): lo aprobado que todavía no sale y el saldo de lo enviado vienen
            -- en camino al destino, más lo recibido después de la última foto.
-           + {transito.TRASLADOS_EN_CAMINO}
-           + {transito.recibido_de_traslados(_DESDE_LA_FOTO)} AS transito,
+           + {transito.TRASLADOS_HACIA.del_par()}
+           + {transito.RECIBIDO_DE_TRASLADOS.del_par(_DESDE_LA_FOTO)} AS transito,
            -- Y salen del origen: lo aprobado queda comprometido, y lo despachado después de la última foto todavía está en ella.
-           {transito.saliente(_DESDE_LA_FOTO)} AS saliente
+           {transito.SALIENTE.del_par(_DESDE_LA_FOTO)} AS saliente
       FROM pares par
       JOIN abasto.producto p ON p.id = par.producto_id AND p.eliminado_en IS NULL
       JOIN abasto.sucursal s ON s.id = par.sucursal_id AND s.activa AND s.eliminado_en IS NULL

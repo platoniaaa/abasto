@@ -12,11 +12,12 @@ from uuid import UUID, uuid4
 
 import pytest
 from openpyxl import Workbook
+from sqlalchemy import text
 
 from abasto_api.bd import adaptador
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.compras import frescura as modulo_frescura
-from abasto_api.compras import motor_entrada, servicio
+from abasto_api.compras import motor_entrada, servicio, ver
 
 RUTA = "/api/v1/stock"
 MAR, MIE, JUE, VIE, SAB, DOM, LUN = (date(2026, 11, n) for n in (17, 18, 19, 20, 21, 22, 23))
@@ -569,6 +570,8 @@ def test_cada_filtro_y_sus_combinaciones(cuentas: Any, monkeypatch: pytest.Monke
     assert codigos(q="v1") == en_las_dos("V1")  # por código
     assert codigos(q="cable", situacion="cero", sucursal_id=str(mundo.centro)) == [("C0", "Centro")]
     assert codigos(q="no está") == []
+    nulo = cuentas.cliente.get(RUTA, params={"q": "a\x00b"}, headers=mundo.cab)
+    assert (nulo.status_code, nulo.json()["error"]["codigo"]) == (422, "VALIDACION")
     assert codigos(sucursal_id=f"{norte},{mundo.centro}") == codigos()
 
     solo = mundo.ver(sucursal_id=str(norte), situacion="negativo")
@@ -737,3 +740,48 @@ def test_una_carga_a_mitad_de_la_solicitud_no_descuadra_filas_y_totales(cuentas:
     assert (r["totales"]["filas"], r["totales"]["por_unidad"][0]["stock"]) == (1, 5)
     assert r["frescura"]["sucursales"][0]["stock_fecha"] == VIE.isoformat()
     assert mundo.ver()["totales"]["por_unidad"][0]["stock"] == 110
+
+
+def _nodos(plan: dict[str, Any]) -> list[dict[str, Any]]:
+    return [plan, *(n for hijo in plan.get("Plans", []) for n in _nodos(hijo))]
+
+
+@pytest.mark.bd
+def test_el_costo_de_los_movimientos_y_de_las_ventas_no_crece_con_los_pares(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Con 200 pares y pocos movimientos, ninguna lectura de órdenes, recepciones o traslados se repite una vez por par, y las
+    ventas se buscan producto por producto en vez de leer la tabla entera."""
+    codigos = tuple(f"P{i:03d}" for i in range(200))
+    mundo = _Mundo(cuentas, monkeypatch, "costo", codigos)
+    norte = mundo.sucursal("norte", "Norte")
+    cuentas.ejecutar(
+        "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad) "
+        "SELECT empresa_id, %(s)s, id, CAST(%(f)s AS date) - d, 1 FROM abasto.producto, generate_series(0, 19) d "
+        "WHERE empresa_id = %(e)s",
+        e=mundo.empresa,
+        s=mundo.centro,
+        f=VIE,
+    )
+    mundo.stock("P000", VIE)
+    parcial = mundo.orden("P000", 50)
+    mundo.recepcion(parcial, "P000", SAB, 7)
+    mundo.traslado("P000", norte, mundo.centro, ("aprobado", "enviado", "recibido_parcial"), 20, 8, SAB, recepciones=((SAB, 8),))
+    cuentas.ejecutar("ANALYZE")
+    valores = {"sucursales": [mundo.centro], "nombres": ["Centro"], "ultimas": [VIE], "cortes": [JUE], "hoy": LUN}
+
+    async def explicar(sesion: Any) -> Any:
+        consulta = text("EXPLAIN (ANALYZE, FORMAT JSON) " + ver._FILAS_DE_STOCK)  # noqa: SLF001 -- el plan de la vista
+        return (await sesion.execute(consulta, valores)).scalar_one()
+
+    nodos = _nodos(mundo.en_sesion(explicar)[0]["Plan"])
+    assert nodos[0]["Actual Rows"] == 200
+    movimientos = ("orden_compra", "recepcion", "traslado")
+    repetidas = {
+        (n["Relation Name"], n["Actual Loops"])
+        for n in nodos
+        if n.get("Relation Name", "").startswith(movimientos) and n["Actual Loops"] > 10
+    }
+    assert not repetidas
+    de_ventas = [n for n in nodos if n.get("Relation Name") == "venta" and n["Actual Loops"]]
+    assert de_ventas and all("producto_id" in n.get("Index Cond", "") for n in de_ventas), de_ventas
