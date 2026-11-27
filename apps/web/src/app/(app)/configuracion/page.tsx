@@ -4,17 +4,19 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { CamposIdentidad } from "../../../componentes/datos/CamposIdentidad";
 import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { enlaceDeInvitacionLocal } from "../../../lib/buzon_local";
 import { diaEnSantiago, fecha } from "../../../lib/formato";
 import { esRolAdministrador, rolConSucursales } from "../../../lib/permisos";
+import { REGIONES, esCodigoRegion } from "../../../lib/regiones";
 import { puedo } from "../../../lib/rol";
 import { PasoWhatsapp } from "../abastin/PasoWhatsapp";
 import { cambiarEstadoSucursal, cancelarInvitacion, devolverAcceso, editarSucursal, quitarPersona, reenviarInvitacion } from "./acciones_equipo";
 
 type Empresa = { revision: number; nombre_fantasia: string; razon_social: string | null; rut: string | null; rubro: string | null };
-type Sucursal = { id: string; revision: number; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean; rol: string };
+type Sucursal = { id: string; revision: number; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean; rol: string; region_codigo: string | null };
 type Sucursales = { datos: Sucursal[]; uso_sucursales: number | null; limite_sucursales: number | null };
 type Membresia = { id: string; revision: number; usuario: { nombre: string | null; correo: string }; rol: string; estado: string };
 type Invitacion = {
@@ -31,6 +33,9 @@ type Invitacion = {
 
 const CORREO: Record<string, string> = { enviado: "Correo enviado", pendiente: "Correo por enviar", fallido: "No se pudo enviar el correo" };
 const AVISO_BODEGA = "Sin bodega central, la lógica de red se apaga desde el próximo cálculo.";
+
+const ROL_SUCURSAL: Record<string, string> = { sucursal: "Sucursal", bodega_central: "Bodega central" };
+const nombreRegion = (codigo: string | null) => (codigo === null ? "Sin región" : esCodigoRegion(codigo) ? REGIONES[codigo] : codigo);
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
 
@@ -103,6 +108,7 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
     sesionActual(),
   ]);
   const miCorreo = sesion?.correo.toLowerCase() ?? null;
+  const segundaClave = sesion?.segundaClave ?? false;
   const [e, s, m, i] = await Promise.all([
     llamarApi<Empresa>("/api/v1/empresa"),
     llamarApi<Sucursales>("/api/v1/sucursales"),
@@ -166,12 +172,22 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
               {s.datos.datos.map((x) => (
                 <li className="fila-dato" key={x.id}>
                   <span>
-                    {x.nombre} <span className="cod">{x.codigo}</span>{x.rol === "bodega_central" && <span className="chip neutro"> Bodega central</span>}
+                    {x.nombre} <span className="cod">{x.codigo}</span>
+                    <div className="sec">
+                      {ROL_SUCURSAL[x.rol] ?? x.rol} · {nombreRegion(x.region_codigo)} · {x.vende_al_publico ? "Vende al público" : "No vende al público"}
+                    </div>
                     {gestionaSucursales && (
                       <details className="ayuda">
                         <summary>Editar</summary>
                         <form className="filtros" action={editarSucursal.bind(null, x.id, x.revision)}>
                           <div className="campo"><label htmlFor={`suc-nombre-${x.id}`}>Nombre</label><input id={`suc-nombre-${x.id}`} name="nombre" type="text" required minLength={2} maxLength={80} defaultValue={x.nombre} /></div>
+                          <div className="campo">
+                            <label htmlFor={`suc-region-${x.id}`}>Región</label>
+                            <select id={`suc-region-${x.id}`} name="region_codigo" defaultValue={x.region_codigo ?? ""}>
+                              <option value="">Sin región</option>
+                              {Object.entries(REGIONES).map(([codigo, nombre]) => <option key={codigo} value={codigo}>{nombre}</option>)}
+                            </select>
+                          </div>
                           <label className="check"><input type="checkbox" name="vende_al_publico" value="si" defaultChecked={x.vende_al_publico} /> Vende al público</label>
                           <button className="btn sec2 peq" type="submit">Guardar</button>
                         </form>
@@ -220,6 +236,8 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
                 {gestionaUsuarios && x.estado === "desactivada" && (
                   <form className="acciones-fila" action={devolverAcceso.bind(null, x.id, x.revision, x.usuario.nombre ?? x.usuario.correo)}>
                     <span className="chip gris">Sin acceso</span>
+                    {/* Devolver el acceso a un Administrador pide confirmar que eres tú (RF-PLAT-034.CA4). */}
+                    {esRolAdministrador(x.rol) && <CamposIdentidad id={`devolver-${x.id}`} segundaClave={segundaClave} />}
                     <button className="btn sec2 peq" type="submit">Devolver el acceso</button>
                   </form>
                 )}

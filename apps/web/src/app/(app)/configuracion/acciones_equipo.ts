@@ -8,6 +8,8 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
+import { confirmarIdentidad } from "../../../lib/auth/confirmar";
+import { esCodigoRegion } from "../../../lib/regiones";
 
 const SIN_CONFIRMAR = "Marca la casilla para confirmar.";
 
@@ -26,8 +28,11 @@ export async function quitarPersona(id: string, revision: number, nombre: string
   volver(undefined, `${nombre} ya no tiene acceso a la empresa. Lo que hizo sigue con su nombre.`);
 }
 
-export async function devolverAcceso(id: string, revision: number, nombre: string) {
-  // La de un Administrador pide reautenticación en la API (RF-PLAT-034.CA4); si falta, se muestra su mensaje.
+export async function devolverAcceso(id: string, revision: number, nombre: string, datos: FormData) {
+  // La de un Administrador pide reautenticación (RF-PLAT-034.CA4; 06 RF-SEG-012): la pantalla pide la contraseña o el código de
+  // la segunda clave y se confirma antes de llamar a la API, que la vuelve a exigir. Vacío no confirma nada (la API dirá si falta).
+  const identidad = await confirmarIdentidad(datos);
+  if (identidad !== null) volver(identidad);
   const r = await llamarApi(`/api/v1/membresias/${id}/activar`, { metodo: "POST", revision, idempotencia: randomUUID() });
   if (!r.ok) volver(r.error.mensaje);
   volver(undefined, `${nombre} volvió a tener acceso a la empresa.`);
@@ -50,8 +55,11 @@ export async function cancelarInvitacion(id: string, revision: number, correo: s
 export async function editarSucursal(id: string, revision: number, datos: FormData) {
   const nombre = String(datos.get("nombre") ?? "").trim();
   if (nombre.length < 2 || nombre.length > 80) volver("El nombre de la sucursal debe tener entre 2 y 80 caracteres.");
+  // Región vacía la limpia (la API acepta null); solo una de las 16 de Chile (RF-PLAT-020.CA2 y CA6).
+  const region = String(datos.get("region_codigo") ?? "");
+  if (region !== "" && !esCodigoRegion(region)) volver("Elige una de las regiones de Chile de la lista.");
   // El código no se cambia aquí: pide confirmación aparte y lo usan las cargas (T11-5).
-  const cuerpo = { nombre, vende_al_publico: datos.get("vende_al_publico") === "si" };
+  const cuerpo = { nombre, region_codigo: region === "" ? null : region, vende_al_publico: datos.get("vende_al_publico") === "si" };
   const r = await llamarApi(`/api/v1/sucursales/${id}`, { metodo: "PATCH", revision, cuerpo });
   if (!r.ok) volver(r.error.campos?.[0]?.mensaje ?? r.error.mensaje);
   volver(undefined, "Guardé los datos de la sucursal.");

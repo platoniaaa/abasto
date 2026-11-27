@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ llamarApi: vi.fn() }));
+const m = vi.hoisted(() => ({ llamarApi: vi.fn(), confirmar: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   redirect: (ruta: string) => {
@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("../../../lib/api", () => ({ llamarApi: m.llamarApi }));
+vi.mock("../../../lib/auth/confirmar", () => ({ confirmarIdentidad: m.confirmar }));
 
 import { cambiarEstadoSucursal, cancelarInvitacion, devolverAcceso, editarSucursal, quitarPersona, reenviarInvitacion } from "./acciones_equipo";
 
@@ -22,6 +23,7 @@ const CON_CLAVE = { metodo: "POST", revision: 3, idempotencia: expect.any(String
 beforeEach(() => {
   vi.resetAllMocks();
   m.llamarApi.mockResolvedValue({ ok: true, datos: {} });
+  m.confirmar.mockResolvedValue(null);
 });
 
 describe("quitar a una persona de la empresa (RF-PLAT-034)", () => {
@@ -42,9 +44,23 @@ describe("quitar a una persona de la empresa (RF-PLAT-034)", () => {
     await expect(quitarPersona("m1", 3, "Ana", CONFIRMADO())).rejects.toThrow("?error=Tu empresa necesita al menos un Administrador activo.");
   });
 
-  test("CA4 · devolver el acceso usa activar con revisión e idempotencia", async () => {
-    await expect(devolverAcceso("m3", 3, "Carla")).rejects.toThrow("?ok=Carla volvió a tener acceso a la empresa.");
+  test("CA4 · devolver el acceso confirma la identidad y usa activar con revisión e idempotencia", async () => {
+    const datos = formulario({ contrasena: "clave-de-prueba" });
+    await expect(devolverAcceso("m3", 3, "Carla", datos)).rejects.toThrow("?ok=Carla volvió a tener acceso a la empresa.");
+    expect(m.confirmar).toHaveBeenCalledWith(datos);
     expect(m.llamarApi).toHaveBeenCalledWith("/api/v1/membresias/m3/activar", CON_CLAVE);
+    expect(m.confirmar.mock.invocationCallOrder[0]).toBeLessThan(m.llamarApi.mock.invocationCallOrder[0]!);
+  });
+
+  test("CA4 · si la contraseña o el código no sirven, no llama a la API y muestra el motivo", async () => {
+    m.confirmar.mockResolvedValue("La contraseña no es correcta.");
+    await expect(devolverAcceso("m1", 3, "Ana", formulario({ contrasena: "mala" }))).rejects.toThrow("?error=La contraseña no es correcta.");
+    expect(m.llamarApi).not.toHaveBeenCalled();
+  });
+
+  test("CA4 · sin reautenticación vigente se muestra el mensaje de la API", async () => {
+    m.llamarApi.mockResolvedValue({ ok: false, error: { codigo: "REAUTENTICACION_REQUERIDA", mensaje: "Vuelve a escribir tu contraseña para confirmar esta acción." } });
+    await expect(devolverAcceso("m1", 3, "Ana", formulario())).rejects.toThrow("?error=Vuelve a escribir tu contraseña");
   });
 });
 
@@ -72,9 +88,30 @@ describe("invitaciones pendientes (RF-PLAT-032)", () => {
 describe("editar sucursales (RF-PLAT-021 y RF-PLAT-022)", () => {
   test("guarda nombre y si vende al público, nunca el código", async () => {
     await expect(editarSucursal("s1", 2, formulario({ nombre: "  Centro Sur ", vende_al_publico: "si" }))).rejects.toThrow("?ok=Guardé");
-    expect(m.llamarApi).toHaveBeenCalledWith("/api/v1/sucursales/s1", { metodo: "PATCH", revision: 2, cuerpo: { nombre: "Centro Sur", vende_al_publico: true } });
+    expect(m.llamarApi).toHaveBeenCalledWith("/api/v1/sucursales/s1", {
+      metodo: "PATCH",
+      revision: 2,
+      cuerpo: { nombre: "Centro Sur", region_codigo: null, vende_al_publico: true },
+    });
     await expect(editarSucursal("s1", 2, formulario({ nombre: "Centro" }))).rejects.toThrow("?ok=");
-    expect(m.llamarApi).toHaveBeenLastCalledWith("/api/v1/sucursales/s1", { metodo: "PATCH", revision: 2, cuerpo: { nombre: "Centro", vende_al_publico: false } });
+    expect(m.llamarApi).toHaveBeenLastCalledWith("/api/v1/sucursales/s1", {
+      metodo: "PATCH",
+      revision: 2,
+      cuerpo: { nombre: "Centro", region_codigo: null, vende_al_publico: false },
+    });
+  });
+
+  test("RF-PLAT-020.CA6 · cambia la región; una que no es de Chile no llama a la API", async () => {
+    await expect(editarSucursal("s1", 2, formulario({ nombre: "Centro", region_codigo: "CL-BI" }))).rejects.toThrow("?ok=Guardé");
+    expect(m.llamarApi).toHaveBeenCalledWith("/api/v1/sucursales/s1", {
+      metodo: "PATCH",
+      revision: 2,
+      cuerpo: { nombre: "Centro", region_codigo: "CL-BI", vende_al_publico: false },
+    });
+    m.llamarApi.mockClear();
+    await expect(editarSucursal("s1", 2, formulario({ nombre: "Centro", region_codigo: "XX-ZZ" }))).rejects.toThrow("?error=Elige una de las regiones");
+    await expect(editarSucursal("s1", 2, formulario({ nombre: "Centro", region_codigo: "toString" }))).rejects.toThrow("?error=Elige una de las regiones");
+    expect(m.llamarApi).not.toHaveBeenCalled();
   });
 
   test("un nombre corto no llama a la API", async () => {

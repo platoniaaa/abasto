@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const llamarApi = vi.fn();
 vi.mock("../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llamarApi(...args) }));
-vi.mock("../../../lib/auth/sesion", () => ({ sesionActual: async () => ({ correo: "ana@ejemplo.cl" }) }));
+const sesion = vi.hoisted(() => ({ segundaClave: false }));
+vi.mock("../../../lib/auth/sesion", () => ({ sesionActual: async () => ({ correo: "ana@ejemplo.cl", segundaClave: sesion.segundaClave }) }));
 const permiso = vi.hoisted(() => ({ gestiona: true }));
 vi.mock("../../../lib/rol", () => ({ puedo: async (accion: string) => permiso.gestiona && (accion.startsWith("usuarios") || accion.startsWith("sucursales")) }));
 vi.mock("../../../lib/buzon_local", () => ({ enlaceDeInvitacionLocal: async () => null }));
@@ -16,7 +17,7 @@ const EMPRESA = { revision: 1, nombre_fantasia: "Ferretería Demo", razon_social
 const SUCURSALES = {
   datos: [
     { id: "s1", revision: 2, codigo: "centro", nombre: "Centro", activa: true, vende_al_publico: true, rol: "sucursal", region_codigo: null },
-    { id: "s2", revision: 1, codigo: "bodega", nombre: "Bodega", activa: true, vende_al_publico: false, rol: "bodega_central", region_codigo: null },
+    { id: "s2", revision: 1, codigo: "bodega", nombre: "Bodega", activa: true, vende_al_publico: false, rol: "bodega_central", region_codigo: "CL-BI" },
     { id: "s3", revision: 4, codigo: "norte", nombre: "Norte", activa: false, vende_al_publico: true, rol: "sucursal", region_codigo: null },
   ],
   uso_sucursales: 2,
@@ -35,6 +36,7 @@ const MEMBRESIAS = {
     persona("m1", "Ana", "ana@ejemplo.cl", "administrador"),
     persona("m2", "Beto", "beto@ejemplo.cl", "comprador"),
     persona("m3", "Carla", "carla@ejemplo.cl", "comprador", "desactivada"),
+    persona("m4", "Fede", "fede@ejemplo.cl", "administrador", "desactivada"),
   ],
 };
 const INVITACIONES = {
@@ -68,6 +70,7 @@ describe("/configuracion: gestión del equipo y las sucursales", () => {
   beforeEach(() => {
     llamarApi.mockReset();
     permiso.gestiona = true;
+    sesion.segundaClave = false;
   });
 
   it("ofrece quitar a los demás, nunca a uno mismo, y devolver el acceso a quien no lo tiene", async () => {
@@ -75,8 +78,29 @@ describe("/configuracion: gestión del equipo y las sucursales", () => {
     expect(html.match(/Quitar de la empresa/g)).toHaveLength(1); // solo Beto: Ana es la sesión y Carla ya no tiene acceso
     expect(html).toContain("Confirmo que Beto deja de entrar a esta empresa.");
     expect(html).toContain("Sin acceso");
-    expect(html).toContain("Devolver el acceso");
+    expect(html.match(/Devolver el acceso/g)).toHaveLength(2);
     expect(html).not.toMatch(/Borrar|Eliminar usuario/);
+  });
+
+  it("RF-PLAT-034.CA4 · devolver el acceso a un Administrador pide la contraseña, o el código si tiene segunda clave", async () => {
+    let html = await pagina();
+    // Solo el formulario de Fede (Administrador) la pide; el de Carla (Compradora) no.
+    expect(html.match(/name="contrasena"/g)).toHaveLength(1);
+    expect(html).toContain('id="devolver-m4-clave"');
+    expect(html).not.toContain("devolver-m3");
+    sesion.segundaClave = true;
+    html = await pagina();
+    expect(html).not.toContain('name="contrasena"');
+    expect(html.match(/name="codigo_2fa"/g)).toHaveLength(1);
+  });
+
+  it("RF-PLAT-020.CA1 · cada sucursal muestra su rol, región y si vende al público; CA6 · la región se edita", async () => {
+    const html = await pagina();
+    expect(html).toContain("Sucursal · Sin región · Vende al público");
+    expect(html).toContain("Bodega central · Biobío · No vende al público");
+    expect(html.match(/name="region_codigo"/g)).toHaveLength(3);
+    expect(html.match(/<option value="CL-[A-Z]+"/g)).toHaveLength(16 * 3);
+    expect(html).toMatch(/<option value="CL-BI" selected="">Biobío<\/option>/);
   });
 
   it("muestra las invitaciones pendientes con quién invitó, vencimiento, estado del correo, reenviar y cancelar", async () => {
