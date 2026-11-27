@@ -548,6 +548,29 @@ def test_doce_meses_si_trece_no_y_los_parametros_malos_se_rechazan(cuentas: Any,
 
 
 @pytest.mark.bd
+def test_con_varias_sucursales_se_muestran_hasta_6_meses_y_se_avisa(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """T12: la medición a escala no llega a la meta con 10 sucursales y 12 meses; se recorta a los últimos 6 y se avisa."""
+    mundo = _Mundo(cuentas, monkeypatch, "variassuc", ("A",))
+    norte = mundo.sucursal("norte", "Norte")
+    mundo.venta("A", date(2025, 12, 1), 2)
+    mundo.venta("A", date(2026, 11, 2), 3, norte)
+    una = mundo.ver(mes_desde="2025-12", mes_hasta="2026-11", sucursal_id=str(mundo.centro))
+    assert len(una["datos"][0]["meses"]) == 12
+    assert una["aviso_periodo"] is None
+    varias = mundo.ver(mes_desde="2025-12", mes_hasta="2026-11")
+    assert (varias["periodo_desde"], varias["periodo_hasta"]) == ("2026-06-01", "2026-11-30")
+    assert len(varias["datos"][0]["meses"]) == 6
+    assert varias["datos"][0]["netas"] == 3
+    assert varias["aviso_periodo"] == (
+        "Con varias sucursales se muestran hasta 6 meses: de junio 2026 a noviembre 2026. "
+        "Para ver hasta 12 meses, elige una sucursal."
+    )
+    seis = mundo.ver(mes_desde="2026-06", mes_hasta="2026-11")
+    assert (seis["periodo_desde"], seis["aviso_periodo"]) == ("2026-06-01", None)
+    assert mundo.ver(mes_desde="2025-12", mes_hasta="2026-11", sucursal_id=f"{mundo.centro},{norte}")["aviso_periodo"]
+
+
+@pytest.mark.bd
 def test_producto_sin_ventas_en_el_periodo_y_empresa_sin_ventas(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     mundo = _Mundo(cuentas, monkeypatch, "vacias", ("A",))
     r = mundo.ver()

@@ -12203,6 +12203,17 @@
       },
       "VentasSalida": {
         "properties": {
+          "aviso_periodo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso Periodo"
+          },
           "datos": {
             "items": {
               "$ref": "#/components/schemas/FilaVentas"
@@ -12291,7 +12302,8 @@
           "huecos",
           "hay_mensuales",
           "historial",
-          "frescura"
+          "frescura",
+          "aviso_periodo"
         ],
         "title": "VentasSalida",
         "type": "object"

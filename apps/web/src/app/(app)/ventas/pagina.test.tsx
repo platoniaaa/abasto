@@ -92,6 +92,7 @@ function salida(cambios: Partial<Salida> = {}, sucursales = [sucursal(S1, "Centr
     huecos: [],
     hay_mensuales: false,
     historial: { desde: null, recortado: false, texto: null },
+    aviso_periodo: null,
     frescura: { calculada_en: "2026-11-26T12:00:00Z", sucursales, sincronizaciones: [], avisos: [] },
     ...cambios,
   };
@@ -292,6 +293,21 @@ describe("/ventas", () => {
     expect(despues(tabla(d, "Totales por unidad") as Element, parrafo)).toBe(true);
     expect(despues(parrafo, tabla(d, "Resumen por mes") as Element)).toBe(true);
     expect(d.querySelector("[data-pie]")).not.toBeNull();
+  });
+
+  it("con varias sucursales y el período recortado se avisa en pantalla", async () => {
+    const aviso =
+      "Con varias sucursales se muestran hasta 6 meses: de junio 2026 a noviembre 2026. Para ver hasta 12 meses, elige una sucursal.";
+    responder(salida({ periodo_desde: "2026-06-01", aviso_periodo: aviso }));
+    const d = await pagina({ mes_desde: "2025-12", mes_hasta: "2026-11" });
+    const parrafo = Array.from(d.querySelectorAll("p")).find((p) => p.textContent === aviso);
+    expect(parrafo?.getAttribute("role")).toBe("status");
+  });
+
+  it("sin recorte por sucursales no hay aviso de período", async () => {
+    responder(salida());
+    const d = await pagina();
+    expect(texto(d)).not.toContain("Con varias sucursales");
   });
 
   it("sin límite de historial no hay pie ni texto de recorte", async () => {

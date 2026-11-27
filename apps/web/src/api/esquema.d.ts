@@ -7907,6 +7907,8 @@ export interface components {
         };
         /** VentasSalida */
         VentasSalida: {
+            /** Aviso Periodo */
+            aviso_periodo: string | null;
             /** Datos */
             datos: components["schemas"]["FilaVentas"][];
             /** Datos Desde */

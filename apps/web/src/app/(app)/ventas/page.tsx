@@ -394,6 +394,11 @@ export default async function Ventas({
           periodo={periodo}
         />
       )}
+      {datos.aviso_periodo && (
+        <p className="tarjeta" role="status">
+          {datos.aviso_periodo}
+        </p>
+      )}
       {hayResultados ? (
         <>
           <Totales

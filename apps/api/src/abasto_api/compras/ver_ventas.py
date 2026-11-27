@@ -13,7 +13,7 @@ ella lleva `app.sucursal_permitida`.
 import calendar
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Any, Final, Literal
 from uuid import UUID
@@ -63,6 +63,17 @@ from abasto_motor.calendario import Calendario, sumar_meses
 MESES_POR_DEFECTO: Final = 3
 MAXIMO_DE_MESES: Final = 12
 """Período por meses completos, hasta 12 por consulta (5.2)."""
+MAXIMO_DE_MESES_VARIAS_SUCURSALES: Final = 6
+"""Con más de una sucursal en la suma se muestran los últimos 6 meses del período (T12): medido a escala (5.000 productos,
+10 sucursales), 12 meses tardan 7 s aun con la política de sucursal optimizada; la meta es 5 s."""
+TEXTO_VARIAS_SUCURSALES: Final = (
+    "Con varias sucursales se muestran hasta {maximo} meses: de {desde} a {hasta}. "
+    "Para ver hasta {meses} meses, elige una sucursal."
+)
+_MESES_EN_TEXTO: Final = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)  # fmt: skip
 MAXIMO_DE_FECHAS_DE_HUECO: Final = 31
 TEXTO_TOTALES_RECORTADOS: Final = "Totales desde el {desde}. Tu plan muestra los últimos {meses} meses."
 TEXTO_FUERA_DEL_PLAN: Final = "Ese período está fuera de los {meses} meses que muestra tu plan. Tus datos siguen guardados."
@@ -129,6 +140,8 @@ class VentasSalida(RespuestaLista[FilaVentas]):
     hay_mensuales: bool
     historial: Historial
     frescura: Frescura
+    aviso_periodo: str | None
+    """Si el período pedido se recortó por sumar varias sucursales, el texto que lo explica; si no, null."""
 
 
 class FilaVentaProducto(ModeloSalida):
@@ -185,6 +198,10 @@ class PeriodoPedido:
 
 def _nombre_del_mes(mes: date) -> str:
     return f"{mes.year:04d}-{mes.month:02d}"
+
+
+def _mes_en_texto(mes: date) -> str:
+    return f"{_MESES_EN_TEXTO[mes.month - 1]} {mes.year}"
 
 
 def _invalido(campo: str, codigo: CodigoCampo) -> CampoInvalido:
@@ -712,6 +729,18 @@ async def ventas(sesion: AsyncSession, hoy: date, parametros: ParametrosLista, c
     )
     pedidas = propios.get("sucursal_id")
     alcance = await _alcance(sesion, hoy, periodo, None if pedidas is None else [UUID(s) for s in pedidas])
+    aviso_periodo = None
+    if len(alcance.nombres) > 1 and len(periodo.meses) > MAXIMO_DE_MESES_VARIAS_SUCURSALES:
+        anio, mes = sumar_meses(periodo.hasta.year, periodo.hasta.month, 1 - MAXIMO_DE_MESES_VARIAS_SUCURSALES)
+        periodo = PeriodoPedido(date(anio, mes, 1), periodo.hasta)
+        historial, desde = await _historial(sesion, periodo)
+        alcance = replace(alcance, historial=historial, desde=desde)
+        aviso_periodo = TEXTO_VARIAS_SUCURSALES.format(
+            maximo=MAXIMO_DE_MESES_VARIAS_SUCURSALES,
+            desde=_mes_en_texto(periodo.desde),
+            hasta=_mes_en_texto(periodo.hasta),
+            meses=MAXIMO_DE_MESES,
+        )
     pedidos = periodo.meses
     valores = {
         "sucursales": list(alcance.nombres),
@@ -793,6 +822,7 @@ async def ventas(sesion: AsyncSession, hoy: date, parametros: ParametrosLista, c
         hay_mensuales=any(f["con_mensual"] for f in anexo.anexo_dias or []),
         historial=alcance.historial,
         frescura=alcance.frescura,
+        aviso_periodo=aviso_periodo,
     )
 
 
