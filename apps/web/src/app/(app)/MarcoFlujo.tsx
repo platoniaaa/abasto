@@ -26,6 +26,11 @@ const ENLACES: { ruta: string; texto: string; trazo: string; accion: Accion }[] 
 ];
 const TRAZO_ABASTIN = "M4 5h16v11H9l-5 4z";
 
+// El grupo «Ver»: pantallas de solo lectura, para mirar lo cargado. Órdenes de compra sigue aparte: es donde se trabaja.
+const ENLACES_VER: typeof ENLACES = [
+  { ruta: "/stock", texto: "Stock", trazo: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8", accion: "productos.ver" },
+];
+
 function Icono({ trazo }: { trazo: string }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -70,7 +75,19 @@ export function MarcoFlujo({
   const actual = usePathname();
   const base = ENLACES.filter((e) => rol === null || puede(e.accion, rol));
   const enlaces = [...base.filter((e) => e.ruta !== "/indicadores" && e.ruta !== "/configuracion"), ...extras.filter((e) => e.ruta === "/traslados"), ...base.filter((e) => e.ruta === "/indicadores"), ...extras.filter((e) => e.ruta !== "/traslados"), ...base.filter((e) => e.ruta === "/configuracion")];
+  const ver = ENLACES_VER.filter((e) => rol === null || puede(e.accion, rol));
+  // El grupo va después de Cargas y antes de Órdenes de compra (el Encargado, sin Cargas, lo ve en el mismo lugar).
+  const corte = enlaces.findIndex((e) => e.ruta === "/ordenes");
+  const hasta = corte === -1 ? enlaces.length : corte;
   const [abierto, setAbierto] = useState(false);
+  const entrada = (e: Enlace) => (
+    <li key={e.ruta}>
+      <Link href={e.ruta} aria-current={actual.startsWith(e.ruta) ? "page" : undefined} onClick={() => setAbierto(false)}>
+        <Icono trazo={e.trazo} />
+        {e.texto}
+      </Link>
+    </li>
+  );
   // Un teléfono compartido o un cambio de empresa: el push de este navegador queda solo para quien está aquí (proto/pwa).
   // En modo soporte no se toca: no es la persona dueña de la suscripción.
   useEffect(() => {
@@ -91,14 +108,16 @@ export function MarcoFlujo({
           <img src="/marca/abasto-logo-horizontal-crema.png" alt="" width={720} height={152} />
         </Link>
         <ul className="menu">
-          {enlaces.map((e) => (
-            <li key={e.ruta}>
-              <Link href={e.ruta} aria-current={actual.startsWith(e.ruta) ? "page" : undefined} onClick={() => setAbierto(false)}>
-                <Icono trazo={e.trazo} />
-                {e.texto}
-              </Link>
+          {enlaces.slice(0, hasta).map(entrada)}
+          {ver.length > 0 && (
+            <li className="grupo">
+              <span className="grupo-titulo" id="menu-ver">
+                Ver
+              </span>
+              <ul aria-labelledby="menu-ver">{ver.map(entrada)}</ul>
             </li>
-          ))}
+          )}
+          {enlaces.slice(hasta).map(entrada)}
           <li className="solo-movil">
             <Link href="/avisos" aria-current={actual.startsWith("/avisos") ? "page" : undefined} onClick={() => setAbierto(false)}>
               <Icono trazo="M6 9a6 6 0 0112 0v5l2 3H4l2-3zM10 20h4" />

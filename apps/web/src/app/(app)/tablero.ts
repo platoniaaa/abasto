@@ -24,10 +24,7 @@ export type Tablero = {
 
 export const TEXTO_SALUD = { verde: "Datos al día", amarillo: "Revisa tus datos", rojo: "Datos con problemas" } as const;
 
-/** `2026-11-04` como `04-11-2026`. */
-export const fecha = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "—");
-
-export const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" });
+export { fecha, hora } from "../../lib/formato";
 
 /** Uno de los 7 indicadores de 04 §3.9: calculado con los datos cargados o con el motivo de por qué falta. */
 export type Indicador04 = {

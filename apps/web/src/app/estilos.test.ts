@@ -95,3 +95,10 @@ test("en el celular el menú abierto se ve: la clase `abierta` deshace el visibi
   const movil = maqueta.slice(maqueta.indexOf("@media (max-width:860px){"));
   expect(movil).toMatch(/\.lateral\.abierta\{[^}]*transform:none[^}]*visibility:visible/);
 });
+
+test("en el celular las tablas de las vistas pasan a tarjetas: se esconde la tabla y se muestra la lista", () => {
+  const maqueta = readFileSync(resolve(__dirname, "maqueta.css"), "utf-8").replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(maqueta).toMatch(/\.tarjetas-movil\{display:none\}/);
+  expect(maqueta).toMatch(/@media \(max-width:860px\)\{\.tabla-ancha\{display:none\}\}/);
+  expect(maqueta.slice(maqueta.indexOf("@media (max-width:860px){"))).toMatch(/\.tarjetas-movil\{display:flex/);
+});
