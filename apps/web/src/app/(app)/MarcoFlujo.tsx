@@ -30,6 +30,7 @@ const TRAZO_ABASTIN = "M4 5h16v11H9l-5 4z";
 const ENLACES_VER: typeof ENLACES = [
   { ruta: "/stock", texto: "Stock", trazo: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8", accion: "productos.ver" },
   { ruta: "/ventas", texto: "Ventas", trazo: "M3 17l6-6 4 4 8-8M15 7h6v6", accion: "productos.ver" },
+  { ruta: "/compras", texto: "Compras", trazo: "M3 4h2l3 11h10l3-8H6M10 20a1 1 0 100-2 1 1 0 000 2zM17 20a1 1 0 100-2 1 1 0 000 2z", accion: "productos.ver" },
 ];
 
 function Icono({ trazo }: { trazo: string }) {

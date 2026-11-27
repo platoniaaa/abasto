@@ -15,3 +15,6 @@ export const mesLargo = (iso: string) => `${MESES[Number(iso.slice(5, 7)) - 1]} 
 
 /** El día en Santiago de un instante, como `2026-11-04` (en `en-CA` las fechas se escriben así). */
 export const diaEnSantiago = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
+
+/** La hora de Santiago de 00:00 a 23:59, como la escriben los avisos de la API. */
+export const hora24 = (iso: string) => new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Santiago" });
