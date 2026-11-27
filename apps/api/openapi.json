@@ -670,6 +670,47 @@
         "title": "AjusteEntrada",
         "type": "object"
       },
+      "AnulacionEntrada": {
+        "additionalProperties": false,
+        "description": "Anular una OC (04 RF-COM-019): motivo del catálogo de §3.0 y, solo si la persona lo aprueba, aviso al proveedor.",
+        "properties": {
+          "avisar_proveedor": {
+            "default": false,
+            "title": "Avisar Proveedor",
+            "type": "boolean"
+          },
+          "motivo": {
+            "enum": [
+              "PROVEEDOR_SIN_STOCK",
+              "PROVEEDOR_NO_ENTREGARA",
+              "PROVEEDOR_NO_LA_TOMARA",
+              "PRODUCTO_DESCONTINUADO",
+              "YA_NO_SE_NECESITA",
+              "ERROR_DE_DIGITACION",
+              "OTRO"
+            ],
+            "title": "Motivo",
+            "type": "string"
+          },
+          "motivo_texto": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Texto"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "AnulacionEntrada",
+        "type": "object"
+      },
       "AprobacionPreparada": {
         "description": "La tarjeta que deja `preparar_aprobacion`: la persona aprueba con el botón, no el modelo (05 RF-ABA-145).",
         "properties": {
@@ -16872,6 +16913,85 @@
           }
         },
         "summary": "Ver",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ordenes/{orden_id}/anular": {
+      "post": {
+        "description": "→ `anulada` con motivo (04 RF-COM-019). Ya enviada, solo un Administrador y sin recepciones; deja de ser tránsito.\n\nAvisa al proveedor por correo solo con `avisar_proveedor: true` (la persona lo aprobó); si no, no sale nada.",
+        "operationId": "anular_api_v1_ordenes__orden_id__anular_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orden_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Orden Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnulacionEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Anular",
         "tags": [
           "compras"
         ]

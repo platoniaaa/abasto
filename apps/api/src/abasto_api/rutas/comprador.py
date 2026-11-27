@@ -222,7 +222,7 @@ def _identidad(solicitud: Request) -> ContextoSolicitud:
     return identidad
 
 
-async def _encolar(identidad: ContextoSolicitud, tipo: str, orden_id: UUID) -> None:
+async def encolar_correo_oc(identidad: ContextoSolicitud, tipo: str, orden_id: UUID) -> None:
     """Pide el correo al trabajador, después de confirmar. Si la cola falla, la OC queda con `correo_estado = 'pendiente'`."""
     encolador = encolador_configurado()
     empresa_id = identidad.contexto.empresa_id
@@ -284,7 +284,7 @@ async def _responder_envio(solicitud: Request, identidad: ContextoSolicitud, env
     """Después de confirmar la aprobación: sigue por el canal del proveedor (correo, WhatsApp simulado o portal)."""
     numero = envio.numero
     if envio.estado == "en_cola":
-        await _encolar(identidad, "oc_proveedor", envio.orden_id)
+        await encolar_correo_oc(identidad, "oc_proveedor", envio.orden_id)
         return EnvioSalida(estado="en_cola", numero=numero, mensaje=TEXTO_EN_COLA.format(numero=numero))
     if envio.estado == "whatsapp":
         from abasto_api.rutas.proveedor_publico import enviar_por_whatsapp  # noqa: PLC0415 -- evita el ciclo entre rutas
@@ -384,7 +384,7 @@ async def enviar_seguimiento(solicitud: Request, orden_id: UUID, cuerpo: Seguimi
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         numero = await seguimiento.preparar_seguimiento(sesion, orden_id, cuerpo.nota)
-    await _encolar(identidad, "oc_seguimiento", orden_id)
+    await encolar_correo_oc(identidad, "oc_seguimiento", orden_id)
     return {"mensaje": f"Estoy enviando el seguimiento de la OC N° {numero} al proveedor."}
 
 
