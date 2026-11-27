@@ -6,25 +6,47 @@ import { type DragEvent, useState } from "react";
 import { type Analisis, type EstadoCarga, NOMBRE, type Opciones, type Resultado, TIPOS, type Tipo, mapeoInicial, partes, problemaDeArchivo, tipoDe } from "./carga";
 import { Revision } from "./Revision";
 
-type Fase = "inicio" | "tipo" | "subiendo" | "revisando" | "revision" | "resultado";
+type Fase = "inicio" | "tipo" | "subiendo" | "revisando" | "revision" | "interrumpida" | "resultado";
 type Final = { archivo: string; aceptada: boolean; texto: string; resultado?: Resultado | null; esperando?: boolean };
 type ConError = { error?: { mensaje?: string } };
 
 const ESPERA_MS = 800;
+const ESPERA_MAX_MS = 10_000;
+/** Mientras el servidor se reinicia (red cortada, 502, 503 o 504), se sigue consultando hasta este tiempo sin respuesta. */
+const SIN_CONEXION_MAX_MS = 180_000;
+const PASAJERAS = new Set([502, 503, 504]);
+const SIN_CONEXION =
+  "Perdimos la conexión con Abasto por varios minutos y no sabemos cómo terminó. Revisa en unos minutos lo que tienes cargado antes de subirlo de nuevo.";
 
 async function json<T>(r: Response): Promise<T & ConError> {
   return (await r.json().catch(() => ({}))) as T & ConError;
 }
 
-/** Consulta la carga hasta que deja de estar analizando o confirmando (archivos grandes, en segundo plano). */
+const dormir = (ms: number) => new Promise((listo) => setTimeout(listo, ms));
+
+/** Consulta la carga hasta que deja de estar analizando o confirmando (archivos grandes, en segundo plano).
+ *
+ * Si el servidor se reinicia a mitad, la consulta falla un rato: se sigue consultando, cada vez más espaciado, y cuando vuelve
+ * la API ya dio la carga por interrumpida (con su mensaje) o la terminó. */
 async function esperar(id: string, alAvanzar: (n: number) => void): Promise<EstadoCarga> {
+  let sinConexionDesde: number | null = null;
+  let espera = ESPERA_MS;
   for (;;) {
-    const r = await fetch(`/flujo/cargas/previas/${id}`);
+    const r = await fetch(`/flujo/cargas/previas/${id}`).catch(() => null);
+    if (r === null || PASAJERAS.has(r.status)) {
+      sinConexionDesde ??= Date.now();
+      if (Date.now() - sinConexionDesde > SIN_CONEXION_MAX_MS) throw new Error(SIN_CONEXION);
+      espera = Math.min(espera * 2, ESPERA_MAX_MS);
+      await dormir(espera);
+      continue;
+    }
+    sinConexionDesde = null;
+    espera = ESPERA_MS;
     const datos = await json<EstadoCarga & { progreso?: number }>(r);
     if (!r.ok) throw new Error(datos.error?.mensaje ?? "No pudimos ver cómo va el archivo.");
     if (datos.estado !== "analizando" && datos.estado !== "confirmando") return datos;
     alAvanzar(datos.progreso ?? 0);
-    await new Promise((listo) => setTimeout(listo, ESPERA_MS));
+    await dormir(ESPERA_MS);
   }
 }
 
@@ -85,6 +107,12 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     setAvance(0);
     setError(null);
     const estado = await paso(id, "analizar", cuerpo, setAvance);
+    if (estado.estado === "rechazada" && estado.interrumpida) {
+      // El servidor se reinició mientras revisaba: el archivo sigue guardado en Abasto y se revisa de nuevo sin subirlo.
+      setError(estado.mensaje_error ?? "Se interrumpió la revisión del archivo. Vuelve a revisarlo.");
+      setFase("interrumpida");
+      return;
+    }
     if (estado.estado === "rechazada" || !estado.analisis) {
       terminar({ archivo: nombre, aceptada: false, texto: estado.mensaje_error ?? "No pudimos leer el archivo." });
       return;
@@ -166,7 +194,7 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     if (e.dataTransfer.files.length) empezar([...e.dataTransfer.files]);
   }
 
-  const indice = { inicio: 0, tipo: 0, subiendo: 0, revisando: 1, revision: 1, resultado: 2 }[fase];
+  const indice = { inicio: 0, tipo: 0, subiendo: 0, revisando: 1, revision: 1, interrumpida: 1, resultado: 2 }[fase];
   return (
     <>
       <ol className="pasos" aria-label="Pasos de la carga">
@@ -222,6 +250,19 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
           <h2 id="t-avance">{fase === "subiendo" ? `Subiendo «${archivo?.name ?? ""}»` : "Revisando fila por fila"}</h2>
           <progress max={100} value={avance} aria-label="Avance">{avance}%</progress>
           <p className="sec sin-margen">{avance}%{fase === "revisando" ? " · los archivos grandes tardan un poco; no cierres esta página." : ""}</p>
+        </section>
+      )}
+
+      {fase === "interrumpida" && archivo && cargaId && (
+        <section className="tarjeta mb" aria-labelledby="t-interrumpida">
+          <h2 id="t-interrumpida">No se terminó de revisar «{archivo.name}»</h2>
+          <div className="aviso error" role="alert">
+            <p>{error}</p>
+          </div>
+          <div className="mt">
+            <button className="btn" type="button" onClick={() => { revisar(cargaId, archivo.name, opciones).catch((e: unknown) => terminar({ archivo: archivo.name, aceptada: false, texto: e instanceof Error ? e.message : "No pudimos revisar el archivo." })); }}>Revisar de nuevo</button>{" "}
+            <button className="btn sec" type="button" onClick={() => terminar({ archivo: archivo.name, aceptada: false, texto: "Lo saltaste: no guardé nada." })}>Saltar este archivo</button>
+          </div>
         </section>
       )}
 
