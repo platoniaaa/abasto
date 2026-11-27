@@ -35,7 +35,7 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.planes import FILA_PLAN_ASIGNADO
-from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen
+from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen, tareas
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.rutas.canales_webhook import RUTA_WHATSAPP
 from abasto_api.trabajos.correos_ciclo import avisar_evento, referencia_de
@@ -742,6 +742,13 @@ async def avisos_contratacion(solicitud: Request) -> dict[str, int]:
     """Cuántas transferencias pasaron el plazo sin confirmar (el aviso del inicio del panel)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         return {"transferencias_atrasadas": await panel.transferencias_atrasadas(sesion)}
+
+
+@enrutador.get("/tareas", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PANEL))
+async def ver_tareas(solicitud: Request) -> tareas.EstadoTareas:
+    """Tareas automáticas: el latido del trabajador, cada tarea vigilada, la alerta `tarea_detenida` y las últimas cerradas."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return await tareas.estado(sesion, str(solicitud.app.state.config.ambiente))
 
 
 # --- restablecer la segunda clave de una persona que perdió el celular (01 RF-ADM-043; 06 RF-SEG-011.CA7; B10)
