@@ -5,6 +5,7 @@ hábiles de lunes a viernes; octubre tiene feriado el lunes 12 y septiembre el v
 """
 
 import asyncio
+import json
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -695,20 +696,65 @@ def test_una_sola_agregacion_de_ventas_por_solicitud(cuentas: Any, monkeypatch: 
         assert not cruces, (filtro, cruces)
 
 
+@pytest.mark.bd
+def test_los_anexos_de_la_lista_llegan_una_sola_vez(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Totales, resumen, días y celdas vienen en una sola fila: lo que devuelve la base crece con la página, no con su
+    cuadrado."""
+    codigos = tuple(f"P{i:03d}" for i in range(100))
+    mundo = _Mundo(cuentas, monkeypatch, "tamano", codigos)
+    cuentas.ejecutar(
+        "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad) "
+        "SELECT empresa_id, %(s)s, id, DATE '2026-11-20' - d, 1 FROM abasto.producto, generate_series(0, 79) d "
+        "WHERE empresa_id = %(e)s",
+        e=mundo.empresa,
+        s=mundo.centro,
+    )
+    contexto = cuentas.contexto(mundo.admin, mundo.empresa, rol="administrador", actor_tipo="usuario")
+    tamanos = {}
+    for limite in (10, 100):
+        enviadas: list[tuple[str, Any]] = []
+
+        def anotar(_con: Any, _cursor: Any, sql: str, parametros: Any, *_: Any) -> None:
+            enviadas.append((sql, parametros))  # noqa: B023 -- se llama en esta misma vuelta
+
+        event.listen(Engine, "before_cursor_execute", anotar)
+        try:
+            r = mundo.ver(limite=limite)
+        finally:
+            event.remove(Engine, "before_cursor_execute", anotar)
+        (lista,) = [s for s in enviadas if "anexo_celdas" in s[0]]
+        filas = [f._mapping for f in _correr(cuentas, contexto, lista)]
+        assert len(r["datos"]) == limite
+        assert [f["posicion"] for f in filas] == list(range(1, min(limite + 1, len(codigos)) + 1))
+        for anexo in ("anexo_totales", "anexo_resumen", "anexo_dias", "anexo_celdas"):
+            assert [f["posicion"] for f in filas if f[anexo] is not None] == [1], (limite, anexo)
+        assert all(c["netas"] is not None for fila in r["datos"] for c in fila["meses"])
+        tamanos[limite] = len(json.dumps([dict(f) for f in filas], default=str))
+    # Diez veces más productos: a lo más unas diez veces más bytes (repitiendo los anexos eran casi cien).
+    assert tamanos[100] < 12 * tamanos[10], tamanos
+
+
 def _explicar(cuentas: Any, contexto: Any, sentencia: tuple[str, Any]) -> dict[str, Any]:
     """El plan ejecutado de una sentencia, con la RLS de ese contexto."""
+    sql, parametros = sentencia
+    ((planes_json,),) = _correr(cuentas, contexto, ("EXPLAIN (ANALYZE, FORMAT JSON) " + sql, parametros))
+    plan: dict[str, Any] = planes_json[0]["Plan"]
+    return plan
 
-    async def correr() -> Any:
+
+def _correr(cuentas: Any, contexto: Any, sentencia: tuple[str, Any]) -> list[Any]:
+    """Las filas que la base devuelve para una sentencia, con la RLS de ese contexto."""
+
+    async def correr() -> list[Any]:
         motores = adaptador.crear_motores(cuentas.config, ClavesPlataforma.por_defecto())
         try:
             async with adaptador.sesion_de_lectura(motores.api, contexto) as sesion:
                 conexion = await sesion.connection()
                 sql, parametros = sentencia
-                return (await conexion.exec_driver_sql("EXPLAIN (ANALYZE, FORMAT JSON) " + sql, parametros)).scalar_one()
+                return list((await conexion.exec_driver_sql(sql, parametros)).all())
         finally:
             await motores.api.dispose()
             await motores.trabajador.dispose()
 
     with asyncio.Runner(loop_factory=adaptador.fabrica_de_bucle) as ejecutor:
-        plan: dict[str, Any] = ejecutor.run(correr())[0]["Plan"]
-    return plan
+        return ejecutor.run(correr())

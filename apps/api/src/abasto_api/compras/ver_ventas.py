@@ -25,6 +25,7 @@ from sqlalchemy import (
     Numeric,
     Text,
     Uuid,
+    case,
     column,
     func,
     literal_column,
@@ -401,8 +402,9 @@ def _en_json(filas: Any) -> Any:
 
 
 def _lista(parametros: ParametrosLista, clave_hmac: bytes) -> Any:
-    """La sentencia de la lista: una fila por producto de la página, y en cada una los totales, el resumen, los días con datos
-    (estos sin la búsqueda) y las celdas de la página. Si la página no tiene filas, igual llega una con `posicion` nula."""
+    """La sentencia de la lista: una fila por producto de la página. Los anexos (totales, resumen, días con datos, estos sin la
+    búsqueda, y las celdas de la página) vienen solo en la primera: repetidos en cada fila, lo que envía la base crecía con el
+    cuadrado del límite. Si la página no tiene filas, igual llega una, con `posicion` nula y los anexos."""
     filtradas = filtrada(select(_BASE), parametros, ESPECIFICACION_VENTAS).cte("filtradas").prefix_with("MATERIALIZED")
     cortada = aplicar_a_filtradas(filtradas, parametros, ESPECIFICACION_VENTAS, clave_hmac).subquery("cortada")
     posicion = func.row_number().over(order_by=orden_de(cortada, parametros, ESPECIFICACION_VENTAS))
@@ -450,7 +452,9 @@ def _lista(parametros: ParametrosLista, clave_hmac: bytes) -> Any:
         _en_json(dias).label("anexo_dias"),
         _en_json(celdas).label("anexo_celdas"),
     ).subquery("anexos")
-    return select(*anexos.c, *pagina.c).select_from(anexos.outerjoin(pagina, true())).order_by(pagina.c.posicion)
+    primera = func.coalesce(pagina.c.posicion, 1) == 1
+    una_vez = [case((primera, a)).label(a.name) for a in anexos.c]
+    return select(*una_vez, *pagina.c).select_from(anexos.outerjoin(pagina, true())).order_by(pagina.c.posicion)
 
 
 # Solo para la sentencia de la lista, medido a escala de diseño (5.000 productos y 12 meses): el planificador estima casi tantos
@@ -710,7 +714,7 @@ async def ventas(sesion: AsyncSession, hoy: date, parametros: ParametrosLista, c
     for reponer in _REPONER:
         await sesion.execute(reponer)
     filas = [f for f in juntas if f.posicion is not None]
-    anexo = juntas[0]
+    anexo = juntas[0]  # Por el orden, la única fila que trae los anexos.
     # `width_bucket` numera los meses desde 1, en el orden en que se pidieron.
     por_numero = dict(enumerate(pedidos, start=1))
     mascaras = {(UUID(f["sucursal_id"]), por_numero[f["mes"]]): int(f["dias"]) for f in anexo.anexo_dias or []}
