@@ -878,3 +878,55 @@ def test_la_frescura_solo_recorre_el_ultimo_dia_si_nada_se_cargo_despues(
     assert parciales == {cargadas.startswith("2026-11-20")}
     (de_ventas,) = [s for s in enviadas if "abasto.venta" in s[0] and "creado_en" in s[0]]
     assert _vueltas(_plan(mundo, de_ventas), "venta") <= busquedas
+
+
+def _entran(nodo: dict[str, Any]) -> int:
+    """Cuántas filas recibe un nodo del plan desde los que tiene debajo."""
+    return sum(int(h["Actual Rows"] * h["Actual Loops"]) for h in nodo.get("Plans", []) if h["Parent Relationship"] == "Outer")
+
+
+@pytest.mark.bd
+def test_una_foto_muy_antigua_no_hace_agrupar_el_historial_de_los_demas_pares(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un solo par con una foto de hace años adelanta la fecha desde la que se leen los movimientos, pero cada línea se
+    descarta por la foto de su propio par antes de agrupar: solo ese par suma su historial."""
+    mundo, _norte = _a_escala(cuentas, monkeypatch)
+    dias = 5
+    cuentas.ejecutar(
+        "INSERT INTO abasto.recepcion (empresa_id, orden_compra_id, sucursal_id, fecha_recepcion, origen) "
+        "SELECT empresa_id, id, sucursal_destino_id, DATE '2025-03-01' + g, 'marcada' "
+        "FROM abasto.orden_compra, generate_series(1, %(d)s) g WHERE empresa_id = %(e)s",
+        e=mundo.empresa,
+        d=dias,
+    )
+    cuentas.ejecutar(
+        "INSERT INTO abasto.recepcion_linea (empresa_id, recepcion_id, orden_compra_linea_id, producto_id, cantidad) "
+        "SELECT r.empresa_id, r.id, l.id, l.producto_id, 0.01 FROM abasto.recepcion r "
+        "JOIN abasto.orden_compra_linea l USING (empresa_id, orden_compra_id) "
+        "WHERE r.empresa_id = %(e)s AND r.fecha_recepcion < DATE '2026-01-01'",
+        e=mundo.empresa,
+    )
+    cuentas.ejecutar(
+        "UPDATE abasto.foto_stock SET fecha_datos = DATE '2024-01-01' WHERE producto_id = %(p)s AND sucursal_id = %(s)s",
+        p=mundo.productos["P001"],
+        s=mundo.centro,
+    )
+    cuentas.ejecutar("ANALYZE")
+    # El par antiguo suma lo recibido el 21-11 y todo su historial; los demás, solo lo posterior a su propia foto.
+    (antigua,) = mundo.ver(q="P001", sucursal_id=str(mundo.centro))["datos"]
+    assert antigua["recibido_despues"] == pytest.approx(ORDENES_POR_SUCURSAL * (1 + dias * 0.01))
+    assert mundo.filas(q="P002")[("P002", "Centro")]["recibido_despues"] == ORDENES_POR_SUCURSAL
+
+    enviadas = _sentencias(lambda: mundo.ver(limite=5))
+    (cara,) = [s for s in enviadas if "abasto.recepcion_linea" in s[0]]
+    nodos = _plan(mundo, cara)
+    pares = 2 * PRODUCTOS_A_ESCALA
+    lineas = pares * ORDENES_POR_SUCURSAL
+    # Los pares, lo pendiente de cada orden, lo recibido después de cada foto, el historial del par antiguo y el traslado.
+    cuentan = pares + 2 * lineas + ORDENES_POR_SUCURSAL * dias + 10
+    assert lineas * dias > 2 * cuentan  # el historial que no cuenta es mucho más que todo lo que cuenta
+    pesados = [(n["Node Type"], _entran(n)) for n in nodos if n["Node Type"] in ("Aggregate", "WindowAgg")]
+    assert not [p for p in pesados if p[1] > cuentan], pesados
+    cruces = [n["Node Type"] for n in nodos if n.get("Rows Removed by Join Filter", 0) * n["Actual Loops"] > 2 * pares]
+    assert not cruces, cruces

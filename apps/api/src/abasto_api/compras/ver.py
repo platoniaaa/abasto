@@ -112,7 +112,8 @@ _CON_DATOS: Final = """((SELECT true FROM abasto.foto_stock fs WHERE fs.producto
 
 
 # La fecha de foto más antigua entre los pares: nada anterior o de ese día es posterior a la foto de alguno, así que no se
-# lee. Qué es posterior a la foto de cada par se decide después, al juntarlo con él.
+# lee. Basta un par con una foto vieja para que este piso no ahorre nada: por eso cada línea leída se descarta por la foto de
+# su propio par antes de agrupar.
 _PISO: Final = "(SELECT min(a.fecha_stock) FROM actual a)"
 
 # Cada movimiento del tránsito se lee una sola vez para todas las sucursales pedidas, con las definiciones de `transito`:
@@ -120,20 +121,21 @@ _PISO: Final = "(SELECT min(a.fecha_stock) FROM actual a)"
 _MOVIMIENTOS: Final = " UNION ALL ".join(
     f"SELECT sucursal_id, producto_id, fecha, {columnas} FROM ({consulta}) m"  # noqa: S608 -- solo fragmentos fijos del código
     for columnas, consulta in (
-        ("cantidad AS en_camino, 0 AS recibido, 0 AS sale", transito.ORDENES_ABIERTAS.por_par()),
-        ("cantidad, 0, 0", transito.TRASLADOS_HACIA.por_par()),
-        ("0, cantidad, 0", transito.RECIBIDO_DE_ORDENES.por_par(_PISO)),
-        ("0, cantidad, 0", transito.RECIBIDO_DE_TRASLADOS.por_par(_PISO)),
-        ("0, 0, cantidad", transito.SALIENTE.por_par(_PISO)),
+        ("cantidad AS en_camino, 0 AS recibido, 0 AS sale", transito.ORDENES_ABIERTAS.lineas()),
+        ("cantidad, 0, 0", transito.TRASLADOS_HACIA.lineas()),
+        ("0, cantidad, 0", transito.RECIBIDO_DE_ORDENES.lineas(_PISO)),
+        ("0, cantidad, 0", transito.RECIBIDO_DE_TRASLADOS.lineas(_PISO)),
+        ("0, 0, cantidad", transito.SALIENTE.lineas(_PISO)),
     )
 )
 
 # `actual` es cada par con su última foto y su reservado, buscados por índice una sola vez; `reservado` sigue la regla de
-# `motor_entrada._comprometidos` con corte hoy. Los movimientos no se cruzan con los pares con un `JOIN`: con RLS el
-# planificador estima muy pocas filas (menos aún con los filtros de afuera) y comparaba cada par con cada movimiento. Se
-# apilan con los pares y se agrupan por par, un plan que no depende de esas estimaciones. En la ventana, `foto` es la fecha
-# de la foto del par: cuenta como recibido lo posterior a ella, y como saliente lo que no tiene fecha (aprobado o en
-# preparación) y lo despachado después. Sin foto, lo recibido no se muestra y nada despachado es posterior.
+# `motor_entrada._comprometidos` con corte hoy. Cada línea de movimiento cuenta si no tiene fecha (lo pendiente de llegar y lo
+# aprobado o en preparación) o si es posterior a la foto de su par; sin foto, nada con fecha es posterior. Las líneas se
+# juntan con su par con un `FULL JOIN`, que PostgreSQL solo sabe hacer por hash o por mezcla: con RLS el planificador estima
+# muy pocas filas (menos aún con los filtros de afuera) y con otro `JOIN` comparaba cada par con cada movimiento. La
+# condición va dentro de `coalesce` para que no lo convierta en otro `JOIN`. Lo que cuenta se apila con los pares y se agrupa
+# por par.
 _FILAS_DE_STOCK: Final = f"""
     WITH elegidas AS (
         SELECT * FROM unnest(CAST(:sucursales AS uuid[]), CAST(:nombres AS text[]), CAST(:ultimas AS date[]),
@@ -162,25 +164,23 @@ _FILAS_DE_STOCK: Final = f"""
            AND (f.fecha_datos IS NOT NULL
                 OR (SELECT true FROM abasto.venta v WHERE v.producto_id = p.id AND v.sucursal_id = s.id LIMIT 1) IS NOT NULL)
     ), junto AS (
-        SELECT sucursal_id, producto_id, true AS es_par, codigo, descripcion, unidad, sucursal, ultima_carga, corte, stock,
-               fecha_stock, reservado, reservado_fecha, CAST(NULL AS date) AS fecha, 0 AS en_camino, 0 AS recibido, 0 AS sale
+        SELECT sucursal_id, producto_id, codigo, descripcion, unidad, sucursal, ultima_carga, corte, stock, fecha_stock,
+               reservado, reservado_fecha, 0 AS en_camino, 0 AS recibido, 0 AS sale
           FROM actual
          UNION ALL
-        SELECT sucursal_id, producto_id, false, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-               NULL, NULL, NULL, fecha, en_camino, recibido, sale
-          FROM ({_MOVIMIENTOS}) t
-    ), con_foto AS (
-        SELECT j.*, max(j.fecha_stock) OVER (PARTITION BY j.sucursal_id, j.producto_id) AS foto FROM junto j
+        SELECT a.sucursal_id, a.producto_id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+               NULL, NULL, m.en_camino, m.recibido, m.sale
+          FROM ({_MOVIMIENTOS}) m
+          FULL JOIN (SELECT sucursal_id, producto_id, fecha_stock FROM actual) a
+            ON a.sucursal_id = m.sucursal_id AND a.producto_id = m.producto_id
+         WHERE coalesce(a.producto_id = m.producto_id AND (m.fecha IS NULL OR m.fecha > a.fecha_stock), false)
     ), par AS (
         SELECT sucursal_id, producto_id, max(codigo) AS codigo, max(descripcion) AS descripcion, max(unidad) AS unidad,
                max(sucursal) AS sucursal, max(ultima_carga) AS ultima_carga, max(corte) AS corte, max(stock) AS stock,
                max(fecha_stock) AS fecha_stock, max(reservado) AS reservado, max(reservado_fecha) AS reservado_fecha,
-               sum(en_camino) AS en_camino,
-               coalesce(sum(recibido) FILTER (WHERE fecha > foto), 0) AS recibido,
-               coalesce(sum(sale) FILTER (WHERE fecha IS NULL OR fecha > foto), 0) AS sale
-          FROM con_foto
+               sum(en_camino) AS en_camino, sum(recibido) AS recibido, sum(sale) AS sale
+          FROM junto
          GROUP BY sucursal_id, producto_id
-        HAVING bool_or(es_par)
     )
     SELECT concat(producto_id, ':', sucursal_id) AS fila_id, producto_id, codigo, descripcion, unidad, sucursal_id, sucursal,
            stock, fecha_stock, reservado, reservado_fecha, en_camino,
