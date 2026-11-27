@@ -39,6 +39,11 @@ def _acciones(cuentas: Any, empresa: UUID, accion: str) -> list[Any]:
     return [a for a in cuentas.auditoria(empresa) if a.accion == accion]
 
 
+def _sin_id(valores: dict[str, Any] | None) -> dict[str, Any] | None:
+    """La auditoría agrega el `id` de la entidad a cada lado (07 RF-BD-021.CA3)."""
+    return None if valores is None else {k: v for k, v in valores.items() if k != "id"}
+
+
 _NUEVO: dict[str, Any] = {
     "codigo": " c1 ",
     "descripcion": "Producto C",
@@ -60,7 +65,8 @@ _NUEVO: dict[str, Any] = {
 def test_crear_ver_y_listar_un_producto(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Catalogo Demo", "catalogo@abasto.test")
     proveedor = _id(cuentas, empresa)
-    sin_clave = cuentas.cliente.post("/api/v1/productos", json={**_NUEVO, "proveedor_id": str(proveedor)}, headers=cab)
+    sin = {k: v for k, v in cab.items() if k != "Idempotency-Key"}
+    sin_clave = cuentas.cliente.post("/api/v1/productos", json={**_NUEVO, "proveedor_id": str(proveedor)}, headers=sin)
     assert sin_clave.status_code == 428, sin_clave.text
     r = _crear(cuentas, cab, "productos", {**_NUEVO, "proveedor_id": str(proveedor)})
     assert r.status_code == 201, r.text
@@ -105,7 +111,7 @@ def test_crear_ver_y_listar_un_producto(cuentas: Any) -> None:
     assert [p["codigo"] for p in siguiente.json()["datos"]] == ["C1"]
     # El mismo código otra vez, aunque se escriba distinto, es un conflicto y no crea nada.
     repetido = _crear(cuentas, cab, "productos", {**_NUEVO, "codigo": "C1 "})
-    assert repetido.status_code == 409 and "C1" in repetido.json()["mensaje"], repetido.text
+    assert repetido.status_code == 409 and "C1" in repetido.json()["error"]["mensaje"], repetido.text
     assert _cuantos(cuentas, empresa) == 3
     # Sin proveedor queda sin proveedor principal; los valores de partida son los de la planilla.
     simple = _crear(cuentas, cab, "productos", {"codigo": "D1", "descripcion": "Producto D", "costo_unitario_clp": 0})
@@ -182,7 +188,7 @@ def test_cambiar_producto_con_revision_y_auditoria(cuentas: Any) -> None:
     )
     # Con la revisión vieja no se escribe nada.
     viejo = _patch(cuentas, cab, producto, antes["revision"], {"descripcion": "Pisado"})
-    assert viejo.status_code == 412 and viejo.json()["mensaje"].startswith("Alguien cambió este producto"), viejo.text
+    assert viejo.status_code == 412 and viejo.json()["error"]["mensaje"].startswith("Alguien cambió este producto"), viejo.text
     assert _ver(cuentas, cab, producto)["descripcion"] == "Producto A grande"
     # Lo mismo de nuevo no toca la fila ni audita.
     igual = _patch(cuentas, cab, producto, nuevo["revision"], cambio)
@@ -193,14 +199,14 @@ def test_cambiar_producto_con_revision_y_auditoria(cuentas: Any) -> None:
     assert solo_moq.json()["moq"] is None
     filas = _acciones(cuentas, empresa, "producto.cambiado")
     assert len(filas) == 2
-    assert filas[0].antes == {
+    assert _sin_id(filas[0].antes) == {
         "descripcion": "Producto A",
         "costo_unitario_clp": 1000.0,
         "es_critico": False,
         "moq": None,
         "unidad_compra": None,
     }
-    assert filas[0].despues == {
+    assert _sin_id(filas[0].despues) == {
         "descripcion": "Producto A grande",
         "costo_unitario_clp": 1100.0,
         "es_critico": True,
@@ -296,12 +302,14 @@ def test_crear_proveedor_con_la_ficha_y_cambiar_su_nombre(cuentas: Any) -> None:
     assert r.status_code == 200, r.text
     assert r.json()["nombre"] == "Proveedor Dos SpA" and r.json()["revision"] == ficha["revision"] + 1
     (cambio,) = _acciones(cuentas, empresa, "proveedor.cambiado")
-    assert (cambio.antes, cambio.despues) == ({"nombre": "Proveedor Dos"}, {"nombre": "Proveedor Dos SpA"})
+    assert (_sin_id(cambio.antes), _sin_id(cambio.despues)) == ({"nombre": "Proveedor Dos"}, {"nombre": "Proveedor Dos SpA"})
 
 
 @pytest.mark.bd
 def test_los_limites_del_plan_avisan_y_no_bloquean(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Catalogo Limite", "catalogolimite@abasto.test")
+    socia = cuentas.persona("catalogosocia@abasto.test")  # el aviso del límite le llega a la otra Administradora
+    cuentas.miembro(empresa, socia, "administrador")
     _calcular(cuentas, cab)
     cuentas.ejecutar(
         "UPDATE abasto.plan_asignado SET limites_propios = limites_propios || "
@@ -351,7 +359,7 @@ def test_crear_y_editar_piden_su_permiso(cuentas: Any) -> None:
 
 
 def _resultado(cuentas: Any, empresa: UUID) -> list[tuple[Any, ...]]:
-    return cuentas.filas(
+    filas: list[tuple[Any, ...]] = cuentas.filas(
         """
         SELECT p.codigo, pv.codigo, r.dd, r.sigma, r.plazo_dias_corridos, r.posicion_inventario, r.stock_seguridad,
                r.nivel_objetivo, r.sugerido, r.moq, r.multiplo, r.costo_unitario_clp, r.motivo, r.explicacion,
@@ -365,6 +373,7 @@ def _resultado(cuentas: Any, empresa: UUID) -> list[tuple[Any, ...]]:
         """,
         e=empresa,
     )
+    return filas
 
 
 def _hechos(cuentas: Any, cab: dict[str, str]) -> None:

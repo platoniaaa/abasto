@@ -41,12 +41,23 @@ TEXTO_SIN_PRINCIPAL: Final = "{codigo} quedó sin proveedor principal. Ponle uno
 FORMAS_ENVIO: Final = ("despacho", "retiro")
 MAX_DIAS_HABILES_FRECUENCIA: Final = 60
 PLAZO_MAXIMO_DIAS: Final = 365
+LARGO_CODIGO: Final = 120
+LARGO_NOMBRE: Final = 200
+TEXTO_REPETIDO: Final = "Ya tienes un proveedor con el código {codigo}. Búscalo en Proveedores para cambiarlo."
 
 _TELEFONO: Final = re.compile(r"^\+?[0-9 ()\-.]+$")
 _SIN_DATO_PERSONAL: Final = ("contacto_nombre", "contacto_telefono", "correo_pedidos", "whatsapp_pedidos", "portal_url")
 """Columnas que la auditoría no guarda: solo si había un valor y si quedó uno (06 RF-SEG-023)."""
 _NO_NULAS: Final = frozenset(
-    {"plazo_declarado_dias_corridos", "monto_minimo_clp", "moq_defecto", "multiplo_defecto", "canal_pedido", "es_importado"}
+    {
+        "nombre",
+        "plazo_declarado_dias_corridos",
+        "monto_minimo_clp",
+        "moq_defecto",
+        "multiplo_defecto",
+        "canal_pedido",
+        "es_importado",
+    }
 )
 
 
@@ -112,8 +123,10 @@ def _dias(valor: list[int] | None) -> list[int] | None:
 
 
 class CambioProveedor(ModeloEntrada):
-    """Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional."""
+    """Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional. El código no se
+    cambia: la planilla identifica al proveedor por código."""
 
+    nombre: Annotated[str | None, Field(max_length=LARGO_NOMBRE)] = None
     contacto_nombre: Annotated[str | None, Field(max_length=120)] = None
     contacto_telefono: Annotated[str | None, Field(max_length=30)] = None
     correo_pedidos: Annotated[str | None, Field(max_length=254)] = None
@@ -188,7 +201,11 @@ def normalizar(
         try:
             if valor is None and columna in _NO_NULAS:
                 raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Ese dato no se puede dejar vacío.")
-            if campo == "contacto_nombre":
+            if campo == "nombre":
+                valor = _texto(valor)
+                if valor is None:
+                    raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Escribe el nombre del proveedor.")
+            elif campo == "contacto_nombre":
                 valor = _texto(valor)
             elif campo == "contacto_telefono":
                 valor = None if not _texto(valor) else _telefono(str(valor))
@@ -395,6 +412,69 @@ async def cambiar(sesion: AsyncSession, proveedor_id: UUID, revision: int, cambi
         _para_auditoria(cambios),
         {"origen": cambio.origen},
     )
+
+
+class NuevoProveedor(CambioProveedor):
+    """Un proveedor nuevo, como una fila de la planilla de proveedores: código, nombre y plazo; lo demás es de la ficha."""
+
+    codigo: Annotated[str, Field(max_length=LARGO_CODIGO)]
+    nombre: Annotated[str, Field(max_length=LARGO_NOMBRE)]
+    plazo_declarado_dias_corridos: Annotated[int, Field(ge=0, le=PLAZO_MAXIMO_DIAS)]
+    origen: Literal["persona"] = "persona"
+    """Solo la persona crea proveedores: Abastín no tiene esta ruta."""
+
+    @field_validator("codigo")
+    @classmethod
+    def _codigo(cls, valor: str) -> str:
+        limpio = valor.strip().upper()
+        if not limpio:
+            raise ValueError("No puede quedar vacío.")
+        return limpio
+
+
+_VALORES_DE_PARTIDA: Final[dict[str, Any]] = {
+    "canal_pedido": "correo",
+    "monto_minimo_clp": Decimal(0),
+    "moq_defecto": Decimal(0),
+    "multiplo_defecto": Decimal(1),
+    "es_importado": False,
+    "monto_minimo_respondido": False,
+}
+"""Los valores con que la planilla deja un proveedor nuevo (y los `DEFAULT` de la tabla)."""
+
+
+async def crear(sesion: AsyncSession, nuevo: NuevoProveedor) -> UUID:
+    """Crea el proveedor con la validación de la ficha. 409 si el código ya existe; el plan nunca lo detiene (T2): pasado el
+    límite se guarda igual, deja el aviso del mes y su ficha dice que no se optimiza."""
+    repetido = (
+        await sesion.execute(
+            text("SELECT 1 FROM abasto.proveedor WHERE upper(btrim(codigo)) = :c AND eliminado_en IS NULL"),
+            {"c": nuevo.codigo},
+        )
+    ).first()
+    if repetido is not None:
+        raise ErrorAbasto(CodigoError.CONFLICTO_UNICIDAD, mensaje=TEXTO_REPETIDO.format(codigo=nuevo.codigo))
+    cambios, errores = normalizar(
+        nuevo, _VALORES_DE_PARTIDA, portal_disponible=await proveedor_confirma.portal_disponible(sesion)
+    )
+    if errores:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=errores[0], detalle={"errores": errores})
+    await planes.cupo_suave(sesion, planes.ClaveLimite.LIMITE_PROVEEDORES, 1)
+    valores = {"codigo": nuevo.codigo, **cambios}
+    if "monto_minimo_clp" in cambios:
+        valores["monto_minimo_respondido"] = True
+    columnas = ", ".join(valores)
+    marcas = ", ".join(f"CAST(:{c} AS smallint[])" if c in ("dias_pedido", "dias_despacho") else f":{c}" for c in valores)
+    proveedor_id: UUID = (
+        await sesion.execute(
+            text(f"INSERT INTO abasto.proveedor ({columnas}) VALUES ({marcas}) RETURNING id"),  # noqa: S608 -- columnas fijas
+            valores,
+        )
+    ).scalar_one()
+    await registrar_auditoria(
+        sesion, AccionAuditada.PROVEEDOR_CREADO, "proveedor", proveedor_id, None, _para_auditoria(valores), {"origen": "persona"}
+    )
+    return proveedor_id
 
 
 async def aceptar_frecuencia(sesion: AsyncSession, proveedor_id: UUID, revision: int) -> int:

@@ -1,7 +1,8 @@
 """La ficha del proveedor (confianza T3): ver, cambiar con la revisión que vio la persona, aceptar la frecuencia óptima y los
 productos que provee. Las rutas viejas de `rutas/comprador.py` (`/correo`, `/canal`) siguen igual para main.
 
-Ver pide `proveedores.ver`; cambiar, `proveedores.editar`. La empresa sale de la sesión y la RLS la aísla: un proveedor de otra
+Ver pide `proveedores.ver`; crear y cambiar, `proveedores.editar` (crear lleva `Idempotency-Key`, especificación del
+27-11-2026). La empresa sale de la sesión y la RLS la aísla: un proveedor de otra
 empresa es 404. Las escrituras llevan `If-Match` con la revisión de la fila (07 RF-API-006); si cambió, 412 con el texto de
 la ficha. Abastín no tiene ninguna de estas rutas: su tarjeta «Guardar» la aprieta la persona desde la web.
 """
@@ -10,16 +11,19 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
-from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
+from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.compras import proveedor_confirma
 from abasto_api.compras import proveedores as servicio
 from abasto_api.controles import dependencias_de_empresa
+from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
-from abasto_api.revision_fila import ModeloEditable, RespuestaEditable, exigir_if_match
+from abasto_api.respuestas import respuesta_creada
+from abasto_api.revision_fila import ModeloEditable, RespuestaEditable, etag_de, exigir_if_match
 from abasto_motor.frecuencia import Frecuencia
 
 enrutador = APIRouter(prefix="/proveedores", tags=["proveedores"])
@@ -33,6 +37,8 @@ async def proveedor_existente(proveedor_id: UUID, solicitud: Request) -> None:
 
 _VER = dependencias_de_empresa(Accion.PROVEEDORES_VER, existencia=proveedor_existente)
 _EDITAR = dependencias_de_empresa(Accion.PROVEEDORES_EDITAR, existencia=proveedor_existente)
+_CREAR = dependencias_de_empresa(Accion.PROVEEDORES_EDITAR)
+_control_crear = con_idempotencia(contexto_de_empresa)
 
 
 class FaltanteSalida(BaseModel):
@@ -160,6 +166,20 @@ async def armar_ficha(sesion: AsyncSession, proveedor_id: UUID, aviso: str | Non
 def _identidad(solicitud: Request) -> ContextoSolicitud:
     identidad: ContextoSolicitud = solicitud.state.contexto_solicitud
     return identidad
+
+
+@enrutador.post("", response_model=FichaProveedor, status_code=201, response_class=RespuestaEditable, dependencies=_CREAR)
+async def crear(
+    solicitud: Request, _clave: Annotated[ClaveRegistrada, Depends(_control_crear)], cuerpo: servicio.NuevoProveedor
+) -> JSONResponse:
+    """Crea un proveedor como una fila de la planilla de proveedores (código, nombre, plazo y los datos de la ficha, con el
+    costo de pedir). Pasar el límite del plan no lo detiene: la ficha trae `en_plan` y `aviso_plan`."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        proveedor_id = await servicio.crear(sesion, cuerpo)
+        ficha = await armar_ficha(sesion, proveedor_id)
+    respuesta = respuesta_creada(ficha, f"/api/v1/proveedores/{ficha.id}/ficha")
+    respuesta.headers["ETag"] = etag_de(ficha.revision)
+    return respuesta
 
 
 @enrutador.get(
