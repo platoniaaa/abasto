@@ -52,9 +52,9 @@ FILAS_DE_BUSQUEDA: Final = 40
 """El encabezado se busca en las primeras 40 filas (`carga_filas_escaneo_encabezado`, RF-DAT-041.CA2)."""
 SIMILITUD_MINIMA: Final = 0.72
 """Desde esta similitud (0 a 1) un encabezado desconocido trae un campo propuesto; la persona lo confirma."""
-LIMITE_COMBINADAS_BYTES: Final = 15 * 1024 * 1024
-"""Sobre este tamaño el .xlsx se lee en modo de solo lectura (por partes, sin cargar el libro entero). openpyxl no expone las
-celdas combinadas en ese modo: se leen de los `<mergeCell>` del XML de la hoja, por trozos (`_combinadas_del_xml`)."""
+# El .xlsx siempre se lee en modo de solo lectura (por partes, sin cargar el libro entero): un libro de 400 KB en modo completo
+# llegaba a 1,6 GB. openpyxl no expone las celdas combinadas en ese modo: se leen de los `<mergeCell>` del XML de la hoja, por
+# trozos (`_combinadas_del_xml`).
 FILAS_VISTA_PREVIA: Final = 15
 DESCOMPRIMIDO_MAX_BYTES: Final = 200 * 1024 * 1024
 """Tope de lo que ocupa el .xlsx descomprimido (suma de `ZipInfo.file_size`): una bomba de zip se rechaza sin abrirla."""
@@ -262,15 +262,26 @@ def _revisar_zip(contenido: bytes) -> None:
 
 
 def filas_acotadas(hoja: Any) -> list[tuple[Any, ...]]:
-    """Las filas de la hoja, hasta `MAX_FILAS_HOJA` y `MAX_COLUMNAS_HOJA`: la iteración se corta, no se lee todo para cortar."""
+    """Las filas de la hoja, hasta `MAX_FILAS_HOJA` y `MAX_COLUMNAS_HOJA`: la iteración se corta, no se lee todo para cortar.
+
+    En solo lectura se olvida la dimensión declarada (puede venir mal) y cada fila trae solo hasta su última celda; se corta en
+    `MAX_COLUMNAS_HOJA` y todas se rellenan con vacío hasta el ancho real de la hoja. Así no se crean 256 celdas por fila."""
+    if hasattr(hoja, "reset_dimensions"):
+        hoja.reset_dimensions()
+        iterador = hoja.iter_rows(values_only=True)
+    else:
+        iterador = hoja.iter_rows(values_only=True, max_col=min(MAX_COLUMNAS_HOJA, hoja.max_column or MAX_COLUMNAS_HOJA))
     filas: list[tuple[Any, ...]] = []
-    for fila in hoja.iter_rows(values_only=True, max_col=MAX_COLUMNAS_HOJA):
+    ancho = 0
+    for fila in iterador:
         if len(filas) >= MAX_FILAS_HOJA:
             raise ArchivoInvalido(
                 "ARCHIVO_DEMASIADO_GRANDE", f"La hoja tiene más de {MAX_FILAS_HOJA:,} filas. Divídela en archivos más chicos."
             )
-        filas.append(tuple(fila))
-    return filas
+        acotada = tuple(fila[:MAX_COLUMNAS_HOJA])
+        ancho = max(ancho, len(acotada))
+        filas.append(acotada)
+    return [f if len(f) == ancho else f + (None,) * (ancho - len(f)) for f in filas]
 
 
 _MERGE_CELL = re.compile(rb'<(?:\w+:)?mergeCell\b[^>]*\bref="([A-Z]{1,3})([0-9]{1,7})(?::([A-Z]{1,3})([0-9]{1,7}))?"')
@@ -313,9 +324,8 @@ def _combinadas_del_xml(contenido: bytes, ruta: str) -> list[tuple[int, int, int
 
 def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> list[Hoja]:
     _revisar_zip(contenido)
-    solo_lectura = len(contenido) > LIMITE_COMBINADAS_BYTES
     try:
-        libro = load_workbook(io.BytesIO(contenido), read_only=solo_lectura, data_only=True)
+        libro = load_workbook(io.BytesIO(contenido), read_only=True, data_only=True)
     except InvalidFileException, zipfile.BadZipFile, KeyError, OSError, ValueError, TypeError:
         raise ArchivoInvalido(
             "TIPO_ARCHIVO_NO_PERMITIDO", "El archivo no se pudo abrir como Excel. Súbelo como .xlsx o como .csv."
@@ -325,13 +335,7 @@ def _abrir_xlsx(contenido: bytes, progreso: Callable[[int], None] | None) -> lis
         visibles = [h for h in libro.worksheets if getattr(h, "sheet_state", "visible") == "visible"] or libro.worksheets
         for numero, hoja in enumerate(visibles):
             filas = filas_acotadas(hoja)
-            if solo_lectura:
-                rangos_hoja = _combinadas_del_xml(contenido, str(getattr(hoja, "_worksheet_path", "")))
-            else:
-                rangos_hoja = [
-                    (r.min_row, r.min_col, r.max_row, r.max_col)
-                    for r in list(getattr(hoja, "merged_cells", None) and hoja.merged_cells.ranges or ())
-                ]
+            rangos_hoja = _combinadas_del_xml(contenido, str(getattr(hoja, "_worksheet_path", "")))
             for min_fila, min_col, max_fila, max_col in rangos_hoja:
                 min_col, max_col = min_col, min(max_col, MAX_COLUMNAS_HOJA)
                 if min_col > max_col:
