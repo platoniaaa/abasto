@@ -1,0 +1,118 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const llamarApi = vi.fn();
+vi.mock("../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llamarApi(...args) }));
+vi.mock("../../../lib/auth/sesion", () => ({ sesionActual: async () => ({ correo: "ana@ejemplo.cl" }) }));
+const permiso = vi.hoisted(() => ({ gestiona: true }));
+vi.mock("../../../lib/rol", () => ({ puedo: async (accion: string) => permiso.gestiona && (accion.startsWith("usuarios") || accion.startsWith("sucursales")) }));
+vi.mock("../../../lib/buzon_local", () => ({ enlaceDeInvitacionLocal: async () => null }));
+vi.mock("../abastin/PasoWhatsapp", () => ({ PasoWhatsapp: () => null }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+
+import Configuracion from "./page";
+
+const EMPRESA = { revision: 1, nombre_fantasia: "Ferretería Demo", razon_social: null, rut: null, rubro: null };
+const SUCURSALES = {
+  datos: [
+    { id: "s1", revision: 2, codigo: "centro", nombre: "Centro", activa: true, vende_al_publico: true, rol: "sucursal", region_codigo: null },
+    { id: "s2", revision: 1, codigo: "bodega", nombre: "Bodega", activa: true, vende_al_publico: false, rol: "bodega_central", region_codigo: null },
+    { id: "s3", revision: 4, codigo: "norte", nombre: "Norte", activa: false, vende_al_publico: true, rol: "sucursal", region_codigo: null },
+  ],
+  uso_sucursales: 2,
+  limite_sucursales: 3,
+};
+const persona = (id: string, nombre: string, correo: string, rol: string, estado = "activa") => ({
+  id,
+  revision: 3,
+  usuario: { id: `u-${id}`, nombre, correo, ultimo_acceso_en: null },
+  rol,
+  estado,
+  sucursal_ids: [],
+});
+const MEMBRESIAS = {
+  datos: [
+    persona("m1", "Ana", "ana@ejemplo.cl", "administrador"),
+    persona("m2", "Beto", "beto@ejemplo.cl", "comprador"),
+    persona("m3", "Carla", "carla@ejemplo.cl", "comprador", "desactivada"),
+  ],
+};
+const INVITACIONES = {
+  datos: [
+    {
+      id: "i1",
+      revision: 1,
+      correo: "dani@ejemplo.cl",
+      rol: "encargado_sucursal",
+      sucursal_ids: ["s1", "s2"],
+      estado: "pendiente",
+      vence_en: "2026-12-04T15:00:00Z",
+      invitada_por: { nombre: "Ana" },
+      correo_estado: "fallido",
+    },
+    { id: "i2", revision: 1, correo: "eva@ejemplo.cl", rol: "comprador", estado: "aceptada", vence_en: "2026-12-04T15:00:00Z", invitada_por: null, correo_estado: "enviado" },
+  ],
+};
+
+async function pagina(): Promise<string> {
+  llamarApi.mockImplementation(async (ruta?: string) => {
+    if (typeof ruta !== "string") return { ok: false, error: { mensaje: "x" } };
+    const datos = ruta.endsWith("/empresa") ? EMPRESA : ruta.endsWith("/sucursales") ? SUCURSALES : ruta.endsWith("/membresias") ? MEMBRESIAS : ruta.startsWith("/api/v1/invitaciones") ? INVITACIONES : null;
+    if (datos === null) return { ok: false, error: { mensaje: "x" } };
+    return { ok: true, datos };
+  });
+  return renderToStaticMarkup(await Configuracion({ searchParams: Promise.resolve({}) }));
+}
+
+describe("/configuracion: gestión del equipo y las sucursales", () => {
+  beforeEach(() => {
+    llamarApi.mockReset();
+    permiso.gestiona = true;
+  });
+
+  it("ofrece quitar a los demás, nunca a uno mismo, y devolver el acceso a quien no lo tiene", async () => {
+    const html = await pagina();
+    expect(html.match(/Quitar de la empresa/g)).toHaveLength(1); // solo Beto: Ana es la sesión y Carla ya no tiene acceso
+    expect(html).toContain("Confirmo que Beto deja de entrar a esta empresa.");
+    expect(html).toContain("Sin acceso");
+    expect(html).toContain("Devolver el acceso");
+    expect(html).not.toMatch(/Borrar|Eliminar usuario/);
+  });
+
+  it("muestra las invitaciones pendientes con quién invitó, vencimiento, estado del correo, reenviar y cancelar", async () => {
+    const html = await pagina();
+    expect(html).toContain("dani@ejemplo.cl");
+    expect(html).toContain("Invitó Ana");
+    expect(html).toContain("Vence el 04-12-2026");
+    expect(html).toContain("No se pudo enviar el correo");
+    expect(html).toContain("Reenviar");
+    expect(html).toContain("Cancelar invitación");
+    expect(html).toContain("Encargado de sucursal · Centro, Bodega");
+    expect(html).not.toContain("eva@ejemplo.cl"); // la aceptada ya es parte del equipo
+    expect(llamarApi).toHaveBeenCalledWith("/api/v1/invitaciones?estado=pendiente"); // la página de la API no las deja fuera
+  });
+
+  it("cada casilla de confirmación viaja con el formulario para que la acción la vuelva a revisar", async () => {
+    const html = await pagina();
+    // Quitar a Beto, cancelar la invitación y desactivar dos sucursales.
+    const casillas = html.match(/<input[^>]*name="confirmo"[^>]*>/g) ?? [];
+    expect(casillas).toHaveLength(4);
+    for (const casilla of casillas) expect(casilla).toMatch(/required=""/);
+  });
+
+  it("sin permiso de gestión solo se ve la información, sin acciones", async () => {
+    permiso.gestiona = false;
+    const html = await pagina();
+    expect(html).toContain("dani@ejemplo.cl");
+    expect(html).not.toMatch(/Quitar de la empresa|Devolver el acceso|Reenviar|Cancelar invitación|>Editar<|Desactivar sucursal/);
+  });
+
+  it("permite editar cada sucursal, desactivar las activas con confirmación y activar las inactivas", async () => {
+    const html = await pagina();
+    expect(html.match(/>Editar</g)).toHaveLength(3);
+    expect(html.match(/Desactivar sucursal/g)).toHaveLength(2);
+    expect(html).toContain("Activar sucursal");
+    expect(html).toContain("Sus datos quedan guardados.");
+    expect(html).toContain("Sin bodega central, la lógica de red se apaga desde el próximo cálculo.");
+  });
+});

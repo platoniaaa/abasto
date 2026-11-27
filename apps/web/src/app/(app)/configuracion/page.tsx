@@ -5,16 +5,32 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
+import { sesionActual } from "../../../lib/auth/sesion";
 import { enlaceDeInvitacionLocal } from "../../../lib/buzon_local";
+import { diaEnSantiago, fecha } from "../../../lib/formato";
 import { esRolAdministrador, rolConSucursales } from "../../../lib/permisos";
 import { puedo } from "../../../lib/rol";
 import { PasoWhatsapp } from "../abastin/PasoWhatsapp";
+import { cambiarEstadoSucursal, cancelarInvitacion, devolverAcceso, editarSucursal, quitarPersona, reenviarInvitacion } from "./acciones_equipo";
 
 type Empresa = { revision: number; nombre_fantasia: string; razon_social: string | null; rut: string | null; rubro: string | null };
-type Sucursal = { id: string; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean; rol: string };
+type Sucursal = { id: string; revision: number; codigo: string; nombre: string; activa: boolean; vende_al_publico: boolean; rol: string };
 type Sucursales = { datos: Sucursal[]; uso_sucursales: number | null; limite_sucursales: number | null };
 type Membresia = { id: string; revision: number; usuario: { nombre: string | null; correo: string }; rol: string; estado: string };
-type Invitacion = { id: string; correo: string; rol: string; estado: string };
+type Invitacion = {
+  id: string;
+  revision: number;
+  correo: string;
+  rol: string;
+  sucursal_ids: string[];
+  estado: string;
+  vence_en: string;
+  invitada_por: { nombre: string | null } | null;
+  correo_estado: string;
+};
+
+const CORREO: Record<string, string> = { enviado: "Correo enviado", pendiente: "Correo por enviar", fallido: "No se pudo enviar el correo" };
+const AVISO_BODEGA = "Sin bodega central, la lógica de red se apaga desde el próximo cálculo.";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
 
@@ -78,16 +94,26 @@ async function cambiarRol(id: string, revision: number, datos: FormData) {
 
 export default async function Configuracion({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { error, ok } = await searchParams;
-  const [verMotor, verProductos, verDatos] = await Promise.all([puedo("motor.ver"), puedo("productos.ver"), puedo("empresa.borrado_pedir")]);
+  const [verMotor, verProductos, verDatos, gestionaUsuarios, gestionaSucursales, sesion] = await Promise.all([
+    puedo("motor.ver"),
+    puedo("productos.ver"),
+    puedo("empresa.borrado_pedir"),
+    puedo("usuarios.gestionar"),
+    puedo("sucursales.gestionar"),
+    sesionActual(),
+  ]);
+  const miCorreo = sesion?.correo.toLowerCase() ?? null;
   const [e, s, m, i] = await Promise.all([
     llamarApi<Empresa>("/api/v1/empresa"),
     llamarApi<Sucursales>("/api/v1/sucursales"),
     llamarApi<{ datos: Membresia[] }>("/api/v1/membresias"),
-    llamarApi<{ datos: Invitacion[] }>("/api/v1/invitaciones"),
+    // Solo las pendientes: así las aceptadas o vencidas antiguas no las dejan fuera de la página de la API (RF-PLAT-032.CA1).
+    llamarApi<{ datos: Invitacion[] }>("/api/v1/invitaciones?estado=pendiente"),
   ]);
   if (!e.ok) return <div className="aviso error"><p>{e.error.mensaje}</p></div>;
   const empresa = e.datos;
   const pendientes = i.ok ? i.datos.datos.filter((x) => x.estado === "pendiente") : [];
+  const nombreSucursal = new Map((s.ok ? s.datos.datos : []).map((x) => [x.id, x.nombre]));
   const enlaces = await Promise.all(pendientes.map((x) => enlaceDeInvitacionLocal(x.correo)));
   return (
     <>
@@ -138,7 +164,35 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
             {s.datos.limite_sucursales !== null && <p className="sec">Usas {s.datos.uso_sucursales} de {s.datos.limite_sucursales} en tu plan.</p>}
             <ul className="lista-limpia">
               {s.datos.datos.map((x) => (
-                <li className="fila-dato" key={x.id}><span>{x.nombre} <span className="cod">{x.codigo}</span>{x.rol === "bodega_central" && <span className="chip neutro"> Bodega central</span>}</span><span className={x.activa ? "chip verde" : "chip gris"}>{x.activa ? "Activa" : "Inactiva"}</span></li>
+                <li className="fila-dato" key={x.id}>
+                  <span>
+                    {x.nombre} <span className="cod">{x.codigo}</span>{x.rol === "bodega_central" && <span className="chip neutro"> Bodega central</span>}
+                    {gestionaSucursales && (
+                      <details className="ayuda">
+                        <summary>Editar</summary>
+                        <form className="filtros" action={editarSucursal.bind(null, x.id, x.revision)}>
+                          <div className="campo"><label htmlFor={`suc-nombre-${x.id}`}>Nombre</label><input id={`suc-nombre-${x.id}`} name="nombre" type="text" required minLength={2} maxLength={80} defaultValue={x.nombre} /></div>
+                          <label className="check"><input type="checkbox" name="vende_al_publico" value="si" defaultChecked={x.vende_al_publico} /> Vende al público</label>
+                          <button className="btn sec2 peq" type="submit">Guardar</button>
+                        </form>
+                        {x.activa ? (
+                          <form className="filtros" action={cambiarEstadoSucursal.bind(null, x.id, x.revision, false)}>
+                            <label className="check">
+                              <input type="checkbox" name="confirmo" value="si" required /> Confirmo que esta sucursal deja de recibir cargas y de calcularse. Sus datos quedan guardados.
+                              {x.rol === "bodega_central" && <> {AVISO_BODEGA}</>}
+                            </label>
+                            <button className="btn sec2 peq" type="submit">Desactivar sucursal</button>
+                          </form>
+                        ) : (
+                          <form className="filtros" action={cambiarEstadoSucursal.bind(null, x.id, x.revision, true)}>
+                            <button className="btn sec2 peq" type="submit">Activar sucursal</button>
+                          </form>
+                        )}
+                      </details>
+                    )}
+                  </span>
+                  <span className={x.activa ? "chip verde" : "chip gris"}>{x.activa ? "Activa" : "Inactiva"}</span>
+                </li>
               ))}
             </ul>
           </>
@@ -154,8 +208,23 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
         <ul className="lista-limpia">
           {m.ok && m.datos.datos.map((x) => (
             <li className="fila-dato" key={x.id}>
-              <span>{x.usuario.nombre ?? x.usuario.correo}<div className="sec">{x.usuario.correo}</div></span>
-              {esRolAdministrador(x.rol) || !s.ok ? (
+              <span>
+                {x.usuario.nombre ?? x.usuario.correo}
+                <div className="sec">{x.usuario.correo}</div>
+                {gestionaUsuarios && x.estado === "activa" && x.usuario.correo.toLowerCase() !== miCorreo && (
+                  <form className="acciones-fila" action={quitarPersona.bind(null, x.id, x.revision, x.usuario.nombre ?? x.usuario.correo)}>
+                    <label className="check"><input type="checkbox" name="confirmo" value="si" required /> Confirmo que {x.usuario.nombre ?? x.usuario.correo} deja de entrar a esta empresa.</label>
+                    <button className="btn sec2 peq" type="submit">Quitar de la empresa</button>
+                  </form>
+                )}
+                {gestionaUsuarios && x.estado === "desactivada" && (
+                  <form className="acciones-fila" action={devolverAcceso.bind(null, x.id, x.revision, x.usuario.nombre ?? x.usuario.correo)}>
+                    <span className="chip gris">Sin acceso</span>
+                    <button className="btn sec2 peq" type="submit">Devolver el acceso</button>
+                  </form>
+                )}
+              </span>
+              {esRolAdministrador(x.rol) || !s.ok || x.estado !== "activa" ? (
                 <span>{ROLES[x.rol] ?? x.rol}</span>
               ) : (
                 <form className="acciones-fila" action={cambiarRol.bind(null, x.id, x.revision)}>
@@ -179,7 +248,20 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
             <li className="fila-dato" key={x.id}>
               <span>
                 {x.correo}
-                <div className="sec">{ROLES[x.rol] ?? x.rol}</div>
+                <div className="sec">
+                  {ROLES[x.rol] ?? x.rol}
+                  {x.sucursal_ids.length > 0 && <> · {x.sucursal_ids.map((id) => nombreSucursal.get(id) ?? "Sucursal eliminada").join(", ")}</>}
+                  {x.invitada_por?.nombre && <> · Invitó {x.invitada_por.nombre}</>} · Vence el {fecha(diaEnSantiago(x.vence_en))} · {CORREO[x.correo_estado] ?? x.correo_estado}
+                </div>
+                {gestionaUsuarios && (
+                  <div className="acciones-fila">
+                    <form action={reenviarInvitacion.bind(null, x.id, x.revision, x.correo)}><button className="btn sec2 peq" type="submit">Reenviar</button></form>
+                    <form action={cancelarInvitacion.bind(null, x.id, x.revision, x.correo)}>
+                      <label className="check"><input type="checkbox" name="confirmo" value="si" required /> Confirmo que el enlace deja de servir.</label>
+                      <button className="btn sec2 peq" type="submit">Cancelar invitación</button>
+                    </form>
+                  </div>
+                )}
                 {enlaces[n] && (
                   <div className="sec">
                     <strong>Solo ambiente local:</strong> <a className="link-local" href={enlaces[n]}>enlace de la invitación</a>
