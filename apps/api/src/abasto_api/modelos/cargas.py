@@ -49,6 +49,7 @@ class CargaPrevia(BloqueEmpresa, BloqueAutoriaEditable, Base):
         CheckConstraint("partes_esperadas BETWEEN 1 AND 1000", name="partes_validas"),
         CheckConstraint("progreso BETWEEN 0 AND 100", name="progreso_valido"),
         CheckConstraint("char_length(nombre_archivo) <= 255", name="nombre_archivo_largo"),
+        CheckConstraint("intento >= 0", name="intento_no_negativo"),
         Index("ix_carga_previa_empresa_id_creado_en", "empresa_id", "creado_en"),
         _CARGAS,
     )
@@ -65,6 +66,10 @@ class CargaPrevia(BloqueEmpresa, BloqueAutoriaEditable, Base):
     resultado: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """Lo que dejó la confirmación: filas guardadas o errores."""
     mensaje_error: Mapped[str | None] = mapped_column(Text)
+    intento: Mapped[int] = mapped_column(server_default=text("0"))
+    """Sube cada vez que la carga entra a `analizando` o `confirmando`: la tarea de fondo trabaja solo en su intento."""
+    interrumpida_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    """Cuándo se dio por interrumpida porque el proceso murió a mitad del paso; la limpia el paso siguiente."""
 
 
 class CargaParte(BloqueEmpresa, Base):

@@ -587,3 +587,9 @@ abasto_worker,app,finalizar_eliminacion_empresa(uuid),funcion,EXECUTE
 abasto_puerta,abasto,empresa,tabla,UPDATE(eliminacion_cancelada_en)
 abasto_puerta,better_auth,session,tabla,UPDATE(activeOrganizationId)
 abasto_puerta,app,exigir_eliminacion_vencida(uuid),funcion,EXECUTE
+abasto_worker,app,cargas_interrumpidas(integer),funcion,EXECUTE
+abasto_puerta,abasto,carga_previa,tabla,SELECT(empresa_id)
+abasto_puerta,abasto,carga_previa,tabla,SELECT(id)
+abasto_puerta,abasto,carga_previa,tabla,SELECT(estado)
+abasto_puerta,abasto,carga_previa,tabla,SELECT(actualizado_en)
+abasto_api,procrastinate,procrastinate_workers,tabla,SELECT

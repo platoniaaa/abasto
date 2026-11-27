@@ -9,8 +9,12 @@
    En stock, si el archivo no trae Fecha, la persona dice antes de qué fecha es.
 
 Los archivos grandes se analizan y confirman en segundo plano (`UMBRAL_SEGUNDO_PLANO_BYTES`); la web consulta el estado y el
-avance. TODO(definitiva): el trabajo `cargas.procesar` en el trabajador de Procrastinate (06 RF-ARQ-007) en vez de una tarea
-de fondo de la API, y la clave `carga_tamano_max_mb` leída de `configuracion_plataforma`.
+avance. Si el proceso muere a mitad del paso, la carga no queda `analizando` ni `confirmando` para siempre: la siguiente consulta
+(o la vigilancia del trabajador) la da por interrumpida cuando nadie tiene su fila tomada, y vuelve a `rechazada` o `lista` con
+aviso. La confirmación es una sola transacción, así que no deja nada a medias, y el `intento` impide que una tarea tardía
+trabaje encima de un reintento (docs/superpowers/specs/2026-11-27-robustez.md §1).
+TODO(definitiva): el trabajo `cargas.procesar` en el trabajador de Procrastinate (06 RF-ARQ-007) en vez de una tarea de fondo de
+la API, y la clave `carga_tamano_max_mb` leída de `configuracion_plataforma`.
 """
 
 import json
@@ -24,6 +28,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from abasto_api import planes
+from abasto_api.auditoria.acciones import Accion
+from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.bd.adaptador import ContextoC7, punto_de_guardado, sesion_de_empresa
 from abasto_api.compras import lector, servicio
 from abasto_api.compras.planillas import CAMPOS, Lectura, TipoPlanilla, normalizar
@@ -38,6 +44,21 @@ UMBRAL_SEGUNDO_PLANO_BYTES: Final = 2 * 1024 * 1024
 """Desde aquí el análisis y la confirmación no esperan en la solicitud: corren en segundo plano y la web consulta el avance."""
 
 _TIPOS: Final = ("proveedores", "productos", "ventas", "stock")
+
+MINUTOS_GRACIA_CARGA: Final = 2
+"""Una carga `analizando` o `confirmando` sin cambios hace más que esto y sin nadie que tenga su fila tomada quedó huérfana: la
+tarea viva siempre la tiene tomada. Los minutos cubren el instante entre la respuesta 202 y el momento en que la tarea la toma."""
+MENSAJE_ANALISIS_INTERRUMPIDO: Final = (
+    "Se interrumpió la revisión del archivo porque el servidor se reinició. No se guardó nada. "
+    "Vuelve a revisarlo: no tienes que subirlo de nuevo."
+)
+MENSAJE_CONFIRMACION_INTERRUMPIDA: Final = (
+    "Se interrumpió la confirmación porque el servidor se reinició. No se guardó ninguna fila de este archivo. "
+    "Revisa y confirma de nuevo."
+)
+MENSAJE_FALLA: Final = "No pudimos terminar de revisar el archivo. Inténtalo de nuevo."
+_VUELTA_SI_SE_INTERRUMPE: Final = {"analizando": "rechazada", "confirmando": "lista"}
+_SIN_PREGUNTAS_PENDIENTES: Final = "analisis = analisis - 'reemplazo_pendiente' - 'fecha_stock_pendiente'"
 
 
 PREGUNTA_FECHA_STOCK: Final = "¿De qué fecha es este stock?"
@@ -313,7 +334,7 @@ async def crear(sesion: AsyncSession, tipo: str, nombre: str, tamano: int) -> di
 async def _previa(sesion: AsyncSession, carga_id: UUID, *, bloquear: bool = False) -> Any:
     sql = (
         "SELECT id, tipo, nombre_archivo, tamano_bytes, partes_esperadas, estado, progreso, analisis, resultado, "
-        "mensaje_error FROM abasto.carga_previa WHERE id = :c"
+        "mensaje_error, intento, interrumpida_en, creado_por FROM abasto.carga_previa WHERE id = :c"
     )
     fila = (await sesion.execute(text(sql + (" FOR UPDATE" if bloquear else "")), {"c": carga_id})).first()
     if fila is None:
@@ -568,18 +589,85 @@ async def cupo_para_confirmar(sesion: AsyncSession, carga_id: UUID) -> dict[str,
     }
 
 
-async def pasar_a(sesion: AsyncSession, carga_id: UUID, estado: str, desde: tuple[str, ...], mensaje: str) -> Any:
+async def pasar_a(sesion: AsyncSession, carga_id: UUID, estado: str, desde: tuple[str, ...], mensaje: str) -> tuple[Any, int]:
+    """Cambia el estado y devuelve la carga como estaba y el intento con que queda (sube al entrar a un paso)."""
     previa = await _previa(sesion, carga_id, bloquear=True)
     if previa.estado not in desde:
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje=mensaje)
     valores: dict[str, Any] = {"estado": estado, "progreso": previa.progreso}
-    if estado in ("analizando", "confirmando"):
-        valores |= {"progreso": 5, "mensaje_error": None}  # la falla de un intento anterior ya no vale
+    intento = int(previa.intento)
+    if estado in _VUELTA_SI_SE_INTERRUMPE:
+        intento += 1
+        # La falla o la interrupción de un intento anterior ya no vale.
+        valores |= {"progreso": 5, "mensaje_error": None, "intento": intento, "interrumpida_en": None}
     await _cambiar(sesion, carga_id, **valores)
-    return previa
+    return previa, intento
+
+
+_HUERFANA = text(
+    "SELECT id, estado, intento, nombre_archivo, creado_por FROM abasto.carga_previa "
+    "WHERE id = :c AND estado IN ('analizando', 'confirmando') AND actualizado_en < now() - make_interval(mins => :m) "
+    "FOR UPDATE SKIP LOCKED"
+)
+_MARCAR_INTERRUMPIDA = text(
+    "UPDATE abasto.carga_previa SET estado = :vuelta, progreso = 100, mensaje_error = :mensaje, interrumpida_en = now(), "
+    f"{_SIN_PREGUNTAS_PENDIENTES} WHERE id = :c"
+)
+_PUEDE_ESCRIBIR = text("SELECT app.puede_escribir()")
+
+
+def _aviso_de_interrupcion(estado_previo: str, nombre: str) -> str:
+    paso = "confirmar" if estado_previo == "confirmando" else "revisar"
+    return (
+        f"No pudimos terminar de {paso} «{nombre}» porque el servidor se reinició. No se guardó nada de ese archivo: "
+        "entra a Datos y súbelo de nuevo para revisarlo."
+    )
+
+
+async def recuperar_si_interrumpida(sesion: AsyncSession, carga_id: UUID, *, avisar: bool = False) -> bool:
+    """Si la carga quedó huérfana en `analizando` o `confirmando`, la deja en `rechazada` o `lista` con aviso y lo audita.
+
+    Huérfana: sin cambios hace más de `MINUTOS_GRACIA_CARGA` y sin nadie que tenga su fila tomada (`SKIP LOCKED`): la tarea viva
+    la tiene tomada durante todo el paso, y Postgres suelta el bloqueo de un proceso muerto al cortarse su conexión. Nada de la
+    carga se guardó: la confirmación es una sola transacción. Con `avisar` (la vigilancia, cuando nadie está mirando), avisa a
+    quien la subió con `carga.rechazada`. Devuelve si la marcó.
+    """
+    huerfana = (await sesion.execute(_HUERFANA, {"c": carga_id, "m": MINUTOS_GRACIA_CARGA})).first()
+    if huerfana is None:
+        return False
+    vuelta = _VUELTA_SI_SE_INTERRUMPE[huerfana.estado]
+    mensaje = MENSAJE_CONFIRMACION_INTERRUMPIDA if huerfana.estado == "confirmando" else MENSAJE_ANALISIS_INTERRUMPIDO
+    await sesion.execute(_MARCAR_INTERRUMPIDA, {"c": carga_id, "vuelta": vuelta, "mensaje": mensaje})
+    await registrar_auditoria(
+        sesion,
+        Accion.CARGA_INTERRUMPIDA,
+        "carga_previa",
+        carga_id,
+        antes={"estado": huerfana.estado},
+        despues={"estado": vuelta},
+        detalle={"intento": huerfana.intento, "motivo": "proceso_interrumpido"},
+    )
+    if avisar and huerfana.creado_por is not None:
+        from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- evita un ciclo de importación
+
+        await emitir_evento(
+            sesion,
+            "carga.rechazada",
+            ContenidoEvento(
+                proceso_id=f"carga_previa:{carga_id}:{huerfana.intento}",
+                texto=_aviso_de_interrupcion(huerfana.estado, huerfana.nombre_archivo),
+                entidad="carga_previa",
+                entidad_id=carga_id,
+                personas=(huerfana.creado_por,),
+            ),
+        )
+    return True
 
 
 async def estado(sesion: AsyncSession, carga_id: UUID) -> dict[str, Any]:
+    """La carga como la ve la web. Si quedó huérfana y la sesión puede escribir, primero la da por interrumpida."""
+    if (await sesion.execute(_PUEDE_ESCRIBIR)).scalar():
+        await recuperar_si_interrumpida(sesion, carga_id)
     previa = await _previa(sesion, carga_id)
     return {
         "id": previa.id,
@@ -591,6 +679,7 @@ async def estado(sesion: AsyncSession, carga_id: UUID) -> dict[str, Any]:
         "analisis": previa.analisis,
         "resultado": previa.resultado,
         "mensaje_error": previa.mensaje_error,
+        "interrumpida": previa.interrumpida_en is not None,
     }
 
 
@@ -603,33 +692,34 @@ analizar_en_sesion: Final[Paso] = _analizar_en_sesion
 confirmar_en_sesion: Final[Paso] = _confirmar_en_sesion
 
 
+_SIGUE_EN_SU_INTENTO = text("SELECT 1 FROM abasto.carga_previa WHERE id = :c AND estado = :e AND intento = :i FOR UPDATE")
+_VOLVER_TRAS_FALLA = text(
+    "UPDATE abasto.carga_previa SET estado = :vuelta, progreso = 100, mensaje_error = :mensaje, "
+    f"{_SIN_PREGUNTAS_PENDIENTES} WHERE id = :c AND estado = :e AND intento = :i"
+)
+
+
 async def en_segundo_plano(
-    motor: AsyncEngine, contexto: ContextoC7, paso: Paso, carga_id: UUID, cuerpo: dict[str, Any], vuelta: str
+    motor: AsyncEngine, contexto: ContextoC7, paso: Paso, carga_id: UUID, cuerpo: dict[str, Any], vuelta: str, intento: int
 ) -> None:
-    """Corre `paso` en su propia transacción, con el contexto de quien subió. Si falla, la carga vuelve a `vuelta` con aviso."""
+    """Corre `paso` en su propia transacción, con el contexto de quien subió. Si falla, la carga vuelve a `vuelta` con aviso.
+
+    Solo trabaja si la carga sigue en el estado del paso y en `intento`: si se dio por interrumpida mientras esta tarea esperaba,
+    o la persona ya reintentó o la descartó, no hace nada (así no se confirma dos veces). Su falla tampoco pisa otro intento.
+    """
+    filtro = {"c": carga_id, "e": "confirmando" if paso is confirmar_en_sesion else "analizando", "i": intento}
     try:
         async with sesion_de_empresa(motor, contexto) as sesion:
+            if (await sesion.execute(_SIGUE_EN_SU_INTENTO, filtro)).first() is None:
+                return
             await paso(sesion, carga_id, cuerpo, None)
     except Exception as error:  # noqa: BLE001 -- se informa a la persona en la carga y al monitoreo
         from abasto_api.monitoreo import capturar_excepcion  # noqa: PLC0415
 
         capturar_excepcion(error, contexto.solicitud_id)
         async with sesion_de_empresa(motor, contexto) as sesion:
-            await _cambiar(
-                sesion,
-                carga_id,
-                estado=vuelta,
-                progreso=100,
-                mensaje_error="No pudimos terminar de revisar el archivo. Inténtalo de nuevo.",
-            )
             # Una pregunta anterior (reemplazo o fecha del stock) no es la respuesta de este intento.
-            await sesion.execute(
-                text(
-                    "UPDATE abasto.carga_previa SET analisis = analisis - 'reemplazo_pendiente' - 'fecha_stock_pendiente' "
-                    "WHERE id = :c"
-                ),
-                {"c": carga_id},
-            )
+            await sesion.execute(_VOLVER_TRAS_FALLA, {**filtro, "vuelta": vuelta, "mensaje": MENSAJE_FALLA})
 
 
 async def descartar(sesion: AsyncSession, carga_id: UUID) -> None:

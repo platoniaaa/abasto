@@ -357,6 +357,7 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.canal_vinculos_de_destino(p_canal text, p_destino_hash text)` | No vincular un número que ya es de otra persona y desvincular con «salir» en todas sus empresas (B10, revisión `d2e4f6a8b0c3`) | `empresa_id` y `usuario_id` de los `canal_persona` verificados con ese destino y membresía `activa` | `abasto_api` |
 | `app.registrar_respaldo(p_tipo text, p_estado text, p_iniciado_en timestamptz, p_terminado_en timestamptz, p_tamano_bytes bigint, p_sha256 text, p_ubicacion text, p_detalle jsonb)` | Cron de respaldo (06 RF-OPS-007.CA6 y CA7) | Inserta `respaldo_ejecucion`; si falló, abre o suma `respaldo_fallido` (plataforma); un `dump_bd` exitoso la cierra | `abasto_worker` |
 | `app.revisar_respaldo_ausente(p_horas integer)` | Trabajador (06 RF-OPS-007.CA7) | Abre `respaldo_fallido` si no hay un `dump_bd` exitoso en `p_horas`; devuelve si la abrió | `abasto_worker` |
+| `app.cargas_interrumpidas(p_minutos integer)` | Vigilancia del trabajador (robustez, 27-11-2026) | `empresa_id` e `id` de hasta 200 `carga_previa` en `analizando` o `confirmando` sin cambios en `p_minutos` minutos; no lee contenido ni bloquea | `abasto_worker` |
 | `app.espejo_usuario()` | Trigger sobre `better_auth."user"` | Crea o actualiza `abasto.usuario` (RF-BD-026) | (trigger) |
 | `app.espejo_organizacion()` | Trigger sobre `abasto.empresa` | Crea o actualiza `better_auth.organization` | (trigger) |
 | `app.espejo_miembro()` | Trigger sobre `abasto.membresia` | Crea, actualiza o borra `better_auth.member` | (trigger) |
@@ -843,7 +844,7 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
 | `empresa_id` | `uuid` | sí | FK `empresa`; nulo en alertas de toda la plataforma. Defecto `app.empresa_actual()`, para que el trabajador cree la alerta de su empresa sin nombrarla (RF-BD-006.CA4; plan B1, Tarea 3, decisión 3e) |
-| `tipo` | `text` | no | Enum 00 §5.1: `sin_carga`, `corrida_fallida`, `tope_ia`, `limite_alcanzado`, `borrado_solicitado`, `borrado_fallido` (01); `feriados_faltantes` (02); `precio_ia_faltante` (05); `cola_atrasada`, `respaldo_fallido`, `disco_alto`, `ia_sin_saldo`, `gasto_ia_alto` (06); `correo_oc_pausado` (04 RF-COM-024.CA4; plan B1, Tarea 3, decisión 3e); `conector_fallido` [E2] y `pago_fallido` [E4] los agrega la migración de su etapa. Único parcial `(empresa_id, tipo) NULLS NOT DISTINCT WHERE estado = 'abierta'`, para que tampoco se dupliquen las alertas de toda la plataforma |
+| `tipo` | `text` | no | Enum 00 §5.1: `sin_carga`, `corrida_fallida`, `tope_ia`, `limite_alcanzado`, `borrado_solicitado`, `borrado_fallido` (01); `feriados_faltantes` (02); `precio_ia_faltante` (05); `cola_atrasada`, `respaldo_fallido`, `disco_alto`, `ia_sin_saldo`, `gasto_ia_alto` (06); `correo_oc_pausado` (04 RF-COM-024.CA4; plan B1, Tarea 3, decisión 3e); `tarea_detenida` (06 RF-OPS-003.CA5 y RF-ARQ-007.CA7, sin empresa; robustez, 27-11-2026); `conector_fallido` [E2] y `pago_fallido` [E4] los agrega la migración de su etapa. Único parcial `(empresa_id, tipo) NULLS NOT DISTINCT WHERE estado = 'abierta'`, para que tampoco se dupliquen las alertas de toda la plataforma |
 | `detalle` | `jsonb` | no | Solo fechas, conteos, códigos y valores de uso y límite; nunca datos comerciales (01 RF-ADM-030.CA5) |
 | `estado` | `text` | no | Enum 00 §6.8: `abierta`, `atendida` |
 | `abierta_en` | `timestamptz` | no | Defecto `now()` |
@@ -1218,6 +1219,8 @@ Carga en dos pasos del prototipo (02 RF-DAT-040 a RF-DAT-046): el archivo espera
 | `analisis` | `jsonb` | sí | Último análisis sin las filas: hojas, columnas con origen, limpieza, duplicados, errores, vista previa |
 | `resultado` | `jsonb` | sí | Lo que dejó la confirmación |
 | `mensaje_error` | `text` | sí | Por qué no se pudo leer |
+| `intento` | `integer` | no | ≥ 0, defecto 0; sube al entrar a `analizando` o `confirmando`: la tarea de fondo trabaja solo en su intento (robustez, 27-11-2026) |
+| `interrumpida_en` | `timestamptz` | sí | Cuándo se dio por interrumpida porque el proceso murió a mitad del paso; la limpia el paso siguiente |
 
 **`carga_parte`** · [T] · RLS: E, Sp, H (su `carga_previa`) · [PROPUESTA, prototipo]
 
