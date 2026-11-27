@@ -55,6 +55,10 @@ abasto_api,app,"fijar_contexto(uuid, uuid, text, text, uuid, boolean, text, text
 abasto_worker,app,"fijar_contexto(uuid, uuid, text, text, uuid, boolean, text, text)",funcion,EXECUTE
 abasto_api,app,sucursal_permitida(uuid),funcion,EXECUTE
 abasto_worker,app,sucursal_permitida(uuid),funcion,EXECUTE
+abasto_api,app,todas_las_sucursales(),funcion,EXECUTE
+abasto_worker,app,todas_las_sucursales(),funcion,EXECUTE
+abasto_api,app,sucursales_del_contexto(),funcion,EXECUTE
+abasto_worker,app,sucursales_del_contexto(),funcion,EXECUTE
 abasto_api,app,puede_escribir(),funcion,EXECUTE
 abasto_worker,app,puede_escribir(),funcion,EXECUTE
 abasto_api,app,es_super_admin(uuid),funcion,EXECUTE

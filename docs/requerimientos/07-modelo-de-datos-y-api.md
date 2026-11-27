@@ -219,11 +219,13 @@ CREATE POLICY t_soporte_borra ON abasto.t AS RESTRICTIVE
 Variantes que se agregan según §3.3.5:
 
 ```sql
--- S: alcance por sucursal (columna sucursal_id; en traslados, origen o destino)
+-- S: alcance por sucursal (columna sucursal_id; en traslados, origen o destino). Desde la revisión c8e1a3f5b7d9 (27-11-2026)
+-- va con dos funciones sin argumentos en subconsultas escalares, que se evalúan una vez por consulta y no por fila; ve
+-- exactamente lo mismo que app.sucursal_permitida(sucursal_id).
 CREATE POLICY t_sucursal ON abasto.t AS RESTRICTIVE
   FOR ALL TO abasto_api, abasto_worker
-  USING (app.sucursal_permitida(sucursal_id))
-  WITH CHECK (app.sucursal_permitida(sucursal_id));
+  USING ((SELECT app.todas_las_sucursales()) OR sucursal_id = ANY (coalesce((SELECT app.sucursales_del_contexto()), '{}'::uuid[])))
+  WITH CHECK ((SELECT app.todas_las_sucursales()) OR sucursal_id = ANY (coalesce((SELECT app.sucursales_del_contexto()), '{}'::uuid[])));
 
 -- H: la fila hija es visible solo si su padre es visible (el EXISTS respeta la RLS del padre)
 CREATE POLICY t_padre ON abasto.t AS RESTRICTIVE

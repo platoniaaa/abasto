@@ -16,6 +16,8 @@ FUNCIONES_DE_CONTEXTO = (
     "app.rol_actual()",
     "app.es_plataforma()",
     "app.acceso_soporte_actual()",
+    "app.todas_las_sucursales()",
+    "app.sucursales_del_contexto()",
 )
 # (rol, esquema, tiene USAGE): la API y el trabajador no tocan better_auth; el trabajador usa procrastinate y la API solo lo
 # encola (revisión `encolado_api`, Tarea 7a de B1);
@@ -125,6 +127,8 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "sesion_vigente": puerta_sql,
         "soporte_vigente": ("abasto_puerta", True, "v", "sql", vacio),  # función de puerta VOLATILE (B1, Tarea 3)
         "sucursal_permitida": contexto,
+        "sucursales_del_contexto": contexto,  # T12: política de sucursal en subconsulta escalar
+        "todas_las_sucursales": contexto,  # T12
         "subir_revision_usuario": disparador,
         "sumar_recibido": disparador,  # recepciones: suma lo recibido en la línea de la OC (07 RF-BD-014.CA3)
         "usuario_actual": contexto,
