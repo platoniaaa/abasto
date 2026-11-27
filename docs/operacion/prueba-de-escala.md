@@ -150,6 +150,21 @@ donde `sucursales_del_contexto()` devuelve `NULL` con `todas`. Da lo mismo que h
 contexto). Toca las 8 políticas de sucursal: no se aplicó porque es un cambio de seguridad que pide su revisión y la carpeta de
 pruebas de aislamiento completa.
 
+**Aplicada el 27-11-2026** (T12 de la especificación de ver ventas, stock y compras): revisión `c8e1a3f5b7d9`, en las 10
+políticas `<tabla>_sucursal` (las 8 de arriba más `comprometido` y `politica_asignada`). Carpeta `pruebas/aislamiento` completa
+(603) y migraciones (212) en verde. Medición con `test_medir_vistas_escala.py` (5.000 productos, 10 sucursales, 12 meses,
+2,34 millones de ventas; mediana de 3 vueltas, máximo entre paréntesis):
+
+| Ruta | Antes | Con la política | Más 6 meses con varias sucursales |
+|---|---|---|---|
+| Stock, Encargado, 10 sucursales | 4,6 s (5,0) | 1,9 s (2,0) | 1,9 s (1,9) |
+| Ventas, Administrador, 10 sucursales, 12 meses | 14,9 s (15,4) | 7,3 s (7,7) | 3,6 s (3,7) |
+| Ventas, Encargado, 10 sucursales, 12 meses | 503 (17,5 s) | 7,3 s (8,8) | 4,1 s (5,2) |
+| Ventas, 1 sucursal, 12 meses | — | 0,5 s (0,6) | 0,5 s (0,6) |
+
+Como Ventas con varias sucursales y 12 meses seguía sobre la meta, la API muestra hasta 6 meses (los últimos del período)
+cuando la suma lleva más de una sucursal, y lo avisa en pantalla (`aviso_periodo`). Con una sucursal siguen los 12.
+
 ## Qué servidor se necesita
 
 Supuestos: los tiempos de servidor son estimaciones de orden de magnitud (base: aquí ÷ 2 a 3; motor: aquí
