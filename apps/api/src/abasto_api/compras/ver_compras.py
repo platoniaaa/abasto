@@ -213,7 +213,8 @@ _ORDENES: Final[Subquery] = (
 _LINEAS: Final[Subquery] = (
     text(
         f"""
-        SELECT l.id AS linea_id, o.id AS orden_id, o.numero, {_FECHA} AS fecha, o.proveedor_id,
+        SELECT l.id AS linea_id, lpad(o.numero::text, 10, '0') || l.id::text AS desempate,
+               o.id AS orden_id, o.numero, {_FECHA} AS fecha, o.proveedor_id,
                o.sucursal_destino_id AS sucursal_id, o.estado, l.producto_id, l.cantidad AS pedido,
                l.cantidad_recibida AS recibido,
                l.cantidad_cancelada AS cancelado, l.saldo AS pendiente, l.costo_unitario_clp AS costo,
@@ -225,6 +226,7 @@ _LINEAS: Final[Subquery] = (
     )
     .columns(
         column("linea_id", Uuid),
+        column("desempate", Text),
         column("orden_id", Uuid),
         column("numero", Integer),
         column("fecha", Date),
@@ -318,14 +320,16 @@ def _especificacion(
     )
 
 
+# Dentro de una misma fecha las órdenes salen por su número (único en la empresa), no por su id, que es aleatorio.
 ESPECIFICACION_COMPRAS: Final = _especificacion(
-    _ORDENES, ("fecha", "numero"), (_ORDENES.c.numero, _ORDENES.c.proveedor), "orden_id"
+    _ORDENES, ("fecha", "numero"), (_ORDENES.c.numero, _ORDENES.c.proveedor), "numero"
 )
 # En las otras dos listas se busca por producto: `q` se aplica sobre su tabla (`_productos_buscados`), no sobre la base.
 _POR_PRODUCTO: Final = (_PRODUCTO.c.codigo, _PRODUCTO.c.descripcion)
 # El código no está en la base de las líneas: el producto se junta a todas ellas solo si se ordena por él.
+# `desempate` es el número de la orden y el id de la línea: las líneas de una orden salen juntas.
 ESPECIFICACION_LINEAS: Final = _especificacion(
-    _LINEAS, ("fecha",), _POR_PRODUCTO, "linea_id", otros_ordenes={"codigo": _PRODUCTO.c.codigo}
+    _LINEAS, ("fecha",), _POR_PRODUCTO, "desempate", otros_ordenes={"codigo": _PRODUCTO.c.codigo}
 )
 ESPECIFICACION_RECEPCIONES: Final = _especificacion(_RECEPCIONES, ("fecha",), _POR_PRODUCTO, "recepcion_id", estado=False)
 
@@ -704,7 +708,9 @@ def _lista_de_recepciones(parametros: ParametrosLista, clave_hmac: bytes, buscad
         select(recibido.c.recepcion_id, func.count().label("productos"), coincidencias.label("coincidencias"))
         .select_from(origen)
         .group_by(recibido.c.recepcion_id)
-        .subquery("cuentas")
+        .cte("cuentas")
+        # Sin materializar, PostgreSQL estima una sola fila y vuelve a agregar las líneas de toda la página por cada recepción.
+        .prefix_with("MATERIALIZED")
     )
     totales = select(
         select(func.count()).select_from(filtradas).scalar_subquery().label("total_recepciones"),

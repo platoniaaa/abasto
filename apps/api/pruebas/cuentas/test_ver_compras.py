@@ -12,10 +12,12 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy.dialects import postgresql
 
 from abasto_api import planes
 from abasto_api.compras import servicio, ver_compras
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
+from abasto_api.paginacion import ParametrosLista
 
 COMPRAS, LINEAS, RECEPCIONES = "/api/v1/compras", "/api/v1/compras/lineas", "/api/v1/recepciones"
 HOY = date(2026, 11, 23)
@@ -528,6 +530,33 @@ def test_sin_compras(cuentas: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     assert (lineas["datos"], lineas["totales"], lineas["monto_estimado_clp"], lineas["lineas_sin_costo"]) == ([], [], 0, 0)
     recepciones = mundo.ver(RECEPCIONES)
     assert (recepciones["datos"], recepciones["total_recepciones"], recepciones["historial"]) == ([], 0, sin_limite)
+
+
+def test_las_cuentas_de_la_pagina_de_recepciones_se_calculan_una_sola_vez() -> None:
+    """Sin materializar, PostgreSQL volvía a agregar las líneas de toda la página por cada recepción: el tiempo crecía con el
+    cuadrado del límite hasta agotar el de la sentencia."""
+    parametros = ParametrosLista(limite=500, cursor=None, orden="-fecha", filtros={}, desde={}, hasta={}, q="clavo")
+    for buscados in (None, [uuid4()]):
+        sentencia = ver_compras._lista_de_recepciones(parametros, b"clave", buscados)
+        assert "cuentas AS MATERIALIZED" in str(sentencia.compile(dialect=postgresql.dialect()))  # type: ignore[no-untyped-call]
+
+
+@pytest.mark.bd
+def test_en_una_misma_fecha_salen_por_numero_de_orden_y_con_sus_lineas_juntas(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mundo = _Mundo(cuentas, monkeypatch, "desempate")
+    for _ in range(11):
+        mundo.orden((("A", 1, 1), ("B", 1, 1)))
+    for ruta, parametros, esperados in (
+        (COMPRAS, {}, list(range(11, 0, -1))),
+        (COMPRAS, {"orden": "fecha"}, list(range(1, 12))),
+        (LINEAS, {}, [n for n in range(11, 0, -1) for _ in "AB"]),
+        (LINEAS, {"orden": "fecha"}, [n for n in range(1, 12) for _ in "AB"]),
+        (LINEAS, {"orden": "codigo"}, [*range(1, 12), *range(1, 12)]),
+    ):
+        paginas = _recorrer(mundo, ruta, 3, **parametros)
+        assert [f["numero"] for p in paginas for f in p["datos"]] == esperados, (ruta, parametros)
 
 
 # --- Historial del plan ------------------------------------------------------------------------------------------------------
