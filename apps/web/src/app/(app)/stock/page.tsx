@@ -5,7 +5,9 @@ import { Aviso } from "../../../componentes/Aviso";
 import { AvisoDatos } from "../../../componentes/app/AvisoDatos";
 import { FechaDatos, lineasDeStock } from "../../../componentes/app/FechaDatos";
 import { Paginacion } from "../../../componentes/app/Paginacion";
+import { FiltroSucursales } from "../../../componentes/app/FiltroSucursales";
 import { type ColumnaTabla, Tabla } from "../../../componentes/Tabla";
+import { type Consulta, lista, uno } from "../../../lib/consulta";
 import { pedirDatos, textoDeError } from "../../../lib/datos_ver";
 import { cantidad, fecha } from "../../../lib/formato";
 import { rolConSucursales } from "../../../lib/permisos";
@@ -17,7 +19,6 @@ type Totales = components["schemas"]["TotalesStock"];
 type TotalUnidad = components["schemas"]["TotalUnidadStock"];
 type Frescura = components["schemas"]["Frescura"];
 type Sucursal = components["schemas"]["FrescuraSucursal"];
-type Consulta = Record<string, string | string[] | undefined>;
 
 const FILAS_POR_PAGINA = "50";
 const SITUACIONES = [
@@ -35,10 +36,6 @@ const ORDENES = [
 const SOLO_DE_VENTAS: ReadonlySet<string> = new Set(["ventas_atrasadas", "ventas_dia_parcial", "sin_ventas"]);
 const AYUDA =
   "Stock es lo que informó tu sistema. Algunos sistemas, como Bsale, pueden informar el stock disponible, ya descontado lo reservado. Reservado son las unidades que tu archivo marcó como comprometidas. En camino es lo pedido o en traslado que todavía no llega. Recibido después del stock ya llegó según Abasto y tu stock aún no lo cuenta; lo recibido el mismo día del stock se considera incluido. Sugerencias descuenta lo reservado y lo que sale en traslado, y junta los productos reemplazados: por eso su número puede ser distinto.";
-
-/** Los valores de un parámetro que puede venir repetido (las casillas) o separado por comas (los enlaces de página). */
-const lista = (valor: string | string[] | undefined) => [valor ?? []].flat().flatMap((v) => v.split(",")).filter(Boolean);
-const uno = (valor: string | string[] | undefined) => [valor ?? []].flat()[0]?.trim() ?? "";
 
 function leerFiltros(consulta: Consulta) {
   return {
@@ -198,17 +195,7 @@ function FormularioDeFiltros({ filtros, sucursales }: { filtros: Filtros; sucurs
     // La clave vuelve a montar el formulario al cambiar la dirección, para que los campos muestren lo filtrado. Sin campo del
     // cursor: cambiar un filtro vuelve al inicio.
     <form key={direccion(filtros)} className="filtros" method="get" action="/stock">
-      {sucursales.length > 1 && (
-        <fieldset>
-          <legend>Sucursal</legend>
-          {sucursales.map((s) => (
-            <label key={s.sucursal_id} className="check">
-              <input type="checkbox" name="sucursal_id" value={s.sucursal_id} defaultChecked={filtros.sucursales.includes(s.sucursal_id)} />
-              {s.sucursal}
-            </label>
-          ))}
-        </fieldset>
-      )}
+      <FiltroSucursales sucursales={sucursales} elegidas={filtros.sucursales} />
       <div className="campo">
         <label htmlFor="q">Código o nombre</label>
         {/* `pattern` cuenta las letras sin los espacios de los extremos, que la web recorta antes de pedir. */}

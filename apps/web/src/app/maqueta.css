@@ -123,7 +123,7 @@ tbody tr.marcada{background:#F6F8F9}
 .filtros{display:flex;flex-wrap:wrap;gap:.75rem 1rem;align-items:flex-end;margin-bottom:1rem}
 .campo{display:flex;flex-direction:column;gap:.25rem}
 .campo label,.campo .lbl{font-size:.85rem;font-weight:600}
-input[type=text],input[type=email],input[type=password],input[type=number],input[type=search],select,textarea{font:inherit;color:var(--texto);background:var(--blanco);border:1px solid #738389;border-radius:var(--radio-s);padding:.55rem .7rem;min-height:44px}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=search],input[type=month],select,textarea{font:inherit;color:var(--texto);background:var(--blanco);border:1px solid #738389;border-radius:var(--radio-s);padding:.55rem .7rem;min-height:44px}
 input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--primario);outline-offset:1px}
 .check{display:flex;align-items:center;gap:.5rem;min-height:44px;font-size:.92rem}
 .check input{width:20px;height:20px;accent-color:var(--primario)}

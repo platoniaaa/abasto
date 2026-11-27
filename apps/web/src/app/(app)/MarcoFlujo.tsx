@@ -29,6 +29,7 @@ const TRAZO_ABASTIN = "M4 5h16v11H9l-5 4z";
 // El grupo «Ver»: pantallas de solo lectura, para mirar lo cargado. Órdenes de compra sigue aparte: es donde se trabaja.
 const ENLACES_VER: typeof ENLACES = [
   { ruta: "/stock", texto: "Stock", trazo: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8", accion: "productos.ver" },
+  { ruta: "/ventas", texto: "Ventas", trazo: "M3 17l6-6 4 4 8-8M15 7h6v6", accion: "productos.ver" },
 ];
 
 function Icono({ trazo }: { trazo: string }) {

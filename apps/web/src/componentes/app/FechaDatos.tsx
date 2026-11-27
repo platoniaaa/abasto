@@ -12,6 +12,10 @@ export const lineasDeStock = (sucursales: readonly Sucursal[]) =>
       : [`${s.sucursal}: stock del ${fecha(s.stock_fecha)} (${cantidad(s.stock_en_fecha)} de ${cantidad(s.stock_con_foto)} productos con stock de esa fecha).`],
   );
 
+/** Una línea por sucursal con ventas cargadas; sin ventas lo dice su aviso. */
+export const lineasDeVentas = (sucursales: readonly Sucursal[]) =>
+  sucursales.flatMap((s) => (s.ventas_hasta === null ? [] : [`${s.sucursal}: ventas cargadas hasta el ${fecha(s.ventas_hasta)}.`]));
+
 /** La fecha de los datos, arriba de cada pantalla. */
 export function FechaDatos({ lineas }: { lineas: readonly string[] }) {
   if (lineas.length === 0) return null;
