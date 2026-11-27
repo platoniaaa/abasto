@@ -453,6 +453,14 @@ def _lista(parametros: ParametrosLista, clave_hmac: bytes) -> Any:
     return select(*anexos.c, *pagina.c).select_from(anexos.outerjoin(pagina, true())).order_by(pagina.c.posicion)
 
 
+# Solo para la sentencia de la lista, medido a escala de diseño (5.000 productos y 12 meses): el planificador estima casi tantos
+# grupos como ventas y, para agruparlas, las recorre en el orden del índice (un acceso suelto a la tabla por venta) o las
+# ordena en disco. Los grupos reales son pocos: agrupando por tabla de dispersión, con la memoria para ello, tarda cerca de un
+# 40 % menos. Vale hasta que se reponen o termina la transacción.
+_AGRUPAR_SIN_ORDENAR: Final = text("SELECT set_config('enable_sort', 'off', true), set_config('work_mem', '32MB', true)")
+_REPONER: Final = (text("SET LOCAL enable_sort TO DEFAULT"), text("SET LOCAL work_mem TO DEFAULT"))
+
+
 # --- Sucursales, historial y huecos --------------------------------------------------------------------------------------
 
 
@@ -481,6 +489,14 @@ _EXTREMOS: Final = text(
                           WHERE v.sucursal_id = s.id AND v.producto_id = p.id
                           ORDER BY v.fecha LIMIT 1) a
      GROUP BY s.id
+    """
+)
+
+_VENDIA_ANTES: Final = text(
+    """
+    SELECT s.id AS sucursal_id FROM unnest(CAST(:sucursales AS uuid[])) AS s(id)
+     WHERE (SELECT true FROM abasto.venta v
+             WHERE v.sucursal_id = s.id AND v.producto_id = :producto AND v.fecha < :desde LIMIT 1) IS NOT NULL
     """
 )
 
@@ -539,6 +555,18 @@ async def _extremos(sesion: AsyncSession, alcance: _Alcance, sucursales: Sequenc
     return {f.sucursal_id: f for f in await sesion.execute(_EXTREMOS, valores)}
 
 
+async def _primeras_para_huecos(sesion: AsyncSession, alcance: _Alcance, producto: UUID) -> dict[UUID, date]:
+    """La primera venta de cada sucursal elegida, hasta donde importa para los huecos: si el producto ya vendía antes de lo
+    visible, la sucursal también, y no hace falta buscar su primera venta producto por producto."""
+    candidatas = [s.sucursal_id for s in alcance.elegidas if s.ventas_hasta is not None]
+    valores = {"sucursales": candidatas, "producto": producto, "desde": alcance.desde}
+    primeras = {f.sucursal_id: alcance.desde for f in await sesion.execute(_VENDIA_ANTES, valores)}
+    resto = [s for s in candidatas if s not in primeras]
+    if resto:
+        primeras.update({s: e.primera for s, e in (await _extremos(sesion, alcance, resto)).items()})
+    return primeras
+
+
 def _dias_entre(desde: date, hasta: date) -> Iterable[date]:
     return (desde + timedelta(days=i) for i in range((hasta - desde).days + 1))
 
@@ -548,15 +576,15 @@ def _calendario(alcance: _Alcance, sucursal: UUID) -> Calendario:
     return alcance.calendarios.get(str(sucursal), Calendario())
 
 
-def _habiles_a_revisar(alcance: _Alcance, hoy: date, hasta: date, extremos: Mapping[UUID, Any]) -> dict[UUID, list[date]]:
+def _habiles_a_revisar(alcance: _Alcance, hoy: date, hasta: date, primeras: Mapping[UUID, date]) -> dict[UUID, list[date]]:
     """Por sucursal elegida, los días hábiles en que debería haber alguna venta: desde su primera venta cargada o el inicio
     visible del período (lo posterior) hasta el menor entre ayer, su última venta y el fin del período."""
     salida = {}
     for s in alcance.elegidas:
-        extremo = extremos.get(s.sucursal_id)
-        if extremo is None or s.ventas_hasta is None:
+        primera = primeras.get(s.sucursal_id)
+        if primera is None or s.ventas_hasta is None:
             continue
-        inicio = max(alcance.desde, extremo.primera)
+        inicio = max(alcance.desde, primera)
         fin = min(hoy - timedelta(days=1), s.ventas_hasta, hasta)
         calendario = _calendario(alcance, s.sucursal_id)
         salida[s.sucursal_id] = [d for d in _dias_entre(inicio, fin) if calendario.es_habil(d)] if inicio <= fin else []
@@ -676,7 +704,11 @@ async def ventas(sesion: AsyncSession, hoy: date, parametros: ParametrosLista, c
         "desde": alcance.desde,
         "hasta": periodo.ultimo_dia,
     }
-    juntas = (await sesion.execute(_lista(parametros, clave_hmac), valores)).all()
+    sentencia = _lista(parametros, clave_hmac)
+    await sesion.execute(_AGRUPAR_SIN_ORDENAR)
+    juntas = (await sesion.execute(sentencia, valores)).all()
+    for reponer in _REPONER:
+        await sesion.execute(reponer)
     filas = [f for f in juntas if f.posicion is not None]
     anexo = juntas[0]
     # `width_bucket` numera los meses desde 1, en el orden en que se pidieron.
@@ -705,7 +737,7 @@ async def ventas(sesion: AsyncSession, hoy: date, parametros: ParametrosLista, c
 
     unidades = sorted(anexo.anexo_totales or [], key=lambda f: str(f["unidad"]))
     extremos = await _extremos(sesion, alcance, list(alcance.nombres))
-    revisar = _habiles_a_revisar(alcance, hoy, periodo.ultimo_dia, extremos)
+    revisar = _habiles_a_revisar(alcance, hoy, periodo.ultimo_dia, {i: e.primera for i, e in extremos.items()})
     sin_filas = {s: [d for d in dias if not _con_datos(mascaras.get((s, d.replace(day=1)), 0), d)] for s, dias in revisar.items()}
     primeras = [e.visible for e in extremos.values() if e.visible is not None]
     ultimas = [s.ventas_hasta for s in alcance.elegidas if s.ventas_hasta is not None and s.ventas_hasta >= alcance.corte]
@@ -800,8 +832,8 @@ async def venta_de_producto(sesion: AsyncSession, hoy: date, parametros: Paramet
     orden = list(alcance.nombres)
     renglones = sorted(renglones, key=lambda r: (r.fecha, orden.index(r.sucursal_id), not r.mensual))
     elegidas = {s.sucursal_id for s in alcance.elegidas}
-    extremos = await _extremos(sesion, alcance, [s.sucursal_id for s in alcance.elegidas])
-    revisar = _habiles_a_revisar(alcance, hoy, periodo.ultimo_dia, extremos)
+    primeras = await _primeras_para_huecos(sesion, alcance, parametros.producto_id)
+    revisar = _habiles_a_revisar(alcance, hoy, periodo.ultimo_dia, primeras)
     # Un día con una venta diaria de este producto ya tiene datos: no se vuelve a preguntar por él.
     sabidos = {(r.sucursal_id, r.fecha) for r in renglones if not r.mensual}
     pares = [(s, d) for s, dias in revisar.items() for d in dias if (s, d) not in sabidos]
