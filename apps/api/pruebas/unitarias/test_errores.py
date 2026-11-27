@@ -112,6 +112,12 @@ def test_traduccion_por_sqlstate(clase, estado: int, codigo: str) -> None:
     assert (ESTADO_HTTP[error.codigo], error.codigo.value) == (estado, codigo)
 
 
+def test_solo_la_consulta_cancelada_dice_que_fue_por_tiempo() -> None:
+    """Las pantallas de Stock, Ventas y Compras distinguen una consulta que se pasó del tiempo de una base que no responde."""
+    assert traducir_error_bd(errors.QueryCanceled("x")).detalle == {"servicio": "base", "motivo": "tiempo"}
+    assert traducir_error_bd(errors.AdminShutdown("x")).detalle == {"servicio": "base"}
+
+
 def test_transicion_no_permitida() -> None:
     error = traducir_error_bd(errors.RaiseException("TRANSICION_NO_PERMITIDA: borrador → cerrada"))
     assert error.codigo is CodigoError.TRANSICION_NO_PERMITIDA

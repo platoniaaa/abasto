@@ -28,6 +28,8 @@ _SQLSTATE_BASE_NO_ACEPTA = frozenset({"57P01", "57P02", "57P03", "53300"})
 _CLASE_FALLA_DE_CONEXION = "08"
 
 _SERVICIO_BASE = {"servicio": "base"}
+_CONSULTA_CANCELADA = {**_SERVICIO_BASE, "motivo": "tiempo"}
+"""La sentencia se pasó del límite de tiempo: las pantallas de solo lectura piden entonces acotar la consulta."""
 
 
 def _original(exc: BaseException) -> BaseException:
@@ -52,7 +54,8 @@ def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
     23505 → 409 `CONFLICTO_UNICIDAD`; 23503 → 422 `REFERENCIA_INVALIDA` (403 si es `EMPRESA_ELIMINADA`);
     23514 → 422 `VALIDACION`; `P0001` con prefijo
     `TRANSICION_NO_PERMITIDA` → 409; `P0001` con mensaje `ULTIMO_ADMINISTRADOR` → 409; 42501 → 404 `NO_ENCONTRADO` con alerta;
-    consulta cancelada o base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "base"` y alerta;
+    consulta cancelada o base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "base"` y alerta (la
+    cancelada lleva además `detalle.motivo = "tiempo"`);
     cualquier otro → 500 `ERROR_INTERNO` con alerta.
     """
     original = _original(exc)
@@ -78,7 +81,7 @@ def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
         if texto == MENSAJE_ULTIMO_ADMINISTRADOR:
             return ErrorAbasto(CodigoError.ULTIMO_ADMINISTRADOR, mensaje="Tu empresa necesita al menos un Administrador activo.")
     if sqlstate == _SQLSTATE_CONSULTA_CANCELADA:
-        return _servicio_no_disponible()
+        return ErrorAbasto(CodigoError.SERVICIO_NO_DISPONIBLE, detalle=_CONSULTA_CANCELADA, alertar=True)
     if sqlstate in _SQLSTATE_BASE_NO_ACEPTA or (sqlstate is not None and sqlstate.startswith(_CLASE_FALLA_DE_CONEXION)):
         return _servicio_no_disponible()
     if isinstance(original, psycopg.OperationalError) and sqlstate is None:
