@@ -787,6 +787,37 @@
         "title": "Autorizar",
         "type": "object"
       },
+      "AvisoDato": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sucursal Id"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "sucursal_id",
+          "texto"
+        ],
+        "title": "AvisoDato",
+        "type": "object"
+      },
       "AvisosMarcados": {
         "properties": {
           "marcadas": {
@@ -4636,6 +4667,147 @@
           "formula_con_numeros"
         ],
         "title": "FrecuenciaSalida",
+        "type": "object"
+      },
+      "Frescura": {
+        "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoDato"
+            },
+            "title": "Avisos",
+            "type": "array"
+          },
+          "calculada_en": {
+            "title": "Calculada En",
+            "type": "string"
+          },
+          "sincronizaciones": {
+            "items": {
+              "$ref": "#/components/schemas/Sincronizacion"
+            },
+            "title": "Sincronizaciones",
+            "type": "array"
+          },
+          "sucursales": {
+            "items": {
+              "$ref": "#/components/schemas/FrescuraSucursal"
+            },
+            "title": "Sucursales",
+            "type": "array"
+          }
+        },
+        "required": [
+          "calculada_en",
+          "sucursales",
+          "sincronizaciones",
+          "avisos"
+        ],
+        "title": "Frescura",
+        "type": "object"
+      },
+      "FrescuraSucursal": {
+        "properties": {
+          "stock_atraso_habiles": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Atraso Habiles"
+          },
+          "stock_con_foto": {
+            "title": "Stock Con Foto",
+            "type": "integer"
+          },
+          "stock_en_fecha": {
+            "title": "Stock En Fecha",
+            "type": "integer"
+          },
+          "stock_estado": {
+            "enum": [
+              "al_dia",
+              "atrasado",
+              "sin_datos"
+            ],
+            "title": "Stock Estado",
+            "type": "string"
+          },
+          "stock_fecha": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Fecha"
+          },
+          "sucursal": {
+            "title": "Sucursal",
+            "type": "string"
+          },
+          "sucursal_id": {
+            "format": "uuid",
+            "title": "Sucursal Id",
+            "type": "string"
+          },
+          "ventas_atraso_habiles": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ventas Atraso Habiles"
+          },
+          "ventas_estado": {
+            "enum": [
+              "al_dia",
+              "atrasado",
+              "sin_datos"
+            ],
+            "title": "Ventas Estado",
+            "type": "string"
+          },
+          "ventas_hasta": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ventas Hasta"
+          },
+          "ventas_ultimo_dia_parcial": {
+            "title": "Ventas Ultimo Dia Parcial",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sucursal_id",
+          "sucursal",
+          "stock_fecha",
+          "stock_atraso_habiles",
+          "stock_estado",
+          "ventas_hasta",
+          "ventas_atraso_habiles",
+          "ventas_estado",
+          "stock_en_fecha",
+          "stock_con_foto",
+          "ventas_ultimo_dia_parcial"
+        ],
+        "title": "FrescuraSucursal",
         "type": "object"
       },
       "FuncionesPlan": {
@@ -9385,6 +9557,75 @@
         "title": "SimulacionSalida",
         "type": "object"
       },
+      "Sincronizacion": {
+        "properties": {
+          "activo": {
+            "title": "Activo",
+            "type": "boolean"
+          },
+          "conector": {
+            "title": "Conector",
+            "type": "string"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "enum": [
+                  "exitosa",
+                  "parcial",
+                  "fallida",
+                  "esperando_mapeo"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultado"
+          },
+          "terminada_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminada En"
+          },
+          "tipo": {
+            "enum": [
+              "stock",
+              "ventas"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          },
+          "ultima_completa_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Completa En"
+          }
+        },
+        "required": [
+          "conector",
+          "tipo",
+          "activo",
+          "resultado",
+          "terminada_en",
+          "ultima_completa_en"
+        ],
+        "title": "Sincronizacion",
+        "type": "object"
+      },
       "SolicitarEliminacion": {
         "additionalProperties": false,
         "properties": {
@@ -13312,6 +13553,28 @@
         "summary": "Consultar Baja",
         "tags": [
           "correos"
+        ]
+      }
+    },
+    "/api/v1/datos/frescura": {
+      "get": {
+        "description": "De qué fecha son el stock y las ventas de cada sucursal visible, y cómo quedaron las sincronizaciones.\n`sucursal_id` admite una lista separada por comas.",
+        "operationId": "ver_frescura_api_v1_datos_frescura_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Frescura"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Frescura",
+        "tags": [
+          "ver"
         ]
       }
     },

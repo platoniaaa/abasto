@@ -1024,6 +1024,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datos/frescura": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Frescura
+         * @description De qué fecha son el stock y las ventas de cada sucursal visible, y cómo quedaron las sincronizaciones.
+         *     `sucursal_id` admite una lista separada por comas.
+         */
+        get: operations["ver_frescura_api_v1_datos_frescura_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dev/push": {
         parameters: {
             query?: never;
@@ -4056,6 +4077,15 @@ export interface components {
             /** Duracion Horas */
             duracion_horas?: number | null;
         };
+        /** AvisoDato */
+        AvisoDato: {
+            /** Codigo */
+            codigo: string;
+            /** Sucursal Id */
+            sucursal_id: string | null;
+            /** Texto */
+            texto: string;
+        };
         /** AvisosMarcados */
         AvisosMarcados: {
             /** Marcadas */
@@ -5334,6 +5364,51 @@ export interface components {
              * @default false
              */
             vida_util_limita: boolean;
+        };
+        /** Frescura */
+        Frescura: {
+            /** Avisos */
+            avisos: components["schemas"]["AvisoDato"][];
+            /** Calculada En */
+            calculada_en: string;
+            /** Sincronizaciones */
+            sincronizaciones: components["schemas"]["Sincronizacion"][];
+            /** Sucursales */
+            sucursales: components["schemas"]["FrescuraSucursal"][];
+        };
+        /** FrescuraSucursal */
+        FrescuraSucursal: {
+            /** Stock Atraso Habiles */
+            stock_atraso_habiles: number | null;
+            /** Stock Con Foto */
+            stock_con_foto: number;
+            /** Stock En Fecha */
+            stock_en_fecha: number;
+            /**
+             * Stock Estado
+             * @enum {string}
+             */
+            stock_estado: "al_dia" | "atrasado" | "sin_datos";
+            /** Stock Fecha */
+            stock_fecha: string | null;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Ventas Atraso Habiles */
+            ventas_atraso_habiles: number | null;
+            /**
+             * Ventas Estado
+             * @enum {string}
+             */
+            ventas_estado: "al_dia" | "atrasado" | "sin_datos";
+            /** Ventas Hasta */
+            ventas_hasta: string | null;
+            /** Ventas Ultimo Dia Parcial */
+            ventas_ultimo_dia_parcial: boolean;
         };
         /**
          * FuncionesPlan
@@ -6851,6 +6926,24 @@ export interface components {
             texto_sin_pedidos: string | null;
             /** Titulo */
             titulo: string;
+        };
+        /** Sincronizacion */
+        Sincronizacion: {
+            /** Activo */
+            activo: boolean;
+            /** Conector */
+            conector: string;
+            /** Resultado */
+            resultado: ("exitosa" | "parcial" | "fallida" | "esperando_mapeo") | null;
+            /** Terminada En */
+            terminada_en: string | null;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "stock" | "ventas";
+            /** Ultima Completa En */
+            ultima_completa_en: string | null;
         };
         /** SolicitarEliminacion */
         SolicitarEliminacion: {
@@ -9014,6 +9107,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_frescura_api_v1_datos_frescura_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Frescura"];
                 };
             };
         };
