@@ -154,6 +154,7 @@ export function cuerpoDeFicha(datos: FormData): Record<string, unknown> {
 
 /** Cómo se lee cada campo en la tarjeta «Esto voy a guardar». */
 export const ETIQUETA_CAMPO: Record<string, string> = {
+  nombre: "Nombre",
   plazo_declarado_dias_corridos: "Plazo de entrega",
   dias_pedido: "Días en que le pides",
   dias_despacho: "Días en que despacha",
