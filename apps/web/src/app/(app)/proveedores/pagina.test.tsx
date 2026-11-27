@@ -40,6 +40,7 @@ describe("/proveedores", () => {
     const html = await pagina();
     expect(html).toContain("Proveedor Uno");
     expect(html).toContain("Completar con Abastín");
+    expect(html).toContain('href="/proveedores/nuevo"');
   });
 
   it("quien solo ve la lista no tiene el botón de Abastín", async () => {
@@ -47,5 +48,6 @@ describe("/proveedores", () => {
     const html = await pagina();
     expect(html).toContain("Ver ficha");
     expect(html).not.toContain("Completar con Abastín");
+    expect(html).not.toContain("Nuevo proveedor");
   });
 });

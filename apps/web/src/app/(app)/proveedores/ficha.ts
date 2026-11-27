@@ -117,9 +117,9 @@ export const TEXTO_VIDA_UTIL =
 const ENTEROS = ["plazo_declarado_dias_corridos"] as const;
 const NUMEROS_OBLIGATORIOS = ["monto_minimo_clp", "moq_defecto", "multiplo_defecto"] as const;
 const NUMEROS_OPCIONALES = ["costo_pedir_clp", "cada_dias_habiles"] as const;
-const TEXTOS = ["contacto_nombre", "contacto_telefono", "correo_pedidos", "whatsapp_pedidos", "portal_url"] as const;
+const TEXTOS = ["nombre", "contacto_nombre", "contacto_telefono", "correo_pedidos", "whatsapp_pedidos", "portal_url"] as const;
 
-function numero(texto: string): number {
+export function numero(texto: string): number {
   // «12.500» o «12500» o «2,5»: punto de miles y coma decimal, como se escribe en Chile.
   return Number(texto.replace(/\$/g, "").replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
 }

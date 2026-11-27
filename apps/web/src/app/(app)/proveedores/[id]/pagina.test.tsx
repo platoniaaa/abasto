@@ -78,6 +78,9 @@ describe("/proveedores/[id]", () => {
       expect(html).toContain(texto);
     }
     expect(html).toContain("Lo que te cuesta cada pedido");
+    // El nombre se cambia aquí; el código, no.
+    expect(html).toContain('name="nombre"');
+    expect(html).toContain("El código PV1 no se cambia");
   });
 
   it("con costo de pedir: cada cuánto conviene, el botón y el ¿Por qué? con la fórmula del motor", async () => {

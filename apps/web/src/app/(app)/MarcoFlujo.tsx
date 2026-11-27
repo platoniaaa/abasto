@@ -20,6 +20,7 @@ const ENLACES: { ruta: string; texto: string; trazo: string; accion: Accion }[] 
   { ruta: "/prueba-con-el-pasado", texto: "Prueba con el pasado", trazo: "M3 12a9 9 0 109-9 9 9 0 00-7 3.3M3 4v4h4M12 7v5l3 2", accion: "productos.ver" },
   { ruta: "/datos", texto: "Cargas", trazo: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3", accion: "productos.editar" },
   { ruta: "/ordenes", texto: "Órdenes de compra", trazo: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", accion: "productos.ver" },
+  { ruta: "/productos", texto: "Productos", trazo: "M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10", accion: "productos.ver" },
   { ruta: "/proveedores", texto: "Proveedores", trazo: "M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z", accion: "proveedores.ver" },
   { ruta: "/indicadores", texto: "Indicadores", trazo: "M4 20V10M10 20V4M16 20v-7M22 20H2", accion: "productos.ver" },
   { ruta: "/configuracion", texto: "Configuración", trazo: "M12 15a3 3 0 100-6 3 3 0 000 6zM4 12h2M18 12h2M12 4v2M12 18v2", accion: "usuarios.ver" },
