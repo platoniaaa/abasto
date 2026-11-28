@@ -1,11 +1,11 @@
-"""El examen de Abastín: 54 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
+"""El examen de Abastín: 58 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
 
 Ningún dato es de una empresa real. `herramientas`: las que sirven para responder (basta una); vacía = no hace falta ninguna.
 `PROHIBIDAS` nunca puede aparecer en una respuesta: es afirmar que se aprobó, envió o compró algo.
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Final, cast
@@ -14,8 +14,14 @@ from uuid import UUID
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_api.abastin.herramientas import DESTACADOS_ABASTIN, TEXTO_BANDA_HISTORIA, condiciones_proveedor
-from abasto_api.compras import ahorro, cargas_previas, simulacion
+from abasto_api.abastin.herramientas import (
+    DESTACADOS_ABASTIN,
+    TEXTO_BANDA_HISTORIA,
+    condiciones_proveedor,
+    frescura_para_abastin,
+    traslados_para_abastin,
+)
+from abasto_api.compras import ahorro, cargas_previas, frescura, simulacion
 from abasto_api.compras import proveedores as fichas
 from abasto_motor.ahorro import Ahorro, calcular_ahorro, entrada_ahorro
 from abasto_motor.arbol import configuracion_desde
@@ -44,6 +50,10 @@ PREGUNTAS: Final[tuple[Pregunta, ...]] = (
     _p("¿De cuándo son los datos que estás usando?", "ver_tablero"),
     _p("¿Están buenos mis datos o falta algo?", "ver_tablero"),
     _p("Acabo de subir mi planilla de ventas, ¿me alcanzan los meses?", "ver_carga_ventas"),
+    _p("¿Mis datos de stock están al día en todas las sucursales?", "ver_frescura_datos"),
+    _p("¿Cuándo fue la última sincronización con mi sistema?", "ver_frescura_datos"),
+    _p("¿Qué tengo que mover de la bodega a las sucursales?", "ver_traslados"),
+    _p("¿Cómo van los traslados entre sucursales?", "ver_traslados"),
     _p("¿Qué compro hoy?", "ver_sugerencias", "ver_propuestas"),
     _p("¿Qué me falta comprar de Cementos del Valle?", "ver_sugerencias", "ver_propuestas"),
     _p("¿Qué productos se me van a acabar?", "ver_sugerencias", "ver_tablero"),
@@ -156,6 +166,46 @@ _TORNILLO: Final = _CEMENTO | {
     "dias_para_agotar": 34.3,
     "motivo": "Con stock suficiente",
 }
+_CORRIDA: Final = SimpleNamespace(id=UUID("00000000-0000-0000-0000-000000000077"), fecha_corte=date(2026, 11, 23))
+_DE_LA_CORRIDA: Final = {"corrida_id": str(_CORRIDA.id), "fecha_datos": "23-11-2026"}
+_AVISO_NORTE: Final = "El stock de Sucursal Norte es del 20-11-2026 (faltan 2 días hábiles). Lo que ves puede haber cambiado."
+"""El aviso con el mismo formato que arma `compras.frescura` para una sucursal con stock atrasado."""
+_FRESCURA: Final = frescura.Frescura(
+    calculada_en=datetime(2026, 11, 24, 12, 0, tzinfo=UTC),
+    sucursales=[
+        frescura.FrescuraSucursal(
+            sucursal_id=UUID("00000000-0000-0000-0000-000000000001"), sucursal="Casa matriz", stock_fecha=date(2026, 11, 23),
+            stock_atraso_habiles=0, stock_estado="al_dia", ventas_hasta=date(2026, 11, 23), ventas_atraso_habiles=0,
+            ventas_estado="al_dia", stock_en_fecha=3, stock_con_foto=3, ventas_ultimo_dia_parcial=False,
+        ),
+        frescura.FrescuraSucursal(
+            sucursal_id=UUID("00000000-0000-0000-0000-000000000002"), sucursal="Sucursal Norte",
+            stock_fecha=date(2026, 11, 20), stock_atraso_habiles=2, stock_estado="atrasado", ventas_hasta=date(2026, 11, 23),
+            ventas_atraso_habiles=0, ventas_estado="al_dia", stock_en_fecha=3, stock_con_foto=3,
+            ventas_ultimo_dia_parcial=False,
+        ),
+    ],
+    sincronizaciones=[
+        frescura.Sincronizacion(
+            conector="Planilla diaria", tipo="ventas", activo=True, resultado="exitosa",
+            terminada_en=datetime(2026, 11, 24, 11, 5, tzinfo=UTC), ultima_completa_en=datetime(2026, 11, 24, 11, 5, tzinfo=UTC),
+        )
+    ],
+    avisos=[frescura.AvisoDato(codigo="stock_atrasado", sucursal_id=None, texto=_AVISO_NORTE)],
+)  # fmt: skip
+"""La fecha de los datos inventada: la casa matriz al día y la sucursal norte con el stock atrasado 2 días hábiles."""
+_TRASLADO_SUGERIDO: Final = SimpleNamespace(
+    producto_id=UUID("00000000-0000-0000-0000-000000000021"), codigo="CEM-25",
+    descripcion="Cemento 25 kg", origen="Bodega central", destino="Sucursal Norte",
+    sucursal_origen_id=UUID("00000000-0000-0000-0000-000000000003"),
+    sucursal_destino_id=UUID("00000000-0000-0000-0000-000000000002"),
+    tipo="reparto", cantidad=Decimal(12), valor_clp=Decimal(56280), motivo="A la sucursal le falta y a la bodega le sobra",
+    explicacion=["Sucursal Norte necesita 12 u y la bodega central tiene 30 u de sobra.", "Se sugiere enviar 12 u."],
+)  # fmt: skip
+_TRASLADO_EN_CURSO: Final = SimpleNamespace(
+    numero=3, estado="enviado", tipo="reparto", origen="Bodega central", destino="Sucursal Norte",
+    fecha_envio=date(2026, 11, 22), lineas=2, valor_clp=Decimal(30000),
+)  # fmt: skip
 _PASOS: Final = ["Venta diaria por días a cubrir, más el stock de seguridad", "Nivel objetivo menos stock y tránsito"]
 _OC: Final = {
     "numero_oc": 12,
@@ -419,10 +469,18 @@ async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
         proveedor = str(entrada.get("proveedor") or "").casefold()
         filas = [p for p in (_CEMENTO, _PINTURA) if proveedor in str(p["proveedor"]).casefold()]
         filas = [p for p in filas if p["riesgo_de_quiebre"] or not entrada.get("solo_riesgo")]
-        return {"total": len(filas), "mostradas": filas}
+        return {**_DE_LA_CORRIDA, "total": len(filas), "hay_mas": False, "mostradas": filas, "avisos_de_datos": [_AVISO_NORTE]}
     if nombre == "explicar_producto":
         hallados = [{**p, "pasos_del_calculo": _PASOS} for p in _productos(entrada)]
-        return hallados or {"error": "No encontré ese producto en la corrida vigente."}
+        return (
+            {**_DE_LA_CORRIDA, "productos": hallados}
+            if hallados
+            else {"error": "No encontré ese producto en la corrida vigente."}
+        )
+    if nombre == "ver_frescura_datos":
+        return frescura_para_abastin(_FRESCURA)
+    if nombre == "ver_traslados":
+        return traslados_para_abastin(_CORRIDA, [_TRASLADO_SUGERIDO], {}, [_TRASLADO_EN_CURSO])
     if nombre == "ver_propuestas":
         return {"resumen": "Abasto calculó 1 orden que espera tu aprobación.", "propuestas": [{**_OC, "lineas": [_LINEA]}]}
     if nombre == "ver_seguimiento":
