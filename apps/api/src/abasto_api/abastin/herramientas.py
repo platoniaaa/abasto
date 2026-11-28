@@ -16,8 +16,17 @@ los 5 productos con más diferencia. La simulación la corre el motor (`compras.
 
 Lo que habrías ahorrado (confianza T6): `ver_ahorro` devuelve las cuatro partes de `compras.ahorro` (horas, días sin stock
 evitados, plata parada y costo de pedir), cada una con su fórmula y lo que falta. Es la única fuente de ahorros de Abastín.
+
+Proveedores y órdenes (05 RF-ABA-061, L05 y L14): `ver_proveedores` da las condiciones de compra y el id que piden las
+herramientas de la ficha; `ver_orden`, una OC con sus líneas y lo que falta que llegue. Ninguna devuelve datos de contacto ni
+nombres de personas (CA3), y las listas dicen cuántas hay y si quedaron fuera (`hay_mas`, CA2). Las órdenes son las mismas que
+muestra la pantalla Órdenes: con el historial visible del plan y, para el Encargado, solo sus sucursales (RLS).
+
+Los textos de la pyme (códigos, descripciones, nombres) van recortados a 200 caracteres y sin caracteres de control
+(RF-ABA-063.CA4): son datos, nunca instrucciones, y no pueden armar renglones nuevos en lo que lee el modelo.
 """
 
+import unicodedata
 from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
@@ -33,6 +42,18 @@ from abasto_api.errores import ErrorAbasto
 from abasto_motor.reposicion import TEXTO_MOTIVO
 
 MAX_FILAS: Final = 30
+MAX_TEXTO_PYME: Final = 200
+"""`abastin_texto_dato_max_caracteres` de 05 RF-ABA-063.CA4."""
+
+
+def texto_pyme(valor: str | None) -> str | None:
+    """Un texto libre de la pyme listo para el modelo: sin caracteres de control ni de formato (saltos de línea, nulos,
+    marcas invisibles), con los espacios juntados y a lo más `MAX_TEXTO_PYME` caracteres."""
+    if valor is None:
+        return None
+    limpio = "".join(" " if unicodedata.category(c).startswith("C") else c for c in str(valor))
+    return " ".join(limpio.split())[:MAX_TEXTO_PYME]
+
 
 DEFINICIONES: Final[list[dict[str, Any]]] = [
     {
@@ -103,8 +124,36 @@ DEFINICIONES: Final[list[dict[str, Any]]] = [
     },
     {
         "name": "ver_ordenes",
-        "description": "Las órdenes de compra de la empresa con su estado, proveedor y monto.",
+        "description": (
+            "Las órdenes de compra de la empresa, de la más nueva a la más vieja, con su estado, proveedor, monto y si está "
+            "atrasada. Trae total y hay_mas."
+        ),
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "ver_orden",
+        "description": (
+            "Una orden de compra por su número: estado, lo que marcó el proveedor y cada línea con lo pedido, lo recibido, lo "
+            "cancelado y el saldo que falta que llegue."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"numero_oc": {"type": "integer", "description": "Número de la OC."}},
+            "required": ["numero_oc"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ver_proveedores",
+        "description": (
+            "Los proveedores de la empresa con su id y condiciones de compra: plazo, días de pedido, monto mínimo, costo de "
+            "pedir, canal y cuánto tiene completa la ficha. Puede buscar por parte del nombre o del código. Trae total y hay_mas."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"texto": {"type": "string", "description": "Parte del nombre o del código del proveedor."}},
+            "additionalProperties": False,
+        },
     },
     {
         "name": "ver_carga_ventas",
@@ -205,10 +254,10 @@ _SIN_CALCULO: Final = {"error": "Todavía no hay cálculo: faltan datos o la per
 
 def _fila(f: Any) -> dict[str, Any]:
     return {
-        "codigo": f.codigo,
-        "descripcion": f.descripcion,
-        "sucursal": f.sucursal,
-        "proveedor": f.proveedor,
+        "codigo": texto_pyme(f.codigo),
+        "descripcion": texto_pyme(f.descripcion),
+        "sucursal": texto_pyme(f.sucursal),
+        "proveedor": texto_pyme(f.proveedor),
         "stock": None if f.stock_fisico is None else float(f.stock_fisico),
         "en_camino": float(f.transito),
         "venta_diaria": float(f.dd),
@@ -232,18 +281,83 @@ async def _filas(sesion: AsyncSession) -> list[Any] | None:
     return None if corrida is None else list(await servicio.sugerencias(sesion, corrida.id))
 
 
-async def _ordenes(sesion: AsyncSession) -> list[dict[str, Any]]:
-    return [
-        {
-            "numero": o.numero,
-            "estado": o.estado,
-            "proveedor": o.proveedor,
-            "sucursal": o.sucursal,
-            "monto_total_clp_sin_iva": float(o.monto_total_clp),
-            "lineas": o.lineas,
-        }
-        for o in (await servicio.listar_ordenes(sesion))[:MAX_FILAS]
-    ]
+async def _visibles(sesion: AsyncSession) -> list[Any]:
+    """Las órdenes que muestra la pantalla Órdenes: con el historial visible del plan (la RLS ya deja fuera lo ajeno)."""
+    return list(await servicio.listar_ordenes(sesion, await planes.desde_historial(sesion)))
+
+
+async def _ordenes(sesion: AsyncSession) -> dict[str, Any]:
+    lista = await _visibles(sesion)
+    return {
+        "total": len(lista),
+        "hay_mas": len(lista) > MAX_FILAS,
+        "ordenes": [
+            {
+                "numero": o.numero,
+                "estado": o.estado,
+                "estado_texto": servicio.TEXTO_ESTADO_ORDEN[o.estado],
+                "proveedor": texto_pyme(o.proveedor),
+                "sucursal": texto_pyme(o.sucursal),
+                "monto_total_clp_sin_iva": float(o.monto_total_clp),
+                "lineas": o.lineas,
+                "atrasada": bool(o.es_atrasada),
+            }
+            for o in lista[:MAX_FILAS]
+        ],
+    }
+
+
+_SIN_ORDEN: Final = {"error": "No encontré una orden de compra con ese número."}
+
+
+def _fecha(valor: Any) -> str | None:
+    return None if valor is None else comprador.texto_fecha(valor)
+
+
+def _es_numero_oc(valor: Any) -> bool:
+    return (isinstance(valor, int) and not isinstance(valor, bool)) or (isinstance(valor, float) and valor.is_integer())
+
+
+async def _orden(sesion: AsyncSession, entrada: dict[str, Any]) -> dict[str, Any]:
+    """Una OC con sus líneas (L14 con orden): la misma lectura que el detalle de la pantalla, sin quién aprobó ni el correo."""
+    numero = entrada.get("numero_oc")
+    if not _es_numero_oc(numero):
+        return _SIN_ORDEN
+    o = next((x for x in await _visibles(sesion) if x.numero == numero), None)
+    if o is None:
+        return _SIN_ORDEN
+    try:
+        _, lineas = await servicio.ver_orden(sesion, o.id)
+    except ErrorAbasto:
+        return _SIN_ORDEN
+    return {
+        "numero_oc": o.numero,
+        "estado": o.estado,
+        "estado_texto": servicio.TEXTO_ESTADO_ORDEN[o.estado],
+        "proveedor": texto_pyme(o.proveedor),
+        "sucursal": texto_pyme(o.sucursal),
+        "monto_total_clp_sin_iva": float(o.monto_total_clp),
+        "fecha_envio": _fecha(o.fecha_envio),
+        "atrasada": bool(o.es_atrasada),
+        "proveedor_marco": o.estado_proveedor,
+        "fecha_que_dio_el_proveedor": _fecha(o.proveedor_fecha_entrega),
+        "lineas_total": len(lineas),
+        "hay_mas": len(lineas) > MAX_FILAS,
+        "lineas": [
+            {
+                "codigo": texto_pyme(x.codigo),
+                "descripcion": texto_pyme(x.descripcion),
+                "cantidad": float(x.cantidad),
+                "recibido": _numero(x.cantidad_recibida),
+                "cancelado": _numero(x.cantidad_cancelada),
+                "saldo_por_llegar": _numero(x.saldo),
+                "fecha_esperada": _fecha(x.fecha_esperada),
+                "atrasada": bool(x.es_atrasada),
+                "monto_linea_clp_sin_iva": _numero(x.monto_linea_clp),
+            }
+            for x in lineas[:MAX_FILAS]
+        ],
+    }
 
 
 _ULTIMA_CARGA_VENTAS: Final = text(
@@ -294,14 +408,14 @@ def _propuesta(p: comprador.Propuesta, *, con_pasos: bool = False) -> dict[str, 
     return {
         "numero_oc": p.numero,
         "estado": p.estado,
-        "proveedor": p.proveedor,
-        "sucursal": p.sucursal,
+        "proveedor": texto_pyme(p.proveedor),
+        "sucursal": texto_pyme(p.sucursal),
         "monto_total_clp_sin_iva": float(p.monto_total_clp),
         "proveedor_tiene_correo": p.correo_pedidos is not None,
         "lineas": [
             {
-                "codigo": x.codigo,
-                "descripcion": x.descripcion,
+                "codigo": texto_pyme(x.codigo),
+                "descripcion": texto_pyme(x.descripcion),
                 "cantidad": float(x.cantidad),
                 "cantidad_sugerida_por_motor": _numero(x.cantidad_sugerida),
                 "monto_linea_clp_sin_iva": float(x.monto_linea_clp),
@@ -349,7 +463,7 @@ async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
         halladas = [
             x
             for x in datos["lineas"]
-            if busqueda and (busqueda in x["codigo"].casefold() or busqueda in x["descripcion"].casefold())
+            if busqueda and (busqueda in (x["codigo"] or "").casefold() or busqueda in (x["descripcion"] or "").casefold())
         ]
         return halladas or {"error": "Esa OC no tiene ese producto."}
     return {
@@ -455,6 +569,38 @@ async def _ficha_proveedor(sesion: AsyncSession, nombre: str, entrada: dict[str,
 HERRAMIENTAS_PROVEEDOR: Final = frozenset(d["name"] for d in DEFINICIONES_PROVEEDOR)
 
 
+def condiciones_proveedor(p: dict[str, Any], en_plan: bool) -> dict[str, Any]:
+    """Lo que Abastín sabe de un proveedor (L05): condiciones de compra y ficha, nunca el contacto, el correo ni el teléfono."""
+    lista = fichas.faltantes(p)
+    return {
+        "proveedor_id": str(p["id"]),
+        "codigo": texto_pyme(p["codigo"]),
+        "nombre": texto_pyme(p["nombre"]),
+        "plazo_declarado_dias_corridos": p["plazo_declarado_dias_corridos"],
+        "dias_pedido": p["dias_pedido"],
+        "cada_dias_habiles": p["cada_dias_habiles"],
+        "monto_minimo_clp_sin_iva": _numero(p["monto_minimo_clp"]),
+        "costo_pedir_clp": _numero(p["costo_flete_clp"]),
+        "forma_envio": p["forma_envio"],
+        "canal_pedido": p["canal_pedido"],
+        "tiene_dato_para_pedir": not any(f.campo == "canal" for f in lista),
+        "completo_pct": fichas.completo_pct(lista),
+        "faltan_necesarios": sum(f.importancia == "necesario" for f in lista),
+        "en_plan": en_plan,
+    }
+
+
+async def _proveedores(sesion: AsyncSession, entrada: dict[str, Any]) -> dict[str, Any]:
+    texto = str(entrada.get("texto") or "").strip().casefold()
+    lista = [p for p in await fichas.todos(sesion) if texto in f"{p['codigo']} {p['nombre']}".casefold()]
+    optimizados = await fichas.optimizados(sesion)
+    return {
+        "total": len(lista),
+        "hay_mas": len(lista) > MAX_FILAS,
+        "proveedores": [condiciones_proveedor(p, optimizados is None or p["id"] in optimizados) for p in lista[:MAX_FILAS]],
+    }
+
+
 async def _prueba_con_el_pasado(sesion: AsyncSession) -> dict[str, Any]:
     try:
         resultado = await simulacion.correr_simulacion(sesion)
@@ -486,6 +632,10 @@ async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -
         }
     if nombre == "ver_ordenes":
         return await _ordenes(sesion)
+    if nombre == "ver_orden":
+        return await _orden(sesion, entrada)
+    if nombre == "ver_proveedores":
+        return await _proveedores(sesion, entrada)
     if nombre == "ver_carga_ventas":
         return await _carga_ventas(sesion)
     if nombre == "ver_prueba_con_el_pasado":

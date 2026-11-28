@@ -107,7 +107,7 @@ def test_una_empresa_no_ve_lo_de_otra(cuentas: Any) -> None:
     otra = _empresa_con_datos(cuentas, "Abastín Dos", "abados@abasto.test")
     _falso(cuentas, "ver_ordenes")
     texto = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra).json()["texto"]
-    assert json.loads(texto) == []
+    assert json.loads(texto) == {"total": 0, "hay_mas": False, "ordenes": []}
     _falso(cuentas, "ver_sugerencias")
     texto = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra).json()["texto"]
     assert "error" in json.loads(texto)
@@ -365,7 +365,7 @@ def test_con_gemini_las_herramientas_ven_solo_su_empresa_y_la_falla_cobra_lo_res
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra)
     assert r.status_code == 200 and r.json()["disponible"] is False and "503" not in r.text
     devuelto = json.loads(pedidas[1].content)["contents"][-1]["parts"][0]["functionResponse"]["response"]
-    assert devuelto == {"result": []}
+    assert devuelto == {"result": {"total": 0, "hay_mas": False, "ordenes": []}}
     assert cuentas.cliente.get("/api/v1/abastin/estado", headers=otra).json()["uso"]["usado_usd"] > 0
     assert cuentas.cliente.get("/api/v1/abastin/estado", headers=uno).json()["uso"]["usado_usd"] == 0
     assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE vence_en > now()") == (0,)
