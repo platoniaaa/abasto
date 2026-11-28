@@ -149,21 +149,30 @@ def cifras(texto: str) -> set[float]:
     return {n for token in _CIFRA.findall(texto) for n in _a_numero(token)}
 
 
+_UUID: Final = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+"""Los identificadores no son cifras: sus tramos de dígitos darían respaldo a números inventados (RF-ABA-002)."""
+
+
+def _es_clave_de_id(clave: Any) -> bool:
+    return isinstance(clave, str) and (clave == "id" or clave.endswith("_id") or clave.endswith("_ids"))
+
+
 def _cifras_de_datos(valor: Any, salida: set[float]) -> None:
     if isinstance(valor, bool) or valor is None:
         return
     if isinstance(valor, int | float):
         salida.add(float(valor))
     elif isinstance(valor, dict):
-        for v in valor.values():
-            _cifras_de_datos(v, salida)
+        for k, v in valor.items():
+            if not _es_clave_de_id(k):
+                _cifras_de_datos(v, salida)
         salida.add(float(len(valor)))
     elif isinstance(valor, list | tuple):
         for v in valor:
             _cifras_de_datos(v, salida)
         salida.add(float(len(valor)))
     else:
-        salida |= cifras(str(valor))
+        salida |= cifras(_UUID.sub(" ", str(valor)))
 
 
 def _comprobada(n: float, permitidas: set[float]) -> bool:

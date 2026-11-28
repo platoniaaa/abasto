@@ -6,6 +6,7 @@ estado ni saca el saldo del tránsito. Al pasar a atrasada, la OC emite `oc.atra
 de seguimiento al proveedor, con texto fijo: la persona lo revisa, puede agregar una nota corta y lo envía; nada sale solo.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Final, Literal
@@ -164,8 +165,13 @@ def datos_del_correo(fila: Any, pendiente: str, nota: str | None) -> dict[str, s
     }
 
 
-async def seguimientos(sesion: AsyncSession, orden_id: UUID | None = None) -> list[Seguimiento]:
-    """Las OC en camino que piden atención hoy: atrasadas (con su borrador de correo) o que llegan hoy (recordar la recepción)."""
+async def seguimientos(
+    sesion: AsyncSession, orden_id: UUID | None = None, *, limpiar: Callable[[str, str], str] | None = None
+) -> list[Seguimiento]:
+    """Las OC en camino que piden atención hoy: atrasadas (con su borrador de correo) o que llegan hoy (recordar la recepción).
+
+    `limpiar(campo, valor)` pasa cada campo del borrador antes de armarlo: Abastín recorta así la nota y los nombres de la pyme
+    (05 RF-ABA-063.CA4). La bandeja y el correo que sale usan los campos tal cual."""
     dia = hoy()
     lista = []
     for f in await sesion.execute(_EN_CAMINO, {"abiertas": list(ESTADOS_EN_CAMINO), "id": orden_id}):
@@ -178,7 +184,10 @@ async def seguimientos(sesion: AsyncSession, orden_id: UUID | None = None) -> li
         falta = await pendiente(sesion, f.id)
         asunto = texto = None
         if tipo == "atrasada":
-            asunto, texto, _ = renderizar("oc_seguimiento", datos_del_correo(f, falta, f.seguimiento_nota))
+            campos = datos_del_correo(f, falta, f.seguimiento_nota)
+            if limpiar is not None:
+                campos = {campo: limpiar(campo, valor) for campo, valor in campos.items()}
+            asunto, texto, _ = renderizar("oc_seguimiento", campos)
         lista.append(
             Seguimiento(
                 f.id,

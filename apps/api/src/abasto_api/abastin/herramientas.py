@@ -46,13 +46,35 @@ MAX_TEXTO_PYME: Final = 200
 """`abastin_texto_dato_max_caracteres` de 05 RF-ABA-063.CA4."""
 
 
-def texto_pyme(valor: str | None) -> str | None:
+def texto_pyme(valor: str | None, maximo: int = MAX_TEXTO_PYME) -> str | None:
     """Un texto libre de la pyme listo para el modelo: sin caracteres de control ni de formato (saltos de línea, nulos,
-    marcas invisibles), con los espacios juntados y a lo más `MAX_TEXTO_PYME` caracteres."""
+    marcas invisibles), con los espacios juntados y a lo más `maximo` caracteres (`MAX_TEXTO_PYME`)."""
     if valor is None:
         return None
     limpio = "".join(" " if unicodedata.category(c).startswith("C") else c for c in str(valor))
-    return " ".join(limpio.split())[:MAX_TEXTO_PYME]
+    return " ".join(limpio.split())[:maximo]
+
+
+def _texto(valor: Any) -> str:
+    return texto_pyme(str(valor)) or ""
+
+
+_CON_RENGLONES: Final = frozenset({"borrador_de_correo"})
+"""Los textos que arma Abasto con renglones propios (la plantilla del correo); sus campos de la pyme ya van en un renglón."""
+
+
+def _sin_control(valor: Any, clave: str | None = None) -> Any:
+    """Red de seguridad sobre todo resultado (RF-ABA-063.CA4): ningún texto llega al modelo con caracteres de control ni de
+    formato. Los campos de la pyme además van recortados donde se arman; aquí no se recorta nada."""
+    if isinstance(valor, str):
+        if clave in _CON_RENGLONES:
+            return "\n".join(texto_pyme(r, len(r)) or "" for r in valor.split("\n"))
+        return texto_pyme(valor, len(valor))
+    if isinstance(valor, dict):
+        return {k: _sin_control(v, k if isinstance(k, str) else None) for k, v in valor.items()}
+    if isinstance(valor, list | tuple):
+        return [_sin_control(v, clave) for v in valor]
+    return valor
 
 
 DEFINICIONES: Final[list[dict[str, Any]]] = [
@@ -377,7 +399,7 @@ async def _carga_ventas(sesion: AsyncSession) -> dict[str, Any]:
         return {"error": "Todavía no hay una planilla de ventas revisada."}
     analisis = fila.analisis or {}
     return {
-        "archivo": fila.nombre_archivo,
+        "archivo": texto_pyme(fila.nombre_archivo),
         "confirmada": fila.estado == "confirmada",
         **{campo: analisis.get(campo) for campo in _CAMPOS_CARGA},
     }
@@ -446,13 +468,13 @@ async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
             {
                 "numero_oc": x.numero,
                 "situacion": "atrasada" if x.tipo == "atrasada" else "llega hoy: registra la recepción cuando llegue",
-                "proveedor": x.proveedor,
+                "proveedor": texto_pyme(x.proveedor),
                 "fecha_esperada": comprador.texto_fecha(x.fecha_esperada),
-                "pendiente": x.pendiente,
+                "pendiente": texto_pyme(x.pendiente, MAX_TEXTO_PYME * MAX_FILAS),
                 "borrador_de_correo": x.texto,
                 "correo_ya_enviado": x.seguimiento_enviado_en is not None,
             }
-            for x in await seguimiento.seguimientos(sesion)
+            for x in await seguimiento.seguimientos(sesion, limpiar=_limpiar_correo)
         ]
     propuesta = await _por_numero(sesion, entrada.get("numero_oc"))
     if propuesta is None:
@@ -469,7 +491,7 @@ async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
     return {
         "orden_id": str(propuesta.id),
         "numero_oc": propuesta.numero,
-        "proveedor": propuesta.proveedor,
+        "proveedor": texto_pyme(propuesta.proveedor),
         "monto_total_clp_sin_iva": float(propuesta.monto_total_clp),
         "proveedor_tiene_correo": propuesta.correo_pedidos is not None,
         "instruccion": (
@@ -478,6 +500,12 @@ async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
             "Solo un Administrador puede aprobar."
         ),
     }
+
+
+def _limpiar_correo(campo: str, valor: str) -> str:
+    """Los campos del borrador de seguimiento para el modelo: la nota libre y los nombres, recortados como todo texto de la
+    pyme; lo pendiente (varias líneas de productos) con un tope mayor."""
+    return texto_pyme(valor, MAX_TEXTO_PYME * MAX_FILAS if campo == "pendiente" else MAX_TEXTO_PYME) or ""
 
 
 HERRAMIENTAS_COMPRADOR: Final = frozenset(
@@ -545,14 +573,14 @@ async def _ficha_proveedor(sesion: AsyncSession, nombre: str, entrada: dict[str,
     if nombre == "ver_faltantes_proveedor":
         lista = fichas.faltantes(p)
         return {
-            "proveedor": p["nombre"],
+            "proveedor": texto_pyme(p["nombre"]),
             "faltantes": [{"campo": f.campo, "importancia": f.importancia, "texto": f.texto} for f in lista],
             "completo_pct": fichas.completo_pct(lista),
             "ayuda_costo_pedir": fichas.TEXTO_COSTO_PEDIR,
         }
     respuestas = entrada.get("respuestas")
     limpias = {k: v for k, v in respuestas.items() if k != "origen"} if isinstance(respuestas, dict) else {}
-    base = {"proveedor_id": str(p["id"]), "proveedor": p["nombre"], "revision": int(p["revision"])}
+    base = {"proveedor_id": str(p["id"]), "proveedor": texto_pyme(p["nombre"]), "revision": int(p["revision"])}
     try:
         cambio = fichas.CambioProveedor.model_validate({**limpias, "origen": "abastin_confirmado"})
     except ValidationError as error:
@@ -620,13 +648,28 @@ async def _ahorro(sesion: AsyncSession) -> dict[str, Any]:
 async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -> Any:
     """Corre una herramienta en la transacción que recibe. Un nombre desconocido devuelve un error, no una excepción."""
     await sesion.execute(text("SET TRANSACTION READ ONLY"))
+    return _sin_control(await _resultado(sesion, nombre, entrada))
+
+
+def _tablero_para_abastin(tablero: dict[str, Any]) -> dict[str, Any]:
+    """El tablero con los textos de la pyme recortados: el nombre de la empresa y el proveedor y la sucursal de cada borrador."""
+    datos = dict(tablero["datos"])
+    if datos.get("empresa") is not None:
+        datos["empresa"] = _texto(datos["empresa"])
+    borradores = [
+        {**b, "proveedor": texto_pyme(b["proveedor"]), "sucursal": texto_pyme(b["sucursal"])} for b in tablero["borradores"]
+    ]
+    return {**tablero, "datos": datos, "borradores": borradores}
+
+
+async def _resultado(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -> Any:
     if nombre in HERRAMIENTAS_PROVEEDOR:
         return await _ficha_proveedor(sesion, nombre, entrada)
     if nombre in HERRAMIENTAS_COMPRADOR:
         return await _comprador(sesion, nombre, entrada)
     if nombre == "ver_tablero":
         return {
-            **await indicadores.tablero(sesion),
+            **_tablero_para_abastin(await indicadores.tablero(sesion)),
             "cupos_del_plan_alcanzados": await _cupos_alcanzados(sesion),
             "cargas_esperando_confirmar": await _cargas_esperando(sesion),
         }
