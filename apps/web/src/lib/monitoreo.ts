@@ -372,6 +372,9 @@ export function opcionesSentryWeb(ambiente: Ambiente, dsn: string | null, versio
       urlQueryParams: false,
       graphQL: { document: false, variables: false },
       genAI: { inputs: false, outputs: false },
+      // Sentry 11.12 recoge por defecto el contenido de las peticiones y respuestas MCP; la web no tiene servidor MCP, pero
+      // si una dependencia lo instrumenta, el contenido no sale (06 RF-OPS-003.CA2).
+      mcp: { inputs: false, outputs: false },
       databaseQueryData: false,
       queues: false,
       stackFrameVariables: false,
