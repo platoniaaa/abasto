@@ -1822,6 +1822,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/{orden_id}/anular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Anular
+         * @description → `anulada` con motivo (04 RF-COM-019). Ya enviada, solo un Administrador y sin recepciones; deja de ser tránsito.
+         *
+         *     Avisa al proveedor por correo solo con `avisar_proveedor: true` (la persona lo aprobó); si no, no sale nada.
+         */
+        post: operations["anular_api_v1_ordenes__orden_id__anular_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{orden_id}/aprobar": {
         parameters: {
             query?: never;
@@ -4204,6 +4226,24 @@ export interface components {
             cantidad: number | string;
             /** Motivo */
             motivo: string;
+        };
+        /**
+         * AnulacionEntrada
+         * @description Anular una OC (04 RF-COM-019): motivo del catálogo de §3.0 y, solo si la persona lo aprueba, aviso al proveedor.
+         */
+        AnulacionEntrada: {
+            /**
+             * Avisar Proveedor
+             * @default false
+             */
+            avisar_proveedor: boolean;
+            /**
+             * Motivo
+             * @enum {string}
+             */
+            motivo: "PROVEEDOR_SIN_STOCK" | "PROVEEDOR_NO_ENTREGARA" | "PROVEEDOR_NO_LA_TOMARA" | "PRODUCTO_DESCONTINUADO" | "YA_NO_SE_NECESITA" | "ERROR_DE_DIGITACION" | "OTRO";
+            /** Motivo Texto */
+            motivo_texto?: string | null;
         };
         /**
          * AprobacionPreparada
@@ -11171,6 +11211,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OrdenDetalle"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anular_api_v1_ordenes__orden_id__anular_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnulacionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

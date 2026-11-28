@@ -28,6 +28,7 @@ from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.revision_fila import exigir_if_match
+from abasto_api.rutas.comprador import encolar_correo_oc
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
 enrutador = APIRouter(tags=["compras"])
@@ -280,6 +281,27 @@ class LineaEntrada(ModeloEntrada):
 
 class MotivoEntrada(ModeloEntrada):
     motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+MotivoAnulacion = Literal[
+    "PROVEEDOR_SIN_STOCK",
+    "PROVEEDOR_NO_ENTREGARA",
+    "PROVEEDOR_NO_LA_TOMARA",
+    "PRODUCTO_DESCONTINUADO",
+    "YA_NO_SE_NECESITA",
+    "ERROR_DE_DIGITACION",
+    "OTRO",
+]
+
+
+class AnulacionEntrada(ModeloEntrada):
+    """Anular una OC (04 RF-COM-019): motivo del catálogo de §3.0 y, solo si la persona lo aprueba, aviso al proveedor."""
+
+    motivo: MotivoAnulacion
+    motivo_texto: Annotated[str | None, Field(max_length=300)] = None
+    """Obligatorio con `OTRO`."""
+    avisar_proveedor: bool = False
+    """Solo `true` explícito manda el correo de anulación al correo de pedidos del proveedor; por omisión no sale nada."""
 
 
 class EnvioEntrada(ModeloEntrada):
@@ -562,6 +584,30 @@ async def cerrar_con_faltante(solicitud: Request, orden_id: UUID, cuerpo: Motivo
     """Deja de esperar el saldo (04 RF-COM-018): deja de ser tránsito."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         await ordenes.cerrar_con_faltante(sesion, orden_id, cuerpo.motivo.strip())
+
+
+_control_anular = con_idempotencia(contexto_de_empresa)
+
+
+@enrutador.post("/ordenes/{orden_id}/anular", status_code=204, dependencies=_EDITAR)
+async def anular(
+    solicitud: Request,
+    orden_id: UUID,
+    cuerpo: AnulacionEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_control_anular)],
+) -> None:
+    """→ `anulada` con motivo (04 RF-COM-019). Ya enviada, solo un Administrador y sin recepciones; deja de ser tránsito.
+
+    Avisa al proveedor por correo solo con `avisar_proveedor: true` (la persona lo aprobó); si no, no sale nada.
+    """
+    identidad = _identidad(solicitud)
+    es_admin = identidad.contexto.rol is RolContexto.ADMINISTRADOR
+    pedido = ordenes.Anulacion(cuerpo.motivo, cuerpo.motivo_texto, cuerpo.avisar_proveedor)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        avisar = await ordenes.anular_por_persona(sesion, orden_id, revision, pedido, identidad.usuario_id, es_admin)
+    if avisar:
+        await encolar_correo_oc(identidad, "oc_anulada", orden_id)
 
 
 @enrutador.post(

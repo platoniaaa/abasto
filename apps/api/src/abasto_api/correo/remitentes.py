@@ -39,6 +39,7 @@ CATEGORIA_DE_PLANTILLA: Final[Mapping[str, Categoria]] = {
     "oc_proveedor": "pedidos",
     "oc_proveedor_con_enlace": "pedidos",
     "oc_seguimiento": "pedidos",
+    "oc_anulada": "pedidos",
     # Facturación
     "prueba_por_vencer": "facturacion",
     "prueba_vencida": "facturacion",

@@ -439,6 +439,24 @@ def _todas() -> dict[str, Plantilla]:
             externo=True,
         ),
         _plantilla(
+            "oc_anulada",
+            "Orden de compra N° {numero} anulada · {empresa}",
+            ("proveedor", "numero", "empresa", "sucursal", "firmante", "correo_firmante"),
+            "Hola, {proveedor}:\n\nTe avisamos que {empresa} anuló la orden de compra N° {numero}, que te enviamos para "
+            "despachar a {sucursal}.\n\nPor favor no la despaches. Si ya la preparaste o tienes dudas, responde este correo.\n\n"
+            "{firmante}\n{correo_firmante}\n\n--\nEste correo lo envió {empresa} con Abasto.\n",
+            "Orden de compra N° {numero} anulada",
+            [
+                "Hola, {proveedor}:",
+                "Te avisamos que {empresa} anuló la orden de compra N° {numero}, que te enviamos para despachar a {sucursal}.",
+                "Por favor no la despaches. Si ya la preparaste o tienes dudas, responde este correo.",
+                "{firmante} · {correo_firmante}",
+            ],
+            None,
+            "Este correo lo envió {empresa} con Abasto.",
+            externo=True,
+        ),
+        _plantilla(
             "contratacion",
             "[Abasto] {titulo}: {empresa}",
             ("titulo", "empresa", "detalle"),

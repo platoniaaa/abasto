@@ -96,6 +96,14 @@ DATOS_DE_MUESTRA: Mapping[str, Mapping[str, str]] = {
         "firmante": "Carolina Muñoz",
         "correo_firmante": "compras@aromos.example",
     },
+    "oc_anulada": {
+        "proveedor": "Distribuidora Andes Ltda.",
+        "numero": "1042",
+        "empresa": _EMPRESA,
+        "sucursal": "Casa matriz",
+        "firmante": "Carolina Muñoz",
+        "correo_firmante": "compras@aromos.example",
+    },
     "contratacion": {
         "titulo": titulo_de_solicitud("Crecimiento"),
         "empresa": _EMPRESA,

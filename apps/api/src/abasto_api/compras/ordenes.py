@@ -435,6 +435,121 @@ async def anular(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
     )
 
 
+MOTIVOS_ANULACION: Final = {
+    "PROVEEDOR_SIN_STOCK": "El proveedor no tiene stock",
+    "PROVEEDOR_NO_ENTREGARA": "El proveedor no lo va a entregar",
+    "PROVEEDOR_NO_LA_TOMARA": "El proveedor no tomará esta OC",
+    "PRODUCTO_DESCONTINUADO": "El producto se descontinuó",
+    "YA_NO_SE_NECESITA": "Ya no lo necesito",
+    "ERROR_DE_DIGITACION": "La OC tenía un error",
+    "OTRO": "Otro",
+}
+"""El catálogo de motivos de anulación de 04 §3.0, sin `TOLERANCIA` (solo lo usa el sistema). `OTRO` exige texto."""
+
+ESTADOS_ANULABLES: Final = frozenset({"borrador", "por_aprobar", "aprobada", "enviada"})
+TEXTO_ENVIANDOSE: Final = "La OC se está enviando al proveedor: espera y vuelve a intentarlo."
+TEXTO_SIN_PERMISO: Final = "No tienes permiso para esto. Pídeselo a un administrador."
+TEXTO_OC_EXTERNA: Final = "Esta OC viene de tu sistema: actualízala allá y vuelve a cargar tus OC."
+TEXTO_SIN_CORREO: Final = "Este proveedor no tiene correo de pedidos: avísale tú o completa su correo."
+
+
+@dataclass(frozen=True)
+class Anulacion:
+    """Lo que pidió la persona: el motivo del catálogo, su texto (exigido con `OTRO`) y si aprueba avisar al proveedor."""
+
+    motivo: str
+    motivo_texto: str | None
+    avisar_proveedor: bool = False
+
+
+async def _datos_para_anular(sesion: AsyncSession, orden_id: UUID) -> Any:
+    return (
+        await sesion.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM abasto.recepcion r WHERE r.orden_compra_id = o.id) AS con_recepciones, "
+                "o.proveedor_despachada_en IS NOT NULL AS despachada, o.correo_estado, pv.correo_pedidos "
+                "FROM abasto.orden_compra o JOIN abasto.proveedor pv ON pv.id = o.proveedor_id WHERE o.id = :o"
+            ),
+            {"o": orden_id},
+        )
+    ).one()
+
+
+def _exigir_anulable(orden: Any, datos: Any, usuario_id: UUID, es_administrador: bool) -> None:
+    if orden.origen == "externa":
+        raise _transicion(TEXTO_OC_EXTERNA)
+    if orden.estado == "anulada":
+        raise _transicion("Esta OC ya está anulada.")
+    if orden.estado in ("cerrada", "cerrada_con_faltante"):
+        raise _transicion("Esta OC está cerrada.")
+    if orden.estado not in ESTADOS_ANULABLES or datos.con_recepciones:
+        raise _transicion("Esta OC ya tiene recepciones: ciérrala con faltante.")
+    # 04 RF-COM-019.CA4: ya enviada, solo un Administrador; antes, quien la creó o un Administrador.
+    if not es_administrador and (orden.estado == "enviada" or orden.creado_por != usuario_id):
+        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje=TEXTO_SIN_PERMISO)
+    if orden.estado == "enviada" and datos.despachada:
+        raise _transicion("El proveedor ya marcó esta OC como despachada: si no va a llegar, ciérrala con faltante.")
+    # El correo de la OC aprobada está en la cola o ya saliendo: el trabajador lo manda fuera de su transacción, así que anularla
+    # ahora dejaría al proveedor con una OC anulada en su correo y sin aviso. Se espera a que quede `enviada` (y se anula con
+    # aviso) o `fallido` (y nadie la recibió).
+    if orden.estado == "aprobada" and datos.correo_estado == "pendiente":
+        raise _transicion(TEXTO_ENVIANDOSE)
+
+
+async def anular_por_persona(
+    sesion: AsyncSession, orden_id: UUID, revision: int, anulacion: Anulacion, usuario_id: UUID, es_administrador: bool
+) -> bool:
+    """Una persona anula una OC (04 RF-COM-019). Devuelve si hay que encolar el aviso al proveedor.
+
+    Antes del envío la anula quien la creó o un Administrador; ya enviada, solo un Administrador y solo si no llegó nada ni
+    el proveedor la marcó despachada (mini-especificación 2026-11-27-anular). Deja de contar como tránsito porque
+    `transito.ORDENES_ABIERTAS` solo cuenta las OC `enviada` y `recepcion_parcial`. El aviso al proveedor sale solo si
+    `avisar_proveedor` viene en `True`: la OC queda con `correo_estado = 'pendiente'` y el `correo_para` del maestro, que el
+    trabajador exige para mandarlo (nadie escribe el destinatario, RF-COM-024).
+    """
+    orden = await _bloquear(sesion, orden_id)
+    comprobar_revision(orden.revision, revision)
+    datos = await _datos_para_anular(sesion, orden_id)
+    _exigir_anulable(orden, datos, usuario_id, es_administrador)
+    if anulacion.motivo not in MOTIVOS_ANULACION:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Elige un motivo de la lista.")
+    texto_libre = (anulacion.motivo_texto or "").strip() or None
+    if anulacion.motivo == "OTRO" and texto_libre is None:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Cuéntanos el motivo para anular la OC.")
+    correo = None
+    if anulacion.avisar_proveedor:
+        if orden.estado != "enviada":
+            raise ErrorAbasto(CodigoError.VALIDACION, mensaje="El proveedor todavía no la recibió: no hace falta avisarle.")
+        if datos.correo_pedidos is None:
+            raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_SIN_CORREO)
+        correo = str(datos.correo_pedidos)
+    texto = texto_libre if anulacion.motivo == "OTRO" else MOTIVOS_ANULACION[anulacion.motivo]
+    # `_exigir_anulable` ya rechazó la OC cuyo correo sigue `pendiente`: aquí `pendiente` solo lo deja el aviso aprobado.
+    aviso = ", correo_estado = 'pendiente', correo_para = :correo" if correo is not None else ""
+    await sesion.execute(
+        text(
+            "UPDATE abasto.orden_compra SET estado = 'anulada', motivo_cierre_texto = :m, "
+            f"aprobacion_token_hash = NULL, aprobacion_token_vence_en = NULL{aviso} WHERE id = :id"
+        ),
+        {"id": orden_id, "m": texto, "correo": correo},
+    )
+    await registrar_auditoria(
+        sesion,
+        AccionAuditada.ORDEN_COMPRA_ANULADA,
+        "orden_compra",
+        orden_id,
+        {"estado": orden.estado},
+        {"estado": "anulada"},
+        detalle={
+            "motivo": anulacion.motivo,
+            "motivo_texto": texto_libre,
+            "desde": orden.estado,
+            "aviso_proveedor": correo is not None,
+        },
+    )
+    return correo is not None
+
+
 async def recepciones(sesion: AsyncSession, orden_id: UUID) -> Sequence[Any]:
     return (
         await sesion.execute(
