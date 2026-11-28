@@ -85,6 +85,18 @@ test("al confirmar, el panel muestra el monto anual y deja corregirlo con su mot
   expect(form?.textContent).toContain("Total anual: $1.800.000 + IVA");
 });
 
+test("si el cliente canceló sin pagar, el fundador confirma o anula la transferencia con motivo, sin corregirla", () => {
+  act(() => raiz.render(<Solicitud s={{ ...ACTIVA, estado: "cancelada", transferencia_atrasada: true }} destino="/x" />));
+  expect(contenedor.textContent).toContain("El cliente canceló y volvió a Gratis");
+  expect(contenedor.textContent).toContain("Cancelada por el cliente");
+  expect(contenedor.textContent).toContain("Confirmar transferencia");
+  const anular = contenedor.querySelector('form[aria-label="Anular la transferencia"]');
+  expect(anular?.querySelector('[name="motivo"][required]')).not.toBeNull();
+  expect(contenedor.querySelector('form[aria-label="Corregir el monto"]')).toBeNull();
+  act(() => raiz.render(<Solicitud s={ACTIVA} destino="/x" />));
+  expect(contenedor.querySelector('form[aria-label="Anular la transferencia"]')).toBeNull(); // activa: no se anula
+});
+
 test("sin transferencia pendiente, reabrirla está solo en la ficha de la empresa y mientras no se confirme", () => {
   const nunca = { ...ACTIVA, transferencia_pendiente: false, transferencia_monto: null, transferencia_confirmar_antes_de: null };
   act(() => raiz.render(<Solicitud s={nunca} destino="/x" conEmpresa={false} />));

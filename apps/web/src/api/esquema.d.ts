@@ -2682,6 +2682,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/anular_transferencia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Anular Transferencia
+         * @description El cliente canceló sin pagar la primera transferencia: el fundador la anula (spec 2026-11-27-cobro, §3). Auditado; no
+         *     se le avisa al cliente ni se borra nada.
+         */
+        post: operations["anular_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__anular_transferencia_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/confirmar_transferencia": {
         parameters: {
             query?: never;
@@ -4287,6 +4308,11 @@ export interface components {
         };
         /** Anular */
         Anular: {
+            /** Motivo */
+            motivo: string;
+        };
+        /** AnularTransferencia */
+        AnularTransferencia: {
             /** Motivo */
             motivo: string;
         };
@@ -12732,6 +12758,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["abasto_api__rutas__panel_fundador__Agendar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anular_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__anular_transferencia_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnularTransferencia"];
             };
         };
         responses: {

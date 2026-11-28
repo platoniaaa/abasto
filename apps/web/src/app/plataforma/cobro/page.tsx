@@ -6,6 +6,7 @@ import { llamarApi } from "../../../lib/api";
 import { fecha } from "../../../lib/plataforma";
 import { CampoCodigo } from "../../CampoCodigo";
 import { anularCobro, guardarCobro, marcarCobroPagado } from "./acciones";
+import { type ContratadoEnUf, ContratadosEnUf } from "./ContratadosEnUf";
 
 type CodigoCobrable = "una_sucursal" | "pago" | "corporativo";
 type Configuracion = {
@@ -16,7 +17,7 @@ type Configuracion = {
   dias_aviso_suspension: number | null;
   primer_periodo: string | null;
 };
-type Vista = { configuracion: Configuracion; encendido: boolean; revision: number };
+type Vista = { configuracion: Configuracion; encendido: boolean; revision: number; contratados_en_uf: ContratadoEnUf[] };
 type CobroPanel = {
   id: string;
   empresa_id: string;
@@ -41,7 +42,7 @@ export default async function CobroPanelPagina({ searchParams }: { searchParams:
   const { error, ok } = await searchParams;
   const [r, rl] = await Promise.all([llamarApi<Vista>("/api/v1/plataforma/cobro"), llamarApi<CobroPanel[]>("/api/v1/plataforma/cobros?estado=pendiente")]);
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
-  const { configuracion: c, encendido, revision } = r.datos;
+  const { configuracion: c, encendido, revision, contratados_en_uf } = r.datos;
   const pendientes = rl.ok ? rl.datos : [];
   return (
     <>
@@ -53,6 +54,7 @@ export default async function CobroPanelPagina({ searchParams }: { searchParams:
           ? `El cobro está encendido desde ${c.primer_periodo ?? "—"}. Cada mes se emite el cobro y se avisa a los Administradores.`
           : "El cobro está apagado: no hay ningún monto. Nadie recibe cobros ni avisos de pago y Abasto sigue gratis."}
       </Aviso>
+      <ContratadosEnUf filas={contratados_en_uf ?? []} />
       <form className="tarjeta form-grid" action={guardarCobro}>
         <input type="hidden" name="revision" value={revision} />
         <fieldset className="campo">
@@ -63,7 +65,10 @@ export default async function CobroPanelPagina({ searchParams }: { searchParams:
               <input id={`m-${codigo}`} name={`monto_${codigo}`} type="number" min={0} max={10000000} step={1} defaultValue={c.montos_clp[codigo] ?? ""} />
             </div>
           ))}
-          <p className="sec sin-margen">Si a una empresa le acordaste un precio en pesos, se cobra ese. Encenderlo cobra desde el mes siguiente.</p>
+          <p className="sec sin-margen">
+            Un plan vacío o en 0 no se cobra a nadie, aunque la empresa tenga precio acordado. Con el plan encendido, si a una empresa le acordaste un precio en
+            pesos se cobra ese. Solo a empresas que pagan por transferencia; con factura no hay cobro ni recordatorios. Encenderlo cobra desde el mes siguiente.
+          </p>
         </fieldset>
         <div className="campo">
           <label htmlFor="desc">Descuento para todos (%)</label>
