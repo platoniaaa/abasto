@@ -12,7 +12,7 @@ type ConError = { error?: { mensaje?: string } };
 
 const ESPERA_MS = 800;
 const ESPERA_MAX_MS = 10_000;
-/** Mientras el servidor se reinicia (red cortada, 502, 503 o 504), se sigue consultando hasta este tiempo sin respuesta. */
+/** Mientras el servidor se reinicia (red cortada, 502, 503, 504 o un 500 sin mensaje), se sigue consultando hasta este tiempo. */
 const SIN_CONEXION_MAX_MS = 180_000;
 const PASAJERAS = new Set([502, 503, 504]);
 const SIN_CONEXION =
@@ -33,7 +33,9 @@ async function esperar(id: string, alAvanzar: (n: number) => void): Promise<Esta
   let espera = ESPERA_MS;
   for (;;) {
     const r = await fetch(`/flujo/cargas/previas/${id}`).catch(() => null);
-    if (r === null || PASAJERAS.has(r.status)) {
+    const datos = r === null ? null : await json<EstadoCarga & { progreso?: number }>(r);
+    // Un 500 sin mensaje no viene de la API (que siempre explica sus errores): es Next o el proxy que no logró hablar con ella.
+    if (r === null || datos === null || PASAJERAS.has(r.status) || (r.status === 500 && !datos.error?.mensaje)) {
       sinConexionDesde ??= Date.now();
       if (Date.now() - sinConexionDesde > SIN_CONEXION_MAX_MS) throw new Error(SIN_CONEXION);
       espera = Math.min(espera * 2, ESPERA_MAX_MS);
@@ -42,7 +44,6 @@ async function esperar(id: string, alAvanzar: (n: number) => void): Promise<Esta
     }
     sinConexionDesde = null;
     espera = ESPERA_MS;
-    const datos = await json<EstadoCarga & { progreso?: number }>(r);
     if (!r.ok) throw new Error(datos.error?.mensaje ?? "No pudimos ver cómo va el archivo.");
     if (datos.estado !== "analizando" && datos.estado !== "confirmando") return datos;
     alAvanzar(datos.progreso ?? 0);
@@ -82,6 +83,8 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     setError(null);
     setAnalisis(null);
     setCargaId(null);
+    // Las opciones son de cada archivo: la hoja, el encabezado y el mapeo del anterior no valen para el siguiente.
+    setOpciones({ mapeo: {}, fusiones: [] });
     if (!lista.length) {
       setFase("resultado");
       router.refresh();
@@ -108,7 +111,9 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     setError(null);
     const estado = await paso(id, "analizar", cuerpo, setAvance);
     if (estado.estado === "rechazada" && estado.interrumpida) {
-      // El servidor se reinició mientras revisaba: el archivo sigue guardado en Abasto y se revisa de nuevo sin subirlo.
+      // Se cortó mientras revisaba: el archivo sigue guardado en Abasto y se revisa de nuevo sin subirlo, con lo mismo que se
+      // pidió esta vez (nada, si es la primera revisión de este archivo).
+      setOpciones(cuerpo);
       setError(estado.mensaje_error ?? "Se interrumpió la revisión del archivo. Vuelve a revisarlo.");
       setFase("interrumpida");
       return;
