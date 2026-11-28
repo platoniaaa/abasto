@@ -340,6 +340,26 @@ async def test_pago_recibido_y_recordatorio(escenario) -> None:
     assert await ejecutar_evento(motor, adaptador, opciones, _evento(escenario, "pago_recibido", ajena), "t5") == []
 
 
+async def test_pago_recibido_de_una_contratacion_cancelada_no_promete_vigencia(escenario) -> None:
+    # spec 2026-11-27-cobro, §3: el cliente canceló con la primera transferencia por confirmar y la empresa volvió a Gratis;
+    # si el pago llega, el fundador lo registra, pero el correo no puede decir que el plan sigue vigente.
+    a, motor, opciones = escenario.a, escenario.motores.trabajador, _opciones(escenario)
+    cancelada = _solicitud_activa(escenario.admin, a.id, confirmada=True)
+    ejecutar_sql(
+        escenario.admin,
+        "UPDATE abasto.solicitud_plan_pago SET estado = 'cancelada', cancelada_en = now(), motivo_cancelacion = 'Por ahora no' "
+        "WHERE id = %s",
+        cancelada,
+    )
+    adaptador = AdaptadorFalso()
+    resultados = await ejecutar_evento(motor, adaptador, opciones, _evento(escenario, "pago_recibido", cancelada), "t1")
+    assert resultados == [ResultadoCiclo.ENVIADO, ResultadoCiclo.ENVIADO]
+    for m in adaptador.mensajes:
+        assert m.plantilla == "pago_recibido"
+        assert "vigente" not in m.texto and "sigue activo" not in m.texto
+        assert "cancelado" in m.texto and "Gratis" in m.texto
+
+
 def _cargar_transferencia(admin: str) -> None:
     ejecutar_sql(
         admin,
