@@ -106,7 +106,7 @@ def test_abastin_solo_usa_ver_ahorro_y_sin_dato_no_dice_montos(cuentas: Any) -> 
     primera = mensajes.llamadas[0]
     assert REGLA in json.dumps(primera["system"], ensure_ascii=False)
     nombres = [h["name"] for h in primera["tools"]]
-    assert [h for h in nombres if "ahorro" in h] == ["ver_ahorro"]
+    assert [h for h in nombres if "ahorro" in h] == ["ver_ahorro", "ver_ahorro_medido"]
     texto = r.json()["texto"]
     datos = json.loads(texto)
     assert datos["costo_pedidos_ahorro_anual_clp"] is None and datos["inmovilizado_liberado_clp"] is None

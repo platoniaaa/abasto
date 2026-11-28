@@ -572,6 +572,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ahorro/medido": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Ahorro Medido
+         * @description Lo que de verdad cambió desde tu primer pedido desde sugerencias, contra tu línea base: días sin stock, plata parada,
+         *     costo de mantener y horas. Cada parte con su fórmula; sin datos suficientes, el motivo y ningún número. No guarda nada.
+         */
+        get: operations["ver_ahorro_medido_api_v1_ahorro_medido_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calculos": {
         parameters: {
             query?: never;
@@ -4368,6 +4389,29 @@ export interface components {
             /** Vende Al Publico */
             vende_al_publico?: boolean | null;
         };
+        /** AhorroMedidoSalida */
+        AhorroMedidoSalida: {
+            ahora: components["schemas"]["PeriodoAhorroMedido"] | null;
+            antes: components["schemas"]["PeriodoAhorroMedido"] | null;
+            /** Avisos */
+            avisos: string[];
+            /** Cambio Dias Inventario Pct */
+            cambio_dias_inventario_pct: number | null;
+            /** Cambio Disponibilidad Pp */
+            cambio_disponibilidad_pp: number | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "medido" | "sin_uso" | "sin_linea_base" | "poco_tiempo" | "faltan_fotos" | "sin_panel";
+            /** Inicio Uso */
+            inicio_uso: string | null;
+            /** Partes */
+            partes: components["schemas"]["ParteAhorroMedido"][];
+            supuestos: components["schemas"]["SupuestosAhorroMedido"] | null;
+            /** Texto */
+            texto: string | null;
+        };
         /** AhorroSalida */
         AhorroSalida: {
             /** Costo Pedidos Ahorro Anual Clp */
@@ -6933,6 +6977,39 @@ export interface components {
             /** Valor */
             valor: number | null;
         };
+        /** ParteAhorroMedido */
+        ParteAhorroMedido: {
+            /** Es Ahorro */
+            es_ahorro: boolean;
+            /** Estimado */
+            estimado: boolean;
+            /** Falta */
+            falta: string | null;
+            /** Formula */
+            formula: string;
+            /** Formula Con Numeros */
+            formula_con_numeros: string;
+            /** Origen */
+            origen: string;
+            /**
+             * Parte
+             * @enum {string}
+             */
+            parte: "quiebres" | "inmovilizado" | "costo_mantener" | "horas";
+            /** Rango */
+            rango: number[] | null;
+            /**
+             * Rotulo
+             * @enum {string}
+             */
+            rotulo: "en el período" | "una sola vez" | "al año" | "al mes";
+            /** Sin Ganancia */
+            sin_ganancia: boolean;
+            /** Texto Aviso */
+            texto_aviso: string | null;
+            /** Valor */
+            valor: number | null;
+        };
         /** PasoExplicacion */
         PasoExplicacion: {
             /** Codigo Paso */
@@ -6988,6 +7065,31 @@ export interface components {
             empresa_id: string;
             /** Motivo */
             motivo: string;
+        };
+        /** PeriodoAhorroMedido */
+        PeriodoAhorroMedido: {
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /** Dias Habiles */
+            dias_habiles: number;
+            /** Dias Inventario */
+            dias_inventario: number | null;
+            /** Disponibilidad */
+            disponibilidad: number | null;
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /** Inventario Promedio Clp */
+            inventario_promedio_clp: number | null;
+            /** Tasa Quiebre */
+            tasa_quiebre: number | null;
+            /** Venta A Costo Clp */
+            venta_a_costo_clp: number;
         };
         /** PersonaAprobadora */
         PersonaAprobadora: {
@@ -8083,6 +8185,29 @@ export interface components {
             corrida: components["schemas"]["Corrida"] | null;
             /** Sugerencias */
             sugerencias: components["schemas"]["Sugerencia"][];
+        };
+        /** SupuestosAhorroMedido */
+        SupuestosAhorroMedido: {
+            /** Costo Mantener Anual */
+            costo_mantener_anual: number;
+            /** Costo Mantener Por Defecto */
+            costo_mantener_por_defecto: boolean;
+            /** Costos */
+            costos: string;
+            /** Minutos Por Pedido */
+            minutos_por_pedido: number;
+            /** Minutos Por Producto */
+            minutos_por_producto: number;
+            /** Pares Con Venta */
+            pares_con_venta: number;
+            /** Pares Nuevos */
+            pares_nuevos: number;
+            /** Pares Panel */
+            pares_panel: number;
+            /** Pares Que Salieron */
+            pares_que_salieron: number;
+            /** Pares Sin Costo */
+            pares_sin_costo: number;
         };
         /** Suspender */
         Suspender: {
@@ -9607,6 +9732,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_ahorro_medido_api_v1_ahorro_medido_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AhorroMedidoSalida"];
                 };
             };
         };
