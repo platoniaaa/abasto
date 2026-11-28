@@ -203,8 +203,6 @@ def test_emite_el_cobro_del_mes_una_vez_y_lo_avisa(cuentas: Any) -> None:
 @pytest.mark.bd
 def test_la_mora_avisa_sin_borrar_ni_bloquear(cuentas: Any) -> None:
     ana, a = _premium(cuentas)
-    otro_admin = cuentas.persona("otro.admin@abasto.test", "Otra Admin")
-    cuentas.miembro(a, otro_admin, "administrador")
     _encender(cuentas)
     _diario(cuentas)
     sucursales = cuentas.valor("SELECT count(*) FROM abasto.sucursal WHERE empresa_id = %(e)s", e=a)
