@@ -1292,6 +1292,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fechas-especiales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description Las fechas especiales con que calcula Abasto, si son las de Chile y las de Chile para volver a ellas.
+         */
+        get: operations["ver_api_v1_fechas_especiales_get"];
+        /**
+         * Cambiar
+         * @description Reemplaza la lista entera; `fechas: null` vuelve al calendario de Chile. Se nota en el próximo cálculo.
+         */
+        put: operations["cambiar_api_v1_fechas_especiales_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indicadores/tablero": {
         parameters: {
             query?: never;
@@ -4632,6 +4656,11 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** CambioFechas */
+        CambioFechas: {
+            /** Fechas */
+            fechas: components["schemas"]["FechaEntrada"][] | null;
+        };
         /**
          * CambioProveedor
          * @description Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional. El código no se
@@ -5698,6 +5727,35 @@ export interface components {
             importancia: "necesario" | "util";
             /** Texto */
             texto: string;
+        };
+        /** Fecha */
+        Fecha: {
+            /** Mes */
+            mes: number;
+            /** Movil */
+            movil?: "semana_santa" | null;
+            /** Nombre */
+            nombre: string;
+        };
+        /** FechaEntrada */
+        FechaEntrada: {
+            /** Mes */
+            mes: number;
+            /** Movil */
+            movil?: "semana_santa" | null;
+            /** Nombre */
+            nombre: string;
+        };
+        /** FechasSalida */
+        FechasSalida: {
+            /** Chile */
+            chile: components["schemas"]["Fecha"][];
+            /** Es De Chile */
+            es_de_chile: boolean;
+            /** Fechas */
+            fechas: components["schemas"]["Fecha"][];
+            /** Revision */
+            revision: number;
         };
         /** FichaProveedor */
         FichaProveedor: {
@@ -7219,11 +7277,17 @@ export interface components {
             estado_ciclo_vida: string;
             /** Factor */
             factor: number | null;
+            /** Factor Alta Declarado */
+            factor_alta_declarado: number | null;
+            /** Fechas Alta */
+            fechas_alta: string[];
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Meses Alta */
+            meses_alta: number[];
             /** Moq */
             moq: number | null;
             /** Multiplo */
@@ -8472,7 +8536,8 @@ export interface components {
         };
         /**
          * CambioProducto
-         * @description Los datos que cambian; `null` borra la vida útil o un dato del proveedor principal (vuelve al del proveedor).
+         * @description Los datos que cambian (al menos uno); `null` borra la vida útil, el factor de los meses fuertes o un dato del proveedor
+         *     principal (vuelve al del proveedor). Los meses fuertes se cambian aquí: un producto nuevo parte sin ellos.
          */
         abasto_api__compras__productos__CambioProducto: {
             /** Costo Unitario Clp */
@@ -8489,6 +8554,12 @@ export interface components {
             estado_ciclo_vida?: ("activo" | "descontinuado" | "liquidacion" | "solo_a_pedido") | null;
             /** Factor */
             factor?: number | string | null;
+            /** Factor Alta Declarado */
+            factor_alta_declarado?: number | string | null;
+            /** Fechas Alta */
+            fechas_alta?: string[] | null;
+            /** Meses Alta */
+            meses_alta?: number[] | null;
             /** Moq */
             moq?: number | string | null;
             /** Multiplo */
@@ -10664,6 +10735,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_api_v1_fechas_especiales_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FechasSalida"];
+                };
+            };
+        };
+    };
+    cambiar_api_v1_fechas_especiales_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioFechas"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FechasSalida"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -113,6 +113,7 @@ class Accion(StrEnum):
     PRODUCTO_CAMBIADO = "producto.cambiado"
     PROVEEDOR_CREADO = "proveedor.creado"
     CARGA_INTERRUMPIDA = "carga.interrumpida"
+    EMPRESA_FECHAS_ESPECIALES_CAMBIADAS = "empresa.fechas_especiales_cambiadas"
     ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR = "orden_compra.confirmada_por_proveedor"
     ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR = "orden_compra.despachada_por_proveedor"
     ORDEN_COMPRA_CARGADA_EN_PORTAL = "orden_compra.cargada_en_portal"
@@ -260,11 +261,12 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.PRODUCTO_PROVEEDOR_ASOCIADO: "Agregó un producto a los que provee un proveedor",
     Accion.PRODUCTO_PROVEEDOR_CAMBIADO: "Cambió el mínimo, el múltiplo o el proveedor principal de un producto",
     Accion.PRODUCTO_PROVEEDOR_QUITADO: "Quitó un producto de los que provee un proveedor",
-    Accion.PRODUCTO_TEMPORADA_CAMBIADA: "Marcó o desmarcó un producto como de temporada",
+    Accion.PRODUCTO_TEMPORADA_CAMBIADA: "Cambió si un producto es de temporada o sus meses fuertes",
     Accion.PRODUCTO_CREADO: "Creó un producto",
     Accion.PRODUCTO_CAMBIADO: "Cambió los datos de un producto",
     Accion.PROVEEDOR_CREADO: "Creó un proveedor",
     Accion.CARGA_INTERRUMPIDA: "Una carga se cortó antes de terminar (reinicio o conexión cortada); no se guardó nada de ella",
+    Accion.EMPRESA_FECHAS_ESPECIALES_CAMBIADAS: "Cambió el calendario de fechas especiales de la empresa",
     Accion.ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR: "El proveedor confirmó la fecha de entrega de una orden de compra",
     Accion.ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR: "El proveedor marcó despachada una orden de compra",
     Accion.ORDEN_COMPRA_CARGADA_EN_PORTAL: "Cargó una orden de compra en el portal del proveedor",

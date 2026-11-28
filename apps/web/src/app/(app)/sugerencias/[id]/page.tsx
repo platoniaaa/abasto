@@ -5,7 +5,7 @@ import { llamarApi } from "../../../../lib/api";
 import { PieHistorial } from "../../../../componentes/app/PieHistorial";
 import { clp, num } from "../../../../lib/flujo";
 import { puedo } from "../../../../lib/rol";
-import { ajustar, marcarTemporada } from "../../acciones";
+import { ajustar, guardarMesesFuertes, marcarTemporada } from "../../acciones";
 import { BotonAbastin } from "../../PanelAbastin";
 import { ETIQUETA_BANDA, LEYENDA_APROBACION, type Sugerencia } from "../Lista";
 import { TablaModelos, type VistaModelos } from "../modelos/TablaModelos";
@@ -97,6 +97,8 @@ function Grafico({ ventas }: { ventas: Detalle["ventas"] }) {
 
 type Producto = components["schemas"]["ProductoSalida"];
 const BANDERAS_TEMPORADA = ["ESTACIONAL_CANDIDATO", "ESTACIONAL_NO_VALIDADO"];
+const BANDERAS_ALTA = ["TEMPORADA_ALTA_CANDIDATA", "TEMPORADA_ALTA_NO_VALIDADA", "TEMPORADA_ALTA_SIN_FACTOR", "TEMPORADA_ALTA_DECLARADA"];
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 /** La bandera ESTACIONAL_CANDIDATO pide confirmar la temporada; aquí la persona la marca o la quita. */
 function Temporada({ p, destino }: { p: Producto; destino: string }) {
@@ -107,6 +109,64 @@ function Temporada({ p, destino }: { p: Producto; destino: string }) {
       <p>{p.es_estacional_declarado ? "Lo marcaste como de temporada." : "Parece un producto de temporada: confírmalo."}</p>
       <form action={marcarTemporada.bind(null, p.id, p.revision, valor, destino)}>
         <button className={valor ? "btn" : "btn sec2"} type="submit">{valor ? "Sí, es de temporada" : "Ya no es de temporada"}</button>
+      </form>
+    </section>
+  );
+}
+
+type FechaEspecial = components["schemas"]["Fecha"];
+
+function nombreMes(f: FechaEspecial): string {
+  return f.movil ? "marzo o abril, según el año" : MESES[f.mes - 1];
+}
+
+/**
+ * Los meses fuertes de un producto que se vende todo el año: por mes (no se mueven) o por fecha especial del calendario de la
+ * empresa (si la fecha cambia de mes, Abasto la sigue). Va en todo producto que no es de temporada, con o sin bandera
+ * TEMPORADA_ALTA_* del motor, para que se puedan marcar antes de tener un año de ventas y quitar lo que se marcó.
+ */
+function MesesFuertes({ p, fechas, destino, pregunta }: { p: Producto; fechas: FechaEspecial[]; destino: string; pregunta: boolean }) {
+  const marcados = p.meses_alta ?? [];
+  const fechasMarcadas = p.fechas_alta ?? [];
+  const todo = [...marcados.map((m) => MESES[m - 1]), ...fechasMarcadas];
+  return (
+    <section className="tarjeta" aria-labelledby="d-meses-fuertes">
+      <h2 id="d-meses-fuertes">Meses fuertes</h2>
+      <p>
+        {todo.length
+          ? `Lo marcaste con más venta en ${todo.join(", ")}.`
+          : pregunta
+            ? "Abasto tiene una pregunta sobre los meses en que se vende más: márcalos aquí si es así."
+            : "Si se vende más en algunos meses o fechas, márcalos, por ejemplo Fiestas Patrias."}{" "}
+        Abasto compra antes de esos meses y, cuando pasan, vuelve a lo normal para no comprar de más.
+      </p>
+      <form action={guardarMesesFuertes.bind(null, p.id, p.revision, destino)}>
+        {fechas.length > 0 && (
+          <fieldset className="campo">
+            <legend>Fechas especiales en que vende más</legend>
+            {fechas.map((f) => (
+              <label key={f.nombre} className="opcion">
+                <input type="checkbox" name="fecha" value={f.nombre} defaultChecked={fechasMarcadas.includes(f.nombre)} /> {f.nombre}{" "}
+                <span className="sec">({nombreMes(f)})</span>
+              </label>
+            ))}
+            <p className="sec">Si cambias una fecha de mes en Configuración, Abasto la sigue.</p>
+          </fieldset>
+        )}
+        <fieldset className="campo">
+          <legend>Meses en que vende más</legend>
+          {MESES.map((nombre, i) => (
+            <label key={nombre} className="opcion">
+              <input type="checkbox" name="mes" value={i + 1} defaultChecked={marcados.includes(i + 1)} /> {nombre}
+            </label>
+          ))}
+        </fieldset>
+        <div className="campo">
+          <label htmlFor="factor-alta">Cuántas veces más vende en esos meses (opcional)</label>
+          <input id="factor-alta" name="factor" type="text" inputMode="decimal" placeholder="Por ejemplo 2" defaultValue={p.factor_alta_declarado == null ? "" : p.factor_alta_declarado.toLocaleString("es-CL")} aria-describedby="factor-alta-ayuda" />
+          <p id="factor-alta-ayuda" className="sec">Con un año de ventas Abasto lo mide solo; mientras tanto usa lo que digas. Para quitarlos, desmarca todo y guarda.</p>
+        </div>
+        <button className="btn" type="submit">Guardar meses fuertes</button>
       </form>
     </section>
   );
@@ -129,10 +189,13 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
     modelos === "1" && puedeCambiar && producto
       ? await llamarApi<VistaModelos>("/api/v1/modelos/vista_previa", { metodo: "POST", cuerpo: { alcance: "producto", producto_ids: [producto] } })
       : null;
-  const temporada =
-    puedeEditarProducto && producto && s.banderas?.some((b) => BANDERAS_TEMPORADA.includes(b))
-      ? await llamarApi<Producto>(`/api/v1/productos/${producto}`)
-      : null;
+  const pideTemporada = s.banderas?.some((b) => BANDERAS_TEMPORADA.includes(b)) ?? false;
+  const pideMesesFuertes = s.banderas?.some((b) => BANDERAS_ALTA.includes(b)) ?? false;
+  const [temporada, calendario] =
+    puedeEditarProducto && producto
+      ? await Promise.all([llamarApi<Producto>(`/api/v1/productos/${producto}`), llamarApi<{ fechas: FechaEspecial[] }>("/api/v1/fechas-especiales")])
+      : [null, null];
+  const fechas = calendario?.ok ? calendario.datos.fechas : [];
   const nombre = s.descripcion ?? s.codigo;
   const disponible = Math.max(0, s.stock_fisico ?? 0);
   const banda = s.banda_historia ? ETIQUETA_BANDA[s.banda_historia] : undefined;
@@ -215,7 +278,10 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
           )}
         </div>
         <div className="grid">
-          {temporada?.ok && <Temporada p={temporada.datos} destino={`/sugerencias/${s.id}`} />}
+          {temporada?.ok && pideTemporada && <Temporada p={temporada.datos} destino={`/sugerencias/${s.id}`} />}
+          {temporada?.ok && !temporada.datos.es_estacional_declarado && (
+            <MesesFuertes p={temporada.datos} fechas={fechas} destino={`/sugerencias/${s.id}`} pregunta={pideMesesFuertes} />
+          )}
           <PorQue d={r.datos} />
           <section className="tarjeta" aria-labelledby="d-ventas">
             <h2 id="d-ventas">Venta de los últimos meses</h2>

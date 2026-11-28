@@ -139,6 +139,7 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
             {verMotor && <li className="fila-dato"><Link href="/configuracion/politicas">Reglas del cálculo</Link><span className="sec">Excepciones por empresa, segmento, proveedor o producto</span></li>}
             {verProductos && <li className="fila-dato"><Link href="/configuracion/equivalencias">Equivalencias de productos</Link><span className="sec">Códigos que reemplazan a otros</span></li>}
             {verMotor && <li className="fila-dato"><Link href="/configuracion/motor">Configuración del cálculo</Link><span className="sec">Parámetros con versiones y vista previa</span></li>}
+            {verMotor && <li className="fila-dato"><Link href="/configuracion/fechas-especiales">Fechas especiales</Link><span className="sec">Meses en que se vende más, para comprar antes</span></li>}
           </ul>
         </section>
       )}

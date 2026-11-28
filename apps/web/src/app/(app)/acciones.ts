@@ -76,3 +76,16 @@ export async function ocultarRebotes(datos: FormData) {
   }
   redirect(destino);
 }
+
+/** Los meses y las fechas especiales en que un producto de todo el año vende más y, si se sabe, cuántas veces más. */
+export async function guardarMesesFuertes(producto: string, revision: number, destino: string, datos: FormData) {
+  const meses = datos.getAll("mes").map(Number);
+  const fechas = datos.getAll("fecha").map(String);
+  const algo = meses.length + fechas.length > 0;
+  const factor = String(datos.get("factor") ?? "").trim();
+  const cuerpo = { meses_alta: meses, fechas_alta: fechas, factor_alta_declarado: algo && factor ? factor : null }; // la API lo lee a la chilena
+  const r = await llamarApi(`/api/v1/productos/${producto}`, { metodo: "PATCH", cuerpo, revision });
+  if (!r.ok) redirect(`${destino}?error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}`);
+  const ok = algo ? "Listo: guardé los meses fuertes. Se nota en el próximo cálculo." : "Listo: quité los meses fuertes. Se nota en el próximo cálculo.";
+  redirect(`${destino}?ok=${encodeURIComponent(ok)}`);
+}

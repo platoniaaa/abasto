@@ -162,6 +162,10 @@ class Empresa(BloqueAutoriaEditable, Base):
             "motivo_suspension IS DISTINCT FROM 'otro' OR motivo_suspension_texto IS NOT NULL", name="motivo_otro_con_texto"
         ),
         CheckConstraint("sistema_ventas_detalle IS NULL OR sistema_ventas = 'otro'", name="detalle_solo_con_otro"),
+        CheckConstraint(
+            "jsonb_typeof(fechas_especiales) = 'array' AND jsonb_array_length(fechas_especiales) <= 30",
+            name="fechas_especiales_lista",
+        ),
         Index("ix_empresa_estado", "estado"),
         Index("ix_empresa_ultima_actividad_en", "ultima_actividad_en"),
         Index("ix_empresa_rut", "rut", postgresql_where=text("estado <> 'eliminada'")),
@@ -204,6 +208,8 @@ class Empresa(BloqueAutoriaEditable, Base):
     """`app`, `correo` o `whatsapp`: por dónde llega el aviso de aprobación de las propuestas (05 §3.15.2)."""
     abastin_aprobadores: Mapped[list[UUID] | None] = mapped_column(ARRAY(UUID_PG(as_uuid=True)))
     """Quiénes reciben el aviso; nula = todas las personas con `ordenes_compra.aprobar`."""
+    fechas_especiales: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    """El calendario de fechas especiales de la empresa, `[{nombre, mes, movil?}]`; nulo = el de Chile del motor."""
     abastin_monto_maximo_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
     abastin_dias_revision: Mapped[list[int]] = mapped_column(
         ARRAY(SmallInteger), server_default=text("'{1,2,3,4,5,6,7}'::smallint[]")

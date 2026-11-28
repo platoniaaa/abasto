@@ -1367,6 +1367,31 @@
         "title": "CambioConfiguracion",
         "type": "object"
       },
+      "CambioFechas": {
+        "additionalProperties": false,
+        "properties": {
+          "fechas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FechaEntrada"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechas"
+          }
+        },
+        "required": [
+          "fechas"
+        ],
+        "title": "CambioFechas",
+        "type": "object"
+      },
       "CambioProveedor": {
         "additionalProperties": false,
         "description": "Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional. El código no se\ncambia: la planilla identifica al proveedor por código.",
@@ -4547,6 +4572,105 @@
           "texto"
         ],
         "title": "FaltanteSalida",
+        "type": "object"
+      },
+      "Fecha": {
+        "properties": {
+          "mes": {
+            "title": "Mes",
+            "type": "integer"
+          },
+          "movil": {
+            "anyOf": [
+              {
+                "const": "semana_santa",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movil"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre",
+          "mes"
+        ],
+        "title": "Fecha",
+        "type": "object"
+      },
+      "FechaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "mes": {
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Mes",
+            "type": "integer"
+          },
+          "movil": {
+            "anyOf": [
+              {
+                "const": "semana_santa",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movil"
+          },
+          "nombre": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre",
+          "mes"
+        ],
+        "title": "FechaEntrada",
+        "type": "object"
+      },
+      "FechasSalida": {
+        "properties": {
+          "chile": {
+            "items": {
+              "$ref": "#/components/schemas/Fecha"
+            },
+            "title": "Chile",
+            "type": "array"
+          },
+          "es_de_chile": {
+            "title": "Es De Chile",
+            "type": "boolean"
+          },
+          "fechas": {
+            "items": {
+              "$ref": "#/components/schemas/Fecha"
+            },
+            "title": "Fechas",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "fechas",
+          "es_de_chile",
+          "chile"
+        ],
+        "title": "FechasSalida",
         "type": "object"
       },
       "FichaProveedor": {
@@ -9418,10 +9542,35 @@
             ],
             "title": "Factor"
           },
+          "factor_alta_declarado": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Alta Declarado"
+          },
+          "fechas_alta": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fechas Alta",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "meses_alta": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Meses Alta",
+            "type": "array"
           },
           "moq": {
             "anyOf": [
@@ -9522,6 +9671,9 @@
           "vida_util_dias_corridos",
           "es_fraccionable",
           "es_estacional_declarado",
+          "meses_alta",
+          "fechas_alta",
+          "factor_alta_declarado",
           "proveedor_id",
           "proveedor_codigo",
           "proveedor_nombre",
@@ -13324,7 +13476,7 @@
       },
       "abasto_api__compras__productos__CambioProducto": {
         "additionalProperties": false,
-        "description": "Los datos que cambian; `null` borra la vida útil o un dato del proveedor principal (vuelve al del proveedor).",
+        "description": "Los datos que cambian (al menos uno); `null` borra la vida útil, el factor de los meses fuertes o un dato del proveedor\nprincipal (vuelve al del proveedor). Los meses fuertes se cambian aquí: un producto nuevo parte sin ellos.",
         "properties": {
           "costo_unitario_clp": {
             "anyOf": [
@@ -13419,6 +13571,55 @@
               }
             ],
             "title": "Factor"
+          },
+          "factor_alta_declarado": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 1.1,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Alta Declarado"
+          },
+          "fechas_alta": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechas Alta"
+          },
+          "meses_alta": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 12.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meses Alta"
           },
           "moq": {
             "anyOf": [
@@ -16892,6 +17093,86 @@
           }
         },
         "summary": "Borrar Equivalencia",
+        "tags": [
+          "motor"
+        ]
+      }
+    },
+    "/api/v1/fechas-especiales": {
+      "get": {
+        "description": "Las fechas especiales con que calcula Abasto, si son las de Chile y las de Chile para volver a ellas.",
+        "operationId": "ver_api_v1_fechas_especiales_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FechasSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "motor"
+        ]
+      },
+      "put": {
+        "description": "Reemplaza la lista entera; `fechas: null` vuelve al calendario de Chile. Se nota en el próximo cálculo.",
+        "operationId": "cambiar_api_v1_fechas_especiales_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioFechas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FechasSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar",
         "tags": [
           "motor"
         ]

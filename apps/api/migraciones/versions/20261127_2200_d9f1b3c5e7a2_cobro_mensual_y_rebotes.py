@@ -2,7 +2,7 @@
 """cobro mensual, cancelación del plan y correos rebotados (docs/superpowers/specs/2026-11-27-cobro.md)
 
 Revision ID: d9f1b3c5e7a2
-Revises: c8e1a3f5b7d9
+Revises: d4f6a8c0e2b4
 Create Date: 2026-11-27 22:00:00
 
 - `cobro` [T]: el cobro de cada mes de un plan de pago, por transferencia. La empresa solo lo lee (`cobro_empresa` FOR SELECT);
@@ -24,7 +24,7 @@ from alembic import op
 from migraciones.utiles import ROL_DUENO, dar_a_la_puerta
 
 revision: str = "d9f1b3c5e7a2"
-down_revision: str | Sequence[str] | None = "c8e1a3f5b7d9"
+down_revision: str | Sequence[str] | None = "d4f6a8c0e2b4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

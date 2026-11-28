@@ -95,6 +95,8 @@ ACCIONES_DE_04 = frozenset(
         "cobro.anulado",
         "plan.cancelado",
         "envio_correo.rebotado",
+        # Temporadas y fechas especiales (decisión del fundador del 26-11-2026, spec 2026-11-27-temporadas).
+        "empresa.fechas_especiales_cambiadas",
     }
 )
 
