@@ -14,6 +14,8 @@ from infra.rutas import RUTA_00
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-002.CA1", "RF-BD-002.CA2", "RF-BD-002.CA3", "RF-BD-002.CA4")
+# Atada a su versión (transiciones de su 00); la compatibilidad anterior no la corre (28-11-2026: transiciones del cobro).
+@pytest.mark.cabeza_propia
 def test_validar_transicion_acepta_exactamente_los_pares_sembrados(conexion_desechable) -> None:
     sembradas = set(conexion_desechable.execute("SELECT entidad, desde, hacia FROM abasto.transicion_permitida").fetchall())
     assert sembradas == transiciones_de_00(RUTA_00)

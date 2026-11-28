@@ -89,6 +89,8 @@ def foto(url: str, empresa_id: UUID) -> dict[str, int]:
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-030.CA1", "RF-BD-030.CA3")
+# Atada a su versión (catálogo de tablas); la compatibilidad anterior no la corre (28-11-2026: tabla cobro).
+@pytest.mark.cabeza_propia
 def test_cada_tabla_con_empresa_se_borra_o_se_retiene_con_motivo(conexion_migrada) -> None:
     """Ensayo sin borrar: el catálogo contra la lista. Una tabla nueva con `empresa_id` hace fallar esta prueba."""
     catalogo = {str(t) for (t,) in conexion_migrada.execute(_TABLAS).fetchall()}
@@ -113,6 +115,8 @@ def test_las_hijas_se_borran_antes_que_las_madres(conexion_migrada) -> None:
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-030.CA2", "RF-BD-030.CA3", "RF-SEG-028.CA2", "RF-SEG-028.CA3", "RF-API-023.CA3")
+# Atada a su versión (fábricas por tabla); la compatibilidad anterior no la corre (28-11-2026: tabla cobro).
+@pytest.mark.cabeza_propia
 async def test_borra_todo_lo_de_a_y_nada_de_b(mundo: Mundo) -> None:
     a, b = mundo.datos.a.id, mundo.datos.b.id
     admin = mundo.base.admin

@@ -119,11 +119,15 @@ CLAVE = "2b5f0a9e-6c1d-4e7f-9a3b-5c8d7e6f1a20"
 HASH_VACIO = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 
+# Atada a su versión (columnas exactas); la compatibilidad anterior no la corre (28-11-2026: rebotes de envio_correo).
+@pytest.mark.cabeza_propia
 @pytest.mark.parametrize("tabla", CASOS)
 def test_columnas_exactas(conexion_migrada, tabla: str) -> None:
     assert columnas_de(conexion_migrada, tabla) == COLUMNAS[tabla]
 
 
+# Atada a su versión (índices exactos); la compatibilidad anterior no la corre (28-11-2026: rebotes de envio_correo).
+@pytest.mark.cabeza_propia
 @pytest.mark.parametrize("tabla", CASOS)
 def test_indices_exactos(conexion_migrada, tabla: str) -> None:
     assert indices_de(conexion_migrada, tabla) == INDICES[tabla]
