@@ -23,10 +23,12 @@ from abasto_api import planes
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import motor_entrada, proveedor_confirma
+from abasto_api.compras.productos import marcar_cambio
 from abasto_api.correo.lista_permitida import validar_destinatario
 from abasto_api.correo.mensaje import ErrorDestinatario
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
+from abasto_api.esquemas.tipos import CANTIDAD_MAXIMA, MONTO_CLP_MAXIMO
 from abasto_motor.arbol import configuracion_desde
 from abasto_motor.frecuencia import Frecuencia, calcular_frecuencias
 from abasto_motor.motor import Entrada
@@ -138,11 +140,11 @@ class CambioProveedor(ModeloEntrada):
     dias_despacho: Annotated[list[int] | None, Field(max_length=7)] = None
     cada_dias_habiles: Annotated[int | None, Field(ge=1, le=MAX_DIAS_HABILES_FRECUENCIA)] = None
     """Días hábiles enteros: el motor no pide cada 2,5 días."""
-    monto_minimo_clp: Annotated[Decimal | None, Field(ge=0)] = None
-    moq_defecto: Annotated[Decimal | None, Field(ge=0)] = None
-    multiplo_defecto: Annotated[Decimal | None, Field(gt=0)] = None
+    monto_minimo_clp: Annotated[Decimal | None, Field(ge=0, le=MONTO_CLP_MAXIMO)] = None
+    moq_defecto: Annotated[Decimal | None, Field(ge=0, le=CANTIDAD_MAXIMA)] = None
+    multiplo_defecto: Annotated[Decimal | None, Field(gt=0, le=CANTIDAD_MAXIMA)] = None
     forma_envio: Literal["despacho", "retiro"] | None = None
-    costo_pedir_clp: Annotated[Decimal | None, Field(ge=0)] = None
+    costo_pedir_clp: Annotated[Decimal | None, Field(ge=0, le=MONTO_CLP_MAXIMO)] = None
     """El costo de cada pedido (flete o ir a buscarlo); se guarda en `costo_flete_clp`."""
     es_importado: bool | None = None
     origen: Literal["persona", "abastin_confirmado"] = "persona"
@@ -505,8 +507,8 @@ async def aceptar_frecuencia(sesion: AsyncSession, proveedor_id: UUID, revision:
 
 
 class CambioProducto(ModeloEntrada):
-    moq: Annotated[Decimal | None, Field(ge=0)] = None
-    multiplo: Annotated[Decimal | None, Field(gt=0)] = None
+    moq: Annotated[Decimal | None, Field(ge=0, le=CANTIDAD_MAXIMA)] = None
+    multiplo: Annotated[Decimal | None, Field(gt=0, le=CANTIDAD_MAXIMA)] = None
     es_principal: bool | None = None
 
 
@@ -563,6 +565,7 @@ async def cambiar_producto(
     await sesion.execute(
         text(f"UPDATE abasto.producto_proveedor SET {asignaciones} WHERE id = :id"), {"id": fila["id"], **cambios}
     )  # noqa: S608 -- columnas fijas
+    await marcar_cambio(sesion, producto_id)
     await registrar_auditoria(
         sesion,
         AccionAuditada.PRODUCTO_PROVEEDOR_CAMBIADO,
@@ -609,6 +612,7 @@ async def asociar_producto(sesion: AsyncSession, proveedor_id: UUID, nuevo: Nuev
             {"p": producto_id, "pv": proveedor_id, "moq": nuevo.moq, "mult": nuevo.multiplo, "pr": principal},
         )
     ).scalar_one()
+    await marcar_cambio(sesion, producto_id)
     await registrar_auditoria(
         sesion,
         AccionAuditada.PRODUCTO_PROVEEDOR_ASOCIADO,
@@ -626,6 +630,7 @@ async def quitar_producto(sesion: AsyncSession, proveedor_id: UUID, producto_id:
     if fila is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     await sesion.execute(text("UPDATE abasto.producto_proveedor SET eliminado_en = now() WHERE id = :id"), {"id": fila["id"]})
+    await marcar_cambio(sesion, producto_id)
     await registrar_auditoria(
         sesion,
         AccionAuditada.PRODUCTO_PROVEEDOR_QUITADO,

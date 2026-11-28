@@ -23,6 +23,7 @@ from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada, ModeloSalida
+from abasto_api.esquemas.tipos import CANTIDAD_MAXIMA, ENTERO_MAXIMO, MONTO_CLP_MAXIMO
 from abasto_api.paginacion import (
     EspecificacionLista,
     ParametrosLista,
@@ -127,18 +128,18 @@ class _DatosProducto(ModeloEntrada):
 
     descripcion: Annotated[str | None, Field(max_length=LARGO_DESCRIPCION)] = None
     unidad_base: Annotated[str | None, Field(max_length=LARGO_UNIDAD)] = None
-    costo_unitario_clp: Annotated[Decimal | None, Field(ge=0)] = None
+    costo_unitario_clp: Annotated[Decimal | None, Field(ge=0, le=MONTO_CLP_MAXIMO)] = None
     """CLP sin IVA, por unidad."""
     es_critico: bool | None = None
     estado_ciclo_vida: Estado | None = None
-    vida_util_dias_corridos: Annotated[int | None, Field(ge=1)] = None
+    vida_util_dias_corridos: Annotated[int | None, Field(ge=1, le=ENTERO_MAXIMO)] = None
     """Días corridos que dura; `null` si no vence."""
     es_fraccionable: bool | None = None
     es_estacional_declarado: bool | None = None
     proveedor_id: UUID | None = None
-    moq: Annotated[Decimal | None, Field(ge=0)] = None
-    multiplo: Annotated[Decimal | None, Field(gt=0)] = None
-    factor: Annotated[Decimal | None, Field(gt=0)] = None
+    moq: Annotated[Decimal | None, Field(ge=0, le=CANTIDAD_MAXIMA)] = None
+    multiplo: Annotated[Decimal | None, Field(gt=0, le=CANTIDAD_MAXIMA)] = None
+    factor: Annotated[Decimal | None, Field(gt=0, le=CANTIDAD_MAXIMA)] = None
     unidad_compra: Annotated[str | None, Field(max_length=LARGO_UNIDAD)] = None
 
     @field_validator("descripcion", "unidad_base")
@@ -157,7 +158,7 @@ class NuevoProducto(_DatosProducto):
 
     codigo: Annotated[str, Field(max_length=LARGO_CODIGO)]
     descripcion: Annotated[str, Field(max_length=LARGO_DESCRIPCION)]
-    costo_unitario_clp: Annotated[Decimal, Field(ge=0)]
+    costo_unitario_clp: Annotated[Decimal, Field(ge=0, le=MONTO_CLP_MAXIMO)]
 
     @field_validator("codigo")
     @classmethod
@@ -262,6 +263,16 @@ async def listar(sesion: AsyncSession, parametros: ParametrosLista, clave_hmac: 
 
 
 # ------------------------------------------------------------------------------------------------------------ escritura
+
+
+async def marcar_cambio(sesion: AsyncSession, producto_id: UUID) -> None:
+    """Sube la revisión del producto cuando cambia su proveedor por otra vía (la ficha del proveedor).
+
+    La pantalla del producto muestra el proveedor principal con su mínimo, múltiplo, factor y unidad de compra, y su `If-Match`
+    es la revisión del producto: si otra persona cambia esos datos desde la ficha, quien tenía el producto abierto debe recibir
+    412 y no pisarlos sin aviso (07 RF-API-006). La planilla ya la sube: reescribe la fila de cada producto que trae.
+    """
+    await sesion.execute(text("UPDATE abasto.producto SET actualizado_en = now() WHERE id = :id"), {"id": producto_id})
 
 
 def _error(mensaje: str) -> ErrorAbasto:

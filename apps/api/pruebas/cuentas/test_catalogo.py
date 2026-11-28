@@ -454,3 +454,106 @@ def test_el_calculo_usa_lo_creado_en_la_app_igual_que_la_planilla(cuentas: Any) 
     planilla, app = _resultado(cuentas, por_planilla), _resultado(cuentas, por_app)
     assert [f[0] for f in planilla] == ["A1", "B1"]
     assert planilla == app
+
+
+def _filas_de_la_ficha(cuentas: Any, cab: dict[str, str], proveedor: UUID | str) -> dict[str, Any]:
+    return {p["codigo"]: p for p in _ficha(cuentas, cab, UUID(str(proveedor)))["productos"]}
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-API-006.CA3")
+def test_lo_cambiado_desde_la_ficha_del_proveedor_no_se_pisa_desde_el_producto(cuentas: Any) -> None:
+    """La pantalla del producto muestra los datos de su proveedor principal: si otra persona los cambia por la ficha del
+    proveedor o por la planilla, guardar el producto con la revisión vieja da 412 y no los devuelve atrás sin aviso."""
+    empresa, cab = _empresa(cuentas, "Catalogo Concurrente", "catalogoconcurrente@abasto.test")
+    uno = _id(cuentas, empresa)
+    producto = _producto(cuentas, empresa, "A1")
+    abierto = _ver(cuentas, cab, producto)  # lo que la persona tiene en la pantalla
+    formulario = {c: abierto[c] for c in ("descripcion", "costo_unitario_clp", "proveedor_id", "moq", "multiplo", "factor")}
+    assert abierto["moq"] is None
+    # Otra persona cambia el mínimo desde la ficha de PV1.
+    fila = _filas_de_la_ficha(cuentas, cab, uno)["A1"]
+    url = f"/api/v1/proveedores/{uno}/productos/{producto}"
+    r = cuentas.cliente.patch(url, json={"moq": 50}, headers={**cab, "If-Match": f'"{fila["revision"]}"'})
+    assert r.status_code == 200, r.text
+    pisado = _patch(cuentas, cab, producto, abierto["revision"], formulario)
+    assert pisado.status_code == 412, pisado.text
+    assert pisado.json()["error"]["mensaje"].startswith("Alguien cambió este producto")
+    ahora = _ver(cuentas, cab, producto)
+    assert ahora["moq"] == 50 and pisado.json()["error"]["detalle"]["revision_actual"] == ahora["revision"]
+    # Con la revisión nueva sí se guarda.
+    assert _patch(cuentas, cab, producto, ahora["revision"], {"descripcion": "Producto A2"}).status_code == 200
+
+    # Agregarlo a otro proveedor como principal (por la ficha) también: el proveedor_id viejo no lo devuelve a PV1.
+    r = _crear(cuentas, cab, "proveedores", {"codigo": "PV2", "nombre": "Proveedor Dos", "plazo_declarado_dias_corridos": 4})
+    dos = r.json()["id"]
+    abierto = _ver(cuentas, cab, producto)
+    r = cuentas.cliente.post(f"/api/v1/proveedores/{dos}/productos", json={"codigo": "A1", "es_principal": True}, headers=cab)
+    assert r.status_code == 200, r.text
+    viejo = _patch(cuentas, cab, producto, abierto["revision"], {"proveedor_id": str(uno), "moq": 50})
+    assert viejo.status_code == 412, viejo.text
+    assert _ver(cuentas, cab, producto)["proveedor_codigo"] == "PV2"
+
+    # Quitarlo de un proveedor desde la ficha.
+    abierto = _ver(cuentas, cab, producto)
+    assert cuentas.cliente.post(f"/api/v1/proveedores/{dos}/productos/{producto}/quitar", headers=cab).status_code == 200
+    assert _patch(cuentas, cab, producto, abierto["revision"], {"proveedor_id": dos}).status_code == 412
+    assert _ver(cuentas, cab, producto)["proveedor_id"] is None
+
+    # La planilla de productos (que cambia mínimo y principal en producto_proveedor) también sube la revisión.
+    abierto = _ver(cuentas, cab, producto)
+    planilla = _xlsx(["SKU", "Glosa", "Costo", "Proveedor", "MOQ"], [["A1", "Producto A2", 1000, "PV1", 7]])
+    assert _subir(cuentas, cab, "productos", planilla)["aceptada"]
+    assert _patch(cuentas, cab, producto, abierto["revision"], {"moq": None}).status_code == 412
+    assert _ver(cuentas, cab, producto)["moq"] == 7
+
+
+def _campo_fuera_de_rango(r: Any, campo: str) -> None:
+    assert r.status_code == 422, r.text
+    error = r.json()["error"]
+    assert error["codigo"] == "VALIDACION" and error["campos"][0]["campo"] == campo, error
+    assert error["campos"][0]["codigo"] == "FUERA_DE_RANGO"
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-API-003.CA4")
+def test_un_numero_demasiado_grande_es_422_con_su_campo(cuentas: Any) -> None:
+    """Los montos caben en numeric(16,4), las cantidades en numeric(14,4) y la vida útil en un integer: lo que no cabe es
+    422 con el campo, no 500 con alerta."""
+    empresa, cab = _empresa(cuentas, "Catalogo Grande", "catalogogrande@abasto.test")
+    uno = str(_id(cuentas, empresa))
+    base = {"codigo": "G1", "descripcion": "Producto G", "costo_unitario_clp": 100, "proveedor_id": uno}
+    for campo, valor in (
+        ("costo_unitario_clp", 1e20),
+        ("costo_unitario_clp", 1_000_000_000_000),
+        ("moq", 1e15),
+        ("multiplo", 10_000_000_000),
+        ("factor", 1e15),
+        ("vida_util_dias_corridos", 10**12),
+    ):
+        _campo_fuera_de_rango(_crear(cuentas, cab, "productos", {**base, campo: valor}), campo)
+    assert _cuantos(cuentas, empresa) == 2
+    # Lo mayor que cabe se guarda.
+    tope = {"costo_unitario_clp": 999_999_999_999.9999, "moq": 9_999_999_999.9999, "vida_util_dias_corridos": 2_147_483_647}
+    r = _crear(cuentas, cab, "productos", {**base, **tope})
+    assert r.status_code == 201, r.text
+    producto = r.json()
+    _campo_fuera_de_rango(_patch(cuentas, cab, producto["id"], producto["revision"], {"moq": 1e15}), "moq")
+    _campo_fuera_de_rango(
+        _patch(cuentas, cab, producto["id"], producto["revision"], {"costo_unitario_clp": 1e20}), "costo_unitario_clp"
+    )
+
+    proveedor = {"codigo": "PV2", "nombre": "Proveedor Dos", "plazo_declarado_dias_corridos": 4}
+    for campo, valor in (
+        ("costo_pedir_clp", 1e20),
+        ("monto_minimo_clp", 1e20),
+        ("moq_defecto", 1e15),
+        ("multiplo_defecto", 1e15),
+    ):
+        _campo_fuera_de_rango(_crear(cuentas, cab, "proveedores", {**proveedor, campo: valor}), campo)
+    assert _cuantos(cuentas, empresa, "proveedor") == 1
+    fila = _filas_de_la_ficha(cuentas, cab, uno)["A1"]
+    url = f"/api/v1/proveedores/{uno}/productos/{_producto(cuentas, empresa, 'A1')}"
+    r = cuentas.cliente.patch(url, json={"moq": 1e15}, headers={**cab, "If-Match": f'"{fila["revision"]}"'})
+    _campo_fuera_de_rango(r, "moq")
+    assert not [a for a in cuentas.auditoria(empresa) if a.accion in ("proveedor.creado", "producto_proveedor.cambiado")]

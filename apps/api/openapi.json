@@ -1268,6 +1268,7 @@
           "costo_pedir_clp": {
             "anyOf": [
               {
+                "maximum": 999999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -1339,6 +1340,7 @@
           "monto_minimo_clp": {
             "anyOf": [
               {
+                "maximum": 999999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -1354,6 +1356,7 @@
           "moq_defecto": {
             "anyOf": [
               {
+                "maximum": 9999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -1370,6 +1373,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {
@@ -6803,6 +6807,7 @@
           "costo_pedir_clp": {
             "anyOf": [
               {
+                "maximum": 999999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -6874,6 +6879,7 @@
           "monto_minimo_clp": {
             "anyOf": [
               {
+                "maximum": 999999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -6889,6 +6895,7 @@
           "moq_defecto": {
             "anyOf": [
               {
+                "maximum": 9999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -6905,6 +6912,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {
@@ -12912,6 +12920,7 @@
           "costo_unitario_clp": {
             "anyOf": [
               {
+                "maximum": 999999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -12990,6 +12999,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {
@@ -13004,6 +13014,7 @@
           "moq": {
             "anyOf": [
               {
+                "maximum": 9999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -13020,6 +13031,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {
@@ -13070,6 +13082,7 @@
           "vida_util_dias_corridos": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -13095,6 +13108,7 @@
           "costo_unitario_clp": {
             "anyOf": [
               {
+                "maximum": 999999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -13163,6 +13177,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {
@@ -13177,6 +13192,7 @@
           "moq": {
             "anyOf": [
               {
+                "maximum": 9999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -13193,6 +13209,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {
@@ -13243,6 +13260,7 @@
           "vida_util_dias_corridos": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -13278,6 +13296,7 @@
           "moq": {
             "anyOf": [
               {
+                "maximum": 9999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -13294,6 +13313,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {
@@ -13339,6 +13359,7 @@
           "moq": {
             "anyOf": [
               {
+                "maximum": 9999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -13355,6 +13376,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {

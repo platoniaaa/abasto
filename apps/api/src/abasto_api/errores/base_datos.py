@@ -20,12 +20,16 @@ EMPRESA_ELIMINADA = "EMPRESA_ELIMINADA"
 _SQLSTATE_UNICIDAD = "23505"
 _SQLSTATE_REFERENCIA = "23503"
 _SQLSTATE_CHECK = "23514"
+_SQLSTATE_FUERA_DE_RANGO = "22003"  # un número que no cabe en la columna (numeric(16,4), integer…)
 _SQLSTATE_PRIVILEGIO = "42501"  # la política RLS rechaza la fila
 _SQLSTATE_RAISE = "P0001"
 _SQLSTATE_CONSULTA_CANCELADA = "57014"
 _SQLSTATE_BASE_NO_ACEPTA = frozenset({"57P01", "57P02", "57P03", "53300"})
 """Apagado del servidor, caída y "aún no acepta conexiones", y demasiadas conexiones."""
 _CLASE_FALLA_DE_CONEXION = "08"
+
+TEXTO_NUMERO_GRANDE = "Uno de los números es demasiado grande. Revisa los montos y las cantidades."
+"""El respaldo de 22003: las entradas ya traen su tope (`esquemas.tipos`), pero un número que se escape no da un 500."""
 
 _SERVICIO_BASE = {"servicio": "base"}
 _CONSULTA_CANCELADA = {**_SERVICIO_BASE, "motivo": "tiempo"}
@@ -52,7 +56,7 @@ def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
     """El `ErrorAbasto` que corresponde a un error de la base (o del pool).
 
     23505 → 409 `CONFLICTO_UNICIDAD`; 23503 → 422 `REFERENCIA_INVALIDA` (403 si es `EMPRESA_ELIMINADA`);
-    23514 → 422 `VALIDACION`; `P0001` con prefijo
+    23514 y 22003 (número fuera de rango) → 422 `VALIDACION`; `P0001` con prefijo
     `TRANSICION_NO_PERMITIDA` → 409; `P0001` con mensaje `ULTIMO_ADMINISTRADOR` → 409; 42501 → 404 `NO_ENCONTRADO` con alerta;
     consulta cancelada o base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "base"` y alerta (la
     cancelada lleva además `detalle.motivo = "tiempo"`);
@@ -72,6 +76,8 @@ def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
         )
     if sqlstate == _SQLSTATE_CHECK:
         return ErrorAbasto(CodigoError.VALIDACION)
+    if sqlstate == _SQLSTATE_FUERA_DE_RANGO:
+        return ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_NUMERO_GRANDE)
     if sqlstate == _SQLSTATE_PRIVILEGIO:
         return ErrorAbasto(CodigoError.NO_ENCONTRADO, alertar=True)
     if sqlstate == _SQLSTATE_RAISE and isinstance(original, psycopg.Error):

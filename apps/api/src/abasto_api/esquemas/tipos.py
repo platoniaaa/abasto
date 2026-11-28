@@ -25,6 +25,15 @@ def _como_instante_de_santiago(valor: datetime) -> str:
 
 _NUMERO_JSON = PlainSerializer(_como_numero, return_type=float, when_used="json")
 
+CANTIDAD_MAXIMA = Decimal("9999999999.9999")
+"""Lo mayor que cabe en `abasto.cantidad`, `numeric(14,4)`: el tope (`le=`) de una cantidad de entrada, para responder 422."""
+
+MONTO_CLP_MAXIMO = Decimal("999999999999.9999")
+"""Lo mayor que cabe en `abasto.monto_clp`, `numeric(16,4)`."""
+
+ENTERO_MAXIMO = 2_147_483_647
+"""Lo mayor que cabe en una columna `integer`."""
+
 Cantidad = Annotated[Decimal, Field(max_digits=14, decimal_places=4), _NUMERO_JSON]
 """`numeric(14,4)`: unidades de producto."""
 
