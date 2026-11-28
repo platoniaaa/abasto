@@ -45,7 +45,7 @@ FOTOS = {"s1": _habiles(date(2026, 6, 1), DATOS)}
 def test_sin_pedidos_desde_sugerencias_no_hay_medicion() -> None:
     e = elegir_periodos(None, DATOS, FOTOS, set())
     assert e.estado == ESTADO_SIN_USO and e.antes is None and e.ahora is None
-    assert e.texto is not None and "Todavía no armas pedidos desde las sugerencias" in e.texto
+    assert e.texto is not None and "Todavía no apruebas ni envías pedidos desde las sugerencias" in e.texto
 
 
 def test_linea_base_de_8_semanas_antes_del_inicio_y_ahora_del_mismo_largo() -> None:

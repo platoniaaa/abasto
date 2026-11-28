@@ -11,7 +11,7 @@ export type AhorroMedido = components["schemas"]["AhorroMedidoSalida"];
 type Parte = AhorroMedido["partes"][number];
 
 export const TITULO_AHORRO_MEDIDO = "Desde que compras con Abasto";
-const SIN_PEDIDOS = "No armaste pedidos desde las sugerencias en este período.";
+const SIN_PEDIDOS = "No aprobaste ni enviaste pedidos desde las sugerencias en este período.";
 const ROTULO: Record<Parte["rotulo"], string> = {
   "en el período": "En el período",
   "una sola vez": "Una sola vez",

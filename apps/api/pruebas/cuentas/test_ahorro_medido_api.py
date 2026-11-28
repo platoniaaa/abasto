@@ -58,10 +58,13 @@ def test_sin_pedidos_desde_sugerencias_no_hay_numeros(cuentas: Any) -> None:
     _calcular(cuentas, cab)
     _orden(cuentas, empresa, 1, "2026-09-10 12:00-03", desde_sugerencia=False)  # a mano: no cuenta como inicio
     _orden(cuentas, empresa, 2, "2026-09-15 12:00-03", desde_sugerencia=True, estado="anulada")  # anulada: tampoco
+    _orden(cuentas, empresa, 3, "2026-09-16 12:00-03", desde_sugerencia=True)  # borrador sin aprobar: tampoco
+    _orden(cuentas, empresa, 4, "2026-09-17 12:00-03", desde_sugerencia=True, estado="por_aprobar")  # esperando: tampoco
     d = _medido(cuentas, cab)
     assert d["estado"] == "sin_uso" and d["inicio_uso"] is None
     assert d["texto"] == (
-        "Todavía no armas pedidos desde las sugerencias. Cuando lo hagas, mido la diferencia contra cómo comprabas antes."
+        "Todavía no apruebas ni envías pedidos desde las sugerencias. Cuando lo hagas, mido la diferencia contra cómo "
+        "comprabas antes."
     )
     assert d["partes"] == [] and d["antes"] is None and d["ahora"] is None and d["supuestos"] is None
 
@@ -70,7 +73,7 @@ def test_sin_pedidos_desde_sugerencias_no_hay_numeros(cuentas: Any) -> None:
 def test_mide_contra_la_linea_base_y_no_inventa_ahorro(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Medido Dos")
     _calcular(cuentas, cab)
-    _orden(cuentas, empresa, 1, "2026-09-28 12:00-03", desde_sugerencia=True)
+    _orden(cuentas, empresa, 1, "2026-09-28 12:00-03", desde_sugerencia=True, estado="aprobada")
     antes = _cuenta(cuentas, empresa)
     d = _medido(cuentas, cab)
     assert _cuenta(cuentas, empresa) == antes  # no guarda nada ni deja auditoría
@@ -104,7 +107,7 @@ def test_mide_contra_la_linea_base_y_no_inventa_ahorro(cuentas: Any) -> None:
 def test_con_menos_de_4_semanas_de_uso_espera(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Medido Tres")
     _calcular(cuentas, cab)
-    _orden(cuentas, empresa, 1, "2026-10-20 12:00-03", desde_sugerencia=True)
+    _orden(cuentas, empresa, 1, "2026-10-20 12:00-03", desde_sugerencia=True, estado="aprobada")
     d = _medido(cuentas, cab)
     assert d["estado"] == "poco_tiempo" and d["partes"] == []
     assert d["texto"] == "Llevas 11 días comprando con las sugerencias: necesito al menos 4 semanas para comparar."

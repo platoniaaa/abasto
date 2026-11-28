@@ -23,12 +23,16 @@ from abasto_motor.ahorro_medido import (
 )
 from abasto_motor.arbol import configuracion_desde
 
-_FECHA_OC: Final = "(o.creado_en AT TIME ZONE 'America/Santiago')::date"
+_FECHA_OC: Final = "(coalesce(o.aprobada_en, o.enviada_en, o.creado_en) AT TIME ZONE 'America/Santiago')::date"
+"""El día en que la persona aprobó (o envió) la OC; sin esas marcas, el de creación."""
+_CONFIRMADA: Final = "o.estado NOT IN ('borrador', 'por_aprobar', 'anulada')"
+"""Solo cuenta como uso una OC que la persona aprobó o envió: un borrador que Abastín armó solo (revisión automática) o uno
+que nadie aprobó todavía no es uso real, no corta la línea base ni suma horas ahorradas."""
 
 _INICIO: Final = text(
     f"""
     SELECT min({_FECHA_OC}) FROM abasto.orden_compra o
-     WHERE o.estado <> 'anulada'
+     WHERE {_CONFIRMADA}
        AND EXISTS (SELECT 1 FROM abasto.orden_compra_linea l
                     WHERE l.orden_compra_id = o.id AND l.resultado_motor_id IS NOT NULL)
     """  # noqa: S608 -- expresión fija
@@ -36,6 +40,8 @@ _INICIO: Final = text(
 _FOTOS: Final = text("SELECT DISTINCT sucursal_id, fecha_datos FROM abasto.foto_stock")
 _FERIADOS: Final = text("SELECT fecha FROM abasto.feriado WHERE tipo <> 'regional' AND fecha BETWEEN :desde AND :hasta")
 
+# Inventario promedio: cada sucursal se promedia solo en los días en que subió foto y después se suman las sucursales. Así un
+# día sin foto de una sucursal no cuenta como inventario parcial de la empresa (y no aparece plata parada de menos que no existe).
 _MEDIDA: Final = text(
     """
     WITH f AS (
@@ -54,10 +60,12 @@ _MEDIDA: Final = text(
           FROM pares pa JOIN abasto.producto p ON p.id = pa.producto_id
          WHERE pa.en_antes AND pa.en_ahora AND p.eliminado_en IS NULL
     ), dias AS (
-        SELECT f.periodo, f.fecha_datos, sum(greatest(f.stock_fisico, 0) * pn.costo) AS valor
+        SELECT f.periodo, f.sucursal_id, f.fecha_datos, sum(greatest(f.stock_fisico, 0) * pn.costo) AS valor
           FROM f JOIN panel pn USING (producto_id, sucursal_id)
          WHERE pn.costo IS NOT NULL
-         GROUP BY f.periodo, f.fecha_datos
+         GROUP BY f.periodo, f.sucursal_id, f.fecha_datos
+    ), por_sucursal AS (
+        SELECT periodo, sucursal_id, avg(valor) AS valor FROM dias GROUP BY periodo, sucursal_id
     ), ventas AS (
         SELECT CASE WHEN v.fecha <= :ah THEN 'antes' ELSE 'ahora' END AS periodo, sum(v.cantidad * pn.costo) AS cmv
           FROM abasto.venta v JOIN panel pn USING (producto_id, sucursal_id)
@@ -77,8 +85,8 @@ _MEDIDA: Final = text(
              WHERE pn.vende AND f.periodo = 'ahora') AS medidos_ahora,
            (SELECT count(*) FROM f JOIN panel pn USING (producto_id, sucursal_id)
              WHERE pn.vende AND f.periodo = 'ahora' AND f.stock_fisico <= 0) AS quiebre_ahora,
-           (SELECT avg(valor) FROM dias WHERE periodo = 'antes') AS inventario_antes,
-           (SELECT avg(valor) FROM dias WHERE periodo = 'ahora') AS inventario_ahora,
+           (SELECT sum(valor) FROM por_sucursal WHERE periodo = 'antes') AS inventario_antes,
+           (SELECT sum(valor) FROM por_sucursal WHERE periodo = 'ahora') AS inventario_ahora,
            (SELECT cmv FROM ventas WHERE periodo = 'antes') AS cmv_antes,
            (SELECT cmv FROM ventas WHERE periodo = 'ahora') AS cmv_ahora
     """
@@ -87,7 +95,7 @@ _PEDIDOS: Final = text(
     f"""
     SELECT count(*) AS lineas, count(DISTINCT o.id) AS pedidos
       FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
-     WHERE o.estado <> 'anulada' AND l.resultado_motor_id IS NOT NULL AND {_FECHA_OC} BETWEEN :desde AND :hasta
+     WHERE {_CONFIRMADA} AND l.resultado_motor_id IS NOT NULL AND {_FECHA_OC} BETWEEN :desde AND :hasta
     """  # noqa: S608 -- expresión fija
 )
 

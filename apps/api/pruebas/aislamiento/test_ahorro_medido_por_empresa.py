@@ -20,8 +20,14 @@ from abasto_api.compras import ahorro_medido
 
 
 def _pedido_desde_sugerencia(
-    con: psycopg.Connection[Any], empresa: EmpresaC6, producto: UUID, sucursal: UUID | None = None
-) -> None:
+    con: psycopg.Connection[Any],
+    empresa: EmpresaC6,
+    producto: UUID,
+    sucursal: UUID | None = None,
+    *,
+    estado: str = "aprobada",
+) -> UUID:
+    """Una OC del 28-09 con una línea desde una sugerencia; por defecto aprobada (un borrador sin aprobar no es uso)."""
     fijar_contexto(con, empresa_id=empresa.id)
     sucursal = sucursal or empresa.sucursal_principal_id
 
@@ -62,6 +68,9 @@ def _pedido_desde_sugerencia(
         "cantidad_sugerida, resultado_motor_id) VALUES (%s, %s, %s, 10, 1000, 10, %s)",
         (empresa.id, orden, producto, resultado),
     )
+    if estado != "borrador":  # nace en borrador, como toda OC
+        con.execute("UPDATE abasto.orden_compra SET estado = %s WHERE id = %s", (estado, orden))
+    return UUID(str(orden))
 
 
 async def _medir(entorno: EntornoC6, contexto: Any) -> dict[str, Any]:

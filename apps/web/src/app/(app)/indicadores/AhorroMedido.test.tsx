@@ -115,16 +115,16 @@ describe("Desde que compras con Abasto", () => {
     expect(h).not.toContain("menos de plata parada");
     expect(h).toContain("Ojo: bajó tu inventario");
     expect(h).toContain("Solo lo calculo cuando bajó tu inventario");
-    expect(h).toContain("No armaste pedidos desde las sugerencias en este período.");
+    expect(h).toContain("No aprobaste ni enviaste pedidos desde las sugerencias en este período.");
   });
 
   it("sin datos suficientes da el motivo y ningún número", () => {
     const sinUso: AhorroMedido = {
-      estado: "sin_uso", texto: "Todavía no armas pedidos desde las sugerencias.", inicio_uso: null, antes: null, ahora: null,
+      estado: "sin_uso", texto: "Todavía no apruebas ni envías pedidos desde las sugerencias.", inicio_uso: null, antes: null, ahora: null,
       cambio_disponibilidad_pp: null, cambio_dias_inventario_pct: null, partes: [], supuestos: null, avisos: [],
     };
     const h = html(sinUso);
-    expect(h).toContain("Todavía no armas pedidos desde las sugerencias.");
+    expect(h).toContain("Todavía no apruebas ni envías pedidos desde las sugerencias.");
     expect(h).toContain('href="/sugerencias"');
     expect(h).not.toContain("$");
   });

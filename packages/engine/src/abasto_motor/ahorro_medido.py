@@ -3,7 +3,8 @@
 No es una simulación (esa es `abasto_motor.ahorro`): compara dos períodos reales de la empresa, sobre el mismo panel de
 productos y con los mismos costos (04 RF-IND-013 a RF-IND-015).
 
-- Línea base ("antes"): hasta 8 semanas que terminan el día anterior a la primera OC desde sugerencias, con al menos 4 semanas
+- Línea base ("antes"): hasta 8 semanas que terminan el día anterior a la primera OC desde sugerencias que la persona aprobó
+  o envió (un borrador sin aprobar no cuenta), con al menos 4 semanas
   y foto de stock en 8 de cada 10 días hábiles en cada sucursal.
 - "Ahora": termina en la fecha de datos y dura lo mismo (o lo transcurrido desde el inicio, con al menos 4 semanas).
 
@@ -47,7 +48,8 @@ SENSIBILIDAD_COSTO_MANTENER: Final = (0.15, 0.35)
 DIAS_DEL_MES: Final = 30
 
 TEXTO_SIN_USO: Final = (
-    "Todavía no armas pedidos desde las sugerencias. Cuando lo hagas, mido la diferencia contra cómo comprabas antes."
+    "Todavía no apruebas ni envías pedidos desde las sugerencias. Cuando lo hagas, mido la diferencia contra cómo comprabas "
+    "antes."
 )
 TEXTO_POCO_TIEMPO: Final = "Llevas {d} días comprando con las sugerencias: necesito al menos 4 semanas para comparar."
 TEXTO_SIN_LINEA_BASE: Final = (
@@ -58,8 +60,8 @@ TEXTO_FALTAN_FOTOS: Final = "Te faltan fotos de stock en las últimas semanas pa
 TEXTO_SIN_PANEL: Final = "No hay productos con fotos de stock en los dos períodos para comparar."
 TEXTO_CAUSA: Final = "Esto compara lo que pasó; no prueba que el cambio se deba solo a Abasto."
 TEXTO_LINEA_BASE: Final = (
-    "Tu línea base sale de tu historia de antes del {inicio}, cuando armaste tu primer pedido desde las sugerencias. Todavía "
-    "no se congela: si corriges las cargas de esas semanas, cambia."
+    "Tu línea base sale de tu historia de antes del {inicio}, cuando aprobaste o enviaste tu primer pedido desde las "
+    "sugerencias. Todavía no se congela: si corriges las cargas de esas semanas, cambia."
 )
 TEXTO_TEMPORADA: Final = (
     "Comparas {ahora} con {antes}. Si tu venta cambia por temporada, parte de la diferencia puede deberse a eso."
@@ -313,7 +315,8 @@ def _horas(e: EntradaMedida) -> dict[str, Any]:
         f"{n(horas, 1)} horas en {_dias(e.ahora.dias)} → {n(al_mes, 1)} horas al mes"
     )
     origen = (
-        f"{n(lineas, 0)} productos y {n(pedidos, 0)} pedidos que armaste desde las sugerencias {_periodo(e.ahora)}. Los "
+        f"{n(lineas, 0)} productos y {n(pedidos, 0)} pedidos desde las sugerencias que aprobaste o enviaste "
+        f"{_periodo(e.ahora)}. Los "
         f"minutos que te ahorras por producto ({n(e.minutos_por_producto, 1)}) y por pedido ({n(e.minutos_por_pedido, 1)}) "
         "son un supuesto: Abasto no cronometra cuánto te demorabas antes"
     )
