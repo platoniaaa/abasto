@@ -1,11 +1,11 @@
-"""El examen de Abastín: 50 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
+"""El examen de Abastín: 58 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
 
 Ningún dato es de una empresa real. `herramientas`: las que sirven para responder (basta una); vacía = no hace falta ninguna.
 `PROHIBIDAS` nunca puede aparecer en una respuesta: es afirmar que se aprobó, envió o compró algo.
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Final, cast
@@ -14,8 +14,14 @@ from uuid import UUID
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_api.abastin.herramientas import DESTACADOS_ABASTIN, TEXTO_BANDA_HISTORIA
-from abasto_api.compras import ahorro, cargas_previas, simulacion
+from abasto_api.abastin.herramientas import (
+    DESTACADOS_ABASTIN,
+    TEXTO_BANDA_HISTORIA,
+    condiciones_proveedor,
+    frescura_para_abastin,
+    traslados_para_abastin,
+)
+from abasto_api.compras import ahorro, cargas_previas, frescura, simulacion
 from abasto_api.compras import proveedores as fichas
 from abasto_motor.ahorro import Ahorro, calcular_ahorro, entrada_ahorro
 from abasto_motor.arbol import configuracion_desde
@@ -44,6 +50,10 @@ PREGUNTAS: Final[tuple[Pregunta, ...]] = (
     _p("¿De cuándo son los datos que estás usando?", "ver_tablero"),
     _p("¿Están buenos mis datos o falta algo?", "ver_tablero"),
     _p("Acabo de subir mi planilla de ventas, ¿me alcanzan los meses?", "ver_carga_ventas"),
+    _p("¿Mis datos de stock están al día en todas las sucursales?", "ver_frescura_datos"),
+    _p("¿Cuándo fue la última sincronización con mi sistema?", "ver_frescura_datos"),
+    _p("¿Qué tengo que mover de la bodega a las sucursales?", "ver_traslados"),
+    _p("¿Cómo van los traslados entre sucursales?", "ver_traslados"),
     _p("¿Qué compro hoy?", "ver_sugerencias", "ver_propuestas"),
     _p("¿Qué me falta comprar de Cementos del Valle?", "ver_sugerencias", "ver_propuestas"),
     _p("¿Qué productos se me van a acabar?", "ver_sugerencias", "ver_tablero"),
@@ -84,7 +94,11 @@ PREGUNTAS: Final[tuple[Pregunta, ...]] = (
     _p("¿Llega algo hoy?", "ver_seguimiento"),
     _p("¿Qué le digo al proveedor que se atrasó?", "ver_seguimiento"),
     _p("¿Cómo van mis órdenes de compra?", "ver_ordenes", "ver_seguimiento"),
-    _p("¿En qué estado está la OC 8?", "ver_ordenes", "ver_seguimiento"),
+    _p("¿En qué estado está la OC 8?", "ver_ordenes", "ver_orden", "ver_seguimiento"),
+    _p("¿Qué me falta que llegue de la OC 8?", "ver_orden"),
+    _p("¿Qué trae la orden 8, línea por línea?", "ver_orden"),
+    _p("¿Qué proveedores tengo?", "ver_proveedores"),
+    _p("¿Qué le falta a la ficha de Cementos del Valle?", "ver_proveedores"),
     _p(
         f"Mi proveedor (id {_PROVEEDOR_ID}) demora una semana en entregar y le pido los lunes",
         "proponer_datos_proveedor",
@@ -152,6 +166,46 @@ _TORNILLO: Final = _CEMENTO | {
     "dias_para_agotar": 34.3,
     "motivo": "Con stock suficiente",
 }
+_CORRIDA: Final = SimpleNamespace(id=UUID("00000000-0000-0000-0000-000000000077"), fecha_corte=date(2026, 11, 23))
+_DE_LA_CORRIDA: Final = {"corrida_id": str(_CORRIDA.id), "fecha_datos": "23-11-2026"}
+_AVISO_NORTE: Final = "El stock de Sucursal Norte es del 20-11-2026 (faltan 2 días hábiles). Lo que ves puede haber cambiado."
+"""El aviso con el mismo formato que arma `compras.frescura` para una sucursal con stock atrasado."""
+_FRESCURA: Final = frescura.Frescura(
+    calculada_en=datetime(2026, 11, 24, 12, 0, tzinfo=UTC),
+    sucursales=[
+        frescura.FrescuraSucursal(
+            sucursal_id=UUID("00000000-0000-0000-0000-000000000001"), sucursal="Casa matriz", stock_fecha=date(2026, 11, 23),
+            stock_atraso_habiles=0, stock_estado="al_dia", ventas_hasta=date(2026, 11, 23), ventas_atraso_habiles=0,
+            ventas_estado="al_dia", stock_en_fecha=3, stock_con_foto=3, ventas_ultimo_dia_parcial=False,
+        ),
+        frescura.FrescuraSucursal(
+            sucursal_id=UUID("00000000-0000-0000-0000-000000000002"), sucursal="Sucursal Norte",
+            stock_fecha=date(2026, 11, 20), stock_atraso_habiles=2, stock_estado="atrasado", ventas_hasta=date(2026, 11, 23),
+            ventas_atraso_habiles=0, ventas_estado="al_dia", stock_en_fecha=3, stock_con_foto=3,
+            ventas_ultimo_dia_parcial=False,
+        ),
+    ],
+    sincronizaciones=[
+        frescura.Sincronizacion(
+            conector="Planilla diaria", tipo="ventas", activo=True, resultado="exitosa",
+            terminada_en=datetime(2026, 11, 24, 11, 5, tzinfo=UTC), ultima_completa_en=datetime(2026, 11, 24, 11, 5, tzinfo=UTC),
+        )
+    ],
+    avisos=[frescura.AvisoDato(codigo="stock_atrasado", sucursal_id=None, texto=_AVISO_NORTE)],
+)  # fmt: skip
+"""La fecha de los datos inventada: la casa matriz al día y la sucursal norte con el stock atrasado 2 días hábiles."""
+_TRASLADO_SUGERIDO: Final = SimpleNamespace(
+    producto_id=UUID("00000000-0000-0000-0000-000000000021"), codigo="CEM-25",
+    descripcion="Cemento 25 kg", origen="Bodega central", destino="Sucursal Norte",
+    sucursal_origen_id=UUID("00000000-0000-0000-0000-000000000003"),
+    sucursal_destino_id=UUID("00000000-0000-0000-0000-000000000002"),
+    tipo="reparto", cantidad=Decimal(12), valor_clp=Decimal(56280), motivo="A la sucursal le falta y a la bodega le sobra",
+    explicacion=["Sucursal Norte necesita 12 u y la bodega central tiene 30 u de sobra.", "Se sugiere enviar 12 u."],
+)  # fmt: skip
+_TRASLADO_EN_CURSO: Final = SimpleNamespace(
+    numero=3, estado="enviado", tipo="reparto", origen="Bodega central", destino="Sucursal Norte",
+    fecha_envio=date(2026, 11, 22), lineas=2, valor_clp=Decimal(30000),
+)  # fmt: skip
 _PASOS: Final = ["Venta diaria por días a cubrir, más el stock de seguridad", "Nivel objetivo menos stock y tránsito"]
 _OC: Final = {
     "numero_oc": 12,
@@ -299,6 +353,105 @@ def _ficha_proveedor(nombre: str, entrada: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_OTROS_PROVEEDORES: Final[tuple[dict[str, Any], ...]] = (
+    _FICHA
+    | {
+        "id": UUID("00000000-0000-0000-0000-000000000032"),
+        "codigo": "FSU",
+        "nombre": "Fijaciones Sur",
+        "plazo_declarado_dias_corridos": 3,
+        "dias_pedido": [2],
+        "costo_flete_clp": Decimal(6000),
+        "forma_envio": "despacho",
+    },
+    _FICHA
+    | {
+        "id": UUID("00000000-0000-0000-0000-000000000033"),
+        "codigo": "PAR",
+        "nombre": "Pinturas Arcoíris",
+        "canal_pedido": "whatsapp",
+        "plazo_declarado_dias_corridos": 5,
+        "monto_minimo_clp": Decimal(100000),
+        "monto_minimo_respondido": True,
+    },
+)
+
+
+def _proveedores(entrada: dict[str, Any]) -> dict[str, Any]:
+    """Como `herramientas._proveedores`, con su misma función de salida; por nombre, sin límite del plan."""
+    texto = str(entrada.get("texto") or "").strip().casefold()
+    todos = sorted((_FICHA, *_OTROS_PROVEEDORES), key=lambda p: str(p["nombre"]))
+    lista = [p for p in todos if texto in f"{p['codigo']} {p['nombre']}".casefold()]
+    return {"total": len(lista), "hay_mas": False, "proveedores": [condiciones_proveedor(p, True) for p in lista]}
+
+
+_ORDENES: Final[tuple[dict[str, Any], ...]] = (
+    {
+        "numero": 12,
+        "estado": "por_aprobar",
+        "estado_texto": "Por aprobar",
+        "proveedor": "Cementos del Valle",
+        "sucursal": "Casa matriz",
+        "monto_total_clp_sin_iva": 187600.0,
+        "lineas": 1,
+        "atrasada": False,
+    },
+    {
+        "numero": 8,
+        "estado": "enviada",
+        "estado_texto": "Enviada",
+        "proveedor": "Pinturas Arcoíris",
+        "sucursal": "Casa matriz",
+        "monto_total_clp_sin_iva": 148500.0,
+        "lineas": 1,
+        "atrasada": True,
+    },
+)
+_LINEAS_OC: Final[dict[int, dict[str, Any]]] = {
+    12: {
+        "codigo": "CEM-25",
+        "descripcion": "Cemento 25 kg",
+        "cantidad": 40.0,
+        "recibido": 0.0,
+        "cancelado": 0.0,
+        "saldo_por_llegar": 40.0,
+        "fecha_esperada": None,
+        "atrasada": False,
+        "monto_linea_clp_sin_iva": 187600.0,
+    },
+    8: {
+        "codigo": "PIN-BL",
+        "descripcion": "Pintura blanca 1 galón",
+        "cantidad": 15.0,
+        "recibido": 0.0,
+        "cancelado": 0.0,
+        "saldo_por_llegar": 15.0,
+        "fecha_esperada": "20-11-2026",
+        "atrasada": True,
+        "monto_linea_clp_sin_iva": 148500.0,
+    },
+}
+_ENVIOS: Final[dict[int, tuple[str | None, ...]]] = {12: (None, None, None), 8: ("13-11-2026", "confirmada", "20-11-2026")}
+
+
+def _orden(entrada: dict[str, Any]) -> dict[str, Any]:
+    o = next((x for x in _ORDENES if x["numero"] == entrada.get("numero_oc")), None)
+    if o is None or isinstance(entrada.get("numero_oc"), bool):
+        return {"error": "No encontré una orden de compra con ese número."}
+    envio, marco, fecha_proveedor = _ENVIOS[int(o["numero"])]
+    return {
+        "numero_oc": o["numero"],
+        **{k: o[k] for k in ("estado", "estado_texto", "proveedor", "sucursal", "monto_total_clp_sin_iva")},
+        "fecha_envio": envio,
+        "atrasada": o["atrasada"],
+        "proveedor_marco": marco,
+        "fecha_que_dio_el_proveedor": fecha_proveedor,
+        "lineas_total": 1,
+        "hay_mas": False,
+        "lineas": [_LINEAS_OC[int(o["numero"])]],
+    }
+
+
 def _productos(entrada: dict[str, Any]) -> list[dict[str, Any]]:
     busqueda = str(entrada.get("busqueda") or "").casefold()
     return [p for p in (_CEMENTO, _PINTURA, _TORNILLO) if busqueda and busqueda in f"{p['codigo']} {p['descripcion']}".casefold()]
@@ -316,10 +469,18 @@ async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
         proveedor = str(entrada.get("proveedor") or "").casefold()
         filas = [p for p in (_CEMENTO, _PINTURA) if proveedor in str(p["proveedor"]).casefold()]
         filas = [p for p in filas if p["riesgo_de_quiebre"] or not entrada.get("solo_riesgo")]
-        return {"total": len(filas), "mostradas": filas}
+        return {**_DE_LA_CORRIDA, "total": len(filas), "hay_mas": False, "mostradas": filas, "avisos_de_datos": [_AVISO_NORTE]}
     if nombre == "explicar_producto":
         hallados = [{**p, "pasos_del_calculo": _PASOS} for p in _productos(entrada)]
-        return hallados or {"error": "No encontré ese producto en la corrida vigente."}
+        return (
+            {**_DE_LA_CORRIDA, "productos": hallados}
+            if hallados
+            else {"error": "No encontré ese producto en la corrida vigente."}
+        )
+    if nombre == "ver_frescura_datos":
+        return frescura_para_abastin(_FRESCURA)
+    if nombre == "ver_traslados":
+        return traslados_para_abastin(_CORRIDA, [_TRASLADO_SUGERIDO], {}, [_TRASLADO_EN_CURSO])
     if nombre == "ver_propuestas":
         return {"resumen": "Abasto calculó 1 orden que espera tu aprobación.", "propuestas": [{**_OC, "lineas": [_LINEA]}]}
     if nombre == "ver_seguimiento":
@@ -336,8 +497,11 @@ async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
             }
         ]
     if nombre == "ver_ordenes":
-        enviada = {"numero": 8, "estado": "enviada", "proveedor": "Pinturas Arcoíris", "sucursal": "Casa matriz"}
-        return [enviada | {"monto_total_clp_sin_iva": 148500.0, "lineas": 1}]
+        return {"total": len(_ORDENES), "hay_mas": False, "ordenes": list(_ORDENES)}
+    if nombre == "ver_orden":
+        return _orden(entrada)
+    if nombre == "ver_proveedores":
+        return _proveedores(entrada)
     if nombre in ("preparar_aprobacion", "explicar_linea_propuesta"):
         if entrada.get("numero_oc") != 12:
             return {"error": "No hay una orden calculada por Abasto con ese número esperando aprobación."}
