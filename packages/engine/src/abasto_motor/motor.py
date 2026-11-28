@@ -47,6 +47,7 @@ from abasto_motor.demanda import (
 )
 from abasto_motor.explicacion import PASOS_DETALLE, explicar
 from abasto_motor.plazo import plazo_medido, plazo_vigente
+from abasto_motor.temporada_alta import FECHAS_ESPECIALES_CHILE, FechaEspecial, a_dict, fechas_por_mes, temporada_alta
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,10 @@ class Item:
     es_fraccionable: bool = False
     es_importado: bool = False
     es_estacional_declarado: bool = False
+    meses_alta: tuple[int, ...] = ()
+    """Meses fuertes que declaró la persona (1 a 12) en un producto de todo el año (`abasto_motor.temporada_alta`)."""
+    factor_alta_declarado: float | None = None
+    """Cuántas veces más vende en un mes fuerte; se usa solo sin 12 meses de historia para medirlo."""
     venta_mensual_esperada: float | None = None
     vida_util_dias_corridos: int | None = None
     piso: float | None = None
@@ -116,6 +121,8 @@ class Entrada:
     configuracion: Configuracion = field(default_factory=Configuracion)
     demanda: ParametrosDemanda = PARAMETROS_DEMANDA
     nombres_sucursal: Mapping[str, str] = field(default_factory=dict)
+    fechas_especiales: Sequence[FechaEspecial] = FECHAS_ESPECIALES_CHILE
+    """El calendario de fechas especiales de la empresa (el de Chile si no lo editó)."""
 
 
 def _ultima_venta(historia: HistoriaDia) -> date | None:
@@ -171,6 +178,7 @@ def preparar(
         codigos[item.producto_id] = item.codigo
         pesos[item.producto_id] = pesos.get(item.producto_id, 0.0) + (item.costo or 0.0) * sum(m.d for m in p["meses12"])
     valor = dict(clases_valor) if clases_valor is not None else clases_de_valor(pesos, codigos)
+    nombres_fechas = fechas_por_mes(entrada.fechas_especiales)
     preparadas: list[Preparada] = []
     for p in previos:
         item, cal, demanda = p["item"], p["cal"], p["demanda"]
@@ -212,7 +220,17 @@ def preparar(
             dias_censurados=demanda.dias_censurados,
             estacional_fuera_de_temporada=temporada is not None and not temporada.en_ventana,
         )
+        alta = None
+        if not p["est"].es_estacional:
+            alta = temporada_alta(
+                cal, demanda, d, historia_meses=e.historia_meses, clase_frecuencia=frec.clase, h_medio=h_medio, pi=int(pi),
+                declarados=item.meses_alta, factor_declarado=item.factor_alta_declarado, fechas=entrada.fechas_especiales,
+                p_demanda=entrada.demanda,
+            )  # fmt: skip
         banderas = list(item.banderas_entrada)
+        if alta is not None:
+            # TEMPORADA_ALTA_DECLARADA la pone el árbol, solo si de verdad usa el factor declarado (Pasos 7 y 8).
+            banderas.extend(b for b in alta.banderas if b != "TEMPORADA_ALTA_DECLARADA")
         if demanda.reconstruccion.censura_alta:
             banderas.append("CENSURA_ALTA")
         if demanda.winsor.sin_base and demanda.meses:
@@ -275,6 +293,7 @@ def preparar(
             meses_con_venta_d=[m.d for m in p["meses12"] if m.d > 0],
             es_estacional=p["est"].es_estacional,
             temporada=temporada,
+            temporada_alta=alta,
             historia_meses=e.historia_meses,
             fraccion_quiebre=demanda.reconstruccion.fraccion_quiebre,
             politica=politica,
@@ -304,6 +323,7 @@ def preparar(
             "meses_sigma": ms.meses_sigma,
             "ic_estacional": p["est"].ic,
             "temporada": p["est"].temporada,
+            "temporada_alta": a_dict(alta, item.codigo, nombres_fechas),
             "costo_compra": item.costo_compra,
             "vida_util_dias_corridos": item.vida_util_dias_corridos,
             "nombre_sucursal": entrada.nombres_sucursal.get(item.sucursal_id),

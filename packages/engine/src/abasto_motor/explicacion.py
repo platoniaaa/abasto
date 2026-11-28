@@ -11,6 +11,7 @@ from datetime import date
 from typing import Any, Final
 
 from abasto_motor.clasificacion import NOMBRE_MES, TEXTO_PATRON
+from abasto_motor.temporada_alta import nombre_meses
 
 FUENTE_EN_PALABRAS: Final = {
     "medido_sucursal": "mediana de tus últimas {n} recepciones en esta sucursal",
@@ -50,6 +51,11 @@ TEXTO_BANDERA: Final = {
     "NUEVO_SIN_REFERENCIA": "Dime cuánto esperas vender de este producto.",
     "FRACCIONABLE_NORMAL": "Se vende por medida: uso la fórmula normal.",
     "REEMPLAZO_CICLO": "Los reemplazos de este código forman un ciclo.",
+    "TEMPORADA_ALTA_CANDIDATA": "Parece que vende más en {alta_candidatos}: confírmalo para comprar antes.",
+    "TEMPORADA_ALTA_NO_VALIDADA": "Marcaste {alta_no_validados} como mes fuerte, pero tus ventas del año pasado no lo "
+    "muestran: no lo uso.",
+    "TEMPORADA_ALTA_SIN_FACTOR": "Marcaste {alta_sin_factor} como mes fuerte: dime cuántas veces más vendes para usarlo.",
+    "TEMPORADA_ALTA_DECLARADA": "Sin un año de ventas para medirlo, uso lo que declaraste para los meses fuertes.",
 }
 
 
@@ -377,6 +383,61 @@ def _pasos_detalle(f: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [formula_paso, datos_paso]
 
 
+def _fechas_alta(alta: Mapping[str, Any]) -> dict[int, list[str]]:
+    return {int(m): nombres for m, nombres in alta.get("fechas", {}).items()}
+
+
+def _meses_alta(f: Mapping[str, Any]) -> dict[str, str]:
+    alta = f.get("temporada_alta")
+    if not alta:
+        return {"alta_candidatos": "", "alta_no_validados": "", "alta_sin_factor": ""}
+    fechas = _fechas_alta(alta)
+
+    def texto(meses: list[int]) -> str:
+        return nombre_meses(meses, fechas) if meses else ""
+
+    return {
+        "alta_candidatos": texto([m["mes"] for m in alta["candidatos"]]),
+        "alta_no_validados": texto(alta["no_validados"]),
+        "alta_sin_factor": texto(alta["sin_factor"]),
+    }
+
+
+def _veces(factor: float) -> str:
+    return f"{n(factor, 1)} {'vez' if round(factor, 1) == 1 else 'veces'}"
+
+
+def _paso_temporada_alta(f: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Fechas especiales: el alza de los meses fuertes, comprar antes y no sobrecomprar después (spec 2026-11-27)."""
+    alta = f.get("temporada_alta")
+    if not alta or not f.get("usa_temporada_alta"):
+        return None
+    fechas = _fechas_alta(alta)
+    partes = []
+    for m in alta["aplicados"]:
+        fuente = (
+            "medido con tus ventas del año pasado"
+            if m["fuente"] == "medido"
+            else "según lo que declaraste (todavía no hay un año de ventas para medirlo)"
+        )
+        partes.append(f"en {nombre_meses([m['mes']], fechas)}: {_veces(m['factor'])} lo de un mes normal, {fuente}")
+    texto = f"{f['codigo']} vende más " + "; y ".join(partes) + "."
+    texto += f" Un mes normal: {n(alta['dd_base'], 3)} por día hábil."
+    if alta["meses_en_pedido"]:
+        texto += (
+            f" Este pedido cubre hasta el {fecha(alta['hasta'])} y toca {nombre_meses(alta['meses_en_pedido'], fechas)}: "
+            f"calculo con {n(f['dd'], 3)} por día hábil para comprar antes."
+        )
+    elif alta["meses_en_media"]:
+        texto += (
+            f" Ya pasó {nombre_meses(alta['meses_en_media'], fechas)}: calculo con un mes normal, sin el alza de la fecha "
+            "especial, para no comprar de más."
+        )
+    else:
+        texto += " Este pedido no toca esos meses: calculo con un mes normal."
+    return _paso("TEMPORADA_ALTA", "Fechas especiales", texto, dd=f["dd"], dd_base=alta["dd_base"])
+
+
 def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Los pasos que aplican, en el orden de la tabla de RF-MOT-133, con FORMULA y DATOS_USADOS al inicio (confianza T4)."""
     pasos: list[dict[str, Any]] = []
@@ -416,6 +477,9 @@ def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
             texto += f" El mes {mes} ({n(x)}) se recortó a {n(f['tope_winsor'])} por ser atípico."
         texto += f" Promedio: {n(f['dd_historica'], 3)} por día hábil ({n(f['dd_historica'] * f['h_medio'])} al mes)."
         pasos.append(_paso("DEMANDA", "Demanda", texto, dd=f["dd_historica"]))
+    alta = _paso_temporada_alta(f)
+    if alta:
+        pasos.append(alta)
     if f["sigma_mensual"] > 0:
         pasos.append(
             _paso(
@@ -564,6 +628,7 @@ def explicar(f: Mapping[str, Any]) -> list[dict[str, Any]]:
                     cobertura_lote=n(f["cobertura_lote_dias_habiles"], 0),
                     n=n(f.get("tope_multiplo_mes_mayor")),
                     mes_mayor=n(f.get("mes_mayor_unidades")),
+                    **_meses_alta(f),
                 )  # fmt: skip
             )
     if textos:

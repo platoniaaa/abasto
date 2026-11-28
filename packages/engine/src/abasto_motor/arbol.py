@@ -38,6 +38,7 @@ from abasto_motor.cantidades import (
 from abasto_motor.clasificacion import PATRON_GRUMOSO, Estados, Frecuencia, Patron, Temporada
 from abasto_motor.plazo import FUENTE_DECLARADO, FUENTE_DEFECTO, FUENTE_MEDIDO_PROVEEDOR, FUENTE_MEDIDO_SUCURSAL
 from abasto_motor.servicio import TABLA_CSL, Nivel, csl_economico, csl_objetivo, nivel, quiebres_y_fill_rate
+from abasto_motor.temporada_alta import TemporadaAlta
 
 PERIODICO: Final = "periodico"
 MINIMO_MAXIMO: Final = "minimo_maximo"
@@ -100,7 +101,8 @@ ORDEN_BANDERAS: Final = (
     "RECEPCION_INFERIDA_PENDIENTE", "STOCK_SUBIO_SIN_OC", "MOQ_EXCESIVO", "COBERTURA_EXCESIVA", "TOPE_MES_MAYOR",
     "TOPE_COBERTURA", "TOPE_SUPERADO_POR_TI", "PISO_POR_REVISAR",
     "QUIEBRE_ANTES_DE_ETA", "REPARTO_INSUFICIENTE", "VENTA_ESPECIAL_CANDIDATA", "ESTACIONAL_CANDIDATO",
-    "ESTACIONAL_NO_VALIDADO", "REEMPLAZO_CANDIDATO", "REEMPLAZO_CICLO", "CLASE_EN_OBSERVACION", "NUEVO_SIN_REFERENCIA",
+    "ESTACIONAL_NO_VALIDADO", "TEMPORADA_ALTA_CANDIDATA", "TEMPORADA_ALTA_NO_VALIDADA", "TEMPORADA_ALTA_SIN_FACTOR",
+    "TEMPORADA_ALTA_DECLARADA", "REEMPLAZO_CANDIDATO", "REEMPLAZO_CICLO", "CLASE_EN_OBSERVACION", "NUEVO_SIN_REFERENCIA",
     "FRACCIONABLE_NORMAL", "AJUSTE_SIN_DEMANDA", "ERROR_CALCULO",
 )  # fmt: skip
 """03 RF-MOT-132: `banderas[]` sale ordenada como esta tabla."""
@@ -296,6 +298,8 @@ class EntradaFila:
     """D_m de los meses con venta (Paso 6, sin líneas con número de documento)."""
     es_estacional: bool = False
     temporada: Temporada | None = None
+    temporada_alta: TemporadaAlta | None = None
+    """Meses fuertes de un producto de todo el año (`abasto_motor.temporada_alta`); solo cambia los Pasos 7 y 8."""
     historia_meses: int = 0
     fraccion_quiebre: float = 0.0
     dias_negativo: int = 0
@@ -467,6 +471,9 @@ class _Decision:
     motivo: str | None = None
     minimo_fijo: float | None = None
     dd: float | None = None
+    sigma: float | None = None
+    alta: bool = False
+    """Usa los meses fuertes (`temporada_alta`): `dd` y `sigma` son los del pedido, no los de un estacional."""
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -532,6 +539,14 @@ def _arbol(e: EntradaFila, cfg: Configuracion, banderas: list[str]) -> _Decision
         if e.clase_valor == "V-A" or cfg.cliente_ante_quiebre == "espera":
             return _Decision(6, CONTRA_PEDIDO, "CONTRA_PEDIDO", extra=extra)
         return _Decision(6, MINIMO_FIJO, None, float(max(tipico, 1)), extra=extra)
+    alta = e.temporada_alta
+    if alta is not None and alta.aplicados:
+        # Meses fuertes: se compra antes de la fecha especial y, cuando ya pasó, con la DD sin su alza.
+        if "TEMPORADA_ALTA_DECLARADA" in alta.banderas:
+            banderas.append("TEMPORADA_ALTA_DECLARADA")
+        lam = alta.dd_pedido * pi
+        paso = 7 if lam < cfg.poisson_lambda_max and not e.es_fraccionable else 8
+        return _Decision(paso, PERIODICO, dd=alta.dd_pedido, sigma=alta.sigma_base, alta=True)
     lam = e.dd * pi
     return _Decision(7 if lam < cfg.poisson_lambda_max and not e.es_fraccionable else 8, PERIODICO)
 
@@ -585,6 +600,7 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
             pasos_mod.append(15)
     piso_base = (politica.piso if politica and politica.piso is not None else None) or e.piso
     dd = decision.dd if decision.dd is not None else e.dd
+    sigma = decision.sigma if decision.sigma is not None else e.sigma_mensual
     revision, espera = e.revision, e.espera
     variante: str | None = None
     if modo == PERIODICO:
@@ -633,9 +649,7 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
         q_lote = techo_a_multiplo(max(e.compra.moq, dd * cfg.lote_cobertura_dias_habiles), e.compra.multiplo)
         if modo == MINIMO_MAXIMO:
             pi = e.plazo + 1
-        n = nivel(
-            dd, e.sigma_mensual, pi, e.h_medio, csl, fraccionable=e.es_fraccionable, poisson_lambda_max=cfg.poisson_lambda_max
-        )
+        n = nivel(dd, sigma, pi, e.h_medio, csl, fraccionable=e.es_fraccionable, poisson_lambda_max=cfg.poisson_lambda_max)
         if e.muestra_insuficiente and n.distribucion == "normal":
             n = Nivel("normal", n.lam, n.lam, 0.0, 0.0, csl, n.k)
         k = n.k
@@ -752,7 +766,8 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
         "codigo": e.codigo,
         "dd": dd,
         "dd_historica": e.dd,
-        "sigma_mensual": e.sigma_mensual,
+        "sigma_mensual": sigma,
+        "sigma_mensual_historica": e.sigma_mensual,
         "plazo_dias_habiles": e.plazo,
         "fuente_plazo": e.fuente_plazo,
         "n_recepciones_plazo": e.n_recepciones,
@@ -824,7 +839,8 @@ def calcular_fila(e: EntradaFila, cfg: Configuracion = Configuracion()) -> dict[
         "monto_sugerido_clp": q * (e.costo or 0.0),
         "riesgo_quiebre": riesgo,
         "exceso": exceso,
-        "dd_temporada": decision.dd,
+        "dd_temporada": None if decision.alta else decision.dd,
+        "usa_temporada_alta": decision.alta,
         "decision": decision.extra,
         "cantidad_relleno": 0.0,
         "monto_minimo": None,
