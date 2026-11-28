@@ -526,6 +526,7 @@ Los campos marcados como nuevos en esta versión vienen de los pedidos de 01 a 0
 | `plan` | Catálogo de planes | `codigo` (`gratis`, `pago`), `nombre`, límites (§7.2), funciones habilitadas (§7.1, incluida `onboarding_conversacional`), `precio_mensual_clp`, `vigente_desde`. De solo inserción: cada cambio es una versión nueva, con único (`codigo`, `vigente_desde`); C6 resuelve la versión vigente por `codigo` | No | 01 |
 | `plan_asignado` | Plan vigente de una empresa (suscripción) | `plan_id` (la versión de `plan` vigente al crear la fila), `desde`, `hasta`, `limites_propios`, `precio_acordado_clp`, `forma_cobro` (`transferencia`, `factura`, `en_linea` [E4]), `activado_por`, `solicitud_plan_pago_id`. Nuevo: `motivo` (del cambio que lo creó) | Sí | 01 |
 | `solicitud_plan_pago` | Pedido de paso a Pago y su seguimiento | `estado`, `origen` (`desde_abasto`, `contacto_directo`), `contacto_nombre`, `contacto_correo`, `contacto_telefono`, `sucursales_estimadas`, `fecha_llamada`, `notas` (internas del fundador), `motivo_descarte` (`no_responde`, `no_califica`, `precio`, `prefiere_gratis`, `retirada_por_cliente`, `otro`). Nuevos: `estado_cambiado_en`, `notas_cliente` (las que escribe el Administrador al pedirla, aparte de las `notas` internas), `motivo_descarte_texto`. Quien la pidió es `creado_por` | Sí | 01 |
+| `cobro` (nueva) | Cobro mensual del plan de pago, por transferencia (spec 2026-11-27-cobro) | `plan_asignado_id`, `periodo`, `plan_codigo`, `monto_lista_clp`, `descuento_pct`, `monto_clp`, `vence_el`, `estado`, `pagado_en`, `pagado_por`, `anulado_en`, `anulado_por`, `motivo_anulacion` | Sí | 01 |
 | `acceso_soporte` | Autorización temporal al super-admin | `estado`, `alcance` (`lectura`, `lectura_escritura`), `motivo`, `solicitado_por`, `autorizado_por`, `vence_en`. Nuevos: `duracion_horas` (pedida o fijada), `solicitud_vence_en` (creación + `soporte_solicitud_vigencia_horas`), `autorizado_en`, `terminado_en` y `terminado_por` (instante y autor del paso a `rechazado`, `revocado` o `vencido`; autor nulo si lo hizo el sistema) | Sí | 01 (aplicación técnica: 06) |
 | `auditoria` | Registro inmutable de acciones importantes | `instante`, `actor_usuario_id`, `actor_tipo` (`usuario`, `super_admin`, `sistema`, `abastin`), `acceso_soporte_id`, `accion`, `entidad`, `entidad_id`, `antes`, `despues` | Sí (nulo en acciones de plataforma) | 06 (cada capítulo lista sus acciones) |
 | `notificacion` | Aviso a un usuario | `usuario_id`, `evento`, `entidad`, `entidad_id`, `texto`, `leida_en`, `enviada_por_correo_en`. Nuevos: `cantidad_agrupada`, `agrupacion_clave` (identificador del proceso que lo originó, 01 RF-PLAT-112), `requiere_correo` | Sí | 01 |
@@ -712,8 +713,9 @@ Se agrega `solicitada` a la lista del fundador: la agenda es un enlace externo, 
 | `llamada_agendada` | `integrando` | super-admin | Después de la llamada; las integraciones se configuran con un acceso de soporte autorizado |
 | `integrando` | `activo` | super-admin | Activación manual: crea el `plan_asignado` de Pago con precio y forma de cobro. La empresa conserva todos sus datos y su configuración |
 | `solicitada`, `llamada_agendada`, `integrando` | `descartada` | super-admin (motivo); Administrador (retira su solicitud antes de `integrando`) | — |
+| `activo` | `cancelada` | Administrador de la empresa | Cancela su plan de pago y vuelve a Gratis sin perder datos (spec 2026-11-27-cobro, §3). Guarda `cancelada_en`, `cancelada_por` y `motivo_cancelacion` |
 
-- Terminales: `activo`, `descartada`. Una nueva intención se registra como otra solicitud.
+- Terminales: `cancelada`, `descartada` (y `activo` mientras no se cancele). Una nueva intención se registra como otra solicitud.
 
 ### 6.6 Acceso de soporte
 
@@ -768,6 +770,7 @@ Se agrega `por_eliminar` [PROPUESTA] como plazo de arrepentimiento antes de un b
 | `envio_correo` | `en_cola → enviado \| fallido \| suprimido_en_pruebas`; `enviado → rebotado` | Las hace el sistema. `suprimido_en_pruebas` es el correo que el ambiente de pruebas no envía (06) |
 | `alerta_plataforma` | `abierta → atendida` | La atiende el super-admin, o el sistema cuando su condición desaparece (01 RF-ADM-030.CA4) |
 | `cambio_correo` | `pendiente → aplicado \| cancelado` | Lo pide el super-admin; lo aplica el sistema al cumplirse la confirmación de la dirección nueva, la espera de `correo_cambio_espera_horas` y, si la persona es Administrador, la confirmación de otro Administrador de su empresa (si es el único, bastan la espera y el aviso); lo cancelan el titular ("No fui yo"), un Administrador (rechaza), el super-admin o el vencimiento del enlace (01 RF-ADM-044) |
+| `cobro` | `pendiente → pagado \| anulado` | Cobro mensual por transferencia (spec 2026-11-27-cobro). Lo crea el sistema; lo marca pagado o lo anula (con motivo) el super-admin. La mora se calcula, no es un estado |
 | `reunion` | `agendada → cancelada` | Reunión de puesta en marcha de una contratación Premium o Corporativo (01 RF-PLAT-074, decisión del fundador del 20-11-2026). La agenda y la reprograma o cancela el Administrador hasta `cambio_hasta_horas` antes, y el super-admin con motivo; reprogramar no cambia el estado. Se cancela sola al retirar o descartar la solicitud |
 | `exportacion` | `en_cola → lista \| fallida`; `lista → vencida` | Las hace el sistema; vence a los `retencion_exportacion_dias_corridos` (06 RF-SEG-016) |
 

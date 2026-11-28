@@ -32,7 +32,7 @@ _SIN_TABLAS_DE_EMPRESA = (
     "abasto.mensaje, abasto.consumo_ia, abasto.reserva_ia, abasto.conversacion, abasto.recepcion_linea, abasto.recepcion, "
     "abasto.integracion_plan_pago, abasto.resumen_empresa, abasto.traslado_recepcion, abasto.traslado_linea, abasto.traslado, "
     "abasto.resultado_traslado, abasto.comprometido, abasto.producto_equivalencia, abasto.politica_asignada, "
-    "abasto.configuracion_motor, abasto.reunion, abasto.suscripcion_push, "
+    "abasto.configuracion_motor, abasto.reunion, abasto.suscripcion_push, abasto.cobro, "
     "abasto.onboarding, abasto.orden_compra_linea, abasto.orden_compra, abasto.ajuste_manual, abasto.resultado_motor, "
     "abasto.corrida_motor, abasto.foto_stock, abasto.venta, abasto.producto_proveedor, abasto.producto, abasto.proveedor, "
     "abasto.envio_correo, abasto.clave_idempotencia, abasto.notificacion, abasto.auditoria, "

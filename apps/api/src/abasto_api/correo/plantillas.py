@@ -613,6 +613,40 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
             ("Ver los datos para transferir", "enlace"),
         ),
         _plantilla(
+            "cobro_emitido",
+            "Tu cobro de {mes} en Abasto: {monto}",
+            ("nombre", "empresa", "plan", "mes", "monto", "referencia", "vence", "correo_comprobante", "enlace"),
+            "Hola {nombre}:\n\nEste es el cobro de {mes} del plan {plan} de {empresa}: {monto} (referencia {referencia}). "
+            "Paga por transferencia antes del {vence}.\n\n"
+            "Cuando pagues, envía el comprobante a {correo_comprobante}. Los datos para transferir están aquí: {enlace}" + firma,
+            "Tu cobro del mes",
+            [
+                "Hola {nombre}:",
+                "Este es el cobro de {mes} del plan {plan} de {empresa}: <strong>{monto}</strong> (referencia {referencia}).",
+                "Paga por transferencia antes del {vence}. Cuando pagues, envía el comprobante a {correo_comprobante}.",
+            ],
+            ("Ver los datos para transferir", "enlace"),
+            vista_previa="El monto del mes y la fecha para pagar.",
+        ),
+        _plantilla(
+            "cobro_atrasado",
+            "Tu pago de {mes} en Abasto está atrasado",
+            ("nombre", "empresa", "mes", "monto", "referencia", "vence", "dias_atraso", "correo_comprobante", "enlace"),
+            "Hola {nombre}:\n\nTodavía no registramos el pago de {mes} de {empresa} por {monto} (referencia {referencia}). "
+            "Venció el {vence} y lleva {dias_atraso} de atraso.\n\n"
+            "Tus datos están a salvo y puedes seguir usando Abasto. Si ya pagaste, envía el comprobante a {correo_comprobante} "
+            "y lo revisamos. Los datos para transferir están aquí: {enlace}" + firma,
+            "Tu pago está atrasado",
+            [
+                "Hola {nombre}:",
+                "Todavía no registramos el pago de {mes} de {empresa} por <strong>{monto}</strong> (referencia {referencia}). "
+                "Venció el {vence} y lleva {dias_atraso} de atraso.",
+                "Tus datos están a salvo y puedes seguir usando Abasto. Si ya pagaste, envía el comprobante a "
+                "{correo_comprobante} y lo revisamos.",
+            ],
+            ("Ver los datos para transferir", "enlace"),
+        ),
+        _plantilla(
             "pago_recibido",
             "Recibimos tu pago: plan {plan} de Abasto",
             ("nombre", "empresa", "plan", "monto", "fecha_pago", "vigencia"),

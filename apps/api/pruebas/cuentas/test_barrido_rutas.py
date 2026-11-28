@@ -48,6 +48,8 @@ _SIN_PERMISO_DE_MATRIZ = {
     ("GET", "/canales/whatsapp/webhook"),
     ("POST", "/canales/whatsapp/webhook"),
     ("POST", "/canales/teams/mensajes"),
+    # Webhook de rebotes del proveedor de correo (spec 2026-11-27-cobro): Público, con firma Svix.
+    ("POST", "/correo/webhook"),
     # Correos de la persona (proto/correos): cuenta propia y la baja con token, Público (token).
     ("GET", "/usuarios/yo/correos_opcionales"),
     ("POST", "/usuarios/yo/correos_opcionales"),
@@ -136,7 +138,7 @@ def _ids_al_azar() -> dict[str, str]:
     nombres = (
         "invitacion_id membresia_id id_sucursal sugerencia_id orden_id linea_id conversacion_id empresa_id"
         " solicitud_id acceso_id proveedor_id traslado_id carga_id politica_id equivalencia_id conector_id"
-        " reunion_id notificacion_id producto_id"
+        " reunion_id notificacion_id producto_id cobro_id"
     )
     return {
         "tipo": "productos",
@@ -228,7 +230,16 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
     a: UUID = mundo["a"]
     empresa = EmpresaDelConjunto(a, mundo["ana"].usuario_id, (mundo["sucursal_a"],))
     hechas: set[Any] = set()
-    for tabla in ("producto", "resultado_motor", "orden_compra", "conversacion", "traslado", "politica_asignada", "reunion"):
+    for tabla in (
+        "producto",
+        "resultado_motor",
+        "orden_compra",
+        "conversacion",
+        "traslado",
+        "politica_asignada",
+        "reunion",
+        "cobro",
+    ):
         if FABRICAS[tabla] not in hechas:
             FABRICAS[tabla](cuentas._admin, empresa, 7)
             hechas.add(FABRICAS[tabla])
@@ -285,6 +296,7 @@ def _ids_de_a(cuentas: Any, mundo: dict[str, Any]) -> dict[str, str]:
         "politica_id": de("politica_asignada"),
         "equivalencia_id": de("producto_equivalencia"),
         "reunion_id": de("reunion"),
+        "cobro_id": de("cobro"),
         "empresa_id": str(a),
         "solicitud_id": str(solicitud),
         "acceso_id": str(cuentas._acceso_de_soporte(mundo["sa"], a, "lectura")),

@@ -7,6 +7,7 @@ import { llamarApi } from "../../lib/api";
 import { copiarCookies, llamarAuth } from "../../lib/auth/manejador";
 import { COOKIE_INVITACION } from "../../lib/invitacion";
 import { COOKIE_PLAN_INTERES } from "../../lib/planes";
+import { COOKIE_REBOTES_VISTOS } from "../../lib/rebotes";
 
 export async function salir() {
   const respuesta = await llamarAuth("/sign-out", { cuerpo: {}, cabeceras: new Headers(await headers()) });
@@ -57,4 +58,21 @@ export async function marcarTemporada(producto: string, revision: number, valor:
   if (!r.ok) redirect(`${destino}?error=${encodeURIComponent(r.error.mensaje)}`);
   const ok = valor ? "Listo: lo marqué como de temporada. Se nota en el próximo cálculo." : "Listo: ya no es de temporada. Se nota en el próximo cálculo.";
   redirect(`${destino}?ok=${encodeURIComponent(ok)}`);
+}
+
+/** «Entendido» en la franja de correos rebotados: los oculta en este navegador hasta que rebote otro (no cambia datos). */
+export async function ocultarRebotes(datos: FormData) {
+  const hasta = String(datos.get("hasta") ?? "");
+  if (!Number.isNaN(Date.parse(hasta))) {
+    (await cookies()).set(COOKIE_REBOTES_VISTOS, hasta, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+  }
+  // Vuelve a la pantalla donde estaba (solo la ruta propia; nunca otro sitio).
+  let destino = "/inicio";
+  try {
+    const desde = new URL((await headers()).get("referer") ?? "");
+    if (desde.pathname.startsWith("/") && !desde.pathname.startsWith("//")) destino = desde.pathname;
+  } catch {
+    // sin referer válido: al inicio
+  }
+  redirect(destino);
 }

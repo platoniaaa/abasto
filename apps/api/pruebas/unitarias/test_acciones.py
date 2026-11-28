@@ -88,6 +88,13 @@ ACCIONES_DE_04 = frozenset(
         "proveedor.creado",
         # Cargas que resisten un reinicio (docs/superpowers/specs/2026-11-27-robustez.md §1.4).
         "carga.interrumpida",
+        # Cobro mensual, cancelación y correos rebotados (docs/superpowers/specs/2026-11-27-cobro.md).
+        "cobro.configuracion_cambiada",
+        "cobro.creado",
+        "cobro.pagado",
+        "cobro.anulado",
+        "plan.cancelado",
+        "envio_correo.rebotado",
     }
 )
 

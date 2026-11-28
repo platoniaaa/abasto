@@ -15,6 +15,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    Numeric,
     SmallInteger,
     Text,
     UniqueConstraint,
@@ -91,6 +92,8 @@ class SolicitudPlanPago(BloqueEmpresa, BloqueAutoriaEditable, Base):
         CheckConstraint("periodicidad IN ('mensual', 'anual')", name="periodicidad_valida"),
         CheckConstraint("estado <> 'descartada' OR motivo_descarte IS NOT NULL", name="descarte_con_motivo"),
         CheckConstraint("motivo_descarte IS DISTINCT FROM 'otro' OR motivo_descarte_texto IS NOT NULL", name="otro_con_texto"),
+        CheckConstraint("char_length(motivo_cancelacion) <= 500", name="motivo_cancelacion_largo"),
+        CheckConstraint("(estado = 'cancelada') = (cancelada_en IS NOT NULL)", name="cancelada_coherente"),
         Index(
             "uq_solicitud_plan_pago_abierta",
             "empresa_id",
@@ -128,6 +131,54 @@ class SolicitudPlanPago(BloqueEmpresa, BloqueAutoriaEditable, Base):
     transferencia_confirmar_antes_de: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     transferencia_confirmada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     transferencia_confirmada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    cancelada_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    """El cliente canceló su plan y volvió a Gratis (spec 2026-11-27-cobro, §3)."""
+    cancelada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    motivo_cancelacion: Mapped[str | None] = mapped_column(Text)
+
+
+class Cobro(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """El cobro mensual por transferencia de un plan de pago (00 §6.8: `pendiente → pagado | anulado`; spec 2026-11-27-cobro).
+
+    Lo emite el trabajo diario solo con el cobro encendido por el fundador (`configuracion_plataforma.cobro_mensual`).
+    """
+
+    __tablename__ = "cobro"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        ForeignKeyConstraint(["empresa_id", "plan_asignado_id"], ["abasto.plan_asignado.empresa_id", "abasto.plan_asignado.id"]),
+        CheckConstraint("estado IN ('pendiente', 'pagado', 'anulado')", name="estado_valido"),
+        CheckConstraint("plan_codigo IN ('una_sucursal', 'pago', 'corporativo')", name="plan_codigo_valido"),
+        CheckConstraint("extract(day FROM periodo) = 1", name="periodo_primer_dia"),
+        CheckConstraint("monto_lista_clp >= 1", name="monto_lista_positivo"),
+        CheckConstraint("monto_clp >= 1 AND monto_clp <= monto_lista_clp", name="monto_positivo"),
+        CheckConstraint("monto_clp = round(monto_clp) AND monto_lista_clp = round(monto_lista_clp)", name="montos_en_pesos"),
+        CheckConstraint("descuento_pct BETWEEN 0 AND 100", name="descuento_rango"),
+        CheckConstraint("vence_el >= periodo", name="vence_posterior"),
+        CheckConstraint("(estado = 'pagado') = (pagado_en IS NOT NULL)", name="pagado_coherente"),
+        CheckConstraint(
+            "(estado = 'anulado') = (anulado_en IS NOT NULL AND motivo_anulacion IS NOT NULL)", name="anulado_coherente"
+        ),
+        CheckConstraint("char_length(motivo_anulacion) BETWEEN 3 AND 300", name="motivo_largo"),
+        Index("uq_cobro_periodo", "empresa_id", "periodo", unique=True, postgresql_where=text("estado <> 'anulado'")),
+        Index("ix_cobro_estado_vence_el", "estado", "vence_el"),
+        {"info": {"modulo": "plataforma"}},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    plan_asignado_id: Mapped[UUID]
+    periodo: Mapped[date]
+    plan_codigo: Mapped[str] = mapped_column(Text)
+    monto_lista_clp: Mapped[Decimal] = mapped_column(MONTO_CLP)
+    descuento_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2), server_default=text("0"))
+    monto_clp: Mapped[Decimal] = mapped_column(MONTO_CLP)
+    vence_el: Mapped[date]
+    estado: Mapped[str] = mapped_column(Text, server_default=text("'pendiente'"))
+    pagado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    pagado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    anulado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    anulado_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    motivo_anulacion: Mapped[str | None] = mapped_column(Text)
 
 
 class AccesoSoporte(BloqueEmpresa, BloqueAutoriaEditable, Base):

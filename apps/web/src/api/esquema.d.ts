@@ -2108,6 +2108,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan/avisos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Avisos Del Plan
+         * @description La franja de todas las pantallas: un pago atrasado (solo con el cobro encendido) y los correos que rebotaron.
+         */
+        get: operations["avisos_del_plan_api_v1_plan_avisos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan/cancelar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancelar Plan
+         * @description El cliente cancela su plan de pago y vuelve a Gratis sin perder datos (spec §3).
+         */
+        post: operations["cancelar_plan_api_v1_plan_cancelar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/accesos_soporte": {
         parameters: {
             query?: never;
@@ -2178,6 +2218,78 @@ export interface paths {
         get: operations["avisos_contratacion_api_v1_plataforma_avisos_contratacion_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/cobro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Configuracion */
+        get: operations["ver_configuracion_api_v1_plataforma_cobro_get"];
+        /**
+         * Guardar Configuracion
+         * @description Monto por plan, descuento y plazos: una fila nueva de `configuracion_plataforma`, auditada. Pide la segunda clave.
+         */
+        put: operations["guardar_configuracion_api_v1_plataforma_cobro_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/cobros": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Cobros */
+        get: operations["listar_cobros_api_v1_plataforma_cobros_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/cobros/{cobro_id}/anular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anular */
+        post: operations["anular_api_v1_plataforma_cobros__cobro_id__anular_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/cobros/{cobro_id}/marcar_pagado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marcar Pagado */
+        post: operations["marcar_pagado_api_v1_plataforma_cobros__cobro_id__marcar_pagado_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2586,6 +2698,27 @@ export interface paths {
         put?: never;
         /** Agendar */
         post: operations["agendar_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__agendar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plataforma/solicitudes_plan_pago/{solicitud_id}/anular_transferencia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Anular Transferencia
+         * @description El cliente canceló sin pagar la primera transferencia: el fundador la anula (spec 2026-11-27-cobro, §3). Auditado; no
+         *     se le avisa al cliente ni se borra nada.
+         */
+        post: operations["anular_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__anular_transferencia_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4300,6 +4433,16 @@ export interface components {
             /** Motivo Texto */
             motivo_texto?: string | null;
         };
+        /** Anular */
+        Anular: {
+            /** Motivo */
+            motivo: string;
+        };
+        /** AnularTransferencia */
+        AnularTransferencia: {
+            /** Motivo */
+            motivo: string;
+        };
         /**
          * AprobacionPreparada
          * @description La tarjeta que deja `preparar_aprobacion`: la persona aprueba con el botón, no el modelo (05 RF-ABA-145).
@@ -4579,11 +4722,6 @@ export interface components {
             /** Verificado */
             verificado: boolean;
         };
-        /** Cancelar */
-        Cancelar: {
-            /** Motivo */
-            motivo?: string | null;
-        };
         /** CancelarPanel */
         CancelarPanel: {
             /** Motivo */
@@ -4831,6 +4969,32 @@ export interface components {
             hora: number | null;
             /** Ultima En */
             ultima_en: string | null;
+        };
+        /** ConfiguracionEntrada */
+        ConfiguracionEntrada: {
+            /**
+             * Descuento Pct
+             * @default 0
+             */
+            descuento_pct: number;
+            /** Dias Aviso Suspension */
+            dias_aviso_suspension?: number | null;
+            /**
+             * Dias Mora
+             * @default 15
+             */
+            dias_mora: number;
+            /**
+             * Dias Para Pagar
+             * @default 10
+             */
+            dias_para_pagar: number;
+            /** Montos Clp */
+            montos_clp: {
+                [key: string]: number | null;
+            };
+            /** Motivo */
+            motivo: string;
         };
         /** ConfiguracionSalida */
         ConfiguracionSalida: {
@@ -8409,6 +8573,16 @@ export interface components {
             /** Persona Nombre */
             persona_nombre: string;
         };
+        /** Cancelar */
+        abasto_api__rutas__agenda__Cancelar: {
+            /** Motivo */
+            motivo?: string | null;
+        };
+        /** Cancelar */
+        abasto_api__rutas__cobro__Cancelar: {
+            /** Motivo */
+            motivo?: string | null;
+        };
         /** EnvioEntrada */
         abasto_api__rutas__compras__EnvioEntrada: {
             /**
@@ -11791,6 +11965,65 @@ export interface operations {
             };
         };
     };
+    avisos_del_plan_api_v1_plan_avisos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    cancelar_plan_api_v1_plan_cancelar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["abasto_api__rutas__cobro__Cancelar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listar_accesos_api_v1_plataforma_accesos_soporte_get: {
         parameters: {
             query?: {
@@ -11970,6 +12203,166 @@ export interface operations {
                     "application/json": {
                         [key: string]: number;
                     };
+                };
+            };
+        };
+    };
+    ver_configuracion_api_v1_plataforma_cobro_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    guardar_configuracion_api_v1_plataforma_cobro_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfiguracionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_cobros_api_v1_plataforma_cobros_get: {
+        parameters: {
+            query?: {
+                estado?: ("pendiente" | "pagado" | "anulado") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anular_api_v1_plataforma_cobros__cobro_id__anular_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                cobro_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Anular"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marcar_pagado_api_v1_plataforma_cobros__cobro_id__marcar_pagado_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                cobro_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -12753,6 +13146,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["abasto_api__rutas__panel_fundador__Agendar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anular_transferencia_api_v1_plataforma_solicitudes_plan_pago__solicitud_id__anular_transferencia_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnularTransferencia"];
             };
         };
         responses: {
@@ -14020,7 +14449,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Cancelar"];
+                "application/json": components["schemas"]["abasto_api__rutas__agenda__Cancelar"];
             };
         };
         responses: {

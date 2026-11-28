@@ -38,6 +38,7 @@ class EstadoSolicitudPlanPago(StrEnum):
     INTEGRANDO = "integrando"
     ACTIVO = "activo"
     DESCARTADA = "descartada"
+    CANCELADA = "cancelada"
 
 
 class OrigenSolicitudPlanPago(StrEnum):

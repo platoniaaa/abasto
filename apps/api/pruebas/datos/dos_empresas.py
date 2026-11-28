@@ -408,6 +408,16 @@ def _reunion(con: Con, e: EmpresaDelConjunto, n: int) -> None:
     )
 
 
+def _cobro(con: Con, e: EmpresaDelConjunto, n: int) -> None:
+    """Un cobro mensual pendiente sintético sobre el plan vigente (spec 2026-11-27-cobro), en un mes distinto por empresa."""
+    con.execute(
+        "INSERT INTO abasto.cobro (empresa_id, plan_asignado_id, periodo, plan_codigo, monto_lista_clp, monto_clp, vence_el) "
+        "SELECT %s, pa.id, make_date(2026, 1 + %s %% 12, 1), 'pago', 50000, 50000, make_date(2026, 1 + %s %% 12, 11) "
+        "FROM abasto.plan_asignado pa WHERE pa.empresa_id = %s AND pa.hasta IS NULL",
+        (e.id, n, n, e.id),
+    )
+
+
 def _suscripcion_push(con: Con, e: EmpresaDelConjunto, n: int) -> None:
     """La suscripción push sintética del Administrador (proto/pwa): un endpoint distinto por empresa."""
     con.execute(
@@ -428,6 +438,7 @@ _ORDEN: tuple[Fabrica, ...] = (
     _conectores,
     _reunion,
     _suscripcion_push,
+    _cobro,
     _conversaciones,
     _canales,
     _auditoria,
@@ -465,6 +476,7 @@ FABRICAS: dict[str, Fabrica] = {
     **dict.fromkeys(("canal_persona", "aviso_canal"), _canales),
     "reunion": _reunion,
     "suscripcion_push": _suscripcion_push,
+    "cobro": _cobro,
 }
 """Qué fábrica deja las filas de cada tabla con `empresa_id` (más `empresa`)."""
 

@@ -113,6 +113,7 @@ export const ESTADO_SOLICITUD: Record<string, string> = {
   integrando: "Integrando",
   activo: "Activo",
   descartada: "Descartada",
+  cancelada: "Cancelada por el cliente",
 };
 export const ESTADO_EMPRESA: Record<string, string> = { activa: "Activa", suspendida: "Suspendida", por_eliminar: "Por eliminar" };
 export const ESTADO_INTEGRACION: Record<string, string> = { pendiente: "Pendiente", en_curso: "En curso", lista: "Lista" };

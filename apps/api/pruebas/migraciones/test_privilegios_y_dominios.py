@@ -109,6 +109,7 @@ def test_las_funciones_de_app_son_del_dueno_con_search_path_vacio(conexion_migra
         "canal_vinculos_de_destino": puerta_sql,  # B10: número ya vinculado y «salir»
         "restablecer_segundo_factor": puerta_plpgsql,  # B10: recuperación asistida de la 2FA
         "registrar_respaldo": puerta_plpgsql,  # B10: cron de respaldo (RF-OPS-007.CA6)
+        "registrar_rebote_correo": puerta_plpgsql,  # webhook de rebotes del proveedor de correo (spec 2026-11-27-cobro)
         "revisar_respaldo_ausente": puerta_plpgsql,  # B10: alerta por ausencia (RF-OPS-007.CA7)
         "cargas_interrumpidas": puerta_sql,  # cargas de un proceso caído (robustez, 27-11-2026)
         "exigir_eliminacion_vencida": disparador,  # INVOKER: la llaman las tres funciones de puerta del borrado

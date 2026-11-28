@@ -14,6 +14,7 @@ export function MarcoPlataforma({ nombre, abiertas, children }: { nombre: string
     { ruta: "/plataforma", texto: "Empresas", activo: actual === "/plataforma" || actual.startsWith("/plataforma/empresas") },
     { ruta: "/plataforma/solicitudes", texto: "Solicitudes", activo: actual.startsWith("/plataforma/solicitudes") },
     { ruta: "/plataforma/precios", texto: "Precios", activo: actual.startsWith("/plataforma/precios") },
+    { ruta: "/plataforma/cobro", texto: "Cobros", activo: actual.startsWith("/plataforma/cobro") },
     { ruta: "/plataforma/agenda", texto: "Agenda", activo: actual.startsWith("/plataforma/agenda") },
     { ruta: "/plataforma/whatsapp", texto: "WhatsApp", activo: actual.startsWith("/plataforma/whatsapp") },
     { ruta: "/plataforma/tareas", texto: "Tareas automáticas", activo: actual.startsWith("/plataforma/tareas") },

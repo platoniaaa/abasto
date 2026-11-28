@@ -91,4 +91,29 @@ describe("/plan con una transferencia por confirmar", () => {
     const html = await pagina({});
     for (const texto of ["Activamos tu plan", "Monto:", "comprobante"]) expect(html).not.toContain(texto);
   });
+
+  it("con un plan de pago ofrece cancelar sin perder datos; en Gratis no", async () => {
+    const pago = await pagina({ puede_cancelar: true });
+    expect(pago).toContain("Cancelar el plan");
+    expect(pago).toContain("No se borra nada");
+    expect(pago).toContain("Entiendo que vuelvo al plan Gratis");
+    const gratis = await pagina({ plan_codigo: "gratis", codigo_asignado: "gratis", puede_cancelar: false });
+    expect(gratis).not.toContain("Cancelar el plan");
+  });
+
+  it("el cobro mensual se ve solo si hay algo pendiente (con el cobro apagado viene nulo)", async () => {
+    expect(await pagina({ cobro_mensual: null })).not.toContain("Cobro mensual");
+    const html = await pagina({
+      cobro_mensual: {
+        estado: "vencido",
+        total_clp: 45000,
+        transferencia_datos: null,
+        correo_comprobante: "pagos@abasto.test",
+        pendientes: [{ id: "c", periodo: "2026-12-01", mes: "diciembre de 2026", plan_codigo: "pago", monto_clp: 45000, vence_el: "2026-12-11", estado_mora: "vencido", referencia: "AB-1" }],
+      },
+    });
+    expect(html).toContain("Cobro mensual");
+    expect(html).toContain("$45.000 + IVA");
+    expect(html).toContain("Tienes un pago atrasado");
+  });
 });

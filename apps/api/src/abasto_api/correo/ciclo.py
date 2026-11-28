@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import text
@@ -108,6 +109,21 @@ _RETOMAR = text(
     """
 )
 _ESTADO = text("SELECT estado FROM abasto.envio_correo WHERE clave_idempotencia = :clave")
+DIAS_SIN_ESCRIBIR_TRAS_REBOTE: Final = 30
+_REBOTADO = text(
+    "SELECT 1 FROM abasto.envio_correo WHERE estado = 'rebotado' AND lower(destinatario) = lower(:destino) "
+    "AND rebotado_en > now() - make_interval(days => :dias) LIMIT 1"
+)
+_POR_REBOTE = text(
+    "UPDATE abasto.envio_correo SET estado = 'fallido', ultimo_error = 'DESTINO_REBOTADO' WHERE id = :id AND estado = 'en_cola'"
+)
+
+
+async def destino_rebotado(sesion: AsyncSession, destinatario: str) -> bool:
+    """`True` si esta dirección rebotó o se quejó hace menos de 30 días. La RLS deja ver solo los envíos de la misma empresa
+    (o los de plataforma): un rebote de otra empresa no se cruza."""
+    parametros = {"destino": destinatario, "dias": DIAS_SIN_ESCRIBIR_TRAS_REBOTE}
+    return (await sesion.execute(_REBOTADO, parametros)).first() is not None
 
 
 async def _tomar(sesion: AsyncSession, envio: EnvioCiclo) -> tuple[UUID, int] | ResultadoCiclo:
@@ -162,6 +178,10 @@ async def enviar_del_ciclo(
         if opcional and not await quiere_el_opcional(sesion, envio.usuario_id, envio.plantilla):
             return ResultadoCiclo.OMITIDO_POR_PREFERENCIA
         tomada = await _tomar(sesion, envio)
+        if not isinstance(tomada, ResultadoCiclo) and await destino_rebotado(sesion, envio.destinatario):
+            # No reintentar en bucle (spec 2026-11-27-cobro, §4): a una dirección que rebotó no se le vuelve a escribir.
+            await sesion.execute(_POR_REBOTE, {"id": tomada[0]})
+            return ResultadoCiclo.FALLIDO
     if isinstance(tomada, ResultadoCiclo):
         return tomada
     envio_id, intentos = tomada
