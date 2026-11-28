@@ -85,6 +85,8 @@ async def test_los_id_de_ver_proveedores_no_respaldan_cifras_inventadas(monkeypa
     assert permitidas <= {str(n) for n in _cifras_legitimas(datos[0])}
     assert cifras_sin_respaldo("Pide 45 unidades.", datos, []) == ["45"]
     assert cifras_sin_respaldo("Pide 45 unidades.", [{"orden_id": str(uuid4()), "texto": f"id {uuid4()}"}], []) == ["45"]
+    citado = str(uuid4())
+    assert cifras_sin_respaldo(f"El id es {citado}.", [{"proveedor_id": citado}], []) == []
 
 
 def _cifras_legitimas(salida: dict[str, Any]) -> list[int]:

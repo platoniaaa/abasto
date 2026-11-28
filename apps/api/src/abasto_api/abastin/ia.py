@@ -189,7 +189,8 @@ def cifras_sin_respaldo(texto: str, datos: Sequence[Any], mensajes: Sequence[dic
     for m in mensajes:
         if m.get("role") == "user" and isinstance(m.get("content"), str):
             permitidas |= cifras(m["content"])
-    return [t for t in _CIFRA.findall(texto) if not any(_comprobada(n, permitidas) for n in _a_numero(t))]
+    # Un id citado en la respuesta tampoco es una cifra: sus tramos de dígitos no se comprueban.
+    return [t for t in _CIFRA.findall(_UUID.sub(" ", texto)) if not any(_comprobada(n, permitidas) for n in _a_numero(t))]
 
 
 async def sin_interrupcion[T](corrutina: Coroutine[Any, Any, T]) -> T:
