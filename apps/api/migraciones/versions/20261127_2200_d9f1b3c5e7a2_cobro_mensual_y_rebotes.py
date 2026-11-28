@@ -105,7 +105,7 @@ def upgrade() -> None:
             CONSTRAINT ck_cobro_plan_codigo_valido CHECK (plan_codigo IN ('una_sucursal', 'pago', 'corporativo')),
             CONSTRAINT ck_cobro_periodo_primer_dia CHECK (extract(day FROM periodo) = 1),
             CONSTRAINT ck_cobro_monto_lista_positivo CHECK (monto_lista_clp >= 1),
-            CONSTRAINT ck_cobro_monto_no_negativo CHECK (monto_clp >= 0 AND monto_clp <= monto_lista_clp),
+            CONSTRAINT ck_cobro_monto_positivo CHECK (monto_clp >= 1 AND monto_clp <= monto_lista_clp),
             CONSTRAINT ck_cobro_montos_en_pesos CHECK (monto_clp = round(monto_clp) AND monto_lista_clp = round(monto_lista_clp)),
             CONSTRAINT ck_cobro_descuento_rango CHECK (descuento_pct BETWEEN 0 AND 100),
             CONSTRAINT ck_cobro_vence_posterior CHECK (vence_el >= periodo),

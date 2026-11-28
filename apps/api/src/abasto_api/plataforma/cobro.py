@@ -120,15 +120,23 @@ def monto_de_empresa(
 ) -> tuple[int, int] | None:
     """`(monto de lista, monto con descuento)` en pesos, o `None` si a esa empresa no se le cobra.
 
-    Manda el `precio_acordado_clp` de la empresa si lo tiene; si no, el de su plan. Cero o nulo: no se cobra.
+    Primero el plan: si su monto en `montos_clp` es nulo o 0, ese plan **no se cobra**, aunque la empresa tenga un precio
+    acordado (así encender el cobro de un plan no le cobra sin querer a los clientes de otro). Con el plan encendido, manda el
+    `precio_acordado_clp` de la empresa si lo tiene (0 = un piloto, no se cobra); si no, el monto del plan. Si el descuento
+    deja el monto en $0, tampoco se cobra: nunca se emite un cobro de $0.
     """
     if not cfg.encendido or plan_codigo not in PLANES_COBRABLES:
         return None
-    lista = int(precio_acordado_clp) if precio_acordado_clp is not None else cfg.montos_clp.get(plan_codigo)
-    if lista is None or lista <= 0:
+    del_plan = cfg.montos_clp.get(plan_codigo)
+    if del_plan is None or del_plan <= 0:
         return None
-    neto = (Decimal(lista) * (Decimal(100) - cfg.descuento_pct) / Decimal(100)).quantize(Decimal(1), ROUND_HALF_UP)
-    return lista, int(neto)
+    lista = int(precio_acordado_clp) if precio_acordado_clp is not None else del_plan
+    if lista <= 0:
+        return None
+    neto = int((Decimal(lista) * (Decimal(100) - cfg.descuento_pct) / Decimal(100)).quantize(Decimal(1), ROUND_HALF_UP))
+    if neto <= 0:
+        return None
+    return lista, neto
 
 
 def estado_mora(vence_el: date, hoy: date, cfg: ConfiguracionCobro) -> str:
@@ -181,9 +189,42 @@ async def revision(sesion: AsyncSession) -> int:
     )
 
 
+_CONTRATADOS_EN_UF = text(
+    """
+    SELECT p.codigo AS plan_codigo, s.condiciones ->> 'mensual_uf' AS mensual_uf,
+           coalesce((s.condiciones ->> 'iva_incluido')::boolean, false) AS iva_incluido, count(*) AS empresas
+      FROM abasto.plan_asignado pa
+      JOIN abasto.plan p ON p.id = pa.plan_id
+      JOIN abasto.empresa e ON e.id = pa.empresa_id
+      LEFT JOIN abasto.solicitud_plan_pago s ON s.id = pa.solicitud_plan_pago_id
+     WHERE pa.hasta IS NULL AND e.estado = 'activa' AND pa.forma_cobro = 'transferencia' AND pa.precio_acordado_clp IS NULL
+       AND p.codigo = ANY(CAST(:planes AS text[]))
+     GROUP BY 1, 2, 3
+     ORDER BY 1, 2
+    """
+)
+
+
 async def vista(sesion: AsyncSession) -> dict[str, Any]:
+    """La configuración y, para que el fundador decida el monto con eso a la vista, cuántas empresas sin precio acordado en
+    pesos aceptaron al contratar un precio en UF del catálogo (decisión del 27-11-2026: el cobro mensual usa los montos en pesos
+    de esta configuración, no la UF de lo contratado; ver la especificación §1)."""
     cfg = await configuracion(sesion)
-    return {"configuracion": cfg.como_valor(), "encendido": cfg.encendido, "revision": await revision(sesion)}
+    contratados = [
+        {
+            "plan_codigo": f.plan_codigo,
+            "mensual_uf": None if f.mensual_uf is None else float(f.mensual_uf),
+            "iva_incluido": bool(f.iva_incluido),
+            "empresas": int(f.empresas),
+        }
+        for f in await sesion.execute(_CONTRATADOS_EN_UF, {"planes": list(PLANES_COBRABLES)})
+    ]
+    return {
+        "configuracion": cfg.como_valor(),
+        "encendido": cfg.encendido,
+        "revision": await revision(sesion),
+        "contratados_en_uf": contratados,
+    }
 
 
 def _entero(dato: object, campo: str, minimo: int, maximo: int, *, nulo: bool = False) -> int | None:
@@ -274,6 +315,7 @@ _CANDIDATA = text(
       JOIN abasto.plan p ON p.id = pa.plan_id
       JOIN abasto.empresa e ON e.id = pa.empresa_id
      WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL AND e.estado = 'activa'
+       AND pa.forma_cobro = 'transferencia'
        AND p.codigo = ANY(CAST(:planes AS text[]))
        AND pa.desde < (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
        AND NOT EXISTS (
@@ -371,11 +413,30 @@ _ORDEN_DE_ESTADO: Final = {"por_pagar": 0, "vencido": 1, "en_mora": 2}
 
 
 def resumen(lista: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """El estado del cobro de la empresa: el peor de sus pendientes; `None` sin pendientes."""
+    """El estado del cobro de la empresa: el peor de sus pendientes; `None` sin pendientes.
+
+    `total_clp` suma todo lo pendiente (la tabla de Plan y soporte). La franja de pago atrasado usa `atrasado`.
+    """
     if not lista:
         return None
     peor = max(lista, key=lambda c: (_ORDEN_DE_ESTADO[c["estado_mora"]], c["periodo"]))
     return {"estado": peor["estado_mora"], "pendientes": lista, "total_clp": sum(c["monto_clp"] for c in lista)}
+
+
+def atrasado(lista: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """La franja «Tienes un pago atrasado de $X del mes de …»: suma **solo** los cobros vencidos o en mora (uno que todavía no
+    vence no está atrasado) y nombra el más antiguo. `None` si nada está atrasado."""
+    vencidos = [c for c in lista if c["estado_mora"] in ESTADOS_ATRASADOS]
+    if not vencidos:
+        return None
+    peor = max(vencidos, key=lambda c: (_ORDEN_DE_ESTADO[c["estado_mora"]], c["periodo"]))
+    primero = min(vencidos, key=lambda c: c["periodo"])
+    return {
+        "estado": peor["estado_mora"],
+        "total_clp": sum(c["monto_clp"] for c in vencidos),
+        "mes": primero["mes"],
+        "vence_el": primero["vence_el"],
+    }
 
 
 # ---------------------------------------------------------------- panel del fundador (contexto de plataforma)

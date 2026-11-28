@@ -154,9 +154,11 @@ _SOLICITUDES = """
            s.contacto_telefono, s.sucursales_estimadas, s.fecha_llamada, s.notas_cliente, s.notas, s.motivo_descarte,
            s.creado_en, s.estado_cambiado_en, s.periodicidad, s.condiciones, s.transferencia_confirmar_antes_de,
            s.transferencia_confirmada_en,
-           (s.estado = 'activo' AND s.transferencia_confirmar_antes_de IS NOT NULL AND s.transferencia_confirmada_en IS NULL)
+           (s.estado IN ('activo', 'cancelada') AND s.transferencia_confirmar_antes_de IS NOT NULL
+            AND s.transferencia_confirmada_en IS NULL)
                AS transferencia_pendiente,
-           (s.estado = 'activo' AND s.transferencia_confirmada_en IS NULL AND s.transferencia_confirmar_antes_de < now())
+           (s.estado IN ('activo', 'cancelada') AND s.transferencia_confirmada_en IS NULL
+            AND s.transferencia_confirmar_antes_de < now())
                AS transferencia_atrasada,
            (current_date - (s.estado_cambiado_en AT TIME ZONE 'America/Santiago')::date)
            AS dias_en_estado, s.revision
@@ -621,9 +623,13 @@ async def extender_prueba_de(sesion: AsyncSession, empresa_id: UUID, dias: int, 
 
 
 async def confirmar_transferencia(sesion: AsyncSession, solicitud_id: UUID, usuario_id: UUID) -> RowMapping:
-    """El fundador confirma que llegó la transferencia de una contratación directa."""
+    """El fundador confirma que llegó la transferencia de una contratación directa.
+
+    También si el cliente canceló con la transferencia todavía por confirmar (spec 2026-11-27-cobro, §3): esa deuda no se pierde,
+    y si el pago llega el fundador lo registra igual.
+    """
     fila = await _solicitud(sesion, solicitud_id)
-    if fila["estado"] != "activo" or fila["transferencia_confirmar_antes_de"] is None or fila["transferencia_confirmada_en"]:
+    if not _con_transferencia_por_confirmar(fila):
         raise ErrorAbasto(
             CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta contratación no tiene una transferencia por confirmar."
         )
@@ -642,6 +648,46 @@ async def confirmar_transferencia(sesion: AsyncSession, solicitud_id: UUID, usua
         {"id": solicitud_id, "transferencia_confirmada": False},
         {"id": solicitud_id, "transferencia_confirmada": True},
         {"empresa_id": str(fila["empresa_id"])},
+        sin_empresa=True,
+    )
+    return fila
+
+
+def _con_transferencia_por_confirmar(fila: RowMapping) -> bool:
+    return (
+        fila["estado"] in ("activo", "cancelada")
+        and fila["transferencia_confirmar_antes_de"] is not None
+        and not fila["transferencia_confirmada_en"]
+    )
+
+
+async def anular_transferencia(sesion: AsyncSession, solicitud_id: UUID, motivo: str) -> RowMapping:
+    """El fundador da por anulada la primera transferencia de una contratación que el cliente **canceló** sin pagarla
+    (spec 2026-11-27-cobro, §3): deja de estar por confirmar y de contarse como atrasada. No se borra nada; el plazo que tenía y
+    el motivo quedan en la auditoría y en `condiciones.transferencia_anulada_en`. Con la contratación activa no se anula: para
+    eso están «Corregir el monto» o el cambio a factura."""
+    fila = await _solicitud(sesion, solicitud_id)
+    if fila["estado"] != "cancelada" or not _con_transferencia_por_confirmar(fila):
+        raise ErrorAbasto(
+            CodigoError.TRANSICION_NO_PERMITIDA,
+            mensaje="Solo se anula la transferencia por confirmar de una contratación que el cliente canceló.",
+        )
+    await sesion.execute(
+        text(
+            "UPDATE abasto.solicitud_plan_pago SET transferencia_confirmar_antes_de = NULL, "
+            "condiciones = coalesce(condiciones, '{}'::jsonb) || jsonb_build_object('transferencia_anulada_en', now(), "
+            "'transferencia_anulada_motivo', CAST(:m AS text)) WHERE id = :id"
+        ),
+        {"m": motivo, "id": solicitud_id},
+    )
+    await registrar_auditoria(
+        sesion,
+        Accion.EMPRESA_CONDICIONES_CAMBIADAS,
+        "solicitud_plan_pago",
+        solicitud_id,
+        {"id": solicitud_id, "transferencia_confirmar_antes_de": fila["transferencia_confirmar_antes_de"].isoformat()},
+        {"id": solicitud_id, "transferencia_confirmar_antes_de": None, "transferencia_anulada": True},
+        {"empresa_id": str(fila["empresa_id"]), "motivo": motivo},
         sin_empresa=True,
     )
     return fila
@@ -752,7 +798,7 @@ async def transferencias_atrasadas(sesion: AsyncSession) -> int:
         (
             await sesion.execute(
                 text(
-                    "SELECT count(*) FROM abasto.solicitud_plan_pago WHERE estado = 'activo' "
+                    "SELECT count(*) FROM abasto.solicitud_plan_pago WHERE estado IN ('activo', 'cancelada') "
                     "AND transferencia_confirmada_en IS NULL AND transferencia_confirmar_antes_de < now()"
                 )
             )

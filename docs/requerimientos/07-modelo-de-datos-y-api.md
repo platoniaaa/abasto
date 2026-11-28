@@ -950,7 +950,7 @@ emite el trabajo diario solo si el fundador configuró un monto (`configuracion_
 | `plan_codigo` | `text` | no | `una_sucursal`, `pago`, `corporativo` |
 | `monto_lista_clp` | `monto_clp` | no | ≥ 1, en pesos enteros, antes del descuento |
 | `descuento_pct` | `numeric(5,2)` | no | 0 a 100 |
-| `monto_clp` | `monto_clp` | no | ≥ 0 y ≤ `monto_lista_clp`, en pesos enteros, neto (+ IVA) |
+| `monto_clp` | `monto_clp` | no | ≥ 1 y ≤ `monto_lista_clp` (nunca un cobro de $0), en pesos enteros, neto (+ IVA) |
 | `vence_el` | `date` | no | ≥ `periodo` |
 | `estado` | `text` | no | `pendiente`, `pagado`, `anulado` |
 | `pagado_en`, `anulado_en` | `timestamptz` | sí | CHECK coherentes con `estado` |

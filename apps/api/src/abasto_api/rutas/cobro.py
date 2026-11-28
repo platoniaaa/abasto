@@ -66,17 +66,8 @@ async def avisos_del_plan(solicitud: Request) -> dict[str, Any]:
     """La franja de todas las pantallas: un pago atrasado (solo con el cobro encendido) y los correos que rebotaron."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         cfg = await cobro.configuracion(sesion)
-        estado = cobro.resumen(await cobro.pendientes(sesion, cobro.hoy_en_santiago())) if cfg.encendido else None
+        atrasado = cobro.atrasado(await cobro.pendientes(sesion, cobro.hoy_en_santiago())) if cfg.encendido else None
         rebotados = await rebotes.recientes(sesion)
-    atrasado = None
-    if estado is not None and estado["estado"] in cobro.ESTADOS_ATRASADOS:
-        peor = estado["pendientes"][0]
-        atrasado = {
-            "estado": estado["estado"],
-            "total_clp": estado["total_clp"],
-            "mes": peor["mes"],
-            "vence_el": peor["vence_el"],
-        }
     return {"cobro": atrasado, "correos_rebotados": rebotados}
 
 

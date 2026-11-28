@@ -564,6 +564,29 @@ async def confirmar_transferencia(
     )
 
 
+class AnularTransferencia(ModeloEntrada):
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+@enrutador.post(
+    "/solicitudes_plan_pago/{solicitud_id}/anular_transferencia",
+    status_code=204,
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR),
+)
+async def anular_transferencia(
+    solicitud: Request,
+    solicitud_id: UUID,
+    cuerpo: AnularTransferencia,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_idem)],
+) -> None:
+    """El cliente canceló sin pagar la primera transferencia: el fundador la anula (spec 2026-11-27-cobro, §3). Auditado; no
+    se le avisa al cliente ni se borra nada."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
+        await panel.anular_transferencia(sesion, solicitud_id, cuerpo.motivo.strip())
+
+
 class CorregirTransferencia(ModeloEntrada):
     precio_acordado_clp: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=0)]
     puesta_en_marcha_uf: Annotated[Decimal, Field(ge=0, le=1000, decimal_places=4)] | None = None

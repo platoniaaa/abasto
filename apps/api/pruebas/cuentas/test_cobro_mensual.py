@@ -6,6 +6,7 @@ y vuelve a Gratis sin perder nada. Datos sintéticos (`@abasto.test`).
 """
 
 import asyncio
+import json
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -66,9 +67,12 @@ def _premium(cuentas: Any, correo: str = "ana@abasto.test", nombre: str = "Ferre
     ana = cuentas.persona(correo, "Ana Prueba")
     empresa = cuentas.empresa(ana, nombre)
     cuentas.cambiar_plan(empresa, "pago")  # desde hace 40 días: antes del primer día del mes
-    # Como una contratación directa: sin precio acordado en pesos (el alta en Gratis deja 0, que es «no se cobra»).
+    # Como una contratación directa: por transferencia y sin precio acordado en pesos (el alta en Gratis deja 0, que es «no se
+    # cobra»).
     cuentas.ejecutar(
-        "UPDATE abasto.plan_asignado SET precio_acordado_clp = NULL WHERE empresa_id = %(e)s AND hasta IS NULL", e=empresa
+        "UPDATE abasto.plan_asignado SET precio_acordado_clp = NULL, forma_cobro = 'transferencia' "
+        "WHERE empresa_id = %(e)s AND hasta IS NULL",
+        e=empresa,
     )
     return ana, empresa
 
@@ -107,6 +111,14 @@ def test_reglas_de_configuracion_monto_y_mora() -> None:
     assert cobro.monto_de_empresa(cfg, "pago", 120000) == (120000, 108000)  # el precio acordado manda
     assert cobro.monto_de_empresa(cfg, "pago", 0) is None  # un piloto en 0 no se cobra
     assert cobro.monto_de_empresa(cfg, "gratis", None) is None
+    # Un plan sin monto no se cobra aunque la empresa tenga un precio acordado (no se le cobra sin querer a otro plan).
+    assert cobro.monto_de_empresa(cfg, "corporativo", 80000) is None
+    plan_en_cero = cobro.desde_valor({"montos_clp": {"pago": 0, "una_sucursal": 1000}, "primer_periodo": "2026-12"})
+    assert cobro.monto_de_empresa(plan_en_cero, "pago", 80000) is None
+    # Un descuento de 100 % deja el monto en $0: no se emite un cobro de $0.
+    sin_costo = cobro.desde_valor({"montos_clp": {"pago": 50000}, "descuento_pct": 100, "primer_periodo": "2026-12"})
+    assert cobro.monto_de_empresa(sin_costo, "pago", None) is None
+    assert cobro.monto_de_empresa(sin_costo, "pago", 120000) is None
     vence = date(2026, 12, 11)
     cfg30 = cobro.desde_valor({"montos_clp": {"pago": 1}, "dias_aviso_suspension": 30, "primer_periodo": "2026-12"})
     assert [cobro.estado_mora(vence, d, cfg30) for d in (date(2026, 12, 11), date(2026, 12, 12))] == ["por_pagar", "vencido"]
@@ -114,6 +126,30 @@ def test_reglas_de_configuracion_monto_y_mora() -> None:
     assert cobro.estado_mora(vence, date(2027, 1, 10), cfg30) == "para_suspender"
     assert cobro.referencia(UUID("12345678-0000-0000-0000-000000000000")) == "AB-12345678"
     assert cobro.nombre_del_mes(date(2026, 12, 1)) == "diciembre de 2026"
+
+
+def _pendiente(mes: int, estado: str) -> dict[str, Any]:
+    periodo = date(2026, mes, 1)
+    return {
+        "periodo": periodo,
+        "mes": cobro.nombre_del_mes(periodo),
+        "monto_clp": 45000,
+        "vence_el": periodo,
+        "estado_mora": estado,
+    }
+
+
+def test_la_franja_suma_solo_lo_atrasado() -> None:
+    """Octubre en mora y noviembre todavía por pagar: la franja dice $45.000 atrasados (de octubre), no $90.000."""
+    lista = [_pendiente(10, "en_mora"), _pendiente(11, "por_pagar")]
+    franja = cobro.atrasado(lista)
+    assert franja is not None
+    assert (franja["estado"], franja["total_clp"], franja["mes"]) == ("en_mora", 45000, "octubre de 2026")
+    todo = cobro.resumen(lista)
+    assert todo is not None and todo["total_clp"] == 90000  # Plan y soporte muestra todo lo pendiente
+    assert cobro.atrasado([_pendiente(11, "por_pagar")]) is None
+    dos = cobro.atrasado([_pendiente(9, "vencido"), _pendiente(10, "en_mora"), _pendiente(11, "por_pagar")])
+    assert dos is not None and (dos["estado"], dos["total_clp"], dos["mes"]) == ("en_mora", 90000, "septiembre de 2026")
 
 
 # ---------------------------------------------------------------- apagado
@@ -240,10 +276,94 @@ def test_no_se_emite_a_quien_no_corresponde(cuentas: Any) -> None:
     )
     gratis_admin = cuentas.persona("g@abasto.test", "Gratis")
     gratis = cuentas.empresa(gratis_admin, "Gratis")
+    # Con factura no hay transferencia ni recordatorios (01 RF-PLAT-073.CA9).
+    factura_admin, factura = _premium(cuentas, "f@abasto.test", "Con factura")
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET forma_cobro = 'factura' WHERE empresa_id = %(e)s AND hasta IS NULL", e=factura
+    )
     _encender(cuentas)
     _diario(cuentas)
-    for empresa in (suspendida, nueva, piloto, gratis):
+    for empresa in (suspendida, nueva, piloto, gratis, factura):
         assert _cobros(cuentas, empresa) == [], empresa
+    assert not {"cobro_emitido", "cobro_atrasado"} & set(_plantillas(cuentas))
+    cab = cuentas.cabeceras(factura_admin, factura, con_clave=False)
+    assert cuentas.cliente.get("/api/v1/plan/avisos", headers=cab).json()["cobro"] is None
+
+
+@pytest.mark.bd
+def test_un_descuento_de_100_no_emite_un_cobro_de_cero(cuentas: Any) -> None:
+    ana, a = _premium(cuentas)
+    _encender(cuentas, descuento_pct=100)
+    _diario(cuentas)
+    assert _cobros(cuentas, a) == []
+    assert not {"cobro_emitido", "cobro_atrasado"} & set(_plantillas(cuentas))
+    cab = cuentas.cabeceras(ana, a, con_clave=False)
+    assert cuentas.cliente.get("/api/v1/plan/avisos", headers=cab).json()["cobro"] is None
+    # Y la base tampoco lo deja pasar.
+    plan_asignado = cuentas.valor("SELECT id FROM abasto.plan_asignado WHERE empresa_id = %(e)s AND hasta IS NULL", e=a)
+    with pytest.raises(Exception, match="ck_cobro_monto_positivo"):
+        cuentas.ejecutar(
+            "INSERT INTO abasto.cobro (empresa_id, plan_asignado_id, periodo, plan_codigo, monto_lista_clp, descuento_pct, "
+            "monto_clp, vence_el) VALUES (%(e)s, %(p)s, %(m)s, 'pago', 50000, 100, 0, %(m)s)",
+            e=a,
+            p=plan_asignado,
+            m=MES,
+        )
+
+
+@pytest.mark.bd
+def test_un_plan_sin_monto_no_se_cobra_aunque_tenga_precio_acordado(cuentas: Any) -> None:
+    _, a = _premium(cuentas)
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET precio_acordado_clp = 80000 WHERE empresa_id = %(e)s AND hasta IS NULL", e=a
+    )
+    _encender(cuentas, montos_clp={"una_sucursal": 1000, "pago": None, "corporativo": None})
+    _diario(cuentas)
+    assert _cobros(cuentas, a) == []
+    # Con el plan encendido, sí manda el precio acordado.
+    _encender(cuentas, montos_clp={"una_sucursal": None, "pago": 50000, "corporativo": None})
+    _diario(cuentas)
+    assert [(f[1], f[3]) for f in _cobros(cuentas, a)] == [(80000, 72000)]
+
+
+@pytest.mark.bd
+def test_la_franja_no_suma_lo_que_todavia_no_vence(cuentas: Any) -> None:
+    ana, a = _premium(cuentas)
+    _encender(cuentas)
+    _diario(cuentas)  # el cobro de este mes, por pagar
+    anterior = (MES - timedelta(days=1)).replace(day=1)
+    cuentas.ejecutar(  # el del mes anterior, en mora
+        "INSERT INTO abasto.cobro (empresa_id, plan_asignado_id, periodo, plan_codigo, monto_lista_clp, descuento_pct, "
+        "monto_clp, vence_el) SELECT empresa_id, plan_asignado_id, %(p)s, plan_codigo, monto_lista_clp, descuento_pct, "
+        "monto_clp, %(v)s FROM abasto.cobro WHERE empresa_id = %(e)s",
+        p=anterior,
+        v=HOY - timedelta(days=20),
+        e=a,
+    )
+    cab = cuentas.cabeceras(ana, a, con_clave=False)
+    franja = cuentas.cliente.get("/api/v1/plan/avisos", headers=cab).json()["cobro"]
+    assert (franja["estado"], franja["total_clp"], franja["mes"]) == ("en_mora", 45000, cobro.nombre_del_mes(anterior))
+    assert cuentas.cliente.get("/api/v1/plan", headers=cab).json()["cobro_mensual"]["total_clp"] == 90000
+
+
+@pytest.mark.bd
+def test_el_fundador_ve_el_precio_en_uf_que_aceptaron_al_contratar(cuentas: Any) -> None:
+    fundador = cuentas.persona("fundador.uf@abasto.test", "Fundador", super_admin=True)
+    _, a = _premium(cuentas)
+    solicitud = cuentas.valor(
+        "INSERT INTO abasto.solicitud_plan_pago (empresa_id, estado, origen, plan_codigo, contacto_nombre, contacto_correo, "
+        "activada_en, condiciones) VALUES (%(e)s, 'activo', 'desde_abasto', 'pago', 'Ana Prueba', 'ana@abasto.test', now(), "
+        "CAST(%(c)s AS jsonb)) RETURNING id",
+        e=a,
+        c=json.dumps({"mensual_uf": 2.5, "iva_incluido": False}),
+    )
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET solicitud_plan_pago_id = %(s)s WHERE empresa_id = %(e)s AND hasta IS NULL",
+        s=solicitud,
+        e=a,
+    )
+    vista = cuentas.cliente.get("/api/v1/plataforma/cobro", headers=cuentas.cabeceras(fundador)).json()
+    assert {"plan_codigo": "pago", "mensual_uf": 2.5, "iva_incluido": False, "empresas": 1} in vista["contratados_en_uf"]
 
 
 @pytest.mark.bd
@@ -320,6 +440,84 @@ def test_el_cliente_cancela_y_vuelve_a_gratis_sin_perder_datos(cuentas: Any) -> 
     # Ya en Gratis no hay nada que cancelar.
     otra = cuentas.cliente.post("/api/v1/plan/cancelar", json={}, headers=cuentas.cabeceras(ana, a))
     assert otra.status_code == 409
+
+
+def _rev_solicitud(cuentas: Any, solicitud: UUID) -> dict[str, str]:
+    return {"If-Match": f'"{cuentas.valor("SELECT revision FROM abasto.solicitud_plan_pago WHERE id = %(i)s", i=solicitud)}"'}
+
+
+def _contratacion(cuentas: Any, empresa: UUID, activada_hace: str, vence_en: str) -> UUID:
+    """Una contratación directa activa con la primera transferencia sin confirmar."""
+    solicitud: UUID = cuentas.valor(
+        "INSERT INTO abasto.solicitud_plan_pago (empresa_id, estado, origen, plan_codigo, contacto_nombre, contacto_correo, "
+        "activada_en, transferencia_confirmar_antes_de) VALUES (%(e)s, 'activo', 'desde_abasto', 'pago', 'Ana Prueba', "
+        "'ana@abasto.test', now() - CAST(%(a)s AS interval), now() + CAST(%(v)s AS interval)) RETURNING id",
+        e=empresa,
+        a=activada_hace,
+        v=vence_en,
+    )
+    return solicitud
+
+
+def _cancela_sin_pagar(cuentas: Any) -> tuple[Any, UUID, UUID, Any]:
+    """El cliente cancela con la primera transferencia vencida sin confirmar."""
+    fundador = cuentas.persona("fundador.cancela@abasto.test", "Fundador", super_admin=True)
+    ana, a = _premium(cuentas)
+    solicitud = _contratacion(cuentas, a, "10 days", "-1 day")
+    assert cuentas.cliente.post("/api/v1/plan/cancelar", json={}, headers=cuentas.cabeceras(ana, a)).status_code == 200
+    return fundador, a, solicitud, ana
+
+
+def _anular(cuentas: Any, fundador: Any, solicitud: UUID, cuerpo: dict[str, Any]) -> Any:
+    ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud}/anular_transferencia"
+    return cuentas.cliente.post(ruta, json=cuerpo, headers={**cuentas.cabeceras(fundador), **_rev_solicitud(cuentas, solicitud)})
+
+
+@pytest.mark.bd
+def test_si_cancela_con_la_transferencia_por_confirmar_el_fundador_la_registra(cuentas: Any) -> None:
+    fundador, _, solicitud, _ = _cancela_sin_pagar(cuentas)
+    cab_f = cuentas.cabeceras(fundador)
+    lista = cuentas.cliente.get("/api/v1/plataforma/solicitudes_plan_pago", headers=cab_f).json()
+    fila = next(s for s in lista if s["id"] == str(solicitud))
+    assert (fila["estado"], fila["transferencia_pendiente"], fila["transferencia_atrasada"]) == ("cancelada", True, True)
+    assert cuentas.cliente.get("/api/v1/plataforma/avisos_contratacion", headers=cab_f).json()["transferencias_atrasadas"] >= 1
+    ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud}/confirmar_transferencia"
+    r = cuentas.cliente.post(ruta, headers={**cab_f, **_rev_solicitud(cuentas, solicitud)})
+    assert r.status_code == 204, r.text
+    assert cuentas.fila(
+        "SELECT estado, transferencia_confirmada_en IS NOT NULL FROM abasto.solicitud_plan_pago WHERE id = %(i)s", i=solicitud
+    ) == ("cancelada", True)
+    # Ya confirmada, no se anula.
+    assert _anular(cuentas, fundador, solicitud, {"motivo": "No pagó"}).status_code == 409
+
+
+@pytest.mark.bd
+def test_si_cancela_sin_pagar_el_fundador_anula_la_transferencia_auditada(cuentas: Any) -> None:
+    fundador, a, solicitud, ana = _cancela_sin_pagar(cuentas)
+    ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud}/anular_transferencia"
+    # Solo el fundador, y con motivo.
+    assert cuentas.cliente.post(ruta, json={"motivo": "No pagó"}, headers=cuentas.cabeceras(ana, a)).status_code == 403
+    assert _anular(cuentas, fundador, solicitud, {}).status_code == 422
+    r = _anular(cuentas, fundador, solicitud, {"motivo": "Canceló sin pagar"})
+    assert r.status_code == 204, r.text
+    lista = cuentas.cliente.get("/api/v1/plataforma/solicitudes_plan_pago", headers=cuentas.cabeceras(fundador)).json()
+    fila = next(s for s in lista if s["id"] == str(solicitud))
+    assert fila["transferencia_pendiente"] is False and not fila["transferencia_atrasada"]
+    assert fila["condiciones"]["transferencia_anulada_motivo"] == "Canceló sin pagar"
+    auditada = cuentas.valor(
+        "SELECT count(*) FROM abasto.auditoria WHERE entidad_id = %(i)s AND accion = 'empresa.condiciones_cambiadas' "
+        "AND detalle ->> 'motivo' = 'Canceló sin pagar'",
+        i=solicitud,
+    )
+    assert auditada == 1
+
+
+@pytest.mark.bd
+def test_con_la_contratacion_activa_no_se_anula_la_transferencia(cuentas: Any) -> None:
+    fundador = cuentas.persona("fundador.activa@abasto.test", "Fundador", super_admin=True)
+    _, a = _premium(cuentas)
+    solicitud = _contratacion(cuentas, a, "0 days", "5 days")
+    assert _anular(cuentas, fundador, solicitud, {"motivo": "Error"}).status_code == 409
 
 
 @pytest.mark.bd

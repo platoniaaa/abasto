@@ -151,7 +151,7 @@ class Cobro(BloqueEmpresa, BloqueAutoriaEditable, Base):
         CheckConstraint("plan_codigo IN ('una_sucursal', 'pago', 'corporativo')", name="plan_codigo_valido"),
         CheckConstraint("extract(day FROM periodo) = 1", name="periodo_primer_dia"),
         CheckConstraint("monto_lista_clp >= 1", name="monto_lista_positivo"),
-        CheckConstraint("monto_clp >= 0 AND monto_clp <= monto_lista_clp", name="monto_no_negativo"),
+        CheckConstraint("monto_clp >= 1 AND monto_clp <= monto_lista_clp", name="monto_positivo"),
         CheckConstraint("monto_clp = round(monto_clp) AND monto_lista_clp = round(monto_lista_clp)", name="montos_en_pesos"),
         CheckConstraint("descuento_pct BETWEEN 0 AND 100", name="descuento_rango"),
         CheckConstraint("vence_el >= periodo", name="vence_posterior"),

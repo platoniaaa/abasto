@@ -330,7 +330,7 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
 
 
 _PLAN_DE_PAGO = text(
-    "SELECT p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "SELECT p.codigo, pa.forma_cobro FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
     "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
 )
 
@@ -338,11 +338,17 @@ _PLAN_DE_PAGO = text(
 async def envios_de_cobro(
     sesion: AsyncSession, empresa_id: UUID, nombre_empresa: str, admins: Sequence[Persona], web: str, hoy: date
 ) -> list[EnvioCiclo]:
-    """Aviso del cobro del mes y de su atraso (spec 2026-11-27-cobro, §2). Nada con el cobro apagado ni a una empresa que ya
-    no está en un plan de pago (canceló): lo pendiente queda para el fundador, sin recordatorios."""
+    """Aviso del cobro del mes y de su atraso (spec 2026-11-27-cobro, §2). Nada con el cobro apagado, ni a una empresa que ya
+    no está en un plan de pago (canceló), ni a una que paga con factura (01 RF-PLAT-073.CA9: sin transferencia ni
+    recordatorios): lo pendiente queda para el fundador."""
     cfg = await cobro.configuracion(sesion)
-    plan = (await sesion.execute(_PLAN_DE_PAGO)).scalar()
-    if not cfg.encendido or plan not in cobro.PLANES_COBRABLES:
+    vigente = (await sesion.execute(_PLAN_DE_PAGO)).first()
+    if (
+        not cfg.encendido
+        or vigente is None
+        or vigente.codigo not in cobro.PLANES_COBRABLES
+        or vigente.forma_cobro != "transferencia"
+    ):
         return []
     envios: list[EnvioCiclo] = []
     for c in await cobro.pendientes(sesion, hoy):
@@ -379,7 +385,8 @@ _CIFRAS_FUNDADOR = text(
              WHERE limite_alcanzado_mes = to_char(now() AT TIME ZONE 'America/Santiago', 'YYYY-MM'))
                AS empresas_en_limite,
            (SELECT count(*) FROM abasto.solicitud_plan_pago
-             WHERE estado = 'activo' AND transferencia_confirmar_antes_de IS NOT NULL AND transferencia_confirmada_en IS NULL)
+             WHERE estado IN ('activo', 'cancelada') AND transferencia_confirmar_antes_de IS NOT NULL
+               AND transferencia_confirmada_en IS NULL)
                AS pagos_pendientes,
            (SELECT count(*) FROM abasto.alerta_plataforma WHERE estado = 'abierta') AS alertas_abiertas
     """
