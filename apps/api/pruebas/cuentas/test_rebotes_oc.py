@@ -202,6 +202,9 @@ def test_el_tercer_rebote_de_40_pausa_el_correo_de_oc_y_el_super_admin_lo_reanud
     assert trabajador.mensajes() == []
     assert _orden(cuentas, cab, uno["id"])["orden"]["correo_estado"] == "fallido"
 
+    ficha = cuentas.cliente.get(f"/api/v1/plataforma/empresas/{empresa}", headers=cuentas.cabeceras(fundador, con_clave=False))
+    assert ficha.status_code == 200 and ficha.json()["empresa"]["correo_oc_pausado_en"] is not None
+
     # Solo el super-admin reanuda; queda auditado y la alerta, atendida.
     reanudar = f"/api/v1/plataforma/empresas/{empresa}/reanudar_correo_oc"
     assert cuentas.cliente.post(reanudar, json={}, headers=cab).status_code == 403

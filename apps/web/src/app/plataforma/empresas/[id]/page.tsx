@@ -24,6 +24,7 @@ import {
   pedirAcceso,
   programarBorradoEmpresa,
   reactivarEmpresa,
+  reanudarCorreoOc,
   registrarContactoDirecto,
   suspenderEmpresa,
   terminarAcceso,
@@ -386,6 +387,23 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
             <button className="btn peq" type="submit">
               Reactivar la empresa
             </button>
+          </form>
+        )}
+        {e.correo_oc_pausado_en && (
+          <form className="form-grid" action={reanudarCorreoOc.bind(null, id)} aria-label="Reanudar el envío de OC por correo">
+            <p className="sin-margen">
+              El envío de OC por correo está pausado desde el {fechaHora(e.correo_oc_pausado_en)} por rebotes o quejas. La empresa
+              puede descargar sus OC y enviarlas por su cuenta.
+            </p>
+            <div className="campo">
+              <label htmlFor="rc-n">Nota (opcional)</label>
+              <input id="rc-n" name="nota" maxLength={300} />
+            </div>
+            <div>
+              <button className="btn peq" type="submit">
+                Reanudar el envío de OC por correo
+              </button>
+            </div>
           </form>
         )}
       </section>

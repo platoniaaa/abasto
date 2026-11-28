@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
+import { TEXTO_CORREO_REBOTADO, avisoCorreoOc } from "../../../lib/correo_oc";
 import { clp, num } from "../../../lib/flujo";
 import { textoBotonAprobar } from "../../../lib/planes";
 import { planIncluye, puedo } from "../../../lib/rol";
@@ -109,6 +110,7 @@ function TarjetaPropuesta({ p, permisos }: { p: Propuesta; permisos: Permisos })
         <span className={`chip ${espera ? "neutro" : "amarillo"}`}>{ESTADOS[p.estado]}</span>
       </div>
       {p.estado === "aprobada" && p.correo_estado === "pendiente" && <Aviso variante="info">La estoy enviando al proveedor…</Aviso>}
+      {avisoCorreoOc(p.estado, p.correo_estado) && <Aviso variante="atencion">Correo rebotado. {TEXTO_CORREO_REBOTADO}</Aviso>}
       {p.estado === "aprobada" && p.correo_estado === "fallido" && <Aviso variante="error">No pude enviar el correo. La OC sigue aprobada: intenta de nuevo o envíala por otro medio.</Aviso>}
       {p.estado === "aprobada" && p.canal_pedido === "portal" && (
         <Aviso variante="atencion">Carga este pedido en el portal de {p.proveedor}. En la OC están el Excel, el CSV y el botón «Ya lo cargué».</Aviso>
