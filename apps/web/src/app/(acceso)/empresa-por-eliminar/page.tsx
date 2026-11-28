@@ -89,6 +89,11 @@ export default async function EmpresaPorEliminar({ searchParams }: { searchParam
           <Descargar segundaClave={sesion.segundaClave} volver={RUTA} />
         </>
       )}
+      {s.datos.terminos_pendientes && (
+        <p className="mb">
+          <Link href="/aceptar-terminos">Volver a los términos</Link>
+        </p>
+      )}
       <form action={salir}>
         <button className="btn sec2" type="submit">
           Cerrar sesión

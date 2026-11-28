@@ -38,7 +38,8 @@ export type SesionApi = {
     cupos?: Cupo[];
   } | null;
   empresa_sugerida_id: string | null;
-  empresas: { empresa_id: string; nombre_fantasia: string }[];
+  /** Las empresas con membresía activa; `estado` y `rol` siempre vienen de la API (opcionales para los dobles de prueba). */
+  empresas: { empresa_id: string; nombre_fantasia: string; estado?: "activa" | "suspendida" | "por_eliminar"; rol?: string }[];
   terminos_pendientes: boolean;
   terminos_version_vigente: string;
 };
