@@ -331,7 +331,9 @@ async def _leer_temporadas(sesion: AsyncSession, lectura: Lectura) -> dict[str, 
         factor: float | None = None
         if marca.meses is not None:
             try:
-                meses, factor = leer_meses(marca.meses, calendario)
+                leida = leer_meses(marca.meses, calendario)
+                meses = tuple(sorted({*leida.meses, *(f.mes for f in calendario if f.nombre in leida.fechas)}))
+                factor = leida.factor
             except ValueError as error:
                 texto = str(error)
                 lectura.errores.append(

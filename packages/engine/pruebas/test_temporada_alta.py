@@ -4,6 +4,8 @@ Comprar antes de la fecha especial y no sobrecomprar después; medido con 12 mes
 para que Abastín pregunte. Calendario sin feriados (lunes a viernes) para que cada día hábil venda lo mismo.
 """
 
+import math
+import random
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
@@ -13,7 +15,15 @@ import pytest
 from abasto_motor.calendario import Calendario
 from abasto_motor.demanda import HistoriaDia
 from abasto_motor.motor import Entrada, Item, Proveedor, calcular
-from abasto_motor.temporada_alta import FECHAS_ESPECIALES_CHILE, FechaEspecial, fechas_por_mes, leer_meses
+from abasto_motor.temporada_alta import (
+    FECHAS_ESPECIALES_CHILE,
+    SEMANA_SANTA,
+    FechaEspecial,
+    Marca,
+    fechas_por_mes,
+    leer_meses,
+    pascua,
+)
 
 CAL = Calendario()
 INICIO = date(2024, 11, 1)
@@ -31,13 +41,19 @@ def _ventas(hasta: date, base: float, fuertes: dict[int, float], desde: date = I
 
 
 def _fila(
-    d: date, *, fuertes: dict[int, float] | None = None, desde: date = INICIO, base: float = 2.0, **campos: object
+    d: date,
+    *,
+    fuertes: dict[int, float] | None = None,
+    desde: date = INICIO,
+    base: float = 2.0,
+    fechas: tuple[FechaEspecial, ...] = FECHAS_ESPECIALES_CHILE,
+    **campos: object,
 ) -> dict[str, Any]:
     historia = HistoriaDia(ventas_base=_ventas(d, base, fuertes if fuertes is not None else {9: 6.0}, desde))
     item = Item("p", "s", "PIP-1", historia, 0.0, proveedor_id="v", multiplo=1, moq=1, costo=1000.0)
     item = replace(item, **campos)  # type: ignore[arg-type]
     prov = Proveedor("v", "Viña del Valle", plazo_declarado_dias_corridos=14)
-    (f,) = calcular(Entrada(d, [item], {"v": prov}, {"s": CAL}, desde))
+    (f,) = calcular(Entrada(d, [item], {"v": prov}, {"s": CAL}, desde, fechas_especiales=fechas))
     return f
 
 
@@ -116,9 +132,117 @@ def test_calendario_de_chile_y_lectura_de_meses() -> None:
     por_mes = fechas_por_mes(FECHAS_ESPECIALES_CHILE)
     assert por_mes[9] == ("Fiestas Patrias",)
     propias = (*FECHAS_ESPECIALES_CHILE, FechaEspecial("Aniversario de la comuna", 11))
-    assert leer_meses("sep, Diciembre", propias) == ((9, 12), None)
-    assert leer_meses("fiestas patrias x2", propias) == ((9,), 2.0)
-    assert leer_meses("Aniversario de la comuna (x 1,5)", propias) == ((11,), 1.5)
-    assert leer_meses("9 y 12", propias) == ((9, 12), None)
+    assert leer_meses("sep, Diciembre", propias) == Marca((9, 12), (), None)
+    # Una fecha queda como fecha (con el nombre del calendario), para que siga al calendario si la empresa la mueve.
+    assert leer_meses("fiestas patrias x2", propias) == Marca((), ("Fiestas Patrias",), 2.0)
+    assert leer_meses("Aniversario de la comuna (x 1,5)", propias) == Marca((), ("Aniversario de la comuna",), 1.5)
+    assert leer_meses("9 y 12, navidad y año nuevo", propias) == Marca((9, 12), ("Navidad y Año Nuevo",), None)
     with pytest.raises(ValueError, match="carnaval"):
         leer_meses("carnaval", propias)
+
+
+def test_declarado_menor_que_el_alza_real_no_compra_mas_que_sin_marcar() -> None:
+    # Hallazgo 27-11: parte en marzo de 2026, D = 20-10-2026, septiembre vende 4 veces la base y declaró x1,5.
+    d, desde = date(2026, 10, 20), date(2026, 3, 2)
+    sin = _fila(d, desde=desde, fuertes={9: 8.0})
+    con = _fila(d, desde=desde, fuertes={9: 8.0}, meses_alta=(9,), factor_alta_declarado=1.5)
+    assert con["dd"] <= sin["dd"]
+    assert con["sugerido"] <= sin["sugerido"]
+    # Septiembre ya se vio: se saca el alza que se vio (4 veces), no la declarada.
+    (mes,) = con["temporada_alta"]["aplicados"]
+    assert mes["descuento"] == pytest.approx(4.0)
+    assert con["dd"] == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize("veces", [6, 10])
+def test_el_tope_no_limita_lo_que_se_descuenta_despues(veces: int) -> None:
+    # Hallazgo 27-11: con septiembre x6 o x10 marcado, después del peak la DD base vuelve a la normal (2), no queda inflada.
+    d = date(2026, 10, 20)
+    sin = _fila(d, fuertes={9: 2.0 * veces})
+    con = _fila(d, fuertes={9: 2.0 * veces}, meses_alta=(9,))
+    (mes,) = con["temporada_alta"]["aplicados"]
+    assert mes["factor"] == pytest.approx(4.0)  # para comprar antes, con tope
+    assert mes["descuento"] == pytest.approx(veces)  # para no sobrecomprar después, sin tope
+    assert con["temporada_alta"]["dd_base"] == pytest.approx(2.0)
+    assert con["sugerido"] < sin["sugerido"]
+
+
+def _poisson(r: random.Random, lam: float) -> int:
+    limite, k, prod = math.exp(-lam), 0, 1.0
+    while True:
+        prod *= r.random()
+        if prod <= limite:
+            return k
+        k += 1
+
+
+def _items_poisson(r: random.Random, n: int, tasa: float, hasta: date, desde: date, alza: dict[int, float]) -> list[Item]:
+    salida = []
+    for i in range(n):
+        ventas: dict[date, float] = {}
+        d = desde
+        while d <= hasta:
+            if CAL.es_habil(d) and (q := _poisson(r, tasa * alza.get(d.month, 1.0))):
+                ventas[d] = float(q)
+            d += timedelta(days=1)
+        salida.append(Item(f"p{i}", "s", f"C{i}", HistoriaDia(ventas_base=ventas), 0.0, proveedor_id="v", costo=1000.0))
+    return salida
+
+
+def _candidatos(items: list[Item], d: date, desde: date) -> int:
+    prov = Proveedor("v", "Viña del Valle", plazo_declarado_dias_corridos=14)
+    filas = calcular(Entrada(d, items, {"v": prov}, {"s": CAL}, desde))
+    return sum("TEMPORADA_ALTA_CANDIDATA" in f["banderas"] for f in filas)
+
+
+def test_venta_plana_de_poco_movimiento_no_queda_como_candidata() -> None:
+    # Hallazgo 27-11: con venta Poisson plana (sin temporada) salían candidatos 17 a 55 de 60 productos por nivel.
+    r = random.Random(20261127)
+    d, desde = date(2026, 8, 20), date(2024, 10, 1)
+    falsos = sum(_candidatos(_items_poisson(r, 40, tasa, d, desde, {}), d, desde) for tasa in (0.05, 0.2, 0.5, 1.0, 3.0))
+    assert falsos <= 2  # de 200
+    # Un alza de verdad (septiembre x2 con una venta al día) sí se pregunta en la mayoría.
+    assert _candidatos(_items_poisson(r, 40, 1.0, d, desde, {9: 2.0}), d, desde) >= 20
+
+
+def test_mes_marcado_con_alza_de_puro_ruido_no_se_aplica() -> None:
+    # Poca venta: unas 3 unidades en septiembre contra unas 2 de un mes normal no bastan para comprar de más antes.
+    f = _fila(date(2026, 8, 20), base=0.1, fuertes={9: 0.15}, meses_alta=(9,))
+    assert not f["temporada_alta"]["aplicados"]
+    assert "TEMPORADA_ALTA_NO_VALIDADA" in f["banderas"]
+
+
+def test_semana_santa_cae_en_el_mes_de_su_viernes_santo() -> None:
+    assert pascua(2026) == date(2026, 4, 5)
+    assert pascua(2027) == date(2027, 3, 28)
+    semana_santa = next(f for f in FECHAS_ESPECIALES_CHILE if f.nombre == "Semana Santa")
+    assert semana_santa.movil == SEMANA_SANTA
+    assert (semana_santa.mes_en(2026), semana_santa.mes_en(2027)) == (4, 3)
+    assert fechas_por_mes(FECHAS_ESPECIALES_CHILE, date(2027, 1, 15))[3] == ("Vuelta a clases", "Semana Santa")
+
+
+def test_producto_marcado_semana_santa_se_compra_antes_de_marzo_de_2027() -> None:
+    # Medido con abril de 2026 (la Semana Santa de ese año) y aplicado a marzo de 2027 (la de 2027).
+    f = _fila(date(2027, 2, 22), fuertes={4: 6.0}, desde=date(2025, 1, 1), fechas_alta=("Semana Santa",))
+    alta = f["temporada_alta"]
+    (mes,) = alta["aplicados"]
+    assert (mes["mes"], mes["fechas"], mes["fuente"]) == (3, ["Semana Santa"], "medido")
+    assert alta["meses_en_pedido"] == [3]
+    assert alta["dd_base"] == pytest.approx(2.0)  # abril de 2026 no infla la base
+    assert f["dd"] > alta["dd_base"]
+
+
+def test_una_fecha_marcada_sigue_al_calendario_de_la_empresa() -> None:
+    # Declarado (menos de 12 meses): «Aniversario» en noviembre; si la empresa lo mueve a septiembre, se compra antes de
+    # septiembre. Si la fecha ya no está en el calendario, no cuenta.
+    d, desde = date(2026, 8, 20), date(2026, 3, 2)
+    noviembre = (*FECHAS_ESPECIALES_CHILE, FechaEspecial("Aniversario", 11))
+    septiembre = (*FECHAS_ESPECIALES_CHILE, FechaEspecial("Aniversario", 9))
+    campos: dict[str, Any] = {"fechas_alta": ("aniversario",), "factor_alta_declarado": 2.0}
+    antes = _fila(d, desde=desde, fuertes={}, fechas=noviembre, **campos)
+    despues = _fila(d, desde=desde, fuertes={}, fechas=septiembre, **campos)
+    assert [m["mes"] for m in antes["temporada_alta"]["aplicados"]] == [11]
+    assert [m["mes"] for m in despues["temporada_alta"]["aplicados"]] == [9]
+    assert despues["temporada_alta"]["meses_en_pedido"] == [9]
+    assert despues["dd"] > antes["dd"]
+    assert _fila(d, desde=desde, fuertes={}, **campos)["temporada_alta"] is None
