@@ -282,6 +282,30 @@ def test_venta_plana_que_varia_entre_meses_no_queda_como_candidata() -> None:
     assert _aplicados(_items_dispersos(r, 40, 3.0, d, desde, {9: 3.0}, sd_mes=0.3), d, desde, 9) >= 34
 
 
+def _candidatos_mes(items: list[Item], d: date, desde: date, mes: int) -> int:
+    prov = Proveedor("v", "Viña del Valle", plazo_declarado_dias_corridos=14)
+    filas = calcular(Entrada(d, items, {"v": prov}, {"s": CAL}, desde))
+    return sum(bool(f["temporada_alta"]) and any(c["mes"] == mes for c in f["temporada_alta"]["candidatos"]) for f in filas)
+
+
+def test_dos_o_tres_alzas_sin_marcar_no_se_tapan_entre_si() -> None:
+    # Revisión del 28-11 (ronda 2): φ se medía con los otros meses normales, donde entraba la otra alza sin marcar; con
+    # septiembre x3 y diciembre x3 (Fiestas Patrias y Navidad) ninguno se preguntaba (0 de 40; con Poisson, 40 de 40).
+    r = random.Random(20261128)
+    d, desde = date(2026, 8, 20), date(2024, 10, 1)
+    dos = _items_poisson(r, 40, 3.0, d, desde, {9: 3.0, 12: 3.0})
+    assert _candidatos_mes(dos, d, desde, 9) >= 36
+    assert _candidatos_mes(dos, d, desde, 12) >= 36
+    tres = _items_poisson(r, 40, 3.0, d, desde, {9: 3.0, 12: 3.0, 1: 3.0})
+    assert min(_candidatos_mes(tres, d, desde, mes) for mes in (9, 12, 1)) >= 36
+    # Con variación entre meses también se ven (antes 0 a 1 de 40 con sd 0,15).
+    ruido = _items_dispersos(r, 40, 3.0, d, desde, {9: 3.0, 12: 3.0}, sd_mes=0.15)
+    assert _candidatos_mes(ruido, d, desde, 9) >= 20
+    assert _candidatos_mes(ruido, d, desde, 12) >= 20
+    # Marcado septiembre, se usa aunque diciembre también tenga su alza sin marcar.
+    assert _aplicados(dos, d, desde, 9) >= 38
+
+
 def test_semana_santa_cae_en_el_mes_de_su_viernes_santo() -> None:
     assert pascua(2026) == date(2026, 4, 5)
     assert pascua(2027) == date(2027, 3, 28)
