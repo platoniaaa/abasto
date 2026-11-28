@@ -27,6 +27,17 @@ from abasto_api.trabajos.vigilancia import Problema
 AHORA = datetime.now(UTC)
 
 
+@pytest.fixture(autouse=True)
+def _ahora_de_cada_prueba(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`AHORA` se toma al empezar cada prueba, no al importar el archivo.
+
+    Los latidos y los inicios se siembran relativos a `AHORA`, pero `get_stalled_jobs` los compara con el `now()` de la base: si
+    entre la recolección y la prueba pasan más de `TRABAJO_ATASCADO_MINUTOS` (la suite de la API en CI tarda más), el trabajador
+    "vivo" aparecería muerto.
+    """
+    monkeypatch.setitem(globals(), "AHORA", datetime.now(UTC))
+
+
 @dataclass
 class Mundo:
     app: procrastinate.App
