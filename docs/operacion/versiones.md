@@ -39,7 +39,7 @@ Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Pro
 | typescript | 7.0.2 | 08-07-2026 | 115 | Igual a 06. Resultado con Next 16.4.2 y typescript-eslint: ver abajo |
 | vitest | 5.0.5 | 15-10-2026 | 16 | Igual a 06 |
 | jsdom | 30.1.3 | 15-10-2026 | 16 | Ambiente DOM de las pruebas de Vitest. No está en la tabla de 06 |
-| eslint | 10.13.0 | 16-10-2026 | 15 | No está en la tabla de 06. Los complementos de eslint-config-next declaran compatibilidad hasta ESLint 9, y npm les resuelve la 9.39.5 (marcada como sin soporte) en la raíz; `eslint .` de la web corre con la 10.13.0, carga la configuración y detecta errores (comprobado con un error a propósito el 01-11-2026) |
+| eslint | 10.15.0 | 13-11-2026 | 15 | No está en la tabla de 06. Subida desde 10.13.0 el 28-11-2026 por GHSA-g3hv-75wg-m249 (ver «Segunda fijación»). Los complementos de eslint-config-next declaran compatibilidad hasta ESLint 9, y npm les resuelve la 9.39.5 (marcada como sin soporte) en la raíz; `eslint .` de la web corre con la 10.13.0, carga la configuración y detecta errores (comprobado con un error a propósito el 01-11-2026) |
 | eslint-config-next | 16.4.5 | 03-11-2026 | 15 | Misma versión que `next`. Trae typescript-eslint 8.71.2 (12-10-2026) y los complementos de React |
 | @types/node | 24.19.2 | 09-10-2026 | 22 | De la rama 24, como el runtime |
 | @types/react, @types/react-dom | 19.3.0 | 09-09-2026 | 52 | |
@@ -107,7 +107,7 @@ Segunda fijación: 2026-11-02 · corte 2026-10-19
 | @types/react | 19.3.0 | 09-09-2026 | 54 | |
 | @types/react-dom | 19.3.0 | 09-09-2026 | 54 | |
 | better-auth | 1.7.10 | 15-10-2026 | 18 | Nueva en B1. Identidad de la web (06 RF-SEG-009): plugins `organization`, `admin` y `jwt`, sin `twoFactor` (C3). Verificación de rutas: `apps/web/pruebas/rutas_better_auth_1.7.10.txt` |
-| eslint | 10.13.0 | 16-10-2026 | 17 | |
+| eslint | 10.15.0 | 13-11-2026 | 15 | Excepción de seguridad (28-11-2026): GHSA-3ppc-4f35-3m26, GHSA-23c5-xmqv-rm74, GHSA-7r86-cg39-jmmj y GHSA-g3hv-75wg-m249 en su `minimatch` 10; la 10.15.0 pasa a `minimatch` 11.0.8 (`@eslint/config-array` 0.23.6). Publicada después del corte; los días se cuentan al 28-11-2026. Verificado: `eslint .` de la web |
 | eslint-config-next | 16.4.5 | 03-11-2026 | 15 | Excepción de seguridad (18-11-2026): va con `next`, por GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8. Los días se cuentan al 18-11-2026 |
 | jsdom | 30.1.3 | 15-10-2026 | 18 | |
 | next | 16.4.5 | 03-11-2026 | 15 | Excepción de seguridad (18-11-2026): GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8, parchados en 16.4.5. Publicada después del corte; los días se cuentan al 18-11-2026 |

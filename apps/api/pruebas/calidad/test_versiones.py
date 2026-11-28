@@ -55,6 +55,7 @@ EXCEPCIONES_NPM: dict[str, tuple[str, str]] = {
     "next": ("16.4.5", "GHSA-mfr8-8qww-v76h"),
     "eslint-config-next": ("16.4.5", "GHSA-mfr8-8qww-v76h"),
     "@sentry/nextjs": ("11.12.0", "GHSA-3g3m-2fjr-6pw4"),
+    "eslint": ("10.15.0", "GHSA-g3hv-75wg-m249"),
 }
 
 
@@ -63,7 +64,9 @@ def test_excepciones_de_seguridad_npm_registradas_y_bloqueadas() -> None:
     bloqueo = json.loads((RAIZ_REPO / "package-lock.json").read_text(encoding="utf-8"))["packages"]
     versiones = (RAIZ_REPO / "docs/operacion/versiones.md").read_text(encoding="utf-8")
     for nombre, (version, aviso) in EXCEPCIONES_NPM.items():
-        assert bloqueo[f"node_modules/{nombre}"]["version"] == version, nombre
+        # La copia que usa la web: la de su workspace si npm la dejó ahí (eslint 10 junto a la 9 de eslint-config-next).
+        ruta = next(r for r in (f"apps/web/node_modules/{nombre}", f"node_modules/{nombre}") if r in bloqueo)
+        assert bloqueo[ruta]["version"] == version, nombre
         assert any(
             f"| {nombre} | {version} |" in linea and "Excepción de seguridad" in linea and aviso in linea
             for linea in versiones.splitlines()
