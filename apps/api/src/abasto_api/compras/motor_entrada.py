@@ -19,6 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
+from abasto_api.compras import fechas_especiales
 from abasto_motor.arbol import (
     MOTIVO_FUERA_DEL_PLAN,
     NO_COMPRAR,
@@ -187,6 +188,7 @@ async def leer_entrada(
                 """
                 SELECT p.id, p.es_critico, p.estado_ciclo_vida, p.es_estacional_declarado, p.es_fraccionable, p.es_kit_virtual,
                        p.es_importado, p.precio_venta_clp, p.venta_mensual_esperada, p.piso, p.vida_util_dias_corridos,
+                       p.meses_alta, p.factor_alta_declarado,
                        pp.factor, pp.unidad_compra, pp.costo_compra_clp, pp.moq, pp.multiplo, pv.moq_defecto, pv.multiplo_defecto
                   FROM abasto.producto p
                   LEFT JOIN abasto.producto_proveedor pp ON pp.producto_id = p.id AND pp.es_principal AND pp.eliminado_en IS NULL
@@ -242,6 +244,8 @@ async def leer_entrada(
                 es_fraccionable=bool(p and p.es_fraccionable),
                 es_importado=bool(p and p.es_importado),
                 es_estacional_declarado=bool(p and p.es_estacional_declarado),
+                meses_alta=tuple(p.meses_alta or ()) if p else (),
+                factor_alta_declarado=_f(p.factor_alta_declarado) if p else None,
                 venta_mensual_esperada=_f(p.venta_mensual_esperada) if p else None,
                 piso=_f(p.piso) if p else None,
                 vida_util_dias_corridos=p.vida_util_dias_corridos if p else None,
@@ -258,7 +262,10 @@ async def leer_entrada(
     parametros = parametros_propuestos if parametros_propuestos is not None else (None if vigente is None else vigente[1])
     if parametros is not None:
         configuracion = configuracion_desde(parametros, configuracion)
-    return Entrada(fecha_datos, items, proveedores, cals, limites.inicio, configuracion, nombres_sucursal=nombres)
+    return Entrada(
+        fecha_datos, items, proveedores, cals, limites.inicio, configuracion, nombres_sucursal=nombres,
+        fechas_especiales=await fechas_especiales.vigentes(sesion),
+    )  # fmt: skip
 
 
 async def configuracion_vigente(sesion: AsyncSession) -> tuple[int, dict[str, Any]] | None:

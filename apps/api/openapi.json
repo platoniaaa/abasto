@@ -1196,6 +1196,31 @@
         "title": "CambioConfiguracion",
         "type": "object"
       },
+      "CambioFechas": {
+        "additionalProperties": false,
+        "properties": {
+          "fechas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FechaEntrada"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechas"
+          }
+        },
+        "required": [
+          "fechas"
+        ],
+        "title": "CambioFechas",
+        "type": "object"
+      },
       "CambioProveedor": {
         "additionalProperties": false,
         "description": "Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional.",
@@ -4269,6 +4294,81 @@
           "texto"
         ],
         "title": "FaltanteSalida",
+        "type": "object"
+      },
+      "Fecha": {
+        "properties": {
+          "mes": {
+            "title": "Mes",
+            "type": "integer"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre",
+          "mes"
+        ],
+        "title": "Fecha",
+        "type": "object"
+      },
+      "FechaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "mes": {
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Mes",
+            "type": "integer"
+          },
+          "nombre": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre",
+          "mes"
+        ],
+        "title": "FechaEntrada",
+        "type": "object"
+      },
+      "FechasSalida": {
+        "properties": {
+          "chile": {
+            "items": {
+              "$ref": "#/components/schemas/Fecha"
+            },
+            "title": "Chile",
+            "type": "array"
+          },
+          "es_de_chile": {
+            "title": "Es De Chile",
+            "type": "boolean"
+          },
+          "fechas": {
+            "items": {
+              "$ref": "#/components/schemas/Fecha"
+            },
+            "title": "Fechas",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "fechas",
+          "es_de_chile",
+          "chile"
+        ],
+        "title": "FechasSalida",
         "type": "object"
       },
       "FichaProveedor": {
@@ -8830,10 +8930,28 @@
             "title": "Es Estacional Declarado",
             "type": "boolean"
           },
+          "factor_alta_declarado": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Alta Declarado"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "meses_alta": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Meses Alta",
+            "type": "array"
           },
           "revision": {
             "title": "Revision",
@@ -8845,7 +8963,9 @@
           "id",
           "codigo",
           "descripcion",
-          "es_estacional_declarado"
+          "es_estacional_declarado",
+          "meses_alta",
+          "factor_alta_declarado"
         ],
         "title": "ProductoSalida",
         "type": "object"
@@ -12474,15 +12594,52 @@
       },
       "abasto_api__compras__productos__CambioProducto": {
         "additionalProperties": false,
+        "description": "Lo que viene cambia; lo que no viene queda como estaba (al menos un campo).",
         "properties": {
           "es_estacional_declarado": {
-            "title": "Es Estacional Declarado",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Estacional Declarado"
+          },
+          "factor_alta_declarado": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 1.1,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Alta Declarado"
+          },
+          "meses_alta": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 12.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meses Alta"
           }
         },
-        "required": [
-          "es_estacional_declarado"
-        ],
         "title": "CambioProducto",
         "type": "object"
       },
@@ -15574,6 +15731,86 @@
           }
         },
         "summary": "Borrar Equivalencia",
+        "tags": [
+          "motor"
+        ]
+      }
+    },
+    "/api/v1/fechas-especiales": {
+      "get": {
+        "description": "Las fechas especiales con que calcula Abasto, si son las de Chile y las de Chile para volver a ellas.",
+        "operationId": "ver_api_v1_fechas_especiales_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FechasSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver",
+        "tags": [
+          "motor"
+        ]
+      },
+      "put": {
+        "description": "Reemplaza la lista entera; `fechas: null` vuelve al calendario de Chile. Se nota en el próximo cálculo.",
+        "operationId": "cambiar_api_v1_fechas_especiales_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioFechas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FechasSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambiar",
         "tags": [
           "motor"
         ]

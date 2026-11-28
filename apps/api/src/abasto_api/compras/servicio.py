@@ -14,15 +14,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
-from abasto_api.compras import hilos, motor_entrada, transito, traslados
+from abasto_api.compras import fechas_especiales, hilos, motor_entrada, transito, traslados
+from abasto_api.compras import productos as productos_temporada
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
-from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, TipoPlanilla, normalizar
+from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, MarcaTemporada, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos
 from abasto_motor.motor import calcular as calcular_motor
 from abasto_motor.red import numero as numero_motor
 from abasto_motor.reposicion import Parametros, dias_de_ventana
+from abasto_motor.temporada_alta import leer_meses
 
 MAX_ERRORES: Final = 200
 """Los errores que se devuelven; el total siempre se informa."""
@@ -259,6 +261,7 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
             lectura.errores.append(
                 ErrorFila(numero, "Proveedor", f"El proveedor {codigo} no existe. Sube primero la planilla de proveedores.")
             )
+    temporadas = await _leer_temporadas(sesion, lectura)
     if lectura.errores:
         return 0
     filas = [f for _, f in lectura.filas]
@@ -283,6 +286,7 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
     )
     await _marcas_de_producto(sesion, filas)
     ids = await _productos(sesion)
+    await _guardar_temporadas(sesion, {ids[c]: t for c, t in temporadas.items()})
     con_proveedor = [f for f in filas if f.get("proveedor") is not None]
     if con_proveedor:
         await sesion.execute(
@@ -311,6 +315,56 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
 
 
 _MARCAS: tuple[str, ...] = ("unidad", "critico", "estado", "vida_util", "fraccionable")
+
+
+async def _leer_temporadas(sesion: AsyncSession, lectura: Lectura) -> dict[str, dict[str, Any]]:
+    """Código → marca de temporada de las filas con la celda «Temporada» llena; los meses se leen con el calendario de la
+    empresa y lo que no se entiende es error de su fila (spec 2026-11-27-temporadas)."""
+    con_celda = [(n, f) for n, f in lectura.filas if f.get("temporada") is not None]
+    if not con_celda:
+        return {}
+    calendario = await fechas_especiales.vigentes(sesion)
+    salida: dict[str, dict[str, Any]] = {}
+    for numero, fila in con_celda:
+        marca: MarcaTemporada = fila["temporada"]
+        meses: tuple[int, ...] = ()
+        factor: float | None = None
+        if marca.meses is not None:
+            try:
+                meses, factor = leer_meses(marca.meses, calendario)
+            except ValueError as error:
+                texto = str(error)
+                lectura.errores.append(
+                    ErrorFila(numero, "Temporada", texto[0].upper() + texto[1:] + ". También vale Sí (solo en temporada) o No.")
+                )
+                continue
+        salida[_codigo(fila["codigo_producto"])] = {
+            "es_estacional_declarado": marca.estacional,
+            "meses_alta": list(meses),
+            "factor_alta_declarado": factor,
+        }
+    return salida
+
+
+async def _guardar_temporadas(sesion: AsyncSession, marcas: dict[UUID, dict[str, Any]]) -> None:
+    """Aplica la marca de temporada de la planilla y audita cada producto que cambia, con antes y después (02 RF-DAT-011.CA5)."""
+    if not marcas:
+        return
+    actuales = await sesion.execute(
+        text(
+            "SELECT id, es_estacional_declarado, meses_alta, factor_alta_declarado FROM abasto.producto"
+            " WHERE id = ANY(CAST(:ids AS uuid[]))"
+        ),
+        {"ids": list(marcas)},
+    )
+    for actual in actuales.mappings():
+        antes, despues = productos_temporada.diferencias(actual, marcas[actual["id"]])
+        if not despues:
+            continue
+        await productos_temporada.guardar_temporada(sesion, actual["id"], marcas[actual["id"]])
+        await registrar_auditoria(
+            sesion, AccionAuditada.PRODUCTO_TEMPORADA_CAMBIADA, "producto", actual["id"], antes, despues, {"origen": "planilla"}
+        )
 
 
 async def _marcas_de_producto(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
@@ -814,7 +868,7 @@ _INSERTAR_RESULTADO = text(
          clase_valor, patron_demanda, semaforo, es_referencial, paso_arbol, modo, variante, origen_politica, csl_objetivo,
          factor_seguridad, distribucion, quiebres_esperados_anio, fill_rate_estimado, sugerido_unidades_compra, factor_compra,
          unidad_compra, redondeo_aplicado, cantidad_relleno, motivos, banderas, explicacion_pasos, banda_historia,
-         historia_meses, historia_dias_corridos, semaforo_motivos, tope_aplicado, tope_unidades)
+         historia_meses, historia_dias_corridos, semaforo_motivos, tope_aplicado, tope_unidades, temporada_alta)
     VALUES (:corrida_id, :producto_id, :sucursal_id, :proveedor_id, :dd, :sigma, :plazo_dias, :stock_fisico, :transito, :posicion,
             :stock_seguridad, :punto_pedido, :nivel_objetivo, :q_bruta, :sugerido, :moq, :multiplo, :costo, :riesgo,
             :dias_para_agotar, :exceso, :motivo, CAST(:explicacion AS text[]),
@@ -823,7 +877,7 @@ _INSERTAR_RESULTADO = text(
             :factor_seguridad, :distribucion, :quiebres, :fill_rate, :sugerido_compra, :factor_compra, :unidad_compra,
             :redondeo_aplicado, :cantidad_relleno, CAST(:motivos AS text[]), CAST(:banderas AS text[]),
             CAST(:explicacion_pasos AS jsonb), :banda_historia, :historia_meses, :historia_dias,
-            CAST(:semaforo_motivos AS text[]), :tope_aplicado, :tope_unidades)
+            CAST(:semaforo_motivos AS text[]), :tope_aplicado, :tope_unidades, CAST(:temporada_alta AS jsonb))
     """
 )
 
@@ -1026,6 +1080,9 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros, *, espera
                 "semaforo_motivos": r.get("semaforo_motivos"),
                 "tope_aplicado": r.get("tope_aplicado"),
                 "tope_unidades": _d(r.get("tope_unidades")),
+                "temporada_alta": (
+                    None if not r.get("temporada_alta") else json.dumps(_json(r["temporada_alta"]), ensure_ascii=False)
+                ),
             }
         )
     await insertar_resultados(sesion, filas)

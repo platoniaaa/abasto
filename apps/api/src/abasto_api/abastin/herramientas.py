@@ -16,8 +16,12 @@ los 5 productos con más diferencia. La simulación la corre el motor (`compras.
 
 Lo que habrías ahorrado (confianza T6): `ver_ahorro` devuelve las cuatro partes de `compras.ahorro` (horas, días sin stock
 evitados, plata parada y costo de pedir), cada una con su fórmula y lo que falta. Es la única fuente de ahorros de Abastín.
+
+Temporadas (spec 2026-11-27-temporadas): `ver_preguntas_temporada` trae, tal cual, las preguntas que dejó el motor en la corrida
+vigente (meses fuertes candidatos, sin factor o que las ventas no muestran) y la próxima fecha especial del calendario.
 """
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
@@ -27,9 +31,20 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
-from abasto_api.compras import ahorro, comprador, indicadores, proveedor_confirma, seguimiento, servicio, simulacion
+from abasto_api.compras import (
+    ahorro,
+    comprador,
+    fechas_especiales,
+    indicadores,
+    proveedor_confirma,
+    seguimiento,
+    servicio,
+    simulacion,
+)
 from abasto_api.compras import proveedores as fichas
 from abasto_api.errores import ErrorAbasto
+from abasto_api.esquemas.tipos import ZONA_SANTIAGO
+from abasto_motor.clasificacion import NOMBRE_MES
 from abasto_motor.reposicion import TEXTO_MOTIVO
 
 MAX_FILAS: Final = 30
@@ -186,6 +201,17 @@ DEFINICIONES.append(
             "sin stock evitados y plata parada de menos en los últimos 3 meses (simulación), y lo que podría ahorrar al año "
             "pidiendo cada cuánto conviene. Cada parte trae su fórmula con números; si no tiene dato, trae texto_falta. Puede "
             "tardar unos segundos."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    }
+)
+DEFINICIONES.append(
+    {
+        "name": "ver_preguntas_temporada",
+        "description": (
+            "Las preguntas de temporada que dejó Abasto en el último cálculo, con su texto: productos que parecen vender más "
+            "en una fecha especial, meses fuertes marcados sin cuánto suben o que las ventas no muestran. Trae además la "
+            "próxima fecha especial del calendario de la empresa."
         ),
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     }
@@ -471,6 +497,35 @@ async def _ahorro(sesion: AsyncSession) -> dict[str, Any]:
     return ahorro.sin_calcular() if resultado is None else ahorro.salida(*resultado)
 
 
+async def _preguntas_temporada(sesion: AsyncSession) -> dict[str, Any]:
+    """Las preguntas del motor por producto (la primera sucursal que la trae) y la próxima fecha especial, en palabras."""
+    mes = datetime.now(ZONA_SANTIAGO).month
+    fechas = sorted(await fechas_especiales.vigentes(sesion), key=lambda f: ((f.mes - mes) % 12, f.nombre))
+    proxima = None if not fechas else f"La próxima fecha especial es {fechas[0].nombre}, en {NOMBRE_MES[fechas[0].mes - 1]}."
+    corrida = await servicio.corrida_vigente(sesion)
+    preguntas: list[dict[str, Any]] = []
+    if corrida is not None:
+        filas = await sesion.execute(
+            text(
+                """
+                SELECT DISTINCT ON (p.codigo) p.codigo, p.descripcion, r.temporada_alta -> 'preguntas' AS preguntas
+                  FROM abasto.resultado_motor r JOIN abasto.producto p ON p.id = r.producto_id
+                 WHERE r.corrida_id = :corrida AND jsonb_array_length(coalesce(r.temporada_alta -> 'preguntas', '[]')) > 0
+                 ORDER BY p.codigo, r.sucursal_id
+                 LIMIT :tope
+                """
+            ),
+            {"corrida": corrida.id, "tope": MAX_FILAS},
+        )
+        preguntas = [{"codigo": f.codigo, "descripcion": f.descripcion, "preguntas": list(f.preguntas)} for f in filas]
+    return {
+        "preguntas": preguntas,
+        "texto_proxima_fecha": proxima,
+        "como_marcar": "La persona marca los meses fuertes en «Temporada» del detalle del producto o en la columna Temporada "
+        "de la planilla de productos.",
+    }
+
+
 async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -> Any:
     """Corre una herramienta en la transacción que recibe. Un nombre desconocido devuelve un error, no una excepción."""
     await sesion.execute(text("SET TRANSACTION READ ONLY"))
@@ -492,6 +547,8 @@ async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -
         return await _prueba_con_el_pasado(sesion)
     if nombre == "ver_ahorro":
         return await _ahorro(sesion)
+    if nombre == "ver_preguntas_temporada":
+        return await _preguntas_temporada(sesion)
     if nombre not in ("ver_sugerencias", "explicar_producto"):
         return {"error": f"No existe la herramienta {nombre}."}
     filas = await _filas(sesion)

@@ -1292,6 +1292,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fechas-especiales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description Las fechas especiales con que calcula Abasto, si son las de Chile y las de Chile para volver a ellas.
+         */
+        get: operations["ver_api_v1_fechas_especiales_get"];
+        /**
+         * Cambiar
+         * @description Reemplaza la lista entera; `fechas: null` vuelve al calendario de Chile. Se nota en el próximo cálculo.
+         */
+        put: operations["cambiar_api_v1_fechas_especiales_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indicadores/tablero": {
         parameters: {
             query?: never;
@@ -4362,6 +4386,11 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** CambioFechas */
+        CambioFechas: {
+            /** Fechas */
+            fechas: components["schemas"]["FechaEntrada"][] | null;
+        };
         /**
          * CambioProveedor
          * @description Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional.
@@ -5395,6 +5424,31 @@ export interface components {
             importancia: "necesario" | "util";
             /** Texto */
             texto: string;
+        };
+        /** Fecha */
+        Fecha: {
+            /** Mes */
+            mes: number;
+            /** Nombre */
+            nombre: string;
+        };
+        /** FechaEntrada */
+        FechaEntrada: {
+            /** Mes */
+            mes: number;
+            /** Nombre */
+            nombre: string;
+        };
+        /** FechasSalida */
+        FechasSalida: {
+            /** Chile */
+            chile: components["schemas"]["Fecha"][];
+            /** Es De Chile */
+            es_de_chile: boolean;
+            /** Fechas */
+            fechas: components["schemas"]["Fecha"][];
+            /** Revision */
+            revision: number;
         };
         /** FichaProveedor */
         FichaProveedor: {
@@ -6841,11 +6895,15 @@ export interface components {
             descripcion: string | null;
             /** Es Estacional Declarado */
             es_estacional_declarado: boolean;
+            /** Factor Alta Declarado */
+            factor_alta_declarado: number | null;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Meses Alta */
+            meses_alta: number[];
             /** Revision */
             revision: number;
         };
@@ -8031,10 +8089,17 @@ export interface components {
             /** Pie */
             pie: string;
         };
-        /** CambioProducto */
+        /**
+         * CambioProducto
+         * @description Lo que viene cambia; lo que no viene queda como estaba (al menos un campo).
+         */
         abasto_api__compras__productos__CambioProducto: {
             /** Es Estacional Declarado */
-            es_estacional_declarado: boolean;
+            es_estacional_declarado?: boolean | null;
+            /** Factor Alta Declarado */
+            factor_alta_declarado?: number | string | null;
+            /** Meses Alta */
+            meses_alta?: number[] | null;
         };
         /** CambioProducto */
         abasto_api__compras__proveedores__CambioProducto: {
@@ -10138,6 +10203,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_api_v1_fechas_especiales_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FechasSalida"];
+                };
+            };
+        };
+    };
+    cambiar_api_v1_fechas_especiales_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioFechas"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FechasSalida"];
+                };
             };
             /** @description Validation Error */
             422: {
