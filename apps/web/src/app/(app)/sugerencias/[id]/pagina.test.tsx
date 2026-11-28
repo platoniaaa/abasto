@@ -49,7 +49,10 @@ const VISTA: VistaModelos = {
   leyenda: "Abasto sugiere, tú decides: nada se pide sin tu aprobación.",
 };
 
-const PRODUCTO = { id: "p1", codigo: "AR-1", descripcion: "Producto Uno", es_estacional_declarado: false, revision: 4 };
+const PRODUCTO = {
+  id: "p1", codigo: "AR-1", descripcion: "Producto Uno", es_estacional_declarado: false, meses_alta: [] as number[],
+  factor_alta_declarado: null as number | null, revision: 4,
+};
 
 async function pagina(detalle: Partial<Detalle>, busqueda: Record<string, string> = {}, producto = PRODUCTO): Promise<string> {
   llamarApi.mockImplementation(async (ruta: string) =>
@@ -133,6 +136,22 @@ describe("/sugerencias/[id]", () => {
     const declarado = await pagina({ ...DETALLE, sugerencia: { ...S, banderas: ["ESTACIONAL_NO_VALIDADO"] } }, {}, { ...PRODUCTO, es_estacional_declarado: true });
     expect(declarado).toContain("Lo marcaste como de temporada.");
     expect(declarado).toContain("Ya no es de temporada");
+  });
+
+  it("si el motor ve meses fuertes, pide marcarlos con cuántas veces más vende", async () => {
+    const html = await pagina({ ...DETALLE, sugerencia: { ...S, banderas: ["TEMPORADA_ALTA_CANDIDATA"] } });
+    expect(llamarApi).toHaveBeenCalledWith("/api/v1/productos/p1");
+    expect(html).toContain("Meses fuertes");
+    expect(html).toContain("Guardar meses fuertes");
+    expect(html).not.toContain("Sí, es de temporada");
+    const marcado = await pagina(
+      { ...DETALLE, sugerencia: { ...S, banderas: ["TEMPORADA_ALTA_DECLARADA"] } }, {},
+      { ...PRODUCTO, meses_alta: [9, 12], factor_alta_declarado: 2.5 },
+    );
+    expect(marcado).toContain("Lo marcaste con más venta en septiembre, diciembre.");
+    expect(marcado).toContain('value="2,5"');
+    expect(marcado).toContain('name="mes" checked="" value="9"');
+    expect(marcado).toContain('name="mes" value="8"');
   });
 
   it("sin la bandera o sin permiso no pregunta por la temporada", async () => {

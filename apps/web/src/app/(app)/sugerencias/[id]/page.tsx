@@ -5,7 +5,7 @@ import { llamarApi } from "../../../../lib/api";
 import { PieHistorial } from "../../../../componentes/app/PieHistorial";
 import { clp, num } from "../../../../lib/flujo";
 import { puedo } from "../../../../lib/rol";
-import { ajustar, marcarTemporada } from "../../acciones";
+import { ajustar, guardarMesesFuertes, marcarTemporada } from "../../acciones";
 import { BotonAbastin } from "../../PanelAbastin";
 import { ETIQUETA_BANDA, LEYENDA_APROBACION, type Sugerencia } from "../Lista";
 import { TablaModelos, type VistaModelos } from "../modelos/TablaModelos";
@@ -97,6 +97,8 @@ function Grafico({ ventas }: { ventas: Detalle["ventas"] }) {
 
 type Producto = components["schemas"]["ProductoSalida"];
 const BANDERAS_TEMPORADA = ["ESTACIONAL_CANDIDATO", "ESTACIONAL_NO_VALIDADO"];
+const BANDERAS_ALTA = ["TEMPORADA_ALTA_CANDIDATA", "TEMPORADA_ALTA_NO_VALIDADA", "TEMPORADA_ALTA_SIN_FACTOR", "TEMPORADA_ALTA_DECLARADA"];
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 /** La bandera ESTACIONAL_CANDIDATO pide confirmar la temporada; aquí la persona la marca o la quita. */
 function Temporada({ p, destino }: { p: Producto; destino: string }) {
@@ -107,6 +109,38 @@ function Temporada({ p, destino }: { p: Producto; destino: string }) {
       <p>{p.es_estacional_declarado ? "Lo marcaste como de temporada." : "Parece un producto de temporada: confírmalo."}</p>
       <form action={marcarTemporada.bind(null, p.id, p.revision, valor, destino)}>
         <button className={valor ? "btn" : "btn sec2"} type="submit">{valor ? "Sí, es de temporada" : "Ya no es de temporada"}</button>
+      </form>
+    </section>
+  );
+}
+
+/** Las banderas TEMPORADA_ALTA_* piden los meses en que vende más; Abasto compra antes y, cuando pasan, vuelve a lo normal. */
+function MesesFuertes({ p, destino }: { p: Producto; destino: string }) {
+  const marcados = p.meses_alta ?? [];
+  return (
+    <section className="tarjeta" aria-labelledby="d-meses-fuertes">
+      <h2 id="d-meses-fuertes">Meses fuertes</h2>
+      <p>
+        {marcados.length
+          ? `Lo marcaste con más venta en ${marcados.map((m) => MESES[m - 1]).join(", ")}.`
+          : "Marca los meses en que vende más que en un mes normal, por ejemplo septiembre por Fiestas Patrias."}{" "}
+        Abasto compra antes de esos meses y, cuando pasan, vuelve a lo normal para no comprar de más.
+      </p>
+      <form action={guardarMesesFuertes.bind(null, p.id, p.revision, destino)}>
+        <fieldset className="campo">
+          <legend>Meses en que vende más</legend>
+          {MESES.map((nombre, i) => (
+            <label key={nombre} className="opcion">
+              <input type="checkbox" name="mes" value={i + 1} defaultChecked={marcados.includes(i + 1)} /> {nombre}
+            </label>
+          ))}
+        </fieldset>
+        <div className="campo">
+          <label htmlFor="factor-alta">Cuántas veces más vende en esos meses (opcional)</label>
+          <input id="factor-alta" name="factor" type="text" inputMode="decimal" placeholder="Por ejemplo 2" defaultValue={p.factor_alta_declarado == null ? "" : p.factor_alta_declarado.toLocaleString("es-CL")} aria-describedby="factor-alta-ayuda" />
+          <p id="factor-alta-ayuda" className="sec">Con un año de ventas Abasto lo mide solo; mientras tanto usa lo que digas.</p>
+        </div>
+        <button className="btn" type="submit">Guardar meses fuertes</button>
       </form>
     </section>
   );
@@ -129,10 +163,10 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
     modelos === "1" && puedeCambiar && producto
       ? await llamarApi<VistaModelos>("/api/v1/modelos/vista_previa", { metodo: "POST", cuerpo: { alcance: "producto", producto_ids: [producto] } })
       : null;
+  const pideTemporada = s.banderas?.some((b) => BANDERAS_TEMPORADA.includes(b)) ?? false;
+  const pideMesesFuertes = s.banderas?.some((b) => BANDERAS_ALTA.includes(b)) ?? false;
   const temporada =
-    puedeEditarProducto && producto && s.banderas?.some((b) => BANDERAS_TEMPORADA.includes(b))
-      ? await llamarApi<Producto>(`/api/v1/productos/${producto}`)
-      : null;
+    puedeEditarProducto && producto && (pideTemporada || pideMesesFuertes) ? await llamarApi<Producto>(`/api/v1/productos/${producto}`) : null;
   const nombre = s.descripcion ?? s.codigo;
   const disponible = Math.max(0, s.stock_fisico ?? 0);
   const banda = s.banda_historia ? ETIQUETA_BANDA[s.banda_historia] : undefined;
@@ -215,7 +249,8 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
           )}
         </div>
         <div className="grid">
-          {temporada?.ok && <Temporada p={temporada.datos} destino={`/sugerencias/${s.id}`} />}
+          {temporada?.ok && pideTemporada && <Temporada p={temporada.datos} destino={`/sugerencias/${s.id}`} />}
+          {temporada?.ok && pideMesesFuertes && <MesesFuertes p={temporada.datos} destino={`/sugerencias/${s.id}`} />}
           <PorQue d={r.datos} />
           <section className="tarjeta" aria-labelledby="d-ventas">
             <h2 id="d-ventas">Venta de los últimos meses</h2>
