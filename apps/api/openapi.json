@@ -670,6 +670,22 @@
         "title": "AjusteEntrada",
         "type": "object"
       },
+      "Anular": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "Anular",
+        "type": "object"
+      },
       "AprobacionPreparada": {
         "description": "La tarjeta que deja `preparar_aprobacion`: la persona aprueba con el botón, no el modelo (05 RF-ABA-145).",
         "properties": {
@@ -1596,26 +1612,6 @@
         "title": "CanalSalida",
         "type": "object"
       },
-      "Cancelar": {
-        "additionalProperties": false,
-        "properties": {
-          "motivo": {
-            "anyOf": [
-              {
-                "maxLength": 300,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Motivo"
-          }
-        },
-        "title": "Cancelar",
-        "type": "object"
-      },
       "CancelarPanel": {
         "additionalProperties": false,
         "properties": {
@@ -2353,6 +2349,78 @@
           "ultima_en"
         ],
         "title": "ConfiguracionComprador",
+        "type": "object"
+      },
+      "ConfiguracionEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "descuento_pct": {
+            "default": 0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Descuento Pct",
+            "type": "number"
+          },
+          "dias_aviso_suspension": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Aviso Suspension"
+          },
+          "dias_mora": {
+            "default": 15,
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Dias Mora",
+            "type": "integer"
+          },
+          "dias_para_pagar": {
+            "default": 10,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Dias Para Pagar",
+            "type": "integer"
+          },
+          "montos_clp": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "una_sucursal",
+                "pago",
+                "corporativo"
+              ]
+            },
+            "title": "Montos Clp",
+            "type": "object"
+          },
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "montos_clp",
+          "motivo"
+        ],
+        "title": "ConfiguracionEntrada",
         "type": "object"
       },
       "ConfiguracionSalida": {
@@ -12570,6 +12638,45 @@
         "title": "Agendar",
         "type": "object"
       },
+      "abasto_api__rutas__agenda__Cancelar": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "title": "Cancelar",
+        "type": "object"
+      },
+      "abasto_api__rutas__cobro__Cancelar": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "title": "Cancelar",
+        "type": "object"
+      },
       "abasto_api__rutas__compras__EnvioEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -17501,6 +17608,92 @@
         ]
       }
     },
+    "/api/v1/plan/avisos": {
+      "get": {
+        "description": "La franja de todas las pantallas: un pago atrasado (solo con el cobro encendido) y los correos que rebotaron.",
+        "operationId": "avisos_del_plan_api_v1_plan_avisos_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Avisos Del Plan Api V1 Plan Avisos Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Avisos Del Plan",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
+    "/api/v1/plan/cancelar": {
+      "post": {
+        "description": "El cliente cancela su plan de pago y vuelve a Gratis sin perder datos (spec §3).",
+        "operationId": "cancelar_plan_api_v1_plan_cancelar_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/abasto_api__rutas__cobro__Cancelar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Cancelar Plan Api V1 Plan Cancelar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancelar Plan",
+        "tags": [
+          "plan_y_soporte"
+        ]
+      }
+    },
     "/api/v1/plataforma/accesos_soporte": {
       "get": {
         "operationId": "listar_accesos_api_v1_plataforma_accesos_soporte_get",
@@ -17790,6 +17983,294 @@
           }
         },
         "summary": "Avisos Contratacion",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/cobro": {
+      "get": {
+        "operationId": "ver_configuracion_api_v1_plataforma_cobro_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ver Configuracion Api V1 Plataforma Cobro Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Configuracion",
+        "tags": [
+          "plataforma"
+        ]
+      },
+      "put": {
+        "description": "Monto por plan, descuento y plazos: una fila nueva de `configuracion_plataforma`, auditada. Pide la segunda clave.",
+        "operationId": "guardar_configuracion_api_v1_plataforma_cobro_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfiguracionEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Guardar Configuracion Api V1 Plataforma Cobro Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Configuracion",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/cobros": {
+      "get": {
+        "operationId": "listar_cobros_api_v1_plataforma_cobros_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pendiente",
+                    "pagado",
+                    "anulado"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Listar Cobros Api V1 Plataforma Cobros Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Cobros",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/cobros/{cobro_id}/anular": {
+      "post": {
+        "operationId": "anular_api_v1_plataforma_cobros__cobro_id__anular_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cobro_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cobro Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Anular"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Anular",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/cobros/{cobro_id}/marcar_pagado": {
+      "post": {
+        "operationId": "marcar_pagado_api_v1_plataforma_cobros__cobro_id__marcar_pagado_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cobro_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cobro Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Marcar Pagado",
         "tags": [
           "plataforma"
         ]
@@ -21150,7 +21631,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Cancelar"
+                "$ref": "#/components/schemas/abasto_api__rutas__agenda__Cancelar"
               }
             }
           },
