@@ -12,15 +12,16 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from utiles_correo import REMITENTE
+from utiles_correo import REMITENTE, AdaptadorFalso
 
 from abasto_api.bd.adaptador import crear_motores, fabrica_de_bucle
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.correo.buzon import BuzonArchivos
+from abasto_api.correo.mensaje import MensajeCorreo
 from abasto_api.correo.opciones import OpcionesCorreo
 from abasto_api.correo.plantillas import ZONA_SANTIAGO
 from abasto_api.plataforma import cobro
-from abasto_api.trabajos.correos_ciclo import pasada_diaria
+from abasto_api.trabajos.correos_ciclo import ArgumentosEvento, ejecutar_evento, pasada_diaria
 
 OCHO = datetime.now(ZONA_SANTIAGO).replace(hour=8, minute=0, second=0, microsecond=0)
 HOY = OCHO.date()
@@ -468,6 +469,38 @@ def _cancela_sin_pagar(cuentas: Any) -> tuple[Any, UUID, UUID, Any]:
     return fundador, a, solicitud, ana
 
 
+def _pago_recibido(cuentas: Any, empresa: UUID, solicitud: UUID) -> list[MensajeCorreo]:
+    """Ejecuta el evento `pago_recibido` que encola la confirmación, como lo haría el trabajador, y devuelve lo que mandó."""
+    opciones = OpcionesCorreo(
+        ambiente="ci",
+        carpeta_buzon=cuentas.carpeta_buzon,
+        web_url_base="http://localhost:3000",
+        remitente=REMITENTE,
+        clave_proveedor=None,
+    )
+    argumentos = ArgumentosEvento(
+        v=1,
+        evento="pago_recibido",
+        empresa_id=empresa,
+        referencia_id=solicitud,
+        ocurrido_en=datetime.now(UTC),
+        traza_id="traza",
+    )
+    adaptador = AdaptadorFalso()
+
+    async def correr() -> None:
+        motores = crear_motores(cuentas.config, ClavesPlataforma.por_defecto())
+        try:
+            await ejecutar_evento(motores.trabajador, adaptador, opciones, argumentos, "t-pago")
+        finally:
+            await motores.api.dispose()
+            await motores.trabajador.dispose()
+
+    with asyncio.Runner(loop_factory=fabrica_de_bucle) as ejecutor:
+        ejecutor.run(correr())
+    return [m for m in adaptador.mensajes if m.plantilla == "pago_recibido"]
+
+
 def _anular(cuentas: Any, fundador: Any, solicitud: UUID, cuerpo: dict[str, Any]) -> Any:
     ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud}/anular_transferencia"
     return cuentas.cliente.post(ruta, json=cuerpo, headers={**cuentas.cabeceras(fundador), **_rev_solicitud(cuentas, solicitud)})
@@ -475,7 +508,7 @@ def _anular(cuentas: Any, fundador: Any, solicitud: UUID, cuerpo: dict[str, Any]
 
 @pytest.mark.bd
 def test_si_cancela_con_la_transferencia_por_confirmar_el_fundador_la_registra(cuentas: Any) -> None:
-    fundador, _, solicitud, _ = _cancela_sin_pagar(cuentas)
+    fundador, empresa, solicitud, _ = _cancela_sin_pagar(cuentas)
     cab_f = cuentas.cabeceras(fundador)
     lista = cuentas.cliente.get("/api/v1/plataforma/solicitudes_plan_pago", headers=cab_f).json()
     fila = next(s for s in lista if s["id"] == str(solicitud))
@@ -484,11 +517,37 @@ def test_si_cancela_con_la_transferencia_por_confirmar_el_fundador_la_registra(c
     ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud}/confirmar_transferencia"
     r = cuentas.cliente.post(ruta, headers={**cab_f, **_rev_solicitud(cuentas, solicitud)})
     assert r.status_code == 204, r.text
+    # La ruta encola `pago_recibido` para los Administradores: el correo no promete un plan vigente, la empresa ya está en Gratis.
+    mensajes = _pago_recibido(cuentas, empresa, solicitud)
+    assert [m.destinatario for m in mensajes] == ["ana@abasto.test"]
+    assert "vigente" not in mensajes[0].texto and "plan Gratis" in mensajes[0].texto
     assert cuentas.fila(
         "SELECT estado, transferencia_confirmada_en IS NOT NULL FROM abasto.solicitud_plan_pago WHERE id = %(i)s", i=solicitud
     ) == ("cancelada", True)
     # Ya confirmada, no se anula.
     assert _anular(cuentas, fundador, solicitud, {"motivo": "No pagó"}).status_code == 409
+
+
+@pytest.mark.bd
+def test_pago_recibido_de_la_cancelada_no_dice_gratis_si_volvio_a_contratar(cuentas: Any) -> None:
+    # La cancelada no cuenta como abierta: el cliente vuelve a contratar «1 sucursal» y después llega la transferencia vieja.
+    fundador, empresa, solicitud, ana = _cancela_sin_pagar(cuentas)
+    cuerpo = {
+        "plan_codigo": "una_sucursal",
+        "periodicidad": "mensual",
+        "contacto_nombre": "Ana Prueba",
+        "contacto_correo": "ana@abasto.test",
+    }
+    r = cuentas.cliente.post("/api/v1/solicitudes_plan_pago/contratar", json=cuerpo, headers=cuentas.cabeceras(ana, empresa))
+    assert r.status_code == 201, r.text
+    ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud}/confirmar_transferencia"
+    r = cuentas.cliente.post(ruta, headers={**cuentas.cabeceras(fundador), **_rev_solicitud(cuentas, solicitud)})
+    assert r.status_code == 204, r.text
+    mensajes = _pago_recibido(cuentas, empresa, solicitud)
+    assert [m.destinatario for m in mensajes] == ["ana@abasto.test"]
+    texto = mensajes[0].texto
+    assert "Gratis" not in texto and "vigente" not in texto
+    assert "cancelada" in texto and "plan 1 sucursal" in texto
 
 
 @pytest.mark.bd
