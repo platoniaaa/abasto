@@ -4415,7 +4415,8 @@
               "portal",
               "falta_portal",
               "portal_no_disponible",
-              "sin_envio_en_plan"
+              "sin_envio_en_plan",
+              "correo_pausado"
             ],
             "title": "Estado",
             "type": "string"
@@ -10431,6 +10432,26 @@
         "title": "QuitarEntrada",
         "type": "object"
       },
+      "ReanudarCorreoOc": {
+        "additionalProperties": false,
+        "description": "La nota que queda en la alerta atendida (opcional).",
+        "properties": {
+          "nota": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          }
+        },
+        "title": "ReanudarCorreoOc",
+        "type": "object"
+      },
       "RecepcionRegistrada": {
         "properties": {
           "estado": {
@@ -10901,7 +10922,8 @@
                   "portal",
                   "falta_portal",
                   "portal_no_disponible",
-                  "sin_envio_en_plan"
+                  "sin_envio_en_plan",
+                  "correo_pausado"
                 ],
                 "type": "string"
               },
@@ -20830,6 +20852,69 @@
           }
         },
         "summary": "Reactivar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/empresas/{empresa_id}/reanudar_correo_oc": {
+      "post": {
+        "description": "«Reanudar el envío de OC por correo» desde la alerta `correo_oc_pausado` (01 RF-ADM-030.CA2; 04 RF-COM-024.CA5).",
+        "operationId": "reanudar_correo_oc_api_v1_plataforma_empresas__empresa_id__reanudar_correo_oc_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "empresa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Empresa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReanudarCorreoOc"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reanudar Correo Oc",
         "tags": [
           "plataforma"
         ]

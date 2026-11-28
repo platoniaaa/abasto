@@ -25,6 +25,7 @@ from abasto_api.autenticacion.reautenticacion import detalle_reautenticacion, ex
 from abasto_api.canales import plantillas
 from abasto_api.canales.estado import ESTADO
 from abasto_api.canales.mensajeria import AMBIENTES_SIMULADOS
+from abasto_api.compras import rebotes_oc
 from abasto_api.controles import dependencias_de_plataforma
 from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea
 from abasto_api.empresas import eliminacion
@@ -715,6 +716,25 @@ async def reactivar(
         entidad="empresa",
         entidad_id=empresa_id,
     )
+
+
+class ReanudarCorreoOc(ModeloEntrada):
+    """La nota que queda en la alerta atendida (opcional)."""
+
+    nota: Annotated[str, Field(max_length=300)] | None = None
+
+
+@enrutador.post(
+    "/empresas/{empresa_id}/reanudar_correo_oc",
+    status_code=204,
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
+)
+async def reanudar_correo_oc(
+    solicitud: Request, empresa_id: UUID, cuerpo: ReanudarCorreoOc, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
+) -> None:
+    """«Reanudar el envío de OC por correo» desde la alerta `correo_oc_pausado` (01 RF-ADM-030.CA2; 04 RF-COM-024.CA5)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await rebotes_oc.reanudar(sesion, empresa_id, (cuerpo.nota or "").strip() or None)
 
 
 @enrutador.post(

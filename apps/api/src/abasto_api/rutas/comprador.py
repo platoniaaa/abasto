@@ -17,7 +17,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
-from abasto_api.compras import comprador, proveedor_confirma, seguimiento
+from abasto_api.compras import comprador, proveedor_confirma, rebotes_oc, seguimiento
 from abasto_api.compras import proveedores as fichas_proveedor
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -302,6 +302,7 @@ async def _responder_envio(solicitud: Request, identidad: ContextoSolicitud, env
         "falta_portal": TEXTO_FALTA_PORTAL,
         "portal_no_disponible": TEXTO_PORTAL_NO_DISPONIBLE,
         "sin_envio_en_plan": TEXTO_SIN_ENVIO_EN_PLAN,
+        "correo_pausado": rebotes_oc.TEXTO_PAUSA,
     }
     return EnvioSalida(estado=envio.estado, numero=numero, mensaje=textos[envio.estado].format(numero=numero))
 

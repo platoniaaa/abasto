@@ -23,6 +23,7 @@ class Accion(StrEnum):
     EMPRESA_BORRADO_CANCELADO = "empresa.borrado_cancelado"
     EMPRESA_ELIMINADA = "empresa.eliminada"
     EMPRESA_CORREO_OC_REANUDADO = "empresa.correo_oc_reanudado"
+    EMPRESA_CORREO_OC_PAUSADO = "empresa.correo_oc_pausado"
     SUCURSAL_CREADA = "sucursal.creada"
     SUCURSAL_ACTUALIZADA = "sucursal.actualizada"
     SUCURSAL_DESACTIVADA = "sucursal.desactivada"
@@ -85,6 +86,7 @@ class Accion(StrEnum):
     RECEPCION_REGISTRADA = "recepcion.registrada"
     ORDEN_COMPRA_ANULADA = "orden_compra.anulada"
     ORDEN_COMPRA_SEGUIMIENTO_ENVIADO = "orden_compra.seguimiento_enviado"
+    ORDEN_COMPRA_CORREO_REBOTADO = "orden_compra.correo_rebotado"
     TRASLADO_CREADO = "traslado.creado"
     TRASLADO_LINEA_CAMBIADA = "traslado.linea_cambiada"
     TRASLADO_APROBADO = "traslado.aprobado"
@@ -174,6 +176,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.EMPRESA_BORRADO_CANCELADO: "Canceló el borrado de la empresa",
     Accion.EMPRESA_ELIMINADA: "Eliminó la empresa",
     Accion.EMPRESA_CORREO_OC_REANUDADO: "Reanudó el envío de órdenes de compra por correo",
+    Accion.EMPRESA_CORREO_OC_PAUSADO: "Se pausó el envío de órdenes de compra por correo por rebotes o quejas",
     Accion.SUCURSAL_CREADA: "Creó la sucursal",
     Accion.SUCURSAL_ACTUALIZADA: "Actualizó la sucursal",
     Accion.SUCURSAL_DESACTIVADA: "Desactivó la sucursal",
@@ -238,6 +241,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.RECEPCION_REGISTRADA: "Registró una recepción",
     Accion.ORDEN_COMPRA_ANULADA: "Anuló una orden de compra",
     Accion.ORDEN_COMPRA_SEGUIMIENTO_ENVIADO: "Envió al proveedor el correo de seguimiento de una orden de compra atrasada",
+    Accion.ORDEN_COMPRA_CORREO_REBOTADO: "El correo de una orden de compra al proveedor rebotó",
     Accion.TRASLADO_CREADO: "Armó un traslado desde lo sugerido",
     Accion.TRASLADO_LINEA_CAMBIADA: "Cambió una línea de un traslado",
     Accion.TRASLADO_APROBADO: "Aprobó un traslado",
