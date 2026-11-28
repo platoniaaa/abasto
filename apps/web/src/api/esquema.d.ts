@@ -2667,6 +2667,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/tareas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Tareas
+         * @description Tareas automáticas: el latido del trabajador, cada tarea vigilada, la alerta `tarea_detenida` y las últimas cerradas.
+         */
+        get: operations["ver_tareas_api_v1_plataforma_tareas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/topes_ia": {
         parameters: {
             query?: never;
@@ -4227,6 +4247,41 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** AlertaAnterior */
+        AlertaAnterior: {
+            /**
+             * Abierta En
+             * Format: date-time
+             */
+            abierta_en: string;
+            /** Atendida En */
+            atendida_en: string | null;
+            /** Nota */
+            nota: string | null;
+            /** Ocurrencias */
+            ocurrencias: number;
+            /** Tareas */
+            tareas: string[];
+        };
+        /** AlertaDeTareas */
+        AlertaDeTareas: {
+            /**
+             * Abierta En
+             * Format: date-time
+             */
+            abierta_en: string;
+            /** Detenidas */
+            detenidas: components["schemas"]["TareaDetenida"][];
+            /** Ocurrencias */
+            ocurrencias: number;
+            /** Revisada En */
+            revisada_en: string | null;
+            /**
+             * Ultima Ocurrencia En
+             * Format: date-time
+             */
+            ultima_ocurrencia_en: string;
+        };
         /**
          * AnulacionEntrada
          * @description Anular una OC (04 RF-COM-019): motivo del catálogo de §3.0 y, solo si la persona lo aprueba, aviso al proveedor.
@@ -5451,6 +5506,15 @@ export interface components {
             activas: number;
             /** Esta */
             esta?: boolean | null;
+        };
+        /** EstadoTareas */
+        EstadoTareas: {
+            alerta: components["schemas"]["AlertaDeTareas"] | null;
+            /** Anteriores */
+            anteriores: components["schemas"]["AlertaAnterior"][];
+            /** Tareas */
+            tareas: components["schemas"]["TareaEnPanel"][];
+            trabajador: components["schemas"]["Trabajador"];
         };
         /** ExtenderPrueba */
         ExtenderPrueba: {
@@ -7802,6 +7866,38 @@ export interface components {
             /** Motivo Suspension Texto */
             motivo_suspension_texto?: string | null;
         };
+        /** TareaDetenida */
+        TareaDetenida: {
+            /** Desde */
+            desde: string | null;
+            /** Minutos */
+            minutos: number;
+            /** Motivo */
+            motivo: string;
+            /** Motivo Texto */
+            motivo_texto: string;
+            /** Tarea */
+            tarea: string;
+            /** Texto */
+            texto: string;
+        };
+        /** TareaEnPanel */
+        TareaEnPanel: {
+            /** Cada Minutos */
+            cada_minutos: number;
+            /** En Cola Desde */
+            en_cola_desde: string | null;
+            /** En Curso Desde */
+            en_curso_desde: string | null;
+            /** Nombre */
+            nombre: string;
+            /** Texto */
+            texto: string;
+            /** Ultima Falla En */
+            ultima_falla_en: string | null;
+            /** Ultimo Exito En */
+            ultimo_exito_en: string | null;
+        };
         /** TokenBaja */
         TokenBaja: {
             /** Token */
@@ -7907,6 +8003,13 @@ export interface components {
             productos: number;
             /** Sin Dato */
             sin_dato: number;
+        };
+        /** Trabajador */
+        Trabajador: {
+            /** Activo */
+            activo: boolean;
+            /** Latido En */
+            latido_en: string | null;
         };
         /** TrasladoDetalle */
         TrasladoDetalle: {
@@ -12807,6 +12910,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_tareas_api_v1_plataforma_tareas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoTareas"];
                 };
             };
         };

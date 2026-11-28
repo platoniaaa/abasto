@@ -670,6 +670,104 @@
         "title": "AjusteEntrada",
         "type": "object"
       },
+      "AlertaAnterior": {
+        "properties": {
+          "abierta_en": {
+            "format": "date-time",
+            "title": "Abierta En",
+            "type": "string"
+          },
+          "atendida_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atendida En"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
+          "ocurrencias": {
+            "title": "Ocurrencias",
+            "type": "integer"
+          },
+          "tareas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tareas",
+            "type": "array"
+          }
+        },
+        "required": [
+          "abierta_en",
+          "atendida_en",
+          "ocurrencias",
+          "nota",
+          "tareas"
+        ],
+        "title": "AlertaAnterior",
+        "type": "object"
+      },
+      "AlertaDeTareas": {
+        "properties": {
+          "abierta_en": {
+            "format": "date-time",
+            "title": "Abierta En",
+            "type": "string"
+          },
+          "detenidas": {
+            "items": {
+              "$ref": "#/components/schemas/TareaDetenida"
+            },
+            "title": "Detenidas",
+            "type": "array"
+          },
+          "ocurrencias": {
+            "title": "Ocurrencias",
+            "type": "integer"
+          },
+          "revisada_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisada En"
+          },
+          "ultima_ocurrencia_en": {
+            "format": "date-time",
+            "title": "Ultima Ocurrencia En",
+            "type": "string"
+          }
+        },
+        "required": [
+          "abierta_en",
+          "ultima_ocurrencia_en",
+          "ocurrencias",
+          "revisada_en",
+          "detenidas"
+        ],
+        "title": "AlertaDeTareas",
+        "type": "object"
+      },
       "AnulacionEntrada": {
         "additionalProperties": false,
         "description": "Anular una OC (04 RF-COM-019): motivo del catálogo de §3.0 y, solo si la persona lo aprueba, aviso al proveedor.",
@@ -4277,6 +4375,45 @@
           "activas"
         ],
         "title": "EstadoPush",
+        "type": "object"
+      },
+      "EstadoTareas": {
+        "properties": {
+          "alerta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertaDeTareas"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "anteriores": {
+            "items": {
+              "$ref": "#/components/schemas/AlertaAnterior"
+            },
+            "title": "Anteriores",
+            "type": "array"
+          },
+          "tareas": {
+            "items": {
+              "$ref": "#/components/schemas/TareaEnPanel"
+            },
+            "title": "Tareas",
+            "type": "array"
+          },
+          "trabajador": {
+            "$ref": "#/components/schemas/Trabajador"
+          }
+        },
+        "required": [
+          "trabajador",
+          "tareas",
+          "alerta",
+          "anteriores"
+        ],
+        "title": "EstadoTareas",
         "type": "object"
       },
       "ExtenderPrueba": {
@@ -11729,6 +11866,127 @@
         "title": "Suspender",
         "type": "object"
       },
+      "TareaDetenida": {
+        "properties": {
+          "desde": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desde"
+          },
+          "minutos": {
+            "title": "Minutos",
+            "type": "integer"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "motivo_texto": {
+            "title": "Motivo Texto",
+            "type": "string"
+          },
+          "tarea": {
+            "title": "Tarea",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tarea",
+          "texto",
+          "motivo",
+          "motivo_texto",
+          "desde",
+          "minutos"
+        ],
+        "title": "TareaDetenida",
+        "type": "object"
+      },
+      "TareaEnPanel": {
+        "properties": {
+          "cada_minutos": {
+            "title": "Cada Minutos",
+            "type": "integer"
+          },
+          "en_cola_desde": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "En Cola Desde"
+          },
+          "en_curso_desde": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "En Curso Desde"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          },
+          "ultima_falla_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Falla En"
+          },
+          "ultimo_exito_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Exito En"
+          }
+        },
+        "required": [
+          "nombre",
+          "texto",
+          "cada_minutos",
+          "ultimo_exito_en",
+          "ultima_falla_en",
+          "en_curso_desde",
+          "en_cola_desde"
+        ],
+        "title": "TareaEnPanel",
+        "type": "object"
+      },
       "TokenBaja": {
         "additionalProperties": false,
         "properties": {
@@ -12050,6 +12308,32 @@
           "por_unidad"
         ],
         "title": "TotalesStock",
+        "type": "object"
+      },
+      "Trabajador": {
+        "properties": {
+          "activo": {
+            "title": "Activo",
+            "type": "boolean"
+          },
+          "latido_en": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latido En"
+          }
+        },
+        "required": [
+          "latido_en",
+          "activo"
+        ],
+        "title": "Trabajador",
         "type": "object"
       },
       "TrasladoDetalle": {
@@ -20578,6 +20862,28 @@
           }
         },
         "summary": "Integrar",
+        "tags": [
+          "plataforma"
+        ]
+      }
+    },
+    "/api/v1/plataforma/tareas": {
+      "get": {
+        "description": "Tareas automáticas: el latido del trabajador, cada tarea vigilada, la alerta `tarea_detenida` y las últimas cerradas.",
+        "operationId": "ver_tareas_api_v1_plataforma_tareas_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoTareas"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Tareas",
         "tags": [
           "plataforma"
         ]

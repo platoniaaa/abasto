@@ -86,6 +86,8 @@ ACCIONES_DE_04 = frozenset(
         "producto.creado",
         "producto.cambiado",
         "proveedor.creado",
+        # Cargas que resisten un reinicio (docs/superpowers/specs/2026-11-27-robustez.md §1.4).
+        "carga.interrumpida",
     }
 )
 

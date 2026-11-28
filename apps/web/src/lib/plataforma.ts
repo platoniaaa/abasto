@@ -163,4 +163,15 @@ export function haceDias(iso: string | null): string {
   const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
   return dias <= 0 ? "hoy" : dias === 1 ? "hace 1 día" : `hace ${dias} días`;
 }
+/** "hace 8 s", "hace 12 min", "hace 3 h" o "hace 2 días", contado desde `ahora`; "nunca" sin fecha. */
+export function hace(iso: string | null | undefined, ahora: number = Date.now()): string {
+  if (!iso) return "nunca";
+  const segundos = Math.max(0, Math.round((ahora - new Date(iso).getTime()) / 1000));
+  if (segundos < 60) return `hace ${segundos} s`;
+  const minutos = Math.floor(segundos / 60);
+  if (minutos < 60) return `hace ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 48) return `hace ${horas} h`;
+  return `hace ${Math.floor(horas / 24)} días`;
+}
 export const plan = (codigo: string | null) => NOMBRE_PLAN[codigo ?? "gratis"] ?? codigo ?? "Gratis";

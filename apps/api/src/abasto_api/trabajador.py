@@ -4,6 +4,9 @@ Corre dentro del proceso de la API, en su lifespan, porque Render gratis no tien
 (`abasto_worker`), su pool y su cadena de conexión, y su propio punto de entrada (`abasto-trabajador`) para local.
 """
 
+import asyncio
+import contextlib
+
 from procrastinate import App
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -22,6 +25,7 @@ from abasto_api.trabajos.correo import registrar_correo_enviar
 from abasto_api.trabajos.correos_ciclo import registrar_correos_del_ciclo
 from abasto_api.trabajos.push import registrar_push_enviar
 from abasto_api.trabajos.respaldo import registrar_respaldo_ausente
+from abasto_api.trabajos.vigilancia import registrar_vigilancia, vigilancia_de
 
 
 def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma, motor_trabajador: AsyncEngine | None = None) -> App:
@@ -50,6 +54,7 @@ def crear_app_procrastinate(config: Configuracion, claves: ClavesPlataforma, mot
         registrar_correos_del_ciclo(app, motor_trabajador, opciones)
         registrar_recordatorios(app, motor_trabajador, opciones)
         registrar_push_enviar(app, motor_trabajador, str(config.ambiente))
+        registrar_vigilancia(app, motor_trabajador, str(config.ambiente))
     return app
 
 
@@ -70,10 +75,19 @@ async def ejecutar_trabajador(app: App, concurrencia: int, esperar: bool = True)
 async def servir_trabajador(app: App, concurrencia: int) -> None:
     """Abre `app`, corre el trabajador y cierra el conector al terminar, también si lo cancelan mientras abre el pool.
 
-    Con `async with app.open_async()`, una cancelación en medio de la apertura dejaría el pool a medias y su bucle colgado.
+    Con `async with app.open_async()`, una cancelación en medio de la apertura dejaría el pool a medias y su bucle colgado. Si la
+    cola tiene vigilancia (`crear_app_procrastinate` con el motor del trabajador), la corre al lado, fuera de la cola: un trabajo
+    colgado no la hace esperar (docs/superpowers/specs/2026-11-27-robustez.md §2.1).
     """
+    vigia: asyncio.Task[None] | None = None
     try:
         await app.open_async()
+        if (vigilancia := vigilancia_de(app)) is not None:
+            vigia = asyncio.create_task(vigilancia.correr(), name="vigilancia")
         await ejecutar_trabajador(app, concurrencia)
     finally:
+        if vigia is not None:
+            vigia.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await vigia
         await app.close_async()
