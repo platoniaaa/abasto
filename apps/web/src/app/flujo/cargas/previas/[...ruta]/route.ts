@@ -16,7 +16,7 @@ const camino = async ({ params }: Params) => (await params).ruta.join("/");
 export async function GET(_: Request, contexto: Params) {
   const ruta = await camino(contexto);
   if (!ESTADO.test(ruta)) return new Response(null, { status: 404 });
-  return reenviar(await llamarApiCruda(`cargas/previas/${ruta}`));
+  return reenviar(llamarApiCruda(`cargas/previas/${ruta}`));
 }
 
 /** Analizar, confirmar o descartar: el cuerpo son las opciones revisadas (hoja, encabezado, mapeo y fusiones). */
@@ -27,10 +27,10 @@ export async function POST(peticion: Request, contexto: Params) {
   if (PARTE.test(ruta)) return parte(peticion, ruta);
   if (!ACCIONES.test(ruta)) return new Response(null, { status: 404 });
   const cuerpo = await peticion.text();
-  return reenviar(await llamarApiCruda(`cargas/previas/${ruta}`, { metodo: "POST", cuerpo: cuerpo || "{}", tipo: "application/json" }));
+  return reenviar(llamarApiCruda(`cargas/previas/${ruta}`, { metodo: "POST", cuerpo: cuerpo || "{}", tipo: "application/json" }));
 }
 
 /** Una parte del archivo (hasta 1 MB): el cuerpo son los bytes. */
 async function parte(peticion: Request, ruta: string) {
-  return reenviar(await llamarApiCruda(`cargas/previas/${ruta}`, { metodo: "POST", cuerpo: await peticion.arrayBuffer(), tipo: "application/octet-stream" }));
+  return reenviar(llamarApiCruda(`cargas/previas/${ruta}`, { metodo: "POST", cuerpo: await peticion.arrayBuffer(), tipo: "application/octet-stream" }));
 }

@@ -7,5 +7,5 @@ import { reenviar } from "./reenviar";
 export async function POST(peticion: Request) {
   const rechazo = exigirOrigen(peticion);
   if (rechazo) return rechazo;
-  return reenviar(await llamarApiCruda("cargas/previas", { metodo: "POST", cuerpo: await peticion.text(), tipo: "application/json" }));
+  return reenviar(llamarApiCruda("cargas/previas", { metodo: "POST", cuerpo: await peticion.text(), tipo: "application/json" }));
 }
