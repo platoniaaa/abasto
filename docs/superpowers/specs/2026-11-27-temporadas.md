@@ -68,6 +68,11 @@ Solo para productos **no** estacionales y en los Pasos 7 u 8 (reposición con f�
   - φ no cuenta los meses altos que ya son un alza clara frente a los de más abajo (hasta 3, cola BN ≤ 0,00001, quedan
     al menos 6): una segunda alza sin marcar (Fiestas Patrias y Navidad) no tapa la primera. Revisión del 28-11: sin esto,
     con septiembre x3 y diciembre x3 ninguno se preguntaba.
+  - Tampoco cuenta los meses bajos que ya son una baja clara frente a los de más arriba (hasta 3, cola inferior BN ≤ 0,0001;
+    con los altos, quedan al menos 6): la temporada baja (enero y febrero de vacaciones) no tapa las alzas. Las alzas se
+    miden primero sin los meses más bajos y luego se repite hasta que no cambia. Revisión del 28-11 (ronda 3): con enero y
+    febrero x0,3, septiembre x3 y diciembre x3, septiembre se preguntaba en 0 a 3 de 40 productos; ahora en 33 a 38.
+  - Con φ < 1e-8 se usa Poisson (con φ casi cero la binomial negativa pierde la precisión).
   - Marcado, `k_m ≥ 1,2` y P(X ≥ x_m | BN) ≤ 0,05 → se usa `k_m` (tope 4 para comprar antes).
   - Marcado y no se cumple → no se usa; bandera `TEMPORADA_ALTA_NO_VALIDADA` (un alza de puro ruido no compra de más).
   - No marcado, `k_m ≥ 1,5`, venta en al menos 8 de los otros 11 meses, al menos 5 unidades sobre lo normal,

@@ -21,6 +21,7 @@ from abasto_motor.temporada_alta import (
     FechaEspecial,
     Marca,
     cola_binomial_negativa,
+    cola_inferior_binomial_negativa,
     cola_poisson,
     fechas_por_mes,
     leer_meses,
@@ -304,6 +305,43 @@ def test_dos_o_tres_alzas_sin_marcar_no_se_tapan_entre_si() -> None:
     assert _candidatos_mes(ruido, d, desde, 12) >= 20
     # Marcado septiembre, se usa aunque diciembre también tenga su alza sin marcar.
     assert _aplicados(dos, d, desde, 9) >= 38
+
+
+def test_la_temporada_baja_no_tapa_las_alzas() -> None:
+    # Revisión del 28-11 (ronda 3): φ dejaba fuera solo los meses altos; la temporada baja real (enero y febrero x0,3,
+    # vacaciones de verano) la inflaba igual. Con Fiestas Patrias y Navidad x3 además, septiembre salía en 0 a 3 de 40
+    # (con Poisson, 40) y, con variación entre meses sd 0,15, septiembre solo en 6 a 9 de 40.
+    r = random.Random(20261129)
+    d, desde = date(2026, 8, 20), date(2024, 10, 1)
+    chile = _items_poisson(r, 40, 3.0, d, desde, {1: 0.3, 2: 0.3, 9: 3.0, 12: 3.0})
+    assert _candidatos_mes(chile, d, desde, 9) >= 30
+    assert _candidatos_mes(chile, d, desde, 12) >= 30
+    ruido = _items_dispersos(r, 40, 3.0, d, desde, {1: 0.3, 2: 0.3, 9: 3.0}, sd_mes=0.15)
+    assert _candidatos_mes(ruido, d, desde, 9) >= 18
+    # Los meses bajos no se preguntan ni hacen preguntar por otros meses.
+    assert sum(_candidatos_mes(chile, d, desde, mes) for mes in range(1, 13) if mes not in (9, 12)) <= 2
+
+
+def test_cola_inferior_binomial_negativa() -> None:
+    assert cola_inferior_binomial_negativa(25, 20.0, 0.3) == 1.0
+    assert cola_inferior_binomial_negativa(5, 20.0, 0.0) == pytest.approx(
+        sum(math.exp(-20.0) * 20.0**k / math.factorial(k) for k in range(6)), rel=1e-9
+    )
+    # Contra la suma directa de la función de probabilidad (r = 2, q = 10 / 12); 2,4 unidades cuentan como 3.
+    r_, q = 2.0, 10 / 12
+    pmf = [(1 - q) ** r_]
+    for k in range(3):
+        pmf.append(pmf[-1] * (k + r_) / (k + 1) * q)
+    assert cola_inferior_binomial_negativa(2.4, 10.0, 0.5) == pytest.approx(sum(pmf), rel=1e-9)
+    # Con dispersión, la misma venta baja es más probable.
+    assert cola_inferior_binomial_negativa(5, 20.0, 0.1) > cola_inferior_binomial_negativa(5, 20.0, 0.0)
+
+
+def test_phi_casi_cero_es_poisson() -> None:
+    # Con r = 1/φ enorme, lgamma(n + r) − lgamma(r) pierde la precisión: con φ = 1e-16 la cola daba 2e-17 en vez de 0,0035.
+    assert cola_binomial_negativa(20, 10.0, 1e-16) == pytest.approx(cola_poisson(20, 10.0))
+    assert cola_binomial_negativa(20, 10.0, 1e-300) == pytest.approx(cola_poisson(20, 10.0))
+    assert cola_inferior_binomial_negativa(3, 10.0, 1e-16) == pytest.approx(cola_inferior_binomial_negativa(3, 10.0, 0.0))
 
 
 def test_semana_santa_cae_en_el_mes_de_su_viernes_santo() -> None:
