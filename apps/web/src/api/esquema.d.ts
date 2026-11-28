@@ -5429,6 +5429,8 @@ export interface components {
         Fecha: {
             /** Mes */
             mes: number;
+            /** Movil */
+            movil?: "semana_santa" | null;
             /** Nombre */
             nombre: string;
         };
@@ -5436,6 +5438,8 @@ export interface components {
         FechaEntrada: {
             /** Mes */
             mes: number;
+            /** Movil */
+            movil?: "semana_santa" | null;
             /** Nombre */
             nombre: string;
         };
@@ -6897,6 +6901,8 @@ export interface components {
             es_estacional_declarado: boolean;
             /** Factor Alta Declarado */
             factor_alta_declarado: number | null;
+            /** Fechas Alta */
+            fechas_alta: string[];
             /**
              * Id
              * Format: uuid
@@ -8098,6 +8104,8 @@ export interface components {
             es_estacional_declarado?: boolean | null;
             /** Factor Alta Declarado */
             factor_alta_declarado?: number | string | null;
+            /** Fechas Alta */
+            fechas_alta?: string[] | null;
             /** Meses Alta */
             meses_alta?: number[] | null;
         };

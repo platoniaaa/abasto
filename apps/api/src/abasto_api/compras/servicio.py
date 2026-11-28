@@ -328,12 +328,13 @@ async def _leer_temporadas(sesion: AsyncSession, lectura: Lectura) -> dict[str, 
     for numero, fila in con_celda:
         marca: MarcaTemporada = fila["temporada"]
         meses: tuple[int, ...] = ()
+        nombres: tuple[str, ...] = ()
         factor: float | None = None
         if marca.meses is not None:
             try:
+                # Las fechas quedan por nombre: si la empresa las mueve en el calendario, el producto las sigue.
                 leida = leer_meses(marca.meses, calendario)
-                meses = tuple(sorted({*leida.meses, *(f.mes for f in calendario if f.nombre in leida.fechas)}))
-                factor = leida.factor
+                meses, nombres, factor = leida.meses, leida.fechas, leida.factor
             except ValueError as error:
                 texto = str(error)
                 lectura.errores.append(
@@ -343,6 +344,7 @@ async def _leer_temporadas(sesion: AsyncSession, lectura: Lectura) -> dict[str, 
         salida[_codigo(fila["codigo_producto"])] = {
             "es_estacional_declarado": marca.estacional,
             "meses_alta": list(meses),
+            "fechas_alta": list(nombres),
             "factor_alta_declarado": factor,
         }
     return salida
@@ -354,7 +356,7 @@ async def _guardar_temporadas(sesion: AsyncSession, marcas: dict[UUID, dict[str,
         return
     actuales = await sesion.execute(
         text(
-            "SELECT id, es_estacional_declarado, meses_alta, factor_alta_declarado FROM abasto.producto"
+            "SELECT id, es_estacional_declarado, meses_alta, fechas_alta, factor_alta_declarado FROM abasto.producto"
             " WHERE id = ANY(CAST(:ids AS uuid[]))"
         ),
         {"ids": list(marcas)},

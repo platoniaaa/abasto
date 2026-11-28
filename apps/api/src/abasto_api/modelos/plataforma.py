@@ -207,9 +207,9 @@ class Empresa(BloqueAutoriaEditable, Base):
     abastin_canal_aprobacion: Mapped[str] = mapped_column(Text, server_default=text("'app'"))
     """`app`, `correo` o `whatsapp`: por dónde llega el aviso de aprobación de las propuestas (05 §3.15.2)."""
     abastin_aprobadores: Mapped[list[UUID] | None] = mapped_column(ARRAY(UUID_PG(as_uuid=True)))
-    fechas_especiales: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
-    """El calendario de fechas especiales de la empresa, `[{nombre, mes}]`; nulo = el de Chile del motor."""
     """Quiénes reciben el aviso; nula = todas las personas con `ordenes_compra.aprobar`."""
+    fechas_especiales: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    """El calendario de fechas especiales de la empresa, `[{nombre, mes, movil?}]`; nulo = el de Chile del motor."""
     abastin_monto_maximo_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
     abastin_dias_revision: Mapped[list[int]] = mapped_column(
         ARRAY(SmallInteger), server_default=text("'{1,2,3,4,5,6,7}'::smallint[]")

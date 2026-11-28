@@ -107,6 +107,9 @@ class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
         CheckConstraint("vida_util_dias_corridos > 0", name="vida_util_positiva"),
         CheckConstraint("meses_alta <@ '{1,2,3,4,5,6,7,8,9,10,11,12}'::smallint[]", name="meses_alta_validos"),
         CheckConstraint("factor_alta_declarado BETWEEN 1.1 AND 10", name="factor_alta_declarado_rango"),
+        CheckConstraint(
+            "cardinality(fechas_alta) <= 30 AND array_position(fechas_alta, NULL) IS NULL", name="fechas_alta_validas"
+        ),
         Index("uq_producto_codigo", "empresa_id", "codigo", unique=True, postgresql_where=text("eliminado_en IS NULL")),
         Index("ix_producto_empresa_id_codigo_normalizado", "empresa_id", "codigo_normalizado"),
         _MAESTROS,
@@ -130,6 +133,8 @@ class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
     vida_util_dias_corridos: Mapped[int | None] = mapped_column(Integer)
     meses_alta: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger), server_default=text("'{}'"))
     """Meses fuertes (1 a 12) de un producto que se vende todo el año (spec 2026-11-27-temporadas)."""
+    fechas_alta: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    """Fechas especiales marcadas, por nombre: el motor las busca en el calendario vigente (siguen a la fecha si se mueve)."""
     factor_alta_declarado: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
     """Cuántas veces más vende en un mes fuerte, si la persona lo dijo; el motor lo usa sin 12 meses para medirlo."""
 

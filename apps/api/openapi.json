@@ -4302,6 +4302,18 @@
             "title": "Mes",
             "type": "integer"
           },
+          "movil": {
+            "anyOf": [
+              {
+                "const": "semana_santa",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movil"
+          },
           "nombre": {
             "title": "Nombre",
             "type": "string"
@@ -4322,6 +4334,18 @@
             "minimum": 1.0,
             "title": "Mes",
             "type": "integer"
+          },
+          "movil": {
+            "anyOf": [
+              {
+                "const": "semana_santa",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movil"
           },
           "nombre": {
             "maxLength": 60,
@@ -8941,6 +8965,13 @@
             ],
             "title": "Factor Alta Declarado"
           },
+          "fechas_alta": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fechas Alta",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -8965,6 +8996,7 @@
           "descripcion",
           "es_estacional_declarado",
           "meses_alta",
+          "fechas_alta",
           "factor_alta_declarado"
         ],
         "title": "ProductoSalida",
@@ -12622,6 +12654,23 @@
               }
             ],
             "title": "Factor Alta Declarado"
+          },
+          "fechas_alta": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechas Alta"
           },
           "meses_alta": {
             "anyOf": [

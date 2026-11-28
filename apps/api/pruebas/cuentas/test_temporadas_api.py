@@ -24,11 +24,12 @@ def _patch(cuentas: Any, cab: dict[str, str], producto: UUID, revision: int, cue
     return cuentas.cliente.patch(f"/api/v1/productos/{producto}", json=cuerpo, headers={**cab, "If-Match": f'"{revision}"'})
 
 
-def _marcas(cuentas: Any, producto: UUID) -> tuple[bool, list[int], float | None]:
+def _marcas(cuentas: Any, producto: UUID) -> tuple[bool, list[int], list[str], float | None]:
     fila = cuentas.fila(
-        "SELECT es_estacional_declarado, meses_alta, factor_alta_declarado FROM abasto.producto WHERE id = %(p)s", p=producto
+        "SELECT es_estacional_declarado, meses_alta, fechas_alta, factor_alta_declarado FROM abasto.producto WHERE id = %(p)s",
+        p=producto,
     )
-    return fila[0], list(fila[1]), None if fila[2] is None else float(fila[2])
+    return fila[0], list(fila[1]), list(fila[2]), None if fila[3] is None else float(fila[3])
 
 
 def _sin_id(valores: dict[str, Any]) -> dict[str, Any]:
@@ -59,9 +60,9 @@ def test_meses_fuertes_del_producto_con_revision_y_auditoria(cuentas: Any) -> No
     r = _patch(cuentas, cab, producto, ficha["revision"], {"meses_alta": [12, 9, 9], "factor_alta_declarado": "2,5"})
     assert r.status_code == 200, r.text
     assert (r.json()["meses_alta"], r.json()["factor_alta_declarado"]) == ([9, 12], 2.5)
-    assert _marcas(cuentas, producto) == (False, [9, 12], 2.5)
+    assert _marcas(cuentas, producto) == (False, [9, 12], [], 2.5)
     r = _patch(cuentas, cab, producto, r.json()["revision"], {"meses_alta": [], "factor_alta_declarado": None})
-    assert r.status_code == 200 and _marcas(cuentas, producto) == (False, [], None)
+    assert r.status_code == 200 and _marcas(cuentas, producto) == (False, [], [], None)
     filas = [a for a in cuentas.auditoria(empresa) if a.accion == "producto.temporada_cambiada"]
     assert [(_sin_id(f.antes), _sin_id(f.despues)) for f in filas] == [
         ({"meses_alta": [], "factor_alta_declarado": None}, {"meses_alta": [9, 12], "factor_alta_declarado": 2.5}),
@@ -74,7 +75,10 @@ def test_calendario_de_fechas_especiales_editable(cuentas: Any) -> None:
     empresa, cab = _empresa(cuentas, "Fechas Demo", "fechasdemo@abasto.test")
     datos = _fechas(cuentas, cab)
     assert datos["es_de_chile"] is True
-    assert {"nombre": "Fiestas Patrias", "mes": 9} in datos["fechas"] and datos["fechas"] == datos["chile"]
+    assert {"nombre": "Fiestas Patrias", "mes": 9, "movil": None} in datos["fechas"] and datos["fechas"] == datos["chile"]
+    # Semana Santa cambia de mes: la próxima (2027) cae en marzo, con el Viernes Santo el 26-03-2027.
+    santa = next(f for f in datos["fechas"] if f["nombre"] == "Semana Santa")
+    assert santa["movil"] == "semana_santa" and santa["mes"] in (3, 4)
     propias = [{"nombre": "Fiestas Patrias", "mes": 9}, {"nombre": " Aniversario de la comuna ", "mes": 11}]
     assert cuentas.cliente.put(_RUTA, json={"fechas": propias}, headers=cab).status_code == 428
     assert _put(cuentas, cab, datos["revision"], [{"nombre": "", "mes": 3}]).status_code == 422
@@ -86,13 +90,20 @@ def test_calendario_de_fechas_especiales_editable(cuentas: Any) -> None:
     assert r.status_code == 200, r.text
     nuevo = r.json()
     assert nuevo["es_de_chile"] is False and nuevo["revision"] == datos["revision"] + 1
-    assert nuevo["fechas"] == [{"nombre": "Fiestas Patrias", "mes": 9}, {"nombre": "Aniversario de la comuna", "mes": 11}]
+    assert nuevo["fechas"] == [
+        {"nombre": "Fiestas Patrias", "mes": 9, "movil": None},
+        {"nombre": "Aniversario de la comuna", "mes": 11, "movil": None},
+    ]
     assert _put(cuentas, cab, datos["revision"], None).status_code == 412
     r = _put(cuentas, cab, nuevo["revision"], None)
     assert r.status_code == 200 and r.json()["es_de_chile"] is True
     filas = [a for a in cuentas.auditoria(empresa) if a.accion == "empresa.fechas_especiales_cambiadas"]
     assert len(filas) == 2 and filas[0].antes["fechas_especiales"] is None
-    assert filas[0].despues["fechas_especiales"] == nuevo["fechas"] and filas[1].despues["fechas_especiales"] is None
+    assert filas[0].despues["fechas_especiales"] == [
+        {"nombre": "Fiestas Patrias", "mes": 9},
+        {"nombre": "Aniversario de la comuna", "mes": 11},
+    ]
+    assert filas[1].despues["fechas_especiales"] is None
 
 
 @pytest.mark.bd
@@ -124,22 +135,23 @@ def test_planilla_de_productos_lee_la_columna_temporada(cuentas: Any) -> None:
     ]
     r = _subir(cuentas, cab, "productos", _xlsx(encabezado, filas))
     assert r["aceptada"], r
-    assert _marcas(cuentas, _producto(cuentas, empresa, "A1")) == (False, [9], 2.0)
-    assert _marcas(cuentas, _producto(cuentas, empresa, "B1")) == (True, [], None)
-    assert _marcas(cuentas, _producto(cuentas, empresa, "C1")) == (False, [9, 11], None)
-    assert _marcas(cuentas, _producto(cuentas, empresa, "D1")) == (False, [], None)
+    # Las fechas quedan por nombre, para que sigan al calendario si la empresa las mueve.
+    assert _marcas(cuentas, _producto(cuentas, empresa, "A1")) == (False, [], ["Fiestas Patrias"], 2.0)
+    assert _marcas(cuentas, _producto(cuentas, empresa, "B1")) == (True, [], [], None)
+    assert _marcas(cuentas, _producto(cuentas, empresa, "C1")) == (False, [9], ["Aniversario de la comuna"], None)
+    assert _marcas(cuentas, _producto(cuentas, empresa, "D1")) == (False, [], [], None)
     auditadas = [a for a in cuentas.auditoria(empresa) if a.accion == "producto.temporada_cambiada"]
     assert len(auditadas) == 3
     # Vacía deja lo que tenía; «No» lo quita.
     r = _subir(cuentas, cab, "productos", _xlsx(encabezado, [["A1", "Pipeño", 1000, ""], ["B1", "Pan de pascua", 500, "No"]]))
     assert r["aceptada"], r
-    assert _marcas(cuentas, _producto(cuentas, empresa, "A1")) == (False, [9], 2.0)
-    assert _marcas(cuentas, _producto(cuentas, empresa, "B1")) == (False, [], None)
+    assert _marcas(cuentas, _producto(cuentas, empresa, "A1")) == (False, [], ["Fiestas Patrias"], 2.0)
+    assert _marcas(cuentas, _producto(cuentas, empresa, "B1")) == (False, [], [], None)
     # Una palabra que no se entiende es error de su fila y no se guarda nada.
     r = _subir(cuentas, cab, "productos", _xlsx(encabezado, [["A1", "Pipeño", 1000, "carnaval"]]))
     assert not r["aceptada"]
     assert any("carnaval" in e["mensaje"] for e in r["errores"]), r
-    assert _marcas(cuentas, _producto(cuentas, empresa, "A1")) == (False, [9], 2.0)
+    assert _marcas(cuentas, _producto(cuentas, empresa, "A1")) == (False, [], ["Fiestas Patrias"], 2.0)
 
 
 @pytest.mark.bd
@@ -168,3 +180,38 @@ def test_el_calculo_guarda_la_pregunta_y_abastin_la_trae_tal_cual(cuentas: Any) 
     _falso(cuentas, "ver_preguntas_temporada")
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "¿Qué me quieres preguntar?"}, headers=otra)
     assert json.loads(r.json()["texto"])["preguntas"] == []
+
+
+@pytest.mark.bd
+def test_fechas_marcadas_siguen_al_calendario_y_no_se_pueden_quitar_en_uso(cuentas: Any) -> None:
+    empresa, cab = _empresa(cuentas, "Fechas Marcadas", "fechasmarcadas@abasto.test")
+    producto = _producto(cuentas, empresa, "A1")
+    revision = cuentas.cliente.get(f"/api/v1/productos/{producto}", headers=cab).json()["revision"]
+    r = _patch(cuentas, cab, producto, revision, {"fechas_alta": ["Carnaval"]})
+    assert r.status_code == 422 and "Carnaval" in r.json()["error"]["mensaje"]
+    r = _patch(cuentas, cab, producto, revision, {"fechas_alta": ["fiestas patrias", "Fiestas Patrias"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["fechas_alta"] == ["Fiestas Patrias"]  # con el nombre del calendario, una vez
+    assert _marcas(cuentas, producto) == (False, [], ["Fiestas Patrias"], None)
+    auditada = [a for a in cuentas.auditoria(empresa) if a.accion == "producto.temporada_cambiada"][-1]
+    assert (_sin_id(auditada.antes), _sin_id(auditada.despues)) == ({"fechas_alta": []}, {"fechas_alta": ["Fiestas Patrias"]})
+    # El cálculo la busca en el calendario: Fiestas Patrias es septiembre (sin factor ni un año de ventas, pregunta).
+    _calcular(cuentas, cab)
+    guardada = cuentas.valor("SELECT temporada_alta FROM abasto.resultado_motor WHERE producto_id = %(p)s LIMIT 1", p=producto)
+    assert guardada["sin_factor"] == [9]
+    # Quitarla (o volver a un calendario que no la tiene) dejaría al producto sin su fecha: se rechaza y no cambia nada.
+    datos = _fechas(cuentas, cab)
+    sin_ella = [f for f in datos["chile"] if f["nombre"] != "Fiestas Patrias"]
+    r = _put(cuentas, cab, datos["revision"], sin_ella)
+    assert r.status_code == 422 and "Fiestas Patrias" in r.json()["error"]["mensaje"]
+    assert _fechas(cuentas, cab)["es_de_chile"] is True
+    # Moverla de mes sí se puede, y el próximo cálculo la sigue.
+    movida = [{**f, "mes": 10} if f["nombre"] == "Fiestas Patrias" else f for f in datos["chile"]]
+    assert _put(cuentas, cab, datos["revision"], movida).status_code == 200
+    _calcular(cuentas, cab)
+    guardada = cuentas.valor(
+        "SELECT r.temporada_alta FROM abasto.resultado_motor r JOIN abasto.corrida_motor c ON c.id = r.corrida_id"
+        " WHERE r.producto_id = %(p)s ORDER BY c.creado_en DESC LIMIT 1",
+        p=producto,
+    )
+    assert guardada["sin_factor"] == [10]

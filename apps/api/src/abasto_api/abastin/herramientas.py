@@ -499,9 +499,10 @@ async def _ahorro(sesion: AsyncSession) -> dict[str, Any]:
 
 async def _preguntas_temporada(sesion: AsyncSession) -> dict[str, Any]:
     """Las preguntas del motor por producto (la primera sucursal que la trae) y la próxima fecha especial, en palabras."""
-    mes = datetime.now(ZONA_SANTIAGO).month
-    fechas = sorted(await fechas_especiales.vigentes(sesion), key=lambda f: ((f.mes - mes) % 12, f.nombre))
-    proxima = None if not fechas else f"La próxima fecha especial es {fechas[0].nombre}, en {NOMBRE_MES[fechas[0].mes - 1]}."
+    hoy = datetime.now(ZONA_SANTIAGO).date()
+    meses = {f.nombre: f.proximo_mes(hoy) for f in await fechas_especiales.vigentes(sesion)}  # Semana Santa cambia de mes
+    fechas = sorted(meses, key=lambda n: ((meses[n] - hoy.month) % 12, n))
+    proxima = None if not fechas else f"La próxima fecha especial es {fechas[0]}, en {NOMBRE_MES[meses[fechas[0]] - 1]}."
     corrida = await servicio.corrida_vigente(sesion)
     preguntas: list[dict[str, Any]] = []
     if corrida is not None:
@@ -521,8 +522,8 @@ async def _preguntas_temporada(sesion: AsyncSession) -> dict[str, Any]:
     return {
         "preguntas": preguntas,
         "texto_proxima_fecha": proxima,
-        "como_marcar": "La persona marca los meses fuertes en «Temporada» del detalle del producto o en la columna Temporada "
-        "de la planilla de productos.",
+        "como_marcar": "La persona marca los meses o las fechas especiales en que vende más en la tarjeta «Meses fuertes» del "
+        "detalle de la sugerencia del producto (en Sugerencias), o en la columna Temporada de la planilla de productos.",
     }
 
 
