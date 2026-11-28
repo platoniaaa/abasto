@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
+from abasto_api.compras import rebotes_oc
 from abasto_api.compras.servicio import hoy
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.revision_fila import comprobar_revision
@@ -523,6 +524,9 @@ async def anular_por_persona(
         if datos.correo_pedidos is None:
             raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_SIN_CORREO)
         correo = str(datos.correo_pedidos)
+        # Un aviso que la cola no va a mandar (correo de OC pausado o dirección rebotada) se rechaza aquí, antes de anular:
+        # la persona decide con la OC intacta en vez de creer que el proveedor quedó avisado (RF-COM-024.CA5).
+        await rebotes_oc.exigir_correo_disponible(sesion, correo, "anular")
     texto = texto_libre if anulacion.motivo == "OTRO" else MOTIVOS_ANULACION[anulacion.motivo]
     # `_exigir_anulable` ya rechazó la OC cuyo correo sigue `pendiente`: aquí `pendiente` solo lo deja el aviso aprobado.
     aviso = ", correo_estado = 'pendiente', correo_para = :correo" if correo is not None else ""

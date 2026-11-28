@@ -197,10 +197,17 @@ def test_el_tercer_rebote_de_40_pausa_el_correo_de_oc_y_el_super_admin_lo_reanud
     assert _orden(cuentas, cab, uno["id"])["orden"]["estado"] == "aprobada"
     # Un trabajo que ya estaba en la cola tampoco sale.
     llamada = {"tipo": "oc_proveedor", "referencia_id": UUID(uno["id"]), "empresa_id": empresa, "disparado_por": None}
-    cuentas.ejecutar("UPDATE abasto.orden_compra SET correo_estado = 'pendiente' WHERE id = %(o)s", o=uno["id"])
+    cuentas.ejecutar(
+        "UPDATE abasto.orden_compra SET correo_estado = 'pendiente', correo_para = %(c)s WHERE id = %(o)s",
+        o=uno["id"],
+        c=CORREO_PV1,
+    )
     assert trabajador.correo(llamada) is ResultadoTrabajoCorreo.OMITIDO_CORREO_OC_PAUSADO
     assert trabajador.mensajes() == []
     assert _orden(cuentas, cab, uno["id"])["orden"]["correo_estado"] == "fallido"
+    # Quien la aprobó se entera en la app de que no salió y qué hacer (spec 2026-11-27-rebotes, §5).
+    assert _avisos(cuentas, empresa, "oc.envio_fallido") == [("rebote3@abasto.test", UUID(uno["id"]))]
+    assert _auditadas(cuentas, empresa, "orden_compra.correo_frenado") == 1
 
     ficha = cuentas.cliente.get(f"/api/v1/plataforma/empresas/{empresa}", headers=cuentas.cabeceras(fundador, con_clave=False))
     assert ficha.status_code == 200 and ficha.json()["empresa"]["correo_oc_pausado_en"] is not None

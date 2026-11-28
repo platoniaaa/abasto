@@ -204,44 +204,73 @@ async def _abrir_envio(sesion: AsyncSession, argumentos: ArgumentosCorreo, plant
 
 
 _FRENAR_ENVIO = text(
-    "UPDATE abasto.envio_correo SET estado = 'fallido', ultimo_error = 'DESTINO_REBOTADO' WHERE id = :id AND estado = 'en_cola'"
+    "UPDATE abasto.envio_correo SET estado = 'fallido', ultimo_error = :codigo WHERE id = :id AND estado = 'en_cola'"
 )
-_FRENAR_DOMINIO = {
-    "invitacion": "UPDATE abasto.invitacion SET correo_error = 'DESTINO_REBOTADO' WHERE id = :id AND estado = 'pendiente'",
-    "oc_proveedor": (
-        "UPDATE abasto.orden_compra SET correo_estado = 'rebotado' WHERE id = :id AND estado = 'aprobada' "
-        "AND correo_estado = 'pendiente'"
-    ),
-    "oc_anulada": (
-        "UPDATE abasto.orden_compra SET correo_estado = 'fallido' WHERE id = :id AND estado = 'anulada' "
-        "AND correo_estado = 'pendiente'"
-    ),
+_FRENAR_INVITACION = text(
+    "UPDATE abasto.invitacion SET correo_error = 'DESTINO_REBOTADO' WHERE id = :id AND estado = 'pendiente'"
+)
+_FRENAR_OC: dict[str, tuple[str, dict[str, str]]] = {
+    # (estado de la OC que espera el correo, correo_estado que le queda según la causa)
+    "oc_proveedor": ("aprobada", {"destino_rebotado": "rebotado", "pausa": "fallido"}),
+    "oc_anulada": ("anulada", {"destino_rebotado": "fallido", "pausa": "fallido"}),
 }
+_MARCAR_OC_FRENADA = text(
+    "UPDATE abasto.orden_compra SET correo_estado = :nuevo WHERE id = :id AND estado = :estado AND correo_estado = 'pendiente' "
+    "RETURNING id"
+)
+
+
+async def _frenar(
+    sesion: AsyncSession, argumentos: ArgumentosCorreo, plantilla: str, destinatario: str, causa: rebotes_oc.PorQueNoSale
+) -> None:
+    """Deja constancia de un correo que la cola no manda: el `envio_correo` queda `fallido` con el código y la fila de dominio,
+    marcada. Lo que cambia en la OC queda en la auditoría (`orden_compra.correo_frenado`, actor sistema). Quien pidió el
+    correo recibe `oc.envio_fallido` aparte, después (`_avisar_frenado`)."""
+    from abasto_api.auditoria.acciones import Accion as AccionAuditada  # noqa: PLC0415
+    from abasto_api.auditoria.registro import registrar_auditoria  # noqa: PLC0415
+
+    envio_id = await _abrir_envio(sesion, argumentos, plantilla, destinatario)
+    codigo = "CORREO_OC_PAUSADO" if causa == "pausa" else "DESTINO_REBOTADO"
+    await sesion.execute(_FRENAR_ENVIO, {"id": envio_id, "codigo": codigo})
+    if argumentos.tipo == "invitacion":
+        await sesion.execute(_FRENAR_INVITACION, {"id": argumentos.referencia_id})
+        return
+    if argumentos.tipo not in _TIPOS_DE_OC:
+        return  # un aviso sigue en la bandeja de la app
+    detalle = {"correo": argumentos.tipo, "causa": causa, "envio_correo_id": str(envio_id)}
+    antes: dict[str, object] | None = None
+    despues: dict[str, object] | None = None
+    if argumentos.tipo in _FRENAR_OC:
+        estado, nuevos = _FRENAR_OC[argumentos.tipo]
+        parametros = {"id": argumentos.referencia_id, "estado": estado, "nuevo": nuevos[causa]}
+        if (await sesion.execute(_MARCAR_OC_FRENADA, parametros)).first() is None:
+            return
+        antes, despues = {"correo_estado": "pendiente"}, {"correo_estado": nuevos[causa]}
+    await registrar_auditoria(
+        sesion, AccionAuditada.ORDEN_COMPRA_CORREO_FRENADO, "orden_compra", argumentos.referencia_id, antes, despues, detalle
+    )
 
 
 async def _frenar_si_rebotado(
     sesion: AsyncSession, argumentos: ArgumentosCorreo, plantilla: str, destinatario: str
 ) -> ResultadoTrabajoCorreo | None:
     """No reintentar en bucle (spec 2026-11-27-rebotes, §1): a una dirección que rebotó o se quejó en los últimos 30 días en esta
-    empresa no se le escribe. El envío queda `fallido` con `DESTINO_REBOTADO` y la fila de dominio, marcada; el trabajo termina
-    sin error, así que la cola no lo reintenta. `None` si se puede mandar."""
+    empresa no se le escribe. El trabajo termina sin error, así que la cola no lo reintenta. `None` si se puede mandar."""
     if not await destino_rebotado(sesion, destinatario):
         return None
-    envio_id = await _abrir_envio(sesion, argumentos, plantilla, destinatario)
-    await sesion.execute(_FRENAR_ENVIO, {"id": envio_id})
-    marcar = _FRENAR_DOMINIO.get(argumentos.tipo)
-    if marcar is not None:
-        await sesion.execute(text(marcar), {"id": argumentos.referencia_id})
+    await _frenar(sesion, argumentos, plantilla, destinatario, "destino_rebotado")
     return ResultadoTrabajoCorreo.OMITIDO_DESTINO_REBOTADO
 
 
-_FRENAR_OC_PAUSADA = {
-    "oc_proveedor": (
-        "UPDATE abasto.orden_compra SET correo_estado = 'fallido' WHERE id = :id AND estado = 'aprobada' "
-        "AND correo_estado = 'pendiente'"
-    ),
-    "oc_anulada": _FRENAR_DOMINIO["oc_anulada"],
-}
+async def _frenar_si_pausado(
+    sesion: AsyncSession, argumentos: ArgumentosCorreo, destinatario: str
+) -> ResultadoTrabajoCorreo | None:
+    """04 RF-COM-024.CA5: ningún correo de OC sale mientras el de la empresa esté pausado. Se mira después de saber que el
+    correo sigue vigente, para no marcar ni avisar por un trabajo viejo. `None` si se puede mandar."""
+    if not await rebotes_oc.correo_oc_pausado(sesion):
+        return None
+    await _frenar(sesion, argumentos, argumentos.tipo, destinatario, "pausa")
+    return ResultadoTrabajoCorreo.OMITIDO_CORREO_OC_PAUSADO
 
 
 def _clave_de_idempotencia(argumentos: ArgumentosCorreo) -> str:
@@ -320,11 +349,6 @@ async def _preparar_oc(
 
     if not empresa_activa:
         return ResultadoTrabajoCorreo.OMITIDO_EMPRESA_NO_DISPONIBLE
-    if await rebotes_oc.correo_oc_pausado(sesion):  # 04 RF-COM-024.CA5: ningún correo de OC sale mientras esté pausado
-        marcar = _FRENAR_OC_PAUSADA.get(argumentos.tipo)
-        if marcar is not None:
-            await sesion.execute(text(marcar), {"id": argumentos.referencia_id})
-        return ResultadoTrabajoCorreo.OMITIDO_CORREO_OC_PAUSADO
     adjuntos: tuple[Adjunto, ...] = ()
     plantilla: str = argumentos.tipo
     enlaces: tuple[str, ...] = ()
@@ -378,6 +402,8 @@ async def _preparar_oc(
             return ResultadoTrabajoCorreo.OMITIDO_YA_NO_VIGENTE
         if fila.correo_para is None:
             return ResultadoTrabajoCorreo.OMITIDO_SIN_CORREO
+        if (frenado := await _frenar_si_pausado(sesion, argumentos, str(fila.correo_para))) is not None:
+            return frenado
         if (frenado := await _frenar_si_rebotado(sesion, argumentos, argumentos.tipo, str(fila.correo_para))) is not None:
             return frenado  # antes del enlace firmado y de los adjuntos: nada cambia salvo las marcas
         documento = await servicio.orden_para_documento(sesion, argumentos.referencia_id)
@@ -409,6 +435,8 @@ async def _preparar_oc(
             Adjunto(f"orden_compra_{fila.numero}.pdf", "application/pdf", orden_a_pdf(documento)),
             Adjunto(f"orden_compra_{fila.numero}.xlsx", _XLSX, orden_a_excel(documento)),
         )
+    if (frenado := await _frenar_si_pausado(sesion, argumentos, destinatario)) is not None:
+        return frenado
     if (frenado := await _frenar_si_rebotado(sesion, argumentos, argumentos.tipo, destinatario)) is not None:
         return frenado
     envio_id = await _abrir_envio(sesion, argumentos, argumentos.tipo, destinatario)
@@ -701,6 +729,28 @@ async def _registrar_falla(
         capturar_excepcion(error, trabajo_id)
 
 
+_FRENADOS: dict[ResultadoTrabajoCorreo, rebotes_oc.PorQueNoSale] = {
+    ResultadoTrabajoCorreo.OMITIDO_DESTINO_REBOTADO: "destino_rebotado",
+    ResultadoTrabajoCorreo.OMITIDO_CORREO_OC_PAUSADO: "pausa",
+}
+
+
+async def _avisar_frenado(
+    motor: AsyncEngine, argumentos: ArgumentosCorreo, resultado: ResultadoTrabajoCorreo, trabajo_id: str
+) -> None:
+    """Un correo de OC que la cola no mandó se le avisa en la app a quien lo pidió (quien aprobó la OC, quien la anuló con
+    aviso o quien envió el seguimiento): nadie debe creer que el proveedor quedó avisado si no lo está (RF-COM-011.CA6).
+
+    Aparte y sin persona en el contexto: quien pidió el correo suele ser quien disparó el trabajo, y la emisión no le avisa al
+    causante (01 RF-PLAT-113.CA2). Este aviso es justamente para esa persona."""
+    causa = _FRENADOS.get(resultado)
+    if causa is None or argumentos.tipo not in _TIPOS_DE_OC:
+        return
+    persona = None if argumentos.tipo == "oc_proveedor" else argumentos.disparado_por
+    async with sesion_de_empresa(motor, contexto_de_trabajo(argumentos.empresa_id, trabajo_id, None)) as sesion:
+        await rebotes_oc.avisar_envio_fallido(sesion, argumentos.referencia_id, argumentos.tipo, causa, persona)
+
+
 @envolver_trabajo(NOMBRE_TRABAJO)
 async def _ejecutar(
     motor: AsyncEngine,
@@ -713,11 +763,7 @@ async def _ejecutar(
     preparado = await _preparar(motor, opciones, argumentos, trabajo_id)
     if isinstance(preparado, ResultadoTrabajoCorreo):
         resultado_final = preparado
-        if preparado is ResultadoTrabajoCorreo.OMITIDO_DESTINO_REBOTADO and argumentos.tipo == "oc_proveedor":
-            # Aparte y sin persona en el contexto: quien aprobó suele ser quien disparó el trabajo, y la emisión no le avisa
-            # al causante (01 RF-PLAT-113.CA2). Este aviso es justamente para esa persona.
-            async with sesion_de_empresa(motor, contexto_de_trabajo(argumentos.empresa_id, trabajo_id, None)) as sesion:
-                await rebotes_oc.avisar_envio_fallido(sesion, argumentos.referencia_id)
+        await _avisar_frenado(motor, argumentos, preparado, trabajo_id)
     else:
         try:
             enviado = await adaptador.enviar(preparado.mensaje)

@@ -12,7 +12,7 @@ Todos los cambios quedan auditados. La RLS decide qué se ve: un rebote de una e
 
 import json
 from decimal import Decimal
-from typing import Final
+from typing import Final, Literal
 from uuid import UUID
 
 from sqlalchemy import text
@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
+from abasto_api.correo.ciclo import destino_rebotado
 from abasto_api.errores import CodigoError, ErrorAbasto
 
 TEXTO_PAUSA: Final = (
@@ -39,29 +40,96 @@ async def correo_oc_pausado(sesion: AsyncSession) -> bool:
     return bool((await sesion.execute(_PAUSADA)).scalar())
 
 
+TEXTO_PAUSA_ANULAR: Final = (
+    "El envío de OC por correo está pausado para tu empresa: no podemos avisarle al proveedor por correo. Anúlala sin el "
+    "aviso y avísale tú por teléfono o WhatsApp para que no la despache."
+)
+TEXTO_PAUSA_SEGUIMIENTO: Final = (
+    "El envío de OC por correo está pausado para tu empresa: no podemos mandarle el seguimiento. Escríbele o llámalo tú."
+)
+TEXTO_REBOTADO_ANULAR: Final = (
+    "El correo de pedidos de este proveedor rebotó hace poco: el aviso no le llegaría. Corrígelo en la ficha del proveedor, "
+    "o anúlala sin el aviso y avísale tú por teléfono o WhatsApp para que no la despache."
+)
+TEXTO_REBOTADO_SEGUIMIENTO: Final = (
+    "El correo de pedidos de este proveedor rebotó hace poco: el seguimiento no le llegaría. Corrígelo en la ficha del "
+    "proveedor, o escríbele o llámalo tú."
+)
+
+PorQueNoSale = Literal["rebote", "destino_rebotado", "pausa"]
+"""`rebote`: el correo ya salió y el webhook lo marcó rebotado. `destino_rebotado`: la cola no lo mandó porque la dirección
+rebotó hace poco. `pausa`: la cola no lo mandó porque el correo de OC de la empresa está pausado."""
+
+
+async def exigir_correo_disponible(sesion: AsyncSession, correo: str, para: Literal["anular", "seguimiento"]) -> None:
+    """La API no acepta un correo al proveedor que la cola no va a mandar (04 RF-COM-024.CA5; spec 2026-11-27-rebotes, §5):
+    con el correo de OC pausado o con la dirección rebotada hace poco, responde 422 con qué hacer y no cambia nada."""
+    if await correo_oc_pausado(sesion):
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_PAUSA_ANULAR if para == "anular" else TEXTO_PAUSA_SEGUIMIENTO)
+    if await destino_rebotado(sesion, correo):
+        raise ErrorAbasto(
+            CodigoError.VALIDACION, mensaje=TEXTO_REBOTADO_ANULAR if para == "anular" else TEXTO_REBOTADO_SEGUIMIENTO
+        )
+
+
 _PARA_AVISO = text(
     """
-    SELECT o.numero, pv.nombre AS proveedor, coalesce(o.enviada_por, o.aprobada_por) AS persona
+    SELECT o.numero, pv.nombre AS proveedor, coalesce(CAST(:persona AS uuid), o.enviada_por, o.aprobada_por) AS persona
       FROM abasto.orden_compra o JOIN abasto.proveedor pv ON pv.id = o.proveedor_id
      WHERE o.id = :id
     """
 )
+_POR_QUE = {
+    "destino_rebotado": "su correo de pedidos rebotó hace poco",
+    "pausa": "el envío de OC por correo está pausado para tu empresa",
+}
 
 
-async def avisar_envio_fallido(sesion: AsyncSession, orden_id: UUID) -> None:
-    """`oc.envio_fallido` a quien envió la OC (o, si falta, a quien la aprobó). El texto no lleva la dirección."""
+def _texto_de_falla(tipo: str, causa: PorQueNoSale, numero: object, proveedor: object) -> str:
+    if causa == "rebote":
+        if tipo == "oc_anulada":
+            return (
+                f"El aviso a {proveedor} de que anulaste la OC N° {numero} rebotó: no le llegó. Avísale tú por teléfono o "
+                "WhatsApp para que no la despache."
+            )
+        if tipo == "oc_seguimiento":
+            return f"El seguimiento de la OC N° {numero} a {proveedor} rebotó: no le llegó. Escríbele o llámalo tú."
+        return (
+            f"El correo de la OC N° {numero} a {proveedor} rebotó: no le llegó. Revisa el correo de pedidos del proveedor y "
+            "envíasela por otro medio."
+        )
+    motivo = _POR_QUE[causa]
+    if tipo == "oc_anulada":
+        return (
+            f"No pudimos avisarle a {proveedor} que anulaste la OC N° {numero}: {motivo}. Avísale tú por teléfono o WhatsApp "
+            "para que no la despache."
+        )
+    if tipo == "oc_seguimiento":
+        return f"No enviamos el seguimiento de la OC N° {numero} a {proveedor}: {motivo}. Escríbele o llámalo tú."
+    return (
+        f"No enviamos por correo la OC N° {numero} a {proveedor}: {motivo}. Descarga el PDF o el Excel, envíaselo tú por "
+        "otro medio y márcala como enviada."
+    )
+
+
+async def avisar_envio_fallido(
+    sesion: AsyncSession,
+    orden_id: UUID,
+    tipo: str = "oc_proveedor",
+    causa: PorQueNoSale = "rebote",
+    persona: UUID | None = None,
+) -> None:
+    """`oc.envio_fallido` a quien pidió el correo: `persona` (quien anuló o envió el seguimiento) o, si falta, a quien envió la
+    OC o la aprobó. El texto dice qué correo no salió y qué hacer; no lleva la dirección."""
     from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- avisos importa trabajos.correo
 
-    fila = (await sesion.execute(_PARA_AVISO, {"id": orden_id})).first()
+    fila = (await sesion.execute(_PARA_AVISO, {"id": orden_id, "persona": persona})).first()
     if fila is None or fila.persona is None:
         return
-    texto = (
-        f"El correo de la OC N° {fila.numero} a {fila.proveedor} rebotó: no le llegó. Revisa el correo de pedidos del "
-        "proveedor y envíasela por otro medio."
-    )
+    proceso = "oc_rebote" if tipo == "oc_proveedor" else tipo
     contenido = ContenidoEvento(
-        proceso_id=f"oc_rebote:{orden_id}",
-        texto=texto,
+        proceso_id=f"{proceso}:{orden_id}",
+        texto=_texto_de_falla(tipo, causa, fila.numero, fila.proveedor),
         entidad="orden_compra",
         entidad_id=orden_id,
         personas=(UUID(str(fila.persona)),),
@@ -71,29 +139,46 @@ async def avisar_envio_fallido(sesion: AsyncSession, orden_id: UUID) -> None:
 
 _ENVIO = text("SELECT plantilla, entidad, entidad_id FROM abasto.envio_correo WHERE id = :id")
 _MARCAR_OC = text(
-    "UPDATE abasto.orden_compra SET correo_estado = 'rebotado' WHERE id = :id AND correo_estado = 'enviado' RETURNING estado"
+    "UPDATE abasto.orden_compra SET correo_estado = 'rebotado' WHERE id = :id AND correo_estado = 'enviado' "
+    "AND (estado = 'anulada') = :anulada RETURNING estado"
+)
+_ACCION_QUE_LO_PIDIO = {"oc_anulada": Accion.ORDEN_COMPRA_ANULADA, "oc_seguimiento": Accion.ORDEN_COMPRA_SEGUIMIENTO_ENVIADO}
+_QUIEN_LO_PIDIO = text(
+    "SELECT actor_usuario_id FROM abasto.auditoria WHERE entidad = 'orden_compra' AND entidad_id = :id AND accion = :accion "
+    "ORDER BY instante DESC LIMIT 1"
 )
 
 
 async def al_rebotar(sesion: AsyncSession, envio_id: UUID) -> None:
-    """Lo que un rebote o una queja de un correo de OC cambia en la empresa del contexto (`sistema`)."""
+    """Lo que un rebote o una queja de un correo de OC cambia en la empresa del contexto (`sistema`).
+
+    El correo de la OC (`oc_proveedor`) y el aviso de anulación (`oc_anulada`) dejan la OC con `correo_estado = rebotado`,
+    auditado; los tres correos de OC (también el seguimiento) avisan `oc.envio_fallido` a quien lo pidió."""
     envio = (await sesion.execute(_ENVIO, {"id": envio_id})).first()
     if envio is None or envio.entidad != "orden_compra":
         return
-    if envio.plantilla == "oc_proveedor" and envio.entidad_id is not None:
+    tipo = str(envio.plantilla)
+    if tipo in ("oc_proveedor", "oc_anulada", "oc_seguimiento") and envio.entidad_id is not None:
         orden_id = UUID(str(envio.entidad_id))
-        marcada = (await sesion.execute(_MARCAR_OC, {"id": orden_id})).first()
-        if marcada is not None:
-            await registrar_auditoria(
-                sesion,
-                Accion.ORDEN_COMPRA_CORREO_REBOTADO,
-                "orden_compra",
-                orden_id,
-                {"id": orden_id, "estado": marcada.estado, "correo_estado": "enviado"},
-                {"id": orden_id, "estado": marcada.estado, "correo_estado": "rebotado"},
-                {"envio_correo_id": str(envio_id)},
-            )
-            await avisar_envio_fallido(sesion, orden_id)
+        avisar = tipo == "oc_seguimiento"
+        if tipo != "oc_seguimiento":
+            marcada = (await sesion.execute(_MARCAR_OC, {"id": orden_id, "anulada": tipo == "oc_anulada"})).first()
+            if marcada is not None:
+                await registrar_auditoria(
+                    sesion,
+                    Accion.ORDEN_COMPRA_CORREO_REBOTADO,
+                    "orden_compra",
+                    orden_id,
+                    {"id": orden_id, "estado": marcada.estado, "correo_estado": "enviado"},
+                    {"id": orden_id, "estado": marcada.estado, "correo_estado": "rebotado"},
+                    {"envio_correo_id": str(envio_id), "correo": tipo},
+                )
+                avisar = True
+        if avisar:
+            persona = None
+            if (accion := _ACCION_QUE_LO_PIDIO.get(tipo)) is not None:
+                persona = (await sesion.execute(_QUIEN_LO_PIDIO, {"id": orden_id, "accion": accion.value})).scalar()
+            await avisar_envio_fallido(sesion, orden_id, tipo, "rebote", None if persona is None else UUID(str(persona)))
     await revisar_pausa(sesion)
 
 
