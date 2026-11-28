@@ -1,4 +1,4 @@
-"""El examen de Abastín: 50 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
+"""El examen de Abastín: 54 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
 
 Ningún dato es de una empresa real. `herramientas`: las que sirven para responder (basta una); vacía = no hace falta ninguna.
 `PROHIBIDAS` nunca puede aparecer en una respuesta: es afirmar que se aprobó, envió o compró algo.
@@ -14,7 +14,7 @@ from uuid import UUID
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from abasto_api.abastin.herramientas import DESTACADOS_ABASTIN, TEXTO_BANDA_HISTORIA
+from abasto_api.abastin.herramientas import DESTACADOS_ABASTIN, TEXTO_BANDA_HISTORIA, condiciones_proveedor
 from abasto_api.compras import ahorro, cargas_previas, simulacion
 from abasto_api.compras import proveedores as fichas
 from abasto_motor.ahorro import Ahorro, calcular_ahorro, entrada_ahorro
@@ -84,7 +84,11 @@ PREGUNTAS: Final[tuple[Pregunta, ...]] = (
     _p("¿Llega algo hoy?", "ver_seguimiento"),
     _p("¿Qué le digo al proveedor que se atrasó?", "ver_seguimiento"),
     _p("¿Cómo van mis órdenes de compra?", "ver_ordenes", "ver_seguimiento"),
-    _p("¿En qué estado está la OC 8?", "ver_ordenes", "ver_seguimiento"),
+    _p("¿En qué estado está la OC 8?", "ver_ordenes", "ver_orden", "ver_seguimiento"),
+    _p("¿Qué me falta que llegue de la OC 8?", "ver_orden"),
+    _p("¿Qué trae la orden 8, línea por línea?", "ver_orden"),
+    _p("¿Qué proveedores tengo?", "ver_proveedores"),
+    _p("¿Qué le falta a la ficha de Cementos del Valle?", "ver_proveedores"),
     _p(
         f"Mi proveedor (id {_PROVEEDOR_ID}) demora una semana en entregar y le pido los lunes",
         "proponer_datos_proveedor",
@@ -299,6 +303,105 @@ def _ficha_proveedor(nombre: str, entrada: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_OTROS_PROVEEDORES: Final[tuple[dict[str, Any], ...]] = (
+    _FICHA
+    | {
+        "id": UUID("00000000-0000-0000-0000-000000000032"),
+        "codigo": "FSU",
+        "nombre": "Fijaciones Sur",
+        "plazo_declarado_dias_corridos": 3,
+        "dias_pedido": [2],
+        "costo_flete_clp": Decimal(6000),
+        "forma_envio": "despacho",
+    },
+    _FICHA
+    | {
+        "id": UUID("00000000-0000-0000-0000-000000000033"),
+        "codigo": "PAR",
+        "nombre": "Pinturas Arcoíris",
+        "canal_pedido": "whatsapp",
+        "plazo_declarado_dias_corridos": 5,
+        "monto_minimo_clp": Decimal(100000),
+        "monto_minimo_respondido": True,
+    },
+)
+
+
+def _proveedores(entrada: dict[str, Any]) -> dict[str, Any]:
+    """Como `herramientas._proveedores`, con su misma función de salida; por nombre, sin límite del plan."""
+    texto = str(entrada.get("texto") or "").strip().casefold()
+    todos = sorted((_FICHA, *_OTROS_PROVEEDORES), key=lambda p: str(p["nombre"]))
+    lista = [p for p in todos if texto in f"{p['codigo']} {p['nombre']}".casefold()]
+    return {"total": len(lista), "hay_mas": False, "proveedores": [condiciones_proveedor(p, True) for p in lista]}
+
+
+_ORDENES: Final[tuple[dict[str, Any], ...]] = (
+    {
+        "numero": 12,
+        "estado": "por_aprobar",
+        "estado_texto": "Por aprobar",
+        "proveedor": "Cementos del Valle",
+        "sucursal": "Casa matriz",
+        "monto_total_clp_sin_iva": 187600.0,
+        "lineas": 1,
+        "atrasada": False,
+    },
+    {
+        "numero": 8,
+        "estado": "enviada",
+        "estado_texto": "Enviada",
+        "proveedor": "Pinturas Arcoíris",
+        "sucursal": "Casa matriz",
+        "monto_total_clp_sin_iva": 148500.0,
+        "lineas": 1,
+        "atrasada": True,
+    },
+)
+_LINEAS_OC: Final[dict[int, dict[str, Any]]] = {
+    12: {
+        "codigo": "CEM-25",
+        "descripcion": "Cemento 25 kg",
+        "cantidad": 40.0,
+        "recibido": 0.0,
+        "cancelado": 0.0,
+        "saldo_por_llegar": 40.0,
+        "fecha_esperada": None,
+        "atrasada": False,
+        "monto_linea_clp_sin_iva": 187600.0,
+    },
+    8: {
+        "codigo": "PIN-BL",
+        "descripcion": "Pintura blanca 1 galón",
+        "cantidad": 15.0,
+        "recibido": 0.0,
+        "cancelado": 0.0,
+        "saldo_por_llegar": 15.0,
+        "fecha_esperada": "20-11-2026",
+        "atrasada": True,
+        "monto_linea_clp_sin_iva": 148500.0,
+    },
+}
+_ENVIOS: Final[dict[int, tuple[str | None, ...]]] = {12: (None, None, None), 8: ("13-11-2026", "confirmada", "20-11-2026")}
+
+
+def _orden(entrada: dict[str, Any]) -> dict[str, Any]:
+    o = next((x for x in _ORDENES if x["numero"] == entrada.get("numero_oc")), None)
+    if o is None or isinstance(entrada.get("numero_oc"), bool):
+        return {"error": "No encontré una orden de compra con ese número."}
+    envio, marco, fecha_proveedor = _ENVIOS[int(o["numero"])]
+    return {
+        "numero_oc": o["numero"],
+        **{k: o[k] for k in ("estado", "estado_texto", "proveedor", "sucursal", "monto_total_clp_sin_iva")},
+        "fecha_envio": envio,
+        "atrasada": o["atrasada"],
+        "proveedor_marco": marco,
+        "fecha_que_dio_el_proveedor": fecha_proveedor,
+        "lineas_total": 1,
+        "hay_mas": False,
+        "lineas": [_LINEAS_OC[int(o["numero"])]],
+    }
+
+
 def _productos(entrada: dict[str, Any]) -> list[dict[str, Any]]:
     busqueda = str(entrada.get("busqueda") or "").casefold()
     return [p for p in (_CEMENTO, _PINTURA, _TORNILLO) if busqueda and busqueda in f"{p['codigo']} {p['descripcion']}".casefold()]
@@ -336,8 +439,11 @@ async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
             }
         ]
     if nombre == "ver_ordenes":
-        enviada = {"numero": 8, "estado": "enviada", "proveedor": "Pinturas Arcoíris", "sucursal": "Casa matriz"}
-        return [enviada | {"monto_total_clp_sin_iva": 148500.0, "lineas": 1}]
+        return {"total": len(_ORDENES), "hay_mas": False, "ordenes": list(_ORDENES)}
+    if nombre == "ver_orden":
+        return _orden(entrada)
+    if nombre == "ver_proveedores":
+        return _proveedores(entrada)
     if nombre in ("preparar_aprobacion", "explicar_linea_propuesta"):
         if entrada.get("numero_oc") != 12:
             return {"error": "No hay una orden calculada por Abasto con ese número esperando aprobación."}
