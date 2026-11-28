@@ -215,6 +215,16 @@ export async function reactivarEmpresa(empresaId: string, revision: number) {
   volver(`/plataforma/empresas/${empresaId}`, r, "Empresa reactivada.");
 }
 
+/** Reanudar el envío de OC por correo pausado por rebotes o quejas (04 RF-COM-024.CA5; 01 RF-ADM-030.CA2), auditado. */
+export async function reanudarCorreoOc(empresaId: string, datos: FormData) {
+  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/reanudar_correo_oc`, {
+    metodo: "POST",
+    idempotencia: randomUUID(),
+    cuerpo: { nota: texto(datos, "nota") },
+  });
+  volver(`/plataforma/empresas/${empresaId}`, r, "Reanudaste el envío de OC por correo de la empresa.");
+}
+
 /** Programar el borrado a pedido escrito de la empresa (01 RF-ADM-021), con el código del fundador. */
 export async function programarBorradoEmpresa(empresaId: string, revision: number, datos: FormData) {
   const destino = `/plataforma/empresas/${empresaId}`;

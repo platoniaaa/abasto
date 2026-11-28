@@ -4,7 +4,9 @@ El proveedor de correo (Resend) avisa los rebotes y las quejas con un webhook fi
 `svix-timestamp` y `svix-signature` (`v1,<base64>` separadas por espacios), HMAC-SHA256 de `<id>.<timestamp>.<cuerpo>` con el
 secreto `whsec_<base64>` de `ABASTO_CORREO_WEBHOOK_SECRETO`. Sin ese secreto el webhook no existe (404), como los de canales.
 
-Un rebote nunca dispara un reenvío; además, `correo.ciclo.destino_rebotado` deja de escribirle a esa dirección por 30 días.
+Un rebote nunca dispara un reenvío; además, `correo.ciclo.destino_rebotado` deja de escribirle a esa dirección por 30 días, en
+los correos del ciclo y en la cola `correo.enviar`. El rebote de un correo de OC marca la OC y puede pausar el correo de OC de la
+empresa (`compras.rebotes_oc`; spec 2026-11-27-rebotes).
 """
 
 import base64
@@ -22,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.bd.adaptador import ContextoC7, sesion_de_empresa, sesion_de_plataforma
+from abasto_api.compras import rebotes_oc
 from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo
 
 TOLERANCIA_SEGUNDOS: Final = 5 * 60
@@ -91,6 +94,7 @@ async def registrar(motor: AsyncEngine, mensaje_id: str, tipo: str, traza: str) 
         if empresa_id is not None:
             async with sesion_de_empresa(motor, ContextoC7.de_trabajo(empresa_id, traza, None)) as sesion:
                 await _auditar(sesion, envio_id, tipo, sin_empresa=False)
+                await rebotes_oc.al_rebotar(sesion, envio_id)  # OC rebotada y pausa del correo de OC (spec 2026-11-27-rebotes)
     return len(marcados)
 
 

@@ -37,6 +37,8 @@ export type EmpresaPanel = {
   soporte_alcance: string | null;
   soporte_vence_en: string | null;
   sobre_limite: boolean;
+  /** Pausa del correo de OC por rebotes o quejas (04 RF-COM-024.CA4); la quita el super-admin al reanudar. */
+  correo_oc_pausado_en?: string | null;
 };
 
 export type SolicitudPanel = {
@@ -145,6 +147,7 @@ export const MOTIVO_DESCARTE: Record<string, string> = {
   otro: "Otro",
 };
 export const ACCION_HISTORIA: Record<string, string> = {
+  "empresa.correo_oc_reanudado": "Reanudó el envío de OC por correo",
   "solicitud_plan.creada": "Registró una solicitud de plan Pago",
   "solicitud_plan.estado_cambiado": "Avanzó la solicitud de plan Pago",
   "plan_asignado.creado": "Activó un plan",

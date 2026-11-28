@@ -2516,6 +2516,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/empresas/{empresa_id}/reanudar_correo_oc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reanudar Correo Oc
+         * @description «Reanudar el envío de OC por correo» desde la alerta `correo_oc_pausado` (01 RF-ADM-030.CA2; 04 RF-COM-024.CA5).
+         */
+        post: operations["reanudar_correo_oc_api_v1_plataforma_empresas__empresa_id__reanudar_correo_oc_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/empresas/{empresa_id}/solicitar_eliminacion": {
         parameters: {
             query?: never;
@@ -5681,7 +5701,7 @@ export interface components {
              * Estado
              * @enum {string}
              */
-            estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan";
+            estado: "en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan" | "correo_pausado";
             /** Mensaje */
             mensaje: string;
             /** Numero */
@@ -7568,6 +7588,14 @@ export interface components {
              */
             canal: "whatsapp" | "teams";
         };
+        /**
+         * ReanudarCorreoOc
+         * @description La nota que queda en la alerta atendida (opcional).
+         */
+        ReanudarCorreoOc: {
+            /** Nota */
+            nota?: string | null;
+        };
         /** RecepcionRegistrada */
         RecepcionRegistrada: {
             /** Estado */
@@ -7734,7 +7762,7 @@ export interface components {
         /** RespuestaSalida */
         RespuestaSalida: {
             /** Estado Envio */
-            estado_envio: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan") | null;
+            estado_envio: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan" | "correo_pausado") | null;
             /** Mensaje */
             mensaje: string;
             /** Numero */
@@ -12934,6 +12962,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reanudar_correo_oc_api_v1_plataforma_empresas__empresa_id__reanudar_correo_oc_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                empresa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReanudarCorreoOc"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {

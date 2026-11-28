@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
-from abasto_api.compras import ordenes, proveedor_confirma, servicio
+from abasto_api.compras import ordenes, proveedor_confirma, rebotes_oc, servicio
 from abasto_api.correo.lista_permitida import validar_destinatario
 from abasto_api.correo.mensaje import ErrorDestinatario
 from abasto_api.errores import CodigoError, ErrorAbasto
@@ -288,10 +288,13 @@ async def _propuesta_bloqueada(sesion: AsyncSession, orden_id: UUID) -> Any:
 
 
 EstadoEnvio = Literal[
-    "en_cola", "falta_correo", "whatsapp", "falta_whatsapp", "portal", "falta_portal", "portal_no_disponible", "sin_envio_en_plan"
+    "en_cola", "falta_correo", "whatsapp", "falta_whatsapp", "portal", "falta_portal", "portal_no_disponible",
+    "sin_envio_en_plan", "correo_pausado",
 ]  # fmt: skip
 """`en_cola`: el correo va al trabajador. `whatsapp` y `portal`: sigue la ruta. `falta_*`: falta el dato. `sin_envio_en_plan`:
-el plan gratis no tiene que Abastín envíe el pedido; la OC queda aprobada y la persona la envía desde Órdenes."""
+el plan gratis no tiene que Abastín envíe el pedido; la OC queda aprobada y la persona la envía desde Órdenes.
+`correo_pausado`: el envío de OC por correo de la empresa está pausado por rebotes o quejas (04 RF-COM-024.CA5); la OC queda
+aprobada y no se encola nada."""
 
 
 @dataclass(frozen=True)
@@ -348,6 +351,8 @@ async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
         if not await proveedor_confirma.portal_disponible(sesion):
             return Envio("portal_no_disponible", orden_id, fila.numero)
         return Envio("portal" if fila.portal_url else "falta_portal", orden_id, fila.numero)
+    if await rebotes_oc.correo_oc_pausado(sesion):
+        return Envio("correo_pausado", orden_id, fila.numero)
     if fila.correo_estado == "pendiente":
         return Envio("en_cola", orden_id, fila.numero)
     if fila.correo_pedidos is None:

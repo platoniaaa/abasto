@@ -95,6 +95,10 @@ ACCIONES_DE_04 = frozenset(
         "cobro.anulado",
         "plan.cancelado",
         "envio_correo.rebotado",
+        # Rebotes en la cola y en el correo de la OC (docs/superpowers/specs/2026-11-27-rebotes.md).
+        "orden_compra.correo_rebotado",
+        "orden_compra.correo_frenado",
+        "empresa.correo_oc_pausado",
         # Temporadas y fechas especiales (decisión del fundador del 26-11-2026, spec 2026-11-27-temporadas).
         "empresa.fechas_especiales_cambiadas",
     }

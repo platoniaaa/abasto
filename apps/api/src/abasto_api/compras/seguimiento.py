@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.avisos.emision import ContenidoEvento, emitir_evento
+from abasto_api.compras import rebotes_oc
 from abasto_api.compras.comprador import texto_fecha
 from abasto_api.compras.plazo_oc import leer_plazos
 from abasto_api.compras.servicio import hoy
@@ -229,6 +230,7 @@ async def preparar_seguimiento(sesion: AsyncSession, orden_id: UUID, nota: str |
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta OC no está atrasada.")
     if fila.correo_pedidos is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Completa el correo de pedidos del proveedor antes de enviar.")
+    await rebotes_oc.exigir_correo_disponible(sesion, str(fila.correo_pedidos), "seguimiento")  # RF-COM-024.CA5
     nota_limpia = (nota or "").strip()[:NOTA_MAX] or None
     await sesion.execute(
         text("UPDATE abasto.orden_compra SET seguimiento_nota = :n WHERE id = :id"), {"id": orden_id, "n": nota_limpia}

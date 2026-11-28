@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { Aviso } from "../../../../componentes/Aviso";
 import { MOTIVOS_ANULACION, cuerpoAnulacion, opcionesDeAnulacion } from "../../../../lib/anular";
 import { llamarApi } from "../../../../lib/api";
+import { avisoCorreoOc } from "../../../../lib/correo_oc";
 import { clp, num } from "../../../../lib/flujo";
 import { puedo } from "../../../../lib/rol";
 import { ChipEstado } from "../estado";
@@ -31,6 +32,7 @@ type Detalle = {
     proveedor_fecha_entrega: string | null;
     portal_cargada_en: string | null;
     correo_pedidos: string | null;
+    correo_estado: string | null;
     proveedor_despachada_en: string | null;
   };
   detalle: {
@@ -132,6 +134,7 @@ export default async function Orden({ params, searchParams }: { params: Promise<
   const enviada = !["borrador", "por_aprobar", "aprobada"].includes(estado);
   const abierta = ABIERTAS.has(estado);
   const conSaldo = detalle.filter((l) => l.saldo > 0);
+  const rebote = avisoCorreoOc(estado, orden.correo_estado);
   const anulacion = opcionesDeAnulacion({
     estado,
     conRecepciones: recepciones.length > 0,
@@ -183,6 +186,13 @@ export default async function Orden({ params, searchParams }: { params: Promise<
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      {rebote && (
+        <div className="aviso alerta" role="status">
+          <p>
+            <strong>{rebote.etiqueta}.</strong> {rebote.texto}
+          </p>
+        </div>
+      )}
       {estado === "anulada" && (
         <div className="aviso info" role="status"><p>Anulada{orden.motivo_cierre_texto ?? orden.motivo_rechazo ? `: ${orden.motivo_cierre_texto ?? orden.motivo_rechazo}` : "."}</p></div>
       )}

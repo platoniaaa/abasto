@@ -64,7 +64,7 @@ async def validar_duracion_soporte(sesion: AsyncSession, horas: int) -> None:
 _LISTA = """
     SELECT e.id, e.nombre_fantasia, e.razon_social, e.rut, e.estado, e.origen_alta, e.creado_en, e.ultima_actividad_en,
            e.revision, e.sistema_ventas, e.eliminacion_programada_en, e.eliminacion_pedida_en, e.eliminacion_pedida_por_tipo,
-           e.estado_antes_de_eliminar,
+           e.estado_antes_de_eliminar, e.correo_oc_pausado_en,
            EXISTS (SELECT 1 FROM abasto.empresa o WHERE o.rut = e.rut AND o.id <> e.id AND o.estado <> 'eliminada')
                AS rut_repetido,
            r.plan_codigo, r.prueba_vence_en, r.productos, r.limite_productos, r.sucursales_activas, r.limite_sucursales,
