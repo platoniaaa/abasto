@@ -78,6 +78,9 @@ COLUMNAS = {
         "creado_por": (U, True),
         "actualizado_en": (TZ, False),
         "actualizado_por": (U, True),
+        # Rebotes (d9f1b3c5e7a2): tipo y fecha del rebote.
+        "rebote_tipo": (T, True),
+        "rebotado_en": (TZ, True),
         "revision": ("integer", False),
     },
 }
@@ -101,6 +104,7 @@ INDICES = {
         "(empresa_id, entidad, entidad_id)",
         "(estado, creado_en)",
         "(proveedor_mensaje_id)",
+        "(empresa_id, destinatario, rebotado_en) WHERE (estado = 'rebotado'::text)",
         "(clave_idempotencia) WHERE (clave_idempotencia IS NOT NULL)",
     },
 }
