@@ -58,9 +58,10 @@ async def test_sucursal_sin_foto_algunos_dias_no_inventa_plata_parada_de_menos(e
             _datos(con, empresa, "PB", otra)
             _pedido_desde_sugerencia(con, empresa, producto)
             if empresa is con_huecos:
-                # Lo único distinto: en "ahora" la otra sucursal no subió foto los viernes (4 de cada 5 días: pasa el control).
+                # Lo único distinto: en "ahora" (28-09 al 30-10, 24 días hábiles: el 12-10 es feriado) la otra sucursal no subió
+                # foto 4 viernes (09, 16, 23 y 30-10): 20 de 24 días, pasa el control del 80 %.
                 con.execute(
-                    "DELETE FROM abasto.foto_stock WHERE sucursal_id = %s AND fecha_datos >= '2026-09-28' "
+                    "DELETE FROM abasto.foto_stock WHERE sucursal_id = %s AND fecha_datos >= '2026-10-05' "
                     "AND extract(isodow FROM fecha_datos) = 5",
                     (otra,),
                 )
