@@ -4,6 +4,7 @@ import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
 import { IconoSemaforo } from "../IconoSemaforo";
 import { type Indicador04, type Tablero, TEXTO_SALUD, fecha } from "../tablero";
+import { type AhorroMedido, SeccionAhorroMedido } from "./AhorroMedido";
 
 // RF-IND-010.CA1: cada indicador de inventario junto a uno de servicio, en cuatro preguntas.
 const GRUPOS = ["¿Me falta lo importante?", "¿Cuánto me cuesta?", "¿Tengo plata dormida?", "¿Me sirve Abasto?"];
@@ -76,7 +77,10 @@ function Tarjeta({ i }: { i: Indicador04 }) {
 }
 
 export default async function Indicadores() {
-  const r = await llamarApi<Tablero>("/api/v1/indicadores/tablero");
+  const [r, rMedido] = await Promise.all([
+    llamarApi<Tablero>("/api/v1/indicadores/tablero"),
+    llamarApi<AhorroMedido>("/api/v1/ahorro/medido"),
+  ]);
   if (!r.ok) return <div className="aviso error"><p>{r.error.mensaje}</p></div>;
   const t = r.datos;
   const color = t.salud.color;
@@ -122,6 +126,8 @@ export default async function Indicadores() {
           );
         })
       )}
+      {/* RF-IND-010.CA8: lo medido contra la línea base va debajo de los indicadores. */}
+      {rMedido.ok && <SeccionAhorroMedido m={rMedido.datos} />}
       <p className="sec">Indicadores de toda la empresa, valorizados a costo y sin IVA. Lo que dice &quot;Faltan datos&quot; aparece cuando cargues lo que pide.</p>
     </>
   );
