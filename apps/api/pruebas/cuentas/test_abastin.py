@@ -94,7 +94,9 @@ def test_usa_el_modelo_y_los_numeros_del_motor(cuentas: Any) -> None:
     assert r.status_code == 200, r.text
     assert r.json()["herramientas"] == ["explicar_producto"]
     assert mensajes.llamadas[0]["model"] == MODELO == "claude-sonnet-5-5"
-    resultado = json.loads(r.json()["texto"])[0]
+    explicado = json.loads(r.json()["texto"])
+    assert explicado["corrida_id"] and explicado["fecha_datos"]
+    resultado = explicado["productos"][0]
     assert resultado["cantidad_a_comprar"] == sugerencia["cantidad_final"]
     assert resultado["pasos_del_calculo"] == sugerencia["explicacion"]
 

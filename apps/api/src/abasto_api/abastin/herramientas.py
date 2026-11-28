@@ -22,6 +22,11 @@ herramientas de la ficha; `ver_orden`, una OC con sus líneas y lo que falta que
 nombres de personas (CA3), y las listas dicen cuántas hay y si quedaron fuera (`hay_mas`, CA2). Las órdenes son las mismas que
 muestra la pantalla Órdenes: con el historial visible del plan y, para el Encargado, solo sus sucursales (RLS).
 
+Fecha de los datos y traslados (05 L01, L15, RF-ABA-070.CA5 y CA6): `ver_frescura_datos` repite lo que muestra la pantalla
+Datos (`compras.frescura`), con sus avisos; `ver_sugerencias` trae esos avisos para decirlos al comienzo. `ver_traslados` da
+los traslados que sugirió la corrida y los que están en curso, solo con `red_multisucursal` y sin nombres de personas. Todo
+resultado del motor trae `corrida_id` y `fecha_datos` (RF-ABA-061.CA4).
+
 Los textos de la pyme (códigos, descripciones, nombres) van recortados a 200 caracteres y sin caracteres de control
 (RF-ABA-063.CA4): son datos, nunca instrucciones, y no pueden armar renglones nuevos en lo que lee el modelo.
 """
@@ -36,9 +41,21 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
-from abasto_api.compras import ahorro, comprador, indicadores, proveedor_confirma, seguimiento, servicio, simulacion
+from abasto_api.compras import (
+    ahorro,
+    comprador,
+    frescura,
+    indicadores,
+    proveedor_confirma,
+    seguimiento,
+    servicio,
+    simulacion,
+    traslados,
+    traslados_ciclo,
+)
 from abasto_api.compras import proveedores as fichas
 from abasto_api.errores import ErrorAbasto
+from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_motor.reposicion import TEXTO_MOTIVO
 
 MAX_FILAS: Final = 30
@@ -88,7 +105,10 @@ DEFINICIONES: Final[list[dict[str, Any]]] = [
     },
     {
         "name": "ver_sugerencias",
-        "description": "Sugerencias de compra de la corrida vigente, por riesgo y valor. Puede filtrar por proveedor o riesgo.",
+        "description": (
+            "Sugerencias de compra de la corrida vigente, por riesgo y valor, con la fecha de los datos y los avisos de datos "
+            "atrasados (avisos_de_datos). Puede filtrar por proveedor o riesgo. Trae total y hay_mas."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
@@ -176,6 +196,22 @@ DEFINICIONES: Final[list[dict[str, Any]]] = [
             "properties": {"texto": {"type": "string", "description": "Parte del nombre o del código del proveedor."}},
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "ver_frescura_datos",
+        "description": (
+            "De qué fecha son el stock y las ventas de cada sucursal, cuántos días hábiles de atraso tienen, cómo quedaron "
+            "las sincronizaciones y los avisos de datos (avisos), que se repiten tal cual."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "ver_traslados",
+        "description": (
+            "Los traslados entre sucursales: los que sugirió el último cálculo (de la bodega central o de otra sucursal, con "
+            "cantidad, valor y motivo) y los que están en curso con su estado. Solo con la red de sucursales del plan."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "ver_carga_ventas",
@@ -298,9 +334,15 @@ def _fila(f: Any) -> dict[str, Any]:
     }
 
 
-async def _filas(sesion: AsyncSession) -> list[Any] | None:
+async def _filas(sesion: AsyncSession) -> tuple[Any, list[Any]] | None:
+    """La corrida vigente y sus sugerencias, o `None` si todavía no hay cálculo."""
     corrida = await servicio.corrida_vigente(sesion)
-    return None if corrida is None else list(await servicio.sugerencias(sesion, corrida.id))
+    return None if corrida is None else (corrida, list(await servicio.sugerencias(sesion, corrida.id)))
+
+
+def _de_la_corrida(corrida: Any) -> dict[str, Any]:
+    """De qué corrida y de qué fecha de datos sale un resultado del motor (RF-ABA-061.CA4)."""
+    return {"corrida_id": str(corrida.id), "fecha_datos": _fecha(corrida.fecha_corte)}
 
 
 async def _visibles(sesion: AsyncSession) -> list[Any]:
@@ -409,17 +451,127 @@ def _sugerencias(filas: list[Any], entrada: dict[str, Any]) -> dict[str, Any]:
     proveedor = str(entrada.get("proveedor") or "").casefold()
     solo_riesgo = bool(entrada.get("solo_riesgo"))
     elegidas = [f for f in filas if proveedor in (f.proveedor or "").casefold() and (f.es_riesgo_quiebre or not solo_riesgo)]
-    return {"total": len(elegidas), "mostradas": [_fila(f) for f in elegidas[:MAX_FILAS]]}
+    return {
+        "total": len(elegidas),
+        "hay_mas": len(elegidas) > MAX_FILAS,
+        "mostradas": [_fila(f) for f in elegidas[:MAX_FILAS]],
+    }
 
 
-def _explicar(filas: list[Any], entrada: dict[str, Any]) -> Any:
+def _explicar(filas: list[Any], entrada: dict[str, Any]) -> dict[str, Any]:
     busqueda = str(entrada.get("busqueda") or "").strip().casefold()
     halladas = [
         f for f in filas if busqueda and (busqueda in f.codigo.casefold() or busqueda in (f.descripcion or "").casefold())
     ]
     if not halladas:
         return {"error": "No encontré ese producto en la corrida vigente."}
-    return [{**_fila(f), "pasos_del_calculo": list(f.explicacion)} for f in halladas[:5]]
+    return {"productos": [{**_fila(f), "pasos_del_calculo": list(f.explicacion)} for f in halladas[:5]]}
+
+
+async def _avisos_de_datos(sesion: AsyncSession) -> list[str]:
+    """Los avisos de la pantalla Datos (stock o ventas atrasados, sincronizaciones que fallaron), tal cual."""
+    return [a.texto for a in (await frescura.frescura(sesion, servicio.hoy(), None)).avisos]
+
+
+def _momento(valor: Any) -> str | None:
+    return None if valor is None else valor.astimezone(ZONA_SANTIAGO).strftime("%d-%m-%Y %H:%M")
+
+
+async def _frescura(sesion: AsyncSession) -> dict[str, Any]:
+    """La fecha de los datos por sucursal visible, como la pantalla Datos (L01; RF-ABA-070.CA6). Abastín no decide el atraso."""
+    return frescura_para_abastin(await frescura.frescura(sesion, servicio.hoy(), None))
+
+
+def frescura_para_abastin(datos: frescura.Frescura) -> dict[str, Any]:
+    """Lo que `ver_frescura_datos` entrega de `frescura.frescura` (también lo usa el examen)."""
+    return {
+        "total": len(datos.sucursales),
+        "hay_mas": len(datos.sucursales) > MAX_FILAS,
+        "sucursales": [
+            {
+                "sucursal": texto_pyme(s.sucursal),
+                "stock_fecha": _fecha(s.stock_fecha),
+                "stock_dias_habiles_de_atraso": s.stock_atraso_habiles,
+                "stock_estado": s.stock_estado,
+                "ventas_hasta": _fecha(s.ventas_hasta),
+                "ventas_dias_habiles_de_atraso": s.ventas_atraso_habiles,
+                "ventas_estado": s.ventas_estado,
+            }
+            for s in datos.sucursales[:MAX_FILAS]
+        ],
+        "sincronizaciones": [
+            {
+                "conector": texto_pyme(x.conector),
+                "tipo": x.tipo,
+                "activo": x.activo,
+                "resultado": x.resultado,
+                "terminada_en": _momento(x.terminada_en),
+            }
+            for x in datos.sincronizaciones[:MAX_FILAS]
+        ],
+        "avisos": [a.texto for a in datos.avisos],
+    }
+
+
+_SIN_RED: Final = {"error": "Tu plan no incluye traslados entre sucursales."}
+
+
+async def _traslados(sesion: AsyncSession) -> dict[str, Any]:
+    """L15: lo que sugirió la corrida vigente y los traslados en curso, como las pantallas Traslados (RLS: el Encargado, los
+    que tocan sus sucursales). Nunca quién creó, aprobó, preparó o envió (RF-ABA-061.CA3)."""
+    if not await planes.funcion_habilitada(sesion, planes.ClaveFuncion.RED_MULTISUCURSAL):
+        return _SIN_RED
+    corrida = await servicio.corrida_vigente(sesion)
+    filas = [] if corrida is None else list(await traslados.traslados_de_la_corrida(sesion, corrida.id))
+    abiertos = await traslados_ciclo.en_traslado_abierto(sesion)
+    return traslados_para_abastin(corrida, filas, abiertos, list(await traslados_ciclo.listar(sesion)))
+
+
+def traslados_para_abastin(
+    corrida: Any, filas: list[Any], abiertos: dict[tuple[UUID, UUID, UUID], int], todos: list[Any]
+) -> dict[str, Any]:
+    """Lo que `ver_traslados` entrega de las lecturas de Traslados (también lo usa el examen)."""
+    en_curso = [t for t in todos if t.estado not in ("recibido", "anulado")]
+    return {
+        "sugeridos": {
+            **({"corrida_id": None, "fecha_datos": None} if corrida is None else _de_la_corrida(corrida)),
+            "total": len(filas),
+            "hay_mas": len(filas) > MAX_FILAS,
+            "filas": [
+                {
+                    "codigo": texto_pyme(f.codigo),
+                    "descripcion": texto_pyme(f.descripcion),
+                    "origen": texto_pyme(f.origen),
+                    "destino": texto_pyme(f.destino),
+                    "tipo": f.tipo,
+                    "cantidad": float(f.cantidad),
+                    "valor_clp_sin_iva": _numero(f.valor_clp),
+                    "motivo": f.motivo,
+                    "pasos_del_calculo": list(f.explicacion or []),
+                    "en_traslado_numero": abiertos.get((f.producto_id, f.sucursal_origen_id, f.sucursal_destino_id)),
+                }
+                for f in filas[:MAX_FILAS]
+            ],
+        },
+        "en_curso": {
+            "total": len(en_curso),
+            "hay_mas": len(en_curso) > MAX_FILAS,
+            "traslados": [
+                {
+                    "numero": t.numero,
+                    "estado": t.estado,
+                    "estado_texto": traslados_ciclo.TEXTO_ESTADO[t.estado],
+                    "tipo": t.tipo,
+                    "origen": texto_pyme(t.origen),
+                    "destino": texto_pyme(t.destino),
+                    "fecha_envio": _fecha(t.fecha_envio),
+                    "lineas": int(t.lineas),
+                    "valor_clp_sin_iva": float(t.valor_clp),
+                }
+                for t in en_curso[:MAX_FILAS]
+            ],
+        },
+    }
 
 
 def _numero(valor: Any) -> float | None:
@@ -681,13 +833,21 @@ async def _resultado(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
         return await _proveedores(sesion, entrada)
     if nombre == "ver_carga_ventas":
         return await _carga_ventas(sesion)
+    if nombre == "ver_frescura_datos":
+        return await _frescura(sesion)
+    if nombre == "ver_traslados":
+        return await _traslados(sesion)
     if nombre == "ver_prueba_con_el_pasado":
         return await _prueba_con_el_pasado(sesion)
     if nombre == "ver_ahorro":
         return await _ahorro(sesion)
     if nombre not in ("ver_sugerencias", "explicar_producto"):
         return {"error": f"No existe la herramienta {nombre}."}
-    filas = await _filas(sesion)
-    if filas is None:
+    vigente = await _filas(sesion)
+    if vigente is None:
         return _SIN_CALCULO
-    return _sugerencias(filas, entrada) if nombre == "ver_sugerencias" else _explicar(filas, entrada)
+    corrida, filas = vigente
+    if nombre == "explicar_producto":
+        explicado = _explicar(filas, entrada)
+        return explicado if "error" in explicado else {**_de_la_corrida(corrida), **explicado}
+    return {**_de_la_corrida(corrida), **_sugerencias(filas, entrada), "avisos_de_datos": await _avisos_de_datos(sesion)}
