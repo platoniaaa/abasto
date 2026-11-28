@@ -391,3 +391,80 @@ async def revocar(sesion: AsyncSession, acceso_id: UUID, usuario_id: UUID) -> No
         {"id": acceso_id, "estado": "autorizado"},
         {"id": acceso_id, "estado": "revocado"},
     )
+
+
+# --- cancelación del plan de pago por el cliente (docs/superpowers/specs/2026-11-27-cobro.md, §3)
+
+_PLAN_VIGENTE_PARA_CANCELAR = text(
+    "SELECT pa.id, p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL FOR UPDATE OF pa"
+)
+_CONTRATACION_ACTIVA = text(
+    "SELECT id, plan_codigo FROM abasto.solicitud_plan_pago WHERE estado = 'activo' "
+    "ORDER BY activada_en DESC NULLS LAST FOR UPDATE"
+)
+TEXTO_CANCELADO: Final = "Tu empresa volvió al plan Gratis. Tus datos y tu configuración quedan guardados."
+
+
+async def cancelar_plan(sesion: AsyncSession, usuario_id: UUID, motivo: str | None) -> dict[str, Any]:
+    """El Administrador cancela su plan de pago: vuelve a Gratis en una transacción, sin borrar ni desactivar nada.
+
+    Gratis tiene límites suaves (25-11-2026), así que sucursales, usuarios e historia quedan como estaban; solo se apagan las
+    funciones de pago (C6 desde la siguiente petición). Lo que quedó por pagar no se borra: lo ve el fundador. Sin plan de pago
+    asignado (Gratis, o una contratación que sigue en integración), 409 `TRANSICION_NO_PERMITIDA`.
+    """
+    from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- evita el ciclo planes ↔ avisos
+    from abasto_api.planes import PLAN_POR_DEFECTO, PLANES_ELEGIBLES, asignar_plan  # noqa: PLC0415
+
+    vigente = (await sesion.execute(_PLAN_VIGENTE_PARA_CANCELAR)).first()
+    if vigente is None or vigente.codigo not in PLANES_ELEGIBLES:
+        raise ErrorAbasto(
+            CodigoError.TRANSICION_NO_PERMITIDA,
+            mensaje="Tu empresa no tiene un plan de pago que cancelar. Si estás en la puesta en marcha, retira tu solicitud.",
+        )
+    empresa_id = (await sesion.execute(text("SELECT app.empresa_actual()"))).scalar_one()
+    texto_motivo = (motivo or "").strip() or None
+    nuevo = await asignar_plan(sesion, empresa_id, PLAN_POR_DEFECTO, "Cancelación del cliente", activado_por=usuario_id)
+    await registrar_auditoria(
+        sesion,
+        Accion.PLAN_ASIGNADO_CREADO,
+        FILA_PLAN_ASIGNADO,
+        nuevo,
+        {"id": vigente.id, "plan_codigo": vigente.codigo},
+        {"id": nuevo, "plan_codigo": PLAN_POR_DEFECTO},
+        {"motivo": "Cancelación del cliente"},
+    )
+    contratacion = (await sesion.execute(_CONTRATACION_ACTIVA)).first()
+    if contratacion is not None:
+        await sesion.execute(
+            text(
+                "UPDATE abasto.solicitud_plan_pago SET estado = 'cancelada', cancelada_en = now(), cancelada_por = :u, "
+                "motivo_cancelacion = :m, estado_cambiado_en = now() WHERE id = :id"
+            ),
+            {"u": usuario_id, "m": texto_motivo, "id": contratacion.id},
+        )
+        await registrar_auditoria(
+            sesion,
+            Accion.SOLICITUD_PLAN_ESTADO_CAMBIADO,
+            "solicitud_plan_pago",
+            contratacion.id,
+            {"id": contratacion.id, "estado": "activo"},
+            {"id": contratacion.id, "estado": "cancelada"},
+        )
+    await registrar_auditoria(
+        sesion,
+        Accion.PLAN_CANCELADO,
+        FILA_PLAN_ASIGNADO,
+        nuevo,
+        {"plan_codigo": vigente.codigo},
+        {"plan_codigo": PLAN_POR_DEFECTO},
+        {"motivo": texto_motivo, "solicitud_plan_pago_id": None if contratacion is None else str(contratacion.id)},
+    )
+    await emitir_evento(
+        sesion, "empresa.plan_cambiado", ContenidoEvento(proceso_id=f"plan-cancelado:{nuevo}", texto=TEXTO_CANCELADO)
+    )
+    return {
+        "plan_codigo": PLAN_POR_DEFECTO,
+        "plan_anterior": vigente.codigo,
+        "solicitud_plan_pago_id": None if contratacion is None else contratacion.id,
+    }

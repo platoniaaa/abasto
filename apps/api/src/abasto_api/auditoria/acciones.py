@@ -127,6 +127,12 @@ class Accion(StrEnum):
     REUNION_REPROGRAMADA = "reunion.reprogramada"
     REUNION_CANCELADA = "reunion.cancelada"
     AGENDA_CONFIGURACION_CAMBIADA = "agenda.configuracion_cambiada"
+    COBRO_CONFIGURACION_CAMBIADA = "cobro.configuracion_cambiada"
+    COBRO_CREADO = "cobro.creado"
+    COBRO_PAGADO = "cobro.pagado"
+    COBRO_ANULADO = "cobro.anulado"
+    PLAN_CANCELADO = "plan.cancelado"
+    ENVIO_CORREO_REBOTADO = "envio_correo.rebotado"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -268,6 +274,12 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.REUNION_REPROGRAMADA: "Cambió el horario de la reunión de puesta en marcha",
     Accion.REUNION_CANCELADA: "Canceló la reunión de puesta en marcha",
     Accion.AGENDA_CONFIGURACION_CAMBIADA: "Cambió la disponibilidad de la agenda de reuniones",
+    Accion.COBRO_CONFIGURACION_CAMBIADA: "Cambió el monto o los plazos del cobro mensual",
+    Accion.COBRO_CREADO: "Abasto emitió el cobro del mes",
+    Accion.COBRO_PAGADO: "Marcó pagado un cobro mensual",
+    Accion.COBRO_ANULADO: "Anuló un cobro mensual",
+    Accion.PLAN_CANCELADO: "Canceló el plan de pago y volvió a Gratis",
+    Accion.ENVIO_CORREO_REBOTADO: "Un correo de Abasto rebotó o lo marcaron como no deseado",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
 

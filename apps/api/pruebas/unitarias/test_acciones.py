@@ -82,6 +82,13 @@ ACCIONES_DE_04 = frozenset(
         "producto_proveedor.quitado",
         # Marca de temporada del producto (bandera ESTACIONAL_CANDIDATO del motor, 27-11-2026).
         "producto.temporada_cambiada",
+        # Cobro mensual, cancelación y correos rebotados (docs/superpowers/specs/2026-11-27-cobro.md).
+        "cobro.configuracion_cambiada",
+        "cobro.creado",
+        "cobro.pagado",
+        "cobro.anulado",
+        "plan.cancelado",
+        "envio_correo.rebotado",
     }
 )
 

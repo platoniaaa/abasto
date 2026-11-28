@@ -49,6 +49,7 @@ from abasto_api.correo.programacion import (
     un_anio_despues,
 )
 from abasto_api.monitoreo import capturar_excepcion
+from abasto_api.plataforma import cobro
 from abasto_api.registros import obtener_registrador
 from abasto_api.solicitud import solicitud_o_nueva
 from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo, contexto_de_trabajo
@@ -288,6 +289,8 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
                         "enlace": f"{web}/plan",
                     }
                     envios.append(_envio(empresa_id, a, "renovacion_proxima", f"{renovacion}/{etapa}", datos))
+    if empresa.estado == "activa":
+        envios.extend(await envios_de_cobro(sesion, empresa_id, nombre_empresa, admins, web, hoy))
     ultima = (await sesion.execute(_ULTIMA_CARGA)).scalar()
     aviso = aviso_sin_datos(None if ultima is None else fecha_local(ultima), fecha_local(empresa.creado_en), hoy)
     if aviso is not None:
@@ -323,6 +326,45 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
                 envios.append(_envio(empresa_id, persona, "resumen_matutino", hoy.isoformat(), datos))
     if empresa.estado != "activa":  # suspendida: solo lo que siempre llega (01 RF-PLAT-080.CA3)
         return [e for e in envios if e.plantilla not in CATEGORIA_OPCIONAL]
+    return envios
+
+
+_PLAN_DE_PAGO = text(
+    "SELECT p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
+)
+
+
+async def envios_de_cobro(
+    sesion: AsyncSession, empresa_id: UUID, nombre_empresa: str, admins: Sequence[Persona], web: str, hoy: date
+) -> list[EnvioCiclo]:
+    """Aviso del cobro del mes y de su atraso (spec 2026-11-27-cobro, §2). Nada con el cobro apagado ni a una empresa que ya
+    no está en un plan de pago (canceló): lo pendiente queda para el fundador, sin recordatorios."""
+    cfg = await cobro.configuracion(sesion)
+    plan = (await sesion.execute(_PLAN_DE_PAGO)).scalar()
+    if not cfg.encendido or plan not in cobro.PLANES_COBRABLES:
+        return []
+    envios: list[EnvioCiclo] = []
+    for c in await cobro.pendientes(sesion, hoy):
+        estado = c["estado_mora"]
+        etapa = {"por_pagar": "emitido", "vencido": "vencido"}.get(estado, "mora")
+        plantilla = "cobro_emitido" if etapa == "emitido" else "cobro_atrasado"
+        for a in admins:
+            datos = {
+                "nombre": a.nombre,
+                "empresa": nombre_empresa,
+                "mes": c["mes"],
+                "monto": f"{cobro.pesos(c['monto_clp'])} + IVA",
+                "referencia": c["referencia"],
+                "vence": _fecha(c["vence_el"]),
+                "correo_comprobante": CORREO_COMPROBANTE,
+                "enlace": f"{web}/plan",
+            }
+            if plantilla == "cobro_emitido":
+                datos["plan"] = NOMBRE_PLAN.get(str(c["plan_codigo"]), str(c["plan_codigo"]))
+            else:
+                datos["dias_atraso"] = _dias((hoy - c["vence_el"]).days)
+            envios.append(_envio(empresa_id, a, plantilla, f"{c['id']}/{etapa}", datos, "cobro", c["id"]))
     return envios
 
 
@@ -437,6 +479,10 @@ async def pasada_diaria(
         empresas = [UUID(str(f.id)) for f in await sesion.execute(_EMPRESAS)]
     for empresa_id in empresas:
         try:
+            # El cobro del mes (spec 2026-11-27-cobro): solo con el cobro encendido; va antes, así el aviso sale hoy mismo.
+            async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
+                if await cobro.emitir_del_mes(sesion, fecha_local(ahora)) is not None:
+                    cuenta["cobros_emitidos"] = cuenta.get("cobros_emitidos", 0) + 1
             async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
                 envios = await envios_del_dia(sesion, empresa_id, opciones.web_url_base, ahora)
             await _mandar(motor, adaptador, opciones, envios, trabajo_id, ahora, cuenta)

@@ -1,9 +1,11 @@
 """Tablas de operación: `envio_correo` (07 §3.4.9, RF-BD-031; Tarea 4 de B1, que adelanta su creación por D20)."""
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import TIMESTAMP
 
 from abasto_api.modelos.base import Base
 from abasto_api.modelos.bloques import BloqueAutoriaEditable
@@ -24,6 +26,14 @@ class EnvioCorreo(BloqueAutoriaEditable, Base):
         Index("ix_envio_correo_empresa_id_entidad_entidad_id", "empresa_id", "entidad", "entidad_id"),
         Index("ix_envio_correo_estado_creado_en", "estado", "creado_en"),
         Index("ix_envio_correo_proveedor_mensaje_id", "proveedor_mensaje_id"),
+        CheckConstraint("rebote_tipo IN ('rebote', 'queja')", name="rebote_tipo_valido"),
+        Index(
+            "ix_envio_correo_empresa_id_destinatario_rebotado_en",
+            "empresa_id",
+            "destinatario",
+            "rebotado_en",
+            postgresql_where=text("estado = 'rebotado'"),
+        ),
         Index(
             "uq_envio_correo_clave_idempotencia",
             "clave_idempotencia",
@@ -45,3 +55,6 @@ class EnvioCorreo(BloqueAutoriaEditable, Base):
     ultimo_error: Mapped[str | None] = mapped_column(Text)
     clave_idempotencia: Mapped[str | None] = mapped_column(Text)
     """`tipo:empresa:sujeto:etapa` de los correos del ciclo de vida: una etapa sale una sola vez (proto/correos)."""
+    rebote_tipo: Mapped[str | None] = mapped_column(Text)
+    """`rebote` o `queja`, del webhook firmado del proveedor (spec 2026-11-27-cobro, §4)."""
+    rebotado_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))

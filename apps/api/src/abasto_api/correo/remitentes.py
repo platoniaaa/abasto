@@ -44,6 +44,8 @@ CATEGORIA_DE_PLANTILLA: Final[Mapping[str, Categoria]] = {
     "prueba_vencida": "facturacion",
     "pago_recibido": "facturacion",
     "recordatorio_pago": "facturacion",
+    "cobro_emitido": "facturacion",
+    "cobro_atrasado": "facturacion",
     "renovacion_proxima": "facturacion",
     "datos_transferencia": "facturacion",
     "transferencia_corregida": "facturacion",

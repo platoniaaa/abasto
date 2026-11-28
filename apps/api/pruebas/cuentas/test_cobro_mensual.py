@@ -1,0 +1,342 @@
+"""Cobro mensual, mora y cancelación (docs/superpowers/specs/2026-11-27-cobro.md).
+
+Sin precio configurado el cobro queda apagado: nadie recibe cobros ni avisos de pago. Con un monto, el trabajo diario emite el
+cobro del mes una sola vez, avisa por correo, y la mora solo cambia los avisos: nunca borra ni bloquea datos. El cliente cancela
+y vuelve a Gratis sin perder nada. Datos sintéticos (`@abasto.test`).
+"""
+
+import asyncio
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+import pytest
+from utiles_correo import REMITENTE
+
+from abasto_api.bd.adaptador import crear_motores, fabrica_de_bucle
+from abasto_api.claves import ClavesPlataforma
+from abasto_api.correo.buzon import BuzonArchivos
+from abasto_api.correo.opciones import OpcionesCorreo
+from abasto_api.correo.plantillas import ZONA_SANTIAGO
+from abasto_api.plataforma import cobro
+from abasto_api.trabajos.correos_ciclo import pasada_diaria
+
+OCHO = datetime.now(ZONA_SANTIAGO).replace(hour=8, minute=0, second=0, microsecond=0)
+HOY = OCHO.date()
+MES = HOY.replace(day=1)
+
+
+def _diario(cuentas: Any, ahora: datetime = OCHO) -> dict[str, int]:
+    """Una pasada del trabajo diario con el motor del trabajador y el buzón de la prueba."""
+    opciones = OpcionesCorreo(
+        ambiente="ci",
+        carpeta_buzon=cuentas.carpeta_buzon,
+        web_url_base="http://localhost:3000",
+        remitente=REMITENTE,
+        clave_proveedor=None,
+    )
+
+    async def correr() -> dict[str, int]:
+        motores = crear_motores(cuentas.config, ClavesPlataforma.por_defecto())
+        try:
+            adaptador = BuzonArchivos(cuentas.carpeta_buzon, remitente=REMITENTE, ambiente="ci")
+            return await pasada_diaria(motores.trabajador, adaptador, opciones, "t-cobro", ahora.astimezone(UTC))
+        finally:
+            await motores.api.dispose()
+            await motores.trabajador.dispose()
+
+    with asyncio.Runner(loop_factory=fabrica_de_bucle) as ejecutor:
+        return ejecutor.run(correr())
+
+
+def _encender(cuentas: Any, **cambios: Any) -> None:
+    """Deja el cobro encendido desde este mes, sin pasar por la API (la API lo enciende desde el mes siguiente)."""
+    valor = {
+        "montos_clp": {"una_sucursal": None, "pago": 50000, "corporativo": None},
+        "descuento_pct": 10,
+        "dias_para_pagar": 10,
+        "dias_mora": 15,
+        "dias_aviso_suspension": 30,
+        "primer_periodo": MES.strftime("%Y-%m"),
+    } | cambios
+    cuentas.fijar_configuracion("cobro_mensual", valor)
+
+
+def _premium(cuentas: Any, correo: str = "ana@abasto.test", nombre: str = "Ferretería Uno") -> tuple[Any, UUID]:
+    ana = cuentas.persona(correo, "Ana Prueba")
+    empresa = cuentas.empresa(ana, nombre)
+    cuentas.cambiar_plan(empresa, "pago")  # desde hace 40 días: antes del primer día del mes
+    # Como una contratación directa: sin precio acordado en pesos (el alta en Gratis deja 0, que es «no se cobra»).
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET precio_acordado_clp = NULL WHERE empresa_id = %(e)s AND hasta IS NULL", e=empresa
+    )
+    return ana, empresa
+
+
+def _cobros(cuentas: Any, empresa: UUID) -> list[tuple[Any, ...]]:
+    filas: list[tuple[Any, ...]] = cuentas.filas(
+        "SELECT periodo, monto_lista_clp, descuento_pct, monto_clp, vence_el, estado FROM abasto.cobro "
+        "WHERE empresa_id = %(e)s ORDER BY periodo",
+        e=empresa,
+    )
+    return filas
+
+
+def _plantillas(cuentas: Any) -> list[str]:
+    return [c["tipo"] for c in cuentas.correos()]
+
+
+def _rev_config(cuentas: Any) -> dict[str, str]:
+    n = cuentas.valor("SELECT count(*) FROM abasto.configuracion_plataforma WHERE clave = 'cobro_mensual'")
+    return {"If-Match": f'"{n}"'}
+
+
+# ---------------------------------------------------------------- reglas puras
+
+
+def test_reglas_de_configuracion_monto_y_mora() -> None:
+    apagado = cobro.desde_valor(None)
+    assert not apagado.encendido
+    assert cobro.monto_de_empresa(apagado, "pago", None) is None
+    sin_montos = cobro.desde_valor({"montos_clp": {"pago": None, "corporativo": 0}, "primer_periodo": "2026-12"})
+    assert not sin_montos.encendido
+    cfg = cobro.desde_valor({"montos_clp": {"pago": 50000}, "descuento_pct": 10, "primer_periodo": "2026-12"})
+    assert cfg.encendido and (cfg.dias_para_pagar, cfg.dias_mora, cfg.dias_aviso_suspension) == (10, 15, None)
+    assert cobro.monto_de_empresa(cfg, "pago", None) == (50000, 45000)
+    assert cobro.monto_de_empresa(cfg, "corporativo", None) is None  # su plan no tiene monto
+    assert cobro.monto_de_empresa(cfg, "pago", 120000) == (120000, 108000)  # el precio acordado manda
+    assert cobro.monto_de_empresa(cfg, "pago", 0) is None  # un piloto en 0 no se cobra
+    assert cobro.monto_de_empresa(cfg, "gratis", None) is None
+    vence = date(2026, 12, 11)
+    cfg30 = cobro.desde_valor({"montos_clp": {"pago": 1}, "dias_aviso_suspension": 30, "primer_periodo": "2026-12"})
+    assert [cobro.estado_mora(vence, d, cfg30) for d in (date(2026, 12, 11), date(2026, 12, 12))] == ["por_pagar", "vencido"]
+    assert cobro.estado_mora(vence, date(2026, 12, 26), cfg30) == "en_mora"
+    assert cobro.estado_mora(vence, date(2027, 1, 10), cfg30) == "para_suspender"
+    assert cobro.referencia(UUID("12345678-0000-0000-0000-000000000000")) == "AB-12345678"
+    assert cobro.nombre_del_mes(date(2026, 12, 1)) == "diciembre de 2026"
+
+
+# ---------------------------------------------------------------- apagado
+
+
+@pytest.mark.bd
+def test_sin_precio_configurado_nadie_recibe_cobros_ni_avisos(cuentas: Any) -> None:
+    ana, a = _premium(cuentas)
+    _diario(cuentas)
+    assert _cobros(cuentas, a) == []
+    assert not {"cobro_emitido", "cobro_atrasado"} & set(_plantillas(cuentas))
+    cab = cuentas.cabeceras(ana, a, con_clave=False)
+    assert cuentas.cliente.get("/api/v1/plan", headers=cab).json()["cobro_mensual"] is None
+    avisos = cuentas.cliente.get("/api/v1/plan/avisos", headers=cab).json()
+    assert avisos["cobro"] is None
+    # Con la clave pero sin un monto mayor que cero, sigue apagado.
+    _encender(cuentas, montos_clp={"pago": None, "una_sucursal": 0, "corporativo": None})
+    _diario(cuentas)
+    assert _cobros(cuentas, a) == []
+
+
+# ---------------------------------------------------------------- configuración del fundador
+
+
+@pytest.mark.bd
+def test_el_fundador_configura_el_cobro_validado_y_auditado(cuentas: Any) -> None:
+    fundador = cuentas.persona("fundador.cobro@abasto.test", "Fundador", super_admin=True)
+    ana, a = _premium(cuentas)
+    cab_f = cuentas.cabeceras(fundador)
+    vista = cuentas.cliente.get("/api/v1/plataforma/cobro", headers=cab_f)
+    assert vista.status_code == 200, vista.text
+    assert vista.json()["encendido"] is False and vista.json()["revision"] == 0
+    cuerpo = {
+        "montos_clp": {"una_sucursal": None, "pago": 45000, "corporativo": None},
+        "descuento_pct": 0,
+        "dias_para_pagar": 10,
+        "dias_mora": 15,
+        "dias_aviso_suspension": None,
+        "motivo": "Precio inicial",
+    }
+    for malo in ({"dias_para_pagar": 0}, {"descuento_pct": 101}, {"montos_clp": {"pago": -1}}, {"dias_mora": 91}):
+        r = cuentas.cliente.put("/api/v1/plataforma/cobro", json=cuerpo | malo, headers={**cab_f, **_rev_config(cuentas)})
+        assert r.status_code == 422, (malo, r.text)
+    # Solo el fundador.
+    assert cuentas.cliente.put("/api/v1/plataforma/cobro", json=cuerpo, headers=cuentas.cabeceras(ana, a)).status_code == 403
+    r = cuentas.cliente.put("/api/v1/plataforma/cobro", json=cuerpo, headers={**cab_f, **_rev_config(cuentas)})
+    assert r.status_code == 200, r.text
+    siguiente = (MES + timedelta(days=32)).replace(day=1)
+    assert r.json()["encendido"] is True
+    assert r.json()["configuracion"]["primer_periodo"] == siguiente.strftime("%Y-%m")  # el mes en curso no se cobra
+    assert (
+        cuentas.valor(
+            "SELECT count(*) FROM abasto.auditoria WHERE accion = 'cobro.configuracion_cambiada' AND empresa_id IS NULL"
+        )
+        == 1
+    )
+    # Encendido desde el mes siguiente: hoy no se emite nada.
+    _diario(cuentas)
+    assert _cobros(cuentas, a) == []
+    # La revisión vieja no pisa un cambio de otro.
+    viejo = {"If-Match": '"0"'}
+    assert cuentas.cliente.put("/api/v1/plataforma/cobro", json=cuerpo, headers={**cab_f, **viejo}).status_code == 412
+
+
+# ---------------------------------------------------------------- emisión, avisos y mora
+
+
+@pytest.mark.bd
+def test_emite_el_cobro_del_mes_una_vez_y_lo_avisa(cuentas: Any) -> None:
+    ana, a = _premium(cuentas)
+    _encender(cuentas)
+    _diario(cuentas)
+    _diario(cuentas)  # la segunda pasada no repite nada
+    vence = HOY + timedelta(days=10)  # diez días desde que se emite
+    assert _cobros(cuentas, a) == [(MES, 50000, 10, 45000, vence, "pendiente")]
+    assert _plantillas(cuentas).count("cobro_emitido") == 1
+    correo = next(c for c in cuentas.correos() if c["tipo"] == "cobro_emitido")
+    assert correo["destinatario"] == "ana@abasto.test"
+    assert "$45.000 + IVA" in correo["asunto"]
+    assert cuentas.valor("SELECT count(*) FROM abasto.auditoria WHERE accion = 'cobro.creado' AND empresa_id = %(e)s", e=a) == 1
+    cab = cuentas.cabeceras(ana, a, con_clave=False)
+    plan = cuentas.cliente.get("/api/v1/plan", headers=cab).json()["cobro_mensual"]
+    assert plan["estado"] == "por_pagar" and plan["pendientes"][0]["monto_clp"] == 45000
+    assert plan["pendientes"][0]["referencia"].startswith("AB-")
+
+
+@pytest.mark.bd
+def test_la_mora_avisa_sin_borrar_ni_bloquear(cuentas: Any) -> None:
+    ana, a = _premium(cuentas)
+    otro_admin = cuentas.persona("otro.admin@abasto.test", "Otra Admin")
+    cuentas.miembro(a, otro_admin, "administrador")
+    _encender(cuentas)
+    _diario(cuentas)
+    sucursales = cuentas.valor("SELECT count(*) FROM abasto.sucursal WHERE empresa_id = %(e)s", e=a)
+    # Venció hace 2 días: un aviso de atraso.
+    cuentas.ejecutar("UPDATE abasto.cobro SET vence_el = %(d)s WHERE empresa_id = %(e)s", d=HOY - timedelta(days=2), e=a)
+    _diario(cuentas)
+    _diario(cuentas)
+    assert _plantillas(cuentas).count("cobro_atrasado") == 1
+    cab = cuentas.cabeceras(ana, a, con_clave=False)
+    assert cuentas.cliente.get("/api/v1/plan/avisos", headers=cab).json()["cobro"]["estado"] == "vencido"
+    # En mora (15 días después de vencer): otro aviso, y nada más cambia.
+    cuentas.ejecutar("UPDATE abasto.cobro SET vence_el = %(d)s WHERE empresa_id = %(e)s", d=HOY - timedelta(days=20), e=a)
+    _diario(cuentas)
+    assert _plantillas(cuentas).count("cobro_atrasado") == 2
+    assert cuentas.cliente.get("/api/v1/plan/avisos", headers=cab).json()["cobro"]["estado"] == "en_mora"
+    assert cuentas.valor("SELECT estado FROM abasto.empresa WHERE id = %(e)s", e=a) == "activa"
+    assert cuentas.valor("SELECT count(*) FROM abasto.sucursal WHERE empresa_id = %(e)s", e=a) == sucursales
+    assert cuentas.cliente.get("/api/v1/sucursales", headers=cab).status_code == 200
+    # El fundador la ve en su lista, con su estado de mora.
+    fundador = cuentas.persona("fundador.mora@abasto.test", "Fundador", super_admin=True)
+    lista = cuentas.cliente.get("/api/v1/plataforma/cobros?estado=pendiente", headers=cuentas.cabeceras(fundador)).json()
+    fila = next(c for c in lista if c["empresa_id"] == str(a))
+    assert (fila["estado_mora"], fila["empresa"]) == ("en_mora", "Ferretería Uno")
+
+
+@pytest.mark.bd
+def test_no_se_emite_a_quien_no_corresponde(cuentas: Any) -> None:
+    _, suspendida = _premium(cuentas, "s@abasto.test", "Suspendida")
+    cuentas.llevar_empresa_a(suspendida, "suspendida")
+    _, nueva = _premium(cuentas, "n@abasto.test", "Recién llegada")
+    cuentas.ejecutar("UPDATE abasto.plan_asignado SET desde = now() WHERE empresa_id = %(e)s AND hasta IS NULL", e=nueva)
+    _, piloto = _premium(cuentas, "p@abasto.test", "Piloto")
+    cuentas.ejecutar(
+        "UPDATE abasto.plan_asignado SET precio_acordado_clp = 0 WHERE empresa_id = %(e)s AND hasta IS NULL", e=piloto
+    )
+    gratis_admin = cuentas.persona("g@abasto.test", "Gratis")
+    gratis = cuentas.empresa(gratis_admin, "Gratis")
+    _encender(cuentas)
+    _diario(cuentas)
+    for empresa in (suspendida, nueva, piloto, gratis):
+        assert _cobros(cuentas, empresa) == [], empresa
+
+
+@pytest.mark.bd
+def test_el_fundador_marca_pagado_o_anula_y_queda_auditado(cuentas: Any) -> None:
+    ana, a = _premium(cuentas)
+    _encender(cuentas)
+    _diario(cuentas)
+    fundador = cuentas.persona("fundador.paga@abasto.test", "Fundador", super_admin=True)
+    cobro_id = cuentas.valor("SELECT id FROM abasto.cobro WHERE empresa_id = %(e)s", e=a)
+    rev = {"If-Match": f'"{cuentas.valor("SELECT revision FROM abasto.cobro WHERE id = %(i)s", i=cobro_id)}"'}
+    base = f"/api/v1/plataforma/cobros/{cobro_id}"
+    # El cliente no puede marcarlo pagado.
+    assert cuentas.cliente.post(f"{base}/marcar_pagado", headers={**cuentas.cabeceras(ana, a), **rev}).status_code == 403
+    r = cuentas.cliente.post(f"{base}/marcar_pagado", headers={**cuentas.cabeceras(fundador), **rev})
+    assert r.status_code == 204, r.text
+    assert cuentas.valor("SELECT estado FROM abasto.cobro WHERE id = %(i)s", i=cobro_id) == "pagado"
+    rev = {"If-Match": f'"{cuentas.valor("SELECT revision FROM abasto.cobro WHERE id = %(i)s", i=cobro_id)}"'}
+    otra = cuentas.cliente.post(f"{base}/anular", json={"motivo": "Error"}, headers={**cuentas.cabeceras(fundador), **rev})
+    assert otra.status_code == 409
+    acciones = {f[0] for f in cuentas.filas("SELECT accion FROM abasto.auditoria WHERE entidad_id = %(i)s", i=cobro_id)}
+    assert {"cobro.creado", "cobro.pagado"} <= acciones
+    cab = cuentas.cabeceras(ana, a, con_clave=False)
+    assert cuentas.cliente.get("/api/v1/plan", headers=cab).json()["cobro_mensual"] is None  # pagado: nada pendiente
+
+
+# ---------------------------------------------------------------- cancelación
+
+
+@pytest.mark.bd
+def test_el_cliente_cancela_y_vuelve_a_gratis_sin_perder_datos(cuentas: Any) -> None:
+    ana, a = _premium(cuentas)
+    solicitud = cuentas.valor(
+        "INSERT INTO abasto.solicitud_plan_pago (empresa_id, estado, origen, plan_codigo, contacto_nombre, contacto_correo, "
+        "activada_en) VALUES (%(e)s, 'activo', 'desde_abasto', 'pago', 'Ana Prueba', 'ana@abasto.test', now()) RETURNING id",
+        e=a,
+    )
+    otro_admin = cuentas.persona("otro.admin@abasto.test", "Otra Admin")
+    cuentas.miembro(a, otro_admin, "administrador")
+    _encender(cuentas)
+    _diario(cuentas)
+    sucursales = cuentas.valor("SELECT count(*) FROM abasto.sucursal WHERE empresa_id = %(e)s AND activa", e=a)
+    membresias = cuentas.valor("SELECT count(*) FROM abasto.membresia WHERE empresa_id = %(e)s AND estado = 'activa'", e=a)
+    r = cuentas.cliente.post("/api/v1/plan/cancelar", json={"motivo": "Por ahora no"}, headers=cuentas.cabeceras(ana, a))
+    assert r.status_code == 200, r.text
+    assert r.json()["plan_codigo"] == "gratis"
+    plan = cuentas.valor(
+        "SELECT p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+        "WHERE pa.empresa_id = %(e)s AND pa.hasta IS NULL",
+        e=a,
+    )
+    assert plan == "gratis"
+    assert cuentas.fila(
+        "SELECT estado, motivo_cancelacion, cancelada_en IS NOT NULL FROM abasto.solicitud_plan_pago WHERE id = %(i)s",
+        i=solicitud,
+    ) == ("cancelada", "Por ahora no", True)
+    # Nada se borra ni se desactiva.
+    assert cuentas.valor("SELECT count(*) FROM abasto.sucursal WHERE empresa_id = %(e)s AND activa", e=a) == sucursales
+    assert (
+        cuentas.valor("SELECT count(*) FROM abasto.membresia WHERE empresa_id = %(e)s AND estado = 'activa'", e=a) == membresias
+    )
+    # Lo pendiente sigue a la vista del fundador, pero no hay más recordatorios ni cobros nuevos para una empresa en Gratis.
+    assert [f[5] for f in _cobros(cuentas, a)] == ["pendiente"]
+    cuentas.ejecutar("UPDATE abasto.cobro SET vence_el = %(d)s WHERE empresa_id = %(e)s", d=HOY - timedelta(days=2), e=a)
+    _diario(cuentas)
+    assert "cobro_atrasado" not in _plantillas(cuentas)
+    acciones = {f[0] for f in cuentas.filas("SELECT accion FROM abasto.auditoria WHERE empresa_id = %(e)s", e=a)}
+    assert {"plan.cancelado", "plan_asignado.creado"} <= acciones
+    # El aviso llega a los demás Administradores (quien canceló no se avisa a sí mismo; recibe el correo).
+    avisos = cuentas.filas(
+        "SELECT usuario_id, texto FROM abasto.notificacion WHERE empresa_id = %(e)s AND evento = 'empresa.plan_cambiado'", e=a
+    )
+    assert [(u, "Gratis" in t) for u, t in avisos] == [(otro_admin.usuario_id, True)]
+    assert any(c["tipo"] == "contratacion" and c["destinatario"] == "ana@abasto.test" for c in cuentas.correos())
+    # Ya en Gratis no hay nada que cancelar.
+    otra = cuentas.cliente.post("/api/v1/plan/cancelar", json={}, headers=cuentas.cabeceras(ana, a))
+    assert otra.status_code == 409
+
+
+@pytest.mark.bd
+def test_solo_el_administrador_cancela_y_solo_lo_de_su_empresa(cuentas: Any) -> None:
+    ana, a = _premium(cuentas)
+    beto = cuentas.persona("beto@abasto.test", "Beto")
+    b = cuentas.empresa(beto, "Ferretería Dos")
+    cuentas.cambiar_plan(b, "pago")
+    comprador = cuentas.persona("compra@abasto.test", "Compra")
+    cuentas.miembro(a, comprador, "comprador")
+    assert cuentas.cliente.post("/api/v1/plan/cancelar", json={}, headers=cuentas.cabeceras(comprador, a)).status_code == 403
+    assert cuentas.cliente.post("/api/v1/plan/cancelar", json={}, headers=cuentas.cabeceras(ana, a)).status_code == 200
+    plan_b = cuentas.valor(
+        "SELECT p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+        "WHERE pa.empresa_id = %(e)s AND pa.hasta IS NULL",
+        e=b,
+    )
+    assert plan_b == "pago"

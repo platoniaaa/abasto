@@ -335,6 +335,7 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.resolver_acceso_soporte(p_acceso_id uuid, p_usuario_id uuid)` | Modo soporte del super-admin | `empresa_id`, `alcance`, `vence_en` | `abasto_api` |
 | `app.preferencias_correo(p_evento text, p_usuario_ids uuid[])` | Calcular `notificacion.requiere_correo` | `usuario_id`, `por_correo` de `preferencia_aviso`, solo de usuarios con membresía `activa` en `app.empresa_actual()` (o super-admins, en contexto de plataforma) | `abasto_api`, `abasto_worker` |
 | `app.agenda_ocupados(p_desde timestamptz, p_hasta timestamptz)` | Horarios libres de la reunión de puesta en marcha (01 RF-PLAT-074.CA2) | Solo los rangos `tstzrange` ocupados entre los dos instantes: el `bloqueo` de las reuniones `agendada` de todas las empresas y los días de `agenda_bloqueo` en hora de Santiago; nunca empresa, persona ni motivo | `abasto_api` |
+| `app.registrar_rebote_correo(p_proveedor_mensaje_id text, p_tipo text)` | Webhook firmado del proveedor de correo: rebote o queja (06 RF-ARQ-010.CA5; spec 2026-11-27-cobro) | Pasa a `rebotado` el `envio_correo` `enviado` con ese id del proveedor, con `rebote_tipo` (`rebote`, `queja`) y `rebotado_en`, una sola vez; devuelve su `id` y `empresa_id` para auditar. No lee ni devuelve la dirección | `abasto_api` |
 | `app.auditoria_soporte_resumen(p_desde timestamptz, p_hasta timestamptz, p_empresa_id uuid)` | Auditoría de plataforma (01 RF-ADM-050) | Aborta si no es contexto de plataforma. Devuelve solo `instante`, `empresa_id`, `acceso_soporte_id`, `actor_tipo`, `accion`, `entidad` y `entidad_id` de las filas con `empresa_id` no nulo hechas por el super-admin o con una acción de 01 §7.1 (planes, solicitudes, suspensiones, borrados, accesos y sesiones de soporte, 2FA); nunca `antes`, `despues` ni `detalle` | `abasto_api` |
 | `app.empresas_para_mantencion()` | Tareas diaria y de reconciliación | `empresa_id`, `estado` de empresas no `eliminada` | `abasto_worker` |
 | `app.purgar_idempotencia()` | Tarea periódica | Borra `clave_idempotencia` con `vence_en < now()`; devuelve el número de filas | `abasto_worker` |
@@ -777,7 +778,7 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
-| `estado` | `text` | no | Enum 00 §6.5: `solicitada`, `llamada_agendada`, `integrando`, `activo`, `descartada`. Único parcial `(empresa_id) WHERE estado IN ('solicitada','llamada_agendada','integrando')` |
+| `estado` | `text` | no | Enum 00 §6.5: `solicitada`, `llamada_agendada`, `integrando`, `activo`, `descartada`, `cancelada`. Único parcial `(empresa_id) WHERE estado IN ('solicitada','llamada_agendada','integrando')` |
 | `origen` | `text` | no | Enum: `desde_abasto`, `contacto_directo` |
 | `contacto_nombre` | `text` | no | Dato personal |
 | `contacto_correo` | `correo` | no | Dato personal |
@@ -791,6 +792,9 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `transferencia_confirmar_antes_de` | `timestamptz` | sí | En «1 sucursal»: hasta cuándo tiene el fundador para confirmar la transferencia |
 | `transferencia_confirmada_en` | `timestamptz` | sí | |
 | `transferencia_confirmada_por` | `uuid` | sí | FK `usuario` |
+| `cancelada_en` | `timestamptz` | sí | CHECK `(estado = 'cancelada') = (cancelada_en IS NOT NULL)`. El cliente canceló su plan (spec 2026-11-27-cobro, §3) |
+| `cancelada_por` | `uuid` | sí | FK `usuario` |
+| `motivo_cancelacion` | `text` | sí | Hasta 500 caracteres, el que escribió el cliente |
 | `notas` | `text` | sí | Nota interna del super-admin (la API no la devuelve a la empresa) |
 | `motivo_descarte` | `text` | sí | Enum 00 §5.1: `no_responde`, `no_califica`, `precio`, `prefiere_gratis`, `retirada_por_cliente`, `otro`. CHECK: no nulo si `estado = 'descartada'` |
 | `motivo_descarte_texto` | `text` | sí | CHECK: no nulo si `motivo_descarte = 'otro'` (01 RF-ADM-011.CA5) |
@@ -933,6 +937,25 @@ La reunión de puesta en marcha de una contratación Premium o Corporativo (01 R
 | `reprogramada_en`, `cancelada_en` | `timestamptz` | sí | |
 | `cancelada_por` | `uuid` | sí | FK `usuario` |
 | `motivo_cancelacion` | `text` | sí | Hasta 300 caracteres |
+
+**`cobro`** · [T] [AE] · RLS: la empresa solo lee (E de lectura), Sp, Pl (fundador y trabajador escriben) · Máquina `pendiente → pagado | anulado` (00 §6.8)
+
+El cobro mensual por transferencia de un plan de pago (spec 2026-11-27-cobro; adelanto de RF-BD-042 sin proveedor de pago). Lo
+emite el trabajo diario solo si el fundador configuró un monto (`configuracion_plataforma.cobro_mensual`); si no, no hay filas.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `plan_asignado_id` | `uuid` | no | FK `(empresa_id, plan_asignado_id)` |
+| `periodo` | `date` | no | Primer día del mes cobrado. Único parcial `uq_cobro_periodo (empresa_id, periodo) WHERE estado <> 'anulado'` |
+| `plan_codigo` | `text` | no | `una_sucursal`, `pago`, `corporativo` |
+| `monto_lista_clp` | `monto_clp` | no | ≥ 1, en pesos enteros, antes del descuento |
+| `descuento_pct` | `numeric(5,2)` | no | 0 a 100 |
+| `monto_clp` | `monto_clp` | no | ≥ 0 y ≤ `monto_lista_clp`, en pesos enteros, neto (+ IVA) |
+| `vence_el` | `date` | no | ≥ `periodo` |
+| `estado` | `text` | no | `pendiente`, `pagado`, `anulado` |
+| `pagado_en`, `anulado_en` | `timestamptz` | sí | CHECK coherentes con `estado` |
+| `pagado_por`, `anulado_por` | `uuid` | sí | FK `usuario` |
+| `motivo_anulacion` | `text` | sí | 3 a 300 caracteres; obligatorio si `anulado` |
 
 #### 3.4.2 Maestros
 
@@ -2132,8 +2155,10 @@ Tablas hijas de solo lectura en el contexto de plataforma (Ref; RLS: E, Sp, Pl-L
 | `proveedor_mensaje_id` | `text` | sí | Id del proveedor de correo |
 | `intentos` | `smallint` | no | Defecto 0 |
 | `ultimo_error` | `text` | sí | Código y texto del proveedor, sin datos personales |
+| `rebote_tipo` | `text` | sí | `rebote` o `queja`, del webhook firmado (06 RF-ARQ-010.CA5; spec 2026-11-27-cobro, §4) |
+| `rebotado_en` | `timestamptz` | sí | Cuándo llegó el rebote o la queja |
 
-Índices: `(empresa_id, entidad, entidad_id)`, `(estado, creado_en)`, `(proveedor_mensaje_id)`.
+Índices: `(empresa_id, entidad, entidad_id)`, `(estado, creado_en)`, `(proveedor_mensaje_id)`, `(empresa_id, destinatario, rebotado_en) WHERE estado = 'rebotado'`.
 
 **`respaldo_ejecucion`** · RLS: Pu · Sin `empresa_id`
 

@@ -587,3 +587,14 @@ abasto_worker,app,finalizar_eliminacion_empresa(uuid),funcion,EXECUTE
 abasto_puerta,abasto,empresa,tabla,UPDATE(eliminacion_cancelada_en)
 abasto_puerta,better_auth,session,tabla,UPDATE(activeOrganizationId)
 abasto_puerta,app,exigir_eliminacion_vencida(uuid),funcion,EXECUTE
+abasto_api,abasto,cobro,tabla,SELECT
+abasto_api,abasto,cobro,tabla,INSERT
+abasto_api,abasto,cobro,tabla,UPDATE
+abasto_worker,abasto,cobro,tabla,SELECT
+abasto_worker,abasto,cobro,tabla,INSERT
+abasto_api,app,"registrar_rebote_correo(text, text)",funcion,EXECUTE
+abasto_puerta,abasto,envio_correo,tabla,UPDATE(estado)
+abasto_puerta,abasto,envio_correo,tabla,UPDATE(rebote_tipo)
+abasto_puerta,abasto,envio_correo,tabla,UPDATE(rebotado_en)
+abasto_puerta,abasto,cobro,tabla,SELECT
+abasto_puerta,abasto,cobro,tabla,DELETE

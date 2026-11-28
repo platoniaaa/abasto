@@ -90,6 +90,7 @@ ORDEN_DE_BORRADO: Final[tuple[str, ...]] = (
     "notificacion",
     "reunion",
     "integracion_plan_pago",
+    "cobro",
     FILA_PLAN_ASIGNADO,
     "solicitud_plan_pago",
     "auditoria",
