@@ -66,6 +66,7 @@ from abasto_api.rutas import (
     traslados,
     traslados_sugeridos,
     usuarios,
+    ver,
 )
 from abasto_api.rutas.plataforma import enrutador_de_plataforma
 from abasto_api.solicitud import MiddlewareSolicitud
@@ -285,6 +286,7 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(datos_empresa.enrutador)
     enrutador.include_router(sucursales.enrutador)
     enrutador.include_router(compras.enrutador)
+    enrutador.include_router(ver.enrutador)
     enrutador.include_router(cargas.enrutador)
     enrutador.include_router(abastin.enrutador)
     enrutador.include_router(comprador.enrutador)

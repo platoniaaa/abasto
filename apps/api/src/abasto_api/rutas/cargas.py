@@ -7,6 +7,7 @@ Un archivo grande (`cargas_previas.es_grande`) se analiza y confirma en segundo 
 TODO(definitiva): las rutas de 07 son `/cargas` con `Idempotency-Key` y el archivo va directo al almacenamiento firmado.
 """
 
+from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -41,6 +42,14 @@ class OpcionesCarga(ModeloEntrada):
     mapeo: Annotated[dict[str, Annotated[str, Field(max_length=60)] | None], Field(max_length=500)] = Field(default_factory=dict)
     """Posición de la columna (desde 0, como texto) → campo, o nulo para "No usar esta columna"."""
     fusiones: Annotated[list[FusionEntrada], Field(max_length=500)] = Field(default_factory=list)
+    reemplazar: Literal["periodo", "pares"] | None = None
+    """Ventas: reemplazar todo el período del archivo, o solo los productos que trae."""
+    elige_reemplazo: bool = False
+    """El cliente sabe preguntar cómo reemplazar. Sin esto y sin `reemplazar`, se reemplaza solo lo que trae el archivo."""
+    fecha_stock: date | None = None
+    """Stock: de qué fecha son las filas que no traen Fecha. No puede ser futura ni de hace más de 10 años."""
+    elige_fecha_stock: bool = False
+    """El cliente sabe preguntar la fecha del stock. Sin esto y sin `fecha_stock`, esas filas quedan con la fecha de hoy."""
 
 
 def _identidad(solicitud: Request) -> ContextoSolicitud:
@@ -97,6 +106,8 @@ async def _paso(
                 return esperando  # 200: la carga queda guardada y lista; se confirma el mes siguiente o con Premium
         previa = await cargas_previas.pasar_a(sesion, carga_id, estado, desde, mensaje)
         _exigir_tipo(identidad, previa.tipo)
+        if previa.tipo == "stock":
+            cargas_previas.validar_fecha_stock(cuerpo)  # al rechazar, la transacción se deshace: la carga sigue como estaba
         if not cargas_previas.es_grande(previa.tamano_bytes):
             return await paso(sesion, carga_id, cuerpo, None)
     motor = solicitud.app.state.motores.api

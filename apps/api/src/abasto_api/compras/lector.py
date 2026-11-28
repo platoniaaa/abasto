@@ -13,7 +13,8 @@ Lo que resuelve:
 - Números a la chilena (1.234,5), fechas en varios formatos, códigos con ceros a la izquierda (se leen como texto).
 - Columnas no reconocidas: se propone un campo por similitud y la persona confirma; el mapeo confirmado se recuerda por empresa.
 - Códigos casi iguales (mayúsculas, espacios, guiones, ceros a la izquierda): se proponen para fusionar, nunca se fusionan solos.
-- Ventas por mes (`periodo`): cada mes cerrado se reparte en partes iguales en sus días (decisión de 02 §3.4.1, ver abajo).
+- Ventas por mes (`periodo`): cada mes cerrado se reparte en partes iguales en sus días (decisión de 02 §3.4.1, ver abajo);
+  el último día lleva lo que falta para que las partes sumen exactamente el total.
 
 TODO(definitiva): la propuesta de Abastín (RF-DAT-043) cuando el plan la incluya.
 Las ventas mensuales repartidas se marcan `granularidad = 'mes'` y el motor no busca quiebres diarios en esos meses.
@@ -29,7 +30,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any, Final, Literal
 
 from openpyxl import load_workbook
@@ -64,6 +65,10 @@ MAX_FILAS_HOJA: Final = 1_048_576
 MAX_COLUMNAS_HOJA: Final = 256
 """Columnas que se leen de cada fila; las que siguen no se leen."""
 MAX_ERRORES_ANALISIS: Final = 100
+_DECIMALES_DE_CANTIDAD: Final = Decimal("0.0001")
+"""Los 4 decimales que guarda la base (`abasto.cantidad`)."""
+_CANTIDAD_MAXIMA: Final = Decimal("9999999999.9999")
+"""Lo mayor que cabe en `abasto.cantidad`, `numeric(14,4)`."""
 EXTENSIONES: Final = (".xlsx", ".xlsm", ".xls", ".csv", ".txt")
 _PALABRAS_TOTAL: Final = ("total", "subtotal", "totales", "totalgeneral", "sumatotal", "granto")
 _DELIMITADORES: Final = ";,\t|"
@@ -524,6 +529,19 @@ def _contar_formato(campo: Campo, valor: Any, limpieza: Limpieza) -> None:
             limpieza.codigos_como_numero += 1
 
 
+def _partes_del_mes(total: Decimal, dias: int) -> list[Decimal]:
+    """`dias` cantidades de 4 decimales que suman exactamente el total, como lo guardaría la base.
+
+    Las partes se redondean hacia cero y el último día lleva lo que falta: así ninguna cambia de signo (no se inventa una
+    devolución) y la base no vuelve a redondear (especificación del 26-11-2026, 7.2).
+    """
+    total = total.quantize(_DECIMALES_DE_CANTIDAD, ROUND_HALF_UP)
+    # `or`: un cero negativo se mostraría como «-0».
+    parte = (total / dias).quantize(_DECIMALES_DE_CANTIDAD, ROUND_DOWN) or Decimal("0.0000")
+    resto = total - parte * (dias - 1) or Decimal("0.0000")
+    return [parte] * (dias - 1) + [resto]
+
+
 def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
     """Cada venta mensual se reparte en partes iguales en los días del mes (decisión de 02 §3.4.1 para el prototipo)."""
     nuevas: list[tuple[int, dict[str, Any]]] = []
@@ -535,12 +553,18 @@ def _repartir_meses(lectura: Lectura, limpieza: Limpieza, hoy: date) -> None:
             continue
         if periodo >= inicio_mes_actual:
             lectura.errores.append(ErrorFila(numero, "Mes", f"El mes {periodo:%Y-%m} no ha terminado; sube solo meses cerrados."))
+            nuevas.append((numero, fila))  # sin fecha: no se guarda, pero se sabe de qué producto era
             continue
         cantidad = fila.get("cantidad")
+        # `copy_abs`: `abs` usa el contexto decimal y un exponente enorme lo desborda.
+        if cantidad is not None and Decimal(cantidad).copy_abs() > _CANTIDAD_MAXIMA:
+            lectura.errores.append(ErrorFila(numero, "Cantidad", "Cantidad: es un número demasiado grande."))
+            nuevas.append((numero, fila))  # sin fecha, como el mes sin terminar
+            continue
         dias = calendar.monthrange(periodo.year, periodo.month)[1]
         limpieza.meses_repartidos += 1
-        for dia in range(1, dias + 1):
-            parte = None if cantidad is None else (Decimal(cantidad) / dias).quantize(Decimal("0.000001"))
+        partes = [None] * dias if cantidad is None else _partes_del_mes(Decimal(cantidad), dias)
+        for dia, parte in enumerate(partes, start=1):
             nuevas.append(
                 (numero, {**fila, "fecha": date(periodo.year, periodo.month, dia), "cantidad": parte, "granularidad": "mes"})
             )
@@ -554,8 +578,14 @@ def leer_filas(
     columnas: list[Columna],
     limpieza: Limpieza,
     hoy: date | None = None,
+    *,
+    con_totales: bool = True,
 ) -> Lectura:
-    """Las filas bajo el encabezado, leídas con el campo de cada columna. Vacías y totales se omiten y se cuentan."""
+    """Las filas bajo el encabezado, leídas con el campo de cada columna. Vacías y totales se omiten y se cuentan.
+
+    `con_totales=False` es para filas que ya vienen estructuradas (conectores): ahí no hay filas de totales y un código que
+    empieza con «total» es un producto.
+    """
     lectura = Lectura()
     por_nombre = {c.nombre: c for c in CAMPOS[tipo]}
     asignadas = {c.posicion: por_nombre[c.campo] for c in columnas if c.campo in por_nombre}
@@ -567,7 +597,7 @@ def leer_filas(
         if all(_vacia(c) for c in fila):
             limpieza.filas_vacias += 1
             continue
-        if _es_total(fila, codigo_pos):
+        if con_totales and _es_total(fila, codigo_pos):
             limpieza.filas_totales.append(numero)
             continue
         limpia: dict[str, Any] = {}
@@ -687,7 +717,8 @@ def _texto_vista(valor: Any) -> str:
     if isinstance(valor, datetime | date):
         return valor.strftime("%d-%m-%Y")
     if isinstance(valor, Decimal):
-        return format(valor.normalize(), "f")
+        # Con un exponente enorme se muestra en notación científica: `normalize` se desborda y escribirlo entero llena la memoria.
+        return str(valor) if abs(valor.adjusted()) > 30 else format(valor.normalize(), "f")
     return str(valor)
 
 

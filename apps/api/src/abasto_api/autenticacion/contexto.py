@@ -623,6 +623,12 @@ def abrir_transaccion(solicitud: Request, contexto: ContextoSolicitud) -> Abstra
     return adaptador.sesion_de_empresa(motor, contexto.contexto)
 
 
+def abrir_lectura(solicitud: Request, contexto: ContextoSolicitud) -> AbstractAsyncContextManager[AsyncSession]:
+    """La transacción de una ruta de empresa que solo lee y necesita que todas sus sentencias vean la misma foto de la base
+    (`REPEATABLE READ`). El mismo contexto y la misma RLS que `abrir_transaccion`."""
+    return adaptador.sesion_de_lectura(solicitud.app.state.motores.api, contexto.contexto)
+
+
 async def identidad_de_persona(motor: AsyncEngine, usuario_id: UUID, empresa_id: UUID) -> ContextoSolicitud:
     """La identidad de una persona en su empresa sin token: para el webhook de WhatsApp o Teams, que ya validó el remitente.
 

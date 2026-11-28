@@ -65,6 +65,7 @@ class ConectorBsale:
         self._url = url_base.rstrip("/")
         self._dormir = dormir
         self._codigos: dict[str, str] | None = None
+        """Id de variante activa → código de Abasto."""
 
     async def _get(self, ruta: str, params: Mapping[str, str] | None = None) -> Any:
         encabezados = {"access_token": self._token, "Accept": "application/json"}
@@ -103,8 +104,9 @@ class ConectorBsale:
     async def proveedores(self) -> list[Any]:
         return []
 
-    async def _variantes(self) -> list[dict[str, Any]]:
-        return await self._todas("/v1/variants.json", {"expand": "[product]", "state": "0"})
+    async def _variantes(self, estado: str = "0") -> list[dict[str, Any]]:
+        """`state` 0 son las activas y 1 las inactivas."""
+        return await self._todas("/v1/variants.json", {"expand": "[product]", "state": estado})
 
     @staticmethod
     def _codigo(variante: Mapping[str, Any]) -> str:
@@ -115,6 +117,11 @@ class ConectorBsale:
         if self._codigos is None:
             self._codigos = {str(v["id"]): self._codigo(v) for v in await self._variantes()}
         return self._codigos
+
+    async def _codigos_de_ventas(self) -> dict[str, str]:
+        """Todas las variantes: una venta de un producto que hoy está inactivo sigue siendo suya."""
+        activas = await self._codigos_por_id()
+        return {str(v["id"]): self._codigo(v) for v in await self._variantes("1")} | activas
 
     async def productos(self) -> list[Producto]:
         variantes = await self._variantes()
@@ -144,7 +151,8 @@ class ConectorBsale:
         return salida
 
     async def ventas(self, desde: date, hasta: date) -> list[Venta]:
-        codigos = await self._codigos_por_id()
+        """Una línea que no se puede resolver sale con el código vacío: la carga la cuenta como omitida."""
+        codigos = await self._codigos_de_ventas()
         params = {
             "emissiondaterange": f"[{_unix(desde)},{_unix(hasta)}]",
             "expand": "[details,document_type,office]",
@@ -156,13 +164,16 @@ class ConectorBsale:
             oficina = str((d.get("office") or {}).get("id", ""))
             fecha = _fecha_de_bsale(d["emissionDate"])
             # TODO(verificar-api): con más de 25 líneas, `details` puede venir paginado (`details.href`).
-            for linea in (d.get("details") or {}).get("items", []):
+            detalle = d.get("details") or {}
+            lineas = detalle.get("items", [])
+            numero = str(d.get("number") or "")
+            for linea in lineas:
                 variante = str((linea.get("variant") or {}).get("id", ""))
-                if variante not in codigos:
-                    continue
-                salida.append(
-                    Venta(codigos[variante], oficina, fecha, signo * _decimal(linea.get("quantity")), str(d.get("number") or ""))
-                )
+                cantidad = signo * _decimal(linea.get("quantity"))
+                salida.append(Venta(codigos.get(variante, ""), oficina, fecha, cantidad, numero))
+            total = detalle.get("count")
+            if isinstance(total, int):  # de las líneas que no vinieron en la primera tanda tampoco se sabe el producto
+                salida.extend(Venta("", oficina, fecha, Decimal(0), numero) for _ in range(total - len(lineas)))
         return salida
 
     async def compras(self, desde: date, hasta: date) -> list[Compra]:

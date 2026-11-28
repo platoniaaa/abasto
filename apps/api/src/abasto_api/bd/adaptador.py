@@ -478,6 +478,17 @@ async def sesion_de_empresa(motor: AsyncEngine, contexto: ContextoC7) -> AsyncIt
 
 
 @asynccontextmanager
+async def sesion_de_lectura(motor: AsyncEngine, contexto: ContextoC7) -> AsyncIterator[AsyncSession]:
+    """`sesion_de_empresa` en `REPEATABLE READ`: la foto de la base es una sola desde la primera sentencia hasta el final.
+
+    El nivel se fija en las opciones del motor, antes de `app.fijar_contexto`: después de una consulta ya no se puede cambiar.
+    SQLAlchemy lo repone cuando la conexión vuelve al pool. Es para leer: una escritura podría fallar por serialización.
+    """
+    async with sesion_de_empresa(motor.execution_options(isolation_level="REPEATABLE READ"), contexto) as sesion:
+        yield sesion
+
+
+@asynccontextmanager
 async def sesion_de_plataforma(motor: AsyncEngine, contexto: ContextoC7) -> AsyncIterator[AsyncSession]:
     """Sesión con el contexto de plataforma (`es_plataforma` y ninguna empresa)."""
     if not contexto.es_plataforma or contexto.empresa_id is not None:

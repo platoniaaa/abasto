@@ -637,7 +637,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             leer_fecha,
             obligatorio=False,
             alias=("fecha stock", "fecha datos"),
-            ayuda="Si la dejas vacía, vale la de hoy.",
+            ayuda="Si la dejas vacía, te preguntamos la fecha al subir.",
         ),
         Campo(
             "region",

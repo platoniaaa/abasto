@@ -320,12 +320,12 @@ def _leer(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
         return Lectura(errores=[ErrorFila(0, "", str(error))])
 
 
-async def _cargar(solicitud: Request, tipo: TipoPlanilla) -> CargaSalida:
+async def _cargar(solicitud: Request, tipo: TipoPlanilla, politica: servicio.PoliticaReemplazo | None = None) -> CargaSalida:
     identidad = _identidad(solicitud)
     # Leer el .xlsx es CPU puro (minutos con decenas de miles de filas): en un hilo, la API sigue atendiendo a los demás.
     lectura = await hilos.en_hilo("cargas", _leer, tipo, await solicitud.body())
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        resultado = await servicio.cargar(sesion, tipo, lectura)
+        resultado = await servicio.cargar(sesion, tipo, lectura, politica)
     errores = resultado.errores
     return CargaSalida(
         aceptada=not errores,
@@ -358,9 +358,15 @@ async def cargar_productos(solicitud: Request) -> CargaSalida:
 
 
 @enrutador.post("/cargas/ventas", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))
-async def cargar_ventas(solicitud: Request) -> CargaSalida:
-    """Sube la planilla de ventas; reemplaza el período que trae."""
-    return await _cargar(solicitud, "ventas")
+async def cargar_ventas(solicitud: Request, reemplazar: Literal["periodo", "pares"] | None = None) -> CargaSalida:
+    """Sube la planilla de ventas; reemplaza el período que trae.
+
+    `reemplazar=periodo` borra lo guardado de cada sucursal entre la primera y la última fecha del archivo;
+    `reemplazar=pares`, solo lo de los productos que trae, entre sus fechas. Sin elegir, una carga que borraría ventas de
+    productos que no vienen en ella responde `CONFIRMACION_REQUERIDA` con el detalle y no guarda nada.
+    """
+    politica = None if reemplazar is None else servicio.PoliticaReemplazo(reemplazar)
+    return await _cargar(solicitud, "ventas", politica)
 
 
 @enrutador.post("/cargas/stock", response_model=CargaSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_EDITAR))

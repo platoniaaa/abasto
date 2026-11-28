@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -90,4 +90,112 @@ test.each([
 test("en productos no hay aviso de meses", () => {
   pintar({ mapeo: {}, fusiones: [] });
   expect(contenedor.querySelector('[aria-label="Meses de ventas"]')).toBeNull();
+});
+
+const SIN_SUCURSAL = "Este archivo no indica sucursal: se guardará en Casa Matriz. Confirma antes de seguir.";
+const PERIODO = "Reemplazar todo el período (esas 3 filas se borran)";
+const PARES = "Actualizar solo los productos de este archivo (las demás se conservan)";
+const PIERDE = "Este archivo reemplaza las ventas de Casa Matriz del 01-09-2026 al 03-09-2026. Hay 3 filas de 1 productos que no vienen en él.";
+
+const FECHA = { posicion: 0, encabezado: "Fecha", campo: "fecha", origen: "plantilla", similitud: null, propuesto: null } as const;
+const LISTA: Analisis = { ...ANALISIS, tipo: "ventas", columnas: [FECHA], campos: [], faltantes: [], errores: [], total_errores: 0, duplicados: [], lista_para_confirmar: true };
+
+const CON_PERDIDAS: Analisis = {
+  ...LISTA,
+  aviso_meses_texto: "Meses sin borrar.",
+  reemplazo: {
+    sucursales: [{ sucursal_id: "s1", texto: PIERDE }],
+    opciones: [
+      { valor: "periodo", texto: PERIODO, aviso_meses_texto: "Meses al borrar." },
+      { valor: "pares", texto: PARES, aviso_meses_texto: "Meses sin borrar." },
+    ],
+  },
+};
+
+const INICIAL: Opciones = { hoja: "Productos", fila_encabezado: 5, mapeo: { "0": "fecha" }, fusiones: [] };
+
+function Vivo({ analisis, alConfirmar }: { analisis: Analisis; alConfirmar: (o: Opciones) => void }) {
+  const [opciones, setOpciones] = useState<Opciones>({ ...INICIAL });
+  return <Revision archivo="v.xlsx" analisis={analisis} opciones={opciones} error={null} alCambiar={setOpciones} alRevisar={vi.fn()} alConfirmar={alConfirmar} alDescartar={vi.fn()} />;
+}
+
+const boton = () => [...contenedor.querySelectorAll("button")].find((b) => b.textContent === "Confirmar y guardar") as HTMLButtonElement;
+const opcion = (texto: string) => [...contenedor.querySelectorAll("label")].find((l) => l.textContent === texto)?.querySelector("input") as HTMLInputElement;
+
+test.each([
+  ["periodo", PERIODO, "Meses al borrar."],
+  ["pares", PARES, "Meses sin borrar."],
+] as const)("si se perderían ventas no confirma sin elegir (%s)", (modo, texto, meses) => {
+  const alConfirmar = vi.fn();
+  act(() => raiz.render(<Vivo analisis={CON_PERDIDAS} alConfirmar={alConfirmar} />));
+  expect(contenedor.textContent).toContain(PIERDE);
+  expect(opcion(PERIODO).checked || opcion(PARES).checked).toBe(false);
+  expect(boton().disabled).toBe(true);
+  act(() => opcion(texto).click());
+  expect(contenedor.querySelector('[aria-label="Meses de ventas"]')?.textContent).toBe(meses);
+  expect(boton().disabled).toBe(false);
+  act(() => boton().click());
+  expect(alConfirmar).toHaveBeenCalledWith({ ...INICIAL, reemplazar: modo });
+});
+
+test("sin nada que perder no pregunta", () => {
+  act(() => raiz.render(<Vivo analisis={{ ...LISTA, reemplazo: null }} alConfirmar={vi.fn()} />));
+  expect(contenedor.querySelector('input[type="radio"]')).toBeNull();
+  expect(boton().disabled).toBe(false);
+});
+
+test.each(["ventas", "stock"] as const)("un archivo de %s sin sucursal pide confirmarlo", (tipo) => {
+  act(() => raiz.render(<Vivo analisis={{ ...LISTA, tipo, aviso_sucursal: SIN_SUCURSAL }} alConfirmar={vi.fn()} />));
+  expect(boton().disabled).toBe(true);
+  act(() => opcion(SIN_SUCURSAL).click());
+  expect(boton().disabled).toBe(false);
+});
+
+const PREGUNTA = "¿De qué fecha es este stock?";
+const SIN_FECHA: Analisis = { ...LISTA, tipo: "stock", fecha_stock: { pregunta: PREGUNTA, maxima: "2026-11-26" } };
+const campoFecha = () => contenedor.querySelector<HTMLInputElement>('input[type="date"]');
+const escribirFecha = (valor: string) =>
+  act(() => {
+    const campo = campoFecha() as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(campo, valor);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+test("un stock sin fecha la pregunta, sin valor puesto y no futura, y no confirma sin ella", () => {
+  const alConfirmar = vi.fn();
+  act(() => raiz.render(<Vivo analisis={SIN_FECHA} alConfirmar={alConfirmar} />));
+  expect(contenedor.querySelector('label[for="fecha-stock"]')?.textContent).toBe(PREGUNTA);
+  expect(campoFecha()?.value).toBe("");
+  expect(campoFecha()?.max).toBe("2026-11-26");
+  expect(campoFecha()?.required).toBe(true);
+  expect(boton().disabled).toBe(true);
+  escribirFecha("2026-11-20");
+  expect(boton().disabled).toBe(false);
+  escribirFecha("");
+  expect(boton().disabled).toBe(true);
+  escribirFecha("2026-11-20");
+  act(() => boton().click());
+  expect(alConfirmar).toHaveBeenCalledWith({ ...INICIAL, fecha_stock: "2026-11-20" });
+});
+
+test("un stock de hace más de 10 años no se confirma y dice por qué, con el texto de la API", () => {
+  const aviso = "La fecha no puede ser anterior al 26-11-2016: son más de 10 años.";
+  const analisis: Analisis = { ...SIN_FECHA, fecha_stock: { pregunta: PREGUNTA, minima: "2016-11-26", maxima: "2026-11-26", aviso_minima: aviso } };
+  act(() => raiz.render(<Vivo analisis={analisis} alConfirmar={vi.fn()} />));
+  expect(campoFecha()?.min).toBe("2016-11-26");
+  expect(contenedor.textContent).not.toContain(aviso);
+  for (const mala of ["0026-11-20", "2016-11-25"]) {
+    escribirFecha(mala);
+    expect(boton().disabled).toBe(true);
+    expect(contenedor.textContent).toContain(aviso);
+  }
+  escribirFecha("2016-11-26");
+  expect(boton().disabled).toBe(false);
+  expect(contenedor.textContent).not.toContain(aviso);
+});
+
+test("un stock con fecha en el archivo no pregunta", () => {
+  act(() => raiz.render(<Vivo analisis={{ ...LISTA, tipo: "stock", fecha_stock: null }} alConfirmar={vi.fn()} />));
+  expect(campoFecha()).toBeNull();
+  expect(boton().disabled).toBe(false);
 });

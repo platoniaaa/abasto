@@ -48,11 +48,18 @@ class ResumenTipo:
     primera_omitida: date | None = None
     """La fecha más antigua de una fila omitida (ventas): hasta ahí avanza el cursor `ventas_hasta`."""
     omitidas_sin_fecha: bool = False
+    sin_producto: bool = False
+    """Llegó una venta que no se sabe de qué producto es: no se puede reemplazar el período completo."""
+    sin_fecha: bool = False
+    """El archivo de stock tiene filas sin Fecha: quedan como la foto del día en que se toma."""
+    repetido: bool = False
+    """El archivo de stock sin Fecha ya se había tomado: no se guardó."""
 
     def a_json(self) -> dict[str, Any]:
         datos = asdict(self)
         datos["errores"] = self.errores[:MAX_MENSAJES]
-        del datos["primera_omitida"], datos["omitidas_sin_fecha"]
+        for interno in ("primera_omitida", "omitidas_sin_fecha", "sin_producto", "sin_fecha", "repetido"):
+            del datos[interno]
         return datos
 
     def anotar_omitida(self, fecha: Any) -> None:
@@ -163,6 +170,8 @@ def filas_de_ventas(ventas: Sequence[Venta], mapeo: Mapping[str, Any], resumen: 
     sin_mapear: dict[str, int] = {}
     filas = []
     for v in ventas:
+        if not v.codigo_producto:
+            resumen.sin_producto = True
         sucursal = _sucursal(v.sucursal_externa, mapeo, sin_mapear)
         if sucursal is None:
             resumen.anotar_omitida(v.fecha)
@@ -193,7 +202,7 @@ def lectura_de_registros(tipo: TipoPlanilla, registros: Iterable[Mapping[str, An
         return Lectura()
     columnas = lector.proponer_columnas(encabezados, tipo, {}, dict(enumerate(encabezados)))
     filas = [encabezados, *(tuple(r.get(c) for c in encabezados) for r in registros)]
-    return lector.leer_filas(tipo, filas, 0, columnas, lector.Limpieza(), hoy)
+    return lector.leer_filas(tipo, filas, 0, columnas, lector.Limpieza(), hoy, con_totales=False)
 
 
 def _copia(lectura: Lectura, sin: set[int]) -> Lectura:
@@ -204,20 +213,57 @@ def _mensajes(errores: Iterable[ErrorFila]) -> list[str]:
     return [f"Fila {e.fila}: {e.mensaje}" if e.fila else e.mensaje for e in errores]
 
 
-async def guardar(sesion: AsyncSession, tipo: TipoPlanilla, lectura: Lectura, resumen: ResumenTipo) -> None:
-    """Guarda las filas buenas con `compras.servicio.cargar` y omite las malas, con su motivo en `resumen`."""
+async def _politica_de_ventas(
+    sesion: AsyncSession, lectura: Lectura, malas: set[int], periodo: tuple[date, date] | None, resumen: ResumenTipo
+) -> tuple[servicio.PoliticaReemplazo, set[int]]:
+    """Cómo reemplaza una carga automática (especificación del 26-11-2026, 7.1) y las filas buenas que quedan fuera.
+
+    Un conector que pidió el período completo (`periodo`) lo reemplaza entero; un archivo o un envío, solo lo que trae. En
+    los dos casos, un par (sucursal, producto) con una fila omitida no se toca. Si no se sabe de qué producto era una venta,
+    el período completo no se reemplaza: solo lo que llega.
+    """
+    pares = await servicio.pares_de_ventas(sesion, [f for _, f in lectura.filas])
+    filas = [(n, f, propios) for (n, f), propios in zip(lectura.filas, pares, strict=True)]
+    protegidos = frozenset(par for n, _, propios in filas if n in malas for par in propios)
+    fuera = {n for n, _, propios in filas if n not in malas and not protegidos.isdisjoint(propios)}
+    completo = periodo is not None and not resumen.sin_producto and all(f.get("codigo_producto") is not None for _, f, _ in filas)
+    if completo:
+        return servicio.PoliticaReemplazo("periodo", protegidos, periodo), fuera
+    return servicio.PoliticaReemplazo("pares", protegidos), fuera
+
+
+async def guardar(
+    sesion: AsyncSession,
+    tipo: TipoPlanilla,
+    lectura: Lectura,
+    resumen: ResumenTipo,
+    periodo: tuple[date, date] | None = None,
+) -> None:
+    """Guarda las filas buenas con `compras.servicio.cargar` y omite las malas, con su motivo en `resumen`.
+
+    `periodo` es el rango de ventas que un conector pidió completo.
+
+    Límite que queda: al reemplazar solo lo que llega, si en el sistema del cliente se anularon todas las ventas de un
+    producto en un período, no llega ninguna fila y se conserva lo anterior. Se corrige subiendo el período a mano con
+    «Reemplazar todo el período».
+    """
     malas = {e.fila for e in lectura.errores if e.fila}
     resumen.errores.extend(_mensajes(lectura.errores))
     if lectura.errores and not malas:  # un error del archivo entero, no de una fila
         return
     resumen.leidas += len({n for n, _ in lectura.filas})
+    fuera: set[int] = set()
+    """Filas buenas que no se guardan porque su par tiene otra fila omitida."""
     for _ in range(MAX_VUELTAS):
-        intento = _copia(lectura, malas)
+        politica = None
+        if tipo == "ventas":
+            politica, fuera = await _politica_de_ventas(sesion, lectura, malas, periodo, resumen)
+        intento = _copia(lectura, malas | fuera)
         if not intento.filas:
             break
         try:
             async with punto_de_guardado(sesion):
-                resultado = await servicio.cargar(sesion, tipo, intento)
+                resultado = await servicio.cargar(sesion, tipo, intento, politica)
                 if resultado.errores:
                     raise _Deshacer
         except _Deshacer:
@@ -229,9 +275,10 @@ async def guardar(sesion: AsyncSession, tipo: TipoPlanilla, lectura: Lectura, re
             continue
         resumen.guardadas += resultado.filas_guardadas
         break
-    resumen.omitidas += len(malas)
-    fechas = {n: f.get("fecha") for n, f in lectura.filas}
-    for n in malas:
+    omitidas = malas | fuera
+    resumen.omitidas += len(omitidas)
+    fechas = {n: f.get("fecha") for n, f in reversed(lectura.filas)}  # de un mes repartido, su primer día
+    for n in omitidas:
         resumen.anotar_omitida(fechas.get(n))
 
 
@@ -241,16 +288,27 @@ async def cargar_registros(
     registros: Sequence[Mapping[str, Any]],
     resumen: ResumenTipo,
     hoy: date | None = None,
+    periodo: tuple[date, date] | None = None,
 ) -> ResumenTipo:
     if registros:
-        await guardar(sesion, tipo, lectura_de_registros(tipo, registros, hoy), resumen)
+        await guardar(sesion, tipo, lectura_de_registros(tipo, registros, hoy), resumen, periodo)
     return resumen
 
 
 async def cargar_archivo(
-    sesion: AsyncSession, tipo: TipoPlanilla, contenido: bytes, nombre: str, resumen: ResumenTipo, hoy: date | None = None
+    sesion: AsyncSession,
+    tipo: TipoPlanilla,
+    contenido: bytes,
+    nombre: str,
+    resumen: ResumenTipo,
+    hoy: date | None = None,
+    *,
+    ya_tomado: bool = False,
 ) -> ResumenTipo:
-    """Un CSV o Excel con el mapeo recordado de la empresa. Sin columnas reconocidas, queda esperando mapeo."""
+    """Un CSV o Excel con el mapeo recordado de la empresa. Sin columnas reconocidas, queda esperando mapeo.
+
+    `ya_tomado`: el mismo contenido se tomó otro día. Si además es stock sin Fecha, no se vuelve a guardar (`repetido`).
+    """
     try:
         analisis = lector.analizar(tipo, contenido, nombre, recordado=await cargas_previas.recordado(sesion, tipo), hoy=hoy)
     except lector.ArchivoInvalido as error:
@@ -262,6 +320,10 @@ async def cargar_archivo(
         resumen.avisos.append(
             f"{nombre}: no reconocimos {faltan}. Sube este archivo una vez a mano en Datos para enseñarle a Abasto sus columnas."
         )
+        return resumen
+    resumen.sin_fecha = tipo == "stock" and bool(servicio.filas_sin_fecha(analisis.lectura))
+    if ya_tomado and resumen.sin_fecha:
+        resumen.repetido = True
         return resumen
     await guardar(sesion, tipo, analisis.lectura, resumen)
     return resumen
