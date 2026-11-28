@@ -7,12 +7,13 @@ cae cada año en el mes de su Viernes Santo (marzo o abril).
 
     base      = mediana de DD_m de los otros meses de los 12 últimos cerrados (sin censurados ni meses fuertes marcados)
     k_m       = (x_m / H_m) / base                 medido, con 12 meses o más de historia y el mes no censurado
-    marcado   → k_m ≥ factor_validado_min y venta improbable sin alza (Poisson, validado_alfa): se usa
+    marcado   → k_m ≥ factor_validado_min y venta improbable sin alza (binomial negativa, validado_alfa): se usa
                 (tope factor_max para comprar antes); si no, TEMPORADA_ALTA_NO_VALIDADA
     sin medir → con factor declarado se usa (tope factor_max, TEMPORADA_ALTA_DECLARADA); sin él, TEMPORADA_ALTA_SIN_FACTOR
     candidato → no marcado, k_m ≥ factor_candidato_min, venta en ≥ meses_regulares_min de los otros 11 meses, al menos
-                candidato_exceso_min unidades sobre lo normal, P(X ≥ x_m | Poisson(base × H_m)) ≤ candidato_alfa y, si está el
+                candidato_exceso_min unidades sobre lo normal, P(X ≥ x_m | BN(base × H_m; φ)) ≤ candidato_alfa y, si está el
                 mismo mes del año anterior, que también haya vendido ≥ factor_validado_min × base
+    φ         = cuánto varía la venta entre los otros meses más allá de Poisson (momentos, × dispersion_holgura)
     DD base   = la media y la σ de siempre, con cada mes fuerte usado contado como mín(DD_m; (x_m / H_m) / descuento)
                 descuento = k_m sin tope (medido), o el alza que se vio ese mes (declarado; el factor declarado si no se vio)
     DD pedido = DD base × promedio de k(día) en los días hábiles de [D + 1; D + PI]   (k = 1 fuera de los meses fuertes)
@@ -100,14 +101,19 @@ class ParametrosAlta:
     meses_regulares_min: int = 8
     historia_min_meses: int = 12
     candidato_alfa: float = 0.0002
-    """Probabilidad máxima de ver esa venta sin alza (Poisson) para proponer un mes candidato: 12 meses por producto y miles de
-    productos de poco movimiento no deben llenar de preguntas a la persona."""
+    """Probabilidad máxima de ver esa venta sin alza (binomial negativa) para proponer un mes candidato: 12 meses por
+    producto y miles de productos de poco movimiento no deben llenar de preguntas a la persona."""
     candidato_exceso_min: float = 5.0
     """Unidades mínimas sobre lo normal en el mes candidato (con menos, no vale la pena preguntar)."""
     validado_alfa: float = 0.05
     """Para usar el alza medida de un mes que la persona marcó: que no sea solo ruido."""
     base_meses_min: int = 3
     """Meses normales mínimos para medir el alza que se vio en un mes fuerte."""
+    dispersion_holgura: float = 2.0
+    """Las ventas varían de un mes a otro más que Poisson: la cola se mide con una binomial negativa cuya φ sale de los otros
+    meses. Con 11 meses esa φ se queda corta por azar seguido, así que se usa el doble (cerca del límite superior al 90 % de
+    una varianza con 10 grados de libertad: 10 / χ²₀,₁₀ ≈ 2,1). Revisión del 28-11: con Poisson, 1 de cada 3 productos de
+    venta plana con variación normal entre meses quedaba como candidato."""
 
 
 PARAMETROS_ALTA: Final = ParametrosAlta()
@@ -306,6 +312,45 @@ def cola_poisson(x: float, lam: float) -> float:
     return min(1.0, total)
 
 
+def dispersion(otros: Sequence[MesDemanda], holgura: float = 1.0) -> float:
+    """φ de la binomial negativa (Var X = μ + φ μ²) medida con los meses normales: cuánto varía la venta de un mes a otro
+    más allá del azar de Poisson. 0 si no varía más que eso (o con menos de 3 meses).
+
+    Por momentos: con la tasa λ de esos meses y μ_o = λ × H_o, φ = Σ((x_o − μ_o)² − μ_o) / Σ μ_o², con la corrección por
+    estimar λ de los mismos datos (n / (n − 1)), por `holgura`."""
+    meses = [o for o in otros if o.h_disp]
+    if len(meses) < 3:
+        return 0.0
+    dias = sum(o.h_disp for o in meses)
+    lam = sum(max(0.0, o.x) for o in meses) / dias
+    if lam <= 0:
+        return 0.0
+    mu = [lam * o.h_disp for o in meses]
+    exceso = sum((max(0.0, o.x) - u) ** 2 - u for o, u in zip(meses, mu, strict=True))
+    return holgura * max(0.0, exceso * len(meses) / (len(meses) - 1) / sum(u * u for u in mu))
+
+
+def cola_binomial_negativa(x: float, mu: float, phi: float) -> float:
+    """P(X ≥ ⌊x⌋) con X binomial negativa de media `mu` y Var = μ + φ μ² (Poisson si φ = 0). 1 si no supera lo esperado."""
+    if phi <= 0:
+        return cola_poisson(x, mu)
+    n = math.floor(x)
+    if n <= 0 or n <= mu:
+        return 1.0
+    if mu <= 0:
+        return 0.0
+    r = 1.0 / phi
+    q = mu / (r + mu)
+    termino = math.exp(math.lgamma(n + r) - math.lgamma(r) - math.lgamma(n + 1) + r * math.log1p(-q) + n * math.log(q))
+    total = termino
+    i = n
+    while termino > total * 1e-12 and i < n + 1_000_000:
+        termino *= (i + r) / (i + 1) * q
+        i += 1
+        total += termino
+    return min(1.0, total)
+
+
 def temporada_alta(
     cal: Calendario,
     demanda: Demanda,
@@ -333,8 +378,11 @@ def temporada_alta(
     medible = historia_meses >= p.historia_min_meses and len(meses12) == 12
     utiles = [m for m in meses12 if not m.censurado and m.h_disp and m.dd is not None]
 
+    def normales(m: MesDemanda) -> list[MesDemanda]:
+        return [o for o in utiles if o is not m and o.dd is not None and not fuerte(o.anio, o.mes)]
+
     def base_sin(m: MesDemanda) -> tuple[float, int]:
-        bases = [o.dd for o in utiles if o is not m and o.dd is not None and not fuerte(o.anio, o.mes)]
+        bases = [o.dd for o in normales(m) if o.dd is not None]
         return (statistics.median(bases) if bases else 0.0), len(bases)
 
     aplicados: list[tuple[_Fuerte, MesAlto]] = []
@@ -352,7 +400,8 @@ def temporada_alta(
         if medible and visto is not None:
             m, base = visto
             k = _por_dia(m) / base
-            if k >= p.factor_validado_min and cola_poisson(m.x, base * m.h_disp) <= p.validado_alfa:
+            phi = dispersion(normales(m), p.dispersion_holgura)
+            if k >= p.factor_validado_min and cola_binomial_negativa(m.x, base * m.h_disp, phi) <= p.validado_alfa:
                 aplicados.append((marca, MesAlto(mes, min(k, p.factor_max), "medido", nombre, k)))
             else:
                 no_validados.append(mes)
@@ -387,7 +436,7 @@ def temporada_alta(
                 k >= p.factor_candidato_min
                 and regulares >= p.meses_regulares_min
                 and m.x - esperado >= p.candidato_exceso_min
-                and cola_poisson(m.x, esperado) <= p.candidato_alfa
+                and cola_binomial_negativa(m.x, esperado, dispersion(normales(m), p.dispersion_holgura)) <= p.candidato_alfa
                 and repite
             ):
                 candidatos.append(MesAlto(m.mes, k, "medido", nombres.get(m.mes, ()), k))

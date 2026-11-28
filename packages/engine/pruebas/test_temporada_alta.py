@@ -20,6 +20,8 @@ from abasto_motor.temporada_alta import (
     SEMANA_SANTA,
     FechaEspecial,
     Marca,
+    cola_binomial_negativa,
+    cola_poisson,
     fechas_por_mes,
     leer_meses,
     pascua,
@@ -210,6 +212,74 @@ def test_mes_marcado_con_alza_de_puro_ruido_no_se_aplica() -> None:
     f = _fila(date(2026, 8, 20), base=0.1, fuertes={9: 0.15}, meses_alta=(9,))
     assert not f["temporada_alta"]["aplicados"]
     assert "TEMPORADA_ALTA_NO_VALIDADA" in f["banderas"]
+
+
+def _items_dispersos(
+    r: random.Random,
+    n: int,
+    tasa: float,
+    hasta: date,
+    desde: date,
+    alza: dict[int, float],
+    *,
+    sd_mes: float = 0.0,
+    forma_dia: float | None = None,
+) -> list[Item]:
+    """Venta con más variación que Poisson: cada mes multiplica la tasa por un lognormal de media 1 (`sd_mes`) y cada día por
+    un gamma de media 1 (`forma_dia`)."""
+    salida = []
+    for i in range(n):
+        ventas: dict[date, float] = {}
+        mult: dict[tuple[int, int], float] = {}
+        d = desde
+        while d <= hasta:
+            clave = (d.year, d.month)
+            if clave not in mult:
+                mult[clave] = math.exp(r.gauss(0.0, sd_mes) - sd_mes**2 / 2)
+            if CAL.es_habil(d):
+                lam = tasa * alza.get(d.month, 1.0) * mult[clave]
+                if forma_dia is not None:
+                    lam *= r.gammavariate(forma_dia, 1 / forma_dia)
+                if q := _poisson(r, lam):
+                    ventas[d] = float(q)
+            d += timedelta(days=1)
+        salida.append(Item(f"p{i}", "s", f"C{i}", HistoriaDia(ventas_base=ventas), 0.0, proveedor_id="v", costo=1000.0))
+    return salida
+
+
+def test_cola_binomial_negativa() -> None:
+    # Sin dispersión es la de Poisson; con dispersión, la misma venta es más probable.
+    assert cola_binomial_negativa(20, 10.0, 0.0) == pytest.approx(cola_poisson(20, 10.0))
+    assert cola_binomial_negativa(20, 10.0, 0.1) > cola_poisson(20, 10.0)
+    assert cola_binomial_negativa(8, 10.0, 0.5) == 1.0
+    # Contra la suma directa de la función de probabilidad (r = 2, q = 10 / 12).
+    r_, q = 2.0, 10 / 12
+    pmf = [(1 - q) ** r_]
+    for k in range(29):
+        pmf.append(pmf[-1] * (k + r_) / (k + 1) * q)
+    assert cola_binomial_negativa(30, 10.0, 0.5) == pytest.approx(1 - sum(pmf), rel=1e-9)
+
+
+def _aplicados(items: list[Item], d: date, desde: date, mes: int) -> int:
+    prov = Proveedor("v", "Viña del Valle", plazo_declarado_dias_corridos=14)
+    marcados = [replace(i, meses_alta=(mes,)) for i in items]
+    filas = calcular(Entrada(d, marcados, {"v": prov}, {"s": CAL}, desde))
+    return sum(bool(f["temporada_alta"] and f["temporada_alta"]["aplicados"]) for f in filas)
+
+
+def test_venta_plana_que_varia_entre_meses_no_queda_como_candidata() -> None:
+    # Revisión del 28-11: con la cola de Poisson, venta plana con variación normal entre meses (lognormal sd 0,3) o entre
+    # días (gamma de forma 0,5 o 1) dejaba como candidatos 11 a 23 de 60 productos a 3 o 10 por día.
+    r = random.Random(20261128)
+    d, desde = date(2026, 8, 20), date(2024, 10, 1)
+    casos = [({"sd_mes": 0.3}, 3.0), ({"sd_mes": 0.3}, 10.0), ({"forma_dia": 1.0}, 3.0), ({"forma_dia": 0.5}, 3.0)]
+    falsos = [_candidatos(_items_dispersos(r, 60, tasa, d, desde, {}, **kw), d, desde) for kw, tasa in casos]
+    assert max(falsos) <= 3  # de 60 en cada caso
+    # Un mes marcado de un producto plano tampoco se usa medido por la sola variación entre meses.
+    assert _aplicados(_items_dispersos(r, 60, 3.0, d, desde, {}, sd_mes=0.3), d, desde, 9) <= 6
+    # Un alza de verdad todavía se ve: septiembre x3 con variación entre meses se pregunta en buena parte y, marcado, se usa.
+    assert _candidatos(_items_dispersos(r, 40, 3.0, d, desde, {9: 3.0}, sd_mes=0.3), d, desde) >= 10
+    assert _aplicados(_items_dispersos(r, 40, 3.0, d, desde, {9: 3.0}, sd_mes=0.3), d, desde, 9) >= 34
 
 
 def test_semana_santa_cae_en_el_mes_de_su_viernes_santo() -> None:
