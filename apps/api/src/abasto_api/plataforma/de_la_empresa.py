@@ -395,10 +395,6 @@ async def revocar(sesion: AsyncSession, acceso_id: UUID, usuario_id: UUID) -> No
 
 # --- cancelación del plan de pago por el cliente (docs/superpowers/specs/2026-11-27-cobro.md, §3)
 
-_PLAN_VIGENTE_PARA_CANCELAR = text(
-    "SELECT pa.id, p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
-    "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL FOR UPDATE OF pa"
-)
 _CONTRATACION_ACTIVA = text(
     "SELECT id, plan_codigo FROM abasto.solicitud_plan_pago WHERE estado = 'activo' "
     "ORDER BY activada_en DESC NULLS LAST FOR UPDATE"
@@ -414,9 +410,14 @@ async def cancelar_plan(sesion: AsyncSession, usuario_id: UUID, motivo: str | No
     asignado (Gratis, o una contratación que sigue en integración), 409 `TRANSICION_NO_PERMITIDA`.
     """
     from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- evita el ciclo planes ↔ avisos
-    from abasto_api.planes import PLAN_POR_DEFECTO, PLANES_ELEGIBLES, asignar_plan  # noqa: PLC0415
+    from abasto_api.planes import (  # noqa: PLC0415
+        PLAN_POR_DEFECTO,
+        PLANES_ELEGIBLES,
+        asignado_vigente_para_cancelar,
+        asignar_plan,
+    )
 
-    vigente = (await sesion.execute(_PLAN_VIGENTE_PARA_CANCELAR)).first()
+    vigente = await asignado_vigente_para_cancelar(sesion)
     if vigente is None or vigente.codigo not in PLANES_ELEGIBLES:
         raise ErrorAbasto(
             CodigoError.TRANSICION_NO_PERMITIDA,

@@ -15,6 +15,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from pydantic import AfterValidator, Field
 
+from abasto_api import planes
 from abasto_api.autenticacion.contexto import (
     ContextoSolicitud,
     abrir_transaccion,
@@ -90,7 +91,7 @@ async def cancelar_plan(
             al_fundador="El cliente canceló su plan",
             al_cliente="Cancelaste tu plan de Abasto",
             detalle=de_la_empresa.TEXTO_CANCELADO,
-            entidad="plan_asignado",
+            entidad=planes.FILA_PLAN_ASIGNADO,
         )
     return hecho
 

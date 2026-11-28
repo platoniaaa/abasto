@@ -19,6 +19,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api import planes
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.correo.plantillas import ZONA_SANTIAGO
@@ -189,22 +190,6 @@ async def revision(sesion: AsyncSession) -> int:
     )
 
 
-_CONTRATADOS_EN_UF = text(
-    """
-    SELECT p.codigo AS plan_codigo, s.condiciones ->> 'mensual_uf' AS mensual_uf,
-           coalesce((s.condiciones ->> 'iva_incluido')::boolean, false) AS iva_incluido, count(*) AS empresas
-      FROM abasto.plan_asignado pa
-      JOIN abasto.plan p ON p.id = pa.plan_id
-      JOIN abasto.empresa e ON e.id = pa.empresa_id
-      LEFT JOIN abasto.solicitud_plan_pago s ON s.id = pa.solicitud_plan_pago_id
-     WHERE pa.hasta IS NULL AND e.estado = 'activa' AND pa.forma_cobro = 'transferencia' AND pa.precio_acordado_clp IS NULL
-       AND p.codigo = ANY(CAST(:planes AS text[]))
-     GROUP BY 1, 2, 3
-     ORDER BY 1, 2
-    """
-)
-
-
 async def vista(sesion: AsyncSession) -> dict[str, Any]:
     """La configuración y, para que el fundador decida el monto con eso a la vista, cuántas empresas sin precio acordado en
     pesos aceptaron al contratar un precio en UF del catálogo (decisión del 27-11-2026: el cobro mensual usa los montos en pesos
@@ -217,7 +202,7 @@ async def vista(sesion: AsyncSession) -> dict[str, Any]:
             "iva_incluido": bool(f.iva_incluido),
             "empresas": int(f.empresas),
         }
-        for f in await sesion.execute(_CONTRATADOS_EN_UF, {"planes": list(PLANES_COBRABLES)})
+        for f in await planes.contratados_en_uf(sesion, list(PLANES_COBRABLES))
     ]
     return {
         "configuracion": cfg.como_valor(),
@@ -308,24 +293,6 @@ async def guardar(
 
 # ---------------------------------------------------------------- emisión (trabajo diario, contexto de sistema de la empresa)
 
-_CANDIDATA = text(
-    """
-    SELECT pa.id AS plan_asignado_id, p.codigo, pa.precio_acordado_clp
-      FROM abasto.plan_asignado pa
-      JOIN abasto.plan p ON p.id = pa.plan_id
-      JOIN abasto.empresa e ON e.id = pa.empresa_id
-     WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL AND e.estado = 'activa'
-       AND pa.forma_cobro = 'transferencia'
-       AND p.codigo = ANY(CAST(:planes AS text[]))
-       AND pa.desde < (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
-       AND NOT EXISTS (
-           SELECT 1 FROM abasto.solicitud_plan_pago s
-            WHERE s.empresa_id = pa.empresa_id AND s.estado = 'activo'
-              AND (s.periodicidad = 'anual'
-                   OR (s.transferencia_confirmar_antes_de IS NOT NULL AND s.transferencia_confirmada_en IS NULL)))
-       AND NOT EXISTS (SELECT 1 FROM abasto.cobro c WHERE c.empresa_id = pa.empresa_id AND c.periodo = :periodo)
-    """
-)
 _INSERTAR = text(
     """
     INSERT INTO abasto.cobro (plan_asignado_id, periodo, plan_codigo, monto_lista_clp, descuento_pct, monto_clp, vence_el)
@@ -342,7 +309,7 @@ async def emitir_del_mes(sesion: AsyncSession, hoy: date) -> UUID | None:
     periodo = hoy.replace(day=1)
     if not cfg.encendido or cfg.primer_periodo is None or periodo < cfg.primer_periodo:
         return None
-    fila = (await sesion.execute(_CANDIDATA, {"planes": list(PLANES_COBRABLES), "periodo": periodo})).first()
+    fila = await planes.candidato_a_cobro(sesion, list(PLANES_COBRABLES), periodo)
     if fila is None:
         return None
     montos = monto_de_empresa(cfg, str(fila.codigo), fila.precio_acordado_clp)

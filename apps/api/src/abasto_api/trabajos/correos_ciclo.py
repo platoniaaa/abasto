@@ -329,12 +329,6 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
     return envios
 
 
-_PLAN_DE_PAGO = text(
-    "SELECT p.codigo, pa.forma_cobro FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
-    "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
-)
-
-
 async def envios_de_cobro(
     sesion: AsyncSession, empresa_id: UUID, nombre_empresa: str, admins: Sequence[Persona], web: str, hoy: date
 ) -> list[EnvioCiclo]:
@@ -342,7 +336,9 @@ async def envios_de_cobro(
     no está en un plan de pago (canceló), ni a una que paga con factura (01 RF-PLAT-073.CA9: sin transferencia ni
     recordatorios): lo pendiente queda para el fundador."""
     cfg = await cobro.configuracion(sesion)
-    vigente = (await sesion.execute(_PLAN_DE_PAGO)).first()
+    from abasto_api.planes import cobro_vigente  # noqa: PLC0415
+
+    vigente = await cobro_vigente(sesion)
     if (
         not cfg.encendido
         or vigente is None

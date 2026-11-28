@@ -366,6 +366,36 @@ def _comparable(campo: str, valor: Any) -> Any:
     return valor
 
 
+def diferencias(actual: RowMapping | Mapping[str, Any], pedido: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """(antes, después) solo de los campos de temporada que cambian, para la auditoría (la usa también la planilla)."""
+    antes: dict[str, Any] = {}
+    despues: dict[str, Any] = {}
+    for campo in CAMPOS_TEMPORADA:
+        if campo not in pedido:
+            continue
+        viejo = _comparable(campo, actual[campo])
+        if viejo != pedido[campo]:
+            antes[campo], despues[campo] = viejo, pedido[campo]
+    return antes, despues
+
+
+async def guardar_temporada(sesion: AsyncSession, producto_id: UUID, valores: Mapping[str, Any]) -> None:
+    """Escribe la marca de temporada y los meses fuertes completos de un producto (la carga de la planilla de productos)."""
+    await sesion.execute(
+        text(
+            "UPDATE abasto.producto SET es_estacional_declarado = :e, meses_alta = CAST(:m AS smallint[]),"
+            " fechas_alta = CAST(:n AS text[]), factor_alta_declarado = :f WHERE id = :id"
+        ),
+        {
+            "id": producto_id,
+            "e": valores["es_estacional_declarado"],
+            "m": list(valores["meses_alta"]),
+            "n": list(valores["fechas_alta"]),
+            "f": valores["factor_alta_declarado"],
+        },
+    )
+
+
 async def fechas_del_calendario(sesion: AsyncSession, nombres: list[str]) -> list[str]:
     """Los nombres como están en el calendario de la empresa, sin repetir y en su orden; 422 si alguno no está."""
     por_clave = {clave_fecha(f.nombre): f.nombre for f in await fechas_especiales.vigentes(sesion)}
