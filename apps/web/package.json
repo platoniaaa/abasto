@@ -29,7 +29,6 @@
     "server-only": "0.0.1"
   },
   "devDependencies": {
-    "@better-auth/cli": "1.4.22",
     "@types/node": "24.19.2",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.0",

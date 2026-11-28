@@ -131,7 +131,7 @@ def test_segunda_fijacion_registrada_en_versiones() -> None:
         assert filas[nombre][1] >= antiguedad_min_dias() or filas[nombre][2].startswith("Excepción"), nombre
     for runtime in ("Python", "uv", "Node.js"):
         assert filas[runtime][2].startswith("Excepción de runtime"), runtime  # T1-a
-    for nuevo in ("better-auth", "pg", "@better-auth/cli", "@types/pg", "pyjwt"):
+    for nuevo in ("better-auth", "pg", "@types/pg", "pyjwt"):
         assert nuevo in filas, nuevo
 
 
@@ -167,8 +167,6 @@ AVISOS_NPM: tuple[tuple[str, str, str, str], ...] = (
 # Copias del bloqueo que quedan vulnerables a propósito: su corrección exige un salto de versión mayor que la CLI de Vercel o
 # typescript-eslint no declaran, o una versión con menos de 14 días. Cada una tiene su fila en «Avisos aceptados» de
 # docs/operacion/versiones.md con el riesgo real.
-# better-auth 1.4.22 de @better-auth/cli, en una constante aparte: gitleaks confunde el par con una clave.
-_AVISO_CRITICO_DE_LA_CLI = "GHSA-965c-763c-88jm"
 AVISOS_ACEPTADOS: dict[str, str] = {
     "node_modules/undici": "GHSA-2m5v-pch6-74hx",
     "node_modules/@fastify/busboy": "GHSA-x8mw-p69m-v3mx",
@@ -177,7 +175,6 @@ AVISOS_ACEPTADOS: dict[str, str] = {
     "node_modules/@vercel/hono/node_modules/zod": "GHSA-mrhx-c7xc-m3w5",
     "node_modules/@vercel/python-analysis/node_modules/zod": "GHSA-mrhx-c7xc-m3w5",
     "node_modules/glob": "GHSA-3g3m-2fjr-6pw4",
-    "node_modules/@better-auth/cli/node_modules/better-auth": _AVISO_CRITICO_DE_LA_CLI,
     "node_modules/minimatch": "GHSA-g3hv-75wg-m249",
 }
 
