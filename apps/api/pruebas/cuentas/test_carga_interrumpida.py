@@ -5,16 +5,19 @@ responde 202 (estado nuevo e intento sumado) sin que ninguna tarea la tenga toma
 """
 
 import asyncio
+import threading
+import time
 from typing import Any
 from uuid import UUID
 
 import psycopg
 import pytest
+from sqlalchemy import text
 
 from abasto_api.bd import adaptador
-from abasto_api.bd.adaptador import crear_motores
+from abasto_api.bd.adaptador import crear_motores, sesion_de_empresa
 from abasto_api.claves import ClavesPlataforma
-from abasto_api.compras import cargas_previas
+from abasto_api.compras import cargas_previas, lector
 from abasto_api.trabajos import vigilancia
 
 PRODUCTOS = b"Codigo;Descripcion;Unidad;Costo\nA1;Tornillo sintetico;un;100\nA2;Tuerca sintetica;un;50\n"
@@ -193,5 +196,71 @@ def test_la_vigilancia_marca_las_de_cada_empresa_y_avisa_a_quien_subio(cuentas: 
             e=empresa, c=carga,
         )  # fmt: skip
         assert [(a[0], a[1]) for a in avisos] == [(persona.usuario_id, "carga.rechazada")]
-        assert "p.csv" in avisos[0][2] and "servidor se reinició" in avisos[0][2]
+        assert "p.csv" in avisos[0][2] and "se cortó antes de terminar" in avisos[0][2]
     assert _correr(vigilar) == 0  # ya no queda ninguna
+
+
+@pytest.mark.bd
+def test_la_lectura_corre_en_un_hilo_con_la_fila_tomada_y_la_espera_ampliada(
+    cuentas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un archivo grande pasa minutos leyéndose sin hablarle a la base. Si la lectura bloqueara el bucle, otra tarea de fondo no
+    alcanzaría a tomar su fila; si la transacción quedara con la espera de 60 s de la conexión, Postgres la cortaría, soltaría la
+    fila y la carga se daría por interrumpida sin que nada se hubiera caído."""
+    persona, empresa, cab = _empresa(cuentas, "lectura-larga@abasto.test", "Lectura larga")
+    carga = _lista(cuentas, cab)
+    _morir_en(cuentas, carga, "analizando")
+    intento = int(cuentas.valor("SELECT intento FROM abasto.carga_previa WHERE id = %(c)s", c=carga))
+    contexto = cuentas.contexto(persona, empresa, rol="administrador", actor_tipo="usuario")
+    analizar = lector.analizar
+    visto: dict[str, Any] = {}
+
+    def lenta(*args: Any, **kwargs: Any) -> lector.Analisis:
+        visto["hilo"] = threading.current_thread() is not threading.main_thread()
+        with psycopg.connect(cuentas.base.admin) as otra:  # lo que ve la consulta de la web mientras tanto
+            libre = otra.execute("SELECT 1 FROM abasto.carga_previa WHERE id = %s FOR UPDATE SKIP LOCKED", (carga,)).fetchone()
+            visto.setdefault("tomada", libre is None)  # en el paso de fondo (la segunda lectura no toma la fila)
+        time.sleep(0.5)  # CPU que no suelta el hilo
+        return analizar(*args, **kwargs)
+
+    monkeypatch.setattr(lector, "analizar", lenta)
+
+    async def correr() -> tuple[int, str]:
+        motores = crear_motores(cuentas.config, ClavesPlataforma.por_defecto())
+        latidos = 0
+
+        async def latir() -> None:
+            nonlocal latidos
+            while True:
+                await asyncio.sleep(0.05)
+                latidos += 1
+
+        reloj = asyncio.create_task(latir())
+        try:
+            await cargas_previas.en_segundo_plano(
+                motores.api, contexto, cargas_previas.analizar_en_sesion, UUID(carga), {"mapeo": MAPEO}, "rechazada", intento
+            )
+            async with sesion_de_empresa(motores.api, contexto) as sesion:
+                await cargas_previas._ejecutar(  # noqa: SLF001 -- la espera es de la transacción del paso
+                    sesion,
+                    "productos",
+                    PRODUCTOS,
+                    "p.csv",
+                    cargas_previas._opciones({"mapeo": MAPEO}),
+                    {},
+                    [],
+                    None,  # noqa: SLF001
+                )
+                espera = str((await sesion.execute(text("SHOW idle_in_transaction_session_timeout"))).scalar())
+            return latidos, espera
+        finally:
+            reloj.cancel()
+            await motores.api.dispose()
+            await motores.trabajador.dispose()
+
+    latidos, espera = _correr(correr)
+    assert visto == {"hilo": True, "tomada": True}
+    assert latidos >= 10  # el bucle siguió atendiendo mientras se leía (dos lecturas de 0,5 s)
+    assert espera == cargas_previas.ESPERA_DURANTE_LA_LECTURA
+    estado = _ver(cuentas, cab, carga)
+    assert (estado["estado"], estado["interrumpida"]) == ("lista", False)

@@ -252,7 +252,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.PRODUCTO_PROVEEDOR_CAMBIADO: "Cambió el mínimo, el múltiplo o el proveedor principal de un producto",
     Accion.PRODUCTO_PROVEEDOR_QUITADO: "Quitó un producto de los que provee un proveedor",
     Accion.PRODUCTO_TEMPORADA_CAMBIADA: "Marcó o desmarcó un producto como de temporada",
-    Accion.CARGA_INTERRUMPIDA: "Una carga se interrumpió porque el servidor se reinició; no se guardó nada de ella",
+    Accion.CARGA_INTERRUMPIDA: "Una carga se cortó antes de terminar (reinicio o conexión cortada); no se guardó nada de ella",
     Accion.ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR: "El proveedor confirmó la fecha de entrega de una orden de compra",
     Accion.ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR: "El proveedor marcó despachada una orden de compra",
     Accion.ORDEN_COMPRA_CARGADA_EN_PORTAL: "Cargó una orden de compra en el portal del proveedor",

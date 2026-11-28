@@ -31,7 +31,7 @@ from abasto_api import planes
 from abasto_api.auditoria.acciones import Accion
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.bd.adaptador import ContextoC7, punto_de_guardado, sesion_de_empresa
-from abasto_api.compras import lector, servicio
+from abasto_api.compras import hilos, lector, servicio
 from abasto_api.compras.planillas import CAMPOS, Lectura, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 
@@ -46,15 +46,22 @@ UMBRAL_SEGUNDO_PLANO_BYTES: Final = 2 * 1024 * 1024
 _TIPOS: Final = ("proveedores", "productos", "ventas", "stock")
 
 MINUTOS_GRACIA_CARGA: Final = 2
-"""Una carga `analizando` o `confirmando` sin cambios hace más que esto y sin nadie que tenga su fila tomada quedó huérfana: la
-tarea viva siempre la tiene tomada. Los minutos cubren el instante entre la respuesta 202 y el momento en que la tarea la toma."""
+"""Una carga `analizando` o `confirmando` sin cambios hace más que esto y sin nadie que tenga su fila tomada quedó huérfana. La
+tarea viva tiene la fila tomada durante todo el paso: lee el archivo en un hilo (el bucle sigue atendiendo) y con la espera de su
+transacción ampliada (`ESPERA_DURANTE_LA_LECTURA`), así que Postgres no le corta la conexión mientras lee. Los minutos cubren el
+instante entre la respuesta 202 y el momento en que la tarea la toma."""
+ESPERA_DURANTE_LA_LECTURA: Final = "15min"
+"""La espera sin actividad de la transacción del paso mientras lee el archivo en un hilo (en vez de los 60 s de
+`ESPERA_EN_TRANSACCION`). Un CSV de 12 MB tarda unos 10 s en una máquina de desarrollo; uno de 100 MB con la CPU de Render puede
+pasar varios minutos sin hablarle a la base. Con 60 s Postgres cortaba la conexión, soltaba la fila y la carga se daba por
+interrumpida sin que nada se hubiera caído."""
 MENSAJE_ANALISIS_INTERRUMPIDO: Final = (
-    "Se interrumpió la revisión del archivo porque el servidor se reinició. No se guardó nada. "
-    "Vuelve a revisarlo: no tienes que subirlo de nuevo."
+    "Se cortó la revisión del archivo antes de terminar (por ejemplo, porque el servidor se reinició). No se guardó nada. "
+    "Vuelve a revisarlo: no tienes que subirlo de nuevo. Si se corta otra vez, divídelo en archivos más chicos."
 )
 MENSAJE_CONFIRMACION_INTERRUMPIDA: Final = (
-    "Se interrumpió la confirmación porque el servidor se reinició. No se guardó ninguna fila de este archivo. "
-    "Revisa y confirma de nuevo."
+    "Se cortó la confirmación antes de terminar (por ejemplo, porque el servidor se reinició). No se guardó ninguna fila de "
+    "este archivo. Revisa y confirma de nuevo. Si se corta otra vez, divídelo en archivos más chicos."
 )
 MENSAJE_FALLA: Final = "No pudimos terminar de revisar el archivo. Inténtalo de nuevo."
 _VUELTA_SI_SE_INTERRUMPE: Final = {"analizando": "rechazada", "confirmando": "lista"}
@@ -428,17 +435,26 @@ async def _probar_guardado(
     return guardadas
 
 
-def _ejecutar(
+async def _ejecutar(
+    sesion: AsyncSession,
     tipo: TipoPlanilla,
     contenido: bytes,
     nombre: str,
     opciones: dict[str, Any],
     mapeo_guardado: dict[str, str],
     existentes: list[str],
-    progreso: Callable[[int], None] | None,
     hoy: date | None,
 ) -> lector.Analisis:
-    return lector.analizar(
+    """Lee el archivo en un hilo, sin pasar del tope de lecturas del proceso (`hilos`), con la fila de la carga tomada.
+
+    La lectura es CPU pura y no toca la base: en el bucle lo bloqueaba entero (otra tarea de fondo no alcanzaba a tomar su fila) y
+    la transacción quedaba callada más de los 60 s de la conexión. Antes se amplía la espera de esta transacción (`SET LOCAL`,
+    vuelve a la de la conexión al terminarla), también para el rato que espera turno en el tope.
+    """
+    await sesion.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = '{ESPERA_DURANTE_LA_LECTURA}'"))
+    return await hilos.en_hilo(
+        "cargas",
+        lector.analizar,
         tipo,
         contenido,
         nombre,
@@ -449,7 +465,7 @@ def _ejecutar(
         fusiones=opciones["fusiones"],
         existentes=existentes,
         hoy=hoy,
-        progreso=progreso,
+        progreso=None,
     )
 
 
@@ -467,9 +483,9 @@ async def _analizar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dict
     opciones = _opciones(cuerpo)
     contenido = await _contenido(sesion, previa)
     try:
-        analisis = _ejecutar(
-            tipo, contenido, previa.nombre_archivo, opciones, await recordado(sesion, tipo),
-            await _codigos_existentes(sesion, tipo), None, hoy,
+        analisis = await _ejecutar(
+            sesion, tipo, contenido, previa.nombre_archivo, opciones, await recordado(sesion, tipo),
+            await _codigos_existentes(sesion, tipo), hoy,
         )  # fmt: skip
     except lector.ArchivoInvalido as error:
         await _cambiar(sesion, carga_id, estado="rechazada", mensaje_error=str(error), progreso=100, analisis=None)
@@ -515,9 +531,9 @@ async def _confirmar_en_sesion(sesion: AsyncSession, carga_id: UUID, cuerpo: dic
     opciones = _opciones(cuerpo)
     contenido = await _contenido(sesion, previa)
     try:
-        analisis = _ejecutar(
-            tipo, contenido, previa.nombre_archivo, opciones, await recordado(sesion, tipo),
-            await _codigos_existentes(sesion, tipo), None, hoy,
+        analisis = await _ejecutar(
+            sesion, tipo, contenido, previa.nombre_archivo, opciones, await recordado(sesion, tipo),
+            await _codigos_existentes(sesion, tipo), hoy,
         )  # fmt: skip
     except lector.ArchivoInvalido as error:
         await _cambiar(sesion, carga_id, estado="rechazada", mensaje_error=str(error), progreso=100)
@@ -619,8 +635,9 @@ _PUEDE_ESCRIBIR = text("SELECT app.puede_escribir()")
 def _aviso_de_interrupcion(estado_previo: str, nombre: str) -> str:
     paso = "confirmar" if estado_previo == "confirmando" else "revisar"
     return (
-        f"No pudimos terminar de {paso} «{nombre}» porque el servidor se reinició. No se guardó nada de ese archivo: "
-        "entra a Datos y súbelo de nuevo para revisarlo."
+        f"No pudimos terminar de {paso} «{nombre}»: se cortó antes de terminar (por ejemplo, porque el servidor se reinició). "
+        "No se guardó nada de ese archivo: entra a Datos y súbelo de nuevo para revisarlo. Si se corta otra vez, divídelo en "
+        "archivos más chicos."
     )
 
 
@@ -628,7 +645,8 @@ async def recuperar_si_interrumpida(sesion: AsyncSession, carga_id: UUID, *, avi
     """Si la carga quedó huérfana en `analizando` o `confirmando`, la deja en `rechazada` o `lista` con aviso y lo audita.
 
     Huérfana: sin cambios hace más de `MINUTOS_GRACIA_CARGA` y sin nadie que tenga su fila tomada (`SKIP LOCKED`): la tarea viva
-    la tiene tomada durante todo el paso, y Postgres suelta el bloqueo de un proceso muerto al cortarse su conexión. Nada de la
+    la tiene tomada durante todo el paso, y Postgres suelta el bloqueo cuando se corta su conexión (el proceso murió, o la
+    transacción pasó más que su espera sin hablarle a la base). El mensaje no da por hecho cuál de las dos fue. Nada de la
     carga se guardó: la confirmación es una sola transacción. Con `avisar` (la vigilancia, cuando nadie está mirando), avisa a
     quien la subió con `carga.rechazada`. Devuelve si la marcó.
     """
