@@ -11,7 +11,8 @@ import { type Actor, puede } from "../../../lib/permisos";
 import { PLAZO_TOTAL_MS } from "../../../lib/plazo";
 import { VERSIONES } from "../../../legal/versiones";
 import { salir } from "../../(app)/acciones";
-import { aceptar } from "./acciones";
+import { abrirEmpresa, aceptar } from "./acciones";
+import { empresasParaLlevarse } from "./empresas";
 import { reportarYSeguir } from "../../../lib/reportar";
 
 /** Segundos de la función en Vercel: cubre `PLAZO_TOTAL_MS`. */
@@ -21,6 +22,7 @@ const ERRORES: Record<string, string> = {
   falta: "Para seguir tienes que aceptar los términos y la política de privacidad.",
   version: "Los términos cambiaron mientras los leías. Vuelve a cargar esta página, lee la versión nueva y acéptala.",
   api: "No pudimos registrar tu aceptación. Inténtalo de nuevo.",
+  empresa: "No pudimos abrir esa empresa. Vuelve a cargar esta página e inténtalo de nuevo; solo se abren las empresas donde eres Administrador.",
 };
 
 export default async function AceptarTerminos({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -35,7 +37,9 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
   if (!vigente) return <p role="alert">Estamos publicando una versión nueva de los términos. Vuelve a cargar esta página en unos minutos.</p>;
   const [terminos, privacidad] = vigente.version === VERSION_LEGAL ? ["/terminos", "/privacidad"] : Array(2).fill(`/versiones-legales/${vigente.version}`);
   const empresa = r.datos.empresa_activa;
-  const faltaSegundaClave = empresa && debeActivarSegundaClave({ ...sesion, esAdministrador: puede("soporte.autorizar", empresa.rol as Actor) });
+  const propias = sesion.esSuperAdmin ? [] : empresasParaLlevarse(r.datos.empresas ?? []);
+  const administraLaActiva = empresa ? puede("soporte.autorizar", empresa.rol as Actor) : false;
+  const faltaSegundaClave = debeActivarSegundaClave({ ...sesion, esAdministrador: administraLaActiva || propias.length > 0 });
   return (
     <>
       <h1>Un paso antes de seguir</h1>
@@ -66,24 +70,36 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
           Cerrar sesión
         </button>
       </form>
-      {empresa?.estado === "por_eliminar" && (
-        <p className="sec">
-          {empresa.nombre_fantasia} está programada para eliminarse: <Link href="/empresa-por-eliminar">ver, cancelar o descargar sus datos</Link>, sin aceptar esta
-          versión.
-        </p>
+      {propias.length > 0 && (
+        <section className="mt" aria-labelledby="llevarse">
+          <h2 id="llevarse">Antes de aceptar, tus empresas</h2>
+          <p className="sec">
+            {propias.length === 1 ? "Eres Administrador de esta empresa" : "Eres Administrador de estas empresas"}: puedes descargar sus datos y, si
+            está programada para eliminarse, ver o cancelar el borrado, sin aceptar esta versión.
+          </p>
+          <ul className="lista-limpia">
+            {propias.map((e) => (
+              <li key={e.empresa_id} className="fila-dato acciones-fila">
+                <span>{e.nombre_fantasia}</span>
+                <form action={abrirEmpresa}>
+                  <input type="hidden" name="empresa" value={e.empresa_id} />
+                  <button className="btn sec2 peq" type="submit">
+                    {e.estado === "por_eliminar" ? "Ver el borrado, cancelarlo o descargar sus datos" : "Descargar sus datos"}
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <p className="sec">
         Si no quieres aceptarlos, puedes{" "}
-        {empresa?.estado !== "por_eliminar" && empresa && puede("empresa.exportar", empresa.rol as Actor) && (
-          <>
-            <Link href="/descargar-datos">descargar los datos de tu empresa</Link> y{" "}
-          </>
-        )}
         <Link href="/eliminar-cuenta">eliminar tu cuenta</Link>.
         {faltaSegundaClave && (
           <>
             {" "}
-            Antes te pediremos <Link href={`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`}>activar tu segunda clave</Link>.
+            Para descargar los datos de una empresa o cancelar su borrado, antes te pediremos{" "}
+            <Link href={`${RUTA_SEGUNDA_CLAVE}?motivo=duenos`}>activar tu segunda clave</Link>.
           </>
         )}
       </p>

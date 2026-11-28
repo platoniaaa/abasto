@@ -41,7 +41,7 @@ export default async function DescargarDatos({ searchParams }: { searchParams: P
         <p>Solo un Administrador de tu empresa puede descargar sus datos.</p>
       )}
       <p className="mt">
-        <Link href="/inicio">Volver a Abasto</Link>
+        {s.datos.terminos_pendientes ? <Link href="/aceptar-terminos">Volver a los términos</Link> : <Link href="/inicio">Volver a Abasto</Link>}
       </p>
     </>
   );
