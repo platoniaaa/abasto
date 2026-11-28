@@ -10,8 +10,9 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 import FechasEspeciales from "./page";
 
 const CHILE = [
-  { nombre: "Fiestas Patrias", mes: 9 },
-  { nombre: "Navidad y Año Nuevo", mes: 12 },
+  { nombre: "Semana Santa", mes: 3, movil: "semana_santa" },
+  { nombre: "Fiestas Patrias", mes: 9, movil: null },
+  { nombre: "Navidad y Año Nuevo", mes: 12, movil: null },
 ];
 
 async function pagina(datos: Record<string, unknown>): Promise<string> {
@@ -33,6 +34,15 @@ describe("/configuracion/fechas-especiales", () => {
     expect(html).toContain("Guardar calendario");
     expect(html.match(/placeholder="Nueva fecha"/g)).toHaveLength(3);
     expect(html).not.toContain("Volver al de Chile");
+  });
+
+  it("Semana Santa cambia de mes según el año y la pantalla dice qué cambia de verdad", async () => {
+    const html = await pagina({});
+    expect(html).toContain("marzo o abril, según el año (la próxima: marzo)");
+    expect(html).toContain('name="movil" value="semana_santa"');
+    expect(html.match(/name="movil" value=""/g)).toHaveLength(5); // las otras 2 fechas y las 3 filas nuevas
+    expect(html).toContain("Si cambias el mes de una fecha, esos productos lo siguen desde el próximo cálculo");
+    expect(html).toContain("los marcados por mes no cambian");
   });
 
   it("con un calendario propio ofrece volver al de Chile", async () => {
