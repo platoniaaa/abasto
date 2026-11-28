@@ -35,7 +35,7 @@ Las demás piezas de la tabla de 06 (FastAPI, SQLAlchemy, Pydantic, Alembic, Pro
 | npm | 11.19.1 | 26-08-2026 | 66 | Viene en el zip de Node. Desde esta versión npm no ejecuta los scripts de instalación de las dependencias sin una aprobación en `allowScripts`: la raíz deniega `esbuild` y `unrs-resolver`, que no los necesitan (traen su binario por dependencias opcionales) |
 | next | 16.4.5 | 03-11-2026 | 15 | 06 trae 16.4.3. Subida el 18-11-2026 por los avisos GHSA-mfr8-8qww-v76h (16.3.0 a 16.4.4) y GHSA-vc7v-qv4w-wrv8 (16.2.0 a 16.4.4), ambos moderados y parchados en 16.4.5; la web no usa `unstable_cache` ni `use cache`. Es una excepción de seguridad a la regla de 14 días: `.npmrc` queda en `before=2026-10-19`, el corte de uv (ver «Excepciones»); solo cambiaron los paquetes `next` y `@next/*`. Verificado: `next build`, `eslint .`, `tsc --noEmit` y vitest (39 archivos, 176 pruebas). El `proxy.ts` de Next 16 reemplaza a `middleware.ts` |
 | react, react-dom | 19.3.1 | 14-10-2026 | 17 | Igual a 06 |
-| @sentry/nextjs | 11.8.0 | 15-10-2026 | 16 | 06 trae 11.10.0. La serie 11 ya no lee `sendDefaultPii` y recoge cookies, cabeceras, cuerpos y variables locales si no se le dice lo contrario: la web lo apaga con `dataCollection` (`opcionesSentryWeb`) |
+| @sentry/nextjs | 11.12.0 | 10-11-2026 | 18 | 06 trae 11.10.0. Subida desde 11.8.0 el 28-11-2026 por GHSA-3g3m-2fjr-6pw4 (ver «Segunda fijación»). La serie 11 ya no lee `sendDefaultPii` y recoge cookies, cabeceras, cuerpos y variables locales si no se le dice lo contrario: la web lo apaga con `dataCollection` (`opcionesSentryWeb`) |
 | typescript | 7.0.2 | 08-07-2026 | 115 | Igual a 06. Resultado con Next 16.4.2 y typescript-eslint: ver abajo |
 | vitest | 5.0.5 | 15-10-2026 | 16 | Igual a 06 |
 | jsdom | 30.1.3 | 15-10-2026 | 16 | Ambiente DOM de las pruebas de Vitest. No está en la tabla de 06 |
@@ -101,7 +101,7 @@ Segunda fijación: 2026-11-02 · corte 2026-10-19
 |---|---|---|---|---|
 | @better-auth/cli | 1.4.22 | 16-03-2026 | 231 | Nueva en B1, `devDependency`. Solo genera el DDL (`infra/local/ddl_better_auth.py`); es la más nueva con 14 o más días de publicada y trae su propia copia de `better-auth` 1.4.22, que no es la que corre la web. El DDL que genera coincide con el que compila `getMigrations` de `better-auth` 1.7.10, salvo el índice único redundante `organization_slug_uidx` (`slug` ya es `unique`), que solo emite la CLI |
 | @playwright/test | 1.64.1 | 14-10-2026 | 19 | |
-| @sentry/nextjs | 11.8.0 | 15-10-2026 | 18 | |
+| @sentry/nextjs | 11.12.0 | 10-11-2026 | 18 | Excepción de seguridad (28-11-2026): GHSA-3g3m-2fjr-6pw4 y GHSA-g3hv-75wg-m249 (moderados) en `glob` 13.0.6 y `minimatch` 10.2.6 de `@sentry/bundler-plugins`, que corre al construir la web; la 11.12.0 trae `glob` 14.0.6 y `minimatch` 11.0.8, y `npm audit --omit=dev` queda en 0. Es la más nueva con 14 días (la 11.13.0 salió el 16-11-2026). Publicada después del corte; los días se cuentan al 28-11-2026. Verificado: `next build`, `tsc --noEmit` y las pruebas de Sentry de la web |
 | @types/node | 24.19.2 | 09-10-2026 | 24 | |
 | @types/pg | 8.23.1 | 17-08-2026 | 77 | Nueva en B1, `devDependency`: `pg` no trae tipos (T1-f). Misma serie que `pg` |
 | @types/react | 19.3.0 | 09-09-2026 | 54 | |

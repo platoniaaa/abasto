@@ -54,6 +54,7 @@ def test_las_excepciones_a_exclude_newer_son_solo_los_parches_de_seguridad() -> 
 EXCEPCIONES_NPM: dict[str, tuple[str, str]] = {
     "next": ("16.4.5", "GHSA-mfr8-8qww-v76h"),
     "eslint-config-next": ("16.4.5", "GHSA-mfr8-8qww-v76h"),
+    "@sentry/nextjs": ("11.12.0", "GHSA-3g3m-2fjr-6pw4"),
 }
 
 
