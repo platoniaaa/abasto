@@ -202,3 +202,26 @@ def test_el_seguimiento_no_se_acepta_ni_se_pierde_en_silencio(
     texto = _texto_aviso(cuentas, empresa)
     assert f"seguimiento de la OC N° {uno['numero']}" in texto and "pausado" in texto and CORREO_PV1 not in texto
     assert _auditadas(cuentas, empresa, "orden_compra.correo_frenado") == 1
+
+
+@pytest.mark.bd
+def test_el_rebote_tardio_de_la_oc_ya_anulada_avisa_igual(
+    cuentas: Any,
+    encolador: EncoladorFalso,  # noqa: F811
+    trabajador: _Trabajador,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """El correo de la OC rebota cuando la OC ya se anuló (sin aviso): la OC no cambia, pero quien la envió se entera."""
+    monkeypatch.setenv("ABASTO_CORREO_WEBHOOK_SECRETO", SECRETO)
+    empresa, cab, uno = _premium_con_correo(cuentas, "Rebote Tardío", "rebote.tardio@abasto.test")
+    _aprobar(cuentas, cab, uno["id"])
+    assert trabajador.correo(_correo_de_oc(encolador, uno["id"])) is ResultadoTrabajoCorreo.ENVIADO
+    mensaje = cuentas.valor(
+        "SELECT proveedor_mensaje_id FROM abasto.envio_correo WHERE entidad_id = %(o)s AND plantilla = 'oc_proveedor'",
+        o=uno["id"],
+    )
+    assert _anular(cuentas, cab, uno["id"], YA_NO).status_code == 204
+    assert _rebotar(cuentas, mensaje) == 1
+    assert _estado(cuentas, uno["id"]) == "anulada"
+    assert _avisos(cuentas, empresa, "oc.envio_fallido") == [("rebote.tardio@abasto.test", UUID(uno["id"]))]
+    assert "rebotó" in _texto_aviso(cuentas, empresa)

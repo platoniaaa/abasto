@@ -416,8 +416,18 @@ _CANDIDATO_A_COBRO = text(
 )
 
 
+_CANDADO_DEL_PLAN = text("SELECT pg_advisory_xact_lock(hashtext('abasto.plan_asignado:' || app.empresa_actual()::text))")
+
+
+async def bloquear_plan_de_la_empresa(sesion: AsyncSession) -> None:
+    """Candado de la transacción sobre el plan de la empresa del contexto: cancelar el plan y emitir el cobro del mes se
+    serializan (el trabajador no tiene `UPDATE` en `plan_asignado`, así que no puede tomar `FOR SHARE`)."""
+    await sesion.execute(_CANDADO_DEL_PLAN)
+
+
 async def asignado_vigente_para_cancelar(sesion: AsyncSession) -> Row[Any] | None:
     """`id` y `codigo` del plan asignado vigente de la empresa del contexto, bloqueado para que el cliente lo cancele."""
+    await bloquear_plan_de_la_empresa(sesion)
     return (await sesion.execute(_ASIGNADO_PARA_CANCELAR)).first()
 
 
@@ -433,7 +443,11 @@ async def contratados_en_uf(sesion: AsyncSession, planes: list[str]) -> list[Row
 
 
 async def candidato_a_cobro(sesion: AsyncSession, planes: list[str], periodo: date) -> Row[Any] | None:
-    """El plan asignado de la empresa del contexto al que le corresponde el cobro de `periodo`, si le corresponde."""
+    """El plan asignado de la empresa del contexto al que le corresponde el cobro de `periodo`, si le corresponde.
+
+    Toma antes el candado del plan: una cancelación en curso termina primero y esta lectura ya la ve (el INSERT del cobro va en
+    la misma transacción, con el candado tomado)."""
+    await bloquear_plan_de_la_empresa(sesion)
     return (await sesion.execute(_CANDIDATO_A_COBRO, {"planes": planes, "periodo": periodo})).first()
 
 

@@ -25,6 +25,7 @@ from cuentas.test_correos_rebotados import RUTA, SECRETO, _cabeceras, _enviado, 
 from cuentas.test_flujo_compra import _subir, _xlsx
 from utiles_correo import EncoladorFalso
 
+from abasto_api.compras import rebotes_oc
 from abasto_api.trabajos.correo import ResultadoTrabajoCorreo
 
 TEXTO_PAUSA = (
@@ -228,3 +229,93 @@ def test_el_tercer_rebote_de_40_pausa_el_correo_de_oc_y_el_super_admin_lo_reanud
     assert cuentas.cliente.post(reanudar, json={}, headers=cuentas.cabeceras(fundador)).status_code == 409
     r = cuentas.cliente.post(f"/api/v1/ordenes/{uno['id']}/enviar_correo", headers=cab)
     assert r.status_code == 200 and r.json()["estado"] == "en_cola"
+    # Tras reanudar se cuenta desde cero: los rebotes viejos de la ventana no vuelven a pausar con un rebote nuevo.
+    _rebotar(cuentas, mensajes[4])
+    _rebotar(cuentas, mensajes[5])
+    [nuevo] = _envios_de_oc(cuentas, empresa, 1)
+    assert _rebotar(cuentas, nuevo) == 1
+    assert cuentas.valor(pausada, e=empresa) is False
+    assert _auditadas(cuentas, empresa, "empresa.correo_oc_pausado") == 1
+
+
+@pytest.mark.bd
+def test_si_falla_lo_de_la_empresa_el_reintento_del_webhook_lo_aplica(
+    cuentas: Any,
+    encolador: EncoladorFalso,  # noqa: F811
+    trabajador: _Trabajador,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La marca `enviado → rebotado` se confirma antes que lo de la empresa: si eso falla, el reintento del webhook lo aplica
+    (la OC queda rebotada, se avisa y se audita) una sola vez."""
+    monkeypatch.setenv("ABASTO_CORREO_WEBHOOK_SECRETO", SECRETO)
+    empresa, cab, uno = _con_correo(cuentas, "Rebote Reintento", "rebote.reintento@abasto.test")
+    _aprobar(cuentas, cab, uno["id"])
+    assert trabajador.correo(_correo_de_oc(encolador, uno["id"])) is ResultadoTrabajoCorreo.ENVIADO
+    mensaje = cuentas.valor(
+        "SELECT proveedor_mensaje_id FROM abasto.envio_correo WHERE entidad_id = %(o)s AND estado = 'enviado'", o=uno["id"]
+    )
+    original = rebotes_oc.al_rebotar
+    fallas: list[UUID] = []
+
+    async def falla_una_vez(sesion: Any, envio_id: UUID) -> None:
+        if not fallas:
+            fallas.append(envio_id)
+            raise RuntimeError("falla simulada de la segunda parte")
+        await original(sesion, envio_id)
+
+    monkeypatch.setattr(rebotes_oc, "al_rebotar", falla_una_vez)
+    cuerpo = _evento(mensaje)
+    try:
+        r = cuentas.cliente.post(RUTA, content=cuerpo, headers=_cabeceras(cuerpo))
+        assert r.status_code >= 500
+    except RuntimeError:
+        pass
+    assert fallas
+    estado = "SELECT estado FROM abasto.envio_correo WHERE proveedor_mensaje_id = %(m)s"
+    assert cuentas.valor(estado, m=mensaje) == "rebotado"  # la primera parte quedó confirmada
+    assert _orden(cuentas, cab, uno["id"])["orden"]["correo_estado"] == "enviado"
+    # El proveedor reintenta el webhook: lo de la empresa se aplica ahora, una sola vez.
+    _rebotar(cuentas, mensaje)
+    _rebotar(cuentas, mensaje)
+    orden = _orden(cuentas, cab, uno["id"])["orden"]
+    assert (orden["estado"], orden["correo_estado"]) == ("enviada", "rebotado")
+    assert _auditadas(cuentas, empresa, "orden_compra.correo_rebotado") == 1
+    assert _auditadas(cuentas, empresa, "envio_correo.rebotado") == 1
+    assert _avisos(cuentas, empresa, "oc.envio_fallido") == [("rebote.reintento@abasto.test", UUID(uno["id"]))]
+
+
+@pytest.mark.bd
+def test_si_falla_el_aviso_del_correo_frenado_el_reintento_lo_da_una_vez(
+    cuentas: Any,
+    encolador: EncoladorFalso,  # noqa: F811
+    trabajador: _Trabajador,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """El aviso de un correo de OC frenado va con la marca: si falla, nada queda marcado y el reintento avisa una vez."""
+    empresa, cab, uno = _con_correo(cuentas, "Frenado Reintento", "frenado.reintento@abasto.test")
+    envio = _enviado(cuentas, empresa, CORREO_PV1, "re_frenado_antes")
+    cuentas.ejecutar(
+        "UPDATE abasto.envio_correo SET estado = 'rebotado', rebote_tipo = 'rebote', rebotado_en = now() WHERE id = %(i)s",
+        i=envio,
+    )
+    _aprobar(cuentas, cab, uno["id"])
+    llamada = _correo_de_oc(encolador, uno["id"])
+    original = rebotes_oc.avisar_envio_fallido
+    fallas: list[UUID] = []
+
+    async def falla_una_vez(sesion: Any, orden_id: UUID, *args: Any, **kwargs: Any) -> None:
+        if not fallas:
+            fallas.append(orden_id)
+            raise RuntimeError("falla simulada del aviso")
+        await original(sesion, orden_id, *args, **kwargs)
+
+    monkeypatch.setattr(rebotes_oc, "avisar_envio_fallido", falla_una_vez)
+    with pytest.raises(RuntimeError):
+        trabajador.correo(llamada)
+    assert _avisos(cuentas, empresa, "oc.envio_fallido") == []
+    assert trabajador.correo(llamada) is ResultadoTrabajoCorreo.OMITIDO_DESTINO_REBOTADO
+    assert trabajador.correo(llamada) is ResultadoTrabajoCorreo.OMITIDO_YA_NO_VIGENTE
+    assert _avisos(cuentas, empresa, "oc.envio_fallido") == [("frenado.reintento@abasto.test", UUID(uno["id"]))]
+    cantidad = "SELECT cantidad_agrupada FROM abasto.notificacion WHERE empresa_id = %(e)s AND evento = 'oc.envio_fallido'"
+    assert cuentas.valor(cantidad, e=empresa) == 1
+    assert _orden(cuentas, cab, uno["id"])["orden"]["correo_estado"] == "rebotado"

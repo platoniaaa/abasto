@@ -76,26 +76,38 @@ def tipo_y_mensaje(datos: Mapping[str, Any]) -> tuple[str, str] | None:
     return tipo, mensaje.strip()
 
 
-_REGISTRAR = text("SELECT envio_correo_id, empresa_id FROM app.registrar_rebote_correo(:mensaje, :tipo)")
+_REGISTRAR = text("SELECT envio_correo_id, empresa_id, nuevo FROM app.registrar_rebote_correo(:mensaje, :tipo)")
+_CANDADO_DEL_ENVIO = text("SELECT pg_advisory_xact_lock(hashtext('abasto.envio_correo.rebote:' || CAST(:id AS text)))")
+_YA_APLICADO = text(
+    "SELECT 1 FROM abasto.auditoria WHERE entidad = 'envio_correo' AND entidad_id = :id AND accion = :accion LIMIT 1"
+)
 
 
 async def registrar(motor: AsyncEngine, mensaje_id: str, tipo: str, traza: str) -> int:
     """Marca el envío `enviado → rebotado` una sola vez (función de puerta: el webhook no tiene empresa) y lo audita en la
-    empresa del correo, con actor sistema. Devuelve cuántos envíos cambió (0 si ya estaba marcado o no es nuestro)."""
+    empresa del correo, con actor sistema. Devuelve cuántos envíos cambió (0 si ya estaba marcado o no es nuestro).
+
+    Lo de la empresa (auditoría, OC rebotada, aviso y pausa) va en otra transacción. Si esa falla, el reintento del webhook lo
+    aplica: la función devuelve también los envíos ya rebotados y aquí se aplica, una sola vez, a los que aún no tienen la
+    auditoría `envio_correo.rebotado` (con un candado por envío, dos reintentos a la vez no lo duplican)."""
     async with sesion_de_plataforma(motor, contexto_de_plataforma_de_trabajo(traza)) as sesion:
-        marcados = [
-            (UUID(str(f.envio_correo_id)), None if f.empresa_id is None else UUID(str(f.empresa_id)))
+        filas = [
+            (UUID(str(f.envio_correo_id)), None if f.empresa_id is None else UUID(str(f.empresa_id)), bool(f.nuevo))
             for f in await sesion.execute(_REGISTRAR, {"mensaje": mensaje_id, "tipo": tipo})
         ]
-        for envio_id, empresa_id in marcados:
-            if empresa_id is None:
+        for envio_id, empresa_id, nuevo in filas:
+            if empresa_id is None and nuevo:
                 await _auditar(sesion, envio_id, tipo, sin_empresa=True)
-    for envio_id, empresa_id in marcados:
+    for envio_id, empresa_id, _ in filas:
         if empresa_id is not None:
             async with sesion_de_empresa(motor, ContextoC7.de_trabajo(empresa_id, traza, None)) as sesion:
+                await sesion.execute(_CANDADO_DEL_ENVIO, {"id": envio_id})
+                aplicado = {"id": envio_id, "accion": Accion.ENVIO_CORREO_REBOTADO.value}
+                if (await sesion.execute(_YA_APLICADO, aplicado)).first() is not None:
+                    continue
                 await _auditar(sesion, envio_id, tipo, sin_empresa=False)
                 await rebotes_oc.al_rebotar(sesion, envio_id)  # OC rebotada y pausa del correo de OC (spec 2026-11-27-rebotes)
-    return len(marcados)
+    return sum(1 for _, _, nuevo in filas if nuevo)
 
 
 async def _auditar(sesion: AsyncSession, envio_id: UUID, tipo: str, *, sin_empresa: bool) -> None:

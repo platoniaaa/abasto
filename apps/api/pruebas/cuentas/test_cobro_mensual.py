@@ -7,6 +7,7 @@ y vuelve a Gratis sin perder nada. Datos sintéticos (`@abasto.test`).
 
 import asyncio
 import json
+import threading
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -595,3 +596,60 @@ def test_solo_el_administrador_cancela_y_solo_lo_de_su_empresa(cuentas: Any) -> 
         e=b,
     )
     assert plan_b == "pago"
+
+
+# ---------------------------------------------------------------- carreras
+
+
+def _en_hilo(funcion: Any) -> tuple[threading.Thread, list[Any]]:
+    resultado: list[Any] = []
+    hilo = threading.Thread(target=lambda: resultado.append(funcion()), daemon=True)
+    hilo.start()
+    return hilo, resultado
+
+
+@pytest.mark.bd
+def test_dos_cambios_simultaneos_del_cobro_el_segundo_recibe_412(cuentas: Any) -> None:
+    """Guardar el cobro toma un candado: el segundo PUT con la misma revisión espera al primero y recibe 412."""
+    fundador = cuentas.persona("fundador.carrera@abasto.test", "Fundador", super_admin=True)
+    cab_f = cuentas.cabeceras(fundador)
+    cuerpo = {
+        "montos_clp": {"una_sucursal": None, "pago": 45000, "corporativo": None},
+        "descuento_pct": 0,
+        "dias_para_pagar": 10,
+        "dias_mora": 15,
+        "dias_aviso_suspension": None,
+        "motivo": "Carrera",
+    }
+    revision = _rev_config(cuentas)
+    cuentas.ejecutar("SELECT pg_advisory_lock(hashtext('abasto.cobro_mensual'))")  # el primer PUT, en curso
+    try:
+        hilo, resultado = _en_hilo(
+            lambda: cuentas.cliente.put("/api/v1/plataforma/cobro", json=cuerpo, headers={**cab_f, **revision})
+        )
+        hilo.join(1.5)
+        assert hilo.is_alive(), "el segundo PUT no esperó al primero"
+        _encender(cuentas)  # lo que guardó el primero
+    finally:
+        cuentas.ejecutar("SELECT pg_advisory_unlock(hashtext('abasto.cobro_mensual'))")
+    hilo.join(30)
+    assert resultado and resultado[0].status_code == 412, resultado
+
+
+@pytest.mark.bd
+def test_el_cobro_del_mes_espera_a_la_cancelacion_en_curso(cuentas: Any) -> None:
+    """Emitir el cobro y cancelar el plan toman el mismo candado: si la cancelación gana, no se emite."""
+    _, a = _premium(cuentas)
+    _encender(cuentas)
+    candado = f"hashtext('abasto.plan_asignado:' || '{a}')"
+    cuentas.ejecutar(f"SELECT pg_advisory_lock({candado})")  # noqa: S608 -- la cancelación, en curso
+    try:
+        hilo, _ = _en_hilo(lambda: _diario(cuentas))
+        hilo.join(1.5)
+        assert hilo.is_alive(), "la emisión no esperó a la cancelación"
+        cuentas.cambiar_plan(a, "gratis")  # lo que dejó la cancelación
+    finally:
+        cuentas.ejecutar(f"SELECT pg_advisory_unlock({candado})")  # noqa: S608
+    hilo.join(60)
+    assert not hilo.is_alive()
+    assert _cobros(cuentas, a) == []

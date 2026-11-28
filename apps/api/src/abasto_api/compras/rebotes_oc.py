@@ -79,6 +79,8 @@ _PARA_AVISO = text(
      WHERE o.id = :id
     """
 )
+_NADIE: Final = UUID(int=0)
+"""Un causante que no es ninguna persona: así la emisión no quita del aviso a la persona del contexto."""
 _POR_QUE = {
     "destino_rebotado": "su correo de pedidos rebotó hace poco",
     "pausa": "el envío de OC por correo está pausado para tu empresa",
@@ -118,9 +120,14 @@ async def avisar_envio_fallido(
     tipo: str = "oc_proveedor",
     causa: PorQueNoSale = "rebote",
     persona: UUID | None = None,
+    *,
+    avisar_al_causante: bool = False,
 ) -> None:
     """`oc.envio_fallido` a quien pidió el correo: `persona` (quien anuló o envió el seguimiento) o, si falta, a quien envió la
-    OC o la aprobó. El texto dice qué correo no salió y qué hacer; no lleva la dirección."""
+    OC o la aprobó. El texto dice qué correo no salió y qué hacer; no lleva la dirección.
+
+    Con `avisar_al_causante`, la persona del contexto (quien disparó el trabajo) también recibe el aviso: la emisión no le avisa
+    al causante (01 RF-PLAT-113.CA2), y este aviso es justamente para esa persona."""
     from abasto_api.avisos.emision import ContenidoEvento, emitir_evento  # noqa: PLC0415 -- avisos importa trabajos.correo
 
     fila = (await sesion.execute(_PARA_AVISO, {"id": orden_id, "persona": persona})).first()
@@ -133,6 +140,7 @@ async def avisar_envio_fallido(
         entidad="orden_compra",
         entidad_id=orden_id,
         personas=(UUID(str(fila.persona)),),
+        causante_id=_NADIE if avisar_al_causante else None,
     )
     await emitir_evento(sesion, "oc.envio_fallido", contenido)
 
@@ -142,6 +150,7 @@ _MARCAR_OC = text(
     "UPDATE abasto.orden_compra SET correo_estado = 'rebotado' WHERE id = :id AND correo_estado = 'enviado' "
     "AND (estado = 'anulada') = :anulada RETURNING estado"
 )
+_ANULADA = text("SELECT 1 FROM abasto.orden_compra WHERE id = :id AND estado = 'anulada'")
 _ACCION_QUE_LO_PIDIO = {"oc_anulada": Accion.ORDEN_COMPRA_ANULADA, "oc_seguimiento": Accion.ORDEN_COMPRA_SEGUIMIENTO_ENVIADO}
 _QUIEN_LO_PIDIO = text(
     "SELECT actor_usuario_id FROM abasto.auditoria WHERE entidad = 'orden_compra' AND entidad_id = :id AND accion = :accion "
@@ -174,6 +183,8 @@ async def al_rebotar(sesion: AsyncSession, envio_id: UUID) -> None:
                     {"envio_correo_id": str(envio_id), "correo": tipo},
                 )
                 avisar = True
+            elif tipo == "oc_proveedor" and (await sesion.execute(_ANULADA, {"id": orden_id})).first() is not None:
+                avisar = True  # rebote tardío de una OC ya anulada: no cambia la OC, pero quien la envió debe saberlo
         if avisar:
             persona = None
             if (accion := _ACCION_QUE_LO_PIDIO.get(tipo)) is not None:
@@ -192,8 +203,14 @@ _CONTEO = text(
      WHERE empresa_id = app.empresa_actual() AND entidad = 'orden_compra'
        AND creado_en > now() - make_interval(days => coalesce(
                (app.configuracion_vigente('correo_oc_quejas_ventana_dias_corridos') #>> '{}')::int, :ventana))
+       AND creado_en > coalesce(
+               (SELECT max(a.atendida_en) FROM abasto.alerta_plataforma a
+                 WHERE a.empresa_id = app.empresa_actual() AND a.tipo = 'correo_oc_pausado' AND a.estado = 'atendida'),
+               '-infinity')
     """
 )
+"""Los correos de OC de la ventana, desde la última reanudación (la alerta `correo_oc_pausado` atendida): reanudar parte de
+cero, así los rebotes de antes de la pausa no vuelven a pausar con un solo rebote nuevo."""
 _PAUSAR = text(
     "UPDATE abasto.empresa SET correo_oc_pausado_en = now() WHERE id = app.empresa_actual() AND correo_oc_pausado_en IS NULL "
     "RETURNING id"

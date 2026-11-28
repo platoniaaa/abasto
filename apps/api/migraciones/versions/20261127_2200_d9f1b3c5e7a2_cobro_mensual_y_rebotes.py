@@ -15,7 +15,8 @@ Create Date: 2026-11-27 22:00:00
 - `envio_correo`: `rebote_tipo` (`rebote`, `queja`) y `rebotado_en`, más un índice para no volver a escribir a una dirección
   que rebotó. `app.registrar_rebote_correo(text, text)` (función de puerta, 07 §3.3.4): el webhook firmado del proveedor no
   tiene empresa, así que la marca `enviado → rebotado` la hace esta función, una sola vez por mensaje.
-- Bajada: borra la función, las columnas, la tabla y las transiciones nuevas, y deja el CHECK como estaba.
+- Bajada: deja las contrataciones `cancelada` como `descartada` (`retirada_por_cliente`), borra la función, las columnas, la
+  tabla y las transiciones nuevas, y deja el CHECK como estaba.
 """
 
 from collections.abc import Sequence
@@ -200,6 +201,17 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("RESET ROLE")
     try:
+        # El CHECK de antes no tiene `cancelada`: esas contrataciones quedan `descartada` como retiradas por el cliente (no se
+        # borran: el plan asignado las referencia). La transición `cancelada → descartada` vale solo para esta bajada.
+        op.execute(
+            "INSERT INTO abasto.transicion_permitida (entidad, desde, hacia) VALUES ('solicitud_plan_pago', 'cancelada', 'descartada') ON CONFLICT DO NOTHING"
+        )
+        op.execute(
+            "UPDATE abasto.solicitud_plan_pago SET estado = 'descartada', motivo_descarte = 'retirada_por_cliente', descartada_en = coalesce(cancelada_en, now()), descartada_por = cancelada_por, cancelada_en = NULL, cancelada_por = NULL, estado_cambiado_en = now() WHERE estado = 'cancelada'"
+        )
+        op.execute(
+            "DELETE FROM abasto.transicion_permitida WHERE entidad = 'solicitud_plan_pago' AND desde = 'cancelada' AND hacia = 'descartada'"
+        )
         for entidad, desde, hacia in _TRANSICIONES:
             op.execute(
                 f"DELETE FROM abasto.transicion_permitida WHERE entidad = '{entidad}' AND desde = '{desde}' AND hacia = '{hacia}'"  # noqa: S608

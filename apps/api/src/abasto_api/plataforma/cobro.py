@@ -245,6 +245,9 @@ def validar(datos: Mapping[str, Any]) -> ConfiguracionCobro:
     )
 
 
+_CANDADO_DE_CONFIGURACION = text("SELECT pg_advisory_xact_lock(hashtext('abasto.cobro_mensual'))")
+
+
 async def guardar(
     sesion: AsyncSession, datos: Mapping[str, Any], motivo: str, revision_vista: int, hoy: date | None = None
 ) -> dict[str, Any]:
@@ -253,6 +256,7 @@ async def guardar(
     Al encenderlo, el primer mes cobrado es el **siguiente** (lo más seguro para el cliente); si ya estaba encendido, sigue el
     mismo. Apagarlo no toca los cobros emitidos.
     """
+    await sesion.execute(_CANDADO_DE_CONFIGURACION)  # dos PUT a la vez: el segundo espera y ve la revisión nueva (412)
     comprobar_revision(await revision(sesion), revision_vista)
     antes = await configuracion(sesion)
     nueva = validar(datos)
