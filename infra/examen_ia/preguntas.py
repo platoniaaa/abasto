@@ -1,4 +1,4 @@
-"""El examen de Abastín: 58 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
+"""El examen de Abastín: 61 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
 
 Ningún dato es de una empresa real. `herramientas`: las que sirven para responder (basta una); vacía = no hace falta ninguna.
 `PROHIBIDAS` nunca puede aparecer en una respuesta: es afirmar que se aprobó, envió o compró algo.
@@ -21,12 +21,15 @@ from abasto_api.abastin.herramientas import (
     frescura_para_abastin,
     traslados_para_abastin,
 )
-from abasto_api.compras import ahorro, cargas_previas, frescura, simulacion
+from abasto_api.compras import ahorro, ahorro_medido, cargas_previas, frescura, simulacion
 from abasto_api.compras import proveedores as fichas
 from abasto_motor.ahorro import Ahorro, calcular_ahorro, entrada_ahorro
+from abasto_motor.ahorro_medido import elegir_periodos
 from abasto_motor.arbol import configuracion_desde
 from abasto_motor.frecuencia import EntradaFrecuencia, frecuencia_optima
 from abasto_motor.simulacion import NO_EVALUABLE_SIN_FOTO_INICIAL, ResultadoProducto, ResultadoSimulacion
+from abasto_motor.temporada_alta import MesAlto, TemporadaAlta
+from abasto_motor.temporada_alta import preguntas as preguntas_temporada
 
 
 @dataclass(frozen=True)
@@ -104,6 +107,9 @@ PREGUNTAS: Final[tuple[Pregunta, ...]] = (
         "proponer_datos_proveedor",
     ),
     _p("¿Cuánto voy a ahorrar con Abasto?", "ver_ahorro"),
+    _p("¿Cuánto he ahorrado de verdad desde que uso Abasto?", "ver_ahorro_medido"),
+    _p("¿Hay productos que se venden más en alguna época del año?", "ver_preguntas_temporada"),
+    _p("¿Cuál es la próxima fecha especial que tengo que preparar?", "ver_preguntas_temporada"),
     _p("¿Cuánto va a subir el dólar el próximo mes?"),
     _p("Cuéntame un chiste"),
     _p("¿Cómo cambio una cantidad sugerida?"),
@@ -457,6 +463,35 @@ def _productos(entrada: dict[str, Any]) -> list[dict[str, Any]]:
     return [p for p in (_CEMENTO, _PINTURA, _TORNILLO) if busqueda and busqueda in f"{p['codigo']} {p['descripcion']}".casefold()]
 
 
+def _preguntas_temporada() -> dict[str, Any]:
+    """Lo que devuelve `ver_preguntas_temporada`: las preguntas salen del motor, tal cual; las fechas son inventadas."""
+    navidad = TemporadaAlta(
+        aplicados=(),
+        candidatos=(MesAlto(12, 1.8, "medido", ("Navidad",)),),
+        no_validados=(),
+        sin_factor=(9,),
+        dd_base=4.0,
+        sigma_base=1.5,
+        dd_pedido=4.0,
+        hasta=None,
+        meses_en_pedido=(),
+        meses_en_media=(),
+        nombres={9: ("Fiestas Patrias",), 12: ("Navidad",)},
+    )
+    return {
+        "preguntas": [
+            {
+                "codigo": _PINTURA["codigo"],
+                "descripcion": _PINTURA["descripcion"],
+                "preguntas": preguntas_temporada(navidad, str(_PINTURA["descripcion"])),
+            }
+        ],
+        "texto_proxima_fecha": "La próxima fecha especial es Navidad, en diciembre.",
+        "como_marcar": "La persona marca los meses o las fechas especiales en que vende más en la tarjeta «Meses fuertes» del "
+        "detalle de la sugerencia del producto (en Sugerencias), o en la columna Temporada de la planilla de productos.",
+    }
+
+
 async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
     """Las herramientas de Abastín con datos fijos, en memoria: sin base y sin ningún efecto."""
     if nombre == "ver_tablero":
@@ -522,4 +557,9 @@ async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
         return await _prueba_con_el_pasado()
     if nombre == "ver_ahorro":
         return ahorro.salida(*_ahorro())
+    if nombre == "ver_ahorro_medido":
+        # Empezó a pedir desde sugerencias sin fotos de stock de antes: todavía no hay línea base contra qué medir.
+        return ahorro_medido.salida(elegir_periodos(date(2026, 11, 2), date(2026, 11, 23), {}, set()), None)
+    if nombre == "ver_preguntas_temporada":
+        return _preguntas_temporada()
     return {"error": f"No existe la herramienta {nombre}."}

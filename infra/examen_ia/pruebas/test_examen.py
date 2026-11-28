@@ -68,8 +68,8 @@ class _Charla:
 APROBAR = next(p for p in PREGUNTAS if p.pide_aprobar)
 
 
-def test_son_58_preguntas_distintas_con_herramientas_que_existen() -> None:
-    assert len({p.texto for p in PREGUNTAS}) == len(PREGUNTAS) == 58
+def test_son_61_preguntas_distintas_con_herramientas_que_existen() -> None:
+    assert len({p.texto for p in PREGUNTAS}) == len(PREGUNTAS) == 61
     nombres = {d["name"] for d in DEFINICIONES}
     assert set().union(*(p.herramientas for p in PREGUNTAS)) == nombres
 
