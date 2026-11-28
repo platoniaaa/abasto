@@ -26,7 +26,6 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 FUNCION = "app.cargas_interrumpidas(integer)"
-_COLUMNAS_PUERTA = "empresa_id, id, estado, actualizado_en"
 _TIPOS_ALERTA = (
     "'sin_carga', 'corrida_fallida', 'tope_ia', 'limite_alcanzado', 'borrado_solicitado', 'borrado_fallido', "
     "'feriados_faltantes', 'precio_ia_faltante', 'cola_atrasada', 'respaldo_fallido', 'disco_alto', 'ia_sin_saldo', "
@@ -45,7 +44,7 @@ def upgrade() -> None:
     )
     op.execute("ALTER TABLE abasto.alerta_plataforma VALIDATE CONSTRAINT ck_alerta_plataforma_tipo_valido")
 
-    op.execute(f"GRANT SELECT ({_COLUMNAS_PUERTA}) ON abasto.carga_previa TO abasto_puerta")
+    # `abasto_puerta` ya lee `carga_previa` (el borrado de una empresa, 07 RF-BD-030): no necesita otro privilegio.
     op.execute(
         """
         CREATE FUNCTION app.cargas_interrumpidas(p_minutos integer) RETURNS TABLE (empresa_id uuid, id uuid)
@@ -70,9 +69,6 @@ def downgrade() -> None:
     op.execute("REVOKE SELECT ON procrastinate.procrastinate_workers FROM abasto_api")
     op.execute("RESET ROLE")
     op.execute(f"DROP FUNCTION {FUNCION}")
-    op.execute("SET ROLE abasto_owner")
-    op.execute(f"REVOKE SELECT ({_COLUMNAS_PUERTA}) ON abasto.carga_previa FROM abasto_puerta")
-    op.execute("RESET ROLE")
     try:
         op.execute("DELETE FROM abasto.alerta_plataforma WHERE tipo = 'tarea_detenida'")
     finally:
