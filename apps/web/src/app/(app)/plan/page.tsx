@@ -9,6 +9,7 @@ import { AVISO_PILOTO_PLAN, mensajeContratado } from "../../../lib/piloto";
 import type { Cupo } from "../../../lib/entrada";
 import { type CodigoPlan, NOMBRE_PLAN, PREMIUM_AGREGA, type Precios, textoPrecio } from "../../../lib/planes";
 import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
+import { type CobroMensual, SeccionCobro } from "../../../componentes/plan/Cobro";
 
 type Solicitud = { id: string; estado: string; plan_codigo: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
 type PlanElegible = {
@@ -40,6 +41,9 @@ type Plan = {
   transferencia_monto: string | null;
   transferencia_referencia: string | null;
   transferencia_comprobante: string | null;
+  /** Cobro mensual (spec 2026-11-27-cobro): nulo con el cobro apagado y sin nada pendiente. */
+  cobro_mensual?: CobroMensual | null;
+  puede_cancelar?: boolean;
 };
 type Acceso = {
   id: string;
@@ -85,6 +89,14 @@ async function contratar(datos: FormData) {
 async function retirar(id: string, revision: number) {
   "use server";
   volver(await llamarApi(`/api/v1/solicitudes_plan_pago/${id}/retirar`, { metodo: "POST", revision, idempotencia: randomUUID() }), "Retiramos tu solicitud.");
+}
+
+/** El cliente cancela su plan de pago y vuelve a Gratis sin perder datos (spec 2026-11-27-cobro, §3). */
+async function cancelarPlan(datos: FormData) {
+  "use server";
+  if (datos.get("confirmo") !== "si") redirect(`/plan?error=${encodeURIComponent("Marca la casilla para confirmar que quieres volver a Gratis.")}`);
+  const r = await llamarApi("/api/v1/plan/cancelar", { metodo: "POST", idempotencia: randomUUID(), cuerpo: { motivo: texto(datos, "motivo") } });
+  volver(r, "Listo: tu empresa volvió al plan Gratis. Tus datos y tu configuración quedan guardados.");
 }
 
 async function decidir(id: string, revision: number, paso: "autorizar" | "rechazar" | "revocar", datos: FormData) {
@@ -150,6 +162,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         </dl>
         <p className="sec sin-margen">Al llegar a un límite no se borra nada y lo esencial sigue funcionando: tus sugerencias, órdenes y stock.</p>
       </section>
+      <SeccionCobro cobro={plan.cobro_mensual ?? null} />
       <section className="tarjeta mb" aria-labelledby="t-premium">
         <h2 id="t-premium">Lo que agrega Premium</h2>
         <p className="sin-margen">{PREMIUM_AGREGA}</p>
@@ -253,6 +266,29 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
           </form>
         )}
       </section>
+      {plan.puede_cancelar && (
+        <section className="tarjeta mb" aria-labelledby="t-cancelar">
+          <h2 id="t-cancelar">Cancelar el plan</h2>
+          <p className="sec">
+            Si cancelas, tu empresa vuelve al plan Gratis. No se borra nada: tus productos, ventas, órdenes, sucursales y usuarios quedan
+            guardados, y puedes volver a contratar cuando quieras. Lo que esté por pagar sigue pendiente.
+          </p>
+          <form className="form-grid" action={cancelarPlan} aria-label="Cancelar el plan">
+            <div className="campo">
+              <label htmlFor="mc">¿Por qué cancelas? (opcional)</label>
+              <textarea id="mc" name="motivo" rows={2} maxLength={500} />
+            </div>
+            <label>
+              <input type="checkbox" name="confirmo" value="si" required /> Entiendo que vuelvo al plan Gratis
+            </label>
+            <div>
+              <button className="btn sec2" type="submit">
+                Cancelar mi plan
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
       <section className="tarjeta" aria-labelledby="t-sop">
         <h2 id="t-sop">Acceso de soporte</h2>
         <p className="sec">El equipo de Abasto solo ve tus datos si tú lo autorizas. Todo lo que revise queda registrado y puedes cortarlo cuando quieras.</p>
