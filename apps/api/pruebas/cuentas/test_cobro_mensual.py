@@ -529,6 +529,28 @@ def test_si_cancela_con_la_transferencia_por_confirmar_el_fundador_la_registra(c
 
 
 @pytest.mark.bd
+def test_pago_recibido_de_la_cancelada_no_dice_gratis_si_volvio_a_contratar(cuentas: Any) -> None:
+    # La cancelada no cuenta como abierta: el cliente vuelve a contratar «1 sucursal» y después llega la transferencia vieja.
+    fundador, empresa, solicitud, ana = _cancela_sin_pagar(cuentas)
+    cuerpo = {
+        "plan_codigo": "una_sucursal",
+        "periodicidad": "mensual",
+        "contacto_nombre": "Ana Prueba",
+        "contacto_correo": "ana@abasto.test",
+    }
+    r = cuentas.cliente.post("/api/v1/solicitudes_plan_pago/contratar", json=cuerpo, headers=cuentas.cabeceras(ana, empresa))
+    assert r.status_code == 201, r.text
+    ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud}/confirmar_transferencia"
+    r = cuentas.cliente.post(ruta, headers={**cuentas.cabeceras(fundador), **_rev_solicitud(cuentas, solicitud)})
+    assert r.status_code == 204, r.text
+    mensajes = _pago_recibido(cuentas, empresa, solicitud)
+    assert [m.destinatario for m in mensajes] == ["ana@abasto.test"]
+    texto = mensajes[0].texto
+    assert "Gratis" not in texto and "vigente" not in texto
+    assert "cancelada" in texto and "plan 1 sucursal" in texto
+
+
+@pytest.mark.bd
 def test_si_cancela_sin_pagar_el_fundador_anula_la_transferencia_auditada(cuentas: Any) -> None:
     fundador, a, solicitud, ana = _cancela_sin_pagar(cuentas)
     ruta = f"/api/v1/plataforma/solicitudes_plan_pago/{solicitud}/anular_transferencia"
