@@ -62,12 +62,26 @@ Solo para productos **no** estacionales y en los Pasos 7 u 8 (reposición con f�
 - **Medido (12 meses o más de historia):** para el mes m de los últimos 12 meses cerrados, base = mediana de la demanda
   por día hábil de los otros meses de esos 12 (sin meses censurados ni meses fuertes declarados);
   `k_m = (x_m / H_m) / base`, con la venta sin recortar del mes.
-  - Marcado, `k_m ≥ 1,2` y P(X ≥ x_m | Poisson(base × H_m)) ≤ 0,05 → se usa `k_m` (tope 4 para comprar antes).
+  - La probabilidad de ver esa venta sin alza se mide con una binomial negativa BN(base × H_m; φ), con Var = μ + φ μ²: φ
+    sale de cuánto varían los otros meses (sin el mes medido ni los marcados) más allá de Poisson, por momentos y por 2
+    (con 11 meses φ se queda corta por azar). Sin variación extra es la de Poisson.
+  - φ no cuenta los meses altos que ya son un alza clara frente a los de más abajo (hasta 3, cola BN ≤ 0,00001, quedan
+    al menos 6): una segunda alza sin marcar (Fiestas Patrias y Navidad) no tapa la primera. Revisión del 28-11: sin esto,
+    con septiembre x3 y diciembre x3 ninguno se preguntaba.
+  - Tampoco cuenta los meses bajos que ya son una baja clara frente a los de más arriba (hasta 3, cola inferior BN ≤ 0,0001;
+    con los altos, quedan al menos 6): la temporada baja (enero y febrero de vacaciones) no tapa las alzas. Las alzas se
+    miden primero sin los meses más bajos y luego se repite hasta que no cambia. Revisión del 28-11 (ronda 3): con enero y
+    febrero x0,3, septiembre x3 y diciembre x3, septiembre se preguntaba en 0 a 3 de 40 productos; ahora en 33 a 38.
+  - Con φ < 1e-8 se usa Poisson (con φ casi cero la binomial negativa pierde la precisión).
+  - Marcado, `k_m ≥ 1,2` y P(X ≥ x_m | BN) ≤ 0,05 → se usa `k_m` (tope 4 para comprar antes).
   - Marcado y no se cumple → no se usa; bandera `TEMPORADA_ALTA_NO_VALIDADA` (un alza de puro ruido no compra de más).
   - No marcado, `k_m ≥ 1,5`, venta en al menos 8 de los otros 11 meses, al menos 5 unidades sobre lo normal,
-    P(X ≥ x_m | Poisson(base × H_m)) ≤ 0,0002 con la base = máx(mediana, promedio) de los otros meses y, si está, el mismo mes
+    P(X ≥ x_m | BN) ≤ 0,0002 con la base = máx(mediana, promedio) de los otros meses y, si está, el mismo mes
     del año anterior también ≥ 1,2 × base → bandera `TEMPORADA_ALTA_CANDIDATA` (Abastín pregunta; no cambia la cantidad
-    hasta que la persona lo confirme). Con venta plana Poisson de 0,05 a 3 por día salió 1 de 1.200 productos.
+    hasta que la persona lo confirme). Con venta plana Poisson de 0,05 a 3 por día salió 1 de 1.200 productos. Con venta
+    plana que varía entre meses (lognormal sd 0,3) o entre días (gamma de forma 0,5 o 1), a 1, 3 o 10 por día, salen 0 a 2
+    de 60 por caso (con Poisson eran 11 a 23); el precio es menos potencia con esa variación: septiembre x3 a 3 por día se
+    pregunta en 12 a 20 de 40 (marcado, se usa en 38 de 40).
 - **Declarado (menos de 12 meses, o el mes no se puede medir):** con factor declarado se usa ese factor (tope 4), bandera
   `TEMPORADA_ALTA_DECLARADA`; sin factor no se usa y la bandera `TEMPORADA_ALTA_SIN_FACTOR` pide el dato.
 - **No sobrecomprar después:** la DD base saca el alza de los meses fuertes que caen en la ventana de la media (y de la
