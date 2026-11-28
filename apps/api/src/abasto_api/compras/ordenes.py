@@ -447,6 +447,7 @@ MOTIVOS_ANULACION: Final = {
 """El catálogo de motivos de anulación de 04 §3.0, sin `TOLERANCIA` (solo lo usa el sistema). `OTRO` exige texto."""
 
 ESTADOS_ANULABLES: Final = frozenset({"borrador", "por_aprobar", "aprobada", "enviada"})
+TEXTO_ENVIANDOSE: Final = "La OC se está enviando al proveedor: espera y vuelve a intentarlo."
 TEXTO_SIN_PERMISO: Final = "No tienes permiso para esto. Pídeselo a un administrador."
 TEXTO_OC_EXTERNA: Final = "Esta OC viene de tu sistema: actualízala allá y vuelve a cargar tus OC."
 TEXTO_SIN_CORREO: Final = "Este proveedor no tiene correo de pedidos: avísale tú o completa su correo."
@@ -466,7 +467,7 @@ async def _datos_para_anular(sesion: AsyncSession, orden_id: UUID) -> Any:
         await sesion.execute(
             text(
                 "SELECT EXISTS (SELECT 1 FROM abasto.recepcion r WHERE r.orden_compra_id = o.id) AS con_recepciones, "
-                "o.proveedor_despachada_en IS NOT NULL AS despachada, pv.correo_pedidos "
+                "o.proveedor_despachada_en IS NOT NULL AS despachada, o.correo_estado, pv.correo_pedidos "
                 "FROM abasto.orden_compra o JOIN abasto.proveedor pv ON pv.id = o.proveedor_id WHERE o.id = :o"
             ),
             {"o": orden_id},
@@ -488,6 +489,11 @@ def _exigir_anulable(orden: Any, datos: Any, usuario_id: UUID, es_administrador:
         raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje=TEXTO_SIN_PERMISO)
     if orden.estado == "enviada" and datos.despachada:
         raise _transicion("El proveedor ya marcó esta OC como despachada: si no va a llegar, ciérrala con faltante.")
+    # El correo de la OC aprobada está en la cola o ya saliendo: el trabajador lo manda fuera de su transacción, así que anularla
+    # ahora dejaría al proveedor con una OC anulada en su correo y sin aviso. Se espera a que quede `enviada` (y se anula con
+    # aviso) o `fallido` (y nadie la recibió).
+    if orden.estado == "aprobada" and datos.correo_estado == "pendiente":
+        raise _transicion(TEXTO_ENVIANDOSE)
 
 
 async def anular_por_persona(
@@ -518,12 +524,8 @@ async def anular_por_persona(
             raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_SIN_CORREO)
         correo = str(datos.correo_pedidos)
     texto = texto_libre if anulacion.motivo == "OTRO" else MOTIVOS_ANULACION[anulacion.motivo]
-    # Sin aviso aprobado, un correo de la OC que esperaba en la cola queda sin efecto: `pendiente` solo lo deja el aviso.
-    aviso = (
-        ", correo_estado = 'pendiente', correo_para = :correo"
-        if correo is not None
-        else ", correo_estado = CASE WHEN correo_estado = 'pendiente' THEN NULL ELSE correo_estado END"
-    )
+    # `_exigir_anulable` ya rechazó la OC cuyo correo sigue `pendiente`: aquí `pendiente` solo lo deja el aviso aprobado.
+    aviso = ", correo_estado = 'pendiente', correo_para = :correo" if correo is not None else ""
     await sesion.execute(
         text(
             "UPDATE abasto.orden_compra SET estado = 'anulada', motivo_cierre_texto = :m, "

@@ -13,6 +13,7 @@ from cuentas.test_ciclo_orden import HOY, _calcular, _empresa, _orden, _post, _s
 from cuentas.test_comprador_digital import _Trabajador, encolador, trabajador  # noqa: F401 -- fixtures
 from utiles_correo import EncoladorFalso
 
+from abasto_api.correo.mensaje import MensajeCorreo, ResultadoEnvio
 from abasto_api.trabajos.correo import ResultadoTrabajoCorreo
 
 CORREO_PEDIDOS = "pedidos.anular@abasto.test"
@@ -223,6 +224,77 @@ def test_permisos_y_estados_previos_al_envio(cuentas: Any, encolador: EncoladorF
     assert _estado(cuentas, de_a1) == "enviada"
     assert _anular(cuentas, cab, de_a1, YA_NO).status_code == 204
     assert encolador.llamadas == []
+
+
+class _AnulaMientrasSale:
+    """El buzón del trabajador, pero justo antes de mandar el correo de la OC alguien intenta anularla (la carrera real)."""
+
+    def __init__(self, buzon: Any, intento: Any) -> None:
+        self.buzon = buzon
+        self.intento = intento
+        self.respuestas: list[Any] = []
+
+    async def enviar(self, mensaje: MensajeCorreo) -> ResultadoEnvio:
+        self.respuestas.append(self.intento())
+        resultado: ResultadoEnvio = await self.buzon.enviar(mensaje)
+        return resultado
+
+
+@pytest.mark.bd
+def test_no_se_anula_la_oc_cuyo_correo_va_saliendo(
+    cuentas: Any,
+    encolador: EncoladorFalso,  # noqa: F811
+    trabajador: _Trabajador,  # noqa: F811
+) -> None:
+    """El trabajador manda el correo fuera de su transacción: si se anulara en ese momento, el proveedor recibiría el PDF de una
+    OC anulada y nadie le avisaría. Mientras el correo de la OC aprobada está en la cola o saliendo, no se anula (409)."""
+    empresa, cab = _empresa(cuentas, "Anular Seis", "anular6@abasto.test")
+    cuentas.cambiar_plan(empresa, "pago")
+    ordenes = _post(cuentas, cab, "ordenes").json()["ordenes"]
+    orden_id = str(next(o for o in ordenes if _orden(cuentas, cab, o)["detalle"][0]["codigo"] == "A1"))
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/aprobar").status_code == 204
+    _con_correo(cuentas, cab, orden_id)
+    r = cuentas.cliente.post(f"/api/v1/ordenes/{orden_id}/enviar_correo", headers=cab)
+    assert r.status_code == 200 and r.json()["estado"] == "en_cola", r.text
+    (llamada,) = encolador.llamadas
+    assert llamada["tipo"] == "oc_proveedor"
+
+    # En la cola: todavía no se anula.
+    r = _anular(cuentas, cab, orden_id, YA_NO)
+    assert r.status_code == 409 and "se está enviando al proveedor" in r.text
+
+    # Saliendo: el Administrador lo intenta justo cuando el trabajador ya cerró su transacción y llama al adaptador.
+    carrera = _AnulaMientrasSale(trabajador.buzon, lambda: _anular(cuentas, cab, orden_id, YA_NO))
+    trabajador.buzon = carrera  # type: ignore[assignment]
+    assert trabajador.correo(llamada) is ResultadoTrabajoCorreo.ENVIADO
+    (intento,) = carrera.respuestas
+    assert intento.status_code == 409 and "espera y vuelve a intentarlo" in intento.text
+    assert _estado(cuentas, orden_id) == "enviada"
+    assert cuentas.valor("SELECT correo_estado FROM abasto.orden_compra WHERE id = %(o)s", o=orden_id) == "enviado"
+    assert not [a for a in cuentas.auditoria(empresa) if a.accion == "orden_compra.anulada"]
+
+    # Ya enviada, el Administrador la anula y puede avisarle al proveedor, que sí la tiene en su correo.
+    assert _anular(cuentas, cab, orden_id, {**YA_NO, "avisar_proveedor": True}).status_code == 204
+    assert [x["tipo"] for x in encolador.llamadas] == ["oc_proveedor", "oc_anulada"]
+    assert trabajador.correo(encolador.llamadas[1]) is ResultadoTrabajoCorreo.ENVIADO
+    numero = _orden(cuentas, cab, orden_id)["orden"]["numero"]
+    oc, aviso = trabajador.mensajes()
+    assert len(list(oc.iter_attachments())) == 2
+    assert aviso["Subject"].startswith(f"Orden de compra N° {numero} anulada")
+
+
+@pytest.mark.bd
+def test_si_el_correo_de_la_oc_fallo_se_anula_sin_aviso(cuentas: Any, encolador: EncoladorFalso) -> None:  # noqa: F811
+    """Con el correo `fallido` el proveedor no la recibió: se anula y no hay a quién avisar."""
+    empresa, cab = _empresa(cuentas, "Anular Siete", "anular7@abasto.test")
+    ordenes = _post(cuentas, cab, "ordenes").json()["ordenes"]
+    orden_id = str(next(o for o in ordenes if _orden(cuentas, cab, o)["detalle"][0]["codigo"] == "A1"))
+    assert _post(cuentas, cab, f"ordenes/{orden_id}/aprobar").status_code == 204
+    cuentas.ejecutar("UPDATE abasto.orden_compra SET correo_estado = 'fallido' WHERE id = %(o)s", o=orden_id)
+    r = _anular(cuentas, cab, orden_id, {**YA_NO, "avisar_proveedor": True})
+    assert r.status_code == 422 and "no la recibió" in r.text
+    assert _anular(cuentas, cab, orden_id, YA_NO).status_code == 204
+    assert _estado(cuentas, orden_id) == "anulada" and encolador.llamadas == []
 
 
 def _ya_en_orden(cuentas: Any, cab: dict[str, str]) -> float:
