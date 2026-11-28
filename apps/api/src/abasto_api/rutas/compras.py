@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from abasto_api import planes
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import ahorro, hilos, indicadores, lector, ordenes, servicio, simulacion
+from abasto_api.compras import ahorro, ahorro_medido, hilos, indicadores, lector, ordenes, servicio, simulacion
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
@@ -702,3 +702,70 @@ async def ver_ahorro(solicitud: Request, en_cache: bool = False) -> AhorroSalida
         if resultado is None:
             return AhorroSalida(**ahorro.sin_calcular())
         return AhorroSalida(**ahorro.salida(*resultado))
+
+
+# Ahorro medido (spec 2026-11-27): lo que de verdad cambió contra la línea base desde la historia
+
+
+class ParteAhorroMedido(BaseModel):
+    parte: Literal["quiebres", "inmovilizado", "costo_mantener", "horas"]
+    valor: float | None
+    """Nunca negativo; `None` si falta un dato (`falta` dice cuál)."""
+    rotulo: Literal["en el período", "una sola vez", "al año", "al mes"]
+    formula: str
+    formula_con_numeros: str
+    origen: str
+    falta: str | None
+    sin_ganancia: bool
+    """Lo medido salió peor que en la línea base: el valor queda en 0 y `texto_aviso` lo dice."""
+    es_ahorro: bool
+    """Falso si el valor es 0, si salió peor o si bajó el inventario a costa de la disponibilidad (RF-IND-014.CA6)."""
+    texto_aviso: str | None
+    estimado: bool
+    rango: list[int] | None
+
+
+class PeriodoAhorroMedido(BaseModel):
+    desde: date
+    hasta: date
+    disponibilidad: float | None
+    tasa_quiebre: float | None
+    dias_inventario: float | None
+    inventario_promedio_clp: int | None
+    venta_a_costo_clp: int
+    dias_habiles: int
+
+
+class SupuestosAhorroMedido(BaseModel):
+    pares_panel: int
+    pares_con_venta: int
+    pares_nuevos: int
+    pares_que_salieron: int
+    pares_sin_costo: int
+    costo_mantener_anual: float
+    costo_mantener_por_defecto: bool
+    costos: str
+    minutos_por_producto: float
+    minutos_por_pedido: float
+
+
+class AhorroMedidoSalida(BaseModel):
+    estado: Literal["medido", "sin_uso", "sin_linea_base", "poco_tiempo", "faltan_fotos", "sin_panel"]
+    texto: str | None
+    """Por qué todavía no se puede comparar; `None` si `estado = medido`."""
+    inicio_uso: date | None
+    antes: PeriodoAhorroMedido | None
+    ahora: PeriodoAhorroMedido | None
+    cambio_disponibilidad_pp: float | None
+    cambio_dias_inventario_pct: float | None
+    partes: list[ParteAhorroMedido]
+    supuestos: SupuestosAhorroMedido | None
+    avisos: list[str]
+
+
+@enrutador.get("/ahorro/medido", response_model=AhorroMedidoSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_ahorro_medido(solicitud: Request) -> AhorroMedidoSalida:
+    """Lo que de verdad cambió desde tu primer pedido desde sugerencias, contra tu línea base: días sin stock, plata parada,
+    costo de mantener y horas. Cada parte con su fórmula; sin datos suficientes, el motivo y ningún número. No guarda nada."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return AhorroMedidoSalida(**ahorro_medido.salida(*await ahorro_medido.medir(sesion)))

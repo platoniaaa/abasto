@@ -504,6 +504,125 @@
         "title": "ActualizarSucursal",
         "type": "object"
       },
+      "AhorroMedidoSalida": {
+        "properties": {
+          "ahora": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodoAhorroMedido"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "antes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodoAhorroMedido"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avisos",
+            "type": "array"
+          },
+          "cambio_dias_inventario_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cambio Dias Inventario Pct"
+          },
+          "cambio_disponibilidad_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cambio Disponibilidad Pp"
+          },
+          "estado": {
+            "enum": [
+              "medido",
+              "sin_uso",
+              "sin_linea_base",
+              "poco_tiempo",
+              "faltan_fotos",
+              "sin_panel"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "inicio_uso": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio Uso"
+          },
+          "partes": {
+            "items": {
+              "$ref": "#/components/schemas/ParteAhorroMedido"
+            },
+            "title": "Partes",
+            "type": "array"
+          },
+          "supuestos": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupuestosAhorroMedido"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
+          }
+        },
+        "required": [
+          "estado",
+          "texto",
+          "inicio_uso",
+          "antes",
+          "ahora",
+          "cambio_disponibilidad_pp",
+          "cambio_dias_inventario_pct",
+          "partes",
+          "supuestos",
+          "avisos"
+        ],
+        "title": "AhorroMedidoSalida",
+        "type": "object"
+      },
       "AhorroSalida": {
         "properties": {
           "costo_pedidos_ahorro_anual_clp": {
@@ -7770,6 +7889,117 @@
         "title": "ParteAhorro",
         "type": "object"
       },
+      "ParteAhorroMedido": {
+        "properties": {
+          "es_ahorro": {
+            "title": "Es Ahorro",
+            "type": "boolean"
+          },
+          "estimado": {
+            "title": "Estimado",
+            "type": "boolean"
+          },
+          "falta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Falta"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "formula_con_numeros": {
+            "title": "Formula Con Numeros",
+            "type": "string"
+          },
+          "origen": {
+            "title": "Origen",
+            "type": "string"
+          },
+          "parte": {
+            "enum": [
+              "quiebres",
+              "inmovilizado",
+              "costo_mantener",
+              "horas"
+            ],
+            "title": "Parte",
+            "type": "string"
+          },
+          "rango": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rango"
+          },
+          "rotulo": {
+            "enum": [
+              "en el período",
+              "una sola vez",
+              "al año",
+              "al mes"
+            ],
+            "title": "Rotulo",
+            "type": "string"
+          },
+          "sin_ganancia": {
+            "title": "Sin Ganancia",
+            "type": "boolean"
+          },
+          "texto_aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Aviso"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "required": [
+          "parte",
+          "valor",
+          "rotulo",
+          "formula",
+          "formula_con_numeros",
+          "origen",
+          "falta",
+          "sin_ganancia",
+          "es_ahorro",
+          "texto_aviso",
+          "estimado",
+          "rango"
+        ],
+        "title": "ParteAhorroMedido",
+        "type": "object"
+      },
       "PasoExplicacion": {
         "properties": {
           "codigo_paso": {
@@ -7924,6 +8154,84 @@
           "motivo"
         ],
         "title": "PedirAcceso",
+        "type": "object"
+      },
+      "PeriodoAhorroMedido": {
+        "properties": {
+          "desde": {
+            "format": "date",
+            "title": "Desde",
+            "type": "string"
+          },
+          "dias_habiles": {
+            "title": "Dias Habiles",
+            "type": "integer"
+          },
+          "dias_inventario": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Inventario"
+          },
+          "disponibilidad": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disponibilidad"
+          },
+          "hasta": {
+            "format": "date",
+            "title": "Hasta",
+            "type": "string"
+          },
+          "inventario_promedio_clp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inventario Promedio Clp"
+          },
+          "tasa_quiebre": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tasa Quiebre"
+          },
+          "venta_a_costo_clp": {
+            "title": "Venta A Costo Clp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "desde",
+          "hasta",
+          "disponibilidad",
+          "tasa_quiebre",
+          "dias_inventario",
+          "inventario_promedio_clp",
+          "venta_a_costo_clp",
+          "dias_habiles"
+        ],
+        "title": "PeriodoAhorroMedido",
         "type": "object"
       },
       "PersonaAprobadora": {
@@ -11215,6 +11523,64 @@
         "title": "SugerenciasSalida",
         "type": "object"
       },
+      "SupuestosAhorroMedido": {
+        "properties": {
+          "costo_mantener_anual": {
+            "title": "Costo Mantener Anual",
+            "type": "number"
+          },
+          "costo_mantener_por_defecto": {
+            "title": "Costo Mantener Por Defecto",
+            "type": "boolean"
+          },
+          "costos": {
+            "title": "Costos",
+            "type": "string"
+          },
+          "minutos_por_pedido": {
+            "title": "Minutos Por Pedido",
+            "type": "number"
+          },
+          "minutos_por_producto": {
+            "title": "Minutos Por Producto",
+            "type": "number"
+          },
+          "pares_con_venta": {
+            "title": "Pares Con Venta",
+            "type": "integer"
+          },
+          "pares_nuevos": {
+            "title": "Pares Nuevos",
+            "type": "integer"
+          },
+          "pares_panel": {
+            "title": "Pares Panel",
+            "type": "integer"
+          },
+          "pares_que_salieron": {
+            "title": "Pares Que Salieron",
+            "type": "integer"
+          },
+          "pares_sin_costo": {
+            "title": "Pares Sin Costo",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pares_panel",
+          "pares_con_venta",
+          "pares_nuevos",
+          "pares_que_salieron",
+          "pares_sin_costo",
+          "costo_mantener_anual",
+          "costo_mantener_por_defecto",
+          "costos",
+          "minutos_por_producto",
+          "minutos_por_pedido"
+        ],
+        "title": "SupuestosAhorroMedido",
+        "type": "object"
+      },
       "Suspender": {
         "additionalProperties": false,
         "properties": {
@@ -13956,6 +14322,28 @@
           }
         },
         "summary": "Ver Ahorro",
+        "tags": [
+          "compras"
+        ]
+      }
+    },
+    "/api/v1/ahorro/medido": {
+      "get": {
+        "description": "Lo que de verdad cambió desde tu primer pedido desde sugerencias, contra tu línea base: días sin stock, plata parada,\ncosto de mantener y horas. Cada parte con su fórmula; sin datos suficientes, el motivo y ningún número. No guarda nada.",
+        "operationId": "ver_ahorro_medido_api_v1_ahorro_medido_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AhorroMedidoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ver Ahorro Medido",
         "tags": [
           "compras"
         ]

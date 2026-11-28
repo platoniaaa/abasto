@@ -15,7 +15,10 @@ Prueba con el pasado (confianza T5): `ver_prueba_con_el_pasado` devuelve los tot
 los 5 productos con más diferencia. La simulación la corre el motor (`compras.simulacion`) y no escribe en la base.
 
 Lo que habrías ahorrado (confianza T6): `ver_ahorro` devuelve las cuatro partes de `compras.ahorro` (horas, días sin stock
-evitados, plata parada y costo de pedir), cada una con su fórmula y lo que falta. Es la única fuente de ahorros de Abastín.
+evitados, plata parada y costo de pedir), cada una con su fórmula y lo que falta.
+
+Ahorro medido (spec 2026-11-27): `ver_ahorro_medido` devuelve lo que de verdad cambió desde el primer pedido desde sugerencias,
+contra la línea base desde la historia (`compras.ahorro_medido`). Con `ver_ahorro`, son las únicas fuentes de ahorros de Abastín.
 """
 
 from decimal import Decimal
@@ -27,7 +30,16 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api import planes
-from abasto_api.compras import ahorro, comprador, indicadores, proveedor_confirma, seguimiento, servicio, simulacion
+from abasto_api.compras import (
+    ahorro,
+    ahorro_medido,
+    comprador,
+    indicadores,
+    proveedor_confirma,
+    seguimiento,
+    servicio,
+    simulacion,
+)
 from abasto_api.compras import proveedores as fichas
 from abasto_api.errores import ErrorAbasto
 from abasto_motor.reposicion import TEXTO_MOTIVO
@@ -186,6 +198,18 @@ DEFINICIONES.append(
             "sin stock evitados y plata parada de menos en los últimos 3 meses (simulación), y lo que podría ahorrar al año "
             "pidiendo cada cuánto conviene. Cada parte trae su fórmula con números; si no tiene dato, trae texto_falta. Puede "
             "tardar unos segundos."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    }
+)
+DEFINICIONES.append(
+    {
+        "name": "ver_ahorro_medido",
+        "description": (
+            "Lo que de verdad cambió desde que la persona compra con las sugerencias, medido con sus datos contra su línea "
+            "base (no es una simulación): días sin stock evitados, plata parada de menos (una sola vez), costo de mantener "
+            "que se ahorra (al año, estimado) y horas al mes en armar pedidos (estimado). Cada parte trae su fórmula con "
+            "números, su rótulo, es_ahorro y texto_aviso. Si estado no es medido, trae texto con lo que falta y ningún número."
         ),
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     }
@@ -492,6 +516,8 @@ async def ejecutar(sesion: AsyncSession, nombre: str, entrada: dict[str, Any]) -
         return await _prueba_con_el_pasado(sesion)
     if nombre == "ver_ahorro":
         return await _ahorro(sesion)
+    if nombre == "ver_ahorro_medido":
+        return ahorro_medido.salida(*await ahorro_medido.medir(sesion))
     if nombre not in ("ver_sugerencias", "explicar_producto"):
         return {"error": f"No existe la herramienta {nombre}."}
     filas = await _filas(sesion)
