@@ -50,6 +50,12 @@ describe("menú «Ver»", () => {
     expect(textos(menu(null))).toContain("Stock");
   });
 
+  it("Productos va antes de Proveedores y lo ve quien ve productos", () => {
+    const lista = textos(menu("encargado_sucursal"));
+    expect(lista.indexOf("Productos")).toBe(lista.indexOf("Proveedores") - 1);
+    expect(menu("comprador").querySelector('a[href="/productos"]')?.textContent).toBe("Productos");
+  });
+
   it("marca la pantalla en la que está", () => {
     donde.ruta = "/stock";
     expect(menu("comprador").querySelector('a[href="/stock"]')?.getAttribute("aria-current")).toBe("page");

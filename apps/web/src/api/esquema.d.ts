@@ -2804,6 +2804,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/productos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar
+         * @description Los productos de la empresa por código, con su proveedor principal. Parámetros: `q` (código o descripción),
+         *     `estado_ciclo_vida`, `es_critico` (`true` o `false`), `proveedor_id` (el principal), `limite` y `cursor`.
+         */
+        get: operations["listar_api_v1_productos_get"];
+        put?: never;
+        /**
+         * Crear
+         * @description Crea un producto como una fila de la planilla de productos; el próximo cálculo lo usa. Pasar el límite del plan no
+         *     lo detiene: la respuesta trae `aviso_plan`.
+         */
+        post: operations["crear_api_v1_productos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/productos/{producto_id}": {
         parameters: {
             query?: never;
@@ -2813,7 +2839,7 @@ export interface paths {
         };
         /**
          * Ver
-         * @description El código, la descripción, si está marcado como de temporada y la revisión de la fila.
+         * @description Los datos del producto, su proveedor principal con el mínimo, el múltiplo y la unidad de compra, y la revisión.
          */
         get: operations["ver_api_v1_productos__producto_id__get"];
         put?: never;
@@ -2823,7 +2849,8 @@ export interface paths {
         head?: never;
         /**
          * Cambiar
-         * @description «Sí, es de temporada» o lo contrario; se nota en el próximo cálculo.
+         * @description Cambia lo que viene en el cuerpo (también «Sí, es de temporada»); el código no se cambia. Se nota en el próximo
+         *     cálculo.
          */
         patch: operations["cambiar_api_v1_productos__producto_id__patch"];
         trace?: never;
@@ -2889,7 +2916,12 @@ export interface paths {
         /** Proveedores */
         get: operations["proveedores_api_v1_proveedores_get"];
         put?: never;
-        post?: never;
+        /**
+         * Crear
+         * @description Crea un proveedor como una fila de la planilla de proveedores (código, nombre, plazo y los datos de la ficha, con el
+         *     costo de pedir). Pasar el límite del plan no lo detiene: la ficha trae `en_plan` y `aviso_plan`.
+         */
+        post: operations["crear_api_v1_proveedores_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4364,7 +4396,8 @@ export interface components {
         };
         /**
          * CambioProveedor
-         * @description Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional.
+         * @description Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional. El código no se
+         *     cambia: la planilla identifica al proveedor por código.
          */
         CambioProveedor: {
             /** Cada Dias Habiles */
@@ -4393,6 +4426,8 @@ export interface components {
             moq_defecto?: number | string | null;
             /** Multiplo Defecto */
             multiplo_defecto?: number | string | null;
+            /** Nombre */
+            nombre?: string | null;
             /**
              * Origen
              * @default persona
@@ -6237,20 +6272,52 @@ export interface components {
             navegador?: string | null;
         };
         /**
-         * NuevoProducto
-         * @description El producto que se agrega, por su id o por su código (la pantalla lo pide por código).
+         * NuevoProveedor
+         * @description Un proveedor nuevo, como una fila de la planilla de proveedores: código, nombre y plazo; lo demás es de la ficha.
          */
-        NuevoProducto: {
+        NuevoProveedor: {
+            /** Cada Dias Habiles */
+            cada_dias_habiles?: number | null;
+            /** Canal Pedido */
+            canal_pedido?: ("correo" | "whatsapp" | "portal") | null;
             /** Codigo */
-            codigo?: string | null;
-            /** Es Principal */
-            es_principal?: boolean | null;
-            /** Moq */
-            moq?: number | string | null;
-            /** Multiplo */
-            multiplo?: number | string | null;
-            /** Producto Id */
-            producto_id?: string | null;
+            codigo: string;
+            /** Contacto Nombre */
+            contacto_nombre?: string | null;
+            /** Contacto Telefono */
+            contacto_telefono?: string | null;
+            /** Correo Pedidos */
+            correo_pedidos?: string | null;
+            /** Costo Pedir Clp */
+            costo_pedir_clp?: number | string | null;
+            /** Dias Despacho */
+            dias_despacho?: number[] | null;
+            /** Dias Pedido */
+            dias_pedido?: number[] | null;
+            /** Es Importado */
+            es_importado?: boolean | null;
+            /** Forma Envio */
+            forma_envio?: ("despacho" | "retiro") | null;
+            /** Monto Minimo Clp */
+            monto_minimo_clp?: number | string | null;
+            /** Moq Defecto */
+            moq_defecto?: number | string | null;
+            /** Multiplo Defecto */
+            multiplo_defecto?: number | string | null;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Origen
+             * @default persona
+             * @constant
+             */
+            origen: "persona";
+            /** Plazo Declarado Dias Corridos */
+            plazo_declarado_dias_corridos: number;
+            /** Portal Url */
+            portal_url?: string | null;
+            /** Whatsapp Pedidos */
+            whatsapp_pedidos?: string | null;
         };
         /** NumeroEntrada */
         NumeroEntrada: {
@@ -6833,21 +6900,80 @@ export interface components {
             /** Revision */
             revision: number;
         };
-        /** ProductoSalida */
-        ProductoSalida: {
+        /**
+         * ProductoFila
+         * @description Una fila de la lista de productos.
+         */
+        ProductoFila: {
             /** Codigo */
             codigo: string;
+            /** Costo Unitario Clp */
+            costo_unitario_clp: number | null;
             /** Descripcion */
             descripcion: string | null;
+            /** Es Critico */
+            es_critico: boolean;
             /** Es Estacional Declarado */
             es_estacional_declarado: boolean;
+            /** Estado Ciclo Vida */
+            estado_ciclo_vida: string;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Proveedor Id */
+            proveedor_id: string | null;
+            /** Proveedor Nombre */
+            proveedor_nombre: string | null;
             /** Revision */
             revision: number;
+            /** Unidad Base */
+            unidad_base: string;
+        };
+        /** ProductoSalida */
+        ProductoSalida: {
+            /** Aviso Plan */
+            aviso_plan?: string | null;
+            /** Codigo */
+            codigo: string;
+            /** Costo Unitario Clp */
+            costo_unitario_clp: number | null;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Es Critico */
+            es_critico: boolean;
+            /** Es Estacional Declarado */
+            es_estacional_declarado: boolean;
+            /** Es Fraccionable */
+            es_fraccionable: boolean;
+            /** Estado Ciclo Vida */
+            estado_ciclo_vida: string;
+            /** Factor */
+            factor: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Moq */
+            moq: number | null;
+            /** Multiplo */
+            multiplo: number | null;
+            /** Proveedor Codigo */
+            proveedor_codigo: string | null;
+            /** Proveedor Id */
+            proveedor_id: string | null;
+            /** Proveedor Nombre */
+            proveedor_nombre: string | null;
+            /** Revision */
+            revision: number;
+            /** Unidad Base */
+            unidad_base: string;
+            /** Unidad Compra */
+            unidad_compra: string | null;
+            /** Vida Util Dias Corridos */
+            vida_util_dias_corridos: number | null;
         };
         /** ProductoSimulacion */
         ProductoSimulacion: {
@@ -7154,6 +7280,12 @@ export interface components {
         RespuestaLista_NotificacionSalida_: {
             /** Datos */
             datos: components["schemas"]["NotificacionSalida"][];
+            pagina: components["schemas"]["Pagina"];
+        };
+        /** RespuestaLista[ProductoFila] */
+        RespuestaLista_ProductoFila_: {
+            /** Datos */
+            datos: components["schemas"]["ProductoFila"][];
             pagina: components["schemas"]["Pagina"];
         };
         /** RespuestaOnboarding */
@@ -8031,10 +8163,71 @@ export interface components {
             /** Pie */
             pie: string;
         };
-        /** CambioProducto */
+        /**
+         * CambioProducto
+         * @description Los datos que cambian; `null` borra la vida útil o un dato del proveedor principal (vuelve al del proveedor).
+         */
         abasto_api__compras__productos__CambioProducto: {
+            /** Costo Unitario Clp */
+            costo_unitario_clp?: number | string | null;
+            /** Descripcion */
+            descripcion?: string | null;
+            /** Es Critico */
+            es_critico?: boolean | null;
             /** Es Estacional Declarado */
-            es_estacional_declarado: boolean;
+            es_estacional_declarado?: boolean | null;
+            /** Es Fraccionable */
+            es_fraccionable?: boolean | null;
+            /** Estado Ciclo Vida */
+            estado_ciclo_vida?: ("activo" | "descontinuado" | "liquidacion" | "solo_a_pedido") | null;
+            /** Factor */
+            factor?: number | string | null;
+            /** Moq */
+            moq?: number | string | null;
+            /** Multiplo */
+            multiplo?: number | string | null;
+            /** Proveedor Id */
+            proveedor_id?: string | null;
+            /** Unidad Base */
+            unidad_base?: string | null;
+            /** Unidad Compra */
+            unidad_compra?: string | null;
+            /** Vida Util Dias Corridos */
+            vida_util_dias_corridos?: number | null;
+        };
+        /**
+         * NuevoProducto
+         * @description Un producto nuevo: código, descripción y costo, como en la planilla; lo demás toma los valores de partida.
+         */
+        abasto_api__compras__productos__NuevoProducto: {
+            /** Codigo */
+            codigo: string;
+            /** Costo Unitario Clp */
+            costo_unitario_clp: number | string;
+            /** Descripcion */
+            descripcion: string;
+            /** Es Critico */
+            es_critico?: boolean | null;
+            /** Es Estacional Declarado */
+            es_estacional_declarado?: boolean | null;
+            /** Es Fraccionable */
+            es_fraccionable?: boolean | null;
+            /** Estado Ciclo Vida */
+            estado_ciclo_vida?: ("activo" | "descontinuado" | "liquidacion" | "solo_a_pedido") | null;
+            /** Factor */
+            factor?: number | string | null;
+            /** Moq */
+            moq?: number | string | null;
+            /** Multiplo */
+            multiplo?: number | string | null;
+            /** Proveedor Id */
+            proveedor_id?: string | null;
+            /** Unidad Base */
+            unidad_base?: string | null;
+            /** Unidad Compra */
+            unidad_compra?: string | null;
+            /** Vida Util Dias Corridos */
+            vida_util_dias_corridos?: number | null;
         };
         /** CambioProducto */
         abasto_api__compras__proveedores__CambioProducto: {
@@ -8044,6 +8237,22 @@ export interface components {
             moq?: number | string | null;
             /** Multiplo */
             multiplo?: number | string | null;
+        };
+        /**
+         * NuevoProducto
+         * @description El producto que se agrega, por su id o por su código (la pantalla lo pide por código).
+         */
+        abasto_api__compras__proveedores__NuevoProducto: {
+            /** Codigo */
+            codigo?: string | null;
+            /** Es Principal */
+            es_principal?: boolean | null;
+            /** Moq */
+            moq?: number | string | null;
+            /** Multiplo */
+            multiplo?: number | string | null;
+            /** Producto Id */
+            producto_id?: string | null;
         };
         /** Agendar */
         abasto_api__rutas__agenda__Agendar: {
@@ -12853,6 +13062,61 @@ export interface operations {
             };
         };
     };
+    listar_api_v1_productos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaLista_ProductoFila_"];
+                };
+            };
+        };
+    };
+    crear_api_v1_productos_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["abasto_api__compras__productos__NuevoProducto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ver_api_v1_productos__producto_id__get: {
         parameters: {
             query?: never;
@@ -13040,6 +13304,41 @@ export interface operations {
             };
         };
     };
+    crear_api_v1_proveedores_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NuevoProveedor"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaProveedor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cambiar_api_v1_proveedores__proveedor_id__patch: {
         parameters: {
             query?: never;
@@ -13222,7 +13521,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NuevoProducto"];
+                "application/json": components["schemas"]["abasto_api__compras__proveedores__NuevoProducto"];
             };
         };
         responses: {

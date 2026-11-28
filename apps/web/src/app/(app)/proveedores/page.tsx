@@ -41,11 +41,18 @@ export default async function Proveedores({ searchParams }: { searchParams: Prom
             La ficha de cada proveedor: plazo, días de pedido, monto mínimo, por dónde le pides y cuánto te cuesta cada pedido. Con esos datos Abasto calcula mejor y te dice cada cuánto conviene pedirle. Abastín te ayuda a completarlos: te pregunta y tú confirmas antes de que se guarde.
           </p>
         </div>
+        {editar && (
+          <div className="der">
+            <Link className="btn" href="/proveedores/nuevo">
+              Nuevo proveedor
+            </Link>
+          </div>
+        )}
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
       {fuera > 0 && <Aviso variante="info">Tu plan gratis optimiza 10 proveedores. Los demás se guardan y siguen en tus sugerencias.</Aviso>}
-      {r.datos.length === 0 && <Aviso variante="info">Todavía no tienes proveedores. Súbelos en Datos con la planilla de proveedores.</Aviso>}
+      {r.datos.length === 0 && <Aviso variante="info">Todavía no tienes proveedores. Créalos con «Nuevo proveedor» o súbelos en Cargas con la planilla de proveedores.</Aviso>}
       {r.datos.length > 0 && (
         <div className="tabla-cont" role="region" aria-label="Proveedores" tabIndex={0}>
           <table>

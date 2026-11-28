@@ -102,6 +102,7 @@ def test_validacion_con_ruta_json(cliente) -> None:
         (errors.UniqueViolation, 409, "CONFLICTO_UNICIDAD"),
         (errors.ForeignKeyViolation, 422, "REFERENCIA_INVALIDA"),
         (errors.CheckViolation, 422, "VALIDACION"),
+        (errors.NumericValueOutOfRange, 422, "VALIDACION"),
         (errors.InsufficientPrivilege, 404, "NO_ENCONTRADO"),
         (errors.QueryCanceled, 503, "SERVICIO_NO_DISPONIBLE"),
         (errors.InternalError_, 500, "ERROR_INTERNO"),

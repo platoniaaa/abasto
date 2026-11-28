@@ -1,0 +1,65 @@
+import { randomUUID } from "node:crypto";
+
+import Link from "next/link";
+
+import { Aviso } from "../../../../componentes/Aviso";
+import { llamarApi } from "../../../../lib/api";
+import { puedo } from "../../../../lib/rol";
+import { guardarProducto } from "../acciones";
+import { type Producto, type ProveedorDeLista, textoEstado, valoresDeProducto } from "../catalogo";
+import { FormularioProducto } from "../FormularioProducto";
+
+/** Un producto: sus datos y su proveedor principal, para cambiarlos con la revisión que vio la persona. */
+export default async function FichaProducto({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ ok?: string; plan?: string }>;
+}) {
+  const [{ id }, { ok, plan }] = await Promise.all([params, searchParams]);
+  const [r, editar, proveedores] = await Promise.all([
+    llamarApi<Producto>(`/api/v1/productos/${id}`),
+    puedo("productos.editar"),
+    llamarApi<ProveedorDeLista[]>("/api/v1/proveedores"),
+  ]);
+  if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
+  const p = r.datos;
+  return (
+    <>
+      <p className="sin-margen">
+        <Link href="/productos">← Productos</Link>
+      </p>
+      <div className="encabezado">
+        <div>
+          <h1>{p.descripcion ?? p.codigo}</h1>
+          <p className="sec sin-margen">
+            Código {p.codigo} · {textoEstado(p.estado_ciclo_vida)}
+            {p.proveedor_nombre ? ` · Se lo pides a ${p.proveedor_nombre}` : " · Sin proveedor principal"}
+          </p>
+        </div>
+      </div>
+      {ok && (
+        <div className="aviso exito" role="status">
+          <p>{ok}</p>
+        </div>
+      )}
+      {plan && <Aviso variante="info">{plan}</Aviso>}
+      {!editar && <Aviso variante="info">Tu rol solo puede ver los productos.</Aviso>}
+      <FormularioProducto
+        accion={guardarProducto.bind(null, p.id, p.revision)}
+        valores={valoresDeProducto(p)}
+        clave={randomUUID()}
+        proveedores={proveedores.ok ? proveedores.datos.map(({ id: pid, codigo, nombre }) => ({ id: pid, codigo, nombre })) : []}
+        nuevo={false}
+        editar={editar}
+        conProveedor={p.proveedor_id !== null}
+      />
+      {p.proveedor_id && (
+        <p className="sec">
+          Para quitarlo de un proveedor o ver los demás que lo proveen, entra a la <Link href={`/proveedores/${p.proveedor_id}`}>ficha del proveedor</Link>.
+        </p>
+      )}
+    </>
+  );
+}

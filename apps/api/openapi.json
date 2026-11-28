@@ -1198,7 +1198,7 @@
       },
       "CambioProveedor": {
         "additionalProperties": false,
-        "description": "Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional.",
+        "description": "Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional. El código no se\ncambia: la planilla identifica al proveedor por código.",
         "properties": {
           "cada_dias_habiles": {
             "anyOf": [
@@ -1268,6 +1268,7 @@
           "costo_pedir_clp": {
             "anyOf": [
               {
+                "maximum": 999999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -1339,6 +1340,7 @@
           "monto_minimo_clp": {
             "anyOf": [
               {
+                "maximum": 999999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -1354,6 +1356,7 @@
           "moq_defecto": {
             "anyOf": [
               {
+                "maximum": 9999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -1370,6 +1373,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {
@@ -1380,6 +1384,18 @@
               }
             ],
             "title": "Multiplo Defecto"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
           },
           "origen": {
             "default": "persona",
@@ -6714,11 +6730,45 @@
         "title": "NuevaSuscripcion",
         "type": "object"
       },
-      "NuevoProducto": {
+      "NuevoProveedor": {
         "additionalProperties": false,
-        "description": "El producto que se agrega, por su id o por su código (la pantalla lo pide por código).",
+        "description": "Un proveedor nuevo, como una fila de la planilla de proveedores: código, nombre y plazo; lo demás es de la ficha.",
         "properties": {
+          "cada_dias_habiles": {
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cada Dias Habiles"
+          },
+          "canal_pedido": {
+            "anyOf": [
+              {
+                "enum": [
+                  "correo",
+                  "whatsapp",
+                  "portal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canal Pedido"
+          },
           "codigo": {
+            "maxLength": 120,
+            "title": "Codigo",
+            "type": "string"
+          },
+          "contacto_nombre": {
             "anyOf": [
               {
                 "maxLength": 120,
@@ -6728,22 +6778,36 @@
                 "type": "null"
               }
             ],
-            "title": "Codigo"
+            "title": "Contacto Nombre"
           },
-          "es_principal": {
+          "contacto_telefono": {
             "anyOf": [
               {
-                "type": "boolean"
+                "maxLength": 30,
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Es Principal"
+            "title": "Contacto Telefono"
           },
-          "moq": {
+          "correo_pedidos": {
             "anyOf": [
               {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo Pedidos"
+          },
+          "costo_pedir_clp": {
+            "anyOf": [
+              {
+                "maximum": 999999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -6754,12 +6818,69 @@
                 "type": "null"
               }
             ],
-            "title": "Moq"
+            "title": "Costo Pedir Clp"
           },
-          "multiplo": {
+          "dias_despacho": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 7,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Despacho"
+          },
+          "dias_pedido": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 7,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Pedido"
+          },
+          "es_importado": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Importado"
+          },
+          "forma_envio": {
+            "anyOf": [
+              {
+                "enum": [
+                  "despacho",
+                  "retiro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forma Envio"
+          },
+          "monto_minimo_clp": {
+            "anyOf": [
+              {
+                "maximum": 999999999999.9999,
+                "minimum": 0.0,
                 "type": "number"
               },
               {
@@ -6769,22 +6890,88 @@
                 "type": "null"
               }
             ],
-            "title": "Multiplo"
+            "title": "Monto Minimo Clp"
           },
-          "producto_id": {
+          "moq_defecto": {
             "anyOf": [
               {
-                "format": "uuid",
+                "maximum": 9999999999.9999,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Producto Id"
+            "title": "Moq Defecto"
+          },
+          "multiplo_defecto": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo Defecto"
+          },
+          "nombre": {
+            "maxLength": 200,
+            "title": "Nombre",
+            "type": "string"
+          },
+          "origen": {
+            "const": "persona",
+            "default": "persona",
+            "title": "Origen",
+            "type": "string"
+          },
+          "plazo_declarado_dias_corridos": {
+            "maximum": 365.0,
+            "minimum": 0.0,
+            "title": "Plazo Declarado Dias Corridos",
+            "type": "integer"
+          },
+          "portal_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Url"
+          },
+          "whatsapp_pedidos": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp Pedidos"
           }
         },
-        "title": "NuevoProducto",
+        "required": [
+          "nombre",
+          "plazo_declarado_dias_corridos",
+          "codigo"
+        ],
+        "title": "NuevoProveedor",
         "type": "object"
       },
       "NumeroEntrada": {
@@ -8809,11 +8996,23 @@
         "title": "ProductoDeProveedor",
         "type": "object"
       },
-      "ProductoSalida": {
+      "ProductoFila": {
+        "description": "Una fila de la lista de productos.",
         "properties": {
           "codigo": {
             "title": "Codigo",
             "type": "string"
+          },
+          "costo_unitario_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Unitario Clp"
           },
           "descripcion": {
             "anyOf": [
@@ -8826,18 +9025,227 @@
             ],
             "title": "Descripcion"
           },
+          "es_critico": {
+            "title": "Es Critico",
+            "type": "boolean"
+          },
           "es_estacional_declarado": {
             "title": "Es Estacional Declarado",
             "type": "boolean"
+          },
+          "estado_ciclo_vida": {
+            "title": "Estado Ciclo Vida",
+            "type": "string"
           },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
           },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id"
+          },
+          "proveedor_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Nombre"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "unidad_base": {
+            "title": "Unidad Base",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "codigo",
+          "descripcion",
+          "unidad_base",
+          "costo_unitario_clp",
+          "es_critico",
+          "estado_ciclo_vida",
+          "es_estacional_declarado",
+          "proveedor_id",
+          "proveedor_nombre"
+        ],
+        "title": "ProductoFila",
+        "type": "object"
+      },
+      "ProductoSalida": {
+        "properties": {
+          "aviso_plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso Plan"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "costo_unitario_clp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Unitario Clp"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "es_critico": {
+            "title": "Es Critico",
+            "type": "boolean"
+          },
+          "es_estacional_declarado": {
+            "title": "Es Estacional Declarado",
+            "type": "boolean"
+          },
+          "es_fraccionable": {
+            "title": "Es Fraccionable",
+            "type": "boolean"
+          },
+          "estado_ciclo_vida": {
+            "title": "Estado Ciclo Vida",
+            "type": "string"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "multiplo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo"
+          },
+          "proveedor_codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Codigo"
+          },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id"
+          },
+          "proveedor_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Nombre"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "unidad_base": {
+            "title": "Unidad Base",
+            "type": "string"
+          },
+          "unidad_compra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad Compra"
+          },
+          "vida_util_dias_corridos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vida Util Dias Corridos"
           }
         },
         "required": [
@@ -8845,7 +9253,20 @@
           "id",
           "codigo",
           "descripcion",
-          "es_estacional_declarado"
+          "unidad_base",
+          "costo_unitario_clp",
+          "es_critico",
+          "estado_ciclo_vida",
+          "vida_util_dias_corridos",
+          "es_fraccionable",
+          "es_estacional_declarado",
+          "proveedor_id",
+          "proveedor_codigo",
+          "proveedor_nombre",
+          "moq",
+          "multiplo",
+          "factor",
+          "unidad_compra"
         ],
         "title": "ProductoSalida",
         "type": "object"
@@ -9681,6 +10102,26 @@
           "pagina"
         ],
         "title": "RespuestaLista[NotificacionSalida]",
+        "type": "object"
+      },
+      "RespuestaLista_ProductoFila_": {
+        "properties": {
+          "datos": {
+            "items": {
+              "$ref": "#/components/schemas/ProductoFila"
+            },
+            "title": "Datos",
+            "type": "array"
+          },
+          "pagina": {
+            "$ref": "#/components/schemas/Pagina"
+          }
+        },
+        "required": [
+          "datos",
+          "pagina"
+        ],
+        "title": "RespuestaLista[ProductoFila]",
         "type": "object"
       },
       "RespuestaOnboarding": {
@@ -12474,16 +12915,368 @@
       },
       "abasto_api__compras__productos__CambioProducto": {
         "additionalProperties": false,
+        "description": "Los datos que cambian; `null` borra la vida útil o un dato del proveedor principal (vuelve al del proveedor).",
         "properties": {
+          "costo_unitario_clp": {
+            "anyOf": [
+              {
+                "maximum": 999999999999.9999,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costo Unitario Clp"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "es_critico": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Critico"
+          },
           "es_estacional_declarado": {
-            "title": "Es Estacional Declarado",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Estacional Declarado"
+          },
+          "es_fraccionable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Fraccionable"
+          },
+          "estado_ciclo_vida": {
+            "anyOf": [
+              {
+                "enum": [
+                  "activo",
+                  "descontinuado",
+                  "liquidacion",
+                  "solo_a_pedido"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado Ciclo Vida"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "maximum": 9999999999.9999,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "multiplo": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo"
+          },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id"
+          },
+          "unidad_base": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad Base"
+          },
+          "unidad_compra": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad Compra"
+          },
+          "vida_util_dias_corridos": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vida Util Dias Corridos"
+          }
+        },
+        "title": "CambioProducto",
+        "type": "object"
+      },
+      "abasto_api__compras__productos__NuevoProducto": {
+        "additionalProperties": false,
+        "description": "Un producto nuevo: código, descripción y costo, como en la planilla; lo demás toma los valores de partida.",
+        "properties": {
+          "codigo": {
+            "maxLength": 120,
+            "title": "Codigo",
+            "type": "string"
+          },
+          "costo_unitario_clp": {
+            "anyOf": [
+              {
+                "maximum": 999999999999.9999,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Costo Unitario Clp"
+          },
+          "descripcion": {
+            "maxLength": 500,
+            "title": "Descripcion",
+            "type": "string"
+          },
+          "es_critico": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Critico"
+          },
+          "es_estacional_declarado": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Estacional Declarado"
+          },
+          "es_fraccionable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Fraccionable"
+          },
+          "estado_ciclo_vida": {
+            "anyOf": [
+              {
+                "enum": [
+                  "activo",
+                  "descontinuado",
+                  "liquidacion",
+                  "solo_a_pedido"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado Ciclo Vida"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "maximum": 9999999999.9999,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "multiplo": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo"
+          },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id"
+          },
+          "unidad_base": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad Base"
+          },
+          "unidad_compra": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad Compra"
+          },
+          "vida_util_dias_corridos": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vida Util Dias Corridos"
           }
         },
         "required": [
-          "es_estacional_declarado"
+          "descripcion",
+          "costo_unitario_clp",
+          "codigo"
         ],
-        "title": "CambioProducto",
+        "title": "NuevoProducto",
         "type": "object"
       },
       "abasto_api__compras__proveedores__CambioProducto": {
@@ -12503,6 +13296,7 @@
           "moq": {
             "anyOf": [
               {
+                "maximum": 9999999999.9999,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -12519,6 +13313,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
                 "type": "number"
               },
               {
@@ -12532,6 +13327,81 @@
           }
         },
         "title": "CambioProducto",
+        "type": "object"
+      },
+      "abasto_api__compras__proveedores__NuevoProducto": {
+        "additionalProperties": false,
+        "description": "El producto que se agrega, por su id o por su código (la pantalla lo pide por código).",
+        "properties": {
+          "codigo": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo"
+          },
+          "es_principal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Principal"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "maximum": 9999999999.9999,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "multiplo": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 9999999999.9999,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplo"
+          },
+          "producto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto Id"
+          }
+        },
+        "title": "NuevoProducto",
         "type": "object"
       },
       "abasto_api__rutas__agenda__Agendar": {
@@ -20087,9 +20957,89 @@
         ]
       }
     },
+    "/api/v1/productos": {
+      "get": {
+        "description": "Los productos de la empresa por código, con su proveedor principal. Parámetros: `q` (código o descripción),\n`estado_ciclo_vida`, `es_critico` (`true` o `false`), `proveedor_id` (el principal), `limite` y `cursor`.",
+        "operationId": "listar_api_v1_productos_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaLista_ProductoFila_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar",
+        "tags": [
+          "productos"
+        ]
+      },
+      "post": {
+        "description": "Crea un producto como una fila de la planilla de productos; el próximo cálculo lo usa. Pasar el límite del plan no\nlo detiene: la respuesta trae `aviso_plan`.",
+        "operationId": "crear_api_v1_productos_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/abasto_api__compras__productos__NuevoProducto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoSalida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Crear",
+        "tags": [
+          "productos"
+        ]
+      }
+    },
     "/api/v1/productos/{producto_id}": {
       "get": {
-        "description": "El código, la descripción, si está marcado como de temporada y la revisión de la fila.",
+        "description": "Los datos del producto, su proveedor principal con el mínimo, el múltiplo y la unidad de compra, y la revisión.",
         "operationId": "ver_api_v1_productos__producto_id__get",
         "parameters": [
           {
@@ -20131,7 +21081,7 @@
         ]
       },
       "patch": {
-        "description": "«Sí, es de temporada» o lo contrario; se nota en el próximo cálculo.",
+        "description": "Cambia lo que viene en el cuerpo (también «Sí, es de temporada»); el código no se cambia. Se nota en el próximo\ncálculo.",
         "operationId": "cambiar_api_v1_productos__producto_id__patch",
         "parameters": [
           {
@@ -20344,6 +21294,64 @@
         "summary": "Proveedores",
         "tags": [
           "comprador digital"
+        ]
+      },
+      "post": {
+        "description": "Crea un proveedor como una fila de la planilla de proveedores (código, nombre, plazo y los datos de la ficha, con el\ncosto de pedir). Pasar el límite del plan no lo detiene: la ficha trae `en_plan` y `aviso_plan`.",
+        "operationId": "crear_api_v1_proveedores_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuevoProveedor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaProveedor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Crear",
+        "tags": [
+          "proveedores"
         ]
       }
     },
@@ -20649,7 +21657,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NuevoProducto"
+                "$ref": "#/components/schemas/abasto_api__compras__proveedores__NuevoProducto"
               }
             }
           },

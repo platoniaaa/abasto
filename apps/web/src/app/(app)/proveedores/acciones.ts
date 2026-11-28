@@ -2,9 +2,12 @@
 
 // Las acciones de la ficha del proveedor (confianza T3). La API vuelve a comprobar el permiso y la revisión (If-Match): si otra
 // persona cambió el proveedor, responde «Alguien cambió este proveedor mientras tanto» y nada se guarda.
+import { randomUUID } from "node:crypto";
+
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
+import { type EstadoCatalogo, textoDeError, valoresDe } from "../productos/catalogo";
 import { cuerpoDeFicha } from "./ficha";
 
 type Resultado = { ok: true; datos?: unknown } | { ok: false; error: { mensaje: string; campos?: { mensaje: string }[] } };
@@ -47,4 +50,13 @@ export async function asociarProducto(proveedor: string, datos: FormData) {
 export async function quitarProducto(proveedor: string, producto: string) {
   const r = await llamarApi<{ aviso: string | null }>(`/api/v1/proveedores/${proveedor}/productos/${producto}/quitar`, { metodo: "POST" });
   volver(r, r.ok ? (r.datos.aviso ?? "Quité el producto de este proveedor.") : "", ficha(proveedor));
+}
+
+/** Un proveedor nuevo con los datos de su ficha. Si algo está mal, vuelve con lo escrito y una clave nueva. */
+export async function crearProveedor(_anterior: EstadoCatalogo, datos: FormData): Promise<EstadoCatalogo> {
+  const clave = String(datos.get("clave") ?? "") || randomUUID();
+  const cuerpo = { ...cuerpoDeFicha(datos), codigo: String(datos.get("codigo") ?? "").trim() };
+  const r = await llamarApi<{ id: string; codigo: string }>("/api/v1/proveedores", { metodo: "POST", cuerpo, idempotencia: clave });
+  if (!r.ok) return { error: textoDeError(r.error), valores: valoresDe(datos), clave: randomUUID() };
+  redirect(`/proveedores/${r.datos.id}?ok=${encodeURIComponent(`Creé el proveedor ${r.datos.codigo}. Desde tu próximo cálculo, Abasto lo considera.`)}`);
 }
