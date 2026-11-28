@@ -128,6 +128,7 @@ TABLAS_EXPORTADAS: Final[tuple[TablaExportada, ...]] = (
     TablaExportada(FILA_PLAN_ASIGNADO, frozenset({"motivo"})),
     TablaExportada("solicitud_plan_pago", frozenset({"notas", "motivo_descarte", "motivo_descarte_texto"})),
     TablaExportada("reunion", frozenset({"bloqueo"})),
+    TablaExportada("cobro", frozenset({"motivo_anulacion"})),
     TablaExportada("acceso_soporte"),
     TablaExportada("conversacion", donde=_PROPIAS, archivo="mis_conversaciones"),
     TablaExportada(

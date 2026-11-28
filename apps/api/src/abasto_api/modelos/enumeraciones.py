@@ -38,6 +38,7 @@ class EstadoSolicitudPlanPago(StrEnum):
     INTEGRANDO = "integrando"
     ACTIVO = "activo"
     DESCARTADA = "descartada"
+    CANCELADA = "cancelada"
 
 
 class OrigenSolicitudPlanPago(StrEnum):
@@ -86,6 +87,8 @@ class TipoAlerta(StrEnum):
     CORREO_OC_PAUSADO = "correo_oc_pausado"
     CONECTOR_FALLANDO = "conector_fallando"
     """Un conector falló `conector_fallas_seguidas_alerta` veces seguidas (02 RF-DAT-204.CA2)."""
+    TAREA_DETENIDA = "tarea_detenida"
+    """Una tarea automática no corrió, quedó colgada o se interrumpió (06 RF-OPS-003.CA5, RF-ARQ-007.CA7; 27-11-2026)."""
 
 
 class EstadoAlerta(StrEnum):

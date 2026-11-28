@@ -1,11 +1,15 @@
-"""Genera el DDL de Better Auth con su CLI contra una base vacía y desechable (07 RF-BD-026.CA1 y RF-BD-027.CA8, T1-d de B1).
+"""Genera el DDL de Better Auth contra una base vacía y desechable (07 RF-BD-026.CA1 y RF-BD-027.CA8, T1-d de B1).
 
 Uso: `uv run python -m infra.local.ddl_better_auth` imprime el DDL; con `--escribir` lo guarda en
 `apps/api/migraciones/datos/better_auth_<versión>_esquema.sql`, con la versión de `better-auth` de `package-lock.json`.
 
-La CLI (`generate`, adaptador de `pg`) compara contra la base a la que apunta `BD_GENERAR_URL`. Por eso se crea `abasto_ba_<hex8>`
-en el clúster local, se corre la CLI y se borra la base siempre. La CLI no se conecta a la base de Abasto ni necesita un rol de
-Abasto. Al hijo solo le llega `BD_GENERAR_URL` de las variables `BD_*`.
+El guion `apps/web/scripts/ddl-better-auth.mjs` compila el plan de migración de la `better-auth` que corre la web (la del lock),
+con el adaptador de `pg`, comparando contra la base a la que apunta `BD_GENERAR_URL`; no lo aplica. Por eso se crea
+`abasto_ba_<hex8>` en el clúster local, se corre el guion y se borra la base siempre. El guion no se conecta a la base de Abasto
+ni necesita un rol de Abasto. Al hijo solo le llega `BD_GENERAR_URL` de las variables `BD_*`.
+
+Hasta el 28-11-2026 se usaba `@better-auth/cli generate` 1.4.22, que traía su propia `better-auth` 1.4.22 con avisos críticos;
+su DDL era el mismo salvo el índice redundante `organization_slug_uidx`, que quedó en las revisiones ya aplicadas.
 """
 
 import argparse
@@ -25,11 +29,11 @@ from infra.local.bd_local import PLAZO_PSQL_SEGUNDOS, borrar_base, crear_base, l
 from infra.rutas import RAIZ_REPO
 
 CARPETA_WEB = RAIZ_REPO / "apps" / "web"
-CONFIGURACION_DE_LA_CLI = "src/lib/auth/esquema.ts"
+GUION_DEL_DDL = "scripts/ddl-better-auth.mjs"
 
 
 class ErrorDdlBetterAuth(RuntimeError):  # noqa: N818 -- los errores del proyecto llevan el prefijo `Error`, como `ErrorBdLocal`
-    """La CLI de Better Auth no generó el DDL."""
+    """El guion de Better Auth no generó el DDL."""
 
 
 def normalizar_ddl(texto: str) -> str:
@@ -53,27 +57,17 @@ def _entorno_del_hijo(entorno: Mapping[str, str], url_generar: str) -> dict[str,
 
 
 def generar_ddl(url_admin: str, entorno: Mapping[str, str] | None = None) -> str:
-    """Crea una base vacía, corre `@better-auth/cli generate` contra ella y devuelve el DDL normalizado. Siempre borra la base."""
-    npx = shutil.which("npx")
-    if npx is None:
-        raise ErrorDdlBetterAuth("npx no está en el PATH")
+    """Crea una base vacía, compila contra ella el DDL de Better Auth y lo devuelve normalizado. Siempre borra la base."""
+    node = shutil.which("node")
+    if node is None:
+        raise ErrorDdlBetterAuth("node no está en el PATH")
     base = f"abasto_ba_{uuid.uuid4().hex[:8]}"
     crear_base(url_admin, base)
     try:
         with tempfile.TemporaryDirectory(prefix="abasto-ba-") as carpeta:
             salida = Path(carpeta) / "ddl.sql"
             resultado = subprocess.run(
-                [
-                    npx,
-                    "--no-install",
-                    "@better-auth/cli",
-                    "generate",
-                    "--config",
-                    CONFIGURACION_DE_LA_CLI,
-                    "--output",
-                    str(salida),
-                    "--yes",
-                ],
+                [node, GUION_DEL_DDL, str(salida)],
                 cwd=CARPETA_WEB,
                 env=_entorno_del_hijo(os.environ if entorno is None else entorno, url_con_base(url_admin, base)),
                 stdin=subprocess.DEVNULL,
@@ -86,7 +80,7 @@ def generar_ddl(url_admin: str, entorno: Mapping[str, str] | None = None) -> str
             )
             if resultado.returncode != 0 or not salida.is_file():
                 cola = "\n".join((resultado.stdout + resultado.stderr).splitlines()[-20:])
-                raise ErrorDdlBetterAuth(f"la CLI de Better Auth terminó con {resultado.returncode} y no dejó el DDL:\n{cola}")
+                raise ErrorDdlBetterAuth(f"el guion de Better Auth terminó con {resultado.returncode} y no dejó el DDL:\n{cola}")
             return normalizar_ddl(salida.read_text(encoding="utf-8"))
     finally:
         borrar_base(url_admin, base)

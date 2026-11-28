@@ -18,9 +18,12 @@ TABLAS = {
     "organization", "rateLimit", "session", "twoFactor", "user", "verification",
 }  # fmt: skip
 SUFIJO_ESQUEMA_VIGENTE = "_esquema_mfa.sql"
-"""El DDL que la CLI genera hoy sobre `esquema.ts` es `better_auth_<versión del lock>_esquema_mfa.sql`: `c8d41f6a0e92`,
-la 2FA de `b3d5f7a9c1e4` y `segundo_factor_verificado_en` de `d5f7b9c1e3a4`. La versión sale del lock: si se actualiza better-auth
-sin fijar el DDL nuevo, la prueba falla en vez de comparar contra el archivo viejo."""
+"""El DDL vigente de `esquema.ts` es `better_auth_<versión del lock>_esquema_mfa.sql`: `c8d41f6a0e92`, la 2FA de `b3d5f7a9c1e4` y
+`segundo_factor_verificado_en` de `d5f7b9c1e3a4`. La versión sale del lock: si se actualiza better-auth sin fijar el DDL nuevo, la
+prueba falla en vez de comparar contra el archivo viejo."""
+INDICE_REDUNDANTE = 'create unique index "organization_slug_uidx" on "organization" ("slug");\n\n'
+"""Lo emitía `@better-auth/cli` 1.4.22 y lo instaló `c8d41f6a0e92`; `getMigrations` de 1.7.10 no lo emite (`slug` ya es
+`unique`)."""
 TS = "timestamp with time zone"
 REVISION_ANTERIOR = "9c4e2a7f1b53"
 
@@ -147,13 +150,16 @@ def test_esquema_better_auth_de_la_version_fijada() -> None:
     assert (RUTA_DATOS_MIGRACIONES / archivo).is_file()
     assert archivo in ultima_revision_de_better_auth(RUTA_MIGRACIONES).read_text(encoding="utf-8")
     web = (RAIZ_REPO / "apps/web/package.json").read_text(encoding="utf-8")
-    for paquete in ("better-auth", "pg", "@better-auth/cli", "@types/pg"):
+    for paquete in ("better-auth", "pg", "@types/pg"):
         assert re.search(rf'"{re.escape(paquete)}": "\d+\.\d+\.\d+"', web), paquete  # versión exacta, sin ^ ni ~
+    # El DDL sale de `getMigrations` de la `better-auth` de la web: la CLI traía su propia copia 1.4.22, con avisos críticos.
+    assert "@better-auth/cli" not in web
+    assert '"node_modules/@better-auth/cli"' not in (RAIZ_REPO / "package-lock.json").read_text(encoding="utf-8")
 
 
 @pytest.mark.criterio("RF-BD-027.CA8")
 def test_la_unica_diferencia_conocida_con_get_migrations_es_un_indice_redundante() -> None:
-    """La CLI emite `organization_slug_uidx` y `getMigrations` no; `slug` ya es `unique`, así que no cambia nada."""
+    """La CLI emitía `organization_slug_uidx` y `getMigrations` no; `slug` ya es `unique`, así que no cambia nada."""
     version = version_en_package_lock(RAIZ_REPO / "package-lock.json", "better-auth")
     fijado = (RUTA_DATOS_MIGRACIONES / f"better_auth_{version}_esquema.sql").read_text(encoding="utf-8")
     assert fijado.count('create unique index "organization_slug_uidx" on "organization" ("slug")') == 1
@@ -166,10 +172,11 @@ def test_la_unica_diferencia_conocida_con_get_migrations_es_un_indice_redundante
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-027.CA8", "RF-BD-026.CA1")
-def test_el_ddl_fijado_es_el_que_genera_la_cli(conexion_admin) -> None:
+def test_el_ddl_fijado_es_el_que_genera_get_migrations(conexion_admin) -> None:
     version = version_en_package_lock(RAIZ_REPO / "package-lock.json", "better-auth")
     fijado = (RUTA_DATOS_MIGRACIONES / f"better_auth_{version}{SUFIJO_ESQUEMA_VIGENTE}").read_text(encoding="utf-8")
-    assert generar_ddl(os.environ["BD_ADMIN_URL"]) == fijado
+    assert fijado.count(INDICE_REDUNDANTE) == 1
+    assert generar_ddl(os.environ["BD_ADMIN_URL"]) == fijado.replace(INDICE_REDUNDANTE, "")
     assert len(re.findall(r"create table", fijado, flags=re.IGNORECASE)) == 10  # TABLAS menos bloqueo_ingreso
     # La revisión base no cambia: la 2FA llega como diferencia en b3d5f7a9c1e4.
     base = (RUTA_DATOS_MIGRACIONES / f"better_auth_{version}_esquema.sql").read_text(encoding="utf-8")
@@ -195,13 +202,22 @@ def test_ida_y_vuelta_de_la_revision_de_better_auth(base_vacia) -> None:
         ).fetchone() == (len(TABLAS),)
 
 
-_PROPIA_DE_BETTER_AUTH = re.compile(r"(better-auth|@better-auth/cli)\s+migrate|runMigrations|getMigrations")
+_PROPIA_DE_BETTER_AUTH = re.compile(r"(better-auth|@better-auth/cli|\bauth)\s+migrate|runMigrations|getMigrations")
+_EJECUTA_LA_MIGRACION = re.compile(r"(better-auth|@better-auth/cli|\bauth)\s+migrate|runMigrations")
 _NO_ES_CODIGO_DE_PRODUCCION = ("test_better_auth.py", ".test.ts", "node_modules", "package-lock.json")
+GUION_DEL_DDL = RAIZ_REPO / "apps/web/scripts/ddl-better-auth.mjs"
+"""El único archivo que llama a `getMigrations`, y solo para compilar el DDL contra una base vacía y desechable."""
 
 
 @pytest.mark.criterio("RF-BD-026.CA1")
 def test_la_migracion_propia_de_better_auth_no_corre() -> None:
-    raices = [RAIZ_REPO / "apps/web/src", RAIZ_REPO / "apps/api/src", RAIZ_REPO / "infra", RAIZ_REPO / ".github"]
+    texto_del_guion = GUION_DEL_DDL.read_text(encoding="utf-8")
+    assert "compileMigrations" in texto_del_guion
+    assert not _EJECUTA_LA_MIGRACION.search(texto_del_guion)
+    raices = [
+        RAIZ_REPO / "apps/web/src", RAIZ_REPO / "apps/web/scripts", RAIZ_REPO / "apps/api/src", RAIZ_REPO / "infra",
+        RAIZ_REPO / ".github",
+    ]  # fmt: skip
     fuentes = [RAIZ_REPO / "apps/web/package.json", RAIZ_REPO / "package.json"]
     for raiz in raices:
         fuentes.extend(
@@ -211,6 +227,7 @@ def test_la_migracion_propia_de_better_auth_no_corre() -> None:
         str(p.relative_to(RAIZ_REPO))
         for p in fuentes
         if not any(marca in str(p) for marca in _NO_ES_CODIGO_DE_PRODUCCION)
+        and p != GUION_DEL_DDL
         and _PROPIA_DE_BETTER_AUTH.search(p.read_text(encoding="utf-8"))
     ]
     assert hallazgos == []

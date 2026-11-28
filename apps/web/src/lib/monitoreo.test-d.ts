@@ -20,3 +20,21 @@ test("RF-OPS-003.CA2 · tsc revisa las claves de las opciones y de dataCollectio
   // @ts-expect-error `tracesSampleRate` es un número
   opciones.tracesSampleRate = "1";
 });
+
+test("RF-OPS-003.CA2 · las categorías de dataCollection son las que revisa la web; una nueva del SDK obliga a decidir", () => {
+  type Categorias = keyof NonNullable<NonNullable<Parameters<typeof init>[0]>["dataCollection"]>;
+  expectTypeOf<Categorias>().toEqualTypeOf<
+    | "userInfo"
+    | "cookies"
+    | "httpHeaders"
+    | "httpBodies"
+    | "urlQueryParams"
+    | "graphQL"
+    | "genAI"
+    | "mcp"
+    | "databaseQueryData"
+    | "queues"
+    | "stackFrameVariables"
+    | "frameContextLines"
+  >();
+});

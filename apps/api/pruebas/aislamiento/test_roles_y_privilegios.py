@@ -395,9 +395,9 @@ def test_objetos_en_public_ignora_extensiones(conexion_desechable) -> None:
 @pytest.mark.criterio("RF-PRU-001.CA5", "RF-BD-007.CA1", "RF-SEG-004.CA4")
 def test_funciones_definer_son_exactamente_las_de_07_menos_pendientes(conexion_migrada) -> None:
     esperadas = funciones_puerta(RUTA_07) - FUNCIONES_PENDIENTES.keys()
-    assert (
-        len(esperadas) == 29
-    )  # + los dos disparadores de la baja (`b7d9f1a3c5e8`) y las tres del borrado de una empresa (`a1c4e7b0d3f6`)
+    # + los dos disparadores de la baja (`b7d9f1a3c5e8`), las tres del borrado de una empresa (`a1c4e7b0d3f6`),
+    # `app.cargas_interrumpidas` de la vigilancia (`d9f2b4c6a8e1`) y la de los correos rebotados (`d9f1b3c5e7a2`).
+    assert len(esperadas) == 31
     assert funciones_definer_faltantes(conexion_migrada, esperadas) == []
     assert funciones_definer_indebidas(conexion_migrada, esperadas) == []
 

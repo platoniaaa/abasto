@@ -439,6 +439,24 @@ def _todas() -> dict[str, Plantilla]:
             externo=True,
         ),
         _plantilla(
+            "oc_anulada",
+            "Orden de compra N° {numero} anulada · {empresa}",
+            ("proveedor", "numero", "empresa", "sucursal", "firmante", "correo_firmante"),
+            "Hola, {proveedor}:\n\nTe avisamos que {empresa} anuló la orden de compra N° {numero}, que te enviamos para "
+            "despachar a {sucursal}.\n\nPor favor no la despaches. Si ya la preparaste o tienes dudas, responde este correo.\n\n"
+            "{firmante}\n{correo_firmante}\n\n--\nEste correo lo envió {empresa} con Abasto.\n",
+            "Orden de compra N° {numero} anulada",
+            [
+                "Hola, {proveedor}:",
+                "Te avisamos que {empresa} anuló la orden de compra N° {numero}, que te enviamos para despachar a {sucursal}.",
+                "Por favor no la despaches. Si ya la preparaste o tienes dudas, responde este correo.",
+                "{firmante} · {correo_firmante}",
+            ],
+            None,
+            "Este correo lo envió {empresa} con Abasto.",
+            externo=True,
+        ),
+        _plantilla(
             "contratacion",
             "[Abasto] {titulo}: {empresa}",
             ("titulo", "empresa", "detalle"),
@@ -591,6 +609,40 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
                 "Todavía no registramos el pago del plan {plan} de {empresa} por {monto} (referencia {referencia}). "
                 "Vence el {vence}.",
                 "Si ya pagaste, envía el comprobante a {correo_comprobante} y lo revisamos.",
+            ],
+            ("Ver los datos para transferir", "enlace"),
+        ),
+        _plantilla(
+            "cobro_emitido",
+            "Tu cobro de {mes} en Abasto: {monto}",
+            ("nombre", "empresa", "plan", "mes", "monto", "referencia", "vence", "correo_comprobante", "enlace"),
+            "Hola {nombre}:\n\nEste es el cobro de {mes} del plan {plan} de {empresa}: {monto} (referencia {referencia}). "
+            "Paga por transferencia antes del {vence}.\n\n"
+            "Cuando pagues, envía el comprobante a {correo_comprobante}. Los datos para transferir están aquí: {enlace}" + firma,
+            "Tu cobro del mes",
+            [
+                "Hola {nombre}:",
+                "Este es el cobro de {mes} del plan {plan} de {empresa}: <strong>{monto}</strong> (referencia {referencia}).",
+                "Paga por transferencia antes del {vence}. Cuando pagues, envía el comprobante a {correo_comprobante}.",
+            ],
+            ("Ver los datos para transferir", "enlace"),
+            vista_previa="El monto del mes y la fecha para pagar.",
+        ),
+        _plantilla(
+            "cobro_atrasado",
+            "Tu pago de {mes} en Abasto está atrasado",
+            ("nombre", "empresa", "mes", "monto", "referencia", "vence", "dias_atraso", "correo_comprobante", "enlace"),
+            "Hola {nombre}:\n\nTodavía no registramos el pago de {mes} de {empresa} por {monto} (referencia {referencia}). "
+            "Venció el {vence} y lleva {dias_atraso} de atraso.\n\n"
+            "Tus datos están a salvo y puedes seguir usando Abasto. Si ya pagaste, envía el comprobante a {correo_comprobante} "
+            "y lo revisamos. Los datos para transferir están aquí: {enlace}" + firma,
+            "Tu pago está atrasado",
+            [
+                "Hola {nombre}:",
+                "Todavía no registramos el pago de {mes} de {empresa} por <strong>{monto}</strong> (referencia {referencia}). "
+                "Venció el {vence} y lleva {dias_atraso} de atraso.",
+                "Tus datos están a salvo y puedes seguir usando Abasto. Si ya pagaste, envía el comprobante a "
+                "{correo_comprobante} y lo revisamos.",
             ],
             ("Ver los datos para transferir", "enlace"),
         ),

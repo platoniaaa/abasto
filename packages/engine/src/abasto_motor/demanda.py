@@ -317,13 +317,26 @@ class MediaSigma:
 
 
 def media_y_sigma(
-    demanda: Demanda, clase_frecuencia: str, h_medio: float, p: ParametrosDemanda = PARAMETROS_DEMANDA
+    demanda: Demanda,
+    clase_frecuencia: str,
+    h_medio: float,
+    p: ParametrosDemanda = PARAMETROS_DEMANDA,
+    *,
+    reemplazos: Mapping[tuple[int, int], float] | None = None,
 ) -> MediaSigma:
-    """DD y σ_m (RF-MOT-037). La ventana de media depende de la clase de frecuencia; la de σ es siempre de 12 meses."""
+    """DD y σ_m (RF-MOT-037). La ventana de media depende de la clase de frecuencia; la de σ es siempre de 12 meses.
+
+    `reemplazos`: (año, mes) → DD_m con que cuenta ese mes (los meses fuertes sin su alza, `temporada_alta`).
+    """
+    otros = reemplazos or {}
+
+    def dd_mes(m: MesDemanda) -> float | None:
+        return otros.get((m.anio, m.mes), m.dd) if m.dd is not None else None
+
     n_media = p.ventana_media_ab_meses if clase_frecuencia in ("F-A", "F-B") else p.ventana_cd_meses
-    media = [m.dd for m in demanda.ultimos(n_media) if m.dd is not None]
+    media = [x for m in demanda.ultimos(n_media) if (x := dd_mes(m)) is not None]
     dd = statistics.fmean(media) if media else 0.0
-    para_sigma = [m.dd for m in demanda.ultimos(p.ventana_sigma_meses) if m.dd is not None and not m.censurado]
+    para_sigma = [x for m in demanda.ultimos(p.ventana_sigma_meses) if (x := dd_mes(m)) is not None and not m.censurado]
     if len(para_sigma) < 2:
         return MediaSigma(dd, 0.0, len(media), len(para_sigma), True)
     return MediaSigma(dd, h_medio * statistics.stdev(para_sigma), len(media), len(para_sigma), False)

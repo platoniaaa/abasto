@@ -34,6 +34,7 @@ const LISTO: Record<string, string> = {
   descartar: "Solicitud descartada.",
   confirmar_transferencia: "Transferencia confirmada. Le avisamos al cliente.",
   corregir_transferencia: "Monto guardado. El correo a los Administradores está en camino.",
+  anular_transferencia: "Transferencia anulada. Quedó en la auditoría con su motivo.",
 };
 
 /** Avanza una solicitud: agendar, integrar, activar o descartar (01 RF-ADM-011 y RF-ADM-012). */
@@ -49,6 +50,7 @@ export async function avanzarSolicitud(id: string, revision: number, paso: strin
       limite_usuarios: entero(datos, "limite_usuarios"),
       motivo: texto(datos, "motivo"),
     };
+  if (paso === "anular_transferencia") cuerpo = { motivo: texto(datos, "motivo") ?? "" };
   if (paso === "corregir_transferencia") {
     await exigirCodigo(datos, destino);
     cuerpo = {
@@ -211,6 +213,16 @@ export async function suspenderEmpresa(empresaId: string, revision: number, dato
 export async function reactivarEmpresa(empresaId: string, revision: number) {
   const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/reactivar`, { metodo: "POST", revision, idempotencia: randomUUID() });
   volver(`/plataforma/empresas/${empresaId}`, r, "Empresa reactivada.");
+}
+
+/** Reanudar el envío de OC por correo pausado por rebotes o quejas (04 RF-COM-024.CA5; 01 RF-ADM-030.CA2), auditado. */
+export async function reanudarCorreoOc(empresaId: string, datos: FormData) {
+  const r = await llamarApi(`/api/v1/plataforma/empresas/${empresaId}/reanudar_correo_oc`, {
+    metodo: "POST",
+    idempotencia: randomUUID(),
+    cuerpo: { nota: texto(datos, "nota") },
+  });
+  volver(`/plataforma/empresas/${empresaId}`, r, "Reanudaste el envío de OC por correo de la empresa.");
 }
 
 /** Programar el borrado a pedido escrito de la empresa (01 RF-ADM-021), con el código del fundador. */

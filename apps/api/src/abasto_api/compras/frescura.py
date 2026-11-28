@@ -98,9 +98,21 @@ _STOCK: Final = text(
     """
 )
 
-# `parcial`: de las filas diarias del último día, la carga más reciente es de ese mismo día (en Santiago) o anterior.
+# `parcial`: de las filas diarias del último día, la carga más reciente es de ese mismo día (en Santiago) o anterior; es
+# decir, hay filas diarias y ninguna se cargó después. Se pregunta producto por producto y se para en el primero que responde:
+# lo normal, que se haya cargado después, se sabe con el primero y no leyendo todas las ventas de ese día.
+_FILA_DIARIA_DEL_ULTIMO_DIA: Final = """EXISTS (
+        SELECT 1 FROM ultimas u
+         WHERE u.sucursal_id = m.sucursal_id AND u.fecha = m.fecha
+           AND (SELECT true FROM abasto.venta v
+                 WHERE v.sucursal_id = u.sucursal_id AND v.producto_id = u.producto_id AND v.fecha = u.fecha
+                   AND v.granularidad = 'dia' {condicion}
+                 LIMIT 1) IS NOT NULL)"""
+_CARGADA_DESPUES: Final = _FILA_DIARIA_DEL_ULTIMO_DIA.format(
+    condicion="AND (v.creado_en AT TIME ZONE 'America/Santiago')::date > m.fecha"
+)
 _VENTAS: Final = text(
-    """
+    f"""
     WITH ultimas AS (
         SELECT s.id AS sucursal_id, p.id AS producto_id, u.fecha
           FROM unnest(CAST(:sucursales AS uuid[])) AS s(id)
@@ -112,12 +124,10 @@ _VENTAS: Final = text(
         SELECT sucursal_id, max(fecha) AS fecha FROM ultimas GROUP BY sucursal_id
     )
     SELECT m.sucursal_id, m.fecha,
-           (SELECT (max(v.creado_en) AT TIME ZONE 'America/Santiago')::date <= m.fecha
-              FROM ultimas u
-              JOIN abasto.venta v ON v.sucursal_id = u.sucursal_id AND v.producto_id = u.producto_id AND v.fecha = u.fecha
-             WHERE u.sucursal_id = m.sucursal_id AND u.fecha = m.fecha AND v.granularidad = 'dia') AS parcial
+           CASE WHEN {_CARGADA_DESPUES} THEN false
+                ELSE {_FILA_DIARIA_DEL_ULTIMO_DIA.format(condicion="")} END AS parcial
       FROM maximas m
-    """
+    """  # noqa: S608 -- solo une fragmentos fijos; los datos van como parámetros
 )
 
 # Por conector y tipo: la última ejecución terminada que trajo ese tipo, la última que lo trajo completo y la última fallida
@@ -173,7 +183,7 @@ def _atraso(fecha: date | None, hoy: date, calendario: Calendario, limite: int) 
     return atraso, "atrasado" if atraso >= limite else "al_dia"
 
 
-async def _visibles(sesion: AsyncSession, pedidas: Sequence[UUID] | None) -> list[tuple[UUID, str]]:
+async def sucursales_visibles(sesion: AsyncSession, pedidas: Sequence[UUID] | None) -> list[tuple[UUID, str]]:
     """Las sucursales activas que la persona ve, o las pedidas entre ellas; una que no es suya es 404 `NO_ENCONTRADO`."""
     visibles = [(s.id, str(s.nombre)) for s in await sesion.execute(_SUCURSALES)]
     if pedidas is None:
@@ -183,10 +193,34 @@ async def _visibles(sesion: AsyncSession, pedidas: Sequence[UUID] | None) -> lis
     return [(i, nombre) for i, nombre in visibles if i in pedidas]
 
 
+async def _dias_de_aviso(sesion: AsyncSession) -> int:
+    """Desde cuántos días hábiles de atraso un dato está atrasado."""
+    vigente = (await sesion.execute(text("SELECT (app.configuracion_vigente(:c))::int"), {"c": CLAVE_DIAS_DE_AVISO})).scalar()
+    return DIAS_DE_AVISO_POR_DEFECTO if vigente is None else int(vigente)
+
+
+def _corte(hoy: date, calendario: Calendario, limite: int) -> date:
+    """La última fecha que ya está atrasada: desde ella hasta ayer faltan `limite` días hábiles."""
+    if limite <= 0:
+        return date.max
+    dia, faltan = hoy - timedelta(days=1), limite
+    while faltan:
+        faltan -= calendario.es_habil(dia)
+        dia -= timedelta(days=1)
+    return dia
+
+
+async def cortes_de_atraso(sesion: AsyncSession, hoy: date, sucursales: Sequence[UUID]) -> dict[UUID, date]:
+    """Por sucursal, la última fecha atrasada: un dato de esa fecha o anterior tiene estado `atrasado`. Es la regla del
+    encabezado dicha como una fecha, para compararla en la base."""
+    calendario = await calendarios(sesion)
+    limite = await _dias_de_aviso(sesion)
+    return {s: _corte(hoy, calendario[str(s)], limite) for s in sucursales}
+
+
 async def _por_sucursal(sesion: AsyncSession, hoy: date, visibles: Sequence[tuple[UUID, str]]) -> list[FrescuraSucursal]:
     calendario = await calendarios(sesion)
-    vigente = (await sesion.execute(text("SELECT (app.configuracion_vigente(:c))::int"), {"c": CLAVE_DIAS_DE_AVISO})).scalar()
-    limite = DIAS_DE_AVISO_POR_DEFECTO if vigente is None else int(vigente)
+    limite = await _dias_de_aviso(sesion)
     ids = {"sucursales": [i for i, _ in visibles]}
     stock = {f.sucursal_id: f for f in await sesion.execute(_STOCK, ids)}
     ventas = {f.sucursal_id: f for f in await sesion.execute(_VENTAS, ids)}
@@ -347,7 +381,7 @@ async def _sincronizaciones(sesion: AsyncSession) -> tuple[list[Sincronizacion],
 async def frescura(sesion: AsyncSession, hoy: date, sucursales: Sequence[UUID] | None) -> Frescura:
     """La fecha de los datos, las sincronizaciones y sus avisos. `sucursales`: las pedidas; `None` son todas las visibles."""
     calculada = (await sesion.execute(text("SELECT now()"))).scalar_one()
-    por_sucursal = await _por_sucursal(sesion, hoy, await _visibles(sesion, sucursales))
+    por_sucursal = await _por_sucursal(sesion, hoy, await sucursales_visibles(sesion, sucursales))
     sincronizaciones, de_sincronizacion = await _sincronizaciones(sesion)
     return Frescura(
         calculada_en=calculada,

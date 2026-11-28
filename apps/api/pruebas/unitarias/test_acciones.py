@@ -80,6 +80,27 @@ ACCIONES_DE_04 = frozenset(
         "producto_proveedor.asociado",
         "producto_proveedor.cambiado",
         "producto_proveedor.quitado",
+        # Marca de temporada del producto (bandera ESTACIONAL_CANDIDATO del motor, 27-11-2026).
+        "producto.temporada_cambiada",
+        # Crear y editar productos y proveedores desde la app (especificación del 27-11-2026).
+        "producto.creado",
+        "producto.cambiado",
+        "proveedor.creado",
+        # Cargas que resisten un reinicio (docs/superpowers/specs/2026-11-27-robustez.md §1.4).
+        "carga.interrumpida",
+        # Cobro mensual, cancelación y correos rebotados (docs/superpowers/specs/2026-11-27-cobro.md).
+        "cobro.configuracion_cambiada",
+        "cobro.creado",
+        "cobro.pagado",
+        "cobro.anulado",
+        "plan.cancelado",
+        "envio_correo.rebotado",
+        # Rebotes en la cola y en el correo de la OC (docs/superpowers/specs/2026-11-27-rebotes.md).
+        "orden_compra.correo_rebotado",
+        "orden_compra.correo_frenado",
+        "empresa.correo_oc_pausado",
+        # Temporadas y fechas especiales (decisión del fundador del 26-11-2026, spec 2026-11-27-temporadas).
+        "empresa.fechas_especiales_cambiadas",
     }
 )
 

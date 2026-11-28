@@ -65,3 +65,26 @@ test("RF-OPS-003.CA2 · el error del servidor sale sin el token de la ruta", () 
   expect(JSON.stringify(sentry.captureRequestError.mock.calls)).not.toContain("secreto");
   expect(sentry.etiquetas).toEqual({ solicitud_id: SOLICITUD });
 });
+
+test("RF-ARQ-001.CA6 · si el monitoreo no inicia, el servidor de la web sigue sin él", () => {
+  vi.stubEnv("ABASTO_AMBIENTE", "pruebas");
+  vi.stubEnv("ABASTO_VERSION", "1a2b3c4d");
+  vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", DSN);
+  const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  sentry.init.mockImplementationOnce(() => {
+    throw new TypeError("ana@ejemplo.cl");
+  });
+  expect(() => register()).not.toThrow();
+  expect(aviso).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(aviso.mock.calls)).not.toContain("ana@ejemplo.cl");
+  aviso.mockRestore();
+});
+
+test("RF-ARQ-001.CA6 · enviar un error del servidor nunca causa otro", () => {
+  sentry.captureRequestError.mockImplementationOnce(() => {
+    throw new Error("SDK caído");
+  });
+  const peticion = { path: "/", method: "GET", headers: {} };
+  const contexto = { routerKind: "App Router", routePath: "/", routeType: "render", renderSource: "server-rendering", revalidateReason: undefined } as const;
+  expect(() => onRequestError(new Error("falla"), peticion, contexto)).not.toThrow();
+});

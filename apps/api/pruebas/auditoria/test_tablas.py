@@ -78,6 +78,9 @@ COLUMNAS = {
         "creado_por": (U, True),
         "actualizado_en": (TZ, False),
         "actualizado_por": (U, True),
+        # Rebotes (d9f1b3c5e7a2): tipo y fecha del rebote.
+        "rebote_tipo": (T, True),
+        "rebotado_en": (TZ, True),
         "revision": ("integer", False),
     },
 }
@@ -101,6 +104,7 @@ INDICES = {
         "(empresa_id, entidad, entidad_id)",
         "(estado, creado_en)",
         "(proveedor_mensaje_id)",
+        "(empresa_id, destinatario, rebotado_en) WHERE (estado = 'rebotado'::text)",
         "(clave_idempotencia) WHERE (clave_idempotencia IS NOT NULL)",
     },
 }
@@ -115,11 +119,15 @@ CLAVE = "2b5f0a9e-6c1d-4e7f-9a3b-5c8d7e6f1a20"
 HASH_VACIO = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 
+# Atada a su versión (columnas exactas); la compatibilidad anterior no la corre (28-11-2026: rebotes de envio_correo).
+@pytest.mark.cabeza_propia
 @pytest.mark.parametrize("tabla", CASOS)
 def test_columnas_exactas(conexion_migrada, tabla: str) -> None:
     assert columnas_de(conexion_migrada, tabla) == COLUMNAS[tabla]
 
 
+# Atada a su versión (índices exactos); la compatibilidad anterior no la corre (28-11-2026: rebotes de envio_correo).
+@pytest.mark.cabeza_propia
 @pytest.mark.parametrize("tabla", CASOS)
 def test_indices_exactos(conexion_migrada, tabla: str) -> None:
     assert indices_de(conexion_migrada, tabla) == INDICES[tabla]

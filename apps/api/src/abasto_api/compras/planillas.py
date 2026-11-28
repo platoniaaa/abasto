@@ -258,6 +258,29 @@ def leer_si_no(valor: Any) -> bool:
     raise ValorInvalido(f"«{valor}» no es Sí ni No")
 
 
+@dataclass(frozen=True)
+class MarcaTemporada:
+    """La celda «Temporada» de la planilla de productos (spec 2026-11-27-temporadas)."""
+
+    estacional: bool
+    """Sí: se vende solo en una temporada (`es_estacional_declarado`)."""
+    meses: str | None = None
+    """Meses fuertes o fechas especiales («sep x2», «Fiestas Patrias»): se leen con el calendario de la empresa al cargar."""
+
+
+def leer_temporada(valor: Any) -> MarcaTemporada:
+    """Sí, No, o los meses fuertes de un producto que se vende todo el año. Un número es un mes (9 = septiembre)."""
+    if isinstance(valor, bool):
+        return MarcaTemporada(valor)
+    texto = leer_texto(valor)
+    clave = normalizar(texto)
+    if not clave.isdigit() and clave in _SI:
+        return MarcaTemporada(True)
+    if not clave.isdigit() and clave in _NO:
+        return MarcaTemporada(False)
+    return MarcaTemporada(False, texto)
+
+
 _ESTADOS: Final = {
     "activo": "activo",
     "descontinuado": "descontinuado",
@@ -582,6 +605,15 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             obligatorio=False,
             alias=("fraccionable", "es fraccionable", "venta fraccionada", "a granel"),
             ayuda="Sí o No: metro, kilo, litro.",
+        ),
+        Campo(
+            "temporada",
+            "Temporada",
+            leer_temporada,
+            obligatorio=False,
+            alias=("de temporada", "estacional", "es estacional", "meses fuertes", "temporada alta", "peak"),
+            ayuda="Sí si se vende solo en una temporada; o los meses en que vende más («sep x2», «Fiestas Patrias»); No para "
+            "quitarla. Si la dejas vacía, queda la que tenía.",
         ),
     ),
     "ventas": (

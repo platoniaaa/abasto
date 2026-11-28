@@ -128,6 +128,8 @@ def _cuenta(con: psycopg.Connection[Any], tabla: str) -> int:
 
 @pytest.mark.bd
 @pytest.mark.criterio("RF-BD-005.CA1", "RF-SEG-001.CA3", "RF-SEG-001.CA4")
+# Atada a su versión (patrón RLS de su 07); la compatibilidad anterior no la corre (28-11-2026: c8e1a3f5b7d9).
+@pytest.mark.cabeza_propia
 @pytest.mark.parametrize("tabla", TABLAS_T)
 def test_politicas_del_patron_como_en_07(conexion_desechable, tabla: str) -> None:
     patron, referencia = patron_rls_07(RUTA_07), f"ref_{tabla}"

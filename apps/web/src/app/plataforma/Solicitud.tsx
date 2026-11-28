@@ -12,6 +12,8 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
   const corregible = s.estado === "activo" && !s.transferencia_confirmada_en && (s.transferencia_pendiente || (!conEmpresa && Boolean(s.condiciones?.transferencia_quitada_en)));
   const corregir = s.transferencia_pendiente ? "Corregir el monto" : "Volver a pedir la transferencia";
   const abierta = ["solicitada", "llamada_agendada", "integrando"].includes(s.estado);
+  // El cliente canceló con la primera transferencia sin confirmar: esa deuda no se pierde (docs/superpowers/specs/2026-11-27-cobro.md §3).
+  const cancelada = s.estado === "cancelada";
   return (
     <article className="ficha-solicitud" aria-label={`Solicitud de ${s.empresa}`}>
       <p className="sin-margen">
@@ -46,10 +48,22 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
       {s.transferencia_pendiente && (
         <form action={paso("confirmar_transferencia")}>
           <p className="sec sin-margen">
-            Plan activo; transferencia por confirmar antes del {fecha(s.transferencia_confirmar_antes_de)}: {s.transferencia_monto}.
+            {cancelada ? "El cliente canceló y volvió a Gratis sin que confirmaras su transferencia" : "Plan activo; transferencia por confirmar"} antes del{" "}
+            {fecha(s.transferencia_confirmar_antes_de)}: {s.transferencia_monto}.{cancelada ? " Si el pago llega, confírmalo; si no, anúlala." : ""}
           </p>
           <button className="btn peq" type="submit">
             Confirmar transferencia
+          </button>
+        </form>
+      )}
+      {cancelada && s.transferencia_pendiente && (
+        <form action={paso("anular_transferencia")} aria-label="Anular la transferencia">
+          <div className="campo">
+            <label htmlFor={`at-${s.id}`}>Motivo para anular la transferencia</label>
+            <input id={`at-${s.id}`} name="motivo" required minLength={3} maxLength={300} />
+          </div>
+          <button className="btn sec2 peq" type="submit">
+            Anular la transferencia
           </button>
         </form>
       )}

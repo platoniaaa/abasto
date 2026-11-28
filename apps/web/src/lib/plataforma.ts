@@ -37,6 +37,8 @@ export type EmpresaPanel = {
   soporte_alcance: string | null;
   soporte_vence_en: string | null;
   sobre_limite: boolean;
+  /** Pausa del correo de OC por rebotes o quejas (04 RF-COM-024.CA4); la quita el super-admin al reanudar. */
+  correo_oc_pausado_en?: string | null;
 };
 
 export type SolicitudPanel = {
@@ -113,6 +115,7 @@ export const ESTADO_SOLICITUD: Record<string, string> = {
   integrando: "Integrando",
   activo: "Activo",
   descartada: "Descartada",
+  cancelada: "Cancelada por el cliente",
 };
 export const ESTADO_EMPRESA: Record<string, string> = { activa: "Activa", suspendida: "Suspendida", por_eliminar: "Por eliminar" };
 export const ESTADO_INTEGRACION: Record<string, string> = { pendiente: "Pendiente", en_curso: "En curso", lista: "Lista" };
@@ -144,6 +147,7 @@ export const MOTIVO_DESCARTE: Record<string, string> = {
   otro: "Otro",
 };
 export const ACCION_HISTORIA: Record<string, string> = {
+  "empresa.correo_oc_reanudado": "Reanudó el envío de OC por correo",
   "solicitud_plan.creada": "Registró una solicitud de plan Pago",
   "solicitud_plan.estado_cambiado": "Avanzó la solicitud de plan Pago",
   "plan_asignado.creado": "Activó un plan",
@@ -162,5 +166,16 @@ export function haceDias(iso: string | null): string {
   if (!iso) return "sin actividad";
   const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
   return dias <= 0 ? "hoy" : dias === 1 ? "hace 1 día" : `hace ${dias} días`;
+}
+/** "hace 8 s", "hace 12 min", "hace 3 h" o "hace 2 días", contado desde `ahora`; "nunca" sin fecha. */
+export function hace(iso: string | null | undefined, ahora: number = Date.now()): string {
+  if (!iso) return "nunca";
+  const segundos = Math.max(0, Math.round((ahora - new Date(iso).getTime()) / 1000));
+  if (segundos < 60) return `hace ${segundos} s`;
+  const minutos = Math.floor(segundos / 60);
+  if (minutos < 60) return `hace ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 48) return `hace ${horas} h`;
+  return `hace ${Math.floor(horas / 24)} días`;
 }
 export const plan = (codigo: string | null) => NOMBRE_PLAN[codigo ?? "gratis"] ?? codigo ?? "Gratis";

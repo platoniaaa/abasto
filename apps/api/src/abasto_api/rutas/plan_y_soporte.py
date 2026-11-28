@@ -23,8 +23,8 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.piloto import detalle_de_solicitud, titulo_de_solicitud
-from abasto_api.planes import plan_efectivo, planes_elegibles, resumen_c6
-from abasto_api.plataforma import correos, correos_reunion, de_la_empresa, precios
+from abasto_api.planes import PLANES_ELEGIBLES, plan_efectivo, planes_elegibles, resumen_c6
+from abasto_api.plataforma import cobro, correos, correos_reunion, de_la_empresa, precios
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.trabajos.correos_ciclo import (
     CORREO_COMPROBANTE,
@@ -112,6 +112,7 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         puede = await de_la_empresa.puede_pedir_pago(sesion)
         catalogo = await planes_elegibles(sesion)
         condiciones = await precios.vigentes(sesion)
+        cobro_mensual = cobro.resumen(await cobro.pendientes(sesion, cobro.hoy_en_santiago()))
     abierta = next((s for s in solicitudes if s["estado"] in ("solicitada", "llamada_agendada", "integrando")), None)
     pendiente = next(
         (
@@ -141,6 +142,15 @@ async def ver_plan(solicitud: Request) -> dict[str, Any]:
         "transferencia_monto": monto_primer_pago(pendiente["condiciones"], pendiente["periodicidad"]) if pendiente else None,
         "transferencia_referencia": referencia_de(pendiente["id"]) if pendiente else None,
         "transferencia_comprobante": CORREO_COMPROBANTE if pendiente else None,
+        # Cobro mensual (spec 2026-11-27-cobro): nulo con el cobro apagado y sin nada pendiente.
+        "cobro_mensual": None
+        if cobro_mensual is None
+        else {
+            **cobro_mensual,
+            "transferencia_datos": condiciones["transferencia_datos"],
+            "correo_comprobante": CORREO_COMPROBANTE,
+        },
+        "puede_cancelar": efectivo.codigo_asignado in PLANES_ELEGIBLES,
     }
 
 

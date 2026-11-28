@@ -219,11 +219,13 @@ CREATE POLICY t_soporte_borra ON abasto.t AS RESTRICTIVE
 Variantes que se agregan según §3.3.5:
 
 ```sql
--- S: alcance por sucursal (columna sucursal_id; en traslados, origen o destino)
+-- S: alcance por sucursal (columna sucursal_id; en traslados, origen o destino). Desde la revisión c8e1a3f5b7d9 (27-11-2026)
+-- va con dos funciones sin argumentos en subconsultas escalares, que se evalúan una vez por consulta y no por fila; ve
+-- exactamente lo mismo que app.sucursal_permitida(sucursal_id).
 CREATE POLICY t_sucursal ON abasto.t AS RESTRICTIVE
   FOR ALL TO abasto_api, abasto_worker
-  USING (app.sucursal_permitida(sucursal_id))
-  WITH CHECK (app.sucursal_permitida(sucursal_id));
+  USING ((SELECT app.todas_las_sucursales()) OR sucursal_id = ANY (coalesce((SELECT app.sucursales_del_contexto()), '{}'::uuid[])))
+  WITH CHECK ((SELECT app.todas_las_sucursales()) OR sucursal_id = ANY (coalesce((SELECT app.sucursales_del_contexto()), '{}'::uuid[])));
 
 -- H: la fila hija es visible solo si su padre es visible (el EXISTS respeta la RLS del padre)
 CREATE POLICY t_padre ON abasto.t AS RESTRICTIVE
@@ -333,6 +335,7 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.resolver_acceso_soporte(p_acceso_id uuid, p_usuario_id uuid)` | Modo soporte del super-admin | `empresa_id`, `alcance`, `vence_en` | `abasto_api` |
 | `app.preferencias_correo(p_evento text, p_usuario_ids uuid[])` | Calcular `notificacion.requiere_correo` | `usuario_id`, `por_correo` de `preferencia_aviso`, solo de usuarios con membresía `activa` en `app.empresa_actual()` (o super-admins, en contexto de plataforma) | `abasto_api`, `abasto_worker` |
 | `app.agenda_ocupados(p_desde timestamptz, p_hasta timestamptz)` | Horarios libres de la reunión de puesta en marcha (01 RF-PLAT-074.CA2) | Solo los rangos `tstzrange` ocupados entre los dos instantes: el `bloqueo` de las reuniones `agendada` de todas las empresas y los días de `agenda_bloqueo` en hora de Santiago; nunca empresa, persona ni motivo | `abasto_api` |
+| `app.registrar_rebote_correo(p_proveedor_mensaje_id text, p_tipo text)` | Webhook firmado del proveedor de correo: rebote o queja (06 RF-ARQ-010.CA5; spec 2026-11-27-cobro) | Pasa a `rebotado` el `envio_correo` `enviado` con ese id del proveedor, con `rebote_tipo` (`rebote`, `queja`) y `rebotado_en`, una sola vez; devuelve su `id` y `empresa_id` para auditar. No lee ni devuelve la dirección | `abasto_api` |
 | `app.auditoria_soporte_resumen(p_desde timestamptz, p_hasta timestamptz, p_empresa_id uuid)` | Auditoría de plataforma (01 RF-ADM-050) | Aborta si no es contexto de plataforma. Devuelve solo `instante`, `empresa_id`, `acceso_soporte_id`, `actor_tipo`, `accion`, `entidad` y `entidad_id` de las filas con `empresa_id` no nulo hechas por el super-admin o con una acción de 01 §7.1 (planes, solicitudes, suspensiones, borrados, accesos y sesiones de soporte, 2FA); nunca `antes`, `despues` ni `detalle` | `abasto_api` |
 | `app.empresas_para_mantencion()` | Tareas diaria y de reconciliación | `empresa_id`, `estado` de empresas no `eliminada` | `abasto_worker` |
 | `app.purgar_idempotencia()` | Tarea periódica | Borra `clave_idempotencia` con `vence_en < now()`; devuelve el número de filas | `abasto_worker` |
@@ -355,6 +358,7 @@ Dueño: `abasto_puerta` (RF-BD-003.CA2). Todas con `SET search_path = ''`.
 | `app.canal_vinculos_de_destino(p_canal text, p_destino_hash text)` | No vincular un número que ya es de otra persona y desvincular con «salir» en todas sus empresas (B10, revisión `d2e4f6a8b0c3`) | `empresa_id` y `usuario_id` de los `canal_persona` verificados con ese destino y membresía `activa` | `abasto_api` |
 | `app.registrar_respaldo(p_tipo text, p_estado text, p_iniciado_en timestamptz, p_terminado_en timestamptz, p_tamano_bytes bigint, p_sha256 text, p_ubicacion text, p_detalle jsonb)` | Cron de respaldo (06 RF-OPS-007.CA6 y CA7) | Inserta `respaldo_ejecucion`; si falló, abre o suma `respaldo_fallido` (plataforma); un `dump_bd` exitoso la cierra | `abasto_worker` |
 | `app.revisar_respaldo_ausente(p_horas integer)` | Trabajador (06 RF-OPS-007.CA7) | Abre `respaldo_fallido` si no hay un `dump_bd` exitoso en `p_horas`; devuelve si la abrió | `abasto_worker` |
+| `app.cargas_interrumpidas(p_minutos integer)` | Vigilancia del trabajador (robustez, 27-11-2026) | `empresa_id` e `id` de hasta 200 `carga_previa` en `analizando` o `confirmando` sin cambios en `p_minutos` minutos; no lee contenido ni bloquea | `abasto_worker` |
 | `app.espejo_usuario()` | Trigger sobre `better_auth."user"` | Crea o actualiza `abasto.usuario` (RF-BD-026) | (trigger) |
 | `app.espejo_organizacion()` | Trigger sobre `abasto.empresa` | Crea o actualiza `better_auth.organization` | (trigger) |
 | `app.espejo_miembro()` | Trigger sobre `abasto.membresia` | Crea, actualiza o borra `better_auth.member` | (trigger) |
@@ -775,7 +779,7 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
-| `estado` | `text` | no | Enum 00 §6.5: `solicitada`, `llamada_agendada`, `integrando`, `activo`, `descartada`. Único parcial `(empresa_id) WHERE estado IN ('solicitada','llamada_agendada','integrando')` |
+| `estado` | `text` | no | Enum 00 §6.5: `solicitada`, `llamada_agendada`, `integrando`, `activo`, `descartada`, `cancelada`. Único parcial `(empresa_id) WHERE estado IN ('solicitada','llamada_agendada','integrando')` |
 | `origen` | `text` | no | Enum: `desde_abasto`, `contacto_directo` |
 | `contacto_nombre` | `text` | no | Dato personal |
 | `contacto_correo` | `correo` | no | Dato personal |
@@ -789,6 +793,9 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | `transferencia_confirmar_antes_de` | `timestamptz` | sí | En «1 sucursal»: hasta cuándo tiene el fundador para confirmar la transferencia |
 | `transferencia_confirmada_en` | `timestamptz` | sí | |
 | `transferencia_confirmada_por` | `uuid` | sí | FK `usuario` |
+| `cancelada_en` | `timestamptz` | sí | CHECK `(estado = 'cancelada') = (cancelada_en IS NOT NULL)`. El cliente canceló su plan (spec 2026-11-27-cobro, §3) |
+| `cancelada_por` | `uuid` | sí | FK `usuario` |
+| `motivo_cancelacion` | `text` | sí | Hasta 500 caracteres, el que escribió el cliente |
 | `notas` | `text` | sí | Nota interna del super-admin (la API no la devuelve a la empresa) |
 | `motivo_descarte` | `text` | sí | Enum 00 §5.1: `no_responde`, `no_califica`, `precio`, `prefiere_gratis`, `retirada_por_cliente`, `otro`. CHECK: no nulo si `estado = 'descartada'` |
 | `motivo_descarte_texto` | `text` | sí | CHECK: no nulo si `motivo_descarte = 'otro'` (01 RF-ADM-011.CA5) |
@@ -841,7 +848,7 @@ Un cambio de límites, funciones o precio es siempre una fila nueva con `vigente
 | Columna | Tipo | Nulo | Regla |
 |---|---|---|---|
 | `empresa_id` | `uuid` | sí | FK `empresa`; nulo en alertas de toda la plataforma. Defecto `app.empresa_actual()`, para que el trabajador cree la alerta de su empresa sin nombrarla (RF-BD-006.CA4; plan B1, Tarea 3, decisión 3e) |
-| `tipo` | `text` | no | Enum 00 §5.1: `sin_carga`, `corrida_fallida`, `tope_ia`, `limite_alcanzado`, `borrado_solicitado`, `borrado_fallido` (01); `feriados_faltantes` (02); `precio_ia_faltante` (05); `cola_atrasada`, `respaldo_fallido`, `disco_alto`, `ia_sin_saldo`, `gasto_ia_alto` (06); `correo_oc_pausado` (04 RF-COM-024.CA4; plan B1, Tarea 3, decisión 3e); `conector_fallido` [E2] y `pago_fallido` [E4] los agrega la migración de su etapa. Único parcial `(empresa_id, tipo) NULLS NOT DISTINCT WHERE estado = 'abierta'`, para que tampoco se dupliquen las alertas de toda la plataforma |
+| `tipo` | `text` | no | Enum 00 §5.1: `sin_carga`, `corrida_fallida`, `tope_ia`, `limite_alcanzado`, `borrado_solicitado`, `borrado_fallido` (01); `feriados_faltantes` (02); `precio_ia_faltante` (05); `cola_atrasada`, `respaldo_fallido`, `disco_alto`, `ia_sin_saldo`, `gasto_ia_alto` (06); `correo_oc_pausado` (04 RF-COM-024.CA4; plan B1, Tarea 3, decisión 3e); `tarea_detenida` (06 RF-OPS-003.CA5 y RF-ARQ-007.CA7, sin empresa; robustez, 27-11-2026); `conector_fallido` [E2] y `pago_fallido` [E4] los agrega la migración de su etapa. Único parcial `(empresa_id, tipo) NULLS NOT DISTINCT WHERE estado = 'abierta'`, para que tampoco se dupliquen las alertas de toda la plataforma |
 | `detalle` | `jsonb` | no | Solo fechas, conteos, códigos y valores de uso y límite; nunca datos comerciales (01 RF-ADM-030.CA5) |
 | `estado` | `text` | no | Enum 00 §6.8: `abierta`, `atendida` |
 | `abierta_en` | `timestamptz` | no | Defecto `now()` |
@@ -931,6 +938,25 @@ La reunión de puesta en marcha de una contratación Premium o Corporativo (01 R
 | `reprogramada_en`, `cancelada_en` | `timestamptz` | sí | |
 | `cancelada_por` | `uuid` | sí | FK `usuario` |
 | `motivo_cancelacion` | `text` | sí | Hasta 300 caracteres |
+
+**`cobro`** · [T] [AE] · RLS: la empresa solo lee (E de lectura), Sp, Pl (fundador y trabajador escriben) · Máquina `pendiente → pagado | anulado` (00 §6.8)
+
+El cobro mensual por transferencia de un plan de pago (spec 2026-11-27-cobro; adelanto de RF-BD-042 sin proveedor de pago). Lo
+emite el trabajo diario solo si el fundador configuró un monto (`configuracion_plataforma.cobro_mensual`); si no, no hay filas.
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `plan_asignado_id` | `uuid` | no | FK `(empresa_id, plan_asignado_id)` |
+| `periodo` | `date` | no | Primer día del mes cobrado. Único parcial `uq_cobro_periodo (empresa_id, periodo) WHERE estado <> 'anulado'` |
+| `plan_codigo` | `text` | no | `una_sucursal`, `pago`, `corporativo` |
+| `monto_lista_clp` | `monto_clp` | no | ≥ 1, en pesos enteros, antes del descuento |
+| `descuento_pct` | `numeric(5,2)` | no | 0 a 100 |
+| `monto_clp` | `monto_clp` | no | ≥ 1 y ≤ `monto_lista_clp` (nunca un cobro de $0), en pesos enteros, neto (+ IVA) |
+| `vence_el` | `date` | no | ≥ `periodo` |
+| `estado` | `text` | no | `pendiente`, `pagado`, `anulado` |
+| `pagado_en`, `anulado_en` | `timestamptz` | sí | CHECK coherentes con `estado` |
+| `pagado_por`, `anulado_por` | `uuid` | sí | FK `usuario` |
+| `motivo_anulacion` | `text` | sí | 3 a 300 caracteres; obligatorio si `anulado` |
 
 #### 3.4.2 Maestros
 
@@ -1216,6 +1242,8 @@ Carga en dos pasos del prototipo (02 RF-DAT-040 a RF-DAT-046): el archivo espera
 | `analisis` | `jsonb` | sí | Último análisis sin las filas: hojas, columnas con origen, limpieza, duplicados, errores, vista previa |
 | `resultado` | `jsonb` | sí | Lo que dejó la confirmación |
 | `mensaje_error` | `text` | sí | Por qué no se pudo leer |
+| `intento` | `integer` | no | ≥ 0, defecto 0; sube al entrar a `analizando` o `confirmando`: la tarea de fondo trabaja solo en su intento (robustez, 27-11-2026) |
+| `interrumpida_en` | `timestamptz` | sí | Cuándo se dio por interrumpida porque el proceso murió a mitad del paso; la limpia el paso siguiente |
 
 **`carga_parte`** · [T] · RLS: E, Sp, H (su `carga_previa`) · [PROPUESTA, prototipo]
 
@@ -2130,8 +2158,10 @@ Tablas hijas de solo lectura en el contexto de plataforma (Ref; RLS: E, Sp, Pl-L
 | `proveedor_mensaje_id` | `text` | sí | Id del proveedor de correo |
 | `intentos` | `smallint` | no | Defecto 0 |
 | `ultimo_error` | `text` | sí | Código y texto del proveedor, sin datos personales |
+| `rebote_tipo` | `text` | sí | `rebote` o `queja`, del webhook firmado (06 RF-ARQ-010.CA5; spec 2026-11-27-cobro, §4) |
+| `rebotado_en` | `timestamptz` | sí | Cuándo llegó el rebote o la queja |
 
-Índices: `(empresa_id, entidad, entidad_id)`, `(estado, creado_en)`, `(proveedor_mensaje_id)`.
+Índices: `(empresa_id, entidad, entidad_id)`, `(estado, creado_en)`, `(proveedor_mensaje_id)`, `(empresa_id, destinatario, rebotado_en) WHERE estado = 'rebotado'`.
 
 **`respaldo_ejecucion`** · RLS: Pu · Sin `empresa_id`
 

@@ -43,12 +43,14 @@ from abasto_api.rutas import (
     canales_persona,
     canales_webhook,
     cargas,
+    cobro,
     comprador,
     compras,
     conectores,
     correos_persona,
     datos_empresa,
     empresa,
+    fechas_especiales,
     invitaciones,
     membresias,
     motor,
@@ -56,6 +58,7 @@ from abasto_api.rutas import (
     panel_fundador,
     plan_y_soporte,
     precios,
+    productos,
     proveedor_publico,
     proveedores,
     push,
@@ -291,6 +294,8 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(abastin.enrutador)
     enrutador.include_router(comprador.enrutador)
     enrutador.include_router(proveedores.enrutador)
+    enrutador.include_router(productos.enrutador)
+    enrutador.include_router(fechas_especiales.enrutador)
     enrutador.include_router(aprobacion_canal.enrutador)
     enrutador.include_router(proveedor_publico.enrutador)
     enrutador.include_router(precios.enrutador)
@@ -298,6 +303,9 @@ def crear_aplicacion(config: Configuracion | None = None, *, reloj: Callable[[],
     enrutador.include_router(enrutador_de_plataforma())
     enrutador.include_router(panel_fundador.enrutador)
     enrutador.include_router(datos_empresa.enrutador_panel)
+    enrutador.include_router(cobro.enrutador)
+    enrutador.include_router(cobro.enrutador_panel)
+    enrutador.include_router(cobro.enrutador_webhook)
     enrutador.include_router(plan_y_soporte.enrutador)
     enrutador.include_router(agenda.enrutador)
     enrutador.include_router(agenda.enrutador_panel)

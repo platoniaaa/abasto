@@ -2,7 +2,7 @@
 //
 // Este módulo solo importa tipos de Sentry: lo cargan el proxy y las pruebas, que no deben arrastrar el SDK.
 
-import type { ErrorEvent, init } from "@sentry/nextjs";
+import type { Breadcrumb, ErrorEvent, init } from "@sentry/nextjs";
 
 import type { Ambiente } from "./ambiente";
 
@@ -320,6 +320,17 @@ export function antesDeEnviarWeb(evento: ErrorEvent, pista?: unknown): ErrorEven
   return limpiarEventoWeb(etiquetarSolicitud(evento, pista));
 }
 
+/**
+ * `beforeBreadcrumb` de la web: descarta las migas de la consola (`console`) y de los clics y teclas (`ui.*`). La consola
+ * puede traer el nombre de un producto, un proveedor o una empresa, y el selector de un clic trae `aria-label`, `title` o
+ * `name`: el filtro del evento reconoce correos, RUT y teléfonos, pero no un nombre comercial (06 RF-OPS-003.CA2). Quedan
+ * las de navegación y de peticiones, que `limpiarEventoWeb` deja sin consulta ni token.
+ */
+export function migaPermitida(miga: Breadcrumb): Breadcrumb | null {
+  const categoria = miga.category ?? "";
+  return categoria === "console" || categoria === "ui" || categoria.startsWith("ui.") ? null : miga;
+}
+
 /** Origen al que el SDK envía los eventos de un DSN, que `connect-src` debe permitir. `null` si el DSN falta o no es válido. */
 export function origenDeEnvio(dsn: string | null | undefined): string | null {
   if (!dsn) return null;
@@ -361,6 +372,9 @@ export function opcionesSentryWeb(ambiente: Ambiente, dsn: string | null, versio
       urlQueryParams: false,
       graphQL: { document: false, variables: false },
       genAI: { inputs: false, outputs: false },
+      // Sentry 11.12 recoge por defecto el contenido de las peticiones y respuestas MCP; la web no tiene servidor MCP, pero
+      // si una dependencia lo instrumenta, el contenido no sale (06 RF-OPS-003.CA2).
+      mcp: { inputs: false, outputs: false },
       databaseQueryData: false,
       queues: false,
       stackFrameVariables: false,
@@ -369,6 +383,7 @@ export function opcionesSentryWeb(ambiente: Ambiente, dsn: string | null, versio
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
     beforeSend: antesDeEnviarWeb,
+    beforeBreadcrumb: migaPermitida,
     // Las trazas salen por otro camino que los errores: sin esto, la transacción y sus tramos llevarían rutas y
     // textos sin limpiar. `beforeSendSpan` cubre el modo por defecto del SDK 11 (tramos sueltos) y
     // `beforeSendTransaction` el modo estático, que arma la transacción con sus tramos adentro.

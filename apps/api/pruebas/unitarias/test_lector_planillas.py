@@ -235,3 +235,28 @@ def test_la_lectura_se_corta_en_el_tope_de_filas_y_columnas(monkeypatch: pytest.
     with pytest.raises(lector.ArchivoInvalido) as error:
         lector.abrir(_xlsx(("V", [["x"]] * 4)), "v.xlsx")
     assert error.value.codigo == "ARCHIVO_DEMASIADO_GRANDE"
+
+
+def test_excel_de_ventas_grande_se_lee_con_memoria_acotada() -> None:
+    """27.720 filas de ventas en .xlsx (~400 KB): el lector no carga el libro entero ni recorre 256 columnas por fila."""
+    import tracemalloc
+
+    filas: list[list[object]] = [["Código producto", "Fecha", "Cantidad"]]
+    for i in range(27_720):
+        filas.append([f"FER-{i % 120:03d}", f"{1 + i % 28:02d}-11-2024", 10 + i % 7])
+    contenido = _xlsx(("Ventas", filas))
+    csv_ = "\n".join(";".join(str(c) for c in fila) for fila in filas).encode("utf-8")
+    tracemalloc.start()
+    try:
+        hojas, _ = lector.abrir(contenido, "v.xlsx")
+        _, pico = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert pico < 60 * 1024 * 1024, f"pico de memoria {pico / 1e6:.0f} MB"
+    assert hojas[0].filas[0] == ("Código producto", "Fecha", "Cantidad")
+    assert len(hojas[0].filas) == len(filas)
+    assert all(len(f) == 3 for f in hojas[0].filas)
+    por_excel = lector.analizar("ventas", contenido, "v.xlsx")
+    por_csv = lector.analizar("ventas", csv_, "v.csv")
+    assert por_excel.lectura.filas == por_csv.lectura.filas
+    assert por_excel.lectura.filas

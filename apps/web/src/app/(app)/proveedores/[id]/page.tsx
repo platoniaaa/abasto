@@ -113,6 +113,9 @@ export default async function FichaProveedor({
       <form className="form-col" action={guardar}>
         <section className="tarjeta" aria-labelledby="contacto">
           <h2 id="contacto">Contacto</h2>
+          <Campo id="nombre" etiqueta="Nombre del proveedor" ayuda={`El código ${f.codigo} no se cambia: con él se reconoce en tus planillas.`}>
+            <input id="nombre" name="nombre" required maxLength={200} defaultValue={f.nombre} disabled={!editar} />
+          </Campo>
           <Campo id="contacto_nombre" etiqueta="Nombre de contacto">
             <input id="contacto_nombre" name="contacto_nombre" maxLength={120} defaultValue={f.contacto_nombre ?? ""} disabled={!editar} />
           </Campo>

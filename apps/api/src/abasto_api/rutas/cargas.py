@@ -3,7 +3,8 @@
 Todas piden `productos.editar`; una carga de proveedores pide además `proveedores.editar` (como `POST /cargas/proveedores`).
 La empresa sale de la sesión y la RLS deja ver solo sus cargas: el id de una carga de otra empresa da 404.
 Un archivo grande (`cargas_previas.es_grande`) se analiza y confirma en segundo plano: la respuesta es 202 y la web consulta
-`GET /cargas/previas/{id}` hasta que el estado deja de ser `analizando` o `confirmando`.
+`GET /cargas/previas/{id}` hasta que el estado deja de ser `analizando` o `confirmando`. Si el proceso murió a mitad, esa misma
+consulta la da por interrumpida (`interrumpida: true`, con mensaje) y la persona reintenta sin subir el archivo de nuevo.
 TODO(definitiva): las rutas de 07 son `/cargas` con `Idempotency-Key` y el archivo va directo al almacenamiento firmado.
 """
 
@@ -104,14 +105,14 @@ async def _paso(
             _exigir_tipo(identidad, (await cargas_previas.estado(sesion, carga_id))["tipo"])  # el 403 va antes que el cupo
             if (esperando := await cargas_previas.cupo_para_confirmar(sesion, carga_id)) is not None:
                 return esperando  # 200: la carga queda guardada y lista; se confirma el mes siguiente o con Premium
-        previa = await cargas_previas.pasar_a(sesion, carga_id, estado, desde, mensaje)
+        previa, intento = await cargas_previas.pasar_a(sesion, carga_id, estado, desde, mensaje)
         _exigir_tipo(identidad, previa.tipo)
         if previa.tipo == "stock":
             cargas_previas.validar_fecha_stock(cuerpo)  # al rechazar, la transacción se deshace: la carga sigue como estaba
         if not cargas_previas.es_grande(previa.tamano_bytes):
             return await paso(sesion, carga_id, cuerpo, None)
     motor = solicitud.app.state.motores.api
-    tareas.add_task(cargas_previas.en_segundo_plano, motor, identidad.contexto, paso, carga_id, cuerpo, vuelta)
+    tareas.add_task(cargas_previas.en_segundo_plano, motor, identidad.contexto, paso, carga_id, cuerpo, vuelta, intento)
     respuesta.status_code = 202
     return {"estado": estado}
 

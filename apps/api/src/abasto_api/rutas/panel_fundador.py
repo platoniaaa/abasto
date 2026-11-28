@@ -25,6 +25,7 @@ from abasto_api.autenticacion.reautenticacion import detalle_reautenticacion, ex
 from abasto_api.canales import plantillas
 from abasto_api.canales.estado import ESTADO
 from abasto_api.canales.mensajeria import AMBIENTES_SIMULADOS
+from abasto_api.compras import rebotes_oc
 from abasto_api.controles import dependencias_de_plataforma
 from abasto_api.correo.plantillas import ZONA_SANTIAGO, limpiar_linea
 from abasto_api.empresas import eliminacion
@@ -35,7 +36,7 @@ from abasto_api.esquemas.equipo import CorreoInvitado
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.planes import FILA_PLAN_ASIGNADO
-from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen
+from abasto_api.plataforma import correos, correos_reunion, panel, precios, resumen, tareas
 from abasto_api.revision_fila import comprobar_revision, exigir_if_match
 from abasto_api.rutas.canales_webhook import RUTA_WHATSAPP
 from abasto_api.trabajos.correos_ciclo import avisar_evento, referencia_de
@@ -564,6 +565,29 @@ async def confirmar_transferencia(
     )
 
 
+class AnularTransferencia(ModeloEntrada):
+    motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+@enrutador.post(
+    "/solicitudes_plan_pago/{solicitud_id}/anular_transferencia",
+    status_code=204,
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR),
+)
+async def anular_transferencia(
+    solicitud: Request,
+    solicitud_id: UUID,
+    cuerpo: AnularTransferencia,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_idem)],
+) -> None:
+    """El cliente canceló sin pagar la primera transferencia: el fundador la anula (spec 2026-11-27-cobro, §3). Auditado; no
+    se le avisa al cliente ni se borra nada."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await _revision(sesion, "solicitud_plan_pago", solicitud_id, revision)
+        await panel.anular_transferencia(sesion, solicitud_id, cuerpo.motivo.strip())
+
+
 class CorregirTransferencia(ModeloEntrada):
     precio_acordado_clp: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=0)]
     puesta_en_marcha_uf: Annotated[Decimal, Field(ge=0, le=1000, decimal_places=4)] | None = None
@@ -694,6 +718,25 @@ async def reactivar(
     )
 
 
+class ReanudarCorreoOc(ModeloEntrada):
+    """La nota que queda en la alerta atendida (opcional)."""
+
+    nota: Annotated[str, Field(max_length=300)] | None = None
+
+
+@enrutador.post(
+    "/empresas/{empresa_id}/reanudar_correo_oc",
+    status_code=204,
+    dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_EMPRESAS_SUSPENDER),
+)
+async def reanudar_correo_oc(
+    solicitud: Request, empresa_id: UUID, cuerpo: ReanudarCorreoOc, _clave: Annotated[ClaveRegistrada, Depends(_idem)]
+) -> None:
+    """«Reanudar el envío de OC por correo» desde la alerta `correo_oc_pausado` (01 RF-ADM-030.CA2; 04 RF-COM-024.CA5)."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        await rebotes_oc.reanudar(sesion, empresa_id, (cuerpo.nota or "").strip() or None)
+
+
 @enrutador.post(
     "/empresas/{empresa_id}/plan", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PLANES_GESTIONAR, reautenticar=True)
 )
@@ -742,6 +785,13 @@ async def avisos_contratacion(solicitud: Request) -> dict[str, int]:
     """Cuántas transferencias pasaron el plazo sin confirmar (el aviso del inicio del panel)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         return {"transferencias_atrasadas": await panel.transferencias_atrasadas(sesion)}
+
+
+@enrutador.get("/tareas", dependencies=dependencias_de_plataforma(Accion.PLATAFORMA_PANEL))
+async def ver_tareas(solicitud: Request) -> tareas.EstadoTareas:
+    """Tareas automáticas: el latido del trabajador, cada tarea vigilada, la alerta `tarea_detenida` y las últimas cerradas."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return await tareas.estado(sesion, str(solicitud.app.state.config.ambiente))
 
 
 # --- restablecer la segunda clave de una persona que perdió el celular (01 RF-ADM-043; 06 RF-SEG-011.CA7; B10)

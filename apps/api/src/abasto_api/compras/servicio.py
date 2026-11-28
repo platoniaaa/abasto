@@ -14,15 +14,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
-from abasto_api.compras import hilos, motor_entrada, traslados
+from abasto_api.compras import fechas_especiales, hilos, motor_entrada, transito, traslados
+from abasto_api.compras import productos as productos_temporada
 from abasto_api.compras.documentos import LineaDocumento, OrdenDocumento
-from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, TipoPlanilla, normalizar
+from abasto_api.compras.planillas import DiasPedido, ErrorFila, Lectura, MarcaTemporada, TipoPlanilla, normalizar
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.sucursales.comprobaciones import registrar_comprobacion_de_datos
 from abasto_motor.motor import calcular as calcular_motor
 from abasto_motor.red import numero as numero_motor
 from abasto_motor.reposicion import Parametros, dias_de_ventana
+from abasto_motor.temporada_alta import leer_meses
 
 MAX_ERRORES: Final = 200
 """Los errores que se devuelven; el total siempre se informa."""
@@ -259,6 +261,7 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
             lectura.errores.append(
                 ErrorFila(numero, "Proveedor", f"El proveedor {codigo} no existe. Sube primero la planilla de proveedores.")
             )
+    temporadas = await _leer_temporadas(sesion, lectura)
     if lectura.errores:
         return 0
     filas = [f for _, f in lectura.filas]
@@ -283,6 +286,7 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
     )
     await _marcas_de_producto(sesion, filas)
     ids = await _productos(sesion)
+    await _guardar_temporadas(sesion, {ids[c]: t for c, t in temporadas.items()})
     con_proveedor = [f for f in filas if f.get("proveedor") is not None]
     if con_proveedor:
         await sesion.execute(
@@ -311,6 +315,60 @@ async def _cargar_productos(sesion: AsyncSession, lectura: Lectura) -> int:
 
 
 _MARCAS: tuple[str, ...] = ("unidad", "critico", "estado", "vida_util", "fraccionable")
+
+
+async def _leer_temporadas(sesion: AsyncSession, lectura: Lectura) -> dict[str, dict[str, Any]]:
+    """Código → marca de temporada de las filas con la celda «Temporada» llena; los meses se leen con el calendario de la
+    empresa y lo que no se entiende es error de su fila (spec 2026-11-27-temporadas)."""
+    con_celda = [(n, f) for n, f in lectura.filas if f.get("temporada") is not None]
+    if not con_celda:
+        return {}
+    calendario = await fechas_especiales.vigentes(sesion)
+    salida: dict[str, dict[str, Any]] = {}
+    for numero, fila in con_celda:
+        marca: MarcaTemporada = fila["temporada"]
+        meses: tuple[int, ...] = ()
+        nombres: tuple[str, ...] = ()
+        factor: float | None = None
+        if marca.meses is not None:
+            try:
+                # Las fechas quedan por nombre: si la empresa las mueve en el calendario, el producto las sigue.
+                leida = leer_meses(marca.meses, calendario)
+                meses, nombres, factor = leida.meses, leida.fechas, leida.factor
+            except ValueError as error:
+                texto = str(error)
+                lectura.errores.append(
+                    ErrorFila(numero, "Temporada", texto[0].upper() + texto[1:] + ". También vale Sí (solo en temporada) o No.")
+                )
+                continue
+        salida[_codigo(fila["codigo_producto"])] = {
+            "es_estacional_declarado": marca.estacional,
+            "meses_alta": list(meses),
+            "fechas_alta": list(nombres),
+            "factor_alta_declarado": factor,
+        }
+    return salida
+
+
+async def _guardar_temporadas(sesion: AsyncSession, marcas: dict[UUID, dict[str, Any]]) -> None:
+    """Aplica la marca de temporada de la planilla y audita cada producto que cambia, con antes y después (02 RF-DAT-011.CA5)."""
+    if not marcas:
+        return
+    actuales = await sesion.execute(
+        text(
+            "SELECT id, es_estacional_declarado, meses_alta, fechas_alta, factor_alta_declarado FROM abasto.producto"
+            " WHERE id = ANY(CAST(:ids AS uuid[]))"
+        ),
+        {"ids": list(marcas)},
+    )
+    for actual in actuales.mappings():
+        antes, despues = productos_temporada.diferencias(actual, marcas[actual["id"]])
+        if not despues:
+            continue
+        await productos_temporada.guardar_temporada(sesion, actual["id"], marcas[actual["id"]])
+        await registrar_auditoria(
+            sesion, AccionAuditada.PRODUCTO_TEMPORADA_CAMBIADA, "producto", actual["id"], antes, despues, {"origen": "planilla"}
+        )
 
 
 async def _marcas_de_producto(sesion: AsyncSession, filas: list[dict[str, Any]]) -> None:
@@ -766,8 +824,10 @@ async def resumen_de_datos(sesion: AsyncSession) -> dict[str, Any]:
     return dict(fila._mapping)
 
 
+_DESDE_LA_FOTO: Final = "coalesce(f.fecha_datos, '-infinity'::date)"
+"""Sin foto de stock, todo lo recibido o despachado alguna vez es posterior a ella."""
 _ITEMS = text(
-    """
+    f"""
     -- Prueba de escala (docs/operacion/prueba-de-escala.md): con la RLS el planificador no sabe cuántas filas tiene la empresa
     -- (el filtro es un parámetro) y con un UNION de todas las ventas y un DISTINCT ON de todas las fotos elegía un bucle anidado
     -- que en una empresa de 10 sucursales tardaba más de 30 min. Los pares y la última foto se buscan por índice, par por par.
@@ -782,32 +842,14 @@ _ITEMS = text(
            p.costo_unitario_clp AS costo,
            -- Tránsito (04 RF-COM-023): el saldo de las OC enviadas y abiertas, más lo recibido después de la última foto de
            -- stock, que esa foto todavía no cuenta. Lo recibido antes de la foto ya está en el stock.
-           coalesce((SELECT sum(l.saldo)
-                       FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
-                      WHERE o.estado IN ('enviada', 'recepcion_parcial') AND l.producto_id = par.producto_id
-                        AND o.sucursal_destino_id = par.sucursal_id), 0)
-           + coalesce((SELECT sum(rl.cantidad)
-                         FROM abasto.recepcion r JOIN abasto.recepcion_linea rl ON rl.recepcion_id = r.id
-                        WHERE rl.producto_id = par.producto_id AND r.sucursal_id = par.sucursal_id
-                          AND r.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0)
+           {transito.ORDENES_ABIERTAS.del_par()}
+           + {transito.RECIBIDO_DE_ORDENES.del_par(_DESDE_LA_FOTO)}
            -- Traslados (00 §6.2, decisión del 18-11-2026): lo aprobado que todavía no sale y el saldo de lo enviado vienen
            -- en camino al destino, más lo recibido después de la última foto.
-           + coalesce((SELECT sum(CASE WHEN t.estado IN ('aprobado', 'en_preparacion') THEN tl.cantidad_enviada
-                                       ELSE greatest(0, tl.cantidad_enviada - tl.cantidad_recibida) END)
-                         FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
-                        WHERE t.estado IN ('aprobado', 'en_preparacion', 'enviado', 'recibido_parcial')
-                          AND tl.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id), 0)
-           + coalesce((SELECT sum(tr.cantidad)
-                         FROM abasto.traslado_recepcion tr JOIN abasto.traslado t ON t.id = tr.traslado_id
-                        WHERE tr.producto_id = par.producto_id AND t.sucursal_destino_id = par.sucursal_id
-                          AND tr.fecha_recepcion > coalesce(f.fecha_datos, '-infinity'::date)), 0) AS transito,
+           + {transito.TRASLADOS_HACIA.del_par()}
+           + {transito.RECIBIDO_DE_TRASLADOS.del_par(_DESDE_LA_FOTO)} AS transito,
            -- Y salen del origen: lo aprobado queda comprometido, y lo despachado después de la última foto todavía está en ella.
-           coalesce((SELECT sum(tl.cantidad_enviada)
-                       FROM abasto.traslado t JOIN abasto.traslado_linea tl ON tl.traslado_id = t.id
-                      WHERE tl.producto_id = par.producto_id AND t.sucursal_origen_id = par.sucursal_id
-                        AND (t.estado IN ('aprobado', 'en_preparacion')
-                             OR (t.estado IN ('enviado', 'recibido_parcial', 'recibido')
-                                 AND t.fecha_envio > coalesce(f.fecha_datos, '-infinity'::date)))), 0) AS saliente
+           {transito.SALIENTE.del_par(_DESDE_LA_FOTO)} AS saliente
       FROM pares par
       JOIN abasto.producto p ON p.id = par.producto_id AND p.eliminado_en IS NULL
       JOIN abasto.sucursal s ON s.id = par.sucursal_id AND s.activa AND s.eliminado_en IS NULL
@@ -818,7 +860,7 @@ _ITEMS = text(
       ) f ON true
       LEFT JOIN abasto.producto_proveedor pp ON pp.producto_id = p.id AND pp.es_principal AND pp.eliminado_en IS NULL
       LEFT JOIN abasto.proveedor pv ON pv.id = pp.proveedor_id AND pv.eliminado_en IS NULL
-    """
+    """  # noqa: S608 -- solo une fragmentos fijos de `transito`
 )
 _INSERTAR_RESULTADO = text(
     """
@@ -830,7 +872,7 @@ _INSERTAR_RESULTADO = text(
          clase_valor, patron_demanda, semaforo, es_referencial, paso_arbol, modo, variante, origen_politica, csl_objetivo,
          factor_seguridad, distribucion, quiebres_esperados_anio, fill_rate_estimado, sugerido_unidades_compra, factor_compra,
          unidad_compra, redondeo_aplicado, cantidad_relleno, motivos, banderas, explicacion_pasos, banda_historia,
-         historia_meses, historia_dias_corridos, semaforo_motivos, tope_aplicado, tope_unidades)
+         historia_meses, historia_dias_corridos, semaforo_motivos, tope_aplicado, tope_unidades, temporada_alta)
     VALUES (:corrida_id, :producto_id, :sucursal_id, :proveedor_id, :dd, :sigma, :plazo_dias, :stock_fisico, :transito, :posicion,
             :stock_seguridad, :punto_pedido, :nivel_objetivo, :q_bruta, :sugerido, :moq, :multiplo, :costo, :riesgo,
             :dias_para_agotar, :exceso, :motivo, CAST(:explicacion AS text[]),
@@ -839,7 +881,7 @@ _INSERTAR_RESULTADO = text(
             :factor_seguridad, :distribucion, :quiebres, :fill_rate, :sugerido_compra, :factor_compra, :unidad_compra,
             :redondeo_aplicado, :cantidad_relleno, CAST(:motivos AS text[]), CAST(:banderas AS text[]),
             CAST(:explicacion_pasos AS jsonb), :banda_historia, :historia_meses, :historia_dias,
-            CAST(:semaforo_motivos AS text[]), :tope_aplicado, :tope_unidades)
+            CAST(:semaforo_motivos AS text[]), :tope_aplicado, :tope_unidades, CAST(:temporada_alta AS jsonb))
     """
 )
 
@@ -1042,6 +1084,9 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros, *, espera
                 "semaforo_motivos": r.get("semaforo_motivos"),
                 "tope_aplicado": r.get("tope_aplicado"),
                 "tope_unidades": _d(r.get("tope_unidades")),
+                "temporada_alta": (
+                    None if not r.get("temporada_alta") else json.dumps(_json(r["temporada_alta"]), ensure_ascii=False)
+                ),
             }
         )
     await insertar_resultados(sesion, filas)
@@ -1306,15 +1351,18 @@ ESTADOS_CERRADOS: Final = ("cerrada", "cerrada_con_faltante", "anulada")
 """Las órdenes ya terminadas: las únicas que recorta el historial visible del plan gratis."""
 
 
+RECORTE_DE_ORDENES: Final = (
+    "(o.estado NOT IN ('cerrada', 'cerrada_con_faltante', 'anulada') OR coalesce(o.cerrada_en, o.actualizado_en)::date >= :desde)"
+)
+"""Qué órdenes deja ver el historial del plan desde `:desde`; la usan Órdenes de compra y la vista de Compras."""
+
+
 async def listar_ordenes(sesion: AsyncSession, desde: date | None = None) -> Sequence[Any]:
     """Las órdenes, de la más nueva a la más vieja. Con `desde` (el historial visible del plan), las cerradas o anuladas antes
     de ese día no se muestran; las abiertas se muestran siempre, aunque sean viejas. La base guarda todo."""
     if desde is None:
         return (await sesion.execute(text(_ORDENES + " ORDER BY o.numero DESC"))).all()
-    filtro = (
-        " WHERE o.estado NOT IN ('cerrada', 'cerrada_con_faltante', 'anulada') "
-        "OR coalesce(o.cerrada_en, o.actualizado_en)::date >= :desde ORDER BY o.numero DESC"
-    )
+    filtro = f" WHERE {RECORTE_DE_ORDENES} ORDER BY o.numero DESC"
     return (await sesion.execute(text(_ORDENES + filtro), {"desde": desde})).all()
 
 

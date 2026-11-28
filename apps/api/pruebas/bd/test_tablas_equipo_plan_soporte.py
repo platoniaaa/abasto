@@ -177,6 +177,8 @@ def _plataforma(base, s: SemillaAB):
 @pytest.mark.bd
 @pytest.mark.esquema_vigente
 @pytest.mark.criterio("RF-BD-010.CA1")
+# Atada a su versión (columnas de su 07); la compatibilidad anterior no la corre (28-11-2026: cobro en solicitud_plan_pago).
+@pytest.mark.cabeza_propia
 @pytest.mark.parametrize("tabla", TABLAS)
 def test_columnas_como_en_07(conexion_migrada, tabla: str) -> None:
     filas = conexion_migrada.execute(
@@ -372,6 +374,8 @@ def test_disparadores_de_las_tablas(conexion_migrada) -> None:
 @pytest.mark.bd
 @pytest.mark.esquema_vigente
 @pytest.mark.criterio("RF-BD-010.CA1")
+# Atada a su versión (estados de su 07); la compatibilidad anterior no la corre (28-11-2026: 'cancelada' del cobro).
+@pytest.mark.cabeza_propia
 def test_enumeraciones_como_los_check(conexion_migrada) -> None:
     for par, enumeracion in ENUMERACIONES.items():
         tabla, columna = par.split(".")

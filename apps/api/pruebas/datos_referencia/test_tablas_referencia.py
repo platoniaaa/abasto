@@ -121,6 +121,7 @@ def test_modelos_declaran_su_modulo() -> None:
                 "agenda_bloqueo",
                 "plantilla_whatsapp_aprobada",
                 "reunion",
+                "cobro",
                 "acceso_soporte",
                 "alerta_plataforma",
                 "cambio_correo",

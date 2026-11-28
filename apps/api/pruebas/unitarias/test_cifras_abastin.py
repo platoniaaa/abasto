@@ -1,11 +1,15 @@
 """Abasto calcula, Abastín conversa: una cifra del modelo sin respaldo en las herramientas o en la persona no le llega."""
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
+from uuid import uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api.abastin import herramientas
 from abasto_api.adaptadores.claude.conversacion import RESPUESTA_SEGURA, cifras_sin_respaldo, conversar
+from abasto_api.compras import proveedores as fichas
 
 DATOS: list[Any] = [
     {"mostradas": [{"codigo": "A1", "cantidad_a_comprar": 24.0, "valor_clp_sin_iva": 12500.0, "dias_para_agotar": 3.4}]}
@@ -55,3 +59,44 @@ async def test_conversar_reemplaza_el_texto_con_cifras_sin_respaldo(texto: str, 
     cliente = SimpleNamespace(messages=_Modelo(texto))
     respuesta = await conversar(cliente, "s", [], [{"role": "user", "content": "¿qué compro?"}], _ejecutar)
     assert respuesta.texto == esperado
+
+
+@pytest.mark.anyio
+async def test_los_id_de_ver_proveedores_no_respaldan_cifras_inventadas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """RF-ABA-002: los tramos de dígitos de 30 `proveedor_id` no cuentan como cifras de Abasto."""
+    lista = [
+        {
+            "id": uuid4(), "revision": 1, "codigo": "PV", "nombre": "Proveedor sin número", "canal_pedido": "correo",
+            "correo_pedidos": "x@proveedor.example", "whatsapp_pedidos": None, "portal_url": None, "contacto_nombre": None,
+            "contacto_telefono": None, "plazo_declarado_dias_corridos": None, "dias_pedido": None, "dias_despacho": None,
+            "cada_dias_habiles": None, "monto_minimo_clp": None, "moq_defecto": None, "multiplo_defecto": None,
+            "forma_envio": None, "costo_flete_clp": None, "es_importado": False, "monto_minimo_respondido": False,
+        }
+        for _ in range(herramientas.MAX_FILAS)
+    ]  # fmt: skip
+
+    async def da(valor: Any) -> Any:
+        return valor
+
+    monkeypatch.setattr(fichas, "todos", lambda _: da(lista))
+    monkeypatch.setattr(fichas, "optimizados", lambda _: da(None))
+    datos = [await herramientas.ejecutar(cast(AsyncSession, _Sesion()), "ver_proveedores", {})]
+    permitidas = {t for t in (str(n) for n in range(11, 10000)) if not cifras_sin_respaldo(f"Pide {t} unidades", datos, [])}
+    assert permitidas <= {str(n) for n in _cifras_legitimas(datos[0])}
+    assert cifras_sin_respaldo("Pide 45 unidades.", datos, []) == ["45"]
+    assert cifras_sin_respaldo("Pide 45 unidades.", [{"orden_id": str(uuid4()), "texto": f"id {uuid4()}"}], []) == ["45"]
+    citado = str(uuid4())
+    assert cifras_sin_respaldo(f"El id es {citado}.", [{"proveedor_id": citado}], []) == []
+
+
+def _cifras_legitimas(salida: dict[str, Any]) -> list[int]:
+    """Las cifras reales de la salida: el total, los porcentajes de ficha y los conteos de cada proveedor."""
+    numeros = [salida["total"], len(salida["proveedores"])]
+    for p in salida["proveedores"]:
+        numeros += [p["completo_pct"], p["faltan_necesarios"], len(p)]
+    return numeros
+
+
+class _Sesion:
+    async def execute(self, *_: Any, **__: Any) -> None:
+        return None

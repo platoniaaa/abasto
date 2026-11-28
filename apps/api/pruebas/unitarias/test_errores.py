@@ -102,6 +102,7 @@ def test_validacion_con_ruta_json(cliente) -> None:
         (errors.UniqueViolation, 409, "CONFLICTO_UNICIDAD"),
         (errors.ForeignKeyViolation, 422, "REFERENCIA_INVALIDA"),
         (errors.CheckViolation, 422, "VALIDACION"),
+        (errors.NumericValueOutOfRange, 422, "VALIDACION"),
         (errors.InsufficientPrivilege, 404, "NO_ENCONTRADO"),
         (errors.QueryCanceled, 503, "SERVICIO_NO_DISPONIBLE"),
         (errors.InternalError_, 500, "ERROR_INTERNO"),
@@ -110,6 +111,12 @@ def test_validacion_con_ruta_json(cliente) -> None:
 def test_traduccion_por_sqlstate(clase, estado: int, codigo: str) -> None:
     error = traducir_error_bd(clase("texto con abasto.plan"))
     assert (ESTADO_HTTP[error.codigo], error.codigo.value) == (estado, codigo)
+
+
+def test_solo_la_consulta_cancelada_dice_que_fue_por_tiempo() -> None:
+    """Las pantallas de Stock, Ventas y Compras distinguen una consulta que se pasó del tiempo de una base que no responde."""
+    assert traducir_error_bd(errors.QueryCanceled("x")).detalle == {"servicio": "base", "motivo": "tiempo"}
+    assert traducir_error_bd(errors.AdminShutdown("x")).detalle == {"servicio": "base"}
 
 
 def test_transicion_no_permitida() -> None:

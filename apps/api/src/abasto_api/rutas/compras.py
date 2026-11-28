@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from abasto_api import planes
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion, contexto_de_empresa
 from abasto_api.bd.adaptador import RolContexto
-from abasto_api.compras import ahorro, hilos, indicadores, lector, ordenes, servicio, simulacion
+from abasto_api.compras import ahorro, ahorro_medido, hilos, indicadores, lector, ordenes, servicio, simulacion
 from abasto_api.compras.documentos import orden_a_excel, orden_a_pdf
 from abasto_api.compras.planillas import ErrorFila, Lectura, TipoPlanilla, plantilla
 from abasto_api.controles import dependencias_de_empresa
@@ -28,6 +28,7 @@ from abasto_api.esquemas.tipos import ZONA_SANTIAGO
 from abasto_api.idempotencia import ClaveRegistrada, con_idempotencia
 from abasto_api.permisos import Accion
 from abasto_api.revision_fila import exigir_if_match
+from abasto_api.rutas.comprador import encolar_correo_oc
 from abasto_motor.reposicion import TEXTO_MOTIVO, Parametros
 
 enrutador = APIRouter(tags=["compras"])
@@ -280,6 +281,27 @@ class LineaEntrada(ModeloEntrada):
 
 class MotivoEntrada(ModeloEntrada):
     motivo: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+MotivoAnulacion = Literal[
+    "PROVEEDOR_SIN_STOCK",
+    "PROVEEDOR_NO_ENTREGARA",
+    "PROVEEDOR_NO_LA_TOMARA",
+    "PRODUCTO_DESCONTINUADO",
+    "YA_NO_SE_NECESITA",
+    "ERROR_DE_DIGITACION",
+    "OTRO",
+]
+
+
+class AnulacionEntrada(ModeloEntrada):
+    """Anular una OC (04 RF-COM-019): motivo del catálogo de §3.0 y, solo si la persona lo aprueba, aviso al proveedor."""
+
+    motivo: MotivoAnulacion
+    motivo_texto: Annotated[str | None, Field(max_length=300)] = None
+    """Obligatorio con `OTRO`."""
+    avisar_proveedor: bool = False
+    """Solo `true` explícito manda el correo de anulación al correo de pedidos del proveedor; por omisión no sale nada."""
 
 
 class EnvioEntrada(ModeloEntrada):
@@ -564,6 +586,30 @@ async def cerrar_con_faltante(solicitud: Request, orden_id: UUID, cuerpo: Motivo
         await ordenes.cerrar_con_faltante(sesion, orden_id, cuerpo.motivo.strip())
 
 
+_control_anular = con_idempotencia(contexto_de_empresa)
+
+
+@enrutador.post("/ordenes/{orden_id}/anular", status_code=204, dependencies=_EDITAR)
+async def anular(
+    solicitud: Request,
+    orden_id: UUID,
+    cuerpo: AnulacionEntrada,
+    revision: Annotated[int, Depends(exigir_if_match)],
+    _clave: Annotated[ClaveRegistrada, Depends(_control_anular)],
+) -> None:
+    """→ `anulada` con motivo (04 RF-COM-019). Ya enviada, solo un Administrador y sin recepciones; deja de ser tránsito.
+
+    Avisa al proveedor por correo solo con `avisar_proveedor: true` (la persona lo aprobó); si no, no sale nada.
+    """
+    identidad = _identidad(solicitud)
+    es_admin = identidad.contexto.rol is RolContexto.ADMINISTRADOR
+    pedido = ordenes.Anulacion(cuerpo.motivo, cuerpo.motivo_texto, cuerpo.avisar_proveedor)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        avisar = await ordenes.anular_por_persona(sesion, orden_id, revision, pedido, identidad.usuario_id, es_admin)
+    if avisar:
+        await encolar_correo_oc(identidad, "oc_anulada", orden_id)
+
+
 @enrutador.post(
     "/recepciones",
     status_code=201,
@@ -702,3 +748,70 @@ async def ver_ahorro(solicitud: Request, en_cache: bool = False) -> AhorroSalida
         if resultado is None:
             return AhorroSalida(**ahorro.sin_calcular())
         return AhorroSalida(**ahorro.salida(*resultado))
+
+
+# Ahorro medido (spec 2026-11-27): lo que de verdad cambió contra la línea base desde la historia
+
+
+class ParteAhorroMedido(BaseModel):
+    parte: Literal["quiebres", "inmovilizado", "costo_mantener", "horas"]
+    valor: float | None
+    """Nunca negativo; `None` si falta un dato (`falta` dice cuál)."""
+    rotulo: Literal["en el período", "una sola vez", "al año", "al mes"]
+    formula: str
+    formula_con_numeros: str
+    origen: str
+    falta: str | None
+    sin_ganancia: bool
+    """Lo medido salió peor que en la línea base: el valor queda en 0 y `texto_aviso` lo dice."""
+    es_ahorro: bool
+    """Falso si el valor es 0, si salió peor o si bajó el inventario a costa de la disponibilidad (RF-IND-014.CA6)."""
+    texto_aviso: str | None
+    estimado: bool
+    rango: list[int] | None
+
+
+class PeriodoAhorroMedido(BaseModel):
+    desde: date
+    hasta: date
+    disponibilidad: float | None
+    tasa_quiebre: float | None
+    dias_inventario: float | None
+    inventario_promedio_clp: int | None
+    venta_a_costo_clp: int
+    dias_habiles: int
+
+
+class SupuestosAhorroMedido(BaseModel):
+    pares_panel: int
+    pares_con_venta: int
+    pares_nuevos: int
+    pares_que_salieron: int
+    pares_sin_costo: int
+    costo_mantener_anual: float
+    costo_mantener_por_defecto: bool
+    costos: str
+    minutos_por_producto: float
+    minutos_por_pedido: float
+
+
+class AhorroMedidoSalida(BaseModel):
+    estado: Literal["medido", "sin_uso", "sin_linea_base", "poco_tiempo", "faltan_fotos", "sin_panel"]
+    texto: str | None
+    """Por qué todavía no se puede comparar; `None` si `estado = medido`."""
+    inicio_uso: date | None
+    antes: PeriodoAhorroMedido | None
+    ahora: PeriodoAhorroMedido | None
+    cambio_disponibilidad_pp: float | None
+    cambio_dias_inventario_pct: float | None
+    partes: list[ParteAhorroMedido]
+    supuestos: SupuestosAhorroMedido | None
+    avisos: list[str]
+
+
+@enrutador.get("/ahorro/medido", response_model=AhorroMedidoSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_ahorro_medido(solicitud: Request) -> AhorroMedidoSalida:
+    """Lo que de verdad cambió desde tu primer pedido desde sugerencias, contra tu línea base: días sin stock, plata parada,
+    costo de mantener y horas. Cada parte con su fórmula; sin datos suficientes, el motivo y ningún número. No guarda nada."""
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return AhorroMedidoSalida(**ahorro_medido.salida(*await ahorro_medido.medir(sesion)))

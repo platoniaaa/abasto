@@ -21,6 +21,9 @@ from abasto_api.compras import simulacion
 
 
 def _datos(con: psycopg.Connection[Any], empresa: EmpresaC6, codigo: str, sucursal: UUID | None = None) -> UUID:
+    # Días como `date + entero`, no `generate_series(date, date, '1 day')`: esa serie es timestamptz y en una sesión con
+    # America/Santiago el cambio de hora de septiembre (medianoche inexistente) corre los días a la 01:00 y se pierde el
+    # último (29-10 en vez de 30-10). En CI la sesión va en UTC: los datos deben ser los mismos en cualquier zona.
     sucursal = sucursal or empresa.sucursal_principal_id
     fijar_contexto(con, empresa_id=empresa.id)
     fila = con.execute(
@@ -31,14 +34,14 @@ def _datos(con: psycopg.Connection[Any], empresa: EmpresaC6, codigo: str, sucurs
     assert fila is not None
     con.execute(
         "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad) "
-        "SELECT %s, %s, %s, d::date, 3 FROM generate_series('2026-01-05'::date, '2026-10-30'::date, '1 day') d "
-        "WHERE extract(isodow FROM d) < 6",
+        "SELECT %s, %s, %s, d, 3 FROM generate_series(0, '2026-10-30'::date - '2026-01-05'::date) i, "
+        "LATERAL (SELECT '2026-01-05'::date + i AS d) f WHERE extract(isodow FROM d) < 6",
         (empresa.id, sucursal, fila[0]),
     )
     con.execute(
         "INSERT INTO abasto.foto_stock (empresa_id, sucursal_id, producto_id, fecha_datos, stock_fisico) "
-        "SELECT %s, %s, %s, d::date, 40 FROM generate_series('2026-07-27'::date, '2026-10-30'::date, '1 day') d "
-        "WHERE extract(isodow FROM d) < 6",
+        "SELECT %s, %s, %s, d, 40 FROM generate_series(0, '2026-10-30'::date - '2026-07-27'::date) i, "
+        "LATERAL (SELECT '2026-07-27'::date + i AS d) f WHERE extract(isodow FROM d) < 6",
         (empresa.id, sucursal, fila[0]),
     )
     return UUID(str(fila[0]))

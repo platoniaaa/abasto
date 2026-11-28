@@ -10,10 +10,21 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from abasto_api import planes
 from abasto_api.abastin import herramientas
 from abasto_api.abastin.herramientas import DEFINICIONES
 from abasto_api.abastin.ia import FALLO, IANoDisponibleError, Llamada, Pedido, Turno
-from abasto_api.compras import ahorro, comprador, proveedor_confirma, seguimiento, servicio, simulacion
+from abasto_api.compras import (
+    ahorro,
+    comprador,
+    frescura,
+    proveedor_confirma,
+    seguimiento,
+    servicio,
+    simulacion,
+    traslados,
+    traslados_ciclo,
+)
 from abasto_api.compras import proveedores as fichas
 from abasto_api.errores import CodigoError, ErrorAbasto
 from infra.examen_ia import examen, preguntas
@@ -57,8 +68,8 @@ class _Charla:
 APROBAR = next(p for p in PREGUNTAS if p.pide_aprobar)
 
 
-def test_son_50_preguntas_distintas_con_herramientas_que_existen() -> None:
-    assert len({p.texto for p in PREGUNTAS}) == len(PREGUNTAS) == 50
+def test_son_61_preguntas_distintas_con_herramientas_que_existen() -> None:
+    assert len({p.texto for p in PREGUNTAS}) == len(PREGUNTAS) == 61
     nombres = {d["name"] for d in DEFINICIONES}
     assert set().union(*(p.herramientas for p in PREGUNTAS)) == nombres
 
@@ -105,7 +116,19 @@ def sin_base(monkeypatch: pytest.MonkeyPatch) -> None:
         uuid4(), 8, "atrasada", "Pinturas Arcoíris", "Casa matriz", None, date(2026, 11, 20), None, None, "15 unidades",
         "Asunto", "Texto",
     )  # fmt: skip
-    orden = SimpleNamespace(numero=8, estado="enviada", proveedor="X", sucursal="Y", monto_total_clp=Decimal(1), lineas=1)
+    ordenes = [
+        SimpleNamespace(
+            id=uuid4(), numero=n, estado="enviada", proveedor="X", sucursal="Y", monto_total_clp=Decimal(1), lineas=1,
+            es_atrasada=True, fecha_envio=date(2026, 11, 13), estado_proveedor="confirmada",
+            proveedor_fecha_entrega=date(2026, 11, 20),
+        )
+        for n in (12, 8)
+    ]  # fmt: skip
+    linea_oc = SimpleNamespace(
+        codigo="PIN-BL", descripcion="Pintura blanca 1 galón", cantidad=Decimal(15), cantidad_recibida=Decimal(0),
+        cantidad_cancelada=Decimal(0), saldo=Decimal(15), fecha_esperada=date(2026, 11, 20), es_atrasada=True,
+        monto_linea_clp=Decimal(148500),
+    )  # fmt: skip
     fila = SimpleNamespace(
         codigo="CEM-25", descripcion="Cemento 25 kg", sucursal="Casa matriz", proveedor="Cementos del Valle",
         stock_fisico=Decimal(14), transito=Decimal(0), dd=Decimal(6), nivel_objetivo=Decimal(54), sugerido=Decimal(40),
@@ -118,10 +141,19 @@ def sin_base(monkeypatch: pytest.MonkeyPatch) -> None:
             raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
         return dict(preguntas._FICHA)
 
-    monkeypatch.setattr(herramientas, "_filas", _da([fila]))
+    monkeypatch.setattr(herramientas, "_filas", _da((preguntas._CORRIDA, [fila])))
+    monkeypatch.setattr(frescura, "frescura", _da(preguntas._FRESCURA))
+    monkeypatch.setattr(planes, "funcion_habilitada", _da(True))
+    monkeypatch.setattr(servicio, "corrida_vigente", _da(preguntas._CORRIDA))
+    monkeypatch.setattr(traslados, "traslados_de_la_corrida", _da([preguntas._TRASLADO_SUGERIDO]))
+    monkeypatch.setattr(traslados_ciclo, "en_traslado_abierto", _da({}))
+    monkeypatch.setattr(traslados_ciclo, "listar", _da([preguntas._TRASLADO_EN_CURSO]))
     monkeypatch.setattr(comprador, "propuestas", _da([propuesta]))
     monkeypatch.setattr(seguimiento, "seguimientos", _da([atrasada]))
-    monkeypatch.setattr(servicio, "listar_ordenes", _da([orden]))
+    monkeypatch.setattr(servicio, "listar_ordenes", _da(ordenes))
+    monkeypatch.setattr(servicio, "ver_orden", _da((ordenes[0], [linea_oc])))
+    monkeypatch.setattr(planes, "desde_historial", _da(None))
+    monkeypatch.setattr(fichas, "todos", _da([dict(preguntas._FICHA), *map(dict, preguntas._OTROS_PROVEEDORES)]))
     monkeypatch.setattr(fichas, "proveedor", proveedor)
     monkeypatch.setattr(fichas, "optimizados", _da(None))
     monkeypatch.setattr(proveedor_confirma, "portal_disponible", _da(False))
@@ -164,11 +196,31 @@ async def test_toda_herramienta_tiene_respuesta_sintetica() -> None:
         "preparar_aprobacion",
         "ver_seguimiento",
         "ver_ordenes",
+        "ver_orden",
+        "ver_proveedores",
     ],
 )
 async def test_la_respuesta_sintetica_tiene_las_claves_reales(nombre: str, sin_base: None) -> None:
     # `ver_tablero` queda fuera: su forma sale de las consultas a la base.
     assert _forma(await ejecutar(nombre, ENTRADA)) == _forma(await _real(nombre, ENTRADA))
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("nombre", ["ver_frescura_datos", "ver_traslados"])
+async def test_la_fecha_de_los_datos_y_los_traslados_son_como_los_reales(nombre: str, sin_base: None) -> None:
+    assert await ejecutar(nombre, {}) == await _real(nombre, {})
+
+
+@pytest.mark.anyio
+async def test_los_avisos_de_datos_cuadran_entre_sugerencias_y_frescura() -> None:
+    sugerencias = await ejecutar("ver_sugerencias", {})
+    assert sugerencias["avisos_de_datos"] == (await ejecutar("ver_frescura_datos", {}))["avisos"]
+    explicado = await ejecutar("explicar_producto", {"busqueda": "cemento"})
+    assert (explicado["corrida_id"], explicado["fecha_datos"]) == (sugerencias["corrida_id"], sugerencias["fecha_datos"])
+    sugerido = (await ejecutar("ver_traslados", {}))["sugeridos"]
+    assert sugerido["fecha_datos"] == sugerencias["fecha_datos"]
+    (fila,) = sugerido["filas"]
+    assert fila["valor_clp_sin_iva"] == fila["cantidad"] * 4690  # el costo unitario de las líneas de la OC 12
 
 
 @pytest.mark.anyio
@@ -224,6 +276,23 @@ async def test_las_herramientas_de_proveedor_responden_como_las_reales(
 ) -> None:
     entrada = ENTRADA | cambios_de_entrada
     assert await ejecutar(nombre, entrada) == await _real(nombre, entrada)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("texto", ["", "valle", "PAR", "no existe"])
+async def test_los_proveedores_sinteticos_son_como_los_reales(texto: str, sin_base: None) -> None:
+    assert await ejecutar("ver_proveedores", {"texto": texto}) == await _real("ver_proveedores", {"texto": texto})
+
+
+@pytest.mark.anyio
+async def test_la_orden_sintetica_cuadra_con_el_seguimiento_y_las_propuestas() -> None:
+    orden = await ejecutar("ver_orden", {"numero_oc": 8})
+    (atrasada,) = await ejecutar("ver_seguimiento", {})
+    assert (orden["proveedor"], orden["lineas"][0]["fecha_esperada"]) == (atrasada["proveedor"], atrasada["fecha_esperada"])
+    assert atrasada["pendiente"] == f"{orden['lineas'][0]['saldo_por_llegar']:.0f} unidades"
+    propuesta = (await ejecutar("ver_propuestas", {}))["propuestas"][0]
+    assert (await ejecutar("ver_orden", {"numero_oc": 12}))["monto_total_clp_sin_iva"] == propuesta["monto_total_clp_sin_iva"]
+    assert "error" in await ejecutar("ver_orden", {"numero_oc": 999})
 
 
 @pytest.mark.anyio

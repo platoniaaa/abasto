@@ -6,6 +6,7 @@ estado ni saca el saldo del tránsito. Al pasar a atrasada, la OC emite `oc.atra
 de seguimiento al proveedor, con texto fijo: la persona lo revisa, puede agregar una nota corta y lo envía; nada sale solo.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Final, Literal
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.avisos.emision import ContenidoEvento, emitir_evento
+from abasto_api.compras import rebotes_oc
 from abasto_api.compras.comprador import texto_fecha
 from abasto_api.compras.plazo_oc import leer_plazos
 from abasto_api.compras.servicio import hoy
@@ -164,8 +166,13 @@ def datos_del_correo(fila: Any, pendiente: str, nota: str | None) -> dict[str, s
     }
 
 
-async def seguimientos(sesion: AsyncSession, orden_id: UUID | None = None) -> list[Seguimiento]:
-    """Las OC en camino que piden atención hoy: atrasadas (con su borrador de correo) o que llegan hoy (recordar la recepción)."""
+async def seguimientos(
+    sesion: AsyncSession, orden_id: UUID | None = None, *, limpiar: Callable[[str, str], str] | None = None
+) -> list[Seguimiento]:
+    """Las OC en camino que piden atención hoy: atrasadas (con su borrador de correo) o que llegan hoy (recordar la recepción).
+
+    `limpiar(campo, valor)` pasa cada campo del borrador antes de armarlo: Abastín recorta así la nota y los nombres de la pyme
+    (05 RF-ABA-063.CA4). La bandeja y el correo que sale usan los campos tal cual."""
     dia = hoy()
     lista = []
     for f in await sesion.execute(_EN_CAMINO, {"abiertas": list(ESTADOS_EN_CAMINO), "id": orden_id}):
@@ -178,7 +185,10 @@ async def seguimientos(sesion: AsyncSession, orden_id: UUID | None = None) -> li
         falta = await pendiente(sesion, f.id)
         asunto = texto = None
         if tipo == "atrasada":
-            asunto, texto, _ = renderizar("oc_seguimiento", datos_del_correo(f, falta, f.seguimiento_nota))
+            campos = datos_del_correo(f, falta, f.seguimiento_nota)
+            if limpiar is not None:
+                campos = {campo: limpiar(campo, valor) for campo, valor in campos.items()}
+            asunto, texto, _ = renderizar("oc_seguimiento", campos)
         lista.append(
             Seguimiento(
                 f.id,
@@ -220,6 +230,7 @@ async def preparar_seguimiento(sesion: AsyncSession, orden_id: UUID, nota: str |
         raise ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta OC no está atrasada.")
     if fila.correo_pedidos is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Completa el correo de pedidos del proveedor antes de enviar.")
+    await rebotes_oc.exigir_correo_disponible(sesion, str(fila.correo_pedidos), "seguimiento")  # RF-COM-024.CA5
     nota_limpia = (nota or "").strip()[:NOTA_MAX] or None
     await sesion.execute(
         text("UPDATE abasto.orden_compra SET seguimiento_nota = :n WHERE id = :id"), {"id": orden_id, "n": nota_limpia}

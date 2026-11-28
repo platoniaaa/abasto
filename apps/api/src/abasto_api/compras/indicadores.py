@@ -16,7 +16,8 @@ _SEMAFORO = text(
     """
     WITH r AS (
         SELECT x.*, coalesce(a.cantidad, x.sugerido) AS cantidad, coalesce(x.costo_unitario_clp, 0) AS costo,
-               EXISTS (SELECT 1 FROM abasto.orden_compra_linea l WHERE l.resultado_motor_id = x.id) AS en_orden
+               EXISTS (SELECT 1 FROM abasto.orden_compra_linea l JOIN abasto.orden_compra o ON o.id = l.orden_compra_id
+                        WHERE l.resultado_motor_id = x.id AND o.estado <> 'anulada') AS en_orden
           FROM abasto.resultado_motor x
           LEFT JOIN abasto.ajuste_manual a ON a.resultado_motor_id = x.id
          WHERE x.corrida_id = :corrida

@@ -55,6 +55,10 @@ abasto_api,app,"fijar_contexto(uuid, uuid, text, text, uuid, boolean, text, text
 abasto_worker,app,"fijar_contexto(uuid, uuid, text, text, uuid, boolean, text, text)",funcion,EXECUTE
 abasto_api,app,sucursal_permitida(uuid),funcion,EXECUTE
 abasto_worker,app,sucursal_permitida(uuid),funcion,EXECUTE
+abasto_api,app,todas_las_sucursales(),funcion,EXECUTE
+abasto_worker,app,todas_las_sucursales(),funcion,EXECUTE
+abasto_api,app,sucursales_del_contexto(),funcion,EXECUTE
+abasto_worker,app,sucursales_del_contexto(),funcion,EXECUTE
 abasto_api,app,puede_escribir(),funcion,EXECUTE
 abasto_worker,app,puede_escribir(),funcion,EXECUTE
 abasto_api,app,es_super_admin(uuid),funcion,EXECUTE
@@ -583,3 +587,16 @@ abasto_worker,app,finalizar_eliminacion_empresa(uuid),funcion,EXECUTE
 abasto_puerta,abasto,empresa,tabla,UPDATE(eliminacion_cancelada_en)
 abasto_puerta,better_auth,session,tabla,UPDATE(activeOrganizationId)
 abasto_puerta,app,exigir_eliminacion_vencida(uuid),funcion,EXECUTE
+abasto_worker,app,cargas_interrumpidas(integer),funcion,EXECUTE
+abasto_api,procrastinate,procrastinate_workers,tabla,SELECT
+abasto_api,abasto,cobro,tabla,SELECT
+abasto_api,abasto,cobro,tabla,INSERT
+abasto_api,abasto,cobro,tabla,UPDATE
+abasto_worker,abasto,cobro,tabla,SELECT
+abasto_worker,abasto,cobro,tabla,INSERT
+abasto_api,app,"registrar_rebote_correo(text, text)",funcion,EXECUTE
+abasto_puerta,abasto,envio_correo,tabla,UPDATE(estado)
+abasto_puerta,abasto,envio_correo,tabla,UPDATE(rebote_tipo)
+abasto_puerta,abasto,envio_correo,tabla,UPDATE(rebotado_en)
+abasto_puerta,abasto,cobro,tabla,SELECT
+abasto_puerta,abasto,cobro,tabla,DELETE

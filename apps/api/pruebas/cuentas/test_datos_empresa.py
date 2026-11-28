@@ -287,6 +287,43 @@ def test_con_una_version_nueva_sin_aceptar_se_exporta_y_se_cancela_pero_no_se_pi
 
 
 @pytest.mark.bd
+@pytest.mark.criterio("RF-API-002.CA5", "RF-PLAT-012", "RF-PLAT-082.CA2", "RF-SEG-032.CA4")
+def test_con_terminos_pendientes_se_exporta_y_se_cancela_en_cada_empresa_que_administra(
+    cuentas: Any, dos: dict[str, Any]
+) -> None:
+    """Spec 2026-11-27-terminos: quien administra varias empresas no queda limitado a la activa o la sugerida."""
+    ana, beto = dos["ana"], dos["beto"]
+    cuentas.miembro(dos["b"], ana, "administrador")
+    c = cuentas.empresa(cuentas.persona("dora@abasto.test", "Dora Prueba"), "Comercial Prueba Tres SpA")
+    cuentas.miembro(c, ana, "comprador")
+    pedido = _pedir(
+        cuentas,
+        f"{_RUTA}/solicitar_eliminacion",
+        cuentas.cabeceras(beto, dos["b"]),
+        {"confirmacion_nombre": "Distribuidora Prueba Dos SpA"},
+        _revision(cuentas, dos["b"]),
+    )
+    assert pedido.status_code == 200
+    cuentas.ejecutar("UPDATE abasto.usuario SET terminos_version = '0'")
+
+    # La empresa activa (A) y la otra que administra (B, por eliminar), cada una con el token de esa empresa.
+    assert _pedir(cuentas, f"{_RUTA}/exportar", cuentas.cabeceras(ana, dos["a"])).status_code == 200
+    en_b = cuentas.cabeceras(ana, dos["b"])
+    assert _pedir(cuentas, f"{_RUTA}/exportar", en_b).status_code == 200
+    vista = cuentas.cliente.get(f"{_RUTA}/eliminacion", headers=en_b)
+    assert vista.status_code == 200 and vista.json()["puede_cancelar"] is True
+    r = _pedir(cuentas, f"{_RUTA}/cancelar_eliminacion", en_b, None, vista.json()["revision"])
+    assert r.status_code == 200 and r.json()["estado"] == "activa"
+    assert "empresa.borrado_cancelado" in [f.accion for f in cuentas.auditoria(dos["b"])]
+    assert "exportacion.generada" in [f.accion for f in cuentas.auditoria(dos["b"])]
+
+    # Donde es Compradora no exporta, y en una empresa ajena no entra; lo demás sigue pidiendo los términos.
+    assert _codigo(_pedir(cuentas, f"{_RUTA}/exportar", cuentas.cabeceras(ana, c))) == "SIN_PERMISO"
+    assert _codigo(_pedir(cuentas, f"{_RUTA}/exportar", cuentas.cabeceras(beto, c))) == "SIN_EMPRESA_ACTIVA"
+    assert _codigo(cuentas.cliente.get(_RUTA, headers=en_b)) == "TERMINOS_PENDIENTES"
+
+
+@pytest.mark.bd
 @pytest.mark.criterio("RF-PLAT-082.CA4")
 def test_no_se_cancela_vencido_el_plazo(cuentas: Any, dos: dict[str, Any]) -> None:
     assert _solicitar(cuentas, dos).status_code == 200

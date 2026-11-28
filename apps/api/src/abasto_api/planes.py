@@ -23,7 +23,7 @@ from typing import Any, Final
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import RowMapping, text
+from sqlalchemy import Row, RowMapping, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -370,6 +370,85 @@ async def precio_acordado_vigente(sesion: AsyncSession) -> tuple[str, Decimal | 
     """`(código, precio mensual en pesos)` del plan de pago vigente de la empresa del contexto; `None` si no tiene uno de pago."""
     fila = (await sesion.execute(_PRECIO_VIGENTE)).first()
     return None if fila is None or not es_plan_elegible(fila.codigo) else (str(fila.codigo), fila.precio_acordado_clp)
+
+
+# --- cobro mensual y cancelación (docs/superpowers/specs/2026-11-27-cobro.md): el plan se lee aquí, en C6 (RF-PLAT-061.CA6)
+
+_ASIGNADO_PARA_CANCELAR = text(
+    "SELECT pa.id, p.codigo FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL FOR UPDATE OF pa"
+)
+_COBRO_VIGENTE = text(
+    "SELECT p.codigo, pa.forma_cobro FROM abasto.plan_asignado pa JOIN abasto.plan p ON p.id = pa.plan_id "
+    "WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL"
+)
+_CONTRATADOS_EN_UF = text(
+    """
+    SELECT p.codigo AS plan_codigo, s.condiciones ->> 'mensual_uf' AS mensual_uf,
+           coalesce((s.condiciones ->> 'iva_incluido')::boolean, false) AS iva_incluido, count(*) AS empresas
+      FROM abasto.plan_asignado pa
+      JOIN abasto.plan p ON p.id = pa.plan_id
+      JOIN abasto.empresa e ON e.id = pa.empresa_id
+      LEFT JOIN abasto.solicitud_plan_pago s ON s.id = pa.solicitud_plan_pago_id
+     WHERE pa.hasta IS NULL AND e.estado = 'activa' AND pa.forma_cobro = 'transferencia' AND pa.precio_acordado_clp IS NULL
+       AND p.codigo = ANY(CAST(:planes AS text[]))
+     GROUP BY 1, 2, 3
+     ORDER BY 1, 2
+    """
+)
+_CANDIDATO_A_COBRO = text(
+    """
+    SELECT pa.id AS plan_asignado_id, p.codigo, pa.precio_acordado_clp
+      FROM abasto.plan_asignado pa
+      JOIN abasto.plan p ON p.id = pa.plan_id
+      JOIN abasto.empresa e ON e.id = pa.empresa_id
+     WHERE pa.empresa_id = app.empresa_actual() AND pa.hasta IS NULL AND e.estado = 'activa'
+       AND pa.forma_cobro = 'transferencia'
+       AND p.codigo = ANY(CAST(:planes AS text[]))
+       AND pa.desde < (CAST(:periodo AS date)::timestamp AT TIME ZONE 'America/Santiago')
+       AND NOT EXISTS (
+           SELECT 1 FROM abasto.solicitud_plan_pago s
+            WHERE s.empresa_id = pa.empresa_id AND s.estado = 'activo'
+              AND (s.periodicidad = 'anual'
+                   OR (s.transferencia_confirmar_antes_de IS NOT NULL AND s.transferencia_confirmada_en IS NULL)))
+       AND NOT EXISTS (SELECT 1 FROM abasto.cobro c WHERE c.empresa_id = pa.empresa_id AND c.periodo = :periodo)
+    """
+)
+
+
+_CANDADO_DEL_PLAN = text("SELECT pg_advisory_xact_lock(hashtext('abasto.plan_asignado:' || app.empresa_actual()::text))")
+
+
+async def bloquear_plan_de_la_empresa(sesion: AsyncSession) -> None:
+    """Candado de la transacción sobre el plan de la empresa del contexto: cancelar el plan y emitir el cobro del mes se
+    serializan (el trabajador no tiene `UPDATE` en `plan_asignado`, así que no puede tomar `FOR SHARE`)."""
+    await sesion.execute(_CANDADO_DEL_PLAN)
+
+
+async def asignado_vigente_para_cancelar(sesion: AsyncSession) -> Row[Any] | None:
+    """`id` y `codigo` del plan asignado vigente de la empresa del contexto, bloqueado para que el cliente lo cancele."""
+    await bloquear_plan_de_la_empresa(sesion)
+    return (await sesion.execute(_ASIGNADO_PARA_CANCELAR)).first()
+
+
+async def cobro_vigente(sesion: AsyncSession) -> Row[Any] | None:
+    """`codigo` y `forma_cobro` del plan asignado vigente de la empresa del contexto (los avisos del cobro mensual)."""
+    return (await sesion.execute(_COBRO_VIGENTE)).first()
+
+
+async def contratados_en_uf(sesion: AsyncSession, planes: list[str]) -> list[Row[Any]]:
+    """Por plan y precio en UF aceptado al contratar, cuántas empresas activas pagan por transferencia sin precio acordado en
+    pesos (el panel de cobros del fundador)."""
+    return list((await sesion.execute(_CONTRATADOS_EN_UF, {"planes": planes})).all())
+
+
+async def candidato_a_cobro(sesion: AsyncSession, planes: list[str], periodo: date) -> Row[Any] | None:
+    """El plan asignado de la empresa del contexto al que le corresponde el cobro de `periodo`, si le corresponde.
+
+    Toma antes el candado del plan: una cancelación en curso termina primero y esta lectura ya la ve (el INSERT del cobro va en
+    la misma transacción, con el candado tomado)."""
+    await bloquear_plan_de_la_empresa(sesion)
+    return (await sesion.execute(_CANDIDATO_A_COBRO, {"planes": planes, "periodo": periodo})).first()
 
 
 async def contador_cero(sesion: AsyncSession) -> Uso:

@@ -167,7 +167,7 @@ def test_el_lector_abre_xls_como_un_excel_mas() -> None:
     assert hojas[0].rangos_combinados == 1
 
 
-def test_xlsx_grande_en_solo_lectura_tambien_rellena_combinadas(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_xlsx_en_solo_lectura_tambien_rellena_combinadas() -> None:
     import io
 
     from openpyxl import Workbook
@@ -180,7 +180,6 @@ def test_xlsx_grande_en_solo_lectura_tambien_rellena_combinadas(monkeypatch: pyt
     hoja.merge_cells("B2:B3")
     salida = io.BytesIO()
     libro.save(salida)
-    monkeypatch.setattr(lector, "LIMITE_COMBINADAS_BYTES", 0)  # fuerza el modo de solo lectura
     (leida,), _ = lector.abrir(salida.getvalue(), "grande.xlsx")
     assert leida.filas[2][:3] == ("A2", "Centro", 4)
     assert leida.rangos_combinados == 1

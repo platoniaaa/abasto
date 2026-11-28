@@ -7,6 +7,7 @@ import { llamarApi } from "../../lib/api";
 import { copiarCookies, llamarAuth } from "../../lib/auth/manejador";
 import { COOKIE_INVITACION } from "../../lib/invitacion";
 import { COOKIE_PLAN_INTERES } from "../../lib/planes";
+import { COOKIE_REBOTES_VISTOS } from "../../lib/rebotes";
 
 export async function salir() {
   const respuesta = await llamarAuth("/sign-out", { cuerpo: {}, cabeceras: new Headers(await headers()) });
@@ -49,4 +50,42 @@ export async function ajustar(id: string, datos: FormData) {
   });
   if (!r.ok) redirect(`/sugerencias/${id}?error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}`);
   redirect(`/sugerencias/${id}`);
+}
+
+/** «Sí, es de temporada» o «Ya no es de temporada» (bandera ESTACIONAL_CANDIDATO del motor); se nota en el próximo cálculo. */
+export async function marcarTemporada(producto: string, revision: number, valor: boolean, destino: string) {
+  const r = await llamarApi(`/api/v1/productos/${producto}`, { metodo: "PATCH", cuerpo: { es_estacional_declarado: valor }, revision });
+  if (!r.ok) redirect(`${destino}?error=${encodeURIComponent(r.error.mensaje)}`);
+  const ok = valor ? "Listo: lo marqué como de temporada. Se nota en el próximo cálculo." : "Listo: ya no es de temporada. Se nota en el próximo cálculo.";
+  redirect(`${destino}?ok=${encodeURIComponent(ok)}`);
+}
+
+/** «Entendido» en la franja de correos rebotados: los oculta en este navegador hasta que rebote otro (no cambia datos). */
+export async function ocultarRebotes(datos: FormData) {
+  const hasta = String(datos.get("hasta") ?? "");
+  if (!Number.isNaN(Date.parse(hasta))) {
+    (await cookies()).set(COOKIE_REBOTES_VISTOS, hasta, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+  }
+  // Vuelve a la pantalla donde estaba (solo la ruta propia; nunca otro sitio).
+  let destino = "/inicio";
+  try {
+    const desde = new URL((await headers()).get("referer") ?? "");
+    if (desde.pathname.startsWith("/") && !desde.pathname.startsWith("//")) destino = desde.pathname;
+  } catch {
+    // sin referer válido: al inicio
+  }
+  redirect(destino);
+}
+
+/** Los meses y las fechas especiales en que un producto de todo el año vende más y, si se sabe, cuántas veces más. */
+export async function guardarMesesFuertes(producto: string, revision: number, destino: string, datos: FormData) {
+  const meses = datos.getAll("mes").map(Number);
+  const fechas = datos.getAll("fecha").map(String);
+  const algo = meses.length + fechas.length > 0;
+  const factor = String(datos.get("factor") ?? "").trim();
+  const cuerpo = { meses_alta: meses, fechas_alta: fechas, factor_alta_declarado: algo && factor ? factor : null }; // la API lo lee a la chilena
+  const r = await llamarApi(`/api/v1/productos/${producto}`, { metodo: "PATCH", cuerpo, revision });
+  if (!r.ok) redirect(`${destino}?error=${encodeURIComponent(r.error.campos?.[0]?.mensaje ?? r.error.mensaje)}`);
+  const ok = algo ? "Listo: guardé los meses fuertes. Se nota en el próximo cálculo." : "Listo: quité los meses fuertes. Se nota en el próximo cálculo.";
+  redirect(`${destino}?ok=${encodeURIComponent(ok)}`);
 }

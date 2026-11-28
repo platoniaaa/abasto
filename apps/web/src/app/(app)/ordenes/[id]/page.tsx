@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { notFound, redirect } from "next/navigation";
 
 import { Aviso } from "../../../../componentes/Aviso";
+import { MOTIVOS_ANULACION, cuerpoAnulacion, opcionesDeAnulacion } from "../../../../lib/anular";
 import { llamarApi } from "../../../../lib/api";
+import { avisoCorreoOc } from "../../../../lib/correo_oc";
 import { clp, num } from "../../../../lib/flujo";
 import { puedo } from "../../../../lib/rol";
 import { ChipEstado } from "../estado";
@@ -29,6 +31,9 @@ type Detalle = {
     estado_proveedor: "confirmada" | "en_camino" | null;
     proveedor_fecha_entrega: string | null;
     portal_cargada_en: string | null;
+    correo_pedidos: string | null;
+    correo_estado: string | null;
+    proveedor_despachada_en: string | null;
   };
   detalle: {
     id: string;
@@ -99,6 +104,16 @@ async function recibir(id: string, revision: number, lineas: string[], datos: Fo
   volver(id, r, r.ok ? `Recepción registrada. La OC queda: ${r.datos.estado_texto}.` : undefined);
 }
 
+async function anular(id: string, revision: number, datos: FormData) {
+  "use server";
+  const cuerpo = cuerpoAnulacion(datos);
+  const r = await llamarApi(`/api/v1/ordenes/${id}/anular`, { metodo: "POST", cuerpo, revision, idempotencia: randomUUID() });
+  const ok = cuerpo.avisar_proveedor
+    ? "Anulaste la OC y le estoy avisando al proveedor por correo. Ya no cuenta como en camino: recalcula para verlo en la sugerencia."
+    : "Anulaste la OC. No le avisé al proveedor. Ya no cuenta como en camino: recalcula para verlo en la sugerencia.";
+  volver(id, r, ok);
+}
+
 export default async function Orden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { id } = await params;
   const { error, ok } = await searchParams;
@@ -119,6 +134,15 @@ export default async function Orden({ params, searchParams }: { params: Promise<
   const enviada = !["borrador", "por_aprobar", "aprobada"].includes(estado);
   const abierta = ABIERTAS.has(estado);
   const conSaldo = detalle.filter((l) => l.saldo > 0);
+  const rebote = avisoCorreoOc(estado, orden.correo_estado);
+  const anulacion = opcionesDeAnulacion({
+    estado,
+    conRecepciones: recepciones.length > 0,
+    despachada: orden.proveedor_despachada_en !== null,
+    esAdministrador: puedeAprobar,
+    puedeEditar,
+    conCorreo: orden.correo_pedidos !== null,
+  });
   return (
     <>
       <div className="encabezado">
@@ -162,6 +186,16 @@ export default async function Orden({ params, searchParams }: { params: Promise<
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
+      {rebote && (
+        <div className="aviso alerta" role="status">
+          <p>
+            <strong>{rebote.etiqueta}.</strong> {rebote.texto}
+          </p>
+        </div>
+      )}
+      {estado === "anulada" && (
+        <div className="aviso info" role="status"><p>Anulada{orden.motivo_cierre_texto ?? orden.motivo_rechazo ? `: ${orden.motivo_cierre_texto ?? orden.motivo_rechazo}` : "."}</p></div>
+      )}
       {orden.motivo_rechazo && estado === "borrador" && (
         <div className="aviso alerta" role="status"><p>Volvió a borrador: {orden.motivo_rechazo}</p></div>
       )}
@@ -331,7 +365,48 @@ export default async function Orden({ params, searchParams }: { params: Promise<
               </li>
             ))}
           </ul>
-          {orden.motivo_cierre_texto && <p className="sec">Cerrada con faltante: {orden.motivo_cierre_texto}</p>}
+          {orden.motivo_cierre_texto && estado === "cerrada_con_faltante" && <p className="sec">Cerrada con faltante: {orden.motivo_cierre_texto}</p>}
+        </section>
+      )}
+      {anulacion.mostrar && (
+        <section className="tarjeta mt" aria-labelledby="t-anular">
+          <h2 id="t-anular">Anular esta OC</h2>
+          {anulacion.advertenciaEnviada ? (
+            <p className="sec">Usa esto solo si el proveedor no tomará esta OC. Si ya llegó algo, registra la recepción.</p>
+          ) : (
+            <p className="sec">La OC queda anulada con su número y deja de marcar sus productos como pedidos.</p>
+          )}
+          <form action={anular.bind(null, id, orden.revision)}>
+            <div className="form-grid">
+              <div className="campo">
+                <label htmlFor="motivo-anular">Motivo</label>
+                <select id="motivo-anular" name="motivo" required defaultValue="">
+                  <option value="" disabled>Elige un motivo</option>
+                  {MOTIVOS_ANULACION.map((m) => (
+                    <option key={m.codigo} value={m.codigo}>{m.texto}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="campo">
+                <label htmlFor="motivo-texto-anular">Detalle (obligatorio si eliges «Otro»)</label>
+                <input id="motivo-texto-anular" name="motivo_texto" type="text" maxLength={300} />
+              </div>
+            </div>
+            {anulacion.ofrecerAviso && (
+              <div className="campo mt">
+                <label>
+                  <input type="checkbox" name="avisar_proveedor" value="si" disabled={!anulacion.avisoHabilitado} />{" "}
+                  Avisar a {orden.proveedor} por correo que la OC quedó anulada
+                </label>
+                <p className="sec sin-margen">
+                  {anulacion.avisoHabilitado
+                    ? `Solo si lo marcas: le llega a ${orden.correo_pedidos} un correo con el número de la OC, sin el motivo.`
+                    : "Este proveedor no tiene correo de pedidos: avísale tú o completa su correo en Proveedores."}
+                </p>
+              </div>
+            )}
+            <button className="btn peligro mt" type="submit">Anular la OC</button>
+          </form>
         </section>
       )}
     </>

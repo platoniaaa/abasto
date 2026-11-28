@@ -49,6 +49,7 @@ from abasto_api.correo.programacion import (
     un_anio_despues,
 )
 from abasto_api.monitoreo import capturar_excepcion
+from abasto_api.plataforma import cobro
 from abasto_api.registros import obtener_registrador
 from abasto_api.solicitud import solicitud_o_nueva
 from abasto_api.trabajos.contexto import contexto_de_plataforma_de_trabajo, contexto_de_trabajo
@@ -288,6 +289,8 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
                         "enlace": f"{web}/plan",
                     }
                     envios.append(_envio(empresa_id, a, "renovacion_proxima", f"{renovacion}/{etapa}", datos))
+    if empresa.estado == "activa":
+        envios.extend(await envios_de_cobro(sesion, empresa_id, nombre_empresa, admins, web, hoy))
     ultima = (await sesion.execute(_ULTIMA_CARGA)).scalar()
     aviso = aviso_sin_datos(None if ultima is None else fecha_local(ultima), fecha_local(empresa.creado_en), hoy)
     if aviso is not None:
@@ -326,6 +329,47 @@ async def envios_del_dia(sesion: AsyncSession, empresa_id: UUID, web: str, ahora
     return envios
 
 
+async def envios_de_cobro(
+    sesion: AsyncSession, empresa_id: UUID, nombre_empresa: str, admins: Sequence[Persona], web: str, hoy: date
+) -> list[EnvioCiclo]:
+    """Aviso del cobro del mes y de su atraso (spec 2026-11-27-cobro, §2). Nada con el cobro apagado, ni a una empresa que ya
+    no está en un plan de pago (canceló), ni a una que paga con factura (01 RF-PLAT-073.CA9: sin transferencia ni
+    recordatorios): lo pendiente queda para el fundador."""
+    cfg = await cobro.configuracion(sesion)
+    from abasto_api.planes import cobro_vigente  # noqa: PLC0415
+
+    vigente = await cobro_vigente(sesion)
+    if (
+        not cfg.encendido
+        or vigente is None
+        or vigente.codigo not in cobro.PLANES_COBRABLES
+        or vigente.forma_cobro != "transferencia"
+    ):
+        return []
+    envios: list[EnvioCiclo] = []
+    for c in await cobro.pendientes(sesion, hoy):
+        estado = c["estado_mora"]
+        etapa = {"por_pagar": "emitido", "vencido": "vencido"}.get(estado, "mora")
+        plantilla = "cobro_emitido" if etapa == "emitido" else "cobro_atrasado"
+        for a in admins:
+            datos = {
+                "nombre": a.nombre,
+                "empresa": nombre_empresa,
+                "mes": c["mes"],
+                "monto": f"{cobro.pesos(c['monto_clp'])} + IVA",
+                "referencia": c["referencia"],
+                "vence": _fecha(c["vence_el"]),
+                "correo_comprobante": CORREO_COMPROBANTE,
+                "enlace": f"{web}/plan",
+            }
+            if plantilla == "cobro_emitido":
+                datos["plan"] = NOMBRE_PLAN.get(str(c["plan_codigo"]), str(c["plan_codigo"]))
+            else:
+                datos["dias_atraso"] = _dias((hoy - c["vence_el"]).days)
+            envios.append(_envio(empresa_id, a, plantilla, f"{c['id']}/{etapa}", datos, "cobro", c["id"]))
+    return envios
+
+
 _SUPER_ADMINS = text(
     "SELECT id, coalesce(nombre, correo) AS nombre, correo FROM abasto.usuario WHERE es_super_admin AND eliminado_en IS NULL "
     "ORDER BY correo"
@@ -337,7 +381,8 @@ _CIFRAS_FUNDADOR = text(
              WHERE limite_alcanzado_mes = to_char(now() AT TIME ZONE 'America/Santiago', 'YYYY-MM'))
                AS empresas_en_limite,
            (SELECT count(*) FROM abasto.solicitud_plan_pago
-             WHERE estado = 'activo' AND transferencia_confirmar_antes_de IS NOT NULL AND transferencia_confirmada_en IS NULL)
+             WHERE estado IN ('activo', 'cancelada') AND transferencia_confirmar_antes_de IS NOT NULL
+               AND transferencia_confirmada_en IS NULL)
                AS pagos_pendientes,
            (SELECT count(*) FROM abasto.alerta_plataforma WHERE estado = 'abierta') AS alertas_abiertas
     """
@@ -437,6 +482,10 @@ async def pasada_diaria(
         empresas = [UUID(str(f.id)) for f in await sesion.execute(_EMPRESAS)]
     for empresa_id in empresas:
         try:
+            # El cobro del mes (spec 2026-11-27-cobro): solo con el cobro encendido; va antes, así el aviso sale hoy mismo.
+            async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
+                if await cobro.emitir_del_mes(sesion, fecha_local(ahora)) is not None:
+                    cuenta["cobros_emitidos"] = cuenta.get("cobros_emitidos", 0) + 1
             async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
                 envios = await envios_del_dia(sesion, empresa_id, opciones.web_url_base, ahora)
             await _mandar(motor, adaptador, opciones, envios, trabajo_id, ahora, cuenta)
@@ -484,7 +533,7 @@ class ArgumentosEvento(BaseModel):
 
 
 _SOLICITUD = text(
-    "SELECT id, plan_codigo, periodicidad, condiciones, transferencia_confirmar_antes_de, transferencia_confirmada_en "
+    "SELECT id, estado, plan_codigo, periodicidad, condiciones, transferencia_confirmar_antes_de, transferencia_confirmada_en "
     "FROM abasto.solicitud_plan_pago WHERE id = :id AND empresa_id = app.empresa_actual()"
 )
 
@@ -635,12 +684,23 @@ async def envios_del_evento(sesion: AsyncSession, argumentos: ArgumentosEvento, 
         pagado = fecha_local(solicitud.transferencia_confirmada_en)
         # TODO(definitiva): la vigencia debería venir de la solicitud (su período pagado), no calcularse aquí.
         hasta = un_anio_despues(pagado) if solicitud.periodicidad == "anual" else pagado + timedelta(days=30)
-        # Con precio 0 se pagó solo la puesta en marcha: no hay un período pagado.
-        vigencia = (
-            "Tu plan sigue activo."
-            if _con_precio_cero(solicitud.condiciones)
-            else f"Tu plan está vigente hasta el {_fecha(hasta)}."
-        )
+        if solicitud.estado == "cancelada":
+            # Canceló con la primera transferencia por confirmar y volvió a Gratis (spec 2026-11-27-cobro, §3): el pago se
+            # registra, pero no hay vigencia que prometer. La cancelada no cuenta como abierta, así que pudo volver a
+            # contratar: el plan que se nombra es el asignado vigente (C6), no el que supone la solicitud.
+            from abasto_api.planes import precio_acordado_vigente  # noqa: PLC0415
+
+            vigente = await precio_acordado_vigente(sesion)
+            if vigente is None:
+                vigencia = "Tu plan ya está cancelado y tu empresa sigue en el plan Gratis."
+            else:
+                nombre_vigente = NOMBRE_PLAN.get(vigente[0], vigente[0])
+                vigencia = f"Esa contratación ya está cancelada; tu empresa está en el plan {nombre_vigente}."
+        elif _con_precio_cero(solicitud.condiciones):
+            # Con precio 0 se pagó solo la puesta en marcha: no hay un período pagado.
+            vigencia = "Tu plan sigue activo."
+        else:
+            vigencia = f"Tu plan está vigente hasta el {_fecha(hasta)}."
         for a in admins:
             datos = {
                 "nombre": a.nombre,

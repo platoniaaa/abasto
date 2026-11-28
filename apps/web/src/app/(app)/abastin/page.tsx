@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
+import { avisoCorreoOc } from "../../../lib/correo_oc";
 import { clp, num } from "../../../lib/flujo";
 import { textoBotonAprobar } from "../../../lib/planes";
 import { planIncluye, puedo } from "../../../lib/rol";
@@ -85,6 +86,7 @@ function Linea({ p, l, editable }: { p: Propuesta; l: Propuesta["lineas"][number
 
 function TarjetaPropuesta({ p, permisos }: { p: Propuesta; permisos: Permisos }) {
   const espera = esperaAprobacion(p);
+  const rebote = avisoCorreoOc(p.estado, p.correo_estado);
   const editable = permisos.editar && p.estado === "borrador";
   return (
     <section className="tarjeta mb propuesta" aria-labelledby={`oc-${p.id}`}>
@@ -109,6 +111,7 @@ function TarjetaPropuesta({ p, permisos }: { p: Propuesta; permisos: Permisos })
         <span className={`chip ${espera ? "neutro" : "amarillo"}`}>{ESTADOS[p.estado]}</span>
       </div>
       {p.estado === "aprobada" && p.correo_estado === "pendiente" && <Aviso variante="info">La estoy enviando al proveedor…</Aviso>}
+      {rebote && <Aviso variante="atencion">{rebote.etiqueta}. {rebote.texto}</Aviso>}
       {p.estado === "aprobada" && p.correo_estado === "fallido" && <Aviso variante="error">No pude enviar el correo. La OC sigue aprobada: intenta de nuevo o envíala por otro medio.</Aviso>}
       {p.estado === "aprobada" && p.canal_pedido === "portal" && (
         <Aviso variante="atencion">Carga este pedido en el portal de {p.proveedor}. En la OC están el Excel, el CSV y el botón «Ya lo cargué».</Aviso>

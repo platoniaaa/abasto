@@ -16,6 +16,9 @@ import { type Enlace, MarcoFlujo, TRAZO_PLAN, TRAZO_TRASLADOS } from "./MarcoFlu
 import type { Uso } from "./PanelAbastin";
 import { NOMBRE_PLAN } from "../../lib/planes";
 import { salirDeSoporte } from "./soporte";
+import { ocultarRebotes } from "./acciones";
+import { type AvisoCobro, AvisosDelPlan, type CorreoRebotado, rebotesSinVer } from "../../componentes/plan/Cobro";
+import { COOKIE_REBOTES_VISTOS } from "../../lib/rebotes";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
 type SesionSoporte = { empresa_id: string; nombre_fantasia: string; alcance: string; vence_en: string; plan_codigo: string };
@@ -116,6 +119,13 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
         </Link>
       </div>
     ) : null;
+  // Pago atrasado (solo con el cobro encendido) y correos rebotados (docs/superpowers/specs/2026-11-27-cobro.md): solo el
+  // Administrador, que es quien puede pagar y corregir direcciones.
+  const avisosPlan = esAdmin ? await llamarApi<{ cobro: AvisoCobro | null; correos_rebotados: CorreoRebotado[] }>("/api/v1/plan/avisos") : null;
+  const vistos = (await cookies()).get(COOKIE_REBOTES_VISTOS)?.value;
+  const avisoCobro = avisosPlan?.ok ? (
+    <AvisosDelPlan cobro={avisosPlan.datos.cobro} rebotados={rebotesSinVer(avisosPlan.datos.correos_rebotados, vistos)} ocultarRebotes={ocultarRebotes} />
+  ) : null;
   return (
     <MarcoFlujo
       empresa={empresa.nombre_fantasia}
@@ -129,6 +139,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
       aviso={
         <>
           {avisoReunion}
+          {avisoCobro}
           <AvisoLimite cupos={empresa.cupos ?? []} esAdmin={esAdmin} />
         </>
       }

@@ -23,6 +23,7 @@ class Accion(StrEnum):
     EMPRESA_BORRADO_CANCELADO = "empresa.borrado_cancelado"
     EMPRESA_ELIMINADA = "empresa.eliminada"
     EMPRESA_CORREO_OC_REANUDADO = "empresa.correo_oc_reanudado"
+    EMPRESA_CORREO_OC_PAUSADO = "empresa.correo_oc_pausado"
     SUCURSAL_CREADA = "sucursal.creada"
     SUCURSAL_ACTUALIZADA = "sucursal.actualizada"
     SUCURSAL_DESACTIVADA = "sucursal.desactivada"
@@ -85,6 +86,8 @@ class Accion(StrEnum):
     RECEPCION_REGISTRADA = "recepcion.registrada"
     ORDEN_COMPRA_ANULADA = "orden_compra.anulada"
     ORDEN_COMPRA_SEGUIMIENTO_ENVIADO = "orden_compra.seguimiento_enviado"
+    ORDEN_COMPRA_CORREO_REBOTADO = "orden_compra.correo_rebotado"
+    ORDEN_COMPRA_CORREO_FRENADO = "orden_compra.correo_frenado"
     TRASLADO_CREADO = "traslado.creado"
     TRASLADO_LINEA_CAMBIADA = "traslado.linea_cambiada"
     TRASLADO_APROBADO = "traslado.aprobado"
@@ -108,6 +111,12 @@ class Accion(StrEnum):
     PRODUCTO_PROVEEDOR_ASOCIADO = "producto_proveedor.asociado"
     PRODUCTO_PROVEEDOR_CAMBIADO = "producto_proveedor.cambiado"
     PRODUCTO_PROVEEDOR_QUITADO = "producto_proveedor.quitado"
+    PRODUCTO_TEMPORADA_CAMBIADA = "producto.temporada_cambiada"
+    PRODUCTO_CREADO = "producto.creado"
+    PRODUCTO_CAMBIADO = "producto.cambiado"
+    PROVEEDOR_CREADO = "proveedor.creado"
+    CARGA_INTERRUMPIDA = "carga.interrumpida"
+    EMPRESA_FECHAS_ESPECIALES_CAMBIADAS = "empresa.fechas_especiales_cambiadas"
     ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR = "orden_compra.confirmada_por_proveedor"
     ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR = "orden_compra.despachada_por_proveedor"
     ORDEN_COMPRA_CARGADA_EN_PORTAL = "orden_compra.cargada_en_portal"
@@ -126,6 +135,12 @@ class Accion(StrEnum):
     REUNION_REPROGRAMADA = "reunion.reprogramada"
     REUNION_CANCELADA = "reunion.cancelada"
     AGENDA_CONFIGURACION_CAMBIADA = "agenda.configuracion_cambiada"
+    COBRO_CONFIGURACION_CAMBIADA = "cobro.configuracion_cambiada"
+    COBRO_CREADO = "cobro.creado"
+    COBRO_PAGADO = "cobro.pagado"
+    COBRO_ANULADO = "cobro.anulado"
+    PLAN_CANCELADO = "plan.cancelado"
+    ENVIO_CORREO_REBOTADO = "envio_correo.rebotado"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
 
 
@@ -162,6 +177,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.EMPRESA_BORRADO_CANCELADO: "Canceló el borrado de la empresa",
     Accion.EMPRESA_ELIMINADA: "Eliminó la empresa",
     Accion.EMPRESA_CORREO_OC_REANUDADO: "Reanudó el envío de órdenes de compra por correo",
+    Accion.EMPRESA_CORREO_OC_PAUSADO: "Se pausó el envío de órdenes de compra por correo por rebotes o quejas",
     Accion.SUCURSAL_CREADA: "Creó la sucursal",
     Accion.SUCURSAL_ACTUALIZADA: "Actualizó la sucursal",
     Accion.SUCURSAL_DESACTIVADA: "Desactivó la sucursal",
@@ -226,6 +242,10 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.RECEPCION_REGISTRADA: "Registró una recepción",
     Accion.ORDEN_COMPRA_ANULADA: "Anuló una orden de compra",
     Accion.ORDEN_COMPRA_SEGUIMIENTO_ENVIADO: "Envió al proveedor el correo de seguimiento de una orden de compra atrasada",
+    Accion.ORDEN_COMPRA_CORREO_REBOTADO: "El correo de una orden de compra al proveedor rebotó",
+    Accion.ORDEN_COMPRA_CORREO_FRENADO: (
+        "No se mandó un correo de orden de compra al proveedor: su dirección rebotó o el envío por correo está pausado"
+    ),
     Accion.TRASLADO_CREADO: "Armó un traslado desde lo sugerido",
     Accion.TRASLADO_LINEA_CAMBIADA: "Cambió una línea de un traslado",
     Accion.TRASLADO_APROBADO: "Aprobó un traslado",
@@ -249,6 +269,12 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.PRODUCTO_PROVEEDOR_ASOCIADO: "Agregó un producto a los que provee un proveedor",
     Accion.PRODUCTO_PROVEEDOR_CAMBIADO: "Cambió el mínimo, el múltiplo o el proveedor principal de un producto",
     Accion.PRODUCTO_PROVEEDOR_QUITADO: "Quitó un producto de los que provee un proveedor",
+    Accion.PRODUCTO_TEMPORADA_CAMBIADA: "Cambió si un producto es de temporada o sus meses fuertes",
+    Accion.PRODUCTO_CREADO: "Creó un producto",
+    Accion.PRODUCTO_CAMBIADO: "Cambió los datos de un producto",
+    Accion.PROVEEDOR_CREADO: "Creó un proveedor",
+    Accion.CARGA_INTERRUMPIDA: "Una carga se cortó antes de terminar (reinicio o conexión cortada); no se guardó nada de ella",
+    Accion.EMPRESA_FECHAS_ESPECIALES_CAMBIADAS: "Cambió el calendario de fechas especiales de la empresa",
     Accion.ORDEN_COMPRA_CONFIRMADA_POR_PROVEEDOR: "El proveedor confirmó la fecha de entrega de una orden de compra",
     Accion.ORDEN_COMPRA_DESPACHADA_POR_PROVEEDOR: "El proveedor marcó despachada una orden de compra",
     Accion.ORDEN_COMPRA_CARGADA_EN_PORTAL: "Cargó una orden de compra en el portal del proveedor",
@@ -266,6 +292,12 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.REUNION_REPROGRAMADA: "Cambió el horario de la reunión de puesta en marcha",
     Accion.REUNION_CANCELADA: "Canceló la reunión de puesta en marcha",
     Accion.AGENDA_CONFIGURACION_CAMBIADA: "Cambió la disponibilidad de la agenda de reuniones",
+    Accion.COBRO_CONFIGURACION_CAMBIADA: "Cambió el monto o los plazos del cobro mensual",
+    Accion.COBRO_CREADO: "Abasto emitió el cobro del mes",
+    Accion.COBRO_PAGADO: "Marcó pagado un cobro mensual",
+    Accion.COBRO_ANULADO: "Anuló un cobro mensual",
+    Accion.PLAN_CANCELADO: "Canceló el plan de pago y volvió a Gratis",
+    Accion.ENVIO_CORREO_REBOTADO: "Un correo de Abasto rebotó o lo marcaron como no deseado",
 }
 """La acción en palabras, en pasado y en tercera persona, para la pantalla de auditoría (01 RF-PLAT-101)."""
 

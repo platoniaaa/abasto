@@ -54,6 +54,8 @@ def test_las_excepciones_a_exclude_newer_son_solo_los_parches_de_seguridad() -> 
 EXCEPCIONES_NPM: dict[str, tuple[str, str]] = {
     "next": ("16.4.5", "GHSA-mfr8-8qww-v76h"),
     "eslint-config-next": ("16.4.5", "GHSA-mfr8-8qww-v76h"),
+    "@sentry/nextjs": ("11.12.0", "GHSA-3g3m-2fjr-6pw4"),
+    "eslint": ("10.15.0", "GHSA-g3hv-75wg-m249"),
 }
 
 
@@ -62,7 +64,9 @@ def test_excepciones_de_seguridad_npm_registradas_y_bloqueadas() -> None:
     bloqueo = json.loads((RAIZ_REPO / "package-lock.json").read_text(encoding="utf-8"))["packages"]
     versiones = (RAIZ_REPO / "docs/operacion/versiones.md").read_text(encoding="utf-8")
     for nombre, (version, aviso) in EXCEPCIONES_NPM.items():
-        assert bloqueo[f"node_modules/{nombre}"]["version"] == version, nombre
+        # La copia que usa la web: la de su workspace si npm la dejó ahí (eslint 10 junto a la 9 de eslint-config-next).
+        ruta = next(r for r in (f"apps/web/node_modules/{nombre}", f"node_modules/{nombre}") if r in bloqueo)
+        assert bloqueo[ruta]["version"] == version, nombre
         assert any(
             f"| {nombre} | {version} |" in linea and "Excepción de seguridad" in linea and aviso in linea
             for linea in versiones.splitlines()
@@ -127,5 +131,92 @@ def test_segunda_fijacion_registrada_en_versiones() -> None:
         assert filas[nombre][1] >= antiguedad_min_dias() or filas[nombre][2].startswith("Excepción"), nombre
     for runtime in ("Python", "uv", "Node.js"):
         assert filas[runtime][2].startswith("Excepción de runtime"), runtime  # T1-a
-    for nuevo in ("better-auth", "pg", "@better-auth/cli", "@types/pg", "pyjwt"):
+    for nuevo in ("better-auth", "pg", "@types/pg", "pyjwt"):
         assert nuevo in filas, nuevo
+
+
+# Avisos de seguridad de npm que Dependabot marcó en `main` el 27-11-2026 (RF-ARQ-003.CA4): paquete, primera versión afectada
+# (inclusive), versión que lo corrige y aviso. Se revisan sin red contra `package-lock.json`.
+AVISOS_NPM: tuple[tuple[str, str, str, str], ...] = (
+    ("@fastify/busboy", "1.0.0", "3.2.1", "GHSA-x8mw-p69m-v3mx"),
+    ("@fastify/busboy", "0", "3.2.2", "GHSA-gxm5-99cw-xjw9"),
+    ("ajv", "7.0.0-alpha.0", "8.18.0", "GHSA-2g4f-4pwh-qvx6"),
+    ("better-auth", "0", "1.6.11", "GHSA-pw9m-5jxm-xr6h"),
+    ("better-auth", "1.4.0-beta.18", "1.7.7", "GHSA-965c-763c-88jm"),
+    ("better-auth", "0", "1.6.13", "GHSA-86j7-9j95-vpqj"),
+    ("better-auth", "1.1.3", "1.6.22", "GHSA-qq9h-g4jm-xgf3"),
+    ("better-auth", "1.3.8-beta.3", "1.7.0-rc.3", "GHSA-q84f-53jg-9ppm"),
+    ("glob", "9.0.0", "14.0.2", "GHSA-3g3m-2fjr-6pw4"),
+    ("js-yaml", "4.0.0", "4.3.2", "GHSA-2883-xcg3-v3hh"),
+    ("lodash", "4.0.0", "4.18.0", "GHSA-r5fr-rjxr-66jc"),
+    ("minimatch", "10.0.0", "10.2.3", "GHSA-23c5-xmqv-rm74"),
+    ("minimatch", "7.0.0", "11.0.1", "GHSA-g3hv-75wg-m249"),
+    ("path-to-regexp", "4.0.0", "6.3.0", "GHSA-9wv6-86v2-598j"),
+    ("path-to-regexp", "8.0.0", "8.4.0", "GHSA-j3q9-mxjg-w52f"),
+    ("smol-toml", "0", "1.7.1", "GHSA-7w5x-hrqm-74c2"),
+    ("smol-toml", "0", "1.9.0", "GHSA-r4xh-jqrq-34v2"),
+    ("tar", "0", "7.5.19", "GHSA-23hp-3jrh-7fpw"),
+    ("tar", "0", "7.5.21", "GHSA-r292-9mhp-454m"),
+    ("undici", "0", "5.29.0", "GHSA-cxrh-j4jr-qwg3"),
+    ("undici", "4.5.0", "5.28.5", "GHSA-c76h-2ccp-4975"),
+    ("undici", "0", "6.24.0", "GHSA-v9p9-hfj2-hcw8"),
+    ("undici", "4.0.0", "6.29.1", "GHSA-2m5v-pch6-74hx"),
+    ("zod", "0", "4.6.6", "GHSA-mrhx-c7xc-m3w5"),
+)
+
+# Copias del bloqueo que quedan vulnerables a propósito: su corrección exige un salto de versión mayor que la CLI de Vercel o
+# typescript-eslint no declaran, o una versión con menos de 14 días. Cada una tiene su fila en «Avisos aceptados» de
+# docs/operacion/versiones.md con el riesgo real.
+AVISOS_ACEPTADOS: dict[str, str] = {
+    "node_modules/undici": "GHSA-2m5v-pch6-74hx",
+    "node_modules/@fastify/busboy": "GHSA-x8mw-p69m-v3mx",
+    "node_modules/@vercel/backends/node_modules/zod": "GHSA-mrhx-c7xc-m3w5",
+    "node_modules/@vercel/express/node_modules/zod": "GHSA-mrhx-c7xc-m3w5",
+    "node_modules/@vercel/hono/node_modules/zod": "GHSA-mrhx-c7xc-m3w5",
+    "node_modules/@vercel/python-analysis/node_modules/zod": "GHSA-mrhx-c7xc-m3w5",
+    "node_modules/glob": "GHSA-3g3m-2fjr-6pw4",
+    "node_modules/minimatch": "GHSA-g3hv-75wg-m249",
+}
+
+
+def _clave_semver(version: str) -> tuple[int, int, int, int, str]:
+    principal, _, previa = version.partition("-")
+    numeros = [int(parte) for parte in principal.split(".")] + [0, 0, 0]
+    return (numeros[0], numeros[1], numeros[2], 0 if previa else 1, previa)
+
+
+def _avisos_de(paquete: str, version: str) -> list[str]:
+    clave = _clave_semver(version)
+    return [
+        aviso
+        for nombre, desde, hasta, aviso in AVISOS_NPM
+        if nombre == paquete and _clave_semver(desde) <= clave < _clave_semver(hasta)
+    ]
+
+
+def test_rangos_de_avisos_npm() -> None:
+    assert _avisos_de("tar", "7.5.20") == ["GHSA-r292-9mhp-454m"]
+    assert _avisos_de("tar", "7.5.22") == []
+    assert _avisos_de("minimatch", "3.1.5") == []
+    assert _avisos_de("minimatch", "10.2.6") == ["GHSA-g3hv-75wg-m249"]
+    assert _avisos_de("better-auth", "1.7.10") == []
+    assert "GHSA-965c-763c-88jm" in _avisos_de("better-auth", "1.4.22")
+    assert _avisos_de("ajv", "6.15.0") == []
+    assert _avisos_de("undici", "8.12.2") == []
+
+
+@pytest.mark.criterio("RF-ARQ-003.CA4")
+def test_bloqueo_npm_sin_versiones_con_avisos_corregidos() -> None:
+    bloqueo = json.loads((RAIZ_REPO / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    versiones = (RAIZ_REPO / "docs/operacion/versiones.md").read_text(encoding="utf-8")
+    vulnerables: dict[str, list[str]] = {}
+    for ruta, datos in bloqueo.items():
+        if ruta and "version" in datos:
+            avisos = _avisos_de(datos.get("name") or ruta.rsplit("node_modules/", 1)[-1], datos["version"])
+            if avisos:
+                vulnerables[ruta] = avisos
+    sin_aceptar = {ruta: avisos for ruta, avisos in vulnerables.items() if ruta not in AVISOS_ACEPTADOS}
+    assert sin_aceptar == {}
+    for ruta, aviso in AVISOS_ACEPTADOS.items():
+        assert aviso in vulnerables.get(ruta, []), f"{ruta} ya no tiene {aviso}: sácala de AVISOS_ACEPTADOS"
+        assert any(f"`{ruta}`" in linea and aviso in linea for linea in versiones.splitlines()), ruta

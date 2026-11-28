@@ -1,4 +1,4 @@
-"""Normalización del DDL que genera la CLI de Better Auth (07 RF-BD-027.CA8)."""
+"""Normalización del DDL de Better Auth que compila `apps/web/scripts/ddl-better-auth.mjs` (07 RF-BD-027.CA8)."""
 
 import pytest
 

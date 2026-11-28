@@ -23,3 +23,10 @@ test("sin un código con forma válida va sin etiqueta", async () => {
   await reportarError(new Error("x"));
   expect(capturar).toHaveBeenCalledWith(expect.anything(), { tags: {} });
 });
+
+test("RF-ARQ-001.CA6 · reportar un error nunca causa otro", async () => {
+  capturar.mockImplementationOnce(() => {
+    throw new Error("SDK caído");
+  });
+  await expect(reportarError(new Error("x"))).resolves.toBeUndefined();
+});

@@ -8,6 +8,9 @@ Cada ruta de lista declara una `EspecificacionLista` y usa estas funciones, en e
 3. `consulta_total` arma el conteo con los mismos filtros (salvo que la lista no cuente: `total_nulo`).
 4. `armar_pagina` calcula `pagina` y `filas_de_la_pagina` recorta la fila de sobra.
 
+Una lista que además suma todo el filtro puede reemplazar 2 y 3 por `filtrada` en una CTE y `aplicar_a_filtradas` sobre ella,
+para que la página y las sumas salgan de las mismas filas en una sola sentencia.
+
 La consulta que se pasa a `aplicar` debe traer, entre sus columnas, la columna de cada campo de orden y `columna_id`, y los
 campos de orden no deben admitir NULL: el cursor guarda el último valor de orden y el último id.
 
@@ -29,7 +32,7 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, Row, Select, Text, cast, func, literal, select, tuple_
+from sqlalchemy import ColumnElement, FromClause, Row, Select, Text, cast, func, literal, select, tuple_
 
 from abasto_api.claves import ClavesPlataforma
 from abasto_api.errores import CampoInvalido, CodigoCampo, CodigoError, ErrorAbasto
@@ -44,6 +47,8 @@ MIN_LARGO_BUSQUEDA = 2
 
 _PARAMETROS_PROPIOS = ("limite", "cursor", "orden", "q")
 _ESCAPE_ILIKE = "\\"
+_BYTE_NULO = chr(0)
+"""PostgreSQL no lo admite en un texto: sin rechazarlo aquí, la consulta falla con un 500."""
 
 
 @dataclass(frozen=True)
@@ -61,6 +66,13 @@ class EspecificacionLista:
     campos_q: Sequence[ColumnElement[Any]]
     columna_id: ColumnElement[Any]
     total_nulo: bool = False
+    campo_numero: ColumnElement[Any] | None = None
+    """Un número entero que también se busca con `q`: un número más corto que `MIN_LARGO_BUSQUEDA` (la orden 7) se busca
+    exacto en esta columna, sin calzar con otros que lo contengan (la 17)."""
+
+
+def numero_corto(q: str, especificacion: EspecificacionLista) -> bool:
+    return especificacion.campo_numero is not None and len(q) < MIN_LARGO_BUSQUEDA and q.isascii() and q.isdigit()
 
 
 class ParametrosLista(BaseModel):
@@ -73,6 +85,9 @@ class ParametrosLista(BaseModel):
     desde: dict[str, str]
     hasta: dict[str, str]
     q: str | None
+    propios: dict[str, list[str]] = {}
+    """Los parámetros que la ruta lee y aplica a la consulta ella misma (`leer_parametros` no los conoce): van en el
+    resumen del cursor para que uno de otra consulta no sirva."""
 
 
 class Pagina(ModeloSalida):
@@ -189,8 +204,10 @@ def leer_parametros(
     q: str | None = None
     if "q" in consulta and especificacion.campos_q:
         q = consulta["q"].strip()
-        if len(q) < MIN_LARGO_BUSQUEDA:
+        if len(q) < MIN_LARGO_BUSQUEDA and not numero_corto(q, especificacion):
             errores.append(_invalido("q", CodigoCampo.FUERA_DE_RANGO))
+        elif _BYTE_NULO in q:
+            errores.append(_invalido("q", CodigoCampo.FORMATO_INVALIDO))
 
     filtros: dict[str, list[str]] = {}
     for nombre, columna in especificacion.filtros.items():
@@ -231,7 +248,7 @@ def leer_parametros(
 def _hay_valor_invalido(columna: ColumnElement[Any], valores: Sequence[str]) -> bool:
     try:
         for valor in valores:
-            if valor == "":
+            if valor == "" or _BYTE_NULO in valor:
                 return True
             _convertir(columna, valor)
     except ValueError:
@@ -272,6 +289,8 @@ def _resumen_de_consulta(parametros: ParametrosLista) -> str:
         "q": parametros.q.casefold() if parametros.q else None,
         "orden": parametros.orden,
     }
+    if parametros.propios:
+        contenido["propios"] = {nombre: sorted(valores) for nombre, valores in parametros.propios.items()}
     return hashlib.sha256(_json(contenido)).hexdigest()
 
 
@@ -316,7 +335,9 @@ def _valor_de(columna: ColumnElement[Any], texto: str, campo: str) -> Any:
         raise ErrorAbasto(CodigoError.VALIDACION, campos=[_invalido(campo, CodigoCampo.FORMATO_INVALIDO)]) from error
 
 
-def _filtrada(consulta: Select[Any], parametros: ParametrosLista, especificacion: EspecificacionLista) -> Select[Any]:
+def filtrada(consulta: Select[Any], parametros: ParametrosLista, especificacion: EspecificacionLista) -> Select[Any]:
+    """`consulta` con los filtros, rangos y búsqueda, sin cursor, orden ni límite: la base de los totales de todo el
+    filtro."""
     for nombre, valores in parametros.filtros.items():
         columna = especificacion.filtros[nombre]
         consulta = consulta.where(columna.in_([_valor_de(columna, valor, nombre) for valor in valores]))
@@ -326,7 +347,9 @@ def _filtrada(consulta: Select[Any], parametros: ParametrosLista, especificacion
     for nombre, texto in parametros.hasta.items():
         columna = especificacion.rangos[nombre]
         consulta = consulta.where(columna <= _valor_de(columna, texto, f"{nombre}_hasta"))
-    if parametros.q:
+    if parametros.q and especificacion.campo_numero is not None and numero_corto(parametros.q, especificacion):
+        consulta = consulta.where(especificacion.campo_numero == int(parametros.q))
+    elif parametros.q:
         patron = f"%{_escapar_like(parametros.q)}%"
         consulta = consulta.where(
             _unir_con_o([cast(columna, Text).ilike(patron, escape=_ESCAPE_ILIKE) for columna in especificacion.campos_q])
@@ -341,6 +364,16 @@ def _unir_con_o(condiciones: Sequence[ColumnElement[bool]]) -> ColumnElement[boo
     return resultado
 
 
+def orden_de(
+    origen: FromClause, parametros: ParametrosLista, especificacion: EspecificacionLista
+) -> tuple[ColumnElement[Any], ColumnElement[Any]]:
+    """El orden de la lista (el campo pedido y, para desempatar, el id) con las columnas de `origen`, una subconsulta o CTE de
+    la consulta de la especificación."""
+    nombre, descendente = _nombre_de_orden(parametros.orden)
+    columnas = (origen.c[str(especificacion.campos_orden[nombre].key)], origen.c[str(especificacion.columna_id.key)])
+    return (columnas[0].desc(), columnas[1].desc()) if descendente else (columnas[0].asc(), columnas[1].asc())
+
+
 def aplicar(
     consulta: Select[Any], parametros: ParametrosLista, especificacion: EspecificacionLista, clave_hmac: bytes
 ) -> Select[Any]:
@@ -348,10 +381,34 @@ def aplicar(
 
     Lanza `ErrorAbasto(CURSOR_INVALIDO)` si `parametros.cursor` fue alterado, se firmó con otra clave o es de otra consulta.
     """
-    consulta = _filtrada(consulta, parametros, especificacion)
+    consulta = filtrada(consulta, parametros, especificacion)
     nombre, descendente = _nombre_de_orden(parametros.orden)
-    columna = especificacion.campos_orden[nombre]
-    columna_id = especificacion.columna_id
+    columnas = (especificacion.campos_orden[nombre], especificacion.columna_id)
+    return _cortar(consulta, columnas, descendente, parametros, clave_hmac)
+
+
+def aplicar_a_filtradas(
+    filtradas: FromClause, parametros: ParametrosLista, especificacion: EspecificacionLista, clave_hmac: bytes
+) -> Select[Any]:
+    """El cursor, el orden y `limite + 1` filas de `aplicar` sobre `filtradas`, una CTE de lo que devuelve `filtrada`: así la
+    página y los totales de todo el filtro pueden salir de las mismas filas, calculadas una sola vez."""
+    nombre, descendente = _nombre_de_orden(parametros.orden)
+    columnas = (
+        filtradas.c[str(especificacion.campos_orden[nombre].key)],
+        filtradas.c[str(especificacion.columna_id.key)],
+    )
+    return _cortar(select(filtradas), columnas, descendente, parametros, clave_hmac)
+
+
+def _cortar(
+    consulta: Select[Any],
+    columnas: tuple[ColumnElement[Any], ColumnElement[Any]],
+    descendente: bool,
+    parametros: ParametrosLista,
+    clave_hmac: bytes,
+) -> Select[Any]:
+    """Desde el cursor, en orden y hasta la fila de más; `columnas` son la del campo de orden y la del id."""
+    columna, columna_id = columnas
     if parametros.cursor is not None:
         texto_orden, texto_id = _leer_cursor(parametros.cursor, parametros, clave_hmac)
         try:
@@ -372,7 +429,7 @@ def aplicar(
 
 def consulta_total(consulta: Select[Any], parametros: ParametrosLista, especificacion: EspecificacionLista) -> Select[Any]:
     """El conteo de filas con los mismos filtros, rangos y búsqueda, sin cursor, orden ni límite (07 RF-API-004.CA2)."""
-    return select(func.count()).select_from(_filtrada(consulta, parametros, especificacion).order_by(None).subquery())
+    return select(func.count()).select_from(filtrada(consulta, parametros, especificacion).order_by(None).subquery())
 
 
 def filas_de_la_pagina[F](filas: Sequence[F], parametros: ParametrosLista) -> Sequence[F]:
@@ -396,5 +453,7 @@ def armar_pagina(
     if len(filas) > parametros.limite:
         ultima = filas[parametros.limite - 1]._mapping
         columna = especificacion.campos_orden[_nombre_de_orden(parametros.orden)[0]]
-        siguiente = _crear_cursor(parametros, ultima[columna], ultima[especificacion.columna_id], clave_hmac)
+        # Las filas de `aplicar_a_filtradas` pueden pasar por más subconsultas: ahí la columna se busca por su nombre.
+        valores = [ultima[c if c in ultima else str(c.key)] for c in (columna, especificacion.columna_id)]
+        siguiente = _crear_cursor(parametros, valores[0], valores[1], clave_hmac)
     return Pagina(limite=parametros.limite, siguiente_cursor=siguiente, total=None if especificacion.total_nulo else total)
