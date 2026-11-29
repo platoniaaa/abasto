@@ -95,19 +95,18 @@ export function FormularioNegocio({ clave, accion, plan }: Props) {
 
       <fieldset className="negocio-rubros" ref={grupoRubro} data-error={errorRubro ? "si" : undefined} aria-describedby={errorRubro ? "rubro-error" : undefined}>
         <legend>¿A qué se dedica tu empresa?</legend>
-        <div className="negocio-rubros__grilla">
+        <div className="negocio-rubros__grilla" role="radiogroup" aria-label="Rubro" aria-invalid={errorRubro !== null}>
           {RUBROS.map(({ valor, texto }) => {
             const Icono = ICONO[valor];
             return (
               <label key={valor} className="negocio-rubro">
-                {/* El error va en cada radio: el foco cae en uno y el lector de pantalla lo anuncia (en el fieldset no siempre). */}
+                {/* El error va en cada radio (y el grupo queda inválido): el foco cae en uno y el lector de pantalla lo anuncia. */}
                 <input
                   type="radio"
                   name="rubro"
                   value={valor}
                   required
                   defaultChecked={estado.rubro === valor}
-                  aria-invalid={errorRubro !== null}
                   aria-describedby={errorRubro ? "rubro-error" : undefined}
                 />
                 <Icono className="negocio-rubro__icono" size={24} strokeWidth={1.75} aria-hidden="true" />

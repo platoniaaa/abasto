@@ -73,7 +73,7 @@ test("sin rubro no se envía: el error queda junto al grupo y el foco en la prim
   expect(contenedor.querySelector("fieldset.negocio-rubros")!.getAttribute("aria-describedby")).toBe("rubro-error");
   expect(document.activeElement).toBe(opcion("rubro", "ferreteria"));
   // Cada radio dice que hay un error y cuál: el lector de pantalla lo anuncia al caer el foco en él.
-  expect(opcion("rubro", "ferreteria").getAttribute("aria-invalid")).toBe("true");
+  expect(contenedor.querySelector(".negocio-rubros__grilla[role=radiogroup]")?.getAttribute("aria-invalid")).toBe("true");
   expect(opcion("rubro", "ferreteria").getAttribute("aria-describedby")).toBe("rubro-error");
   act(() => opcion("rubro", "otro").click());
   expect(contenedor.querySelector("#rubro-error")).toBeNull(); // elegir lo limpia
