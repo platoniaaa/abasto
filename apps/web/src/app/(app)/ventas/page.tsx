@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import type { components } from "../../../api/esquema";
 import { Aviso } from "../../../componentes/Aviso";
 import { AvisoDatos } from "../../../componentes/app/AvisoDatos";
+import { EstadoVacio as VacioAbastin } from "../../../componentes/EstadoVacio";
 import {
   FechaDatos,
   lineasDeVentas,
@@ -34,6 +36,8 @@ type Fila = components["schemas"]["FilaVentas"];
 type Resumen = components["schemas"]["ResumenMes"];
 type Frescura = components["schemas"]["Frescura"];
 type Sucursal = components["schemas"]["FrescuraSucursal"];
+
+export const metadata: Metadata = { title: "Ventas" };
 
 const FILAS_POR_PAGINA = "50";
 const ORDEN_POR_DEFECTO = "-netas";
@@ -84,7 +88,8 @@ const COLUMNAS_DEL_RESUMEN: ColumnaTabla<Resumen>[] = [
   {
     clave: "estado",
     titulo: "Estado",
-    celda: (r) => (r.incompleto ? "incompleto" : "—"),
+    // El mes sin cerrar se marca con insignia; el completo es lo normal y va en texto.
+    celda: (r) => (r.incompleto ? <span className="chip amarillo">Incompleto</span> : <span className="sin-dato">Completo</span>),
   },
 ];
 
@@ -257,10 +262,15 @@ function EstadoVacio({
     if (datos.frescura.sucursales.some((s) => s.ventas_hasta !== null))
       return <p className="sin-margen">{sinVentasEntre}</p>;
     return (
-      <>
-        <p>Todavía no hay ventas cargadas.</p>
-        {puedeCargar && <Link href="/datos">Cargar ventas</Link>}
-      </>
+      <VacioAbastin
+        titulo="Todavía no hay ventas cargadas."
+        mensaje={
+          puedeCargar
+            ? "Sube tus ventas en Excel o CSV, como las saques de tu sistema o de tu planilla. Con ellas calculo cuánto vendes de cada producto."
+            : "Pide a quien carga los datos que suba las ventas."
+        }
+        accion={puedeCargar ? { texto: "Subir mis ventas", href: "/datos" } : undefined}
+      />
     );
   }
   // Con una búsqueda, solo se culpa al período si queda fuera de las fechas con datos.
@@ -376,7 +386,8 @@ export default async function Ventas({
         <p className="sec">{`Ventas cargadas desde el ${fecha(datos.datos_desde)}.`}</p>
       )}
       <AvisoDatos
-        avisos={avisosDeVentas(datos.frescura.avisos)}
+        // Sin ninguna venta, el vacío de abajo ya dice qué falta: el aviso «sin ventas» lo repetiría.
+        avisos={avisosDeVentas(datos.frescura.avisos).filter((a) => !(sinNada && a.codigo === "sin_ventas"))}
         puedeCargar={puedeCargar}
         verIntegraciones={verIntegraciones}
       />
@@ -414,6 +425,7 @@ export default async function Ventas({
             tarjetas
           />
           <p className="sec">{LIMITE}</p>
+          <div className="tarjetas-compactas">
           <Tabla
             titulo="Por producto"
             columnas={columnasPorProducto(meses, detalle)}
@@ -422,6 +434,7 @@ export default async function Ventas({
             vacio="Ningún producto cumple estos filtros."
             tarjetas
           />
+          </div>
           <Paginacion
             mostradas={datos.datos.length}
             total={datos.pagina.total ?? datos.datos.length}

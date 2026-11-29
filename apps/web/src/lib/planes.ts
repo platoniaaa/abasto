@@ -31,7 +31,7 @@ export const GRATIS = {
 /** Lo que Premium agrega a Gratis: lo que necesita integraciones o WhatsApp. Lo muestra `/plan`; la portada lo dice punto por
  * punto en `PLANES` y sin nombrar sistemas de venta: esa conexión se coordina en la puesta en marcha y no se promete como lista. */
 export const PREMIUM_AGREGA =
-  "Abastín envía tus pedidos al proveedor, WhatsApp, avisos por correo y WhatsApp, conexión con Bsale y Defontana, y sin tope de proveedores, cargas, mensajes ni historial.";
+  "Abastín envía tus pedidos al proveedor y te pide la aprobación por WhatsApp, avisos por correo y WhatsApp, conexión con tu sistema de ventas, coordinada en la puesta en marcha, y sin tope de proveedores, cargas, mensajes ni historial.";
 
 /** El botón con que la persona aprueba una propuesta de Abastín: en Gratis solo aprueba (la persona envía la orden después). */
 export function textoBotonAprobar(enviaAlProveedor: boolean): string {

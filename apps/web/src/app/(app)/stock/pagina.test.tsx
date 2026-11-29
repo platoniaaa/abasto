@@ -401,12 +401,12 @@ describe("/stock", () => {
     responder(vacia());
     let d = await pagina();
     expect(texto(d)).toContain("Todavía no hay stock cargado.");
-    expect(enlace(d, "Cargar stock")?.getAttribute("href")).toBe("/datos");
+    expect(enlace(d, "Subir mi stock")?.getAttribute("href")).toBe("/datos");
     expect(d.querySelector("table")).toBeNull();
     sesion.rol = "encargado_sucursal";
     d = await pagina();
     expect(texto(d)).toContain("Pide a quien carga los datos que suba el stock.");
-    expect(enlace(d, "Cargar stock")).toBeUndefined();
+    expect(enlace(d, "Subir mi stock")).toBeUndefined();
   });
 
   it.each<Record<string, string>>([{ q: "zz" }, { situacion: "cero" }, { sucursal_id: S1 }])("con el filtro %o sin resultados ofrece quitarlos", async (consulta) => {

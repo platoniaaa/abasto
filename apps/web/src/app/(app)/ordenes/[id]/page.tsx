@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
 
+import { ChevronLeft } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { Aviso } from "../../../../componentes/Aviso";
+import { type ColumnaTabla, Tabla } from "../../../../componentes/Tabla";
 import { MOTIVOS_ANULACION, cuerpoAnulacion, opcionesDeAnulacion } from "../../../../lib/anular";
 import { llamarApi } from "../../../../lib/api";
 import { avisoCorreoOc } from "../../../../lib/correo_oc";
@@ -58,6 +62,52 @@ const ABIERTAS = new Set(["enviada", "recepcion_parcial"]);
 
 const hoySantiago = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Santiago" });
 const fechaCl = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "—");
+
+export const metadata: Metadata = { title: "Orden de compra" };
+
+type Linea = Detalle["detalle"][number];
+
+/** Las líneas cuando no se editan: tabla en escritorio y tarjetas en el celular, con el producto nombrando cada una. */
+function columnasLineas(enviada: boolean): ColumnaTabla<Linea>[] {
+  const columnas: ColumnaTabla<Linea>[] = [
+    {
+      clave: "producto",
+      titulo: "Producto",
+      celda: (l) => (
+        <>
+          {l.descripcion || l.codigo}
+          {l.descripcion && <span className="sec cod">{l.codigo}</span>}
+        </>
+      ),
+      encabezadoFila: true,
+    },
+    { clave: "cantidad", titulo: "Cantidad", celda: (l) => num(l.cantidad), numerica: true },
+    { clave: "costo", titulo: "Costo", celda: (l) => clp(l.costo_unitario_clp), numerica: true },
+    { clave: "total", titulo: "Total", celda: (l) => clp(l.monto_linea_clp), numerica: true },
+  ];
+  if (enviada) {
+    columnas.push(
+      {
+        clave: "recibido",
+        titulo: "Recibido",
+        celda: (l) => (
+          <>
+            {num(l.cantidad_recibida)}
+            {l.cantidad_cancelada > 0 && <span className="sec">cancelado {num(l.cantidad_cancelada)}</span>}
+          </>
+        ),
+        numerica: true,
+      },
+      { clave: "saldo", titulo: "En camino", celda: (l) => num(l.saldo), numerica: true },
+    );
+  }
+  columnas.push({
+    clave: "cambio",
+    titulo: "Cambio",
+    celda: (l) => (l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : <span className="sin-dato">Lo sugerido</span>),
+  });
+  return columnas;
+}
 
 type Resultado = { ok: true } | { ok: false; error: { mensaje: string; campos?: { mensaje: string }[] } };
 
@@ -145,21 +195,30 @@ export default async function Orden({ params, searchParams }: { params: Promise<
   });
   return (
     <>
+      <Link className="volver" href="/ordenes">
+        <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+        Órdenes de compra
+      </Link>
       <div className="encabezado">
         <div>
-          <h1>Orden de compra N° {orden.numero}</h1>
-          <p className="sec sin-margen">
-            {orden.proveedor} · {orden.sucursal}
-          </p>
-          {orden.aprobada_por && <p className="sec sin-margen">Aprobada por {orden.aprobada_por}</p>}
-          {orden.fecha_envio && (
-            <p className="sec sin-margen">
-              Enviada el {fechaCl(orden.fecha_envio)}
-              {orden.medio_envio ? ` por ${MEDIOS[orden.medio_envio] ?? orden.medio_envio}` : ""}
-            </p>
-          )}
+          <div className="titulo-estado">
+            <h1>Orden de compra N° {orden.numero}</h1>
+            <ChipEstado estado={estado} texto={orden.estado_texto} />
+          </div>
+          <ul className="meta">
+            <li>
+              <strong>{orden.proveedor}</strong>
+            </li>
+            <li>{orden.sucursal}</li>
+            {orden.aprobada_por && <li>Aprobada por {orden.aprobada_por}</li>}
+            {orden.fecha_envio && (
+              <li>
+                Enviada el {fechaCl(orden.fecha_envio)}
+                {orden.medio_envio ? ` por ${MEDIOS[orden.medio_envio] ?? orden.medio_envio}` : ""}
+              </li>
+            )}
+          </ul>
         </div>
-        <ChipEstado estado={estado} texto={orden.estado_texto} />
         <div className="der">
           {estado !== "borrador" && estado !== "por_aprobar" && (
             <>
@@ -259,63 +318,73 @@ export default async function Orden({ params, searchParams }: { params: Promise<
           <button className="btn" type="submit">Marcar como enviada</button>
         </form>
       )}
-      <div className="tabla-cont" role="region" aria-label="Líneas de la orden" tabIndex={0}>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Código</th>
-              <th scope="col">Descripción</th>
-              <th scope="col" className="num">Cantidad</th>
-              <th scope="col" className="num">Costo</th>
-              <th scope="col" className="num">Total</th>
-              {enviada && <th scope="col" className="num">Recibido</th>}
-              {enviada && <th scope="col" className="num">En camino</th>}
-              <th scope="col">Cambio</th>
-              {editable && <th scope="col">Editar</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {detalle.map((l) => (
-              <tr key={l.id}>
-                <td className="cod">{l.codigo}</td>
-                <td>{l.descripcion}</td>
-                <td className="num">{num(l.cantidad)}</td>
-                <td className="num">{clp(l.costo_unitario_clp)}</td>
-                <td className="num">{clp(l.monto_linea_clp)}</td>
-                {enviada && (
-                  <td className="num">
-                    {num(l.cantidad_recibida)}
-                    {l.cantidad_cancelada > 0 && <div className="sec">cancelado {num(l.cantidad_cancelada)}</div>}
-                  </td>
-                )}
-                {enviada && <td className="num">{num(l.saldo)}</td>}
-                <td>{l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}</td>
-                {editable && (
-                  <td>
-                    <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id, l.revision)}>
-                      <label className="oculto-visual" htmlFor={`cant-${l.id}`}>Cantidad de {l.codigo}</label>
-                      <input id={`cant-${l.id}`} name="cantidad" type="number" min={0} step="any" defaultValue={l.cantidad} />
-                      <label className="oculto-visual" htmlFor={`mot-${l.id}`}>Motivo del cambio de {l.codigo}</label>
-                      <input id={`mot-${l.id}`} name="motivo" type="text" maxLength={300} placeholder="Motivo si te apartas de lo sugerido" defaultValue={l.motivo_cambio ?? ""} />
-                      <button className="btn sec2 peq" type="submit">Guardar</button>
-                    </form>
-                    <form action={quitarLinea.bind(null, id, l.id, l.revision)}>
-                      <button className="btn fantasma peq" type="submit">Quitar</button>
-                    </form>
-                  </td>
-                )}
+      {editable ? (
+        <div className="tabla-cont" role="region" aria-label="Líneas de la orden" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Código</th>
+                <th scope="col">Descripción</th>
+                <th scope="col" className="num">Cantidad</th>
+                <th scope="col" className="num">Costo</th>
+                <th scope="col" className="num">Total</th>
+                {enviada && <th scope="col" className="num">Recibido</th>}
+                {enviada && <th scope="col" className="num">En camino</th>}
+                <th scope="col">Cambio</th>
+                {editable && <th scope="col">Editar</th>}
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={4}>Total sin IVA</td>
-              <td className="num">{clp(orden.monto_total_clp)}</td>
-              <td colSpan={(enviada ? 3 : 1) + (editable ? 1 : 0)} />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {detalle.map((l) => (
+                <tr key={l.id}>
+                  <td className="cod">{l.codigo}</td>
+                  <td>{l.descripcion}</td>
+                  <td className="num">{num(l.cantidad)}</td>
+                  <td className="num">{clp(l.costo_unitario_clp)}</td>
+                  <td className="num">{clp(l.monto_linea_clp)}</td>
+                  {enviada && (
+                    <td className="num">
+                      {num(l.cantidad_recibida)}
+                      {l.cantidad_cancelada > 0 && <div className="sec">cancelado {num(l.cantidad_cancelada)}</div>}
+                    </td>
+                  )}
+                  {enviada && <td className="num">{num(l.saldo)}</td>}
+                  <td>{l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}</td>
+                  {editable && (
+                    <td>
+                      <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id, l.revision)}>
+                        <label className="oculto-visual" htmlFor={`cant-${l.id}`}>Cantidad de {l.codigo}</label>
+                        <input id={`cant-${l.id}`} name="cantidad" type="number" min={0} step="any" defaultValue={l.cantidad} />
+                        <label className="oculto-visual" htmlFor={`mot-${l.id}`}>Motivo del cambio de {l.codigo}</label>
+                        <input id={`mot-${l.id}`} name="motivo" type="text" maxLength={300} placeholder="Motivo si te apartas de lo sugerido" defaultValue={l.motivo_cambio ?? ""} />
+                        <button className="btn sec2 peq" type="submit">Guardar</button>
+                      </form>
+                      <form action={quitarLinea.bind(null, id, l.id, l.revision)}>
+                        <button className="btn fantasma peq" type="submit">Quitar</button>
+                      </form>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={4}>Total sin IVA</td>
+                <td className="num">{clp(orden.monto_total_clp)}</td>
+                <td colSpan={(enviada ? 3 : 1) + (editable ? 1 : 0)} />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      ) : (
+        <>
+          <Tabla titulo="Lo que pides" columnas={columnasLineas(enviada)} filas={detalle} clave={(l) => l.id} vacio="La orden no tiene productos." tarjetas />
+          <p className="total-orden">
+            <span className="etq">Total sin IVA</span>
+            <span className="cifra">{clp(orden.monto_total_clp)}</span>
+          </p>
+        </>
+      )}
       {abierta && puedeRecibir && (
         <section className="tarjeta mt" aria-labelledby="t-rec">
           <h2 id="t-rec">Registrar recepción</h2>
@@ -356,11 +425,13 @@ export default async function Orden({ params, searchParams }: { params: Promise<
           <ul className="lista-limpia">
             {recepciones.map((x) => (
               <li className="fila-dato" key={x.id}>
-                <span>
-                  {fechaCl(x.fecha_recepcion)}
-                  {x.numero_documento ? ` · documento ${x.numero_documento}` : ""}
-                  {x.registrada_por ? ` · ${x.registrada_por}` : ""}
-                </span>
+                <ul className="meta">
+                  <li>
+                    <strong>{fechaCl(x.fecha_recepcion)}</strong>
+                  </li>
+                  {x.numero_documento && <li>Documento {x.numero_documento}</li>}
+                  {x.registrada_por && <li>{x.registrada_por}</li>}
+                </ul>
                 <span>{num(x.unidades)} u</span>
               </li>
             ))}

@@ -10,7 +10,7 @@ import { num } from "../../../../lib/flujo";
 import { PLAZO_PAGINA_MS } from "../../../../lib/invitacion";
 import { cabecerasDeIp } from "../../../../lib/ip_cliente";
 
-export const metadata: Metadata = { title: "Tu pedido · Abasto", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Tu pedido", robots: { index: false, follow: false } };
 
 /** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_PAGINA_MS`). */
 export const maxDuration = 60;

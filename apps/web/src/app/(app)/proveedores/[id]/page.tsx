@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 
 import { Aviso } from "../../../../componentes/Aviso";
@@ -7,6 +9,8 @@ import { puedo } from "../../../../lib/rol";
 import { aceptarFrecuencia, asociarProducto, cambiarProducto, guardarFicha, quitarProducto } from "../acciones";
 import { CompletarConAbastin } from "../CompletarConAbastin";
 import { DIAS, type Ficha, TEXTO_VIDA_UTIL, textoFaltantes, textoFrecuencia } from "../ficha";
+
+export const metadata: Metadata = { title: "Proveedor" };
 
 function Dias({ nombre, elegidos, editar }: { nombre: string; elegidos: number[] | null; editar: boolean }) {
   return (
@@ -50,13 +54,20 @@ export default async function FichaProveedor({
   const utiles = f.faltantes.filter((x) => x.importancia === "util");
   return (
     <>
-      <p className="sin-margen"><Link href="/proveedores">← Proveedores</Link></p>
+      <Link className="volver" href="/proveedores">
+        <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+        Proveedores
+      </Link>
       <div className="encabezado">
         <div>
           <h1>{f.nombre}</h1>
-          <p className="sec sin-margen">
-            Código {f.codigo} · {textoFaltantes(f.faltantes.length)} · Ficha al {f.completo_pct}%
-          </p>
+          <ul className="meta">
+            <li>Código {f.codigo}</li>
+            <li>
+              <span className={`chip ${f.faltantes.length === 0 ? "verde" : "amarillo"}`}>{textoFaltantes(f.faltantes.length)}</span>
+            </li>
+            <li>Ficha al {f.completo_pct}%</li>
+          </ul>
         </div>
         {f.en_plan && editar && f.faltantes.length > 0 && <div className="der"><CompletarConAbastin id={f.id} nombre={f.nombre} /></div>}
       </div>

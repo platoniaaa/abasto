@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { llamarApi } from "../../../lib/api";
@@ -5,6 +6,8 @@ import { clp, num } from "../../../lib/flujo";
 import { IconoSemaforo } from "../IconoSemaforo";
 import { type Indicador04, type Tablero, TEXTO_SALUD, fecha } from "../tablero";
 import { type AhorroMedido, SeccionAhorroMedido } from "./AhorroMedido";
+
+export const metadata: Metadata = { title: "Indicadores" };
 
 // RF-IND-010.CA1: cada indicador de inventario junto a uno de servicio, en cuatro preguntas.
 const GRUPOS = ["¿Me falta lo importante?", "¿Cuánto me cuesta?", "¿Tengo plata dormida?", "¿Me sirve Abasto?"];

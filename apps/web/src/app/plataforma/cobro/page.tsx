@@ -1,5 +1,6 @@
 // Panel del fundador: cobro mensual por transferencia (docs/superpowers/specs/2026-11-27-cobro.md). Sin un monto, el cobro está
 // apagado: nadie recibe cobros, avisos de pago ni bloqueos. La mora solo cambia los avisos; suspender sigue siendo tu decisión.
+import type { Metadata } from "next";
 import { Aviso } from "../../../componentes/Aviso";
 import { pesos } from "../../../componentes/plan/Cobro";
 import { llamarApi } from "../../../lib/api";
@@ -7,6 +8,8 @@ import { fecha } from "../../../lib/plataforma";
 import { CampoCodigo } from "../../CampoCodigo";
 import { anularCobro, guardarCobro, marcarCobroPagado } from "./acciones";
 import { type ContratadoEnUf, ContratadosEnUf } from "./ContratadosEnUf";
+
+export const metadata: Metadata = { title: "Cobro mensual" };
 
 type CodigoCobrable = "una_sucursal" | "pago" | "corporativo";
 type Configuracion = {
@@ -102,10 +105,18 @@ export default async function CobroPanelPagina({ searchParams }: { searchParams:
         {pendientes.length === 0 && <p className="sec">No hay cobros pendientes.</p>}
         {pendientes.map((x) => (
           <div key={x.id} className="ficha-solicitud">
-            <p className="sin-margen">
-              <a href={`/plataforma/empresas/${x.empresa_id}`}>{x.empresa}</a> · {x.mes} · <strong>{pesos(x.monto_clp)} + IVA</strong> · vence el {fecha(x.vence_el)} ·{" "}
-              {MORA[x.estado_mora ?? ""] ?? x.estado_mora} · {x.referencia}
-            </p>
+            <ul className="meta">
+              <li>
+                <a href={`/plataforma/empresas/${x.empresa_id}`}>{x.empresa}</a>
+              </li>
+              <li>{x.mes}</li>
+              <li>
+                <strong>{pesos(x.monto_clp)} + IVA</strong>
+              </li>
+              <li>Vence el {fecha(x.vence_el)}</li>
+              <li>{MORA[x.estado_mora ?? ""] ?? x.estado_mora}</li>
+              <li>{x.referencia}</li>
+            </ul>
             {x.estado_mora === "para_suspender" && <p className="sec sin-margen">Lleva mucho atraso. Suspender es tu decisión, desde la ficha de la empresa.</p>}
             <form action={marcarCobroPagado.bind(null, x.id, x.revision)}>
               <button className="btn peq" type="submit">

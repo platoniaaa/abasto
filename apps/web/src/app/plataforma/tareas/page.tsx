@@ -1,9 +1,12 @@
 // Panel del fundador: las tareas automáticas (docs/superpowers/specs/2026-11-27-robustez.md §2.5). Solo nombres de tareas,
 // motivos, fechas y conteos: ningún dato comercial. Se lee en vivo de la cola, así que muestra también un trabajador detenido.
+import type { Metadata } from "next";
 import type { components } from "../../../api/esquema";
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
 import { fechaHora, hace } from "../../../lib/plataforma";
+
+export const metadata: Metadata = { title: "Tareas automáticas" };
 
 type EstadoTareas = components["schemas"]["EstadoTareas"];
 type Tarea = components["schemas"]["TareaEnPanel"];

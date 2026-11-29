@@ -1,5 +1,6 @@
 // Panel del fundador: precios de los planes en UF + IVA y condiciones de contratación (decisión del 18-11-2026; 01 §6.4).
 // Cada cambio es una fila nueva de `configuracion_plataforma` (no código) y queda auditado.
+import type { Metadata } from "next";
 import { Fragment } from "react";
 
 import { Aviso } from "../../../componentes/Aviso";
@@ -7,6 +8,8 @@ import { llamarApi } from "../../../lib/api";
 import type { CodigoPlan, Precios } from "../../../lib/planes";
 import { guardarPrecios, guardarTopeIa } from "../acciones";
 import { CampoCodigo } from "../../CampoCodigo";
+
+export const metadata: Metadata = { title: "Precios y contratación" };
 
 type TopeIa = { codigo: string; nombre: string; ia_tope_mensual_usd: number; revision: number };
 

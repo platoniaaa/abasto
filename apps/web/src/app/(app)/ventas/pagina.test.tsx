@@ -181,10 +181,10 @@ describe("/ventas", () => {
     const d = await pagina();
     expect(encabezados(d, "Resumen por mes")).toEqual(["Mes", "Sucursal", "Unidad", "Unidades netas", "Devoluciones informadas", "Estado"]);
     expect(filas(d, "Resumen por mes")).toEqual([
-      ["septiembre 2026", "Centro", "unidad", "1.234,5678", "-2,5solo ventas diarias", "—"],
-      ["septiembre 2026", "ViejaSucursal inactiva", "metro", "3", "—", "—"],
-      ["octubre 2026", "Centro", "—", "Sin datos", "Sin datos", "incompleto"],
-      ["noviembre 2026", "Centro", "—", "0", "0", "incompleto"],
+      ["septiembre 2026", "Centro", "unidad", "1.234,5678", "-2,5solo ventas diarias", "Completo"],
+      ["septiembre 2026", "ViejaSucursal inactiva", "metro", "3", "—", "Completo"],
+      ["octubre 2026", "Centro", "—", "Sin datos", "Sin datos", "Incompleto"],
+      ["noviembre 2026", "Centro", "—", "0", "0", "Incompleto"],
     ]);
     expect(tarjetas(d, "Resumen por mes")?.querySelectorAll(":scope > li")).toHaveLength(4);
   });
@@ -333,7 +333,7 @@ describe("/ventas", () => {
     responder(nada());
     let d = await pagina();
     expect(texto(d)).toContain("Todavía no hay ventas cargadas.");
-    expect(enlace(d, "Cargar ventas")?.getAttribute("href")).toBe("/datos");
+    expect(enlace(d, "Subir mis ventas")?.getAttribute("href")).toBe("/datos");
     expect(d.querySelector("table")).toBeNull();
     expect(d.querySelector("form.filtros")).toBeNull();
     expect(texto(d)).not.toContain("Ventas cargadas desde");
@@ -341,7 +341,7 @@ describe("/ventas", () => {
     sesion.rol = "encargado_sucursal";
     d = await pagina();
     expect(texto(d)).toContain("Todavía no hay ventas cargadas.");
-    expect(enlace(d, "Cargar ventas")).toBeUndefined();
+    expect(enlace(d, "Subir mis ventas")).toBeUndefined();
   });
 
   it("si lo cargado es anterior a lo que muestra el plan no se dice que no hay ventas", async () => {

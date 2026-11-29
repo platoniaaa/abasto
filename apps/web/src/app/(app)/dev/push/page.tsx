@@ -2,11 +2,14 @@
 // el trabajador los escribe en .push/ y esta página los lista. «Mostrar en el teléfono» le pide al service worker la misma
 // notificación que mostraría un push real, para ver cómo se ve y adónde lleva al tocarla.
 // TODO(definitiva): sale cuando el envío real (Web Push con VAPID) esté probado en los tres servicios de push.
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
 import { MostrarNotificacion } from "./MostrarNotificacion";
+
+export const metadata: Metadata = { title: "Prueba de avisos" };
 
 type Push = { id: string; creado_en: string; titulo: string; cuerpo: string; url: string };
 

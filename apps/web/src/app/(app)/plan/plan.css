@@ -1,0 +1,66 @@
+/* Plan y soporte: las opciones de plan ocupan el ancho de la tarjeta y cada una se lee como una etiqueta de precio. */
+
+.form-grid > .opciones-plan {
+  grid-column: 1 / -1;
+}
+
+.opciones-plan .opcion-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 1rem 1.1rem;
+}
+
+.opcion-plan__cabeza {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.opcion-plan__nombre {
+  font-family: var(--fuente-marca);
+  font-size: var(--tam-22);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.opcion-plan__precio {
+  margin-top: 0.35rem;
+  font-family: var(--fuente-marca);
+  font-size: var(--tam-28);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.opcion-plan__lista {
+  margin: 0.6rem 0 0;
+  padding-left: 1.1rem;
+  line-height: 1.45;
+}
+
+.opcion-plan__lista li + li {
+  margin-top: 0.2rem;
+}
+
+/* La forma de pago son dos opciones cortas: van lado a lado y no estiran la tarjeta. */
+.opciones-pago {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 20rem));
+}
+
+.cupo-uso {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Un tope alcanzado no es un error: se marca con el lavado ámbar, y su texto dice qué pasa. */
+.cupo-uso.tope {
+  padding: 0 0.35rem;
+  border-radius: var(--radio-s);
+  background: var(--ambar-suave, #fdf0cf);
+}
+
+.cupo-texto {
+  display: block;
+}
