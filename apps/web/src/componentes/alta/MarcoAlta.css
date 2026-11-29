@@ -1,0 +1,94 @@
+/* El marco del alta: dos mitades, con un ancho máximo de 1120 px. El contenido va sobre el papel de la página; el panel es la
+   única superficie propia, petróleo-noche con texto crema. */
+
+.marco-alta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 3rem;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+.marco-alta[data-panel="no"] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 35rem;
+}
+
+/* El contenido baja lo mismo que el relleno del panel: las dos mitades parten en la misma línea. */
+.marco-alta__contenido {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+  padding-block: 2.5rem;
+}
+
+.marco-alta__panel {
+  /* Las piezas de Abastín se adaptan a la superficie oscura con estas variables. */
+  --abastin-fondo: var(--crema, #f7f3ea);
+  --globo-fondo: var(--petroleo, #0e5a74);
+  --globo-texto: var(--crema, #f7f3ea);
+  --ayuda-whatsapp-color: var(--crema, #f7f3ea);
+  min-width: 0;
+  padding: 2.5rem;
+  border-radius: var(--radio-l, 20px);
+  background: var(--petroleo-noche, #073848);
+  color: var(--crema, #f7f3ea);
+}
+
+.marco-alta__panel :focus-visible {
+  outline-color: var(--crema, #f7f3ea);
+}
+
+@media (max-width: 1023px) {
+  .marco-alta {
+    gap: 2rem;
+  }
+
+  .marco-alta__contenido {
+    padding-block: 1.75rem;
+  }
+
+  .marco-alta__panel {
+    padding: 1.75rem;
+  }
+}
+
+/* Celular y tableta angosta: una columna. El panel pasa arriba y queda compacto (Abastín y una frase), para que el formulario
+   se vea sin desplazar la pantalla. En el orden de lectura el contenido sigue primero: el panel solo acompaña. */
+@media (max-width: 860px) {
+  .marco-alta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    max-width: 35rem;
+  }
+
+  .marco-alta__contenido {
+    gap: 1.25rem;
+    padding-block: 0;
+  }
+
+  /* En compacto el panel mismo hace de globo: lo que dice Abastín va directo sobre el petróleo-noche, sin una caja dentro
+     de otra. */
+  .marco-alta__panel {
+    --globo-fondo: transparent;
+    --globo-relleno: 0.125rem 0;
+    order: -1;
+    padding: 0.75rem 0.875rem;
+    border-radius: var(--radio, 12px);
+  }
+
+  /* Lo marcado como extra no se ve en el panel compacto, no ocupa lugar, no se lee y no recibe el foco. Se esconde sin
+     `display: none` a propósito: quitar la caja y volver a ponerla reinicia el movimiento de la tarjeta de ejemplo, y una
+     captura de página entera cruza este ancho por un instante (las filas saldrían en blanco). Es una regla de utilidad: gana
+     siempre, aunque la pieza marcada declare otra cosa en una hoja que cargue después. */
+  .marco-alta__panel .marco-alta__extra {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    visibility: hidden !important;
+  }
+}
