@@ -1,0 +1,258 @@
+/* Cargas: el ejemplo junto al aviso del piloto, las 4 planillas con su avance y el cálculo. Usa los tokens del sistema con
+   respaldo, porque los nuevos (--crema-2, --ambar-suave…) los define otro paquete. Sin atributos style: todo va aquí. */
+
+.datos-entrada {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.datos-entrada .aviso {
+  margin-bottom: 0;
+}
+
+/* El ejemplo: papel más oscuro que el fondo, sin borde ni sombra, con Abastín al lado. No es una tarjeta más. */
+.datos-ejemplo {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: var(--radio, 12px);
+  background: var(--crema-2, #efe8d8);
+}
+
+.datos-abastin {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--blanco, #fff);
+}
+
+.datos-abastin img {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.datos-ejemplo__cuerpo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.datos-ejemplo__cuerpo h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin: 0;
+  font-family: var(--fuente-marca, inherit);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.datos-ejemplo__cuerpo p {
+  margin: 0;
+  max-width: 64ch;
+}
+
+.datos-ejemplo__nota {
+  font-size: 0.9rem;
+}
+
+/* Las 4 planillas */
+.datos-planillas__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.datos-planillas__cabeza h2 {
+  margin: 0;
+}
+
+/* La etiqueta de góndola con el avance: lo único ámbar de la pantalla. */
+.datos-cuenta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.15rem 0.75rem 0.15rem 0.6rem;
+  border-radius: 6px;
+  background: var(--ambar, #f2b134);
+  color: var(--texto, #12262e);
+  font-family: var(--fuente-marca, inherit);
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.datos-cuenta::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--blanco, #fff);
+}
+
+.datos-planillas__barra {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-bottom: 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--crema-2, #efe8d8);
+  accent-color: var(--petroleo, #0e5a74);
+}
+
+.datos-planillas__barra::-webkit-progress-bar {
+  background: var(--crema-2, #efe8d8);
+}
+
+.datos-planillas__barra::-webkit-progress-value {
+  background: var(--petroleo, #0e5a74);
+  transition: width 0.5s ease;
+}
+
+.datos-planillas__barra::-moz-progress-bar {
+  background: var(--petroleo, #0e5a74);
+}
+
+.datos-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.datos-lista li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.85rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--borde, #d5dee2);
+}
+
+.datos-lista__numero {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--borde, #d5dee2);
+  border-radius: 50%;
+  background: var(--blanco, #fff);
+  color: var(--texto-2, #5b6b73);
+  font-family: var(--fuente-marca, inherit);
+  font-weight: 700;
+}
+
+.datos-lista li.sigue .datos-lista__numero {
+  border-color: var(--petroleo, #0e5a74);
+  background: var(--ambar-suave, #fdf0cf);
+  color: var(--texto, #12262e);
+}
+
+.datos-lista li.hecha .datos-lista__numero {
+  border-color: var(--petroleo, #0e5a74);
+  background: var(--petroleo, #0e5a74);
+  color: var(--blanco, #fff);
+}
+
+.datos-lista__texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.datos-lista__estado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.datos-lista__filas {
+  color: var(--texto-2, #5b6b73);
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.datos-lista li.hecha .datos-lista__filas,
+.datos-lista li.sigue .datos-lista__filas {
+  color: var(--texto, #12262e);
+}
+
+.datos-lista__estado a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+/* El cálculo: la franja petróleo marca que aquí termina la carga. */
+.datos-calculo {
+  border-left: 6px solid var(--petroleo, #0e5a74);
+}
+
+.datos-calculo h2 {
+  font-family: var(--fuente-marca, inherit);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.datos-calculo .aviso {
+  margin: 0.5rem 0 0;
+}
+
+.datos-calculo__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.datos-calculo__acciones form {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .datos-ejemplo {
+    padding: 1rem;
+  }
+
+  /* En el celular el estado baja a su propia línea: el nombre de la planilla no se aprieta. */
+  .datos-lista li {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+
+  .datos-lista__estado {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .datos-planillas__barra::-webkit-progress-value {
+    transition: none;
+  }
+}

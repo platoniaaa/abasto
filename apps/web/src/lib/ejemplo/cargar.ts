@@ -11,7 +11,7 @@ export type SubirParte = (ruta: string, contenido: ArrayBuffer) => Promise<Respo
 
 export type ResultadoCarga = { ok: true; filas: number } | { ok: false; mensaje: string };
 
-type Resumen = { proveedores: number; productos: number; ventas: number; stock: number };
+export type Resumen = { proveedores: number; productos: number; ventas: number; stock: number };
 type ListaProductos = { datos: { codigo: string }[]; pagina: { total: number | null } };
 type ProveedorDeLista = { codigo: string };
 type ErrorFila = { fila: number; mensaje: string };
@@ -119,7 +119,11 @@ export type SituacionDeDatos =
 export async function situacionDeDatos(llamar: LlamarApi): Promise<SituacionDeDatos> {
   const resumen = await llamar<Resumen>("/api/v1/cargas/resumen");
   if (!resumen.ok) return { tipo: "sin_respuesta", mensaje: resumen.error.mensaje };
-  const d = resumen.datos;
+  return situacionCon(llamar, resumen.datos);
+}
+
+/** Lo mismo, cuando quien llama ya tiene el resumen de lo cargado (`GET /api/v1/cargas/resumen`). */
+export async function situacionCon(llamar: LlamarApi, d: Resumen): Promise<SituacionDeDatos> {
   if (d.proveedores + d.productos + d.ventas + d.stock === 0) return { tipo: "vacia" };
   if (d.productos > 0) {
     const ejemplo = await ejemploCargado(llamar);
