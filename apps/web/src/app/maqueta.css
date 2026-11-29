@@ -718,6 +718,28 @@ td .btn {
   white-space: nowrap;
 }
 
+/* La tabla de sugerencias trae trece columnas. Con menos aire entre ellas y con el producto y el motivo algo más
+   angostos cabe entera desde 1440 px de pantalla; antes la columna «Motivo» quedaba cortada en el borde. */
+.tabla-sug :is(th, td) {
+  padding-inline: 0.5rem;
+}
+
+.tabla-sug :is(th, td):first-child {
+  padding-left: 1rem;
+}
+
+.tabla-sug :is(th, td):last-child {
+  padding-right: 1rem;
+}
+
+.tabla-sug .prod {
+  min-width: 190px;
+}
+
+.tabla-sug td.pol {
+  min-width: 150px;
+}
+
 /* Código de producto: en la letra de la interfaz, con números parejos. */
 .cod {
   color: var(--texto-2);

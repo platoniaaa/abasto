@@ -367,6 +367,16 @@ describe("vistas en el celular", () => {
     expect(movil).toMatch(/\.tarjetas-movil\{display:flex/);
   });
 
+  test("la tabla de sugerencias va más apretada que las demás para caber entera desde 1440 px", () => {
+    // Trece columnas: con el aire normal (0.7rem) y el producto a 230 px, «Motivo» quedaba cortada en el borde de la caja.
+    const m = fueraDeMedia(MAQUETA);
+    expect(m).toMatch(/\.tabla-sug :is\(th,td\)\{padding-inline:0\.5rem\}/);
+    expect(m).toMatch(/\.tabla-sug :is\(th,td\):first-child\{padding-left:1rem\}/);
+    expect(m).toMatch(/\.tabla-sug :is\(th,td\):last-child\{padding-right:1rem\}/);
+    expect(m).toMatch(/\.tabla-sug \.prod\{min-width:190px\}/);
+    expect(m).toMatch(/\.tabla-sug td\.pol\{min-width:150px\}/);
+  });
+
   test("los rótulos de las tarjetas no se parten y el título de cada grupo se ve", () => {
     const m = fueraDeMedia(MAQUETA);
     expect(m).toMatch(/\.tarjetas-movil dt\{flex:0 1 auto/);
