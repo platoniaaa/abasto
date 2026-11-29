@@ -172,18 +172,18 @@ paso(`aviso oc.atrasada (${avisos}) y correo de seguimiento en el buzón`);
 
 // 6. Abastín en el panel: lista lo que propone con su herramienta (cliente simulado en local) y muestra la actividad.
 await pagina.getByRole("button", { name: "Abrir Abastín" }).click();
-await pagina.getByRole("tab", { name: "Propone" }).click();
+await pagina.getByRole("tab", { name: "Lo que te propone" }).click();
 await pagina.locator(".panel-aba").getByText(/orden lista|órdenes listas|No tengo órdenes nuevas/).first().waitFor();
 await pagina.getByRole("tab", { name: "Conversación" }).click();
 await pagina.fill("#aba-txt", "¿Qué me propones?");
 await pagina.locator(".panel-aba").getByRole("button", { name: "Enviar" }).click();
-await pagina.locator(".msg.aba", { hasText: "Abastín simulado" }).last().waitFor();
+await pagina.locator(".msg-aba", { hasText: "Abastín simulado" }).last().waitFor();
 await foto("06-panel-abastin");
 await pagina.keyboard.press("Escape");
 await pagina.goto(`${BASE}/abastin`);
 exigir((await texto()).includes("Lo que hizo Abastín en los últimos 30 días"), "Falta la actividad");
 await foto("07-actividad");
-paso("panel de Abastín con la pestaña Propone y la conversación con herramientas; actividad visible");
+paso("panel de Abastín con la pestaña «Lo que te propone» y la conversación con herramientas; actividad visible");
 
 exigir(errores.length === 0, `Errores en la página: ${errores.join(" | ")}`);
 await navegador.close();

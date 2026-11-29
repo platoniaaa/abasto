@@ -84,11 +84,13 @@ paso("bienvenida respondida");
 await pagina.waitForSelector("text=Deja lista tu empresa");
 const textoInicio = await pagina.textContent("main");
 exigir(/Te faltan? \d+ pasos?/.test(textoInicio), "Abastín dice cuántos pasos faltan");
-exigir(textoInicio.includes("Mira el ejemplo de tu rubro"), "El paso del ejemplo está en la lista");
+// Sin la rama del ejemplo no se promete un ejemplo: el botón principal es subir las planillas.
+exigir(!textoInicio.includes("ejemplo de tu rubro"), "Inicio no ofrece un ejemplo que todavía no existe");
+exigir(textoInicio.includes("2 de 4"), "El avance cuenta 4 pasos");
 exigir(!textoInicio.includes("Todavía no hay cálculo"), "Inicio vacío sin «Todavía no hay cálculo»");
 await foto("05-inicio-vacio");
-// Enganche: cuando se una cliente/alta-ejemplo, este paso abre el ejemplo del rubro y se quita desde la franja.
-await pagina.click("a:has-text('Subir mis planillas')");
+// Enganche: cuando se una cliente/alta-ejemplo, vuelve el paso del ejemplo con BotonEjemplo (sin contar en el avance).
+await pagina.click("a.boton--primario:has-text('Subir mis planillas')");
 await pagina.waitForURL("**/datos");
 paso("Inicio con la lista de pasos");
 
@@ -193,24 +195,24 @@ await pagina.click("button:has-text('Guardar ajuste')");
 await pagina.waitForTimeout(1200);
 await foto("14-detalle");
 
-// 4. Abastín guarda la conversación y la retoma desde la pestaña Conversaciones.
+// 4. Abastín guarda la conversación y la retoma desde la pestaña Historial.
 await pagina.click("button:has-text('Preguntar a Abastín')");
 await pagina.click(".sugeridas button");
-// El saludo va aparte (.panel-aba__saludo): la primera respuesta es el primer globo de Abastín.
-await pagina.waitForSelector(".panel-aba .msg.aba >> nth=0");
-const respuesta = await pagina.locator(".panel-aba .msg.aba").nth(0).textContent();
+// El saludo va aparte (.panel-aba__saludo): la primera respuesta es el primer globo de Abastín (.msg-aba).
+await pagina.waitForSelector(".panel-aba .msg-aba >> nth=0");
+const respuesta = await pagina.locator(".panel-aba .msg-aba").nth(0).textContent();
 exigir(respuesta.includes("Abastín simulado"), `Respuesta inesperada: ${respuesta}`);
 await pagina.fill("#aba-txt", "¿Y qué pasa con el tránsito?");
 await pagina.click(".panel-aba button:has-text('Enviar')");
-await pagina.waitForSelector(".panel-aba .msg.aba >> nth=1");
+await pagina.waitForSelector(".panel-aba .msg-aba >> nth=1");
 await foto("15-abastin");
-await pagina.click(".panel-aba [role=tab]:has-text('Conversaciones')");
+await pagina.click(".panel-aba [role=tab]:has-text('Historial')");
 await pagina.waitForSelector(".panel-aba .link-boton");
 exigir((await pagina.locator(".panel-aba .link-boton").count()) === 1, "Una conversación guardada");
 await foto("16-abastin-conversaciones");
 await pagina.click(".panel-aba button:has-text('Nueva conversación')");
 exigir((await pagina.locator(".panel-aba .msg.yo").count()) === 0, "Nueva conversación vacía");
-await pagina.click(".panel-aba [role=tab]:has-text('Conversaciones')");
+await pagina.click(".panel-aba [role=tab]:has-text('Historial')");
 await pagina.click(".panel-aba .link-boton");
 await pagina.waitForSelector(".panel-aba .msg.yo >> nth=1");
 exigir((await pagina.locator(".panel-aba .msg.yo").count()) === 2, "La conversación retomada trae sus dos preguntas");
@@ -218,11 +220,13 @@ exigir(!(await pagina.textContent(".panel-aba .meta")).includes("Uso de IA"), "E
 paso("Abastín guarda y retoma conversaciones");
 await pagina.click(".panel-aba header button");
 
-// 5. Indicadores: los siete, con "Faltan datos" donde no alcanza.
+// 5. Indicadores: seis a la vista (la tarjeta A/B se esconde mientras el cálculo no clasifique), y cada «Faltan datos» con
+// un botón que dice el siguiente paso.
 await pagina.goto(`${BASE}/indicadores`);
-exigir((await pagina.locator("[data-indicador]").count()) === 7, "Siete indicadores");
+exigir((await pagina.locator("[data-indicador]").count()) === 6, "Seis indicadores (sin la tarjeta A/B)");
 const faltan = await pagina.locator("[data-indicador]:has(.chip:has-text('Faltan datos'))").count();
-exigir(faltan === 3, `Indicadores con faltan datos: ${faltan}`);
+exigir(faltan === 2, `Indicadores con faltan datos: ${faltan}`);
+exigir((await pagina.locator("[data-indicador]:has(.chip:has-text('Faltan datos')) a.btn").count()) === faltan, "Cada «Faltan datos» trae su botón");
 exigir((await pagina.locator("[data-indicador=dias_inventario] .cifra").count()) === 1, "Días de inventario calculado");
 await foto("17-indicadores");
 paso("indicadores");
@@ -302,6 +306,11 @@ await pagina.selectOption("select[id^=rol-]", "encargado_sucursal");
 await pagina.click("button:has-text('Cambiar rol')");
 await pagina.waitForSelector("text=Cambié el rol.");
 await salir();
+// Una contraseña incorrecta en /entrar: el error sale junto al campo y no entra (el alta nueva ya no pasa por /entrar).
+await entrar(correoEquipo, "clave-incorrecta-123456");
+await pagina.waitForSelector(".error-campo");
+exigir(pagina.url().includes("/entrar"), "Con la contraseña incorrecta no se entra");
+paso("contraseña incorrecta rechazada");
 await entrar(correoEquipo, claveEquipo);
 await pagina.waitForURL("**/inicio**");
 const menuEncargado = await menu();
