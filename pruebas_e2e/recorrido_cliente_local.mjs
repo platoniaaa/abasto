@@ -179,7 +179,8 @@ await pagina.locator("section.tarjeta input[type=number]").first().fill("1");
 await pagina.click("button:has-text('Guardar recepción')");
 await pagina.waitForSelector("text=La OC queda: Recepción parcial");
 exigir((await estadoOrden()) === "Recepción parcial", "Recepción parcial");
-const enCamino = await fila().locator("td").nth(6).textContent();
+// Enviada, la orden ya no se edita: el producto nombra la fila (th) y «En camino» es la quinta celda de datos.
+const enCamino = await fila().locator("td").nth(4).textContent();
 exigir(Number(enCamino.replace(/\./g, "").replace(",", ".")) === actual + 4, `En camino tras la recepción parcial: ${enCamino}`);
 await foto("12-recepcion-parcial");
 await pagina.click("button:has-text('Guardar recepción')");

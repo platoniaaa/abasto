@@ -289,7 +289,12 @@ export default async function Stock({ searchParams }: { searchParams: Promise<Co
       <Encabezado />
       <FechaDatos lineas={lineasDeStock(datos.frescura.sucursales)} />
       {datos.fecha_calculo && <p className="sec">{`Sugerencias usa el cálculo del ${fecha(datos.fecha_calculo)}; aquí ves la última carga.`}</p>}
-      <AvisoDatos avisos={datos.frescura.avisos.filter((a) => !SOLO_DE_VENTAS.has(a.codigo))} puedeCargar={puedeCargar} verIntegraciones={verIntegraciones} />
+      {/* Sin nada cargado el vacío de abajo ya dice qué falta: el aviso «sin stock» lo repetiría. */}
+      <AvisoDatos
+        avisos={datos.frescura.avisos.filter((a) => !SOLO_DE_VENTAS.has(a.codigo) && !(sinResultados && !conFiltros && a.codigo === "sin_stock"))}
+        puedeCargar={puedeCargar}
+        verIntegraciones={verIntegraciones}
+      />
       {(!sinResultados || conFiltros) && <FormularioDeFiltros filtros={filtros} sucursales={visibles} />}
       {sinResultados ? (
         <div className="tarjeta mb">

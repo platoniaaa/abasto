@@ -135,7 +135,12 @@ export default async function PruebaConElPasado() {
       <>
         {volver}
         <h1>Si hubieras seguido a Abasto los últimos 3 meses</h1>
-        <div className="aviso error" role="alert"><p>{r.error.mensaje}</p></div>
+        {/* Sin ventas cargadas la API responde VALIDACION: no es una falla, es lo que falta para empezar. */}
+        {r.error.codigo === "VALIDACION" ? (
+          <EstadoVacio titulo="Todavía no puedo probar con tu pasado" mensaje={r.error.mensaje} accion={puedeCargar ? { texto: "Subir mis ventas", href: "/datos" } : undefined} />
+        ) : (
+          <div className="aviso error" role="alert"><p>{r.error.mensaje}</p></div>
+        )}
       </>
     );
   }

@@ -386,7 +386,8 @@ export default async function Ventas({
         <p className="sec">{`Ventas cargadas desde el ${fecha(datos.datos_desde)}.`}</p>
       )}
       <AvisoDatos
-        avisos={avisosDeVentas(datos.frescura.avisos)}
+        // Sin ninguna venta, el vacío de abajo ya dice qué falta: el aviso «sin ventas» lo repetiría.
+        avisos={avisosDeVentas(datos.frescura.avisos).filter((a) => !(sinNada && a.codigo === "sin_ventas"))}
         puedeCargar={puedeCargar}
         verIntegraciones={verIntegraciones}
       />

@@ -1786,3 +1786,15 @@ tbody th .sec {
 .fila-dato > span > .sec {
   display: block;
 }
+
+/* En una tarjeta del celular, una celda con insignias y explicación («Por qué») se lee de corrido desde la izquierda. */
+@media (max-width: 860px) {
+  .tarjetas-movil dl > div:has(.chips) {
+    flex-direction: column;
+  }
+
+  .tarjetas-movil dl > div:has(.chips) > dd {
+    margin-left: 0;
+    text-align: left;
+  }
+}
