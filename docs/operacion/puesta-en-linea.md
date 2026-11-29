@@ -197,6 +197,7 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
    | `ABASTO_WEB_IP_CABECERA` | `x-forwarded-for` (Vercel la pisa con la IP del visitante; `ip_proxy.ts` exige un solo valor) |
    | `NEXT_PUBLIC_SENTRY_DSN` | DSN de `abasto-web` (qué hace y cómo comprobarlo: [sentry-web.md](sentry-web.md)) |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Del paso 8 |
+   | `ABASTO_WHATSAPP_AYUDA` | El WhatsApp de ayuda, solo dígitos con código de país (por ejemplo `56912345678`). Pon un número que alguien atienda: queda a la vista en el enlace «¿Necesitas ayuda? Escríbenos por WhatsApp». Si la dejas vacía, esa ayuda no aparece (el revisor lo avisa) |
 
    Agrega también `ABASTO_2FA_OBLIGATORIA` = `no`: desde el 28-11-2026 la segunda clave es **voluntaria** (decisión del
    fundador: obligarla frenaba el alta de los Administradores nuevos, que se quedaban en esa pantalla antes de ver qué comprar).

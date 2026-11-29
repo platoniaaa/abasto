@@ -287,3 +287,11 @@ def test_la_segunda_clave_vale_lo_mismo_en_la_web_y_en_la_api() -> None:
     web = (RAIZ_REPO / "apps/web/src/lib/auth/segunda_clave.ts").read_text(encoding="utf-8")
     cuerpo = web.split("export function segundaClaveObligatoria", 1)[1].split("\n}\n", 1)[0]
     assert cuerpo.rstrip().endswith("return false;"), "la web debe valer no con la variable vacía, como la API"
+
+
+def test_revisar_entorno_avisa_si_falta_el_whatsapp_de_ayuda_de_la_web() -> None:
+    assert revisar_entorno.AVISO_WHATSAPP in revisar_entorno.avisos("web", {})
+    assert revisar_entorno.AVISO_WHATSAPP in revisar_entorno.avisos("web", {"ABASTO_WHATSAPP_AYUDA": "912345678"})  # sin código
+    assert revisar_entorno.avisos("web", {"ABASTO_WHATSAPP_AYUDA": "+56 9 1234 5678"}) == ()
+    assert revisar_entorno.AVISO_WHATSAPP not in revisar_entorno.avisos("api", {})
+    assert "ABASTO_WHATSAPP_AYUDA=" in (RAIZ_REPO / ".env.example").read_text(encoding="utf-8")
