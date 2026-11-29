@@ -39,7 +39,7 @@ export const metadata: Metadata = { title: "Proveedores" };
 function Ficha({ faltantes }: { faltantes: number | null }) {
   if (faltantes === null) return <span className="sin-dato">Sin revisar</span>;
   return (
-    <span className={`chip ${faltantes === 0 ? "verde" : "amarillo"}`}>
+    <span className={`chip ${faltantes === 0 ? "neutro" : "ambar"}`}>
       {textoFaltantes(faltantes)}
     </span>
   );

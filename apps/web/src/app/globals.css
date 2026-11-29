@@ -851,18 +851,19 @@ td.num {
 }
 
 /* ── Insignias ────────────────────────────────────────────────────────────────────────────────────────────────────────
-   `.chip` nombra un estado en pocas palabras (sin color, o con `.neutro`, es informativo); `.contador` es la etiqueta
-   ámbar con un número. */
+   `.chip` nombra un estado en pocas palabras. Sin color (o con `.neutro`) es la etiqueta neutra: papel crema con texto oscuro,
+   porque el petróleo nunca indica estado. `.ambar` es lo que pide atención (relleno ámbar, texto oscuro). `.verde`, `.amarillo`
+   y `.rojo` son SOLO del semáforo del stock (y `.rojo` también de un error). `.contador` es la etiqueta ámbar con un número. */
 
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
   padding: 0.1rem 0.6rem;
-  border: 1px solid var(--azul-borde);
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--azul-suave);
-  color: var(--petroleo);
+  background: var(--crema-2, #efe8d8);
+  color: var(--texto);
   font-size: var(--tam-14);
   font-weight: 600;
   line-height: 1.5;
@@ -897,6 +898,12 @@ td.num {
   border-color: transparent;
   background: var(--crema-2);
   color: var(--texto-2);
+}
+
+.chip.ambar {
+  border-color: transparent;
+  background: var(--ambar);
+  color: var(--texto);
 }
 
 /* Una insignia que lleva a arreglar lo que dice (la salud de los datos en Inicio): se toca, así que tiene zona de toque y foco. */

@@ -215,7 +215,7 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
           {TIPOS.map((t) => (
             <li className="fila-dato" key={t}>
               <span>{NOMBRE[t]} <a className="sec" href={`/flujo/archivo/cargas/plantillas/${t}`}>plantilla</a></span>
-              {cargados[t] > 0 ? <span className="chip verde">{cargados[t].toLocaleString("es-CL")} filas</span> : <span className="chip gris">Pendiente</span>}
+              {cargados[t] > 0 ? <span className="chip neutro">{cargados[t].toLocaleString("es-CL")} filas</span> : <span className="chip gris">Pendiente</span>}
             </li>
           ))}
         </ul>

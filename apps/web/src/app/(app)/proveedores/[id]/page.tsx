@@ -64,7 +64,7 @@ export default async function FichaProveedor({
           <ul className="meta">
             <li>Código {f.codigo}</li>
             <li>
-              <span className={`chip ${f.faltantes.length === 0 ? "verde" : "amarillo"}`}>{textoFaltantes(f.faltantes.length)}</span>
+              <span className={`chip ${f.faltantes.length === 0 ? "neutro" : "ambar"}`}>{textoFaltantes(f.faltantes.length)}</span>
             </li>
             <li>Ficha al {f.completo_pct}%</li>
           </ul>
