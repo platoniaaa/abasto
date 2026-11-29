@@ -132,7 +132,7 @@ async def test_dos_calculos_de_la_misma_empresa_no_corren_a_la_vez(base_desechab
     try:
         async with AsyncSession(motor) as primera, primera.begin():
             await primera.execute(text(_EMPRESA), {"empresa": empresa})
-            await primera.execute(servicio._CANDADO_DEL_CALCULO)  # un cálculo en curso
+            await primera.execute(servicio.CANDADO_DEL_CALCULO)  # un cálculo en curso
             async with AsyncSession(motor) as segunda, segunda.begin():
                 await segunda.execute(text(_EMPRESA), {"empresa": empresa})
                 await segunda.execute(text("SET LOCAL lock_timeout = '300ms'"))

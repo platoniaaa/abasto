@@ -119,6 +119,16 @@ def test_solo_la_consulta_cancelada_dice_que_fue_por_tiempo() -> None:
     assert traducir_error_bd(errors.AdminShutdown("x")).detalle == {"servicio": "base"}
 
 
+@pytest.mark.parametrize("clase", [errors.DeadlockDetected, errors.SerializationFailure])
+def test_dos_acciones_cruzadas_piden_intentar_de_nuevo_sin_alerta(clase) -> None:
+    """Un deadlock o una falla de serialización no es un error interno: repetir la acción lo resuelve."""
+    error = traducir_error_bd(clase("x"))
+    assert (ESTADO_HTTP[error.codigo], error.codigo.value) == (503, "SERVICIO_NO_DISPONIBLE")
+    assert error.detalle == {"servicio": "base", "motivo": "concurrencia"}
+    assert "Inténtalo de nuevo" in str(error.mensaje)
+    assert not error.alertar
+
+
 def test_transicion_no_permitida() -> None:
     error = traducir_error_bd(errors.RaiseException("TRANSICION_NO_PERMITIDA: borrador → cerrada"))
     assert error.codigo is CodigoError.TRANSICION_NO_PERMITIDA

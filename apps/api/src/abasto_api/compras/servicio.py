@@ -952,7 +952,7 @@ ESPERA_DEL_MOTOR_EN_LA_API: Final = "5min"
 la del trabajador: una solicitud abandonada no retiene una conexión del pool de la API media hora. Una empresa grande que no
 alcanza a calcular en este plazo debe calcular en el trabajador (riesgo 9 del informe)."""
 
-_CANDADO_DEL_CALCULO = text(
+CANDADO_DEL_CALCULO = text(
     "SELECT pg_advisory_xact_lock(hashtext('abasto.calculo'), hashtext(CAST(app.empresa_actual() AS text)))"
 )
 """Un cálculo a la vez por empresa. La llave de dos enteros no choca con la de `armar_ordenes` (una sola llave): armar órdenes
@@ -992,7 +992,7 @@ async def correr_calculo(sesion: AsyncSession, parametros: Parametros, *, espera
     segundo espera al primero.
     """
     await ampliar_espera_del_calculo(sesion, espera)
-    await sesion.execute(_CANDADO_DEL_CALCULO)
+    await sesion.execute(CANDADO_DEL_CALCULO)
     limites = (await sesion.execute(_LIMITES)).one()
     if limites.hasta is None:
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Sube la planilla de ventas antes de calcular.")
