@@ -2573,6 +2573,7 @@ Ninguna purga borra filas que referencien una OC no terminal, una línea base o 
 | `SUCURSAL_UNICA` | 409 | Se desactivaría o eliminaría la única sucursal activa | — |
 | `SUCURSAL_CON_PENDIENTES` | 409 | La sucursal tiene OC o traslados abiertos | `ordenes_compra`, `traslados` |
 | `SUCURSAL_CON_DATOS` | 409 | No se puede eliminar una sucursal con datos | — |
+| `EJEMPLO_EN_USO` | 409 | No se puede quitar el ejemplo: una OC o un traslado que ya salió (enviado, con recepción o cerrado) usa un producto o proveedor con código `EJEMPLO-` | `ordenes_compra`, `traslados` (números) |
 | `BODEGA_CENTRAL_EXISTE` | 409 | La empresa ya tiene una bodega central | — |
 | `SOLICITUD_ABIERTA` | 409 | Ya hay una solicitud de plan de pago no terminal (01 RF-PLAT-070.CA4) | `solicitud_id`, `estado` |
 | `HORARIO_NO_DISPONIBLE` | 409 | El horario elegido para la reunión de puesta en marcha ya no está libre: otro cliente lo tomó o dejó de estar en la agenda (01 RF-PLAT-074.CA3) | — |

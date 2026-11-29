@@ -1,13 +1,19 @@
 "use client";
 
+import { Check } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useState } from "react";
 
-import { type Analisis, type EstadoCarga, NOMBRE, type Opciones, type Resultado, TIPOS, type Tipo, mapeoInicial, partes, problemaDeArchivo, tipoDe } from "./carga";
+import { calcular } from "../acciones";
+import { calcularAhora } from "./acciones";
+import { type Analisis, DETALLE, type EstadoCarga, NOMBRE, type Opciones, type Resultado, TIPOS, type Tipo, enumerar, mapeoInicial, ordenarPorTipo, partes, problemaDeArchivo, tipoDe } from "./carga";
 import { Revision } from "./Revision";
 
 type Fase = "inicio" | "tipo" | "subiendo" | "revisando" | "revision" | "interrumpida" | "resultado";
-type Final = { archivo: string; aceptada: boolean; texto: string; resultado?: Resultado | null; esperando?: boolean };
+type Final = { archivo: string; aceptada: boolean; texto: string; resultado?: Resultado | null; esperando?: boolean; tipo?: Tipo };
+/** El cálculo que corre solo cuando, al terminar una tanda de cargas, ya están las cuatro planillas. */
+type Calculo = { fase: "no" } | { fase: "calculando" } | { fase: "listo" } | { fase: "error"; mensaje: string };
 type ConError = { error?: { mensaje?: string } };
 
 const ESPERA_MS = 800;
@@ -76,7 +82,17 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
   const [finales, setFinales] = useState<Final[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [activa, setActiva] = useState(false);
+  const [calculo, setCalculo] = useState<Calculo>({ fase: "no" });
   const archivo = cola.at(0);
+  const completo = TIPOS.every((t) => cargados[t] > 0);
+  const hechas = TIPOS.filter((t) => cargados[t] > 0).length;
+  const faltan = TIPOS.filter((t) => cargados[t] === 0);
+
+  async function calcularSolo() {
+    setCalculo({ fase: "calculando" });
+    const r = await calcularAhora().catch(() => ({ ok: false as const, mensaje: "Se cortó la conexión con Abasto." }));
+    setCalculo(r.ok ? { fase: "listo" } : { fase: "error", mensaje: r.mensaje });
+  }
 
   function siguiente(lista: File[]) {
     setCola(lista);
@@ -97,12 +113,21 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
   function empezar(lista: File[]) {
     if (!lista.length) return;
     setFinales([]);
-    siguiente(lista);
+    setCalculo({ fase: "no" });
+    // Los productos nombran a su proveedor, y las ventas y el stock, a su producto: se cargan en ese orden aunque se elijan juntos.
+    siguiente(ordenarPorTipo(lista));
   }
 
   function terminar(final: Final) {
-    setFinales((f) => [...f, final]);
-    siguiente(cola.slice(1));
+    const todos = [...finales, final];
+    setFinales(todos);
+    const resto = cola.slice(1);
+    siguiente(resto);
+    // Lo guardado se ve de inmediato en la lista de planillas (el avance), sin esperar a que termine la tanda.
+    if (final.aceptada && resto.length > 0) router.refresh();
+    // Al terminar la tanda, si se guardó algo y ya están las cuatro planillas, se calcula sin que nadie lo pida.
+    const guardadas = todos.filter((f) => f.aceptada);
+    if (resto.length === 0 && guardadas.length > 0 && TIPOS.every((t) => cargados[t] > 0 || guardadas.some((f) => f.tipo === t))) void calcularSolo();
   }
 
   async function revisar(id: string, nombre: string, cuerpo: Opciones) {
@@ -164,7 +189,7 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
         return;
       }
       if (estado.estado === "confirmada") {
-        terminar({ archivo: actual.name, aceptada: true, texto: `Guardé ${(estado.resultado?.filas_guardadas ?? 0).toLocaleString("es-CL")} filas.`, resultado: estado.resultado });
+        terminar({ archivo: actual.name, aceptada: true, texto: `Guardé ${(estado.resultado?.filas_guardadas ?? 0).toLocaleString("es-CL")} filas.`, resultado: estado.resultado, tipo: analisis?.tipo ?? (tipo || undefined) });
         return;
       }
       if (estado.analisis) setAnalisis(estado.analisis);
@@ -199,36 +224,44 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     if (e.dataTransfer.files.length) empezar([...e.dataTransfer.files]);
   }
 
-  const indice = { inicio: 0, tipo: 0, subiendo: 0, revisando: 1, revision: 1, interrumpida: 1, resultado: 2 }[fase];
   return (
     <>
-      <ol className="pasos" aria-label="Pasos de la carga">
-        {["Subir", "Revisar columnas y limpieza", "Resultado"].map((t, i) => (
-          <li key={t} aria-current={i === indice ? "step" : undefined} className={i < indice ? "hecho" : undefined}>
-            {i < indice ? "✓ " : `${i + 1}. `}{t}
-          </li>
-        ))}
-      </ol>
-      <section className="tarjeta mb" aria-labelledby="t-esperado">
-        <h2 id="t-esperado">Lo que tienes cargado</h2>
-        <ul className="lista-limpia">
-          {TIPOS.map((t) => (
-            <li className="fila-dato" key={t}>
-              <span>{NOMBRE[t]} <a className="sec" href={`/flujo/archivo/cargas/plantillas/${t}`}>plantilla</a></span>
-              {cargados[t] > 0 ? <span className="chip neutro">{cargados[t].toLocaleString("es-CL")} filas</span> : <span className="chip gris">Pendiente</span>}
-            </li>
-          ))}
-        </ul>
+      <section className="tarjeta mb datos-planillas" aria-labelledby="t-planillas">
+        <div className="datos-planillas__cabeza">
+          <h2 id="t-planillas">Las 4 planillas que necesita Abasto</h2>
+          <span className="datos-cuenta">{hechas} de {TIPOS.length}</span>
+        </div>
+        <progress className="datos-planillas__barra" max={TIPOS.length} value={hechas} aria-label={`${hechas} de ${TIPOS.length} planillas cargadas`} />
+        <p className="sec">Van en este orden, porque cada una se apoya en la anterior. Si eliges varias juntas, las ordeno yo.</p>
+        <ol className="datos-lista">
+          {TIPOS.map((t, i) => {
+            const hecha = cargados[t] > 0;
+            const sigue = !hecha && faltan[0] === t;
+            return (
+              <li key={t} className={hecha ? "hecha" : sigue ? "sigue" : undefined} aria-current={sigue ? "step" : undefined}>
+                <span className="datos-lista__numero" aria-hidden="true">{hecha ? <Check size={20} strokeWidth={1.75} /> : i + 1}</span>
+                <div className="datos-lista__texto">
+                  <strong>{NOMBRE[t]}</strong>
+                  <span className="sec">{DETALLE[t]}</span>
+                </div>
+                <div className="datos-lista__estado">
+                  <span className="datos-lista__filas">{hecha ? `${cargados[t].toLocaleString("es-CL")} filas` : sigue ? "Sigue esta" : "Falta"}</span>
+                  <a href={`/flujo/archivo/cargas/plantillas/${t}`} aria-label={`Bajar la plantilla de ${NOMBRE[t]}`}>Bajar plantilla</a>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       </section>
 
       {(fase === "inicio" || fase === "resultado") && (
         <section className="tarjeta mb" aria-labelledby="t-subir">
-          <h2 id="t-subir">Sube tus archivos</h2>
+          <h2 id="t-subir">{completo ? "Sube la carga del día" : "Sube tus planillas"}</h2>
           <div className={activa ? "zona activa" : "zona"} onDragOver={(e) => { e.preventDefault(); setActiva(true); }} onDragLeave={() => setActiva(false)} onDrop={soltar}>
             <p><strong>Suelta aquí uno o varios archivos</strong></p>
-            <p className="sec">Excel (.xlsx) o CSV, hasta 100 MB. Antes de guardar te muestro cómo los leí.</p>
+            <p className="sec">{faltan.length > 0 ? `${faltan.length === 1 ? "Te falta" : "Te faltan"} ${enumerar(faltan.map((t) => NOMBRE[t]))}. ` : ""}Excel (.xlsx) o CSV, hasta 100 MB. Antes de guardar te muestro cómo los leí.</p>
             {/* Con las cuatro planillas arriba, la acción principal es «Calcular y ver Inicio»: elegir más archivos queda secundario. */}
-            <label className={TIPOS.every((t) => cargados[t] > 0) ? "btn sec2" : "btn"} htmlFor="archivo">Elegir archivos</label>
+            <label className={completo ? "btn sec2" : "btn"} htmlFor="archivo">Elegir archivos</label>
             <input className="oculto-visual" id="archivo" type="file" multiple accept=".xlsx,.xlsm,.xls,.csv,.txt" onChange={(e) => { if (e.target.files?.length) empezar([...e.target.files]); e.target.value = ""; }} />
           </div>
         </section>
@@ -255,7 +288,7 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
         <section className="tarjeta mb" aria-busy="true" aria-labelledby="t-avance">
           <h2 id="t-avance">{fase === "subiendo" ? `Subiendo «${archivo?.name ?? ""}»` : "Revisando fila por fila"}</h2>
           <progress max={100} value={avance} aria-label="Avance">{avance}%</progress>
-          <p className="sec sin-margen">{avance}%{fase === "revisando" ? " · los archivos grandes tardan un poco; no cierres esta página." : ""}</p>
+          <p className="sec sin-margen">{avance}%{fase === "revisando" ? ". Los archivos grandes tardan un poco; no cierres esta página." : ""}</p>
         </section>
       )}
 
@@ -293,6 +326,26 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
           </div>
         </div>
       ))}
+
+      {completo && (
+        <section className="tarjeta datos-calculo" aria-labelledby="t-calculo" aria-busy={calculo.fase === "calculando"}>
+          <h2 id="t-calculo">{calculo.fase === "calculando" ? "Calculando qué comprar…" : calculo.fase === "listo" ? "Listo: ya calculé con estos datos" : "Tus 4 planillas están cargadas"}</h2>
+          {calculo.fase === "calculando" && <p className="sec" role="status">Estoy usando lo que acabas de subir. No cierres esta página.</p>}
+          {calculo.fase === "listo" && <p className="sec" role="status">Tus sugerencias de compra están al día.</p>}
+          {calculo.fase === "no" && <p className="sec">Si subiste o cambiaste algo, vuelve a calcular para ver tus sugerencias al día.</p>}
+          {calculo.fase === "error" && (
+            <div className="aviso error" role="alert">
+              <p><strong>No pude calcular solo.</strong> {calculo.mensaje} Tus planillas quedaron guardadas: inténtalo con el botón.</p>
+            </div>
+          )}
+          <div className="datos-calculo__acciones">
+            {calculo.fase === "listo" && <Link className="btn" href="/inicio">Ver qué comprar</Link>}
+            <form action={calcular.bind(null, "/inicio")}>
+              <button className={calculo.fase === "listo" ? "btn sec2" : "btn"} type="submit" disabled={calculo.fase === "calculando"}>Calcular y ver Inicio</button>
+            </form>
+          </div>
+        </section>
+      )}
     </>
   );
 }

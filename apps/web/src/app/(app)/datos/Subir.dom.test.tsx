@@ -3,9 +3,14 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { Subir } from "./Subir";
-
+const calcularAhora = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
+// Las acciones de servidor no corren en el navegador de la prueba: `calcular` es el botón de respaldo y `calcularAhora`, el cálculo que corre solo.
+vi.mock("../acciones", () => ({ calcular: vi.fn() }));
+vi.mock("./acciones", () => ({ calcularAhora: () => calcularAhora() }));
+
+import { Subir } from "./Subir";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,6 +20,8 @@ let raiz: Root;
 beforeEach(() => {
   contenedor = document.body.appendChild(document.createElement("div"));
   raiz = createRoot(contenedor);
+  calcularAhora.mockReset();
+  calcularAhora.mockResolvedValue({ ok: true });
 });
 
 afterEach(() => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { type Campo, type Columna, faltantes, mapeoInicial, partes, problemaDeArchivo, repetidos, tipoDe } from "./carga";
+import { type Campo, type Columna, enumerar, faltantes, mapeoInicial, ordenarPorTipo, partes, problemaDeArchivo, repetidos, tipoDe } from "./carga";
 
 const CAMPOS: Campo[] = [
   { nombre: "codigo_producto", encabezado: "Código producto", obligatorio: true, ayuda: "" },
@@ -43,5 +43,19 @@ describe("carga en dos pasos", () => {
     expect(faltantes(CAMPOS, mapeo, "ventas")).toEqual(["Cantidad", "Fecha (o Mes)"]);
     expect(faltantes(CAMPOS, { ...mapeo, "2": "cantidad", "3": "periodo" }, "ventas")).toEqual([]);
     expect(repetidos({ "0": "cantidad", "1": "cantidad", "2": null })).toEqual(["cantidad"]);
+  });
+
+  test("los archivos elegidos juntos se ordenan como hay que cargarlos; los que no dicen qué son van al final", () => {
+    const nombres = (lista: { name: string }[]) => lista.map((a) => a.name);
+    const elegidos = ["stock nov.xlsx", "Ventas_2026.csv", "exportacion.xlsx", "maestro productos.xlsx", "ventas_2025.csv", "proveedores.csv"].map((name) => ({ name }));
+    expect(nombres(ordenarPorTipo(elegidos))).toEqual(["proveedores.csv", "maestro productos.xlsx", "Ventas_2026.csv", "ventas_2025.csv", "stock nov.xlsx", "exportacion.xlsx"]);
+    expect(nombres(elegidos)[0]).toBe("stock nov.xlsx"); // no cambia la lista original
+  });
+
+  test("lo que falta se dice de corrido", () => {
+    expect(enumerar([])).toBe("");
+    expect(enumerar(["Stock"])).toBe("Stock");
+    expect(enumerar(["Ventas", "Stock"])).toBe("Ventas y Stock");
+    expect(enumerar(["Productos", "Ventas", "Stock"])).toBe("Productos, Ventas y Stock");
   });
 });

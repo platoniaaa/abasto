@@ -3,6 +3,13 @@
 export const TIPOS = ["proveedores", "productos", "ventas", "stock"] as const;
 export type Tipo = (typeof TIPOS)[number];
 export const NOMBRE: Record<Tipo, string> = { proveedores: "Proveedores", productos: "Productos", ventas: "Ventas", stock: "Stock" };
+/** Para qué sirve cada planilla, en palabras de la persona. Van en el orden de `TIPOS`: cada una se apoya en la anterior. */
+export const DETALLE: Record<Tipo, string> = {
+  proveedores: "A quién le compras y cuántos días se demora en llegar.",
+  productos: "Qué vendes, a qué costo y qué proveedor te lo trae.",
+  ventas: "Qué vendiste cada día. Lo ideal son 12 meses o más.",
+  stock: "Cuánto tienes hoy de cada producto.",
+};
 export const EXTENSIONES = [".xlsx", ".xlsm", ".xls", ".csv", ".txt"];
 export const TAMANO_MAX_MB = 100;
 
@@ -78,6 +85,23 @@ export type Opciones = { hoja?: string; fila_encabezado?: number; mapeo: Record<
 export function tipoDe(nombre: string): Tipo | null {
   const n = nombre.toLowerCase();
   return TIPOS.find((t) => n.includes(t.replace(/s$/, ""))) ?? null;
+}
+
+/**
+ * Los archivos en el orden en que hay que cargarlos (proveedores, productos, ventas, stock), según lo que dice su nombre. Los
+ * que no se reconocen van al final, y entre iguales se respeta el orden en que la persona los eligió.
+ */
+export function ordenarPorTipo<T extends { name: string }>(archivos: T[]): T[] {
+  const lugar = (nombre: string) => {
+    const tipo = tipoDe(nombre);
+    return tipo === null ? TIPOS.length : TIPOS.indexOf(tipo);
+  };
+  return archivos.map((archivo, i) => ({ archivo, i })).sort((a, b) => lugar(a.archivo.name) - lugar(b.archivo.name) || a.i - b.i).map((x) => x.archivo);
+}
+
+/** «Productos», «Productos y Ventas», «Productos, Ventas y Stock». */
+export function enumerar(nombres: string[]): string {
+  return nombres.length <= 1 ? nombres.join("") : `${nombres.slice(0, -1).join(", ")} y ${nombres.at(-1)}`;
 }
 
 export function extension(nombre: string): string {
