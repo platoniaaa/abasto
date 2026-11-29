@@ -49,7 +49,7 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
           )}
           {corrida && puedeArmar && (
             <form action={armarOrdenes}>
-              <button className="btn sec2" type="submit">Crear OC con todo lo sugerido</button>
+              <button className="btn" type="submit">Crear OC con todo lo sugerido</button>
             </form>
           )}
         </div>
@@ -80,7 +80,7 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
       )}
       {corrida && s && (
         <>
-          <div className="grid g3 mb">
+          <div className="grid g3 mb sug-cifras">
             <section className="tarjeta destacada" aria-labelledby="c1">
               <h2 id="c1" className="etq">Cuánto comprar</h2>
               <div className="cifra">{s.compra > 0 ? clp(s.compra) : "Nada nuevo"}</div>

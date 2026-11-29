@@ -94,11 +94,42 @@ test("la tabla agrupa columnas para caber sin desplazarse: lo que tienes con lo 
   const ajustada: Sugerencia = { ...BASE, transito: 5, cantidad_ajustada: 24, motivo_ajuste: "Viene la temporada", cantidad_final: 24 };
   act(() => raiz.render(<Lista sugerencias={[ajustada]} filtro={undefined} puedeArmar={false} />));
   const tabla = contenedor.querySelector(".tabla-sug table");
-  expect([...(tabla?.querySelectorAll("thead th") ?? [])].map((th) => th.textContent)).toEqual(["Producto", "Tienes", "Cobertura", "Nivel objetivo", "A comprar", "Valor", "Motivo"]);
+  expect([...(tabla?.querySelectorAll("thead th") ?? [])].map((th) => th.textContent)).toEqual(["Producto", "Tienes", "Te alcanza", "Lo que conviene tener", "A comprar", "Valor", "Motivo"]);
   const celdas = [...(tabla?.querySelectorAll("tbody td") ?? [])].map((td) => td.textContent);
   expect(celdas[0]).toContain("Proveedor Uno");
   expect(celdas[1]).toBe("0 u5 u en camino");
   expect(celdas[2]).toBe("0 dvende 3 al día");
   expect(celdas[4]).toBe("24 ullena hasta 30 uAbasto sugirió 20 u. Viene la temporada");
   expect(contenedor.textContent).not.toContain(" · ");
+});
+
+test("lo que se repite en todas las filas va una vez: «Sin temporada» como nota y el motivo sobre la tabla", () => {
+  const filas = [
+    { ...BASE, id: "a", banda_historia: "amarillo" as const },
+    { ...BASE, id: "b", codigo: "AR-B", banda_historia: "amarillo" as const },
+  ];
+  act(() => raiz.render(<Lista sugerencias={filas} filtro={undefined} puedeArmar={false} />));
+  expect(contenedor.querySelectorAll(".chip.amarillo")).toHaveLength(0); // el ámbar del semáforo no se usa para la confianza
+  expect([...contenedor.querySelectorAll(".chip")].map((c) => c.textContent)).not.toContain("Sin temporada");
+  expect(contenedor.textContent).toContain("Sin temporada: con menos de un año de ventas no ajusto por temporada.");
+  expect(contenedor.textContent).toContain("Para todos: Te falta para llegar a tu nivel objetivo.");
+  expect(contenedor.querySelector(".sug-lista--motivo-comun")).not.toBeNull();
+});
+
+test("la barra de los elegidos va al final de la lista (fija abajo) y su botón se rellena al elegir", () => {
+  act(() => raiz.render(<Lista sugerencias={[BASE]} filtro={undefined} puedeArmar />));
+  const barra = contenedor.querySelector(".sug-lista > form.sug-barra");
+  expect(barra?.querySelector("button")?.className).toBe("btn sec2");
+  act(() => casilla("Elegir Producto Uno")?.click());
+  expect(barra?.textContent).toContain("1 elegidos, por $20.000");
+  expect(barra?.querySelector("button")?.className).toBe("btn");
+});
+
+test("en el celular los filtros se pliegan tras un botón", () => {
+  act(() => raiz.render(<Lista sugerencias={[BASE]} filtro={undefined} puedeArmar={false} />));
+  const boton = contenedor.querySelector<HTMLButtonElement>(".sug-ver-filtros");
+  expect(boton?.getAttribute("aria-expanded")).toBe("false");
+  expect(contenedor.querySelector("#sug-filtros")?.classList.contains("sug-filtros--cerrados")).toBe(true);
+  act(() => boton?.click());
+  expect(contenedor.querySelector("#sug-filtros")?.classList.contains("sug-filtros--cerrados")).toBe(false);
 });

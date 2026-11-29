@@ -62,3 +62,17 @@ describe("Sugerencias sin cálculo", () => {
     expect(doc.querySelectorAll("button")).toHaveLength(0);
   });
 });
+
+describe("Sugerencias con cálculo", () => {
+  it("la acción principal es «Crear OC con todo lo sugerido» (rellena); «Recalcular» queda secundaria", async () => {
+    const semaforo = { total: 1, riesgo: 1, en_cero: 0, sobrestock: 0, en_rango: 0, plata_exceso: 0, compra: 1000, productos_compra: 1, proveedores_compra: 1, ya_en_orden: 0, inventario: 0, negativos: 0 };
+    llamarApi.mockImplementation(async (ruta: string) =>
+      ruta === "/api/v1/sugerencias"
+        ? { ok: true, estado: 200, datos: { corrida: { fecha_corte: "2026-11-28", creado_en: "2026-11-28T10:00:00Z" }, sugerencias: [] }, cabeceras: new Headers() }
+        : { ok: true, estado: 200, datos: { datos: DATOS_LISTOS, semaforo }, cabeceras: new Headers() },
+    );
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(await Sugerencias({ searchParams: Promise.resolve({}) })), "text/html");
+    const botones = Object.fromEntries([...doc.querySelectorAll(".encabezado button")].map((b) => [b.textContent, b.className]));
+    expect(botones).toEqual({ Recalcular: "btn sec2", "Crear OC con todo lo sugerido": "btn" });
+  });
+});
