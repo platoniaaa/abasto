@@ -214,6 +214,13 @@ describe("tipografía", () => {
         expect(d.valor, `${nombre} · ${d.selector}`).toMatch(/^(var\(--tam-(14|16|18|22|28|36|48|64)\)|inherit)$/);
   });
 
+  test("el texto corrido no pasa de unas 70 letras por línea: la bajada del título, el texto suelto de la pantalla y el de una tarjeta", () => {
+    const g = compacta(GLOBALES);
+    // Sin peso (`:where`), y solo para el párrafo sin clase o `.sec`: una fila de acciones o un aviso deciden su ancho.
+    expect(g).toContain(":where(.encabezado>:first-child,.tarjeta,.app>.principal>main)>:where(p:not([class]),p.sec){max-width:33em}");
+    expect(g).toContain(".legal{max-width:38rem}");
+  });
+
   test("los títulos van apretados y con peso 700 a 800, y los números de las tablas son tabulares", () => {
     const g = compacta(GLOBALES);
     expect(g).toMatch(/h1,h2,h3\{[^}]*font-weight:700[^}]*letter-spacing:-0\.01em/);
@@ -252,6 +259,17 @@ describe("componentes base", () => {
     const selectores = reglas(GLOBALES).map((r) => r.selector);
     for (const s of [".btn.sec2,.btn.sec,.boton--secundario", ".btn.fantasma,.boton--fantasma", ".btn.destacado,.boton--destacado", ".btn.peligro,.boton--peligro", ".btn.peq,.boton--pequeno"])
       expect(selectores).toContain(s);
+  });
+
+  test("los campos apilados en una tarjeta se separan solos, también de un grupo de campos, y no van de lado a lado", () => {
+    const g = compacta(GLOBALES);
+    const margenGrupo = g.indexOf(":where(fieldset){margin:0 0 1rem}");
+    const apilados = g.indexOf(">:where(.campo,fieldset) + :where(.campo,.btn,.acciones-fila){margin-top:1rem}");
+    expect(margenGrupo).toBeGreaterThan(-1);
+    // Las dos reglas van sin peso y gana la última: la separación tiene que ir después del margen del grupo.
+    expect(apilados).toBeGreaterThan(margenGrupo);
+    expect(g).toContain(">:where(div.campo){max-width:30rem}");
+    expect(g).toContain(":where(.tarjeta.form-col,.tarjeta .form-col)>:where(.campo,.btn){max-width:30rem}");
   });
 
   test("las tarjetas marcan jerarquía sin sombra: normal, principal con franja petróleo y suave sobre el papel más oscuro", () => {
@@ -311,6 +329,12 @@ describe("armazón de la app", () => {
     const selectores = reglas(MAQUETA).map((r) => r.selector);
     expect(selectores).toContain(".app>.principal");
     expect(selectores.filter((s) => /(^|,)\.principal($|[ >,])/.test(s))).toEqual([]);
+  });
+
+  test("con bajada, el título de la pantalla deja sus acciones a la derecha; en el celular bajan y parten desde la izquierda", () => {
+    expect(fueraDeMedia(MAQUETA)).toContain(".encabezado>:first-child:has(>p){flex:1 1 20rem;min-width:0}");
+    expect(fueraDeMedia(MAQUETA)).toMatch(/\.encabezado \.der\{[^}]*margin-left:auto/);
+    expect(bloque(MAQUETA, 600)).toContain(".encabezado>:first-child:has(>p) ~ .der{margin-left:0}");
   });
 
   test("el movimiento es solo CSS y se apaga con «reducir movimiento»", () => {

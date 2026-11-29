@@ -522,6 +522,12 @@
   margin-left: auto;
 }
 
+/* Con bajada, el título ocupa lo que sobra y las acciones quedan a su derecha en vez de bajar solas a otra línea. */
+.encabezado > :first-child:has(> p) {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
 /* Número de etiqueta: la cifra que importa, grande y con la voz de la marca; su rótulo es `.etq`. */
 .cifra {
   margin: 0.15rem 0 0.25rem;
@@ -554,6 +560,14 @@
 
 .fila-dato > .btn {
   flex: none;
+}
+
+/* El dato de la derecha no se parte («12 filas»); si es un texto largo, ocupa hasta el 60 % y se alinea a la derecha. */
+.fila-dato > :last-child:not(:first-child) {
+  flex-shrink: 0;
+  max-width: 60%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 details.ayuda {
@@ -1370,8 +1384,15 @@ pre.borrador-correo {
     padding-top: max(0.5rem, env(safe-area-inset-top));
   }
 
-  .barra .rol {
+  /* Con el menú guardado, la cabecera es para el nombre de la empresa: el plan y quién eres van al pie del menú. */
+  .barra .rol,
+  .barra .identidad-empresa .chip,
+  .barra .txt-largo {
     display: none;
+  }
+
+  .barra .txt-corto {
+    display: inline;
   }
 
   .app > .principal > main {
@@ -1409,6 +1430,11 @@ pre.borrador-correo {
 }
 
 @media (max-width: 600px) {
+  /* En el celular las acciones del título bajan a su línea y parten desde la izquierda, como el texto. */
+  .encabezado > :first-child:has(> p) ~ .der {
+    margin-left: 0;
+  }
+
   /* La acción de un aviso del armazón baja a su propia línea. */
   .app > .principal > .aviso > :is(a, form) {
     grid-column: 2;
@@ -1427,7 +1453,6 @@ pre.borrador-correo {
     font-size: var(--tam-16);
   }
 
-  .barra .identidad-empresa .chip,
   .barra .solo-ancho,
   .barra .der .txt-btn,
   .barra .btn-salir svg,

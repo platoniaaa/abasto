@@ -156,6 +156,13 @@ p {
   margin: 0 0 0.75rem;
 }
 
+/* Texto corrido: líneas de unos 70 caracteres. Vale para la bajada del título, el texto suelto de una pantalla y el de una
+   tarjeta; un párrafo con clase propia (una fila de acciones, un aviso) decide su ancho. Va sin peso (`:where`) para que
+   cualquier regla lo cambie. */
+:where(.encabezado > :first-child, .tarjeta, .app > .principal > main) > :where(p:not([class]), p.sec) {
+  max-width: 33em;
+}
+
 strong,
 b {
   font-weight: 600;
@@ -536,6 +543,42 @@ input[type="file"]::file-selector-button {
   font-weight: 400;
 }
 
+/* Una etiqueta que envuelve su casilla dentro de un campo se ve como `.check`, sin tener que pedirlo. */
+.campo > label:has(> input:is([type="checkbox"], [type="radio"])) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: var(--tam-16);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.campo > label:has(> input:is([type="checkbox"], [type="radio"])) input {
+  margin: 0.08rem 0 0;
+}
+
+/* El margen de un grupo de campos va sin peso y antes de la regla que sigue, para que la separación entre campos
+   apilados también le llegue. */
+:where(fieldset) {
+  margin: 0 0 1rem;
+}
+
+/* Campos apilados en una tarjeta, o en un formulario simple dentro de ella, que no declaran su disposición (.form-col,
+   .form-grid): se separan solos. Va sin peso (`:where`) para que cualquier margen explícito mande. */
+:where(.tarjeta:not(.form-col, .form-grid, .filtros, .grid, .acciones-fila), .tarjeta > form:not([class])) > :where(.campo, fieldset) + :where(.campo, .btn, .acciones-fila) {
+  margin-top: 1rem;
+}
+
+/* …y un campo suelto no se estira a todo el ancho de una tarjeta grande. */
+:where(.tarjeta:not(.form-col, .form-grid, .filtros, .grid, .acciones-fila), .tarjeta > form:not([class])) > :where(div.campo) {
+  max-width: 30rem;
+}
+
+/* Tampoco un formulario en columna dentro de una tarjeta: ni sus campos ni su botón van de lado a lado. */
+:where(.tarjeta.form-col, .tarjeta .form-col) > :where(.campo, .btn) {
+  max-width: 30rem;
+}
+
 .campo__ayuda {
   margin: 0;
   color: var(--texto-2);
@@ -552,7 +595,6 @@ input[type="file"]::file-selector-button {
 
 fieldset {
   min-width: 0;
-  margin: 0 0 1rem;
   padding: 0.75rem;
   border: 1px solid var(--borde);
   border-radius: var(--radio-s);
