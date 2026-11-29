@@ -7,6 +7,7 @@ import { MarcoAlta } from "./MarcoAlta";
 import { PanelBeneficios } from "./PanelBeneficios";
 import { type PasoAlta, PasosAlta } from "./PasosAlta";
 import { type RubroEjemplo, TarjetaEjemplo } from "./TarjetaEjemplo";
+import { COMPRA_EJEMPLO, PEDIR } from "../portada/VentanaEjemplo";
 
 const dibujar = (nodo: ReactNode): Document => new DOMParser().parseFromString(renderToStaticMarkup(nodo), "text/html");
 /** El texto como lo oye un lector de pantalla: seguido, con los espacios duros como espacios. */
@@ -56,8 +57,14 @@ describe("TarjetaEjemplo · la sugerencia de compra de ejemplo", () => {
     expect(tarjeta?.querySelectorAll(".etiqueta").length).toBe(1);
   });
 
-  test("por defecto el ejemplo es de ferretería: cemento, tornillos y discos de corte", () => {
-    expect(productos(dibujar(<TarjetaEjemplo />))).toEqual(["Cemento 25 kg", "Tornillo madera 8 × 2″", "Disco de corte 4 ½″"]);
+  test("por defecto el ejemplo es de ferretería y cuenta la misma historia que la portada", () => {
+    expect(productos(dibujar(<TarjetaEjemplo />))).toEqual(PEDIR.slice(0, 3).map((p) => p.producto));
+    expect(productos(dibujar(<TarjetaEjemplo />))).toEqual(["Cemento 25 kg", "Pintura látex 1 galón", "Tornillo 6 mm"]);
+    const primera = dibujar(<TarjetaEjemplo />).querySelector(".tarjeta-ejemplo__fila");
+    expect(texto(primera?.querySelector(".tarjeta-ejemplo__estado"))).toBe("Riesgo de quiebre: Te quedan 8 días");
+    expect(texto(primera?.querySelector(".tarjeta-ejemplo__cantidad"))).toBe("Comprar 40 sacos");
+    const resumen = texto(dibujar(<TarjetaEjemplo />).querySelector(".tarjeta-ejemplo__resumen"));
+    expect(resumen).toBe(`Esta semana compra ${COMPRA_EJEMPLO.monto} a ${COMPRA_EJEMPLO.proveedores} proveedores`);
     expect(productos(dibujar(<TarjetaEjemplo rubro="ferreteria" />))).toEqual(productos(dibujar(<TarjetaEjemplo />)));
   });
 
@@ -74,8 +81,8 @@ describe("TarjetaEjemplo · la sugerencia de compra de ejemplo", () => {
     expect(filas.length).toBe(3);
     for (const fila of filas) {
       expect(fila.querySelector("svg.tarjeta-ejemplo__luz")?.getAttribute("aria-hidden")).toBe("true");
-      expect(texto(fila.querySelector(".tarjeta-ejemplo__estado"))).toMatch(/^(Riesgo de quiebre: Se acaba en \d+ días|En rango: Alcanza para \d+ días)$/);
-      expect(texto(fila.querySelector(".tarjeta-ejemplo__cantidad"))).toMatch(/^Comprar \d+ (sacos|cajas|unidades|juegos)$/);
+      expect(texto(fila.querySelector(".tarjeta-ejemplo__estado"))).toMatch(/^Riesgo de quiebre: Te quedan \d+ días$/);
+      expect(texto(fila.querySelector(".tarjeta-ejemplo__cantidad"))).toMatch(/^Comprar \d+ (sacos|galones|cajas|unidades|juegos)$/);
     }
   });
 
@@ -89,10 +96,10 @@ describe("TarjetaEjemplo · la sugerencia de compra de ejemplo", () => {
         "tarjeta-ejemplo__cantidad",
       ]);
     }
-    expect(Array.from(filas[0]?.querySelectorAll("p") ?? []).map((parrafo) => texto(parrafo))).toEqual(["Filtro de aceite", "Riesgo de quiebre: Se acaba en 5 días", "Comprar 100 unidades"]);
+    expect(Array.from(filas[0]?.querySelectorAll("p") ?? []).map((parrafo) => texto(parrafo))).toEqual(["Filtro de aceite", "Riesgo de quiebre: Te quedan 5 días", "Comprar 100 unidades"]);
   });
 
-  test("el semáforo usa las formas de la app: rojo para el riesgo de quiebre y verde para lo que está en rango", () => {
+  test("el semáforo usa las formas de la app: lo primero que pedir es lo que se acaba antes, en rojo", () => {
     const luces = Array.from(dibujar(<TarjetaEjemplo />).querySelectorAll(".tarjeta-ejemplo__fila")).map((fila) => [
       fila.querySelector("svg")?.classList.contains("tarjeta-ejemplo__luz--rojo") ? "rojo" : "verde",
       texto(fila.querySelector(".tarjeta-ejemplo__estado")).split(":")[0],
@@ -100,7 +107,7 @@ describe("TarjetaEjemplo · la sugerencia de compra de ejemplo", () => {
     expect(luces).toEqual([
       ["rojo", "Riesgo de quiebre"],
       ["rojo", "Riesgo de quiebre"],
-      ["verde", "En rango"],
+      ["rojo", "Riesgo de quiebre"],
     ]);
   });
 

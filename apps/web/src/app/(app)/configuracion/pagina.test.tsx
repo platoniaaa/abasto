@@ -99,8 +99,8 @@ describe("/configuracion: gestión del equipo y las sucursales", () => {
 
   it("RF-PLAT-020.CA1 · cada sucursal muestra su rol, región y si vende al público; CA6 · la región se edita", async () => {
     const html = await pagina();
-    expect(html).toContain("Sucursal · Sin región · Vende al público");
-    expect(html).toContain("Bodega central · Biobío · No vende al público");
+    expect(html).toContain("Sucursal, Sin región, vende al público");
+    expect(html).toContain("Bodega central, Biobío, no vende al público");
     expect(html.match(/name="region_codigo"/g)).toHaveLength(3);
     expect(html.match(/<option value="CL-[A-Z]+"/g)).toHaveLength(16 * 3);
     expect(html).toMatch(/<option value="CL-BI" selected="">Biobío<\/option>/);
@@ -114,7 +114,7 @@ describe("/configuracion: gestión del equipo y las sucursales", () => {
     expect(html).toContain("No se pudo enviar el correo");
     expect(html).toContain("Reenviar");
     expect(html).toContain("Cancelar invitación");
-    expect(html).toContain("Encargado de sucursal · Centro, Bodega");
+    expect(html).toContain("Encargado de sucursal en Centro, Bodega.");
     expect(html).not.toContain("eva@ejemplo.cl"); // la aceptada ya es parte del equipo
     expect(llamarApi).toHaveBeenCalledWith("/api/v1/invitaciones?estado=pendiente"); // la página de la API no las deja fuera
   });
@@ -148,14 +148,14 @@ describe("/configuracion: afinar las sugerencias", () => {
   beforeEach(() => {
     llamarApi.mockReset();
     permiso.gestiona = true;
-    arranque.datos = { estado: "completado", respuestas: { OB15: { nivel_servicio: "0.98" }, OB08: { tipo_stock: "disponible" } } };
+    arranque.datos = { estado: "completado", respuestas: { OB15: { nivel_servicio: "0.98" }, OB08: { tipo_stock: "disponible" }, OB05: { sistema_ventas: "otro", sistema_ventas_detalle: "Cuaderno" } } };
   });
 
   it("el título de la pestaña es «Configuración» y ya no manda a la configuración inicial de 15 preguntas", async () => {
     const html = await pagina();
     expect(metadata.title).toBe("Configuración");
     expect(html).not.toContain('href="/arranque"');
-    expect(html).not.toContain(" · <a");
+    expect(html).not.toContain(" · ");
   });
 
   it("deja responder las preguntas del arranque cuando quiera, con lo ya respondido a la vista", async () => {
@@ -165,6 +165,7 @@ describe("/configuracion: afinar las sugerencias", () => {
     expect(html).toContain("Afinar las sugerencias");
     expect(html).toContain("Casi nunca (98%)"); // OB15 respondida en la bienvenida
     expect(html).toContain("Disponible"); // OB08
+    expect(html).toContain("Otro (Cuaderno)"); // OB05 desde el alta, con su detalle
     expect(html).toContain("Lo dejamos sin definir."); // OB14 sin responder: el valor por defecto
     expect(html).not.toContain("Nombre, RUT y rubro"); // OB01 ya está en «Datos de la empresa»
     expect(html).not.toContain("Cuánto se demoran en llegar"); // las de proveedores van en su ficha

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 
@@ -25,7 +26,9 @@ function enPalabras(pregunta: Pregunta, valor: Valor | undefined): string | null
     // Con un solo dato basta la respuesta; con varios, cada una lleva de qué es.
     return pregunta.campos.length === 1 ? texto : `${c.etiqueta}: ${texto}`;
   });
-  return partes.length > 0 ? partes.join(", ") : null;
+  // El detalle de «otro» (OB05: «Cuaderno», «Sistema de ventas») no es un campo de la pregunta, pero dice más que «Otro».
+  const detalle = typeof valor.sistema_ventas_detalle === "string" && valor.sistema_ventas_detalle !== "" ? ` (${valor.sistema_ventas_detalle})` : "";
+  return partes.length > 0 ? partes.join(", ") + detalle : null;
 }
 
 function UnaPregunta({ pregunta, guardada, puedeEditar }: { pregunta: Pregunta; guardada: Valor | undefined; puedeEditar: boolean }) {
@@ -39,6 +42,7 @@ function UnaPregunta({ pregunta, guardada, puedeEditar }: { pregunta: Pregunta; 
         <summary>
           <span className="afinar__titulo">{pregunta.titulo}</span>
           <span className="afinar__respuesta">{respuesta ?? pregunta.siNoResponde}</span>
+          <ChevronDown className="afinar__abrir" size={20} strokeWidth={1.75} aria-hidden="true" />
         </summary>
         <div className="afinar__cuerpo">
           <p>{pregunta.texto}</p>

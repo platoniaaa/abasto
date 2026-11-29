@@ -196,7 +196,7 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
                   <span>
                     {x.nombre} <span className="cod">{x.codigo}</span>
                     <div className="sec">
-                      {ROL_SUCURSAL[x.rol] ?? x.rol} · {nombreRegion(x.region_codigo)} · {x.vende_al_publico ? "Vende al público" : "No vende al público"}
+                      {[ROL_SUCURSAL[x.rol] ?? x.rol, nombreRegion(x.region_codigo), x.vende_al_publico ? "vende al público" : "no vende al público"].join(", ")}
                     </div>
                     {gestionaSucursales && (
                       <details className="ayuda">
@@ -290,8 +290,8 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
                 {x.correo}
                 <div className="sec">
                   {ROLES[x.rol] ?? x.rol}
-                  {x.sucursal_ids.length > 0 && <> · {x.sucursal_ids.map((id) => nombreSucursal.get(id) ?? "Sucursal eliminada").join(", ")}</>}
-                  {x.invitada_por?.nombre && <> · Invitó {x.invitada_por.nombre}</>} · Vence el {fecha(diaEnSantiago(x.vence_en))} · {CORREO[x.correo_estado] ?? x.correo_estado}
+                  {x.sucursal_ids.length > 0 && <> en {x.sucursal_ids.map((id) => nombreSucursal.get(id) ?? "Sucursal eliminada").join(", ")}</>}.
+                  {x.invitada_por?.nombre && <> Invitó {x.invitada_por.nombre}.</>} Vence el {fecha(diaEnSantiago(x.vence_en))}. {CORREO[x.correo_estado] ?? x.correo_estado}.
                 </div>
                 {gestionaUsuarios && (
                   <div className="acciones-fila">

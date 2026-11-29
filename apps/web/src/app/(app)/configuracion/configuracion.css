@@ -32,8 +32,23 @@
   cursor: pointer;
 }
 
+.afinar__pregunta summary::-webkit-details-marker {
+  display: none;
+}
+
 .afinar__titulo {
+  flex: 1 1 14rem;
   font-weight: 600;
+}
+
+.afinar__abrir {
+  flex: none;
+  align-self: center;
+  color: var(--petroleo, #0e5a74);
+}
+
+.afinar__pregunta details[open] .afinar__abrir {
+  transform: rotate(180deg);
 }
 
 .afinar__respuesta {
