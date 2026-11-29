@@ -1,8 +1,13 @@
 "use client";
 
+import "./panel-abastin.css";
+
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
+import { Abastin } from "../../componentes/abastin/Abastin";
+import { GloboAbastin } from "../../componentes/abastin/GloboAbastin";
 import { textoBotonAprobar } from "../../lib/planes";
+import { LineaPremium } from "./abastin/LineaPremium";
 import { type PropuestaProveedor, TarjetaPropuestaProveedor } from "./proveedores/TarjetaPropuestaProveedor";
 
 /** La tarjeta que dejó la herramienta `preparar_aprobacion`: aprobar es este botón, nunca el modelo (05 RF-ABA-145). */
@@ -90,9 +95,11 @@ function TarjetaAprobacion({ a, envia }: { a: Aprobacion; envia: boolean }) {
   return (
     <div className="aba-tarjeta" role="group" aria-label={`Aprobar la OC N° ${a.numero_oc}`}>
       <strong>
-        OC N° {a.numero_oc} · {a.proveedor}
+        OC N° {a.numero_oc} a {a.proveedor}
       </strong>
-      <div className="sec">Total neto {clp(a.monto_total_clp_sin_iva)}{a.proveedor_tiene_correo ? "" : " · falta el correo del proveedor"}</div>
+      <div className="sec">
+        Total neto {clp(a.monto_total_clp_sin_iva)}.{a.proveedor_tiene_correo ? "" : " Falta el correo del proveedor."}
+      </div>
       {mensaje && <p className="sin-margen">{mensaje}</p>}
       {estado !== "hecha" && (
         <button className="btn peq mt" type="button" disabled={estado === "enviando"} onClick={() => void dale()}>
@@ -124,7 +131,7 @@ function Propone() {
         {listas.map((p) => (
           <li key={p.id} className="fila-dato">
             <span>
-              OC N° {p.numero} · {p.proveedor}
+              OC N° {p.numero} a {p.proveedor}
             </span>
             <span>{clp(p.monto_total_clp)}</span>
           </li>
@@ -138,10 +145,24 @@ function Propone() {
   );
 }
 
-function textoDeUso(uso: Uso): string | null {
-  if (uso.alcanzado) return `A tu empresa no le queda tope de Abastín este mes para otra consulta (${uso.usado_usd.toFixed(2)} de ${uso.tope_usd.toFixed(2)} USD usados).`;
-  if (uso.aviso) return `Tu empresa ya usó el ${Math.round(uso.fraccion * 100)}% del tope de Abastín de este mes.`;
+/** Cuando se acaba lo del mes, en simple: sin montos ni «uso de IA». Con Premium ya contratado no se le ofrece Premium. */
+export function textoTopeAlcanzado(conPremium: boolean): string {
+  return conPremium
+    ? "Abastín ya respondió todas las consultas de este mes. Vuelve el día 1 para seguir conversando."
+    : "Abastín ya respondió todas las consultas de este mes. Vuelve el día 1 o pasa a Premium para seguir conversando.";
+}
+
+export const TEXTO_QUEDA_POCO = "Te queda poco de Abastín este mes.";
+
+export function textoDeUso(uso: Uso, conPremium: boolean): string | null {
+  if (uso.alcanzado) return textoTopeAlcanzado(conPremium);
+  if (uso.aviso) return TEXTO_QUEDA_POCO;
   return null;
+}
+
+/** El aviso guardado de una conversación vieja que habla del tope en dólares se cuenta en simple. */
+function sinMontos(texto: string, conPremium: boolean): string {
+  return /\bUSD\b/.test(texto) ? textoTopeAlcanzado(conPremium) : texto;
 }
 
 const fechaHora = (iso: string) =>
@@ -218,7 +239,7 @@ export function PanelAbastin({
     setRevisando(false);
     setConversacionId(id);
     setContexto(null);
-    setMensajes(datos.mensajes.map((m) => ({ autor: m.rol === "usuario" ? "persona" : "abastin", texto: m.texto })));
+    setMensajes(datos.mensajes.map((m) => ({ autor: m.rol === "usuario" ? "persona" : "abastin", texto: m.rol === "usuario" ? m.texto : sinMontos(m.texto, enviaPedidos) })));
     setPestana("conversacion");
   }
 
@@ -256,7 +277,8 @@ export function PanelAbastin({
         setAviso(datos.texto ?? "Abastín no está disponible.");
         setMensajes(mensajes);
       } else if (datos.tope_alcanzado) {
-        setAviso(datos.texto ?? "A tu empresa no le queda tope de Abastín este mes para otra consulta.");
+        // El texto de la API trae el tope en dólares: al cliente se le dice en simple.
+        setAviso(textoTopeAlcanzado(enviaPedidos));
         setMensajes(mensajes);
       } else if (datos.sin_cupo) {
         setAviso(datos.texto ?? "Ahora no pude responder. Prueba de nuevo en un momento.");
@@ -296,17 +318,16 @@ export function PanelAbastin({
   if (!abierto) return null;
   const dichas = mensajes.filter((m) => m.autor === "persona").map((m) => m.texto);
   const sugeridas = sugeridasDe(contexto).filter((t) => !dichas.includes(t));
-  const avisoUso = uso ? textoDeUso(uso) : null;
+  const avisoUso = uso ? textoDeUso(uso, enviaPedidos) : null;
+  // Premium se nombra una vez: bajo la primera orden que, en Gratis, Abastín deja aprobada sin enviar.
+  const conPremium = enviaPedidos ? -1 : mensajes.findIndex((m) => (m.aprobaciones?.length ?? 0) > 0);
   const bloqueado = uso?.alcanzado ?? false;
   return (
     <>
       <button className="velo" type="button" aria-label="Cerrar Abastín" onClick={() => setAbierto(false)} />
       <aside className="panel-aba" id="panel-aba" role="dialog" aria-modal="true" aria-labelledby="aba-titulo">
         <header>
-          <span className="simbolo" aria-hidden="true">
-            {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
-            <img src="/marca/abasto-logo-simbolo-transparente.png" alt="" width={30} height={30} />
-          </span>
+          <Abastin tamano="s" alt="" />
           <h2 id="aba-titulo">Abastín</h2>
           <button className="btn peq" type="button" onClick={() => setAbierto(false)}>
             Cerrar
@@ -324,8 +345,7 @@ export function PanelAbastin({
           </button>
         </div>
         <div className="meta">
-          Leo tus datos y te propongo órdenes; nada se aprueba ni se envía sin que tú aprietes el botón. Tus conversaciones quedan guardadas y solo tú las ves.
-          {uso && uso.tope_usd > 0 && ` Uso de IA del mes: ${Math.round(uso.fraccion * 100)}% del tope.`}
+          Leo tus datos y te propongo órdenes. Nada se aprueba ni se envía sin que tú aprietes el botón. Tus conversaciones quedan guardadas y solo tú las ves.
         </div>
         {pestana === "propone" ? (
           <div className="conv" role="tabpanel" aria-label="Lo que Abastín te trae">
@@ -355,6 +375,11 @@ export function PanelAbastin({
               {(aviso || avisoUso) && (
                 <div className="aviso alerta" role="status">
                   <p>{aviso ?? avisoUso}</p>
+                  {bloqueado && !enviaPedidos && (
+                    <p>
+                      <a href="/plan">Ver los planes</a>
+                    </p>
+                  )}
                   {proponeNueva && (
                     <button className="btn sec2 peq mt" type="button" onClick={nueva}>
                       Empezar una conversación nueva
@@ -362,16 +387,16 @@ export function PanelAbastin({
                   )}
                 </div>
               )}
-              <div className="msg aba">
-                <span className="quien">Abastín</span>
-                <p>
-                  Hola, soy Abastín, el asistente de IA de Abasto.
-                  {contexto?.proveedor
-                    ? ` Te ayudo a completar los datos de ${contexto.proveedor.nombre}. Te pregunto lo que falta y, antes de guardar, te muestro todo para que lo confirmes.`
-                    : contexto?.descripcion
-                      ? ` Veo que estás mirando ${contexto.descripcion}. ¿Qué quieres saber?`
-                      : " ¿En qué te ayudo?"}
-                </p>
+              <div className="panel-aba__saludo">
+                <GloboAbastin titulo="Hola, soy Abastín, tu comprador digital.">
+                  <p>
+                    {contexto?.proveedor
+                      ? `Te ayudo a completar los datos de ${contexto.proveedor.nombre}. Te pregunto lo que falta y, antes de guardar, te muestro todo para que lo confirmes.`
+                      : contexto?.descripcion
+                        ? `Veo que estás mirando ${contexto.descripcion}. ¿Qué quieres saber?`
+                        : "Pregúntame qué comprar, qué está por quebrarse o cómo van tus pedidos."}
+                  </p>
+                </GloboAbastin>
               </div>
               {mensajes.map((m, i) =>
                 m.autor === "persona" ? (
@@ -386,6 +411,7 @@ export function PanelAbastin({
                     {m.aprobaciones?.map((a) => (
                       <TarjetaAprobacion key={a.orden_id} a={a} envia={enviaPedidos} />
                     ))}
+                    {i === conPremium && <LineaPremium />}
                     {m.propuestas?.map((p) => (
                       <TarjetaPropuestaProveedor key={`${p.proveedor_id}-${p.revision}-${i}`} p={p} />
                     ))}

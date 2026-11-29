@@ -1,5 +1,7 @@
 // El mensaje matutino de Abastín en la app (decisión del fundador del 18-11-2026): lo que conviene pedir hoy, con el porqué en
 // números del motor. Por correo, WhatsApp o Teams llega el mismo texto a la hora de revisión, si el plan lo permite.
+import "./mensajes.css";
+
 import Link from "next/link";
 
 import { llamarApi } from "../../../lib/api";
@@ -33,26 +35,27 @@ export async function MensajeMatutino() {
   if (!r.ok || r.datos.ordenes === 0) return null;
   const m = r.datos;
   return (
-    <section className="tarjeta mb" aria-labelledby="t-matutino">
+    <section className="tarjeta mb mensaje-abastin" aria-labelledby="t-matutino">
       <h2 id="t-matutino">Tu mensaje de Abastín de hoy</h2>
-      <p>{m.texto}</p>
+      <p className="mensaje-abastin__texto">{m.texto}</p>
       {m.destacados.length > 0 && (
-        <ul className="lista-limpia">
+        <ul className="lista-limpia mensaje-abastin__lista">
           {m.destacados.map((d) => (
-            <li className="fila-dato" key={`${d.codigo}-${d.proveedor}`}>
-              <div>
-                <strong>{d.codigo}</strong> {d.descripcion} · {num(d.cantidad, 0)} u a {d.proveedor}
-                <div className="sec">
-                  {d.dias_para_agotar !== null && `Quedan para ${num(d.dias_para_agotar, 1)} días`}
-                  {d.riesgo_de_quiebre && " · riesgo de quiebre"}
-                  {d.porque && ` · ${d.porque}`}
-                </div>
-              </div>
+            <li className="mensaje-abastin__item" key={`${d.codigo}-${d.proveedor}`}>
+              <p className="mensaje-abastin__producto">
+                <strong>{d.descripcion}</strong> <span className="cod">{d.codigo}</span>
+              </p>
+              <p className="mensaje-abastin__detalle">
+                Pide {num(d.cantidad, 0)} u a {d.proveedor}.
+                {d.dias_para_agotar !== null && ` Te alcanza para ${num(d.dias_para_agotar, 1)} días.`}
+                {d.riesgo_de_quiebre && " Está por quebrarse."}
+              </p>
+              {d.porque && <p className="mensaje-abastin__detalle sec">{d.porque}</p>}
             </li>
           ))}
         </ul>
       )}
-      <p className="sec">
+      <p className="sec mensaje-abastin__texto">
         {m.hora === null ? "Sin revisión automática." : `Abastín revisa a las ${String(m.hora).padStart(2, "0")}:00 y te avisa por ${CANAL[m.canal]}.`}
       </p>
       <Link className="btn" href="/abastin">Revisar y aprobar</Link>

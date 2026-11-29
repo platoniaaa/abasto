@@ -117,7 +117,7 @@ paso("carga y cálculo");
 exigir((await menu()).includes("Configuración") && (await menu()).includes("Cargas"), "El Administrador debe ver todo el menú");
 
 // 2. Sugerencias: filtros por semáforo y proveedor, y selección parcial hacia la orden.
-await pagina.click("a:has-text('Ver sugerencias')");
+await pagina.click("a:has-text('Ver qué comprar')");
 await pagina.waitForSelector("table");
 await foto("08-sugerencias");
 await pagina.selectOption("#f-sem", "riesgo");
@@ -136,7 +136,8 @@ for (const opcion of (await pagina.locator("#f-prov option").allTextContents()).
   if (n > disponibles) [proveedor, disponibles] = [opcion, n];
 }
 await pagina.selectOption("#f-prov", proveedor);
-const deProveedor = await pagina.locator(".tabla-sug tbody tr td:nth-child(3)").allTextContents();
+// El proveedor va bajo el nombre del producto (la tabla agrupa columnas para caber sin desplazarse).
+const deProveedor = await pagina.locator(".tabla-sug tbody tr td.prod > div.sec").allTextContents();
 exigir(deProveedor.length > 0 && deProveedor.every((p) => p === proveedor), "Filtro de proveedor");
 exigir(disponibles >= 2, "Se necesitan dos productos con compra del mismo proveedor");
 await casillas.nth(0).check();
@@ -218,7 +219,7 @@ await pagina.click(".panel-aba [role=tab]:has-text('Conversaciones')");
 await pagina.click(".panel-aba .link-boton");
 await pagina.waitForSelector(".panel-aba .msg.yo >> nth=1");
 exigir((await pagina.locator(".panel-aba .msg.yo").count()) === 2, "La conversación retomada trae sus dos preguntas");
-exigir((await pagina.textContent(".panel-aba .meta")).includes("Uso de IA del mes"), "El panel muestra el uso del tope");
+exigir(!(await pagina.textContent(".panel-aba .meta")).includes("Uso de IA"), "El panel no muestra el uso de IA ni dólares al cliente");
 paso("Abastín guarda y retoma conversaciones");
 await pagina.click(".panel-aba header button");
 

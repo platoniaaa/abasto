@@ -1,0 +1,12 @@
+/* El panel de Abastín: el saludo es su globo; el avatar de la cabecera es la pieza compartida. */
+.panel-aba header .abastin {
+  flex: none;
+}
+
+.panel-aba__saludo {
+  align-self: stretch;
+}
+
+.panel-aba__saludo .globo-abastin {
+  max-width: none;
+}

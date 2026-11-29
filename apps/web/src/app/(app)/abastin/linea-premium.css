@@ -1,0 +1,13 @@
+/* La línea de Premium: texto secundario y un enlace, sin caja ni color propio. No compite con el botón que acompaña. */
+.linea-premium {
+  max-width: 34em;
+  margin: 0.75rem 0 0;
+  color: var(--texto-2, #5b6b73);
+  font-size: var(--tam-14, 0.875rem);
+  line-height: 1.45;
+}
+
+.linea-premium a {
+  color: var(--petroleo, #0e5a74);
+  font-weight: 600;
+}

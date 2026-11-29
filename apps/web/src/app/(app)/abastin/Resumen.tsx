@@ -1,18 +1,23 @@
+import "./mensajes.css";
+
 import Link from "next/link";
 
 import { llamarApi } from "../../../lib/api";
 import { clp } from "../../../lib/flujo";
-import { puedo } from "../../../lib/rol";
+import { textoBotonAprobar } from "../../../lib/planes";
+import { planIncluye, puedo } from "../../../lib/rol";
 
 import { aprobar, revisarAhora } from "./acciones";
+import { LineaPremium } from "./LineaPremium";
 import { type Bandeja, esperaAprobacion } from "./tipos";
 
 /** «Abastín te trae» en Inicio: el resumen, cada OC lista con su botón y lo atrasado. El detalle está en /abastin. */
 export async function AbastinPropone() {
-  const [r, aprobarOc, editar] = await Promise.all([
+  const [r, aprobarOc, editar, envia] = await Promise.all([
     llamarApi<Bandeja>("/api/v1/abastin/propuestas"),
     puedo("ordenes_compra.aprobar"),
     puedo("ordenes_compra.editar"),
+    planIncluye("envio_pedidos_proveedor"),
   ]);
   if (!r.ok) return null;
   const b = r.datos;
@@ -40,16 +45,17 @@ export async function AbastinPropone() {
           {listas.slice(0, 5).map((p) => (
             <li className="fila-dato" key={p.id}>
               <div>
-                <strong>OC N° {p.numero}</strong> · {p.proveedor} · {clp(p.monto_total_clp)}
+                <strong>OC N° {p.numero}</strong> a {p.proveedor}, por {clp(p.monto_total_clp)}
                 <div className="sec">
-                  {p.lineas.length} {p.lineas.length === 1 ? "producto" : "productos"} · {p.correo_pedidos ? `se envía a ${p.correo_pedidos}` : "falta el correo del proveedor"}
+                  {p.lineas.length} {p.lineas.length === 1 ? "producto" : "productos"}.{" "}
+                  {p.correo_pedidos ? `Se envía a ${p.correo_pedidos}.` : "Falta el correo del proveedor."}
                 </div>
               </div>
               <div className="acciones">
                 <Link className="btn fantasma peq" href="/abastin">Revisar</Link>
                 {aprobarOc && (
                   <form action={aprobar.bind(null, p.id)}>
-                    <button className="btn peq" type="submit">Dale</button>
+                    <button className="btn peq" type="submit">{textoBotonAprobar(envia)}</button>
                   </form>
                 )}
               </div>
@@ -57,6 +63,7 @@ export async function AbastinPropone() {
           ))}
         </ul>
       )}
+      {listas.length > 0 && aprobarOc && !envia && <LineaPremium />}
       {atrasadas.length > 0 && (
         <div className="aviso error mt" role="status">
           <p>

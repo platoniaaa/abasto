@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
@@ -10,8 +11,11 @@ import { planIncluye, puedo } from "../../../lib/rol";
 import { ajustarLinea, aprobar, enviarCorreo, enviarSeguimiento, guardarCorreo, rechazar, revisarAhora } from "./acciones";
 import { ConfigAprobacionAbastin } from "./ConfigAprobacion";
 import { EquipoWhatsapp } from "./EquipoWhatsapp";
+import { LineaPremium } from "./LineaPremium";
 import { MisCanales } from "./MisCanales";
 import { type Actividad, type Bandeja, type Propuesta, type Seguimiento, esperaAprobacion, fechaCl, fechaHoraCl } from "./tipos";
+
+export const metadata: Metadata = { title: "Abastín" };
 
 const ESTADOS: Record<string, string> = {
   borrador: "Esperando tu aprobación",
@@ -84,7 +88,7 @@ function Linea({ p, l, editable }: { p: Propuesta; l: Propuesta["lineas"][number
   );
 }
 
-function TarjetaPropuesta({ p, permisos }: { p: Propuesta; permisos: Permisos }) {
+function TarjetaPropuesta({ p, permisos, premium = false }: { p: Propuesta; permisos: Permisos; premium?: boolean }) {
   const espera = esperaAprobacion(p);
   const rebote = avisoCorreoOc(p.estado, p.correo_estado);
   const editable = permisos.editar && p.estado === "borrador";
@@ -93,10 +97,10 @@ function TarjetaPropuesta({ p, permisos }: { p: Propuesta; permisos: Permisos })
       <div className="encabezado">
         <div>
           <h3 id={`oc-${p.id}`}>
-            OC N° {p.numero} · {p.proveedor}
+            OC N° {p.numero} a {p.proveedor}
           </h3>
           <p className="sec sin-margen">
-            {p.sucursal} · {p.lineas.length} {p.lineas.length === 1 ? "producto" : "productos"} · total neto <strong>{clp(p.monto_total_clp)}</strong>
+            {p.sucursal}. {p.lineas.length} {p.lineas.length === 1 ? "producto" : "productos"}, total neto <strong>{clp(p.monto_total_clp)}</strong>.
           </p>
           <p className="sec sin-margen">
             {p.canal_pedido === "portal"
@@ -156,6 +160,7 @@ function TarjetaPropuesta({ p, permisos }: { p: Propuesta; permisos: Permisos })
           </form>
         )}
       </div>
+      {premium && <LineaPremium />}
     </section>
   );
 }
@@ -165,7 +170,7 @@ function TarjetaSeguimiento({ s, puedeEnviar }: { s: Seguimiento; puedeEnviar: b
     return (
       <li className="fila-dato">
         <div>
-          <strong>OC N° {s.numero}</strong> · {s.proveedor} debería llegar hoy ({fechaCl(s.fecha_esperada)}).
+          <strong>OC N° {s.numero}</strong> de {s.proveedor} debería llegar hoy ({fechaCl(s.fecha_esperada)}).
           <div className="sec">Cuando llegue, registra la recepción: así lo que viene deja de contar como en camino.</div>
         </div>
         <Link className="btn sec2 peq" href={`/ordenes/${s.id}`}>Registrar recepción</Link>
@@ -269,6 +274,8 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
   const permisos: Permisos = { editar, aprobar: aprobarOc, enviar, proveedores, enviaPedidos };
   const atrasadas = b.seguimiento.filter((s) => s.tipo === "atrasada");
   const hora = b.configuracion.hora;
+  // Premium se nombra una sola vez, junto a la primera orden que en Gratis queda aprobada sin enviar.
+  const conPremium = permisos.aprobar && !permisos.enviaPedidos ? b.propuestas.find(esperaAprobacion)?.id : undefined;
   return (
     <>
       <div className="encabezado">
@@ -278,7 +285,7 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
             Cada día Abasto revisa tus datos y calcula las órdenes por proveedor; yo te las traigo. Tú decides: nada sale sin tu aprobación.
           </p>
           <p className="sec sin-margen">
-            {hora === null ? "Revisión diaria apagada" : `Reviso cada día a las ${hora}:00`} · última revisión: {fechaHoraCl(b.configuracion.ultima_en)}
+            {hora === null ? "Revisión diaria apagada" : `Reviso cada día a las ${hora}:00`}. Última revisión: {fechaHoraCl(b.configuracion.ultima_en)}.
           </p>
         </div>
         <div className="der">
@@ -296,7 +303,7 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
         <p className="sec sin-margen">Las cantidades las calcula el motor con tus datos vigentes. Si ajustas una, cuéntame el motivo.</p>
       </section>
       {b.propuestas.map((p) => (
-        <TarjetaPropuesta key={p.id} p={p} permisos={permisos} />
+        <TarjetaPropuesta key={p.id} p={p} permisos={permisos} premium={p.id === conPremium} />
       ))}
       {b.novedades.length > 0 && (
         <section className="mt" aria-labelledby="t-novedades">
@@ -305,7 +312,7 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
             {b.novedades.map((n) => (
               <li className="fila-dato" key={n.id}>
                 <span>
-                  <Link href={`/ordenes/${n.id}`}>OC N° {n.numero}</Link> · {n.proveedor}
+                  <Link href={`/ordenes/${n.id}`}>OC N° {n.numero}</Link> de {n.proveedor}
                 </span>
                 <span>{n.estado_proveedor === "en_camino" ? "En camino" : `Confirmada: entrega el ${fechaCl(n.fecha_entrega)}`}</span>
               </li>
