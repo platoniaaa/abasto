@@ -58,8 +58,33 @@ describe("/plan con Gratis para siempre", () => {
     expect(html).toContain("Lo que agrega Premium");
     expect(html).toContain("Abastín envía tus pedidos al proveedor");
     expect(html).not.toContain("sus portales"); // el portal B2B es de Corporativo
-    expect(html).toContain("gratis para siempre, sin fecha de término");
+    expect(html).toContain("Tu plan es <strong>Gratis para siempre</strong>: sin tarjeta y sin fecha de término.");
     expect(html).not.toMatch(/tu prueba/i);
+  });
+
+  it("si ya tiene más de lo que el plan muestra, dice «Ves 3 de tus 5» y no «5 de 3»", async () => {
+    const html = await pagina({ cupos: [{ clave: "historial_meses", limite: 3, usado: 5, alcanzado: true, texto: null }] });
+    expect(html).toContain("Ves 3 de tus 5");
+    expect(html).not.toContain("5 de 3");
+  });
+
+  it("las viñetas de cada plan son las de la portada: el portal B2B es solo de Corporativo", async () => {
+    const elegible = (codigo: string, nombre: string) => ({
+      codigo,
+      nombre,
+      limite_sucursales: 16,
+      limite_usuarios: 30,
+      limite_productos: 50000,
+      red_multisucursal: true,
+      canales_mensajeria: true,
+      conectores: true,
+    });
+    const html = await pagina({ puede_pedir_pago: true, planes_elegibles: [elegible("pago", "Premium"), elegible("corporativo", "Corporativo")] });
+    const listas = html.split('class="opcion-plan__lista"').slice(1);
+    expect(listas).toHaveLength(2);
+    expect(listas[0]).toContain("Abastín envía tus pedidos al proveedor");
+    expect(listas[0]).not.toContain("portales B2B");
+    expect(listas[1]).toContain("Carga de pedidos en los portales B2B de tus proveedores");
   });
 
   it("en Premium los límites nuevos dicen «sin límite»", async () => {

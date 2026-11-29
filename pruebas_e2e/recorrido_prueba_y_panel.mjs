@@ -65,7 +65,7 @@ await salir();
 
 // 1. Registro: la empresa parte en la prueba y ve los días que le quedan.
 await pagina.goto(`${BASE}/`);
-exigir((await texto()).includes("Prueba 30 días gratis") && (await texto()).includes("Premium") && (await texto()).includes("Corporativo"), "Portada sin la prueba ni los planes");
+exigir((await texto()).includes("Gratis para siempre") && !(await texto()).includes("Prueba 30 días") && (await texto()).includes("Premium") && (await texto()).includes("Corporativo"), "Portada sin los tres planes (Gratis para siempre, Premium y Corporativo)");
 await foto("01-portada-planes");
 await pagina.goto(`${BASE}/registro`);
 await pagina.fill("#nombre", "Dueño Prueba");
@@ -75,13 +75,12 @@ await pagina.check("input[name=terminos]");
 await pagina.click("button[type=submit]");
 await pagina.waitForURL("**/verificar-correo");
 await pagina.click("text=Confirmar mi correo");
-await pagina.waitForURL("**/entrar?verificado=1");
-await entrar(correo, clave);
+// El enlace deja la sesión abierta y sigue a «Tu negocio», en una sola pantalla.
 await pagina.waitForURL("**/crear-empresa");
-exigir((await pagina.textContent("main")).includes("30 días gratis, sin tarjeta"), "El alta no dice que parte en prueba");
-await pagina.click("summary:has-text('Prefiero un formulario')");
+exigir((await pagina.textContent("main")).includes("gratis para siempre"), "El alta no dice que la cuenta es gratis para siempre");
 await pagina.fill("#empresa", empresa);
-await pagina.click("button:has-text('Crear empresa')");
+await pagina.click("label.negocio-rubro:has-text('Ferretería')");
+await pagina.click("button:has-text('Crear mi empresa')");
 await pagina.waitForURL((u) => !u.pathname.endsWith("/crear-empresa"));
 await pagina.goto(`${BASE}/inicio`);
 await pagina.waitForSelector(".franja-prueba");

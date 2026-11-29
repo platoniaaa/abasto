@@ -125,6 +125,7 @@ Segunda fijación: 2026-11-02 · corte 2026-10-19
 | eslint | 10.15.0 | 13-11-2026 | 15 | Excepción de seguridad (28-11-2026): GHSA-3ppc-4f35-3m26, GHSA-23c5-xmqv-rm74, GHSA-7r86-cg39-jmmj y GHSA-g3hv-75wg-m249 en su `minimatch` 10; la 10.15.0 pasa a `minimatch` 11.0.8 (`@eslint/config-array` 0.23.6). Publicada después del corte; los días se cuentan al 28-11-2026. Verificado: `eslint .` de la web |
 | eslint-config-next | 16.4.5 | 03-11-2026 | 15 | Excepción de seguridad (18-11-2026): va con `next`, por GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8. Los días se cuentan al 18-11-2026 |
 | jsdom | 30.1.3 | 15-10-2026 | 18 | |
+| lucide-react | 1.59.0 | 17-10-2026 | 16 | Nueva el 28-11-2026: íconos de la web (rediseño del alta, la portada y la app). Licencia ISC, sin dependencias propias, solo pide `react` como par. Publicada antes del corte del 19-10-2026 |
 | next | 16.4.5 | 03-11-2026 | 15 | Excepción de seguridad (18-11-2026): GHSA-mfr8-8qww-v76h y GHSA-vc7v-qv4w-wrv8, parchados en 16.4.5. Publicada después del corte; los días se cuentan al 18-11-2026 |
 | openapi-typescript | 7.13.0 | 11-02-2026 | 264 | |
 | pg | 8.23.1 | 30-09-2026 | 33 | Nueva en B1. Cliente de PostgreSQL de Better Auth y de la CLI |

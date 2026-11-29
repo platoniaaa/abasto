@@ -40,8 +40,8 @@ async function preguntar(respuesta: object, pregunta = "¿Cuánto compro?") {
   return JSON.parse(llamado.mock.calls[0]?.[1].body ?? "{}") as { conversacion_id: string | null; mensaje_cliente_id: string };
 }
 
-function abrir() {
-  act(() => raiz.render(<PanelAbastin avisoInicial={null} usoInicial={USO} />));
+function abrir(props: { enviaPedidos?: boolean; uso?: typeof USO } = {}) {
+  act(() => raiz.render(<PanelAbastin avisoInicial={null} usoInicial={props.uso ?? USO} enviaPedidos={props.enviaPedidos} />));
   act(() => abrirAbastin());
 }
 
@@ -142,7 +142,7 @@ test("si nunca termina, deja de esperar y ofrece volver a enviarla", async () =>
 test("al empezar otra conversación deja de esperar la anterior", async () => {
   abrir();
   const { llamado } = await conEspera([RESPONDIENDO, { texto: "Compra 24." }]);
-  await act(async () => boton("Conversaciones")?.click());
+  await act(async () => boton("Historial")?.click());
   act(() => boton("Nueva conversación")?.click());
   llamado.mockClear();
   await act(async () => vi.advanceTimersByTimeAsync(600_000));
@@ -170,10 +170,66 @@ test("la conversación nueva que se propone lleva otro id", async () => {
   expect(nueva.mensaje_cliente_id).not.toBe(larga.mensaje_cliente_id);
 });
 
-test("tope del mes: bloquea", async () => {
+const TOPE_API = "A tu empresa no le queda tope de Abastín este mes para otra consulta (2.00 de 2.00 USD usados).";
+
+test("tope del mes: bloquea y lo dice en simple, sin dólares", async () => {
   abrir();
-  await preguntar({ tope_alcanzado: true, texto: "No queda tope.", uso: { ...USO, alcanzado: true } });
-  expect(contenedor.textContent).toContain("No queda tope.");
+  await preguntar({ tope_alcanzado: true, texto: TOPE_API, uso: { ...USO, alcanzado: true } });
+  expect(contenedor.textContent).toContain("Abastín ya respondió todas las consultas de este mes. Vuelve el día 1 para seguir conversando.");
+  expect(contenedor.textContent).not.toContain("USD");
+  expect(contenedor.textContent).not.toContain("pasa a Premium");
   expect(campo().disabled).toBe(true);
   expect(boton("Enviar")?.disabled).toBe(true);
+});
+
+test("tope del mes en Gratis: ofrece Premium con el enlace a los planes", async () => {
+  abrir({ enviaPedidos: false });
+  await preguntar({ tope_alcanzado: true, texto: TOPE_API, uso: { ...USO, alcanzado: true } });
+  expect(contenedor.textContent).toContain("Abastín ya respondió todas las consultas de este mes. Vuelve el día 1 o pasa a Premium para seguir conversando.");
+  expect(contenedor.querySelector('.aviso a[href="/plan"]')?.textContent).toBe("Ver los planes");
+});
+
+test("se presenta como tu comprador digital, con su avatar, y no muestra uso de IA ni dólares", () => {
+  abrir();
+  expect(contenedor.querySelector(".globo-abastin__titulo")?.textContent).toBe("Hola, soy Abastín, tu comprador digital.");
+  expect(contenedor.querySelector("header .abastin img")?.getAttribute("src")).toBe("/marca/abasto-logo-simbolo-transparente.png");
+  expect(contenedor.textContent).not.toContain("asistente de IA");
+  expect(contenedor.textContent).not.toContain("Uso de IA");
+  expect(contenedor.textContent).not.toMatch(/USD|%/);
+});
+
+test("cuando queda poco del mes lo avisa sin cifras", () => {
+  abrir({ uso: { ...USO, fraccion: 0.9, aviso: true } });
+  expect(contenedor.querySelector(".aviso")?.textContent).toBe("Te queda poco de Abastín este mes.");
+  expect(campo().disabled).toBe(false);
+});
+
+const APROBACION = { orden_id: "o1", numero_oc: 12, proveedor: "Ferretería Uno", monto_total_clp_sin_iva: 120000, proveedor_tiene_correo: true };
+
+test("en Gratis la orden se aprueba sin enviar y Premium se nombra una sola vez, sin ventana emergente", async () => {
+  abrir({ enviaPedidos: false });
+  await preguntar({ texto: "Te dejo la OC.", aprobaciones: [APROBACION] });
+  await preguntar({ texto: "Y esta otra.", aprobaciones: [{ ...APROBACION, orden_id: "o2", numero_oc: 13 }] }, "¿Y la otra?");
+  expect(boton("Dale, aprobar")).toBeDefined();
+  const lineas = contenedor.querySelectorAll(".linea-premium");
+  expect(lineas).toHaveLength(1);
+  expect(lineas[0]?.textContent).toContain("Con Premium, Abastín se lo envía al proveedor y te pide aprobación por WhatsApp.");
+  expect(lineas[0]?.querySelector("a")?.getAttribute("href")).toBe("/plan");
+  expect(contenedor.querySelector('[role="alertdialog"]')).toBeNull();
+});
+
+test("con Premium aprueba y envía, sin hablar de Premium", async () => {
+  abrir({ enviaPedidos: true });
+  await preguntar({ texto: "Te dejo la OC.", aprobaciones: [APROBACION] });
+  expect(boton("Dale, aprobar y enviar")).toBeDefined();
+  expect(contenedor.querySelector(".linea-premium")).toBeNull();
+});
+
+test("Abastín responde en su globo, como cuando saluda, y las pestañas no se confunden", async () => {
+  abrir();
+  await preguntar({ texto: "Compra 24." });
+  const respuesta = contenedor.querySelector(".msg-aba .globo-abastin");
+  expect(respuesta?.querySelector(".abastin, img")).not.toBeNull();
+  expect(respuesta?.textContent).toContain("Compra 24.");
+  expect([...contenedor.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(["Ahora", "Historial", "Lo que te propone"]);
 });

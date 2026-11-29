@@ -189,8 +189,8 @@ def problemas(servicio: str, entorno: Mapping[str, str]) -> list[str]:
     if servicio != "web":
         hallados += _problemas_ia(entorno)
     hallados += [f"{nombre} no va en producción: bórrala" for nombre in PROHIBIDAS if entorno.get(nombre, "").strip()]
-    if entorno.get("ABASTO_2FA_OBLIGATORIA", "").strip().lower() in {"no", "0", "false"}:
-        hallados.append("ABASTO_2FA_OBLIGATORIA no puede apagar la segunda clave en producción: déjala vacía")
+    if entorno.get("ABASTO_2FA_OBLIGATORIA", "").strip().lower() not in {"", "si", "no"}:
+        hallados.append("ABASTO_2FA_OBLIGATORIA debe valer si o no (vacía = no, segunda clave voluntaria)")
     for nombre in HTTPS:
         valor = entorno.get(nombre, "").strip()
         if valor and not _es_marcador(valor) and not valor.startswith("https://"):
@@ -222,10 +222,28 @@ def problemas(servicio: str, entorno: Mapping[str, str]) -> list[str]:
     return hallados
 
 
+AVISO_WHATSAPP = (
+    "ABASTO_WHATSAPP_AYUDA está vacía o no parece un número con código de país (solo dígitos, 10 a 15, como 56912345678): "
+    "sin ella no aparece la ayuda por WhatsApp en «Revisa tu correo» ni en el Inicio vacío. Usa un número que alguien atienda."
+)
+
+
+def _whatsapp_valido(valor: str) -> bool:
+    """La misma regla que `apps/web/src/lib/ayuda.ts`: tolera «+», espacios, puntos, guiones y paréntesis."""
+    digitos = re.sub(r"[\s().-]", "", valor.strip().removeprefix("+"))
+    return re.fullmatch(r"[1-9]\d{9,14}", digitos) is not None
+
+
 def avisos(servicio: str, entorno: Mapping[str, str] | None = None) -> tuple[str, ...]:
-    """Lo que no es un error pero hay que saber antes de publicar: los planes gratis y los datos que recibe Gemini."""
+    """Lo que no es un error pero hay que saber antes de publicar: los planes gratis, los datos que recibe Gemini y la ayuda
+    por WhatsApp de la web (opcional: sin ella la web funciona, pero desaparece la ayuda)."""
     gemini = servicio != "web" and entorno is not None and proveedor_ia(entorno) == "gemini"
-    return (*(AVISOS_GRATIS if servicio == "api-gratis" else ()), *((AVISO_GEMINI,) if gemini else ()))
+    whatsapp = servicio == "web" and entorno is not None and not _whatsapp_valido(entorno.get("ABASTO_WHATSAPP_AYUDA", ""))
+    return (
+        *(AVISOS_GRATIS if servicio == "api-gratis" else ()),
+        *((AVISO_GEMINI,) if gemini else ()),
+        *((AVISO_WHATSAPP,) if whatsapp else ()),
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

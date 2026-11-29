@@ -175,11 +175,8 @@ def cargar_configuracion(
     obligatoria = _valor(entorno, "ABASTO_2FA_OBLIGATORIA")
     if obligatoria is not None and obligatoria.strip().lower() not in _BOOLEANOS:
         raise ErrorConfiguracion("ABASTO_2FA_OBLIGATORIA", "ABASTO_2FA_OBLIGATORIA debe valer si o no.")
-    entrada["ABASTO_2FA_OBLIGATORIA"] = (
-        _BOOLEANOS[obligatoria.strip().lower()]
-        if obligatoria is not None
-        else _valor(entorno, "ABASTO_AMBIENTE") in ("pruebas", "produccion")
-    )
+    # Voluntaria desde el 28-11-2026 (decisión del fundador): vacía vale `no` en todos los ambientes, como en la web.
+    entrada["ABASTO_2FA_OBLIGATORIA"] = _BOOLEANOS[obligatoria.strip().lower()] if obligatoria is not None else False
     if (en_proceso := _valor(entorno, "TRABAJADOR_EN_PROCESO")) is not None:
         if en_proceso not in _BOOLEANOS:
             raise ErrorConfiguracion("TRABAJADOR_EN_PROCESO", "TRABAJADOR_EN_PROCESO debe valer si o no.")

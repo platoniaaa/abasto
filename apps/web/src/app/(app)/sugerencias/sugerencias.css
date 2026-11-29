@@ -1,0 +1,156 @@
+/* Sugerencias. La tabla agrupa sus columnas de a pares (lo que tienes con lo que viene, la cobertura con la venta diaria, lo
+   que compras con lo sugerido) para caber sin desplazarse desde 861 px. Bajo 1280 px el motivo deja su columna y va bajo el
+   producto; bajo 1180 px el nivel objetivo va bajo lo que compras. De cada par se ve (y se oye) uno solo. */
+
+.tabla-sug td.num .sec {
+  white-space: normal;
+}
+
+/* Con el prefijo de la tabla, para ganarle a las reglas del sistema que muestran toda línea chica de una celda. */
+.tabla-sug .sug-motivo-en-producto,
+.tabla-sug .sug-nivel-en-compra {
+  display: none;
+}
+
+.sug-motivo-en-producto {
+  max-width: 22em;
+  margin: 0.35rem 0 0;
+}
+
+@media (max-width: 1279px) {
+  .tabla-sug .sug-col-motivo {
+    display: none;
+  }
+
+  .tabla-sug .sug-motivo-en-producto {
+    display: block;
+  }
+}
+
+@media (max-width: 1179px) {
+  .tabla-sug .sug-col-nivel {
+    display: none;
+  }
+
+  .tabla-sug .sug-nivel-en-compra {
+    display: block;
+  }
+
+  .tabla-sug td.prod {
+    min-width: 150px;
+  }
+
+  /* El sistema da 120 px a la línea chica de una celda numérica; aquí las líneas chicas se parten para caber. */
+  .tabla-sug td.num,
+  .tabla-sug td.num .sec {
+    min-width: 0;
+  }
+}
+
+/* Sin cálculo y con las planillas listas: Abastín lo dice y el botón de calcular parte donde parte su texto. */
+.sug-vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.sug-vacio__calcular {
+  margin-left: 3.875rem;
+}
+
+@media (max-width: 480px) {
+  .sug-vacio__calcular {
+    align-self: stretch;
+    margin-left: 0;
+  }
+
+  .sug-vacio__calcular .btn {
+    width: 100%;
+  }
+}
+
+/* Cuando el motivo es el mismo en todas las filas va una sola vez sobre la tabla: ni columna ni línea bajo el producto. */
+.sug-lista--motivo-comun .tabla-sug .sug-col-motivo,
+.sug-lista--motivo-comun .tabla-sug .sug-motivo-en-producto {
+  display: none;
+}
+
+/* «N elegidos, por $X» con su botón: al final de la lista y fija abajo mientras se recorre. */
+.sug-barra {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-height: 44px;
+  margin-top: 0.75rem;
+  padding: 0.625rem 1rem;
+  border-top: 1px solid var(--borde, #d5dee2);
+  background: var(--blanco, #ffffff);
+}
+
+.sug-barra__total {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sug-barra .btn {
+  min-height: 44px;
+}
+
+/* El botón de los filtros solo existe en el celular; en escritorio los filtros siempre se ven. */
+.sug-ver-filtros {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .sug-ver-filtros {
+    display: inline-flex;
+    margin-bottom: 0.75rem;
+  }
+
+  .sug-filtros--cerrados {
+    display: none;
+  }
+
+  /* Las tres cifras en una fila compacta: los productos empiezan antes. */
+  .sug-cifras {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .sug-cifras .tarjeta {
+    padding: 0.625rem;
+  }
+
+  .sug-cifras .cifra {
+    font-size: var(--tam-16, 1rem);
+    overflow-wrap: anywhere;
+  }
+
+  .sug-cifras .tarjeta > p,
+  .sug-cifras .tarjeta > details {
+    display: none;
+  }
+
+  .sug-barra {
+    margin-inline: -1rem;
+  }
+
+  .sug-barra .btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 860px) {
+  /* Los rótulos de las cifras compactas en una línea legible («Sobrestock» no se parte a la mitad). */
+  .sug-cifras .etq {
+    font-size: var(--tam-14, 0.875rem);
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: auto;
+  }
+}

@@ -1,0 +1,208 @@
+/* El alta de la empresa (/crear-empresa), dentro de `MarcoAlta`: el formulario a la izquierda y Abastín con el ejemplo del rubro
+   a la derecha. Las opciones son tarjetas que se tocan enteras; la elegida lleva el lavado ámbar y el canto petróleo, como el
+   paso en curso de los pasos del alta. Lo memorable de la pantalla es el ejemplo del panel: aquí todo va sobrio. */
+
+.negocio__titulo {
+  margin: 0;
+}
+
+.negocio {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.negocio fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.negocio legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-size: var(--tam-14, 0.875rem);
+  font-weight: 600;
+}
+
+/* Rubro: cuatro tarjetas grandes, dos por fila, con su ícono arriba y la marca de radio en la esquina. */
+.negocio-rubros__grilla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.negocio-rubro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.625rem;
+  min-height: 5.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--borde-campo, #738389);
+  border-radius: var(--radio, 12px);
+  background: var(--blanco, #ffffff);
+  color: var(--texto, #12262e);
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.negocio-rubro input {
+  position: absolute;
+  top: 0.875rem;
+  right: 0.875rem;
+  margin: 0;
+}
+
+.negocio-rubro__icono {
+  color: var(--petroleo, #0e5a74);
+}
+
+/* El nombre no pasa bajo la marca de radio, aunque baje a dos líneas. */
+.negocio-rubro__texto {
+  padding-right: 1.5rem;
+}
+
+/* Rubro y ventas comparten cómo se ven al pasar, al elegirse, con el foco y con error. */
+.negocio-rubro:hover,
+.negocio-venta:hover {
+  border-color: var(--petroleo, #0e5a74);
+}
+
+.negocio-rubro:has(input:checked),
+.negocio-venta:has(input:checked) {
+  border-color: var(--petroleo, #0e5a74);
+  background: var(--ambar-suave, #fdf0cf);
+  box-shadow: inset 0 0 0 1px var(--petroleo, #0e5a74);
+}
+
+/* El foco se ve en la tarjeta entera, no solo en el circulito. */
+.negocio-rubro:has(input:focus-visible),
+.negocio-venta:has(input:focus-visible) {
+  outline: 3px solid var(--petroleo, #0e5a74);
+  outline-offset: 2px;
+}
+
+.negocio-rubro input:focus-visible,
+.negocio-venta input:focus-visible {
+  outline: none;
+}
+
+.negocio-rubros[data-error="si"] .negocio-rubro {
+  border-color: var(--error, #b3261e);
+}
+
+.negocio-rubros .campo__error {
+  margin-top: 0.5rem;
+}
+
+/* Dónde registra sus ventas: opcional, así que va un paso más chico que el rubro. */
+.negocio-ventas__opcional {
+  color: var(--texto-2, #5b6b73);
+  font-weight: 400;
+}
+
+.negocio-ventas__opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.negocio-venta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--borde-campo, #738389);
+  border-radius: var(--radio-s, 8px);
+  background: var(--blanco, #ffffff);
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.negocio-venta input {
+  margin: 0;
+}
+
+.negocio__enviar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.negocio__nota {
+  margin: 0;
+  color: var(--texto-2, #5b6b73);
+  font-size: var(--tam-14, 0.875rem);
+}
+
+/* Las salidas de siempre, al pie y en voz baja: siguen a mano para quien no va a crear una empresa. */
+.negocio-pie {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--borde, #d5dee2);
+  color: var(--texto-2, #5b6b73);
+  font-size: var(--tam-14, 0.875rem);
+}
+
+.negocio-pie__invitacion summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--petroleo, #0e5a74);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.negocio-pie__invitacion p {
+  max-width: 33em;
+  margin: 0 0 0.5rem;
+}
+
+.negocio-pie__salir {
+  margin: 0;
+}
+
+.negocio-pie__salir .link-boton {
+  min-height: 44px;
+}
+
+.negocio-pie__baja {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.3rem;
+  min-height: 44px;
+  margin: 0;
+}
+
+/* El panel: Abastín saluda y, debajo, el ejemplo del rubro elegido (ferretería mientras no elija otro). */
+.panel-negocio {
+  display: flex;
+  flex-direction: column;
+  gap: 2.25rem;
+}
+
+.panel-negocio__ejemplo[data-rubro="repuestos"],
+.marco-alta:has(input[name="rubro"][value="repuestos"]:checked) .panel-negocio__ejemplo[data-rubro="ferreteria"] {
+  display: none;
+}
+
+.marco-alta:has(input[name="rubro"][value="repuestos"]:checked) .panel-negocio__ejemplo[data-rubro="repuestos"] {
+  display: block;
+}
+
+/* Celular: el botón va a todo el ancho, al alcance del pulgar, y la nota queda debajo. */
+@media (max-width: 860px) {
+  .negocio__enviar .btn {
+    flex: 1 1 100%;
+  }
+}

@@ -1,11 +1,13 @@
-// Recorrido de la bienvenida con Abastín (/crear-empresa), con API, trabajador y web ya levantados. Datos sintéticos.
-// 1) Conversación con teclado, a 360 px: nada se crea antes de «Sí, créala», corregir conserva lo escrito y quien ya tiene empresa va a Inicio.
+// Recorrido del alta de la empresa (/crear-empresa, «Tu negocio») y de la bienvenida de una pregunta (/arranque), con API,
+// trabajador y web ya levantados. Datos sintéticos.
+// 1) «Tu negocio» en escritorio y a 360 px: el nombre corto se rechaza junto al campo conservando lo escrito, sin rubro no se crea,
+//    la bienvenida hace una sola pregunta y lleva a Inicio; quien ya tiene empresa va a Inicio.
 // 2) Sin JavaScript: el formulario rechaza conservando lo escrito y después crea.
 // 3) Invitaciones: la suya lleva directo a ella y tiene salida; la de otra persona, o una vieja, no desvía ni muestra nada.
 // 4) Salir olvida la invitación y el plan elegido.
 // 5) El plan elegido en la portada.
 // Uso: BASE=http://localhost:3110 node pruebas_e2e/recorrido_bienvenida.mjs   (CANAL=msedge usa el navegador instalado; no usar 3010)
-// Se corre con ABASTO_2FA_OBLIGATORIA=no: con la segunda clave obligatoria está recorrido_segunda_clave.mjs.
+// Se corre con ABASTO_2FA_OBLIGATORIA=no (el valor por defecto): con la segunda clave obligatoria está recorrido_segunda_clave.mjs.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -52,52 +54,58 @@ async function cuenta(p, correo, nombre = "Ana Prueba", consulta = "") {
   await p.click("form:has(#clave) button[type=submit]");
   await p.waitForURL("**/verificar-correo");
   await p.click("text=Confirmar mi correo");
-  await p.waitForURL("**/entrar?verificado=1");
+  // El enlace del correo deja a la persona dentro, en «Tu negocio». Aquí solo se crea la cuenta: se olvida la sesión y se
+  // conservan la invitación y el plan elegido (son del navegador, no de la sesión).
+  await p.waitForURL("**/crear-empresa");
+  const propias = (await p.context().cookies(BASE)).filter((c) => ["abasto_invitacion", "abasto_plan_interes"].includes(c.name));
+  await p.context().clearCookies();
+  if (propias.length > 0) await p.context().addCookies(propias);
+}
+/** En «Tu negocio»: el nombre, el rubro y «Crear mi empresa». */
+async function crearEmpresa(p, nombre, rubro = "Ferretería") {
+  await p.fill("#empresa", nombre);
+  await p.click(`label.negocio-rubro:has-text('${rubro}')`);
+  await p.click("button:has-text('Crear mi empresa')");
 }
 const conCookie = (p, token) => p.context().addCookies([{ name: "abasto_invitacion", value: token, url: BASE, httpOnly: true, sameSite: "Lax" }]);
 const galleta = async (p, nombre) => (await p.context().cookies(BASE)).find((c) => c.name === nombre)?.value;
 
-// 1. Conversación.
+// 1. «Tu negocio» y la bienvenida.
 const duena = `duena-${sello}@ejemplo.cl`;
 for (const [tamano, opciones] of [["escritorio", {}], ["360", { viewport: { width: 360, height: 740 } }]]) {
   const p = await nueva(opciones);
   const correo = tamano === "escritorio" ? duena : `movil-${sello}@ejemplo.cl`;
   await cuenta(p, correo);
   await entrar(p, correo);
-  exigir(ruta(p) === "/crear-empresa", `Sin empresa debía llegar a la bienvenida: ${p.url()}`);
-  exigir((await p.textContent("[role=log]")).includes("¡Hola, Ana!"), "El saludo no usa el nombre");
-  await foto(p, `${tamano}-1-inicio`);
-  await p.click("button:has-text('Me invitaron')");
+  exigir(ruta(p) === "/crear-empresa", `Sin empresa debía llegar a «Tu negocio»: ${p.url()}`);
+  exigir((await p.textContent("body")).includes("Hola, Ana."), "El saludo no usa el nombre");
+  await foto(p, `${tamano}-1-tu-negocio`);
+  await p.click("summary:has-text('¿Te invitaron a una empresa?')");
   await foto(p, `${tamano}-2-me-invitaron`);
-  await p.click("button:has-text('Volver')");
-  await p.keyboard.press("Tab");
-  await p.keyboard.press("Enter");
-  exigir((await p.evaluate(() => document.activeElement.id)) === "nombre-empresa", "El foco no pasó al campo");
-  await p.keyboard.type("a");
-  await p.keyboard.press("Enter");
-  await p.waitForSelector("#nombre-empresa-error");
-  await p.fill("#nombre-empresa", "Ferretería Los Aromos");
-  await p.keyboard.press("Enter");
-  await p.waitForSelector("button:has-text('Sí, créala')");
-  await p.keyboard.press("Enter"); // un Enter de más no la crea
-  await p.waitForTimeout(400);
-  exigir(ruta(p) === "/crear-empresa", "Un Enter de más creó la empresa");
-  await foto(p, `${tamano}-3-confirmar`);
-  await p.click("button:has-text('Corregir')");
-  exigir((await p.inputValue("#nombre-empresa")) === "Ferretería Los Aromos", "Corregir perdió lo escrito");
-  await p.keyboard.press("Enter");
-  await p.click("summary:has-text('Prefiero un formulario')");
-  await foto(p, `${tamano}-4-formulario`);
-  await p.click("button:has-text('Sí, créala')");
+  // Sin rubro no se crea, y el error queda junto al grupo.
+  await p.fill("#empresa", "Ferretería Los Aromos");
+  await p.click("button:has-text('Crear mi empresa')");
+  await p.waitForSelector("#rubro-error");
+  exigir(ruta(p) === "/crear-empresa", "Sin rubro se creó la empresa");
+  // Un nombre corto se rechaza junto al campo y lo escrito se conserva.
+  await crearEmpresa(p, "a");
+  await p.waitForSelector("#empresa-error");
+  exigir((await p.inputValue("#empresa")) === "a", "El rechazo perdió lo escrito");
+  await foto(p, `${tamano}-3-rechazo`);
+  await crearEmpresa(p, "Ferretería Los Aromos");
   await p.waitForURL("**/arranque");
-  await p.waitForSelector("text=El nombre ya lo tengo");
-  exigir((await p.inputValue("#nombre_fantasia")) === "Ferretería Los Aromos", "OB01 no trae el nombre");
-  await foto(p, `${tamano}-5-arranque`);
+  exigir((await p.textContent("main")).includes("Listo, Ferretería Los Aromos ya está creada."), "La bienvenida no nombra la empresa");
+  exigir((await p.locator("#lateral").count()) === 0, "La bienvenida muestra el menú de la app");
+  exigir((await p.locator("fieldset").count()) === 1, "La bienvenida hace más de una pregunta");
+  await foto(p, `${tamano}-4-bienvenida`);
+  await p.click("label.bienvenida__opcion:has-text('Quedarme sin stock')");
+  await p.click("button:has-text('Ir a mi Inicio')");
+  await p.waitForURL("**/inicio");
   await p.goto(`${BASE}/crear-empresa`);
   await p.waitForURL("**/inicio");
   await p.context().close();
 }
-paso("conversación con teclado, en escritorio y a 360 px");
+paso("«Tu negocio» y la bienvenida, en escritorio y a 360 px");
 
 // 2. Sin JavaScript.
 {
@@ -105,15 +113,11 @@ paso("conversación con teclado, en escritorio y a 360 px");
   const correo = `sinjs-${sello}@ejemplo.cl`;
   await cuenta(p, correo);
   await entrar(p, correo);
-  exigir(!(await p.isVisible("button:has-text('Registrar mi empresa')")), "Sin JavaScript se ofrecen botones que no hacen nada");
-  await p.click("summary");
-  await p.fill("#empresa", "  a  ");
-  await p.click("button:has-text('Crear empresa')");
-  await p.waitForSelector("details [role=alert]");
+  await crearEmpresa(p, "  a  ");
+  await p.waitForSelector("#empresa-error");
   exigir((await p.inputValue("#empresa")) === "  a  ", "El rechazo perdió lo escrito");
   await p.screenshot({ path: path.join(CAPTURAS, "sinjs-rechazo.png"), fullPage: true });
-  await p.fill("#empresa", "Empresa Sin JS");
-  await p.click("button:has-text('Crear empresa')");
+  await crearEmpresa(p, "Empresa Sin JS");
   await p.waitForURL("**/arranque");
   await p.context().close();
   paso("sin JavaScript: rechazo conservando lo escrito y empresa creada");
@@ -167,7 +171,7 @@ const po = await nueva({ viewport: { width: 360, height: 740 } });
 await cuenta(po, otra, "Olga Otra");
 await conCookie(po, token);
 await entrar(po, otra);
-exigir(ruta(po) === "/crear-empresa", `Con una invitación ajena debía llegar a la bienvenida: ${po.url()}`);
+exigir(ruta(po) === "/crear-empresa", `Con una invitación ajena debía llegar a «Tu negocio»: ${po.url()}`);
 exigir((await galleta(po, "abasto_invitacion")) === undefined, "La invitación ajena no se olvidó");
 await po.goto(`${BASE}/invitacion/${token}`);
 const neutro = await po.textContent("main");
@@ -197,11 +201,11 @@ await conCookie(pi, token);
 await entrar(pi, invitado);
 exigir(ruta(pi) === `/invitacion/${token}`, `La invitada debía ir a su invitación: ${pi.url()}`);
 await pi.goto(`${BASE}/crear-empresa`);
-exigir(ruta(pi) === `/invitacion/${token}`, "La bienvenida no llevó a la invitación abierta");
+exigir(ruta(pi) === `/invitacion/${token}`, "«Tu negocio» no llevó a la invitación abierta");
 await foto(pi, "escritorio-7-su-invitacion");
 await pi.click("button:has-text('Ahora no, seguir sin unirme')");
 await pi.waitForURL("**/crear-empresa");
-await pi.waitForSelector("text=¡Hola, Iván!");
+await pi.waitForSelector("text=Hola, Iván.");
 await pi.goto(`${BASE}/invitacion/${token}`);
 await pi.click("button:has-text('Unirme a')");
 await pi.waitForURL("**/inicio**");
@@ -215,11 +219,8 @@ paso("la invitación propia lleva a ella, tiene salida y se puede aceptar");
   await cuenta(p, dueno, "Ana Plan", "?plan=pago");
   exigir((await galleta(p, "abasto_plan_interes"))?.startsWith("pago."), "El plan no quedó a nombre de quien se registró");
   await entrar(p, dueno);
-  exigir((await p.textContent("main")).includes("te dejamos pedido el plan Premium"), "La bienvenida no recuerda el plan elegido");
-  await p.click("button:has-text('Registrar mi empresa')");
-  await p.fill("#nombre-empresa", "Ferretería Con Plan");
-  await p.keyboard.press("Enter");
-  await p.click("button:has-text('Sí, créala')");
+  exigir((await p.textContent("main")).includes("te dejamos pedido el plan Premium"), "«Tu negocio» no recuerda el plan elegido");
+  await crearEmpresa(p, "Ferretería Con Plan");
   await p.waitForURL("**/arranque");
   exigir((await galleta(p, "abasto_plan_interes")) === undefined, "El plan no se pidió al crear la empresa");
   await p.context().close();

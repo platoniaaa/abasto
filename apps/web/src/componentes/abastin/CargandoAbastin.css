@@ -1,0 +1,67 @@
+/* Carga con Abastín: su avatar, lo que está haciendo y tres puntos que se encienden por turno al final del texto, como unos
+   puntos suspensivos. Hereda el color del texto de donde se ponga. */
+
+.cargando-abastin {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  font-family: var(--fuente-marca);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.cargando-abastin__texto {
+  min-width: 0;
+}
+
+/* La última palabra y los puntos no se separan: los puntos nunca quedan solos en una línea. */
+.cargando-abastin__fin {
+  white-space: nowrap;
+}
+
+/* Los puntos van en la línea del texto, sobre su base. */
+.cargando-abastin__puntos {
+  display: inline-flex;
+  gap: 0.1875rem;
+  margin-left: 0.25rem;
+  white-space: nowrap;
+}
+
+.cargando-abastin__puntos span {
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+  animation: cargando-abastin-punto 1.2s ease-in-out infinite;
+}
+
+.cargando-abastin__puntos span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.cargando-abastin__puntos span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes cargando-abastin-punto {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cargando-abastin__puntos span {
+    opacity: 0.7;
+    animation: none;
+  }
+}

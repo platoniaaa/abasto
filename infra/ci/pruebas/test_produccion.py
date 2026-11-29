@@ -92,7 +92,7 @@ def test_revisar_entorno_acepta_un_entorno_completo() -> None:
         ({"ABASTO_AMBIENTE": "local"}, "ABASTO_AMBIENTE debe valer produccion"),
         ({"ABASTO_WEB_ORIGEN": "http://abastoapp.cl"}, "ABASTO_WEB_ORIGEN debe empezar con https://"),
         ({"ANTHROPIC_API_KEY": "<PEGAR_AQUI>"}, "ANTHROPIC_API_KEY todavía tiene un marcador"),
-        ({"ABASTO_2FA_OBLIGATORIA": "no"}, "ABASTO_2FA_OBLIGATORIA no puede apagar"),
+        ({"ABASTO_2FA_OBLIGATORIA": "quizas"}, "ABASTO_2FA_OBLIGATORIA debe valer si o no"),
         ({"CURSOR_CLAVE_HMAC": "corta"}, "CURSOR_CLAVE_HMAC es muy corta"),
         ({"ABASTO_ENLACES_CLAVE": ""}, "falta ABASTO_ENLACES_CLAVE"),
         ({"ABASTO_ENLACES_CLAVE": "corta"}, "ABASTO_ENLACES_CLAVE es muy corta"),
@@ -270,3 +270,28 @@ def test_blueprint_de_prueba_gratis() -> None:
         }:
             assert variable.get("sync") is False and "value" not in variable, nombre
     assert variables["PYTHON_VERSION"]["value"] == (RAIZ_REPO / ".python-version").read_text(encoding="utf-8").strip()
+
+
+def test_la_segunda_clave_vale_lo_mismo_en_la_web_y_en_la_api() -> None:
+    """Decisión del 28-11-2026: voluntaria. Los tres Blueprints de Render declaran `no`, el revisor lo acepta, la API vacía vale
+    `no` y la web también (`apps/web/src/lib/auth/segunda_clave.ts` termina en `return false`; su prueba lo fija)."""
+    for archivo in ("render.yaml", "render.prueba.yaml", "render.produccion.yaml"):
+        datos = yaml.safe_load((RAIZ_REPO / "infra" / archivo).read_text(encoding="utf-8"))
+        grupos = [g["envVars"] for g in datos.get("envVarGroups", [])] + [s["envVars"] for s in datos["services"]]
+        valores = {v.get("value") for grupo in grupos for v in grupo if v.get("key") == "ABASTO_2FA_OBLIGATORIA"}
+        assert valores == {"no"}, archivo
+    for servicio in ("api", "web"):
+        assert not any(
+            "ABASTO_2FA_OBLIGATORIA" in h for h in revisar_entorno.problemas(servicio, {"ABASTO_2FA_OBLIGATORIA": "no"})
+        )
+    web = (RAIZ_REPO / "apps/web/src/lib/auth/segunda_clave.ts").read_text(encoding="utf-8")
+    cuerpo = web.split("export function segundaClaveObligatoria", 1)[1].split("\n}\n", 1)[0]
+    assert cuerpo.rstrip().endswith("return false;"), "la web debe valer no con la variable vacía, como la API"
+
+
+def test_revisar_entorno_avisa_si_falta_el_whatsapp_de_ayuda_de_la_web() -> None:
+    assert revisar_entorno.AVISO_WHATSAPP in revisar_entorno.avisos("web", {})
+    assert revisar_entorno.AVISO_WHATSAPP in revisar_entorno.avisos("web", {"ABASTO_WHATSAPP_AYUDA": "912345678"})  # sin código
+    assert revisar_entorno.avisos("web", {"ABASTO_WHATSAPP_AYUDA": "+56 9 1234 5678"}) == ()
+    assert revisar_entorno.AVISO_WHATSAPP not in revisar_entorno.avisos("api", {})
+    assert "ABASTO_WHATSAPP_AYUDA=" in (RAIZ_REPO / ".env.example").read_text(encoding="utf-8")

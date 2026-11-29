@@ -1,0 +1,91 @@
+/* «Lo que habrías ahorrado»: cada parte es un número de etiqueta con la frase que lo explica; la cuenta queda plegada en
+   «¿Cómo se calcula?». Si una parte no tiene dato, su nombre ocupa el lugar del número y debajo va lo que falta. */
+
+.ahorro {
+  container-type: inline-size;
+}
+
+.ahorro__partes {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ahorro-parte {
+  min-width: 0;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--borde, #d5dee2);
+}
+
+.ahorro-parte:first-child {
+  padding-top: 0.25rem;
+  border-top: 0;
+}
+
+.ahorro-parte p {
+  max-width: 34em;
+  margin: 0;
+}
+
+.ahorro-parte__numero {
+  display: block;
+  font-family: var(--fuente-marca);
+  font-size: var(--tam-28, 1.75rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.ahorro-parte__nombre {
+  font-weight: 600;
+}
+
+.ahorro-parte__falta {
+  color: var(--texto-2, #5b6b73);
+}
+
+.ahorro-parte__nota {
+  margin-top: 0.35rem;
+}
+
+.ahorro-parte__cuenta,
+.ahorro-parte__origen {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.ahorro-parte__cuenta {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.ahorro-parte__origen {
+  color: var(--texto-2, #5b6b73);
+}
+
+.ahorro__futuro {
+  margin: 1rem 0 0.25rem;
+}
+
+.ahorro__leyenda {
+  max-width: 44em;
+  margin: 1rem 0 0;
+  color: var(--texto-2, #5b6b73);
+  font-size: var(--tam-14, 0.875rem);
+}
+
+/* Con ancho, las partes del pasado van lado a lado: tres números que se comparan de una mirada. */
+@container (min-width: 40rem) {
+  .ahorro__partes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 0 1.75rem;
+  }
+
+  .ahorro-parte,
+  .ahorro-parte:first-child {
+    padding-top: 0.25rem;
+    border-top: 0;
+  }
+}

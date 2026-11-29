@@ -1,23 +1,138 @@
-/* Panel del fundador y modo soporte (B2). Usa los tokens de maqueta.css. */
-.franja-soporte{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;background:var(--ambar);color:var(--texto);padding:.55rem 1.25rem;font-size:.95rem}
-.franja-soporte form{margin:0}
-.uso{position:relative;display:inline-flex;align-items:baseline;gap:.2rem;font-variant-numeric:tabular-nums;white-space:nowrap}
-.uso .de{color:var(--texto-2);font-size:.85rem}
-.uso.sobre{color:var(--error);font-weight:600}
-.columnas-solicitudes{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-bottom:1.5rem}
-.columnas-solicitudes>section{background:var(--blanco);border:1px solid var(--borde);border-radius:var(--radio);padding:1rem;box-shadow:var(--sombra)}
-.ficha-solicitud{border-top:1px solid var(--borde);padding:.75rem 0}
-.ficha-solicitud:first-of-type{border-top:0}
-.ficha-solicitud form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;margin-top:.5rem}
-.ficha-solicitud .campo{margin:0}
-.dato-lista{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem;margin:0 0 .75rem}
-.dato-lista dt{color:var(--texto-2)}
-.dato-lista dd{margin:0}
-.contador{display:inline-block;min-width:1.4rem;padding:0 .4rem;margin-left:.35rem;border-radius:999px;background:var(--ambar);color:var(--texto);font-size:.8rem;font-weight:700;text-align:center}
-@media (max-width:640px){.franja-soporte{padding:.55rem 1rem}.dato-lista{grid-template-columns:1fr}}
-.franja-prueba{margin:.75rem 1.25rem 0;flex-wrap:wrap;align-items:center;justify-content:space-between}
-.franja-prueba p{margin:0}
-.opciones-plan{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));border:0;padding:0;margin:0 0 1rem}
-.opciones-plan label{display:block;border:1px solid var(--borde,#d9e2e6);border-radius:var(--radio-s,8px);padding:.75rem .9rem;cursor:pointer}
-.opciones-plan input{margin-right:.4rem}
-.texto-alerta{color:var(--alerta-texto,#8a4b00);font-weight:600}
+/* Panel del fundador, modo soporte y plan (B2). Usa los tokens y los componentes de globals.css y el armazón de maqueta.css. */
+
+/* Modo soporte: la franja ámbar fija que dice en qué empresa estás y hasta cuándo (01 RF-ADM-041.CA2). */
+.franja-soporte {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.55rem clamp(1.25rem, 2.4vw, 2rem);
+  background: var(--ambar);
+  color: var(--texto);
+}
+
+.franja-soporte form {
+  margin: 0;
+}
+
+/* Uso de un cupo: «3 de 5». */
+.uso {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.uso .de {
+  color: var(--texto-2);
+  font-size: var(--tam-14);
+}
+
+.uso.sobre {
+  color: var(--error);
+  font-weight: 600;
+}
+
+/* Solicitudes de plan, por estado. */
+.columnas-solicitudes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.columnas-solicitudes > section {
+  padding: 1.25rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--blanco);
+}
+
+.columnas-solicitudes > section h2 {
+  font-size: var(--tam-18);
+}
+
+.ficha-solicitud {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--borde);
+}
+
+.ficha-solicitud:first-of-type {
+  border-top: 0;
+}
+
+.ficha-solicitud form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.ficha-solicitud .campo {
+  margin: 0;
+}
+
+.dato-lista {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0 0 0.75rem;
+}
+
+.dato-lista dt {
+  color: var(--texto-2);
+}
+
+.dato-lista dd {
+  margin: 0;
+}
+
+/* Elegir un plan o un horario: cada opción es una hoja que se marca entera. */
+.opciones-plan {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-content: start;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.opciones-plan label {
+  display: block;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-s);
+  background: var(--blanco);
+  cursor: pointer;
+}
+
+.opciones-plan label:has(input:checked) {
+  border-color: var(--petroleo);
+  background: var(--azul-suave);
+  box-shadow: inset 0 0 0 1px var(--petroleo);
+}
+
+.opciones-plan input {
+  margin-right: 0.4rem;
+  vertical-align: -0.2em;
+}
+
+@media (max-width: 860px) {
+  .franja-soporte {
+    padding: 0.55rem 1rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .dato-lista {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { llamarApi } from "../../../lib/api";
 import { ESTADO_SOLICITUD, type SolicitudPanel } from "../../../lib/plataforma";
 import { Solicitud } from "../Solicitud";
+
+export const metadata: Metadata = { title: "Solicitudes de plan" };
 
 const ABIERTAS = ["solicitada", "llamada_agendada", "integrando"] as const;
 

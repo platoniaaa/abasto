@@ -1,3 +1,6 @@
+import "./plan.css";
+
+import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
 import { redirect } from "next/navigation";
@@ -7,9 +10,11 @@ import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { AVISO_PILOTO_PLAN, mensajeContratado } from "../../../lib/piloto";
 import type { Cupo } from "../../../lib/entrada";
-import { type CodigoPlan, NOMBRE_PLAN, PREMIUM_AGREGA, type Precios, textoPrecio } from "../../../lib/planes";
+import { type CodigoPlan, GRATIS, NOMBRE_PLAN, PLANES, PREMIUM_AGREGA, type Precios, textoPrecio } from "../../../lib/planes";
 import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
 import { type CobroMensual, SeccionCobro } from "../../../componentes/plan/Cobro";
+
+export const metadata: Metadata = { title: "Plan y soporte" };
 
 type Solicitud = { id: string; estado: string; plan_codigo: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
 type PlanElegible = {
@@ -116,6 +121,25 @@ const CUPOS: Record<Cupo["clave"], string> = {
   historial_meses: "Meses de historial",
 };
 
+/** «3 de 10», o, si ya tiene más de lo que el plan muestra (por ejemplo 5 meses de historial con tope de 3), «Ves 3 de tus 5». */
+function textoCupo(c: Pick<Cupo, "limite" | "usado">): string {
+  const usado = c.usado.toLocaleString("es-CL");
+  if (c.limite === null) return `${usado} (sin límite)`;
+  const limite = c.limite.toLocaleString("es-CL");
+  return c.usado > c.limite ? `Ves ${limite} de tus ${usado}` : `${usado} de ${limite}`;
+}
+
+/** Lo que incluye cada plan de pago: lo mismo que dice la portada (`PLANES`), para no prometer dos cosas distintas. Un plan que la
+ * portada no conoce se describe con sus límites. */
+function incluyeDe(x: PlanElegible): string[] {
+  const publico = PLANES.find((p) => p.codigo === x.codigo);
+  if (publico) return publico.incluye;
+  return [
+    x.limite_sucursales === 1 ? "1 sucursal" : `Hasta ${x.limite_sucursales} sucursales`,
+    `${x.limite_usuarios} usuarios y hasta ${x.limite_productos.toLocaleString("es-CL")} productos`,
+  ];
+}
+
 /** "Plan y uso" con la solicitud de Pago (01 RF-PLAT-065, 070, 071) y "Seguridad › Acceso de soporte" (RF-PLAT-090). */
 export default async function PlanYSoporte({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { ok, error } = await searchParams;
@@ -131,9 +155,16 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         <div>
           <h1>Plan y soporte</h1>
           <p className="sec sin-margen">
-            Plan {NOMBRE_PLAN[plan.codigo_asignado ?? ""] ?? plan.codigo_asignado}
-            {["gratis", "prueba"].includes(plan.codigo_asignado ?? "") && " · gratis para siempre, sin fecha de término"}
-            {plan.por_integracion && ` · estamos configurando tu cuenta: ya tienes las funciones de ${NOMBRE_PLAN[plan.plan_codigo] ?? plan.plan_codigo}`}
+            {["gratis", "prueba"].includes(plan.codigo_asignado ?? "") ? (
+              <>
+                Tu plan es <strong>{GRATIS.titulo}</strong>: sin tarjeta y sin fecha de término.
+              </>
+            ) : (
+              <>
+                Tu plan es <strong>{NOMBRE_PLAN[plan.codigo_asignado ?? ""] ?? plan.codigo_asignado}</strong>.
+              </>
+            )}
+            {plan.por_integracion && ` Estamos configurando tu cuenta: ya tienes las funciones de ${NOMBRE_PLAN[plan.plan_codigo] ?? plan.plan_codigo}.`}
           </p>
         </div>
       </div>
@@ -154,8 +185,8 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
             <Fragment key={c.clave}>
               <dt>{CUPOS[c.clave]}</dt>
               <dd>
-                {c.limite === null ? `${c.usado.toLocaleString("es-CL")} (sin límite)` : `${c.usado.toLocaleString("es-CL")} de ${c.limite.toLocaleString("es-CL")}`}
-                {c.alcanzado && c.texto && <span className="sec"> · {c.texto}</span>}
+                <span className={c.alcanzado ? "cupo-uso tope" : "cupo-uso"}>{textoCupo(c)}</span>
+                {c.alcanzado && c.texto && <span className="sec cupo-texto">{c.texto}</span>}
               </dd>
             </Fragment>
           ))}
@@ -213,23 +244,26 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
           <form className="form-grid" action={contratar} aria-label="Contratar un plan">
             <fieldset className="opciones-plan">
               <legend className="oculto-visual">Plan</legend>
-              {plan.planes_elegibles.map((x) => (
-                <label key={x.codigo}>
-                  <input type="radio" name="plan_codigo" value={x.codigo} required defaultChecked={x.codigo === "pago"} />
-                  <strong>{x.nombre}</strong>
-                  <span className="sec">
-                    {" "}
-                    · {x.limite_sucursales === 1 ? "1 sucursal" : `hasta ${x.limite_sucursales} sucursales`}
-                    {x.red_multisucursal && ", bodega central y traslados"}
-                    {x.canales_mensajeria && ", aprobaciones por WhatsApp o Teams"}
-                    {x.red_multisucursal && ", integración con tu sistema de ventas y stock"}
-                    {x.conectores && ", carga de pedidos en los portales B2B de tus proveedores (se coordina en la puesta en marcha)"} · {x.limite_usuarios} usuarios · hasta {x.limite_productos.toLocaleString("es-CL")} productos ·{" "}
-                    <strong>{textoPrecio(plan.precios, x.codigo as CodigoPlan).precio}</strong> ({textoPrecio(plan.precios, x.codigo as CodigoPlan).detalle})
-                  </span>
-                </label>
-              ))}
+              {plan.planes_elegibles.map((x) => {
+                const precio = textoPrecio(plan.precios, x.codigo as CodigoPlan);
+                return (
+                  <label key={x.codigo} className="opcion-plan">
+                    <span className="opcion-plan__cabeza">
+                      <input type="radio" name="plan_codigo" value={x.codigo} required defaultChecked={x.codigo === "pago"} />
+                      <strong className="opcion-plan__nombre">{x.nombre}</strong>
+                    </span>
+                    <span className="opcion-plan__precio">{precio.precio}</span>
+                    <span className="sec opcion-plan__detalle">{precio.detalle}</span>
+                    <ul className="opcion-plan__lista">
+                      {incluyeDe(x).map((linea) => (
+                        <li key={linea}>{linea}</li>
+                      ))}
+                    </ul>
+                  </label>
+                );
+              })}
             </fieldset>
-            <fieldset className="opciones-plan">
+            <fieldset className="opciones-plan opciones-pago">
               <legend>¿Cómo quieres pagar?</legend>
               <label>
                 <input type="radio" name="periodicidad" value="mensual" defaultChecked /> Mes a mes
@@ -292,16 +326,18 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
       <section className="tarjeta" aria-labelledby="t-sop">
         <h2 id="t-sop">Acceso de soporte</h2>
         <p className="sec">El equipo de Abasto solo ve tus datos si tú lo autorizas. Todo lo que revise queda registrado y puedes cortarlo cuando quieras.</p>
-        {accesos.length === 0 && <p className="sec">Nadie ha pedido acceso.</p>}
+        {accesos.length === 0 && <p className="sec sin-margen">Nadie ha pedido acceso.</p>}
         {accesos.map((x) => (
           <div key={x.id} className="ficha-solicitud">
             <p className="sin-margen">
-              <strong>{ESTADO_ACCESO[x.estado] ?? x.estado}</strong> · {ALCANCE[x.alcance]} · {x.motivo}
+              <strong>{ESTADO_ACCESO[x.estado] ?? x.estado}</strong>: {x.motivo}
             </p>
-            <p className="sec sin-margen">
-              Pedido el {fechaHora(x.creado_en)}
-              {x.vence_en && ` · vence el ${fechaHora(x.vence_en)}`} · revisó {x.lecturas} pantallas
-            </p>
+            <ul className="meta">
+              <li>{ALCANCE[x.alcance]}</li>
+              <li>Pedido el {fechaHora(x.creado_en)}</li>
+              {x.vence_en && <li>Vence el {fechaHora(x.vence_en)}</li>}
+              <li>Revisó {x.lecturas} pantallas</li>
+            </ul>
             {x.estado === "solicitado" && (
               <>
                 <form action={decidir.bind(null, x.id, x.revision, "autorizar")}>

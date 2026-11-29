@@ -613,6 +613,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cargas/ejemplo/quitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quitar Ejemplo
+         * @description Quita los datos de ejemplo (productos y proveedores con código `EJEMPLO-`) y lo armado con ellos, en una transacción.
+         *
+         *     Pide `proveedores.editar` (el Administrador; como `POST /cargas/proveedores`). Borra sus ventas, fotos de stock y
+         *     comprometidos, las órdenes y traslados que no salieron, y las corridas del motor que los contienen; marca eliminados los
+         *     productos, proveedores y asociaciones. Sin ejemplo no hace nada (204). 409 `EJEMPLO_EN_USO` si una orden de compra o un
+         *     traslado que ya salió usa el ejemplo: entonces no cambia nada.
+         */
+        post: operations["quitar_ejemplo_api_v1_cargas_ejemplo_quitar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cargas/plantillas/{tipo}": {
         parameters: {
             query?: never;
@@ -9814,6 +9839,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    quitar_ejemplo_api_v1_cargas_ejemplo_quitar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

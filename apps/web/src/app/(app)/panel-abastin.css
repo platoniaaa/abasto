@@ -1,0 +1,30 @@
+/* El panel de Abastín: el saludo es su globo; el avatar de la cabecera es la pieza compartida. */
+.panel-aba header .abastin {
+  flex: none;
+}
+
+.panel-aba__saludo {
+  align-self: stretch;
+}
+
+.panel-aba__saludo .globo-abastin {
+  max-width: none;
+}
+
+/* La respuesta de Abastín va en su globo, como el saludo. */
+.msg-aba {
+  align-self: stretch;
+  max-width: 100%;
+}
+
+.msg-aba__texto {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+/* «Lo que te propone» es la pestaña más larga: cada pestaña toma lo que necesita y el texto se parte si no cabe. */
+.panel-aba .tabs button {
+  flex: 1 1 auto;
+  padding: 0.25rem 0.5rem;
+  line-height: 1.2;
+}

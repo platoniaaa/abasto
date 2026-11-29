@@ -3,20 +3,23 @@ import { expect, test } from "vitest";
 import { debeActivarSegundaClave, limpiarCodigo, secretoDeUri, segundaClaveObligatoria } from "./segunda_clave";
 
 test("B10 · la segunda clave es obligatoria en pruebas y producción, y se puede forzar en local", () => {
-  expect(segundaClaveObligatoria({ ABASTO_AMBIENTE: "produccion" })).toBe(true);
-  expect(segundaClaveObligatoria({ ABASTO_AMBIENTE: "pruebas" })).toBe(true);
+  // Voluntaria desde el 28-11-2026: vacía vale `no` también en pruebas y producción (como en la API).
+  expect(segundaClaveObligatoria({ ABASTO_AMBIENTE: "produccion" })).toBe(false);
+  expect(segundaClaveObligatoria({ ABASTO_AMBIENTE: "pruebas" })).toBe(false);
+  expect(segundaClaveObligatoria({ ABASTO_AMBIENTE: "produccion", ABASTO_2FA_OBLIGATORIA: "si" })).toBe(true);
   expect(segundaClaveObligatoria({ ABASTO_AMBIENTE: "local" })).toBe(false);
   expect(segundaClaveObligatoria({ ABASTO_AMBIENTE: "local", ABASTO_2FA_OBLIGATORIA: "si" })).toBe(true);
   expect(() => segundaClaveObligatoria({ ABASTO_2FA_OBLIGATORIA: "quizas" })).toThrow("ABASTO_2FA_OBLIGATORIA");
 });
 
 test("B10 · la deben activar el super-admin y los Administradores, no el Comprador ni el Encargado", () => {
-  const prod = { ABASTO_AMBIENTE: "produccion" };
+  const prod = { ABASTO_AMBIENTE: "produccion", ABASTO_2FA_OBLIGATORIA: "si" };
   expect(debeActivarSegundaClave({ esSuperAdmin: true, segundaClave: false }, prod)).toBe(true);
   expect(debeActivarSegundaClave({ esSuperAdmin: false, segundaClave: false, esAdministrador: true }, prod)).toBe(true);
   expect(debeActivarSegundaClave({ esSuperAdmin: false, segundaClave: true, esAdministrador: true }, prod)).toBe(false);
   expect(debeActivarSegundaClave({ esSuperAdmin: false, segundaClave: false, esAdministrador: false }, prod)).toBe(false);
   expect(debeActivarSegundaClave({ esSuperAdmin: true, segundaClave: false }, { ABASTO_AMBIENTE: "local" })).toBe(false);
+  expect(debeActivarSegundaClave({ esSuperAdmin: true, segundaClave: false }, { ABASTO_AMBIENTE: "produccion" })).toBe(false);
 });
 
 test("B10 · el código se limpia y se distingue del de respaldo", () => {

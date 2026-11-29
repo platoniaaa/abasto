@@ -1,8 +1,14 @@
+import "../../../componentes/acceso/acceso.css";
+
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { CLAVES_AUTH } from "../../../lib/auth/claves_auth.generado";
 import { llamarAuth } from "../../../lib/auth/manejador";
+
+export const metadata: Metadata = { title: "Crea tu contraseña nueva" };
 
 async function restablecer(datos: FormData) {
   "use server";
@@ -29,26 +35,43 @@ export default async function Restablecer({ searchParams }: { searchParams: Prom
   const { token, error } = await searchParams;
   if (!token) {
     return (
-      <>
-        <h1>El enlace no sirve</h1>
-        <p>Este enlace venció o ya se usó. Pide uno nuevo.</p>
-        <Link className="btn" href="/recuperar">Pedir otro enlace</Link>
-      </>
+      <div className="cuenta">
+        <div className="cuenta__cabeza">
+          <h1>El enlace no sirve</h1>
+          <p className="sin-margen">Este enlace venció o ya se usó. Pide uno nuevo y ábrelo antes de una hora.</p>
+        </div>
+        <Link className="btn" href="/recuperar">
+          Pedir otro enlace
+        </Link>
+      </div>
     );
   }
   return (
-    <>
-      <h1>Crea tu contraseña nueva</h1>
-      <p className="sec">Al guardarla se cierran tus sesiones abiertas en otros equipos.</p>
+    <div className="cuenta">
+      <div className="cuenta__cabeza">
+        <h1>Crea tu contraseña nueva</h1>
+        <p className="sec sin-margen">Al guardarla se cierran tus sesiones abiertas en otros equipos y entras con ella.</p>
+      </div>
       <form className="form-col" action={restablecer}>
         <input type="hidden" name="token" value={token} />
         <div className="campo">
           <label htmlFor="clave">Contraseña nueva</label>
-          <input id="clave" name="clave" type="password" autoComplete="new-password" required minLength={8} />
+          <input
+            id="clave"
+            name="clave"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={CLAVES_AUTH.contrasena_largo_min}
+            aria-describedby="clave-ayuda"
+          />
+          <p className="campo__ayuda" id="clave-ayuda">
+            Al menos {CLAVES_AUTH.contrasena_largo_min} caracteres. No puede ser tu correo.
+          </p>
         </div>
         <div className="campo">
           <label htmlFor="repetida">Repítela</label>
-          <input id="repetida" name="repetida" type="password" autoComplete="new-password" required minLength={8} />
+          <input id="repetida" name="repetida" type="password" autoComplete="new-password" required minLength={CLAVES_AUTH.contrasena_largo_min} />
         </div>
         {error && (
           <div className="error-campo" role="alert">
@@ -59,6 +82,6 @@ export default async function Restablecer({ searchParams }: { searchParams: Prom
           Guardar contraseña
         </button>
       </form>
-    </>
+    </div>
   );
 }

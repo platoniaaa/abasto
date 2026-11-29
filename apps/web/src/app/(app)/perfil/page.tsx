@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -9,6 +10,9 @@ import { sesionActual } from "../../../lib/auth/sesion";
 import { CORREO_PRIVACIDAD } from "../../../legal/modelo";
 import { CambiarContrasena, CambiarNombre, EliminarCuenta } from "./FormulariosCuenta";
 import { NotificacionesPush } from "./NotificacionesPush";
+import { SegundaClave } from "./SegundaClave";
+
+export const metadata: Metadata = { title: "Mi perfil" };
 
 type Cuenta = { usuario: { nombre: string | null; correo: string; revision: number; es_super_admin: boolean } };
 type Categoria = { codigo: string; nombre: string; activo: boolean };
@@ -24,8 +28,8 @@ async function guardar(datos: FormData) {
   redirect(r.ok ? "/perfil?ok=1" : "/perfil?error=correos");
 }
 
-export default async function Perfil({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const { ok, error } = await searchParams;
+export default async function Perfil({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; segunda_clave?: string }> }) {
+  const { ok, error, segunda_clave: segundaClaveUrl } = await searchParams;
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   const [cuenta, metodo, conContrasena, r, push] = await Promise.all([
@@ -38,6 +42,9 @@ export default async function Perfil({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <h1>Mi perfil</h1>
+      {segundaClaveUrl === "activa" && sesion.segundaClave && (
+        <Aviso variante="exito">Activaste tu segunda clave. La próxima vez que entres te pediremos el código de tu app.</Aviso>
+      )}
       {ok && <Aviso variante="exito">Guardamos tus correos.</Aviso>}
       {error && <Aviso variante="error">No pudimos guardar tus correos. Prueba de nuevo.</Aviso>}
       {cuenta.ok ? (
@@ -51,16 +58,22 @@ export default async function Perfil({ searchParams }: { searchParams: Promise<{
         <p className="sec">Para cambiar tu correo escríbenos a {CORREO_PRIVACIDAD}.</p>
       </section>
       {conContrasena && <CambiarContrasena largoMinimo={CLAVES_AUTH.contrasena_largo_min} segundaClave={sesion.segundaClave} />}
+      <SegundaClave activa={sesion.segundaClave} conContrasena={conContrasena} />
       <section className="tarjeta mt" aria-labelledby="t-avisos">
         <h2 id="t-avisos">Avisos</h2>
-        <p className="sin-margen">
-          <Link href="/avisos">Ver mis avisos</Link> · <Link href="/perfil/avisos">Elegir qué avisos te llegan</Link>
-        </p>
+        <ul className="perfil__enlaces">
+          <li>
+            <Link href="/avisos">Ver mis avisos</Link>
+          </li>
+          <li>
+            <Link href="/perfil/avisos">Elegir qué avisos te llegan</Link>
+          </li>
+        </ul>
       </section>
       {push.ok && <NotificacionesPush disponible={push.datos.disponible} simulada={push.datos.simulada} clavePublica={push.datos.clave_publica} />}
       <form className="tarjeta mt" action={guardar}>
         <h2>Correos opcionales</h2>
-        <p className="sec">Los correos de tu cuenta, seguridad, pagos, prueba y órdenes siempre llegan.</p>
+        <p className="sec">Los correos de tu cuenta, seguridad, pagos y órdenes siempre llegan.</p>
         {r.ok ? (
           r.datos.categorias.map((c) => (
             <div className="campo" key={c.codigo}>

@@ -1,0 +1,31 @@
+/* Lo que Abastín le dice a la persona en Inicio: el mensaje de hoy y lo que trae. Las líneas no pasan de unas 65 letras. */
+
+.mensaje-abastin__texto {
+  max-width: 34em;
+}
+
+.mensaje-abastin__lista {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.mensaje-abastin__item {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--borde, #d5dee2);
+}
+
+.mensaje-abastin__item:last-child {
+  border-bottom: 0;
+}
+
+.mensaje-abastin__item p {
+  max-width: 34em;
+  margin: 0;
+}
+
+.mensaje-abastin__detalle {
+  margin-top: 0.15rem;
+}
+
+.mensaje-abastin__producto .cod {
+  margin-left: 0.25rem;
+}

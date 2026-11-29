@@ -173,7 +173,10 @@ def test_plantillas_de_cuenta() -> None:
         "http://localhost:3000/api/auth/verify-email?token=T1",
     )
     esperados = {
-        "verificacion": ("Confirma tu correo en Abasto", {"nombre": "Ana", "enlace": verificar, "vigencia": "24 horas"}),
+        "verificacion": (
+            "Confirma tu correo: así entras a Abasto",
+            {"nombre": "Ana", "enlace": verificar, "vigencia": "24 horas"},
+        ),
         "recuperacion": ("Crea una contraseña nueva en Abasto", {"nombre": "Ana", "enlace": recuperar, "vigencia": "60 minutos"}),
         "ya_tienes_cuenta": ("Ya tienes una cuenta en Abasto", {"enlace_entrar": entrar, "enlace_recuperar": recuperar}),
         "contrasena_cambiada": ("Tu contraseña de Abasto cambió", {"nombre": "Ana", "enlace_recuperar": recuperar}),

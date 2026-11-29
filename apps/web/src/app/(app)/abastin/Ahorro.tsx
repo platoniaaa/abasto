@@ -1,5 +1,8 @@
-// «Lo que habrías ahorrado» (confianza T6): las cuatro partes por separado, cada una con su «¿Cómo lo calculé?». Todos los
-// números salen del motor por `GET /api/v1/ahorro`; aquí solo se les da formato. Nunca se suman en un solo número.
+// «Lo que habrías ahorrado» (confianza T6): las cuatro partes por separado. Cada una muestra su número y una frase que lo
+// explica; la cuenta queda en «¿Cómo se calcula?». Todos los números salen del motor por `GET /api/v1/ahorro`; aquí solo se les
+// da formato. Nunca se suman en un solo número.
+import "./ahorro.css";
+
 import Link from "next/link";
 
 import type { components } from "../../../api/esquema";
@@ -8,95 +11,143 @@ import { clp, num } from "../../../lib/flujo";
 
 export type Ahorro = components["schemas"]["AhorroSalida"];
 type Parte = components["schemas"]["ParteAhorro"];
+type NombreParte = Parte["parte"];
 
 export const TITULO_AHORRO = "Lo que habrías ahorrado";
 export const BOTON_CALCULAR = "Calcular lo que habrías ahorrado";
 export const SIN_ACTIVIDAD = "Todavía no hay sugerencias ni pedidos este mes: cuando los haya, te digo cuántas horas te ahorras.";
+export const COMO_SE_CALCULA = "¿Cómo se calcula?";
+
+/** Qué cifra es cada parte. Cuando falta el dato, este nombre va en lugar del número: así se sabe a cuál le falta qué. */
+export const NOMBRE_PARTE: Record<NombreParte, string> = {
+  quiebres: "Días sin stock evitados",
+  inmovilizado: "Plata parada de menos",
+  horas: "Horas que te ahorras al mes",
+  costo_pedidos: "Ahorro en tus pedidos",
+};
+
+/** La cuenta de cada parte, en palabras; después van los números del motor (`formula_con_numeros`). */
+const CUENTA: Record<NombreParte, string> = {
+  quiebres: "Los días sin stock que tuviste de verdad, menos los que habrías tenido comprando lo que sugiere Abasto:",
+  inmovilizado: "La plata parada que tuviste en promedio, menos la que habrías tenido comprando lo que sugiere Abasto:",
+  horas: "Los productos que revisas y los pedidos que armas al mes, por los minutos que toma cada uno a mano, en horas:",
+  costo_pedidos: "Lo que te cuesta al año pedir como pides hoy, menos lo que costaría pedir cada cuánto conviene, sumado por proveedor:",
+};
+
+/** Primero lo que más le importa al dueño: los quiebres y la plata; después las horas. */
+const ORDEN: NombreParte[] = ["quiebres", "inmovilizado", "horas"];
 
 function dias(n: number): string {
   return n === 1 ? "1 día" : `${num(n, 0)} días`;
 }
 
-/** La frase de cada parte con su número; `null` si la parte no tiene dato (se muestra su `texto_falta`). */
-export function frase(a: Ahorro, p: Parte): string | null {
+/** El número grande y la frase que lo explica; `null` si la parte no tiene dato (se muestra su `texto_falta`). */
+export function cifraDe(p: Parte): { numero: string; texto: string } | null {
   if (p.valor === null) return null;
   switch (p.parte) {
     case "horas":
       if (p.valor === 0) return null; // sin productos ni pedidos en el mes: se muestra SIN_ACTIVIDAD
-      return `Unas ${num(p.valor, 1)} horas al mes en revisar y pedir (calculo ${num(a.minutos_por_producto, 1)} min por producto y ${num(a.minutos_por_pedido, 1)} min por pedido)`;
+      return { numero: `${num(p.valor, 1)} horas`, texto: "al mes en revisar y pedir" };
     case "quiebres":
-      return `${dias(p.valor)} sin stock evitados en los últimos 3 meses`;
+      return { numero: dias(p.valor), texto: "sin stock evitados en los últimos 3 meses" };
     case "inmovilizado":
-      return `${clp(p.valor)} menos de plata parada en bodega, en promedio`;
+      return { numero: clp(p.valor), texto: "menos de plata parada en bodega, en promedio" };
     case "costo_pedidos":
-      return `Podrías ahorrar unos ${clp(p.valor)} al año pidiendo cada cuánto conviene`;
+      return { numero: `${clp(p.valor)} al año`, texto: "que podrías ahorrar pidiendo cada cuánto conviene" };
   }
 }
 
-function Linea({ a, p }: { a: Ahorro; p: Parte }) {
-  const texto = frase(a, p);
+/** La frase completa de una parte («28 días sin stock evitados en los últimos 3 meses»); `null` si no tiene dato. */
+export function frase(p: Parte): string | null {
+  const c = cifraDe(p);
+  return c === null ? null : `${c.numero} ${c.texto}`;
+}
+
+function ParteAhorro({ p }: { p: Parte }) {
+  const cifra = cifraDe(p);
   const sinActividad = p.parte === "horas" && p.valor === 0;
   return (
-    <li className="fila-dato">
-      <div>
-        {sinActividad ? (
-          <span className="sec">{SIN_ACTIVIDAD}</span>
-        ) : texto === null ? (
-          <span className="sec">
-            {p.texto_falta}
-            {p.falta === "costo_pedir" || p.falta === "frecuencia_actual" ? (
-              <> <Link href="/proveedores">Ir a Proveedores</Link></>
+    <li className="ahorro-parte">
+      {cifra ? (
+        <p className="ahorro-parte__cifra">
+          <strong className="ahorro-parte__numero">{cifra.numero}</strong> <span className="ahorro-parte__texto">{cifra.texto}</span>
+        </p>
+      ) : (
+        <>
+          <p className="ahorro-parte__nombre">{NOMBRE_PARTE[p.parte]}</p>
+          <p className="ahorro-parte__falta">
+            {sinActividad ? SIN_ACTIVIDAD : p.texto_falta}
+            {!sinActividad && (p.falta === "costo_pedir" || p.falta === "frecuencia_actual") ? (
+              <>
+                {" "}
+                <Link href="/proveedores">Ir a Proveedores</Link>
+              </>
             ) : null}
-          </span>
-        ) : (
-          <strong>{texto}</strong>
-        )}
-        {p.texto_sin_ganancia && <div><span className="chip amarillo">{p.texto_sin_ganancia}</span></div>}
-        {p.provisional && <div className="sec">Es provisional: sale de productos con pocos meses de ventas.</div>}
-        {texto !== null && (
-          <details className="ayuda">
-            <summary>¿Cómo lo calculé?</summary>
-            <p className="sin-margen"><code>{p.formula}</code></p>
-            <p className="sin-margen"><code>{p.formula_con_numeros}</code></p>
-            <p className="sec sin-margen">{p.origen}</p>
-          </details>
-        )}
-      </div>
+          </p>
+        </>
+      )}
+      {p.texto_sin_ganancia && (
+        <p className="ahorro-parte__nota">
+          <span className="chip amarillo">{p.texto_sin_ganancia}</span>
+        </p>
+      )}
+      {p.provisional && <p className="ahorro-parte__nota sec">Es provisional: sale de productos con pocos meses de ventas.</p>}
+      {cifra && (
+        <details className="ayuda">
+          <summary>{COMO_SE_CALCULA}</summary>
+          <p>
+            {CUENTA[p.parte]} <span className="ahorro-parte__cuenta">{p.formula_con_numeros}</span>
+            {p.origen && <span className="ahorro-parte__origen">{p.origen}.</span>}
+          </p>
+        </details>
+      )}
     </li>
   );
 }
 
 /** La tarjeta con las partes del pasado y, aparte, el ahorro a futuro en pedidos. */
 export function TarjetaAhorro({ a }: { a: Ahorro }) {
-  const pasado = a.partes.filter((p) => p.parte !== "costo_pedidos");
+  const pasado = ORDEN.flatMap((nombre) => a.partes.filter((p) => p.parte === nombre));
   const futuro = a.partes.filter((p) => p.parte === "costo_pedidos");
   return (
-    <section className="tarjeta mb" aria-labelledby="t-ahorro">
+    <section className="tarjeta ahorro" aria-labelledby="t-ahorro">
       <h2 id="t-ahorro">{TITULO_AHORRO}</h2>
-      <ul className="lista-limpia">
-        {pasado.map((p) => <Linea key={p.parte} a={a} p={p} />)}
-      </ul>
+      {pasado.length > 0 && (
+        <ul className="ahorro__partes">
+          {pasado.map((p) => (
+            <ParteAhorro key={p.parte} p={p} />
+          ))}
+        </ul>
+      )}
       {futuro.length > 0 && (
         <>
-          <h3>A futuro</h3>
-          <ul className="lista-limpia">
-            {futuro.map((p) => <Linea key={p.parte} a={a} p={p} />)}
+          <h3 className="ahorro__futuro">A futuro</h3>
+          <ul className="ahorro__partes">
+            {futuro.map((p) => (
+              <ParteAhorro key={p.parte} p={p} />
+            ))}
           </ul>
         </>
       )}
-      <p className="sec">{a.nota}</p>
-      <p className="sec sin-margen">{a.leyenda}</p>
+      <p className="ahorro__leyenda">
+        {a.leyenda} {a.nota}
+      </p>
     </section>
   );
 }
 
-/** Sin la prueba con el pasado en caché, el tablero no la dispara (tarda): ofrece calcularla. */
+/** Sin la prueba con el pasado en caché, el tablero no la dispara (tarda): ofrece calcularla, con lo que la persona va a ver. */
 export function CalcularAhorro({ href }: { href: string }) {
   return (
-    <section className="tarjeta mb" aria-labelledby="t-ahorro">
+    <section className="tarjeta ahorro" aria-labelledby="t-ahorro">
       <h2 id="t-ahorro">{TITULO_AHORRO}</h2>
-      <p className="sec">Pruebo tus últimos 3 meses con tus ventas reales. Toma unos segundos.</p>
-      <Link className="btn sec2" href={href}>{BOTON_CALCULAR}</Link>
+      <p>
+        Repaso tus últimos 3 meses con tus ventas reales y te digo cuántos días sin stock y cuánta plata parada te habrías ahorrado
+        comprando lo que sugiere Abasto. Toma unos segundos.
+      </p>
+      <Link className="btn sec2" href={href}>
+        {BOTON_CALCULAR}
+      </Link>
     </section>
   );
 }

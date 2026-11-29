@@ -1,11 +1,12 @@
-// El estado de la OC (00 §6.1) como chip: el color acompaña al texto, nunca lo reemplaza.
+// El estado de la OC (00 §6.1) como chip: el color acompaña al texto, nunca lo reemplaza. Los colores del semáforo son del stock:
+// aquí solo se destaca en ámbar lo que espera a la persona (por aprobar); lo demás va neutro.
 const COLOR: Record<string, string> = {
   borrador: "neutro",
-  por_aprobar: "amarillo",
+  por_aprobar: "ambar",
   aprobada: "neutro",
-  enviada: "verde",
-  recepcion_parcial: "amarillo",
-  cerrada: "verde",
+  enviada: "neutro",
+  recepcion_parcial: "neutro",
+  cerrada: "neutro",
   cerrada_con_faltante: "gris",
   anulada: "gris",
 };

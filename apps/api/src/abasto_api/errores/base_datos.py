@@ -24,6 +24,8 @@ _SQLSTATE_FUERA_DE_RANGO = "22003"  # un número que no cabe en la columna (nume
 _SQLSTATE_PRIVILEGIO = "42501"  # la política RLS rechaza la fila
 _SQLSTATE_RAISE = "P0001"
 _SQLSTATE_CONSULTA_CANCELADA = "57014"
+_SQLSTATE_CRUCE = frozenset({"40P01", "40001"})
+"""Dos transacciones se esperaban (deadlock) o no se pudieron ordenar (serialización): repetir la acción la resuelve."""
 _SQLSTATE_BASE_NO_ACEPTA = frozenset({"57P01", "57P02", "57P03", "53300"})
 """Apagado del servidor, caída y "aún no acepta conexiones", y demasiadas conexiones."""
 _CLASE_FALLA_DE_CONEXION = "08"
@@ -33,6 +35,7 @@ TEXTO_NUMERO_GRANDE = "Uno de los números es demasiado grande. Revisa los monto
 
 _SERVICIO_BASE = {"servicio": "base"}
 _CONSULTA_CANCELADA = {**_SERVICIO_BASE, "motivo": "tiempo"}
+_CRUCE = {**_SERVICIO_BASE, "motivo": "concurrencia"}
 """La sentencia se pasó del límite de tiempo: las pantallas de solo lectura piden entonces acotar la consulta."""
 
 
@@ -60,6 +63,8 @@ def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
     `TRANSICION_NO_PERMITIDA` → 409; `P0001` con mensaje `ULTIMO_ADMINISTRADOR` → 409; 42501 → 404 `NO_ENCONTRADO` con alerta;
     consulta cancelada o base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE` con `detalle.servicio = "base"` y alerta (la
     cancelada lleva además `detalle.motivo = "tiempo"`);
+    40P01 (deadlock) y 40001 (serialización) → 503 `SERVICIO_NO_DISPONIBLE` con `detalle.motivo = "concurrencia"`, sin
+    alerta: repetir la acción la resuelve;
     cualquier otro → 500 `ERROR_INTERNO` con alerta.
     """
     original = _original(exc)
@@ -86,6 +91,12 @@ def traducir_error_bd(exc: BaseException) -> ErrorAbasto:
             return ErrorAbasto(CodigoError.TRANSICION_NO_PERMITIDA, mensaje="Esta acción no está disponible en el estado actual.")
         if texto == MENSAJE_ULTIMO_ADMINISTRADOR:
             return ErrorAbasto(CodigoError.ULTIMO_ADMINISTRADOR, mensaje="Tu empresa necesita al menos un Administrador activo.")
+    if sqlstate in _SQLSTATE_CRUCE:
+        return ErrorAbasto(
+            CodigoError.SERVICIO_NO_DISPONIBLE,
+            mensaje="Otra acción estaba usando los mismos datos. Inténtalo de nuevo.",
+            detalle=_CRUCE,
+        )
     if sqlstate == _SQLSTATE_CONSULTA_CANCELADA:
         return ErrorAbasto(CodigoError.SERVICIO_NO_DISPONIBLE, detalle=_CONSULTA_CANCELADA, alertar=True)
     if sqlstate in _SQLSTATE_BASE_NO_ACEPTA or (sqlstate is not None and sqlstate.startswith(_CLASE_FALLA_DE_CONEXION)):

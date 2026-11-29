@@ -1,0 +1,23 @@
+/* Estado vacío: el globo de Abastín y, alineado con su texto, el único botón. No trae superficie propia: va sobre el papel de
+   la pantalla o dentro de la tarjeta que lo contenga. El botón usa el estilo de botón del sistema (`.boton`). */
+
+.estado-vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  max-width: 36rem;
+}
+
+/* El ancho del avatar más su separación: el botón parte donde parte el texto del globo. */
+.estado-vacio__accion {
+  margin-left: 3.875rem;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .estado-vacio__accion {
+    align-self: stretch;
+    margin-left: 0;
+  }
+}

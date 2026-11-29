@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const llamarApi = vi.fn();
 vi.mock("../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llamarApi(...args) }));
+vi.mock("../../../lib/rol", () => ({ puedo: async () => true }));
 
 import type { Ahorro } from "../abastin/Ahorro";
 import PruebaConElPasado, { type Simulacion, avisoComparables, fecha } from "./page";
@@ -94,7 +95,8 @@ describe("/prueba-con-el-pasado", () => {
     const html = await pagina({}, undefined, AHORRO);
     expect(llamarApi).toHaveBeenCalledWith("/api/v1/ahorro?en_cache=true");
     expect(html).toContain("Lo que habrías ahorrado");
-    expect(html).toContain("39 días sin stock evitados en los últimos 3 meses");
+    // El número va destacado aparte de su frase: se compara el texto sin etiquetas.
+    expect(html.replace(/<[^>]+>/g, "")).toContain("39 días sin stock evitados en los últimos 3 meses");
     expect(html).toContain("Pon el costo de pedir de tus proveedores para ver este ahorro.");
     expect(html).toContain("Son estimaciones de Abasto con tus datos. Tú decides qué hacer.");
     expect(await pagina({})).not.toContain("Lo que habrías ahorrado"); // si el ahorro falla, la página sigue

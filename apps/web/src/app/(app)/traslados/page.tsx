@@ -1,13 +1,18 @@
+import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { Aviso } from "../../../componentes/Aviso";
+import { EstadoVacio } from "../../../componentes/EstadoVacio";
+import { type ColumnaTabla, Tabla } from "../../../componentes/Tabla";
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
 import { puedo } from "../../../lib/rol";
 import { ChipTraslado } from "./estado";
+
+export const metadata: Metadata = { title: "Traslados" };
 
 type Sugerido = {
   id: string;
@@ -53,6 +58,66 @@ const MOTIVO: Record<string, string> = {
 };
 const TIPO: Record<string, string> = { reparto_central: "Desde la bodega central", entre_sucursales: "Entre sucursales" };
 const fechaCl = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "—");
+
+/** Lo sugerido: el producto nombra la fila; en el celular cada sugerencia es una tarjeta con los mismos datos. */
+const COLUMNAS_SUGERIDOS: ColumnaTabla<Sugerido>[] = [
+  {
+    clave: "producto",
+    titulo: "Producto",
+    celda: (x) => (
+      <>
+        {x.descripcion ?? x.codigo}
+        <span className="sec cod">{x.descripcion ? x.codigo : ""}</span>
+      </>
+    ),
+    encabezadoFila: true,
+  },
+  {
+    clave: "desde",
+    titulo: "Desde",
+    celda: (x) => (
+      <>
+        {x.origen}
+        <span className="sec">{TIPO[x.tipo] ?? x.tipo}</span>
+      </>
+    ),
+  },
+  { clave: "hacia", titulo: "Hacia", celda: (x) => x.destino },
+  { clave: "unidades", titulo: "Unidades", celda: (x) => num(x.cantidad, 0), numerica: true },
+  { clave: "valor", titulo: "Valor", celda: (x) => (x.valor_clp === null ? <span className="sin-dato">Sin costo</span> : clp(x.valor_clp)), numerica: true },
+  {
+    clave: "motivo",
+    titulo: "Por qué",
+    celda: (x) => (
+      <>
+        <span className="chips">
+          <span className="chip amarillo">{MOTIVO[x.motivo] ?? x.motivo}</span>
+          {x.en_traslado !== null && <span className="chip neutro">Ya en el traslado TR N° {x.en_traslado}</span>}
+        </span>
+        <span className="sec">{x.explicacion.join(" ")}</span>
+      </>
+    ),
+  },
+];
+
+const COLUMNAS_TRASLADOS: ColumnaTabla<Traslado>[] = [
+  { clave: "numero", titulo: "N°", celda: (x) => <Link href={`/traslados/${x.id}`}>TR N° {x.numero}</Link>, encabezadoFila: true },
+  { clave: "desde", titulo: "Desde", celda: (x) => x.origen },
+  { clave: "hacia", titulo: "Hacia", celda: (x) => x.destino },
+  {
+    clave: "estado",
+    titulo: "Estado",
+    celda: (x) => (
+      <span className="chips">
+        <ChipTraslado estado={x.estado} texto={x.estado_texto} />
+        {x.tiene_diferencia && <span className="chip amarillo">Con diferencia</span>}
+      </span>
+    ),
+  },
+  { clave: "lineas", titulo: "Productos", celda: (x) => x.lineas, numerica: true },
+  { clave: "valor", titulo: "Valor", celda: (x) => clp(x.valor_clp), numerica: true },
+  { clave: "envio", titulo: "Envío", celda: (x) => (x.fecha_envio ? fechaCl(x.fecha_envio) : <span className="sin-dato">Sin enviar</span>) },
+];
 
 async function armar() {
   "use server";
@@ -122,87 +187,32 @@ export default async function Traslados({ searchParams }: { searchParams: Promis
         </section>
       )}
 
-      <h2>Sugeridos por el último cálculo</h2>
-      {s.datos.corrida_id === null && <p className="tarjeta">Todavía no hay un cálculo. Calcula desde Sugerencias.</p>}
+      {/* Con sugeridos, el título lo lleva la tabla. */}
+      {sugeridos.length === 0 && <h2>Sugeridos por el último cálculo</h2>}
+      {s.datos.corrida_id === null && (
+        <div className="mb">
+          <EstadoVacio
+            titulo="Todavía no hay un cálculo"
+            mensaje="Calcula desde Sugerencias y aquí te digo qué conviene mover entre sucursales."
+            accion={{ texto: "Ir a Sugerencias", href: "/sugerencias" }}
+          />
+        </div>
+      )}
       {s.datos.corrida_id !== null && sugeridos.length === 0 && (
         <p className="tarjeta">Este cálculo no sugiere traslados: a ninguna sucursal le sobra lo que a otra le falta.</p>
       )}
       {sugeridos.length > 0 && (
-        <div className="tabla-cont mb" role="region" aria-label="Traslados sugeridos" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Producto</th>
-                <th scope="col">Desde</th>
-                <th scope="col">Hacia</th>
-                <th scope="col" className="num">Unidades</th>
-                <th scope="col" className="num">Valor</th>
-                <th scope="col">Por qué</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sugeridos.map((x) => (
-                <tr key={x.id}>
-                  <td className="prod">
-                    <strong>{x.codigo}</strong>
-                    <div className="sec">{x.descripcion}</div>
-                  </td>
-                  <td>
-                    {x.origen}
-                    <div className="sec">{TIPO[x.tipo] ?? x.tipo}</div>
-                  </td>
-                  <td>{x.destino}</td>
-                  <td className="num">{num(x.cantidad, 0)}</td>
-                  <td className="num">{x.valor_clp === null ? "—" : clp(x.valor_clp)}</td>
-                  <td>
-                    <span className="chip amarillo">{MOTIVO[x.motivo] ?? x.motivo}</span>
-                    {x.en_traslado !== null && <span className="chip neutro">Ya en el traslado TR N° {x.en_traslado}</span>}
-                    <div className="sec">{x.explicacion.join(" ")}</div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla titulo="Traslados sugeridos" columnas={COLUMNAS_SUGERIDOS} filas={sugeridos} clave={(x) => x.id} vacio="Sin traslados sugeridos." tarjetas />
       )}
 
-      <h2>Documentos de traslado</h2>
+      {traslados.length === 0 && <h2>Documentos de traslado</h2>}
       {traslados.length === 0 ? (
-        <p className="tarjeta">Todavía no hay traslados. Ármalos desde lo sugerido: un Administrador los aprueba antes de que algo se mueva.</p>
+        <EstadoVacio
+          titulo="Todavía no hay traslados"
+          mensaje="Ármalos desde lo sugerido: un Administrador los aprueba antes de que algo se mueva."
+        />
       ) : (
-        <div className="tabla-cont" role="region" aria-label="Documentos de traslado" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">N°</th>
-                <th scope="col">Desde</th>
-                <th scope="col">Hacia</th>
-                <th scope="col">Estado</th>
-                <th scope="col" className="num">Líneas</th>
-                <th scope="col" className="num">Valor</th>
-                <th scope="col">Envío</th>
-              </tr>
-            </thead>
-            <tbody>
-              {traslados.map((x) => (
-                <tr key={x.id}>
-                  <td>
-                    <Link href={`/traslados/${x.id}`}>TR N° {x.numero}</Link>
-                  </td>
-                  <td>{x.origen}</td>
-                  <td>{x.destino}</td>
-                  <td>
-                    <ChipTraslado estado={x.estado} texto={x.estado_texto} />
-                    {x.tiene_diferencia && <span className="chip amarillo">Con diferencia</span>}
-                  </td>
-                  <td className="num">{x.lineas}</td>
-                  <td className="num">{clp(x.valor_clp)}</td>
-                  <td>{fechaCl(x.fecha_envio)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla titulo="Documentos de traslado" columnas={COLUMNAS_TRASLADOS} filas={traslados} clave={(x) => x.id} vacio="Sin traslados." tarjetas />
       )}
     </>
   );

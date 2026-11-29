@@ -1,0 +1,55 @@
+/* El globo de Abastín: su voz, en la fuente de marca, dentro de un globo con el piquito hacia el avatar. El globo es azul
+   suave, el mismo del círculo del avatar: sobre crema o sobre blanco se lee como alguien que habla y no como otra tarjeta.
+   Una superficie oscura cambia sus colores con `--globo-fondo` y `--globo-texto`; `--globo-relleno` ajusta su aire. */
+
+.globo-abastin {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  min-width: 0;
+  max-width: 36rem;
+}
+
+.globo-abastin__globo {
+  position: relative;
+  min-width: 0;
+  padding: var(--globo-relleno, 0.75rem 1rem);
+  /* El borde no se ve: es el contorno del globo cuando el sistema quita los fondos (contraste alto de Windows). */
+  border: 1px solid transparent;
+  border-radius: var(--radio, 12px);
+  background: var(--globo-fondo, var(--azul-suave, #e3f0f4));
+  color: var(--globo-texto, var(--texto, #12262e));
+  font-family: var(--fuente-marca);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* El piquito: un cuadrado girado del color del globo, a la altura del centro del avatar. */
+.globo-abastin__globo::before {
+  content: "";
+  position: absolute;
+  top: 1rem;
+  left: -0.4375rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-bottom-left-radius: 3px;
+  background: var(--globo-fondo, var(--azul-suave, #e3f0f4));
+  transform: rotate(45deg);
+}
+
+.globo-abastin__titulo {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.globo-abastin__texto p {
+  margin: 0 0 0.5rem;
+}
+
+.globo-abastin__texto p:last-child {
+  margin-bottom: 0;
+}

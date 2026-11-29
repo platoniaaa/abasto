@@ -3,9 +3,14 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { Subir } from "./Subir";
-
+const calcularAhora = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
+// Las acciones de servidor no corren en el navegador de la prueba: `calcular` es el botón de respaldo y `calcularAhora`, el cálculo que corre solo.
+vi.mock("../acciones", () => ({ calcular: vi.fn() }));
+vi.mock("./acciones", () => ({ calcularAhora: () => calcularAhora() }));
+
+import { Subir } from "./Subir";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,6 +20,8 @@ let raiz: Root;
 beforeEach(() => {
   contenedor = document.body.appendChild(document.createElement("div"));
   raiz = createRoot(contenedor);
+  calcularAhora.mockReset();
+  calcularAhora.mockResolvedValue({ ok: true });
 });
 
 afterEach(() => {
@@ -302,4 +309,11 @@ test("la consulta tolera el 503 del proxy y el 500 sin mensaje cuando la API se 
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("con las cuatro planillas arriba, «Elegir archivos» queda secundario (la principal es calcular)", () => {
+  act(() => raiz.render(<Subir cargados={{ proveedores: 0, productos: 0, ventas: 0, stock: 0 }} />));
+  expect(contenedor.querySelector('label[for="archivo"]')?.className).toBe("btn");
+  act(() => raiz.render(<Subir cargados={{ proveedores: 3, productos: 12, ventas: 400, stock: 12 }} />));
+  expect(contenedor.querySelector('label[for="archivo"]')?.className).toBe("btn sec2");
 });

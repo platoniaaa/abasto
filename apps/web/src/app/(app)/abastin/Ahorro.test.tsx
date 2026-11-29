@@ -1,7 +1,8 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { type Ahorro, BOTON_CALCULAR, SIN_ACTIVIDAD, SeccionAhorro, TarjetaAhorro, frase } from "./Ahorro";
+import { type Ahorro, BOTON_CALCULAR, COMO_SE_CALCULA, NOMBRE_PARTE, SIN_ACTIVIDAD, SeccionAhorro, TarjetaAhorro, frase } from "./Ahorro";
 
 const LEYENDA = "Son estimaciones de Abasto con tus datos. Tú decides qué hacer.";
 const NOTA =
@@ -60,53 +61,76 @@ const SIN_DATOS: Ahorro = {
   hasta: null,
 };
 
+const dibujar = (html: string) => new DOMParser().parseFromString(html, "text/html");
+const partes = (html: string) =>
+  [...dibujar(html).querySelectorAll(".ahorro-parte")].map((li) => ({
+    numero: li.querySelector(".ahorro-parte__numero")?.textContent ?? null,
+    texto: li.querySelector(".ahorro-parte__texto")?.textContent ?? null,
+    nombre: li.querySelector(".ahorro-parte__nombre")?.textContent ?? null,
+    falta: li.querySelector(".ahorro-parte__falta")?.textContent ?? null,
+  }));
+
 describe("Lo que habrías ahorrado", () => {
-  it("muestra las cuatro partes por separado con su cómo lo calculé", () => {
+  it("muestra las cuatro partes por separado: el número grande, la frase que lo explica y «¿Cómo se calcula?»", () => {
     const html = renderToStaticMarkup(<TarjetaAhorro a={CON_DATOS} />);
     expect(html).toContain("Lo que habrías ahorrado");
-    expect(html).toContain("Unas 6 horas al mes en revisar y pedir (calculo 2 min por producto y 15 min por pedido)");
-    expect(html).toContain("28 días sin stock evitados en los últimos 3 meses");
-    expect(html).toContain("$250.000 menos de plata parada en bodega, en promedio");
-    expect(html).toContain("Podrías ahorrar unos $150.000 al año pidiendo cada cuánto conviene");
+    // Primero lo que más le duele al dueño: los quiebres y la plata parada; después las horas y, aparte, lo de a futuro.
+    expect(partes(html)).toEqual([
+      { numero: "28 días", texto: "sin stock evitados en los últimos 3 meses", nombre: null, falta: null },
+      { numero: "$250.000", texto: "menos de plata parada en bodega, en promedio", nombre: null, falta: null },
+      { numero: "6 horas", texto: "al mes en revisar y pedir", nombre: null, falta: null },
+      { numero: "$150.000 al año", texto: "que podrías ahorrar pidiendo cada cuánto conviene", nombre: null, falta: null },
+    ]);
     expect(html).toContain("A futuro");
-    expect(html.match(/¿Cómo lo calculé\?/g)).toHaveLength(4);
-    expect(html).toContain("40 − 12 = 28 días");
+    expect(html.match(/¿Cómo se calcula?/g)).toHaveLength(4);
+    // El detalle va plegado, en palabras y con los números del motor.
+    const detalle = dibujar(html).querySelector(".ahorro-parte details.ayuda");
+    expect(detalle?.querySelector("summary")?.textContent).toBe(COMO_SE_CALCULA);
+    expect(detalle?.textContent).toContain("40 − 12 = 28 días");
+    expect(detalle?.textContent).toContain("Prueba con el pasado.");
     expect(html).toContain(LEYENDA);
     expect(html).toContain(NOTA);
+    // Sin fórmulas ni código a la vista: la fórmula abstracta no se muestra y no hay <code>.
+    expect(html).not.toContain("<code");
+    expect(html).not.toContain("min por producto");
     // Nunca un total: no aparece la suma de los montos.
     expect(html).not.toContain("$400.000");
   });
 
-  it("sin datos pide lo que falta, sin montos", () => {
+  it("sin datos dice a qué cifra le falta qué, sin montos", () => {
     const html = renderToStaticMarkup(<TarjetaAhorro a={SIN_DATOS} />);
-    expect(html.match(/Necesito más historia para calcular esto\./g)).toHaveLength(2);
-    expect(html).toContain("Pon el costo de pedir de tus proveedores para ver este ahorro.");
+    expect(partes(html)).toEqual([
+      { numero: null, texto: null, nombre: NOMBRE_PARTE.quiebres, falta: "Necesito más historia para calcular esto." },
+      { numero: null, texto: null, nombre: NOMBRE_PARTE.inmovilizado, falta: "Necesito más historia para calcular esto." },
+      { numero: null, texto: null, nombre: NOMBRE_PARTE.horas, falta: SIN_ACTIVIDAD },
+      { numero: null, texto: null, nombre: NOMBRE_PARTE.costo_pedidos, falta: "Pon el costo de pedir de tus proveedores para ver este ahorro. Ir a Proveedores" },
+    ]);
     expect(html).toContain('href="/proveedores"');
     expect(html).not.toContain("$");
     // Sin productos ni pedidos en el mes no destaca «0 horas»: dice que todavía no hay actividad.
-    expect(html).toContain(SIN_ACTIVIDAD);
     expect(html).not.toContain("0 horas");
-    expect(html).not.toContain("¿Cómo lo calculé?");
+    expect(html).not.toContain(COMO_SE_CALCULA);
   });
 
   it("si Abasto lo habría hecho peor, lo dice", () => {
     const peor = { ...CON_DATOS, partes: [parte({ parte: "quiebres", valor: 0, sin_ganancia: true, texto_sin_ganancia: "En esto no habrías ganado." })] };
     const html = renderToStaticMarkup(<TarjetaAhorro a={peor} />);
-    expect(html).toContain("0 días sin stock evitados");
+    expect(partes(html)[0]?.numero).toBe("0 días");
     expect(html).toContain("En esto no habrías ganado.");
   });
 
   it("dice 1 día en singular", () => {
-    expect(frase(CON_DATOS, parte({ parte: "quiebres", valor: 1 }))).toBe("1 día sin stock evitados en los últimos 3 meses");
+    expect(frase(parte({ parte: "quiebres", valor: 1 }))).toBe("1 día sin stock evitados en los últimos 3 meses");
   });
 
-  it("en el tablero sin caché ofrece calcular, y con caché muestra la tarjeta", () => {
+  it("en el tablero sin caché ofrece calcular, con lo que la persona va a ver; con caché muestra la tarjeta", () => {
     const sin = renderToStaticMarkup(<SeccionAhorro r={{ ok: true, estado: 200, datos: { ...SIN_DATOS, disponible: false, partes: [] }, cabeceras: new Headers() }} calcular={false} />);
     expect(sin).toContain(BOTON_CALCULAR);
     expect(sin).toContain('href="/inicio?ahorro=calcular#t-ahorro"');
+    expect(sin).toContain("cuántos días sin stock y cuánta plata parada");
     const con = renderToStaticMarkup(<SeccionAhorro r={{ ok: true, estado: 200, datos: CON_DATOS, cabeceras: new Headers() }} calcular={false} />);
     expect(con).not.toContain(BOTON_CALCULAR);
-    expect(con).toContain("28 días sin stock evitados");
+    expect(partes(con)[0]?.numero).toBe("28 días");
   });
 
   it("un error solo se muestra si la persona pidió calcular", () => {

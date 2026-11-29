@@ -1,10 +1,13 @@
 // Panel del fundador: su agenda propia para la reunión de puesta en marcha y «Próximas reuniones» (01 RF-PLAT-074.CA1 y CA8).
 // TODO(definitiva): sincronizar con el calendario del fundador y mover reuniones desde aquí (la API ya lo permite).
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
 import { cancelarReunion, guardarAgenda } from "../acciones";
+
+export const metadata: Metadata = { title: "Agenda de puesta en marcha" };
 
 type Agenda = {
   duracion_minutos: number;

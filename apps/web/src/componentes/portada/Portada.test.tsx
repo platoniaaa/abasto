@@ -1,15 +1,98 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
-import { GRATIS, planElegido, PLANES, PREMIUM_AGREGA, type Precios, textoBotonAprobar, textoPrecio } from "../../lib/planes";
+import { GRATIS, partesPrecio, planElegido, PLANES, PREMIUM_AGREGA, type Precios, textoBotonAprobar, textoPrecio } from "../../lib/planes";
 import { Portada } from "./Portada";
+import { COMPRA_EJEMPLO, PRODUCTOS_EJEMPLO, SEMAFORO_EJEMPLO } from "./VentanaEjemplo";
 
 const html = renderToStaticMarkup(<Portada />);
+/** Lo que se lee en la página, sin las etiquetas HTML. */
+const texto = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const cuantas = (patron: RegExp) => html.match(patron)?.length ?? 0;
 
 test("la portada lleva a entrar y a crear cuenta desde la cabecera", () => {
   expect(html).toContain('href="/entrar"');
   expect(html).toContain('href="/registro"');
   expect(html).toContain("Crear cuenta");
+});
+
+test("el héroe dice en un titular qué hace Abasto y su botón principal crea la cuenta gratis", () => {
+  expect(cuantas(/<h1[ >]/g)).toBe(1);
+  expect(html).toContain('<h1 id="pt-titulo">Abasto te dice qué comprar esta semana.</h1>');
+  // «Abasto calcula, Abastín conversa»: la bajada dice quién hace qué y presenta a Abastín antes de que aparezca su globo.
+  expect(texto).toContain("Calcula qué pedir, cuánto y cuándo con tus ventas y tu stock. Abastín, tu comprador digital, arma cada pedido y tú das el «dale».");
+  expect(texto).not.toContain("Tu comprador digital calcula");
+  const principal = html.match(/<a [^>]*pt-btn--ambar[^>]*>([^<]*)<\/a>/);
+  expect(principal?.[0]).toContain('href="/registro"');
+  expect(principal?.[1]).toBe("Crear cuenta gratis");
+  expect(html).toMatch(/<a [^>]*href="#como-funciona"[^>]*>Ver cómo funciona<\/a>/);
+  expect(texto).toContain("Gratis para siempre, sin tarjeta.");
+});
+
+test("el héroe muestra la app con cifras de ejemplo, marcadas con la etiqueta «Ejemplo»", () => {
+  // La etiqueta es la pieza compartida (`componentes/Etiqueta`), no una copia de la portada.
+  const etiqueta = html.indexOf('<span class="etiqueta etiqueta--ambar">Ejemplo</span>');
+  const ventana = html.indexOf('class="pt-ventana"');
+  expect(etiqueta).toBeGreaterThan(-1);
+  expect(ventana).toBeGreaterThan(etiqueta);
+  // La ventana se lee como una sola imagen, con todo lo que muestra en su descripción.
+  expect(html).toMatch(/class="pt-ventana" role="img" aria-label="Ejemplo de la pantalla de inicio de Abasto\. Esta semana compra \$1\.240\.000 a 3 proveedores\./);
+  expect(COMPRA_EJEMPLO).toEqual({ monto: "$1.240.000", proveedores: 3 });
+  expect(texto).toContain("Esta semana compra $1.240.000 a 3 proveedores");
+  expect(texto).toContain("Cómo está tu stock hoy");
+  expect(SEMAFORO_EJEMPLO.map((s) => s.color)).toEqual(["rojo", "ambar", "verde"]);
+  expect(PRODUCTOS_EJEMPLO).toBe(168);
+  expect(cuantas(/class="pt-pedir__fila"/g)).toBe(4);
+  // Abastín habla con el globo compartido: su avatar lleva su nombre y va antes de lo que dice.
+  const voz = html.slice(html.indexOf('class="pt-heroe__voz"'), html.indexOf("</section>"));
+  expect(voz).toMatch(/class="globo-abastin">[^]*<img [^>]*alt="Abastín"[^>]*>[^]*class="globo-abastin__texto">Ya te armé los 3 pedidos de esta semana\. ¿Los revisamos\?</);
+  expect(html).not.toMatch(/pt-globo|pt-etiqueta/);
+  // La app es la imagen: ya no hay ilustraciones.
+  expect(html).not.toContain("/landing/");
+});
+
+test("cómo funciona son tres pasos en orden, cada uno con un trozo de la app marcado como ejemplo", () => {
+  const pasos = html.slice(html.indexOf('<ol class="pt-pasos">'), html.indexOf("</ol>"));
+  expect(pasos.match(/<li class="pt-paso">/g)).toHaveLength(3);
+  expect([...pasos.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual([
+    "Subes tus ventas y tu stock",
+    "Abasto calcula qué, cuánto y cuándo",
+    "Abastín arma el pedido y tú lo apruebas",
+  ]);
+  expect(pasos.match(/<p class="pt-frag__pie">Ejemplo<\/p>/g)).toHaveLength(3);
+  expect(pasos.match(/class="pt-frag__dibujo" role="img" aria-label="[^"]+"/g)).toHaveLength(3);
+  expect(pasos).toContain("Excel o CSV");
+  expect(pasos).toContain(`${PRODUCTOS_EJEMPLO} productos`); // la misma planilla de stock que muestra el héroe
+});
+
+test("en Gratis nada promete que Abastín envía el pedido: el botón solo aprueba", () => {
+  expect(html).not.toMatch(/aprobación y lo envía/);
+  expect(html).toContain("con Premium Abastín lo envía por ti");
+  expect(GRATIS.incluye).toContain("Abastín arma el pedido de cada proveedor; tú lo apruebas y lo envías");
+  expect(PREMIUM_AGREGA).not.toContain("portales"); // el portal B2B es de Corporativo
+  // /plan dice lo mismo que la portada: la conexión se coordina, no se promete con un sistema en particular.
+  expect(PREMIUM_AGREGA).toContain("conexión con tu sistema de ventas, coordinada en la puesta en marcha");
+  expect(PREMIUM_AGREGA).not.toMatch(/Bsale|Defontana/);
+  expect(textoBotonAprobar(false)).toBe("Dale, aprobar");
+  expect(textoBotonAprobar(true)).toBe("Dale, aprobar y enviar");
+  // El paso 3 dibuja el botón de Gratis, con el mismo texto que la app.
+  expect(html).toContain('<span class="pt-boton-falso">Dale, aprobar</span>');
+  expect(html).not.toContain("Dale, aprobar y enviar");
+});
+
+test("dice para quién está hecho, con una frase por rubro, y de dónde viene sin nombres ni cifras", () => {
+  expect(html).toMatch(/<h2 id="rubros"[^>]*>Hecho para ferreterías y repuestos<\/h2>/);
+  const rubros = html.slice(html.indexOf('<ul class="pt-rubros__lista">'), html.indexOf('aria-labelledby="pt-resuelve"'));
+  expect([...rubros.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(["Ferreterías", "Repuestos automotrices", "Distribuidoras"]);
+  expect(rubros.match(/<svg [^>]*class="lucide /g)).toHaveLength(3);
+  expect(texto).toContain(
+    "De dónde viene. Abasto lo creó alguien que trabajó en compras de una automotora. Por eso parte de lo que pasa en el mesón: el repuesto que falta cuando lo piden y el que lleva meses en la repisa.",
+  );
+});
+
+test("lo que resuelve va en palabras del dueño", () => {
+  const dolores = html.slice(html.indexOf('<dl class="pt-dolores">'), html.indexOf("</dl>"));
+  expect([...dolores.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual(["Quedarte sin stock", "Plata parada en la bodega", "Pedidos armados a mano"]);
 });
 
 test("la portada ofrece Gratis, Premium y Corporativo, sin «1 sucursal» (decisión del fundador, 18-11-2026)", () => {
@@ -20,35 +103,53 @@ test("la portada ofrece Gratis, Premium y Corporativo, sin «1 sucursal» (decis
   expect(multi?.incluye.join(" ")).toMatch(/16 sucursales.*bodega central.*30 usuarios.*50\.000 productos/);
   expect(html).not.toContain("A conversar");
   expect(html).toContain("Crear cuenta gratis");
-  expect(html).toContain("Gratis para siempre.");
   expect(html).toContain('href="/registro?plan=pago"');
   expect(html).toContain('href="/registro?plan=corporativo"');
   expect(html).not.toContain('href="/registro?plan=una_sucursal"');
   expect(html).not.toContain("Gratis</h3>");
 });
 
-test("el pie enlaza los términos y la privacidad, y las imágenes tienen texto alternativo", () => {
-  expect(html).toContain('href="/terminos"');
-  expect(html).toContain('href="/privacidad"');
-  for (const img of html.match(/<img [^>]*>/g) ?? []) expect(img).toMatch(/alt="/);
+test("son tres planes y nada más: Gratis va primero, destacado con la etiqueta ámbar, y no hay prueba por días", () => {
+  const planes = html.slice(html.indexOf('<ul class="pt-planes">'), html.indexOf('aria-labelledby="preguntas"'));
+  expect(planes.match(/<li class="pt-plan[ "]/g)).toHaveLength(3);
+  expect([...planes.matchAll(/<h3>(?:<span class="([^"]+)">)?([^<]+)/g)].map((m) => [m[2], m[1]])).toEqual([
+    ["Gratis para siempre", "etiqueta etiqueta--ambar etiqueta--grande"],
+    ["Premium", undefined],
+    ["Corporativo", undefined],
+  ]);
+  expect(planes).toContain('<li class="pt-plan pt-plan--gratis">');
+  for (const item of GRATIS.incluye) expect(planes).toContain(item);
+  expect(planes).toMatch(/<a [^>]*href="\/registro"[^>]*>Crear cuenta gratis<\/a>/);
+  // La etiqueta ámbar se usa dos veces en toda la página: «Ejemplo» en el héroe y el nombre del plan gratis.
+  expect(cuantas(/class="etiqueta[ "]/g)).toBe(2);
+  // Nunca una prueba de Premium por días: el plan gratis es la prueba.
+  expect(texto).not.toMatch(/\bprueba\b/i);
+  expect(texto).not.toMatch(/(14|15|30) días|días gratis/);
 });
 
-test("solo se aceptan planes conocidos desde la dirección", () => {
-  expect(planElegido("pago")).toBe("pago");
-  expect(planElegido("una_sucursal")).toBe("una_sucursal");
-  expect(planElegido("gratis")).toBeNull();
-  expect(planElegido("premium")).toBeNull();
-  expect(planElegido(undefined)).toBeNull();
-});
-
-test("Gratis para siempre: sin fecha de término, y Premium agrega lo que necesita integraciones (25-11-2026)", () => {
+test("Gratis para siempre: sin fecha de término, y Premium dice punto por punto lo que agrega (25-11-2026)", () => {
   expect(GRATIS).toEqual({
     titulo: "Gratis para siempre",
     detalle: "1 sucursal, 2 usuarios, 5.000 productos, 10 proveedores. Sin tarjeta y sin fecha de término.",
+    incluye: [
+      "Qué comprar, cuánto y cuándo, con el porqué de cada número",
+      "El semáforo de tu stock: qué se te acaba y qué te sobra",
+      "Abastín arma el pedido de cada proveedor; tú lo apruebas y lo envías",
+      "Tus órdenes de compra, desde el borrador hasta que llega el pedido",
+    ],
     accion: { texto: "Crear cuenta gratis", href: "/registro" },
   });
   expect(PLANES.map((p) => p.accion.texto)).toEqual(["Contratar", "Hablemos"]);
-  expect(PLANES.find((p) => p.codigo === "pago")?.incluye).toContain(PREMIUM_AGREGA);
+  expect(PLANES.find((p) => p.codigo === "pago")?.incluye).toEqual([
+    "Todo lo de Gratis",
+    "Abastín envía tus pedidos al proveedor",
+    "Aprobaciones por WhatsApp o Teams",
+    "Avisos por correo y WhatsApp",
+    "Hasta 16 sucursales, con bodega central y traslados entre ellas",
+    "30 usuarios y hasta 50.000 productos",
+    "Sin tope de proveedores, cargas, mensajes ni historial",
+    "Conexión con tu sistema de ventas y stock, coordinada en la puesta en marcha",
+  ]);
   expect(html).toContain("¿Es gratis de verdad?");
   expect(html).toContain("Sí. El plan Gratis no vence. Pagas solo si quieres que Abastín envíe tus pedidos, use WhatsApp o se conecte con tu sistema.");
   expect(html).toContain("¿Qué pasa si llego a un límite?");
@@ -56,6 +157,16 @@ test("Gratis para siempre: sin fecha de término, y Premium agrega lo que necesi
     "No se borra nada y lo esencial sigue funcionando: tus sugerencias, órdenes y stock. Abastín te avisa qué queda en pausa hasta el mes siguiente.",
   );
   expect(html).not.toContain("nada se bloquea");
+});
+
+test("la conexión con el sistema de ventas no se contradice: hoy planillas, y con Premium se coordina en la puesta en marcha", () => {
+  expect(html).toContain("¿Se conecta solo con mi sistema de ventas?");
+  expect(html).toContain(
+    "Hoy partes con planillas: subes tus ventas y tu stock en Excel o CSV, exportados de tu sistema o como ya los llevas. La conexión con tu sistema de ventas es parte de Premium y la coordinamos contigo en la puesta en marcha.",
+  );
+  expect(html).not.toContain("Por ahora no.");
+  // No se promete ninguna integración concreta como si ya funcionara.
+  expect(html).not.toMatch(/Bsale|Defontana/);
 });
 
 const PRECIOS: Precios = {
@@ -80,10 +191,55 @@ test("los precios visibles salen de la configuración, en UF + IVA (decisión de
   expect(conPrecios).toContain("4 UF/mes + IVA");
 });
 
-test("en Gratis nada promete que Abastín envía el pedido: el botón solo aprueba", () => {
-  expect(html).not.toMatch(/aprobación y lo envía/);
-  expect(html).toContain("con Premium Abastín lo envía por ti");
-  expect(PREMIUM_AGREGA).not.toContain("portales"); // el portal B2B es de Corporativo
-  expect(textoBotonAprobar(false)).toBe("Dale, aprobar");
-  expect(textoBotonAprobar(true)).toBe("Dale, aprobar y enviar");
+test("en la portada cada parte del precio va en su línea, sin puntos medios", () => {
+  expect(partesPrecio(PRECIOS, "pago")).toEqual({
+    precio: "4 UF/mes + IVA",
+    partes: ["+ 1 UF por sucursal adicional", "puesta en marcha 5 UF (gratis con contrato anual)"],
+  });
+  expect(partesPrecio(PRECIOS, "corporativo")).toEqual({ precio: "A conversar", partes: ["te armamos una propuesta"] });
+  expect(partesPrecio(null, "pago")).toEqual({ precio: "Precio en UF", partes: ["consulta el valor vigente"] });
+  const conPrecios = renderToStaticMarkup(<Portada precios={PRECIOS} />);
+  expect(conPrecios).toContain("<strong>4 UF/mes + IVA</strong><span>+ 1 UF por sucursal adicional</span><span>puesta en marcha 5 UF (gratis con contrato anual)</span>");
+  expect(conPrecios).not.toContain(" · ");
+  expect(html).toContain("<strong>Precio en UF</strong><span>consulta el valor vigente</span>");
+});
+
+test("el pie enlaza los términos y la privacidad, y las imágenes tienen texto alternativo", () => {
+  expect(html).toContain('href="/terminos"');
+  expect(html).toContain('href="/privacidad"');
+  expect(html).toContain('href="/subencargados"');
+  for (const img of html.match(/<img [^>]*>/g) ?? []) expect(img).toMatch(/alt="/);
+});
+
+test("el pie con la versión es del marco de la web: la portada no pinta otro", () => {
+  // Un segundo <footer> a nivel de la página sería otro «contentinfo» y rompería el recorrido que busca la versión.
+  expect(html).not.toContain("<footer");
+});
+
+test("cada sección tiene su título y los enlaces del menú llevan a secciones que existen", () => {
+  const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+  const rotulos = [...html.matchAll(/<section [^>]*aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
+  expect(rotulos).toEqual(["pt-titulo", "como-funciona", "rubros", "pt-resuelve", "planes", "preguntas", "pt-cierre"]);
+  for (const id of rotulos) expect(ids, id).toContain(id);
+  const anclas = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  expect(new Set(anclas)).toEqual(new Set(["contenido", "como-funciona", "rubros", "planes", "preguntas"]));
+  for (const id of anclas) expect(ids, id).toContain(id);
+});
+
+test("sigue las reglas del rediseño: sin estilos en línea, sin emoji, sin flechas ni puntos medios", () => {
+  expect(html).not.toMatch(/ style="/); // la política de seguridad solo admite estilos de archivo
+  expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
+  expect(html).not.toContain("→");
+  expect(html).not.toContain(" · ");
+  // Los botones dibujados dentro de los ejemplos no son enlaces ni botones: no se pueden enfocar ni apretar.
+  expect(html).not.toContain("<button");
+  expect(html).not.toMatch(/<a [^>]*pt-boton-falso/);
+});
+
+test("solo se aceptan planes conocidos desde la dirección", () => {
+  expect(planElegido("pago")).toBe("pago");
+  expect(planElegido("una_sucursal")).toBe("una_sucursal");
+  expect(planElegido("gratis")).toBeNull();
+  expect(planElegido("premium")).toBeNull();
+  expect(planElegido(undefined)).toBeNull();
 });

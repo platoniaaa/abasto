@@ -1,0 +1,164 @@
+/* /inicio. Con cálculo: la compra de la semana arriba (la única tarjeta con franja petróleo), con las órdenes en borrador al
+   lado; después el semáforo, lo ahorrado y lo de Abastín. Sin cálculo: Abastín saluda y la lista de pasos. */
+
+/* Las secciones van separadas por el mismo aire, traigan o no su propio margen. */
+.inicio {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.inicio > section,
+.inicio > div {
+  margin-block: 0;
+}
+
+/* La compra de la semana: el número de etiqueta del tablero. */
+.inicio-compra__titulo {
+  margin: 0;
+  font-family: var(--fuente-marca);
+  font-size: var(--tam-22, 1.375rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.inicio-compra__cifra {
+  display: block;
+  margin: 0.15rem 0 0.1rem;
+  font-size: var(--tam-48, 3rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.inicio-compra__bajada {
+  max-width: 34em;
+  margin: 0.5rem 0 1rem;
+  color: var(--texto-2, #5b6b73);
+}
+
+.inicio-compra__ordenes {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--borde, #d5dee2);
+}
+
+.inicio-compra__subtitulo {
+  margin: 0 0 0.25rem;
+  font-size: var(--tam-18, 1.125rem);
+}
+
+.inicio-compra__ordenes .fila-dato > :last-child {
+  font-weight: 600;
+}
+
+/* Con ancho, las órdenes en borrador van a la derecha de la compra, en la misma tarjeta: ninguna de las dos queda a media
+   altura. */
+/* Desde 1100 px de pantalla la tarjeta pasa de unos 780 px de ancho. */
+@media (min-width: 1100px) {
+  .inicio-compra--con-ordenes {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .inicio-compra__ordenes {
+    margin-top: 0;
+    padding-top: 0;
+    padding-left: 2rem;
+    border-top: 0;
+    border-left: 1px solid var(--borde, #d5dee2);
+  }
+}
+
+@media (max-width: 480px) {
+  .inicio-compra__cifra {
+    font-size: var(--tam-36, 2.25rem);
+  }
+
+  .inicio-compra .btn {
+    width: 100%;
+  }
+}
+
+/* El semáforo: en el celular, una luz bajo la otra. */
+@media (max-width: 640px) {
+  .inicio-bloque .semaforo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+}
+
+/* El primer día. */
+.inicio-vacio {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 46rem;
+}
+
+.inicio-vacio__saludo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+/* El ancho del avatar más su separación: el botón parte donde parte el texto del globo, como en el estado vacío. */
+.inicio-vacio__calcular {
+  margin-left: 3.875rem;
+}
+
+@media (max-width: 480px) {
+  .inicio-vacio__calcular {
+    align-self: stretch;
+    margin-left: 0;
+  }
+
+  .inicio-vacio__calcular .btn {
+    width: 100%;
+  }
+}
+
+/* Abastín saluda una vez, al llegar. */
+@media (prefers-reduced-motion: no-preference) {
+  .inicio-vacio__saludo .globo-abastin__globo {
+    animation: inicio-saludo 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    transform-origin: left top;
+  }
+}
+
+@keyframes inicio-saludo {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* En el celular el semáforo se lee como lista: cada luz más baja, sin perder su número. */
+@media (max-width: 640px) {
+  .inicio-bloque .luz {
+    padding: 0.75rem 1rem;
+  }
+
+  .inicio-bloque .luz .n {
+    font-size: var(--tam-28, 1.75rem);
+  }
+}
+
+/* «Esta semana compra» es LA pieza de Inicio: va sobre el lavado ámbar, como en la maqueta de la portada. */
+.inicio-compra.tarjeta.principal {
+  border-color: transparent;
+  background: var(--ambar-suave, #fdf0cf);
+}
+
+.inicio-vacio__ejemplo {
+  margin: 0;
+}

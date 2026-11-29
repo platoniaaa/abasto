@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import type { components } from "../../../api/esquema";
 import { Aviso } from "../../../componentes/Aviso";
+import { EstadoVacio } from "../../../componentes/EstadoVacio";
 import { AvisoDatos } from "../../../componentes/app/AvisoDatos";
 import { FechaDatos, lineasDeStock } from "../../../componentes/app/FechaDatos";
 import { Paginacion } from "../../../componentes/app/Paginacion";
@@ -19,6 +21,8 @@ type Totales = components["schemas"]["TotalesStock"];
 type TotalUnidad = components["schemas"]["TotalUnidadStock"];
 type Frescura = components["schemas"]["Frescura"];
 type Sucursal = components["schemas"]["FrescuraSucursal"];
+
+export const metadata: Metadata = { title: "Stock" };
 
 const FILAS_POR_PAGINA = "50";
 const SITUACIONES = [
@@ -285,7 +289,12 @@ export default async function Stock({ searchParams }: { searchParams: Promise<Co
       <Encabezado />
       <FechaDatos lineas={lineasDeStock(datos.frescura.sucursales)} />
       {datos.fecha_calculo && <p className="sec">{`Sugerencias usa el cálculo del ${fecha(datos.fecha_calculo)}; aquí ves la última carga.`}</p>}
-      <AvisoDatos avisos={datos.frescura.avisos.filter((a) => !SOLO_DE_VENTAS.has(a.codigo))} puedeCargar={puedeCargar} verIntegraciones={verIntegraciones} />
+      {/* Sin nada cargado el vacío de abajo ya dice qué falta: el aviso «sin stock» lo repetiría. */}
+      <AvisoDatos
+        avisos={datos.frescura.avisos.filter((a) => !SOLO_DE_VENTAS.has(a.codigo) && !(sinResultados && !conFiltros && a.codigo === "sin_stock"))}
+        puedeCargar={puedeCargar}
+        verIntegraciones={verIntegraciones}
+      />
       {(!sinResultados || conFiltros) && <FormularioDeFiltros filtros={filtros} sucursales={visibles} />}
       {sinResultados ? (
         <div className="tarjeta mb">
@@ -295,10 +304,15 @@ export default async function Stock({ searchParams }: { searchParams: Promise<Co
               {QUITAR_FILTROS}
             </>
           ) : (
-            <>
-              <p>Todavía no hay stock cargado.</p>
-              {puedeCargar ? <Link href="/datos">Cargar stock</Link> : <p className="sin-margen">Pide a quien carga los datos que suba el stock.</p>}
-            </>
+            <EstadoVacio
+              titulo="Todavía no hay stock cargado."
+              mensaje={
+                puedeCargar
+                  ? "Sube la planilla de stock con lo que tienes hoy en bodega: con eso sé qué te falta y qué te sobra."
+                  : "Pide a quien carga los datos que suba el stock."
+              }
+              accion={puedeCargar ? { texto: "Subir mi stock", href: "/datos" } : undefined}
+            />
           )}
         </div>
       ) : (
@@ -311,6 +325,8 @@ export default async function Stock({ searchParams }: { searchParams: Promise<Co
             <summary>¿Qué es cada número?</summary>
             <p>{AYUDA}</p>
           </details>
+          {/* En el celular cada producto es una tarjeta con sus cifras de a dos: diez filas una bajo otra no se alcanzan a leer. */}
+          <div className="tarjetas-compactas">
           <Tabla
             titulo="Stock por producto"
             columnas={columnas(visibles.length > 1)}
@@ -319,6 +335,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<Co
             vacio="Ningún producto cumple estos filtros."
             tarjetas
           />
+          </div>
           <Paginacion
             mostradas={datos.datos.length}
             total={datos.pagina.total ?? datos.totales.filas}

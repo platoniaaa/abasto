@@ -101,6 +101,9 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
     """
     from abasto_api.compras import seguimiento  # evita el ciclo comprador ↔ seguimiento
 
+    # El candado de empresa de armar_ordenes, tomado antes de tocar órdenes o insertar resultados: así la revisión no queda
+    # con filas de producto u órdenes tomadas esperando el candado que ya tiene «Quitar el ejemplo» (ni al revés).
+    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
     atrasadas = await seguimiento.marcar_atrasadas(sesion)
     novedades = tuple(await proveedor_confirma.avisos_de_atraso(sesion, atrasadas))
     try:

@@ -1,7 +1,8 @@
 import type { ButtonHTMLAttributes } from "react";
 
 export interface PropiedadesBoton extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variante?: "primario" | "secundario" | "fantasma";
+  /** `destacado` es el ámbar con texto oscuro, para fondos petróleo; `peligro`, para lo que no se deshace. */
+  variante?: "primario" | "secundario" | "fantasma" | "destacado" | "peligro";
   pequeno?: boolean;
   cargando?: boolean;
 }

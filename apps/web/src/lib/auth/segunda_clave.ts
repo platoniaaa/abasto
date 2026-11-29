@@ -1,6 +1,6 @@
-// Segunda clave (2FA, TOTP) obligatoria para los dueños (Administradores) y para el panel /plataforma (B10).
-// `ABASTO_2FA_OBLIGATORIA`: `si` o `no`. Vacía: `si` en pruebas y producción, `no` en local y ci (para no frenar las empresas de
-// prueba ni los recorridos existentes; el recorrido de la 2FA la enciende).
+// Segunda clave (2FA, TOTP) para los dueños (Administradores) y para el panel /plataforma (B10).
+// `ABASTO_2FA_OBLIGATORIA`: `si` o `no`. Vacía vale `no` en todos los ambientes: desde el 28-11-2026 la segunda clave es
+// voluntaria (decisión del fundador). La API (`config.py`) usa el mismo valor por defecto; con `si`, se exige en las dos.
 
 type Entorno = Record<string, string | undefined>;
 
@@ -12,7 +12,7 @@ export function segundaClaveObligatoria(entorno: Entorno = process.env): boolean
   if (valor === "si") return true;
   if (valor === "no") return false;
   if (valor) throw new Error("ABASTO_2FA_OBLIGATORIA debe valer si o no");
-  return entorno.ABASTO_AMBIENTE === "pruebas" || entorno.ABASTO_AMBIENTE === "produccion";
+  return false;
 }
 
 /** Quién tiene que tener la segunda clave activa: el super-admin (panel y soporte) y el Administrador (`puede("soporte.autorizar")`). */

@@ -16,6 +16,9 @@ envVarGroups:
         value: produccion
       - key: TRABAJADOR_EN_PROCESO
         value: "no"
+      # Segunda clave voluntaria (decisión del fundador del 28-11-2026). La web (Vercel) lleva el mismo valor: deben coincidir.
+      - key: ABASTO_2FA_OBLIGATORIA
+        value: "no"
       - key: BD_API_URL
         sync: false
       - key: BD_TRABAJADOR_URL

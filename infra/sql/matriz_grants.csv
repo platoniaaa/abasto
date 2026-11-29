@@ -600,3 +600,11 @@ abasto_puerta,abasto,envio_correo,tabla,UPDATE(rebote_tipo)
 abasto_puerta,abasto,envio_correo,tabla,UPDATE(rebotado_en)
 abasto_puerta,abasto,cobro,tabla,SELECT
 abasto_puerta,abasto,cobro,tabla,DELETE
+abasto_api,abasto,ajuste_manual,tabla,DELETE
+abasto_api,abasto,aviso_canal,tabla,DELETE
+abasto_api,abasto,corrida_motor,tabla,DELETE
+abasto_api,abasto,foto_stock,tabla,DELETE
+abasto_api,abasto,orden_compra,tabla,DELETE
+abasto_api,abasto,resultado_motor,tabla,DELETE
+abasto_api,abasto,resultado_traslado,tabla,DELETE
+abasto_api,abasto,traslado,tabla,DELETE

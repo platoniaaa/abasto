@@ -15932,6 +15932,21 @@
         ]
       }
     },
+    "/api/v1/cargas/ejemplo/quitar": {
+      "post": {
+        "description": "Quita los datos de ejemplo (productos y proveedores con código `EJEMPLO-`) y lo armado con ellos, en una transacción.\n\nPide `proveedores.editar` (el Administrador; como `POST /cargas/proveedores`). Borra sus ventas, fotos de stock y\ncomprometidos, las órdenes y traslados que no salieron, y las corridas del motor que los contienen; marca eliminados los\nproductos, proveedores y asociaciones. Sin ejemplo no hace nada (204). 409 `EJEMPLO_EN_USO` si una orden de compra o un\ntraslado que ya salió usa el ejemplo: entonces no cambia nada.",
+        "operationId": "quitar_ejemplo_api_v1_cargas_ejemplo_quitar_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Quitar Ejemplo",
+        "tags": [
+          "cargas"
+        ]
+      }
+    },
     "/api/v1/cargas/plantillas/{tipo}": {
       "get": {
         "description": "La plantilla .xlsx vacía de un tipo.",
