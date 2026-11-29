@@ -257,3 +257,19 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.12em;
 }
+
+/* Los dos enlaces de ayuda pesan lo mismo: uno es botón (reenviar) y el otro enlace, pero para la persona son pares. */
+.verificar__acciones a {
+  font-weight: 600;
+}
+
+/* El enlace local dice «Confirmar mi correo»: se corta entre palabras, no por letras. */
+.verificar .link-local {
+  word-break: normal;
+}
+
+@media (max-width: 480px) {
+  .verificar__correo {
+    font-size: var(--tam-18);
+  }
+}

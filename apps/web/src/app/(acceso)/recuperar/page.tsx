@@ -62,7 +62,7 @@ export default async function Recuperar({ searchParams }: { searchParams: Promis
         <h1>{crear ? "Crea tu contraseña" : "Recupera tu contraseña"}</h1>
         <p className="sec sin-margen">
           {crear
-            ? "Escribe el correo con que entras a Abasto y te mandamos un enlace para crear tu contraseña. Después puedes entrar con ella o con Google."
+            ? "Escribe el correo con que entras a Abasto y te mandamos un enlace para crear tu contraseña. Después puedes entrar con ella o como entras hoy."
             : "Escribe el correo con que entras a Abasto y te mandamos un enlace para crear una contraseña nueva."}
         </p>
       </div>
