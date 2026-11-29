@@ -20,6 +20,7 @@ vi.mock("./MarcoFlujo", () => ({
   ),
 }));
 vi.mock("./soporte", () => ({ salirDeSoporte: vi.fn() }));
+vi.mock("../../componentes/ejemplo/FranjaEjemplo", () => ({ FranjaEjemplo: () => null }));
 
 import LayoutFlujo from "./layout";
 

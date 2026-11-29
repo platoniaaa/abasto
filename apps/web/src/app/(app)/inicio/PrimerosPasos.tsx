@@ -21,6 +21,8 @@ const PLANILLAS = [
 export const TEXTO_AYUDA_PLANILLAS = "¿Te ayudo a sacar tus planillas?";
 export const MENSAJE_AYUDA_PLANILLAS = "Hola, necesito ayuda para sacar mis planillas para Abasto.";
 export const BOTON_CALCULAR_INICIO = "Calcular mis compras";
+export const TEXTO_VER_EJEMPLO = "Ver el ejemplo de mi rubro";
+export const RUTA_EJEMPLO = "/datos#t-ejemplo";
 
 /** Une «ventas y stock», «productos, ventas y stock». */
 function enLista(partes: string[]): string {
@@ -34,9 +36,8 @@ export function planillas(datos: Tablero["datos"]): { subidas: number; faltan: s
 }
 
 /**
- * Los pasos de «Deja lista tu empresa»: siempre cuatro, así el avance no salta. Enganche: el paso opcional «Mira el ejemplo de
- * tu rubro» vuelve cuando se una la rama del ejemplo (cliente/alta-ejemplo), con su BotonEjemplo y sin contar en el avance;
- * mientras no exista no se ofrece, porque llevaría a la carga de planillas y no a un ejemplo.
+ * Los pasos de «Deja lista tu empresa»: siempre cuatro, así el avance no salta. El ejemplo del rubro no es un paso (no cuenta
+ * en el avance): va aparte, como enlace a Cargas, donde está el botón que lo carga.
  */
 export function pasosDeInicio(t: Pick<Tablero, "datos" | "corrida">): PasoDeLista[] {
   const { subidas, faltan } = planillas(t.datos);
@@ -93,6 +94,11 @@ export function PrimerosPasos({ t, nombre, puedeCalcular }: { t: Tablero; nombre
         )}
       </div>
       <ListaPasos pasos={pasos} />
+      {puedeCalcular && planillas(t.datos).subidas === 0 && (
+        <p className="inicio-vacio__ejemplo sec">
+          ¿No tienes tus planillas a mano? <a href={RUTA_EJEMPLO}>{TEXTO_VER_EJEMPLO}</a>: en un minuto ves qué comprar con datos inventados.
+        </p>
+      )}
       {!listas && (
         <div className="inicio-vacio__ayuda">
           <AyudaWhatsApp texto={TEXTO_AYUDA_PLANILLAS} mensaje={MENSAJE_AYUDA_PLANILLAS} />

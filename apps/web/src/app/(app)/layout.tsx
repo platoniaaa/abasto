@@ -19,6 +19,7 @@ import { salirDeSoporte } from "./soporte";
 import { ocultarRebotes } from "./acciones";
 import { type AvisoCobro, AvisosDelPlan, type CorreoRebotado, rebotesSinVer } from "../../componentes/plan/Cobro";
 import { COOKIE_REBOTES_VISTOS } from "../../lib/rebotes";
+import { FranjaEjemplo } from "../../componentes/ejemplo/FranjaEjemplo";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
 type SesionSoporte = { empresa_id: string; nombre_fantasia: string; alcance: string; vence_en: string; plan_codigo: string };
@@ -143,6 +144,7 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
           {avisoReunion}
           {avisoCobro}
           <AvisoLimite cupos={empresa.cupos ?? []} esAdmin={esAdmin} />
+          <FranjaEjemplo />
         </>
       }
     >
