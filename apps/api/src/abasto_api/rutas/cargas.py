@@ -16,7 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import Field
 
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
-from abasto_api.compras import cargas_previas
+from abasto_api.compras import cargas_previas, ejemplo
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.esquemas.base import ModeloEntrada
 from abasto_api.permisos import Accion, verificar_permiso
@@ -147,3 +147,18 @@ async def descartar(solicitud: Request, carga_id: UUID) -> None:
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         await cargas_previas.descartar(sesion, carga_id)
+
+
+@enrutador.post("/cargas/ejemplo/quitar", status_code=204, dependencies=dependencias_de_empresa(Accion.PROVEEDORES_EDITAR))
+async def quitar_ejemplo(solicitud: Request) -> None:
+    """Quita los datos de ejemplo (productos y proveedores con código `EJEMPLO-`) y lo armado con ellos, en una transacción.
+
+    Pide `proveedores.editar` (el Administrador; como `POST /cargas/proveedores`). Borra sus ventas, fotos de stock y
+    comprometidos, las órdenes y traslados que no salieron, y las corridas del motor que los contienen; marca eliminados los
+    productos, proveedores y asociaciones. Sin ejemplo no hace nada (204). 409 `EJEMPLO_EN_USO` si una orden de compra o un
+    traslado que ya salió usa el ejemplo: entonces no cambia nada.
+    """
+    identidad = _identidad(solicitud)
+    verificar_permiso(identidad.contexto, Accion.PRODUCTOS_EDITAR)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await ejemplo.quitar_ejemplo(sesion)
