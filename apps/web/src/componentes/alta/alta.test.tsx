@@ -79,6 +79,19 @@ describe("TarjetaEjemplo · la sugerencia de compra de ejemplo", () => {
     }
   });
 
+  test("cada fila se lee en orden: el producto, cómo está su stock y cuánto comprar", () => {
+    const filas = Array.from(dibujar(<TarjetaEjemplo rubro="repuestos" />).querySelectorAll(".tarjeta-ejemplo__fila"));
+    for (const fila of filas) {
+      expect(Array.from(fila.children).map((hijo) => (hijo.getAttribute("class") ?? "").split(" ")[0])).toEqual([
+        "tarjeta-ejemplo__luz",
+        "tarjeta-ejemplo__nombre",
+        "tarjeta-ejemplo__estado",
+        "tarjeta-ejemplo__cantidad",
+      ]);
+    }
+    expect(Array.from(filas[0]?.querySelectorAll("p") ?? []).map((parrafo) => texto(parrafo))).toEqual(["Filtro de aceite", "Riesgo de quiebre: Se acaba en 5 días", "Comprar 100 unidades"]);
+  });
+
   test("el semáforo usa las formas de la app: rojo para el riesgo de quiebre y verde para lo que está en rango", () => {
     const luces = Array.from(dibujar(<TarjetaEjemplo />).querySelectorAll(".tarjeta-ejemplo__fila")).map((fila) => [
       fila.querySelector("svg")?.classList.contains("tarjeta-ejemplo__luz--rojo") ? "rojo" : "verde",

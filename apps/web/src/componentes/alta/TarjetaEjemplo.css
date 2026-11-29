@@ -1,13 +1,12 @@
 /* La tarjeta de ejemplo: una hoja blanca levantada, con la etiqueta «Ejemplo» prendida del borde como en un fleje y la cifra
    grande como en una etiqueta de precio. Aquí sí va el semáforo: es el estado del stock de cada producto. */
 
+/* La caja de la pieza incluye lo que la etiqueta asoma sobre la hoja: así nada se sale de su lugar ni se recorta, se ponga
+   donde se ponga. */
 .tarjeta-ejemplo {
   position: relative;
   margin: 0;
-  padding: 1.5rem 1.25rem 0.5rem;
-  border-radius: var(--radio, 12px);
-  background: var(--blanco, #ffffff);
-  box-shadow: var(--sombra-alta, 0 8px 28px rgba(7, 56, 72, 0.16));
+  padding-top: 0.625rem;
   color: var(--texto, #12262e);
   font-family: var(--fuente);
 }
@@ -15,9 +14,16 @@
 /* La etiqueta asoma sobre el borde lo justo para verse prendida; su agujerito queda entero sobre la hoja. */
 .tarjeta-ejemplo__etiqueta {
   position: absolute;
-  top: -0.625rem;
+  top: 0;
   right: 1.25rem;
   display: inline-flex;
+}
+
+.tarjeta-ejemplo__hoja {
+  padding: 1.5rem 1.25rem 0.5rem;
+  border-radius: var(--radio, 12px);
+  background: var(--blanco, #ffffff);
+  box-shadow: var(--sombra-alta, 0 8px 28px rgba(7, 56, 72, 0.16));
 }
 
 .tarjeta-ejemplo__resumen {
@@ -31,15 +37,17 @@
   display: block;
 }
 
+/* La cifra no se parte nunca: en los celulares más angostos baja un paso de la escala (de 36 a 28) para caber entera. */
 .tarjeta-ejemplo__cifra {
   display: block;
   margin: 0.125rem 0;
   font-family: var(--fuente-marca);
-  font-size: 2.25rem;
+  font-size: clamp(1.75rem, 9vw, 2.25rem);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.1;
+  white-space: nowrap;
 }
 
 .tarjeta-ejemplo__filas {
@@ -48,9 +56,14 @@
   list-style: none;
 }
 
+/* Cada fila: la luz, el producto y cuánto comprar en la primera línea; debajo, cuánto alcanza el stock, a todo el ancho. Así,
+   en poco ancho, el nombre puede bajar de línea sin que el estado quede partido en una columna angosta. */
 .tarjeta-ejemplo__fila {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "luz nombre cantidad"
+    ". estado estado";
   align-items: start;
   gap: 0 0.625rem;
   padding: 0.625rem 0;
@@ -85,6 +98,7 @@
 
 .tarjeta-ejemplo__luz {
   display: block;
+  grid-area: luz;
   margin-top: 0.1875rem;
 }
 
@@ -103,8 +117,17 @@
   stroke-width: 1.8;
 }
 
-.tarjeta-ejemplo__producto {
+.tarjeta-ejemplo__nombre {
+  grid-area: nombre;
   min-width: 0;
+}
+
+.tarjeta-ejemplo__estado {
+  grid-area: estado;
+}
+
+.tarjeta-ejemplo__cantidad {
+  grid-area: cantidad;
 }
 
 .tarjeta-ejemplo__nombre,

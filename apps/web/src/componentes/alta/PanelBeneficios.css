@@ -7,11 +7,6 @@
   gap: 2.25rem;
 }
 
-/* La etiqueta «Ejemplo» sobresale del borde de la tarjeta: se le deja su lugar. */
-.panel-beneficios__ejemplo {
-  padding-top: 0.25rem;
-}
-
 .panel-beneficios__lista {
   display: flex;
   flex-direction: column;

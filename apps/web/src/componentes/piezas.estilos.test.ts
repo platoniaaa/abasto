@@ -166,7 +166,43 @@ test("el marco del alta mide 1120 px como máximo y en 860 px o menos pasa a una
   const celular = css.slice(css.indexOf("@media (max-width: 860px)"));
   expect(celular).toMatch(/\.marco-alta\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
   expect(celular).toMatch(/\.marco-alta__panel\s*\{[^}]*order:\s*-1/);
-  expect(celular).toMatch(/\.marco-alta__panel \.marco-alta__extra\s*\{\s*display:\s*none !important/);
+  // Lo extra se esconde sin quitar su caja: con `display: none` la tarjeta de ejemplo repetiría su movimiento cada vez que la
+  // pantalla cruza este ancho, y una captura de página entera lo cruza por un instante (las filas saldrían en blanco).
+  const extra = /\.marco-alta__panel \.marco-alta__extra\s*\{([^}]*)\}/.exec(celular)?.[1] ?? "";
+  expect(extra).toMatch(/visibility:\s*hidden !important/);
+  expect(extra).toMatch(/position:\s*absolute !important/);
+  expect(extra).toMatch(/overflow:\s*hidden !important/);
+  expect(extra).not.toMatch(/display:\s*none/);
+});
+
+test("en la tarjeta de ejemplo el estado del stock va bajo el producto a todo el ancho: no se parte en una columna angosta", () => {
+  const css = hoja("alta/TarjetaEjemplo");
+  const fila = /\.tarjeta-ejemplo__fila\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  expect(fila).toMatch(/grid-template-areas:\s*"luz nombre cantidad"\s*"\. estado estado"/);
+  for (const parte of ["luz", "nombre", "estado", "cantidad"]) {
+    const regla = new RegExp(`\\.tarjeta-ejemplo__${parte}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    expect(regla, parte).toContain(`grid-area: ${parte};`);
+  }
+});
+
+test("las cifras no se parten entre dos líneas: ni el total de la tarjeta de ejemplo, ni sus cantidades, ni el avance de la lista", () => {
+  // El sistema deja partir palabras largas para que nada desborde (`overflow-wrap: anywhere`); un número partido se lee mal.
+  const tarjeta = hoja("alta/TarjetaEjemplo");
+  expect(/\.tarjeta-ejemplo__cifra\s*\{([^}]*)\}/.exec(tarjeta)?.[1]).toContain("white-space: nowrap;");
+  expect(tarjeta).toMatch(/\.tarjeta-ejemplo__cantidad\s*\{[^}]*white-space:\s*nowrap;/);
+  expect(/\.lista-pasos__avance\s*\{([^}]*)\}/.exec(hoja("ListaPasos"))?.[1]).toContain("white-space: nowrap;");
+});
+
+test("la lista de pasos y los pasos del alta se acomodan a su propio ancho, no al de la pantalla", () => {
+  // Van en media pantalla, en una tarjeta o en un celular: por eso miden su contenedor y no la ventana.
+  const lista = hoja("ListaPasos");
+  expect(lista).toMatch(/\.lista-pasos__lista\s*\{[^}]*container-type:\s*inline-size/);
+  const angosta = lista.slice(lista.indexOf("@container (max-width: 28rem)"));
+  expect(angosta).toMatch(/\.lista-pasos__accion\s*\{[^}]*grid-column:\s*2/);
+  expect(angosta).toMatch(/\.lista-pasos__paso--siguiente \.lista-pasos__accion\s*\{[^}]*justify-self:\s*stretch/);
+  const pasos = hoja("alta/PasosAlta");
+  expect(pasos).toMatch(/\.pasos-alta\s*\{[^}]*container-type:\s*inline-size/);
+  expect(pasos).toMatch(/@container \(max-width: 21\.5rem\)/);
 });
 
 test("el panel del alta es petróleo-noche con texto crema, y adapta a Abastín a esa superficie", () => {

@@ -54,7 +54,10 @@
   background: var(--petroleo, #0e5a74);
 }
 
+/* La lista mide su propio ancho: en una columna angosta (un celular, media pantalla de una tableta) la acción de cada paso
+   baja a su propia línea, sea cual sea el ancho de la pantalla. */
 .lista-pasos__lista {
+  container-type: inline-size;
   margin: 0.75rem 0 0;
   padding: 0;
   list-style: none;
@@ -159,12 +162,14 @@
   color: var(--petroleo-oscuro, #0a465c);
 }
 
-/* En celular la acción baja a su propia línea, alineada con el texto; el botón del paso siguiente ocupa el ancho. */
 @media (max-width: 560px) {
   .lista-pasos {
     padding: 1rem;
   }
+}
 
+/* En poco ancho la acción baja a su propia línea, alineada con el texto; el botón del paso siguiente ocupa el ancho. */
+@container (max-width: 28rem) {
   .lista-pasos__paso {
     grid-template-columns: auto minmax(0, 1fr);
     padding-inline: 0.5rem;

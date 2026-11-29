@@ -63,28 +63,28 @@ export function TarjetaEjemplo({ rubro = "ferreteria" }: PropiedadesTarjetaEjemp
       <span className="tarjeta-ejemplo__etiqueta">
         <Etiqueta>Ejemplo</Etiqueta>
       </span>
-      <p className="tarjeta-ejemplo__resumen">
-        <span className="tarjeta-ejemplo__rotulo">Esta semana compra</span> <strong className="tarjeta-ejemplo__cifra">$1.240.000</strong>{" "}
-        <span className="tarjeta-ejemplo__rotulo">a 3 proveedores</span>
-      </p>
-      <ul className="tarjeta-ejemplo__filas">
-        {filas.map((fila) => (
-          <li key={fila.producto} className="tarjeta-ejemplo__fila">
-            <LuzSemaforo luz={fila.luz} />
-            <div className="tarjeta-ejemplo__producto">
+      <div className="tarjeta-ejemplo__hoja">
+        <p className="tarjeta-ejemplo__resumen">
+          <span className="tarjeta-ejemplo__rotulo">Esta semana compra</span> <strong className="tarjeta-ejemplo__cifra">$1.240.000</strong>{" "}
+          <span className="tarjeta-ejemplo__rotulo">a 3 proveedores</span>
+        </p>
+        <ul className="tarjeta-ejemplo__filas">
+          {filas.map((fila) => (
+            <li key={fila.producto} className="tarjeta-ejemplo__fila">
+              <LuzSemaforo luz={fila.luz} />
               <p className="tarjeta-ejemplo__nombre">{fila.producto}</p>
               <p className="tarjeta-ejemplo__estado">
                 <span className="oculto-visual">{NOMBRE_LUZ[fila.luz]}: </span>
                 {fila.estado}
               </p>
-            </div>
-            <p className="tarjeta-ejemplo__cantidad">
-              <span className="oculto-visual">Comprar </span>
-              {fila.cantidad}
-            </p>
-          </li>
-        ))}
-      </ul>
+              <p className="tarjeta-ejemplo__cantidad">
+                <span className="oculto-visual">Comprar </span>
+                {fila.cantidad}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
     </figure>
   );
 }
