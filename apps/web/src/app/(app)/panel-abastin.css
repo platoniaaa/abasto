@@ -21,3 +21,10 @@
   margin: 0;
   white-space: pre-wrap;
 }
+
+/* «Lo que te propone» es la pestaña más larga: cada pestaña toma lo que necesita y el texto se parte si no cabe. */
+.panel-aba .tabs button {
+  flex: 1 1 auto;
+  padding: 0.25rem 0.5rem;
+  line-height: 1.2;
+}

@@ -52,7 +52,7 @@ it("esconde la tarjeta A/B mientras el cálculo no exista y no muestra un $0 com
   const html = renderToStaticMarkup(await Indicadores());
   expect(html).not.toContain('data-indicador="disponibilidad_ab"');
   expect(html).not.toContain('class="cifra">$0');
-  expect(html).toContain("Por ahora, nada:");
+  expect(html).toContain("Por ahora, nada.");
 });
 
 it("en Salud de tus datos marca la fila que causa el estado y dice cómo seguir", async () => {

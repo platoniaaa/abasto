@@ -144,3 +144,13 @@
     flex: 1 1 auto;
   }
 }
+
+@media (max-width: 860px) {
+  /* Los rótulos de las cifras compactas en una línea legible («Sobrestock» no se parte a la mitad). */
+  .sug-cifras .etq {
+    font-size: var(--tam-14, 0.875rem);
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: auto;
+  }
+}

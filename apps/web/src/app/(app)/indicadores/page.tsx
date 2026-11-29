@@ -106,7 +106,7 @@ function Tarjeta({ i }: { i: Indicador04 }) {
       </div>
       {i.estado === "calculado" ? (
         <>
-          {enCero ? <p className="sin-margen">Por ahora, nada: {i.texto ?? "no hay plata en esto."}</p> : <div className="cifra">{valor(i)}</div>}
+          {enCero ? <p className="sin-margen">Por ahora, nada. {i.texto ?? ""}</p> : <div className="cifra">{valor(i)}</div>}
           {i.texto && !enCero && <p className="sec sin-margen">{i.texto}</p>}
         </>
       ) : (
