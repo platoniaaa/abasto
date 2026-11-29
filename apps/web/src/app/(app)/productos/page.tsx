@@ -42,8 +42,8 @@ function consultaApi(f: Filtros): string {
 }
 
 /** Las columnas de la lista: el producto la nombra; las marcas van como insignias y el botón al borde derecho. */
-function columnas(editar: boolean): ColumnaTabla<ProductoFila>[] {
-  return [
+function columnas(editar: boolean, conMarcas: boolean): ColumnaTabla<ProductoFila>[] {
+  const todas: ColumnaTabla<ProductoFila>[] = [
     {
       clave: "producto",
       titulo: "Producto",
@@ -89,7 +89,7 @@ function columnas(editar: boolean): ColumnaTabla<ProductoFila>[] {
       celda: (p) =>
         p.es_critico || p.es_estacional_declarado ? (
           <span className="chips">
-            {p.es_critico && <span className="chip amarillo">Crítico</span>}
+            {p.es_critico && <span className="chip ambar">Crítico</span>}
             {p.es_estacional_declarado && (
               <span className="chip neutro">De temporada</span>
             )}
@@ -114,6 +114,8 @@ function columnas(editar: boolean): ColumnaTabla<ProductoFila>[] {
       ),
     },
   ];
+  // Si ningún producto de la página tiene marcas, la columna diría «Ninguna» en cada fila: no se muestra.
+  return conMarcas ? todas : todas.filter((c) => c.clave !== "marcas");
 }
 
 /** Los productos de la empresa (especificación del 27-11-2026): buscar, crear y cambiar sin planilla. */
@@ -194,7 +196,7 @@ export default async function Productos({
             />{" "}
             Solo críticos
           </label>
-          <button className="btn" type="submit">
+          <button className="btn sec2" type="submit">
             Buscar
           </button>
         </form>
@@ -216,8 +218,8 @@ export default async function Productos({
       {r.datos.datos.length > 0 && (
         <>
           <Tabla
-            titulo="Productos"
-            columnas={columnas(editar)}
+            titulo="Lista de productos"
+            columnas={columnas(editar, r.datos.datos.some((p) => p.es_critico || p.es_estacional_declarado))}
             filas={r.datos.datos}
             clave={(p) => p.id}
             vacio="Sin productos."

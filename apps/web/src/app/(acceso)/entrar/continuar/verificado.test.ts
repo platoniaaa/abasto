@@ -33,7 +33,7 @@ describe("el enlace del correo de verificación", () => {
     expect(seguirTrasEntrar).toHaveBeenCalledWith("better-auth.session_token=abc", expect.any(Headers), expect.anything());
   });
 
-  it("abierto en otro navegador (sin cookie) dice que el correo quedó confirmado", async () => {
+  it("enlace ya usado (o sin cookie): sin sesión, dice que el correo quedó confirmado", async () => {
     const r = await pedir(RUTA_TRAS_VERIFICAR);
     expect(r.headers.get("location")).toBe("http://web.test/entrar?verificado=1");
     expect(seguirTrasEntrar).not.toHaveBeenCalled();

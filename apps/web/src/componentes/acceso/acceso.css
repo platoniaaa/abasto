@@ -273,3 +273,10 @@
     font-size: var(--tam-18);
   }
 }
+
+/* El correo largo se parte en cualquier punto y no en el guion (que lo haría parecer dos correos). */
+.verificar__correo {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  hyphens: none;
+}

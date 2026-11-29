@@ -100,7 +100,16 @@ export function FormularioNegocio({ clave, accion, plan }: Props) {
             const Icono = ICONO[valor];
             return (
               <label key={valor} className="negocio-rubro">
-                <input type="radio" name="rubro" value={valor} required defaultChecked={estado.rubro === valor} />
+                {/* El error va en cada radio: el foco cae en uno y el lector de pantalla lo anuncia (en el fieldset no siempre). */}
+                <input
+                  type="radio"
+                  name="rubro"
+                  value={valor}
+                  required
+                  defaultChecked={estado.rubro === valor}
+                  aria-invalid={errorRubro !== null}
+                  aria-describedby={errorRubro ? "rubro-error" : undefined}
+                />
                 <Icono className="negocio-rubro__icono" size={24} strokeWidth={1.75} aria-hidden="true" />
                 <span className="negocio-rubro__texto">{texto}</span>
               </label>
@@ -125,6 +134,11 @@ export function FormularioNegocio({ clave, accion, plan }: Props) {
               {texto}
             </label>
           ))}
+          {/* Lo opcional sigue siéndolo después de un toque equivocado: vacío no se guarda (`sistemaDe` da null). */}
+          <label className="negocio-venta">
+            <input type="radio" name="sistema" value="" />
+            Prefiero no decir
+          </label>
         </div>
       </fieldset>
 

@@ -3,8 +3,10 @@
 // empresa, arranque con Abastín, inicio).
 //
 // Con `?verificado=1` viene del enlace del correo: Better Auth ya confirmó el correo y abrió la sesión (autoSignInAfterVerification),
-// así que la persona sigue de largo. Si el enlace se abrió en otro navegador (o ya se había usado) no hay sesión: /entrar dice que el
-// correo quedó confirmado. Un enlace que no sirve vuelve con `&error=<código>`, que /entrar explica.
+// así que la persona sigue de largo, en el navegador que abra el enlace, sea cual sea (quien reciba el enlace reenviado también
+// entra: ver la decisión 14.21). Solo no hay sesión si el enlace ya se usó (el correo ya estaba confirmado y Better Auth no abre
+// otra) o si el navegador bloquea las cookies: /entrar dice que el correo quedó confirmado. Un enlace que no sirve vuelve con
+// `&error=<código>`, que /entrar explica.
 import { cookies } from "next/headers";
 
 import { codigoDeError } from "../../../../lib/auth/registro";

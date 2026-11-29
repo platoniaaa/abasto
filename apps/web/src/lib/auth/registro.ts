@@ -18,8 +18,9 @@ export const SEGUNDOS_ENTRE_REENVIOS = 60;
 
 /**
  * Adonde vuelve el enlace del correo de verificación. Better Auth ya abrió la sesión (`autoSignInAfterVerification`): /entrar/continuar
- * reparte como después de entrar (sin empresa, a /crear-empresa). Si el enlace se abrió en otro navegador, la sesión no está y
- * /entrar dice que el correo quedó confirmado. Un enlace vencido vuelve con `&error=`.
+ * reparte como después de entrar (sin empresa, a /crear-empresa), en el navegador que abra el enlace, sea cual sea. Si el enlace ya
+ * se había usado (o el navegador bloquea las cookies), la sesión no está y /entrar dice que el correo quedó confirmado. Un enlace
+ * vencido vuelve con `&error=`.
  */
 export const RUTA_TRAS_VERIFICAR = "/entrar/continuar?verificado=1";
 

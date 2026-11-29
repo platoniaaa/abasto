@@ -63,11 +63,23 @@ describe("/productos", () => {
     expect(llamarApi).toHaveBeenCalledWith("/api/v1/productos?q=pro&estado_ciclo_vida=activo&es_critico=true");
     expect(html).toContain("Producto A");
     expect(html).toContain("Proveedor Uno");
-    expect(html).toContain('<span class="chip amarillo">Crítico</span>');
+    expect(html).toContain('<span class="chip ambar">Crítico</span>');
     expect(html).toContain('<span class="chip neutro">De temporada</span>');
     expect(html).toContain("$1.200");
     expect(html).toContain("Nuevo producto");
     expect(html).toContain("cursor=c2");
+  });
+
+  it("sin marcas en ninguna fila no hay columna «Marcas» que diga «Ninguna»; «Buscar» es secundario", async () => {
+    llamarApi.mockImplementation(async (ruta: string) =>
+      ruta.startsWith("/api/v1/productos")
+        ? { ok: true, datos: { datos: [{ ...FILA, es_critico: false, es_estacional_declarado: false }], pagina: { limite: 50, siguiente_cursor: null, total: 1 } } }
+        : responder(ruta),
+    );
+    const html = renderToStaticMarkup(await Productos({ searchParams: Promise.resolve({}) }));
+    expect(html).not.toContain(">Marcas<");
+    expect(html).not.toContain("Ninguna");
+    expect(html).toContain('<button class="btn sec2" type="submit">Buscar</button>');
   });
 
   it("quien solo ve no tiene «Nuevo producto» y una búsqueda sin resultados lo dice", async () => {

@@ -61,7 +61,9 @@ test("el rubro es un grupo de radio con su pregunta, y las cuatro tarjetas tiene
   }
   const ventas = contenedor.querySelector("fieldset.negocio-ventas")!;
   expect(ventas.querySelector("legend")!.textContent).toBe("¿Dónde registras tus ventas? (opcional)");
-  expect([...ventas.querySelectorAll("label")].map((o) => o.textContent)).toEqual(["Sistema de ventas", "Excel", "Cuaderno", "Otro"]);
+  expect([...ventas.querySelectorAll("label")].map((o) => o.textContent)).toEqual(["Sistema de ventas", "Excel", "Cuaderno", "Otro", "Prefiero no decir"]);
+  // Lo opcional se puede volver a dejar sin responder: «Prefiero no decir» va vacío.
+  expect(ventas.querySelector<HTMLInputElement>("label:last-child input")?.value).toBe("");
 });
 
 test("sin rubro no se envía: el error queda junto al grupo y el foco en la primera opción", async () => {
@@ -70,6 +72,9 @@ test("sin rubro no se envía: el error queda junto al grupo y el foco en la prim
   expect(contenedor.querySelector("#rubro-error")?.textContent).toBe("Elige a qué se dedica tu empresa.");
   expect(contenedor.querySelector("fieldset.negocio-rubros")!.getAttribute("aria-describedby")).toBe("rubro-error");
   expect(document.activeElement).toBe(opcion("rubro", "ferreteria"));
+  // Cada radio dice que hay un error y cuál: el lector de pantalla lo anuncia al caer el foco en él.
+  expect(opcion("rubro", "ferreteria").getAttribute("aria-invalid")).toBe("true");
+  expect(opcion("rubro", "ferreteria").getAttribute("aria-describedby")).toBe("rubro-error");
   act(() => opcion("rubro", "otro").click());
   expect(contenedor.querySelector("#rubro-error")).toBeNull(); // elegir lo limpia
 });

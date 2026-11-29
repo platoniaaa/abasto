@@ -152,3 +152,9 @@
     font-size: var(--tam-28, 1.75rem);
   }
 }
+
+/* «Esta semana compra» es LA pieza de Inicio: va sobre el lavado ámbar, como en la maqueta de la portada. */
+.inicio-compra.tarjeta.principal {
+  border-color: transparent;
+  background: var(--ambar-suave, #fdf0cf);
+}
