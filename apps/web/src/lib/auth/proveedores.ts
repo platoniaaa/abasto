@@ -44,3 +44,9 @@ export function correoMicrosoftVerificado(perfil: Record<string, unknown>): bool
   const lista = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []).map((x) => String(x).toLowerCase());
   return lista(perfil.verified_primary_email).includes(correo) || lista(perfil.verified_secondary_email).includes(correo);
 }
+
+/** «Google», «Google o Microsoft»: los proveedores activos en palabras, para los textos que los nombran. Sin ninguno, vacío. */
+export function nombresProveedores(activos: readonly Proveedor[]): string {
+  const nombres = activos.map((p) => NOMBRE_PROVEEDOR[p]);
+  return nombres.length <= 1 ? (nombres[0] ?? "") : `${nombres.slice(0, -1).join(", ")} o ${nombres.at(-1)}`;
+}

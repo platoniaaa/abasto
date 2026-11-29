@@ -107,3 +107,39 @@ it("salir olvida la invitación y el plan elegido de la persona que sale", async
   await expect(salir()).rejects.toThrow("REDIRECT:/entrar");
   expect([...galletas.keys()]).toEqual([]);
 });
+
+describe("/registro no pierde lo escrito", () => {
+  const html = async (nodo: ReactNode) => (await import("react-dom/server")).renderToStaticMarkup(nodo as ReactElement);
+  it("un error vuelve con el nombre y el correo puestos, nunca la contraseña", async () => {
+    llamarAuth.mockResolvedValue(Response.json({ error: { mensaje: "La contraseña es muy corta." } }, { status: 400 }));
+    const accion = accionDe(await CrearCuenta({ searchParams: Promise.resolve({ plan: "pago" }) }));
+    await expect(accion(datos({ nombre: "Ana Pérez", correo: "Ana@Ejemplo.cl", clave: "secreta-123", terminos: "si", plan: "pago" }))).rejects.toThrow(
+      /REDIRECT:\/registro\?error=.*&plan=pago/,
+    );
+    expect(galletas.get("abasto_registro")).not.toContain("secreta-123");
+    const pagina = await html(await CrearCuenta({ searchParams: Promise.resolve({ error: "La contraseña es muy corta.", plan: "pago" }) }));
+    expect(pagina).toContain('value="Ana Pérez"');
+    expect(pagina).toContain('value="ana@ejemplo.cl"');
+    expect(pagina).not.toContain("secreta-123");
+    expect(pagina).toContain("La contraseña es muy corta.");
+  });
+
+  it("sin error ni «Corregir mi correo», el formulario parte vacío (computador compartido)", async () => {
+    galletas.set("abasto_registro", JSON.stringify({ nombre: "Otra", correo: "otra@ejemplo.cl" }));
+    const pagina = await html(await CrearCuenta(sinBusqueda));
+    expect(pagina).not.toContain("otra@ejemplo.cl");
+    expect(await html(await CrearCuenta({ searchParams: Promise.resolve({ corregir: "1" }) }))).toContain('value="otra@ejemplo.cl"');
+  });
+
+  it("el correo sale con el enlace que deja a la persona dentro", async () => {
+    const accion = accionDe(await CrearCuenta(sinBusqueda));
+    await expect(accion(datos({ nombre: "Ana", correo: "ana@ejemplo.cl", clave: "x", terminos: "si" }))).rejects.toThrow("REDIRECT:/verificar-correo");
+    expect(llamarAuth.mock.calls[0]![1].cuerpo.callbackURL).toBe("/entrar/continuar?verificado=1");
+    expect(galletas.get("abasto_correo_pendiente")).toBe("ana@ejemplo.cl");
+  });
+});
+
+it("/entrar?verificado=1 (enlace abierto en otro navegador) dice que el correo quedó confirmado", async () => {
+  const pagina = (await import("react-dom/server")).renderToStaticMarkup((await Entrar({ searchParams: Promise.resolve({ verificado: "1" }) })) as ReactElement);
+  expect(pagina).toContain("Tu correo quedó confirmado. Ya puedes entrar.");
+});
