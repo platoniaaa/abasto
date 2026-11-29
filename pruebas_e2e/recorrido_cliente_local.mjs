@@ -1,4 +1,5 @@
-// Recorrido de un cliente nuevo en un navegador real: registro, correo, empresa, arranque, carga, Inicio, sugerencias con selección y
+// Recorrido de un cliente nuevo en un navegador real: registro, enlace del correo que deja dentro, «Tu negocio», bienvenida,
+// Inicio con la lista de pasos, carga, Inicio con cálculo, sugerencias con selección y
 // filtros, ciclo completo de una orden (edición, aprobación, envío y recepción parcial y total), indicadores, Abastín con sus
 // conversaciones guardadas, recuperación de contraseña, invitación aceptada y menú según el rol.
 // Uso: BASE=http://localhost:3020 CAPTURAS=<carpeta> node pruebas_e2e/recorrido_cliente_local.mjs
@@ -48,58 +49,48 @@ async function salir() {
   await pagina.waitForURL("**/entrar");
 }
 
-// 1. Registro, verificación y empresa.
+// 1. Registro, verificación (el enlace deja a la persona dentro), «Tu negocio» en una pantalla y la bienvenida.
 await pagina.goto(`${BASE}/registro`);
 await pagina.fill("#nombre", "Dueña Prueba");
 await pagina.fill("#correo", correo);
 await pagina.fill("#clave", clave);
 await pagina.check("input[name=terminos]");
 await foto("01-crear-cuenta");
-await pagina.click("button[type=submit]");
+await pagina.click("button[type=submit]:has-text('Crear cuenta')");
 await pagina.waitForURL("**/verificar-correo");
+exigir((await pagina.textContent("main")).includes(correo), "Revisa tu correo nombra el correo al que se envió");
 await foto("02-revisa-correo");
 await pagina.click("text=Confirmar mi correo");
-await pagina.waitForURL("**/entrar?verificado=1");
-paso("correo verificado");
-await pagina.fill("#correo", correo);
-await pagina.fill("#clave", "clave-incorrecta-123456");
-await pagina.click("button[type=submit]");
-await pagina.waitForSelector(".error-campo");
-await pagina.fill("#correo", correo);
-await pagina.fill("#clave", clave);
-await foto("03-entrar");
-await pagina.click("button[type=submit]");
+// Con la sesión abierta, el enlace del correo sigue directo a «Tu negocio».
 await pagina.waitForURL("**/crear-empresa");
-await pagina.click("button:has-text('Registrar mi empresa')");
-await pagina.fill("#nombre-empresa", `Ferretería Los Aromos ${sello % 10000}`);
-await pagina.press("#nombre-empresa", "Enter");
-await foto("03b-bienvenida");
-await pagina.click("button:has-text('Sí, créala')");
+paso("correo verificado y dentro");
+await foto("03-tu-negocio");
+// Sin rubro no se crea: el error sale junto al campo y lo escrito se conserva.
+await pagina.fill("#empresa", `Ferretería Los Aromos ${sello % 10000}`);
+await pagina.click("button:has-text('Crear mi empresa')");
+await pagina.waitForTimeout(500);
+exigir(pagina.url().includes("/crear-empresa"), "Sin rubro no se crea la empresa");
+await pagina.click("label.negocio-rubro:has-text('Ferretería')");
+await pagina.click("button:has-text('Crear mi empresa')");
 await pagina.waitForURL("**/arranque");
 paso("empresa creada");
+await foto("04-bienvenida");
+await pagina.click("label.bienvenida__opcion:has-text('Quedarme sin stock')");
+await pagina.click("button:has-text('Ir a mi Inicio')");
+await pagina.waitForURL("**/inicio");
+paso("bienvenida respondida");
 
-await foto("04-arranque");
-for (let i = 0; i < 15; i++) {
-  const salto = i >= 2 && i !== 14;
-  if (salto) {
-    await pagina.click("button:has-text('Saltar')");
-    continue;
-  }
-  if (i === 0) {
-    await pagina.fill("#nombre_fantasia", `Ferretería Los Aromos ${sello % 10000}`);
-    await pagina.selectOption("#rubro", "ferreteria");
-  } else if (i === 1) {
-    await pagina.selectOption("#dolor_principal", "quiebres");
-  } else {
-    await pagina.selectOption("#nivel_servicio", "0.98");
-  }
-  await pagina.click("button:has-text('Confirmar')");
-  await pagina.waitForTimeout(900);
-}
-await foto("05-arranque-fin");
-await pagina.click("button:has-text('Subir mis datos')");
+// 2. Inicio vacío: Abastín con los pasos que faltan, sin ceros ni guiones.
+await pagina.waitForSelector("text=Deja lista tu empresa");
+const textoInicio = await pagina.textContent("main");
+exigir(/Te faltan? \d+ pasos?/.test(textoInicio), "Abastín dice cuántos pasos faltan");
+exigir(textoInicio.includes("Mira el ejemplo de tu rubro"), "El paso del ejemplo está en la lista");
+exigir(!textoInicio.includes("Todavía no hay cálculo"), "Inicio vacío sin «Todavía no hay cálculo»");
+await foto("05-inicio-vacio");
+// Enganche: cuando se una cliente/alta-ejemplo, este paso abre el ejemplo del rubro y se quita desde la franja.
+await pagina.click("a:has-text('Subir mis planillas')");
 await pagina.waitForURL("**/datos");
-paso("arranque terminado");
+paso("Inicio con la lista de pasos");
 
 await pagina.setInputFiles("#archivo", ["1_proveedores", "2_productos", "3_ventas", "4_stock"].map((n) => `${CARPETA}/${n}.xlsx`));
 // Cada archivo se revisa antes de guardarse (02 RF-DAT-044): el tipo sale del nombre y las columnas son las de la plantilla.
@@ -121,10 +112,12 @@ await pagina.click("a:has-text('Ver qué comprar')");
 await pagina.waitForSelector("table");
 await foto("08-sugerencias");
 await pagina.selectOption("#f-sem", "riesgo");
-const chips = await pagina.locator(".tabla-sug tbody td.prod .chip").allTextContents();
+// La primera insignia de cada producto es su semáforo; después pueden venir la temporada o el modelo.
+const semaforos = () => pagina.locator(".tabla-sug tbody td.prod .chip:first-of-type").allTextContents();
+const chips = await semaforos();
 exigir(chips.length > 0 && chips.every((c) => c === "Riesgo de quiebre"), `Filtro de semáforo: ${chips}`);
 await pagina.selectOption("#f-sem", "sobrestock");
-exigir((await pagina.locator(".tabla-sug tbody td.prod .chip").allTextContents()).every((c) => c === "Sobrestock"), "Filtro de sobrestock");
+exigir((await semaforos()).every((c) => c === "Sobrestock"), "Filtro de sobrestock");
 await pagina.selectOption("#f-sem", "");
 // El proveedor con más productos por comprar: el filtro deja solo los suyos.
 const casillas = pagina.locator(".tabla-sug tbody input[type=checkbox]:not([disabled])");
@@ -193,7 +186,7 @@ paso("orden editada, aprobada, enviada y recibida en dos partes");
 await pagina.goto(`${BASE}/sugerencias`);
 await pagina.click("table tbody td.prod a");
 await pagina.waitForURL(/sugerencias\/[0-9a-f-]{36}/);
-await pagina.waitForSelector("text=Cómo llegué");
+await pagina.waitForSelector("#d-porque");
 await pagina.click("button:has-text('Ajustar')");
 await pagina.selectOption("#motivo", "Falta de caja");
 await pagina.click("button:has-text('Guardar ajuste')");
@@ -203,12 +196,13 @@ await foto("14-detalle");
 // 4. Abastín guarda la conversación y la retoma desde la pestaña Conversaciones.
 await pagina.click("button:has-text('Preguntar a Abastín')");
 await pagina.click(".sugeridas button");
-await pagina.waitForSelector(".panel-aba .msg.aba >> nth=1");
-const respuesta = await pagina.locator(".panel-aba .msg.aba").nth(1).textContent();
+// El saludo va aparte (.panel-aba__saludo): la primera respuesta es el primer globo de Abastín.
+await pagina.waitForSelector(".panel-aba .msg.aba >> nth=0");
+const respuesta = await pagina.locator(".panel-aba .msg.aba").nth(0).textContent();
 exigir(respuesta.includes("Abastín simulado"), `Respuesta inesperada: ${respuesta}`);
 await pagina.fill("#aba-txt", "¿Y qué pasa con el tránsito?");
 await pagina.click(".panel-aba button:has-text('Enviar')");
-await pagina.waitForSelector(".panel-aba .msg.aba >> nth=2");
+await pagina.waitForSelector(".panel-aba .msg.aba >> nth=1");
 await foto("15-abastin");
 await pagina.click(".panel-aba [role=tab]:has-text('Conversaciones')");
 await pagina.waitForSelector(".panel-aba .link-boton");
@@ -286,13 +280,10 @@ exigir((await pagina.inputValue("#correo")) === correoEquipo, "El correo de la i
 await pagina.fill("#nombre", "Carla Compras");
 await pagina.fill("#clave", claveEquipo);
 await pagina.check("input[name=terminos]");
-await pagina.click("button[type=submit]");
+await pagina.click("button[type=submit]:has-text('Crear cuenta')");
 await pagina.waitForURL("**/verificar-correo");
 await pagina.click("text=Confirmar mi correo");
-await pagina.waitForURL("**/entrar?verificado=1");
-await pagina.fill("#correo", correoEquipo);
-await pagina.fill("#clave", claveEquipo);
-await pagina.click("button[type=submit]");
+// El enlace deja la sesión abierta y vuelve a la invitación pendiente, sin pasar por /entrar.
 await pagina.waitForURL("**/invitacion/**");
 await pagina.click("button:has-text('Unirme a')");
 await pagina.waitForURL("**/inicio**");
