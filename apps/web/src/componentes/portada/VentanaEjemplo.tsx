@@ -30,7 +30,7 @@ export const PRODUCTOS_EJEMPLO = SEMAFORO_EJEMPLO.reduce((suma, s) => suma + s.n
 /** Cada tramo de la barra del semáforo con el punto donde parte: la barra se dibuja como en la app, con un SVG a escala. */
 const TRAMOS = SEMAFORO_EJEMPLO.map((s, i) => ({ ...s, desde: SEMAFORO_EJEMPLO.slice(0, i).reduce((suma, anterior) => suma + anterior.n, 0) }));
 
-const PEDIR = [
+export const PEDIR = [
   { producto: "Cemento 25 kg", queda: "Te quedan 8 días", cantidad: 40, unidad: "sacos" },
   { producto: "Pintura látex 1 galón", queda: "Te quedan 5 días", cantidad: 24, unidad: "galones" },
   { producto: "Tornillo 6 mm", queda: "Te quedan 9 días", cantidad: 12, unidad: "cajas" },

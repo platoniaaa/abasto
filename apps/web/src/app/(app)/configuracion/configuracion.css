@@ -1,0 +1,82 @@
+/* Configuración: los atajos bajo el título y «Afinar las sugerencias». */
+
+.config-atajos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0.25rem 0 0;
+}
+
+.config-atajos a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.afinar {
+  border-top: 1px solid var(--borde, #d5dee2);
+}
+
+.afinar__pregunta {
+  border-bottom: 1px solid var(--borde, #d5dee2);
+}
+
+.afinar__pregunta summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: 44px;
+  padding: 0.75rem 0;
+  cursor: pointer;
+}
+
+.afinar__pregunta summary::-webkit-details-marker {
+  display: none;
+}
+
+.afinar__titulo {
+  flex: 1 1 14rem;
+  font-weight: 600;
+}
+
+.afinar__abrir {
+  flex: none;
+  align-self: center;
+  color: var(--petroleo, #0e5a74);
+}
+
+.afinar__pregunta details[open] .afinar__abrir {
+  transform: rotate(180deg);
+}
+
+.afinar__respuesta {
+  color: var(--texto-2, #5b6b73);
+  font-size: var(--tam-14, 0.875rem);
+}
+
+.afinar__cuerpo {
+  padding: 0 0 1rem;
+}
+
+.afinar__cuerpo > p {
+  max-width: 33em;
+  margin-top: 0;
+}
+
+.afinar__opcional {
+  color: var(--texto-2, #5b6b73);
+  font-weight: 400;
+}
+
+.afinar__listo {
+  margin: 0;
+  color: var(--exito, #1f7a4d);
+  font-weight: 600;
+}
+
+.afinar__proveedores {
+  margin: 1rem 0 0;
+  color: var(--texto-2, #5b6b73);
+}
