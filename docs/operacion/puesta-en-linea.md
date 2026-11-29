@@ -198,8 +198,13 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
    | `NEXT_PUBLIC_SENTRY_DSN` | DSN de `abasto-web` (qué hace y cómo comprobarlo: [sentry-web.md](sentry-web.md)) |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Del paso 8 |
 
-   **No pongas** `ABASTO_VERSION` (la fija cada despliegue), `ABASTO_2FA_OBLIGATORIA` (vacía = segunda clave obligatoria para
-   administradores) ni `ABASTO_OAUTH_SIMULADO` (la web no arranca si la ve fuera de tu PC).
+   Agrega también `ABASTO_2FA_OBLIGATORIA` = `no`: desde el 28-11-2026 la segunda clave es **voluntaria** (decisión del
+   fundador: obligarla frenaba el alta de los Administradores nuevos, que se quedaban en esa pantalla antes de ver qué comprar).
+   Cada persona la activa cuando quiere en *Mi perfil → Segunda clave (opcional)*. Va con el **mismo valor** en Vercel y en
+   Render (en `abasto-api`; ya viene escrita en `infra/render.prueba.yaml` e `infra/render.yaml`): la web y la API la leen las
+   dos, y si una dice `si` y la otra `no`, la API rechaza lo que la web dejó pasar. Vacía vale `si` en producción.
+
+   **No pongas** `ABASTO_VERSION` (la fija cada despliegue) ni `ABASTO_OAUTH_SIMULADO` (la web no arranca si la ve fuera de tu PC).
 3. *Project Settings → Functions → Function Region*: **Washington, D.C. (iad1)** (ya viene en `apps/web/vercel.json`).
 4. El repositorio tiene los despliegues automáticos apagados (`apps/web/vercel.json`). Para publicar: *Deployments → Create
    Deployment* → rama `main` → *Create*.

@@ -7,12 +7,25 @@ import { redirect } from "next/navigation";
 
 import { copiarCookies, llamarAuth } from "../../../lib/auth/manejador";
 import { limpiarCodigo, secretoDeUri } from "../../../lib/auth/segunda_clave";
+import { qrComoSvg } from "../../../lib/qr";
+import { destinoTrasActivar } from "./destino";
+
+export type QrSegundaClave = { vista: string; trazo: string };
 
 export type EstadoActivacion =
   | { paso: "contrasena"; error?: string }
-  | { paso: "codigo"; uri: string; secreto: string; respaldo: string[]; error?: string };
+  | { paso: "codigo"; uri: string; secreto: string; qr: QrSegundaClave | null; respaldo: string[]; error?: string };
 
 const ESTADO_DEMASIADAS = 429;
+
+/** El QR del `otpauth://`, dibujado en el servidor (la clave no sale a ningún generador de afuera). Si no cabe, queda la clave escrita. */
+function qrDe(uri: string): QrSegundaClave | null {
+  try {
+    return qrComoSvg(uri);
+  } catch {
+    return null;
+  }
+}
 
 export async function iniciarActivacion(_previo: EstadoActivacion, datos: FormData): Promise<EstadoActivacion> {
   const contrasena = String(datos.get("clave") ?? "");
@@ -26,7 +39,7 @@ export async function iniciarActivacion(_previo: EstadoActivacion, datos: FormDa
   const uri = cuerpo?.totpURI ?? "";
   const secreto = secretoDeUri(uri);
   if (!secreto) return { paso: "contrasena", error: "No pudimos preparar la segunda clave. Vuelve a intentarlo." };
-  return { paso: "codigo", uri, secreto, respaldo: cuerpo?.backupCodes ?? [] };
+  return { paso: "codigo", uri, secreto, qr: qrDe(uri), respaldo: cuerpo?.backupCodes ?? [] };
 }
 
 export async function confirmarActivacion(previo: EstadoActivacion, datos: FormData): Promise<EstadoActivacion> {
@@ -36,5 +49,5 @@ export async function confirmarActivacion(previo: EstadoActivacion, datos: FormD
   const r = await llamarAuth("/two-factor/verify-totp", { cuerpo: { code: codigo.codigo }, cabeceras: await headers() });
   if (!r.ok) return { ...previo, error: "El código no es correcto o ya cambió. Prueba con el que muestra ahora tu app." };
   copiarCookies(r, await cookies());
-  redirect("/inicio?segunda_clave=activa");
+  redirect(destinoTrasActivar(String(datos.get("motivo") ?? "")));
 }
