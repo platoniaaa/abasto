@@ -89,3 +89,16 @@ test("sin permiso de editar el motor no aparece «Cambiar modelo»", () => {
   act(() => casilla("Elegir todos los visibles")?.click());
   expect(contenedor.textContent).not.toContain("Cambiar modelo a estos");
 });
+
+test("la tabla agrupa columnas para caber sin desplazarse: lo que tienes con lo que viene, la cobertura con la venta y lo ajustado con lo sugerido", () => {
+  const ajustada: Sugerencia = { ...BASE, transito: 5, cantidad_ajustada: 24, motivo_ajuste: "Viene la temporada", cantidad_final: 24 };
+  act(() => raiz.render(<Lista sugerencias={[ajustada]} filtro={undefined} puedeArmar={false} />));
+  const tabla = contenedor.querySelector(".tabla-sug table");
+  expect([...(tabla?.querySelectorAll("thead th") ?? [])].map((th) => th.textContent)).toEqual(["Producto", "Tienes", "Cobertura", "Nivel objetivo", "A comprar", "Valor", "Motivo"]);
+  const celdas = [...(tabla?.querySelectorAll("tbody td") ?? [])].map((td) => td.textContent);
+  expect(celdas[0]).toContain("Proveedor Uno");
+  expect(celdas[1]).toBe("0 u5 u en camino");
+  expect(celdas[2]).toBe("0 dvende 3 al día");
+  expect(celdas[4]).toBe("24 uAbasto sugirió 20 u. Viene la temporada");
+  expect(contenedor.textContent).not.toContain(" · ");
+});

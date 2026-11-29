@@ -1,11 +1,14 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 
+import { EstadoVacio } from "../../../componentes/EstadoVacio";
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
 import { puedo } from "../../../lib/rol";
 import { armarOrdenes, calcular } from "../acciones";
 import { type Tablero, fecha, hora } from "../tablero";
 import { Lista, type Sugerencia } from "./Lista";
+
+export const metadata: Metadata = { title: "Sugerencias" };
 
 type Salida = { corrida: { fecha_corte: string; creado_en: string } | null; sugerencias: Sugerencia[] };
 
@@ -22,17 +25,25 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
   if (!tab.ok) return <div className="aviso error"><p>{tab.error.mensaje}</p></div>;
   const { corrida, sugerencias } = r.datos;
   const s = tab.datos.semaforo;
+  const d = tab.datos.datos;
+  const cargado = d.proveedores > 0 && d.productos > 0 && d.ventas > 0 && d.stock > 0;
+  // Sin cálculo y con los datos listos, el botón de calcular va con Abastín (uno solo en la pantalla).
+  const calcularEnVacio = !corrida && cargado && puedeCalcular;
   return (
     <>
       <div className="encabezado">
         <div>
           <h1>Sugerencias</h1>
-          {corrida && <p className="sec sin-margen">Datos al {fecha(corrida.fecha_corte)} · calculado a las {hora(corrida.creado_en)}</p>}
+          {corrida && (
+            <p className="sec sin-margen">
+              Con tus datos al {fecha(corrida.fecha_corte)}. Calculado a las {hora(corrida.creado_en)}.
+            </p>
+          )}
         </div>
         <div className="der">
-          {puedeCalcular && (
+          {puedeCalcular && corrida && (
             <form action={calcular.bind(null, "/sugerencias")}>
-              <button className="btn sec2" type="submit">{corrida ? "Recalcular" : "Calcular"}</button>
+              <button className="btn sec2" type="submit">Recalcular</button>
             </form>
           )}
           {corrida && puedeArmar && (
@@ -44,14 +55,35 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}
-      {!corrida && <p className="tarjeta">Aún no hay cálculo. <Link href="/datos">Sube tus datos</Link> y presiona Calcular.</p>}
+      {!corrida && !cargado && (
+        <EstadoVacio
+          titulo="Todavía no tengo tus planillas"
+          mensaje="Sube tus proveedores, productos, ventas y stock, y te digo qué comprar, cuánto y a quién."
+          accion={{ texto: "Subir mis planillas", href: "/datos" }}
+        />
+      )}
+      {!corrida && cargado && (
+        <div className="sug-vacio">
+          <EstadoVacio
+            titulo="Tus planillas están listas"
+            mensaje={puedeCalcular ? "Calcula y te muestro qué comprar esta semana." : "Pídele a un Administrador que calcule tus compras."}
+          />
+          {calcularEnVacio && (
+            <form className="sug-vacio__calcular" action={calcular.bind(null, "/sugerencias")}>
+              <button className="btn" type="submit">
+                Calcular mis compras
+              </button>
+            </form>
+          )}
+        </div>
+      )}
       {corrida && s && (
         <>
           <div className="grid g3 mb">
             <section className="tarjeta destacada" aria-labelledby="c1">
               <h2 id="c1" className="etq">Cuánto comprar</h2>
               <div className="cifra">{clp(s.compra)}</div>
-              <p className="sec sin-margen">{num(s.productos_compra, 0)} productos · {num(s.proveedores_compra, 0)} proveedores</p>
+              <p className="sec sin-margen">{num(s.productos_compra, 0)} productos a {num(s.proveedores_compra, 0)} proveedores</p>
               <p className="sec sin-margen">Ya en una OC: {clp(s.ya_en_orden)}</p>
               <details className="ayuda"><summary>¿Qué es esto?</summary><p>Lo que te sugiere comprar Abasto hoy, más tus ajustes, a costo y sin IVA. No incluye lo que ya está en una OC.</p></details>
             </section>

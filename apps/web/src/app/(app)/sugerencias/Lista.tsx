@@ -1,5 +1,7 @@
 "use client";
 
+import "./sugerencias.css";
+
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -69,16 +71,13 @@ const conCompra = (s: Sugerencia) => s.cantidad_final > 0 && s.proveedor !== nul
 /** Una sugerencia referencial entra a la orden solo si la persona marcó «Entiendo que es provisional». */
 export const ordenable = (s: Sugerencia, entendidas: ReadonlySet<string>) => conCompra(s) && (!s.es_referencial || entendidas.has(s.id));
 
+/** Las columnas van agrupadas de a pares para que la tabla quepa sin desplazarse desde 861 px: lo que tienes con lo que viene,
+ * la cobertura con la venta diaria y lo que compras con lo que sugirió Abasto y tu ajuste. */
 const AYUDAS: [string, string, boolean][] = [
-  ["Proveedor", "A quién se le compra este producto para esta sucursal.", false],
-  ["Disponible", "Lo que tienes para vender hoy. Si el stock es negativo, cuenta como 0.", true],
-  ["En camino", "Lo que falta por llegar de órdenes enviadas.", true],
-  ["Venta diaria", "Cuánto vendes en promedio al día.", true],
-  ["Cobertura", "Para cuántos días te alcanza lo que tienes.", true],
+  ["Tienes", "Lo que tienes para vender hoy (si el stock es negativo, cuenta como 0) y, debajo, lo que viene en camino de órdenes enviadas.", true],
+  ["Cobertura", "Para cuántos días te alcanza lo que tienes y, debajo, cuánto vendes en promedio al día.", true],
   ["Nivel objetivo", "Hasta dónde conviene llenar cuando pides.", true],
-  ["Sugerido", "Lo que calcula Abasto, ya llevado a los mínimos y múltiplos del proveedor.", true],
-  ["Ajuste", "Lo que cambiaste a mano, con su motivo.", true],
-  ["A comprar", "Lo sugerido más tus ajustes.", true],
+  ["A comprar", "Lo que calcula Abasto, ya llevado a los mínimos y múltiplos del proveedor, más lo que cambiaste a mano.", true],
   ["Valor", "Lo que cuesta, sin IVA.", true],
 ];
 
@@ -181,7 +180,7 @@ export function Lista({
           <form action={armarOrdenes} className="acciones-fila">
             {[...elegidas].map((id) => <input key={id} type="hidden" name="sugerencia" value={id} />)}
             {[...elegidas].filter((id) => entendidas.has(id)).map((id) => <input key={`p-${id}`} type="hidden" name="provisional" value={id} />)}
-            <span className="sec">{elegidas.size} elegidos · {clp(valorElegido)}</span>
+            <span className="sec">{elegidas.size} elegidos, por {clp(valorElegido)}</span>
             <button className="btn" type="submit" disabled={elegidas.size === 0}>Crear OC con los elegidos</button>
             {modelos && <Link className="btn sec2" href={modelos.href}>Cambiar modelo a estos {modelos.n}</Link>}
           </form>
@@ -207,7 +206,7 @@ export function Lista({
                       <span className="ayuda-col" title={a}>{t}</span>
                     </th>
                   ))}
-                  <th scope="col">Motivo</th>
+                  <th scope="col" className="sug-col-motivo">Motivo</th>
                 </tr>
               </thead>
               <tbody>
@@ -222,20 +221,31 @@ export function Lista({
                     <td className="prod">
                       <Link href={`/sugerencias/${s.id}`}>{s.descripcion ?? s.codigo}</Link>
                       <div className="cod">{s.codigo}</div>
+                      <div className="sec">{s.proveedor ?? "Sin proveedor"}</div>
                       <span className={`chip ${COLOR_SEMAFORO[semaforoDe(s)]}`}>{TEXTO_SEMAFORO[semaforoDe(s)]}</span> {banda(s)}
                       {s.modelo_elegido_por_ti && <span className="chip">Modelo elegido por ti</span>}
+                      <p className="sug-motivo-en-producto sec">{s.motivo_texto}</p>
                     </td>
-                    <td>{s.proveedor ?? "Sin proveedor"}</td>
-                    <td className="num">{n(Math.max(0, s.stock_fisico ?? 0))} u{(s.stock_fisico ?? 0) < 0 && <div className="sec">físico {n(s.stock_fisico ?? 0)} u</div>}</td>
-                    <td className="num">{n(s.transito)} u</td>
-                    <td className="num">{s.dd > 0 ? n(s.dd, 2) : "—"}</td>
-                    <td className="num">{s.dias_para_agotar === null ? "—" : `${n(s.dias_para_agotar, 1)} d`}</td>
+                    <td className="num">
+                      {n(Math.max(0, s.stock_fisico ?? 0))} u
+                      {(s.stock_fisico ?? 0) < 0 && <div className="sec">físico {n(s.stock_fisico ?? 0)} u</div>}
+                      {s.transito > 0 && <div className="sec">{n(s.transito)} u en camino</div>}
+                    </td>
+                    <td className="num">
+                      {s.dias_para_agotar === null ? "Sin ventas" : `${n(s.dias_para_agotar, 1)} d`}
+                      {s.dd > 0 && <div className="sec">vende {n(s.dd, 2)} al día</div>}
+                    </td>
                     <td className="num">{n(s.nivel_objetivo)} u</td>
-                    <td className="num">{n(s.sugerido)} u</td>
-                    <td className="num">{s.cantidad_ajustada === null ? "—" : <>{n(s.cantidad_ajustada - s.sugerido)} u<div className="sec">{s.motivo_ajuste}</div></>}</td>
-                    <td className="num"><strong>{n(s.cantidad_final)} u</strong></td>
-                    <td className="num">{s.cantidad_final > 0 ? clp(s.cantidad_final * (s.costo_unitario_clp ?? 0)) : "—"}</td>
-                    <td className="pol">{s.motivo_texto}</td>
+                    <td className="num">
+                      <strong>{n(s.cantidad_final)} u</strong>
+                      {s.cantidad_ajustada !== null && (
+                        <div className="sec">
+                          Abasto sugirió {n(s.sugerido)} u{s.motivo_ajuste ? `. ${s.motivo_ajuste}` : ""}
+                        </div>
+                      )}
+                    </td>
+                    <td className="num">{s.cantidad_final > 0 ? clp(s.cantidad_final * (s.costo_unitario_clp ?? 0)) : "No compras"}</td>
+                    <td className="pol sug-col-motivo">{s.motivo_texto}</td>
                   </tr>
                 ))}
               </tbody>
@@ -252,16 +262,17 @@ export function Lista({
                 )}
                 {puedeArmar && provisional(s)}
                 <Link href={`/sugerencias/${s.id}`}><strong>{s.descripcion ?? s.codigo}</strong></Link> {banda(s)}
-                <div className="cod">{s.codigo} · {s.proveedor ?? "Sin proveedor"}</div>
+                <div className="cod">{s.codigo}</div>
+                <div className="sec">{s.proveedor ?? "Sin proveedor"}</div>
                 <div className="fila-dato"><span>A comprar</span><strong>{n(s.cantidad_final)} u</strong></div>
-                <div className="fila-dato"><span>Valor</span><span>{s.cantidad_final > 0 ? clp(s.cantidad_final * (s.costo_unitario_clp ?? 0)) : "—"}</span></div>
+                <div className="fila-dato"><span>Valor</span><span>{s.cantidad_final > 0 ? clp(s.cantidad_final * (s.costo_unitario_clp ?? 0)) : "No compras"}</span></div>
                 <div className="fila-dato"><span>Disponible</span><span>{n(Math.max(0, s.stock_fisico ?? 0))} u</span></div>
               </article>
             ))}
           </div>
         </>
       )}
-      <p className="sec mt">Venta diaria en u por día. Cobertura en días (d). Todos los montos sin IVA.</p>
+      <p className="sec mt">La cobertura va en días (d) y la venta diaria en unidades por día. Todos los montos sin IVA.</p>
     </>
   );
 }
