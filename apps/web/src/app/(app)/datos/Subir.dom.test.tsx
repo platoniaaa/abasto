@@ -303,3 +303,10 @@ test("la consulta tolera el 503 del proxy y el 500 sin mensaje cuando la API se 
     vi.useRealTimers();
   }
 });
+
+test("con las cuatro planillas arriba, «Elegir archivos» queda secundario (la principal es calcular)", () => {
+  act(() => raiz.render(<Subir cargados={{ proveedores: 0, productos: 0, ventas: 0, stock: 0 }} />));
+  expect(contenedor.querySelector('label[for="archivo"]')?.className).toBe("btn");
+  act(() => raiz.render(<Subir cargados={{ proveedores: 3, productos: 12, ventas: 400, stock: 12 }} />));
+  expect(contenedor.querySelector('label[for="archivo"]')?.className).toBe("btn sec2");
+});
