@@ -335,13 +335,13 @@ export function PanelAbastin({
         </header>
         <div className="tabs" role="tablist" aria-label="Secciones de Abastín">
           <button type="button" role="tab" aria-selected={pestana === "conversacion"} onClick={() => setPestana("conversacion")}>
-            Conversación
+            Ahora
           </button>
           <button type="button" role="tab" aria-selected={pestana === "conversaciones"} onClick={() => void verConversaciones()}>
-            Conversaciones
+            Historial
           </button>
           <button type="button" role="tab" aria-selected={pestana === "propone"} onClick={() => setPestana("propone")}>
-            Propone
+            Lo que te propone
           </button>
         </div>
         <div className="meta">
@@ -405,16 +405,19 @@ export function PanelAbastin({
                     {m.texto}
                   </div>
                 ) : (
-                  <div className="msg aba" key={i}>
-                    <span className="quien">Abastín</span>
-                    <p>{m.texto}</p>
-                    {m.aprobaciones?.map((a) => (
-                      <TarjetaAprobacion key={a.orden_id} a={a} envia={enviaPedidos} />
-                    ))}
-                    {i === conPremium && <LineaPremium />}
-                    {m.propuestas?.map((p) => (
-                      <TarjetaPropuestaProveedor key={`${p.proveedor_id}-${p.revision}-${i}`} p={p} />
-                    ))}
+                  // Abastín responde con la misma voz con que saluda: su avatar y su globo.
+                  <div className="msg-aba" key={i}>
+                    <GloboAbastin>
+                      <span className="oculto-visual">Abastín: </span>
+                      <p className="msg-aba__texto">{m.texto}</p>
+                      {m.aprobaciones?.map((a) => (
+                        <TarjetaAprobacion key={a.orden_id} a={a} envia={enviaPedidos} />
+                      ))}
+                      {i === conPremium && <LineaPremium />}
+                      {m.propuestas?.map((p) => (
+                        <TarjetaPropuestaProveedor key={`${p.proveedor_id}-${p.revision}-${i}`} p={p} />
+                      ))}
+                    </GloboAbastin>
                   </div>
                 ),
               )}

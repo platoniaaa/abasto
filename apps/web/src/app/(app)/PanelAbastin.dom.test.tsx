@@ -142,7 +142,7 @@ test("si nunca termina, deja de esperar y ofrece volver a enviarla", async () =>
 test("al empezar otra conversación deja de esperar la anterior", async () => {
   abrir();
   const { llamado } = await conEspera([RESPONDIENDO, { texto: "Compra 24." }]);
-  await act(async () => boton("Conversaciones")?.click());
+  await act(async () => boton("Historial")?.click());
   act(() => boton("Nueva conversación")?.click());
   llamado.mockClear();
   await act(async () => vi.advanceTimersByTimeAsync(600_000));
@@ -223,4 +223,13 @@ test("con Premium aprueba y envía, sin hablar de Premium", async () => {
   await preguntar({ texto: "Te dejo la OC.", aprobaciones: [APROBACION] });
   expect(boton("Dale, aprobar y enviar")).toBeDefined();
   expect(contenedor.querySelector(".linea-premium")).toBeNull();
+});
+
+test("Abastín responde en su globo, como cuando saluda, y las pestañas no se confunden", async () => {
+  abrir();
+  await preguntar({ texto: "Compra 24." });
+  const respuesta = contenedor.querySelector(".msg-aba .globo-abastin");
+  expect(respuesta?.querySelector(".abastin, img")).not.toBeNull();
+  expect(respuesta?.textContent).toContain("Compra 24.");
+  expect([...contenedor.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(["Ahora", "Historial", "Lo que te propone"]);
 });

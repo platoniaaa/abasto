@@ -1952,3 +1952,10 @@ tbody th .sec {
   outline: 3px solid var(--petroleo);
   outline-offset: 2px;
 }
+
+/* Configuración y Plan al pie del menú, separados de lo diario por una línea. */
+.menu .grupo--pie {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--petroleo-oscuro);
+}

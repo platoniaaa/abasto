@@ -10,3 +10,14 @@
 .panel-aba__saludo .globo-abastin {
   max-width: none;
 }
+
+/* La respuesta de Abastín va en su globo, como el saludo. */
+.msg-aba {
+  align-self: stretch;
+  max-width: 100%;
+}
+
+.msg-aba__texto {
+  margin: 0;
+  white-space: pre-wrap;
+}

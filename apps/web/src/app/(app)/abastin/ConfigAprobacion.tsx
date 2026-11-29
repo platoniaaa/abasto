@@ -23,7 +23,7 @@ export type ConfigAprobacion = {
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const CANALES: { valor: ConfigAprobacion["canal"]; texto: string }[] = [
-  { valor: "app", texto: "Solo en la app (bandeja «Abastín te trae»)" },
+  { valor: "app", texto: "Solo en la app («Órdenes por aprobar»)" },
   { valor: "correo", texto: "Correo con enlace para responder «dale»" },
   { valor: "whatsapp", texto: "WhatsApp: respondes «dale» o «no»" },
   { valor: "teams", texto: "Teams: respondes «dale» o «no»" },

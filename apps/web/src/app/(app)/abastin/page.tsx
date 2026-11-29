@@ -15,7 +15,7 @@ import { LineaPremium } from "./LineaPremium";
 import { MisCanales } from "./MisCanales";
 import { type Actividad, type Bandeja, type Propuesta, type Seguimiento, esperaAprobacion, fechaCl, fechaHoraCl } from "./tipos";
 
-export const metadata: Metadata = { title: "Abastín" };
+export const metadata: Metadata = { title: "Órdenes por aprobar" };
 
 const ESTADOS: Record<string, string> = {
   borrador: "Esperando tu aprobación",
@@ -280,7 +280,7 @@ export default async function AbastinPropone({ searchParams }: { searchParams: P
     <>
       <div className="encabezado">
         <div>
-          <h1>Abastín te trae</h1>
+          <h1>Órdenes por aprobar</h1>
           <p className="sec sin-margen">
             Cada día Abasto revisa tus datos y calcula las órdenes por proveedor; yo te las traigo. Tú decides: nada sale sin tu aprobación.
           </p>

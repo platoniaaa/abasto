@@ -9,30 +9,40 @@ import { type Accion, type Actor, puede } from "../../lib/permisos";
 import { limpiarDispositivo, soltarSuscripcionAjena } from "../../componentes/app/dispositivo";
 import { InvitacionInstalar } from "../../componentes/app/InvitacionInstalar";
 import { IconoArmazon, type NombreIcono } from "../../componentes/armazon/IconoArmazon";
+import { MarcoAcceso } from "../../componentes/armazon/MarcoAcceso";
 import { salir } from "./acciones";
 import { consultarSuscripcion, quitarSuscripcion } from "./perfil/acciones_push";
 import { PanelAbastin, type Uso, abrirAbastin } from "./PanelAbastin";
 
-// Cada entrada del menú pide una acción de la matriz: el Comprador no ve Configuración y el Encargado tampoco ve Cargas.
-const ENLACES: { ruta: string; texto: string; icono: NombreIcono; accion: Accion }[] = [
+type EnlaceMenu = { ruta: string; texto: string; icono: NombreIcono; accion: Accion };
+
+// El menú en grupos, para que lo diario se encuentre primero. Cada entrada pide una acción de la matriz: el Comprador no ve
+// Configuración y el Encargado tampoco ve Cargas. Abastín es uno solo (el botón de la cabecera); su bandeja se llama por lo que
+// tiene: las órdenes que esperan tu aprobación.
+const COMPRAR: EnlaceMenu[] = [
   { ruta: "/inicio", texto: "Inicio", icono: "inicio", accion: "productos.ver" },
-  { ruta: "/abastin", texto: "Abastín te trae", icono: "bandeja", accion: "productos.ver" },
   { ruta: "/sugerencias", texto: "Sugerencias", icono: "sugerencias", accion: "productos.ver" },
-  { ruta: "/prueba-con-el-pasado", texto: "Prueba con el pasado", icono: "pasado", accion: "productos.ver" },
-  { ruta: "/datos", texto: "Cargas", icono: "cargas", accion: "productos.editar" },
+  { ruta: "/abastin", texto: "Órdenes por aprobar", icono: "bandeja", accion: "productos.ver" },
   { ruta: "/ordenes", texto: "Órdenes de compra", icono: "ordenes", accion: "productos.ver" },
-  { ruta: "/productos", texto: "Productos", icono: "productos", accion: "productos.ver" },
-  { ruta: "/proveedores", texto: "Proveedores", icono: "proveedores", accion: "proveedores.ver" },
-  { ruta: "/indicadores", texto: "Indicadores", icono: "indicadores", accion: "productos.ver" },
-  { ruta: "/configuracion", texto: "Configuración", icono: "configuracion", accion: "usuarios.ver" },
 ];
 
-// El grupo «Ver»: pantallas de solo lectura, para mirar lo cargado. Órdenes de compra sigue aparte: es donde se trabaja.
-const ENLACES_VER: typeof ENLACES = [
+// Lo que se carga y se completa: las planillas y las fichas.
+const DATOS: EnlaceMenu[] = [
+  { ruta: "/datos", texto: "Cargas", icono: "cargas", accion: "productos.editar" },
+  { ruta: "/productos", texto: "Productos", icono: "productos", accion: "productos.ver" },
+  { ruta: "/proveedores", texto: "Proveedores", icono: "proveedores", accion: "proveedores.ver" },
+];
+
+// El grupo «Ver»: pantallas de solo lectura, para mirar lo cargado y cómo va.
+const ENLACES_VER: EnlaceMenu[] = [
   { ruta: "/stock", texto: "Stock", icono: "stock", accion: "productos.ver" },
   { ruta: "/ventas", texto: "Ventas", icono: "ventas", accion: "productos.ver" },
   { ruta: "/compras", texto: "Compras", icono: "compras", accion: "productos.ver" },
+  { ruta: "/indicadores", texto: "Indicadores", icono: "indicadores", accion: "productos.ver" },
+  { ruta: "/prueba-con-el-pasado", texto: "Prueba con el pasado", icono: "pasado", accion: "productos.ver" },
 ];
+
+const CONFIGURACION: EnlaceMenu = { ruta: "/configuracion", texto: "Configuración", icono: "configuracion", accion: "usuarios.ver" };
 
 /** Las entradas del menú que dependen del plan o del rol (B2 y B8): Traslados con la red, Plan y soporte para el Administrador. */
 export type Enlace = { ruta: string; texto: string; icono: NombreIcono };
@@ -72,12 +82,17 @@ export function MarcoFlujo({
   children: ReactNode;
 }) {
   const actual = usePathname();
-  const base = ENLACES.filter((e) => rol === null || puede(e.accion, rol));
-  const enlaces = [...base.filter((e) => e.ruta !== "/indicadores" && e.ruta !== "/configuracion"), ...extras.filter((e) => e.ruta === "/traslados"), ...base.filter((e) => e.ruta === "/indicadores"), ...extras.filter((e) => e.ruta !== "/traslados"), ...base.filter((e) => e.ruta === "/configuracion")];
-  const ver = ENLACES_VER.filter((e) => rol === null || puede(e.accion, rol));
-  // El grupo va después de Cargas y antes de Órdenes de compra (el Encargado, sin Cargas, lo ve en el mismo lugar).
-  const corte = enlaces.findIndex((e) => e.ruta === "/ordenes");
-  const hasta = corte === -1 ? enlaces.length : corte;
+  const puedeVer = (e: EnlaceMenu) => rol === null || puede(e.accion, rol);
+  // Traslados es de comprar (mueve stock entre sucursales); Plan y soporte va al pie, con Configuración.
+  const comprar: Enlace[] = [...COMPRAR.filter(puedeVer), ...extras.filter((e) => e.ruta === "/traslados")];
+  const datos = DATOS.filter(puedeVer);
+  const ver = ENLACES_VER.filter(puedeVer);
+  const pie: Enlace[] = [...(puedeVer(CONFIGURACION) ? [CONFIGURACION] : []), ...extras.filter((e) => e.ruta !== "/traslados")];
+  const grupos: [string, string, Enlace[]][] = [
+    ["menu-comprar", "Comprar", comprar],
+    ["menu-datos", "Tus datos", datos],
+    ["menu-ver", "Ver", ver],
+  ];
   const [abierto, setAbierto] = useState(false);
   const entrada = (e: Enlace) => (
     <li key={e.ruta}>
@@ -102,6 +117,17 @@ export function MarcoFlujo({
       return r.ok ? { ok: true, esta: r.estado.esta ?? undefined } : { ok: false };
     });
   }, [empresa, soporte]);
+  // El último paso del alta (la bienvenida) va en el mismo marco que «Cuenta» y «Tu negocio», sin el menú de la app: la secuencia
+  // no cambia de marco a la mitad. Al llegar a Inicio aparece el menú completo.
+  if (actual.startsWith("/arranque")) {
+    return (
+      <>
+        {soporte}
+        {aviso}
+        <MarcoAcceso>{children}</MarcoAcceso>
+      </>
+    );
+  }
   return (
     <div className="app">
       <a className="saltar" href="#contenido">
@@ -113,16 +139,21 @@ export function MarcoFlujo({
           <img src="/marca/abasto-logo-horizontal-crema.png" alt="" width={720} height={152} />
         </Link>
         <ul className="menu">
-          {enlaces.slice(0, hasta).map(entrada)}
-          {ver.length > 0 && (
-            <li className="grupo">
-              <span className="grupo-titulo" id="menu-ver">
-                Ver
-              </span>
-              <ul aria-labelledby="menu-ver">{ver.map(entrada)}</ul>
+          {grupos.map(([id, titulo, lista]) =>
+            lista.length > 0 ? (
+              <li className="grupo" key={id}>
+                <span className="grupo-titulo" id={id}>
+                  {titulo}
+                </span>
+                <ul aria-labelledby={id}>{lista.map(entrada)}</ul>
+              </li>
+            ) : null,
+          )}
+          {pie.length > 0 && (
+            <li className="grupo grupo--pie">
+              <ul aria-label="Tu cuenta y tu empresa">{pie.map(entrada)}</ul>
             </li>
           )}
-          {enlaces.slice(hasta).map(entrada)}
           <li className="solo-movil">
             <Link href="/avisos" aria-label={textoContador(noLeidos)} aria-current={actual.startsWith("/avisos") ? "page" : undefined} onClick={() => setAbierto(false)}>
               <IconoArmazon nombre="avisos" />
@@ -135,12 +166,6 @@ export function MarcoFlujo({
               <IconoArmazon nombre="perfil" />
               Mi perfil
             </Link>
-          </li>
-          <li>
-            <button type="button" onClick={() => abrirAbastin()}>
-              <IconoArmazon nombre="abastin" />
-              Abastín
-            </button>
           </li>
         </ul>
         {/* En el celular la cabecera solo tiene espacio para el nombre de la empresa: quién eres y tu plan van aquí. */}

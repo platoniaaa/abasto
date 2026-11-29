@@ -18,10 +18,10 @@ const ORDEN = {
 };
 const LINEA = {
   id: "l1", revision: 1, codigo: "AR-1", descripcion: "Producto Uno", cantidad: 48, costo_unitario_clp: 1000, monto_linea_clp: 48000,
-  cantidad_sugerida: 48, motivo_cambio: null, cantidad_recibida: 0, cantidad_cancelada: 0, saldo: 48,
+  cantidad_sugerida: 48, motivo_cambio: null as string | null, cantidad_recibida: 0, cantidad_cancelada: 0, saldo: 48,
 };
 
-async function dibujar(lineas = [LINEA]) {
+async function dibujar(lineas: (typeof LINEA)[] = [LINEA]) {
   llamarApi.mockImplementation(async () => ({ ok: true, estado: 200, datos: { orden: ORDEN, detalle: lineas, recepciones: [] } }));
   const html = renderToStaticMarkup(await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({}) }));
   return new DOMParser().parseFromString(html, "text/html");
