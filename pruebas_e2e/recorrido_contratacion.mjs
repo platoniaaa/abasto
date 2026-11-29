@@ -76,12 +76,11 @@ async function registrar(nombreEmpresa, correo, clave) {
   await pagina.click("button[type=submit]");
   await pagina.waitForURL("**/verificar-correo");
   await pagina.click("text=Confirmar mi correo");
-  await pagina.waitForURL("**/entrar?verificado=1");
-  await entrar(correo, clave);
+  // El enlace deja la sesión abierta y sigue a «Tu negocio», en una sola pantalla.
   await pagina.waitForURL("**/crear-empresa");
-  await pagina.click("summary:has-text('Prefiero un formulario')");
   await pagina.fill("#empresa", nombreEmpresa);
-  await pagina.click("button:has-text('Crear empresa')");
+  await pagina.click("label.negocio-rubro:has-text('Ferretería')");
+  await pagina.click("button:has-text('Crear mi empresa')");
   await pagina.waitForURL((u) => !u.pathname.endsWith("/crear-empresa"));
 }
 

@@ -65,12 +65,11 @@ await pagina.check("input[name=terminos]");
 await pagina.click("button[type=submit]");
 await pagina.waitForURL("**/verificar-correo");
 await pagina.click("text=Confirmar mi correo");
-await pagina.waitForURL("**/entrar?verificado=1");
-await entrar();
+// El enlace deja la sesión abierta y sigue a «Tu negocio», en una sola pantalla.
 await pagina.waitForURL("**/crear-empresa");
-await pagina.click("summary:has-text('Prefiero un formulario')");
 await pagina.fill("#empresa", `Ferretería Dos Claves ${sello}`);
-await pagina.click("button:has-text('Crear empresa')");
+await pagina.click("label.negocio-rubro:has-text('Ferretería')");
+await pagina.click("button:has-text('Crear mi empresa')");
 await pagina.waitForURL((u) => !u.pathname.endsWith("/crear-empresa"));
 await pagina.goto(`${BASE}/inicio`);
 await pagina.waitForURL("**/segunda-clave?motivo=duenos");
