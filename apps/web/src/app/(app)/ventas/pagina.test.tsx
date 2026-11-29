@@ -181,10 +181,10 @@ describe("/ventas", () => {
     const d = await pagina();
     expect(encabezados(d, "Resumen por mes")).toEqual(["Mes", "Sucursal", "Unidad", "Unidades netas", "Devoluciones informadas", "Estado"]);
     expect(filas(d, "Resumen por mes")).toEqual([
-      ["septiembre 2026", "Centro", "unidad", "1.234,5678", "-2,5solo ventas diarias", "—"],
-      ["septiembre 2026", "ViejaSucursal inactiva", "metro", "3", "—", "—"],
-      ["octubre 2026", "Centro", "—", "Sin datos", "Sin datos", "incompleto"],
-      ["noviembre 2026", "Centro", "—", "0", "0", "incompleto"],
+      ["septiembre 2026", "Centro", "unidad", "1.234,5678", "-2,5solo ventas diarias", "Completo"],
+      ["septiembre 2026", "ViejaSucursal inactiva", "metro", "3", "—", "Completo"],
+      ["octubre 2026", "Centro", "—", "Sin datos", "Sin datos", "Incompleto"],
+      ["noviembre 2026", "Centro", "—", "0", "0", "Incompleto"],
     ]);
     expect(tarjetas(d, "Resumen por mes")?.querySelectorAll(":scope > li")).toHaveLength(4);
   });

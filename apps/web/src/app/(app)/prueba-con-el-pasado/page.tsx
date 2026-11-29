@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -5,6 +6,8 @@ import type { components } from "../../../api/esquema";
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
 import { type Ahorro, TarjetaAhorro } from "../abastin/Ahorro";
+
+export const metadata: Metadata = { title: "Prueba con el pasado" };
 
 export type Simulacion = components["schemas"]["SimulacionSalida"];
 type Producto = components["schemas"]["ProductoSimulacion"];

@@ -16,7 +16,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ documento: string }> }): Promise<Metadata> {
   const { documento } = await params;
   const titulo = esDocumento(documento) ? BORRADORES[documento].titulo : "Borrador";
-  return { title: `${titulo} (${MARCA_BORRADOR}) · Abasto`, robots: { index: false, follow: false } };
+  return { title: `${titulo} (${MARCA_BORRADOR})`, robots: { index: false, follow: false } };
 }
 
 export default async function Borrador({ params }: { params: Promise<{ documento: string }> }) {

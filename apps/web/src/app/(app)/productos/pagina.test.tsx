@@ -63,7 +63,8 @@ describe("/productos", () => {
     expect(llamarApi).toHaveBeenCalledWith("/api/v1/productos?q=pro&estado_ciclo_vida=activo&es_critico=true");
     expect(html).toContain("Producto A");
     expect(html).toContain("Proveedor Uno");
-    expect(html).toContain("Crítico, De temporada");
+    expect(html).toContain('<span class="chip amarillo">Crítico</span>');
+    expect(html).toContain('<span class="chip neutro">De temporada</span>');
     expect(html).toContain("$1.200");
     expect(html).toContain("Nuevo producto");
     expect(html).toContain("cursor=c2");

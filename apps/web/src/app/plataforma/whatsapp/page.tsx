@@ -1,9 +1,12 @@
 // Panel del fundador: el canal WhatsApp de Abasto (B10). Un solo número (Abastín) para todas las empresas. Muestra si están las
 // claves (sí o no, nunca su valor), el webhook, los últimos errores sin datos personales, las plantillas que él marca como
 // aprobadas por Meta y cuántas personas de cada empresa tienen WhatsApp conectado. Paso a paso: docs/operacion/activar-whatsapp.md.
+import type { Metadata } from "next";
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
 import { marcarPlantillaWhatsapp } from "../acciones";
+
+export const metadata: Metadata = { title: "WhatsApp de Abastín" };
 
 type Estado = {
   claves: Record<"token" | "numero_id" | "numero_publico" | "secreto_app" | "token_verificacion", boolean>;

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -13,6 +14,8 @@ import { cantidad, diaEnSantiago, fecha, hora24 } from "../../../lib/formato";
 import { rolConSucursales } from "../../../lib/permisos";
 import { rolActual } from "../../../lib/rol";
 import { direccion, type Filtros, FormularioDeFiltros, leerFiltros, parametros, Pestanas, type Vista } from "./comun";
+
+export const metadata: Metadata = { title: "Compras" };
 
 type Esquemas = components["schemas"];
 type Ordenes = Esquemas["ComprasSalida"];

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
 import { redirect } from "next/navigation";
@@ -10,6 +11,8 @@ import type { Cupo } from "../../../lib/entrada";
 import { type CodigoPlan, NOMBRE_PLAN, PREMIUM_AGREGA, type Precios, textoPrecio } from "../../../lib/planes";
 import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
 import { type CobroMensual, SeccionCobro } from "../../../componentes/plan/Cobro";
+
+export const metadata: Metadata = { title: "Plan y soporte" };
 
 type Solicitud = { id: string; estado: string; plan_codigo: string; fecha_llamada: string | null; contacto_correo: string; revision: number };
 type PlanElegible = {

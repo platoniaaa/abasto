@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import type { components } from "../../../../api/esquema";
@@ -28,6 +29,8 @@ import {
   textoDelMesEnCurso,
   Totales,
 } from "../comun";
+
+export const metadata: Metadata = { title: "Ventas de un producto" };
 
 type Salida = components["schemas"]["VentaProductoSalida"];
 type Fila = components["schemas"]["FilaVentaProducto"];

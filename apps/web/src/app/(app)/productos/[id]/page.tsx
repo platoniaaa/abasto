@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
 import Link from "next/link";
@@ -8,6 +9,8 @@ import { puedo } from "../../../../lib/rol";
 import { guardarProducto } from "../acciones";
 import { type Producto, type ProveedorDeLista, textoEstado, valoresDeProducto } from "../catalogo";
 import { FormularioProducto } from "../FormularioProducto";
+
+export const metadata: Metadata = { title: "Producto" };
 
 /** Un producto: sus datos y su proveedor principal, para cambiarlos con la revisión que vio la persona. */
 export default async function FichaProducto({

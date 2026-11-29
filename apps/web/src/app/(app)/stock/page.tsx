@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import type { components } from "../../../api/esquema";
@@ -19,6 +20,8 @@ type Totales = components["schemas"]["TotalesStock"];
 type TotalUnidad = components["schemas"]["TotalUnidadStock"];
 type Frescura = components["schemas"]["Frescura"];
 type Sucursal = components["schemas"]["FrescuraSucursal"];
+
+export const metadata: Metadata = { title: "Stock" };
 
 const FILAS_POR_PAGINA = "50";
 const SITUACIONES = [
@@ -311,6 +314,8 @@ export default async function Stock({ searchParams }: { searchParams: Promise<Co
             <summary>¿Qué es cada número?</summary>
             <p>{AYUDA}</p>
           </details>
+          {/* En el celular cada producto es una tarjeta con sus cifras de a dos: diez filas una bajo otra no se alcanzan a leer. */}
+          <div className="tarjetas-compactas">
           <Tabla
             titulo="Stock por producto"
             columnas={columnas(visibles.length > 1)}
@@ -319,6 +324,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<Co
             vacio="Ningún producto cumple estos filtros."
             tarjetas
           />
+          </div>
           <Paginacion
             mostradas={datos.datos.length}
             total={datos.pagina.total ?? datos.totales.filas}

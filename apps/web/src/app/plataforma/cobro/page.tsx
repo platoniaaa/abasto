@@ -1,5 +1,6 @@
 // Panel del fundador: cobro mensual por transferencia (docs/superpowers/specs/2026-11-27-cobro.md). Sin un monto, el cobro está
 // apagado: nadie recibe cobros, avisos de pago ni bloqueos. La mora solo cambia los avisos; suspender sigue siendo tu decisión.
+import type { Metadata } from "next";
 import { Aviso } from "../../../componentes/Aviso";
 import { pesos } from "../../../componentes/plan/Cobro";
 import { llamarApi } from "../../../lib/api";
@@ -7,6 +8,8 @@ import { fecha } from "../../../lib/plataforma";
 import { CampoCodigo } from "../../CampoCodigo";
 import { anularCobro, guardarCobro, marcarCobroPagado } from "./acciones";
 import { type ContratadoEnUf, ContratadosEnUf } from "./ContratadosEnUf";
+
+export const metadata: Metadata = { title: "Cobro mensual" };
 
 type CodigoCobrable = "una_sucursal" | "pago" | "corporativo";
 type Configuracion = {

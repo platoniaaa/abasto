@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import type { components } from "../../../api/esquema";
@@ -34,6 +35,8 @@ type Fila = components["schemas"]["FilaVentas"];
 type Resumen = components["schemas"]["ResumenMes"];
 type Frescura = components["schemas"]["Frescura"];
 type Sucursal = components["schemas"]["FrescuraSucursal"];
+
+export const metadata: Metadata = { title: "Ventas" };
 
 const FILAS_POR_PAGINA = "50";
 const ORDEN_POR_DEFECTO = "-netas";
@@ -84,7 +87,8 @@ const COLUMNAS_DEL_RESUMEN: ColumnaTabla<Resumen>[] = [
   {
     clave: "estado",
     titulo: "Estado",
-    celda: (r) => (r.incompleto ? "incompleto" : "—"),
+    // El mes sin cerrar se marca con insignia; el completo es lo normal y va en texto.
+    celda: (r) => (r.incompleto ? <span className="chip amarillo">Incompleto</span> : <span className="sin-dato">Completo</span>),
   },
 ];
 
@@ -414,6 +418,7 @@ export default async function Ventas({
             tarjetas
           />
           <p className="sec">{LIMITE}</p>
+          <div className="tarjetas-compactas">
           <Tabla
             titulo="Por producto"
             columnas={columnasPorProducto(meses, detalle)}
@@ -422,6 +427,7 @@ export default async function Ventas({
             vacio="Ningún producto cumple estos filtros."
             tarjetas
           />
+          </div>
           <Paginacion
             mostradas={datos.datos.length}
             total={datos.pagina.total ?? datos.datos.length}

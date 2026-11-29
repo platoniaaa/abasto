@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
 import { redirect } from "next/navigation";
 
 import { llamarApi } from "../../../../lib/api";
 import { sesionActual } from "../../../../lib/auth/sesion";
+
+export const metadata: Metadata = { title: "Agendar la puesta en marcha" };
 
 type Reunion = {
   id: string;

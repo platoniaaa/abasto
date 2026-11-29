@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Aviso } from "../../../../componentes/Aviso";
@@ -7,6 +8,8 @@ import { puedo } from "../../../../lib/rol";
 import { aceptarFrecuencia, asociarProducto, cambiarProducto, guardarFicha, quitarProducto } from "../acciones";
 import { CompletarConAbastin } from "../CompletarConAbastin";
 import { DIAS, type Ficha, TEXTO_VIDA_UTIL, textoFaltantes, textoFrecuencia } from "../ficha";
+
+export const metadata: Metadata = { title: "Proveedor" };
 
 function Dias({ nombre, elegidos, editar }: { nombre: string; elegidos: number[] | null; editar: boolean }) {
   return (

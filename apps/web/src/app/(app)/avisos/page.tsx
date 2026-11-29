@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
 import { type AvisoBandeja, idDeAviso, rutaDeAviso, textoDeError } from "../../../lib/avisos";
 import { abrirAviso, marcarTodos } from "./acciones";
+
+export const metadata: Metadata = { title: "Avisos" };
 
 type Lista = { datos: AvisoBandeja[]; pagina: { siguiente_cursor: string | null } };
 type Parametros = { aviso?: string; no_leidas?: string; cursor?: string; error?: string };

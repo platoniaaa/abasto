@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
 
@@ -31,6 +32,8 @@ import {
 } from "../../acciones";
 import { type ConectorPanel, estadoConector, fechaHora as fechaHoraConector } from "../../../../lib/integraciones";
 import { Solicitud } from "../../Solicitud";
+
+export const metadata: Metadata = { title: "Empresa" };
 
 const clp = (n: number | null) => (n === null ? "—" : `$${Math.round(n).toLocaleString("es-CL")}`);
 

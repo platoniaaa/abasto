@@ -70,6 +70,9 @@ test("en Gratis nada promete que Abastín envía el pedido: el botón solo aprue
   expect(html).toContain("con Premium Abastín lo envía por ti");
   expect(GRATIS.incluye).toContain("Abastín arma el pedido de cada proveedor; tú lo apruebas y lo envías");
   expect(PREMIUM_AGREGA).not.toContain("portales"); // el portal B2B es de Corporativo
+  // /plan dice lo mismo que la portada: la conexión se coordina, no se promete con un sistema en particular.
+  expect(PREMIUM_AGREGA).toContain("conexión con tu sistema de ventas, coordinada en la puesta en marcha");
+  expect(PREMIUM_AGREGA).not.toMatch(/Bsale|Defontana/);
   expect(textoBotonAprobar(false)).toBe("Dale, aprobar");
   expect(textoBotonAprobar(true)).toBe("Dale, aprobar y enviar");
   // El paso 3 dibuja el botón de Gratis, con el mismo texto que la app.

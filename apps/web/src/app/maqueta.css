@@ -1527,3 +1527,248 @@ pre.borrador-correo {
     padding: 0;
   }
 }
+
+/* ── Barrido: piezas que comparten las vistas de la app ───────────────────────────────────────────────────────────────
+   Datos sueltos de un título, el enlace para volver, el título con su estado, la celda de acciones de una tabla y la
+   primera fila de las tarjetas del celular. */
+
+/* Datos sueltos bajo un título («Pernos del Sur», «Sucursal principal»): separados por una regla, nunca por puntos medios. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--texto-2);
+  font-size: var(--tam-14);
+}
+
+.meta > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.meta > li + li {
+  margin-left: 0.65rem;
+  padding-left: 0.65rem;
+  border-left: 1px solid var(--borde);
+}
+
+.meta strong {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+/* Volver a la lista: el enlace con su chevron, sobre el título. */
+.volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 44px;
+  margin: -0.6rem 0 0.1rem -0.2rem;
+  font-size: var(--tam-14);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.volver:hover {
+  text-decoration: underline;
+}
+
+.volver svg {
+  flex: none;
+}
+
+/* El título con su estado al lado («Orden de compra N° 2» y su insignia). */
+.titulo-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.4rem;
+}
+
+.titulo-estado h1 {
+  margin: 0;
+}
+
+/* La celda con los botones de una fila: pegada al borde derecho y sin partirse. */
+td:has(> .celda-accion) {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.celda-accion {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+/* Insignias de una celda (marcas de un producto): varias en la misma línea. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+/* La celda que nombra la fila (`th scope="row"`): el nombre enlazado arriba y su código o número debajo, en letra normal. */
+tbody th .sec {
+  display: block;
+  font-weight: 400;
+}
+
+/* Una cifra suelta sin dato: se lee como texto secundario, no como un número. */
+.sin-dato {
+  color: var(--texto-2);
+}
+
+@media (max-width: 860px) {
+  /* La primera fila de cada tarjeta nombra la tarjeta: va grande y sin rótulo (el rótulo queda para el lector de pantalla). */
+  .tarjetas-movil > li > dl > div:first-child {
+    padding-top: 0;
+  }
+
+  .tarjetas-movil > li > dl > div:first-child > dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .tarjetas-movil > li > dl > div:first-child > dd {
+    margin-left: 0;
+    font-family: var(--fuente-marca);
+    font-size: var(--tam-18);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-align: left;
+  }
+
+  .tarjetas-movil > li > dl > div:first-child > dd .sec {
+    font-family: var(--fuente);
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  /* Los botones de la fila van al pie de la tarjeta, desde la izquierda. */
+  .tarjetas-movil dl > div:has(.celda-accion) > dt {
+    display: none;
+  }
+
+  .tarjetas-movil dl > div:has(.celda-accion) > dd {
+    margin-left: 0;
+    padding-top: 0.35rem;
+  }
+
+  .tarjetas-movil .celda-accion {
+    justify-content: flex-start;
+  }
+
+  .tarjetas-movil {
+    position: relative;
+  }
+}
+
+/* El total de una orden, bajo sus líneas: alineado con la columna de los montos, como el total de una boleta. */
+.total-orden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.25rem 1rem;
+  margin: -0.25rem 0 1.5rem;
+  padding: 0 1rem;
+}
+
+.total-orden .cifra {
+  font-size: var(--tam-28);
+}
+
+.encabezado > :first-child:has(> .meta) {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+/* En el celular los datos sueltos van uno bajo otro: una regla al comienzo de una línea partida se ve como un error. */
+@media (max-width: 480px) {
+  .meta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .meta > li + li {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* Tarjetas compactas (Stock, Ventas por producto): en el celular las cifras van de a dos, con el rótulo sobre el número.
+   La primera fila (el código) y la segunda (el producto) ocupan el ancho y nombran la tarjeta. */
+@media (max-width: 860px) {
+  .tarjetas-compactas .tarjetas-movil dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 1rem;
+  }
+
+  .tarjetas-compactas .tarjetas-movil dl > div {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 0.05rem;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .tarjetas-compactas .tarjetas-movil dd {
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .tarjetas-compactas .tarjetas-movil dl > div:first-child,
+  .tarjetas-compactas .tarjetas-movil dl > div:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .tarjetas-compactas .tarjetas-movil > li > dl > div:first-child > dd {
+    order: 2;
+    color: var(--texto-2);
+    font-family: var(--fuente);
+    font-size: var(--tam-14);
+    font-weight: 400;
+  }
+
+  .tarjetas-compactas .tarjetas-movil > li > dl > div:nth-child(2) {
+    order: -1;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--borde);
+  }
+
+  .tarjetas-compactas .tarjetas-movil > li > dl > div:first-child {
+    order: -1;
+  }
+
+  .tarjetas-compactas .tarjetas-movil > li > dl > div:nth-child(2) > dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .tarjetas-compactas .tarjetas-movil > li > dl > div:nth-child(2) > dd {
+    font-family: var(--fuente-marca);
+    font-size: var(--tam-18);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+}

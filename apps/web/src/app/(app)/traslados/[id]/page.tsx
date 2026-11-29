@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
 import { notFound, redirect } from "next/navigation";
@@ -7,6 +8,8 @@ import { llamarApi } from "../../../../lib/api";
 import { clp, num } from "../../../../lib/flujo";
 import { puedo } from "../../../../lib/rol";
 import { ChipTraslado } from "../estado";
+
+export const metadata: Metadata = { title: "Traslado" };
 
 type Detalle = {
   traslado: {

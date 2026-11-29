@@ -1,6 +1,7 @@
 // Solo ambiente local: la bandeja simulada de WhatsApp (05 §3.15.2). Muestra lo que Abastín le «mandó» a esta persona y deja
 // responder «dale» o «no», que pasa por la misma ruta y los mismos controles que el enlace real.
 // TODO(definitiva): sale cuando exista WhatsApp Business Cloud API; la respuesta llegará por el webhook firmado.
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { Aviso } from "../../../../componentes/Aviso";
@@ -8,6 +9,8 @@ import { llamarApi } from "../../../../lib/api";
 
 import { responderEnlace } from "../../abastin/acciones";
 import { simularMensajeWhatsapp } from "../../abastin/acciones_canales";
+
+export const metadata: Metadata = { title: "Prueba de WhatsApp" };
 
 type Mensaje = { id: string; creado_en: string; nombre: string; texto: string; enlace: string; token: string; canal: "whatsapp" | "teams" };
 

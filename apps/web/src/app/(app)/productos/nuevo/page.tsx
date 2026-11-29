@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
 import Link from "next/link";
@@ -8,6 +9,8 @@ import { puedo } from "../../../../lib/rol";
 import { crearProducto } from "../acciones";
 import { type ProveedorDeLista, valoresDeProducto } from "../catalogo";
 import { FormularioProducto } from "../FormularioProducto";
+
+export const metadata: Metadata = { title: "Nuevo producto" };
 
 /** Un producto nuevo, como una fila de la planilla de productos. */
 export default async function NuevoProducto() {

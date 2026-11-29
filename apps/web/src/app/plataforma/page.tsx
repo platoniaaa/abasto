@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { llamarApi } from "../../lib/api";
 import { CampoCodigo } from "../CampoCodigo";
 import { restablecerSegundaClave } from "./acciones";
 import { ALCANCE, ESTADO_EMPRESA, ESTADO_SOLICITUD, type EmpresaPanel, fecha, fechaHora, haceDias, plan } from "../../lib/plataforma";
+
+export const metadata: Metadata = { title: "Empresas" };
 
 type Filtros = { q?: string; plan_codigo?: string; estado?: string; con_solicitud_abierta?: string; sobre_limite?: string; error?: string };
 

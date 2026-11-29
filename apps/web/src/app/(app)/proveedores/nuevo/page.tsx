@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
 import Link from "next/link";
@@ -6,6 +7,8 @@ import { Aviso } from "../../../../componentes/Aviso";
 import { planIncluye, puedo } from "../../../../lib/rol";
 import { crearProveedor } from "../acciones";
 import { FormularioProveedorNuevo } from "../FormularioProveedorNuevo";
+
+export const metadata: Metadata = { title: "Nuevo proveedor" };
 
 /** El mismo texto de la ficha (`TEXTO_COSTO_PEDIR` de la API). */
 const AYUDA_COSTO_PEDIR =
