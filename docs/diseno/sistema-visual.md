@@ -112,10 +112,13 @@ El foco con teclado es un contorno de 3 px petróleo (crema sobre petróleo-noch
 
 ## 6. Piezas con nombre
 
-Las trae el paquete «Piezas» (cada una con su CSS): **Etiqueta** (la de góndola, ámbar con texto oscuro; máximo dos por
-pantalla), **Globo de Abastín** (su voz en guía, vacío y carga; no es adorno), **Número de etiqueta** (cifra clave en
-`--fuente-marca` con su rótulo) y **Estado vacío** (nunca «0», «—» ni una tabla vacía: Abastín dice qué falta y hay un
-botón con el siguiente paso).
+Están en `apps/web/src/componentes/` (cada una con su CSS al lado) y se miran en local en `/dev/piezas`: **Etiqueta**
+(la de góndola, ámbar con texto oscuro; máximo dos por pantalla; `tamano="grande"` cuando hace de título de lo
+destacado), **Globo de Abastín** (`abastin/GloboAbastin`: su voz en guía, vacío y carga; no es adorno), **Número de
+etiqueta** (cifra clave en `--fuente-marca` con su rótulo) y **Estado vacío** (nunca «0», «—» ni una tabla vacía:
+Abastín dice qué falta y hay un botón con el siguiente paso). Una pantalla no copia estas piezas ni pisa su aspecto:
+las ubica con un contenedor propio y, sobre una superficie oscura, las adapta con sus variables (`--globo-fondo`,
+`--globo-texto`, `--abastin-fondo`). La portada ya usa la etiqueta y el globo compartidos.
 
 Íconos: solo `lucide-react`, trazo 1,75, tamaño 20 o 24, con `aria-hidden` cuando acompañan texto. Nunca emoji.
 

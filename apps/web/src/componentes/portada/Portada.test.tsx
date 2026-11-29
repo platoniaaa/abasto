@@ -30,7 +30,8 @@ test("el héroe dice en un titular qué hace Abasto y su botón principal crea l
 });
 
 test("el héroe muestra la app con cifras de ejemplo, marcadas con la etiqueta «Ejemplo»", () => {
-  const etiqueta = html.indexOf('<span class="pt-etiqueta">Ejemplo</span>');
+  // La etiqueta es la pieza compartida (`componentes/Etiqueta`), no una copia de la portada.
+  const etiqueta = html.indexOf('<span class="etiqueta etiqueta--ambar">Ejemplo</span>');
   const ventana = html.indexOf('class="pt-ventana"');
   expect(etiqueta).toBeGreaterThan(-1);
   expect(ventana).toBeGreaterThan(etiqueta);
@@ -42,7 +43,10 @@ test("el héroe muestra la app con cifras de ejemplo, marcadas con la etiqueta �
   expect(SEMAFORO_EJEMPLO.map((s) => s.color)).toEqual(["rojo", "ambar", "verde"]);
   expect(PRODUCTOS_EJEMPLO).toBe(168);
   expect(cuantas(/class="pt-pedir__fila"/g)).toBe(4);
-  expect(texto).toContain("Abastín dice: Ya te armé los 3 pedidos de esta semana. ¿Los revisamos?");
+  // Abastín habla con el globo compartido: su avatar lleva su nombre y va antes de lo que dice.
+  const voz = html.slice(html.indexOf('class="pt-heroe__voz"'), html.indexOf("</section>"));
+  expect(voz).toMatch(/class="globo-abastin">[^]*<img [^>]*alt="Abastín"[^>]*>[^]*class="globo-abastin__texto">Ya te armé los 3 pedidos de esta semana\. ¿Los revisamos\?</);
+  expect(html).not.toMatch(/pt-globo|pt-etiqueta/);
   // La app es la imagen: ya no hay ilustraciones.
   expect(html).not.toContain("/landing/");
 });
@@ -106,7 +110,7 @@ test("son tres planes y nada más: Gratis va primero, destacado con la etiqueta 
   const planes = html.slice(html.indexOf('<ul class="pt-planes">'), html.indexOf('aria-labelledby="preguntas"'));
   expect(planes.match(/<li class="pt-plan[ "]/g)).toHaveLength(3);
   expect([...planes.matchAll(/<h3>(?:<span class="([^"]+)">)?([^<]+)/g)].map((m) => [m[2], m[1]])).toEqual([
-    ["Gratis para siempre", "pt-etiqueta pt-etiqueta--grande"],
+    ["Gratis para siempre", "etiqueta etiqueta--ambar etiqueta--grande"],
     ["Premium", undefined],
     ["Corporativo", undefined],
   ]);
@@ -114,9 +118,9 @@ test("son tres planes y nada más: Gratis va primero, destacado con la etiqueta 
   for (const item of GRATIS.incluye) expect(planes).toContain(item);
   expect(planes).toMatch(/<a [^>]*href="\/registro"[^>]*>Crear cuenta gratis<\/a>/);
   // La etiqueta ámbar se usa dos veces en toda la página: «Ejemplo» en el héroe y el nombre del plan gratis.
-  expect(cuantas(/class="pt-etiqueta[ "]/g)).toBe(2);
+  expect(cuantas(/class="etiqueta[ "]/g)).toBe(2);
   // Nunca una prueba de Premium por días: el plan gratis es la prueba.
-  expect(texto).not.toMatch(/prueba/i);
+  expect(texto).not.toMatch(/\bprueba\b/i);
   expect(texto).not.toMatch(/(14|15|30) días|días gratis/);
 });
 

@@ -26,6 +26,13 @@ describe("Etiqueta · la etiqueta de góndola", () => {
     expect(dibujar(<Etiqueta tono={tono}>Ejemplo</Etiqueta>).querySelector(".etiqueta")?.className).toBe(`etiqueta etiqueta--${tono}`);
   });
 
+  test("en grande suma su clase al tono y no cambia lo que se lee", () => {
+    const etiqueta = dibujar(<Etiqueta tamano="grande">Gratis para siempre</Etiqueta>).querySelector(".etiqueta");
+    expect(etiqueta?.className).toBe("etiqueta etiqueta--ambar etiqueta--grande");
+    expect(etiqueta?.textContent).toBe("Gratis para siempre");
+    expect(dibujar(<Etiqueta tamano="normal">Ejemplo</Etiqueta>).querySelector(".etiqueta")?.className).toBe("etiqueta etiqueta--ambar");
+  });
+
   test("el agujerito es del dibujo, no del contenido: no agrega texto ni imágenes que se lean", () => {
     expect(renderToStaticMarkup(<Etiqueta>3 por aprobar</Etiqueta>)).toBe(`<span class="etiqueta etiqueta--ambar">3 por aprobar</span>`);
   });

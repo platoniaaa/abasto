@@ -3,34 +3,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { GRATIS, partesPrecio, PLANES, type Precios, textoBotonAprobar } from "../../lib/planes";
+import { GloboAbastin } from "../abastin/GloboAbastin";
+import { Etiqueta } from "../Etiqueta";
 import { PRODUCTOS_EJEMPLO, VentanaEjemplo } from "./VentanaEjemplo";
 
 /** Íconos de la portada: solo `lucide-react`, trazo 1.75 y tamaño 20 o 24 (dirección del rediseño, §3). */
 const ICONO = { strokeWidth: 1.75, "aria-hidden": true } as const;
-
-/** La etiqueta de góndola. Local a la portada; cuando exista `componentes/Etiqueta` se usa esa y se retira esta. */
-function Etiqueta({ children, grande = false }: { children: ReactNode; grande?: boolean }) {
-  return <span className={grande ? "pt-etiqueta pt-etiqueta--grande" : "pt-etiqueta"}>{children}</span>;
-}
-
-/** Abastín en su círculo con lo que dice. Local a la portada; cuando exista `componentes/abastin/GloboAbastin` se usa ese. */
-function GloboAbastin({ children, botones }: { children: ReactNode; botones?: ReactNode }) {
-  return (
-    <div className="pt-globo">
-      <span className="pt-globo__abastin">
-        {/* eslint-disable-next-line @next/next/no-img-element -- next/image pone un style en línea, que la política de seguridad bloquea */}
-        <img src="/marca/abasto-logo-simbolo-transparente.png" alt="" width={512} height={512} />
-      </span>
-      <div className="pt-globo__burbuja">
-        <p>
-          <span className="oculto-visual">Abastín dice: </span>
-          {children}
-        </p>
-        {botones}
-      </div>
-    </div>
-  );
-}
 
 /** Un trozo de la app dentro de un paso: se lee como una sola imagen con su descripción y lleva la marca «Ejemplo». */
 function Fragmento({ descripcion, children }: { descripcion: string; children: ReactNode }) {
@@ -169,9 +147,13 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
               <p className="pt-heroe__nota">Gratis para siempre, sin tarjeta.</p>
             </div>
             <div className="pt-heroe__visual">
-              <Etiqueta>Ejemplo</Etiqueta>
+              <span className="pt-heroe__marca">
+                <Etiqueta>Ejemplo</Etiqueta>
+              </span>
               <VentanaEjemplo />
-              <GloboAbastin>Ya te armé los 3 pedidos de esta semana. ¿Los revisamos?</GloboAbastin>
+              <div className="pt-heroe__voz">
+                <GloboAbastin>Ya te armé los 3 pedidos de esta semana. ¿Los revisamos?</GloboAbastin>
+              </div>
             </div>
           </div>
         </section>
@@ -242,15 +224,12 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                 <h3>Abastín arma el pedido y tú lo apruebas</h3>
                 <p>Un pedido por proveedor, con el porqué de cada número. Sin tu «dale» no sale nada; con Premium Abastín lo envía por ti.</p>
                 <Fragmento descripcion={`Abastín dice: ${PEDIDO} Debajo, el botón «${textoBotonAprobar(false)}».`}>
-                  <GloboAbastin
-                    botones={
-                      <span className="pt-globo__botones">
-                        <span className="pt-boton-falso">{textoBotonAprobar(false)}</span>
-                        <span className="pt-boton-falso pt-boton-falso--fantasma">Revisar</span>
-                      </span>
-                    }
-                  >
-                    {PEDIDO}
+                  <GloboAbastin>
+                    <p>{PEDIDO}</p>
+                    <span className="pt-frag__botones">
+                      <span className="pt-boton-falso">{textoBotonAprobar(false)}</span>
+                      <span className="pt-boton-falso pt-boton-falso--fantasma">Revisar</span>
+                    </span>
                   </GloboAbastin>
                 </Fragmento>
               </li>
@@ -313,7 +292,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
             <ul className="pt-planes">
               <li className="pt-plan pt-plan--gratis">
                 <h3>
-                  <Etiqueta grande>{GRATIS.titulo}</Etiqueta>
+                  <Etiqueta tamano="grande">{GRATIS.titulo}</Etiqueta>
                 </h3>
                 <p className="pt-plan__resumen">{GRATIS.detalle}</p>
                 <p className="pt-plan__precio">

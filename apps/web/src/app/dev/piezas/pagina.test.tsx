@@ -50,7 +50,7 @@ describe("/dev/piezas · la muestra de las piezas", () => {
   test("muestra las variantes: los tres tonos de etiqueta, los tres tamaños del avatar, los dos rubros y los tres pasos", async () => {
     vi.stubEnv("ABASTO_AMBIENTE", "local");
     const documento = await dibujar();
-    for (const variante of [".etiqueta--ambar", ".etiqueta--petroleo", ".etiqueta--neutra", ".abastin--s", ".abastin--m", ".abastin--l"]) {
+    for (const variante of [".etiqueta--ambar", ".etiqueta--petroleo", ".etiqueta--neutra", ".etiqueta--grande", ".abastin--s", ".abastin--m", ".abastin--l"]) {
       expect(documento.querySelector(variante), variante).not.toBeNull();
     }
     const productos = Array.from(documento.querySelectorAll(".tarjeta-ejemplo__nombre")).map((p) => p.textContent ?? "");

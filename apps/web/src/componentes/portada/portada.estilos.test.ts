@@ -12,7 +12,8 @@ const declaraciones = [...CSS.matchAll(/([a-z-]+)\s*:\s*([^;{}]+);/g)].map((m) =
 
 test("el ámbar va solo como relleno, nunca como texto ni como borde", () => {
   const conAmbar = declaraciones.filter((d) => /var\(--ambar\)|#f2b134/i.test(d.valor));
-  expect(conAmbar.length).toBeGreaterThanOrEqual(2);
+  // El botón principal sobre petróleo; las etiquetas ámbar las pinta la pieza compartida, que tiene su propia prueba.
+  expect(conAmbar.length).toBeGreaterThanOrEqual(1);
   for (const d of conAmbar) expect(["background", "background-color"], `${d.propiedad}: ${d.valor}`).toContain(d.propiedad);
 });
 
@@ -37,6 +38,12 @@ test("los tokens nuevos del rediseño se usan siempre con su valor de respaldo",
   }
 });
 
+test("la etiqueta y el globo de Abastín son las piezas compartidas: la portada no trae copias propias", () => {
+  expect(CSS).not.toMatch(/\.pt-etiqueta|\.pt-globo|--pt-agujero/);
+  // Tampoco pisa el aspecto de las piezas: solo las ubica con sus propios contenedores.
+  expect(CSS).not.toMatch(/\.etiqueta\b|\.globo-abastin|\.abastin\b/);
+});
+
 test("no declara familias tipográficas propias: solo las dos variables del sistema", () => {
   const familias = declaraciones.filter((d) => d.propiedad === "font-family" || d.propiedad === "font").map((d) => d.valor);
   expect(familias.length).toBeGreaterThan(5);
@@ -50,9 +57,9 @@ test("sin degradados, vidrio esmerilado ni brillos", () => {
 
 test("el movimiento es uno solo, el del héroe, y se apaga con movimiento reducido", () => {
   const animadas = [...CSS.matchAll(/([^{}]+)\{[^{}]*animation:\s*pt-[^{}]*\}/g)].map((m) => (m[1] ?? "").trim());
-  expect(animadas).toEqual([".pt-sem__barra", ".pt-pedir__fila", ".pt-heroe__visual > .pt-globo"]);
+  expect(animadas).toEqual([".pt-sem__barra", ".pt-pedir__fila", ".pt-heroe__voz"]);
   const reducido = CSS.slice(CSS.indexOf("@media (prefers-reduced-motion: reduce)"));
-  expect(reducido).toMatch(/\.pt-sem__barra,\s*\.pt-pedir__fila,\s*\.pt-heroe__visual > \.pt-globo\s*\{\s*animation:\s*none;/);
+  expect(reducido).toMatch(/\.pt-sem__barra,\s*\.pt-pedir__fila,\s*\.pt-heroe__voz\s*\{\s*animation:\s*none;/);
   // Los cuadros solo definen el punto de partida: sin animación, todo queda en su estado final y visible.
   for (const cuadros of CSS.matchAll(/@keyframes [a-z-]+\s*\{([\s\S]*?\})\s*\}/g)) expect(cuadros[1]).not.toMatch(/\bto\b|100%/);
 });

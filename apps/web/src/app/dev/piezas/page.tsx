@@ -193,6 +193,11 @@ export default async function MuestraDePiezas({ searchParams }: { searchParams: 
               <Etiqueta>Gratis para siempre, sin tarjeta y sin fecha de término</Etiqueta>
             </div>
           </Lienzo>
+          <Lienzo rotulo="Grande, como título de lo destacado" tono="blanco">
+            <div className="muestra__fila">
+              <Etiqueta tamano="grande">Gratis para siempre</Etiqueta>
+            </div>
+          </Lienzo>
         </div>
       </Seccion>
 
