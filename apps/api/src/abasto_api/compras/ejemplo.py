@@ -14,8 +14,9 @@ Qué hace, en orden:
    termine (y ya no encuentra la orden): nunca se borra algo que el proveedor recibió. Si alguno salió, responde 409
    `EJEMPLO_EN_USO` y no cambia nada.
 3. Lo que es del ejemplo se borra entero; lo mezclado conserva lo propio:
-   - una orden que no salió se borra con sus líneas y sus avisos si su proveedor es del ejemplo o todas sus líneas son del
-     ejemplo; si es de un proveedor propio y mezcla productos, se borran solo las líneas del ejemplo y se recalcula su total;
+   - una orden que no salió se borra con sus líneas y sus avisos si su proveedor es del ejemplo (un pedido a un proveedor
+     inventado, que nunca se envió) o todas sus líneas son del ejemplo; si es de un proveedor propio y mezcla productos,
+     se borran solo las líneas del ejemplo y se recalcula su total;
    - un traslado que no salió se borra si todas sus líneas son del ejemplo; si mezcla, pierde solo esas líneas;
    - una corrida del motor se borra entera (con resultados, traslados sugeridos y ajustes) solo si todo lo que tiene es del
      ejemplo y nada la usa; si no, se borran solo sus filas del ejemplo y los ajustes hechos sobre ellas.
@@ -103,7 +104,8 @@ _QUITAR_LINEAS_DE_TRASLADOS: Final = (
     "DELETE FROM abasto.traslado_linea WHERE traslado_id = ANY(CAST(:t AS uuid[])) AND producto_id = ANY(CAST(:p AS uuid[]))",
 )
 
-_RESULTADO_DEL_EJEMPLO: Final = "(r.producto_id = ANY(CAST(:p AS uuid[])) OR r.proveedor_id = ANY(CAST(:v AS uuid[])))"
+# Un resultado es del ejemplo por su producto: un producto propio con un proveedor del ejemplo sigue siendo propio.
+_RESULTADO_DEL_EJEMPLO: Final = "r.producto_id = ANY(CAST(:p AS uuid[]))"
 _CORRIDAS = text(
     f"""
     SELECT r.corrida_id AS id FROM abasto.resultado_motor r WHERE {_RESULTADO_DEL_EJEMPLO}
@@ -115,9 +117,8 @@ _CORRIDAS = text(
 _CORRIDAS_CON_PROPIOS = text(
     """
     SELECT c.id FROM unnest(CAST(:c AS uuid[])) AS c(id)
-     WHERE EXISTS (SELECT 1 FROM abasto.resultado_motor r WHERE r.corrida_id = c.id
-                    AND NOT (r.producto_id = ANY(CAST(:p AS uuid[]))
-                             OR coalesce(r.proveedor_id = ANY(CAST(:v AS uuid[])), false)))
+     WHERE EXISTS (SELECT 1 FROM abasto.resultado_motor r
+                    WHERE r.corrida_id = c.id AND NOT r.producto_id = ANY(CAST(:p AS uuid[])))
         OR EXISTS (SELECT 1 FROM abasto.resultado_traslado rt
                     WHERE rt.corrida_id = c.id AND NOT rt.producto_id = ANY(CAST(:p AS uuid[])))
     """
@@ -199,6 +200,8 @@ async def quitar_ejemplo(sesion: AsyncSession) -> dict[str, int] | None:
 
     `ErrorAbasto(EJEMPLO_EN_USO)` (409) si una orden de compra o un traslado que ya salió usa el ejemplo; entonces no cambia nada.
     """
+    # El mismo candado de empresa que toma armar_ordenes: las dos no se cruzan bloqueando filas en orden opuesto.
+    await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
     prefijo = {"prefijo": PREFIJO_EJEMPLO}
     productos = [str(i) for i in await _ids(sesion, _PRODUCTOS, prefijo)]
     proveedores = [str(i) for i in await _ids(sesion, _PROVEEDORES, prefijo)]

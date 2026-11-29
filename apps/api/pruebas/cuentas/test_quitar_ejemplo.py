@@ -292,6 +292,41 @@ def test_un_producto_propio_sin_proveedor_cuenta_como_propio_en_la_corrida(cuent
 
 
 @pytest.mark.bd
+def test_un_producto_propio_con_el_proveedor_del_ejemplo_conserva_su_ajuste(cuentas: Any) -> None:
+    """Un producto propio al que la persona le puso el proveedor del ejemplo sigue siendo propio: su ajuste no se pierde."""
+    persona = cuentas.persona("con-proveedor-ejemplo@abasto.test")
+    empresa = cuentas.empresa(persona, "Empresa con proveedor de ejemplo")
+    cuentas.ver_historial_completo(empresa)
+    cab = cuentas.cabeceras(persona, empresa)
+    _subir(
+        cuentas,
+        cab,
+        "proveedores",
+        _xlsx(["Código proveedor", "Razón social", "Lead time", "MOQ", "Múltiplo"], [["EJEMPLO-FP1", "De ejemplo", 9, 1, 1]]),
+    )
+    productos = [[c, f"Producto {c}", 1000, "EJEMPLO-FP1"] for c in EJEMPLO] + [
+        ["A3", "Propio con proveedor de ejemplo", 700, "EJEMPLO-FP1"]
+    ]
+    _subir(cuentas, cab, "productos", _xlsx(["SKU", "Glosa", "Costo", "Proveedor"], productos))
+    codigos = [p[0] for p in productos]
+    ventas = [[c, "", AYER - timedelta(days=i), 3 if i % 2 == 0 else 5] for c in codigos for i in range(10)]
+    _subir(cuentas, cab, "ventas", _xlsx(["Producto", "Local", "Fecha", "Unidades"], ventas))
+    permitir_historia_corta_de(cuentas, cab)
+    _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], [[c, 1, AYER] for c in codigos]))
+    r = cuentas.cliente.post("/api/v1/calculos", json={"dias_recientes": 10, "dias_cobertura": 7}, headers=cab)
+    assert r.status_code == 200, r.text
+    propia = _sugerencia(cuentas, cab, "A3")
+    assert cuentas.valor("SELECT proveedor_id FROM abasto.resultado_motor WHERE id = %(r)s", r=propia["id"]) is not None
+    r = cuentas.cliente.post(f"/api/v1/sugerencias/{propia['id']}/ajuste", json={"cantidad": "5", "motivo": "Mío"}, headers=cab)
+    assert r.status_code == 204, r.text
+
+    assert cuentas.cliente.post(RUTA, headers=cab).status_code == 204
+
+    assert cuentas.valor("SELECT count(*) FROM abasto.resultado_motor WHERE id = %(r)s", r=propia["id"]) == 1
+    assert _conteo(cuentas, empresa, "ajuste_manual") == 1
+
+
+@pytest.mark.bd
 def test_una_orden_con_su_correo_al_proveedor_pendiente_impide_quitarlo(cuentas: Any) -> None:
     """El trabajador manda el correo fuera de la transacción: una OC aprobada con el correo pendiente ya va saliendo."""
     cab, empresa = _empresa(cuentas, "correo-pendiente@abasto.test", propios=False)
