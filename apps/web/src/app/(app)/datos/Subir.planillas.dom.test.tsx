@@ -69,7 +69,7 @@ test("muestra las 4 planillas en el orden en que se cargan, cuál sigue y el ava
   expect(filas[0].getAttribute("aria-current")).toBe("step");
   expect(filas.map((li) => li.querySelector(".datos-lista__filas")?.textContent)).toEqual(["Sigue esta", "Falta", "Falta", "Falta"]);
   expect(filas[0].querySelector("a")?.getAttribute("href")).toBe("/flujo/archivo/cargas/plantillas/proveedores");
-  expect(contenedor.textContent).toContain("Te falta Proveedores, Productos, Ventas y Stock.");
+  expect(contenedor.textContent).toContain("Te faltan Proveedores, Productos, Ventas y Stock.");
   // Sin las cuatro no hay nada que calcular.
   expect(boton("Calcular y ver Inicio")).toBeUndefined();
 
@@ -79,7 +79,7 @@ test("muestra las 4 planillas en el orden en que se cargan, cuál sigue y el ava
   expect(contenedor.querySelector<HTMLProgressElement>(".datos-planillas__barra")?.value).toBe(2);
   expect(despues.map((li) => li.querySelector(".datos-lista__filas")?.textContent)).toEqual(["7 filas", "1.200 filas", "Sigue esta", "Falta"]);
   expect(despues.map((li) => li.className)).toEqual(["hecha", "hecha", "sigue", ""]);
-  expect(contenedor.textContent).toContain("Te falta Ventas y Stock.");
+  expect(contenedor.textContent).toContain("Te faltan Ventas y Stock.");
 });
 
 test("si se eligen las planillas juntas y desordenadas, se cargan en el orden correcto", async () => {

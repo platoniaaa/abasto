@@ -257,7 +257,7 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
           <h2 id="t-subir">{completo ? "Sube la carga del día" : "Sube tus planillas"}</h2>
           <div className={activa ? "zona activa" : "zona"} onDragOver={(e) => { e.preventDefault(); setActiva(true); }} onDragLeave={() => setActiva(false)} onDrop={soltar}>
             <p><strong>Suelta aquí uno o varios archivos</strong></p>
-            <p className="sec">{faltan.length > 0 ? `Te falta ${enumerar(faltan.map((t) => NOMBRE[t]))}. ` : ""}Excel (.xlsx) o CSV, hasta 100 MB. Antes de guardar te muestro cómo los leí.</p>
+            <p className="sec">{faltan.length > 0 ? `${faltan.length === 1 ? "Te falta" : "Te faltan"} ${enumerar(faltan.map((t) => NOMBRE[t]))}. ` : ""}Excel (.xlsx) o CSV, hasta 100 MB. Antes de guardar te muestro cómo los leí.</p>
             <label className="btn" htmlFor="archivo">Elegir archivos</label>
             <input className="oculto-visual" id="archivo" type="file" multiple accept=".xlsx,.xlsm,.xls,.csv,.txt" onChange={(e) => { if (e.target.files?.length) empezar([...e.target.files]); e.target.value = ""; }} />
           </div>
