@@ -201,8 +201,9 @@ Supabase guarda 7 días. Además Abasto hace cada noche una copia **cifrada** fu
    Agrega también `ABASTO_2FA_OBLIGATORIA` = `no`: desde el 28-11-2026 la segunda clave es **voluntaria** (decisión del
    fundador: obligarla frenaba el alta de los Administradores nuevos, que se quedaban en esa pantalla antes de ver qué comprar).
    Cada persona la activa cuando quiere en *Mi perfil → Segunda clave (opcional)*. Va con el **mismo valor** en Vercel y en
-   Render (en `abasto-api`; ya viene escrita en `infra/render.prueba.yaml` e `infra/render.yaml`): la web y la API la leen las
-   dos, y si una dice `si` y la otra `no`, la API rechaza lo que la web dejó pasar. Vacía vale `si` en producción.
+   Render (ya viene escrita en `infra/render.prueba.yaml`, `infra/render.yaml` e `infra/render.produccion.yaml`): la web y la
+   API la leen las dos, y si una dice `si` y la otra `no`, la API rechaza lo que la web dejó pasar. Vacía también vale `no`, y
+   `infra/produccion/revisar_entorno.py` acepta `si`, `no` o vacía.
 
    **No pongas** `ABASTO_VERSION` (la fija cada despliegue) ni `ABASTO_OAUTH_SIMULADO` (la web no arranca si la ve fuera de tu PC).
 3. *Project Settings → Functions → Function Region*: **Washington, D.C. (iad1)** (ya viene en `apps/web/vercel.json`).

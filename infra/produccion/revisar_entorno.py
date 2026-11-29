@@ -189,8 +189,8 @@ def problemas(servicio: str, entorno: Mapping[str, str]) -> list[str]:
     if servicio != "web":
         hallados += _problemas_ia(entorno)
     hallados += [f"{nombre} no va en producción: bórrala" for nombre in PROHIBIDAS if entorno.get(nombre, "").strip()]
-    if entorno.get("ABASTO_2FA_OBLIGATORIA", "").strip().lower() in {"no", "0", "false"}:
-        hallados.append("ABASTO_2FA_OBLIGATORIA no puede apagar la segunda clave en producción: déjala vacía")
+    if entorno.get("ABASTO_2FA_OBLIGATORIA", "").strip().lower() not in {"", "si", "no"}:
+        hallados.append("ABASTO_2FA_OBLIGATORIA debe valer si o no (vacía = no, segunda clave voluntaria)")
     for nombre in HTTPS:
         valor = entorno.get(nombre, "").strip()
         if valor and not _es_marcador(valor) and not valor.startswith("https://"):

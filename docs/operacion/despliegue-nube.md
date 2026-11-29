@@ -62,7 +62,7 @@ hay que escribir en cada panel cuando existan las cuentas. Ningún valor secreto
 | `ABASTO_CORREO_REMITENTE` | Igual que en la API |
 | `ABASTO_WEB_IP_CABECERA` | `x-forwarded-for` (Vercel la escribe con la IP del visitante) |
 | `ABASTO_IP_CLAVE_WEB` | La misma de la API |
-| `ABASTO_2FA_OBLIGATORIA` | `no` desde el 28-11-2026 (segunda clave voluntaria; el mismo valor en la API). Vacía = `si` en producción |
+| `ABASTO_2FA_OBLIGATORIA` | `no` desde el 28-11-2026 (segunda clave voluntaria; el mismo valor en la API). Vacía = `no` en todos los ambientes |
 | `NEXT_PUBLIC_SENTRY_DSN` | DSN del proyecto de la web |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Solo si se activa «Entrar con Google» |
 
