@@ -1887,3 +1887,68 @@ tbody th .sec {
     width: auto;
   }
 }
+
+/* La orden en borrador: cada campo de la línea con su rótulo. En escritorio el rótulo lo da la cabecera («Cantidad y motivo») y
+   queda solo para lectores de pantalla; en el celular se ve, porque la cabecera no está. */
+.tabla-apilable .campo-linea {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.rotulo-movil {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .tabla-apilable .campo-linea {
+    flex: 1 1 100%;
+  }
+
+  .rotulo-movil {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    color: var(--texto-2);
+    font-size: var(--tam-14);
+  }
+}
+
+/* «Anular esta OC» cerrado por defecto: el título hace de botón para abrirlo. */
+.anular-oc > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.anular-oc > summary::-webkit-details-marker {
+  display: none;
+}
+
+.anular-oc > summary h2 {
+  margin: 0;
+  font-size: var(--tam-18);
+}
+
+.anular-oc > summary h2::after {
+  content: " +";
+  color: var(--texto-2);
+}
+
+.anular-oc[open] > summary h2::after {
+  content: " −";
+}
+
+.anular-oc > summary:focus-visible {
+  outline: 3px solid var(--petroleo);
+  outline-offset: 2px;
+}

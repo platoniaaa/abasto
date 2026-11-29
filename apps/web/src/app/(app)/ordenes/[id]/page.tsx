@@ -184,6 +184,8 @@ export default async function Orden({ params, searchParams }: { params: Promise<
   const enviada = !["borrador", "por_aprobar", "aprobada"].includes(estado);
   const abierta = ABIERTAS.has(estado);
   const conSaldo = detalle.filter((l) => l.saldo > 0);
+  // La columna «Cambio» solo cuando alguna línea se apartó de lo sugerido: vacía no dice nada.
+  const hayCambios = detalle.some((l) => l.motivo_cambio);
   const rebote = avisoCorreoOc(estado, orden.correo_estado);
   const anulacion = opcionesDeAnulacion({
     estado,
@@ -325,13 +327,12 @@ export default async function Orden({ params, searchParams }: { params: Promise<
               <tr>
                 <th scope="col">Código</th>
                 <th scope="col">Descripción</th>
-                <th scope="col" className="num">Cantidad</th>
                 <th scope="col" className="num">Costo</th>
                 <th scope="col" className="num">Total</th>
                 {enviada && <th scope="col" className="num">Recibido</th>}
                 {enviada && <th scope="col" className="num">En camino</th>}
-                <th scope="col">Cambio</th>
-                {editable && <th scope="col">Editar</th>}
+                {hayCambios && <th scope="col">Cambio</th>}
+                <th scope="col">Cantidad y motivo</th>
               </tr>
             </thead>
             <tbody>
@@ -339,7 +340,6 @@ export default async function Orden({ params, searchParams }: { params: Promise<
                 <tr key={l.id}>
                   <td className="cod" data-etq="Código">{l.codigo}</td>
                   <td className="apilable-nombre">{l.descripcion}</td>
-                  <td className="num" data-etq="Cantidad">{num(l.cantidad)}</td>
                   <td className="num" data-etq="Costo">{clp(l.costo_unitario_clp)}</td>
                   <td className="num" data-etq="Total">{clp(l.monto_linea_clp)}</td>
                   {enviada && (
@@ -349,29 +349,40 @@ export default async function Orden({ params, searchParams }: { params: Promise<
                     </td>
                   )}
                   {enviada && <td className="num" data-etq="En camino">{num(l.saldo)}</td>}
-                  <td className={l.motivo_cambio ? undefined : "apilable-vacia"} data-etq="Cambio">{l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}</td>
-                  {editable && (
-                    <td className="apilable-editar">
-                      <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id, l.revision)}>
-                        <label className="oculto-visual" htmlFor={`cant-${l.id}`}>Cantidad de {l.codigo}</label>
-                        <input id={`cant-${l.id}`} name="cantidad" type="number" min={0} step="any" defaultValue={l.cantidad} />
-                        <label className="oculto-visual" htmlFor={`mot-${l.id}`}>Motivo del cambio de {l.codigo}</label>
-                        <input id={`mot-${l.id}`} name="motivo" type="text" maxLength={300} placeholder="Motivo si te apartas de lo sugerido" defaultValue={l.motivo_cambio ?? ""} />
-                        <button className="btn sec2 peq" type="submit">Guardar</button>
-                      </form>
-                      <form action={quitarLinea.bind(null, id, l.id, l.revision)}>
-                        <button className="btn fantasma peq" type="submit">Quitar</button>
-                      </form>
+                  {hayCambios && (
+                    <td className={l.motivo_cambio ? undefined : "apilable-vacia"} data-etq="Cambio">
+                      {l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}
                     </td>
                   )}
+                  <td className="apilable-editar">
+                    {/* Una sola cantidad (la que se edita). En el celular los rótulos se ven; en escritorio los da la cabecera. */}
+                    <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id, l.revision)}>
+                      <span className="campo-linea">
+                        <label className="rotulo-movil" htmlFor={`cant-${l.id}`}>
+                          Cantidad<span className="oculto-visual"> de {l.codigo}</span>
+                        </label>
+                        <input id={`cant-${l.id}`} name="cantidad" type="number" min={0} step="any" defaultValue={l.cantidad} />
+                      </span>
+                      <span className="campo-linea campo-linea--ancho">
+                        <label className="rotulo-movil" htmlFor={`mot-${l.id}`}>
+                          Motivo del cambio<span className="oculto-visual"> de {l.codigo}</span>
+                        </label>
+                        <input id={`mot-${l.id}`} name="motivo" type="text" maxLength={300} placeholder="Motivo del cambio" defaultValue={l.motivo_cambio ?? ""} />
+                      </span>
+                      <button className="btn sec2 peq" type="submit">Guardar</button>
+                    </form>
+                    <form action={quitarLinea.bind(null, id, l.id, l.revision)}>
+                      <button className="btn fantasma peq" type="submit">Quitar</button>
+                    </form>
+                  </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={4}>Total sin IVA</td>
+                <td colSpan={3}>Total sin IVA</td>
                 <td className="num">{clp(orden.monto_total_clp)}</td>
-                <td className="apilable-vacia" colSpan={(enviada ? 3 : 1) + (editable ? 1 : 0)} />
+                <td className="apilable-vacia" colSpan={(enviada ? 2 : 0) + (hayCambios ? 1 : 0) + 1} />
               </tr>
             </tfoot>
           </table>
@@ -440,8 +451,11 @@ export default async function Orden({ params, searchParams }: { params: Promise<
         </section>
       )}
       {anulacion.mostrar && (
-        <section className="tarjeta mt" aria-labelledby="t-anular">
-          <h2 id="t-anular">Anular esta OC</h2>
+        // Cerrado: lo destructivo no compite con «Aprobar». Se abre a propósito.
+        <details className="tarjeta mt anular-oc">
+          <summary>
+            <h2 id="t-anular">Anular esta OC</h2>
+          </summary>
           {anulacion.advertenciaEnviada ? (
             <p className="sec">Usa esto solo si el proveedor no tomará esta OC. Si ya llegó algo, registra la recepción.</p>
           ) : (
@@ -478,7 +492,7 @@ export default async function Orden({ params, searchParams }: { params: Promise<
             )}
             <button className="btn peligro mt" type="submit">Anular la OC</button>
           </form>
-        </section>
+        </details>
       )}
     </>
   );
