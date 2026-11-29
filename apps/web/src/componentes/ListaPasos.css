@@ -1,0 +1,186 @@
+/* Lista de pasos con su avance. Es una hoja de papel blanco sin borde ni sombra: sobre crema se lee como hoja y dentro de una
+   tarjeta blanca no dibuja una segunda tarjeta. El botón del paso siguiente usa el estilo de botón del sistema (`.boton`). */
+
+.lista-pasos {
+  padding: 1.25rem;
+  border-radius: var(--radio, 12px);
+  background: var(--blanco, #ffffff);
+  color: var(--texto, #12262e);
+  font-family: var(--fuente);
+}
+
+.lista-pasos__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.lista-pasos__titulo {
+  margin: 0;
+  font-family: var(--fuente-marca);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.lista-pasos__avance {
+  margin: 0;
+  font-family: var(--fuente-marca);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* La barra de avance: un tramo por paso, llenos los que ya están. */
+.lista-pasos__barra {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+}
+
+.lista-pasos__tramo {
+  flex: 1;
+  height: 0.5rem;
+  border-radius: 2px;
+  background: var(--crema-2, #efe8d8);
+}
+
+.lista-pasos__tramo--lleno {
+  background: var(--petroleo, #0e5a74);
+}
+
+.lista-pasos__lista {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Cada paso tiene una primera franja de 44 px, el alto de la zona de toque: ahí se alinean la marca, la primera línea del
+   título y la acción, tenga el paso una línea o cuatro. */
+.lista-pasos__paso {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border-top: 1px solid var(--borde, #d5dee2);
+}
+
+.lista-pasos__paso:first-child {
+  border-top-color: transparent;
+}
+
+/* El paso que sigue se resalta con el lavado ámbar; las líneas vecinas se retiran para que no lo corten. */
+.lista-pasos__paso--siguiente {
+  padding-block: 0.5rem;
+  border-top-color: transparent;
+  border-radius: var(--radio-s, 8px);
+  background: var(--ambar-suave, #fdf0cf);
+}
+
+/* El botón del paso siguiente se centra en su franja ámbar; los enlaces de los demás pasos siguen la línea del título. */
+.lista-pasos__paso--siguiente .lista-pasos__accion {
+  align-self: center;
+  text-align: center;
+}
+
+.lista-pasos__paso--siguiente + .lista-pasos__paso {
+  border-top-color: transparent;
+}
+
+.lista-pasos__marca {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-block: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.lista-pasos__paso--hecho .lista-pasos__marca {
+  background: var(--azul-suave, #e3f0f4);
+  color: var(--petroleo, #0e5a74);
+}
+
+.lista-pasos__paso--siguiente .lista-pasos__marca {
+  background: var(--petroleo, #0e5a74);
+  color: var(--blanco, #ffffff);
+}
+
+.lista-pasos__paso--pendiente .lista-pasos__marca {
+  border-color: var(--texto-2, #5b6b73);
+  color: var(--texto-2, #5b6b73);
+}
+
+.lista-pasos__texto {
+  min-width: 0;
+  padding-block: 0.625rem;
+}
+
+.lista-pasos__nombre {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.lista-pasos__paso--hecho .lista-pasos__nombre {
+  color: var(--texto-2, #5b6b73);
+  font-weight: 500;
+}
+
+.lista-pasos__detalle {
+  margin: 0.125rem 0 0;
+  color: var(--texto-2, #5b6b73);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.lista-pasos__enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--petroleo, #0e5a74);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.lista-pasos__enlace:hover {
+  color: var(--petroleo-oscuro, #0a465c);
+}
+
+/* En celular la acción baja a su propia línea, alineada con el texto; el botón del paso siguiente ocupa el ancho. */
+@media (max-width: 560px) {
+  .lista-pasos {
+    padding: 1rem;
+  }
+
+  .lista-pasos__paso {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-inline: 0.5rem;
+  }
+
+  .lista-pasos__texto:not(:last-child) {
+    padding-bottom: 0;
+  }
+
+  .lista-pasos__accion {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .lista-pasos__paso--siguiente .lista-pasos__accion {
+    justify-self: stretch;
+    margin-block: 0.5rem;
+  }
+}

@@ -1,0 +1,36 @@
+/* El avatar de Abastín. El círculo es azul suave sobre papel; una superficie oscura lo cambia con `--abastin-fondo`. */
+
+.abastin {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--abastin-fondo, var(--azul-suave, #e3f0f4));
+  vertical-align: middle;
+}
+
+/* La imagen trae aire alrededor del símbolo: se agranda un poco desde su centro y el círculo recorta lo que sobra, para que
+   el carrito se reconozca también en el tamaño chico. */
+.abastin img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scale(1.16);
+}
+
+.abastin--s {
+  width: 2rem;
+  height: 2rem;
+}
+
+.abastin--m {
+  width: 3rem;
+  height: 3rem;
+}
+
+.abastin--l {
+  width: 4.5rem;
+  height: 4.5rem;
+}

@@ -1,0 +1,41 @@
+/* El contenido del panel del alta. No pinta fondo: el petróleo-noche y el texto crema los pone `MarcoAlta`. Lo que lleva la
+   clase `marco-alta__extra` se esconde en celular, donde el panel queda compacto. */
+
+.panel-beneficios {
+  display: flex;
+  flex-direction: column;
+  gap: 2.25rem;
+}
+
+/* La etiqueta «Ejemplo» sobresale del borde de la tarjeta: se le deja su lugar. */
+.panel-beneficios__ejemplo {
+  padding-top: 0.25rem;
+}
+
+.panel-beneficios__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  font-family: var(--fuente);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.4;
+  list-style: none;
+}
+
+.panel-beneficios__beneficio {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.panel-beneficios__beneficio svg {
+  flex: none;
+}
+
+/* El texto baja 1 px para quedar centrado con su ícono de 24 px. */
+.panel-beneficios__beneficio span {
+  padding-top: 0.0625rem;
+}

@@ -1,0 +1,120 @@
+/* Los pasos del alta sobre un riel, como las etiquetas en el fleje de una góndola: el paso actual lleva el lavado ámbar, los
+   hechos un visto y el riel se pinta hasta donde va la persona. */
+
+.pasos-alta {
+  /* La lista mide su propio ancho: cuando no caben los tres nombres, solo el paso actual muestra el suyo. */
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 28rem;
+  margin: 0;
+  padding: 0;
+  font-family: var(--fuente);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  list-style: none;
+}
+
+.pasos-alta__paso {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--texto-2, #5b6b73);
+  font-weight: 500;
+}
+
+/* El tramo de riel que llega a cada paso. El primero no tiene. */
+.pasos-alta__paso::before {
+  content: "";
+  flex: 1 1 0.75rem;
+  min-width: 0.5rem;
+  height: 2px;
+  margin: 0 0.25rem;
+  border-radius: 1px;
+  background: var(--borde, #d5dee2);
+}
+
+.pasos-alta__paso--hecho::before,
+.pasos-alta__paso--actual::before {
+  background: var(--petroleo, #0e5a74);
+}
+
+.pasos-alta__paso:first-child::before {
+  display: none;
+}
+
+.pasos-alta__paso:not(:first-child) {
+  flex: 1 1 auto;
+}
+
+.pasos-alta__ficha {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.25rem;
+  border-radius: var(--radio-s, 8px);
+}
+
+.pasos-alta__marca {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--texto-2, #5b6b73);
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Si aun así faltara ancho (una letra más ancha, un texto agrandado), el nombre se recorta antes que desbordar la pantalla. */
+.pasos-alta__rotulo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pasos-alta__paso--hecho {
+  color: var(--texto, #12262e);
+}
+
+.pasos-alta__paso--hecho .pasos-alta__marca {
+  border-color: transparent;
+  background: var(--azul-suave, #e3f0f4);
+  color: var(--petroleo, #0e5a74);
+}
+
+.pasos-alta__paso--actual {
+  color: var(--texto, #12262e);
+  font-weight: 700;
+}
+
+.pasos-alta__paso--actual .pasos-alta__ficha {
+  padding-right: 0.75rem;
+  background: var(--ambar-suave, #fdf0cf);
+}
+
+.pasos-alta__paso--actual .pasos-alta__marca {
+  border-color: transparent;
+  background: var(--petroleo, #0e5a74);
+  color: var(--blanco, #ffffff);
+}
+
+/* Con poco ancho solo el paso actual muestra su nombre; los demás lo conservan para el lector de pantalla. */
+@container (max-width: 21.5rem) {
+  .pasos-alta__paso:not(.pasos-alta__paso--actual) .pasos-alta__rotulo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+}

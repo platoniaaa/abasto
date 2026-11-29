@@ -1,0 +1,37 @@
+/* Etiqueta de góndola: píldora de esquinas poco redondeadas con el agujerito del fleje a la izquierda. El ámbar va siempre
+   como relleno con texto oscuro encima, nunca como texto ni como borde. */
+
+.etiqueta {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 1.75rem;
+  padding: 0.1875rem 0.625rem 0.1875rem 1.5rem;
+  border-radius: 5px;
+  font-family: var(--fuente);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.25;
+  text-align: left;
+  vertical-align: middle;
+  /* El agujerito es de verdad: deja ver lo que haya detrás, sea papel o petróleo. */
+  -webkit-mask-image: radial-gradient(circle at 0.75rem 50%, transparent 0.17rem, #000 0.215rem);
+  mask-image: radial-gradient(circle at 0.75rem 50%, transparent 0.17rem, #000 0.215rem);
+}
+
+.etiqueta--ambar {
+  background: var(--ambar, #f2b134);
+  color: var(--texto, #12262e);
+}
+
+.etiqueta--petroleo {
+  background: var(--petroleo, #0e5a74);
+  color: var(--blanco, #ffffff);
+}
+
+.etiqueta--neutra {
+  background: var(--crema-2, #efe8d8);
+  color: var(--texto, #12262e);
+}
