@@ -9,8 +9,9 @@ import { sesionActual } from "../lib/auth/sesion";
 import type { Precios } from "../lib/planes";
 
 export const metadata: Metadata = {
-  title: "Abasto · Tu comprador digital",
-  description: "Abasto, tu comprador digital: calcula qué comprar, cuánto y cuándo con tus ventas, tu stock y tus proveedores, y Abastín arma el pedido y te pide aprobación (con Premium, también lo envía). Gratis para siempre, sin medio de pago.",
+  title: "Abasto, tu comprador digital",
+  description:
+    "Abasto te dice qué comprar esta semana: calcula con tus ventas y tu stock qué pedir, cuánto y cuándo, y deja cada pedido armado. Gratis para siempre, sin tarjeta.",
 };
 
 /** "/": con sesión sigue llevando a la app, como antes; sin sesión muestra la portada pública. */

@@ -1,7 +1,7 @@
-// Los planes que muestra la portada (decisión del fundador del 25-11-2026): Gratis para siempre, con límites suaves, y dos
-// planes de pago con precio visible en UF + IVA. Los precios salen de `GET /api/v1/precios` (clave `precios_planes` de
-// `configuracion_plataforma`, que el fundador edita en el panel). La API manda con los límites. «1 sucursal» queda en la
-// base sin ofrecerse. TODO(definitiva): volver a ofrecer «1 sucursal» si el fundador lo decide.
+// Los planes que muestra la portada (decisión del fundador del 25-11-2026): Gratis para siempre, con límites suaves, y dos planes de
+// pago con precio visible en UF + IVA. Son tres y nada más: nunca se ofrece una prueba de Premium por días. Los precios salen de
+// `GET /api/v1/precios` (clave `precios_planes` de `configuracion_plataforma`, que el fundador edita en el panel). La API manda con
+// los límites. «1 sucursal» queda en la base sin ofrecerse. TODO(definitiva): volver a ofrecer «1 sucursal» si el fundador lo decide.
 // TODO(definitiva): leerlos del catálogo `plan` vigente (00 §5.1) a través de la API, en vez de repetirlos aquí.
 
 export type CodigoPlan = "una_sucursal" | "pago" | "corporativo";
@@ -18,10 +18,18 @@ export type PlanPublico = {
 export const GRATIS = {
   titulo: "Gratis para siempre",
   detalle: "1 sucursal, 2 usuarios, 5.000 productos, 10 proveedores. Sin tarjeta y sin fecha de término.",
+  /** Lo que ya trae Gratis, en palabras del dueño. Enviar el pedido al proveedor es de Premium: aquí lo envía la persona. */
+  incluye: [
+    "Qué comprar, cuánto y cuándo, con el porqué de cada número",
+    "El semáforo de tu stock: qué se te acaba y qué te sobra",
+    "Abastín arma el pedido de cada proveedor; tú lo apruebas y lo envías",
+    "Tus órdenes de compra, desde el borrador hasta que llega el pedido",
+  ],
   accion: { texto: "Crear cuenta gratis", href: "/registro" },
 } as const;
 
-/** Lo que Premium agrega a Gratis: lo que necesita integraciones o WhatsApp. */
+/** Lo que Premium agrega a Gratis: lo que necesita integraciones o WhatsApp. Lo muestra `/plan`; la portada lo dice punto por
+ * punto en `PLANES` y sin nombrar sistemas de venta: esa conexión se coordina en la puesta en marcha y no se promete como lista. */
 export const PREMIUM_AGREGA =
   "Abastín envía tus pedidos al proveedor, WhatsApp, avisos por correo y WhatsApp, conexión con Bsale y Defontana, y sin tope de proveedores, cargas, mensajes ni historial.";
 
@@ -34,13 +42,16 @@ export const PLANES: readonly PlanPublico[] = [
   {
     codigo: "pago",
     nombre: "Premium",
-    resumen: "Para la pyme con varias sucursales y una bodega que las abastece.",
+    resumen: "El siguiente paso: Abastín envía tus pedidos al proveedor y te pide el «dale» por WhatsApp.",
     incluye: [
-      "Hasta 16 sucursales, con bodega central y traslados entre ellas",
-      "Integración con tu sistema de ventas y stock en la puesta en marcha",
+      "Todo lo de Gratis",
+      "Abastín envía tus pedidos al proveedor",
       "Aprobaciones por WhatsApp o Teams",
-      "30 usuarios · hasta 50.000 productos",
-      PREMIUM_AGREGA,
+      "Avisos por correo y WhatsApp",
+      "Hasta 16 sucursales, con bodega central y traslados entre ellas",
+      "30 usuarios y hasta 50.000 productos",
+      "Sin tope de proveedores, cargas, mensajes ni historial",
+      "Conexión con tu sistema de ventas y stock, coordinada en la puesta en marcha",
     ],
     accion: { texto: "Contratar", href: "/registro?plan=pago" },
   },
@@ -70,11 +81,12 @@ export type Precios = { moneda: "UF"; iva_incluido: boolean; planes: Partial<Rec
 
 const uf = (n: number) => `${n.toLocaleString("es-CL", { maximumFractionDigits: 2 })} UF`;
 
-/** «2 UF/mes + IVA» y su detalle («sin instalación», «+ 1 UF por sucursal adicional · …»). Sin precios: el texto anterior. */
-export function textoPrecio(precios: Precios | null | undefined, codigo: CodigoPlan): { precio: string; detalle: string } {
+/** «2 UF/mes + IVA» y cada parte de su detalle por separado («+ 1 UF por sucursal adicional», «sin instalación»…). La portada
+ * pone cada parte en su línea. Sin precios: el texto anterior. */
+export function partesPrecio(precios: Precios | null | undefined, codigo: CodigoPlan): { precio: string; partes: string[] } {
   const p = precios?.planes[codigo];
-  if (!p) return { precio: "Precio en UF", detalle: "consulta el valor vigente" };
-  if (p.mensual_uf === null) return { precio: "A conversar", detalle: "te armamos una propuesta" };
+  if (!p) return { precio: "Precio en UF", partes: ["consulta el valor vigente"] };
+  if (p.mensual_uf === null) return { precio: "A conversar", partes: ["te armamos una propuesta"] };
   const iva = precios.iva_incluido ? "" : " + IVA";
   const partes: string[] = [];
   if (p.sucursal_adicional_uf) partes.push(`+ ${uf(p.sucursal_adicional_uf)} por sucursal adicional`);
@@ -83,7 +95,13 @@ export function textoPrecio(precios: Precios | null | undefined, codigo: CodigoP
   } else {
     partes.push("sin instalación");
   }
-  return { precio: `${uf(p.mensual_uf)}/mes${iva}`, detalle: partes.join(" · ") };
+  return { precio: `${uf(p.mensual_uf)}/mes${iva}`, partes };
+}
+
+/** El precio con su detalle en una sola línea («+ 1 UF por sucursal adicional · …»), como lo muestra `/plan`. */
+export function textoPrecio(precios: Precios | null | undefined, codigo: CodigoPlan): { precio: string; detalle: string } {
+  const { precio, partes } = partesPrecio(precios, codigo);
+  return { precio, detalle: partes.join(" · ") };
 }
 
 export const NOMBRE_PLAN: Record<string, string> = {
