@@ -73,7 +73,7 @@ export default async function Perfil({ searchParams }: { searchParams: Promise<{
       {push.ok && <NotificacionesPush disponible={push.datos.disponible} simulada={push.datos.simulada} clavePublica={push.datos.clave_publica} />}
       <form className="tarjeta mt" action={guardar}>
         <h2>Correos opcionales</h2>
-        <p className="sec">Los correos de tu cuenta, seguridad, pagos, prueba y órdenes siempre llegan.</p>
+        <p className="sec">Los correos de tu cuenta, seguridad, pagos y órdenes siempre llegan.</p>
         {r.ok ? (
           r.datos.categorias.map((c) => (
             <div className="campo" key={c.codigo}>

@@ -10,7 +10,7 @@ import { llamarApi } from "../../../lib/api";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { AVISO_PILOTO_PLAN, mensajeContratado } from "../../../lib/piloto";
 import type { Cupo } from "../../../lib/entrada";
-import { type CodigoPlan, NOMBRE_PLAN, PREMIUM_AGREGA, type Precios, textoPrecio } from "../../../lib/planes";
+import { type CodigoPlan, GRATIS, NOMBRE_PLAN, PLANES, PREMIUM_AGREGA, type Precios, textoPrecio } from "../../../lib/planes";
 import { ALCANCE, ESTADO_ACCESO, fecha, fechaHora } from "../../../lib/plataforma";
 import { type CobroMensual, SeccionCobro } from "../../../componentes/plan/Cobro";
 
@@ -121,6 +121,25 @@ const CUPOS: Record<Cupo["clave"], string> = {
   historial_meses: "Meses de historial",
 };
 
+/** «3 de 10», o, si ya tiene más de lo que el plan muestra (por ejemplo 5 meses de historial con tope de 3), «Ves 3 de tus 5». */
+function textoCupo(c: Pick<Cupo, "limite" | "usado">): string {
+  const usado = c.usado.toLocaleString("es-CL");
+  if (c.limite === null) return `${usado} (sin límite)`;
+  const limite = c.limite.toLocaleString("es-CL");
+  return c.usado > c.limite ? `Ves ${limite} de tus ${usado}` : `${usado} de ${limite}`;
+}
+
+/** Lo que incluye cada plan de pago: lo mismo que dice la portada (`PLANES`), para no prometer dos cosas distintas. Un plan que la
+ * portada no conoce se describe con sus límites. */
+function incluyeDe(x: PlanElegible): string[] {
+  const publico = PLANES.find((p) => p.codigo === x.codigo);
+  if (publico) return publico.incluye;
+  return [
+    x.limite_sucursales === 1 ? "1 sucursal" : `Hasta ${x.limite_sucursales} sucursales`,
+    `${x.limite_usuarios} usuarios y hasta ${x.limite_productos.toLocaleString("es-CL")} productos`,
+  ];
+}
+
 /** "Plan y uso" con la solicitud de Pago (01 RF-PLAT-065, 070, 071) y "Seguridad › Acceso de soporte" (RF-PLAT-090). */
 export default async function PlanYSoporte({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { ok, error } = await searchParams;
@@ -136,8 +155,15 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
         <div>
           <h1>Plan y soporte</h1>
           <p className="sec sin-margen">
-            Tu plan es <strong>{NOMBRE_PLAN[plan.codigo_asignado ?? ""] ?? plan.codigo_asignado}</strong>
-            {["gratis", "prueba"].includes(plan.codigo_asignado ?? "") ? ": gratis para siempre, sin fecha de término." : "."}
+            {["gratis", "prueba"].includes(plan.codigo_asignado ?? "") ? (
+              <>
+                Tu plan es <strong>{GRATIS.titulo}</strong>: sin tarjeta y sin fecha de término.
+              </>
+            ) : (
+              <>
+                Tu plan es <strong>{NOMBRE_PLAN[plan.codigo_asignado ?? ""] ?? plan.codigo_asignado}</strong>.
+              </>
+            )}
             {plan.por_integracion && ` Estamos configurando tu cuenta: ya tienes las funciones de ${NOMBRE_PLAN[plan.plan_codigo] ?? plan.plan_codigo}.`}
           </p>
         </div>
@@ -159,9 +185,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
             <Fragment key={c.clave}>
               <dt>{CUPOS[c.clave]}</dt>
               <dd>
-                <span className={c.alcanzado ? "cupo-uso tope" : "cupo-uso"}>
-                  {c.limite === null ? `${c.usado.toLocaleString("es-CL")} (sin límite)` : `${c.usado.toLocaleString("es-CL")} de ${c.limite.toLocaleString("es-CL")}`}
-                </span>
+                <span className={c.alcanzado ? "cupo-uso tope" : "cupo-uso"}>{textoCupo(c)}</span>
                 {c.alcanzado && c.texto && <span className="sec cupo-texto">{c.texto}</span>}
               </dd>
             </Fragment>
@@ -231,14 +255,9 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
                     <span className="opcion-plan__precio">{precio.precio}</span>
                     <span className="sec opcion-plan__detalle">{precio.detalle}</span>
                     <ul className="opcion-plan__lista">
-                      <li>{x.limite_sucursales === 1 ? "1 sucursal" : `Hasta ${x.limite_sucursales} sucursales`}</li>
-                      <li>
-                        {x.limite_usuarios} usuarios y hasta {x.limite_productos.toLocaleString("es-CL")} productos
-                      </li>
-                      {x.red_multisucursal && <li>Bodega central y traslados</li>}
-                      {x.canales_mensajeria && <li>Aprobaciones por WhatsApp o Teams</li>}
-                      {x.red_multisucursal && <li>Conexión con tu sistema de ventas, coordinada en la puesta en marcha</li>}
-                      {x.conectores && <li>Carga de pedidos en los portales B2B de tus proveedores (se coordina en la puesta en marcha)</li>}
+                      {incluyeDe(x).map((linea) => (
+                        <li key={linea}>{linea}</li>
+                      ))}
                     </ul>
                   </label>
                 );

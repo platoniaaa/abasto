@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { AvisoInvitacion } from "../../../componentes/acceso/AvisoInvitacion";
 import { llamarApi } from "../../../lib/api";
@@ -10,20 +11,31 @@ import { PasoWhatsapp } from "../abastin/PasoWhatsapp";
 import { AbastinPropone } from "../abastin/Resumen";
 import { IconoSemaforo } from "../IconoSemaforo";
 import { hora24 } from "../../../lib/formato";
-import { type Tablero, TEXTO_SALUD, fecha } from "../tablero";
+import { type Tablero, TEXTO_SALUD, fecha, motivoSalud } from "../tablero";
 
 import { PrimerosPasos } from "./PrimerosPasos";
 import { CompraSemana, SemaforoStock, TusDatos } from "./Resumen";
 
 export const metadata: Metadata = { title: "Inicio" };
 
+/** El estado de los datos: al día, o el motivo concreto con el enlace para arreglarlo (la carga de planillas). */
 function Insignia({ tablero }: { tablero: Tablero }) {
   const color = tablero.salud.color;
+  const motivo = motivoSalud(tablero.salud);
+  const icono = <IconoSemaforo color={color === "amarillo" ? "ambar" : color} />;
+  if (!motivo) {
+    return (
+      <span className={`chip ${color}`}>
+        {icono}
+        {TEXTO_SALUD[color]}
+      </span>
+    );
+  }
   return (
-    <span className={`chip ${color}`} title="Insignia de salud de datos">
-      <IconoSemaforo color={color === "amarillo" ? "ambar" : color} />
-      {TEXTO_SALUD[color]}
-    </span>
+    <Link className={`chip chip--enlace ${color}`} href="/datos">
+      {icono}
+      {motivo.texto}
+    </Link>
   );
 }
 

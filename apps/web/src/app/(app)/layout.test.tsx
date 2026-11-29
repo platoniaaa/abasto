@@ -25,8 +25,8 @@ import LayoutFlujo from "./layout";
 
 // El armazón recibe por separado quién es, su rol y la insignia del plan: los presenta sin unirlos con puntos medios.
 it.each([
-  ["gratis", "Gratis"],
-  ["prueba", "Gratis"],
+  ["gratis", "Gratis para siempre"],
+  ["prueba", "Gratis para siempre"],
   ["pago", "Plan Premium"],
 ])("el encabezado con el plan %s presenta a Ana como Comprador y su insignia dice «%s»", async (codigo, insignia) => {
   plan.codigo = codigo;

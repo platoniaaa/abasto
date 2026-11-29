@@ -899,6 +899,25 @@ td.num {
   color: var(--texto-2);
 }
 
+/* Una insignia que lleva a arreglar lo que dice (la salud de los datos en Inicio): se toca, así que tiene zona de toque y foco. */
+.chip--enlace {
+  min-height: 44px;
+  white-space: normal;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.chip--enlace:focus-visible {
+  outline: 3px solid var(--petroleo);
+  outline-offset: 2px;
+}
+
+/* La fila que hace que los datos no estén al día (Indicadores › Salud de tus datos). */
+.fila-dato--causa > :last-child {
+  color: var(--error);
+  font-weight: 700;
+}
+
 .contador {
   display: inline-block;
   min-width: 1.5rem;

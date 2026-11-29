@@ -136,6 +136,14 @@ describe("Inicio con cálculo", () => {
     expect(secciones.slice(0, 2)).toEqual(["t-comprar", "t-sem"]);
   });
 
+  it("con los datos atrasados, la insignia dice qué falla y lleva a Cargas (sin jerga en un title)", async () => {
+    const { html, doc } = await dibujar({ ...CON_CALCULO, salud: { color: "rojo", dias_sin_stock: 8, negativos: 0, total: 120, fraccion_negativos: 0 } });
+    const insignia = doc.querySelector("a.chip.rojo");
+    expect(insignia?.getAttribute("href")).toBe("/datos");
+    expect(insignia?.textContent).toBe("Tu stock tiene 8 días: sube el de hoy");
+    expect(html).not.toContain("Insignia de salud");
+  });
+
   it("el semáforo dice qué está por quebrarse y qué sobra, sin flechas ni puntos medios", async () => {
     const { html, doc } = await dibujar(CON_CALCULO);
     const luces = [...doc.querySelectorAll(".luz")].map((l) => [l.querySelector(".n")?.textContent, l.querySelector("strong")?.textContent]);
