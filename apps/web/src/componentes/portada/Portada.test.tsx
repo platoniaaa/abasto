@@ -19,7 +19,9 @@ test("la portada lleva a entrar y a crear cuenta desde la cabecera", () => {
 test("el héroe dice en un titular qué hace Abasto y su botón principal crea la cuenta gratis", () => {
   expect(cuantas(/<h1[ >]/g)).toBe(1);
   expect(html).toContain('<h1 id="pt-titulo">Abasto te dice qué comprar esta semana.</h1>');
-  expect(texto).toContain("Tu comprador digital calcula con tus ventas y tu stock qué pedir, cuánto y cuándo");
+  // «Abasto calcula, Abastín conversa»: la bajada dice quién hace qué y presenta a Abastín antes de que aparezca su globo.
+  expect(texto).toContain("Calcula qué pedir, cuánto y cuándo con tus ventas y tu stock. Abastín, tu comprador digital, arma cada pedido y tú das el «dale».");
+  expect(texto).not.toContain("Tu comprador digital calcula");
   const principal = html.match(/<a [^>]*pt-btn--ambar[^>]*>([^<]*)<\/a>/);
   expect(principal?.[0]).toContain('href="/registro"');
   expect(principal?.[1]).toBe("Crear cuenta gratis");

@@ -156,7 +156,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
             <div className="pt-heroe__texto">
               <h1 id="pt-titulo">Abasto te dice qué comprar esta semana.</h1>
               <p className="pt-heroe__bajada">
-                Tu comprador digital calcula con tus ventas y tu stock qué pedir, cuánto y cuándo, y te deja cada pedido armado. Tú das el «dale».
+                Calcula qué pedir, cuánto y cuándo con tus ventas y tu stock. Abastín, tu comprador digital, arma cada pedido y tú das el «dale».
               </p>
               <div className="pt-acciones">
                 <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--ambar">

@@ -41,8 +41,10 @@
   font-family: var(--fuente-marca);
 }
 
+/* Los párrafos no dejan una palabra sola en la última línea (donde el navegador lo sabe hacer). */
 :where(.pt) p {
   margin: 0;
+  text-wrap: pretty;
 }
 
 .pt-seccion {
@@ -361,12 +363,13 @@
   container-type: inline-size;
 }
 
-/* El titular va en dos líneas: su tamaño sigue el ancho de la columna (cqi), con vw de respaldo. La línea más larga
-   mide unos 10,4 em, así que con 8,8 cqi ocupa el 92 % de la columna y deja holgura para otra tipografía. */
+/* El titular va en dos líneas a todo ancho, también a 320 px: su tamaño sigue el ancho de la columna (cqi), con vw de
+   respaldo. La línea más larga mide unos 10,4 em (medido con Bricolage Grotesque y con la tipografía de respaldo), así
+   que con 8,8 cqi ocupa el 92 % de la columna. El piso de 24 px es lo que cabe en dos líneas en el teléfono más angosto. */
 .pt-heroe h1 {
   color: var(--blanco);
-  font-size: clamp(1.75rem, 0.75rem + 3.6vw, 3.25rem);
-  font-size: clamp(1.75rem, 8.8cqi, 4rem);
+  font-size: clamp(1.5rem, 0.75rem + 3.6vw, 3.25rem);
+  font-size: clamp(1.5rem, 8.8cqi, 4rem);
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.02em;
@@ -1222,13 +1225,22 @@
 }
 
 @media (min-width: 720px) {
-  /* Gratis ocupa todo el ancho, con lo que trae a la derecha; debajo van los dos planes de pago, el siguiente paso. */
-  .pt-planes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
+  /* Gratis ocupa todo el ancho, con lo que trae a la derecha; debajo van los dos planes de pago, el siguiente paso.
+     En tableta van uno bajo el otro: lado a lado, Corporativo quedaría medio vacío junto a la lista larga de Premium. */
   .pt-plan {
     padding: 1.75rem;
+  }
+
+  /* Premium trae más: su lista baja en dos columnas, sin huecos entre filas. */
+  .pt-plan--pago .pt-plan__incluye {
+    display: block;
+    columns: 2;
+    column-gap: 2rem;
+  }
+
+  .pt-plan--pago .pt-plan__incluye li {
+    break-inside: avoid;
+    margin-bottom: 0.6rem;
   }
 
   .pt-plan--gratis {
@@ -1330,18 +1342,6 @@
 
   .pt-planes {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  }
-
-  /* Premium trae más: su lista baja en dos columnas, sin huecos entre filas. */
-  .pt-plan--pago .pt-plan__incluye {
-    display: block;
-    columns: 2;
-    column-gap: 2rem;
-  }
-
-  .pt-plan--pago .pt-plan__incluye li {
-    break-inside: avoid;
-    margin-bottom: 0.6rem;
   }
 }
 
