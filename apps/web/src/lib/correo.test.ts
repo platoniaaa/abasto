@@ -36,13 +36,16 @@ test("RF-PLAT-114.CA1 · la verificación del correo se escribe en el buzón con
   expect(archivos).toHaveLength(2);
   expect(Object.keys(registro)).toEqual(["v", "id", "creado_en", "pieza", "tipo", "destinatario", "remitente", "asunto", "enlaces", "referencia", "archivo"]);
   expect(registro).toMatchObject({
-    v: 1, pieza: "web", tipo: "verificacion", destinatario: "ana@abasto.test", asunto: "Confirma tu correo en Abasto", enlaces: [ENLACE],
+    v: 1, pieza: "web", tipo: "verificacion", destinatario: "ana@abasto.test", asunto: "Confirma tu correo y te mostramos qué comprar esta semana", enlaces: [ENLACE],
     referencia: { entidad: null, entidad_id: null, empresa_id: null }, archivo: json.replace(/\.json$/, ".eml"),
   });
   expect(resultado).toEqual({ estado: "enviado", proveedorMensajeId: `buzon-${registro.id}` });
   const eml = await readFile(join(carpeta, registro.archivo), "utf8");
   expect(eml).toMatch(/^To: ana@abasto\.test\r?$/m);
-  expect(eml).toMatch(/^Subject: Confirma tu correo en Abasto\r?$/m);
+  // El asunto lleva tildes: sale en palabras codificadas (RFC 2047) que, juntas, dicen lo mismo.
+  const asunto = /^Subject: (.+(?:\r?\n[ \t].+)*)/m.exec(eml)![1];
+  const decodificado = [...asunto.matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/gi)].map((m) => Buffer.from(m[1], "base64").toString("utf8")).join("");
+  expect(decodificado).toBe("Confirma tu correo y te mostramos qué comprar esta semana");
   const cuerpos = [...eml.matchAll(/Content-Transfer-Encoding: base64\r?\n\r?\n([A-Za-z0-9+/=\r\n]+)/g)].map((m) => Buffer.from(m[1].replace(/\s/g, ""), "base64").toString("utf8"));
   expect(cuerpos).toHaveLength(2);
   expect(cuerpos.every((c) => c.includes(ENLACE))).toBe(true);
@@ -58,7 +61,7 @@ test("RF-PLAT-114.CA2 · las plantillas de cuenta salen en español con tuteo", 
     expect(Object.values(datos).every((v) => texto.includes(v))).toBe(true);
     expect(texto).not.toMatch(/\b(usted|ustedes)\b/i);
   }
-  expect(renderizarPlantilla("verificacion", { nombre: "Ana", enlace: ENLACE, vigencia: "24 horas" }).asunto).toBe("Confirma tu correo en Abasto");
+  expect(renderizarPlantilla("verificacion", { nombre: "Ana", enlace: ENLACE, vigencia: "24 horas" }).asunto).toBe("Confirma tu correo y te mostramos qué comprar esta semana");
 });
 
 test("RF-ARQ-001.CA5 · la web lee solo su clave de correo y no tiene las de Claude ni las del almacenamiento", () => {
