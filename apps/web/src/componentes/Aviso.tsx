@@ -15,7 +15,10 @@ export interface PropiedadesAviso {
   children: ReactNode;
 }
 
-/** Aviso en palabras: el error se anuncia como alerta; el resto, como estado. El color nunca va solo (D36). */
+/**
+ * Aviso en palabras: el error se anuncia como alerta; el resto, como estado. El color nunca va solo (D36): cada variante
+ * lleva su prefijo para el lector de pantalla y su ícono, que dibuja la hoja de estilos sobre `.aviso__icono`.
+ */
 export function Aviso({ variante = "info", titulo, children }: PropiedadesAviso) {
   return (
     <div className={`aviso aviso--${variante}`} role={variante === "error" ? "alert" : "status"}>

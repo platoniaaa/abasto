@@ -12,11 +12,9 @@ vi.mock("../../lib/api", () => ({
     ruta === "/api/v1/sesion" ? { ok: true, datos: { empresa_activa: { id: "e1", nombre_fantasia: "Los Aromos", rol: "comprador", plan_codigo: plan.codigo, cupos: plan.cupos } } } : { ok: false, estado: 404, error: { codigo: "X", mensaje: "x" } },
 }));
 vi.mock("./MarcoFlujo", () => ({
-  TRAZO_PLAN: "",
-  TRAZO_TRASLADOS: "",
-  MarcoFlujo: ({ detalle, aviso }: { detalle: string; aviso: ReactNode }) => (
+  MarcoFlujo: ({ persona, cargo, insignia, aviso }: { persona: string; cargo: string; insignia: string; aviso: ReactNode }) => (
     <>
-      <p>{detalle}</p>
+      <p data-persona={persona} data-cargo={cargo} data-insignia={insignia} />
       {aviso}
     </>
   ),
@@ -25,15 +23,16 @@ vi.mock("./soporte", () => ({ salirDeSoporte: vi.fn() }));
 
 import LayoutFlujo from "./layout";
 
+// El armazón recibe por separado quién es, su rol y la insignia del plan: los presenta sin unirlos con puntos medios.
 it.each([
-  ["gratis", "Ana · Comprador · Gratis"],
-  ["prueba", "Ana · Comprador · Gratis"],
-  ["pago", "Ana · Comprador · Plan Premium"],
-])("el encabezado con el plan %s dice «%s»", async (codigo, detalle) => {
+  ["gratis", "Gratis"],
+  ["prueba", "Gratis"],
+  ["pago", "Plan Premium"],
+])("el encabezado con el plan %s presenta a Ana como Comprador y su insignia dice «%s»", async (codigo, insignia) => {
   plan.codigo = codigo;
   plan.cupos = [];
   const html = renderToStaticMarkup(await LayoutFlujo({ children: null }));
-  expect(html).toContain(detalle);
+  expect(html).toContain(`<p data-persona="Ana" data-cargo="Comprador" data-insignia="${insignia}"></p>`);
   expect(html).not.toMatch(/prueba/i);
 });
 

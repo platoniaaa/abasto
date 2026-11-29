@@ -12,7 +12,7 @@ import { sesionActual } from "../../lib/auth/sesion";
 import { MAXIMO_CONTADOR } from "../../lib/avisos";
 import { type Cupo, RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../lib/entrada";
 import { type Actor, puede } from "../../lib/permisos";
-import { type Enlace, MarcoFlujo, TRAZO_PLAN, TRAZO_TRASLADOS } from "./MarcoFlujo";
+import { type Enlace, MarcoFlujo } from "./MarcoFlujo";
 import type { Uso } from "./PanelAbastin";
 import { NOMBRE_PLAN } from "../../lib/planes";
 import { salirDeSoporte } from "./soporte";
@@ -33,11 +33,11 @@ async function marcoDeSoporte(children: ReactNode, nombre: string) {
   if (!s.ok) redirect(`/plataforma/soporte-terminado?mensaje=${encodeURIComponent(s.error.mensaje)}`);
   const d = s.datos;
   const alcance = d.alcance === "lectura" ? "Solo ver" : "Ver y cambiar";
-  const extras: Enlace[] = d.plan_codigo === "pago" ? [{ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS }] : [];
+  const extras: Enlace[] = d.plan_codigo === "pago" ? [{ ruta: "/traslados", texto: "Traslados", icono: "traslados" }] : [];
   const franja = (
     <div className="franja-soporte" role="status">
       <span>
-        <strong>Modo soporte en {d.nombre_fantasia}</strong> · {alcance} · vence el {fecha(d.vence_en)}
+        <strong>Modo soporte en {d.nombre_fantasia}.</strong> {alcance}, vence el {fecha(d.vence_en)}.
       </span>
       <form action={salirDeSoporte.bind(null, d.empresa_id)}>
         <button className="btn sec2 peq" type="submit">
@@ -47,7 +47,7 @@ async function marcoDeSoporte(children: ReactNode, nombre: string) {
     </div>
   );
   return (
-    <MarcoFlujo empresa={d.nombre_fantasia} detalle={`${nombre} · Equipo de Abasto · ${alcance}`} avisoAbastin={null} extras={extras} soporte={franja}>
+    <MarcoFlujo empresa={d.nombre_fantasia} persona={nombre} cargo="Equipo de Abasto" insignia={alcance} avisoAbastin={null} extras={extras} soporte={franja}>
       {children}
     </MarcoFlujo>
   );
@@ -103,8 +103,8 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   const noLeidos = await llamarApi<{ datos: unknown[] }>(`/api/v1/notificaciones?no_leidas=true&limite=${MAXIMO_CONTADOR + 1}`);
   const plan = ["gratis", "prueba"].includes(empresa.plan_codigo) ? "Gratis" : `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
   const extras: Enlace[] = [];
-  if (empresa.funciones?.red_multisucursal) extras.push({ ruta: "/traslados", texto: "Traslados", trazo: TRAZO_TRASLADOS });
-  if (esAdmin) extras.push({ ruta: "/plan", texto: "Plan y soporte", trazo: TRAZO_PLAN });
+  if (empresa.funciones?.red_multisucursal) extras.push({ ruta: "/traslados", texto: "Traslados", icono: "traslados" });
+  if (esAdmin) extras.push({ ruta: "/plan", texto: "Plan y soporte", icono: "plan" });
   // Recordatorio de agendar la reunión de puesta en marcha (01 RF-PLAT-074.CA7): solo el Administrador y solo con una
   // contratación Premium o Corporativo sin reunión. Gratis no ve nada.
   const reunion = esAdmin ? await llamarApi<{ habilitada: boolean; pendiente_agendar: boolean }>("/api/v1/reunion_puesta_en_marcha") : null;
@@ -129,7 +129,9 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   return (
     <MarcoFlujo
       empresa={empresa.nombre_fantasia}
-      detalle={`${sesion.nombre} · ${ROLES[empresa.rol] ?? empresa.rol} · ${plan}`}
+      persona={sesion.nombre}
+      cargo={ROLES[empresa.rol] ?? empresa.rol}
+      insignia={plan}
       rol={empresa.rol as Actor}
       avisoAbastin={abastin.ok ? abastin.datos.aviso : null}
       usoAbastin={abastin.ok ? abastin.datos.uso : null}

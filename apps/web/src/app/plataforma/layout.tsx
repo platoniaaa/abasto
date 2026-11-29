@@ -9,6 +9,7 @@ import { llamarApi } from "../../lib/api";
 import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../lib/auth/segunda_clave";
 import { sesionActual } from "../../lib/auth/sesion";
 import { RUTA_ACEPTAR_TERMINOS } from "../../lib/entrada";
+import { MarcoAcceso } from "../../componentes/armazon/MarcoAcceso";
 import { MarcoPlataforma } from "./MarcoPlataforma";
 
 /** El panel del fundador (01 RF-ADM-001): solo el super-admin; a los demás, "No tienes permiso para ver esta página.". */
@@ -17,12 +18,12 @@ export default async function LayoutPlataforma({ children }: { children: ReactNo
   if (!sesion) redirect("/entrar");
   if (!sesion.esSuperAdmin) {
     return (
-      <main className="login-fondo">
-        <div className="login tarjeta">
-          <h1>No tienes permiso para ver esta página.</h1>
+      <MarcoAcceso>
+        <h1>No tienes permiso para ver esta página.</h1>
+        <p className="sin-margen">
           <Link href="/inicio">Volver a Abasto</Link>
-        </div>
-      </main>
+        </p>
+      </MarcoAcceso>
     );
   }
   if (debeActivarSegundaClave(sesion)) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=plataforma`);

@@ -4,52 +4,44 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 
-import { textoContador } from "../../lib/avisos";
+import { MAXIMO_CONTADOR, textoContador } from "../../lib/avisos";
 import { type Accion, type Actor, puede } from "../../lib/permisos";
 import { limpiarDispositivo, soltarSuscripcionAjena } from "../../componentes/app/dispositivo";
 import { InvitacionInstalar } from "../../componentes/app/InvitacionInstalar";
+import { IconoArmazon, type NombreIcono } from "../../componentes/armazon/IconoArmazon";
 import { salir } from "./acciones";
 import { consultarSuscripcion, quitarSuscripcion } from "./perfil/acciones_push";
 import { PanelAbastin, type Uso, abrirAbastin } from "./PanelAbastin";
 
 // Cada entrada del menú pide una acción de la matriz: el Comprador no ve Configuración y el Encargado tampoco ve Cargas.
-const ENLACES: { ruta: string; texto: string; trazo: string; accion: Accion }[] = [
-  { ruta: "/inicio", texto: "Inicio", trazo: "M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z", accion: "productos.ver" },
-  { ruta: "/abastin", texto: "Abastín te trae", trazo: "M4 5h16v11H9l-5 4zM8 10l2 2 4-4", accion: "productos.ver" },
-  { ruta: "/sugerencias", texto: "Sugerencias", trazo: "M4 6h16M4 12h10M4 18h6M17 15l2 2 3-4", accion: "productos.ver" },
-  { ruta: "/prueba-con-el-pasado", texto: "Prueba con el pasado", trazo: "M3 12a9 9 0 109-9 9 9 0 00-7 3.3M3 4v4h4M12 7v5l3 2", accion: "productos.ver" },
-  { ruta: "/datos", texto: "Cargas", trazo: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3", accion: "productos.editar" },
-  { ruta: "/ordenes", texto: "Órdenes de compra", trazo: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", accion: "productos.ver" },
-  { ruta: "/productos", texto: "Productos", trazo: "M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10", accion: "productos.ver" },
-  { ruta: "/proveedores", texto: "Proveedores", trazo: "M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z", accion: "proveedores.ver" },
-  { ruta: "/indicadores", texto: "Indicadores", trazo: "M4 20V10M10 20V4M16 20v-7M22 20H2", accion: "productos.ver" },
-  { ruta: "/configuracion", texto: "Configuración", trazo: "M12 15a3 3 0 100-6 3 3 0 000 6zM4 12h2M18 12h2M12 4v2M12 18v2", accion: "usuarios.ver" },
+const ENLACES: { ruta: string; texto: string; icono: NombreIcono; accion: Accion }[] = [
+  { ruta: "/inicio", texto: "Inicio", icono: "inicio", accion: "productos.ver" },
+  { ruta: "/abastin", texto: "Abastín te trae", icono: "bandeja", accion: "productos.ver" },
+  { ruta: "/sugerencias", texto: "Sugerencias", icono: "sugerencias", accion: "productos.ver" },
+  { ruta: "/prueba-con-el-pasado", texto: "Prueba con el pasado", icono: "pasado", accion: "productos.ver" },
+  { ruta: "/datos", texto: "Cargas", icono: "cargas", accion: "productos.editar" },
+  { ruta: "/ordenes", texto: "Órdenes de compra", icono: "ordenes", accion: "productos.ver" },
+  { ruta: "/productos", texto: "Productos", icono: "productos", accion: "productos.ver" },
+  { ruta: "/proveedores", texto: "Proveedores", icono: "proveedores", accion: "proveedores.ver" },
+  { ruta: "/indicadores", texto: "Indicadores", icono: "indicadores", accion: "productos.ver" },
+  { ruta: "/configuracion", texto: "Configuración", icono: "configuracion", accion: "usuarios.ver" },
 ];
-const TRAZO_ABASTIN = "M4 5h16v11H9l-5 4z";
 
 // El grupo «Ver»: pantallas de solo lectura, para mirar lo cargado. Órdenes de compra sigue aparte: es donde se trabaja.
 const ENLACES_VER: typeof ENLACES = [
-  { ruta: "/stock", texto: "Stock", trazo: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8", accion: "productos.ver" },
-  { ruta: "/ventas", texto: "Ventas", trazo: "M3 17l6-6 4 4 8-8M15 7h6v6", accion: "productos.ver" },
-  { ruta: "/compras", texto: "Compras", trazo: "M3 4h2l3 11h10l3-8H6M10 20a1 1 0 100-2 1 1 0 000 2zM17 20a1 1 0 100-2 1 1 0 000 2z", accion: "productos.ver" },
+  { ruta: "/stock", texto: "Stock", icono: "stock", accion: "productos.ver" },
+  { ruta: "/ventas", texto: "Ventas", icono: "ventas", accion: "productos.ver" },
+  { ruta: "/compras", texto: "Compras", icono: "compras", accion: "productos.ver" },
 ];
 
-function Icono({ trazo }: { trazo: string }) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d={trazo} />
-    </svg>
-  );
-}
-
-export type Enlace = { ruta: string; texto: string; trazo: string };
 /** Las entradas del menú que dependen del plan o del rol (B2 y B8): Traslados con la red, Plan y soporte para el Administrador. */
-export const TRAZO_TRASLADOS = "M4 7h13l-3-3M20 17H7l3 3";
-export const TRAZO_PLAN = "M4 5h16v14H4zM8 9h8M8 13h5";
+export type Enlace = { ruta: string; texto: string; icono: NombreIcono };
 
 export function MarcoFlujo({
   empresa,
-  detalle,
+  persona,
+  cargo,
+  insignia,
   rol = null,
   avisoAbastin,
   usoAbastin = null,
@@ -61,7 +53,11 @@ export function MarcoFlujo({
   children,
 }: {
   empresa: string;
-  detalle: string;
+  /** Quién usa la app y con qué rol, en palabras («Ana Pérez», «Comprador»). */
+  persona: string;
+  cargo: string;
+  /** La insignia junto al nombre de la empresa: el plan («Gratis», «Plan Premium») o, en modo soporte, el alcance. */
+  insignia: string;
   /** Sin rol (modo soporte del equipo de Abasto) se ve el menú completo; la API igual aplica el alcance. */
   rol?: Actor | null;
   avisoAbastin: string | null;
@@ -86,10 +82,16 @@ export function MarcoFlujo({
   const entrada = (e: Enlace) => (
     <li key={e.ruta}>
       <Link href={e.ruta} aria-current={actual.startsWith(e.ruta) ? "page" : undefined} onClick={() => setAbierto(false)}>
-        <Icono trazo={e.trazo} />
+        <IconoArmazon nombre={e.icono} />
         {e.texto}
       </Link>
     </li>
+  );
+  // El número de avisos sin leer va en una etiqueta ámbar; quien usa lector de pantalla oye el mismo texto de siempre.
+  const sinLeer = noLeidos > 0 && (
+    <span className="contador" aria-hidden="true">
+      {noLeidos > MAXIMO_CONTADOR ? `${MAXIMO_CONTADOR}+` : noLeidos}
+    </span>
   );
   // Un teléfono compartido o un cambio de empresa: el push de este navegador queda solo para quien está aquí (proto/pwa).
   // En modo soporte no se toca: no es la persona dueña de la suscripción.
@@ -122,44 +124,61 @@ export function MarcoFlujo({
           )}
           {enlaces.slice(hasta).map(entrada)}
           <li className="solo-movil">
-            <Link href="/avisos" aria-current={actual.startsWith("/avisos") ? "page" : undefined} onClick={() => setAbierto(false)}>
-              <Icono trazo="M6 9a6 6 0 0112 0v5l2 3H4l2-3zM10 20h4" />
-              {textoContador(noLeidos)}
+            <Link href="/avisos" aria-label={textoContador(noLeidos)} aria-current={actual.startsWith("/avisos") ? "page" : undefined} onClick={() => setAbierto(false)}>
+              <IconoArmazon nombre="avisos" />
+              Avisos
+              {sinLeer}
             </Link>
           </li>
           <li className="solo-movil">
             <Link href="/perfil" aria-current={actual.startsWith("/perfil") ? "page" : undefined} onClick={() => setAbierto(false)}>
-              <Icono trazo="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" />
+              <IconoArmazon nombre="perfil" />
               Mi perfil
             </Link>
           </li>
           <li>
             <button type="button" onClick={() => abrirAbastin()}>
-              <Icono trazo={TRAZO_ABASTIN} />
+              <IconoArmazon nombre="abastin" />
               Abastín
             </button>
           </li>
         </ul>
+        {/* En el celular la cabecera solo tiene espacio para el nombre de la empresa: quién eres y tu plan van aquí. */}
+        <p className="pie-lat">
+          <span className="persona">{persona}</span>
+          <span>{cargo}</span>
+          <span className="chip gris">{insignia}</span>
+        </p>
       </nav>
       {abierto && <button className="velo" type="button" aria-label="Cerrar menú" onClick={() => setAbierto(false)} />}
       <div className="principal">
         <header className="barra">
           <button className="btn sec2 peq btn-menu" type="button" aria-controls="lateral" aria-expanded={abierto} onClick={() => setAbierto(!abierto)}>
+            <IconoArmazon nombre="menu" />
             Menú
           </button>
-          <div>
-            <div className="empresa">{empresa}</div>
-            <div className="rol">{detalle}</div>
+          <div className="identidad">
+            <div className="identidad-empresa">
+              <span className="empresa">{empresa}</span>
+              <span className="chip gris">{insignia}</span>
+            </div>
+            <div className="rol">
+              <span className="persona">{persona}</span>
+              <span>{cargo}</span>
+            </div>
           </div>
           <div className="der">
             <button className="btn sec2 peq" type="button" aria-label="Abrir Abastín" onClick={() => abrirAbastin()}>
-              <Icono trazo={TRAZO_ABASTIN} />
+              <IconoArmazon nombre="abastin" />
               <span className="txt-btn">Abastín</span>
             </button>
-            <Link className="btn fantasma peq solo-ancho" href="/avisos">
-              {textoContador(noLeidos)}
+            <Link className="btn fantasma peq solo-ancho" href="/avisos" aria-label={textoContador(noLeidos)}>
+              <IconoArmazon nombre="avisos" />
+              Avisos
+              {sinLeer}
             </Link>
             <Link className="btn fantasma peq solo-ancho" href="/perfil">
+              <IconoArmazon nombre="perfil" />
               Mi perfil
             </Link>
             <form
@@ -169,7 +188,8 @@ export function MarcoFlujo({
                 await salir();
               }}
             >
-              <button className="btn fantasma peq" type="submit" aria-label="Cerrar sesión">
+              <button className="btn fantasma peq btn-salir" type="submit" aria-label="Cerrar sesión">
+                <IconoArmazon nombre="salir" />
                 <span className="txt-largo">Cerrar sesión</span>
                 <span className="txt-corto">Salir</span>
               </button>
@@ -183,9 +203,11 @@ export function MarcoFlujo({
           {children}
         </main>
         <footer className="pie">
-          <span>Abasto · Montos en CLP sin IVA · Hora de Santiago</span>
-          <Link href="/terminos">Términos de servicio</Link>
-          <Link href="/privacidad">Política de privacidad</Link>
+          <span>Montos en CLP sin IVA. Hora de Santiago.</span>
+          <span className="pie-enlaces">
+            <Link href="/terminos">Términos de servicio</Link>
+            <Link href="/privacidad">Política de privacidad</Link>
+          </span>
         </footer>
       </div>
       <PanelAbastin avisoInicial={avisoAbastin} usoInicial={usoAbastin} enviaPedidos={enviaPedidos} />
