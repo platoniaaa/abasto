@@ -116,8 +116,11 @@ export function VentanaEjemplo() {
             <span className="pt-sem__luces">
               {SEMAFORO_EJEMPLO.map((s) => (
                 <span key={s.color} className="pt-sem__luz">
-                  <Luz color={s.color} />
-                  <b>{s.n}</b> {s.texto}
+                  <span className="pt-sem__n">
+                    <Luz color={s.color} />
+                    {s.n}
+                  </span>
+                  {s.texto.charAt(0).toUpperCase() + s.texto.slice(1)}
                 </span>
               ))}
             </span>
@@ -128,7 +131,6 @@ export function VentanaEjemplo() {
             <span className="pt-pedir__filas">
               {PEDIR.map((p) => (
                 <span key={p.producto} className="pt-pedir__fila">
-                  <Luz color="rojo" />
                   <span className="pt-pedir__producto">
                     {p.producto}
                     <small>{p.queda}</small>

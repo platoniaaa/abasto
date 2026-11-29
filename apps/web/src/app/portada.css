@@ -297,6 +297,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
 }
 
@@ -562,20 +563,33 @@
   height: 100%;
 }
 
+/* Las tres luces del semáforo, como en la app: su forma, cuántos productos y qué significa. */
 .pt-sem__luces {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem 1rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
 }
 
 .pt-sem__luz {
+  display: grid;
+  align-content: start;
+  gap: 0.1rem;
+  color: var(--texto-2);
+  font-size: 0.75rem;
+}
+
+.pt-sem__n {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  white-space: nowrap;
+  color: var(--texto);
+  font-family: var(--fuente-marca);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.2;
 }
 
-.pt-sem__luz b,
 .pt-pedir__cantidad b {
   font-family: var(--fuente-marca);
   font-size: 1rem;
@@ -621,7 +635,7 @@
 
 .pt-pedir__fila {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.6rem;
   padding: 0.45rem 0;
