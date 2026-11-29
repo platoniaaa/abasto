@@ -1,6 +1,7 @@
 import "./TarjetaEjemplo.css";
 
 import { Etiqueta } from "../Etiqueta";
+import { COMPRA_EJEMPLO, PEDIR } from "../portada/VentanaEjemplo";
 
 export type RubroEjemplo = "ferreteria" | "repuestos";
 
@@ -11,20 +12,18 @@ const NOMBRE_LUZ: Record<Luz, string> = { rojo: "Riesgo de quiebre", verde: "En 
 
 type Fila = { producto: string; cantidad: string; luz: Luz; estado: string };
 
-// Datos sintéticos: ningún cliente, proveedor ni marca real. Las cantidades son las de una compra semanal creíble de cada rubro
-// y, a costos corrientes, las tres líneas suman el total que dice la tarjeta. Solo se compra lo que está en riesgo o en rango:
-// lo que sobra (ámbar en la app) no entra en un pedido, por eso aquí no hay filas ámbar.
-// El espacio duro (\u00a0) mantiene cada medida junto a su número: «25 kg» no se parte entre dos líneas.
+/** El espacio duro ( ) mantiene cada medida junto a su número: «25 kg» o «8 días» no se parten entre dos líneas. */
+const sinCortes = (texto: string) => texto.replace(/(\d) (?=\S)/g, "$1 ");
+
+// Datos sintéticos: ningún cliente, proveedor ni marca real. La de ferretería es la misma historia de la portada (la ventana de
+// ejemplo del héroe): la compra de la semana y las primeras filas de «Lo primero que pedir», importadas de ahí para que nunca se
+// separen. Son lo que se acaba antes, por eso van en rojo. Repuestos cuenta lo mismo con productos de su rubro.
 const EJEMPLOS: Record<RubroEjemplo, Fila[]> = {
-  ferreteria: [
-    { producto: "Cemento 25\u00a0kg", cantidad: "150\u00a0sacos", luz: "rojo", estado: "Se acaba en 4\u00a0días" },
-    { producto: "Tornillo madera 8\u00a0×\u00a02″", cantidad: "30\u00a0cajas", luz: "rojo", estado: "Se acaba en 6\u00a0días" },
-    { producto: "Disco de corte 4\u00a0½″", cantidad: "400\u00a0unidades", luz: "verde", estado: "Alcanza para 12\u00a0días" },
-  ],
+  ferreteria: PEDIR.slice(0, 3).map((p) => ({ producto: sinCortes(p.producto), cantidad: `${p.cantidad} ${p.unidad}`, luz: "rojo", estado: sinCortes(p.queda) })),
   repuestos: [
-    { producto: "Filtro de aceite", cantidad: "100\u00a0unidades", luz: "rojo", estado: "Se acaba en 5\u00a0días" },
-    { producto: "Pastillas de freno", cantidad: "25\u00a0juegos", luz: "rojo", estado: "Se acaba en 7\u00a0días" },
-    { producto: "Batería 12\u00a0V", cantidad: "10\u00a0unidades", luz: "verde", estado: "Alcanza para 15\u00a0días" },
+    { producto: "Filtro de aceite", cantidad: "100 unidades", luz: "rojo", estado: "Te quedan 5 días" },
+    { producto: "Pastillas de freno", cantidad: "25 juegos", luz: "rojo", estado: "Te quedan 7 días" },
+    { producto: "Batería 12 V", cantidad: "10 unidades", luz: "rojo", estado: "Te quedan 9 días" },
   ],
 };
 
@@ -65,8 +64,8 @@ export function TarjetaEjemplo({ rubro = "ferreteria" }: PropiedadesTarjetaEjemp
       </span>
       <div className="tarjeta-ejemplo__hoja">
         <p className="tarjeta-ejemplo__resumen">
-          <span className="tarjeta-ejemplo__rotulo">Esta semana compra</span> <strong className="tarjeta-ejemplo__cifra">$1.240.000</strong>{" "}
-          <span className="tarjeta-ejemplo__rotulo">a 3 proveedores</span>
+          <span className="tarjeta-ejemplo__rotulo">Esta semana compra</span> <strong className="tarjeta-ejemplo__cifra">{COMPRA_EJEMPLO.monto}</strong>{" "}
+          <span className="tarjeta-ejemplo__rotulo">a {COMPRA_EJEMPLO.proveedores} proveedores</span>
         </p>
         <ul className="tarjeta-ejemplo__filas">
           {filas.map((fila) => (
