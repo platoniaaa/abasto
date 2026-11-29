@@ -123,6 +123,8 @@ export function Subir({ cargados }: { cargados: Record<Tipo, number> }) {
     setFinales(todos);
     const resto = cola.slice(1);
     siguiente(resto);
+    // Lo guardado se ve de inmediato en la lista de planillas (el avance), sin esperar a que termine la tanda.
+    if (final.aceptada && resto.length > 0) router.refresh();
     // Al terminar la tanda, si se guardó algo y ya están las cuatro planillas, se calcula sin que nadie lo pida.
     const guardadas = todos.filter((f) => f.aceptada);
     if (resto.length === 0 && guardadas.length > 0 && TIPOS.every((t) => cargados[t] > 0 || guardadas.some((f) => f.tipo === t))) void calcularSolo();

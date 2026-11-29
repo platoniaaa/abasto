@@ -232,6 +232,12 @@
   margin: 0;
 }
 
+/* «Elegir archivos» es la etiqueta de un campo de archivo que no se ve: con el teclado, el foco se dibuja en ella. */
+.zona:has(input[type="file"]:focus-visible) label.btn {
+  outline: 3px solid var(--petroleo, #0e5a74);
+  outline-offset: 2px;
+}
+
 @media (max-width: 560px) {
   .datos-ejemplo {
     padding: 1rem;
