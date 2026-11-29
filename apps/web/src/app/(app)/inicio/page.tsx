@@ -60,11 +60,12 @@ function Avisos({ error, ok, aviso }: { error?: string; ok?: string; aviso?: str
 export default async function Inicio({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; aviso?: string; ahorro?: string }> }) {
   const { error, ok, aviso, ahorro } = await searchParams;
   const calcularAhorro = ahorro === "calcular";
-  const [r, sesion, rAhorro, puedeCalcular] = await Promise.all([
+  const [r, sesion, rAhorro, puedeCalcular, puedeEjemplo] = await Promise.all([
     llamarApi<Tablero>("/api/v1/indicadores/tablero"),
     sesionActual(),
     llamarApi<Ahorro>(calcularAhorro ? "/api/v1/ahorro" : "/api/v1/ahorro?en_cache=true"),
     puedo("productos.editar"),
+    puedo("proveedores.editar"),
   ]);
   if (!r.ok) return <div className="aviso error"><p>{r.error.mensaje}</p></div>;
   const t = r.datos;
@@ -77,7 +78,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
       <>
         <h1 className="oculto-visual">Inicio</h1>
         <Avisos error={error} ok={ok} aviso={aviso} />
-        <PrimerosPasos t={t} nombre={nombre} puedeCalcular={puedeCalcular} />
+        <PrimerosPasos t={t} nombre={nombre} puedeCalcular={puedeCalcular} puedeEjemplo={puedeEjemplo} />
       </>
     );
   }

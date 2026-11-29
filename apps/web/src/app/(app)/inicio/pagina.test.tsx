@@ -76,7 +76,7 @@ describe("Inicio el primer día", () => {
       "Revisa tu primera sugerencia de compra",
     ]);
     // El ejemplo del rubro va aparte, sin contar como paso, y lleva a Cargas; el botón principal (relleno) es subir las planillas.
-    expect(doc.querySelector('.inicio-vacio__ejemplo a[href="/datos#t-ejemplo"]')?.textContent).toBe("Ver el ejemplo de mi rubro");
+    expect(doc.querySelector('.inicio-vacio__ejemplo a[href="/datos#t-ejemplo"]')?.textContent).toBe("Mira un ejemplo");
     expect(doc.querySelector('a.boton--primario[href="/datos"]')?.textContent).toBe("Subir mis planillas");
     // En el piloto, el detalle dice lo mismo que el aviso de Cargas (no pide datos de clientes reales).
     const detalle = [...doc.querySelectorAll(".lista-pasos__paso")].find((p) => p.textContent?.includes("Sube tus planillas"));
@@ -86,6 +86,12 @@ describe("Inicio el primer día", () => {
     expect(html).not.toContain("0 de 0");
     expect(html).not.toContain("0 filas");
     expect(html).not.toContain("Datos con problemas");
+  });
+
+  it("al Comprador no le ofrece el ejemplo: no puede cargarlo y en Cargas no lo vería", async () => {
+    sesion.rol = "comprador";
+    const { doc } = await dibujar(VACIO);
+    expect(doc.querySelector(".inicio-vacio__ejemplo")).toBeNull();
   });
 
   it("con alguna planilla arriba ya no ofrece el ejemplo", async () => {

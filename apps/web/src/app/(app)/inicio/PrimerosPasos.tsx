@@ -21,7 +21,7 @@ const PLANILLAS = [
 export const TEXTO_AYUDA_PLANILLAS = "¿Te ayudo a sacar tus planillas?";
 export const MENSAJE_AYUDA_PLANILLAS = "Hola, necesito ayuda para sacar mis planillas para Abasto.";
 export const BOTON_CALCULAR_INICIO = "Calcular mis compras";
-export const TEXTO_VER_EJEMPLO = "Ver el ejemplo de mi rubro";
+export const TEXTO_VER_EJEMPLO = "Mira un ejemplo";
 export const RUTA_EJEMPLO = "/datos#t-ejemplo";
 
 /** Une «ventas y stock», «productos, ventas y stock». */
@@ -75,7 +75,18 @@ export function saludo(nombre: string, pasos: PasoDeLista[], listas: boolean): {
   };
 }
 
-export function PrimerosPasos({ t, nombre, puedeCalcular }: { t: Tablero; nombre: string; puedeCalcular: boolean }) {
+export function PrimerosPasos({
+  t,
+  nombre,
+  puedeCalcular,
+  puedeEjemplo = false,
+}: {
+  t: Tablero;
+  nombre: string;
+  puedeCalcular: boolean;
+  /** Puede cargar el ejemplo (cambia proveedores: el Administrador); el bloque de Cargas solo se muestra a quien puede. */
+  puedeEjemplo?: boolean;
+}) {
   const pasos = pasosDeInicio(t);
   const listas = planillas(t.datos).faltan.length === 0;
   const { titulo, texto } = saludo(nombre, pasos, listas);
@@ -94,7 +105,7 @@ export function PrimerosPasos({ t, nombre, puedeCalcular }: { t: Tablero; nombre
         )}
       </div>
       <ListaPasos pasos={pasos} />
-      {puedeCalcular && planillas(t.datos).subidas === 0 && (
+      {puedeEjemplo && planillas(t.datos).subidas === 0 && (
         <p className="inicio-vacio__ejemplo sec">
           ¿No tienes tus planillas a mano? <a href={RUTA_EJEMPLO}>{TEXTO_VER_EJEMPLO}</a>: en un minuto ves qué comprar con datos inventados.
         </p>

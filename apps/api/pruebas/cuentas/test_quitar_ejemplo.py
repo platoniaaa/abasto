@@ -183,3 +183,76 @@ def test_el_comprador_no_puede_quitar_el_ejemplo(cuentas: Any) -> None:
     assert r.status_code == 403, r.text
     assert r.json()["error"]["codigo"] == "SIN_PERMISO"
     assert _huella(cuentas, empresa) == antes
+
+
+def _sugerencia(cuentas: Any, cab: dict[str, str], codigo: str) -> dict[str, Any]:
+    sugerencias = cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"]
+    return next(s for s in sugerencias if s["codigo"] == codigo)
+
+
+@pytest.mark.bd
+def test_una_corrida_mezclada_sin_ordenes_conserva_lo_propio_y_sus_ajustes(cuentas: Any) -> None:
+    """Ejemplo cargado y planillas propias subidas encima: la corrida mezcla los dos. Quitar el ejemplo no la borra entera."""
+    cab, empresa = _empresa(cuentas, "corrida-mixta@abasto.test", propios=True)
+    propia = _sugerencia(cuentas, cab, "A1")
+    r = cuentas.cliente.post(f"/api/v1/sugerencias/{propia['id']}/ajuste", json={"cantidad": "7", "motivo": "Mío"}, headers=cab)
+    assert r.status_code == 204, r.text
+    corrida = cuentas.valor("SELECT corrida_id FROM abasto.resultado_motor WHERE id = %(r)s", r=propia["id"])
+
+    assert cuentas.cliente.post(RUTA, headers=cab).status_code == 204
+
+    assert cuentas.valor("SELECT count(*) FROM abasto.corrida_motor WHERE id = %(c)s", c=corrida) == 1
+    codigos = cuentas.filas(
+        "SELECT p.codigo FROM abasto.resultado_motor r JOIN abasto.producto p ON p.id = r.producto_id WHERE r.corrida_id = %(c)s",
+        c=corrida,
+    )
+    assert codigos == [("A1",)]
+    # El ajuste hecho sobre el producto propio sigue ahí.
+    assert _conteo(cuentas, empresa, "ajuste_manual") == 1
+    assert [s["codigo"] for s in cuentas.cliente.get("/api/v1/sugerencias", headers=cab).json()["sugerencias"]] == ["A1"]
+
+
+@pytest.mark.bd
+def test_una_orden_propia_con_una_linea_del_ejemplo_pierde_solo_esa_linea(cuentas: Any) -> None:
+    cab, empresa = _empresa(cuentas, "orden-mixta@abasto.test", propios=True)
+    _ajustar_y_armar(cuentas, cab)
+    propia, total_propio = cuentas.fila(
+        "SELECT o.id, o.monto_total_clp FROM abasto.orden_compra o JOIN abasto.proveedor pv ON pv.id = o.proveedor_id "
+        "WHERE o.empresa_id = %(e)s AND pv.codigo = 'PV1'",
+        e=empresa,
+    )
+    # La persona agregó a mano un producto del ejemplo a su orden propia: se copia la línea propia con ese producto.
+    columnas = [
+        c
+        for (c,) in cuentas.filas(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = 'abasto' "
+            "AND table_name = 'orden_compra_linea' AND is_generated = 'NEVER' AND column_name NOT IN ('id', 'producto_id') "
+            "ORDER BY ordinal_position"
+        )
+    ]
+    lista = ", ".join(columnas)
+    cuentas.ejecutar(
+        f"INSERT INTO abasto.orden_compra_linea ({lista}, producto_id) "  # noqa: S608
+        f"SELECT {lista}, (SELECT id FROM abasto.producto WHERE empresa_id = %(e)s AND codigo = 'EJEMPLO-F001') "
+        "FROM abasto.orden_compra_linea WHERE orden_compra_id = %(o)s LIMIT 1",
+        e=empresa,
+        o=propia,
+    )
+    cuentas.ejecutar(
+        "UPDATE abasto.orden_compra SET monto_total_clp = (SELECT sum(monto_linea_clp) FROM abasto.orden_compra_linea "
+        "WHERE orden_compra_id = %(o)s) WHERE id = %(o)s",
+        o=propia,
+    )
+    assert cuentas.valor("SELECT count(*) FROM abasto.orden_compra_linea WHERE orden_compra_id = %(o)s", o=propia) == 2
+
+    assert cuentas.cliente.post(RUTA, headers=cab).status_code == 204
+
+    lineas = cuentas.filas(
+        "SELECT p.codigo FROM abasto.orden_compra_linea l JOIN abasto.producto p ON p.id = l.producto_id "
+        "WHERE l.orden_compra_id = %(o)s",
+        o=propia,
+    )
+    assert lineas == [("A1",)]
+    assert cuentas.valor("SELECT monto_total_clp FROM abasto.orden_compra WHERE id = %(o)s", o=propia) == total_propio
+    [fila] = [f for f in cuentas.auditoria(empresa) if f.accion == "empresa.ejemplo_quitado"]
+    assert fila.detalle["lineas_de_ordenes_propias"] == 1

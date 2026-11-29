@@ -42,7 +42,7 @@ export function EjemploEnDatos({ situacion, rubro, administra, puedeQuitar = QUI
           <p>
             {aMedias
               ? "Se alcanzó a cargar una parte. Termina de cargarlo para verlo completo: no se duplica nada."
-              : "Mira Abasto funcionando con un ejemplo de tu rubro: 120 productos, 7 proveedores y 6 meses de ventas inventados. En un minuto ves qué comprar, cuánto y cuándo."}
+              : `Mira Abasto funcionando con un ejemplo ${elegido ? "de tu rubro" : "de ferretería o de repuestos"}: 120 productos, 7 proveedores y 6 meses de ventas inventados. En un minuto ves qué comprar, cuánto y cuándo.`}
           </p>
           {elegido ? <BotonEjemplo rubro={elegido} retomar={aMedias} /> : <ElegirEjemplo />}
         </div>

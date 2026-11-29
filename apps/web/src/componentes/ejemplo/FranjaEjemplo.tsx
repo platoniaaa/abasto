@@ -15,14 +15,26 @@ import { QuitarEjemplo } from "./QuitarEjemplo";
 export async function FranjaEjemplo({ puedeQuitar = QUITAR_EJEMPLO_DISPONIBLE }: { puedeQuitar?: boolean } = {}) {
   const ejemplo = await ejemploCargado(llamarApi);
   if (!ejemplo) return null;
+  // Con planillas propias encima del ejemplo, «nada de esto es de tu negocio» ya no es cierto.
+  const resumen = await llamarApi<{ productos: number }>("/api/v1/cargas/resumen");
+  const mezcla = resumen.ok && resumen.datos.productos > ejemplo.productos;
   const administra = puedeQuitar && (await puedo("proveedores.editar"));
   return (
     <aside className="franja-ejemplo" aria-label="Datos de ejemplo">
       <div className="franja-ejemplo__texto">
         <span className="etiqueta-ejemplo">Ejemplo</span>
         <p>
-          <strong>Estás viendo datos de ejemplo</strong>
-          {ejemplo.rubro ? ` de ${RUBRO_EN_FRASE[ejemplo.rubro]}` : ""}. Nada de esto es de tu negocio.
+          {mezcla ? (
+            <>
+              <strong>Tienes datos de ejemplo mezclados con los tuyos.</strong> Los productos y proveedores con código EJEMPLO- son
+              inventados.
+            </>
+          ) : (
+            <>
+              <strong>Estás viendo datos de ejemplo</strong>
+              {ejemplo.rubro ? ` de ${RUBRO_EN_FRASE[ejemplo.rubro]}` : ""}. Nada de esto es de tu negocio.
+            </>
+          )}
           {!puedeQuitar && " Cuando quieras partir con tus datos, escríbenos y lo limpiamos."}
         </p>
       </div>

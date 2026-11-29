@@ -8,18 +8,21 @@ Qué hace, en orden:
 
 1. Toma con `FOR UPDATE` los productos y proveedores vigentes del ejemplo: una carga que llega a la vez espera. Si no hay
    ninguno, no hace nada (repetirlo es inofensivo).
-2. Si una orden de compra o un traslado que ya salió (enviado, con recepción o cerrado) usa un producto o un proveedor del
-   ejemplo, responde 409 `EJEMPLO_EN_USO` y no cambia nada: lo enviado queda registrado.
-3. Borra las órdenes que no salieron (borrador, por aprobar, aprobada o anulada sin enviar) que usan el ejemplo, con sus líneas
-   y sus avisos por WhatsApp o Teams, y los traslados que no salieron con productos del ejemplo, con sus líneas.
-4. Borra las corridas del motor que tienen productos o proveedores del ejemplo, con sus resultados, sus traslados sugeridos y
-   sus ajustes manuales. Si una orden o un traslado que queda apunta a esa corrida (o a uno de sus resultados), la corrida se
-   conserva y solo se borran sus filas del ejemplo.
-5. Borra las ventas, las fotos de stock y los comprometidos de los productos del ejemplo.
-6. Marca `eliminado_en` (borrado lógico, `BloqueBorradoLogico`) en las políticas y equivalencias que los nombran, en sus
+2. Toma con `FOR UPDATE` las órdenes de compra y los traslados que usan el ejemplo, y recién entonces revisa si alguno ya
+   salió (enviado, con recepción o cerrado). Así un envío que corre a la vez o terminó antes (y se ve) o espera a que esto
+   termine (y ya no encuentra la orden): nunca se borra algo que el proveedor recibió. Si alguno salió, responde 409
+   `EJEMPLO_EN_USO` y no cambia nada.
+3. Lo que es del ejemplo se borra entero; lo mezclado conserva lo propio:
+   - una orden que no salió se borra con sus líneas y sus avisos si su proveedor es del ejemplo o todas sus líneas son del
+     ejemplo; si es de un proveedor propio y mezcla productos, se borran solo las líneas del ejemplo y se recalcula su total;
+   - un traslado que no salió se borra si todas sus líneas son del ejemplo; si mezcla, pierde solo esas líneas;
+   - una corrida del motor se borra entera (con resultados, traslados sugeridos y ajustes) solo si todo lo que tiene es del
+     ejemplo y nada la usa; si no, se borran solo sus filas del ejemplo y los ajustes hechos sobre ellas.
+4. Borra las ventas, las fotos de stock y los comprometidos de los productos del ejemplo.
+5. Marca `eliminado_en` (borrado lógico, `BloqueBorradoLogico`) en las políticas y equivalencias que los nombran, en sus
    asociaciones producto-proveedor y en los productos y proveedores del ejemplo. Las listas y el motor ya ignoran lo eliminado
    y los índices únicos de código son parciales (`eliminado_en IS NULL`): los mismos códigos se pueden volver a cargar.
-7. Deja una fila de auditoría `empresa.ejemplo_quitado` con cuánto se quitó.
+6. Deja una fila de auditoría `empresa.ejemplo_quitado` con cuánto se quitó.
 """
 
 from typing import Any, Final
@@ -59,8 +62,23 @@ _ORDENES_QUE_SALIERON = text(
 _TRASLADOS_QUE_SALIERON = text(
     f"SELECT t.numero FROM abasto.traslado t WHERE {_TRASLADO_USA_EJEMPLO} AND {_TRASLADO_SALIO} ORDER BY t.numero"  # noqa: S608
 )
-_ORDENES_A_BORRAR = text(f"SELECT o.id FROM abasto.orden_compra o WHERE {_ORDEN_USA_EJEMPLO} FOR UPDATE")  # noqa: S608
-_TRASLADOS_A_BORRAR = text(f"SELECT t.id FROM abasto.traslado t WHERE {_TRASLADO_USA_EJEMPLO} FOR UPDATE")  # noqa: S608
+_BLOQUEAR_ORDENES = text(f"SELECT o.id FROM abasto.orden_compra o WHERE {_ORDEN_USA_EJEMPLO} ORDER BY o.id FOR UPDATE")  # noqa: S608
+_BLOQUEAR_TRASLADOS = text(f"SELECT t.id FROM abasto.traslado t WHERE {_TRASLADO_USA_EJEMPLO} ORDER BY t.id FOR UPDATE")  # noqa: S608
+# Entera del ejemplo: su proveedor es del ejemplo o no tiene ninguna línea de un producto propio.
+_ORDENES_DEL_EJEMPLO = text(
+    """
+    SELECT o.id FROM abasto.orden_compra o WHERE o.id = ANY(CAST(:o AS uuid[]))
+       AND (o.proveedor_id = ANY(CAST(:v AS uuid[])) OR NOT EXISTS (SELECT 1 FROM abasto.orden_compra_linea l
+            WHERE l.orden_compra_id = o.id AND NOT l.producto_id = ANY(CAST(:p AS uuid[]))))
+    """
+)
+_TRASLADOS_DEL_EJEMPLO = text(
+    """
+    SELECT t.id FROM abasto.traslado t WHERE t.id = ANY(CAST(:t AS uuid[]))
+       AND NOT EXISTS (SELECT 1 FROM abasto.traslado_linea l
+                        WHERE l.traslado_id = t.id AND NOT l.producto_id = ANY(CAST(:p AS uuid[])))
+    """
+)
 
 _BORRAR_ORDENES: Final = (
     "DELETE FROM abasto.aviso_canal WHERE orden_compra_id = ANY(CAST(:o AS uuid[]))",
@@ -71,6 +89,16 @@ _BORRAR_TRASLADOS: Final = (
     "DELETE FROM abasto.traslado_linea WHERE traslado_id = ANY(CAST(:t AS uuid[]))",
     "DELETE FROM abasto.traslado WHERE id = ANY(CAST(:t AS uuid[]))",
 )
+# Órdenes y traslados mezclados (de un proveedor propio, con productos propios): pierden solo las líneas del ejemplo.
+_QUITAR_LINEAS_DE_ORDENES: Final = (
+    "DELETE FROM abasto.orden_compra_linea "
+    "WHERE orden_compra_id = ANY(CAST(:o AS uuid[])) AND producto_id = ANY(CAST(:p AS uuid[]))",
+    "UPDATE abasto.orden_compra o SET monto_total_clp = COALESCE((SELECT sum(l.monto_linea_clp) "
+    "FROM abasto.orden_compra_linea l WHERE l.orden_compra_id = o.id), 0) WHERE o.id = ANY(CAST(:o AS uuid[]))",
+)
+_QUITAR_LINEAS_DE_TRASLADOS: Final = (
+    "DELETE FROM abasto.traslado_linea WHERE traslado_id = ANY(CAST(:t AS uuid[])) AND producto_id = ANY(CAST(:p AS uuid[]))",
+)
 
 _RESULTADO_DEL_EJEMPLO: Final = "(r.producto_id = ANY(CAST(:p AS uuid[])) OR r.proveedor_id = ANY(CAST(:v AS uuid[])))"
 _CORRIDAS = text(
@@ -79,6 +107,16 @@ _CORRIDAS = text(
      UNION
     SELECT rt.corrida_id FROM abasto.resultado_traslado rt WHERE rt.producto_id = ANY(CAST(:p AS uuid[]))
     """  # noqa: S608
+)
+# Una corrida con algún resultado de un producto o proveedor propio no se borra entera: ahí hay sugerencias y ajustes propios.
+_CORRIDAS_CON_PROPIOS = text(
+    """
+    SELECT c.id FROM unnest(CAST(:c AS uuid[])) AS c(id)
+     WHERE EXISTS (SELECT 1 FROM abasto.resultado_motor r WHERE r.corrida_id = c.id
+                    AND NOT (r.producto_id = ANY(CAST(:p AS uuid[])) OR r.proveedor_id = ANY(CAST(:v AS uuid[]))))
+        OR EXISTS (SELECT 1 FROM abasto.resultado_traslado rt
+                    WHERE rt.corrida_id = c.id AND NOT rt.producto_id = ANY(CAST(:p AS uuid[])))
+    """
 )
 _CORRIDAS_EN_USO = text(
     """
@@ -164,6 +202,10 @@ async def quitar_ejemplo(sesion: AsyncSession) -> dict[str, int] | None:
         return None
     pv = {"p": productos, "v": proveedores}
 
+    # Primero se bloquean las órdenes y traslados que usan el ejemplo; la revisión de «ya salió» va después, para que un envío
+    # que corre a la vez no quede entre la revisión y el borrado.
+    ordenes = [str(i) for i in await _ids(sesion, _BLOQUEAR_ORDENES, pv)]
+    traslados = [str(i) for i in await _ids(sesion, _BLOQUEAR_TRASLADOS, pv)]
     ordenes_que_salieron = [fila[0] for fila in await sesion.execute(_ORDENES_QUE_SALIERON, pv)]
     traslados_que_salieron = [fila[0] for fila in await sesion.execute(_TRASLADOS_QUE_SALIERON, pv)]
     if ordenes_que_salieron or traslados_que_salieron:
@@ -173,17 +215,24 @@ async def quitar_ejemplo(sesion: AsyncSession) -> dict[str, int] | None:
             detalle={"ordenes_compra": ordenes_que_salieron, "traslados": traslados_que_salieron},
         )
 
-    ordenes = [str(i) for i in await _ids(sesion, _ORDENES_A_BORRAR, pv)]
-    traslados = [str(i) for i in await _ids(sesion, _TRASLADOS_A_BORRAR, pv)]
-    *_, ordenes_borradas = await _borrar(sesion, _BORRAR_ORDENES, {"o": ordenes})
-    *_, traslados_borrados = await _borrar(sesion, _BORRAR_TRASLADOS, {"t": traslados})
+    enteras = {str(i) for i in await _ids(sesion, _ORDENES_DEL_EJEMPLO, {**pv, "o": ordenes})}
+    mezcladas = [o for o in ordenes if o not in enteras]
+    *_, ordenes_borradas = await _borrar(sesion, _BORRAR_ORDENES, {"o": sorted(enteras)})
+    lineas_de_ordenes, _ = await _borrar(sesion, _QUITAR_LINEAS_DE_ORDENES, {**pv, "o": mezcladas})
+    traslados_enteros = {str(i) for i in await _ids(sesion, _TRASLADOS_DEL_EJEMPLO, {**pv, "t": traslados})}
+    traslados_mezclados = [t for t in traslados if t not in traslados_enteros]
+    *_, traslados_borrados = await _borrar(sesion, _BORRAR_TRASLADOS, {"t": sorted(traslados_enteros)})
+    (lineas_de_traslados,) = await _borrar(sesion, _QUITAR_LINEAS_DE_TRASLADOS, {**pv, "t": traslados_mezclados})
 
     corridas = [str(i) for i in await _ids(sesion, _CORRIDAS, pv)]
-    en_uso = {str(i) for i in await _ids(sesion, _CORRIDAS_EN_USO, {"c": corridas})}
-    *_, corridas_borradas = await _borrar(sesion, _BORRAR_CORRIDAS, {"c": [c for c in corridas if c not in en_uso]})
-    await _borrar(sesion, _BORRAR_FILAS_DE_CORRIDAS_EN_USO, {**pv, "c": sorted(en_uso)})
+    se_conservan = {str(i) for i in await _ids(sesion, _CORRIDAS_EN_USO, {"c": corridas})}
+    se_conservan |= {str(i) for i in await _ids(sesion, _CORRIDAS_CON_PROPIOS, {**pv, "c": corridas})}
+    *_, corridas_borradas = await _borrar(sesion, _BORRAR_CORRIDAS, {"c": [c for c in corridas if c not in se_conservan]})
+    await _borrar(sesion, _BORRAR_FILAS_DE_CORRIDAS_EN_USO, {**pv, "c": sorted(se_conservan)})
 
     quitado: dict[str, int] = {"ordenes_compra": ordenes_borradas, "traslados": traslados_borrados}
+    quitado["lineas_de_ordenes_propias"] = lineas_de_ordenes
+    quitado["lineas_de_traslados_propios"] = lineas_de_traslados
     quitado["corridas"] = corridas_borradas
     for nombre, sentencia in _BORRAR_DATOS.items():
         quitado[nombre] = (await sesion.execute(text(sentencia), pv)).rowcount  # type: ignore[attr-defined]
