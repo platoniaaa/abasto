@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { components } from "../../../api/esquema";
 import { Aviso } from "../../../componentes/Aviso";
 import { AvisoDatos } from "../../../componentes/app/AvisoDatos";
+import { EstadoVacio as VacioAbastin } from "../../../componentes/EstadoVacio";
 import {
   FechaDatos,
   lineasDeVentas,
@@ -261,10 +262,15 @@ function EstadoVacio({
     if (datos.frescura.sucursales.some((s) => s.ventas_hasta !== null))
       return <p className="sin-margen">{sinVentasEntre}</p>;
     return (
-      <>
-        <p>Todavía no hay ventas cargadas.</p>
-        {puedeCargar && <Link href="/datos">Cargar ventas</Link>}
-      </>
+      <VacioAbastin
+        titulo="Todavía no hay ventas cargadas."
+        mensaje={
+          puedeCargar
+            ? "Sube tus ventas en Excel o CSV, como las saques de tu sistema o de tu planilla. Con ellas calculo cuánto vendes de cada producto."
+            : "Pide a quien carga los datos que suba las ventas."
+        }
+        accion={puedeCargar ? { texto: "Subir mis ventas", href: "/datos" } : undefined}
+      />
     );
   }
   // Con una búsqueda, solo se culpa al período si queda fuera de las fechas con datos.

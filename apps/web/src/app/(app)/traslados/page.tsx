@@ -5,6 +5,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { Aviso } from "../../../componentes/Aviso";
+import { EstadoVacio } from "../../../componentes/EstadoVacio";
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
 import { puedo } from "../../../lib/rol";
@@ -126,7 +127,15 @@ export default async function Traslados({ searchParams }: { searchParams: Promis
       )}
 
       <h2>Sugeridos por el último cálculo</h2>
-      {s.datos.corrida_id === null && <p className="tarjeta">Todavía no hay un cálculo. Calcula desde Sugerencias.</p>}
+      {s.datos.corrida_id === null && (
+        <div className="mb">
+          <EstadoVacio
+            titulo="Todavía no hay un cálculo"
+            mensaje="Calcula desde Sugerencias y aquí te digo qué conviene mover entre sucursales."
+            accion={{ texto: "Ir a Sugerencias", href: "/sugerencias" }}
+          />
+        </div>
+      )}
       {s.datos.corrida_id !== null && sugeridos.length === 0 && (
         <p className="tarjeta">Este cálculo no sugiere traslados: a ninguna sucursal le sobra lo que a otra le falta.</p>
       )}
@@ -156,7 +165,7 @@ export default async function Traslados({ searchParams }: { searchParams: Promis
                   </td>
                   <td>{x.destino}</td>
                   <td className="num">{num(x.cantidad, 0)}</td>
-                  <td className="num">{x.valor_clp === null ? "—" : clp(x.valor_clp)}</td>
+                  <td className="num">{x.valor_clp === null ? <span className="sin-dato">Sin costo</span> : clp(x.valor_clp)}</td>
                   <td>
                     <span className="chip amarillo">{MOTIVO[x.motivo] ?? x.motivo}</span>
                     {x.en_traslado !== null && <span className="chip neutro">Ya en el traslado TR N° {x.en_traslado}</span>}
@@ -171,7 +180,10 @@ export default async function Traslados({ searchParams }: { searchParams: Promis
 
       <h2>Documentos de traslado</h2>
       {traslados.length === 0 ? (
-        <p className="tarjeta">Todavía no hay traslados. Ármalos desde lo sugerido: un Administrador los aprueba antes de que algo se mueva.</p>
+        <EstadoVacio
+          titulo="Todavía no hay traslados"
+          mensaje="Ármalos desde lo sugerido: un Administrador los aprueba antes de que algo se mueva."
+        />
       ) : (
         <div className="tabla-cont" role="region" aria-label="Documentos de traslado" tabIndex={0}>
           <table>

@@ -105,10 +105,18 @@ export default async function CobroPanelPagina({ searchParams }: { searchParams:
         {pendientes.length === 0 && <p className="sec">No hay cobros pendientes.</p>}
         {pendientes.map((x) => (
           <div key={x.id} className="ficha-solicitud">
-            <p className="sin-margen">
-              <a href={`/plataforma/empresas/${x.empresa_id}`}>{x.empresa}</a> · {x.mes} · <strong>{pesos(x.monto_clp)} + IVA</strong> · vence el {fecha(x.vence_el)} ·{" "}
-              {MORA[x.estado_mora ?? ""] ?? x.estado_mora} · {x.referencia}
-            </p>
+            <ul className="meta">
+              <li>
+                <a href={`/plataforma/empresas/${x.empresa_id}`}>{x.empresa}</a>
+              </li>
+              <li>{x.mes}</li>
+              <li>
+                <strong>{pesos(x.monto_clp)} + IVA</strong>
+              </li>
+              <li>Vence el {fecha(x.vence_el)}</li>
+              <li>{MORA[x.estado_mora ?? ""] ?? x.estado_mora}</li>
+              <li>{x.referencia}</li>
+            </ul>
             {x.estado_mora === "para_suspender" && <p className="sec sin-margen">Lleva mucho atraso. Suspender es tu decisión, desde la ficha de la empresa.</p>}
             <form action={marcarCobroPagado.bind(null, x.id, x.revision)}>
               <button className="btn peq" type="submit">

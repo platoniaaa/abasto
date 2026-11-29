@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const llamarApi = vi.fn();
 vi.mock("../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llamarApi(...args) }));
+vi.mock("../../../lib/rol", () => ({ puedo: async () => true }));
 
 import type { Ahorro } from "../abastin/Ahorro";
 import PruebaConElPasado, { type Simulacion, avisoComparables, fecha } from "./page";

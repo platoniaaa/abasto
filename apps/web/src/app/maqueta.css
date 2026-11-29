@@ -1772,3 +1772,17 @@ tbody th .sec {
     letter-spacing: -0.01em;
   }
 }
+
+/* Panel del fundador: en la tabla de empresas las fechas y los usos no se parten; el nombre sí. */
+.tabla-empresas td {
+  white-space: nowrap;
+}
+
+.tabla-empresas tbody th {
+  min-width: 11rem;
+}
+
+/* Quién hizo un paso de una historia: bajo el paso, en texto secundario. */
+.fila-dato > span > .sec {
+  display: block;
+}

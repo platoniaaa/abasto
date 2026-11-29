@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
+import { ChevronLeft } from "lucide-react";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { Aviso } from "../../../../componentes/Aviso";
@@ -119,16 +121,25 @@ export default async function Traslado({ params, searchParams }: { params: Promi
   ];
   return (
     <>
+      <Link className="volver" href="/traslados">
+        <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+        Traslados
+      </Link>
       <div className="encabezado">
         <div>
-          <h1>Traslado N° {t.numero}</h1>
-          <p className="sec sin-margen">
-            {t.origen} → {t.destino} · {clp(t.valor_clp)}
-          </p>
-          {t.fecha_envio && <p className="sec sin-margen">Despachado el {fechaCl(t.fecha_envio)}</p>}
+          <div className="titulo-estado">
+            <h1>Traslado N° {t.numero}</h1>
+            <ChipTraslado estado={t.estado} texto={t.estado_texto} />
+            {t.tiene_diferencia && <span className="chip amarillo">Llegó con diferencia</span>}
+          </div>
+          <ul className="meta">
+            <li>
+              Desde <strong>{t.origen}</strong> a <strong>{t.destino}</strong>
+            </li>
+            <li>{clp(t.valor_clp)}</li>
+            {t.fecha_envio && <li>Despachado el {fechaCl(t.fecha_envio)}</li>}
+          </ul>
         </div>
-        <ChipTraslado estado={t.estado} texto={t.estado_texto} />
-        {t.tiene_diferencia && <span className="chip amarillo">Llegó con diferencia</span>}
         <div className="der">
           {t.estado !== "borrador" && t.estado !== "anulado" && (
             <a className="btn sec2" href={`/flujo/archivo/traslados/${id}/pdf`}>Descargar documento de traslado</a>
@@ -247,7 +258,7 @@ export default async function Traslado({ params, searchParams }: { params: Promi
               <li className="fila-dato" key={paso}>
                 <span>
                   {paso}
-                  {quien ? ` · ${quien}` : ""}
+                  {quien && <span className="sec">{quien}</span>}
                 </span>
                 <span>{instante(cuando as string)}</span>
               </li>
@@ -256,7 +267,7 @@ export default async function Traslado({ params, searchParams }: { params: Promi
             <li className="fila-dato" key={x.id}>
               <span>
                 Llegaron {num(x.cantidad)} u de {x.codigo}
-                {x.registrada_por ? ` · ${x.registrada_por}` : ""}
+                {x.registrada_por && <span className="sec">{x.registrada_por}</span>}
               </span>
               <span>{fechaCl(x.fecha_recepcion)}</span>
             </li>

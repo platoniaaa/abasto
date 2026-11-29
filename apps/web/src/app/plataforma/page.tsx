@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { EstadoVacio } from "../../componentes/EstadoVacio";
+import { type ColumnaTabla, Tabla } from "../../componentes/Tabla";
 import { llamarApi } from "../../lib/api";
 import { CampoCodigo } from "../CampoCodigo";
 import { restablecerSegundaClave } from "./acciones";
@@ -11,7 +13,7 @@ export const metadata: Metadata = { title: "Empresas" };
 type Filtros = { q?: string; plan_codigo?: string; estado?: string; con_solicitud_abierta?: string; sobre_limite?: string; error?: string };
 
 function Uso({ uso, limite }: { uso: number | null; limite: number | null }) {
-  if (uso === null || limite === null) return <span className="sec">—</span>;
+  if (uso === null || limite === null) return <span className="sin-dato">Sin dato</span>;
   const sobre = uso > limite;
   return (
     <span className={sobre ? "uso sobre" : "uso"}>
@@ -20,6 +22,85 @@ function Uso({ uso, limite }: { uso: number | null; limite: number | null }) {
     </span>
   );
 }
+
+const NADA = <span className="sin-dato">Ninguna</span>;
+
+/** Las columnas del panel: la empresa nombra la fila; en el celular cada empresa es una tarjeta con los mismos datos. */
+const COLUMNAS: ColumnaTabla<EmpresaPanel>[] = [
+  {
+    clave: "empresa",
+    titulo: "Empresa",
+    celda: (e) => (
+      <>
+        <Link href={`/plataforma/empresas/${e.id}`}>{e.nombre_fantasia}</Link>
+        <span className="sec">
+          {e.rut ?? "Sin RUT"}
+          {e.rut_repetido && <span className="chip amarillo peq-chip">RUT repetido</span>}
+        </span>
+      </>
+    ),
+    encabezadoFila: true,
+  },
+  {
+    clave: "plan",
+    titulo: "Plan",
+    celda: (e) => <span className={e.plan_codigo === "pago" || e.plan_codigo === "una_sucursal" ? "chip verde" : "chip gris"}>{plan(e.plan_codigo)}</span>,
+  },
+  { clave: "estado", titulo: "Estado", celda: (e) => ESTADO_EMPRESA[e.estado] ?? e.estado },
+  { clave: "alta", titulo: "Alta", celda: (e) => fecha(e.creado_en) },
+  {
+    clave: "actividad",
+    titulo: "Última actividad",
+    celda: (e) => (
+      <>
+        {fecha(e.ultima_actividad_en)}
+        <span className="sec">{haceDias(e.ultima_actividad_en)}</span>
+      </>
+    ),
+  },
+  {
+    clave: "sucursales",
+    titulo: "Sucursales",
+    celda: (e) => (
+      <>
+        <Uso uso={e.sucursales_activas} limite={e.limite_sucursales} />
+        {e.tiene_bodega_central && <span className="sec">con bodega central</span>}
+      </>
+    ),
+    numerica: true,
+  },
+  { clave: "usuarios", titulo: "Usuarios", celda: (e) => <Uso uso={e.usuarios} limite={e.limite_usuarios} />, numerica: true },
+  { clave: "productos", titulo: "Productos", celda: (e) => <Uso uso={e.productos} limite={e.limite_productos} />, numerica: true },
+  {
+    clave: "calculo",
+    titulo: "Último cálculo",
+    celda: (e) => (e.ultima_corrida_fecha_datos ? `Datos al ${fecha(e.ultima_corrida_fecha_datos)}` : <span className="sin-dato">Sin cálculo</span>),
+  },
+  {
+    clave: "solicitud",
+    titulo: "Solicitud Pago",
+    celda: (e) => (e.solicitud_plan_pago_estado ? <span className="chip neutro">{ESTADO_SOLICITUD[e.solicitud_plan_pago_estado]}</span> : NADA),
+  },
+  {
+    clave: "alertas",
+    titulo: "Alertas",
+    celda: (e) => (e.alertas_abiertas > 0 ? <span className="chip amarillo">{e.alertas_abiertas}</span> : NADA),
+    numerica: true,
+  },
+  {
+    clave: "soporte",
+    titulo: "Soporte",
+    celda: (e) =>
+      e.soporte_alcance ? (
+        <>
+          {ALCANCE[e.soporte_alcance]}
+          <span className="sec">vence {fechaHora(e.soporte_vence_en)}</span>
+        </>
+      ) : (
+        <span className="sin-dato">Sin soporte</span>
+      ),
+  },
+];
 
 /** 01 RF-ADM-002: todas las empresas con plan, estado, uso frente a límites, solicitud, alertas y soporte. */
 export default async function Empresas({ searchParams }: { searchParams: Promise<Filtros> }) {
@@ -39,10 +120,19 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
       <div className="encabezado">
         <div>
           <h1>Empresas</h1>
-          <p className="sec sin-margen">
-            {empresas.length} empresas · {r.datos.solicitudes_abiertas} solicitudes de plan Pago abiertas ·{" "}
-            <Link href="/plataforma/solicitudes">ver solicitudes</Link>
-          </p>
+          <ul className="meta">
+            <li>
+              <strong>{empresas.length}</strong> {empresas.length === 1 ? "empresa" : "empresas"}
+            </li>
+            <li>
+              <strong>{r.datos.solicitudes_abiertas}</strong> {r.datos.solicitudes_abiertas === 1 ? "solicitud de plan Pago abierta" : "solicitudes de plan Pago abiertas"}
+            </li>
+          </ul>
+        </div>
+        <div className="der">
+          <Link className="btn sec2" href="/plataforma/solicitudes">
+            Ver solicitudes
+          </Link>
         </div>
       </div>
       {atrasadas > 0 && (
@@ -99,87 +189,31 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
           </button>
         </div>
       </form>
-      <div className="tabla-cont" role="region" aria-label="Empresas" tabIndex={0}>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Empresa</th>
-              <th scope="col">Plan</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Alta</th>
-              <th scope="col">Última actividad</th>
-              <th scope="col" className="num">Sucursales</th>
-              <th scope="col" className="num">Usuarios</th>
-              <th scope="col" className="num">Productos</th>
-              <th scope="col">Último cálculo</th>
-              <th scope="col">Solicitud Pago</th>
-              <th scope="col" className="num">Alertas</th>
-              <th scope="col">Soporte</th>
-            </tr>
-          </thead>
-          <tbody>
-            {empresas.map((e) => (
-              <tr key={e.id}>
-                <td>
-                  <Link href={`/plataforma/empresas/${e.id}`}>{e.nombre_fantasia}</Link>
-                  <div className="sec">
-                    {e.rut ?? "Sin RUT"}
-                    {e.rut_repetido && <span className="chip amarillo"> RUT repetido</span>}
-                  </div>
-                </td>
-                <td>
-                  <span className={e.plan_codigo === "pago" || e.plan_codigo === "una_sucursal" ? "chip verde" : "chip gris"}>{plan(e.plan_codigo)}</span>
-                </td>
-                <td>{ESTADO_EMPRESA[e.estado] ?? e.estado}</td>
-                <td>{fecha(e.creado_en)}</td>
-                <td>
-                  {fecha(e.ultima_actividad_en)}
-                  <div className="sec">{haceDias(e.ultima_actividad_en)}</div>
-                </td>
-                <td className="num">
-                  <Uso uso={e.sucursales_activas} limite={e.limite_sucursales} />
-                  {e.tiene_bodega_central && <div className="sec">con bodega central</div>}
-                </td>
-                <td className="num">
-                  <Uso uso={e.usuarios} limite={e.limite_usuarios} />
-                </td>
-                <td className="num">
-                  <Uso uso={e.productos} limite={e.limite_productos} />
-                </td>
-                <td>{e.ultima_corrida_fecha_datos ? `Datos al ${fecha(e.ultima_corrida_fecha_datos)}` : <span className="sec">Sin cálculo</span>}</td>
-                <td>{e.solicitud_plan_pago_estado ? <span className="chip neutro">{ESTADO_SOLICITUD[e.solicitud_plan_pago_estado]}</span> : "—"}</td>
-                <td className="num">{e.alertas_abiertas}</td>
-                <td>
-                  {e.soporte_alcance ? (
-                    <>
-                      {ALCANCE[e.soporte_alcance]}
-                      <div className="sec">vence {fechaHora(e.soporte_vence_en)}</div>
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {empresas.length === 0 ? (
+        <EstadoVacio titulo="Ninguna empresa cumple estos filtros" mensaje="Prueba con otro nombre o quita los filtros." accion={{ texto: "Ver todas las empresas", href: "/plataforma" }} />
+      ) : (
+        <div className="tabla-empresas">
+          <Tabla titulo="Empresas" columnas={COLUMNAS} filas={empresas} clave={(e) => e.id} vacio="Sin empresas." tarjetas />
+        </div>
+      )}
       {empresas[0]?.resumen_actualizado_en && <p className="sec mt">Resumen actualizado al {fechaHora(empresas[0].resumen_actualizado_en)}.</p>}
-      <form className="tarjeta mt form-grid" action={restablecerSegundaClave} aria-labelledby="t-restablecer">
+      <form className="tarjeta mt" action={restablecerSegundaClave} aria-labelledby="t-restablecer">
         <h2 id="t-restablecer">Restablecer la segunda clave de una persona</h2>
         <p className="sec">
           Solo si perdió el celular y sus códigos de respaldo, y verificaste su identidad fuera de Abasto (por ejemplo, en una
           videollamada). Se cierran sus sesiones y la configura de nuevo al entrar. Queda en la auditoría de plataforma.
         </p>
-        <div className="campo">
-          <label htmlFor="rs-correo">Correo exacto de la cuenta</label>
-          <input id="rs-correo" name="correo" type="email" required />
+        <div className="form-grid">
+          <div className="campo">
+            <label htmlFor="rs-correo">Correo exacto de la cuenta</label>
+            <input id="rs-correo" name="correo" type="email" required />
+          </div>
+          <div className="campo">
+            <label htmlFor="rs-motivo">Cómo verificaste su identidad</label>
+            <input id="rs-motivo" name="motivo" required minLength={10} maxLength={300} />
+          </div>
+          <CampoCodigo id="rs-codigo" ayuda="Tu propio código: restablecer la segunda clave de otra persona es una acción delicada." />
         </div>
-        <div className="campo">
-          <label htmlFor="rs-motivo">Cómo verificaste su identidad</label>
-          <input id="rs-motivo" name="motivo" required minLength={10} maxLength={300} />
-        </div>
-        <CampoCodigo id="rs-codigo" ayuda="Tu propio código: restablecer la segunda clave de otra persona es una acción delicada." />
         <div>
           <button className="btn peq" type="submit">
             Restablecer segunda clave

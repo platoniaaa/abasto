@@ -30,7 +30,11 @@ export default async function AprobarPorEnlace({
       <>
         <h1>Propuesta de Abastín</h1>
         <Aviso variante="exito">{ok}</Aviso>
-        <p><Link href="/abastin">Ir a «Abastín te trae»</Link></p>
+        <p>
+          <Link className="btn sec2" href="/abastin">
+            Ir a «Abastín te trae»
+          </Link>
+        </p>
       </>
     );
   }
@@ -40,7 +44,11 @@ export default async function AprobarPorEnlace({
       <>
         <h1>Propuesta de Abastín</h1>
         <Aviso variante="error">{error ?? r.error.mensaje}</Aviso>
-        <p><Link href="/abastin">Ir a «Abastín te trae»</Link></p>
+        <p>
+          <Link className="btn sec2" href="/abastin">
+            Ir a «Abastín te trae»
+          </Link>
+        </p>
       </>
     );
   }

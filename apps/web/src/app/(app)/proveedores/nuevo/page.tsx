@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 
 import { Aviso } from "../../../../componentes/Aviso";
@@ -19,9 +20,10 @@ export default async function NuevoProveedor() {
   const [editar, portal] = await Promise.all([puedo("proveedores.editar"), planIncluye("portal_b2b")]);
   return (
     <>
-      <p className="sin-margen">
-        <Link href="/proveedores">← Proveedores</Link>
-      </p>
+      <Link className="volver" href="/proveedores">
+        <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+        Proveedores
+      </Link>
       <div className="encabezado">
         <div>
           <h1>Nuevo proveedor</h1>

@@ -333,7 +333,7 @@ describe("/ventas", () => {
     responder(nada());
     let d = await pagina();
     expect(texto(d)).toContain("Todavía no hay ventas cargadas.");
-    expect(enlace(d, "Cargar ventas")?.getAttribute("href")).toBe("/datos");
+    expect(enlace(d, "Subir mis ventas")?.getAttribute("href")).toBe("/datos");
     expect(d.querySelector("table")).toBeNull();
     expect(d.querySelector("form.filtros")).toBeNull();
     expect(texto(d)).not.toContain("Ventas cargadas desde");
@@ -341,7 +341,7 @@ describe("/ventas", () => {
     sesion.rol = "encargado_sucursal";
     d = await pagina();
     expect(texto(d)).toContain("Todavía no hay ventas cargadas.");
-    expect(enlace(d, "Cargar ventas")).toBeUndefined();
+    expect(enlace(d, "Subir mis ventas")).toBeUndefined();
   });
 
   it("si lo cargado es anterior a lo que muestra el plan no se dice que no hay ventas", async () => {

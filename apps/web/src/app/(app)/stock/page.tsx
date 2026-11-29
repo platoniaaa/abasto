@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import type { components } from "../../../api/esquema";
 import { Aviso } from "../../../componentes/Aviso";
+import { EstadoVacio } from "../../../componentes/EstadoVacio";
 import { AvisoDatos } from "../../../componentes/app/AvisoDatos";
 import { FechaDatos, lineasDeStock } from "../../../componentes/app/FechaDatos";
 import { Paginacion } from "../../../componentes/app/Paginacion";
@@ -298,10 +299,15 @@ export default async function Stock({ searchParams }: { searchParams: Promise<Co
               {QUITAR_FILTROS}
             </>
           ) : (
-            <>
-              <p>Todavía no hay stock cargado.</p>
-              {puedeCargar ? <Link href="/datos">Cargar stock</Link> : <p className="sin-margen">Pide a quien carga los datos que suba el stock.</p>}
-            </>
+            <EstadoVacio
+              titulo="Todavía no hay stock cargado."
+              mensaje={
+                puedeCargar
+                  ? "Sube la planilla de stock con lo que tienes hoy en bodega: con eso sé qué te falta y qué te sobra."
+                  : "Pide a quien carga los datos que suba el stock."
+              }
+              accion={puedeCargar ? { texto: "Subir mi stock", href: "/datos" } : undefined}
+            />
           )}
         </div>
       ) : (

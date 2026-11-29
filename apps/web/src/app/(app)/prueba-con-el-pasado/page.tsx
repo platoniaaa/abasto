@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { components } from "../../../api/esquema";
+import { EstadoVacio } from "../../../componentes/EstadoVacio";
 import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
+import { puedo } from "../../../lib/rol";
 import { type Ahorro, TarjetaAhorro } from "../abastin/Ahorro";
 
 export const metadata: Metadata = { title: "Prueba con el pasado" };
@@ -99,7 +102,13 @@ function Productos({ productos }: { productos: Producto[] }) {
         <tbody>
           {productos.map((p) => (
             <tr key={`${p.producto_id}-${p.sucursal_id}`}>
-              <td><span className="cod">{p.codigo}</span> {p.descripcion ?? ""}{p.sucursal ? ` · ${p.sucursal}` : ""}</td>
+              <th scope="row">
+                {p.descripcion ?? p.codigo}
+                <span className="sec cod">
+                  {p.descripcion ? p.codigo : ""}
+                  {p.sucursal ? `${p.descripcion ? ", " : ""}${p.sucursal}` : ""}
+                </span>
+              </th>
               <td className="num">{dias(p.dias_quiebre_real)}</td>
               <td className="num">{dias(p.dias_quiebre_abasto)}</td>
               <td className="num">{p.inmovilizado_real_clp === null ? "sin dato" : clp(p.inmovilizado_real_clp)}</td>
@@ -114,8 +123,13 @@ function Productos({ productos }: { productos: Producto[] }) {
 
 /** «Si hubieras seguido a Abasto los últimos 3 meses» (confianza T5): todo número sale del motor, por la API. */
 export default async function PruebaConElPasado() {
-  const r = await llamarApi<Simulacion>("/api/v1/simulacion");
-  const volver = <p className="sin-margen"><Link href="/sugerencias">← Volver a Sugerencias</Link></p>;
+  const [r, puedeCargar] = await Promise.all([llamarApi<Simulacion>("/api/v1/simulacion"), puedo("productos.editar")]);
+  const volver = (
+    <Link className="volver" href="/sugerencias">
+      <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+      Sugerencias
+    </Link>
+  );
   if (!r.ok) {
     return (
       <>
@@ -138,7 +152,9 @@ export default async function PruebaConElPasado() {
         </div>
       </div>
       {!s.suficiente ? (
-        <div className="aviso" role="status"><p>{s.texto_insuficiente}</p></div>
+        <div className="mb">
+          <EstadoVacio titulo="Todavía no puedo probar con tu pasado" mensaje={s.texto_insuficiente} accion={puedeCargar ? { texto: "Subir mis ventas", href: "/datos" } : undefined} />
+        </div>
       ) : (
         <>
           <section className="tarjeta mb" aria-labelledby="t-comparacion">

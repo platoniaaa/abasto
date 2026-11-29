@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 
 import { Aviso } from "../../../../componentes/Aviso";
@@ -30,16 +31,18 @@ export default async function FichaProducto({
   const p = r.datos;
   return (
     <>
-      <p className="sin-margen">
-        <Link href="/productos">← Productos</Link>
-      </p>
+      <Link className="volver" href="/productos">
+        <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+        Productos
+      </Link>
       <div className="encabezado">
         <div>
           <h1>{p.descripcion ?? p.codigo}</h1>
-          <p className="sec sin-margen">
-            Código {p.codigo} · {textoEstado(p.estado_ciclo_vida)}
-            {p.proveedor_nombre ? ` · Se lo pides a ${p.proveedor_nombre}` : " · Sin proveedor principal"}
-          </p>
+          <ul className="meta">
+            <li>Código {p.codigo}</li>
+            <li>{textoEstado(p.estado_ciclo_vida)}</li>
+            <li>{p.proveedor_nombre ? `Se lo pides a ${p.proveedor_nombre}` : "Sin proveedor principal"}</li>
+          </ul>
         </div>
       </div>
       {ok && (

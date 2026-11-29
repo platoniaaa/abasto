@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
 
@@ -62,16 +63,19 @@ export default async function FichaEmpresa({ params, searchParams }: { params: P
   ] as const;
   return (
     <>
-      <p className="sec">
-        <Link href="/plataforma">Empresas</Link> ›
-      </p>
+      <Link className="volver" href="/plataforma">
+        <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+        Empresas
+      </Link>
       <div className="encabezado">
         <div>
           <h1>{e.nombre_fantasia}</h1>
-          <p className="sec sin-margen">
-            Plan {plan(e.plan_codigo)}
- · {ESTADO_EMPRESA[e.estado] ?? e.estado} · alta el {fecha(e.creado_en)} · última actividad {haceDias(e.ultima_actividad_en)}
-          </p>
+          <ul className="meta">
+            <li>Plan {plan(e.plan_codigo)}</li>
+            <li>{ESTADO_EMPRESA[e.estado] ?? e.estado}</li>
+            <li>Alta el {fecha(e.creado_en)}</li>
+            <li>Última actividad {haceDias(e.ultima_actividad_en)}</li>
+          </ul>
         </div>
       </div>
       {ok && <div className="aviso exito" role="status"><p>{ok}</p></div>}

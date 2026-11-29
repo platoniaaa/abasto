@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Aviso } from "../../../componentes/Aviso";
+import { EstadoVacio } from "../../../componentes/EstadoVacio";
 import { llamarApi } from "../../../lib/api";
 import { type AvisoBandeja, idDeAviso, rutaDeAviso, textoDeError } from "../../../lib/avisos";
 import { abrirAviso, marcarTodos } from "./acciones";
@@ -70,7 +71,15 @@ export default async function Avisos({ searchParams }: { searchParams: Promise<P
         </form>
         <Link href="/perfil/avisos">Preferencias de avisos</Link>
       </div>
-      {r.ok && avisos.length === 0 && <p className="mt">{soloNoLeidos ? "No tienes avisos sin leer." : "Todavía no tienes avisos."}</p>}
+      {r.ok && avisos.length === 0 && (
+        <div className="mt">
+          <EstadoVacio
+            titulo={soloNoLeidos ? "No tienes avisos sin leer." : "Todavía no tienes avisos."}
+            mensaje="Aquí te aviso cuando algo necesita tu atención: una orden por aprobar, un pedido que llegó o datos que faltan."
+            accion={soloNoLeidos ? { texto: "Ver todos los avisos", href: "/avisos" } : undefined}
+          />
+        </div>
+      )}
       {avisos.length > 0 && (
         <ul className="lista-limpia" aria-label="Avisos">
           {avisos.map((a) => (

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import type { components } from "../../../api/esquema";
 import { Aviso } from "../../../componentes/Aviso";
+import { EstadoVacio as VacioAbastin } from "../../../componentes/EstadoVacio";
 import { Paginacion } from "../../../componentes/app/Paginacion";
 import { PieHistorial } from "../../../componentes/app/PieHistorial";
 import { type ColumnaTabla, Tabla } from "../../../componentes/Tabla";
@@ -231,12 +232,20 @@ function EstadoVacio({ filtros, conFiltros }: { filtros: Filtros; conFiltros: bo
       </>
     );
   }
-  if (filtros.vista === "recepciones") return <p className="sin-margen">Todavía no hay recepciones registradas.</p>;
+  if (filtros.vista === "recepciones") {
+    return (
+      <VacioAbastin
+        titulo="Todavía no hay recepciones registradas."
+        mensaje="Cuando llegue un pedido, anótalo en su orden de compra y aquí verás lo que recibiste."
+      />
+    );
+  }
   return (
-    <>
-      <p>Todavía no hay compras enviadas desde Abasto.</p>
-      <Link href="/ordenes">Ir a Órdenes de compra</Link>
-    </>
+    <VacioAbastin
+      titulo="Todavía no hay compras enviadas desde Abasto."
+      mensaje="Aquí ves lo que pediste y recibiste con Abasto. Se llena cuando envías tu primera orden de compra."
+      accion={{ texto: "Ir a Órdenes de compra", href: "/ordenes" }}
+    />
   );
 }
 

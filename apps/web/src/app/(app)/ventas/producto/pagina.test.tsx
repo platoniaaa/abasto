@@ -178,7 +178,7 @@ describe("/ventas/producto", () => {
     ]);
     expect(filas(d, "Ventas del producto")).toEqual([
       [
-        "septiembre 2026 · informado por mes",
+        "septiembre 2026, informado por mes",
         "Centro",
         "100",
         "—",

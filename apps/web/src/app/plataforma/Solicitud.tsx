@@ -28,18 +28,22 @@ export function Solicitud({ s, destino, conEmpresa = true }: { s: SolicitudPanel
         <span className="chip neutro">{ESTADO_SOLICITUD[s.estado]}</span> <span className="chip gris">{plan(s.plan_codigo)}</span> <span className="chip gris">{s.periodicidad === "anual" ? "Anual" : "Mensual"}</span>{" "}
         {s.transferencia_atrasada && <span className="chip rojo">Transferencia atrasada</span>} <span className="sec">hace {s.dias_en_estado} días en este estado</span>
       </p>
-      <p className="sec sin-margen">
-        {s.contacto_nombre} · {s.contacto_correo}
-        {s.contacto_telefono ? ` · ${s.contacto_telefono}` : ""} · {s.origen === "desde_abasto" ? "Desde Abasto" : "Contacto directo"} · creada el{" "}
-        {fecha(s.creado_en)}
-        {s.sucursales_estimadas ? ` · ${s.sucursales_estimadas} sucursales estimadas` : ""}
-        {s.fecha_llamada ? ` · puesta en marcha el ${fecha(s.fecha_llamada)}` : ""}
-      </p>
+      <ul className="meta">
+        <li>
+          <strong>{s.contacto_nombre}</strong>
+        </li>
+        <li>{s.contacto_correo}</li>
+        {s.contacto_telefono && <li>{s.contacto_telefono}</li>}
+        <li>{s.origen === "desde_abasto" ? "Desde Abasto" : "Contacto directo"}</li>
+        <li>Creada el {fecha(s.creado_en)}</li>
+        {s.sucursales_estimadas ? <li>{s.sucursales_estimadas} sucursales estimadas</li> : null}
+        {s.fecha_llamada && <li>Puesta en marcha el {fecha(s.fecha_llamada)}</li>}
+      </ul>
       {s.notas_cliente && <p className="sec sin-margen">Nota del cliente: {s.notas_cliente}</p>}
       {s.condiciones && (
         <p className="sec sin-margen">
           Condiciones al contratar: {s.condiciones.mensual_uf == null ? "precio a conversar" : `${s.condiciones.mensual_uf} UF/mes + IVA`}
-          {s.condiciones.puesta_en_marcha_a_pagar_uf ? ` · puesta en marcha ${s.condiciones.puesta_en_marcha_a_pagar_uf} UF` : ""}
+          {s.condiciones.puesta_en_marcha_a_pagar_uf ? `, puesta en marcha ${s.condiciones.puesta_en_marcha_a_pagar_uf} UF` : ""}
         </p>
       )}
       {s.plan_codigo === "corporativo" && abierta && (

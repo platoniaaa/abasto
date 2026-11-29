@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 
 import type { components } from "../../../../api/esquema";
@@ -43,7 +44,7 @@ const COLUMNAS: ColumnaTabla<Fila>[] = [
     titulo: "Fecha o mes",
     celda: (f) =>
       f.granularidad === "mes"
-        ? `${mesLargo(f.fecha)} · informado por mes`
+        ? `${mesLargo(f.fecha)}, informado por mes`
         : fecha(f.fecha),
     encabezadoFila: true,
   },
@@ -95,9 +96,10 @@ export default async function VentasDeProducto({
     puedo("empresa.ver"),
   ]);
   const volver = (
-    <p className="sin-margen">
-      <Link href={direccion(filtros)}>Ventas</Link>
-    </p>
+    <Link className="volver" href={direccion(filtros)}>
+      <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+      Ventas
+    </Link>
   );
   if (!r.ok) {
     return (
@@ -127,12 +129,17 @@ export default async function VentasDeProducto({
       <div className="encabezado">
         <div>
           <h1>{datos.descripcion || "Sin descripción"}</h1>
-          <p className="sec sin-margen">
-            <span className="cod">{datos.codigo}</span> · {datos.unidad}
-          </p>
-          {datos.eliminado && (
-            <p className="sec sin-margen">Producto eliminado</p>
-          )}
+          <ul className="meta">
+            <li>
+              <span className="cod">{datos.codigo}</span>
+            </li>
+            <li>{datos.unidad}</li>
+            {datos.eliminado && (
+              <li>
+                <span className="chip gris">Producto eliminado</span>
+              </li>
+            )}
+          </ul>
         </div>
       </div>
       <FechaDatos lineas={lineasDeVentas(datos.frescura.sucursales)} />
