@@ -6,6 +6,7 @@ import "./inicio.css";
 import { GloboAbastin } from "../../../componentes/abastin/GloboAbastin";
 import { AyudaWhatsApp } from "../../../componentes/AyudaWhatsApp";
 import { ListaPasos, type PasoDeLista } from "../../../componentes/ListaPasos";
+import { DETALLE_PILOTO_PLANILLAS } from "../../../lib/piloto";
 import { calcular } from "../acciones";
 import type { Tablero } from "../tablero";
 
@@ -32,7 +33,11 @@ export function planillas(datos: Tablero["datos"]): { subidas: number; faltan: s
   return { subidas: PLANILLAS.length - faltan.length, faltan };
 }
 
-/** Los pasos de «Deja lista tu empresa». Con las cuatro planillas arriba, el ejemplo ya no hace falta y no se muestra. */
+/**
+ * Los pasos de «Deja lista tu empresa»: siempre cuatro, así el avance no salta. Enganche: el paso opcional «Mira el ejemplo de
+ * tu rubro» vuelve cuando se una la rama del ejemplo (cliente/alta-ejemplo), con su BotonEjemplo y sin contar en el avance;
+ * mientras no exista no se ofrece, porque llevaría a la carga de planillas y no a un ejemplo.
+ */
 export function pasosDeInicio(t: Pick<Tablero, "datos" | "corrida">): PasoDeLista[] {
   const { subidas, faltan } = planillas(t.datos);
   const listas = faltan.length === 0;
@@ -40,21 +45,12 @@ export function pasosDeInicio(t: Pick<Tablero, "datos" | "corrida">): PasoDeList
     { titulo: "Crea tu cuenta", hecho: true },
     { titulo: "Registra tu empresa", hecho: true },
   ];
-  if (!listas) {
-    pasos.push({
-      titulo: "Mira el ejemplo de tu rubro",
-      detalle: "Opcional. Ves cómo queda Abasto con los datos de una tienda de ejemplo antes de subir los tuyos.",
-      hecho: false,
-      // Enganche: cuando exista el botón del ejemplo (paquete «Ejemplo y datos»), va aquí en vez del enlace a /datos.
-      accion: { texto: "Ver el ejemplo de mi rubro", href: "/datos" },
-    });
-  }
   pasos.push({
     titulo: "Sube tus planillas",
     detalle: listas
       ? "Proveedores, productos, ventas y stock: están todas."
       : subidas === 0
-        ? "Proveedores, productos, ventas y stock. Sirve el Excel que ya usas."
+        ? (DETALLE_PILOTO_PLANILLAS ?? "Proveedores, productos, ventas y stock. Sirve el Excel que ya usas.")
         : `Llevas ${subidas} de 4. Te ${faltan.length === 1 ? "falta" : "faltan"} ${enLista(faltan)}.`,
     hecho: listas,
     accion: { texto: listas ? "Ver mis planillas" : "Subir mis planillas", href: "/datos" },
@@ -74,7 +70,7 @@ export function saludo(nombre: string, pasos: PasoDeLista[], listas: boolean): {
   const faltan = pasos.filter((p) => !p.hecho).length;
   return {
     titulo: `${hola} Te ${faltan === 1 ? "falta 1 paso" : `faltan ${faltan} pasos`} para ver qué comprar esta semana.`,
-    texto: "Empieza por donde te acomode: el ejemplo te muestra cómo se ve, y con tus planillas calculo tus compras.",
+    texto: "Sube tus planillas y calculo tus compras.",
   };
 }
 

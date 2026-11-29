@@ -13,7 +13,7 @@ export function PanelNegocio({ nombre }: { nombre: string }) {
   return (
     <div className="panel-negocio">
       <GloboAbastin titulo={nombre ? `Hola, ${nombre}.` : "Hola."}>
-        Soy Abastín, tu comprador digital. Cuéntame de tu negocio y te muestro cómo compraría una empresa como la tuya.
+        Soy Abastín, tu comprador digital. Cuéntame de tu negocio y te muestro qué comprar.
       </GloboAbastin>
       <div className="panel-negocio__ejemplos marco-alta__extra">
         {EJEMPLOS.map((rubro) => (

@@ -16,7 +16,7 @@ beforeEach(() => {
   capturar.mockReset();
   llamarApi.mockReset().mockImplementation(async (ruta: string) =>
     ruta === "/api/v1/empresa"
-      ? { ok: true, datos: { nombre_fantasia: "Los Aromos" } }
+      ? { ok: true, datos: { nombre_fantasia: "Los Aromos", rubro: "ferreteria" } }
       : { ok: true, datos: { estado: "en_curso", respuestas: { OB15: { nivel_servicio: "0.98" } } } },
   );
 });
@@ -38,4 +38,23 @@ it("si la API no responde, la pantalla sale igual y avisa al monitoreo", async (
   expect(html).toContain("Listo, tu empresa ya está creada.");
   expect(html).toContain("Ir a mi Inicio");
   expect(capturar).toHaveBeenCalledTimes(2);
+});
+
+
+it("si la empresa quedó sin rubro (el alta no alcanzó a guardarlo), lo pregunta antes de «Ir a mi Inicio»", async () => {
+  llamarApi.mockImplementation(async (ruta: string) =>
+    ruta === "/api/v1/empresa" ? { ok: true, datos: { nombre_fantasia: "Los Aromos", rubro: null } } : { ok: true, datos: { estado: "en_curso", respuestas: {} } },
+  );
+  const html = await pagina();
+  expect(html).toContain("¿A qué se dedica tu empresa?");
+  expect(html).toContain('name="pedir_rubro"');
+  expect(html.match(/name="rubro"/g)).toHaveLength(4);
+  expect(html.match(/<fieldset/g)).toHaveLength(2);
+});
+
+it("con el rubro ya guardado no lo vuelve a preguntar", async () => {
+  llamarApi.mockImplementation(async (ruta: string) =>
+    ruta === "/api/v1/empresa" ? { ok: true, datos: { nombre_fantasia: "Los Aromos", rubro: "ferreteria" } } : { ok: true, datos: { estado: "en_curso", respuestas: {} } },
+  );
+  expect(await pagina()).not.toContain('name="rubro"');
 });

@@ -7,9 +7,10 @@ import { redirect, unstable_rethrow } from "next/navigation";
 
 import { llamarApi } from "../../../lib/api";
 import { reportarError } from "../../../lib/reportar";
+import { MENSAJE_RUBRO, esRubro } from "../../(acceso)/crear-empresa/negocio";
 import { PREGUNTAS_PARA_AFINAR, RESPUESTAS_BIENVENIDA } from "./catalogo";
 import type { EstadoAfinar, EstadoBienvenida } from "./estado";
-import { guardarRespuesta, type Valor } from "./respuestas";
+import { aplicarAEmpresa, guardarEnArranque, guardarRespuesta, type Valor } from "./respuestas";
 
 /** La persona confirmó esta respuesta. Devuelve el error para mostrarlo, o `null`. */
 export async function confirmar(codigo: string, valor: Valor): Promise<string | null> {
@@ -36,6 +37,18 @@ async function intentar<T>(paso: () => Promise<T>, siFalla: T): Promise<T> {
   }
 }
 
+const RUBRO_NO_SE_GUARDO = "No pude guardar a qué se dedica tu empresa. Prueba de nuevo.";
+
+/** El rubro que el alta no alcanzó a guardar: a la ficha de la empresa y a OB01 (con el nombre que ya tiene). */
+async function guardarRubro(rubro: string): Promise<string | null> {
+  const ficha = await llamarApi<{ nombre_fantasia: string }>("/api/v1/empresa");
+  if (!ficha.ok) return ficha.error.mensaje;
+  return (
+    (await aplicarAEmpresa(llamarApi, { rubro })) ??
+    (await guardarEnArranque(llamarApi, "OB01", { nombre_fantasia: ficha.datos.nombre_fantasia, rubro }))
+  );
+}
+
 const NO_SE_GUARDO = "No pude guardar tu respuesta. Prueba de nuevo, o elige «No lo sé todavía» y la cambias después en Configuración.";
 
 /**
@@ -45,9 +58,16 @@ const NO_SE_GUARDO = "No pude guardar tu respuesta. Prueba de nuevo, o elige «N
 export async function empezar(_previo: EstadoBienvenida, datos: FormData): Promise<EstadoBienvenida> {
   const elegida = RESPUESTAS_BIENVENIDA.find((r) => r.valor === datos.get("dolor"));
   const nivel = elegida?.nivel ?? null;
+  const rubro = datos.get("rubro");
+  const elegidoRubro = esRubro(rubro) ? rubro : "";
+  if (datos.get("pedir_rubro") === "si") {
+    if (!esRubro(rubro)) return { error: MENSAJE_RUBRO, dolor: elegida?.valor ?? "", rubro: "" };
+    const fallo = await intentar(() => guardarRubro(rubro), RUBRO_NO_SE_GUARDO);
+    if (fallo !== null) return { error: RUBRO_NO_SE_GUARDO, dolor: elegida?.valor ?? "", rubro };
+  }
   if (elegida && nivel !== null) {
     const fallo = await intentar(() => confirmar("OB15", { nivel_servicio: nivel }), NO_SE_GUARDO);
-    if (fallo !== null) return { error: NO_SE_GUARDO, dolor: elegida.valor };
+    if (fallo !== null) return { error: NO_SE_GUARDO, dolor: elegida.valor, ...(elegidoRubro ? { rubro: elegidoRubro } : {}) };
     // Es la misma pregunta que OB02: queda respondida para no hacérsela otra vez en Configuración. Si no se guarda, sigue igual.
     const dolor = elegida.valor;
     await intentar(() => confirmar("OB02", { dolor_principal: dolor }), null);

@@ -364,7 +364,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
         <section className="pt-cierre" aria-labelledby="pt-cierre">
           <div className="pt-ancho pt-cierre__fila">
             <div>
-              <h2 id="pt-cierre">Empieza gratis con tus propios datos.</h2>
+              <h2 id="pt-cierre">Empieza gratis hoy.</h2>
               <p>Sin tarjeta y sin fecha de término.</p>
             </div>
             <div className="pt-acciones">

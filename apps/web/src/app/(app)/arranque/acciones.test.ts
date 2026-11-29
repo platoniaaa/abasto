@@ -129,3 +129,32 @@ describe("afinar (Configuración)", () => {
     expect(revalidar).not.toHaveBeenCalled();
   });
 });
+
+
+describe("empezar cuando el alta no alcanzó a guardar el rubro", () => {
+  it("guarda el rubro en la ficha y en OB01 (con el nombre que ya tiene) antes de seguir a Inicio", async () => {
+    llamarApi.mockImplementation(async (ruta: string, opciones?: { metodo?: string }) =>
+      ruta === "/api/v1/empresa" && !opciones?.metodo ? { ok: true, datos: { revision: 2, nombre_fantasia: "Los Aromos" } } : todoBien(ruta, opciones),
+    );
+    await expect(empezar(PREVIO, formulario({ pedir_rubro: "si", rubro: "repuestos", dolor: "no_se" }))).rejects.toThrow("REDIRECT:/inicio");
+    expect(escrituras()).toEqual([
+      ["/api/v1/empresa", { rubro: "repuestos" }],
+      ["/api/v1/onboarding/respuestas", { codigo: "OB01", valor: { nombre_fantasia: "Los Aromos", rubro: "repuestos" } }],
+      ["/api/v1/onboarding/completar", undefined],
+    ]);
+  });
+
+  it("sin rubro elegido no sigue: pide elegirlo y no completa el arranque", async () => {
+    const estado = await empezar(PREVIO, formulario({ pedir_rubro: "si", dolor: "quiebres" }));
+    expect(estado).toEqual({ error: "Elige a qué se dedica tu empresa.", dolor: "quiebres", rubro: "" });
+    expect(escrituras()).toEqual([]);
+  });
+
+  it("si no se guarda el rubro, vuelve con el error y lo elegido", async () => {
+    llamarApi.mockImplementation(async (ruta: string, opciones?: { metodo?: string }) =>
+      ruta === "/api/v1/empresa" && opciones?.metodo ? { ok: false, estado: 409, error: { mensaje: "Cambió." } } : todoBien(ruta, opciones),
+    );
+    const estado = await empezar(PREVIO, formulario({ pedir_rubro: "si", rubro: "ferreteria" }));
+    expect(estado).toEqual({ error: "No pude guardar a qué se dedica tu empresa. Prueba de nuevo.", dolor: "", rubro: "ferreteria" });
+  });
+});

@@ -28,7 +28,7 @@ function dolorRespondido(respuestas: Arranque["respuestas"]): string {
 export default async function PaginaArranque({ searchParams }: { searchParams: Promise<{ aviso?: string }> }) {
   const { aviso } = await searchParams;
   const [empresa, arranque] = await Promise.all([
-    llamarApi<{ nombre_fantasia: string }>("/api/v1/empresa").catch(reportarYSeguir),
+    llamarApi<{ nombre_fantasia: string; rubro?: string | null }>("/api/v1/empresa").catch(reportarYSeguir),
     llamarApi<Arranque>("/api/v1/onboarding").catch(reportarYSeguir),
   ]);
   return (
@@ -37,6 +37,8 @@ export default async function PaginaArranque({ searchParams }: { searchParams: P
       <Bienvenida
         empresa={empresa?.ok ? empresa.datos.nombre_fantasia : null}
         dolor={arranque?.ok ? dolorRespondido(arranque.datos.respuestas) : ""}
+        // Si el alta no alcanzó a guardar el rubro (falló la red al abrir la empresa), se pregunta aquí: el cálculo parte de él.
+        pedirRubro={empresa?.ok === true && !empresa.datos.rubro}
         accion={empezar}
       />
     </MarcoAlta>

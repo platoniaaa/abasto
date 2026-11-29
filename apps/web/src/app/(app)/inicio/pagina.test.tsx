@@ -65,17 +65,22 @@ beforeEach(() => {
 describe("Inicio el primer día", () => {
   it("en vez de ceros y guiones, Abastín saluda y está la lista de pasos con su avance", async () => {
     const { html, doc } = await dibujar(VACIO);
-    expect(doc.querySelector(".globo-abastin__titulo")?.textContent).toBe("Hola, Juan. Te faltan 3 pasos para ver qué comprar esta semana.");
+    expect(doc.querySelector(".globo-abastin__titulo")?.textContent).toBe("Hola, Juan. Te faltan 2 pasos para ver qué comprar esta semana.");
+    expect(doc.querySelector(".globo-abastin")?.textContent).toContain("Sube tus planillas y calculo tus compras.");
     expect(doc.querySelector(".lista-pasos__titulo")?.textContent).toBe("Deja lista tu empresa");
-    expect(doc.querySelector(".lista-pasos__avance")?.textContent).toBe("2 de 5 pasos hechos");
+    expect(doc.querySelector(".lista-pasos__avance")?.textContent).toBe("2 de 4 pasos hechos");
     expect([...doc.querySelectorAll(".lista-pasos__nombre")].map((p) => p.textContent)).toEqual([
       "Crea tu cuenta (hecho)",
       "Registra tu empresa (hecho)",
-      "Mira el ejemplo de tu rubro",
       "Sube tus planillas",
       "Revisa tu primera sugerencia de compra",
     ]);
-    expect(doc.querySelector('a[href="/datos"]')?.textContent).toBe("Ver el ejemplo de mi rubro");
+    // Sin la rama del ejemplo no se promete un ejemplo: el botón principal (relleno) es subir las planillas.
+    expect(doc.body.textContent).not.toContain("ejemplo de mi rubro");
+    expect(doc.querySelector('a.boton--primario[href="/datos"]')?.textContent).toBe("Subir mis planillas");
+    // En el piloto, el detalle dice lo mismo que el aviso de Cargas (no pide datos de clientes reales).
+    const detalle = [...doc.querySelectorAll(".lista-pasos__paso")].find((p) => p.textContent?.includes("Sube tus planillas"));
+    expect(detalle?.querySelector(".lista-pasos__detalle")?.textContent).toContain("sin datos de tus clientes");
     expect(html).not.toContain("Todavía no hay cálculo");
     expect(html).not.toContain("—");
     expect(html).not.toContain("0 de 0");
@@ -95,7 +100,7 @@ describe("Inicio el primer día", () => {
     expect(detalle?.querySelector(".lista-pasos__detalle")?.textContent).toBe("Llevas 2 de 4. Te faltan ventas y stock.");
   });
 
-  it("con las cuatro planillas listas, solo queda calcular: el ejemplo ya no aparece", async () => {
+  it("con las cuatro planillas listas, solo queda calcular y el avance sigue sobre 4", async () => {
     const { doc } = await dibujar({ ...VACIO, datos: CON_CALCULO.datos });
     expect(doc.querySelector(".globo-abastin__titulo")?.textContent).toBe("Hola, Juan. Tus planillas están listas.");
     expect(doc.querySelector(".lista-pasos__avance")?.textContent).toBe("3 de 4 pasos hechos");
@@ -113,7 +118,7 @@ describe("Inicio el primer día", () => {
 
   it("los pasos: uno pendiente se dice en singular", () => {
     const pasos = pasosDeInicio({ datos: { ...VACIO.datos, proveedores: 1, productos: 1, ventas: 1 }, corrida: null });
-    expect(saludo("", pasos.slice(0, 4).map((p) => ({ ...p, hecho: true })).concat(pasos.slice(4)), false).titulo).toBe(
+    expect(saludo("", pasos.slice(0, 3).map((p) => ({ ...p, hecho: true })).concat(pasos.slice(3)), false).titulo).toBe(
       "Hola. Te falta 1 paso para ver qué comprar esta semana.",
     );
   });

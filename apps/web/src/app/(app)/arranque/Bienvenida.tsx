@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef } from "react";
 
 import { CargandoAbastin } from "../../../componentes/abastin/CargandoAbastin";
 import { GloboAbastin } from "../../../componentes/abastin/GloboAbastin";
+import { RUBROS } from "../../(acceso)/crear-empresa/negocio";
 import { PREGUNTA_BIENVENIDA, RESPUESTAS_BIENVENIDA } from "./catalogo";
 import type { EstadoBienvenida } from "./estado";
 
@@ -14,6 +15,8 @@ type Props = {
   empresa: string | null;
   /** Lo que ya había respondido, si vuelve a esta pantalla. */
   dolor: string;
+  /** La empresa quedó sin rubro (el alta no alcanzó a guardarlo): se pregunta aquí antes de ir a Inicio. */
+  pedirRubro?: boolean;
   accion: Accion;
 };
 
@@ -21,8 +24,8 @@ type Props = {
  * El último paso del alta: Abastín confirma que la empresa quedó creada y hace la única pregunta que cambia el cálculo. Con
  * «Ir a mi Inicio» se guarda (o no, con «No lo sé todavía»), el arranque queda completado y la persona llega a su Inicio.
  */
-export function Bienvenida({ empresa, dolor, accion }: Props) {
-  const [estado, enviar, yendo] = useActionState(accion, { error: null, dolor });
+export function Bienvenida({ empresa, dolor, pedirRubro = false, accion }: Props) {
+  const [estado, enviar, yendo] = useActionState(accion, { error: null, dolor, rubro: "" });
   const aviso = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -34,6 +37,22 @@ export function Bienvenida({ empresa, dolor, accion }: Props) {
       <GloboAbastin titulo={empresa ? `Listo, ${empresa} ya está creada.` : "Listo, tu empresa ya está creada."}>
         Antes de ir a tu Inicio, una sola pregunta: con tu respuesta ajusto cuánto te sugiero comprar.
       </GloboAbastin>
+      {pedirRubro && (
+        <fieldset className="bienvenida__grupo">
+          <input type="hidden" name="pedir_rubro" value="si" />
+          <legend>
+            <h2 className="bienvenida__pregunta">¿A qué se dedica tu empresa?</h2>
+          </legend>
+          <div className="bienvenida__opciones">
+            {RUBROS.map((r) => (
+              <label key={r.valor} className="bienvenida__opcion">
+                <input type="radio" name="rubro" value={r.valor} required defaultChecked={estado.rubro === r.valor} />
+                <span className="bienvenida__texto">{r.texto}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <fieldset className="bienvenida__grupo">
         <legend>
           <h1 className="bienvenida__pregunta">{PREGUNTA_BIENVENIDA}</h1>
