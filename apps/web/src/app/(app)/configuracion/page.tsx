@@ -1,6 +1,9 @@
+import "./configuracion.css";
+
 import { randomUUID } from "node:crypto";
 // TODO(definitiva): T17 parte esta pantalla en /configuracion/empresa, /sucursales y /usuarios con lib/pantallas y reautenticación al invitar Administrador.
 
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -13,6 +16,8 @@ import { esRolAdministrador, rolConSucursales } from "../../../lib/permisos";
 import { REGIONES, esCodigoRegion } from "../../../lib/regiones";
 import { puedo } from "../../../lib/rol";
 import { PasoWhatsapp } from "../abastin/PasoWhatsapp";
+import type { Valor } from "../arranque/respuestas";
+import { AfinarSugerencias } from "./AfinarSugerencias";
 import { cambiarEstadoSucursal, cancelarInvitacion, devolverAcceso, editarSucursal, quitarPersona, reenviarInvitacion } from "./acciones_equipo";
 
 type Empresa = { revision: number; nombre_fantasia: string; razon_social: string | null; rut: string | null; rubro: string | null };
@@ -30,6 +35,8 @@ type Invitacion = {
   invitada_por: { nombre: string | null } | null;
   correo_estado: string;
 };
+
+export const metadata: Metadata = { title: "Configuración" };
 
 const CORREO: Record<string, string> = { enviado: "Correo enviado", pendiente: "Correo por enviar", fallido: "No se pudo enviar el correo" };
 const AVISO_BODEGA = "Sin bodega central, la lógica de red se apaga desde el próximo cálculo.";
@@ -99,22 +106,25 @@ async function cambiarRol(id: string, revision: number, datos: FormData) {
 
 export default async function Configuracion({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { error, ok } = await searchParams;
-  const [verMotor, verProductos, verDatos, gestionaUsuarios, gestionaSucursales, sesion] = await Promise.all([
+  const [verMotor, verProductos, verDatos, gestionaUsuarios, gestionaSucursales, editaEmpresa, sesion] = await Promise.all([
     puedo("motor.ver"),
     puedo("productos.ver"),
     puedo("empresa.borrado_pedir"),
     puedo("usuarios.gestionar"),
     puedo("sucursales.gestionar"),
+    puedo("empresa.editar"),
     sesionActual(),
   ]);
   const miCorreo = sesion?.correo.toLowerCase() ?? null;
   const segundaClave = sesion?.segundaClave ?? false;
-  const [e, s, m, i] = await Promise.all([
+  const [e, s, m, i, arranque] = await Promise.all([
     llamarApi<Empresa>("/api/v1/empresa"),
     llamarApi<Sucursales>("/api/v1/sucursales"),
     llamarApi<{ datos: Membresia[] }>("/api/v1/membresias"),
     // Solo las pendientes: así las aceptadas o vencidas antiguas no las dejan fuera de la página de la API (RF-PLAT-032.CA1).
     llamarApi<{ datos: Invitacion[] }>("/api/v1/invitaciones?estado=pendiente"),
+    // Las respuestas del arranque, para «Afinar las sugerencias». Si no llegan, la sección no se muestra: no es indispensable.
+    llamarApi<{ respuestas: Record<string, Valor> }>("/api/v1/onboarding").catch(() => null),
   ]);
   if (!e.ok) return <div className="aviso error"><p>{e.error.mensaje}</p></div>;
   const empresa = e.datos;
@@ -126,7 +136,11 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
       <div className="encabezado">
         <div>
           <h1>Configuración</h1>
-          <p className="sec sin-margen"><Link href="/arranque">Volver a la configuración inicial con Abastín</Link> · <Link href="/configuracion/integraciones">Integraciones con tu sistema de ventas</Link>{verDatos && <> · <Link href="/configuracion/datos">Descargar los datos o eliminar la empresa</Link></>}</p>
+          <ul className="lista-limpia config-atajos">
+            {arranque?.ok && <li><a href="#afinar">Afinar las sugerencias</a></li>}
+            <li><Link href="/configuracion/integraciones">Integraciones con tu sistema de ventas</Link></li>
+            {verDatos && <li><Link href="/configuracion/datos">Descargar los datos o eliminar la empresa</Link></li>}
+          </ul>
         </div>
       </div>
       {error && <div className="aviso error" role="alert"><p>{error}</p></div>}
@@ -141,6 +155,13 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
             {verMotor && <li className="fila-dato"><Link href="/configuracion/motor">Configuración del cálculo</Link><span className="sec">Parámetros con versiones y vista previa</span></li>}
             {verMotor && <li className="fila-dato"><Link href="/configuracion/fechas-especiales">Fechas especiales</Link><span className="sec">Meses en que se vende más, para comprar antes</span></li>}
           </ul>
+        </section>
+      )}
+      {arranque?.ok && (
+        <section className="tarjeta mb" id="afinar" aria-labelledby="t-afinar">
+          <h2 id="t-afinar">Afinar las sugerencias</h2>
+          <p className="sec">Mientras más sepa de tu negocio, mejor te sugiero qué comprar. Responde lo que quieras, cuando quieras: lo que no respondas queda con el valor que dice cada pregunta.</p>
+          <AfinarSugerencias respuestas={arranque.datos.respuestas} puedeEditar={editaEmpresa} />
         </section>
       )}
       <section className="tarjeta mb" aria-labelledby="t-emp">

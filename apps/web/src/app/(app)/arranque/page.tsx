@@ -1,25 +1,44 @@
+import "./bienvenida.css";
+
+import type { Metadata } from "next";
+
 import { AvisoInvitacion } from "../../../componentes/acceso/AvisoInvitacion";
+import { MarcoAlta } from "../../../componentes/alta/MarcoAlta";
 import { llamarApi } from "../../../lib/api";
-import type { MisCanalesDatos } from "../abastin/MisCanales";
-import { Conversacion } from "./Conversacion";
+import { reportarYSeguir } from "../../../lib/reportar";
+import { empezar } from "./acciones";
+import { Bienvenida } from "./Bienvenida";
+import { RESPUESTAS_BIENVENIDA } from "./catalogo";
+
+export const metadata: Metadata = { title: "Bienvenida" };
 
 type Arranque = { estado: string; respuestas: Record<string, Record<string, string | number>> };
 
+/** Lo que ya respondió, si vuelve: por OB15 (lo que cambia el cálculo) y, si eligió «No lo sé todavía», nada marcado. */
+function dolorRespondido(respuestas: Arranque["respuestas"]): string {
+  const nivel = String(respuestas.OB15?.nivel_servicio ?? "");
+  return RESPUESTAS_BIENVENIDA.find((r) => r.nivel !== null && r.nivel === nivel)?.valor ?? "";
+}
+
+/**
+ * La bienvenida, el último paso del alta (05 §3.2 desde el rediseño del 28-11-2026): una sola pregunta y a Inicio. Las demás del
+ * arranque se responden cuando la persona quiera, en Configuración. Si la API no responde, la pantalla sale igual: la pregunta
+ * no depende de nada que haya que leer.
+ */
 export default async function PaginaArranque({ searchParams }: { searchParams: Promise<{ aviso?: string }> }) {
   const { aviso } = await searchParams;
-  const [r, resumen, canales] = await Promise.all([
-    llamarApi<Arranque>("/api/v1/onboarding"),
-    llamarApi<{ empresa: string }>("/api/v1/cargas/resumen"),
-    llamarApi<MisCanalesDatos>("/api/v1/abastin/mis_canales"),
+  const [empresa, arranque] = await Promise.all([
+    llamarApi<{ nombre_fantasia: string }>("/api/v1/empresa").catch(reportarYSeguir),
+    llamarApi<Arranque>("/api/v1/onboarding").catch(reportarYSeguir),
   ]);
-  if (!r.ok) return <div className="aviso error"><p>{r.error.mensaje}</p></div>;
-  // B10: el paso «Conecta tu WhatsApp» aparece al final si el plan lo incluye, la persona aprueba pedidos y todavía no lo conectó.
-  const ofrecerWhatsapp =
-    canales.ok && canales.datos.whatsapp_disponible && canales.datos.aprueba && !canales.datos.canales.some((c) => c.canal === "whatsapp" && c.verificado);
   return (
-    <>
+    <MarcoAlta paso={3} panel={null}>
       <AvisoInvitacion aviso={aviso} />
-      <Conversacion respuestas={r.datos.respuestas} empresa={resumen.ok ? resumen.datos.empresa : null} ofrecerWhatsapp={ofrecerWhatsapp} />
-    </>
+      <Bienvenida
+        empresa={empresa?.ok ? empresa.datos.nombre_fantasia : null}
+        dolor={arranque?.ok ? dolorRespondido(arranque.datos.respuestas) : ""}
+        accion={empezar}
+      />
+    </MarcoAlta>
   );
 }

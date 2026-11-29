@@ -6,12 +6,14 @@ vi.mock("../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llamarAp
 const sesion = vi.hoisted(() => ({ segundaClave: false }));
 vi.mock("../../../lib/auth/sesion", () => ({ sesionActual: async () => ({ correo: "ana@ejemplo.cl", segundaClave: sesion.segundaClave }) }));
 const permiso = vi.hoisted(() => ({ gestiona: true }));
-vi.mock("../../../lib/rol", () => ({ puedo: async (accion: string) => permiso.gestiona && (accion.startsWith("usuarios") || accion.startsWith("sucursales")) }));
+vi.mock("../../../lib/rol", () => ({ puedo: async (accion: string) => permiso.gestiona && (accion.startsWith("usuarios") || accion.startsWith("sucursales") || accion === "empresa.editar") }));
 vi.mock("../../../lib/buzon_local", () => ({ enlaceDeInvitacionLocal: async () => null }));
 vi.mock("../abastin/PasoWhatsapp", () => ({ PasoWhatsapp: () => null }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("../arranque/acciones", () => ({ afinar: vi.fn() }));
+const arranque = vi.hoisted(() => ({ datos: null as null | { estado: string; respuestas: Record<string, Record<string, string | number>> } }));
 
-import Configuracion from "./page";
+import Configuracion, { metadata } from "./page";
 
 const EMPRESA = { revision: 1, nombre_fantasia: "Ferretería Demo", razon_social: null, rut: null, rubro: null };
 const SUCURSALES = {
@@ -59,7 +61,7 @@ const INVITACIONES = {
 async function pagina(): Promise<string> {
   llamarApi.mockImplementation(async (ruta?: string) => {
     if (typeof ruta !== "string") return { ok: false, error: { mensaje: "x" } };
-    const datos = ruta.endsWith("/empresa") ? EMPRESA : ruta.endsWith("/sucursales") ? SUCURSALES : ruta.endsWith("/membresias") ? MEMBRESIAS : ruta.startsWith("/api/v1/invitaciones") ? INVITACIONES : null;
+    const datos = ruta.endsWith("/empresa") ? EMPRESA : ruta.endsWith("/sucursales") ? SUCURSALES : ruta.endsWith("/membresias") ? MEMBRESIAS : ruta.startsWith("/api/v1/invitaciones") ? INVITACIONES : ruta === "/api/v1/onboarding" ? arranque.datos : null;
     if (datos === null) return { ok: false, error: { mensaje: "x" } };
     return { ok: true, datos };
   });
@@ -71,6 +73,7 @@ describe("/configuracion: gestión del equipo y las sucursales", () => {
     llamarApi.mockReset();
     permiso.gestiona = true;
     sesion.segundaClave = false;
+    arranque.datos = null;
   });
 
   it("ofrece quitar a los demás, nunca a uno mismo, y devolver el acceso a quien no lo tiene", async () => {
@@ -138,5 +141,47 @@ describe("/configuracion: gestión del equipo y las sucursales", () => {
     expect(html).toContain("Activar sucursal");
     expect(html).toContain("Sus datos quedan guardados.");
     expect(html).toContain("Sin bodega central, la lógica de red se apaga desde el próximo cálculo.");
+  });
+});
+
+describe("/configuracion: afinar las sugerencias", () => {
+  beforeEach(() => {
+    llamarApi.mockReset();
+    permiso.gestiona = true;
+    arranque.datos = { estado: "completado", respuestas: { OB15: { nivel_servicio: "0.98" }, OB08: { tipo_stock: "disponible" } } };
+  });
+
+  it("el título de la pestaña es «Configuración» y ya no manda a la configuración inicial de 15 preguntas", async () => {
+    const html = await pagina();
+    expect(metadata.title).toBe("Configuración");
+    expect(html).not.toContain('href="/arranque"');
+    expect(html).not.toContain(" · <a");
+  });
+
+  it("deja responder las preguntas del arranque cuando quiera, con lo ya respondido a la vista", async () => {
+    const html = await pagina();
+    expect(html).toContain('href="#afinar"');
+    expect(html).toContain('id="afinar"');
+    expect(html).toContain("Afinar las sugerencias");
+    expect(html).toContain("Casi nunca (98%)"); // OB15 respondida en la bienvenida
+    expect(html).toContain("Disponible"); // OB08
+    expect(html).toContain("Lo dejamos sin definir."); // OB14 sin responder: el valor por defecto
+    expect(html).not.toContain("Nombre, RUT y rubro"); // OB01 ya está en «Datos de la empresa»
+    expect(html).not.toContain("Cuánto se demoran en llegar"); // las de proveedores van en su ficha
+    expect(html).toContain('href="/proveedores"');
+  });
+
+  it("sin permiso para cambiar la empresa se ven las respuestas, sin formularios", async () => {
+    permiso.gestiona = false;
+    const html = await pagina();
+    expect(html).toContain("Solo quien administra la empresa puede cambiar esta respuesta.");
+    expect(html).not.toContain('name="nivel_servicio"');
+  });
+
+  it("si el arranque no responde, la sección no aparece y el resto de la página sí", async () => {
+    arranque.datos = null;
+    const html = await pagina();
+    expect(html).not.toContain('id="afinar"');
+    expect(html).toContain("Datos de la empresa");
   });
 });
