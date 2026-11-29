@@ -99,6 +99,6 @@ test("la tabla agrupa columnas para caber sin desplazarse: lo que tienes con lo 
   expect(celdas[0]).toContain("Proveedor Uno");
   expect(celdas[1]).toBe("0 u5 u en camino");
   expect(celdas[2]).toBe("0 dvende 3 al día");
-  expect(celdas[4]).toBe("24 uAbasto sugirió 20 u. Viene la temporada");
+  expect(celdas[4]).toBe("24 ullena hasta 30 uAbasto sugirió 20 u. Viene la temporada");
   expect(contenedor.textContent).not.toContain(" · ");
 });

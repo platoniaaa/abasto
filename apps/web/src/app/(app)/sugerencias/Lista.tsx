@@ -73,10 +73,10 @@ export const ordenable = (s: Sugerencia, entendidas: ReadonlySet<string>) => con
 
 /** Las columnas van agrupadas de a pares para que la tabla quepa sin desplazarse desde 861 px: lo que tienes con lo que viene,
  * la cobertura con la venta diaria y lo que compras con lo que sugirió Abasto y tu ajuste. */
-const AYUDAS: [string, string, boolean][] = [
+const AYUDAS: [string, string, boolean, string?][] = [
   ["Tienes", "Lo que tienes para vender hoy (si el stock es negativo, cuenta como 0) y, debajo, lo que viene en camino de órdenes enviadas.", true],
   ["Cobertura", "Para cuántos días te alcanza lo que tienes y, debajo, cuánto vendes en promedio al día.", true],
-  ["Nivel objetivo", "Hasta dónde conviene llenar cuando pides.", true],
+  ["Nivel objetivo", "Hasta dónde conviene llenar cuando pides.", true, "sug-col-nivel"],
   ["A comprar", "Lo que calcula Abasto, ya llevado a los mínimos y múltiplos del proveedor, más lo que cambiaste a mano.", true],
   ["Valor", "Lo que cuesta, sin IVA.", true],
 ];
@@ -201,8 +201,8 @@ export function Lista({
                     </th>
                   )}
                   <th scope="col">Producto</th>
-                  {AYUDAS.map(([t, a, numero]) => (
-                    <th scope="col" key={t} className={numero ? "num" : undefined}>
+                  {AYUDAS.map(([t, a, numero, clase]) => (
+                    <th scope="col" key={t} className={[numero ? "num" : "", clase ?? ""].join(" ").trim() || undefined}>
                       <span className="ayuda-col" title={a}>{t}</span>
                     </th>
                   ))}
@@ -235,9 +235,10 @@ export function Lista({
                       {s.dias_para_agotar === null ? "Sin ventas" : `${n(s.dias_para_agotar, 1)} d`}
                       {s.dd > 0 && <div className="sec">vende {n(s.dd, 2)} al día</div>}
                     </td>
-                    <td className="num">{n(s.nivel_objetivo)} u</td>
+                    <td className="num sug-col-nivel">{n(s.nivel_objetivo)} u</td>
                     <td className="num">
                       <strong>{n(s.cantidad_final)} u</strong>
+                      <div className="sec sug-nivel-en-compra">llena hasta {n(s.nivel_objetivo)} u</div>
                       {s.cantidad_ajustada !== null && (
                         <div className="sec">
                           Abasto sugirió {n(s.sugerido)} u{s.motivo_ajuste ? `. ${s.motivo_ajuste}` : ""}

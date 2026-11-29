@@ -1,17 +1,17 @@
 /* Sugerencias. La tabla agrupa sus columnas de a pares (lo que tienes con lo que viene, la cobertura con la venta diaria, lo
    que compras con lo sugerido) para caber sin desplazarse desde 861 px. Bajo 1280 px el motivo deja su columna y va bajo el
-   producto. */
+   producto; bajo 1180 px el nivel objetivo va bajo lo que compras. De cada par se ve (y se oye) uno solo. */
 
 .tabla-sug td.num .sec {
   white-space: normal;
 }
 
-.tabla-sug td.num {
-  min-width: 5.5rem;
+.sug-motivo-en-producto,
+.sug-nivel-en-compra {
+  display: none;
 }
 
 .sug-motivo-en-producto {
-  display: none;
   max-width: 22em;
   margin: 0.35rem 0 0;
 }
@@ -21,9 +21,28 @@
     display: none;
   }
 
-  /* Siempre se ve (y se oye) uno solo de los dos: la columna o la línea bajo el producto. */
   .sug-motivo-en-producto {
     display: block;
+  }
+}
+
+@media (max-width: 1179px) {
+  .tabla-sug .sug-col-nivel {
+    display: none;
+  }
+
+  .sug-nivel-en-compra {
+    display: block;
+  }
+
+  .tabla-sug td.prod {
+    min-width: 150px;
+  }
+
+  /* El sistema da 120 px a la línea chica de una celda numérica; aquí las líneas chicas se parten para caber. */
+  .tabla-sug td.num,
+  .tabla-sug td.num .sec {
+    min-width: 0;
   }
 }
 

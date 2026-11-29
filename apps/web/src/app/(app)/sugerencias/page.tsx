@@ -5,7 +5,8 @@ import { llamarApi } from "../../../lib/api";
 import { clp, num } from "../../../lib/flujo";
 import { puedo } from "../../../lib/rol";
 import { armarOrdenes, calcular } from "../acciones";
-import { type Tablero, fecha, hora } from "../tablero";
+import { hora24 } from "../../../lib/formato";
+import { type Tablero, fecha } from "../tablero";
 import { Lista, type Sugerencia } from "./Lista";
 
 export const metadata: Metadata = { title: "Sugerencias" };
@@ -36,7 +37,7 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
           <h1>Sugerencias</h1>
           {corrida && (
             <p className="sec sin-margen">
-              Con tus datos al {fecha(corrida.fecha_corte)}. Calculado a las {hora(corrida.creado_en)}.
+              Con tus datos al {fecha(corrida.fecha_corte)}. Calculado a las {hora24(corrida.creado_en)}.
             </p>
           )}
         </div>
@@ -82,21 +83,20 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
           <div className="grid g3 mb">
             <section className="tarjeta destacada" aria-labelledby="c1">
               <h2 id="c1" className="etq">Cuánto comprar</h2>
-              <div className="cifra">{clp(s.compra)}</div>
-              <p className="sec sin-margen">{num(s.productos_compra, 0)} productos a {num(s.proveedores_compra, 0)} proveedores</p>
-              <p className="sec sin-margen">Ya en una OC: {clp(s.ya_en_orden)}</p>
+              <div className="cifra">{s.compra > 0 ? clp(s.compra) : "Nada nuevo"}</div>
+              {s.ya_en_orden > 0 && <p className="sec sin-margen">Ya tienes {clp(s.ya_en_orden)} en órdenes de compra.</p>}
               <details className="ayuda"><summary>¿Qué es esto?</summary><p>Lo que te sugiere comprar Abasto hoy, más tus ajustes, a costo y sin IVA. No incluye lo que ya está en una OC.</p></details>
             </section>
             <section className="tarjeta" aria-labelledby="c2">
               <h2 id="c2" className="etq">Riesgo de quiebre</h2>
-              <div className="cifra">{num(s.riesgo, 0)} productos</div>
+              <div className="cifra">{num(s.riesgo, 0)} {s.riesgo === 1 ? "producto" : "productos"}</div>
               <p className="sec sin-margen">{num(s.en_cero, 0)} en cero hoy</p>
               <details className="ayuda"><summary>¿Qué es esto?</summary><p>Productos que se quedarían sin stock antes de que llegue un pedido hecho hoy.</p></details>
             </section>
             <section className="tarjeta" aria-labelledby="c3">
               <h2 id="c3" className="etq">Sobrestock</h2>
               <div className="cifra">{clp(s.plata_exceso)}</div>
-              <p className="sec sin-margen">{num(s.sobrestock, 0)} productos con exceso</p>
+              <p className="sec sin-margen">{num(s.sobrestock, 0)} {s.sobrestock === 1 ? "producto" : "productos"} con exceso</p>
               <details className="ayuda"><summary>¿Qué es esto?</summary><p>Lo que tienes más lo que viene, por sobre lo máximo que necesitas. Es plata parada.</p></details>
             </section>
           </div>

@@ -9,7 +9,8 @@ import { MensajeMatutino } from "../abastin/Matutino";
 import { PasoWhatsapp } from "../abastin/PasoWhatsapp";
 import { AbastinPropone } from "../abastin/Resumen";
 import { IconoSemaforo } from "../IconoSemaforo";
-import { type Tablero, TEXTO_SALUD, fecha, hora } from "../tablero";
+import { hora24 } from "../../../lib/formato";
+import { type Tablero, TEXTO_SALUD, fecha } from "../tablero";
 
 import { PrimerosPasos } from "./PrimerosPasos";
 import { CompraSemana, SemaforoStock, TusDatos } from "./Resumen";
@@ -76,7 +77,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
           <h1>{nombre ? `Hola, ${nombre}` : "Inicio"}</h1>
           {t.corrida && (
             <p className="sec sin-margen">
-              Con tus datos al {fecha(t.corrida.fecha_corte)}. Calculado a las {hora(t.corrida.creado_en)}.
+              Con tus datos al {fecha(t.corrida.fecha_corte)}. Calculado a las {hora24(t.corrida.creado_en)}.
             </p>
           )}
         </div>
