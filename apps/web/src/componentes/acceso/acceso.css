@@ -1,0 +1,275 @@
+/* Las pantallas de la cuenta: crear cuenta, confirmar el correo, entrar, recuperar la contraseña, aceptar los términos, la invitación y
+   la segunda clave. Usan los tokens y componentes de globals.css; aquí solo va cómo se ordenan. El alta (registro y verificación)
+   va en `MarcoAlta`; las demás, en la hoja angosta del marco de acceso. */
+
+/* ── Lo común: una columna con aire parejo, sin márgenes sueltos ────────────────────────────────────────────────────── */
+
+.cuenta {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.cuenta > *,
+.cuenta > .aviso {
+  margin: 0;
+}
+
+.cuenta__cabeza h1 {
+  margin: 0 0 0.375rem;
+}
+
+.cuenta__enlaces {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* ── Entrar o crear la cuenta con un proveedor ───────────────────────────────────────────────────────────────────────
+   El botón de Google va primero, blanco y con su logo de colores, como pide Google para su botón; es lo más rápido. */
+
+.proveedores {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.proveedores__botones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.btn.proveedor {
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3rem;
+  border-color: var(--borde-campo, #738389);
+  background: var(--blanco, #ffffff);
+  box-shadow: none;
+  color: var(--texto, #12262e);
+  font-size: var(--tam-16);
+}
+
+.btn.proveedor:hover {
+  border-color: var(--petroleo, #0e5a74);
+  background: var(--azul-suave, #e3f0f4);
+  box-shadow: none;
+  color: var(--texto, #12262e);
+}
+
+.logo-proveedor {
+  flex: none;
+}
+
+.proveedores .separador {
+  margin-top: 0.25rem;
+}
+
+/* ── Crear la cuenta (/registro) ──────────────────────────────────────────────────────────────────────────────────── */
+
+.registro {
+  max-width: 28rem;
+}
+
+.registro__gratis {
+  display: flex;
+}
+
+.registro__enviar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.registro__enviar .btn {
+  flex: 1 1 12rem;
+}
+
+/* La casilla de los términos va pegada al botón: es lo último antes de crear la cuenta. */
+.registro__formulario .check {
+  padding-bottom: 0.25rem;
+}
+
+/* ── Revisa tu correo (/verificar-correo) ─────────────────────────────────────────────────────────────────────────────
+   Lo que importa es a qué correo llegó el enlace: va en la fuente de marca, sobre el papel más oscuro, como un sobre. */
+
+.verificar {
+  max-width: 30rem;
+}
+
+.verificar__sobre {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem 1.125rem;
+  border-radius: var(--radio, 12px);
+  background: var(--crema-2, #efe8d8);
+  color: var(--texto, #12262e);
+}
+
+.verificar__sobre svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--petroleo, #0e5a74);
+}
+
+.verificar__correo {
+  display: block;
+  margin-top: 0.125rem;
+  font-family: var(--fuente-marca);
+  font-size: var(--tam-22);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.verificar__que-sigue {
+  max-width: 33em;
+}
+
+.verificar__buzones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.verificar__buzones .btn {
+  flex: 1 1 10rem;
+}
+
+.verificar__ayuda {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--borde, #d5dee2);
+}
+
+.verificar__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+}
+
+/* Los dos enlaces de ayuda se tocan cómodo con el dedo. */
+.verificar__acciones :is(a, .link-boton) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+/* ── Segunda clave (/segunda-clave) ───────────────────────────────────────────────────────────────────────────────────
+   Pasos de verdad (escanear, guardar los respaldos, escribir el código), por eso numerados. El QR va sobre blanco con su
+   margen: es lo único que hay que mirar con el celular. */
+
+.segunda-clave__pasos {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: paso;
+}
+
+.segunda-clave__paso {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: 0 0.75rem;
+  counter-increment: paso;
+}
+
+.segunda-clave__paso::before {
+  content: counter(paso);
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--petroleo, #0e5a74);
+  color: var(--blanco, #ffffff);
+  font-family: var(--fuente-marca);
+  font-weight: 700;
+}
+
+.segunda-clave__paso > * {
+  grid-column: 2;
+  margin: 0;
+}
+
+.segunda-clave__paso > * + * {
+  margin-top: 0.625rem;
+}
+
+.segunda-clave__titulo {
+  margin: 0.25rem 0 0;
+  font-size: var(--tam-16);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.segunda-clave__qr {
+  display: block;
+  width: 11rem;
+  height: 11rem;
+  padding: 0.375rem;
+  border: 1px solid var(--borde, #d5dee2);
+  border-radius: var(--radio-s, 8px);
+  background: var(--blanco, #ffffff);
+}
+
+.segunda-clave__secreto {
+  display: inline-block;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--radio-s, 8px);
+  background: var(--crema-2, #efe8d8);
+  font-size: var(--tam-16);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.segunda-clave__respaldo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  gap: 0.375rem 1.25rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radio-s, 8px);
+  background: var(--crema-2, #efe8d8);
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.segunda-clave__respaldo code {
+  font-size: var(--tam-16);
+}
+
+.segunda-clave__codigo input {
+  max-width: 12rem;
+  font-size: var(--tam-18);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+}
+
+/* Los dos enlaces de ayuda pesan lo mismo: uno es botón (reenviar) y el otro enlace, pero para la persona son pares. */
+.verificar__acciones a {
+  font-weight: 600;
+}
+
+/* El enlace local dice «Confirmar mi correo»: se corta entre palabras, no por letras. */
+.verificar .link-local {
+  word-break: normal;
+}
+
+@media (max-width: 480px) {
+  .verificar__correo {
+    font-size: var(--tam-18);
+  }
+}

@@ -15,7 +15,7 @@ import { reportarYSeguir } from "../../../lib/reportar";
 /** Segundos de la función en Vercel: cubre `PLAZO_TOTAL_MS`. */
 export const maxDuration = 60;
 
-export const metadata: Metadata = { title: "Descargar los datos de la empresa · Abasto" };
+export const metadata: Metadata = { title: "Descargar los datos de la empresa" };
 
 const RUTA = "/descargar-datos";
 

@@ -1,3 +1,6 @@
+import "../../../componentes/acceso/acceso.css";
+
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -14,6 +17,8 @@ import { salir } from "../../(app)/acciones";
 import { abrirEmpresa, aceptar } from "./acciones";
 import { empresasParaLlevarse } from "./empresas";
 import { reportarYSeguir } from "../../../lib/reportar";
+
+export const metadata: Metadata = { title: "Acepta los términos" };
 
 /** Segundos de la función en Vercel: cubre `PLAZO_TOTAL_MS`. */
 export const maxDuration = 60;
@@ -41,12 +46,14 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
   const administraLaActiva = empresa ? puede("soporte.autorizar", empresa.rol as Actor) : false;
   const faltaSegundaClave = debeActivarSegundaClave({ ...sesion, esAdministrador: administraLaActiva || propias.length > 0 });
   return (
-    <>
+    <div className="cuenta">
+      <div className="cuenta__cabeza">
       <h1>Un paso antes de seguir</h1>
-      <p className="sec">
+      <p className="sec sin-margen">
         Hola, {sesion.nombre || sesion.correo}. Para usar Abasto tienes que aceptar la versión {vigente.version} de los términos de servicio y de la política de privacidad,
         vigente desde el {fechaLarga(vigente.vigente_desde)}.
       </p>
+      </div>
       {vigente.cambios && <p className="sec">Si ya habías aceptado una versión anterior, esto cambia: {vigente.cambios}</p>}
       <form className="form-col" action={aceptar}>
         <input type="hidden" name="version" value={vigente.version} />
@@ -65,13 +72,13 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
           Aceptar y seguir
         </button>
       </form>
-      <form className="mt" action={salir}>
+      <form action={salir}>
         <button className="btn fantasma peq" type="submit">
           Cerrar sesión
         </button>
       </form>
       {propias.length > 0 && (
-        <section className="mt" aria-labelledby="llevarse">
+        <section aria-labelledby="llevarse">
           <h2 id="llevarse">Antes de aceptar, tus empresas</h2>
           <p className="sec">
             {propias.length === 1 ? "Eres Administrador de esta empresa" : "Eres Administrador de estas empresas"}: puedes descargar sus datos y, si
@@ -103,6 +110,6 @@ export default async function AceptarTerminos({ searchParams }: { searchParams: 
           </>
         )}
       </p>
-    </>
+    </div>
   );
 }

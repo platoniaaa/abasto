@@ -33,7 +33,7 @@ export function crearBuzonArchivos(carpeta: string): AdaptadorCorreoWeb {
   return adaptadorCorreo(leerConfiguracionCorreo({ ABASTO_AMBIENTE: "local", ABASTO_BUZON_DIR: carpeta }));
 }
 
-/** El correo "Confirma tu correo en Abasto" (plantilla `verificacion`). */
+/** El correo "Confirma tu correo y te mostramos qué comprar esta semana" (plantilla `verificacion`). */
 export function correoDeVerificacion(usuario: { email: string; name: string }, url: string, horas: number): MensajeDeCuenta {
   return {
     plantilla: "verificacion",

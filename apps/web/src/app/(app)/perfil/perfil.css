@@ -1,0 +1,28 @@
+/* Mi perfil: lo que no trae el sistema. La tarjeta de la segunda clave pone su estado junto al título. */
+
+.perfil-segunda__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.perfil-segunda__cabeza h2 {
+  margin: 0;
+}
+
+.perfil__enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.perfil__enlaces a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}

@@ -7,7 +7,7 @@ import { metodoDeBaja } from "../../../lib/auth/cuenta_propia";
 import { sesionActual } from "../../../lib/auth/sesion";
 import { EliminarCuenta } from "../../(app)/perfil/FormulariosCuenta";
 
-export const metadata: Metadata = { title: "Eliminar mi cuenta · Abasto" };
+export const metadata: Metadata = { title: "Eliminar mi cuenta" };
 
 /** La baja para quien no llega al perfil: sin empresa, con los términos pendientes o con su empresa suspendida o por eliminar (01 RF-PLAT-007.CA3 y RF-PLAT-008). */
 export default async function PaginaEliminarCuenta() {

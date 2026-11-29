@@ -22,7 +22,7 @@ import { reportarYSeguir } from "../../../lib/reportar";
 /** Segundos de la función en Vercel: cubre `PLAZO_TOTAL_MS`. */
 export const maxDuration = 60;
 
-export const metadata: Metadata = { title: "Empresa por eliminar · Abasto" };
+export const metadata: Metadata = { title: "Empresa por eliminar" };
 
 const RUTA = "/empresa-por-eliminar";
 

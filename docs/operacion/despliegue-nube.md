@@ -16,7 +16,7 @@ hay que escribir en cada panel cuando existan las cuentas. Ningún valor secreto
 | Tope de IA con varias copias | revisión `a7c9e1b3d5f0` (`reserva_ia`) | La reserva vive en la base |
 | IP real detrás del proxy | `apps/api/src/abasto_api/ip_cliente.py`, `apps/web/src/lib/ip_cliente.ts` | Límites de tasa por la IP del visitante |
 | Respaldos | `infra/respaldo/respaldo.py`, `docs/operacion/respaldos.md` | Respaldo cifrado nocturno y simulacro |
-| Segunda clave (2FA) | revisión `b3d5f7a9c1e4`, `/segunda-clave`, `/entrar/segunda-clave` | Obligatoria para Administradores y /plataforma |
+| Segunda clave (2FA) | revisión `b3d5f7a9c1e4`, `/segunda-clave`, `/entrar/segunda-clave` | Voluntaria desde el 28-11-2026 (`ABASTO_2FA_OBLIGATORIA=no`); con `si`, obligatoria para Administradores y /plataforma |
 | Borradores legales | `/borradores/terminos`, `/borradores/privacidad`, `/borradores/tratamiento-de-datos` | Para revisar con abogado; no están vigentes |
 
 ## Variables por servicio
@@ -62,7 +62,7 @@ hay que escribir en cada panel cuando existan las cuentas. Ningún valor secreto
 | `ABASTO_CORREO_REMITENTE` | Igual que en la API |
 | `ABASTO_WEB_IP_CABECERA` | `x-forwarded-for` (Vercel la escribe con la IP del visitante) |
 | `ABASTO_IP_CLAVE_WEB` | La misma de la API |
-| `ABASTO_2FA_OBLIGATORIA` | Vacía (= `si` en producción) |
+| `ABASTO_2FA_OBLIGATORIA` | `no` desde el 28-11-2026 (segunda clave voluntaria; el mismo valor en la API). Vacía = `si` en producción |
 | `NEXT_PUBLIC_SENTRY_DSN` | DSN del proyecto de la web |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Solo si se activa «Entrar con Google» |
 

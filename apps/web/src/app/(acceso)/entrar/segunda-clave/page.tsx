@@ -6,7 +6,7 @@ import { copiarCookies, llamarAuth } from "../../../../lib/auth/manejador";
 import { limpiarCodigo } from "../../../../lib/auth/segunda_clave";
 import { cookieDe, destinoTrasEntrar } from "../../../../lib/entrada";
 
-export const metadata: Metadata = { title: "Código de tu segunda clave · Abasto" };
+export const metadata: Metadata = { title: "Código de tu segunda clave" };
 
 /** Segundos de la función en Vercel: cubre `PLAZO_TOTAL_MS`. */
 export const maxDuration = 60;

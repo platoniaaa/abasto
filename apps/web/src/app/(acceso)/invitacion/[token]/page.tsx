@@ -1,5 +1,8 @@
+import "../../../../componentes/acceso/acceso.css";
+
 import { randomUUID } from "node:crypto";
 
+import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -11,6 +14,8 @@ import { RUTA_ACEPTAR_TERMINOS } from "../../../../lib/entrada";
 import { COOKIE_INVITACION, esParaLaPersona, esperarInvitacion } from "../../../../lib/invitacion";
 import { salir } from "../../../(app)/acciones";
 import { seguirSinUnirme } from "../acciones";
+
+export const metadata: Metadata = { title: "Tu invitación" };
 
 /** Segundos de la función en Vercel: deja esperar a que la API despierte (`PLAZO_PAGINA_MS`). */
 export const maxDuration = 60;
@@ -59,7 +64,7 @@ export default async function Invitacion({ params, searchParams }: { params: Pro
   const salida = sesion ? <Seguir texto="Seguir con mi cuenta" /> : <Link href="/entrar">Ir a entrar</Link>;
   if (consulta.estado === "sin_respuesta") {
     return (
-      <>
+      <div className="cuenta">
         <h1>No pudimos revisar tu invitación</h1>
         <p>Abasto tardó más de lo normal en responder. Tu invitación sigue ahí: espera un momento y prueba de nuevo.</p>
         <div className="form-col">
@@ -68,23 +73,23 @@ export default async function Invitacion({ params, searchParams }: { params: Pro
           </a>
           {salida}
         </div>
-      </>
+      </div>
     );
   }
   if (consulta.estado === "no_sirve") {
     return (
-      <>
+      <div className="cuenta">
         <h1>La invitación no sirve</h1>
         <p>{consulta.mensaje}</p>
         {salida}
-      </>
+      </div>
     );
   }
   const i = consulta.datos;
   // Con otra cuenta no se muestra nada de la invitación: ni la empresa, ni quién invitó, ni el correo invitado.
   if (sesion && !esParaLaPersona(i, sesion)) {
     return (
-      <>
+      <div className="cuenta">
         <h1>Esta invitación no es para esta cuenta</h1>
         <p>Entraste como {sesion.correo}. Si la invitación es tuya, sal, abre de nuevo su enlace y entra con el correo al que te llegó.</p>
         <div className="form-col">
@@ -95,11 +100,11 @@ export default async function Invitacion({ params, searchParams }: { params: Pro
             </button>
           </form>
         </div>
-      </>
+      </div>
     );
   }
   return (
-    <>
+    <div className="cuenta">
       <h1>Te invitaron a {i.empresa_nombre}</h1>
       <p>
         {i.invitada_por_nombre ?? "Un Administrador"} te invitó a unirte como <strong>{ROLES[i.rol] ?? i.rol}</strong>. {QUE_HACE[i.rol]}
@@ -134,6 +139,6 @@ export default async function Invitacion({ params, searchParams }: { params: Pro
           </form>
         </div>
       )}
-    </>
+    </div>
   );
 }
