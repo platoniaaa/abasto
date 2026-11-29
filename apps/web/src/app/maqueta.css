@@ -1798,3 +1798,92 @@ tbody th .sec {
     text-align: left;
   }
 }
+
+/* Tabla con campos dentro (la orden en borrador): no puede pasar por el componente Tabla, que pinta cada celda dos veces y
+   duplicaría los id de los campos. En el celular la misma tabla se apila: cada fila es una hoja, el nombre arriba y cada
+   dato con su rótulo (data-etq). */
+.tabla-apilable .acciones-fila input[type="number"] {
+  width: 6.5rem;
+}
+
+.tabla-apilable .acciones-fila input[type="text"] {
+  min-width: 16rem;
+}
+
+@media (max-width: 860px) {
+  .tabla-apilable {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .tabla-apilable table,
+  .tabla-apilable tbody,
+  .tabla-apilable tfoot,
+  .tabla-apilable tr,
+  .tabla-apilable td {
+    display: block;
+    width: 100%;
+  }
+
+  .tabla-apilable thead {
+    display: none;
+  }
+
+  .tabla-apilable tbody tr {
+    margin-bottom: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    background: var(--blanco);
+  }
+
+  .tabla-apilable td {
+    padding: 0.35rem 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .tabla-apilable td[data-etq] {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 1px solid var(--borde);
+  }
+
+  .tabla-apilable td[data-etq]::before {
+    content: attr(data-etq);
+    color: var(--texto-2);
+  }
+
+  .tabla-apilable td.apilable-nombre {
+    font-weight: 600;
+    font-size: var(--tam-18);
+  }
+
+  .tabla-apilable td.apilable-vacia {
+    display: none;
+  }
+
+  .tabla-apilable td.apilable-editar {
+    padding-top: 0.75rem;
+  }
+
+  .tabla-apilable .acciones-fila input[type="number"],
+  .tabla-apilable .acciones-fila input[type="text"] {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tabla-apilable tfoot tr {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    font-weight: 600;
+  }
+
+  .tabla-apilable tfoot td {
+    width: auto;
+  }
+}

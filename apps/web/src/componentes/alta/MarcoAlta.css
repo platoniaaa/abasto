@@ -4,7 +4,8 @@
 .marco-alta {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: stretch;
+  /* El panel mide lo que lleva: estirado al alto del formulario quedaba con medio panel vacío. */
+  align-items: start;
   gap: 3rem;
   width: 100%;
   max-width: 1120px;

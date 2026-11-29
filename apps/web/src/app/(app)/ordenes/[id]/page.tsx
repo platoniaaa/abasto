@@ -319,7 +319,7 @@ export default async function Orden({ params, searchParams }: { params: Promise<
         </form>
       )}
       {editable ? (
-        <div className="tabla-cont" role="region" aria-label="Líneas de la orden" tabIndex={0}>
+        <div className="tabla-cont tabla-apilable" role="region" aria-label="Líneas de la orden" tabIndex={0}>
           <table>
             <thead>
               <tr>
@@ -337,21 +337,21 @@ export default async function Orden({ params, searchParams }: { params: Promise<
             <tbody>
               {detalle.map((l) => (
                 <tr key={l.id}>
-                  <td className="cod">{l.codigo}</td>
-                  <td>{l.descripcion}</td>
-                  <td className="num">{num(l.cantidad)}</td>
-                  <td className="num">{clp(l.costo_unitario_clp)}</td>
-                  <td className="num">{clp(l.monto_linea_clp)}</td>
+                  <td className="cod" data-etq="Código">{l.codigo}</td>
+                  <td className="apilable-nombre">{l.descripcion}</td>
+                  <td className="num" data-etq="Cantidad">{num(l.cantidad)}</td>
+                  <td className="num" data-etq="Costo">{clp(l.costo_unitario_clp)}</td>
+                  <td className="num" data-etq="Total">{clp(l.monto_linea_clp)}</td>
                   {enviada && (
-                    <td className="num">
+                    <td className="num" data-etq="Recibido">
                       {num(l.cantidad_recibida)}
                       {l.cantidad_cancelada > 0 && <div className="sec">cancelado {num(l.cantidad_cancelada)}</div>}
                     </td>
                   )}
-                  {enviada && <td className="num">{num(l.saldo)}</td>}
-                  <td>{l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}</td>
+                  {enviada && <td className="num" data-etq="En camino">{num(l.saldo)}</td>}
+                  <td className={l.motivo_cambio ? undefined : "apilable-vacia"} data-etq="Cambio">{l.motivo_cambio ? `${l.motivo_cambio} (sugerido: ${num(l.cantidad_sugerida)})` : ""}</td>
                   {editable && (
-                    <td>
+                    <td className="apilable-editar">
                       <form className="acciones-fila" action={cambiarLinea.bind(null, id, l.id, l.revision)}>
                         <label className="oculto-visual" htmlFor={`cant-${l.id}`}>Cantidad de {l.codigo}</label>
                         <input id={`cant-${l.id}`} name="cantidad" type="number" min={0} step="any" defaultValue={l.cantidad} />
@@ -371,7 +371,7 @@ export default async function Orden({ params, searchParams }: { params: Promise<
               <tr>
                 <td colSpan={4}>Total sin IVA</td>
                 <td className="num">{clp(orden.monto_total_clp)}</td>
-                <td colSpan={(enviada ? 3 : 1) + (editable ? 1 : 0)} />
+                <td className="apilable-vacia" colSpan={(enviada ? 3 : 1) + (editable ? 1 : 0)} />
               </tr>
             </tfoot>
           </table>

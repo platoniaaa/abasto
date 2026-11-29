@@ -6,8 +6,9 @@
   white-space: normal;
 }
 
-.sug-motivo-en-producto,
-.sug-nivel-en-compra {
+/* Con el prefijo de la tabla, para ganarle a las reglas del sistema que muestran toda línea chica de una celda. */
+.tabla-sug .sug-motivo-en-producto,
+.tabla-sug .sug-nivel-en-compra {
   display: none;
 }
 
@@ -21,7 +22,7 @@
     display: none;
   }
 
-  .sug-motivo-en-producto {
+  .tabla-sug .sug-motivo-en-producto {
     display: block;
   }
 }
@@ -31,7 +32,7 @@
     display: none;
   }
 
-  .sug-nivel-en-compra {
+  .tabla-sug .sug-nivel-en-compra {
     display: block;
   }
 

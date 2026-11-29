@@ -237,7 +237,7 @@ export default async function PlanYSoporte({ searchParams }: { searchParams: Pro
                       </li>
                       {x.red_multisucursal && <li>Bodega central y traslados</li>}
                       {x.canales_mensajeria && <li>Aprobaciones por WhatsApp o Teams</li>}
-                      {x.red_multisucursal && <li>Integración con tu sistema de ventas y stock</li>}
+                      {x.red_multisucursal && <li>Conexión con tu sistema de ventas, coordinada en la puesta en marcha</li>}
                       {x.conectores && <li>Carga de pedidos en los portales B2B de tus proveedores (se coordina en la puesta en marcha)</li>}
                     </ul>
                   </label>

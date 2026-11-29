@@ -262,7 +262,10 @@ export function Lista({
                   </label>
                 )}
                 {puedeArmar && provisional(s)}
-                <Link href={`/sugerencias/${s.id}`}><strong>{s.descripcion ?? s.codigo}</strong></Link> {banda(s)}
+                <Link href={`/sugerencias/${s.id}`}><strong>{s.descripcion ?? s.codigo}</strong></Link>
+                <div className="chips">
+                  <span className={`chip ${COLOR_SEMAFORO[semaforoDe(s)]}`}>{TEXTO_SEMAFORO[semaforoDe(s)]}</span> {banda(s)}
+                </div>
                 <div className="cod">{s.codigo}</div>
                 <div className="sec">{s.proveedor ?? "Sin proveedor"}</div>
                 <div className="fila-dato"><span>A comprar</span><strong>{n(s.cantidad_final)} u</strong></div>
