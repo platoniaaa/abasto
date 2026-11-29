@@ -9,7 +9,8 @@ Qué hace, en orden:
 1. Toma con `FOR UPDATE` los productos y proveedores vigentes del ejemplo: una carga que llega a la vez espera. Si no hay
    ninguno, no hace nada (repetirlo es inofensivo).
 2. Toma con `FOR UPDATE` las órdenes de compra y los traslados que usan el ejemplo, y recién entonces revisa si alguno ya
-   salió (enviado, con recepción o cerrado). Así un envío que corre a la vez o terminó antes (y se ve) o espera a que esto
+   salió (enviado, con recepción, cerrado o con su correo al proveedor pendiente o mandado).
+   Así un envío que corre a la vez o terminó antes (y se ve) o espera a que esto
    termine (y ya no encuentra la orden): nunca se borra algo que el proveedor recibió. Si alguno salió, responde 409
    `EJEMPLO_EN_USO` y no cambia nada.
 3. Lo que es del ejemplo se borra entero; lo mezclado conserva lo propio:
@@ -46,7 +47,9 @@ _ORDEN_USA_EJEMPLO: Final = (
     "WHERE l.orden_compra_id = o.id AND l.producto_id = ANY(CAST(:p AS uuid[]))))"
 )
 _ORDEN_SALIO: Final = (
+    # Un correo al proveedor pendiente o ya mandado también cuenta: el trabajador lo envía fuera de esta transacción.
     "(o.enviada_en IS NOT NULL OR o.estado IN ('enviada', 'recepcion_parcial', 'cerrada', 'cerrada_con_faltante') "
+    "OR o.correo_estado IN ('pendiente', 'enviado', 'rebotado') "
     "OR EXISTS (SELECT 1 FROM abasto.recepcion r WHERE r.orden_compra_id = o.id))"
 )
 _TRASLADO_USA_EJEMPLO: Final = (
@@ -113,7 +116,8 @@ _CORRIDAS_CON_PROPIOS = text(
     """
     SELECT c.id FROM unnest(CAST(:c AS uuid[])) AS c(id)
      WHERE EXISTS (SELECT 1 FROM abasto.resultado_motor r WHERE r.corrida_id = c.id
-                    AND NOT (r.producto_id = ANY(CAST(:p AS uuid[])) OR r.proveedor_id = ANY(CAST(:v AS uuid[]))))
+                    AND NOT (r.producto_id = ANY(CAST(:p AS uuid[]))
+                             OR coalesce(r.proveedor_id = ANY(CAST(:v AS uuid[])), false)))
         OR EXISTS (SELECT 1 FROM abasto.resultado_traslado rt
                     WHERE rt.corrida_id = c.id AND NOT rt.producto_id = ANY(CAST(:p AS uuid[])))
     """

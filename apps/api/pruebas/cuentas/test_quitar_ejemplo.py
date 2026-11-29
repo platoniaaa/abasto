@@ -256,3 +256,53 @@ def test_una_orden_propia_con_una_linea_del_ejemplo_pierde_solo_esa_linea(cuenta
     assert cuentas.valor("SELECT monto_total_clp FROM abasto.orden_compra WHERE id = %(o)s", o=propia) == total_propio
     [fila] = [f for f in cuentas.auditoria(empresa) if f.accion == "empresa.ejemplo_quitado"]
     assert fila.detalle["lineas_de_ordenes_propias"] == 1
+
+
+@pytest.mark.bd
+def test_un_producto_propio_sin_proveedor_cuenta_como_propio_en_la_corrida(cuentas: Any) -> None:
+    """El motor deja `proveedor_id` en NULL para un producto sin proveedor: igual es propio y su ajuste no se pierde."""
+    persona = cuentas.persona("sin-proveedor@abasto.test")
+    empresa = cuentas.empresa(persona, "Empresa sin proveedor")
+    cuentas.ver_historial_completo(empresa)
+    cab = cuentas.cabeceras(persona, empresa)
+    _subir(
+        cuentas,
+        cab,
+        "proveedores",
+        _xlsx(["Código proveedor", "Razón social", "Lead time", "MOQ", "Múltiplo"], [["EJEMPLO-FP1", "De ejemplo", 9, 1, 1]]),
+    )
+    productos = [[c, f"Producto {c}", 1000, "EJEMPLO-FP1"] for c in EJEMPLO] + [["A2", "Propio sin proveedor", 700, None]]
+    _subir(cuentas, cab, "productos", _xlsx(["SKU", "Glosa", "Costo", "Proveedor"], productos))
+    codigos = [p[0] for p in productos]
+    ventas = [[c, "", AYER - timedelta(days=i), 3 if i % 2 == 0 else 5] for c in codigos for i in range(10)]
+    _subir(cuentas, cab, "ventas", _xlsx(["Producto", "Local", "Fecha", "Unidades"], ventas))
+    permitir_historia_corta_de(cuentas, cab)
+    _subir(cuentas, cab, "stock", _xlsx(["Producto", "Existencia", "Fecha"], [[c, 1, AYER] for c in codigos]))
+    r = cuentas.cliente.post("/api/v1/calculos", json={"dias_recientes": 10, "dias_cobertura": 7}, headers=cab)
+    assert r.status_code == 200, r.text
+    propia = _sugerencia(cuentas, cab, "A2")
+    assert cuentas.valor("SELECT proveedor_id FROM abasto.resultado_motor WHERE id = %(r)s", r=propia["id"]) is None
+    r = cuentas.cliente.post(f"/api/v1/sugerencias/{propia['id']}/ajuste", json={"cantidad": "5", "motivo": "Mío"}, headers=cab)
+    assert r.status_code == 204, r.text
+
+    assert cuentas.cliente.post(RUTA, headers=cab).status_code == 204
+
+    assert cuentas.valor("SELECT count(*) FROM abasto.resultado_motor WHERE id = %(r)s", r=propia["id"]) == 1
+    assert _conteo(cuentas, empresa, "ajuste_manual") == 1
+
+
+@pytest.mark.bd
+def test_una_orden_con_su_correo_al_proveedor_pendiente_impide_quitarlo(cuentas: Any) -> None:
+    """El trabajador manda el correo fuera de la transacción: una OC aprobada con el correo pendiente ya va saliendo."""
+    cab, empresa = _empresa(cuentas, "correo-pendiente@abasto.test", propios=False)
+    [orden] = _ajustar_y_armar(cuentas, cab)
+    assert cuentas.cliente.post(f"/api/v1/ordenes/{orden}/aprobar", headers=cab).status_code == 204
+    cuentas.ejecutar(
+        "UPDATE abasto.orden_compra SET correo_estado = 'pendiente', correo_para = 'pedidos@proveedor.test' WHERE id = %(o)s",
+        o=orden,
+    )
+    antes = _huella(cuentas, empresa)
+    r = cuentas.cliente.post(RUTA, headers=cab)
+    assert r.status_code == 409, r.text
+    assert r.json()["error"]["codigo"] == "EJEMPLO_EN_USO"
+    assert _huella(cuentas, empresa) == antes
