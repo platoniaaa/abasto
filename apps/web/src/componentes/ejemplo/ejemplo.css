@@ -1,0 +1,188 @@
+/* El ejemplo por rubro: franja, botón de carga con su avance y la elección de rubro. Usa los tokens del sistema con respaldo,
+   porque los nuevos (--crema-2, --ambar-suave…) los define otro paquete. Sin atributos style: todo va aquí. */
+
+/* La etiqueta de góndola «Ejemplo»: relleno ámbar, texto oscuro y el agujerito a la izquierda. */
+.etiqueta-ejemplo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: none;
+  padding: 0.15rem 0.6rem 0.15rem 0.5rem;
+  border-radius: 6px;
+  background: var(--ambar, #f2b134);
+  color: var(--texto, #12262e);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.etiqueta-ejemplo::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--crema, #f7f3ea);
+}
+
+/* La franja va pegada bajo la barra superior, de borde a borde: es papel más oscuro, no una tarjeta más. */
+.franja-ejemplo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.25rem;
+  padding: 0.6rem 1.5rem;
+  border-bottom: 1px solid var(--borde, #d5dee2);
+  background: var(--crema-2, #efe8d8);
+  color: var(--texto, #12262e);
+  font-size: 0.95rem;
+}
+
+.franja-ejemplo__texto {
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.franja-ejemplo__texto p {
+  margin: 0;
+  max-width: 70ch;
+}
+
+.ejemplo-quitar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-width: 34rem;
+}
+
+.ejemplo-quitar__acciones,
+.ejemplo-falla__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* El avance de la carga: una sola barra que se llena, sin más movimiento. */
+.ejemplo-avance {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  max-width: 26rem;
+}
+
+.ejemplo-avance__texto {
+  margin: 0;
+  font-family: var(--fuente-marca, inherit);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ejemplo-avance__barra {
+  width: 100%;
+  height: 10px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--blanco, #fff);
+  accent-color: var(--petroleo, #0e5a74);
+}
+
+.ejemplo-avance__barra::-webkit-progress-bar {
+  background: var(--blanco, #fff);
+}
+
+.ejemplo-avance__barra::-webkit-progress-value {
+  background: var(--petroleo, #0e5a74);
+  transition: width 0.4s ease;
+}
+
+.ejemplo-avance__barra::-moz-progress-bar {
+  background: var(--petroleo, #0e5a74);
+}
+
+.ejemplo-falla {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ejemplo-falla .aviso {
+  margin-bottom: 0;
+}
+
+.ejemplo-falla .aviso p + p {
+  margin-top: 0.4rem;
+}
+
+.ejemplo-elegir {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.ejemplo-elegir__opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ejemplo-elegir__opciones legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.ejemplo-elegir__opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--borde, #d5dee2);
+  border-radius: var(--radio-s, 8px);
+  background: var(--blanco, #fff);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ejemplo-elegir__opcion input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--petroleo, #0e5a74);
+}
+
+.ejemplo-elegir__opcion:has(input:checked) {
+  border-color: var(--petroleo, #0e5a74);
+  background: var(--azul-suave, #e3f0f4);
+}
+
+.ejemplo-elegir__opcion:has(input:focus-visible) {
+  outline: 3px solid var(--petroleo, #0e5a74);
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .franja-ejemplo {
+    padding: 0.6rem 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ejemplo-avance__barra::-webkit-progress-value {
+    transition: none;
+  }
+}
