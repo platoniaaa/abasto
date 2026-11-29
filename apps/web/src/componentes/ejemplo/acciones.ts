@@ -6,7 +6,7 @@ import { hoyEnSantiago } from "../../lib/ejemplo/fechas";
 import { generarEjemplo } from "../../lib/ejemplo/generar";
 import { esPlanillaDeEjemplo, esRubroDeEjemplo } from "../../lib/ejemplo/marca";
 import { planillaDeEjemplo } from "../../lib/ejemplo/planillas";
-import { QUITAR_EJEMPLO_DISPONIBLE, RUTA_QUITAR_EJEMPLO, TEXTO_SIN_QUITAR } from "../../lib/ejemplo/quitar";
+import { QUITAR_EJEMPLO_DISPONIBLE, resultadoDeQuitar, type ResultadoQuitar, RUTA_QUITAR_EJEMPLO, TEXTO_SIN_QUITAR } from "../../lib/ejemplo/quitar";
 import { llamarApiCruda } from "../../lib/flujo";
 
 const TEXTO_PEDIDO_MALO = "No reconocí qué ejemplo cargar. Recarga la página e inténtalo de nuevo.";
@@ -24,11 +24,10 @@ export async function cargarPlanillaDeEjemplo(rubro: string, planilla: string): 
   return cargarPlanilla(llamarApi, (ruta, contenido) => llamarApiCruda(ruta, { metodo: "POST", cuerpo: contenido, tipo: "application/octet-stream" }), archivo);
 }
 
-export type ResultadoQuitar = { ok: true } | { ok: false; mensaje: string };
+export type { ResultadoQuitar };
 
-/** Quita el ejemplo de la empresa. Apagado mientras la API no tenga la ruta (ver `lib/ejemplo/quitar.ts`). */
+/** Quita el ejemplo de la empresa (204, 403 o 409; ver `lib/ejemplo/quitar.ts`). */
 export async function quitarEjemplo(): Promise<ResultadoQuitar> {
   if (!QUITAR_EJEMPLO_DISPONIBLE) return { ok: false, mensaje: TEXTO_SIN_QUITAR };
-  const r = await llamarApi(RUTA_QUITAR_EJEMPLO, { metodo: "POST" });
-  return r.ok ? { ok: true } : { ok: false, mensaje: r.estado === 404 || r.estado === 405 ? TEXTO_SIN_QUITAR : r.error.mensaje };
+  return resultadoDeQuitar(await llamarApi(RUTA_QUITAR_EJEMPLO, { metodo: "POST" }));
 }

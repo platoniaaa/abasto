@@ -51,15 +51,15 @@ test("con el ejemplo cargado avisa que los datos son inventados y que subir plan
   expect(html).not.toContain("Ver el ejemplo de mi rubro");
 });
 
-test("mientras la API no permita quitarlo, lo dice y no muestra un botón que no funciona", () => {
-  expect(QUITAR_EJEMPLO_DISPONIBLE).toBe(false);
-  const html = pintar({ tipo: "ejemplo", rubro: "ferreteria", completo: true });
+test("con el botón apagado, lo dice y no muestra un botón que no funciona", () => {
+  const html = pintar({ tipo: "ejemplo", rubro: "ferreteria", completo: true }, { puedeQuitar: false });
   expect(html).toContain(TEXTO_SIN_QUITAR);
   expect(html).not.toContain("<button");
 });
 
-test("cuando se pueda quitar, el botón lo ve el Administrador; a los demás se les dice quién puede", () => {
-  const admin = pintar({ tipo: "ejemplo", rubro: "ferreteria", completo: true }, { puedeQuitar: true });
+test("el botón lo ve el Administrador (encendido por defecto); a los demás se les dice quién puede", () => {
+  expect(QUITAR_EJEMPLO_DISPONIBLE).toBe(true);
+  const admin = pintar({ tipo: "ejemplo", rubro: "ferreteria", completo: true });
   expect(admin).toContain("Quitar el ejemplo y subir mis datos");
   const comprador = pintar({ tipo: "mezcla", rubro: "ferreteria" }, { puedeQuitar: true, administra: false });
   expect(comprador).toContain("mezclados con los tuyos");
