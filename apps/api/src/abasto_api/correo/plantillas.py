@@ -216,18 +216,18 @@ def _todas() -> dict[str, Plantilla]:
         ),
         _plantilla(
             "verificacion",
-            "Confirma tu correo y te mostramos qué comprar esta semana",
+            "Confirma tu correo: así entras a Abasto",
             ("nombre", "enlace", "vigencia"),
-            "Hola {nombre}:\n\nTu cuenta en Abasto está casi lista. Confirma tu correo y entras directo: anotas el nombre de tu "
-            "negocio y Abastín, tu comprador digital, te muestra qué comprar esta semana.\n\n"
+            "Hola {nombre}:\n\nTu cuenta en Abasto está casi lista. Confirma tu correo y entras directo a registrar tu negocio; "
+            "con tus planillas, Abastín, tu comprador digital, te muestra qué comprar.\n\n"
             "Confirma tu correo abriendo este enlace:\n{enlace}\n\n"
             "El enlace vence en {vigencia}.\n\n"
             "Si no creaste una cuenta en Abasto, puedes ignorar este correo.\n\nEquipo Abasto\n",
-            "Confirma tu correo y te mostramos qué comprar esta semana",
+            "Confirma tu correo: así entras a Abasto",
             [
                 "Hola {nombre}:",
-                "Tu cuenta en Abasto está casi lista. Confirma tu correo y entras directo: anotas el nombre de tu negocio "
-                "y Abastín, tu comprador digital, te muestra qué comprar esta semana.",
+                "Tu cuenta en Abasto está casi lista. Confirma tu correo y entras directo a registrar tu negocio; con tus "
+                "planillas, Abastín, tu comprador digital, te muestra qué comprar.",
                 "El enlace vence en {vigencia}.",
             ],
             ("Confirmar mi correo", "enlace"),

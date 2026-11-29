@@ -1,8 +1,8 @@
-Asunto: Confirma tu correo y te mostramos qué comprar esta semana
+Asunto: Confirma tu correo: así entras a Abasto
 
 Hola Ana:
 
-Tu cuenta en Abasto está casi lista. Confirma tu correo y entras directo: anotas el nombre de tu negocio y Abastín, tu comprador digital, te muestra qué comprar esta semana.
+Tu cuenta en Abasto está casi lista. Confirma tu correo y entras directo a registrar tu negocio; con tus planillas, Abastín, tu comprador digital, te muestra qué comprar.
 
 Confirma tu correo abriendo este enlace:
 http://localhost:3040/verificar-correo?token=EJEMPLO

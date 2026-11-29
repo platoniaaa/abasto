@@ -174,7 +174,7 @@ def test_plantillas_de_cuenta() -> None:
     )
     esperados = {
         "verificacion": (
-            "Confirma tu correo y te mostramos qué comprar esta semana",
+            "Confirma tu correo: así entras a Abasto",
             {"nombre": "Ana", "enlace": verificar, "vigencia": "24 horas"},
         ),
         "recuperacion": ("Crea una contraseña nueva en Abasto", {"nombre": "Ana", "enlace": recuperar, "vigencia": "60 minutos"}),
