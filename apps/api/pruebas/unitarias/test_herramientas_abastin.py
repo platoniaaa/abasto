@@ -1,4 +1,4 @@
-"""Herramientas de Abastín sin base: proveedores, detalle de una OC, lista con «hay más» y textos de la pyme acotados.
+"""Herramientas de Abasto sin base: proveedores, detalle de una OC, lista con «hay más» y textos de la pyme acotados.
 
 Las lecturas de la base se cambian por filas fijas; todo lo demás es el código real de `abastin.herramientas`.
 """

@@ -1,4 +1,4 @@
-/* El panel de Abastín: el saludo es su globo; el avatar de la cabecera es la pieza compartida. */
+/* El panel de Abasto: el saludo es su globo; el avatar de la cabecera es la pieza compartida. */
 .panel-aba header .abastin {
   flex: none;
 }
@@ -11,7 +11,7 @@
   max-width: none;
 }
 
-/* La respuesta de Abastín va en su globo, como el saludo. */
+/* La respuesta de Abasto va en su globo, como el saludo. */
 .msg-aba {
   align-self: stretch;
   max-width: 100%;

@@ -2,7 +2,7 @@
 // (frecuencia, costos, ahorro) viene de la API, que lo saca del motor: aquí solo se le da formato.
 import type { CanalPedido } from "../abastin/tipos";
 
-// Iguales a los de `lib/flujo` (que es solo del servidor): la tarjeta de Abastín también los usa en el navegador.
+// Iguales a los de `lib/flujo` (que es solo del servidor): la tarjeta de Abasto también los usa en el navegador.
 const clp = (n: number) => `$${Math.round(n).toLocaleString("es-CL")}`;
 const num = (n: number, decimales = 2) => n.toLocaleString("es-CL", { maximumFractionDigits: decimales });
 

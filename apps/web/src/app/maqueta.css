@@ -1,5 +1,5 @@
 /* La app por dentro (docs/diseno/sistema-visual.md): el armazón (menú lateral, cabecera, pie), el marco de las pantallas de
-   acceso, las vistas (semáforo, tablas que pasan a tarjetas, cargas) y Abastín. Los tokens, la tipografía y los componentes
+   acceso, las vistas (semáforo, tablas que pasan a tarjetas, cargas) y Abasto. Los tokens, la tipografía y los componentes
    base (botones, campos, tarjetas, tablas, avisos, insignias) están en globals.css: aquí no se repiten ni se pisan. */
 
 /* ── Armazón ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -445,7 +445,7 @@
   background: var(--borde);
 }
 
-/* Bienvenida con Abastín (/crear-empresa): sin animaciones, así que no hay nada que apagar con «reducir movimiento». */
+/* Bienvenida con Abasto (/crear-empresa): sin animaciones, así que no hay nada que apagar con «reducir movimiento». */
 .bienvenida-cabeza {
   display: flex;
   align-items: center;
@@ -1095,8 +1095,8 @@ dialog .pie-d {
   font-size: var(--tam-14);
 }
 
-/* ── Abastín ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Abastín habla en globos: los suyos sobre papel blanco, los tuyos en petróleo. El panel es la pieza elevada mientras
+/* ── Abasto ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Abasto habla en globos: los suyos sobre papel blanco, los tuyos en petróleo. El panel es la pieza elevada mientras
    está abierto. */
 
 .panel-aba {
@@ -1289,7 +1289,7 @@ dialog .pie-d {
   max-width: 100%;
 }
 
-/* Comprador digital: la bandeja «Abastín te trae» (05 §3.15). */
+/* Comprador digital: la bandeja «Abasto te trae» (05 §3.15). */
 .propuesta {
   align-self: stretch;
   padding: 1rem;

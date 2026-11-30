@@ -14,7 +14,7 @@ export interface PropiedadesEstadoVacio {
   accion?: { texto: string; href: string };
 }
 
-/** Un vacío es una invitación a actuar: nunca «0», «—» ni una tabla vacía. Abastín dice qué falta y hay un botón con el paso que sigue. */
+/** Un vacío es una invitación a actuar: nunca «0», «—» ni una tabla vacía. Abasto dice qué falta y hay un botón con el paso que sigue. */
 export function EstadoVacio({ titulo, mensaje, accion }: PropiedadesEstadoVacio) {
   return (
     <div className="estado-vacio">

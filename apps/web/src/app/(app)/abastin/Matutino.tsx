@@ -1,4 +1,4 @@
-// El mensaje matutino de Abastín en la app (decisión del fundador del 18-11-2026): lo que conviene pedir hoy, con el porqué en
+// El mensaje matutino de Abasto en la app (decisión del fundador del 18-11-2026): lo que conviene pedir hoy, con el porqué en
 // números del motor. Por correo, WhatsApp o Teams llega el mismo texto a la hora de revisión, si el plan lo permite.
 import "./mensajes.css";
 
@@ -36,7 +36,7 @@ export async function MensajeMatutino() {
   const m = r.datos;
   return (
     <section className="tarjeta mb mensaje-abastin" aria-labelledby="t-matutino">
-      <h2 id="t-matutino">Tu mensaje de Abastín de hoy</h2>
+      <h2 id="t-matutino">Tu mensaje de Abasto de hoy</h2>
       <p className="mensaje-abastin__texto">{m.texto}</p>
       {m.destacados.length > 0 && (
         <ul className="lista-limpia mensaje-abastin__lista">
@@ -56,7 +56,7 @@ export async function MensajeMatutino() {
         </ul>
       )}
       <p className="sec mensaje-abastin__texto">
-        {m.hora === null ? "Sin revisión automática." : `Abastín revisa a las ${String(m.hora).padStart(2, "0")}:00 y te avisa por ${CANAL[m.canal]}.`}
+        {m.hora === null ? "Sin revisión automática." : `Abasto revisa a las ${String(m.hora).padStart(2, "0")}:00 y te avisa por ${CANAL[m.canal]}.`}
       </p>
       <Link className="btn" href="/abastin">Revisar y aprobar</Link>
     </section>

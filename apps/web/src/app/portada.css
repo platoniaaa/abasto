@@ -172,7 +172,7 @@
   flex: 1 1 auto;
 }
 
-/* La etiqueta de góndola y el globo de Abastín son las piezas compartidas (`componentes/Etiqueta` y
+/* La etiqueta de góndola y el globo de Abasto son las piezas compartidas (`componentes/Etiqueta` y
    `componentes/abastin/GloboAbastin`): aquí solo se ubican. Los botones dibujados van dentro del globo del paso 3. */
 .pt-frag__botones {
   display: flex;
@@ -333,7 +333,7 @@
   display: flex;
 }
 
-/* Abastín habla desde el borde de abajo de la ventana. */
+/* Abasto habla desde el borde de abajo de la ventana. */
 .pt-heroe__voz {
   position: relative;
   z-index: 2;
@@ -615,7 +615,7 @@
 }
 
 /* El único movimiento orquestado de la página: al cargar, la app «arma el pedido» (el semáforo se llena, los productos
-   entran uno a uno) y Abastín avisa que quedó listo. Los cuadros solo definen el punto de partida: sin animación, todo
+   entran uno a uno) y Abasto avisa que quedó listo. Los cuadros solo definen el punto de partida: sin animación, todo
    está en su estado final. */
 .pt-sem__barra {
   transform-origin: left center;
@@ -708,6 +708,42 @@
   max-width: 36rem;
   margin-top: 0.75rem;
   color: var(--texto-2);
+}
+
+/* Lo que suma un plan pagado en este paso: líneas cortas con un sello chico del plan. */
+.pt-paso__suma {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+  max-width: 36rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+}
+
+.pt-paso__suma li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+}
+
+.pt-sello {
+  flex: none;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--petroleo);
+  border-radius: 999px;
+  color: var(--petroleo);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.pt-sello--corporativo {
+  border-color: var(--petroleo);
+  background: var(--petroleo);
+  color: var(--blanco);
 }
 
 /* El trozo de app no se estira más que una pantalla de teléfono, y se acomoda a su propio ancho. */
@@ -903,7 +939,7 @@
   font-size: 1.0625rem;
 }
 
-/* Planes: Gratis es la pieza elevada, con su nombre en la etiqueta ámbar; los de pago van planos, sobre el papel. */
+/* Planes: Premium, el recomendado, es la pieza elevada con borde petróleo; Gratis y Corporativo van planos, sobre el papel. */
 .pt-planes {
   display: grid;
   gap: 1.25rem;
@@ -921,31 +957,27 @@
   border-radius: var(--radio);
 }
 
-.pt-plan--gratis {
-  border-color: transparent;
+.pt-plan--pago {
+  border: 2px solid var(--petroleo);
   border-radius: var(--pt-radio-l);
   background: var(--blanco);
   box-shadow: var(--pt-sombra-alta);
 }
 
-.pt-plan--gratis h3 {
-  grid-area: nombre;
+.pt-plan__marca {
+  margin: 0 0 -0.5rem;
 }
 
-.pt-plan--gratis .pt-plan__resumen {
-  grid-area: resumen;
+.pt-plan__base {
+  margin: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--pt-raya);
+  font-weight: 700;
 }
 
-.pt-plan--gratis .pt-plan__precio {
-  grid-area: precio;
-}
-
-.pt-plan--gratis .pt-plan__incluye {
-  grid-area: incluye;
-}
-
-.pt-plan--gratis .pt-btn {
-  grid-area: accion;
+.pt-plan__base + .pt-plan__incluye {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .pt-plan h3 {
@@ -1152,54 +1184,13 @@
 }
 
 @media (min-width: 720px) {
-  /* Gratis ocupa todo el ancho, con lo que trae a la derecha; debajo van los dos planes de pago, el siguiente paso.
-     En tableta van uno bajo el otro: lado a lado, Corporativo quedaría medio vacío junto a la lista larga de Premium. */
   .pt-plan {
     padding: 1.75rem;
-  }
-
-  /* Premium trae más: su lista baja en dos columnas, sin huecos entre filas. */
-  .pt-plan--pago .pt-plan__incluye {
-    display: block;
-    columns: 2;
-    column-gap: 2rem;
-  }
-
-  .pt-plan--pago .pt-plan__incluye li {
-    break-inside: avoid;
-    margin-bottom: 0.6rem;
-  }
-
-  .pt-plan--gratis {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas:
-      "nombre incluye"
-      "resumen incluye"
-      "precio incluye"
-      "accion incluye";
-    align-items: start;
-    gap: 1rem 2.5rem;
-    padding: 2rem;
-  }
-
-  .pt-plan--gratis .pt-plan__incluye {
-    align-self: stretch;
-    align-content: center;
-    padding: 0 0 0 2.5rem;
-    border-top: 0;
-    border-left: 1px solid var(--pt-raya);
   }
 
   .pt-plan .pt-btn {
     align-self: flex-start;
     min-width: 13rem;
-  }
-
-  .pt-plan--gratis .pt-btn {
-    justify-self: start;
-    margin-top: 0.5rem;
   }
 
   .pt-dolor {
@@ -1219,7 +1210,7 @@
     position: relative;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: subgrid;
-    grid-row: span 4;
+    grid-row: span 5;
     align-items: start;
     row-gap: 0;
   }
@@ -1267,8 +1258,20 @@
     margin-left: 1rem;
   }
 
+  /* Los tres lado a lado, Premium al centro y un poco más alto que los otros dos. */
   .pt-planes {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .pt-plan .pt-btn {
+    align-self: stretch;
+    min-width: 0;
+  }
+
+  .pt-plan--pago {
+    margin: -0.75rem 0;
+    padding: 2.25rem 1.75rem;
   }
 }
 

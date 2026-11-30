@@ -17,7 +17,7 @@ import { PanelAbastin, type Uso, abrirAbastin } from "./PanelAbastin";
 type EnlaceMenu = { ruta: string; texto: string; icono: NombreIcono; accion: Accion };
 
 // El menú en grupos, para que lo diario se encuentre primero. Cada entrada pide una acción de la matriz: el Comprador no ve
-// Configuración y el Encargado tampoco ve Cargas. Abastín es uno solo (el botón de la cabecera); su bandeja se llama por lo que
+// Configuración y el Encargado tampoco ve Cargas. Abasto es uno solo (el botón de la cabecera); su bandeja se llama por lo que
 // tiene: las órdenes que esperan tu aprobación.
 const COMPRAR: EnlaceMenu[] = [
   { ruta: "/inicio", texto: "Inicio", icono: "inicio", accion: "productos.ver" },
@@ -72,7 +72,7 @@ export function MarcoFlujo({
   rol?: Actor | null;
   avisoAbastin: string | null;
   usoAbastin?: Uso | null;
-  /** El plan deja que Abastín envíe el pedido al proveedor (Premium); en Gratis el botón de la tarjeta solo aprueba. */
+  /** El plan deja que Abasto envíe el pedido al proveedor (Premium); en Gratis el botón de la tarjeta solo aprueba. */
   enviaPedidos?: boolean;
   extras?: Enlace[];
   /** Avisos sin leer de la persona en esta empresa (se cuenta al cargar la página). */
@@ -193,9 +193,9 @@ export function MarcoFlujo({
             </div>
           </div>
           <div className="der">
-            <button className="btn sec2 peq" type="button" aria-label="Abrir Abastín" onClick={() => abrirAbastin()}>
+            <button className="btn sec2 peq" type="button" aria-label="Abrir Abasto" onClick={() => abrirAbastin()}>
               <IconoArmazon nombre="abastin" />
-              <span className="txt-btn">Abastín</span>
+              <span className="txt-btn">Abasto</span>
             </button>
             <Link className="btn fantasma peq solo-ancho" href="/avisos" aria-label={textoContador(noLeidos)}>
               <IconoArmazon nombre="avisos" />

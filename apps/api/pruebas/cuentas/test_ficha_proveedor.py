@@ -1,5 +1,5 @@
 """La ficha del proveedor por HTTP (confianza T3): faltantes, cambios con revisión y auditoría, frecuencia óptima, productos que
-provee, la planilla con el costo de pedir, la ayuda de Abastín que no escribe y el límite de proveedores de Gratis."""
+provee, la planilla con el costo de pedir, la ayuda de Abasto que no escribe y el límite de proveedores de Gratis."""
 
 import json
 from datetime import timedelta
@@ -352,7 +352,7 @@ def test_gratis_optimiza_solo_los_proveedores_del_limite(cuentas: Any) -> None:
     assert _patch(cuentas, cab, UUID(dos["id"]), dos["revision"], {"forma_envio": "retiro"}).status_code == 200
     lista = {p["codigo"]: p["en_plan"] for p in cuentas.cliente.get("/api/v1/proveedores", headers=cab).json()}
     assert lista == {"PV1": True, "PV2": False}
-    # La ayuda de Abastín para el que no entra va como conversación normal y la herramienta lo dice.
+    # La ayuda de Abasto para el que no entra va como conversación normal y la herramienta lo dice.
     _falso(cuentas, "ver_faltantes_proveedor", {"proveedor_id": dos["id"]})
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "Hola", "proveedor_id": dos["id"]}, headers=cab)
     assert json.loads(r.json()["texto"])["error"].startswith("Tu plan gratis optimiza 1 proveedores")

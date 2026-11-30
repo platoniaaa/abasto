@@ -101,9 +101,9 @@ async def test_whatsapp_cloud_codigo_texto_libre_y_plantillas_desconocidas() -> 
         "parameters": [{"type": "text", "text": "123456"}],
     }
     # Sin plantilla: texto libre (la bienvenida, que responde dentro de las 24 horas).
-    await canal.enviar(_mensaje(texto="Hola, soy Abastín"))
+    await canal.enviar(_mensaje(texto="Hola, soy Abasto"))
     libre = json.loads(vistas[-1].content)
-    assert (libre["type"], libre["text"]["body"]) == ("text", "Hola, soy Abastín")
+    assert (libre["type"], libre["text"]["body"]) == ("text", "Hola, soy Abasto")
     for malo in (replace(_mensaje(), plantilla="otra_plantilla"), replace(_aviso(), variables=("solo una",))):
         with pytest.raises(CanalNoDisponible):
             await canal.enviar(malo)

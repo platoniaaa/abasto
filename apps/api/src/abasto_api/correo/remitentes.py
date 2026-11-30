@@ -1,7 +1,7 @@
 """Remitente y «responder a» de cada correo según su plantilla (decisión del fundador, dominio verificado `abastoapp.cl`).
 
 - Cuenta (`ABASTO_CORREO_REMITENTE`): bienvenida, verificación, contraseña, código, dispositivo nuevo, invitaciones.
-- Abastín (`ABASTO_CORREO_REMITENTE_ABASTIN`): orden para aprobar, resumen matutino, novedades de la OC, alertas.
+- Abasto (`ABASTO_CORREO_REMITENTE_ABASTIN`): orden para aprobar, resumen matutino, novedades de la OC, alertas.
 - Pedidos (`ABASTO_CORREO_PEDIDOS`, solo la dirección): la OC al proveedor sale como «<Empresa> vía Abasto <pedidos@…>» y
   responde al comprador de la empresa (nunca a soporte).
 - Facturación (`ABASTO_CORREO_REMITENTE_FACTURACION`): plan, prueba por vencer, cobros, recibos.
@@ -20,14 +20,14 @@ from abasto_api.correo.mensaje import MensajeCorreo
 
 Categoria = Literal["cuenta", "abastin", "pedidos", "facturacion"]
 
-REMITENTE_ABASTIN_DEFECTO: Final = "Abastín de Abasto <abastin@abastoapp.cl>"
+REMITENTE_ABASTIN_DEFECTO: Final = "Abasto <abastin@abastoapp.cl>"
 REMITENTE_FACTURACION_DEFECTO: Final = "Abasto <facturacion@abastoapp.cl>"
 PEDIDOS_DEFECTO: Final = "pedidos@abastoapp.cl"
 RESPONDER_A_DEFECTO: Final = "soporte@abastoapp.cl"
 LARGO_MAX_NOMBRE: Final = 60
 
 CATEGORIA_DE_PLANTILLA: Final[Mapping[str, Categoria]] = {
-    # Abastín
+    # Abasto
     "abastin_aprobacion": "abastin",
     "abastin_novedad_oc": "abastin",
     "abastin_matutino": "abastin",

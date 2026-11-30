@@ -65,7 +65,7 @@ export type Reemplazo = {
 };
 export type AvisoMeses = "ideal" | "ok" | "sin_temporada" | "provisional" | "muy_corto";
 
-/** El aviso de meses de ventas: el texto lo arma la API (`aviso_meses_texto`), el mismo que repite Abastín. */
+/** El aviso de meses de ventas: el texto lo arma la API (`aviso_meses_texto`), el mismo que repite Abasto. */
 export const avisoDeMeses = (a: Pick<Analisis, "aviso_meses_texto">): string | null => a.aviso_meses_texto ?? null;
 export type Resultado = { aceptada: boolean; filas_leidas: number; filas_guardadas: number; total_errores: number; errores: ErrorFila[]; resumen: string[] };
 export type EstadoCarga = {

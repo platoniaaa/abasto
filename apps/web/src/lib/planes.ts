@@ -10,6 +10,8 @@ export type PlanPublico = {
   codigo: CodigoPlan;
   nombre: string;
   resumen: string;
+  /** Con qué parte: «Todo lo de Gratis, más:». La lista `incluye` dice solo lo que este plan suma al anterior. */
+  base: string;
   incluye: string[];
   accion: { texto: string; href: string };
 };
@@ -22,7 +24,7 @@ export const GRATIS = {
   incluye: [
     "Qué comprar, cuánto y cuándo, con el porqué de cada número",
     "El semáforo de tu stock: qué se te acaba y qué te sobra",
-    "Abastín arma el pedido de cada proveedor; tú lo apruebas y lo envías",
+    "Abasto arma el pedido de cada proveedor; tú lo apruebas y lo envías",
     "Tus órdenes de compra, desde el borrador hasta que llega el pedido",
   ],
   accion: { texto: "Crear cuenta gratis", href: "/registro" },
@@ -31,9 +33,9 @@ export const GRATIS = {
 /** Lo que Premium agrega a Gratis: lo que necesita integraciones o WhatsApp. Lo muestra `/plan`; la portada lo dice punto por
  * punto en `PLANES` y sin nombrar sistemas de venta: esa conexión se coordina en la puesta en marcha y no se promete como lista. */
 export const PREMIUM_AGREGA =
-  "Abastín envía tus pedidos al proveedor y te pide la aprobación por WhatsApp, avisos por correo y WhatsApp, conexión con tu sistema de ventas, coordinada en la puesta en marcha, y sin tope de proveedores, cargas, mensajes ni historial.";
+  "Abasto envía tus pedidos al proveedor y te pide la aprobación por WhatsApp, avisos por correo y WhatsApp, conexión con tu sistema de ventas, coordinada en la puesta en marcha, sin tope de proveedores, cargas ni historial, y muchas más conversaciones con Abasto.";
 
-/** El botón con que la persona aprueba una propuesta de Abastín: en Gratis solo aprueba (la persona envía la orden después). */
+/** El botón con que la persona aprueba una propuesta de Abasto: en Gratis solo aprueba (la persona envía la orden después). */
 export function textoBotonAprobar(enviaAlProveedor: boolean): string {
   return enviaAlProveedor ? "Dale, aprobar y enviar" : "Dale, aprobar";
 }
@@ -42,15 +44,15 @@ export const PLANES: readonly PlanPublico[] = [
   {
     codigo: "pago",
     nombre: "Premium",
-    resumen: "El siguiente paso: Abastín envía tus pedidos al proveedor y te pide el «dale» por WhatsApp.",
+    resumen: "Para dejar de perseguir pedidos: tú das el «dale» y Abasto se encarga del resto.",
+    base: "Todo lo de Gratis, más:",
     incluye: [
-      "Todo lo de Gratis",
-      "Abastín envía tus pedidos al proveedor",
-      "Aprobaciones por WhatsApp o Teams",
-      "Avisos por correo y WhatsApp",
-      "Hasta 16 sucursales, con bodega central y traslados entre ellas",
-      "30 usuarios y hasta 50.000 productos",
-      "Sin tope de proveedores, cargas, mensajes ni historial",
+      "Abasto envía tus pedidos al proveedor: te ahorras los correos y las llamadas",
+      "Apruebas desde WhatsApp o Teams, sin entrar a la app",
+      "Te enteras a tiempo, con avisos por correo y WhatsApp",
+      "Todas tus sucursales en un lugar: hasta 16 sucursales, con bodega central y traslados entre ellas",
+      "Todo tu equipo adentro: 30 usuarios y hasta 50.000 productos",
+      "Sin topes de proveedores, cargas ni historial, y muchas más conversaciones con Abasto",
       "Conexión con tu sistema de ventas y stock, coordinada en la puesta en marcha",
     ],
     accion: { texto: "Contratar", href: "/registro?plan=pago" },
@@ -58,11 +60,11 @@ export const PLANES: readonly PlanPublico[] = [
   {
     codigo: "corporativo",
     nombre: "Corporativo",
-    resumen: "Todo Premium, y Abasto carga tus pedidos en los portales B2B de tus proveedores.",
+    resumen: "Para cuando tus proveedores te piden comprar en su portal: Abasto también hace esa parte.",
+    base: "Todo lo de Premium, más:",
     incluye: [
-      "Todo lo de Premium",
-      "Carga de pedidos en los portales B2B de tus proveedores",
-      "Puesta en marcha acompañada",
+      "Carga de pedidos en los portales B2B de tus proveedores, sin tipear código por código",
+      "Puesta en marcha acompañada: dejamos todo andando contigo",
     ],
     accion: { texto: "Hablemos", href: "/registro?plan=corporativo" },
   },

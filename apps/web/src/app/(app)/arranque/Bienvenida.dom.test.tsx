@@ -27,7 +27,7 @@ afterEach(() => {
 const opcion = (valor: string) => contenedor.querySelector<HTMLInputElement>(`input[name=dolor][value=${valor}]`)!;
 const ir = () => act(async () => contenedor.querySelector("form")!.requestSubmit());
 
-test("Abastín confirma la empresa y hace una sola pregunta, en palabras del dueño", () => {
+test("Abasto confirma la empresa y hace una sola pregunta, en palabras del dueño", () => {
   expect(contenedor.textContent).toContain("Listo, Los Aromos ya está creada.");
   expect(contenedor.querySelector("h1")!.textContent).toBe("¿Qué te duele más: quedarte sin stock o tener plata parada?");
   expect(contenedor.querySelectorAll("fieldset")).toHaveLength(1);

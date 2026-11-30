@@ -1,6 +1,6 @@
 """B10: «Conectar mi WhatsApp» con un toque (enlace wa.me de un solo uso), «salir», invitación del equipo y panel del fundador.
 
-Modelo del fundador (20-11-2026): un solo número de WhatsApp Business de Abasto (Abastín) conversa con las personas de cada
+Modelo del fundador (20-11-2026): un solo número de WhatsApp Business de Abasto conversa con las personas de cada
 empresa cliente. Meta está simulado: el webhook se firma aquí con un secreto de prueba y WhatsApp escribe en la carpeta simulada.
 """
 
@@ -127,16 +127,16 @@ def test_el_enlace_vincula_el_numero_que_escribe(cuentas: Any, whatsapp: WhatsAp
     assert [_sin_id(f.despues) for f in pendientes] == [
         {"canal": "whatsapp", "via": "enlace", "destino": f"+56 9 **** {DIGITOS[-4:]}"}
     ]
-    # Bienvenida fija de Abastín por WhatsApp (texto libre: responde dentro de las 24 horas), con cómo desconectar.
-    (bienvenida,) = [m for m in whatsapp.leer(empresa, admin.usuario_id) if "Abastín de Abasto" in m["texto"]]
+    # Bienvenida fija de Abasto por WhatsApp (texto libre: responde dentro de las 24 horas), con cómo desconectar.
+    (bienvenida,) = [m for m in whatsapp.leer(empresa, admin.usuario_id) if "soy Abasto" in m["texto"]]
     assert bienvenida["destino"] == f"+{DIGITOS}" and bienvenida["plantilla"] is None
-    assert "Abastín" in bienvenida["texto"] and "escribe «salir»" in bienvenida["texto"] and "«dale 12»" in bienvenida["texto"]
+    assert "soy Abasto" in bienvenida["texto"] and "escribe «salir»" in bienvenida["texto"] and "«dale 12»" in bienvenida["texto"]
     # Correo «Se vinculó tu WhatsApp», sin el número completo.
     (correo,) = cuentas.correos()[correos_antes:]
     assert correo["asunto"] == "Se vinculó tu WhatsApp a Abasto" and DIGITOS not in json.dumps(correo)
     assert ESTADO.vinculos == 1
 
-    # Reusado: el código ya no sirve, y Abastín le responde al número que pida otro.
+    # Reusado: el código ya no sirve, y Abasto le responde al número que pida otro.
     assert _webhook(cuentas, OTRO, texto)["aplicados"] == 0
     assert _whatsapp_de(cuentas, admin.usuario_id) == [(empresa, f"+{DIGITOS}")]
     (respuesta,) = whatsapp.leer(SIN_EMPRESA)
@@ -236,7 +236,7 @@ def test_un_numero_no_se_vincula_a_otra_persona(cuentas: Any, whatsapp: WhatsApp
     assert _webhook(cuentas, DIGITOS, _texto_del_enlace(cuentas, cab_b))["aplicados"] == 0
     assert _whatsapp_de(cuentas, admin_b.usuario_id) == []
     assert any("ya está conectado a otra persona" in m["texto"] for m in whatsapp.leer(empresa_b, admin_b.usuario_id))
-    # La misma persona en una segunda empresa sí usa su número (un solo Abastín para todas sus empresas).
+    # La misma persona en una segunda empresa sí usa su número (un solo Abasto para todas sus empresas).
     cuentas.miembro(empresa_b, admin_a, "administrador")
     assert _conectar(cuentas, cuentas.cabeceras(admin_a, empresa_b), DIGITOS).status_code == 200
     assert _whatsapp_de(cuentas, admin_a.usuario_id) == sorted([(empresa_a, f"+{DIGITOS}"), (empresa_b, f"+{DIGITOS}")])
@@ -412,11 +412,11 @@ def test_el_atacante_que_manda_primero_no_queda_vinculado(cuentas: Any, whatsapp
     )
     # Ni le llega la bienvenida ni el correo «Se vinculó»: solo «confirma en la app».
     (unico,) = whatsapp.leer(empresa, admin.usuario_id)
-    assert unico["destino"] == f"+{OTRO}" and "Abastín de Abasto" not in unico["texto"]
+    assert unico["destino"] == f"+{OTRO}" and "soy Abasto" not in unico["texto"]
     # La persona dueña llega después con el mismo código: ya hay un pendiente, no lo pisa, y la app muestra el del atacante.
     assert _webhook(cuentas, DIGITOS, texto)["aplicados"] == 0
     assert cuentas.cliente.get(CANALES, headers=cab).json()["whatsapp_por_confirmar"] == f"+56 9 **** {OTRO[-4:]}"
-    # Los avisos de Abastín no van a un número pendiente.
+    # Los avisos de Abasto no van a un número pendiente.
     assert (
         cuentas.valor(
             "SELECT count(*) FROM abasto.canal_persona WHERE usuario_id = %(u)s AND verificado_en IS NOT NULL", u=admin.usuario_id

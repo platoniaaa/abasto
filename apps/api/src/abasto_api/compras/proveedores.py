@@ -2,7 +2,7 @@
 
 `faltantes` es pura. Los cambios llegan con la revisión que vio la persona (`If-Match`) y se auditan sin guardar el contacto,
 el correo, el WhatsApp ni el portal (06 RF-SEG-023): solo si hay uno y si quedó uno, y el `origen` (la persona en la ficha o
-una propuesta de Abastín que ella confirmó). La frecuencia óptima la calcula el motor (`abasto_motor.frecuencia`) con lo
+una propuesta de Abasto que ella confirmó). La frecuencia óptima la calcula el motor (`abasto_motor.frecuencia`) con lo
 que guardó la última corrida y el costo de pedir de hoy; Abasto la **sugiere** y solo cambia `cada_dias_habiles` cuando la
 persona la acepta.
 """
@@ -87,7 +87,7 @@ def faltantes(p: Mapping[str, Any]) -> list[Faltante]:
     if not p.get(_DATO_DEL_CANAL.get(canal, "correo_pedidos")):
         dato = {"correo": "el correo de pedidos", "whatsapp": "el WhatsApp de pedidos", "portal": "la dirección del portal"}
         salida.append(Faltante("canal", "necesario", f"Por dónde le pides: falta {dato.get(canal, dato['correo'])}."))
-    # 0 es el valor de partida: cuenta como «sin monto mínimo» solo cuando alguien lo dijo (ficha, Abastín o planilla).
+    # 0 es el valor de partida: cuenta como «sin monto mínimo» solo cuando alguien lo dijo (ficha, Abasto o planilla).
     if not p.get("monto_minimo_clp") and not p.get("monto_minimo_respondido"):
         salida.append(Faltante("monto_minimo", "util", "Si tiene monto mínimo de compra."))
     if p.get("costo_flete_clp") is None:
@@ -157,7 +157,7 @@ class CambioProveedor(ModeloEntrada):
 
 _COLUMNA: Final = {"costo_pedir_clp": "costo_flete_clp"}
 CAMPO_DE_COLUMNA: Final = {v: k for k, v in _COLUMNA.items()}
-"""Columna → nombre del campo en la API (la tarjeta de Abastín vuelve a mandar los cambios al `PATCH`)."""
+"""Columna → nombre del campo en la API (la tarjeta de Abasto vuelve a mandar los cambios al `PATCH`)."""
 
 
 def _campos() -> tuple[str, ...]:
@@ -190,7 +190,7 @@ def normalizar(
 ) -> tuple[dict[str, Any], list[str]]:
     """Las columnas que cambian (con su valor ya normalizado) y los errores en palabras, sin lanzar.
 
-    Lo usan la ruta (que responde 422 con el primer error) y la herramienta de Abastín (que devuelve los errores para que la
+    Lo usan la ruta (que responde 422 con el primer error) y la herramienta de Abasto (que devuelve los errores para que la
     persona corrija). Solo cuentan los campos que vienen en el cuerpo.
     """
     cambios: dict[str, Any] = {}
@@ -299,7 +299,7 @@ async def productos(sesion: AsyncSession, proveedor_id: UUID) -> list[dict[str, 
 
 
 async def optimizados(sesion: AsyncSession) -> set[UUID] | None:
-    """Los proveedores con ficha completa (frecuencia y ayuda de Abastín): los de mayor compra anual hasta el límite del plan.
+    """Los proveedores con ficha completa (frecuencia y ayuda de Abasto): los de mayor compra anual hasta el límite del plan.
 
     `None` = todos (sin límite). La compra anual sale de la última corrida (Σ dd × costo); desempate por nombre (T2).
     """
@@ -423,7 +423,7 @@ class NuevoProveedor(CambioProveedor):
     nombre: Annotated[str, Field(max_length=LARGO_NOMBRE)]
     plazo_declarado_dias_corridos: Annotated[int, Field(ge=0, le=PLAZO_MAXIMO_DIAS)]
     origen: Literal["persona"] = "persona"
-    """Solo la persona crea proveedores: Abastín no tiene esta ruta."""
+    """Solo la persona crea proveedores: Abasto no tiene esta ruta."""
 
     @field_validator("codigo")
     @classmethod

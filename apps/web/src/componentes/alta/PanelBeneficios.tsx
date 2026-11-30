@@ -14,18 +14,18 @@ const BENEFICIOS = [
 export interface PropiedadesPanelBeneficios {
   /** El rubro del ejemplo; ferretería si no se sabe todavía. */
   rubro?: RubroEjemplo;
-  /** Lo que dice Abastín bajo su saludo. En celular es lo único del panel que se ve, así que tiene que entenderse solo. */
+  /** Lo que dice Abasto bajo su saludo. En celular es lo único del panel que se ve, así que tiene que entenderse solo. */
   saludo?: string;
 }
 
 /**
- * El contenido por defecto del panel del alta: Abastín saluda, muestra un ejemplo de lo que la persona va a ver y deja tres
- * razones para seguir. Va sobre el panel petróleo-noche de `MarcoAlta`; en celular quedan solo Abastín y su frase.
+ * El contenido por defecto del panel del alta: Abasto saluda, muestra un ejemplo de lo que la persona va a ver y deja tres
+ * razones para seguir. Va sobre el panel petróleo-noche de `MarcoAlta`; en celular quedan solo Abasto y su frase.
  */
 export function PanelBeneficios({ rubro = "ferreteria", saludo = "Tu comprador digital: te digo qué comprar, cuánto y cuándo." }: PropiedadesPanelBeneficios) {
   return (
     <div className="panel-beneficios">
-      <GloboAbastin titulo="Hola, soy Abastín">{saludo}</GloboAbastin>
+      <GloboAbastin titulo="Hola, soy Abasto">{saludo}</GloboAbastin>
       <div className="panel-beneficios__ejemplo marco-alta__extra">
         <TarjetaEjemplo rubro={rubro} />
       </div>

@@ -108,7 +108,7 @@ test("un rechazo del nombre se muestra junto al nombre, no arriba", async () => 
   expect(document.activeElement).toBe(nombre());
 });
 
-test("mientras crea, el botón no se vuelve a apretar y Abastín avisa", async () => {
+test("mientras crea, el botón no se vuelve a apretar y Abasto avisa", async () => {
   let terminar: (e: EstadoRegistro) => void = () => {};
   accion.mockImplementation(() => new Promise((r) => (terminar = r)));
   await crear("Los Aromos", "ferreteria");

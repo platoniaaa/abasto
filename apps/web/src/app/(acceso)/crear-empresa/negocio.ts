@@ -7,7 +7,7 @@ export const MAX_NOMBRE = 80;
 export const MENSAJE_NOMBRE = `El nombre va de ${MIN_NOMBRE} a ${MAX_NOMBRE} letras.`;
 export const MENSAJE_RUBRO = "Elige a qué se dedica tu empresa.";
 
-/** El rubro, con los mismos valores de OB01: el ejemplo de Abastín y las sugerencias parten de aquí. */
+/** El rubro, con los mismos valores de OB01: el ejemplo de Abasto y las sugerencias parten de aquí. */
 export const RUBROS = [
   { valor: "ferreteria", texto: "Ferretería" },
   { valor: "repuestos", texto: "Repuestos automotrices" },

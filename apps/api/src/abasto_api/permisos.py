@@ -171,7 +171,7 @@ TEXTO_DE_ACCION: Mapping[Accion, str] = MappingProxyType(
         Accion.AUDITORIA_VER: "ver la auditoría",
         Accion.CUENTA_PROPIA: "ver tus avisos y tu perfil",
         Accion.PLATAFORMA_PANEL: "ver esta página",
-        Accion.ABASTIN_USAR: "usar Abastín",
+        Accion.ABASTIN_USAR: "usar Abasto",
         Accion.PLATAFORMA_EMPRESAS_VER: "ver las empresas en el panel",
         Accion.PLATAFORMA_ALTA_ASISTIDA: "hacer un alta asistida",
         Accion.PLATAFORMA_SOLICITUDES_GESTIONAR: "gestionar las solicitudes de plan",
@@ -311,7 +311,7 @@ def permitido(accion: Accion, actor: Actor | None) -> bool:
 def verificar_permiso(contexto: ContextoC7, accion: Accion) -> None:
     """403 `SIN_PERMISO` si el actor del contexto no puede la acción. Sin datos del recurso (01 RF-PLAT-040.CA2).
 
-    Es el único control de permiso: la confirmación de una propuesta de Abastín lo llama con la acción del cambio
+    Es el único control de permiso: la confirmación de una propuesta de Abasto lo llama con la acción del cambio
     (RF-PLAT-040.CA5).
     """
     actor = actor_de(contexto)

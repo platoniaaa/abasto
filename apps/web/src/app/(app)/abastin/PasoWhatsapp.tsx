@@ -20,7 +20,7 @@ export async function PasoWhatsapp({ variante }: { variante: "configuracion" | "
       <section className="tarjeta mb recordatorio-whatsapp" aria-labelledby="t-recordatorio-wsp">
         <h2 id="t-recordatorio-wsp">Aprueba pedidos desde el celular</h2>
         <p className="sec">
-          Conecta tu WhatsApp y Abastín te avisa ahí cuando tenga una orden lista. Es un toque: se abre WhatsApp con un mensaje y
+          Conecta tu WhatsApp y Abasto te avisa ahí cuando tenga una orden lista. Es un toque: se abre WhatsApp con un mensaje y
           lo envías.
         </p>
         <div className="acciones-fila">
@@ -41,13 +41,13 @@ export async function PasoWhatsapp({ variante }: { variante: "configuracion" | "
       <h2 id="t-paso-wsp">Conecta tu WhatsApp para aprobar pedidos desde el celular</h2>
       {whatsapp ? (
         <p>
-          Tu WhatsApp está conectado (<strong>{whatsapp.destino}</strong>). Para desconectarlo, escribe «salir» a Abastín o quítalo en{" "}
-          <Link href="/abastin#mis-canales">Abastín</Link>.
+          Tu WhatsApp está conectado (<strong>{whatsapp.destino}</strong>). Para desconectarlo, escribe «salir» a Abasto o quítalo en{" "}
+          <Link href="/abastin#mis-canales">Abasto</Link>.
         </p>
       ) : (
         <>
           <p className="sec">
-            Abastín te avisa por WhatsApp cuando tenga una orden lista y la apruebas con un botón. No necesitas cuenta de Meta: es
+            Abasto te avisa por WhatsApp cuando tenga una orden lista y la apruebas con un botón. No necesitas cuenta de Meta: es
             el WhatsApp de Abasto. Es opcional; los avisos siguen en la app.
           </p>
           <ConectarWhatsapp conectado={false} id="cfg-wsp" porConfirmar={r.datos.whatsapp_por_confirmar ?? null} />

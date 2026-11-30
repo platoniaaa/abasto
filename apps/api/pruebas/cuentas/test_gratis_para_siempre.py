@@ -2,7 +2,7 @@
 
 La empresa nueva parte en Gratis sin término; ninguna queda en solo lectura; `pasar-prueba-a-gratis` mueve a las de la prueba sin
 quitarles sucursales ni usuarios; la quinta carga del mes espera sin perderse; el mensaje 101 no llama a la IA; lo ya cerrado
-se ve 3 meses pero la base guarda todo; en Gratis Abastín no envía el pedido. Solo datos sintéticos.
+se ve 3 meses pero la base guarda todo; en Gratis Abasto no envía el pedido. Solo datos sintéticos.
 """
 
 from datetime import UTC, date, datetime, timedelta
@@ -260,7 +260,7 @@ def test_el_mensaje_101_se_guarda_y_no_llama_a_la_ia(cuentas: Any) -> None:
     )
     assert guardados == [("usuario", "¿Qué compro hoy?"), ("sistema", datos["texto"])]
     assert cuentas.valor("SELECT count(*) FROM abasto.consumo_ia WHERE empresa_id = %(e)s", e=empresa) == 0
-    # Lo esencial sigue: las pantallas no dependen de Abastín.
+    # Lo esencial sigue: las pantallas no dependen de Abasto.
     assert cuentas.cliente.get("/api/v1/sugerencias", headers=cab).status_code == 200
 
 
@@ -407,7 +407,7 @@ def test_en_gratis_aprobar_una_propuesta_no_encola_el_envio(cuentas: Any) -> Non
         assert r.json() == {
             "estado": "sin_envio_en_plan",
             "numero": uno["numero"],
-            "mensaje": "Quedó aprobada. Envíala tú desde Órdenes; con Premium Abastín la envía por ti.",
+            "mensaje": "Quedó aprobada. Envíala tú desde Órdenes; con Premium Abasto la envía por ti.",
         }
         assert encolador.llamadas == []
         orden = cuentas.cliente.get(f"/api/v1/ordenes/{uno['id']}", headers=cab).json()["orden"]

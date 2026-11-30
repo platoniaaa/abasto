@@ -38,7 +38,7 @@ test("los tokens nuevos del rediseño se usan siempre con su valor de respaldo",
   }
 });
 
-test("la etiqueta y el globo de Abastín son las piezas compartidas: la portada no trae copias propias", () => {
+test("la etiqueta y el globo de Abasto son las piezas compartidas: la portada no trae copias propias", () => {
   expect(CSS).not.toMatch(/\.pt-etiqueta|\.pt-globo|--pt-agujero/);
   // Tampoco pisa el aspecto de las piezas: solo las ubica con sus propios contenedores.
   expect(CSS).not.toMatch(/\.etiqueta\b|\.globo-abastin|\.abastin\b/);

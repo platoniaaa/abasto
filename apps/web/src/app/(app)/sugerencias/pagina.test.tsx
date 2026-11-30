@@ -41,7 +41,7 @@ describe("Sugerencias sin cálculo", () => {
     expect(metadata.title).toBe("Sugerencias");
   });
 
-  it("sin planillas: Abastín dice qué falta y el único botón lleva a subirlas", async () => {
+  it("sin planillas: Abasto dice qué falta y el único botón lleva a subirlas", async () => {
     const doc = await dibujar(DATOS_VACIOS);
     expect(doc.querySelector(".estado-vacio .globo-abastin__titulo")?.textContent).toBe("Todavía no tengo tus planillas");
     expect(doc.querySelector(".estado-vacio__accion")?.getAttribute("href")).toBe("/datos");
@@ -49,7 +49,7 @@ describe("Sugerencias sin cálculo", () => {
     expect(doc.querySelectorAll("button")).toHaveLength(0);
   });
 
-  it("con las planillas listas: un solo botón para calcular, junto a Abastín", async () => {
+  it("con las planillas listas: un solo botón para calcular, junto a Abasto", async () => {
     const doc = await dibujar(DATOS_LISTOS);
     expect(doc.querySelector(".estado-vacio .globo-abastin__titulo")?.textContent).toBe("Tus planillas están listas");
     expect([...doc.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Calcular mis compras"]);

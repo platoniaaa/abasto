@@ -56,7 +56,7 @@ describe("/plan con Gratis para siempre", () => {
     }
     expect(html).toContain("Ya usaste tus 4 cargas de este mes.");
     expect(html).toContain("Lo que agrega Premium");
-    expect(html).toContain("Abastín envía tus pedidos al proveedor");
+    expect(html).toContain("Abasto envía tus pedidos al proveedor");
     expect(html).not.toContain("sus portales"); // el portal B2B es de Corporativo
     expect(html).toContain("Tu plan es <strong>Gratis para siempre</strong>: sin tarjeta y sin fecha de término.");
     expect(html).not.toMatch(/tu prueba/i);
@@ -82,7 +82,7 @@ describe("/plan con Gratis para siempre", () => {
     const html = await pagina({ puede_pedir_pago: true, planes_elegibles: [elegible("pago", "Premium"), elegible("corporativo", "Corporativo")] });
     const listas = html.split('class="opcion-plan__lista"').slice(1);
     expect(listas).toHaveLength(2);
-    expect(listas[0]).toContain("Abastín envía tus pedidos al proveedor");
+    expect(listas[0]).toContain("Abasto envía tus pedidos al proveedor");
     expect(listas[0]).not.toContain("portales B2B");
     expect(listas[1]).toContain("Carga de pedidos en los portales B2B de tus proveedores");
   });

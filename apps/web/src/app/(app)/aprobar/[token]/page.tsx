@@ -1,4 +1,4 @@
-// El enlace de aprobación que Abastín manda por correo o WhatsApp (05 §3.15.2). Pide la sesión de la persona: la API comprueba
+// El enlace de aprobación que Abasto manda por correo o WhatsApp (05 §3.15.2). Pide la sesión de la persona: la API comprueba
 // su permiso de aprobar, que sea aprobadora y que el enlace siga vigente, sea de su empresa y no se haya usado.
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -10,7 +10,7 @@ import { planIncluye } from "../../../../lib/rol";
 
 import { responderEnlace } from "../../abastin/acciones";
 
-export const metadata: Metadata = { title: "Propuesta de Abastín" };
+export const metadata: Metadata = { title: "Propuesta de Abasto" };
 
 type Enlace = { orden_id: string; numero: number; proveedor: string; monto_texto: string };
 
@@ -28,7 +28,7 @@ export default async function AprobarPorEnlace({
   if (ok) {
     return (
       <>
-        <h1>Propuesta de Abastín</h1>
+        <h1>Propuesta de Abasto</h1>
         <Aviso variante="exito">{ok}</Aviso>
         <p>
           <Link className="btn sec2" href="/abastin">
@@ -42,7 +42,7 @@ export default async function AprobarPorEnlace({
   if (!r.ok) {
     return (
       <>
-        <h1>Propuesta de Abastín</h1>
+        <h1>Propuesta de Abasto</h1>
         <Aviso variante="error">{error ?? r.error.mensaje}</Aviso>
         <p>
           <Link className="btn sec2" href="/abastin">

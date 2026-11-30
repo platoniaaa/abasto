@@ -95,7 +95,7 @@ function leer(texto: string): string {
 describe("QR del enlace wa.me", () => {
   it("se lee de vuelta con el texto exacto, en varias versiones", () => {
     const enlace = "https://wa.me/56900000000?text=Conectar%20Abasto%3A%20AB-ABCDE-FGHJK-MNPQR-STUVW";
-    for (const texto of ["hola", enlace, `${enlace}&x=${"9".repeat(60)}`, "Conectar Abastín ñandú"]) expect(leer(texto)).toBe(texto);
+    for (const texto of ["hola", enlace, `${enlace}&x=${"9".repeat(60)}`, "Conectar Abasto ñandú"]) expect(leer(texto)).toBe(texto);
   });
 
   it("tiene los tres buscadores y crece con el texto", () => {

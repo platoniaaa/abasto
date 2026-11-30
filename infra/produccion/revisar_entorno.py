@@ -7,7 +7,7 @@
 
 El archivo es `NOMBRE=valor` por línea (como `.env`). Nunca muestra un valor: solo el nombre de la variable y el problema.
 Complementa las guardas del propio código (la web no arranca con `ABASTO_OAUTH_SIMULADO` fuera de local; la API exige
-`sslmode=verify-full` y `https://`; el buzón de archivos y Abastín simulado solo existen en local): aquí se ven todos los
+`sslmode=verify-full` y `https://`; el buzón de archivos y Abasto simulado solo existen en local): aquí se ven todos los
 problemas juntos y antes del despliegue, no uno por arranque fallido.
 """
 
@@ -100,7 +100,7 @@ LARGAS = ("CURSOR_CLAVE_HMAC", "ABASTO_ENLACES_CLAVE", "BETTER_AUTH_SECRET", "AB
 # Pares que deben ser distintos: filtrar una clave no debe dejar falsificar lo que firma la otra (config.py).
 DISTINTAS = (("ABASTO_ENLACES_CLAVE", "CURSOR_CLAVE_HMAC"),)
 LARGO_MINIMO = 32
-# IA de Abastín (`abasto_api/adaptadores/ia.py`): se exige la clave del proveedor elegido; vacío = claude. La prueba
+# IA de Abasto (`abasto_api/adaptadores/ia.py`): se exige la clave del proveedor elegido; vacío = claude. La prueba
 # `test_revisar_entorno_conoce_los_proveedores_de_la_api` la compara con los de la API.
 IA: dict[str, tuple[str, frozenset[str]]] = {
     "claude": ("ANTHROPIC_API_KEY", frozenset({"claude-sonnet-5-5", "claude-opus-5-5"})),

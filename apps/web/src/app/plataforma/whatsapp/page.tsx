@@ -1,4 +1,4 @@
-// Panel del fundador: el canal WhatsApp de Abasto (B10). Un solo número (Abastín) para todas las empresas. Muestra si están las
+// Panel del fundador: el canal WhatsApp de Abasto (B10). Un solo número (Abasto) para todas las empresas. Muestra si están las
 // claves (sí o no, nunca su valor), el webhook, los últimos errores sin datos personales, las plantillas que él marca como
 // aprobadas por Meta y cuántas personas de cada empresa tienen WhatsApp conectado. Paso a paso: docs/operacion/activar-whatsapp.md.
 import type { Metadata } from "next";
@@ -6,7 +6,7 @@ import { Aviso } from "../../../componentes/Aviso";
 import { llamarApi } from "../../../lib/api";
 import { marcarPlantillaWhatsapp } from "../acciones";
 
-export const metadata: Metadata = { title: "WhatsApp de Abastín" };
+export const metadata: Metadata = { title: "WhatsApp de Abasto" };
 
 type Estado = {
   claves: Record<"token" | "numero_id" | "numero_publico" | "secreto_app" | "token_verificacion", boolean>;
@@ -26,7 +26,7 @@ type Estado = {
 const CLAVES: [keyof Estado["claves"], string][] = [
   ["token", "WHATSAPP_TOKEN (token permanente)"],
   ["numero_id", "WHATSAPP_NUMERO_ID (phone_number_id)"],
-  ["numero_publico", "WHATSAPP_NUMERO_PUBLICO (número de Abastín)"],
+  ["numero_publico", "WHATSAPP_NUMERO_PUBLICO (número de Abasto)"],
   ["secreto_app", "WHATSAPP_SECRETO_APP (firma del webhook)"],
   ["token_verificacion", "WHATSAPP_TOKEN_VERIFICACION (suscripción del webhook)"],
 ];
@@ -42,7 +42,7 @@ export default async function PanelWhatsapp({ searchParams }: { searchParams: Pr
   const aprobadas = e.plantillas.filter((p) => p.aprobada).length;
   return (
     <>
-      <h1>WhatsApp de Abastín</h1>
+      <h1>WhatsApp de Abasto</h1>
       {error && <Aviso variante="error">{error}</Aviso>}
       {ok && <Aviso variante="exito">{ok}</Aviso>}
       <p className="sec">
@@ -63,7 +63,7 @@ export default async function PanelWhatsapp({ searchParams }: { searchParams: Pr
             </li>
           ))}
           <li className="fila-dato">
-            <span>Número de Abastín</span>
+            <span>Número de Abasto</span>
             <span>{e.numero_abastin ? `+${e.numero_abastin}` : "Sin configurar"}</span>
           </li>
           <li className="fila-dato">

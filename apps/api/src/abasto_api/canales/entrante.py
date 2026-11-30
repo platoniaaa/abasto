@@ -21,7 +21,7 @@ En Teams, el código de 12 caracteres que muestra la app vincula la conversació
 En WhatsApp (revisión `d2e4f6a8b0c3`), el mensaje del enlace «Conectar mi WhatsApp» (`Conectar Abasto: AB-...`) deja el número
 que lo mandó pendiente para la persona que pidió el enlace (`vincular_whatsapp`; revisión `f6a8c0e2b4d5`: solo queda vinculado
 cuando ella lo confirma en la app), y «salir» lo desconecta en todas sus empresas
-(`salir_whatsapp`). Las respuestas de Abastín a esos mensajes son texto libre: van dentro de las 24 horas de Meta.
+(`salir_whatsapp`). Las respuestas de Abasto a esos mensajes son texto libre: van dentro de las 24 horas de Meta.
 
 Nunca va al registro el número, el texto ni la referencia: solo cuántos mensajes se aplicaron o se ignoraron y por qué.
 """
@@ -53,7 +53,7 @@ Resultado = Literal[
 ROLES_QUE_APRUEBAN: Final = frozenset(r.value for r in MATRIZ[Accion.ORDENES_COMPRA_APROBAR])
 PALABRAS_SALIR: Final = frozenset({"salir", "stop", "baja"})
 TEXTO_BIENVENIDA: Final = (
-    "Hola {nombre}, soy Abastín de Abasto. Este WhatsApp quedó conectado a tu cuenta en {empresa}. Por aquí te voy a avisar "
+    "Hola {nombre}, soy Abasto. Este WhatsApp quedó conectado a tu cuenta en {empresa}. Por aquí te voy a avisar "
     "cuando tenga una orden de compra lista para aprobar (responde con los botones, o escribe «dale 12» o «no 12» con el número "
     "de la OC), te mando el resumen de la mañana y te aviso si una orden se atrasa. Los números los calcula Abasto; yo solo te "
     "los cuento, y nada sale a tus proveedores sin tu «dale». Para desconectar este WhatsApp, escribe «salir»."
@@ -63,7 +63,7 @@ TEXTO_CONFIRMA_EN_APP: Final = (
     "Hasta que lo confirmes no te escribo por aquí."
 )
 TEXTO_ENLACE_INVALIDO: Final = (
-    "Este enlace para conectar WhatsApp venció o ya se usó. Pide uno nuevo en Abasto: Abastín > «Conectar mi WhatsApp»."
+    "Este enlace para conectar WhatsApp venció o ya se usó. Pide uno nuevo en Abasto, en «Conectar mi WhatsApp»."
 )
 TEXTO_NUMERO_OCUPADO: Final = (
     "Este número de WhatsApp ya está conectado a otra persona en Abasto. Si es tuyo, que esa persona escriba «salir» desde "
@@ -71,14 +71,14 @@ TEXTO_NUMERO_OCUPADO: Final = (
 )
 TEXTO_YA_TIENE_OTRO: Final = (
     "Tu cuenta en Abasto ya tiene otro WhatsApp conectado. Por seguridad no lo cambio desde aquí: quítalo primero en la app "
-    "(Abastín > Mis canales) y vuelve a pedir el enlace."
+    "(Abasto > Mis canales) y vuelve a pedir el enlace."
 )
 TEXTO_SIN_PLAN: Final = (
-    "Abastín por WhatsApp es parte de los planes Premium y Corporativo de Abasto. Mientras tanto, tus avisos siguen en la app."
+    "Abasto por WhatsApp es parte de los planes Premium y Corporativo de Abasto. Mientras tanto, tus avisos siguen en la app."
 )
 TEXTO_SALIR: Final = (
     "Listo, desconecté este WhatsApp de Abasto. Ya no te llegarán avisos por aquí; siguen en la app. Para volver, aprieta "
-    "«Conectar mi WhatsApp» en Abastín."
+    "«Conectar mi WhatsApp» en Abasto."
 )
 TEXTO_SALIR_SIN_VINCULO: Final = "Este WhatsApp no está conectado a Abasto, así que no hay nada que desconectar."
 SIN_EMPRESA: Final = UUID(int=0)
@@ -295,7 +295,7 @@ async def _vinculos_de(motor: AsyncEngine, numero: str) -> list[tuple[UUID, UUID
 
 async def vincular_whatsapp(solicitud: Request, respuesta: Respuesta, codigo: str, correo: AdaptadorCorreo | None) -> Resultado:
     """La persona mandó el mensaje del enlace wa.me: el número que escribió (Meta lo da en el webhook firmado) queda PENDIENTE
-    en la empresa donde pidió el enlace, y Abastín le pide confirmarlo en la app. Revisión de seguridad (21-11-2026): quien
+    en la empresa donde pidió el enlace, y Abasto le pide confirmarlo en la app. Revisión de seguridad (21-11-2026): quien
     mandaba primero el código quedaba vinculado; ahora solo vincula «Sí, es mi número» en la misma sesión que pidió el enlace
     (`rutas.canales_persona.responder_enlace_whatsapp`), con el mismo candado por número y las mismas revisiones.
 
@@ -367,7 +367,7 @@ async def numero_libre(sesion: AsyncSession, usuario_id: UUID, destino_hash: str
 
 
 async def dar_bienvenida(solicitud: Request, numero: str, empresa_id: UUID, usuario_id: UUID, nombre: str, empresa: str) -> None:
-    """Al confirmar en la app: la bienvenida fija de Abastín por WhatsApp (responde dentro de las 24 horas del mensaje)."""
+    """Al confirmar en la app: la bienvenida fija de Abasto por WhatsApp (responde dentro de las 24 horas del mensaje)."""
     ESTADO.vinculos += 1
     await _responder_whatsapp(
         solicitud, numero.lstrip("+"), TEXTO_BIENVENIDA.format(nombre=nombre, empresa=empresa), empresa_id, usuario_id

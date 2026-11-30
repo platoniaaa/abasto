@@ -156,7 +156,7 @@ def test_planilla_de_productos_lee_la_columna_temporada(cuentas: Any) -> None:
 
 @pytest.mark.bd
 def test_el_calculo_guarda_la_pregunta_y_abastin_la_trae_tal_cual(cuentas: Any) -> None:
-    empresa, cab = _empresa(cuentas, "Alta Abastín", "altaabastin@abasto.test")
+    empresa, cab = _empresa(cuentas, "Alta Abasto", "altaabastin@abasto.test")
     producto = _producto(cuentas, empresa, "A1")
     revision = cuentas.cliente.get(f"/api/v1/productos/{producto}", headers=cab).json()["revision"]
     assert _patch(cuentas, cab, producto, revision, {"meses_alta": [9]}).status_code == 200

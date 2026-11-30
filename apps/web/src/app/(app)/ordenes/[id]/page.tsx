@@ -275,7 +275,7 @@ export default async function Orden({ params, searchParams }: { params: Promise<
       {estado === "aprobada" && orden.canal_pedido === "portal" && (
         <section className="tarjeta mb" aria-labelledby="t-portal">
           <h2 id="t-portal">Carga este pedido en el portal de {orden.proveedor}</h2>
-          <p className="sec">Te dejé el pedido listo para subirlo. Abastín no entra al portal: lo cargas tú y me avisas.</p>
+          <p className="sec">Te dejé el pedido listo para subirlo. Abasto no entra al portal: lo cargas tú y me avisas.</p>
           <div className="acciones">
             {orden.portal_url && (
               <a className="btn sec2" href={orden.portal_url} target="_blank" rel="noopener noreferrer">Abrir el portal</a>

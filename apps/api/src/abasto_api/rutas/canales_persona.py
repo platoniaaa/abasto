@@ -1,4 +1,4 @@
-"""Rutas del canal de cada persona para los avisos de Abastín: WhatsApp verificado y conversación de Teams (B10).
+"""Rutas del canal de cada persona para los avisos de Abasto: WhatsApp verificado y conversación de Teams (B10).
 
 Todas son de la propia persona en la empresa activa (`cuenta.propia`): nadie cambia el canal de otra persona (la RLS lo impide).
 Iniciar o quitar un canal es una acción delicada: pide la reautenticación con código (`exigir_reautenticacion_con_codigo`).
@@ -13,7 +13,7 @@ WhatsApp es una plantilla pagada. Quitar un canal no la exige, para que nadie qu
   `CODIGO_2FA_INVALIDO` si no coincide.
 - `POST /abastin/mis_canales/teams`: un código para escribirle al bot de Abasto en Teams, que vincula la conversación.
 - `POST /abastin/mis_canales/quitar` `{canal}`: deja de recibir avisos por ese canal.
-- `POST /abastin/mis_canales/whatsapp/enlace`: «Conectar mi WhatsApp» con un toque, un enlace `wa.me` al número de Abastín con un
+- `POST /abastin/mis_canales/whatsapp/enlace`: «Conectar mi WhatsApp» con un toque, un enlace `wa.me` al número de Abasto con un
   código de un solo uso (5 minutos). El webhook firmado de Meta trae el número real de quien lo envía y lo deja pendiente.
 - `POST /abastin/mis_canales/whatsapp/enlace/responder` `{es_mio}`: el número que mandó el código queda pendiente (revisión
   de seguridad del 21-11-2026); la misma sesión que pidió el enlace ve «¿Este es tu número? +56 9 **** 1234» y responde. Sí lo
@@ -21,7 +21,7 @@ WhatsApp es una plantilla pagada. Quitar un canal no la exige, para que nadie qu
 - `GET /abastin/equipo/canales` (`usuarios.ver`): quién del equipo tiene WhatsApp o Teams conectado, sin números.
 - `POST /abastin/equipo/canales/invitar` (`usuarios.gestionar`): correo a quienes aprueban para que conecten su WhatsApp. Nadie
   vincula el número de otra persona.
-- `POST /dev/whatsapp/entrante`: solo en local, simula un mensaje a Abastín (mismo procesamiento que el webhook).
+- `POST /dev/whatsapp/entrante`: solo en local, simula un mensaje a Abasto (mismo procesamiento que el webhook).
 
 Modelo del fundador (20-11-2026): un solo número de WhatsApp Business de Abasto conversa con las personas de cada empresa
 cliente; los clientes no necesitan cuenta de Meta. WhatsApp es de Premium y Corporativo; Gratis, solo la app.
@@ -82,7 +82,7 @@ class MisCanalesSalida(BaseModel):
     whatsapp_disponible: bool = False
     """Se puede usar «Conectar mi WhatsApp»: el plan lo incluye y Abasto tiene su número de WhatsApp configurado."""
     numero_abastin: str | None = None
-    """El número de WhatsApp de Abastín (solo dígitos), el mismo para todas las empresas."""
+    """El número de WhatsApp de Abasto (solo dígitos), el mismo para todas las empresas."""
     aprueba: bool = False
     """La persona aprueba órdenes de compra: a ella le sirve conectar WhatsApp (el paso del arranque y el recordatorio)."""
     whatsapp_por_confirmar: str | None = None
@@ -239,7 +239,7 @@ async def quitar(solicitud: Request, cuerpo: QuitarEntrada, _reautenticado: _Rea
 
 class EnlaceWhatsappSalida(BaseModel):
     url: str
-    """`https://wa.me/<número de Abastín>?text=Conectar%20Abasto%3A%20AB-...`: abre WhatsApp con el mensaje escrito."""
+    """`https://wa.me/<número de Abasto>?text=Conectar%20Abasto%3A%20AB-...`: abre WhatsApp con el mensaje escrito."""
     texto: str
     """El mensaje que queda escrito en WhatsApp (con el código de un solo uso): la persona solo aprieta «Enviar»."""
     vence_en: datetime
@@ -292,7 +292,7 @@ async def responder_enlace_whatsapp(
     siga vigente, ve y responde el número que lo mandó. Otra persona no ve la fila (RLS); otra sesión recibe 404.
 
     Sí: lo vincula con el candado por número y las mismas revisiones del webhook (plan con WhatsApp, número que no es de otra
-    persona, sin otro número verificado), y manda la bienvenida de Abastín y el correo `canal_vinculado`. No: descarta el
+    persona, sin otro número verificado), y manda la bienvenida de Abasto y el correo `canal_vinculado`. No: descarta el
     número y el código, queda en la auditoría (`canal_persona.rechazado`) y sale el correo `canal_rechazado`."""
     identidad = _identidad(solicitud)
     web = aviso_vinculo.web_de(solicitud)
@@ -337,7 +337,7 @@ async def responder_enlace_whatsapp(
     return await _salida(solicitud)
 
 
-TEXTO_SIN_PLAN = "WhatsApp es parte de los planes Premium y Corporativo. En Gratis, los avisos de Abastín quedan en la app."
+TEXTO_SIN_PLAN = "WhatsApp es parte de los planes Premium y Corporativo. En Gratis, los avisos de Abasto quedan en la app."
 TEXTO_NO_DISPONIBLE = "WhatsApp todavía no está disponible en Abasto."
 
 
@@ -416,7 +416,7 @@ class InvitarSalida(BaseModel):
 
 PLANTILLA_CORREO_INVITACION = "canal_whatsapp_invitacion"
 TEXTO_INVITACION = (
-    "Hola {nombre}: {quien} te invita a conectar tu WhatsApp con Abastín en {empresa}, para aprobar pedidos desde el celular. "
+    "Hola {nombre}: {quien} te invita a conectar tu WhatsApp con Abasto en {empresa}, para aprobar pedidos desde el celular. "
     "Entra a Abasto y aprieta «Conectar mi WhatsApp»: se abre WhatsApp con un mensaje listo y solo lo envías. {enlace} "
     "Nadie más puede conectar tu número: lo haces tú, desde tu teléfono. Abasto nunca te pedirá claves por WhatsApp."
 )
@@ -513,7 +513,7 @@ class EntranteSimulado(ModeloEntrada):
 async def simular_entrante(
     solicitud: Request, cuerpo: EntranteSimulado, correo: Annotated[AdaptadorCorreo, Depends(adaptador_de_correo)]
 ) -> dict[str, int]:
-    """Solo en local (404 en los demás): simula que un número le escribe a Abastín, con el mismo procesamiento que el webhook
+    """Solo en local (404 en los demás): simula que un número le escribe a Abasto, con el mismo procesamiento que el webhook
     firmado de Meta (vincular con el código del enlace, «salir», «dale 12»)."""
     # Revisión de seguridad (hallazgo 4): además de `local`, nunca con el proveedor real de WhatsApp, por si un despliegue quedara
     # mal configurado como local.

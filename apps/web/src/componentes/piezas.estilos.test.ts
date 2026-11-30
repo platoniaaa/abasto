@@ -156,7 +156,7 @@ test("el único movimiento orquestado es el de la tarjeta de ejemplo: sus filas 
   expect(retrasos.map(([fila]) => fila)).toEqual([1, 2, 3]);
   expect(retrasos.map(([, retraso]) => retraso)).toEqual([...retrasos.map(([, retraso]) => retraso)].sort((a, b) => (a ?? 0) - (b ?? 0)));
   expect(new Set(retrasos.map(([, retraso]) => retraso)).size).toBe(3);
-  // La carga de Abastín solo enciende sus puntos: no desplaza nada.
+  // La carga de Abasto solo enciende sus puntos: no desplaza nada.
   expect(hoja("abastin/CargandoAbastin")).not.toMatch(/transform/);
 });
 
@@ -205,7 +205,7 @@ test("la lista de pasos y los pasos del alta se acomodan a su propio ancho, no a
   expect(pasos).toMatch(/@container \(max-width: 21\.5rem\)/);
 });
 
-test("el panel del alta es petróleo-noche con texto crema, y adapta a Abastín a esa superficie", () => {
+test("el panel del alta es petróleo-noche con texto crema, y adapta a Abasto a esa superficie", () => {
   const panel = /\.marco-alta__panel\s*\{([^}]*)\}/.exec(hoja("alta/MarcoAlta"))?.[1] ?? "";
   expect(panel).toMatch(/background:\s*var\(--petroleo-noche, #073848\)/);
   expect(panel).toMatch(/color:\s*var\(--crema, #f7f3ea\)/);
@@ -219,7 +219,7 @@ test("los pares de color de las piezas cumplen el contraste AA (4,5 a 1)", () =>
     ["texto", "ambar", "etiqueta ámbar"],
     ["blanco", "petroleo", "etiqueta petróleo y marcas de paso"],
     ["texto", "crema-2", "etiqueta neutra"],
-    ["texto", "azul-suave", "globo de Abastín"],
+    ["texto", "azul-suave", "globo de Abasto"],
     ["crema", "petroleo", "globo sobre el panel"],
     ["crema", "petroleo-noche", "texto del panel"],
     ["texto", "ambar-suave", "paso actual"],

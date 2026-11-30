@@ -1,6 +1,6 @@
-"""Aprobación de las propuestas de Abastín por canal: app, correo o WhatsApp (05 §3.15.2, decisión del fundador del 18-11-2026).
+"""Aprobación de las propuestas de Abasto por canal: app, correo o WhatsApp (05 §3.15.2, decisión del fundador del 18-11-2026).
 
-El dueño configura en `/abastin` por dónde le llega el aviso, quiénes aprueban, el monto máximo de una OC que Abastín puede
+El dueño configura en `/abastin` por dónde le llega el aviso, quiénes aprueban, el monto máximo de una OC que Abasto puede
 proponer y los días y la hora de la revisión. Con `correo` o `whatsapp`, cada propuesta nueva lleva un enlace firmado de un solo
 uso con vencimiento. Responder «dale» por ese enlace aprueba con el mismo control que el botón: la ruta exige la sesión de la
 persona, `ordenes_compra.aprobar`, que sea una de las aprobadoras y la misma marca `confirmacion = "dale"`. La RLS de
@@ -39,7 +39,7 @@ VIGENCIA_ENLACE: Final = timedelta(hours=48)
 MOTIVO_SOBRE_MAXIMO: Final = "Abasto no la trae: supera el monto máximo por pedido que fijó el dueño."
 RESPUESTAS_SI: Final = frozenset({"dale", "si", "sí", "ok"})
 RESPUESTAS_NO: Final = frozenset({"no"})
-MOTIVO_NO_POR_CANAL: Final = "La persona respondió «no» al aviso de Abastín."
+MOTIVO_NO_POR_CANAL: Final = "La persona respondió «no» al aviso de Abasto."
 ROLES_APROBADORES: Final = tuple(sorted(a.value for a in MATRIZ[Accion.ORDENES_COMPRA_APROBAR]))
 TEXTO_ENLACE_INVALIDO: Final = "Este enlace de aprobación ya no sirve: se usó, venció o no es de tu empresa. Revisa la bandeja."
 
@@ -192,7 +192,7 @@ async def aplicar_monto_maximo(sesion: AsyncSession, armadas: Sequence[UUID]) ->
 def texto_sobre_maximo(numero: int, proveedor: str, monto: Decimal, maximo: Decimal) -> str:
     return (
         f"Abasto calculó la OC N° {numero} a {proveedor} por {comprador.texto_clp(monto)}, pero supera tu máximo por pedido "
-        f"de {comprador.texto_clp(maximo)}, así que no te la traje. Si la necesitas, sube el máximo en Abastín o ármala a mano."
+        f"de {comprador.texto_clp(maximo)}, así que no te la traje. Si la necesitas, sube el máximo en Abasto o ármala a mano."
     )
 
 
@@ -228,7 +228,7 @@ async def exigir_bajo_maximo(sesion: AsyncSession, orden_id: UUID) -> None:
     if monto is not None and monto > config.monto_maximo_clp:
         raise ErrorAbasto(
             CodigoError.TRANSICION_NO_PERMITIDA,
-            mensaje="Esta OC supera el monto máximo que fijó el dueño para Abastín. Ajústala o sube el máximo.",
+            mensaje="Esta OC supera el monto máximo que fijó el dueño para Abasto. Ajústala o sube el máximo.",
         )
 
 
@@ -322,7 +322,7 @@ async def buscar_enlace(sesion: AsyncSession, token: str, usuario_id: UUID) -> E
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=TEXTO_ENLACE_INVALIDO)
     config = await leer(sesion)
     if config.aprobadores is not None and usuario_id not in config.aprobadores:
-        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje="El dueño no te dejó como persona que aprueba los pedidos de Abastín.")
+        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje="El dueño no te dejó como persona que aprueba los pedidos de Abasto.")
     return EnlaceVigente(fila.id, fila.numero, fila.proveedor, comprador.texto_clp(fila.monto_total_clp))
 
 
@@ -396,7 +396,7 @@ async def buscar_por_orden(sesion: AsyncSession, orden_id: UUID, usuario_id: UUI
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO, mensaje=TEXTO_ENLACE_INVALIDO)
     config = await leer(sesion)
     if config.aprobadores is not None and usuario_id not in config.aprobadores:
-        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje="El dueño no te dejó como persona que aprueba los pedidos de Abastín.")
+        raise ErrorAbasto(CodigoError.SIN_PERMISO, mensaje="El dueño no te dejó como persona que aprueba los pedidos de Abasto.")
     return EnlaceVigente(fila.id, fila.numero, fila.proveedor, comprador.texto_clp(fila.monto_total_clp))
 
 

@@ -1,6 +1,6 @@
 "use server";
 
-// El WhatsApp y el Teams de la propia persona para los avisos de Abastín (B10). Iniciar o quitar un canal es una acción delicada:
+// El WhatsApp y el Teams de la propia persona para los avisos de Abasto (B10). Iniciar o quitar un canal es una acción delicada:
 // si la persona escribe el código de su segunda clave, se verifica antes; la API decide si hacía falta.
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
@@ -46,7 +46,7 @@ export async function confirmarWhatsapp(_previo: EstadoCanales, datos: FormData)
   });
   if (!r.ok) return { esperandoCodigo: true, error: textoDe(r) };
   revalidatePath("/abastin");
-  return { mensaje: "Listo: tu WhatsApp quedó verificado. Los avisos de Abastín te llegan ahí." };
+  return { mensaje: "Listo: tu WhatsApp quedó verificado. Los avisos de Abasto te llegan ahí." };
 }
 
 export async function conectarTeams(_previo: EstadoCanales, datos: FormData): Promise<EstadoCanales> {
@@ -107,7 +107,7 @@ export async function responderEnlaceWhatsapp(_previo: EstadoRespuestaEnlace, da
   revalidatePath("/configuracion");
   return {
     mensaje: esMio
-      ? "Listo: tu WhatsApp quedó conectado. Abastín te escribió ahí."
+      ? "Listo: tu WhatsApp quedó conectado. Abasto te escribió ahí."
       : "Listo, no conecté ese número y el código ya no sirve. Te mandé un correo. Pide un enlace nuevo cuando quieras.",
   };
 }
@@ -127,7 +127,7 @@ export async function ocultarRecordatorioWhatsapp(): Promise<void> {
   revalidatePath("/inicio");
 }
 
-/** Solo local: simula que un número le escribe a Abastín (el mismo procesamiento que el webhook firmado de Meta). */
+/** Solo local: simula que un número le escribe a Abasto (el mismo procesamiento que el webhook firmado de Meta). */
 export async function simularMensajeWhatsapp(datos: FormData): Promise<void> {
   const r = await llamarApi<{ aplicados: number }>("/api/v1/dev/whatsapp/entrante", {
     metodo: "POST",
@@ -135,7 +135,7 @@ export async function simularMensajeWhatsapp(datos: FormData): Promise<void> {
   });
   const destino = !r.ok
     ? `/dev/whatsapp?error=${encodeURIComponent(textoDe(r))}`
-    : `/dev/whatsapp?ok=${encodeURIComponent(r.datos.aplicados ? "Abastín recibió tu mensaje." : "Abastín recibió tu mensaje, pero no aplicó nada.")}`;
+    : `/dev/whatsapp?ok=${encodeURIComponent(r.datos.aplicados ? "Abasto recibió tu mensaje." : "Abasto recibió tu mensaje, pero no aplicó nada.")}`;
   revalidatePath("/abastin");
   redirect(destino);
 }

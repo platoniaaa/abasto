@@ -71,10 +71,10 @@ async function pagina(ficha: Partial<Ficha>): Promise<string> {
 describe("/proveedores/[id]", () => {
   beforeEach(() => llamarApi.mockReset());
 
-  it("muestra lo que falta, las secciones y el botón de Abastín", async () => {
+  it("muestra lo que falta, las secciones y el botón de Abasto", async () => {
     const html = await pagina({});
     expect(llamarApi).toHaveBeenCalledWith("/api/v1/proveedores/p1/ficha");
-    for (const texto of ["Proveedor Uno", "Faltan 2 datos", "Ficha al 73%", "Lo que falta", "Por dónde le pides: falta el correo de pedidos.", "Contacto", "Pedidos y despacho", "Condiciones", "Costo de pedir", "Productos que provee", "Completar con Abastín"]) {
+    for (const texto of ["Proveedor Uno", "Faltan 2 datos", "Ficha al 73%", "Lo que falta", "Por dónde le pides: falta el correo de pedidos.", "Contacto", "Pedidos y despacho", "Condiciones", "Costo de pedir", "Productos que provee", "Completar con Abasto"]) {
       expect(html).toContain(texto);
     }
     expect(html).toContain("Lo que te cuesta cada pedido");
@@ -113,12 +113,12 @@ describe("/proveedores/[id]", () => {
     expect(html).not.toContain("¿Por qué?");
   });
 
-  it("fuera del plan gratis: avisa y no muestra la frecuencia ni la ayuda de Abastín", async () => {
+  it("fuera del plan gratis: avisa y no muestra la frecuencia ni la ayuda de Abasto", async () => {
     const aviso = "Tu plan gratis optimiza 10 proveedores. Los demás se guardan y siguen en tus sugerencias.";
     const html = await pagina({ en_plan: false, aviso_plan: aviso, frecuencia: null });
     expect(html).toContain(aviso);
     expect(html).not.toContain("Cada cuánto conviene pedir");
-    expect(html).not.toContain("Completar con Abastín");
+    expect(html).not.toContain("Completar con Abasto");
     expect(html).toContain("Guardar cambios");
   });
 });

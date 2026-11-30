@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 
 // El sistema visual (docs/diseno/sistema-visual.md) vive en tres hojas: `globals.css` (tokens, tipografía y componentes base),
-// `maqueta.css` (el armazón de la app, el marco de acceso, las vistas y Abastín) y `plataforma.css` (panel y plan).
+// `maqueta.css` (el armazón de la app, el marco de acceso, las vistas y Abasto) y `plataforma.css` (panel y plan).
 const leer = (archivo: string) => readFileSync(resolve(__dirname, archivo), "utf-8");
 const GLOBALES = leer("globals.css");
 const MAQUETA = leer("maqueta.css");
@@ -278,7 +278,7 @@ describe("componentes base", () => {
     expect(regla(GLOBALES, ".tarjeta.principal")).toContain("box-shadow:inset 0 5px 0 var(--petroleo)");
     expect(regla(GLOBALES, ".tarjeta.suave")).toContain("background:var(--crema-2)");
     expect(regla(GLOBALES, ".destacada")).toContain("background:var(--azul-suave)");
-    // La sombra alta es de UNA pieza elevada: el diálogo, el panel de Abastín, la hoja de acceso y los avisos flotantes.
+    // La sombra alta es de UNA pieza elevada: el diálogo, el panel de Abasto, la hoja de acceso y los avisos flotantes.
     const conSombraAlta = HOJAS.flatMap(([, hoja]) => declaraciones(hoja)).filter((d) => !d.propiedad.startsWith("--") && d.valor.includes("var(--sombra-alta)"));
     expect(conSombraAlta.map((d) => d.selector).sort()).toEqual([".acceso-hoja", ".invitacion-instalar", ".panel-aba", ".toast", "dialog"]);
   });

@@ -59,11 +59,11 @@ describe("menú en grupos", () => {
     expect(enlacesDe(d.querySelector("#lateral .grupo--pie") ?? undefined)).toEqual(["Configuración", "Plan y soporte"]);
   });
 
-  it("Abastín es uno solo: el botón de la cabecera (la bandeja se llama «Órdenes por aprobar»)", () => {
+  it("Abasto es uno solo: el botón de la cabecera (la bandeja se llama «Órdenes por aprobar»)", () => {
     const d = menu("administrador");
     expect(d.querySelector("#lateral .menu button")).toBeNull();
-    expect(textos(d)).not.toContain("Abastín te trae");
-    expect(d.querySelectorAll('.barra button[aria-label="Abrir Abastín"]')).toHaveLength(1);
+    expect(textos(d)).not.toContain("Abasto te trae");
+    expect(d.querySelectorAll('.barra button[aria-label="Abrir Abasto"]')).toHaveLength(1);
   });
 
   it("el Encargado no tiene Cargas y sus datos siguen en «Tus datos»", () => {

@@ -1,4 +1,4 @@
-"""Abastín en la API: conversaciones guardadas, una pregunta por turno y el tope de uso de IA del plan.
+"""Abasto en la API: conversaciones guardadas, una pregunta por turno y el tope de uso de IA del plan.
 
 La historia sale de la base, no del navegador (05 RF-ABA-100). Antes de llamar al modelo se compara el uso del mes con
 `ia_tope_mensual_usd` del plan (00 §7.2) y se aparta lo más que puede costar: si no cabe responde sin llamar, y se vuelve a mirar
@@ -44,7 +44,7 @@ VERSION_INSTRUCCIONES: Final = conversaciones.version_de(SISTEMA)
 VERSION_HERRAMIENTAS: Final = conversaciones.version_de(json.dumps(herramientas.DEFINICIONES, sort_keys=True, ensure_ascii=False))
 _USAR = dependencias_de_empresa(Accion.ABASTIN_USAR)
 _PREGUNTAR = [*_USAR, Depends(exigir_tasa("tasa_abastin_por_minuto")), Depends(exigir_tasa("tasa_abastin_por_dia"))]
-"""Preguntar a Abastín cuenta además sus límites por persona (06 RF-SEG-017)."""
+"""Preguntar a Abasto cuenta además sus límites por persona (06 RF-SEG-017)."""
 
 
 class PreguntaAbastin(ModeloEntrada):
@@ -56,7 +56,7 @@ class PreguntaAbastin(ModeloEntrada):
     producto: Annotated[str | None, Field(max_length=120)] = None
     """El código del producto que la persona está mirando, si está en un detalle."""
     proveedor_id: UUID | None = None
-    """«Completar con Abastín» desde la ficha del proveedor (confianza T3): la conversación nueva es de `onboarding`."""
+    """«Completar con Abasto» desde la ficha del proveedor (confianza T3): la conversación nueva es de `onboarding`."""
 
 
 class UsoAbastin(BaseModel):
@@ -302,7 +302,7 @@ class _AyudaProveedor:
 
 
 async def _ayuda_proveedor(sesion: AsyncSession, proveedor_id: UUID) -> _AyudaProveedor:
-    """Lo que Abastín sabe del proveedor que la persona completa. 404 si no es de la empresa.
+    """Lo que Abasto sabe del proveedor que la persona completa. 404 si no es de la empresa.
 
     Solo los proveedores con ficha completa en el plan abren una conversación de `onboarding` (que no gasta el cupo de
     mensajes); con los demás, la conversación es la normal con el asesor (T2: «Tu plan gratis optimiza 10 proveedores»).

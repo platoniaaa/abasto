@@ -1,4 +1,4 @@
-"""Tablas de Abastín: conversaciones personales, sus mensajes y el consumo de IA de solo inserción (07 RF-BD-016)."""
+"""Tablas de Abasto: conversaciones personales, sus mensajes y el consumo de IA de solo inserción (07 RF-BD-016)."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -32,7 +32,7 @@ def _fk(columna: str, tabla: str) -> ForeignKeyConstraint:
 
 
 class Conversacion(BloqueEmpresa, BloqueAutoriaEditable, Base):
-    """Una conversación de una persona con Abastín; solo la ve su autor (política Uc) y el soporte solo la lee."""
+    """Una conversación de una persona con Abasto; solo la ve su autor (política Uc) y el soporte solo la lee."""
 
     __tablename__ = "conversacion"
     __table_args__ = (

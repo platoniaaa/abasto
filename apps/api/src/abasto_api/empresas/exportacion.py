@@ -290,7 +290,7 @@ def _leeme(nombre_empresa: str, generado: datetime, conteo: Mapping[str, int]) -
         *(f"{archivo}: {filas}" for archivo, filas in conteo.items()),
         "",
         "No se incluyen contraseñas, códigos, enlaces de un uso ni credenciales de integraciones; los archivos originales que",
-        "subiste; las conversaciones de otras personas con Abastín; ni los registros internos del equipo de Abasto.",
+        "subiste; las conversaciones de otras personas con Abasto; ni los registros internos del equipo de Abasto.",
     ]
     return BOM + "\r\n".join(lineas) + "\r\n"
 

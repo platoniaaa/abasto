@@ -1,4 +1,4 @@
-"""El turno de Abastín, igual para cualquier proveedor de IA: bucle de herramientas, filtro de cifras y límite de vueltas.
+"""El turno de Abasto, igual para cualquier proveedor de IA: bucle de herramientas, filtro de cifras y límite de vueltas.
 
 Cada proveedor (`adaptadores/claude`, `adaptadores/gemini`) solo traduce su formato: abre una charla, pide un turno y recibe los
 resultados de las herramientas. Las reglas viven aquí, una sola vez, y nadie puede saltárselas. Cada herramienta la corre
@@ -111,22 +111,22 @@ class IANoDisponibleError(Exception):
         self.llamadas: tuple[Llamada, ...] = ()
 
 
-CON_DEMANDA: Final = "Abastín está con mucha demanda. Prueba de nuevo en un rato."
-SIN_CONEXION: Final = "Abastín no pudo responder ahora. Prueba de nuevo en un rato."
-FALLO: Final = "Abastín no pudo responder esta vez. Prueba de nuevo en un rato."
+CON_DEMANDA: Final = "Abasto está con mucha demanda. Prueba de nuevo en un rato."
+SIN_CONEXION: Final = "Abasto no pudo responder ahora. Prueba de nuevo en un rato."
+FALLO: Final = "Abasto no pudo responder esta vez. Prueba de nuevo en un rato."
 NEGATIVA: Final = "No puedo ayudarte con eso. Pregúntame por tus sugerencias, productos u órdenes."
 VACIA: Final = "No pude armar una respuesta completa. ¿Me lo preguntas de otra forma?"
-TARDE: Final = "Abastín se demoró demasiado en responder. Prueba de nuevo en un rato."
+TARDE: Final = "Abasto se demoró demasiado en responder. Prueba de nuevo en un rato."
 DEMASIADAS: Final = "Pediste demasiadas herramientas. Responde con lo que ya tienes."
 ENREDADO: Final = "Me enredé revisando tus datos. ¿Me lo preguntas de otra forma?"
-NO_DISPONIBLE: Final = "Abastín no está disponible por ahora. El resto de Abasto funciona igual; prueba de nuevo más tarde."
+NO_DISPONIBLE: Final = "Abasto no está disponible por ahora. El resto de la app funciona igual; prueba de nuevo más tarde."
 """Para la persona: nunca nombra la clave, el proveedor ni el modelo (el detalle va al registro del servidor)."""
 
 RESPUESTA_SEGURA: Final = (
     "Prefiero no darte una cifra que no pude comprobar con los datos de Abasto. "
     "Revisa el número en Sugerencias u Órdenes, o pregúntame de otra forma."
 )
-"""Reemplaza el texto del modelo con una cifra sin respaldo en las herramientas o la persona: Abasto calcula, Abastín conversa."""
+"""Reemplaza el texto del modelo con una cifra sin respaldo en las herramientas o la persona: Abasto calcula y conversa."""
 
 _CIFRA: Final = re.compile(r"\d(?:[\d.,]*\d)?")
 _LIBRES: Final = frozenset(float(n) for n in range(11))

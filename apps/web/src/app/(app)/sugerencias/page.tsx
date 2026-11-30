@@ -28,7 +28,7 @@ export default async function Sugerencias({ searchParams }: { searchParams: Prom
   const s = tab.datos.semaforo;
   const d = tab.datos.datos;
   const cargado = d.proveedores > 0 && d.productos > 0 && d.ventas > 0 && d.stock > 0;
-  // Sin cálculo y con los datos listos, el botón de calcular va con Abastín (uno solo en la pantalla).
+  // Sin cálculo y con los datos listos, el botón de calcular va con Abasto (uno solo en la pantalla).
   const calcularEnVacio = !corrida && cargado && puedeCalcular;
   return (
     <>

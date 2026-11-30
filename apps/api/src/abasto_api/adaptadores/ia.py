@@ -1,7 +1,7 @@
-"""Qué IA usa Abastín, por variables de entorno: `ABASTO_IA_PROVEEDOR`, `ABASTO_IA_MODELO` y la clave propia de cada proveedor.
+"""Qué IA usa Abasto, por variables de entorno: `ABASTO_IA_PROVEEDOR`, `ABASTO_IA_MODELO` y la clave propia de cada proveedor.
 
 Vacías = Claude con su modelo de siempre. Un valor inválido o una clave ausente nunca detiene la API: `crear` devuelve `None` y
-Abastín muestra el mensaje amable. Un modelo fuera de la lista del proveedor se rechaza: no tiene precio conocido y el tope no se
+Abasto muestra el mensaje amable. Un modelo fuera de la lista del proveedor se rechaza: no tiene precio conocido y el tope no se
 podría calcular. Los registros nombran la variable con el problema, nunca su valor (podría ser una clave pegada por error).
 """
 
@@ -61,7 +61,7 @@ PROVEEDORES: Final[Mapping[str, Opcion]] = {
 @functools.lru_cache(maxsize=16)
 def _avisar(problema: str) -> None:
     """Una vez por proceso y por problema: el panel pregunta el estado a cada rato."""
-    _REGISTRO.warning("Abastín sin IA: %s", problema)
+    _REGISTRO.warning("Abasto sin IA: %s", problema)
 
 
 def elegir(entorno: Mapping[str, str]) -> tuple[Opcion, str] | None:

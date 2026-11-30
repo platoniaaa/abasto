@@ -1,7 +1,7 @@
 /* Sistema visual de Abasto (docs/diseno/sistema-visual.md): tokens, tipografía, base y componentes que comparte toda la web.
    Va en archivos propios (nunca en atributos `style`) porque la política de seguridad solo admite estilos de la propia web
    (06 RF-SEG-018.CA1). Concepto: «el mesón de la ferretería»: estructura petróleo, papel crema y blanco, y el ámbar como
-   etiqueta de lo que importa. Lo propio de la app (armazón, vistas, Abastín) está en maqueta.css; la portada, en portada.css. */
+   etiqueta de lo que importa. Lo propio de la app (armazón, vistas, Abasto) está en maqueta.css; la portada, en portada.css. */
 
 *,
 *::before,
@@ -1044,7 +1044,7 @@ dialog::backdrop {
   height: auto;
 }
 
-/* El avatar de Abastín en su círculo. */
+/* El avatar de Abasto en su círculo. */
 .simbolo {
   display: grid;
   flex: none;

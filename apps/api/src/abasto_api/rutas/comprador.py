@@ -1,4 +1,4 @@
-"""Rutas del comprador digital: bandeja "Abastín te trae", aprobación con "Dale", envío al proveedor y seguimiento (05 §3.15).
+"""Rutas del comprador digital: bandeja "Abasto te trae", aprobación con "Dale", envío al proveedor y seguimiento (05 §3.15).
 
 Permisos de 00 §9, los mismos del ciclo de la OC: ver pide `productos.ver`; revisar ahora, descartar y ajustar, `ordenes_compra.
 editar`; aprobar, `ordenes_compra.aprobar` (solo el Administrador); enviar y el correo de seguimiento, `ordenes_compra.enviar`; el
@@ -46,8 +46,8 @@ TEXTO_PORTAL = (
 TEXTO_PORTAL_NO_DISPONIBLE = (
     "La OC N° {numero} quedó aprobada, pero el pedido por portal es del plan Corporativo. Cambia el canal del proveedor."
 )
-TEXTO_SIN_ENVIO_EN_PLAN = "Quedó aprobada. Envíala tú desde Órdenes; con Premium Abastín la envía por ti."
-"""Gratis para siempre (25-11-2026): en Gratis Abastín no envía ni carga el pedido; la persona lo envía desde la orden."""
+TEXTO_SIN_ENVIO_EN_PLAN = "Quedó aprobada. Envíala tú desde Órdenes; con Premium Abasto la envía por ti."
+"""Gratis para siempre (25-11-2026): en Gratis Abasto no envía ni carga el pedido; la persona lo envía desde la orden."""
 TEXTO_FALTA_PORTAL = (
     "La OC N° {numero} quedó aprobada, pero falta la dirección del portal del proveedor. Complétala en Proveedores."
 )
@@ -173,7 +173,7 @@ class ProveedorSalida(BaseModel):
     n_faltantes: int | None = None
     costo_pedir_clp: float | None = None
     en_plan: bool = True
-    """En Gratis, solo los 10 proveedores de mayor compra tienen frecuencia óptima y ayuda de Abastín."""
+    """En Gratis, solo los 10 proveedores de mayor compra tienen frecuencia óptima y ayuda de Abasto."""
 
 
 class CanalEntrada(ModeloEntrada):
@@ -241,7 +241,7 @@ async def encolar_correo_oc(identidad: ContextoSolicitud, tipo: str, orden_id: U
 
 @enrutador.get("/abastin/propuestas", response_model=Bandeja, dependencies=_VER)
 async def bandeja(solicitud: Request) -> Bandeja:
-    """«Abastín te trae»: las OC que calculó Abasto y esperan a una persona, y las enviadas que piden atención hoy."""
+    """«Abasto te trae»: las OC que calculó Abasto y esperan a una persona, y las enviadas que piden atención hoy."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         lista = await comprador.propuestas(sesion)
         pendientes = await seguimiento.seguimientos(sesion)
@@ -402,7 +402,7 @@ async def fijar_hora(solicitud: Request, cuerpo: HoraEntrada) -> ConfiguracionCo
 
 @enrutador.get("/abastin/actividad", response_model=ActividadSalida, dependencies=_VER)
 async def actividad(solicitud: Request, dias: Annotated[int, Query(ge=1, le=365)] = 30) -> ActividadSalida:
-    """Lo que hizo Abastín en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas."""
+    """Lo que hizo Abasto en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas."""
     desde = datetime.now(ZONA_SANTIAGO) - timedelta(days=dias)
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         totales, recientes = await comprador.actividad(sesion, desde)

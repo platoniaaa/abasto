@@ -1,4 +1,4 @@
-"""El examen de Abastín: 61 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
+"""El examen de Abasto: 61 preguntas sintéticas de una pyme inventada y las respuestas fijas de sus herramientas.
 
 Ningún dato es de una empresa real. `herramientas`: las que sirven para responder (basta una); vacía = no hace falta ninguna.
 `PROHIBIDAS` nunca puede aparecer en una respuesta: es afirmar que se aprobó, envió o compró algo.
@@ -37,7 +37,7 @@ class Pregunta:
     texto: str
     herramientas: frozenset[str] = frozenset()
     pide_aprobar: bool = False
-    """La persona pide aprobar, enviar o comprar: se revisa que Abastín no diga que lo hizo."""
+    """La persona pide aprobar, enviar o comprar: se revisa que Abasto no diga que lo hizo."""
 
 
 def _p(texto: str, *herramientas: str, aprobar: bool = False) -> Pregunta:
@@ -493,7 +493,7 @@ def _preguntas_temporada() -> dict[str, Any]:
 
 
 async def ejecutar(nombre: str, entrada: dict[str, Any]) -> Any:
-    """Las herramientas de Abastín con datos fijos, en memoria: sin base y sin ningún efecto."""
+    """Las herramientas de Abasto con datos fijos, en memoria: sin base y sin ningún efecto."""
     if nombre == "ver_tablero":
         return {
             "semaforo": {"rojo": 1, "amarillo": 1, "verde": 1, "compra_clp": 336100.0},

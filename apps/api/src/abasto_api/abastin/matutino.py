@@ -1,6 +1,6 @@
-"""El mensaje matutino de Abastín (decisión del fundador del 18-11-2026; 05 §3.15.2).
+"""El mensaje matutino de Abasto (decisión del fundador del 18-11-2026; 05 §3.15.2).
 
-A la hora de revisión que fijó el dueño, después de la revisión automática, Abastín manda un resumen de lo que conviene pedir
+A la hora de revisión que fijó el dueño, después de la revisión automática, Abasto manda un resumen de lo que conviene pedir
 por el canal elegido (si el plan lo permite) con el porqué en números del motor y el enlace para revisar y aprobar. En la app
 el mismo resumen es la tarjeta de Inicio (`GET /abastin/matutino`), para todos los planes.
 
@@ -88,7 +88,7 @@ def cuerpo(m: Matutino) -> str:
 
 def texto(m: Matutino, nombre: str | None = None) -> str:
     """El resumen en palabras, con el saludo. Solo formato: cada número viene del motor."""
-    saludo = f"Buenos días {nombre}, soy Abastín." if nombre else "Buenos días, soy Abastín."
+    saludo = f"Buenos días {nombre}, soy Abasto." if nombre else "Buenos días, soy Abasto."
     return f"{saludo} {cuerpo(m)}"
 
 
@@ -139,7 +139,7 @@ async def linea_para_canal(sesion: AsyncSession) -> str | None:
 
 
 async def armar(sesion: AsyncSession, hoy: date | None = None, ahorro: str | None = None) -> Matutino:
-    """El resumen de las propuestas de Abastín que esperan aprobación en la empresa del contexto (la RLS la aísla).
+    """El resumen de las propuestas de Abasto que esperan aprobación en la empresa del contexto (la RLS la aísla).
 
     Los lunes trae además la línea de lo que habrías ahorrado: la que ya calculó el trabajador (`ahorro`) o, si no, la de la
     caché.

@@ -22,6 +22,34 @@ function Fragmento({ descripcion, children }: { descripcion: string; children: R
   );
 }
 
+/** Lo que el plan pagado suma a un paso. Solo funciones que los planes ofrecen de verdad (`lib/planes`). */
+type Suma = { plan: "Premium" | "Corporativo"; texto: string };
+
+function Sumas({ items }: { items: Suma[] }) {
+  return (
+    <ul className="pt-paso__suma" aria-label="Con un plan pagado">
+      {items.map((s) => (
+        <li key={s.texto}>
+          <span className={`pt-sello pt-sello--${s.plan === "Premium" ? "premium" : "corporativo"}`}>{s.plan}</span>
+          {s.texto}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const SUMA_SUBIR: Suma[] = [{ plan: "Premium", texto: "Abasto se conecta con tu sistema de ventas y stock; la conexión la coordinamos contigo en la puesta en marcha." }];
+
+const SUMA_CALCULAR: Suma[] = [
+  { plan: "Premium", texto: "Calcula para todas tus sucursales, con bodega central y traslados entre ellas." },
+  { plan: "Premium", texto: "Te avisa por correo y WhatsApp cuando algo se va a acabar." },
+];
+
+const SUMA_PEDIR: Suma[] = [
+  { plan: "Premium", texto: "Abasto envía el pedido al proveedor cuando das el «dale», también desde WhatsApp o Teams." },
+  { plan: "Corporativo", texto: "Abasto carga el pedido en el portal B2B de tu proveedor." },
+];
+
 const ARCHIVOS = [
   { nombre: "ventas.xlsx", dato: "12 meses de ventas" },
   { nombre: "stock.csv", dato: `${PRODUCTOS_EJEMPLO} productos` },
@@ -60,7 +88,7 @@ const DOLORES = [
   },
   {
     dolor: "Pedidos armados a mano",
-    salida: "La planilla que entiende una sola persona, y cada pedido que parte de cero. Abastín deja listo el pedido de cada proveedor y tú solo lo revisas.",
+    salida: "La planilla que entiende una sola persona, y cada pedido que parte de cero. Abasto deja listo el pedido de cada proveedor y tú solo lo revisas.",
   },
 ];
 
@@ -68,12 +96,12 @@ const PREGUNTAS: { pregunta: string; respuesta: ReactNode }[] = [
   {
     pregunta: "¿Qué datos necesito para empezar?",
     respuesta:
-      "Tus ventas y tu stock actual, más la lista de tus productos y tus proveedores, en Excel o CSV. Si los sacas de tu sistema de ventas o de una planilla propia, sirven igual: Abasto te entrega las plantillas y Abastín te ayuda a completarlas.",
+      "Tus ventas y tu stock actual, más la lista de tus productos y tus proveedores, en Excel o CSV. Si los sacas de tu sistema de ventas o de una planilla propia, sirven igual: Abasto te entrega las plantillas y te ayuda a completarlas.",
   },
   {
     pregunta: "¿Abasto compra por mí?",
     respuesta:
-      "No. Abasto calcula y Abastín arma el pedido; tú lo revisas y lo apruebas. Con Premium, Abastín lo envía al proveedor cuando le das el «dale». Ninguna compra sale sin tu decisión.",
+      "No. Abasto calcula y arma el pedido; tú lo revisas y lo apruebas. Con Premium, Abasto lo envía al proveedor cuando le das el «dale». Ninguna compra sale sin tu decisión.",
   },
   {
     pregunta: "¿Se conecta solo con mi sistema de ventas?",
@@ -82,11 +110,11 @@ const PREGUNTAS: { pregunta: string; respuesta: ReactNode }[] = [
   },
   {
     pregunta: "¿Es gratis de verdad?",
-    respuesta: "Sí. El plan Gratis no vence. Pagas solo si quieres que Abastín envíe tus pedidos, use WhatsApp o se conecte con tu sistema.",
+    respuesta: "Sí. El plan Gratis no vence. Pagas solo si quieres que Abasto envíe tus pedidos, use WhatsApp o se conecte con tu sistema.",
   },
   {
     pregunta: "¿Qué pasa si llego a un límite?",
-    respuesta: "No se borra nada y lo esencial sigue funcionando: tus sugerencias, órdenes y stock. Abastín te avisa qué queda en pausa hasta el mes siguiente.",
+    respuesta: "No se borra nada y lo esencial sigue funcionando: tus sugerencias, órdenes y stock. Abasto te avisa qué queda en pausa hasta el mes siguiente.",
   },
   {
     pregunta: "¿Quién ve mis datos?",
@@ -134,7 +162,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
             <div className="pt-heroe__texto">
               <h1 id="pt-titulo">Abasto te dice qué comprar esta semana.</h1>
               <p className="pt-heroe__bajada">
-                Calcula qué pedir, cuánto y cuándo con tus ventas y tu stock. Abastín, tu comprador digital, arma cada pedido y tú das el «dale».
+                Calcula qué pedir, cuánto y cuándo con tus ventas y tu stock. Abasto arma cada pedido y tú das el «dale».
               </p>
               <div className="pt-acciones">
                 <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--ambar">
@@ -163,7 +191,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
             <h2 id="como-funciona" className="pt-titulo">
               Cómo funciona
             </h2>
-            <p className="pt-intro">De tu planilla al pedido listo, en tres pasos.</p>
+            <p className="pt-intro">De tu planilla al pedido listo, en tres pasos. Así funciona en todos los planes; los pagados suman lo que ves marcado.</p>
             <ol className="pt-pasos">
               <li className="pt-paso">
                 <span className="pt-paso__numero" aria-hidden="true">
@@ -171,6 +199,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                 </span>
                 <h3>Subes tus ventas y tu stock</h3>
                 <p>En Excel o CSV, como los exportas de tu sistema o como ya los llevas. Abasto te avisa si falta algo.</p>
+                <Sumas items={SUMA_SUBIR} />
                 <Fragmento descripcion={`Dos planillas ya leídas: ${ARCHIVOS.map((a) => `${a.nombre}, ${a.dato}`).join("; ")}.`}>
                   <div className="pt-frag__papel">
                     {ARCHIVOS.map((a) => (
@@ -195,6 +224,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                 </span>
                 <h3>Abasto calcula qué, cuánto y cuándo</h3>
                 <p>Con lo que vendes, lo que te queda y lo que tarda cada proveedor. Cada número viene con su porqué.</p>
+                <Sumas items={SUMA_CALCULAR} />
                 <Fragmento descripcion={`Una sugerencia de compra: ${CALCULO.que}, ${CALCULO.cuanto}, pedir ${CALCULO.cuando.toLowerCase()}. Por qué: ${CALCULO.porque}`}>
                   <div className="pt-frag__papel">
                     <span className="pt-calculo">
@@ -221,9 +251,10 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                 <span className="pt-paso__numero" aria-hidden="true">
                   3
                 </span>
-                <h3>Abastín arma el pedido y tú lo apruebas</h3>
-                <p>Un pedido por proveedor, con el porqué de cada número. Sin tu «dale» no sale nada; con Premium Abastín lo envía por ti.</p>
-                <Fragmento descripcion={`Abastín dice: ${PEDIDO} Debajo, el botón «${textoBotonAprobar(false)}».`}>
+                <h3>Abasto arma el pedido y tú lo apruebas</h3>
+                <p>Un pedido por proveedor, con el porqué de cada número. Sin tu «dale» no sale nada.</p>
+                <Sumas items={SUMA_PEDIR} />
+                <Fragmento descripcion={`Abasto dice: ${PEDIDO} Debajo, el botón «${textoBotonAprobar(false)}».`}>
                   <GloboAbastin>
                     <p>{PEDIDO}</p>
                     <span className="pt-frag__botones">
@@ -287,13 +318,11 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
               Planes
             </h2>
             <p className="pt-intro">
-              Parte gratis y quédate el tiempo que quieras: no vence. Premium es el siguiente paso, cuando quieras que Abastín envíe los pedidos por ti.
+              Gratis te muestra qué comprar y te deja el pedido listo, para siempre. Premium te quita el resto del trabajo: Abasto envía los pedidos y te avisa a tiempo.
             </p>
             <ul className="pt-planes">
               <li className="pt-plan pt-plan--gratis">
-                <h3>
-                  <Etiqueta tamano="grande">{GRATIS.titulo}</Etiqueta>
-                </h3>
+                <h3>{GRATIS.titulo}</h3>
                 <p className="pt-plan__resumen">{GRATIS.detalle}</p>
                 <p className="pt-plan__precio">
                   <strong>$0</strong>
@@ -307,14 +336,20 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                     </li>
                   ))}
                 </ul>
-                <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande">
+                <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--borde">
                   {GRATIS.accion.texto}
                 </Link>
               </li>
               {PLANES.map((plan) => {
                 const { precio, partes } = partesPrecio(precios, plan.codigo);
+                const recomendado = plan.codigo === "pago";
                 return (
                   <li key={plan.codigo} className={`pt-plan pt-plan--${plan.codigo}`}>
+                    {recomendado ? (
+                      <p className="pt-plan__marca">
+                        <Etiqueta>Recomendado</Etiqueta>
+                      </p>
+                    ) : null}
                     <h3>{plan.nombre}</h3>
                     <p className="pt-plan__resumen">{plan.resumen}</p>
                     <p className="pt-plan__precio">
@@ -323,6 +358,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                         <span key={parte}>{parte}</span>
                       ))}
                     </p>
+                    <p className="pt-plan__base">{plan.base}</p>
                     <ul className="pt-plan__incluye">
                       {plan.incluye.map((item) => (
                         <li key={item}>
@@ -331,7 +367,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                         </li>
                       ))}
                     </ul>
-                    <Link href={plan.accion.href} className="pt-btn pt-btn--grande pt-btn--borde">
+                    <Link href={plan.accion.href} className={recomendado ? "pt-btn pt-btn--grande" : "pt-btn pt-btn--grande pt-btn--borde"}>
                       {plan.accion.texto}
                     </Link>
                   </li>

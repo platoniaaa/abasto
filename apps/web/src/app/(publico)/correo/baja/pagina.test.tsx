@@ -12,7 +12,7 @@ import BajaCorreo from "./page";
 import { POST, GET } from "./un-clic/route";
 
 const TOKEN = ["sintetico", "firma"].join("."); // forma del token, sin valor real
-const VIGENTE = { ok: true, categoria: "resumen_matutino", nombre: "Resumen matutino de Abastín", mensaje: "Dejarás de recibir: Resumen matutino de Abastín." };
+const VIGENTE = { ok: true, categoria: "resumen_matutino", nombre: "Resumen matutino de Abasto", mensaje: "Dejarás de recibir: Resumen matutino de Abasto." };
 
 async function pagina(parametros: Record<string, string>): Promise<string> {
   return renderToStaticMarkup(await BajaCorreo({ searchParams: Promise.resolve({ token: TOKEN, ...parametros }) }));
@@ -52,7 +52,7 @@ describe("un clic de RFC 8058 (proto/correos)", () => {
   beforeEach(() => llamarBaja.mockReset());
 
   it("POST aplica la baja con el token de la URL y responde texto plano", async () => {
-    llamarBaja.mockResolvedValue({ ...VIGENTE, activo: false, mensaje: "Listo: ya no te mandaremos «Resumen matutino de Abastín»." });
+    llamarBaja.mockResolvedValue({ ...VIGENTE, activo: false, mensaje: "Listo: ya no te mandaremos «Resumen matutino de Abasto»." });
     const r = await POST(new Request(`http://localhost:3040/correo/baja/un-clic?token=${TOKEN}`, { method: "POST" }));
     expect(llamarBaja).toHaveBeenCalledWith("aplicar", TOKEN);
     expect(r.headers.get("content-type")).toMatch(/text\/plain/);

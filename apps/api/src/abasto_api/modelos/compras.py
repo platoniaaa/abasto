@@ -305,7 +305,7 @@ class ResultadoMotor(BloqueEmpresa, Base):
     banderas: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     explicacion_pasos: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
     temporada_alta: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    """Los meses fuertes de la fila (aplicados, candidatos y preguntas para Abastín); nula sin nada que decir."""
+    """Los meses fuertes de la fila (aplicados, candidatos y preguntas para Abasto); nula sin nada que decir."""
     banda_historia: Mapped[str | None] = mapped_column(Text)
     """Historia mínima (confianza T1): `sin_datos`, `rojo`, `amarillo` o `verde`; nula en corridas anteriores."""
     historia_meses: Mapped[int | None] = mapped_column(SmallInteger)
@@ -409,7 +409,7 @@ class OrdenCompra(BloqueEmpresa, BloqueAutoriaEditable, Base):
     motivo_rechazo: Mapped[str | None] = mapped_column(Text)
     motivo_cierre_texto: Mapped[str | None] = mapped_column(Text)
     origen: Mapped[str] = mapped_column(Text, server_default=text("'abasto'"))
-    """`abastin` si la propuso la revisión diaria de Abastín (05 RF-ABA-140)."""
+    """`abastin` si la propuso la revisión diaria de Abasto (05 RF-ABA-140)."""
     correo_para: Mapped[str | None] = mapped_column(CORREO)
     correo_estado: Mapped[str | None] = mapped_column(Text)
     es_atrasada: Mapped[bool] = mapped_column(server_default=text("false"))

@@ -16,7 +16,7 @@ Lo que resuelve:
 - Ventas por mes (`periodo`): cada mes cerrado se reparte en partes iguales en sus días (decisión de 02 §3.4.1, ver abajo);
   el último día lleva lo que falta para que las partes sumen exactamente el total.
 
-TODO(definitiva): la propuesta de Abastín (RF-DAT-043) cuando el plan la incluya.
+TODO(definitiva): la propuesta de Abasto (RF-DAT-043) cuando el plan la incluya.
 Las ventas mensuales repartidas se marcan `granularidad = 'mes'` y el motor no busca quiebres diarios en esos meses.
 """
 

@@ -1,4 +1,4 @@
-"""Lee y valida `infra/whatsapp/plantillas.json`, las plantillas de WhatsApp de Abastín que van a aprobación de Meta.
+"""Lee y valida `infra/whatsapp/plantillas.json`, las plantillas de WhatsApp de Abasto que van a aprobación de Meta.
 
 `validar` devuelve la lista de problemas (vacía si el archivo está bien). Revisa lo que Meta rechaza de entrada (nombre, idioma,
 categoría, largo del cuerpo y del pie, variables `{{1}}`... seguidas, que el cuerpo no empiece ni termine con una variable, el
@@ -16,7 +16,7 @@ from abasto_api.canales import plantillas as envio
 
 ARCHIVO: Final = Path(__file__).resolve().parent / "plantillas.json"
 CATEGORIAS: Final = ("UTILITY", "AUTHENTICATION")
-"""Abastín no manda publicidad: `MARKETING` no se acepta."""
+"""Abasto no manda publicidad: `MARKETING` no se acepta."""
 IDIOMAS: Final = ("es",)
 """Meta no ofrece `es_CL`; las plantillas se aprueban en español (`es`)."""
 LARGO_CUERPO: Final = 1024

@@ -41,9 +41,9 @@ describe("Etiqueta · la etiqueta de góndola", () => {
 describe("EstadoVacio · un vacío es una invitación a actuar", () => {
   const vacio = <EstadoVacio titulo="Todavía no subes tus ventas" mensaje="Con tus ventas Abasto calcula qué comprar." accion={{ texto: "Subir mis ventas", href: "/datos" }} />;
 
-  test("Abastín dice qué falta: el título y el mensaje van en su globo", () => {
+  test("Abasto dice qué falta: el título y el mensaje van en su globo", () => {
     const raiz = dibujar(vacio).querySelector(".estado-vacio");
-    expect(raiz?.querySelector(".globo-abastin img")?.getAttribute("alt")).toBe("Abastín");
+    expect(raiz?.querySelector(".globo-abastin img")?.getAttribute("alt")).toBe("Abasto");
     expect(raiz?.querySelector(".globo-abastin__titulo")?.textContent).toBe("Todavía no subes tus ventas");
     expect(raiz?.querySelector(".globo-abastin__texto")?.textContent).toBe("Con tus ventas Abasto calcula qué comprar.");
   });

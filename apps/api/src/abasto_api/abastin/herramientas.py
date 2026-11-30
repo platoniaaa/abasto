@@ -1,6 +1,6 @@
-"""Herramientas de solo lectura de Abastín.
+"""Herramientas de solo lectura de Abasto.
 
-Cada número sale de lo que guardó el motor (`resultado_motor`) o la base: Abastín no calcula, ni siquiera cantidad × costo
+Cada número sale de lo que guardó el motor (`resultado_motor`) o la base: Abasto no calcula, ni siquiera cantidad × costo
 (`valor_clp` viene de la consulta). Cada llamada va en su transacción con el contexto de la sesión, así que la RLS aísla la
 empresa, y en modo `READ ONLY`, así que la base rechaza cualquier escritura.
 
@@ -18,7 +18,7 @@ Lo que habrías ahorrado (confianza T6): `ver_ahorro` devuelve las cuatro partes
 evitados, plata parada y costo de pedir), cada una con su fórmula y lo que falta.
 
 Ahorro medido (spec 2026-11-27): `ver_ahorro_medido` devuelve lo que de verdad cambió desde el primer pedido desde sugerencias,
-contra la línea base desde la historia (`compras.ahorro_medido`). Con `ver_ahorro`, son las únicas fuentes de ahorros de Abastín.
+contra la línea base desde la historia (`compras.ahorro_medido`). Con `ver_ahorro`, son las únicas fuentes de ahorros de Abasto.
 
 Temporadas (spec 2026-11-27-temporadas): `ver_preguntas_temporada` trae, tal cual, las preguntas que dejó el motor en la corrida
 vigente (meses fuertes candidatos, sin factor o que las ventas no muestran) y la próxima fecha especial del calendario.
@@ -338,7 +338,7 @@ TEXTO_BANDA_HISTORIA: Final = {
     "amarillo": "Menos de 12 meses de ventas: sin un año completo no veo la temporada.",
     "verde": "Un año o más de ventas.",
 }
-"""La banda de historia en palabras (confianza T1): Abastín la repite tal cual."""
+"""La banda de historia en palabras (confianza T1): Abasto la repite tal cual."""
 
 _SIN_CALCULO: Final = {"error": "Todavía no hay cálculo: faltan datos o la persona no ha calculado."}
 
@@ -468,7 +468,7 @@ _CAMPOS_CARGA: Final = ("desde", "hasta", "meses_archivo", "meses_total", "aviso
 
 
 async def _carga_ventas(sesion: AsyncSession) -> dict[str, Any]:
-    """El aviso de meses que calculó el análisis de la carga (confianza T1): Abastín lo repite, no lo calcula."""
+    """El aviso de meses que calculó el análisis de la carga (confianza T1): Abasto lo repite, no lo calcula."""
     fila = (await sesion.execute(_ULTIMA_CARGA_VENTAS)).first()
     if fila is None:
         return {"error": "Todavía no hay una planilla de ventas revisada."}
@@ -511,7 +511,7 @@ def _momento(valor: Any) -> str | None:
 
 
 async def _frescura(sesion: AsyncSession) -> dict[str, Any]:
-    """La fecha de los datos por sucursal visible, como la pantalla Datos (L01; RF-ABA-070.CA6). Abastín no decide el atraso."""
+    """La fecha de los datos por sucursal visible, como la pantalla Datos (L01; RF-ABA-070.CA6). Abasto no decide el atraso."""
     return frescura_para_abastin(await frescura.frescura(sesion, servicio.hoy(), None))
 
 
@@ -699,7 +699,7 @@ HERRAMIENTAS_COMPRADOR: Final = frozenset(
 
 
 async def _cupos_alcanzados(sesion: AsyncSession) -> list[dict[str, str]]:
-    """Los límites del plan gratis ya alcanzados, con el texto fijo que Abastín repite (Gratis para siempre, 25-11-2026).
+    """Los límites del plan gratis ya alcanzados, con el texto fijo que Abasto repite (Gratis para siempre, 25-11-2026).
 
     Solo los que dejan algo en pausa (`CLAVES_QUE_SE_AVISAN`): sucursales y usuarios llenos son lo normal en Gratis y el historial
     ya lo dice el pie de cada pantalla. Para el Encargado, que no ve toda la empresa, la lista va vacía.
@@ -783,7 +783,7 @@ HERRAMIENTAS_PROVEEDOR: Final = frozenset(d["name"] for d in DEFINICIONES_PROVEE
 
 
 def condiciones_proveedor(p: dict[str, Any], en_plan: bool) -> dict[str, Any]:
-    """Lo que Abastín sabe de un proveedor (L05): condiciones de compra y ficha, nunca el contacto, el correo ni el teléfono."""
+    """Lo que Abasto sabe de un proveedor (L05): condiciones de compra y ficha, nunca el contacto, el correo ni el teléfono."""
     lista = fichas.faltantes(p)
     return {
         "proveedor_id": str(p["id"]),

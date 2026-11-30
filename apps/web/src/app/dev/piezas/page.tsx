@@ -77,7 +77,7 @@ function ContenidoDelPaso({ paso }: { paso: PasoAlta }) {
       <>
         <div>
           <h1 className="muestra-alta__titulo">Crea tu cuenta</h1>
-          <p className="muestra-alta__bajada">Después registras tu empresa y Abastín te ayuda a dejarla lista.</p>
+          <p className="muestra-alta__bajada">Después registras tu empresa y Abasto te ayuda a dejarla lista.</p>
         </div>
         <div className="formulario" role="group" aria-label="Formulario de muestra">
           <Campo nombre="nombre" etiqueta="Tu nombre" autoComplete="off" />
@@ -94,7 +94,7 @@ function ContenidoDelPaso({ paso }: { paso: PasoAlta }) {
       <>
         <div>
           <h1 className="muestra-alta__titulo">Cuéntanos de tu negocio</h1>
-          <p className="muestra-alta__bajada">Con esto Abastín te muestra un ejemplo de tu rubro.</p>
+          <p className="muestra-alta__bajada">Con esto Abasto te muestra un ejemplo de tu rubro.</p>
         </div>
         <div className="formulario" role="group" aria-label="Formulario de muestra">
           <Campo nombre="empresa" etiqueta="Nombre de tu empresa" autoComplete="off" />
@@ -227,7 +227,7 @@ export default async function MuestraDePiezas({ searchParams }: { searchParams: 
         </div>
       </Seccion>
 
-      <Seccion id="m-globo" titulo="GloboAbastin" nota="La voz de Abastín: guía, vacío y carga.">
+      <Seccion id="m-globo" titulo="GloboAbastin" nota="La voz de Abasto: guía, vacío y carga.">
         <div className="muestra__grilla">
           <Lienzo rotulo="Con título, sobre crema">
             <GloboAbastin titulo="Esta semana compra $1.240.000">Son 3 proveedores. Revisa el pedido y dime «dale».</GloboAbastin>
@@ -242,7 +242,7 @@ export default async function MuestraDePiezas({ searchParams }: { searchParams: 
             </GloboAbastin>
           </Lienzo>
           <Lienzo rotulo="Sobre petróleo-noche" tono="noche">
-            <GloboAbastin titulo="Hola, soy Abastín">Tu comprador digital: te digo qué comprar, cuánto y cuándo.</GloboAbastin>
+            <GloboAbastin titulo="Hola, soy Abasto">Tu comprador digital: te digo qué comprar, cuánto y cuándo.</GloboAbastin>
           </Lienzo>
         </div>
       </Seccion>
@@ -261,7 +261,7 @@ export default async function MuestraDePiezas({ searchParams }: { searchParams: 
         </div>
       </Seccion>
 
-      <Seccion id="m-vacio" titulo="EstadoVacio" nota="Nunca «0», «—» ni una tabla vacía: Abastín dice qué falta y hay un solo botón.">
+      <Seccion id="m-vacio" titulo="EstadoVacio" nota="Nunca «0», «—» ni una tabla vacía: Abasto dice qué falta y hay un solo botón.">
         <div className="muestra__grilla">
           <Lienzo rotulo="Con su siguiente paso, sobre crema">
             <EstadoVacio titulo="Todavía no subes tus ventas" mensaje="Con tus ventas Abasto calcula qué comprar, cuánto y cuándo." accion={{ texto: "Subir mis ventas", href: AQUI }} />
@@ -365,7 +365,7 @@ export default async function MuestraDePiezas({ searchParams }: { searchParams: 
         </div>
       </Seccion>
 
-      <Seccion id="m-panel" titulo="PanelBeneficios" nota="El contenido por defecto del panel del alta. Dentro del marco, en 860 px o menos quedan solo Abastín y su frase.">
+      <Seccion id="m-panel" titulo="PanelBeneficios" nota="El contenido por defecto del panel del alta. Dentro del marco, en 860 px o menos quedan solo Abasto y su frase.">
         <div className="muestra__grilla">
           <Lienzo rotulo="Por defecto" tono="noche">
             <PanelBeneficios />

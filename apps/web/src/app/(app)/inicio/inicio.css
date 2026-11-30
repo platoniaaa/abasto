@@ -1,5 +1,5 @@
 /* /inicio. Con cálculo: la compra de la semana arriba (la única tarjeta con franja petróleo), con las órdenes en borrador al
-   lado; después el semáforo, lo ahorrado y lo de Abastín. Sin cálculo: Abastín saluda y la lista de pasos. */
+   lado; después el semáforo, lo ahorrado y lo de Abasto. Sin cálculo: Abasto saluda y la lista de pasos. */
 
 /* Las secciones van separadas por el mismo aire, traigan o no su propio margen. */
 .inicio {
@@ -122,7 +122,7 @@
   }
 }
 
-/* Abastín saluda una vez, al llegar. */
+/* Abasto saluda una vez, al llegar. */
 @media (prefers-reduced-motion: no-preference) {
   .inicio-vacio__saludo .globo-abastin__globo {
     animation: inicio-saludo 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;

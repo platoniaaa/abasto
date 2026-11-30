@@ -2,7 +2,7 @@
 
 A tiene un producto con ventas, fotos del 27-07 al 30-10-2026 y un pedido desde sugerencias del 28-09; B tiene los mismos
 datos pero ningún pedido. En el contexto de B el pedido de A no existe (`sin_uso`). Dentro de A, el Encargado de la sucursal
-principal no ve las fotos ni el pedido de la otra. La herramienta de Abastín corre en solo lectura.
+principal no ve las fotos ni el pedido de la otra. La herramienta de Abasto corre en solo lectura.
 """
 
 from typing import Any

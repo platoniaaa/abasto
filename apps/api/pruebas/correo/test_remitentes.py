@@ -16,7 +16,7 @@ from abasto_api.correo.resend import CorreoResend, cuerpo_resend
 CUENTA = "Abasto <avisos@abastoapp.cl>"
 ESPERADO = {
     "cuenta": CUENTA,
-    "abastin": "Abastín de Abasto <abastin@abastoapp.cl>",
+    "abastin": "Abasto <abastin@abastoapp.cl>",
     "facturacion": "Abasto <facturacion@abastoapp.cl>",
 }
 

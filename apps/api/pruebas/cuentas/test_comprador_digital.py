@@ -1,5 +1,5 @@
-"""El comprador digital por HTTP (05 §3.15, decisión del fundador del 13-11-2026): revisión diaria, bandeja «Abastín te trae»,
-aprobación con «Dale», correo al proveedor con el PDF y el Excel, seguimiento de la OC atrasada y herramientas de Abastín.
+"""El comprador digital por HTTP (05 §3.15, decisión del fundador del 13-11-2026): revisión diaria, bandeja «Abasto te trae»,
+aprobación con «Dale», correo al proveedor con el PDF y el Excel, seguimiento de la OC atrasada y herramientas de Abasto.
 
 En cada caso: el motor manda en los números, solo el Administrador aprueba, nada sale sin aprobación y una empresa
 no ve ni toca lo de otra. El trabajador se corre aquí mismo, con su propio motor (`abasto_worker`) y un buzón de la prueba.
@@ -94,7 +94,7 @@ def trabajador(cuentas: Any, tmp_path: Path) -> _Trabajador:
 
 
 def _premium(cuentas: Any, nombre: str, correo: str) -> tuple[UUID, dict[str, str]]:
-    """La empresa de `_empresa` en Premium: desde Gratis para siempre (25-11-2026) solo en Premium Abastín envía el pedido."""
+    """La empresa de `_empresa` en Premium: desde Gratis para siempre (25-11-2026) solo en Premium Abasto envía el pedido."""
     empresa, cab = _empresa(cuentas, nombre, correo)
     cuentas.cambiar_plan(empresa, "pago")
     return empresa, cab

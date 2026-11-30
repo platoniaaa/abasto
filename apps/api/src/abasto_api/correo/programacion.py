@@ -95,7 +95,7 @@ def en_ventana_matutina(ahora: datetime) -> bool:
 
 
 def resumen_por_correo(tiene_canal_verificado: bool, ahora: datetime) -> bool:
-    """El resumen de Abastín va por correo solo a quien no tiene WhatsApp ni Teams verificado, y en la ventana matutina."""
+    """El resumen de Abasto va por correo solo a quien no tiene WhatsApp ni Teams verificado, y en la ventana matutina."""
     return not tiene_canal_verificado and en_ventana_matutina(ahora)
 
 

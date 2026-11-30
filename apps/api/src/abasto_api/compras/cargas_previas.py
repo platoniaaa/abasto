@@ -87,7 +87,7 @@ TEXTO_AVISO_MESES: Final[dict[str, str]] = {
     ),
     "muy_corto": "Tengo menos de un mes de ventas. Así no puedo sugerir cantidades: súbeme al menos 12 meses (ideal 24).",
 }
-"""Lo que Abastín y la pantalla de revisión dicen tal cual según los meses de ventas que tendrá la empresa (confianza T1)."""
+"""Lo que Abasto y la pantalla de revisión dicen tal cual según los meses de ventas que tendrá la empresa (confianza T1)."""
 
 
 def meses_entre(desde: date, hasta: date) -> int:

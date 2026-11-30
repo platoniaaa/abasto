@@ -212,7 +212,7 @@ function ActividadAbastin({ a }: { a: Actividad }) {
   const t = a.totales;
   return (
     <section className="tarjeta mt" aria-labelledby="t-actividad">
-      <h2 id="t-actividad">Lo que hizo Abastín en los últimos 30 días</h2>
+      <h2 id="t-actividad">Lo que hizo Abasto en los últimos 30 días</h2>
       <ul className="lista-limpia">
         <li className="fila-dato"><span>Órdenes que propuso</span><span>{num(t.propuestas, 0)}</span></li>
         <li className="fila-dato"><span>Aprobadas por tu equipo</span><span>{num(t.aprobadas, 0)}</span></li>
@@ -222,7 +222,7 @@ function ActividadAbastin({ a }: { a: Actividad }) {
         <li className="fila-dato"><span>Gasto de lo enviado (neto)</span><strong>{clp(t.gasto_clp)}</strong></li>
       </ul>
       {a.ordenes.length > 0 && (
-        <div className="tabla-cont mt" role="region" aria-label="Órdenes de Abastín" tabIndex={0}>
+        <div className="tabla-cont mt" role="region" aria-label="Órdenes de Abasto" tabIndex={0}>
           <table>
             <thead>
               <tr>

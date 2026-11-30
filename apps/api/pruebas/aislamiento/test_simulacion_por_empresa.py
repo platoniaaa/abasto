@@ -1,7 +1,7 @@
 """La prueba con el pasado (T5 de confianza) solo simula la empresa del contexto y no escribe.
 
 A y B tienen cada una un producto con 10 meses de ventas y fotos de los últimos 3 meses. En el contexto de A la simulación solo
-trae el producto de A, y en el de B solo el de B. La herramienta de Abastín corre en una transacción de solo lectura.
+trae el producto de A, y en el de B solo el de B. La herramienta de Abasto corre en una transacción de solo lectura.
 
 Dentro de una empresa, ventas, fotos y OC se filtran por sucursal (RLS): la caché no le pasa a un Encargado de una sucursal
 lo que simuló un Administrador con todas, ni al revés.

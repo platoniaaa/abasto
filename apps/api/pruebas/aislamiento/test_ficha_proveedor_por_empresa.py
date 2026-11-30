@@ -1,7 +1,7 @@
 """La ficha del proveedor (T3 de confianza) solo ve y cambia la empresa del contexto.
 
 B tiene un proveedor con contacto y costo de pedir. En el contexto de A no existe (404) ni se puede cambiar, ni la herramienta
-de Abastín lo encuentra; en el de B se lee completo.
+de Abasto lo encuentra; en el de B se lee completo.
 """
 
 import psycopg

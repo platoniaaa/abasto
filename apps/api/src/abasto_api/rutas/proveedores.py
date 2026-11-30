@@ -4,7 +4,7 @@ productos que provee. Las rutas viejas de `rutas/comprador.py` (`/correo`, `/can
 Ver pide `proveedores.ver`; crear y cambiar, `proveedores.editar` (crear lleva `Idempotency-Key`, especificación del
 27-11-2026). La empresa sale de la sesión y la RLS la aísla: un proveedor de otra
 empresa es 404. Las escrituras llevan `If-Match` con la revisión de la fila (07 RF-API-006); si cambió, 412 con el texto de
-la ficha. Abastín no tiene ninguna de estas rutas: su tarjeta «Guardar» la aprieta la persona desde la web.
+la ficha. Abasto no tiene ninguna de estas rutas: su tarjeta «Guardar» la aprieta la persona desde la web.
 """
 
 from typing import Annotated, Literal
@@ -48,7 +48,7 @@ class FaltanteSalida(BaseModel):
 
 
 class FrecuenciaSalida(BaseModel):
-    """Lo que calculó el motor (`abasto_motor.frecuencia`); la pantalla y Abastín solo lo muestran."""
+    """Lo que calculó el motor (`abasto_motor.frecuencia`); la pantalla y Abasto solo lo muestran."""
 
     estado: Literal["ok", "falta_costo_pedir", "sin_compras", "sin_actual"]
     revision_optima_dias_habiles: float | None
@@ -104,7 +104,7 @@ class FichaProveedor(ModeloEditable):
     faltantes: list[FaltanteSalida]
     completo_pct: int
     en_plan: bool
-    """En Gratis, solo los 10 proveedores de mayor compra tienen frecuencia óptima y ayuda de Abastín."""
+    """En Gratis, solo los 10 proveedores de mayor compra tienen frecuencia óptima y ayuda de Abasto."""
     aviso_plan: str | None
     frecuencia: FrecuenciaSalida | None
     productos: list[ProductoDeProveedor]
@@ -200,7 +200,7 @@ async def cambiar(
     revision: Annotated[int, Depends(exigir_if_match)],
     cuerpo: servicio.CambioProveedor,
 ) -> FichaProveedor:
-    """Cambia los datos de la ficha; `origen` dice si fue la persona o una propuesta de Abastín que ella confirmó."""
+    """Cambia los datos de la ficha; `origen` dice si fue la persona o una propuesta de Abasto que ella confirmó."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         await servicio.cambiar(sesion, proveedor_id, revision, cuerpo)
         return await armar_ficha(sesion, proveedor_id)

@@ -1,4 +1,4 @@
-/* El alta de la empresa (/crear-empresa), dentro de `MarcoAlta`: el formulario a la izquierda y Abastín con el ejemplo del rubro
+/* El alta de la empresa (/crear-empresa), dentro de `MarcoAlta`: el formulario a la izquierda y Abasto con el ejemplo del rubro
    a la derecha. Las opciones son tarjetas que se tocan enteras; la elegida lleva el lavado ámbar y el canto petróleo, como el
    paso en curso de los pasos del alta. Lo memorable de la pantalla es el ejemplo del panel: aquí todo va sobrio. */
 
@@ -184,7 +184,7 @@
   margin: 0;
 }
 
-/* El panel: Abastín saluda y, debajo, el ejemplo del rubro elegido (ferretería mientras no elija otro). */
+/* El panel: Abasto saluda y, debajo, el ejemplo del rubro elegido (ferretería mientras no elija otro). */
 .panel-negocio {
   display: flex;
   flex-direction: column;

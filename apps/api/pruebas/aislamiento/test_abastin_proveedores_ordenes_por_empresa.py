@@ -1,4 +1,4 @@
-"""Lo que Abastín lee de proveedores y órdenes (05 RF-ABA-060 y 061) es solo de la empresa y las sucursales del contexto.
+"""Lo que Abasto lee de proveedores y órdenes (05 RF-ABA-060 y 061) es solo de la empresa y las sucursales del contexto.
 
 A tiene un proveedor con contacto, una OC a su sucursal principal y otra a una segunda sucursal. En el contexto de B,
 `ver_proveedores`, `ver_ordenes` y `ver_orden` no ven nada de A (el número de A da el mismo error que uno inexistente). Un

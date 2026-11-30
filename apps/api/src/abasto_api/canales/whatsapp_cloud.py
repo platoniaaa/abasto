@@ -1,6 +1,6 @@
 """WhatsApp Business Cloud API de Meta (05 §3.15.2; B10): envío por plantilla y verificación del webhook.
 
-Un solo número de WhatsApp Business de Abasto (Abastín) conversa con las personas de todas las empresas cliente; ellas no
+Un solo número de WhatsApp Business de Abasto conversa con las personas de todas las empresas cliente; ellas no
 necesitan cuenta de Meta. Variables (todas en el gestor de secretos del proveedor de nube):
 
 - `WHATSAPP_TOKEN`: token de acceso permanente del usuario de sistema de Meta Business.
