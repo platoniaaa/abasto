@@ -84,7 +84,7 @@ describe("/plan con Gratis para siempre", () => {
     expect(listas).toHaveLength(2);
     expect(listas[0]).toContain("Abasto envía tus pedidos al proveedor");
     expect(listas[0]).not.toContain("portales B2B");
-    expect(listas[1]).toContain("Carga de pedidos en los portales B2B de tus proveedores");
+    expect(listas[1]).toContain("Pedidos para portales B2B");
   });
 
   it("en Premium los límites nuevos dicen «sin límite»", async () => {

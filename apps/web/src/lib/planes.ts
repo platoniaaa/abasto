@@ -60,10 +60,10 @@ export const PLANES: readonly PlanPublico[] = [
   {
     codigo: "corporativo",
     nombre: "Corporativo",
-    resumen: "Para cuando tus proveedores te piden comprar en su portal: Abasto también hace esa parte.",
+    resumen: "Para cuando tus proveedores te piden comprar en su portal.",
     base: "Todo lo de Premium, más:",
     incluye: [
-      "Carga de pedidos en los portales B2B de tus proveedores, sin tipear código por código",
+      "Pedidos para portales B2B: el archivo listo para cargar y el aviso para que no se te pase",
       "Puesta en marcha acompañada: dejamos todo andando contigo",
     ],
     accion: { texto: "Hablemos", href: "/registro?plan=corporativo" },

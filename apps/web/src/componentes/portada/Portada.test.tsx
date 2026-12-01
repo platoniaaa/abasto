@@ -21,7 +21,7 @@ test("el héroe dice en un titular qué hace Abasto y su botón principal crea l
   expect(html).toContain('<h1 id="pt-titulo">Tus compras en piloto automático.</h1>');
   // Abasto automatiza el proceso de compra, pero ninguna orden sale sin la aprobación de una persona (01-12-2026).
   expect(texto).toContain(
-    "Abasto lee tus ventas y tu stock, calcula la reposición y genera las órdenes de compra de cada proveedor. Con Premium, también las envía y les hace seguimiento hasta que llegan. Abasto automatiza todo y tú solo apruebas.",
+    "Abasto lee tus ventas y tu stock, calcula la reposición y genera las órdenes de compra de cada proveedor. Con Premium, también las envía al proveedor, y sigues cada una hasta que llega. Abasto automatiza todo y tú solo apruebas.",
   );
   expect(texto).not.toContain("te dice qué comprar");
   expect(texto).not.toMatch(/sin (tu )?aprobación/);
@@ -76,9 +76,9 @@ test("cómo funciona sirve para todos los planes: cada paso dice en líneas cort
   expect(sumas).toEqual([
     ["premium", "Premium", "Abasto se conecta con tu sistema de ventas y stock; la conexión la coordinamos contigo en la puesta en marcha."],
     ["premium", "Premium", "Calcula para todas tus sucursales, con bodega central y traslados entre ellas."],
-    ["premium", "Premium", "Te avisa por correo y WhatsApp cuando algo se va a acabar."],
-    ["premium", "Premium", "Abasto envía la orden al proveedor cuando das el «dale», también desde WhatsApp o Teams, y le hace seguimiento hasta la recepción."],
-    ["corporativo", "Corporativo", "Abasto carga el pedido en el portal B2B de tu proveedor."],
+    ["premium", "Premium", "Te manda cada mañana un resumen con lo urgente, por el canal que elijas: correo, WhatsApp o Teams."],
+    ["premium", "Premium", "Abasto envía la orden al proveedor cuando das el «dale», también desde WhatsApp o Teams."],
+    ["corporativo", "Corporativo", "Para proveedores con portal B2B, te deja el archivo listo y te avisa que lo cargues."],
   ]);
   expect(texto).toContain("Así funciona en todos los planes; los pagados suman lo que ves marcado.");
 });
@@ -116,7 +116,7 @@ test("cómo calcula Abasto: el modelo decide las cantidades y la IA solo convers
     "Reglas para casos especiales",
     "Cada número con su porqué",
   ]);
-  for (const palabra of ["regular", "errático", "esporádico", "grumoso", "(s,S)", "mín-máx", "Poisson", "críticos", "clase A", "por proveedor y por sucursal"]) {
+  for (const palabra of ["regular", "errático", "esporádico", "grumoso", "(s,S)", "mín-máx", "Poisson", "críticos", "plata mueven", "por proveedor y por sucursal"]) {
     expect(modelo, palabra).toContain(palabra);
   }
   expect(texto).not.toMatch(/Abast[ií]n/);

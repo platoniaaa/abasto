@@ -34,11 +34,11 @@ _TRAS_APROBAR = {
 
 
 def texto_del_aviso(aviso: Aviso, enlace: str) -> str:
-    """Abasto calculó la OC; Abasto la trae. Lo que pasa al aprobar depende del canal del proveedor (el portal no se envía)."""
+    """El motor calcula la OC; Abasto la trae. Lo que pasa al aprobar depende del canal del proveedor (el portal no se envía)."""
     despues = _TRAS_APROBAR.get(aviso.canal_proveedor, _TRAS_APROBAR["correo"])
     return (
-        f"Hola {aviso.nombre}, soy Abasto. Calculé la OC N° {aviso.numero} a {aviso.proveedor} por "
-        f"{aviso.monto_texto} y te la traigo. "
+        f"Hola {aviso.nombre}, soy Abasto. Te traigo la OC N° {aviso.numero} a {aviso.proveedor} por "
+        f"{aviso.monto_texto}. "
         f"Responde «dale» para aprobarla y {despues}, o «no» para descartarla (si lo escribes, agrega el número: "
         f"«dale {aviso.numero}» o «no {aviso.numero}»). En la app: {enlace}"
     )

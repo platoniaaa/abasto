@@ -55,8 +55,9 @@ PALABRAS_SALIR: Final = frozenset({"salir", "stop", "baja"})
 TEXTO_BIENVENIDA: Final = (
     "Hola {nombre}, soy Abasto. Este WhatsApp quedó conectado a tu cuenta en {empresa}. Por aquí te voy a avisar "
     "cuando tenga una orden de compra lista para aprobar (responde con los botones, o escribe «dale 12» o «no 12» con el número "
-    "de la OC), te mando el resumen de la mañana y te aviso si una orden se atrasa. Los números los calcula Abasto; yo solo te "
-    "los cuento, y nada sale a tus proveedores sin tu «dale». Para desconectar este WhatsApp, escribe «salir»."
+    "de la OC), te mando el resumen de la mañana y te aviso si una orden se atrasa. Las cantidades salen del "
+    "modelo de reposición con tus datos, y nada sale a tus proveedores sin tu «dale». "
+    "Para desconectar este WhatsApp, escribe «salir»."
 )
 TEXTO_CONFIRMA_EN_APP: Final = (
     "Recibí tu código. Para terminar, vuelve a Abasto y confirma que este es tu número: aprieta «Sí, es mi número». "

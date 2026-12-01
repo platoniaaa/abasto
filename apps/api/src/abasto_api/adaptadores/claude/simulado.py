@@ -48,7 +48,7 @@ def _respuesta_de_herramienta(nombre: str, contenido: str) -> str:
         return f"(Abasto simulado) {datos.get('resumen')} Revisa cada una en «Abasto te trae» y apruébala con «Dale»."
     if nombre == "preparar_aprobacion" and isinstance(datos, dict):
         return (
-            f"(Abasto simulado) Calculé la OC N° {datos.get('numero_oc')} a {datos.get('proveedor')} y te la traigo. "
+            f"(Abasto simulado) Te traigo la OC N° {datos.get('numero_oc')} a {datos.get('proveedor')}. "
             "Si está bien, aprieta «Dale, aprobar y enviar»; yo no la apruebo."
         )
     if nombre == "ver_seguimiento" and isinstance(datos, list):

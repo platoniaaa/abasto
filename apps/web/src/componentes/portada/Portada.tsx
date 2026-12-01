@@ -42,12 +42,12 @@ const SUMA_SUBIR: Suma[] = [{ plan: "Premium", texto: "Abasto se conecta con tu 
 
 const SUMA_CALCULAR: Suma[] = [
   { plan: "Premium", texto: "Calcula para todas tus sucursales, con bodega central y traslados entre ellas." },
-  { plan: "Premium", texto: "Te avisa por correo y WhatsApp cuando algo se va a acabar." },
+  { plan: "Premium", texto: "Te manda cada mañana un resumen con lo urgente, por el canal que elijas: correo, WhatsApp o Teams." },
 ];
 
 const SUMA_PEDIR: Suma[] = [
-  { plan: "Premium", texto: "Abasto envía la orden al proveedor cuando das el «dale», también desde WhatsApp o Teams, y le hace seguimiento hasta la recepción." },
-  { plan: "Corporativo", texto: "Abasto carga el pedido en el portal B2B de tu proveedor." },
+  { plan: "Premium", texto: "Abasto envía la orden al proveedor cuando das el «dale», también desde WhatsApp o Teams." },
+  { plan: "Corporativo", texto: "Para proveedores con portal B2B, te deja el archivo listo y te avisa que lo cargues." },
 ];
 
 /** El proceso de compra completo, de punta a punta. Solo el envío depende del plan; ninguna orden sale sin tu «dale». */
@@ -65,7 +65,7 @@ const MODELO: { termino: string; explicacion: string }[] = [
   {
     termino: "Demanda depurada",
     explicacion:
-      "Antes de calcular, Abasto limpia tu historia: saca las ventas especiales que no se repiten y reconstruye los días en que no había stock, porque ese día no vendiste por falta de producto y no por falta de clientes.",
+      "Antes de calcular, Abasto limpia tu historia: recorta los meses fuera de lo normal para que una venta rara no infle la compra y, con tu stock diario, corrige los días sin producto, porque ahí vendiste poco por falta de stock y no de clientes.",
   },
   {
     termino: "Clasificación ABC",
@@ -75,7 +75,7 @@ const MODELO: { termino: string; explicacion: string }[] = [
   {
     termino: "Nivel de servicio por segmento",
     explicacion:
-      "Es la probabilidad de no quedarte sin stock entre una compra y la siguiente. Se fija por segmento y es más alto en los productos críticos y en los de clase A, donde un quiebre cuesta más.",
+      "Es la probabilidad de no quedarte sin stock entre una compra y la siguiente. Se fija según cuánto se vende cada producto y cuánta plata mueve, y los productos críticos tienen el más alto.",
   },
   {
     termino: "Stock de seguridad y punto de reorden",
@@ -152,7 +152,7 @@ const PREGUNTAS: { pregunta: string; respuesta: ReactNode }[] = [
   {
     pregunta: "¿Abasto compra por mí?",
     respuesta:
-      "Abasto automatiza todo y tú solo apruebas. Calcula y genera la orden de compra; tú la revisas y das el «dale». Con Premium, Abasto la envía al proveedor y le hace seguimiento hasta la recepción. Ninguna orden sale sin la aprobación de una persona.",
+      "Abasto automatiza todo y tú solo apruebas. Calcula y genera la orden de compra; tú la revisas y das el «dale». Con Premium, Abasto la envía al proveedor. En todos los planes sigues cada orden hasta la recepción. Ninguna orden sale sin la aprobación de una persona.",
   },
   {
     pregunta: "¿Se conecta solo con mi sistema de ventas?",
@@ -214,8 +214,8 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
             <div className="pt-heroe__texto">
               <h1 id="pt-titulo">Tus compras en piloto automático.</h1>
               <p className="pt-heroe__bajada">
-                Abasto lee tus ventas y tu stock, calcula la reposición y genera las órdenes de compra de cada proveedor. Con Premium, también las envía y les
-                hace seguimiento hasta que llegan. Abasto automatiza todo y tú solo apruebas.
+                Abasto lee tus ventas y tu stock, calcula la reposición y genera las órdenes de compra de cada proveedor. Con Premium, también las envía al proveedor,
+                y sigues cada una hasta que llega. Abasto automatiza todo y tú solo apruebas.
               </p>
               <div className="pt-acciones">
                 <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--ambar">
