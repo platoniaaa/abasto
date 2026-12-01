@@ -146,7 +146,7 @@ function TarjetaPropuesta({ p, permisos, premium = false }: { p: Propuesta; perm
           </form>
         )}
         {espera && !permisos.aprobar && <p className="sec sin-margen">Solo un Administrador puede aprobarla.</p>}
-        {p.estado === "aprobada" && p.canal_pedido !== "portal" && (p.correo_pedidos || p.canal_pedido === "whatsapp") && p.correo_estado !== "pendiente" && permisos.enviar && (
+        {p.estado === "aprobada" && p.canal_pedido !== "portal" && (p.correo_pedidos || p.canal_pedido === "whatsapp") && p.correo_estado !== "pendiente" && permisos.enviar && permisos.enviaPedidos && (
           <form action={enviarCorreo.bind(null, p.id)}>
             <button className="btn" type="submit">Enviar al proveedor</button>
           </form>

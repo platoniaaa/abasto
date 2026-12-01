@@ -1985,7 +1985,7 @@ export interface paths {
         put?: never;
         /**
          * Enviar Correo
-         * @description Envía por correo una OC aprobada (04 RF-COM-011): después de completar el correo del proveedor o si el envío falló.
+         * @description Envía por correo una OC aprobada: después de completar el correo del proveedor o si el envío falló.
          */
         post: operations["enviar_correo_api_v1_ordenes__orden_id__enviar_correo_post"];
         delete?: never;

@@ -4,7 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const llamarApi = vi.fn();
 vi.mock("../../../../lib/api", () => ({ llamarApi: (...a: unknown[]) => llamarApi(...a) }));
-vi.mock("../../../../lib/rol", () => ({ puedo: async () => true, rolActual: async () => "administrador" }));
+const planIncluye = vi.fn(async () => true);
+vi.mock("../../../../lib/rol", () => ({ puedo: async () => true, planIncluye: () => planIncluye(), rolActual: async () => "administrador" }));
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -50,4 +51,21 @@ it("con una línea cambiada aparece «Cambio» con lo sugerido", async () => {
   const doc = await dibujar([{ ...LINEA, cantidad: 60, motivo_cambio: "Viene la temporada" }]);
   expect([...doc.querySelectorAll(".tabla-apilable thead th")].map((th) => th.textContent)).toContain("Cambio");
   expect(doc.body.textContent).toContain("Viene la temporada (sugerido: 48)");
+});
+
+it("una OC aprobada se envía con el botón solo si el plan lo incluye; en Gratis queda el aviso y «Marcar como enviada»", async () => {
+  const dibujarAprobada = async () => {
+    llamarApi.mockImplementation(async () => ({ ok: true, estado: 200, datos: { orden: { ...ORDEN, estado: "aprobada", canal_pedido: "correo" }, detalle: [LINEA], recepciones: [] } }));
+    const html = renderToStaticMarkup(await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({}) }));
+    return new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+  };
+  planIncluye.mockResolvedValue(false);
+  const gratis = await dibujarAprobada();
+  expect(gratis).not.toContain("Enviar al proveedor por");
+  expect(gratis).toContain("Con Premium, Abasto envía la orden a tu proveedor.");
+  expect(gratis).toContain("Marcar como enviada");
+  planIncluye.mockResolvedValue(true);
+  const premium = await dibujarAprobada();
+  expect(premium).toContain("Enviar al proveedor por correo");
+  expect(premium).not.toContain("Con Premium, Abasto envía");
 });

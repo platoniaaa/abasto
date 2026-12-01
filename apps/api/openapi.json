@@ -19108,7 +19108,7 @@
     },
     "/api/v1/ordenes/{orden_id}/enviar_correo": {
       "post": {
-        "description": "Envía por correo una OC aprobada (04 RF-COM-011): después de completar el correo del proveedor o si el envío falló.",
+        "description": "Envía por correo una OC aprobada: después de completar el correo del proveedor o si el envío falló.",
         "operationId": "enviar_correo_api_v1_ordenes__orden_id__enviar_correo_post",
         "parameters": [
           {

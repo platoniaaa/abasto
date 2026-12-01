@@ -264,7 +264,9 @@ def test_aprobar_con_correo_envia_y_otra_empresa_no_ve_nada(
     uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
     assert uno["correo_pedidos"] == CORREO_PV1
 
-    _, cab_otra = _empresa(cuentas, "Otra Empresa", "otra.comprador3@abasto.test")
+    _, cab_otra = _premium(
+        cuentas, "Otra Empresa", "otra.comprador3@abasto.test"
+    )  # con envío en su plan: el 404 prueba el aislamiento
     assert _bandeja(cuentas, cab_otra)["propuestas"] == []
     _revisar(cuentas, cab_otra)
     assert uno["id"] not in {p["id"] for p in _bandeja(cuentas, cab_otra)["propuestas"]}

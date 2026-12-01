@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
@@ -18,10 +21,10 @@ test("la portada lleva a entrar y a crear cuenta desde la cabecera", () => {
 
 test("el héroe dice en un titular qué hace Abasto y su botón principal crea la cuenta gratis", () => {
   expect(cuantas(/<h1[ >]/g)).toBe(1);
-  expect(html).toContain('<h1 id="pt-titulo">Tus compras en piloto automático.</h1>');
+  expect(html).toContain('<h1 id="pt-titulo">Automatiza las compras de tu empresa, sin perder el control.</h1>');
   // Abasto automatiza el proceso de compra, pero ninguna orden sale sin la aprobación de una persona (01-12-2026).
   expect(texto).toContain(
-    "Abasto lee tus ventas y tu stock, calcula la reposición y genera las órdenes de compra de cada proveedor. Con Premium, también las envía al proveedor, y sigues cada una hasta que llega. Abasto automatiza todo y tú solo apruebas.",
+    "Abasto revisa tus ventas y tu inventario para anticipar quiebres y sobrestock, y con un modelo de reposición calcula qué comprar, cuánto y cuándo. Luego genera las órdenes de compra por proveedor y, una vez que las apruebas, las envía.",
   );
   expect(texto).not.toContain("te dice qué comprar");
   expect(texto).not.toMatch(/sin (tu )?aprobación/);
@@ -30,7 +33,6 @@ test("el héroe dice en un titular qué hace Abasto y su botón principal crea l
   expect(principal?.[0]).toContain('href="/registro"');
   expect(principal?.[1]).toBe("Crear cuenta gratis");
   expect(html).toMatch(/<a [^>]*href="#como-funciona"[^>]*>Ver cómo funciona<\/a>/);
-  expect(texto).toContain("Gratis para siempre, sin tarjeta.");
 });
 
 test("el héroe muestra la app con cifras de ejemplo, marcadas con la etiqueta «Ejemplo»", () => {
@@ -55,58 +57,58 @@ test("el héroe muestra la app con cifras de ejemplo, marcadas con la etiqueta �
   expect(html).not.toContain("/landing/");
 });
 
-test("cómo funciona son tres pasos en orden, cada uno con un trozo de la app marcado como ejemplo", () => {
-  const pasos = html.slice(html.indexOf('<ol class="pt-pasos">'), html.indexOf("</ol>", html.indexOf('<ol class="pt-pasos">')));
-  expect(pasos.match(/<li class="pt-paso">/g)).toHaveLength(3);
-  expect([...pasos.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual([
-    "Abasto lee tus ventas y tu stock",
-    "Abasto calcula la reposición",
-    "Abasto genera las órdenes de compra y tú das el «dale»",
-  ]);
-  expect(pasos.match(/<p class="pt-frag__pie">Ejemplo<\/p>/g)).toHaveLength(3);
-  expect(pasos.match(/class="pt-frag__dibujo" role="img" aria-label="[^"]+"/g)).toHaveLength(3);
-  expect(pasos).toContain("Excel o CSV");
-  expect(pasos).toContain(`${PRODUCTOS_EJEMPLO} productos`); // la misma planilla de stock que muestra el héroe
+test("el video del recorrido va entre el héroe y «Cómo funciona», parte solo y sin sonido, y se describe en texto", () => {
+  const seccion = html.slice(html.indexOf('aria-labelledby="pt-recorrido"'), html.indexOf('aria-labelledby="como-funciona"'));
+  expect(seccion).toMatch(/<h2 id="pt-recorrido" class="pt-titulo">Mira cómo trabaja<\/h2>/);
+  const video = seccion.match(/<video [^>]*>/)?.[0] ?? "";
+  for (const atributo of ["controls", "autoPlay", "muted", "loop", "playsInline"]) expect(video, atributo).toMatch(new RegExp(` ${atributo}=""`, "i"));
+  expect(video).toContain('preload="metadata"');
+  expect(video).toContain('poster="/portada/recorrido-poster.jpg"');
+  expect(video).toMatch(/aria-label="[^"]+"/);
+  expect(video).toContain('aria-describedby="pt-recorrido-texto"');
+  // Del mismo origen (la política es default-src 'self') y los archivos existen en public/.
+  expect(seccion).toContain('<source src="/portada/recorrido.webm" type="video/webm"/>');
+  for (const archivo of ["recorrido.webm", "recorrido-poster.jpg"]) expect(existsSync(resolve(__dirname, "../../../public/portada", archivo)), archivo).toBe(true);
+  for (const escena of ["qué está en riesgo", "cuánto comprar", "revisa y aprueba", "sabes si se atrasa", "Con tu aprobación"]) expect(seccion, escena).toContain(escena);
+  expect(seccion).toContain('<p class="pt-nota">Envío y conexión con tu sistema incluidos en Premium</p>');
 });
 
-test("cómo funciona sirve para todos los planes: cada paso dice en líneas cortas lo que suma el plan pagado", () => {
-  const pasos = html.slice(html.indexOf('<ol class="pt-pasos">'), html.indexOf("</ol>", html.indexOf('<ol class="pt-pasos">')));
-  expect(pasos.match(/<ul class="pt-paso__suma"/g)).toHaveLength(3);
-  const sumas = [...pasos.matchAll(/<span class="pt-sello pt-sello--([a-z]+)">([^<]+)<\/span>([^<]+)/g)].map((m) => [m[1], m[2], m[3]]);
+const guia = html.slice(html.indexOf('<fieldset class="pt-guia">'), html.indexOf("</fieldset>"));
+
+test("cómo funciona son cuatro pestañas en orden, con la primera abierta y un ejemplo en cada panel", () => {
+  expect([...guia.matchAll(/<label [^>]*class="pt-guia__paso [^"]+"><span aria-hidden="true">\d<\/span>([^<]+)<\/label>/g)].map((m) => m[1])).toEqual([
+    "Conectas tus datos",
+    "El modelo calcula",
+    "Tú apruebas",
+    "Envío y control",
+  ]);
+  expect(guia.match(/<input type="radio"/g)).toHaveLength(4);
+  expect(guia.match(/<input [^>]*checked=""/g)).toHaveLength(1);
+  expect(guia.match(/<p class="pt-frag__pie">Ejemplo<\/p>/g)).toHaveLength(4);
+  expect(guia.match(/class="pt-frag__dibujo" role="img" aria-label="[^"]+"/g)).toHaveLength(4);
+  expect(guia).toContain("Excel o CSV");
+  expect(guia).toContain(`${PRODUCTOS_EJEMPLO} productos`); // la misma planilla de stock que muestra el héroe
+});
+
+test("cómo funciona marca lo que suma cada plan pagado y no promete compras sin aprobación", () => {
+  const sumas = [...guia.matchAll(/<span class="pt-sello pt-sello--([a-z]+)">[^<]+<\/span>([^<]+)/g)].map((m) => [m[1], m[2]]);
   expect(sumas).toEqual([
-    ["premium", "Premium", "Abasto se conecta con tu sistema de ventas y stock; la conexión la coordinamos contigo en la puesta en marcha."],
-    ["premium", "Premium", "Calcula para todas tus sucursales, con bodega central y traslados entre ellas."],
-    ["premium", "Premium", "Te manda cada mañana un resumen con lo urgente, por el canal que elijas: correo, WhatsApp o Teams."],
-    ["premium", "Premium", "Abasto envía la orden al proveedor cuando das el «dale», también desde WhatsApp o Teams."],
-    ["corporativo", "Corporativo", "Para proveedores con portal B2B, te deja el archivo listo y te avisa que lo cargues."],
+    ["premium", "Conexión con tu sistema de ventas y stock. La coordinamos contigo en la puesta en marcha."],
+    ["premium", "Todas tus sucursales, con bodega central y traslados entre ellas."],
+    ["premium", "Apruebas también desde WhatsApp o Teams."],
+    ["premium", "Abasto envía la orden al proveedor cuando das el «dale»."],
+    ["corporativo", "Para portales B2B, te deja el archivo listo y te avisa que lo cargues."],
   ]);
-  expect(texto).toContain("Así funciona en todos los planes; los pagados suman lo que ves marcado.");
-});
-
-test("cómo funciona muestra el proceso completo, de los datos a la recepción, y solo el envío es de Premium", () => {
-  const flujo = html.slice(html.indexOf('<ol class="pt-flujo"'), html.indexOf('<ol class="pt-pasos">'));
-  expect([...flujo.matchAll(/<li class="pt-flujo__etapa"><b>([^<]+)/g)].map((m) => m[1])).toEqual([
-    "Datos",
-    "Cálculo",
-    "Orden de compra lista",
-    "Envío",
-    "Seguimiento",
-    "Recepción",
-  ]);
-  expect(flujo.match(/class="pt-sello pt-sello--premium">Premium</g)).toHaveLength(1);
-  expect(flujo).toContain("Tú la revisas y das el «dale».");
+  expect(guia).toContain("Sin tu aprobación no sale nada.");
   expect(html).toContain("Abasto automatiza todo y tú solo apruebas. Calcula y genera la orden de compra");
   expect(html).toContain("Ninguna orden sale sin la aprobación de una persona.");
 });
 
-test("cómo calcula Abasto: el modelo decide las cantidades y la IA solo conversa, con cada término explicado", () => {
-  const modelo = html.slice(html.indexOf('aria-labelledby="como-calcula"'), html.indexOf('aria-labelledby="rubros"'));
-  expect(modelo).toContain(">Cómo calcula Abasto</h2>");
-  expect(modelo).toContain("Lo que compras lo decide un modelo de reposición");
-  expect(modelo).toContain("No lo decide una IA.");
-  expect([...modelo.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(["El modelo calcula", "La IA solo conversa"]);
-  expect(modelo).toContain("Nunca decide cantidades.");
-  expect([...modelo.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual([
+test("el modelo de reposición va dentro del paso 2: el modelo decide las cantidades y la IA solo conversa", () => {
+  const modelo = guia.slice(guia.indexOf('<div class="pt-modelo">'), guia.indexOf("pt-panel--3"));
+  expect(modelo).toContain("El modelo calcula, la IA solo conversa.");
+  expect(modelo).toContain("nunca las decide");
+  expect([...modelo.matchAll(/<summary>([^<]+)</g)].map((m) => m[1])).toEqual([
     "Demanda depurada",
     "Clasificación ABC",
     "Nivel de servicio por segmento",
@@ -116,15 +118,15 @@ test("cómo calcula Abasto: el modelo decide las cantidades y la IA solo convers
     "Reglas para casos especiales",
     "Cada número con su porqué",
   ]);
+  expect(modelo.match(/<details name="pt-modelo"/g)).toHaveLength(8);
   for (const palabra of ["regular", "errático", "esporádico", "grumoso", "(s,S)", "mín-máx", "Poisson", "críticos", "plata mueven", "por proveedor y por sucursal"]) {
     expect(modelo, palabra).toContain(palabra);
   }
-  expect(texto).not.toMatch(/Abast[ií]n/);
 });
 
 test("en Gratis nada promete que Abasto envía el pedido: el botón solo aprueba", () => {
   expect(html).not.toMatch(/aprobación y lo envía/);
-  expect(html).toContain("Sin tu «dale» no sale nada.");
+  expect(html).toContain("Sin tu aprobación no sale nada.");
   expect(GRATIS.incluye).toContain("Abasto arma el pedido de cada proveedor; tú lo apruebas y lo envías");
   expect(PREMIUM_AGREGA).not.toContain("portales"); // el portal B2B es de Corporativo
   // /plan dice lo mismo que la portada: la conexión se coordina, no se promete con un sistema en particular.
@@ -137,13 +139,13 @@ test("en Gratis nada promete que Abasto envía el pedido: el botón solo aprueba
   expect(html).not.toContain("Dale, aprobar y enviar");
 });
 
-test("dice para quién está hecho, con una frase por rubro, y de dónde viene sin nombres ni cifras", () => {
-  expect(html).toMatch(/<h2 id="rubros"[^>]*>Hecho para ferreterías y repuestos<\/h2>/);
+test("dice para quién es sin nombrar rubros, y de dónde viene sin nombres ni cifras", () => {
+  expect(html).toMatch(/<h2 id="rubros"[^>]*>Para empresas que viven de su inventario<\/h2>/);
   const rubros = html.slice(html.indexOf('<ul class="pt-rubros__lista">'), html.indexOf('aria-labelledby="pt-resuelve"'));
-  expect([...rubros.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(["Ferreterías", "Repuestos automotrices", "Distribuidoras"]);
+  expect([...rubros.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(["Dueños y gerentes generales", "Equipos de abastecimiento", "Empresas con varias sucursales"]);
   expect(rubros.match(/<svg [^>]*class="lucide /g)).toHaveLength(3);
   expect(texto).toContain(
-    "De dónde viene. Abasto lo creó alguien que trabajó en compras de una automotora. Por eso parte de lo que pasa en el mesón: el repuesto que falta cuando lo piden y el que lleva meses en la repisa.",
+    "De dónde viene. Abasto lo creó alguien que trabajó en compras de una gran empresa. Por eso parte de un problema conocido: el producto que falta cuando lo piden y el que lleva meses sin venderse.",
   );
 });
 
@@ -281,10 +283,10 @@ test("el pie con la versión es del marco de la web: la portada no pinta otro", 
 test("cada sección tiene su título y los enlaces del menú llevan a secciones que existen", () => {
   const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
   const rotulos = [...html.matchAll(/<section [^>]*aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
-  expect(rotulos).toEqual(["pt-titulo", "como-funciona", "como-calcula", "rubros", "pt-resuelve", "planes", "preguntas", "pt-cierre"]);
+  expect(rotulos).toEqual(["pt-titulo", "pt-recorrido", "como-funciona", "rubros", "pt-resuelve", "planes", "preguntas", "pt-cierre"]);
   for (const id of rotulos) expect(ids, id).toContain(id);
   const anclas = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
-  expect(new Set(anclas)).toEqual(new Set(["contenido", "como-funciona", "como-calcula", "rubros", "planes", "preguntas"]));
+  expect(new Set(anclas)).toEqual(new Set(["contenido", "como-funciona", "rubros", "planes", "preguntas"]));
   for (const id of anclas) expect(ids, id).toContain(id);
 });
 

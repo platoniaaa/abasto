@@ -333,7 +333,9 @@ def test_el_motor_usa_toda_la_historia_aunque_el_detalle_muestre_tres_meses(
 
     empresa, cab = _empresa_con_ordenes(cuentas, "Detalle Demo", "detalle@abasto.test")
     cuentas.ejecutar("UPDATE abasto.plan_asignado SET limites_propios = '{}' WHERE empresa_id = %(e)s", e=empresa)
-    vieja = date.today().replace(day=1) - timedelta(days=240)  # unos 8 meses atrás: fuera de los 3 que muestra Gratis
+    primera = cuentas.valor("SELECT min(fecha) FROM abasto.venta WHERE empresa_id = %(e)s", e=empresa)
+    # Unos 8 meses atrás (fuera de los 3 que muestra Gratis) y antes de las ventas de ejemplo, que tienen fecha fija.
+    vieja = min(date.today().replace(day=1) - timedelta(days=240), primera - timedelta(days=1))
     cuentas.ejecutar(
         "INSERT INTO abasto.venta (empresa_id, sucursal_id, producto_id, fecha, cantidad) "
         "SELECT empresa_id, %(s)s, id, %(f)s, 7 FROM abasto.producto WHERE empresa_id = %(e)s AND codigo = 'A1'",
@@ -412,8 +414,10 @@ def test_en_gratis_aprobar_una_propuesta_no_encola_el_envio(cuentas: Any) -> Non
         assert encolador.llamadas == []
         orden = cuentas.cliente.get(f"/api/v1/ordenes/{uno['id']}", headers=cab).json()["orden"]
         assert (orden["estado"], orden["correo_estado"]) == ("aprobada", None)
-        # La persona sigue pudiendo enviarla ella misma desde la orden, como siempre.
+        # El botón de la orden tampoco envía: en Gratis la persona la descarga, la manda ella y la marca como enviada.
         r = cuentas.cliente.post(f"/api/v1/ordenes/{uno['id']}/enviar_correo", headers=cab)
-        assert (r.status_code, r.json()["estado"]) == (200, "en_cola")
+        assert r.status_code == 403, r.text
+        assert "FUNCION_NO_HABILITADA" in r.text
+        assert encolador.llamadas == []
     finally:
         configurar_encolador(anterior)

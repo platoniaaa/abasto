@@ -11,7 +11,7 @@ import { MOTIVOS_ANULACION, cuerpoAnulacion, opcionesDeAnulacion } from "../../.
 import { llamarApi } from "../../../../lib/api";
 import { avisoCorreoOc } from "../../../../lib/correo_oc";
 import { clp, num } from "../../../../lib/flujo";
-import { puedo } from "../../../../lib/rol";
+import { planIncluye, puedo } from "../../../../lib/rol";
 import { ChipEstado } from "../estado";
 
 type Detalle = {
@@ -167,12 +167,13 @@ async function anular(id: string, revision: number, datos: FormData) {
 export default async function Orden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }) {
   const { id } = await params;
   const { error, ok } = await searchParams;
-  const [r, puedeEditar, puedeAprobar, puedeEnviar, puedeRecibir] = await Promise.all([
+  const [r, puedeEditar, puedeAprobar, puedeEnviar, puedeRecibir, enviaPorTi] = await Promise.all([
     llamarApi<Detalle>(`/api/v1/ordenes/${id}`),
     puedo("ordenes_compra.editar"),
     puedo("ordenes_compra.aprobar"),
     puedo("ordenes_compra.enviar"),
     puedo("recepciones.registrar"),
+    planIncluye("envio_pedidos_proveedor"),
   ]);
   if (!r.ok) {
     if (r.estado === 404 || r.estado === 422) notFound();
@@ -290,7 +291,15 @@ export default async function Orden({ params, searchParams }: { params: Promise<
           </div>
         </section>
       )}
-      {estado === "aprobada" && orden.canal_pedido !== "portal" && puedeEnviar && (
+      {estado === "aprobada" && orden.canal_pedido !== "portal" && puedeEnviar && !enviaPorTi && (
+        <div className="aviso info" role="status">
+          <p>
+            Con Premium, Abasto envía la orden a tu proveedor. En tu plan, descárgala en PDF o Excel, mándasela y márcala como enviada.{" "}
+            <Link href="/plan">Ver planes</Link>
+          </p>
+        </div>
+      )}
+      {estado === "aprobada" && orden.canal_pedido !== "portal" && puedeEnviar && enviaPorTi && (
         <form className="mb" action={enviarAlProveedor.bind(null, id)}>
           <button className="btn" type="submit">Enviar al proveedor por {orden.canal_pedido === "whatsapp" ? "WhatsApp" : "correo"}</button>
         </form>

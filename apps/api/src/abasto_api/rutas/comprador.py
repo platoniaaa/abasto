@@ -314,15 +314,6 @@ async def rechazar(solicitud: Request, orden_id: UUID, cuerpo: MotivoEntrada) ->
         await comprador.rechazar(sesion, orden_id, cuerpo.motivo.strip())
 
 
-@enrutador.post("/ordenes/{orden_id}/enviar_correo", response_model=EnvioSalida, dependencies=_ENVIAR)
-async def enviar_correo(solicitud: Request, orden_id: UUID) -> EnvioSalida:
-    """Envía por correo una OC aprobada (04 RF-COM-011): después de completar el correo del proveedor o si el envío falló."""
-    identidad = _identidad(solicitud)
-    async with abrir_transaccion(solicitud, identidad) as sesion:
-        envio = await comprador.preparar_envio(sesion, orden_id)
-    return await _responder_envio(solicitud, identidad, envio)
-
-
 @enrutador.get("/proveedores", response_model=list[ProveedorSalida], dependencies=dependencias_de_empresa(Accion.PROVEEDORES_VER))
 async def proveedores(solicitud: Request) -> list[ProveedorSalida]:
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:

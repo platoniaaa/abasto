@@ -238,6 +238,17 @@ def test_emite_el_cobro_del_mes_una_vez_y_lo_avisa(cuentas: Any) -> None:
     assert plan["pendientes"][0]["referencia"].startswith("AB-")
 
 
+def _vencer(cuentas: Any, empresa: Any, dia: date) -> None:
+    """Deja vencido en `dia` el cobro más antiguo. Su periodo retrocede con él: un cobro no puede vencer antes de su mes."""
+    cuentas.ejecutar(
+        "UPDATE abasto.cobro SET periodo = LEAST(periodo, %(m)s), vence_el = %(d)s WHERE id = "
+        "(SELECT id FROM abasto.cobro WHERE empresa_id = %(e)s ORDER BY periodo LIMIT 1)",
+        m=dia.replace(day=1),
+        d=dia,
+        e=empresa,
+    )
+
+
 @pytest.mark.bd
 def test_la_mora_avisa_sin_borrar_ni_bloquear(cuentas: Any) -> None:
     ana, a = _premium(cuentas)
@@ -245,14 +256,14 @@ def test_la_mora_avisa_sin_borrar_ni_bloquear(cuentas: Any) -> None:
     _diario(cuentas)
     sucursales = cuentas.valor("SELECT count(*) FROM abasto.sucursal WHERE empresa_id = %(e)s", e=a)
     # Venció hace 2 días: un aviso de atraso.
-    cuentas.ejecutar("UPDATE abasto.cobro SET vence_el = %(d)s WHERE empresa_id = %(e)s", d=HOY - timedelta(days=2), e=a)
+    _vencer(cuentas, a, HOY - timedelta(days=2))
     _diario(cuentas)
     _diario(cuentas)
     assert _plantillas(cuentas).count("cobro_atrasado") == 1
     cab = cuentas.cabeceras(ana, a, con_clave=False)
     assert cuentas.cliente.get("/api/v1/plan/avisos", headers=cab).json()["cobro"]["estado"] == "vencido"
     # En mora (15 días después de vencer): otro aviso, y nada más cambia.
-    cuentas.ejecutar("UPDATE abasto.cobro SET vence_el = %(d)s WHERE empresa_id = %(e)s", d=HOY - timedelta(days=20), e=a)
+    _vencer(cuentas, a, HOY - timedelta(days=20))
     _diario(cuentas)
     assert _plantillas(cuentas).count("cobro_atrasado") == 2
     assert cuentas.cliente.get("/api/v1/plan/avisos", headers=cab).json()["cobro"]["estado"] == "en_mora"
@@ -428,7 +439,7 @@ def test_el_cliente_cancela_y_vuelve_a_gratis_sin_perder_datos(cuentas: Any) -> 
     )
     # Lo pendiente sigue a la vista del fundador, pero no hay más recordatorios ni cobros nuevos para una empresa en Gratis.
     assert [f[5] for f in _cobros(cuentas, a)] == ["pendiente"]
-    cuentas.ejecutar("UPDATE abasto.cobro SET vence_el = %(d)s WHERE empresa_id = %(e)s", d=HOY - timedelta(days=2), e=a)
+    _vencer(cuentas, a, HOY - timedelta(days=2))
     _diario(cuentas)
     assert "cobro_atrasado" not in _plantillas(cuentas)
     acciones = {f[0] for f in cuentas.filas("SELECT accion FROM abasto.auditoria WHERE empresa_id = %(e)s", e=a)}

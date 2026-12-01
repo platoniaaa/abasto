@@ -95,7 +95,7 @@ export function VentanaEjemplo() {
         <div className="pt-app__cuerpo">
           <div className="pt-app__barra">
             <span className="pt-app__titulo">Inicio</span>
-            <span className="pt-app__empresa">Tu ferretería</span>
+            <span className="pt-app__empresa">Tu empresa</span>
           </div>
 
           <div className="pt-compra">
