@@ -1345,16 +1345,24 @@
   }
 }
 
-@media (min-width: 960px) {
+/* El menú de cinco enlaces cabe en una sola fila con «Entrar» y «Crear cuenta» desde 1120 px; antes quedan solo los accesos. */
+@media (min-width: 1120px) {
   .pt-nav {
     display: flex;
     gap: 0.25rem;
     margin-left: auto;
   }
 
+  .pt-nav a {
+    padding-inline: 0.6rem;
+  }
+
   .pt-acceso {
     margin-left: 1rem;
   }
+}
+
+@media (min-width: 960px) {
 
   /* Los tres lado a lado, Premium al centro y un poco más alto que los otros dos. */
   .pt-planes {
