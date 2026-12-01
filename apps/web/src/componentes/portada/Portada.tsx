@@ -46,8 +46,59 @@ const SUMA_CALCULAR: Suma[] = [
 ];
 
 const SUMA_PEDIR: Suma[] = [
-  { plan: "Premium", texto: "Abasto envía el pedido al proveedor cuando das el «dale», también desde WhatsApp o Teams." },
+  { plan: "Premium", texto: "Abasto envía la orden al proveedor cuando das el «dale», también desde WhatsApp o Teams, y le hace seguimiento hasta la recepción." },
   { plan: "Corporativo", texto: "Abasto carga el pedido en el portal B2B de tu proveedor." },
+];
+
+/** El proceso de compra completo, de punta a punta. Solo el envío depende del plan; ninguna orden sale sin tu «dale». */
+const FLUJO: { etapa: string; detalle: string; plan?: "Premium" }[] = [
+  { etapa: "Datos", detalle: "Lee tus ventas y tu stock." },
+  { etapa: "Cálculo", detalle: "Calcula cuánto reponer de cada producto." },
+  { etapa: "Orden de compra lista", detalle: "Una por proveedor. Tú la revisas y das el «dale»." },
+  { etapa: "Envío", detalle: "La orden le llega al proveedor.", plan: "Premium" },
+  { etapa: "Seguimiento", detalle: "Ves en qué va cada orden." },
+  { etapa: "Recepción", detalle: "Registras lo que llegó y el stock queda al día." },
+];
+
+/** Cómo calcula Abasto: solo lo que hace el motor (packages/engine/src/abasto_motor). Cada término con su explicación corta. */
+const MODELO: { termino: string; explicacion: string }[] = [
+  {
+    termino: "Demanda depurada",
+    explicacion:
+      "Antes de calcular, Abasto limpia tu historia: saca las ventas especiales que no se repiten y reconstruye los días en que no había stock, porque ese día no vendiste por falta de producto y no por falta de clientes.",
+  },
+  {
+    termino: "Clasificación ABC",
+    explicacion:
+      "Ordena tus productos por cuánta plata mueven (A, B o C), por cuántos meses se venden y por su patrón: regular (se vende parejo), errático (seguido, pero en cantidades muy distintas), esporádico (de vez en cuando) o grumoso (pocas veces y en cantidades muy distintas).",
+  },
+  {
+    termino: "Nivel de servicio por segmento",
+    explicacion:
+      "Es la probabilidad de no quedarte sin stock entre una compra y la siguiente. Se fija por segmento y es más alto en los productos críticos y en los de clase A, donde un quiebre cuesta más.",
+  },
+  {
+    termino: "Stock de seguridad y punto de reorden",
+    explicacion:
+      "El stock de seguridad es el colchón para cuando vendes más de lo normal o el proveedor se atrasa. El punto de reorden es el nivel en que toca comprar. Se calculan con política (s,S) o mín-máx, que dicen cuándo pedir y hasta dónde llenar, y con la distribución de Poisson en los productos de venta baja, donde un promedio simple se equivoca.",
+  },
+  {
+    termino: "Plazo de entrega medido",
+    explicacion:
+      "Lo que de verdad tarda cada proveedor, medido con tus órdenes pasadas, por proveedor y por sucursal. Si todavía no hay historia, usa el plazo que declaraste.",
+  },
+  {
+    termino: "Temporadas altas",
+    explicacion: "Si un producto vende más en ciertos meses, Abasto compra antes del mes fuerte y no sobrecompra cuando la temporada termina.",
+  },
+  {
+    termino: "Reglas para casos especiales",
+    explicacion: "Los productos nuevos, los que llevan meses sin moverse y los que vendes solo a pedido tienen sus propias reglas, en vez de la fórmula general.",
+  },
+  {
+    termino: "Cada número con su porqué",
+    explicacion: "Cada cantidad viene con la regla que la produjo y los datos que usó, para que la revises y la discutas con números.",
+  },
 ];
 
 const ARCHIVOS = [
@@ -57,7 +108,7 @@ const ARCHIVOS = [
 
 const CALCULO = { que: "Cemento 25 kg", cuanto: "40 sacos", cuando: "Hoy", porque: "Te quedan 8 días de stock y tu proveedor tarda 5 días hábiles en entregar." };
 
-const PEDIDO = "Armé el pedido para tu proveedor de cemento: 3 productos por $486.000. ¿Me das el dale?";
+const PEDIDO = "Generé la orden de compra para tu proveedor de cemento: 3 productos por $486.000. ¿Me das el dale?";
 
 const RUBROS: { nombre: string; frase: string; Icono: LucideIcon }[] = [
   {
@@ -101,7 +152,7 @@ const PREGUNTAS: { pregunta: string; respuesta: ReactNode }[] = [
   {
     pregunta: "¿Abasto compra por mí?",
     respuesta:
-      "No. Abasto calcula y arma el pedido; tú lo revisas y lo apruebas. Con Premium, Abasto lo envía al proveedor cuando le das el «dale». Ninguna compra sale sin tu decisión.",
+      "Abasto automatiza todo y tú solo apruebas. Calcula y genera la orden de compra; tú la revisas y das el «dale». Con Premium, Abasto la envía al proveedor y le hace seguimiento hasta la recepción. Ninguna orden sale sin la aprobación de una persona.",
   },
   {
     pregunta: "¿Se conecta solo con mi sistema de ventas?",
@@ -141,6 +192,7 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
           </Link>
           <nav className="pt-nav" aria-label="Secciones">
             <a href="#como-funciona">Cómo funciona</a>
+            <a href="#como-calcula">Cómo calcula</a>
             <a href="#rubros">Para quién</a>
             <a href="#planes">Planes</a>
             <a href="#preguntas">Preguntas</a>
@@ -160,9 +212,10 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
         <section className="pt-heroe" aria-labelledby="pt-titulo">
           <div className="pt-ancho pt-heroe__grilla">
             <div className="pt-heroe__texto">
-              <h1 id="pt-titulo">Abasto te dice qué comprar esta semana.</h1>
+              <h1 id="pt-titulo">Tus compras en piloto automático.</h1>
               <p className="pt-heroe__bajada">
-                Calcula qué pedir, cuánto y cuándo con tus ventas y tu stock. Abasto arma cada pedido y tú das el «dale».
+                Abasto lee tus ventas y tu stock, calcula la reposición y genera las órdenes de compra de cada proveedor. Con Premium, también las envía y les
+                hace seguimiento hasta que llegan. Abasto automatiza todo y tú solo apruebas.
               </p>
               <div className="pt-acciones">
                 <Link href={GRATIS.accion.href} className="pt-btn pt-btn--grande pt-btn--ambar">
@@ -191,14 +244,27 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
             <h2 id="como-funciona" className="pt-titulo">
               Cómo funciona
             </h2>
-            <p className="pt-intro">De tu planilla al pedido listo, en tres pasos. Así funciona en todos los planes; los pagados suman lo que ves marcado.</p>
+            <p className="pt-intro">
+              De tus datos a la mercadería en la bodega, sin armar nada a mano. Así funciona en todos los planes; los pagados suman lo que ves marcado.
+            </p>
+            <ol className="pt-flujo" aria-label="El proceso de compra completo">
+              {FLUJO.map((f) => (
+                <li key={f.etapa} className="pt-flujo__etapa">
+                  <b>
+                    {f.etapa}
+                    {f.plan ? <span className="pt-sello pt-sello--premium">{f.plan}</span> : null}
+                  </b>
+                  <span>{f.detalle}</span>
+                </li>
+              ))}
+            </ol>
             <ol className="pt-pasos">
               <li className="pt-paso">
                 <span className="pt-paso__numero" aria-hidden="true">
                   1
                 </span>
-                <h3>Subes tus ventas y tu stock</h3>
-                <p>En Excel o CSV, como los exportas de tu sistema o como ya los llevas. Abasto te avisa si falta algo.</p>
+                <h3>Abasto lee tus ventas y tu stock</h3>
+                <p>Subes tus planillas en Excel o CSV, como las exportas de tu sistema o como ya las llevas. Abasto te avisa si falta algo.</p>
                 <Sumas items={SUMA_SUBIR} />
                 <Fragmento descripcion={`Dos planillas ya leídas: ${ARCHIVOS.map((a) => `${a.nombre}, ${a.dato}`).join("; ")}.`}>
                   <div className="pt-frag__papel">
@@ -222,8 +288,8 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                 <span className="pt-paso__numero" aria-hidden="true">
                   2
                 </span>
-                <h3>Abasto calcula qué, cuánto y cuándo</h3>
-                <p>Con lo que vendes, lo que te queda y lo que tarda cada proveedor. Cada número viene con su porqué.</p>
+                <h3>Abasto calcula la reposición</h3>
+                <p>Qué comprar, cuánto y cuándo, con lo que vendes, lo que te queda y lo que tarda cada proveedor. Cada número viene con su porqué.</p>
                 <Sumas items={SUMA_CALCULAR} />
                 <Fragmento descripcion={`Una sugerencia de compra: ${CALCULO.que}, ${CALCULO.cuanto}, pedir ${CALCULO.cuando.toLowerCase()}. Por qué: ${CALCULO.porque}`}>
                   <div className="pt-frag__papel">
@@ -251,8 +317,8 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                 <span className="pt-paso__numero" aria-hidden="true">
                   3
                 </span>
-                <h3>Abasto arma el pedido y tú lo apruebas</h3>
-                <p>Un pedido por proveedor, con el porqué de cada número. Sin tu «dale» no sale nada.</p>
+                <h3>Abasto genera las órdenes de compra y tú das el «dale»</h3>
+                <p>Una orden por proveedor, lista para revisar. Después sigues cada una hasta la recepción. Sin tu «dale» no sale nada.</p>
                 <Sumas items={SUMA_PEDIR} />
                 <Fragmento descripcion={`Abasto dice: ${PEDIDO} Debajo, el botón «${textoBotonAprobar(false)}».`}>
                   <GloboAbastin>
@@ -265,6 +331,35 @@ export function Portada({ precios = null }: { precios?: Precios | null } = {}) {
                 </Fragmento>
               </li>
             </ol>
+          </div>
+        </section>
+
+        <section className="pt-seccion pt-modelo" aria-labelledby="como-calcula">
+          <div className="pt-ancho">
+            <h2 id="como-calcula" className="pt-titulo">
+              Cómo calcula Abasto
+            </h2>
+            <p className="pt-intro">
+              Lo que compras lo decide un modelo de reposición, el mismo tipo de cálculo que usa un buen equipo de abastecimiento. No lo decide una IA.
+            </p>
+            <div className="pt-roles">
+              <div className="pt-rol">
+                <h3>El modelo calcula</h3>
+                <p>Fórmulas de reposición con tus datos: cuánto comprar, cuándo y a qué proveedor. Con los mismos datos, da el mismo resultado.</p>
+              </div>
+              <div className="pt-rol">
+                <h3>La IA solo conversa</h3>
+                <p>Te explica cada número, te avisa lo urgente y redacta los mensajes. Nunca decide cantidades.</p>
+              </div>
+            </div>
+            <dl className="pt-modelo__lista">
+              {MODELO.map((m) => (
+                <div key={m.termino} className="pt-modelo__punto">
+                  <dt>{m.termino}</dt>
+                  <dd>{m.explicacion}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
 

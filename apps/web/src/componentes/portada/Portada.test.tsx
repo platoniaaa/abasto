@@ -18,9 +18,13 @@ test("la portada lleva a entrar y a crear cuenta desde la cabecera", () => {
 
 test("el héroe dice en un titular qué hace Abasto y su botón principal crea la cuenta gratis", () => {
   expect(cuantas(/<h1[ >]/g)).toBe(1);
-  expect(html).toContain('<h1 id="pt-titulo">Abasto te dice qué comprar esta semana.</h1>');
-  // «Abasto calcula y conversa»: la bajada dice quién hace qué y presenta a Abasto antes de que aparezca su globo.
-  expect(texto).toContain("Calcula qué pedir, cuánto y cuándo con tus ventas y tu stock. Abasto arma cada pedido y tú das el «dale».");
+  expect(html).toContain('<h1 id="pt-titulo">Tus compras en piloto automático.</h1>');
+  // Abasto automatiza el proceso de compra, pero ninguna orden sale sin la aprobación de una persona (01-12-2026).
+  expect(texto).toContain(
+    "Abasto lee tus ventas y tu stock, calcula la reposición y genera las órdenes de compra de cada proveedor. Con Premium, también las envía y les hace seguimiento hasta que llegan. Abasto automatiza todo y tú solo apruebas.",
+  );
+  expect(texto).not.toContain("te dice qué comprar");
+  expect(texto).not.toMatch(/sin (tu )?aprobación/);
   expect(texto).not.toContain("Tu comprador digital calcula");
   const principal = html.match(/<a [^>]*pt-btn--ambar[^>]*>([^<]*)<\/a>/);
   expect(principal?.[0]).toContain('href="/registro"');
@@ -52,12 +56,12 @@ test("el héroe muestra la app con cifras de ejemplo, marcadas con la etiqueta �
 });
 
 test("cómo funciona son tres pasos en orden, cada uno con un trozo de la app marcado como ejemplo", () => {
-  const pasos = html.slice(html.indexOf('<ol class="pt-pasos">'), html.indexOf("</ol>"));
+  const pasos = html.slice(html.indexOf('<ol class="pt-pasos">'), html.indexOf("</ol>", html.indexOf('<ol class="pt-pasos">')));
   expect(pasos.match(/<li class="pt-paso">/g)).toHaveLength(3);
   expect([...pasos.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual([
-    "Subes tus ventas y tu stock",
-    "Abasto calcula qué, cuánto y cuándo",
-    "Abasto arma el pedido y tú lo apruebas",
+    "Abasto lee tus ventas y tu stock",
+    "Abasto calcula la reposición",
+    "Abasto genera las órdenes de compra y tú das el «dale»",
   ]);
   expect(pasos.match(/<p class="pt-frag__pie">Ejemplo<\/p>/g)).toHaveLength(3);
   expect(pasos.match(/class="pt-frag__dibujo" role="img" aria-label="[^"]+"/g)).toHaveLength(3);
@@ -66,17 +70,56 @@ test("cómo funciona son tres pasos en orden, cada uno con un trozo de la app ma
 });
 
 test("cómo funciona sirve para todos los planes: cada paso dice en líneas cortas lo que suma el plan pagado", () => {
-  const pasos = html.slice(html.indexOf('<ol class="pt-pasos">'), html.indexOf("</ol>"));
+  const pasos = html.slice(html.indexOf('<ol class="pt-pasos">'), html.indexOf("</ol>", html.indexOf('<ol class="pt-pasos">')));
   expect(pasos.match(/<ul class="pt-paso__suma"/g)).toHaveLength(3);
   const sumas = [...pasos.matchAll(/<span class="pt-sello pt-sello--([a-z]+)">([^<]+)<\/span>([^<]+)/g)].map((m) => [m[1], m[2], m[3]]);
   expect(sumas).toEqual([
     ["premium", "Premium", "Abasto se conecta con tu sistema de ventas y stock; la conexión la coordinamos contigo en la puesta en marcha."],
     ["premium", "Premium", "Calcula para todas tus sucursales, con bodega central y traslados entre ellas."],
     ["premium", "Premium", "Te avisa por correo y WhatsApp cuando algo se va a acabar."],
-    ["premium", "Premium", "Abasto envía el pedido al proveedor cuando das el «dale», también desde WhatsApp o Teams."],
+    ["premium", "Premium", "Abasto envía la orden al proveedor cuando das el «dale», también desde WhatsApp o Teams, y le hace seguimiento hasta la recepción."],
     ["corporativo", "Corporativo", "Abasto carga el pedido en el portal B2B de tu proveedor."],
   ]);
   expect(texto).toContain("Así funciona en todos los planes; los pagados suman lo que ves marcado.");
+});
+
+test("cómo funciona muestra el proceso completo, de los datos a la recepción, y solo el envío es de Premium", () => {
+  const flujo = html.slice(html.indexOf('<ol class="pt-flujo"'), html.indexOf('<ol class="pt-pasos">'));
+  expect([...flujo.matchAll(/<li class="pt-flujo__etapa"><b>([^<]+)/g)].map((m) => m[1])).toEqual([
+    "Datos",
+    "Cálculo",
+    "Orden de compra lista",
+    "Envío",
+    "Seguimiento",
+    "Recepción",
+  ]);
+  expect(flujo.match(/class="pt-sello pt-sello--premium">Premium</g)).toHaveLength(1);
+  expect(flujo).toContain("Tú la revisas y das el «dale».");
+  expect(html).toContain("Abasto automatiza todo y tú solo apruebas. Calcula y genera la orden de compra");
+  expect(html).toContain("Ninguna orden sale sin la aprobación de una persona.");
+});
+
+test("cómo calcula Abasto: el modelo decide las cantidades y la IA solo conversa, con cada término explicado", () => {
+  const modelo = html.slice(html.indexOf('aria-labelledby="como-calcula"'), html.indexOf('aria-labelledby="rubros"'));
+  expect(modelo).toContain(">Cómo calcula Abasto</h2>");
+  expect(modelo).toContain("Lo que compras lo decide un modelo de reposición");
+  expect(modelo).toContain("No lo decide una IA.");
+  expect([...modelo.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(["El modelo calcula", "La IA solo conversa"]);
+  expect(modelo).toContain("Nunca decide cantidades.");
+  expect([...modelo.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual([
+    "Demanda depurada",
+    "Clasificación ABC",
+    "Nivel de servicio por segmento",
+    "Stock de seguridad y punto de reorden",
+    "Plazo de entrega medido",
+    "Temporadas altas",
+    "Reglas para casos especiales",
+    "Cada número con su porqué",
+  ]);
+  for (const palabra of ["regular", "errático", "esporádico", "grumoso", "(s,S)", "mín-máx", "Poisson", "críticos", "clase A", "por proveedor y por sucursal"]) {
+    expect(modelo, palabra).toContain(palabra);
+  }
+  expect(texto).not.toMatch(/Abast[ií]n/);
 });
 
 test("en Gratis nada promete que Abasto envía el pedido: el botón solo aprueba", () => {
@@ -105,7 +148,7 @@ test("dice para quién está hecho, con una frase por rubro, y de dónde viene s
 });
 
 test("lo que resuelve va en palabras del dueño", () => {
-  const dolores = html.slice(html.indexOf('<dl class="pt-dolores">'), html.indexOf("</dl>"));
+  const dolores = html.slice(html.indexOf('<dl class="pt-dolores">'), html.indexOf("</dl>", html.indexOf('<dl class="pt-dolores">')));
   expect([...dolores.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual(["Quedarte sin stock", "Plata parada en la bodega", "Pedidos armados a mano"]);
 });
 
@@ -238,10 +281,10 @@ test("el pie con la versión es del marco de la web: la portada no pinta otro", 
 test("cada sección tiene su título y los enlaces del menú llevan a secciones que existen", () => {
   const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
   const rotulos = [...html.matchAll(/<section [^>]*aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
-  expect(rotulos).toEqual(["pt-titulo", "como-funciona", "rubros", "pt-resuelve", "planes", "preguntas", "pt-cierre"]);
+  expect(rotulos).toEqual(["pt-titulo", "como-funciona", "como-calcula", "rubros", "pt-resuelve", "planes", "preguntas", "pt-cierre"]);
   for (const id of rotulos) expect(ids, id).toContain(id);
   const anclas = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
-  expect(new Set(anclas)).toEqual(new Set(["contenido", "como-funciona", "rubros", "planes", "preguntas"]));
+  expect(new Set(anclas)).toEqual(new Set(["contenido", "como-funciona", "como-calcula", "rubros", "planes", "preguntas"]));
   for (const id of anclas) expect(ids, id).toContain(id);
 });
 

@@ -710,6 +710,39 @@
   color: var(--texto-2);
 }
 
+/* El proceso completo en una tira: seis etapas cortas antes del detalle de los pasos. Una columna en celular. */
+.pt-flujo {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-flujo__etapa {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--petroleo);
+  background: var(--blanco);
+  border-radius: 0 8px 8px 0;
+}
+
+.pt-flujo__etapa b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--petroleo);
+  font-weight: 700;
+}
+
+.pt-flujo__etapa span:not(.pt-sello) {
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+
 /* Lo que suma un plan pagado en este paso: líneas cortas con un sello chico del plan. */
 .pt-paso__suma {
   display: grid;
@@ -937,6 +970,58 @@
   max-width: 38rem;
   margin: 0;
   font-size: 1.0625rem;
+}
+
+/* Cómo calcula Abasto: el respaldo técnico para un gerente de abastecimiento. Quién calcula y quién conversa, y luego el modelo punto por punto. */
+.pt-roles {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.pt-rol {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--petroleo);
+  border-radius: 12px;
+  background: var(--blanco);
+}
+
+.pt-rol h3 {
+  color: var(--petroleo);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.pt-rol p {
+  margin-top: 0.5rem;
+  color: var(--texto-2);
+}
+
+.pt-modelo__lista {
+  display: grid;
+  gap: 0;
+  margin: 2rem 0 0;
+}
+
+.pt-modelo__punto {
+  display: grid;
+  gap: 0.35rem 3rem;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--crema-2, #efe8d8);
+  min-width: 0;
+}
+
+.pt-modelo__punto dt {
+  font-weight: 700;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.pt-modelo__punto dd {
+  max-width: 40rem;
+  margin: 0;
+  color: var(--texto-2);
 }
 
 /* Planes: Premium, el recomendado, es la pieza elevada con borde petróleo; Gratis y Corporativo van planos, sobre el papel. */
@@ -1195,6 +1280,19 @@
 
   .pt-dolor {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: baseline;
+  }
+
+  .pt-flujo {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pt-roles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pt-modelo__punto {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
     align-items: baseline;
   }
 }
