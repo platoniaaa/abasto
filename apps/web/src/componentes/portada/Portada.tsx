@@ -46,7 +46,7 @@ const SUMA_APROBAR: Suma[] = [{ plan: "Premium", texto: "Apruebas también desde
 
 const SUMA_ENVIAR: Suma[] = [
   { plan: "Premium", texto: "Abasto envía la orden al proveedor cuando das el «dale». Si tu proveedor compra por portal B2B, te deja el archivo listo para cargar." },
-  { plan: "Corporativo", texto: "Próximamente: Abasto carga la orden en el portal de tu proveedor y, justo antes del «enviar», tú revisas que todo quedó bien y das el envío final." },
+  { plan: "Corporativo", texto: "Abasto carga la orden en el portal de tu proveedor, y justo antes del «enviar» tú revisas que todo quedó bien y das el envío final. La conectamos contigo, portal por portal, en la puesta en marcha." },
 ];
 
 /** Los pasos de «Cómo funciona», en orden: cada pestaña abre su panel. Ninguna orden sale sin tu «dale». */

@@ -97,7 +97,7 @@ test("cómo funciona marca lo que suma cada plan pagado y no promete compras sin
     ["premium", "Todas tus sucursales, con bodega central y traslados entre ellas."],
     ["premium", "Apruebas también desde WhatsApp o Teams."],
     ["premium", "Abasto envía la orden al proveedor cuando das el «dale». Si tu proveedor compra por portal B2B, te deja el archivo listo para cargar."],
-    ["corporativo", "Próximamente: Abasto carga la orden en el portal de tu proveedor y, justo antes del «enviar», tú revisas que todo quedó bien y das el envío final."],
+    ["corporativo", "Abasto carga la orden en el portal de tu proveedor, y justo antes del «enviar» tú revisas que todo quedó bien y das el envío final. La conectamos contigo, portal por portal, en la puesta en marcha."],
   ]);
   expect(guia).toContain("Sin tu aprobación no sale nada.");
   expect(html).toContain("Abasto automatiza todo y tú solo apruebas. Calcula y genera la orden de compra");
@@ -158,7 +158,7 @@ test("la portada ofrece Gratis, Premium y Corporativo, sin «1 sucursal» (decis
   expect(PLANES.map((p) => p.codigo)).toEqual(["pago", "corporativo"]);
   const multi = PLANES.find((p) => p.codigo === "pago");
   expect(multi?.nombre).toBe("Premium");
-  expect(PLANES.find((p) => p.codigo === "corporativo")?.incluye.join(" ")).toMatch(/carga en portales B2B.*revisas y das el «enviar» final/);
+  expect(PLANES.find((p) => p.codigo === "corporativo")?.incluye.join(" ")).toMatch(/Carga en portales B2B.*revisas y das el «enviar» final/);
   expect(multi?.incluye.join(" ")).toMatch(/16 sucursales.*bodega central.*30 usuarios.*50\.000 productos/);
   expect(html).not.toContain("A conversar");
   expect(html).toContain("Crear cuenta gratis");
