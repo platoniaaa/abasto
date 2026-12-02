@@ -20,7 +20,7 @@ export async function EquipoWhatsapp() {
   return (
     <section className="tarjeta mt" id="equipo-whatsapp" aria-labelledby="t-equipo-whatsapp">
       <h2 id="t-equipo-whatsapp">Tu equipo en WhatsApp</h2>
-      <p className="sec">Quien aprueba pedidos y conecta su WhatsApp recibe los avisos de Abastín en el celular.</p>
+      <p className="sec">Quien aprueba pedidos y conecta su WhatsApp recibe los avisos de Abasto en el celular.</p>
       <table>
         <thead>
           <tr>

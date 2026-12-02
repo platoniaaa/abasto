@@ -18,7 +18,7 @@ _AHORA = text("now()")
 
 
 class CanalPersona(BloqueEmpresa, Base):
-    """El destino real de los avisos de Abastín a una persona en una empresa: número verificado o conversación de Teams."""
+    """El destino real de los avisos de Abasto a una persona en una empresa: número verificado o conversación de Teams."""
 
     __tablename__ = "canal_persona"
     __table_args__ = (

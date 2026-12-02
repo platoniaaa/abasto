@@ -1,4 +1,4 @@
-"""El examen de Abastín con una IA falsa: mide lo que dice medir y nunca corre solo."""
+"""El examen de Abasto con una IA falsa: mide lo que dice medir y nunca corre solo."""
 
 from collections.abc import Sequence
 from datetime import date

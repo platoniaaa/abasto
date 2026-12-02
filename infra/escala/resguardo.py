@@ -1,6 +1,6 @@
 """El resguardo de los scripts de la prueba de escala: solo corren en local, contra un PostgreSQL propio y en esta máquina.
 
-Los medidores escriben (corridas, borradores de Abastín, usuarios de prueba) y uno marca empresas como revisadas con el
+Los medidores escriben (corridas, borradores de Abasto, usuarios de prueba) y uno marca empresas como revisadas con el
 superusuario: contra la base de la app del fundador (puerto 20870) dañarían datos reales. Cada script llama a
 `exigir_base_propia()` antes de abrir una conexión, y revisa todas las URL de base del entorno, no solo la que usa: la API que
 levanta `medir_rutas` lee las suyas.

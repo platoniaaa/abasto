@@ -58,7 +58,7 @@ ACCIONES_DE_04 = frozenset(
         "producto_equivalencia.creada",
         "producto_equivalencia.borrada",
         "configuracion_motor.version_creada",
-        # Canal de cada persona para los avisos de Abastín (B10, revisión `c4e6a8b0d2f3`).
+        # Canal de cada persona para los avisos de Abasto (B10, revisión `c4e6a8b0d2f3`).
         "canal_persona.verificado",
         "canal_persona.quitado",
         # WhatsApp con un toque (B10, revisión `d2e4f6a8b0c3`).

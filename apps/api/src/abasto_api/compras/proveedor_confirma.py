@@ -1,13 +1,13 @@
 """Canal de pedido del proveedor y su confirmación por el enlace público (decisión del fundador del 18-11-2026).
 
 - Canal de pedido: `correo` (el envío de siempre, ahora con el enlace de confirmación), `whatsapp` (mensaje simulado como el
-  canal de aprobación; TODO(definitiva) WhatsApp Business) o `portal`. Con `portal` la OC aprobada queda esperando: Abastín deja
+  canal de aprobación; TODO(definitiva) WhatsApp Business) o `portal`. Con `portal` la OC aprobada queda esperando: Abasto deja
   el Excel y el CSV listos y le avisa al dueño «carga este pedido en el portal de X»; cuando la persona aprieta «Ya lo cargué»,
   la OC pasa a `enviada` con `medio_envio = 'portal'`. Ningún portal se automatiza (TODO(definitiva): servicio aparte, se cobra).
 - Confirmación: con el enlace firmado (`enlace_proveedor`), el proveedor, sin cuenta, confirma la fecha de entrega o propone otra
   y después marca «despachado». La OC muestra `confirmada` o `en_camino`. Ninguna de las dos acciones cambia cantidades: el
   saldo en tránsito sigue siendo el de las líneas (las cantidades son del motor).
-- Avisos al dueño: al confirmar, al despachar y si se atrasa, por el canal que el dueño eligió en «Abastín te trae». Con `app`
+- Avisos al dueño: al confirmar, al despachar y si se atrasa, por el canal que el dueño eligió en «Abasto te trae». Con `app`
   queda en «Novedades de proveedores» de la bandeja; el atraso ya emite `oc.atrasada` (04 RF-COM-020).
 """
 
@@ -292,7 +292,7 @@ async def consultar(sesion: AsyncSession, enlace: Enlace) -> PedidoPublico:
 
 @dataclass(frozen=True)
 class Novedad:
-    """Lo que Abastín le cuenta al dueño después de confirmar la transacción."""
+    """Lo que Abasto le cuenta al dueño después de confirmar la transacción."""
 
     orden_id: UUID
     numero: int
@@ -352,7 +352,7 @@ async def despachar(sesion: AsyncSession, enlace: Enlace) -> Novedad:
 
 
 async def novedades_recientes(sesion: AsyncSession, dias: int = 7) -> Sequence[Any]:
-    """Las confirmaciones y despachos de los últimos días: el aviso del canal `app` en la bandeja de Abastín."""
+    """Las confirmaciones y despachos de los últimos días: el aviso del canal `app` en la bandeja de Abasto."""
     return (
         await sesion.execute(
             text(
@@ -373,7 +373,7 @@ async def novedades_recientes(sesion: AsyncSession, dias: int = 7) -> Sequence[A
 
 @dataclass(frozen=True)
 class AvisoDueno:
-    """Un aviso de Abastín al dueño por su canal (correo o WhatsApp), para entregar después de confirmar."""
+    """Un aviso de Abasto al dueño por su canal (correo o WhatsApp), para entregar después de confirmar."""
 
     canal: Literal["correo", "whatsapp", "teams"]
     usuario_id: UUID
@@ -389,7 +389,7 @@ class AvisoDueno:
 
 
 async def avisos_al_dueno(sesion: AsyncSession, orden_id: UUID, asunto: str, texto: str) -> list[AvisoDueno]:
-    """Los avisos del canal que el dueño eligió en «Abastín te trae». Con `app` no hay: la novedad queda en la bandeja."""
+    """Los avisos del canal que el dueño eligió en «Abasto te trae». Con `app` no hay: la novedad queda en la bandeja."""
     from abasto_api.compras import aprobacion  # noqa: PLC0415 -- aprobacion importa comprador, que importa este módulo
 
     config = await aprobacion.leer(sesion)
@@ -426,7 +426,7 @@ async def avisos_de_atraso(sesion: AsyncSession, atrasadas: Sequence[UUID]) -> l
         )
         avisos.extend(
             replace(a, atraso=(int(f.numero), str(f.proveedor)))
-            for a in await avisos_al_dueno(sesion, f.id, f"Abastín: la OC N° {f.numero} está atrasada", texto)
+            for a in await avisos_al_dueno(sesion, f.id, f"Abasto: la OC N° {f.numero} está atrasada", texto)
         )
     return avisos
 

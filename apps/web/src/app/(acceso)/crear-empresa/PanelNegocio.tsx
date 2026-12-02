@@ -5,15 +5,15 @@ import { type RubroEjemplo, TarjetaEjemplo } from "../../../componentes/alta/Tar
 const EJEMPLOS: RubroEjemplo[] = ["ferreteria", "repuestos"];
 
 /**
- * El panel del alta de la empresa: Abastín saluda por el nombre y muestra cómo compraría una empresa del rubro que se elige al
+ * El panel del alta de la empresa: Abasto saluda por el nombre y muestra cómo compraría una empresa del rubro que se elige al
  * lado. Las dos tarjetas van dibujadas y la hoja de estilos deja a la vista la del rubro marcado: cambia sin JavaScript y, al
- * cambiar, la tarjeta vuelve a armar el pedido. En celular el panel queda compacto (solo Abastín) y la tarjeta no se ve.
+ * cambiar, la tarjeta vuelve a armar el pedido. En celular el panel queda compacto (solo Abasto) y la tarjeta no se ve.
  */
 export function PanelNegocio({ nombre }: { nombre: string }) {
   return (
     <div className="panel-negocio">
       <GloboAbastin titulo={nombre ? `Hola, ${nombre}.` : "Hola."}>
-        Soy Abastín, tu comprador digital. Cuéntame de tu negocio y te muestro qué comprar.
+        Soy Abasto. Cuéntame de tu negocio y te muestro qué comprar.
       </GloboAbastin>
       <div className="panel-negocio__ejemplos marco-alta__extra">
         {EJEMPLOS.map((rubro) => (

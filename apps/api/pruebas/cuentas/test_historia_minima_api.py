@@ -1,4 +1,4 @@
-"""Historia mínima por HTTP (confianza T1): las sugerencias provisionales no entran solas a una orden y Abastín nunca las marca.
+"""Historia mínima por HTTP (confianza T1): las sugerencias provisionales no entran solas a una orden y Abasto nunca las marca.
 
 Datos sintéticos: "Proveedor Uno", A1 con 14 meses de ventas (verde) y R1 con 2 meses (rojo: provisional).
 """

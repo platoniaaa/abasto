@@ -70,14 +70,14 @@ def test_el_fundador_ve_el_latido_cada_tarea_y_la_alerta(cuentas: Any) -> None:
     [detenida] = datos["alerta"]["detenidas"]
     assert detenida == {
         "tarea": "abastin.revision_diaria",
-        "texto": "Revisión diaria de Abastín",
+        "texto": "Revisión diaria de Abasto",
         "motivo": "sin_correr",
         "motivo_texto": catalogo.MOTIVOS["sin_correr"],
         "desde": "2026-11-27T10:00:00Z",
         "minutos": 40,
     }
     [anterior] = datos["anteriores"]
-    assert (anterior["nota"], anterior["tareas"]) == ("Se resolvió sola", ["Revisión diaria de Abastín"])
+    assert (anterior["nota"], anterior["tareas"]) == ("Se resolvió sola", ["Revisión diaria de Abasto"])
 
 
 @pytest.mark.bd

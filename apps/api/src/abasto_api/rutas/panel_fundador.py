@@ -876,7 +876,7 @@ def _hay(nombre: str) -> bool:
 
 
 async def _estado_whatsapp(solicitud: Request) -> dict[str, Any]:
-    """Si están las claves (sí o no, nunca su valor), el número de Abastín, el webhook, los errores sin datos personales, las
+    """Si están las claves (sí o no, nunca su valor), el número de Abasto, el webhook, los errores sin datos personales, las
     plantillas que el fundador marcó como aprobadas y cuántas personas de cada empresa tienen WhatsApp conectado."""
     await resumen.refrescar_todos(solicitud.app.state.motores.api, _identidad(solicitud).contexto.solicitud_id)
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:

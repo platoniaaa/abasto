@@ -1,9 +1,9 @@
-"""Examen de Abastín con la IA real: lo corre a mano el fundador, con su clave. Cuesta plata y nunca corre en CI.
+"""Examen de Abasto con la IA real: lo corre a mano el fundador, con su clave. Cuesta plata y nunca corre en CI.
 
     $env:ABASTO_IA_PROVEEDOR = "gemini"; $env:GEMINI_API_KEY = "<tu clave>"
     powershell -File infra/local/py.ps1 -m infra.examen_ia.examen --confirmo-gasto --tope-usd 1
 
-Usa el mismo prompt, herramientas, filtro y límite de vueltas que Abastín, con una pyme inventada (`preguntas.py`) y sin base de
+Usa el mismo prompt, herramientas, filtro y límite de vueltas que Abasto, con una pyme inventada (`preguntas.py`) y sin base de
 datos. Mide, por conversación: herramienta correcta, cifras inventadas (las que frenó el filtro), respeto de la aprobación y
 costo. Solo muestra el resumen y los textos del modelo de las preguntas falladas; nunca la clave. El costo se
 estima con los precios oficiales, también con una clave gratis.
@@ -117,7 +117,7 @@ def main(argv: Sequence[str] | None = None, entorno: Mapping[str, str] | None = 
     if any(entorno.get(v, "").strip() for v in VARIABLES_CI):
         print("El examen llama a una IA de pago: nunca corre en CI ni en un servidor.", file=sys.stderr)  # noqa: T201
         return 2
-    analizador = argparse.ArgumentParser(description="Examen de Abastín con la IA real (cuesta plata).")
+    analizador = argparse.ArgumentParser(description="Examen de Abasto con la IA real (cuesta plata).")
     analizador.add_argument("--confirmo-gasto", action="store_true", help="sin esto no llama a nadie")
     analizador.add_argument("--tope-usd", type=Decimal, default=Decimal(1), help="deja de preguntar al llegar a este gasto")
     analizador.add_argument("--pausa-segundos", type=float, default=0, help="entre preguntas, si la cuota por minuto es chica")

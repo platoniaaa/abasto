@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { ETIQUETA_CAMPO, valorLegible } from "./ficha";
 
-/** Lo que dejó la herramienta `proponer_datos_proveedor` de Abastín (confianza T3): nada se guarda hasta que la persona aprieta
+/** Lo que dejó la herramienta `proponer_datos_proveedor` de Abasto (confianza T3): nada se guarda hasta que la persona aprieta
  * «Guardar». Los números son los que ella escribió, ya revisados por la API. */
 export type PropuestaProveedor = { proveedor_id: string; proveedor: string; revision: number; cambios: Record<string, unknown>; errores: string[] };
 

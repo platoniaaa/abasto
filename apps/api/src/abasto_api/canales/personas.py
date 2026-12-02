@@ -34,9 +34,7 @@ CANALES_PERSONA: Final = ("whatsapp", "teams")
 VIGENCIA_CODIGO: Final = timedelta(minutes=10)
 MAX_INTENTOS: Final = 5
 _E164 = re.compile(r"\+[1-9]\d{7,14}")
-TEXTO_CODIGO_WHATSAPP: Final = (
-    "Tu código de Abasto para recibir los avisos de Abastín por WhatsApp es {codigo}. Vence en 10 minutos."
-)
+TEXTO_CODIGO_WHATSAPP: Final = "Tu código de Abasto para recibir los avisos por WhatsApp es {codigo}. Vence en 10 minutos."
 TEXTO_CODIGO_INVALIDO: Final = "El código no es correcto o venció. Pide uno nuevo."
 TEXTO_SIN_INTENTOS: Final = "Hiciste demasiados intentos con este código. Pide uno nuevo."
 

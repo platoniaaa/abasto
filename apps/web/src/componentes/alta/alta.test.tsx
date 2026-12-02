@@ -121,9 +121,9 @@ describe("TarjetaEjemplo · la sugerencia de compra de ejemplo", () => {
 });
 
 describe("PanelBeneficios · el contenido por defecto del panel", () => {
-  test("Abastín saluda, muestra la tarjeta de ejemplo y deja los tres beneficios", () => {
+  test("Abasto saluda, muestra la tarjeta de ejemplo y deja los tres beneficios", () => {
     const panel = dibujar(<PanelBeneficios />).querySelector(".panel-beneficios");
-    expect(panel?.querySelector(".globo-abastin__titulo")?.textContent).toBe("Hola, soy Abastín");
+    expect(panel?.querySelector(".globo-abastin__titulo")?.textContent).toBe("Hola, soy Abasto");
     expect(panel?.querySelector(".globo-abastin__texto")?.textContent).toBe("Tu comprador digital: te digo qué comprar, cuánto y cuándo.");
     expect(panel?.querySelector(".tarjeta-ejemplo")).not.toBeNull();
     expect(Array.from(panel?.querySelectorAll(".panel-beneficios__beneficio") ?? []).map((li) => li.textContent)).toEqual([
@@ -143,13 +143,13 @@ describe("PanelBeneficios · el contenido por defecto del panel", () => {
     expect(dibujar(<PanelBeneficios />).querySelectorAll("ul.panel-beneficios__lista > li").length).toBe(3);
   });
 
-  test("el ejemplo sigue al rubro y la frase de Abastín se puede cambiar", () => {
+  test("el ejemplo sigue al rubro y la frase de Abasto se puede cambiar", () => {
     const panel = dibujar(<PanelBeneficios rubro="repuestos" saludo="Dime a qué te dedicas y te muestro un ejemplo de tu rubro." />);
     expect(texto(panel.querySelector(".tarjeta-ejemplo__nombre"))).toBe("Filtro de aceite");
     expect(panel.querySelector(".globo-abastin__texto")?.textContent).toBe("Dime a qué te dedicas y te muestro un ejemplo de tu rubro.");
   });
 
-  test("la tarjeta y los beneficios van marcados como extra: en celular el panel deja solo a Abastín y su frase", () => {
+  test("la tarjeta y los beneficios van marcados como extra: en celular el panel deja solo a Abasto y su frase", () => {
     const panel = dibujar(<PanelBeneficios />).querySelector(".panel-beneficios");
     const extras = Array.from(panel?.querySelectorAll(".marco-alta__extra") ?? []);
     expect(extras.length).toBe(2);
@@ -188,7 +188,7 @@ describe("MarcoAlta · el marco de las pantallas del alta", () => {
   test("sin decir nada, el panel trae los beneficios", () => {
     const panel = dibujar(marco).querySelector(".marco-alta > aside.marco-alta__panel");
     expect(panel?.querySelector(".panel-beneficios")).not.toBeNull();
-    expect(panel?.getAttribute("aria-label")).toBe("Abastín, tu comprador digital");
+    expect(panel?.getAttribute("aria-label")).toBe("Abasto, tu comprador digital");
   });
 
   test("en el orden de lectura el contenido va antes que el panel: el formulario es lo primero", () => {

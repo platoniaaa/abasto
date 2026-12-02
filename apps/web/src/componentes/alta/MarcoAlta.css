@@ -27,7 +27,7 @@
 }
 
 .marco-alta__panel {
-  /* Las piezas de Abastín se adaptan a la superficie oscura con estas variables. */
+  /* Las piezas de Abasto se adaptan a la superficie oscura con estas variables. */
   --abastin-fondo: var(--crema, #f7f3ea);
   --globo-fondo: var(--petroleo, #0e5a74);
   --globo-texto: var(--crema, #f7f3ea);
@@ -57,7 +57,7 @@
   }
 }
 
-/* Celular y tableta angosta: una columna. El panel pasa arriba y queda compacto (Abastín y una frase), para que el formulario
+/* Celular y tableta angosta: una columna. El panel pasa arriba y queda compacto (Abasto y una frase), para que el formulario
    se vea sin desplazar la pantalla. En el orden de lectura el contenido sigue primero: el panel solo acompaña. */
 @media (max-width: 860px) {
   .marco-alta {
@@ -71,7 +71,7 @@
     padding-block: 0;
   }
 
-  /* En compacto el panel mismo hace de globo: lo que dice Abastín va directo sobre el petróleo-noche, sin una caja dentro
+  /* En compacto el panel mismo hace de globo: lo que dice Abasto va directo sobre el petróleo-noche, sin una caja dentro
      de otra. */
   .marco-alta__panel {
     --globo-fondo: transparent;

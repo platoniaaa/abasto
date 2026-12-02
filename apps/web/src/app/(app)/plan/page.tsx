@@ -117,7 +117,7 @@ const CUPOS: Record<Cupo["clave"], string> = {
   limite_productos: "Productos",
   limite_proveedores: "Proveedores",
   limite_cargas_mes: "Cargas de Excel este mes",
-  limite_mensajes_abastin_mes: "Mensajes con Abastín este mes",
+  limite_mensajes_abastin_mes: "Mensajes con Abasto este mes",
   historial_meses: "Meses de historial",
 };
 

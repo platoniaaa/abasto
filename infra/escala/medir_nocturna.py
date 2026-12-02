@@ -1,4 +1,4 @@
-"""Mide la revisión diaria de Abastín (la corrida nocturna) sobre un grupo de empresas de la flota.
+"""Mide la revisión diaria de Abasto (la corrida nocturna) sobre un grupo de empresas de la flota.
 
 Uso: `py -m infra.escala.medir_nocturna --empresas 2-21 [--procesos 1]`.
 
@@ -8,7 +8,7 @@ Uso: `py -m infra.escala.medir_nocturna --empresas 2-21 [--procesos 1]`.
 - Con `--procesos K` reparte las empresas en K procesos que corren `comprador.revisar` por empresa: es lo que daría un trabajo
   por empresa con K trabajadores, para ver cuánto acorta la noche.
 
-Usa el rol `abasto_worker` con los tiempos de espera de producción. Las propuestas que deja son borradores de Abastín sobre
+Usa el rol `abasto_worker` con los tiempos de espera de producción. Las propuestas que deja son borradores de Abasto sobre
 datos sintéticos.
 """
 

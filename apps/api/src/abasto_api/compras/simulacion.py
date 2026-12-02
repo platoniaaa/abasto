@@ -203,7 +203,7 @@ def _producto(p: ResultadoProducto, descripciones: dict[str, str], sucursales: d
 
 
 async def salida(sesion: AsyncSession, r: ResultadoSimulacion, meses: int = 3) -> dict[str, Any]:
-    """El resultado listo para la pantalla y para Abastín: los totales y los productos con más diferencia."""
+    """El resultado listo para la pantalla y para Abasto: los totales y los productos con más diferencia."""
     descripciones, sucursales = await nombres(sesion, r)
     return {
         "titulo": TITULO.format(meses=meses),

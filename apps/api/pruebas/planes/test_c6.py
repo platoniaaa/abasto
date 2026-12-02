@@ -108,7 +108,7 @@ async def test_catalogo_de_dos_planes_con_sus_valores_iniciales(entorno_c6: Ento
             ClaveLimite.HISTORIAL_MESES: 3,
         },
     )
-    # Gratis para siempre (25-11-2026): Abastín es parte del plan; enviar pedidos y los avisos externos son de Premium.
+    # Gratis para siempre (25-11-2026): Abasto es parte del plan; enviar pedidos y los avisos externos son de Premium.
     assert {c for c, v in efectivo.funciones.items() if v} == {
         ClaveFuncion.ONBOARDING_CONVERSACIONAL,
         ClaveFuncion.ABASTIN_PERMANENTE,
@@ -124,13 +124,13 @@ async def test_catalogo_de_dos_planes_con_sus_valores_iniciales(entorno_c6: Ento
     ) == (16, 30, 50000, Decimal("30.00"))
     # Los límites nuevos en NULL son «sin límite» y no rompen `plan_efectivo`.
     assert [efectivo.limites[c] for c in (ClaveLimite.LIMITE_CARGAS_MES, ClaveLimite.HISTORIAL_MESES)] == [None, None]
-    # Desde e11008e (canales de Abastín por plan) Premium también trae los canales de mensajería (WhatsApp y Teams).
+    # Desde e11008e (canales de Abasto por plan) Premium también trae los canales de mensajería (WhatsApp y Teams).
     assert {c for c, v in efectivo.funciones.items() if v} == {
         ClaveFuncion.RED_MULTISUCURSAL,
         ClaveFuncion.ABASTIN_PERMANENTE,
         ClaveFuncion.CANALES_MENSAJERIA,
         ClaveFuncion.CONECTORES,  # 20-11-2026: Premium integra el sistema de ventas del cliente
-        ClaveFuncion.ENVIO_PEDIDOS_PROVEEDOR,  # 25-11-2026: Abastín envía y carga los pedidos
+        ClaveFuncion.ENVIO_PEDIDOS_PROVEEDOR,  # 25-11-2026: Abasto envía y carga los pedidos
         ClaveFuncion.AVISOS_EXTERNOS,  # 25-11-2026: avisos por correo y WhatsApp
     }
     # Dos versiones de Gratis, las dos a $0: la inicial y Gratis para siempre (25-11-2026).

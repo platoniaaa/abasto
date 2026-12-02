@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 
 // Gratis para siempre (decisión del fundador, 25-11-2026): ningún texto de la web habla de una prueba gratis con días. Se
 // recorre `apps/web/src` sin los generados, las pruebas y las versiones legales aceptadas (`legal/versiones/*.json`, que no se
-// editan). No se busca «30 días» a secas: hay usos legítimos (los últimos 30 días de Abastín, el aviso de cambios legales).
+// editan). No se busca «30 días» a secas: hay usos legítimos (los últimos 30 días de Abasto, el aviso de cambios legales).
 const FRASES = /prueba gratis|días gratis|prueba de 30 días|días de prueba|tu prueba|la prueba vence/i;
 const RAIZ = join(__dirname, "..");
 

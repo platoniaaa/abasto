@@ -1,4 +1,4 @@
-"""Abastín por HTTP con un cliente falso de Claude: sin clave, herramientas de solo lectura y aislamiento entre empresas."""
+"""Abasto por HTTP con un cliente falso de Claude: sin clave, herramientas de solo lectura y aislamiento entre empresas."""
 
 import asyncio
 import concurrent.futures
@@ -103,10 +103,10 @@ def test_usa_el_modelo_y_los_numeros_del_motor(cuentas: Any) -> None:
 
 @pytest.mark.bd
 def test_una_empresa_no_ve_lo_de_otra(cuentas: Any) -> None:
-    uno = _empresa_con_datos(cuentas, "Abastín Uno", "abauno@abasto.test")
+    uno = _empresa_con_datos(cuentas, "Abasto Uno", "abauno@abasto.test")
     _calcular(cuentas, uno)
     assert cuentas.cliente.post("/api/v1/ordenes", headers=uno).status_code == 200
-    otra = _empresa_con_datos(cuentas, "Abastín Dos", "abados@abasto.test")
+    otra = _empresa_con_datos(cuentas, "Abasto Dos", "abados@abasto.test")
     _falso(cuentas, "ver_ordenes")
     texto = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=otra).json()["texto"]
     assert json.loads(texto) == {"total": 0, "hay_mas": False, "ordenes": []}
@@ -242,7 +242,7 @@ def test_con_el_tope_del_plan_alcanzado_no_llama_al_modelo(cuentas: Any) -> None
     )
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "¿Qué compro?"}, headers=cab)
     assert r.status_code == 200
-    assert r.json()["tope_alcanzado"] is True and "tope de Abastín" in r.json()["texto"]
+    assert r.json()["tope_alcanzado"] is True and "tope de Abasto" in r.json()["texto"]
     assert eco.llamadas == []
     assert cuentas.cliente.get("/api/v1/abastin/conversaciones", headers=cab).json() == []
     # Otra empresa tiene su propio tope.
@@ -295,7 +295,7 @@ def test_preguntar_cuenta_el_limite_de_tasa_por_persona(cuentas: Any, monkeypatc
     from abasto_api.claves import ClavesSolicitud  # noqa: PLC0415
 
     admin = cuentas.persona("tasa-abastin@abasto.test")
-    empresa = cuentas.empresa(admin, "Tasa Abastín")
+    empresa = cuentas.empresa(admin, "Tasa Abasto")
     cab = cuentas.cabeceras(admin, empresa)
     _eco(cuentas)
     claves = ClavesSolicitud.por_defecto().con_valores({"tasa_abastin_por_minuto": 1})
@@ -504,7 +504,7 @@ def test_el_tope_se_vuelve_a_mirar_entre_vueltas_y_avisa_una_vez(cuentas: Any) -
     # La primera vuelta cuesta 1,125 USD o más (informa un millón de tokens): la segunda ya no cabe en los 2 del plan Gratis.
     pedidas = _gemini(cuentas, _de_gemini({"functionCall": {"id": "f1", "name": "ver_ordenes", "args": {}}}))
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=PREGUNTA, headers=cab)
-    assert r.status_code == 200 and r.json()["tope_alcanzado"] is True and "tope de Abastín" in r.json()["texto"], r.text
+    assert r.status_code == 200 and r.json()["tope_alcanzado"] is True and "tope de Abasto" in r.json()["texto"], r.text
     assert len(pedidas) == 1 and _consumo(cuentas, empresa)[1:] == [(1_000_000, 100_000)]
     assert cuentas.fila("SELECT count(*) FROM abasto.reserva_ia WHERE empresa_id = %(e)s", e=empresa) == (0,)
     avisos = (
@@ -902,7 +902,7 @@ def test_configuracion_invalida_da_el_mensaje_amable(
 
 @pytest.mark.bd
 def test_abastin_repite_el_aviso_de_meses_de_la_carga_de_ventas(cuentas: Any) -> None:
-    # Confianza T1: el aviso de meses lo calcula el análisis de la carga; Abastín solo lo lee y lo repite tal cual.
+    # Confianza T1: el aviso de meses lo calcula el análisis de la carga; Abasto solo lo lee y lo repite tal cual.
     persona = cuentas.persona("avisomeses@abasto.test")
     empresa = cuentas.empresa(persona, "Aviso Meses")
     cab = cuentas.cabeceras(persona, empresa)

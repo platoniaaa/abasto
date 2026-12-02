@@ -202,7 +202,7 @@ async def quitar_ejemplo(sesion: AsyncSession) -> dict[str, int] | None:
     `ErrorAbasto(EJEMPLO_EN_USO)` (409) si una orden de compra o un traslado que ya salió usa el ejemplo; entonces no cambia nada.
     """
     # Los candados de empresa, en el orden de siempre (empresa, cálculo, ventas), antes de tomar filas: así no se cruza con
-    # armar_ordenes ni la revisión de Abastín (empresa), con un cálculo (que toma productos al guardar resultados) ni con una
+    # armar_ordenes ni la revisión de Abasto (empresa), con un cálculo (que toma productos al guardar resultados) ni con una
     # carga de ventas, cada uno bloqueando las mismas filas en otro orden.
     await sesion.execute(text("SELECT pg_advisory_xact_lock(hashtext(CAST(app.empresa_actual() AS text)))"))
     await sesion.execute(servicio.CANDADO_DEL_CALCULO)

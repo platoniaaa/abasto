@@ -1,6 +1,6 @@
-// Recorrido del mensaje matutino de Abastín (decisión del fundador del 18-11-2026), con API, trabajador y web levantados
+// Recorrido del mensaje matutino de Abasto (decisión del fundador del 18-11-2026), con API, trabajador y web levantados
 // (`infra/local/levantar_abasto.cmd`):
-// 1. En la app (plan sin canales): la configuración ofrece solo «app»; tras la revisión, Inicio muestra «Tu mensaje de Abastín
+// 1. En la app (plan sin canales): la configuración ofrece solo «app»; tras la revisión, Inicio muestra «Tu mensaje de Abasto
 //    de hoy» con los números del motor y «Revisar y aprobar» lleva a /abastin.
 // 2. Por WhatsApp simulado (Premium): el dueño elige WhatsApp y la hora actual; a su hora el trabajador revisa y el resumen llega a
 //    /dev/whatsapp con «Revisar y aprobar». Nada sale al proveedor.
@@ -81,7 +81,7 @@ try {
   await pagina.getByRole("button", { name: "Revisar ahora" }).first().click();
   await esperarAviso("Revisé tus datos");
   await pagina.goto(`${BASE}/inicio`);
-  const tarjeta = pagina.locator("section", { has: pagina.getByRole("heading", { name: "Tu mensaje de Abastín de hoy" }) });
+  const tarjeta = pagina.locator("section", { has: pagina.getByRole("heading", { name: "Tu mensaje de Abasto de hoy" }) });
   await tarjeta.waitFor({ timeout: 30000 });
   const textoTarjeta = (await tarjeta.textContent()) ?? "";
   exigir(/Hoy conviene pedir (1 orden|\d+ órdenes)/.test(textoTarjeta) && textoTarjeta.includes("$"), `La tarjeta no trae el resumen: ${textoTarjeta}`);

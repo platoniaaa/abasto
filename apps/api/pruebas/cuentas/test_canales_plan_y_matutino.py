@@ -1,9 +1,9 @@
-"""Decisiones del fundador del 18-11-2026: canales de Abastín por plan, tope de IA desde /plataforma y mensaje matutino.
+"""Decisiones del fundador del 18-11-2026: canales de Abasto por plan, tope de IA desde /plataforma y mensaje matutino.
 
 - Gratis, prueba y «1 sucursal» aprueban solo en la app; Premium y Corporativo además por correo, WhatsApp o Teams (simulado).
   La API rechaza un canal no permitido con `FUNCION_NO_HABILITADA` y, si la empresa baja de plan, su canal vuelve a `app`.
 - El tope mensual de IA de cada plan lo cambia el fundador en `/plataforma/topes_ia` (versión nueva del plan, auditada); al
-  80 % y al 100 % avisa a los Administradores, y con el tope alcanzado Abastín no llama al modelo.
+  80 % y al 100 % avisa a los Administradores, y con el tope alcanzado Abasto no llama al modelo.
 - El mensaje matutino resume lo que conviene pedir con números del motor, por el canal elegido y en la tarjeta de Inicio.
 """
 
@@ -122,7 +122,7 @@ def test_tope_de_ia_desde_plataforma_con_permisos_y_auditoria(cuentas: Any) -> N
             e=empresa,
         )
         r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "¿Qué compro?"}, headers=cab)
-        assert r.json()["tope_alcanzado"] is True and "tope de Abastín" in r.json()["texto"]
+        assert r.json()["tope_alcanzado"] is True and "tope de Abasto" in r.json()["texto"]
         assert eco.llamadas == []
     finally:
         _put_tope(cuentas, cuerpo | {"ia_tope_mensual_usd": original, "motivo": "Vuelve"}, cab_f)
@@ -203,8 +203,8 @@ def test_mensaje_matutino_por_whatsapp_a_su_hora(cuentas: Any, whatsapp: WhatsAp
     (mensaje,) = matutinos
     assert "Hoy conviene pedir 2 órdenes" in mensaje["texto"] and mensaje["enlace"].endswith("/abastin")
     tarjeta = cuentas.cliente.get("/api/v1/abastin/matutino", headers=cab).json()
-    assert tarjeta["texto"].replace("Buenos días, soy Abastín.", "") in mensaje["texto"].replace(
-        f"Buenos días {mensaje['nombre']}, soy Abastín.", ""
+    assert tarjeta["texto"].replace("Buenos días, soy Abasto.", "") in mensaje["texto"].replace(
+        f"Buenos días {mensaje['nombre']}, soy Abasto.", ""
     )
     # Nada se aprobó ni salió al proveedor con el mensaje.
     assert (

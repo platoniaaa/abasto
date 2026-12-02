@@ -1,4 +1,4 @@
-// Solo ambiente local: la bandeja simulada de WhatsApp (05 §3.15.2). Muestra lo que Abastín le «mandó» a esta persona y deja
+// Solo ambiente local: la bandeja simulada de WhatsApp (05 §3.15.2). Muestra lo que Abasto le «mandó» a esta persona y deja
 // responder «dale» o «no», que pasa por la misma ruta y los mismos controles que el enlace real.
 // TODO(definitiva): sale cuando exista WhatsApp Business Cloud API; la respuesta llegará por el webhook firmado.
 import type { Metadata } from "next";
@@ -22,13 +22,13 @@ export default async function BandejaWhatsApp({ searchParams }: { searchParams: 
   return (
     <>
       <h1>WhatsApp y Teams simulados</h1>
-      <p className="sec"><strong>Solo ambiente local.</strong> Aquí ves los mensajes que Abastín te enviaría por WhatsApp o Teams.</p>
+      <p className="sec"><strong>Solo ambiente local.</strong> Aquí ves los mensajes que Abasto te enviaría por WhatsApp o Teams.</p>
       {error && <Aviso variante="error">{error}</Aviso>}
       {ok && <Aviso variante="exito">{ok}</Aviso>}
       <section className="tarjeta mb" aria-labelledby="t-simular">
-        <h2 id="t-simular">Escribirle a Abastín (simulado)</h2>
+        <h2 id="t-simular">Escribirle a Abasto (simulado)</h2>
         <p className="sec">
-          Como si mandaras un WhatsApp al número de Abastín desde tu celular: el mensaje de «Conectar mi WhatsApp», «salir» o «dale 12».
+          Como si mandaras un WhatsApp al número de Abasto desde tu celular: el mensaje de «Conectar mi WhatsApp», «salir» o «dale 12».
           Pasa por el mismo procesamiento que el webhook firmado de Meta.
         </p>
         <form className="form-col" action={simularMensajeWhatsapp}>
@@ -40,7 +40,7 @@ export default async function BandejaWhatsApp({ searchParams }: { searchParams: 
             <label htmlFor="sim-texto">Mensaje</label>
             <input id="sim-texto" name="texto" type="text" defaultValue={texto ?? ""} required maxLength={500} />
           </div>
-          <button className="btn" type="submit">Enviar a Abastín</button>
+          <button className="btn" type="submit">Enviar a Abasto</button>
         </form>
       </section>
       {r.datos.length === 0 && <p className="sec">Todavía no hay mensajes.</p>}

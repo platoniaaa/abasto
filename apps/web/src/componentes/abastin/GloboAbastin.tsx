@@ -11,8 +11,8 @@ export interface PropiedadesGloboAbastin {
 }
 
 /**
- * Abastín habla: su avatar y un globo con lo que dice. Es la voz del producto en los momentos de guía, de vacío y de carga;
- * no se usa de adorno. Abasto calcula y Abastín conversa: los números que diga vienen del cálculo, nunca se inventan aquí.
+ * Abasto habla: su avatar y un globo con lo que dice. Es la voz del producto en los momentos de guía, de vacío y de carga;
+ * no se usa de adorno. Abasto calcula y conversa: los números que diga vienen del cálculo, nunca se inventan aquí.
  */
 export function GloboAbastin({ titulo, children }: PropiedadesGloboAbastin) {
   return (

@@ -1,8 +1,8 @@
-"""Conversaciones de Abastín guardadas y tope de uso de IA por plan (05 RF-ABA-100; 00 §7.2 `ia_tope_mensual_usd`).
+"""Conversaciones de Abasto guardadas y tope de uso de IA por plan (05 RF-ABA-100; 00 §7.2 `ia_tope_mensual_usd`).
 
 Cada llamada al modelo queda en `consumo_ia` (solo inserción) con su costo estimado según `precio_modelo_ia`. El uso del mes es la
 suma de ese costo en el mes calendario de Santiago; si lo que más puede costar la próxima llamada no cabe en el tope del plan,
-Abastín no llama al modelo.
+Abasto no llama al modelo.
 """
 
 import hashlib
@@ -32,8 +32,8 @@ MENSAJES_DE_HISTORIA: Final = 40
 """Los últimos turnos que viajan al modelo: acota el costo de una conversación larga."""
 
 TEXTO_TOPE: Final = (
-    "A tu empresa no le queda tope de Abastín este mes para otra consulta ({usado} de {tope} USD usados). Vuelve el próximo mes o"
-    " pide el plan Premium. El resto de Abasto funciona igual."
+    "A tu empresa no le queda tope de Abasto este mes para otra consulta ({usado} de {tope} USD usados). Vuelve el próximo mes o"
+    " pide el plan Premium. El resto de la app funciona igual."
 )
 TEXTO_EN_CURSO: Final = (
     "Hay otra pregunta en curso en tu empresa y lo que queda del tope de este mes no alcanza para las dos a la vez."
@@ -41,11 +41,11 @@ TEXTO_EN_CURSO: Final = (
 )
 TEXTO_RESPONDIENDO: Final = "Todavía estoy revisando tu pregunta. Vuelve a enviarla en un momento para ver la respuesta."
 TEXTO_LARGA: Final = (
-    "Lo que queda del tope de Abastín este mes no alcanza para seguir esta consulta: es larga o revisó muchos datos."
+    "Lo que queda del tope de Abasto este mes no alcanza para seguir esta consulta: es larga o revisó muchos datos."
     " Prueba en una conversación nueva o con una pregunta más corta."
 )
 TEXTO_LARGA_NUEVA: Final = (
-    "Lo que queda del tope de Abastín este mes no alcanza para esta consulta: es larga o revisó muchos datos."
+    "Lo que queda del tope de Abasto este mes no alcanza para esta consulta: es larga o revisó muchos datos."
     " Prueba con una pregunta más corta."
 )
 
@@ -481,7 +481,7 @@ async def guardar_respuesta(
     aprobaciones: Sequence[dict[str, Any]] = (),
     propuestas_proveedor: Sequence[dict[str, Any]] = (),
 ) -> None:
-    """El mensaje de Abastín, ligado a su pregunta y al consumo de su última llamada."""
+    """El mensaje de Abasto, ligado a su pregunta y al consumo de su última llamada."""
     datos: dict[str, Any] = {"herramientas": list(herramientas_usadas), "aprobaciones": list(aprobaciones)}
     if propuestas_proveedor:
         datos["propuestas_proveedor"] = list(propuestas_proveedor)
@@ -539,8 +539,8 @@ async def _avisar_alcanzado(sesion: AsyncSession, actual: Uso) -> None:
         if (await sesion.execute(ya_avisado, {"e": EVENTO_TOPE_ALCANZADO, "p": proceso})).first() is not None:
             return
     texto = (
-        f"Abastín llegó al tope de IA de este mes ({actual.usado_usd:.2f} de {actual.tope_usd:.2f} USD): lo que queda no alcanza"
-        " para otra consulta. El resto de Abasto funciona igual."
+        f"Abasto llegó al tope de IA de este mes ({actual.usado_usd:.2f} de {actual.tope_usd:.2f} USD): lo que queda no alcanza"
+        " para otra consulta. El resto de la app funciona igual."
     )
     await emitir_evento(sesion, EVENTO_TOPE_ALCANZADO, ContenidoEvento(proceso_id=proceso, texto=texto))
 
@@ -558,13 +558,13 @@ async def avisar_cruce(sesion: AsyncSession, antes: Uso, despues: Uso) -> str | 
     if despues.alcanzado and not antes.alcanzado:
         evento, texto = (
             EVENTO_TOPE_ALCANZADO,
-            f"Abastín llegó al 100 % del tope de IA de este mes ({despues.usado_usd:.2f} de {despues.tope_usd:.2f} USD). "
+            f"Abasto llegó al 100 % del tope de IA de este mes ({despues.usado_usd:.2f} de {despues.tope_usd:.2f} USD). "
             "Hasta el próximo mes no consulta el modelo; el resto de Abasto funciona igual.",
         )
     elif despues.aviso and not antes.aviso:
         evento, texto = (
             EVENTO_TOPE_CERCANO,
-            f"Abastín ya usó el {porcentaje} % del tope de IA de este mes "
+            f"Abasto ya usó el {porcentaje} % del tope de IA de este mes "
             f"({despues.usado_usd:.2f} de {despues.tope_usd:.2f} USD).",
         )
     else:

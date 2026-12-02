@@ -54,7 +54,7 @@ def periodo_de(tarea: PeriodicTask[Any, Any, Any]) -> timedelta:
 
 
 CATALOGO: Final[tuple[TareaVigilada, ...]] = (
-    TareaVigilada(abastin.NOMBRE_TRABAJO, "Revisión diaria de Abastín", abastin.MINUTOS_ENTRE_PASADAS),
+    TareaVigilada(abastin.NOMBRE_TRABAJO, "Revisión diaria de Abasto", abastin.MINUTOS_ENTRE_PASADAS),
     TareaVigilada(agenda.NOMBRE_TRABAJO, "Recordatorios de la reunión de puesta en marcha", agenda.MINUTOS_ENTRE_PASADAS),
     TareaVigilada(conectores.NOMBRE_TRABAJO, "Sincronización de los conectores", conectores.MINUTOS_ENTRE_PASADAS),
     TareaVigilada(correos_ciclo.NOMBRE_DIARIO, "Correos programados del ciclo de la cuenta", correos_ciclo.MINUTOS_ENTRE_PASADAS),

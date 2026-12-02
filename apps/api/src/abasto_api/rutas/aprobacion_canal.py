@@ -132,7 +132,7 @@ async def entregar_avisos(solicitud: Request, avisos: tuple[aprobacion.Aviso, ..
 
 
 async def entregar_al_dueno(solicitud: Request, avisos: Sequence[AvisoDueno], empresa_id: UUID | None) -> int:
-    """Después de confirmar: los avisos de Abastín al dueño sobre sus OC, por su canal."""
+    """Después de confirmar: los avisos de Abasto al dueño sobre sus OC, por su canal."""
     if not avisos or empresa_id is None:
         return 0
     return await entrega.entregar_al_dueno(
@@ -271,7 +271,7 @@ class MatutinoSalida(BaseModel):
 
 @enrutador.get("/abastin/matutino", response_model=MatutinoSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
 async def ver_matutino(solicitud: Request) -> MatutinoSalida:
-    """La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastín (decisión del 18-11-2026)."""
+    """La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026)."""
     async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
         resumen = await matutino.armar(sesion)
         config = await aprobacion.leer(sesion)

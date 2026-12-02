@@ -30,7 +30,7 @@ export default async function TareasPanel() {
       <div className="encabezado">
         <div>
           <h1>Tareas automáticas</h1>
-          <p className="sec sin-margen">Sincronizaciones, revisiones de Abastín y correos programados. Se revisan solas cada 5 minutos.</p>
+          <p className="sec sin-margen">Sincronizaciones, revisiones de Abasto y correos programados. Se revisan solas cada 5 minutos.</p>
         </div>
       </div>
       {trabajador.activo ? (

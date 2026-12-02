@@ -54,14 +54,14 @@ services:
       - key: ABASTO_CORREO_RESPONDER_A
         value: soporte@abastoapp.cl
       - key: ABASTO_CORREO_REMITENTE_ABASTIN
-        value: "Abastín de Abasto <abastin@abastoapp.cl>"
+        value: "Abasto <abastin@abastoapp.cl>"
       - key: ABASTO_CORREO_REMITENTE_FACTURACION
         value: "Abasto <facturacion@abastoapp.cl>"
       - key: ABASTO_CORREO_PEDIDOS
         value: pedidos@abastoapp.cl
       - key: CORREO_CLAVE_TRABAJADOR
         sync: false
-      # IA de Abastín: claude o gemini (vacía = claude). ABASTO_IA_MODELO vacía = el modelo por defecto del proveedor. Hace falta
+      # IA de Abasto: claude o gemini (vacía = claude). ABASTO_IA_MODELO vacía = el modelo por defecto del proveedor. Hace falta
       # la clave del elegido (gemini además exige su modo, abajo); sin valor aquí, para que sincronizar el Blueprint no deshaga lo elegido en el panel. Antes de usar gemini con datos reales, docs/operacion/puesta-en-linea.md §9 bis.
       - key: ABASTO_IA_PROVEEDOR
         sync: false

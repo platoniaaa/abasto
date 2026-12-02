@@ -244,8 +244,8 @@ async def retirar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID, es_adm
 async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> None:
     """RF-COM-007.CA3 desde `por_aprobar`, o directa desde `borrador` (RF-COM-006.CA5).
 
-    Una propuesta de Abastín (`origen = 'abastin'`) respeta el monto máximo del dueño y deja sin efecto su enlace de aprobación
-    por cualquier camino (pantalla de OC, canal o Abastín), no solo desde el comprador digital (05 §3.15.2).
+    Una propuesta de Abasto (`origen = 'abastin'`) respeta el monto máximo del dueño y deja sin efecto su enlace de aprobación
+    por cualquier camino (pantalla de OC, canal o Abasto), no solo desde el comprador digital (05 §3.15.2).
     """
     orden = await _bloquear(sesion, orden_id)
     if orden.estado not in ("borrador", "por_aprobar"):

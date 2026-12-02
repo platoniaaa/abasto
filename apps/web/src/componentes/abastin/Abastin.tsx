@@ -11,8 +11,8 @@ export interface PropiedadesAbastin {
   alt?: string;
 }
 
-/** Abastín, el comprador digital: el carrito con forma de «a», dentro de un círculo. */
-export function Abastin({ tamano = "m", alt = "Abastín" }: PropiedadesAbastin) {
+/** Abasto, el comprador digital: el carrito con forma de «a», dentro de un círculo. */
+export function Abastin({ tamano = "m", alt = "Abasto" }: PropiedadesAbastin) {
   const lado = LADO[tamano];
   return (
     <span className={`abastin abastin--${tamano}`}>

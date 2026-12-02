@@ -34,11 +34,11 @@ _TRAS_APROBAR = {
 
 
 def texto_del_aviso(aviso: Aviso, enlace: str) -> str:
-    """Abasto calculó la OC; Abastín la trae. Lo que pasa al aprobar depende del canal del proveedor (el portal no se envía)."""
+    """El motor calcula la OC; Abasto la trae. Lo que pasa al aprobar depende del canal del proveedor (el portal no se envía)."""
     despues = _TRAS_APROBAR.get(aviso.canal_proveedor, _TRAS_APROBAR["correo"])
     return (
-        f"Hola {aviso.nombre}, soy Abastín. Abasto calculó la OC N° {aviso.numero} a {aviso.proveedor} por "
-        f"{aviso.monto_texto} y te la traigo. "
+        f"Hola {aviso.nombre}, soy Abasto. Te traigo la OC N° {aviso.numero} a {aviso.proveedor} por "
+        f"{aviso.monto_texto}. "
         f"Responde «dale» para aprobarla y {despues}, o «no» para descartarla (si lo escribes, agrega el número: "
         f"«dale {aviso.numero}» o «no {aviso.numero}»). En la app: {enlace}"
     )
@@ -79,7 +79,7 @@ async def entregar(
                     MensajeCorreo(
                         plantilla=PLANTILLA_CORREO,
                         destinatario=aviso.correo,
-                        asunto=f"Abastín: ¿apruebas la OC N° {aviso.numero} a {aviso.proveedor}?",
+                        asunto=f"Abasto: ¿apruebas la OC N° {aviso.numero} a {aviso.proveedor}?",
                         texto=texto,
                         html=(
                             f"<p>{escape(texto.rsplit(': ', 1)[0])}.</p>"
@@ -119,11 +119,11 @@ async def entregar_al_dueno(
     correo: AdaptadorCorreo | None,
     whatsapp: CanalMensajeria | None,
 ) -> int:
-    """Los avisos de Abastín al dueño sobre sus OC (proveedor confirmó, despachó, se atrasó o hay que cargar en el portal)."""
+    """Los avisos de Abasto al dueño sobre sus OC (proveedor confirmó, despachó, se atrasó o hay que cargar en el portal)."""
     salidos = 0
     for aviso in avisos:
         enlace = enlace_de_orden(web_url_base, aviso.orden_id)
-        texto = f"Hola {aviso.nombre}, soy Abastín. {aviso.texto} Ver la orden: {enlace}"
+        texto = f"Hola {aviso.nombre}, soy Abasto. {aviso.texto} Ver la orden: {enlace}"
         try:
             if aviso.canal in ("whatsapp", "teams") and whatsapp is not None:
                 await whatsapp.enviar(
@@ -157,7 +157,7 @@ async def entregar_al_dueno(
                 salidos += 1
         except Exception as error:  # noqa: BLE001 -- el aviso es un atajo: la OC muestra el estado igual
             obtener_registrador("api").error(
-                f"no salió el aviso de Abastín por {aviso.canal} ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
+                f"no salió el aviso de Abasto por {aviso.canal} ({type(error).__name__})", extra={"empresa_id": str(empresa_id)}
             )
     return salidos
 
@@ -176,7 +176,7 @@ async def entregar_matutino(
     correo: AdaptadorCorreo | None,
     whatsapp: CanalMensajeria | None,
 ) -> int:
-    """El mensaje matutino de Abastín por su canal, con el enlace para revisar y aprobar en «Abastín te trae»."""
+    """El mensaje matutino de Abasto por su canal, con el enlace para revisar y aprobar en «Abasto te trae»."""
     salidos = 0
     enlace = enlace_de_revision(web_url_base)
     for aviso in avisos:
@@ -203,7 +203,7 @@ async def entregar_matutino(
                     MensajeCorreo(
                         plantilla=PLANTILLA_MATUTINO,
                         destinatario=aviso.correo,
-                        asunto="Abastín: lo que conviene pedir hoy",
+                        asunto="Abasto: lo que conviene pedir hoy",
                         texto=texto,
                         html=f'<p>{escape(aviso.texto)}</p><p><a href="{escape(enlace)}">Revisar y aprobar</a></p>',
                         enlaces=(enlace,),

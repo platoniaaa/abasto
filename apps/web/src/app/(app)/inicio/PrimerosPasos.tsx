@@ -1,4 +1,4 @@
-// /inicio el primer día: en vez de ceros y guiones, lo que falta para ver qué comprar. Abastín saluda y dice cuántos pasos
+// /inicio el primer día: en vez de ceros y guiones, lo que falta para ver qué comprar. Abasto saluda y dice cuántos pasos
 // faltan; la lista «Deja lista tu empresa» lleva el avance. Solo usa lo que el tablero ya trae (cuántas filas hay de cada
 // planilla y si ya hay cálculo): no inventa datos.
 import "./inicio.css";
@@ -64,7 +64,7 @@ export function pasosDeInicio(t: Pick<Tablero, "datos" | "corrida">): PasoDeList
   return pasos;
 }
 
-/** El saludo de Abastín: cuántos pasos faltan, o, con las planillas listas, que solo queda calcular. */
+/** El saludo de Abasto: cuántos pasos faltan, o, con las planillas listas, que solo queda calcular. */
 export function saludo(nombre: string, pasos: PasoDeLista[], listas: boolean): { titulo: string; texto: string } {
   const hola = nombre ? `Hola, ${nombre}.` : "Hola.";
   if (listas) return { titulo: `${hola} Tus planillas están listas.`, texto: "Calcula y te muestro qué comprar esta semana." };

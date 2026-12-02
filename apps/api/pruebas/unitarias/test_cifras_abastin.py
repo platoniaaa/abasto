@@ -1,4 +1,4 @@
-"""Abasto calcula, Abastín conversa: una cifra del modelo sin respaldo en las herramientas o en la persona no le llega."""
+"""Abasto calcula y conversa: una cifra del modelo sin respaldo en las herramientas o en la persona no le llega."""
 
 from types import SimpleNamespace
 from typing import Any, cast

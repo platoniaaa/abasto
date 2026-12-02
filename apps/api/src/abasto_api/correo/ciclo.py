@@ -12,7 +12,7 @@ Las plantillas opcionales (`CATEGORIA_OPCIONAL`) respetan la preferencia de la p
 `preferencia_aviso`, leída con `app.preferencias_correo`, que la empresa del contexto limita a sus miembros) y llevan el enlace
 firmado de baja y `List-Unsubscribe`. Sin clave HMAC no se puede firmar la baja, así que un opcional no sale.
 
-Los números del correo vienen siempre del motor o de la base («Abasto calcula, Abastín conversa»): este módulo no los inventa.
+Los números del correo vienen siempre del motor o de la base («Abasto calcula y conversa»): este módulo no los inventa.
 """
 
 from collections.abc import Mapping

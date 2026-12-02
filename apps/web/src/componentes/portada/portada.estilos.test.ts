@@ -38,7 +38,7 @@ test("los tokens nuevos del rediseño se usan siempre con su valor de respaldo",
   }
 });
 
-test("la etiqueta y el globo de Abastín son las piezas compartidas: la portada no trae copias propias", () => {
+test("la etiqueta y el globo de Abasto son las piezas compartidas: la portada no trae copias propias", () => {
   expect(CSS).not.toMatch(/\.pt-etiqueta|\.pt-globo|--pt-agujero/);
   // Tampoco pisa el aspecto de las piezas: solo las ubica con sus propios contenedores.
   expect(CSS).not.toMatch(/\.etiqueta\b|\.globo-abastin|\.abastin\b/);
@@ -64,11 +64,11 @@ test("el movimiento es uno solo, el del héroe, y se apaga con movimiento reduci
   for (const cuadros of CSS.matchAll(/@keyframes [a-z-]+\s*\{([\s\S]*?\})\s*\}/g)) expect(cuadros[1]).not.toMatch(/\bto\b|100%/);
 });
 
-test("el titular del héroe cabe en dos líneas a todo ancho: sigue el ancho de su columna, con piso de 24 px para 320 px", () => {
-  // La línea más larga mide unos 10,4 em: a 8,8 cqi ocupa el 92 % de la columna. Con un piso de 28 px, a 320 px se iba a tres líneas.
+test("el titular del héroe es compacto a todo ancho: sigue el ancho de su columna, con piso de 24 px para 320 px", () => {
+  // El titular es largo: a 6,6 cqi queda en dos o tres líneas. Con un piso de 28 px, a 320 px se iba a tres líneas.
   expect(CSS).toMatch(/\.pt-heroe__texto\s*\{[^}]*container-type:\s*inline-size/);
   const tamanos = [...(CSS.match(/\.pt-heroe h1\s*\{[^}]*\}/)?.[0] ?? "").matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]);
-  expect(tamanos).toEqual(["clamp(1.5rem, 0.75rem + 3.6vw, 3.25rem)", "clamp(1.5rem, 8.8cqi, 4rem)"]);
+  expect(tamanos).toEqual(["clamp(1.5rem, 0.85rem + 2.2vw, 2.5rem)", "clamp(1.5rem, 6.6cqi, 2.85rem)"]);
 });
 
 test("el foco se ve sobre los fondos petróleo y las zonas de toque llegan a 44 px", () => {

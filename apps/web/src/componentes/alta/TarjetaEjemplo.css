@@ -71,7 +71,7 @@
   animation: tarjeta-ejemplo-llega 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-/* Las filas llegan una a una: Abastín arma el pedido. */
+/* Las filas llegan una a una: Abasto arma el pedido. */
 .tarjeta-ejemplo__fila:nth-child(1) {
   animation-delay: 0.35s;
 }

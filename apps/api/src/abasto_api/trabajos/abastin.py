@@ -1,4 +1,4 @@
-"""El trabajo `abastin.revision_diaria`: Abastín revisa cada empresa a su hora y deja sus propuestas de OC (05 RF-ABA-140).
+"""El trabajo `abastin.revision_diaria`: Abasto revisa cada empresa a su hora y deja sus propuestas de OC (05 RF-ABA-140).
 
 Corre cada `MINUTOS_ENTRE_PASADAS` minutos. En cada pasada lee, en contexto de plataforma (solo lectura), las empresas activas
 cuya hora de revisión (`empresa.abastin_revision_hora`, hora de Santiago) ya llegó y que hoy no se revisaron; a cada una la revisa

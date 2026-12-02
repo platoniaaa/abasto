@@ -52,7 +52,7 @@ export interface PropiedadesTarjetaEjemplo {
 
 /**
  * Una sugerencia de compra de ejemplo: lo que la persona va a ver cada semana, con productos de su rubro. Toda cifra que no es
- * del cliente lleva la etiqueta «Ejemplo». Es la única pieza con movimiento: las filas llegan una a una, como si Abastín
+ * del cliente lleva la etiqueta «Ejemplo». Es la única pieza con movimiento: las filas llegan una a una, como si Abasto
  * armara el pedido.
  */
 export function TarjetaEjemplo({ rubro = "ferreteria" }: PropiedadesTarjetaEjemplo) {

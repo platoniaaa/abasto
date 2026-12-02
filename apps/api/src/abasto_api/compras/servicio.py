@@ -1234,13 +1234,13 @@ async def armar_ordenes(
 
     Una sugerencia referencial (semáforo rojo o historia `sin_datos`/`rojo`, confianza T1) entra solo si su id viene en
     `provisionales_entendidas` (la persona marcó «Entiendo que es provisional»); si no, queda en `pendientes_provisional`.
-    Sin selección las referenciales nunca entran solas, y Abastín (`origen="abastin"`) nunca las marca. Si una persona elige
+    Sin selección las referenciales nunca entran solas, y Abasto (`origen="abastin"`) nunca las marca. Si una persona elige
     solo referenciales sin marcar, la respuesta es un error de validación con `MENSAJE_FALTA_PROVISIONAL`.
 
     Sin `seleccion`, toma todas las sugerencias con compra y rehace el borrador de cada par con la corrida vigente (una
     provisional que la persona ya marcó en ese borrador se conserva con la cantidad vigente). Con
     `seleccion` (ids de sugerencias), solo agrega o actualiza esas líneas en el borrador del par y deja las demás como están.
-    `origen` separa los borradores de una persona (`abasto`) de los que propone Abastín (`abastin`, 05 RF-ABA-140): cada uno
+    `origen` separa los borradores de una persona (`abasto`) de los que propone Abasto (`abastin`, 05 RF-ABA-140): cada uno
     rehace solo los suyos. Las cantidades y los costos salen siempre de `resultado_motor` y de `ajuste_manual`.
     """
     corrida = await corrida_vigente(sesion)

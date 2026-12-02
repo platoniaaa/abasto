@@ -150,7 +150,7 @@ def test_enlace_vencido_rechazado_y_monto_maximo(cuentas: Any, whatsapp: WhatsAp
     assert _responder(cuentas, cab, _token(primero)).status_code == 404
     assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=primero["orden_id"]) == "borrador"
 
-    # Con un monto máximo menor que todas las OC, Abastín no propone ninguna y no avisa.
+    # Con un monto máximo menor que todas las OC, Abasto no propone ninguna y no avisa.
     assert _config(cuentas, cab, monto_maximo_clp=1).status_code == 200
     antes = len(whatsapp.leer(empresa))
     revision = _revisar(cuentas, cab)
@@ -243,7 +243,7 @@ def test_configuracion_exige_if_match_vigente(cuentas: Any) -> None:
 
 @pytest.mark.bd
 def test_la_ruta_de_oc_respeta_el_maximo_y_quema_el_enlace_de_una_propuesta(cuentas: Any, whatsapp: WhatsAppSimulado) -> None:
-    """Aprobar una propuesta de Abastín desde la pantalla de OC no salta el monto máximo y deja el enlace del canal sin uso."""
+    """Aprobar una propuesta de Abasto desde la pantalla de OC no salta el monto máximo y deja el enlace del canal sin uso."""
     empresa, cab = _empresa(cuentas, "Canal Ruta OC", "canalruta@abasto.test")
     assert _config(cuentas, cab, canal="whatsapp").status_code == 200
     _revisar(cuentas, cab)

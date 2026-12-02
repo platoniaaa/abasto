@@ -3,7 +3,7 @@ import { llamarApi } from "../../../../lib/api";
 
 type Cuerpo = { revision?: unknown; cambios?: unknown };
 
-/** «Guardar» de la tarjeta «Esto voy a guardar» de Abastín (confianza T3): lo aprieta la persona; el origen lo fija este botón. */
+/** «Guardar» de la tarjeta «Esto voy a guardar» de Abasto (confianza T3): lo aprieta la persona; el origen lo fija este botón. */
 export async function POST(peticion: Request, { params }: { params: Promise<{ id: string }> }) {
   const rechazo = exigirOrigen(peticion);
   if (rechazo) return rechazo;

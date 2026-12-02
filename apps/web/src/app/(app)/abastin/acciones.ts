@@ -1,6 +1,6 @@
 "use server";
 
-// Las acciones de la bandeja «Abastín te trae». La API vuelve a comprobar cada permiso; aprobar pide la marca «dale», que solo
+// Las acciones de la bandeja «Abasto te trae». La API vuelve a comprobar cada permiso; aprobar pide la marca «dale», que solo
 // manda el botón que aprieta la persona (05 RF-ABA-141).
 import { redirect } from "next/navigation";
 
@@ -34,7 +34,7 @@ export async function enviarCorreo(orden: string) {
 
 export async function rechazar(orden: string, datos: FormData) {
   const r = await llamarApi(`/api/v1/abastin/propuestas/${orden}/rechazar`, { metodo: "POST", cuerpo: { motivo: String(datos.get("motivo") ?? "").trim() } });
-  volver(r, "Descartaste la propuesta. Queda en la actividad de Abastín con tu motivo.");
+  volver(r, "Descartaste la propuesta. Queda en la actividad de Abasto con tu motivo.");
 }
 
 export async function ajustarLinea(orden: string, linea: string, revision: number, datos: FormData) {
@@ -75,7 +75,7 @@ export async function enviarSeguimiento(orden: string, datos: FormData) {
 export async function fijarHora(datos: FormData) {
   const valor = String(datos.get("hora") ?? "");
   const r = await llamarApi("/api/v1/abastin/configuracion", { metodo: "POST", cuerpo: { hora: valor === "" ? null : Number(valor) } });
-  volver(r, valor === "" ? "Apagaste la revisión diaria. «Revisar ahora» sigue disponible." : `Abastín revisará tus datos cada día a las ${valor}:00.`);
+  volver(r, valor === "" ? "Apagaste la revisión diaria. «Revisar ahora» sigue disponible." : `Abasto revisará tus datos cada día a las ${valor}:00.`);
 }
 
 export async function guardarAprobacion(datos: FormData) {
@@ -96,7 +96,7 @@ export async function guardarAprobacion(datos: FormData) {
     },
     revision: Number(datos.get("revision") ?? 0),
   });
-  volver(r, "Guardé cómo apruebas las propuestas de Abastín.");
+  volver(r, "Guardé cómo apruebas las propuestas de Abasto.");
 }
 
 /** «dale» o «no» desde un enlace (correo o WhatsApp). La API exige tu sesión, tu permiso de aprobar y la misma marca que el botón. */

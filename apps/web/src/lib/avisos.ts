@@ -16,8 +16,8 @@ export type Preferencia = { evento: string; por_correo: boolean; es_obligatorio:
 const NOMBRE_EVENTO: Readonly<Record<string, string>> = {
   "oc.por_aprobar": "Una orden de compra espera tu aprobación",
   "oc.atrasada": "Una orden de compra está atrasada",
-  "ia.tope_cercano": "Abastín se acerca a su tope del mes",
-  "ia.tope_alcanzado": "Abastín llegó a su tope del mes",
+  "ia.tope_cercano": "Abasto se acerca a su tope del mes",
+  "ia.tope_alcanzado": "Abasto llegó a su tope del mes",
   "invitacion.aceptada": "Alguien aceptó tu invitación",
   "empresa.limite_alcanzado": "La empresa llegó a un límite de su plan",
   "empresa.creada": "Se creó una empresa",

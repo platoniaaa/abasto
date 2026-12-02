@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "descripcion": "Plantillas de WhatsApp de Abastín para enviar a aprobación de Meta. Las sube infra/whatsapp/registrar_plantillas.py; el código de envío usa exactamente estos nombres (apps/api/src/abasto_api/canales/plantillas.py). Los números de cada mensaje los calcula Abasto, nunca la IA.",
+  "descripcion": "Plantillas de WhatsApp de Abasto para enviar a aprobación de Meta. Las sube infra/whatsapp/registrar_plantillas.py; el código de envío usa exactamente estos nombres (apps/api/src/abasto_api/canales/plantillas.py). Los números de cada mensaje los calcula Abasto, nunca la IA.",
   "plantillas": [
     {
       "name": "abastin_aprobacion_oc",
@@ -11,7 +11,7 @@
       "components": [
         {
           "type": "BODY",
-          "text": "Hola {{1}}, soy Abastín de Abasto. Abasto calculó la OC N° {{2}} a {{3}} por {{4}} y te la traigo. ¿La apruebas? Nada sale sin tu respuesta.",
+          "text": "Hola {{1}}, soy Abasto. Te traigo la OC N° {{2}} a {{3}} por {{4}}. ¿La apruebas? Nada sale sin tu respuesta.",
           "example": { "body_text": [["Ana", "128", "Distribuidora Sur", "$245.990"]] }
         },
         { "type": "FOOTER", "text": "Para dejar de recibir estos mensajes, escribe salir." },
@@ -33,7 +33,7 @@
       "components": [
         {
           "type": "BODY",
-          "text": "Buenos días {{1}}, soy Abastín de Abasto. {{2}} Revisa y aprueba en la app ({{3}}).",
+          "text": "Buenos días {{1}}, soy Abasto. {{2}} Revisa y aprueba en la app ({{3}}).",
           "example": {
             "body_text": [
               [
@@ -56,7 +56,7 @@
       "components": [
         {
           "type": "BODY",
-          "text": "Hola {{1}}, soy Abastín de Abasto. La OC N° {{2}} a {{3}} está atrasada. Te dejé listo un correo de seguimiento para el proveedor; revísalo y envíalo desde la orden ({{4}}).",
+          "text": "Hola {{1}}, soy Abasto. La OC N° {{2}} a {{3}} está atrasada. Te dejé listo un correo de seguimiento para el proveedor; revísalo y envíalo desde la orden ({{4}}).",
           "example": { "body_text": [["Ana", "128", "Distribuidora Sur", "https://app.abasto.cl/ordenes/1"]] }
         },
         { "type": "FOOTER", "text": "Para dejar de recibir estos mensajes, escribe salir." }
@@ -71,7 +71,7 @@
       "components": [
         {
           "type": "BODY",
-          "text": "Hola {{1}}, soy Abastín de Abasto. Novedad de tu orden de compra: {{2}} Ver la orden ({{3}}).",
+          "text": "Hola {{1}}, soy Abasto. Novedad de tu orden de compra: {{2}} Ver la orden ({{3}}).",
           "example": {
             "body_text": [["Ana", "Distribuidora Sur confirmó la OC N° 128 y la despacha el jueves.", "https://app.abasto.cl/ordenes/1"]]
           }

@@ -31,7 +31,7 @@ def test_planes_sembrados(conexion_migrada) -> None:
         gratis.ia_tope_mensual_usd,
         gratis.precio_mensual_clp,
     ) == (1, 2, 5000, Decimal("5.00"), Decimal("0"))
-    # Gratis para siempre (25-11-2026): límites suaves y Abastín incluido; el envío al proveedor y los avisos externos son de
+    # Gratis para siempre (25-11-2026): límites suaves y Abasto incluido; el envío al proveedor y los avisos externos son de
     # Premium.
     assert (gratis.limite_proveedores, gratis.limite_cargas_mes, gratis.limite_mensajes_abastin_mes, gratis.historial_meses) == (
         10,

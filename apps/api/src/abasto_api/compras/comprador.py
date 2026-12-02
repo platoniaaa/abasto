@@ -1,4 +1,4 @@
-"""El comprador digital: Abastín revisa los datos, arma órdenes y las envía con aprobación (05 §3.15, etapa 2 de autonomía).
+"""El comprador digital: Abasto revisa los datos, arma órdenes y las envía con aprobación (05 §3.15, etapa 2 de autonomía).
 
 Decisión del fundador del 13-11-2026. Dos reglas no se negocian:
 
@@ -35,7 +35,7 @@ ESTADOS_PROPUESTA: Final = ("borrador", "por_aprobar")
 ESTADOS_BANDEJA: Final = (*ESTADOS_PROPUESTA, "aprobada")
 """La bandeja muestra también las aprobadas que todavía no salen (falta el correo del proveedor o el envío falló)."""
 ESTADOS_RESERVAN: Final = ("borrador", "por_aprobar", "aprobada")
-"""Una OC en estos estados ya tiene el producto pedido aunque no sea tránsito: Abastín no lo vuelve a proponer."""
+"""Una OC en estos estados ya tiene el producto pedido aunque no sea tránsito: Abasto no lo vuelve a proponer."""
 NIVEL_SERVICIO_DEFECTO: Final = 0.95
 MOTIVO_SIN_COMPRA: Final = "Abasto ya no la calcula: el cálculo de hoy no pide comprar estos productos."
 
@@ -93,10 +93,10 @@ _RESERVADOS = text(
 
 
 async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
-    """La revisión de Abastín: calcula con los datos vigentes, marca atrasos y rehace sus borradores (05 RF-ABA-140).
+    """La revisión de Abasto: calcula con los datos vigentes, marca atrasos y rehace sus borradores (05 RF-ABA-140).
 
     Los productos que ya están en una OC de una persona, en una OC que espera aprobación o en una aprobada no se vuelven a
-    proponer (lo enviado ya cuenta como tránsito en el motor). Los borradores de Abastín que el cálculo de hoy deja sin compra
+    proponer (lo enviado ya cuenta como tránsito en el motor). Los borradores de Abasto que el cálculo de hoy deja sin compra
     se anulan con su motivo.
     """
     from abasto_api.compras import seguimiento  # evita el ciclo comprador ↔ seguimiento
@@ -127,7 +127,7 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
             {"ids": [str(x) for x in propias]},
         )
     seleccion = [f.id for f in await sesion.execute(_RESERVADOS, {"corrida": corrida_id, "reservan": list(ESTADOS_RESERVAN)})]
-    # Abastín nunca marca «Entiendo que es provisional»: las referenciales quedan para que la persona decida.
+    # Abasto nunca marca «Entiendo que es provisional»: las referenciales quedan para que la persona decida.
     armadas = (await servicio.armar_ordenes(sesion, seleccion, origen=ORIGEN_ABASTIN)).ordenes if seleccion else []
     for orden_id in propias:
         if orden_id not in armadas:
@@ -142,9 +142,9 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
 
 
 async def _avisar_propuestas(sesion: AsyncSession, armadas: Sequence[UUID]) -> None:
-    """Aviso «orden lista para aprobar» (con push a quien lo activó, proto/pwa) por cada propuesta nueva de Abastín.
+    """Aviso «orden lista para aprobar» (con push a quien lo activó, proto/pwa) por cada propuesta nueva de Abasto.
 
-    Solo las nuevas: un borrador que Abastín rehace no vuelve a avisar. Usa el mismo `proceso_id` que
+    Solo las nuevas: un borrador que Abasto rehace no vuelve a avisar. Usa el mismo `proceso_id` que
     `ordenes.pedir_aprobacion`, así mandarla a aprobación a mano después no duplica el aviso. Quien pidió la revisión a
     mano no se avisa a sí mismo (lo quita `resolver_destinatarios`); en la revisión diaria del trabajador avisa a todos.
     """
@@ -160,7 +160,7 @@ async def _avisar_propuestas(sesion: AsyncSession, armadas: Sequence[UUID]) -> N
             "oc.por_aprobar",
             ContenidoEvento(
                 proceso_id=f"oc.por_aprobar:{propuesta.id}",
-                texto=f"Abastín dejó la OC N° {propuesta.numero} lista para tu aprobación.",
+                texto=f"Abasto dejó la OC N° {propuesta.numero} lista para tu aprobación.",
                 entidad="orden_compra",
                 entidad_id=propuesta.id,
             ),
@@ -243,7 +243,7 @@ _LINEAS = text(
 
 
 async def propuestas(sesion: AsyncSession, orden_id: UUID | None = None) -> list[Propuesta]:
-    """Las OC que propuso Abastín y siguen esperando a una persona, con la explicación del motor de cada línea."""
+    """Las OC que propuso Abasto y siguen esperando a una persona, con la explicación del motor de cada línea."""
     filas = (await sesion.execute(_PROPUESTAS, {"estados": list(ESTADOS_BANDEJA), "id": orden_id})).all()
     lista = {f.id: Propuesta(**f._mapping) for f in filas}
     if not lista:
@@ -295,7 +295,7 @@ EstadoEnvio = Literal[
     "sin_envio_en_plan", "correo_pausado",
 ]  # fmt: skip
 """`en_cola`: el correo va al trabajador. `whatsapp` y `portal`: sigue la ruta. `falta_*`: falta el dato. `sin_envio_en_plan`:
-el plan gratis no tiene que Abastín envíe el pedido; la OC queda aprobada y la persona la envía desde Órdenes.
+el plan gratis no tiene que Abasto envíe el pedido; la OC queda aprobada y la persona la envía desde Órdenes.
 `correo_pausado`: el envío de OC por correo de la empresa está pausado por rebotes o quejas (04 RF-COM-024.CA5); la OC queda
 aprobada y no se encola nada."""
 
@@ -368,7 +368,7 @@ async def preparar_envio(sesion: AsyncSession, orden_id: UUID) -> Envio:
 
 
 async def rechazar(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
-    """La persona descarta la propuesta: la OC queda anulada con su motivo, que Abastín muestra en la actividad."""
+    """La persona descarta la propuesta: la OC queda anulada con su motivo, que Abasto muestra en la actividad."""
     await _propuesta_bloqueada(sesion, orden_id)
     await quemar_enlace(sesion, orden_id)
     await ordenes.anular(sesion, orden_id, motivo)
@@ -463,7 +463,7 @@ _RECIENTES = text(
 
 
 async def actividad(sesion: AsyncSession, desde: datetime) -> tuple[Any, Sequence[Any]]:
-    """Qué propuso Abastín, qué se aprobó y envió, y cuánto suman las enviadas (05 RF-ABA-144)."""
+    """Qué propuso Abasto, qué se aprobó y envió, y cuánto suman las enviadas (05 RF-ABA-144)."""
     totales = (await sesion.execute(_ACTIVIDAD, {"desde": desde})).one()
     recientes = (await sesion.execute(_RECIENTES, {"desde": desde, "sin_compra": MOTIVO_SIN_COMPRA})).all()
     return totales, recientes

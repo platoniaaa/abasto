@@ -1,4 +1,4 @@
-"""Abastín con Gemini contra un transporte HTTP falso, la elección del proveedor y los precios. Nunca sale de este
+"""Abasto con Gemini contra un transporte HTTP falso, la elección del proveedor y los precios. Nunca sale de este
 equipo."""
 
 import asyncio

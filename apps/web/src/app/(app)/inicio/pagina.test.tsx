@@ -14,7 +14,7 @@ vi.mock("../../../lib/rol", async () => {
 });
 vi.mock("../../../lib/ayuda", () => ({ enlaceWhatsApp: (mensaje?: string) => `https://wa.me/56900000000?text=${encodeURIComponent(mensaje ?? "")}` }));
 vi.mock("../acciones", () => ({ calcular: vi.fn() }));
-// Las tarjetas de Abastín piden sus propios datos: aquí se prueba el tablero.
+// Las tarjetas de Abasto piden sus propios datos: aquí se prueba el tablero.
 vi.mock("../abastin/Matutino", () => ({ MensajeMatutino: () => null }));
 vi.mock("../abastin/Resumen", () => ({ AbastinPropone: () => null }));
 vi.mock("../abastin/PasoWhatsapp", () => ({ PasoWhatsapp: () => null }));
@@ -63,7 +63,7 @@ beforeEach(() => {
 });
 
 describe("Inicio el primer día", () => {
-  it("en vez de ceros y guiones, Abastín saluda y está la lista de pasos con su avance", async () => {
+  it("en vez de ceros y guiones, Abasto saluda y está la lista de pasos con su avance", async () => {
     const { html, doc } = await dibujar(VACIO);
     expect(doc.querySelector(".globo-abastin__titulo")?.textContent).toBe("Hola, Juan. Te faltan 2 pasos para ver qué comprar esta semana.");
     expect(doc.querySelector(".globo-abastin")?.textContent).toContain("Sube tus planillas y calculo tus compras.");

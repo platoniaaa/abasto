@@ -1,4 +1,4 @@
-"""El turno de Abastín bajo falla: lo pagado siempre se anota, el tope se mira antes de cada vuelta y hay límites y plazo."""
+"""El turno de Abasto bajo falla: lo pagado siempre se anota, el tope se mira antes de cada vuelta y hay límites y plazo."""
 
 import asyncio
 import json

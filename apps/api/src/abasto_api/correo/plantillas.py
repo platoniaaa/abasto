@@ -219,7 +219,7 @@ def _todas() -> dict[str, Plantilla]:
             "Confirma tu correo: así entras a Abasto",
             ("nombre", "enlace", "vigencia"),
             "Hola {nombre}:\n\nTu cuenta en Abasto está casi lista. Confirma tu correo y entras directo a registrar tu negocio; "
-            "con tus planillas, Abastín, tu comprador digital, te muestra qué comprar.\n\n"
+            "con tus planillas Abasto te muestra qué comprar.\n\n"
             "Confirma tu correo abriendo este enlace:\n{enlace}\n\n"
             "El enlace vence en {vigencia}.\n\n"
             "Si no creaste una cuenta en Abasto, puedes ignorar este correo.\n\nEquipo Abasto\n",
@@ -227,7 +227,7 @@ def _todas() -> dict[str, Plantilla]:
             [
                 "Hola {nombre}:",
                 "Tu cuenta en Abasto está casi lista. Confirma tu correo y entras directo a registrar tu negocio; con tus "
-                "planillas, Abastín, tu comprador digital, te muestra qué comprar.",
+                "planillas Abasto te muestra qué comprar.",
                 "El enlace vence en {vigencia}.",
             ],
             ("Confirmar mi correo", "enlace"),
@@ -506,12 +506,12 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
             "bienvenida_gratis",
             "Bienvenido a Abasto",
             ("nombre", "empresa", "enlace"),
-            "Hola {nombre}:\n\nTu cuenta gratis ya está lista, sin fecha de término. Sube tus ventas y Abastín te ayuda con el "
+            "Hola {nombre}:\n\nTu cuenta gratis ya está lista, sin fecha de término. Sube tus ventas y Abasto te ayuda con el "
             "primer pedido.\n\nEmpresa: {empresa}\n\nEntra aquí: {enlace}" + firma,
             "Bienvenido a Abasto",
             [
                 "Hola {nombre}:",
-                "Tu cuenta gratis ya está lista, sin fecha de término. Sube tus ventas y Abastín te ayuda con el primer pedido.",
+                "Tu cuenta gratis ya está lista, sin fecha de término. Sube tus ventas y Abasto te ayuda con el primer pedido.",
                 "Empresa: {empresa}",
             ],
             ("Entrar a Abasto", "enlace"),
@@ -523,13 +523,13 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
             "Bienvenido a Abasto: tu prueba gratis de 30 días ya empezó",
             ("nombre", "empresa", "vence", "enlace"),
             "Hola {nombre}:\n\nTu prueba gratis de Abasto para {empresa} ya está activa y dura hasta el {vence}.\n\n"
-            "Para partir, sube tus ventas y tu stock: con eso Abasto calcula qué comprar y Abastín te lo cuenta cada mañana.\n\n"
+            "Para partir, sube tus ventas y tu stock: con eso Abasto calcula qué comprar y te lo cuenta cada mañana.\n\n"
             "Entra aquí: {enlace}" + firma,
             "Tu prueba gratis ya empezó",
             [
                 "Hola {nombre}:",
                 "Tu prueba gratis de Abasto para {empresa} ya está activa y dura hasta el {vence}.",
-                "Para partir, sube tus ventas y tu stock: con eso Abasto calcula qué comprar y Abastín te lo cuenta cada mañana.",
+                "Para partir, sube tus ventas y tu stock: con eso Abasto calcula qué comprar y te lo cuenta cada mañana.",
             ],
             ("Entrar a Abasto", "enlace"),
             vista_previa="Tienes 30 días para probar Abasto con tus propios datos.",
@@ -682,11 +682,11 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
         ),
         _plantilla(
             "resumen_matutino",
-            "Abastín: tu resumen del {fecha} en {empresa}",
+            "Abasto: tu resumen del {fecha} en {empresa}",
             ("nombre", "empresa", "fecha", "por_aprobar", "quiebres", "entregas_hoy", "enlace", "enlace_baja"),
             "Buenos días, {nombre}. Te cuento cómo amaneció {empresa} este {fecha}:\n\n"
             "- Órdenes por aprobar: {por_aprobar}\n- Productos en quiebre o por quebrar: {quiebres}\n"
-            "- Entregas esperadas hoy: {entregas_hoy}\n\nVer el detalle: {enlace}\n\nAbastín, de Abasto\n",
+            "- Entregas esperadas hoy: {entregas_hoy}\n\nVer el detalle: {enlace}\n\nAbasto\n",
             "Buenos días, {nombre}",
             [
                 "Te cuento cómo amaneció {empresa}:",
@@ -717,12 +717,12 @@ def _plantillas_del_ciclo_de_vida() -> list[Plantilla]:
             "Se vinculó tu {canal} a Abasto",
             ("nombre", "canal", "destino", "fecha", "enlace_seguridad"),
             "Hola {nombre}:\n\nEl {fecha} se vinculó {canal} ({destino}) a tu cuenta de Abasto. "
-            "Desde ahora Abastín puede escribirte por ahí.\n\n"
+            "Desde ahora te podemos escribir por ahí.\n\n"
             "Si no fuiste tú, desvincúlalo y cambia tu contraseña aquí: {enlace_seguridad}" + firma,
             "Se vinculó tu {canal}",
             [
                 "Hola {nombre}:",
-                "El {fecha} se vinculó {canal} ({destino}) a tu cuenta de Abasto. Desde ahora Abastín puede escribirte por ahí.",
+                "El {fecha} se vinculó {canal} ({destino}) a tu cuenta de Abasto. Desde ahora te podemos escribir por ahí.",
                 "Si no fuiste tú, desvincúlalo y cambia tu contraseña.",
             ],
             ("Revisar mi seguridad", "enlace_seguridad"),
@@ -788,7 +788,7 @@ CATEGORIA_OPCIONAL: Mapping[str, str] = {
 esenciales y siempre llegan. Los avisos del catálogo (`aviso`) ya tienen su preferencia por evento."""
 
 CATEGORIAS: Mapping[str, str] = {
-    "resumen_matutino": "Resumen matutino de Abastín",
+    "resumen_matutino": "Resumen matutino de Abasto",
     "datos_sin_actualizar": "Aviso de datos sin actualizar",
     "renovacion": "Aviso de renovación anual",
 }

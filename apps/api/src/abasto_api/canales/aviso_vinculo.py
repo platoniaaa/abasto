@@ -1,8 +1,8 @@
-"""El correo `canal_vinculado`: la persona vinculó su WhatsApp o su Teams para los avisos de Abastín (B10 y proto/correos).
+"""El correo `canal_vinculado`: la persona vinculó su WhatsApp o su Teams para los avisos de Abasto (B10 y proto/correos).
 
 Sale con la plantilla base común (`correo.plantillas`), es esencial (sin baja) y lo disparan las vinculaciones reales de
 `canales.personas`: el código de WhatsApp confirmado en la app (`POST /abastin/mis_canales/whatsapp/confirmar`) y el código de
-Teams que la persona le escribe al bot (`canales.entrante`). Si no fue ella, lo ve y quita el canal en Abastín > Mis canales
+Teams que la persona le escribe al bot (`canales.entrante`). Si no fue ella, lo ve y quita el canal en Abasto > Mis canales
 (revisión de seguridad A1). El destino va enmascarado; nunca el número completo. Un correo que no sale no deshace el vínculo:
 ya quedó auditado (`canal_persona.verificado`) y el error va al registro solo con su tipo (06 RF-API-021.CA6).
 """

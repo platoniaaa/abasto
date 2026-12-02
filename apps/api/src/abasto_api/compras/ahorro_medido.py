@@ -26,7 +26,7 @@ from abasto_motor.arbol import configuracion_desde
 _FECHA_OC: Final = "(coalesce(o.aprobada_en, o.enviada_en, o.creado_en) AT TIME ZONE 'America/Santiago')::date"
 """El día en que la persona aprobó (o envió) la OC; sin esas marcas, el de creación."""
 _CONFIRMADA: Final = "o.estado NOT IN ('borrador', 'por_aprobar', 'anulada')"
-"""Solo cuenta como uso una OC que la persona aprobó o envió: un borrador que Abastín armó solo (revisión automática) o uno
+"""Solo cuenta como uso una OC que la persona aprobó o envió: un borrador que Abasto armó solo (revisión automática) o uno
 que nadie aprobó todavía no es uso real, no corta la línea base ni suma horas ahorradas."""
 
 _INICIO: Final = text(
@@ -164,7 +164,7 @@ async def medir(sesion: AsyncSession) -> tuple[Eleccion, AhorroMedido | None]:
 
 
 def salida(e: Eleccion, m: AhorroMedido | None) -> dict[str, Any]:
-    """Lo medido listo para la pantalla y para Abastín. Sin medición, el estado y su texto, sin ningún número."""
+    """Lo medido listo para la pantalla y para Abasto. Sin medición, el estado y su texto, sin ningún número."""
     estado = e.estado if m is None else m.estado
     return {
         "estado": estado,

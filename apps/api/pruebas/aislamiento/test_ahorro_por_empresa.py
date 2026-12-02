@@ -1,7 +1,7 @@
 """Lo que habrías ahorrado (T6 de confianza) solo cuenta lo de la empresa del contexto y no escribe.
 
 A tiene un producto con 10 meses de ventas, fotos de los últimos 3 meses y una OC armada hoy; B no tiene nada. En el contexto de
-B no aparece la simulación ni la OC de A (aunque la de A ya esté en caché), y la herramienta de Abastín corre en solo lectura.
+B no aparece la simulación ni la OC de A (aunque la de A ya esté en caché), y la herramienta de Abasto corre en solo lectura.
 """
 
 from typing import Any

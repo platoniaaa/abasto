@@ -101,7 +101,7 @@ export default async function PreciosPanel({ searchParams }: { searchParams: Pro
       </form>
       <section className="tarjeta mt" aria-labelledby="t-topes">
         <h2 id="t-topes">Tope mensual de gasto de IA por plan (USD)</h2>
-        <p className="sec">Al 80 % y al 100 % se avisa a los Administradores de la empresa; con el tope alcanzado Abastín no consulta el modelo hasta el mes siguiente.</p>
+        <p className="sec">Al 80 % y al 100 % se avisa a los Administradores de la empresa; con el tope alcanzado Abasto no consulta el modelo hasta el mes siguiente.</p>
         {rt.ok &&
           rt.datos.map((t) => (
             <form key={t.codigo} className="form-grid mb" action={guardarTopeIa.bind(null, t.codigo, t.revision)} aria-label={`Tope de IA de ${t.nombre}`}>

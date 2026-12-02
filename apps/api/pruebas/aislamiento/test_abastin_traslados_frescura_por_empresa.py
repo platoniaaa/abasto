@@ -1,4 +1,4 @@
-"""Lo que Abastín lee de traslados y de la fecha de los datos (05 L01, L15; RF-ABA-060) es solo de la empresa y las sucursales
+"""Lo que Abasto lee de traslados y de la fecha de los datos (05 L01, L15; RF-ABA-060) es solo de la empresa y las sucursales
 del contexto.
 
 A tiene la red de sucursales del plan, tres sucursales y dos traslados en borrador: uno de la principal a la norte y otro de

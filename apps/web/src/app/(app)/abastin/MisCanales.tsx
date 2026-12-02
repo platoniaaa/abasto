@@ -1,4 +1,4 @@
-// Dónde le llegan a esta persona los avisos de Abastín (B10): su WhatsApp verificado y su conversación de Teams. Cada persona
+// Dónde le llegan a esta persona los avisos de Abasto (B10): su WhatsApp verificado y su conversación de Teams. Cada persona
 // configura los suyos; nadie de la empresa ve ni cambia el número de otra.
 import { llamarApi } from "../../../lib/api";
 
@@ -20,12 +20,12 @@ export async function MisCanales() {
   if (!r.ok) return null;
   return (
     <section className="tarjeta mt" id="mis-canales" aria-labelledby="t-mis-canales">
-      <h2 id="t-mis-canales">Dónde te llegan los avisos de Abastín</h2>
+      <h2 id="t-mis-canales">Dónde te llegan los avisos de Abasto</h2>
       <p className="sec">
         Si el dueño elige WhatsApp o Teams, los avisos salen a tu número o a tu conversación verificados. Sin verificar, quedan en
         la bandeja de la app.{" "}
         {r.datos.whatsapp_disponible
-          ? "Con «Conectar mi WhatsApp» no escribes nada: se abre WhatsApp con un mensaje listo y solo lo envías. Para desconectar, escribe «salir» a Abastín."
+          ? "Con «Conectar mi WhatsApp» no escribes nada: se abre WhatsApp con un mensaje listo y solo lo envías. Para desconectar, escribe «salir» a Abasto."
           : !r.datos.plan_con_whatsapp && "WhatsApp es parte de los planes Premium y Corporativo."}
       </p>
       <FormCanales canales={r.datos.canales} simulado={r.datos.simulado} conUnToque={r.datos.whatsapp_disponible} porConfirmar={r.datos.whatsapp_por_confirmar ?? null} />

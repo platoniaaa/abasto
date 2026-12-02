@@ -53,7 +53,7 @@ class ClaveFuncion(StrEnum):
     COBRO_EN_LINEA = "cobro_en_linea"
     PORTAL_B2B = "portal_b2b"
     ENVIO_PEDIDOS_PROVEEDOR = "envio_pedidos_proveedor"
-    """Abastín envía o carga el pedido al proveedor por la persona (Premium; T2 de confianza, 25-11-2026)."""
+    """Abasto envía o carga el pedido al proveedor por la persona (Premium; T2 de confianza, 25-11-2026)."""
     AVISOS_EXTERNOS = "avisos_externos"
     """Los avisos no obligatorios salen también por correo y WhatsApp (Premium); en Gratis quedan en la bandeja."""
 
@@ -94,7 +94,7 @@ CLAVES_QUE_SE_AVISAN: Final[frozenset[ClaveLimite]] = frozenset(
         ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES,
     }
 )
-"""Los límites que, alcanzados, dejan algo en pausa y por eso se avisan (franja de la web, Abastín y el resumen del fundador).
+"""Los límites que, alcanzados, dejan algo en pausa y por eso se avisan (franja de la web, Abasto y el resumen del fundador).
 Sucursales y usuarios llenos son lo normal en Gratis (se detiene solo al agregar) y el historial se alcanza solo con el tiempo."""
 
 TEXTO_LIMITE_ALCANZADO: Final = "Tu empresa llegó al límite de {recurso} de su plan: {uso} de {limite}."
@@ -105,7 +105,7 @@ RECURSO: Final[Mapping[ClaveLimite, tuple[str, str]]] = MappingProxyType(
         ClaveLimite.LIMITE_PRODUCTOS: ("producto", "productos"),
         ClaveLimite.LIMITE_PROVEEDORES: ("proveedor", "proveedores"),
         ClaveLimite.LIMITE_CARGAS_MES: ("carga de Excel del mes", "cargas de Excel del mes"),
-        ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES: ("mensaje con Abastín del mes", "mensajes con Abastín del mes"),
+        ClaveLimite.LIMITE_MENSAJES_ABASTIN_MES: ("mensaje con Abasto del mes", "mensajes con Abasto del mes"),
         ClaveLimite.HISTORIAL_MESES: ("mes de historial", "meses de historial"),
     }
 )

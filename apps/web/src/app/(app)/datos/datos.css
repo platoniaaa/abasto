@@ -12,7 +12,7 @@
   margin-bottom: 0;
 }
 
-/* El ejemplo: papel más oscuro que el fondo, sin borde ni sombra, con Abastín al lado. No es una tarjeta más. */
+/* El ejemplo: papel más oscuro que el fondo, sin borde ni sombra, con Abasto al lado. No es una tarjeta más. */
 .datos-ejemplo {
   display: flex;
   align-items: flex-start;

@@ -1,7 +1,7 @@
 // Recorrido de «Conectar mi WhatsApp» con un toque (B10, decisión del fundador del 20-11-2026), con API, trabajador y web
 // levantados y WhatsApp simulado (nada sale a Meta): el dueño en Premium pide el enlace wa.me (con su QR) → lo «envía» desde la
 // bandeja simulada /dev/whatsapp con un número → queda pendiente y la app pregunta «¿Este es tu número? +56 9 **** 0003»
-// (revisión de seguridad del 21-11-2026) → «Sí, es mi número» lo verifica, le llega la bienvenida de Abastín y el correo
+// (revisión de seguridad del 21-11-2026) → «Sí, es mi número» lo verifica, le llega la bienvenida de Abasto y el correo
 // «Se vinculó tu WhatsApp» → el mismo mensaje ya no sirve → ve su equipo en WhatsApp → «salir» lo desconecta → el
 // recordatorio suave de Inicio se puede esconder → «No, no fui yo» descarta un número y avisa por correo → el panel del fundador cuenta las personas conectadas sin mostrar números.
 // Uso: CANAL=msedge BASE=http://localhost:3050 node pruebas_e2e/recorrido_conectar_whatsapp.mjs
@@ -60,13 +60,13 @@ const aviso = (t) => pagina.locator(".aviso.exito, .aviso.error, .aviso--exito, 
 const simular = async (texto) => {
   await pagina.goto(`${BASE}/dev/whatsapp?texto=${encodeURIComponent(texto)}`);
   await pagina.fill("#sim-numero", NUMERO);
-  await pagina.getByRole("button", { name: "Enviar a Abastín" }).click();
-  await aviso("Abastín recibió tu mensaje");
+  await pagina.getByRole("button", { name: "Enviar a Abasto" }).click();
+  await aviso("Abasto recibió tu mensaje");
   return (await pagina.locator(".aviso").first().textContent()) ?? "";
 };
 
 const mascara = `+56 9 **** ${NUMERO.slice(-4)}`;
-/** En Abastín: la pregunta «¿Este es tu número?» con el número enmascarado, y la respuesta. */
+/** En Abasto: la pregunta «¿Este es tu número?» con el número enmascarado, y la respuesta. */
 const responder = async (boton, esperado) => {
   await pagina.goto(`${BASE}/abastin#mis-canales`);
   const numero = pagina.locator("#cw-por-confirmar");
@@ -110,7 +110,7 @@ try {
 
   // 3. La persona lo envía (bandeja simulada = webhook de Meta): queda pendiente hasta confirmarlo en la app.
   const asuntosAntes = asuntosDelBuzon().length;
-  exigir((await simular(textoEnlace)).includes("Abastín recibió tu mensaje."), "El mensaje del enlace no se aplicó");
+  exigir((await simular(textoEnlace)).includes("Abasto recibió tu mensaje."), "El mensaje del enlace no se aplicó");
   exigir(verificados() === "0", "El número quedó verificado sin confirmar en la app");
   await pagina.locator("li.tarjeta", { hasText: "confirma que este es tu número" }).first().waitFor({ timeout: 30000 });
   await pagina.goto(`${BASE}/abastin#mis-canales`);
@@ -142,7 +142,7 @@ try {
   await foto("04-verificado-y-equipo");
   await pagina.goto(`${BASE}/configuracion`);
   await pagina.getByText("Tu WhatsApp está conectado").first().waitFor({ timeout: 30000 });
-  paso("Abastín, el equipo y Configuración muestran el WhatsApp conectado (sin el número)");
+  paso("Abasto, el equipo y Configuración muestran el WhatsApp conectado (sin el número)");
 
   // 6. «salir» desde el número lo desconecta.
   await simular("salir");
@@ -180,7 +180,7 @@ try {
   await pagina.getByRole("button", { name: "Entrar a Panel del fundador" }).click();
   await pagina.waitForURL("**/plataforma**");
   await pagina.goto(`${BASE}/plataforma/whatsapp`);
-  await pagina.getByRole("heading", { name: "WhatsApp de Abastín" }).waitFor({ timeout: 30000 });
+  await pagina.getByRole("heading", { name: "WhatsApp de Abasto" }).waitFor({ timeout: 30000 });
   const fila = pagina.locator("tr", { hasText: EMPRESA });
   exigir(((await fila.textContent()) ?? "").trim().endsWith("1"), `La empresa no cuenta 1 persona conectada: ${await fila.textContent()}`);
   exigir(!((await pagina.textContent("main")) ?? "").includes("70000003"), "El panel muestra un número de cliente");

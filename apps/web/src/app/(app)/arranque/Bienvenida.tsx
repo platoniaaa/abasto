@@ -21,7 +21,7 @@ type Props = {
 };
 
 /**
- * El último paso del alta: Abastín confirma que la empresa quedó creada y hace la única pregunta que cambia el cálculo. Con
+ * El último paso del alta: Abasto confirma que la empresa quedó creada y hace la única pregunta que cambia el cálculo. Con
  * «Ir a mi Inicio» se guarda (o no, con «No lo sé todavía»), el arranque queda completado y la persona llega a su Inicio.
  */
 export function Bienvenida({ empresa, dolor, pedirRubro = false, accion }: Props) {

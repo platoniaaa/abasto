@@ -75,10 +75,10 @@ beforeEach(() => {
 });
 
 describe("/crear-empresa", () => {
-  it("quien no tiene empresa la registra en una pantalla: Abastín saluda, gratis para siempre y con las salidas al pie", async () => {
+  it("quien no tiene empresa la registra en una pantalla: Abasto saluda, gratis para siempre y con las salidas al pie", async () => {
     const html = renderToStaticMarkup(await pagina());
     expect(html).toContain("Hola, Ana.");
-    expect(html).toContain("Soy Abastín, tu comprador digital. Cuéntame de tu negocio");
+    expect(html).toContain("Soy Abasto. Cuéntame de tu negocio");
     expect(html).toContain("Registra tu empresa");
     expect(html).toContain("Crear mi empresa");
     expect(html).toContain("Tu cuenta es gratis para siempre.");

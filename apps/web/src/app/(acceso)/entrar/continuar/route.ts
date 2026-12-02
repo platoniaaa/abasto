@@ -1,6 +1,6 @@
 // Adonde vuelve Better Auth tras entrar con Google o Microsoft, y el enlace del correo de verificación: términos pendientes primero
 // (/aceptar-terminos), después la invitación abierta (si es de la persona) o el mismo camino que el ingreso con contraseña (registrar
-// empresa, arranque con Abastín, inicio).
+// empresa, arranque con Abasto, inicio).
 //
 // Con `?verificado=1` viene del enlace del correo: Better Auth ya confirmó el correo y abrió la sesión (autoSignInAfterVerification),
 // así que la persona sigue de largo, en el navegador que abra el enlace, sea cual sea (quien reciba el enlace reenviado también

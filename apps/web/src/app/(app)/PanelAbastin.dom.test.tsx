@@ -121,7 +121,7 @@ const RESPONDIENDO = { respondiendo: true, sin_cupo: "en_curso", texto: "Sigo co
 test("si el servidor corta o la pregunta sigue en curso, el panel espera con el mismo id hasta la respuesta", async () => {
   abrir();
   const { llamado, ids } = await conEspera([null, RESPONDIENDO, { texto: "Compra 24." }]);
-  expect(contenedor.textContent).toContain("Abastín está revisando");
+  expect(contenedor.textContent).toContain("Abasto está revisando");
   await act(async () => vi.advanceTimersByTimeAsync(60_000));
   expect(contenedor.textContent).toContain("Compra 24.");
   expect(llamado).toHaveBeenCalledTimes(3);
@@ -148,7 +148,7 @@ test("al empezar otra conversación deja de esperar la anterior", async () => {
   await act(async () => vi.advanceTimersByTimeAsync(600_000));
   expect(llamado).not.toHaveBeenCalled();
   expect(contenedor.textContent).not.toContain("Compra 24.");
-  expect(contenedor.textContent).not.toContain("Abastín está revisando");
+  expect(contenedor.textContent).not.toContain("Abasto está revisando");
 });
 
 test("larga en una conversación nueva: no propone otra igual", async () => {
@@ -170,12 +170,12 @@ test("la conversación nueva que se propone lleva otro id", async () => {
   expect(nueva.mensaje_cliente_id).not.toBe(larga.mensaje_cliente_id);
 });
 
-const TOPE_API = "A tu empresa no le queda tope de Abastín este mes para otra consulta (2.00 de 2.00 USD usados).";
+const TOPE_API = "A tu empresa no le queda tope de Abasto este mes para otra consulta (2.00 de 2.00 USD usados).";
 
 test("tope del mes: bloquea y lo dice en simple, sin dólares", async () => {
   abrir();
   await preguntar({ tope_alcanzado: true, texto: TOPE_API, uso: { ...USO, alcanzado: true } });
-  expect(contenedor.textContent).toContain("Abastín ya respondió todas las consultas de este mes. Vuelve el día 1 para seguir conversando.");
+  expect(contenedor.textContent).toContain("Abasto ya respondió todas las consultas de este mes. Vuelve el día 1 para seguir conversando.");
   expect(contenedor.textContent).not.toContain("USD");
   expect(contenedor.textContent).not.toContain("pasa a Premium");
   expect(campo().disabled).toBe(true);
@@ -185,13 +185,13 @@ test("tope del mes: bloquea y lo dice en simple, sin dólares", async () => {
 test("tope del mes en Gratis: ofrece Premium con el enlace a los planes", async () => {
   abrir({ enviaPedidos: false });
   await preguntar({ tope_alcanzado: true, texto: TOPE_API, uso: { ...USO, alcanzado: true } });
-  expect(contenedor.textContent).toContain("Abastín ya respondió todas las consultas de este mes. Vuelve el día 1 o pasa a Premium para seguir conversando.");
+  expect(contenedor.textContent).toContain("Abasto ya respondió todas las consultas de este mes. Vuelve el día 1 o pasa a Premium para seguir conversando.");
   expect(contenedor.querySelector('.aviso a[href="/plan"]')?.textContent).toBe("Ver los planes");
 });
 
 test("se presenta como tu comprador digital, con su avatar, y no muestra uso de IA ni dólares", () => {
   abrir();
-  expect(contenedor.querySelector(".globo-abastin__titulo")?.textContent).toBe("Hola, soy Abastín, tu comprador digital.");
+  expect(contenedor.querySelector(".globo-abastin__titulo")?.textContent).toBe("Hola, soy Abasto, tu comprador digital.");
   expect(contenedor.querySelector("header .abastin img")?.getAttribute("src")).toBe("/marca/abasto-logo-simbolo-transparente.png");
   expect(contenedor.textContent).not.toContain("asistente de IA");
   expect(contenedor.textContent).not.toContain("Uso de IA");
@@ -200,7 +200,7 @@ test("se presenta como tu comprador digital, con su avatar, y no muestra uso de 
 
 test("cuando queda poco del mes lo avisa sin cifras", () => {
   abrir({ uso: { ...USO, fraccion: 0.9, aviso: true } });
-  expect(contenedor.querySelector(".aviso")?.textContent).toBe("Te queda poco de Abastín este mes.");
+  expect(contenedor.querySelector(".aviso")?.textContent).toBe("Te queda poco de Abasto este mes.");
   expect(campo().disabled).toBe(false);
 });
 
@@ -213,7 +213,7 @@ test("en Gratis la orden se aprueba sin enviar y Premium se nombra una sola vez,
   expect(boton("Dale, aprobar")).toBeDefined();
   const lineas = contenedor.querySelectorAll(".linea-premium");
   expect(lineas).toHaveLength(1);
-  expect(lineas[0]?.textContent).toContain("Con Premium, Abastín se lo envía al proveedor y te pide aprobación por WhatsApp.");
+  expect(lineas[0]?.textContent).toContain("Con Premium, Abasto se lo envía al proveedor y te pide aprobación por WhatsApp.");
   expect(lineas[0]?.querySelector("a")?.getAttribute("href")).toBe("/plan");
   expect(contenedor.querySelector('[role="alertdialog"]')).toBeNull();
 });
@@ -225,7 +225,7 @@ test("con Premium aprueba y envía, sin hablar de Premium", async () => {
   expect(contenedor.querySelector(".linea-premium")).toBeNull();
 });
 
-test("Abastín responde en su globo, como cuando saluda, y las pestañas no se confunden", async () => {
+test("Abasto responde en su globo, como cuando saluda, y las pestañas no se confunden", async () => {
   abrir();
   await preguntar({ texto: "Compra 24." });
   const respuesta = contenedor.querySelector(".msg-aba .globo-abastin");

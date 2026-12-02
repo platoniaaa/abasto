@@ -22,12 +22,12 @@ export const BORRADOR_TERMINOS: DocumentoLegal = {
   titulo: "Términos de servicio",
   introduccion: `Estos términos regulan el contrato entre ${RESPONSABLE} y la empresa que contrata Abasto (el «Cliente»), y el uso que hacen de Abasto las personas que el Cliente invita.`,
   secciones: [
-    s("objeto", "1. El servicio", p("Abasto es un software como servicio que, con las ventas, el stock y los datos de proveedores que carga el Cliente, calcula sugerencias de compra y traslado, prepara órdenes de compra y las envía a los proveedores cuando el Cliente lo aprueba. Abastín es el asistente conversacional del servicio.")),
+    s("objeto", "1. El servicio", p("Abasto es un software como servicio que, con las ventas, el stock y los datos de proveedores que carga el Cliente, calcula sugerencias de compra y traslado, prepara órdenes de compra y las envía a los proveedores cuando el Cliente lo aprueba. El servicio incluye un asistente conversacional.")),
     s(
       "sugerencias",
       "2. Las sugerencias no son una garantía",
       p("Las cantidades, fechas y alertas son estimaciones calculadas con los datos que entrega el Cliente. El Cliente decide y aprueba cada compra. Abasto no responde por quiebres de stock, sobrestock ni pérdidas que resulten de datos incompletos o erróneos, de decisiones del Cliente o de incumplimientos de sus proveedores."),
-      p("Abastín usa un modelo de lenguaje de un tercero. Sus respuestas pueden contener errores; los números que muestra salen siempre del motor de cálculo de Abasto, no del modelo."),
+      p("El asistente conversacional usa un modelo de lenguaje de un tercero. Sus respuestas pueden contener errores; los números que muestra salen siempre del motor de cálculo de Abasto, no del modelo."),
     ),
     s(
       "cuentas",
@@ -95,7 +95,7 @@ export const BORRADOR_PRIVACIDAD: DocumentoLegal = {
         "Seguridad: dirección IP, navegador y fecha de cada sesión y de las acciones sensibles.",
         "Empresa: datos que carga la empresa (productos, ventas, stock, proveedores con su contacto), y quién hizo cada cambio.",
         "Canales: número de WhatsApp o cuenta de Teams de quien recibe avisos, cuando la empresa los activa.",
-        "Abastín: el texto de tus preguntas y sus respuestas.",
+        "Asistente conversacional: el texto de tus preguntas y sus respuestas.",
       ),
       p("No tratamos datos sensibles en el sentido de la ley. Si la empresa los carga por error, debe avisarnos para eliminarlos."),
     ),

@@ -106,7 +106,7 @@ function columnas(editar: boolean): ColumnaTabla<Proveedor>[] {
   ];
 }
 
-/** Los proveedores con lo que le falta a su ficha (confianza T3). Cada uno se completa en su ficha o con ayuda de Abastín. */
+/** Los proveedores con lo que le falta a su ficha (confianza T3). Cada uno se completa en su ficha o con ayuda de Abasto. */
 export default async function Proveedores({
   searchParams,
 }: {
@@ -127,7 +127,7 @@ export default async function Proveedores({
           <p className="sec sin-margen">
             A quién le compras, en cuántos días te entrega y por dónde le pides.
             Con la ficha completa Abasto te dice cada cuánto conviene pedirle;
-            Abastín te ayuda a llenarla y tú confirmas.
+            Abasto te ayuda a llenarla y tú confirmas.
           </p>
         </div>
         {editar && (

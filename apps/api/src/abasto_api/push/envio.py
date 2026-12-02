@@ -80,8 +80,8 @@ PLANTILLAS: Final[Mapping[str, tuple[str, str]]] = {
     "carga.en_cuarentena": ("Carga en revisión", "Una carga de datos quedó en cuarentena. Toca para revisarla."),
     "traslado.con_diferencia": ("Traslado con diferencia", "Un traslado llegó con diferencias. Toca para revisarlo."),
     "ia.tope_alcanzado": (
-        "Abastín llegó a su tope",
-        "Se alcanzó el tope de uso de Abastín de este mes. Toca para ver el detalle.",
+        "Abasto llegó a su tope",
+        "Se alcanzó el tope de uso de Abasto de este mes. Toca para ver el detalle.",
     ),
     "empresa.suspendida": ("Empresa suspendida", "Tu empresa quedó suspendida en Abasto. Toca para ver qué hacer."),
 }

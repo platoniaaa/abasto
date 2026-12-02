@@ -213,7 +213,7 @@ def test_correo_con_enlace_proveedor_confirma_despacha_y_el_dueno_se_entera(
     # Las cantidades y el saldo en tránsito no cambian con la confirmación.
     assert {x["codigo"]: x["cantidad"] for x in _orden(cuentas, cab, uno["id"])["detalle"]} == cantidades
 
-    # Abastín le avisó al dueño por su canal (WhatsApp) al confirmar y al despachar, y la bandeja lo muestra.
+    # Abasto le avisó al dueño por su canal (WhatsApp) al confirmar y al despachar, y la bandeja lo muestra.
     textos = [m["texto"] for m in whatsapp.leer(empresa)]
     assert any("propone entregar" in t or "confirmó la OC" in t for t in textos)
     assert any("va en camino" in t for t in textos)

@@ -172,7 +172,7 @@
   flex: 1 1 auto;
 }
 
-/* La etiqueta de góndola y el globo de Abastín son las piezas compartidas (`componentes/Etiqueta` y
+/* La etiqueta de góndola y el globo de Abasto son las piezas compartidas (`componentes/Etiqueta` y
    `componentes/abastin/GloboAbastin`): aquí solo se ubican. Los botones dibujados van dentro del globo del paso 3. */
 .pt-frag__botones {
   display: flex;
@@ -293,8 +293,8 @@
    que con 8,8 cqi ocupa el 92 % de la columna. El piso de 24 px es lo que cabe en dos líneas en el teléfono más angosto. */
 .pt-heroe h1 {
   color: var(--blanco);
-  font-size: clamp(1.5rem, 0.75rem + 3.6vw, 3.25rem);
-  font-size: clamp(1.5rem, 8.8cqi, 4rem);
+  font-size: clamp(1.5rem, 0.85rem + 2.2vw, 2.5rem);
+  font-size: clamp(1.5rem, 6.6cqi, 2.85rem);
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.02em;
@@ -333,7 +333,7 @@
   display: flex;
 }
 
-/* Abastín habla desde el borde de abajo de la ventana. */
+/* Abasto habla desde el borde de abajo de la ventana. */
 .pt-heroe__voz {
   position: relative;
   z-index: 2;
@@ -615,7 +615,7 @@
 }
 
 /* El único movimiento orquestado de la página: al cargar, la app «arma el pedido» (el semáforo se llena, los productos
-   entran uno a uno) y Abastín avisa que quedó listo. Los cuadros solo definen el punto de partida: sin animación, todo
+   entran uno a uno) y Abasto avisa que quedó listo. Los cuadros solo definen el punto de partida: sin animación, todo
    está en su estado final. */
 .pt-sem__barra {
   transform-origin: left center;
@@ -668,54 +668,248 @@
 }
 
 /* Cómo funciona: tres pasos (una secuencia de verdad, por eso llevan número), cada uno con un trozo de la app. */
-.pt-como {
+/* «Mira cómo trabaja»: va bajo el héroe, así que deja sitio a la ventana que sobresale. El aire de abajo lo da la sección
+   que sigue. El video conserva su proporción a cualquier ancho. */
+.pt-video {
   padding-top: calc(var(--pt-seccion) + var(--pt-volado));
+  padding-bottom: 0;
 }
 
-.pt-pasos {
+.pt-video__columna {
+  max-width: 62rem;
+  margin: 0 auto;
+}
+
+.pt-video__cuadro {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  margin-top: 1.5rem;
+  border: 1px solid var(--pt-raya);
+  border-radius: var(--pt-radio-l);
+  background: var(--crema);
+  box-shadow: var(--pt-sombra-alta);
+}
+
+/* El proceso completo en una tira: seis etapas cortas antes del detalle de los pasos. Una columna en celular. */
+/* Lo que suma un plan pagado en este paso: líneas cortas con un sello chico del plan. */
+/* «Cómo funciona»: cuatro pestañas hechas con botones de opción, sin código en el navegador. Solo se ve el panel elegido. */
+.pt-guia {
+  position: relative;
+  min-width: 0;
+  margin: 2rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.pt-oculto,
+.pt-guia__radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pt-guia__menu {
   display: grid;
-  gap: 2.75rem;
-  margin: 2.25rem 0 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.pt-guia__paso {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 56px;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--radio-s);
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.pt-guia__paso > span {
+  font-family: var(--fuente-marca);
+  font-size: 1.5rem;
+  color: var(--petroleo);
+}
+
+.pt-guia__paso:hover {
+  background: var(--blanco);
+}
+
+.pt-panel {
+  display: none;
+  gap: 1.5rem;
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border-radius: var(--radio-s);
+  background: var(--blanco);
+}
+
+.pt-panel h3 {
+  font-size: 1.5rem;
+}
+
+.pt-panel__texto > p {
+  max-width: 44ch;
+  margin-top: 0.75rem;
+}
+
+#pt-paso-1:checked ~ .pt-guia__menu .pt-guia__paso--1,
+#pt-paso-2:checked ~ .pt-guia__menu .pt-guia__paso--2,
+#pt-paso-3:checked ~ .pt-guia__menu .pt-guia__paso--3,
+#pt-paso-4:checked ~ .pt-guia__menu .pt-guia__paso--4 {
+  border-bottom-color: var(--petroleo);
+  background: var(--blanco);
+}
+
+#pt-paso-1:focus-visible ~ .pt-guia__menu .pt-guia__paso--1,
+#pt-paso-2:focus-visible ~ .pt-guia__menu .pt-guia__paso--2,
+#pt-paso-3:focus-visible ~ .pt-guia__menu .pt-guia__paso--3,
+#pt-paso-4:focus-visible ~ .pt-guia__menu .pt-guia__paso--4 {
+  outline: 3px solid var(--petroleo);
+  outline-offset: 2px;
+}
+
+#pt-paso-1:checked ~ .pt-panel--1,
+#pt-paso-2:checked ~ .pt-panel--2,
+#pt-paso-3:checked ~ .pt-panel--3,
+#pt-paso-4:checked ~ .pt-panel--4 {
+  display: grid;
+}
+
+/* El modelo de reposición vive en el paso 2: un lema y ocho conceptos que se abren de a uno. */
+.pt-modelo {
+  grid-column: 1 / -1;
+  padding-top: 1.25rem;
+  border-top: 1px solid #d9d4c7;
+}
+
+.pt-modelo__lema {
+  max-width: 70ch;
+}
+
+.pt-modelo__lista {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0 2rem;
+  margin-top: 0.75rem;
+}
+
+.pt-modelo__punto {
+  border-bottom: 1px solid #d9d4c7;
+}
+
+.pt-modelo__punto summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 48px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.pt-modelo__punto summary::-webkit-details-marker {
+  display: none;
+}
+
+.pt-modelo__punto summary > svg {
+  flex: none;
+  color: var(--petroleo);
+}
+
+.pt-modelo__punto[open] summary > svg {
+  transform: rotate(45deg);
+}
+
+.pt-modelo__punto p {
+  padding-bottom: 0.9rem;
+  color: var(--texto-2);
+}
+
+@media (min-width: 720px) {
+  .pt-modelo__lista {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pt-envio {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pt-envio > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+@media (min-width: 860px) {
+  .pt-guia__menu {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .pt-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 3rem;
+    min-height: 20rem;
+    padding: 2.5rem;
+  }
+
+  .pt-panel .pt-frag__papel {
+    border: 1px solid #d9d4c7;
+  }
+}
+
+.pt-paso__suma {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+  max-width: 36rem;
+  margin: 0.9rem 0 0;
   padding: 0;
   list-style: none;
+  font-size: 0.9375rem;
 }
 
-.pt-paso {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 0.9rem;
+.pt-paso__suma li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
 }
 
-.pt-paso__numero {
+.pt-sello {
+  flex: none;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--petroleo);
+  border-radius: 999px;
   color: var(--petroleo);
-  font-family: var(--fuente-marca);
-  font-size: 3rem;
-  font-weight: 800;
-  line-height: 1;
-}
-
-.pt-paso h3 {
-  font-size: 1.375rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
+  line-height: 1.5;
 }
 
-.pt-paso > p {
-  grid-column: 1 / -1;
-  max-width: 36rem;
-  margin-top: 0.75rem;
-  color: var(--texto-2);
+.pt-sello--corporativo {
+  border-color: var(--petroleo);
+  background: var(--petroleo);
+  color: var(--blanco);
 }
 
 /* El trozo de app no se estira más que una pantalla de teléfono, y se acomoda a su propio ancho. */
 .pt-frag {
   container: trozo / inline-size;
-  grid-column: 1 / -1;
   max-width: 31rem;
-  margin-top: 1.25rem;
 }
 
 .pt-frag__papel {
@@ -903,7 +1097,27 @@
   font-size: 1.0625rem;
 }
 
-/* Planes: Gratis es la pieza elevada, con su nombre en la etiqueta ámbar; los de pago van planos, sobre el papel. */
+/* Cómo calcula Abasto: el respaldo técnico para un gerente de abastecimiento. Quién calcula y quién conversa, y luego el modelo punto por punto. */
+.pt-rol {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--petroleo);
+  border-radius: 12px;
+  background: var(--blanco);
+}
+
+.pt-rol h3 {
+  color: var(--petroleo);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.pt-rol p {
+  margin-top: 0.5rem;
+  color: var(--texto-2);
+}
+
+/* Planes: Premium, el recomendado, es la pieza elevada con borde petróleo; Gratis y Corporativo van planos, sobre el papel. */
 .pt-planes {
   display: grid;
   gap: 1.25rem;
@@ -921,31 +1135,27 @@
   border-radius: var(--radio);
 }
 
-.pt-plan--gratis {
-  border-color: transparent;
+.pt-plan--pago {
+  border: 2px solid var(--petroleo);
   border-radius: var(--pt-radio-l);
   background: var(--blanco);
   box-shadow: var(--pt-sombra-alta);
 }
 
-.pt-plan--gratis h3 {
-  grid-area: nombre;
+.pt-plan__marca {
+  margin: 0 0 -0.5rem;
 }
 
-.pt-plan--gratis .pt-plan__resumen {
-  grid-area: resumen;
+.pt-plan__base {
+  margin: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--pt-raya);
+  font-weight: 700;
 }
 
-.pt-plan--gratis .pt-plan__precio {
-  grid-area: precio;
-}
-
-.pt-plan--gratis .pt-plan__incluye {
-  grid-area: incluye;
-}
-
-.pt-plan--gratis .pt-btn {
-  grid-area: accion;
+.pt-plan__base + .pt-plan__incluye {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .pt-plan h3 {
@@ -1152,44 +1362,8 @@
 }
 
 @media (min-width: 720px) {
-  /* Gratis ocupa todo el ancho, con lo que trae a la derecha; debajo van los dos planes de pago, el siguiente paso.
-     En tableta van uno bajo el otro: lado a lado, Corporativo quedaría medio vacío junto a la lista larga de Premium. */
   .pt-plan {
     padding: 1.75rem;
-  }
-
-  /* Premium trae más: su lista baja en dos columnas, sin huecos entre filas. */
-  .pt-plan--pago .pt-plan__incluye {
-    display: block;
-    columns: 2;
-    column-gap: 2rem;
-  }
-
-  .pt-plan--pago .pt-plan__incluye li {
-    break-inside: avoid;
-    margin-bottom: 0.6rem;
-  }
-
-  .pt-plan--gratis {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas:
-      "nombre incluye"
-      "resumen incluye"
-      "precio incluye"
-      "accion incluye";
-    align-items: start;
-    gap: 1rem 2.5rem;
-    padding: 2rem;
-  }
-
-  .pt-plan--gratis .pt-plan__incluye {
-    align-self: stretch;
-    align-content: center;
-    padding: 0 0 0 2.5rem;
-    border-top: 0;
-    border-left: 1px solid var(--pt-raya);
   }
 
   .pt-plan .pt-btn {
@@ -1197,52 +1371,15 @@
     min-width: 13rem;
   }
 
-  .pt-plan--gratis .pt-btn {
-    justify-self: start;
-    margin-top: 0.5rem;
-  }
-
   .pt-dolor {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     align-items: baseline;
   }
+
 }
 
 @media (min-width: 900px) {
   /* Los tres pasos van lado a lado sobre un riel que une los números; sus partes se alinean entre columnas. */
-  .pt-pasos {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0 2.5rem;
-  }
-
-  .pt-paso {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: subgrid;
-    grid-row: span 4;
-    align-items: start;
-    row-gap: 0;
-  }
-
-  .pt-paso__numero {
-    justify-self: start;
-    padding-right: 1rem;
-  }
-
-  .pt-paso:not(:last-child)::before {
-    content: "";
-    position: absolute;
-    top: 1.5rem;
-    left: 3.25rem;
-    right: -1.75rem;
-    height: 2px;
-    background: var(--petroleo);
-  }
-
-  .pt-paso h3 {
-    margin-top: 1rem;
-  }
-
   .pt-rubros__grilla {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     gap: 4rem;
@@ -1256,19 +1393,39 @@
   }
 }
 
-@media (min-width: 960px) {
+/* El menú de cinco enlaces cabe en una sola fila con «Entrar» y «Crear cuenta» desde 1120 px; antes quedan solo los accesos. */
+@media (min-width: 1120px) {
   .pt-nav {
     display: flex;
     gap: 0.25rem;
     margin-left: auto;
   }
 
+  .pt-nav a {
+    padding-inline: 0.6rem;
+  }
+
   .pt-acceso {
     margin-left: 1rem;
   }
+}
 
+@media (min-width: 960px) {
+
+  /* Los tres lado a lado, Premium al centro y un poco más alto que los otros dos. */
   .pt-planes {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .pt-plan .pt-btn {
+    align-self: stretch;
+    min-width: 0;
+  }
+
+  .pt-plan--pago {
+    margin: -0.75rem 0;
+    padding: 2.25rem 1.75rem;
   }
 }
 

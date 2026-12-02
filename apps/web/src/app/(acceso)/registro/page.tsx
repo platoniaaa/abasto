@@ -73,7 +73,7 @@ export default async function CrearCuenta({ searchParams }: { searchParams: Prom
       <Etiqueta>Gratis para siempre, sin tarjeta</Etiqueta>
     </p>
   );
-  // Por defecto Abastín se presenta; a quien viene invitado le dice para qué es su cuenta.
+  // Por defecto Abasto se presenta; a quien viene invitado le dice para qué es su cuenta.
   const saludo = deInvitacion ? "Con tu cuenta entras a la empresa que te invitó y ves lo que hay que comprar." : undefined;
   return (
     <MarcoAlta paso={1} panel={<PanelBeneficios saludo={saludo} />}>
@@ -81,7 +81,7 @@ export default async function CrearCuenta({ searchParams }: { searchParams: Prom
         <header className="cuenta__cabeza">
           <h1>Crea tu cuenta</h1>
           <p className="sec sin-margen">
-            {deInvitacion ? "Con tu cuenta te unes a la empresa que te invitó." : "Después registras tu empresa y Abastín te muestra qué comprar esta semana."}
+            {deInvitacion ? "Con tu cuenta te unes a la empresa que te invitó." : "Después registras tu empresa y Abasto te muestra qué comprar esta semana."}
           </p>
         </header>
         {plan && (

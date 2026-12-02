@@ -53,7 +53,7 @@ export default async function DatosDeLaEmpresa({ searchParams }: { searchParams:
         <h2 id="t-eliminar">Eliminar empresa</h2>
         <p>
           Se borrarán todos los datos de <strong>{e.nombre_fantasia}</strong>: productos, ventas, stock, proveedores, órdenes de compra,
-          cálculos, conversaciones con Abastín y las cuentas de los usuarios que solo pertenecen a esta empresa. Tienes {e.gracia_dias} días
+          cálculos, conversaciones con Abasto y las cuentas de los usuarios que solo pertenecen a esta empresa. Tienes {e.gracia_dias} días
           para arrepentirte; después no se puede deshacer.
         </p>
         <p>

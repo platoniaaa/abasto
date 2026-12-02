@@ -36,18 +36,18 @@ describe("/proveedores", () => {
     permiso.editar = true;
   });
 
-  it("quien puede editar ve «Completar con Abastín»", async () => {
+  it("quien puede editar ve «Completar con Abasto»", async () => {
     const html = await pagina();
     expect(html).toContain("Proveedor Uno");
-    expect(html).toContain("Completar con Abastín");
+    expect(html).toContain("Completar con Abasto");
     expect(html).toContain('href="/proveedores/nuevo"');
   });
 
-  it("quien solo ve la lista no tiene el botón de Abastín", async () => {
+  it("quien solo ve la lista no tiene el botón de Abasto", async () => {
     permiso.editar = false;
     const html = await pagina();
     expect(html).toContain("Ver ficha");
-    expect(html).not.toContain("Completar con Abastín");
+    expect(html).not.toContain("Completar con Abasto");
     expect(html).not.toContain("Nuevo proveedor");
   });
 });

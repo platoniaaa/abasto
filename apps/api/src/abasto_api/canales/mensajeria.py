@@ -9,7 +9,7 @@ de Meta (`canales/whatsapp_cloud.py`) y Microsoft Teams por Bot Framework (`cana
 variables. Las claves van al gestor de secretos del proveedor de nube, nunca a la base ni al repositorio.
 
 El número verificado de cada persona y su conversación de Teams viven en `canal_persona` (`canales/personas.py`, revisión
-`c4e6a8b0d2f3`): los avisos de Abastín llevan ese `destino`. Sin él, el canal real no envía y la propuesta sigue en la bandeja de
+`c4e6a8b0d2f3`): los avisos de Abasto llevan ese `destino`. Sin él, el canal real no envía y la propuesta sigue en la bandeja de
 la app. El mensaje al proveedor lleva su número (`proveedor.whatsapp_pedidos`).
 """
 

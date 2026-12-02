@@ -4,7 +4,7 @@ Datos sintéticos con el armado de las pruebas de aislamiento: productos con ven
 fotos diarias del 27-07 al 30-10-2026; el primer pedido desde sugerencias es del 28-09.
 
 1. Una sucursal que no sube foto algunos días no baja el inventario de la empresa: cada sucursal se promedia en sus días con foto.
-2. Un borrador que Abastín armó solo (o uno que nadie aprobó) no es uso real: no corta la línea base ni suma horas ahorradas.
+2. Un borrador que Abasto armó solo (o uno que nadie aprobó) no es uso real: no corta la línea base ni suma horas ahorradas.
 """
 
 from typing import Any
@@ -88,7 +88,7 @@ async def test_borradores_de_abastin_no_cuentan_como_uso(entorno_c6: EntornoC6) 
     sin_uso = await _medir(entorno_c6, a)
     assert sin_uso["estado"] == "sin_uso" and sin_uso["inicio_uso"] is None and sin_uso["partes"] == []
 
-    # La persona aprobó una el 28-09: desde ahí hay uso. Los borradores de Abastín de "ahora" no suman horas.
+    # La persona aprobó una el 28-09: desde ahí hay uso. Los borradores de Abasto de "ahora" no suman horas.
     with psycopg.connect(entorno_c6.base.admin, autocommit=True) as con:
         with con.transaction():
             _otra_orden(con, a, borrador, 3, estado="aprobada", origen="abastin", creada="2026-09-28 08:00-03")

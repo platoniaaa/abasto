@@ -1,5 +1,5 @@
 // El catálogo de preguntas del arranque (05 §3.2, OB01 a OB15). Las de proveedores (OB10 a OB13) se responden por proveedor en su
-// ficha, con la ayuda de Abastín, que guarda solo lo que la persona confirma (confianza T3, 25-11-2026; RF-ABA-010.CA4).
+// ficha, con la ayuda de Abasto, que guarda solo lo que la persona confirma (confianza T3, 25-11-2026; RF-ABA-010.CA4).
 // Desde el rediseño del alta (28-11-2026) nada de esto se pregunta al registrarse: el alta pide el rubro y dónde registra sus ventas
 // (OB01 y OB05), la bienvenida hace una sola pregunta (OB15, abajo) y el resto se responde cuando la persona quiera, en
 // Configuración, «Afinar las sugerencias».

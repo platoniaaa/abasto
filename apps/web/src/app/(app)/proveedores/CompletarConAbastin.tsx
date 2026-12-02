@@ -2,7 +2,7 @@
 
 import { abrirAbastin } from "../PanelAbastin";
 
-/** Abre a Abastín para completar este proveedor: pregunta lo que falta y deja una tarjeta que la persona guarda o corrige. */
+/** Abre a Abasto para completar este proveedor: pregunta lo que falta y deja una tarjeta que la persona guarda o corrige. */
 export function CompletarConAbastin({ id, nombre }: { id: string; nombre: string }) {
   return (
     <button
@@ -10,7 +10,7 @@ export function CompletarConAbastin({ id, nombre }: { id: string; nombre: string
       type="button"
       onClick={() => abrirAbastin({ proveedor: { id, nombre } })}
     >
-      Completar con Abastín
+      Completar con Abasto
     </button>
   );
 }

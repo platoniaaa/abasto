@@ -1,7 +1,7 @@
 """Lo que habrías ahorrado (confianza T6): las cuatro partes de `abasto_motor.ahorro` con los datos de la empresa.
 
 - Horas: productos con sugerencia (corridas de los últimos 30 días) y órdenes armadas en los últimos 30 días que no se
-  anularon (ni las que descartó la persona ni los borradores que Abastín rearmó o dejó sin compra), por los minutos
+  anularon (ni las que descartó la persona ni los borradores que Abasto rearmó o dejó sin compra), por los minutos
   de `configuracion_motor` (`ahorro_minutos_por_producto` / `ahorro_minutos_por_pedido`).
 - Días sin stock evitados y plata parada liberada: de la prueba con el pasado (`compras.simulacion`, T5).
 - Costo de pedir: la frecuencia óptima de los proveedores (`compras.proveedores.frecuencias`, T3); en Gratis, solo de los
@@ -95,7 +95,7 @@ def _valor(parte: dict[str, Any]) -> float | None:
 
 
 def salida(a: Ahorro, sim: ResultadoSimulacion | None) -> dict[str, Any]:
-    """El ahorro listo para la pantalla y para Abastín: las cuatro partes por separado, cada una con su cómo lo calculé."""
+    """El ahorro listo para la pantalla y para Abasto: las cuatro partes por separado, cada una con su cómo lo calculé."""
     horas = a.detalle[0]
     suficiente = sim is not None and sim.suficiente
     return {
@@ -151,7 +151,7 @@ def sin_calcular() -> dict[str, Any]:
 
 
 def linea_semanal(a: Ahorro) -> str | None:
-    """La línea del resumen semanal de Abastín: solo formato de las partes con ahorro; sin ninguna, `None`."""
+    """La línea del resumen semanal de Abasto: solo formato de las partes con ahorro; sin ninguna, `None`."""
     pasado: list[str] = []
     if a.horas_mes > 0:
         pasado.append(f"unas {n(a.horas_mes, 1)} horas al mes en revisar y pedir")

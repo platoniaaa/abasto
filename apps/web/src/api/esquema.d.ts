@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Actividad
-         * @description Lo que hizo Abastín en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.
+         * @description Lo que hizo Abasto en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.
          */
         get: operations["actividad_api_v1_abastin_actividad_get"];
         put?: never;
@@ -211,7 +211,7 @@ export interface paths {
         };
         /**
          * Ver Matutino
-         * @description La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastín (decisión del 18-11-2026).
+         * @description La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026).
          */
         get: operations["ver_matutino_api_v1_abastin_matutino_get"];
         put?: never;
@@ -368,7 +368,7 @@ export interface paths {
          *     siga vigente, ve y responde el número que lo mandó. Otra persona no ve la fila (RLS); otra sesión recibe 404.
          *
          *     Sí: lo vincula con el candado por número y las mismas revisiones del webhook (plan con WhatsApp, número que no es de otra
-         *     persona, sin otro número verificado), y manda la bienvenida de Abastín y el correo `canal_vinculado`. No: descarta el
+         *     persona, sin otro número verificado), y manda la bienvenida de Abasto y el correo `canal_vinculado`. No: descarta el
          *     número y el código, queda en la auditoría (`canal_persona.rechazado`) y sale el correo `canal_rechazado`.
          */
         post: operations["responder_enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_responder_post"];
@@ -387,7 +387,7 @@ export interface paths {
         };
         /**
          * Bandeja
-         * @description «Abastín te trae»: las OC que calculó Abasto y esperan a una persona, y las enviadas que piden atención hoy.
+         * @description «Abasto te trae»: las OC que calculó Abasto y esperan a una persona, y las enviadas que piden atención hoy.
          */
         get: operations["bandeja_api_v1_abastin_propuestas_get"];
         put?: never;
@@ -1186,7 +1186,7 @@ export interface paths {
         put?: never;
         /**
          * Simular Entrante
-         * @description Solo en local (404 en los demás): simula que un número le escribe a Abastín, con el mismo procesamiento que el webhook
+         * @description Solo en local (404 en los demás): simula que un número le escribe a Abasto, con el mismo procesamiento que el webhook
          *     firmado de Meta (vincular con el código del enlace, «salir», «dale 12»).
          */
         post: operations["simular_entrante_api_v1_dev_whatsapp_entrante_post"];
@@ -1985,7 +1985,7 @@ export interface paths {
         put?: never;
         /**
          * Enviar Correo
-         * @description Envía por correo una OC aprobada (04 RF-COM-011): después de completar el correo del proveedor o si el envío falló.
+         * @description Envía por correo una OC aprobada: después de completar el correo del proveedor o si el envío falló.
          */
         post: operations["enviar_correo_api_v1_ordenes__orden_id__enviar_correo_post"];
         delete?: never;
@@ -3208,7 +3208,7 @@ export interface paths {
         head?: never;
         /**
          * Cambiar
-         * @description Cambia los datos de la ficha; `origen` dice si fue la persona o una propuesta de Abastín que ella confirmó.
+         * @description Cambia los datos de la ficha; `origen` dice si fue la persona o una propuesta de Abasto que ella confirmó.
          */
         patch: operations["cambiar_api_v1_proveedores__proveedor_id__patch"];
         trace?: never;
@@ -6163,7 +6163,7 @@ export interface components {
         };
         /**
          * FrecuenciaSalida
-         * @description Lo que calculó el motor (`abasto_motor.frecuencia`); la pantalla y Abastín solo lo muestran.
+         * @description Lo que calculó el motor (`abasto_motor.frecuencia`); la pantalla y Abasto solo lo muestran.
          */
         FrecuenciaSalida: {
             /** Ahorro Anual Clp */

@@ -1,9 +1,9 @@
 // Recorrido de un cliente nuevo en un navegador real: registro, enlace del correo que deja dentro, «Tu negocio», bienvenida,
 // Inicio con la lista de pasos, carga, Inicio con cálculo, sugerencias con selección y
-// filtros, ciclo completo de una orden (edición, aprobación, envío y recepción parcial y total), indicadores, Abastín con sus
+// filtros, ciclo completo de una orden (edición, aprobación, envío y recepción parcial y total), indicadores, Abasto con sus
 // conversaciones guardadas, recuperación de contraseña, invitación aceptada y menú según el rol.
 // Uso: BASE=http://localhost:3020 CAPTURAS=<carpeta> node pruebas_e2e/recorrido_cliente_local.mjs
-// Abastín responde con el cliente simulado de ambiente local (ABASTO_ABASTIN_SIMULADO=1): el recorrido no llama a la API real.
+// Abasto responde con el cliente simulado de ambiente local (ABASTO_ABASTIN_SIMULADO=1): el recorrido no llama a la API real.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -80,10 +80,10 @@ await pagina.click("button:has-text('Ir a mi Inicio')");
 await pagina.waitForURL("**/inicio");
 paso("bienvenida respondida");
 
-// 2. Inicio vacío: Abastín con los pasos que faltan, sin ceros ni guiones.
+// 2. Inicio vacío: Abasto con los pasos que faltan, sin ceros ni guiones.
 await pagina.waitForSelector("text=Deja lista tu empresa");
 const textoInicio = await pagina.textContent("main");
-exigir(/Te faltan? \d+ pasos?/.test(textoInicio), "Abastín dice cuántos pasos faltan");
+exigir(/Te faltan? \d+ pasos?/.test(textoInicio), "Abasto dice cuántos pasos faltan");
 // Sin la rama del ejemplo no se promete un ejemplo: el botón principal es subir las planillas.
 exigir(!textoInicio.includes("ejemplo de tu rubro"), "Inicio no ofrece un ejemplo que todavía no existe");
 exigir(textoInicio.includes("2 de 4"), "El avance cuenta 4 pasos");
@@ -195,13 +195,13 @@ await pagina.click("button:has-text('Guardar ajuste')");
 await pagina.waitForTimeout(1200);
 await foto("14-detalle");
 
-// 4. Abastín guarda la conversación y la retoma desde la pestaña Historial.
-await pagina.click("button:has-text('Preguntar a Abastín')");
+// 4. Abasto guarda la conversación y la retoma desde la pestaña Historial.
+await pagina.click("button:has-text('Preguntar a Abasto')");
 await pagina.click(".sugeridas button");
-// El saludo va aparte (.panel-aba__saludo): la primera respuesta es el primer globo de Abastín (.msg-aba).
+// El saludo va aparte (.panel-aba__saludo): la primera respuesta es el primer globo de Abasto (.msg-aba).
 await pagina.waitForSelector(".panel-aba .msg-aba >> nth=0");
 const respuesta = await pagina.locator(".panel-aba .msg-aba").nth(0).textContent();
-exigir(respuesta.includes("Abastín simulado"), `Respuesta inesperada: ${respuesta}`);
+exigir(respuesta.includes("Abasto simulado"), `Respuesta inesperada: ${respuesta}`);
 await pagina.fill("#aba-txt", "¿Y qué pasa con el tránsito?");
 await pagina.click(".panel-aba button:has-text('Enviar')");
 await pagina.waitForSelector(".panel-aba .msg-aba >> nth=1");
@@ -217,7 +217,7 @@ await pagina.click(".panel-aba .link-boton");
 await pagina.waitForSelector(".panel-aba .msg.yo >> nth=1");
 exigir((await pagina.locator(".panel-aba .msg.yo").count()) === 2, "La conversación retomada trae sus dos preguntas");
 exigir(!(await pagina.textContent(".panel-aba .meta")).includes("Uso de IA"), "El panel no muestra el uso de IA ni dólares al cliente");
-paso("Abastín guarda y retoma conversaciones");
+paso("Abasto guarda y retoma conversaciones");
 await pagina.click(".panel-aba header button");
 
 // 5. Indicadores: seis a la vista (la tarjeta A/B se esconde mientras el cálculo no clasifique), y cada «Faltan datos» con

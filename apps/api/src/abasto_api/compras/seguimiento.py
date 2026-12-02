@@ -2,7 +2,7 @@
 
 Una línea con saldo cuya fecha esperada (la confirmada por el proveedor, si la hay) más la gracia de RF-COM-020.CA2 ya pasó queda
 atrasada, y su OC también; la gracia y la fecha cuentan días hábiles de la sucursal de destino (`plazo_oc`). La marca no cambia el
-estado ni saca el saldo del tránsito. Al pasar a atrasada, la OC emite `oc.atrasada` una sola vez y Abastín deja listo un correo
+estado ni saca el saldo del tránsito. Al pasar a atrasada, la OC emite `oc.atrasada` una sola vez y Abasto deja listo un correo
 de seguimiento al proveedor, con texto fijo: la persona lo revisa, puede agregar una nota corta y lo envía; nada sale solo.
 """
 
@@ -85,7 +85,7 @@ async def marcar_atrasadas(sesion: AsyncSession) -> tuple[UUID, ...]:
             ContenidoEvento(
                 proceso_id=f"seguimiento:{dia.isoformat()}",
                 texto=(
-                    f"La OC N° {c.numero} a {c.proveedor} está atrasada. Abastín te dejó listo un correo de seguimiento para "
+                    f"La OC N° {c.numero} a {c.proveedor} está atrasada. Abasto te dejó listo un correo de seguimiento para "
                     "el proveedor; revísalo y envíalo. Si ya llegó, registra la recepción."
                 ),
                 entidad="orden_compra",
@@ -171,7 +171,7 @@ async def seguimientos(
 ) -> list[Seguimiento]:
     """Las OC en camino que piden atención hoy: atrasadas (con su borrador de correo) o que llegan hoy (recordar la recepción).
 
-    `limpiar(campo, valor)` pasa cada campo del borrador antes de armarlo: Abastín recorta así la nota y los nombres de la pyme
+    `limpiar(campo, valor)` pasa cada campo del borrador antes de armarlo: Abasto recorta así la nota y los nombres de la pyme
     (05 RF-ABA-063.CA4). La bandeja y el correo que sale usan los campos tal cual."""
     dia = hoy()
     lista = []

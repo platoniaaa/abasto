@@ -13,7 +13,7 @@ describe("Abastin · el avatar", () => {
   test("es el símbolo de la marca en una imagen con su tamaño fijado y su nombre como texto alternativo", () => {
     const imagen = dibujar(<Abastin />).querySelector("img");
     expect(imagen?.getAttribute("src")).toBe("/marca/abasto-logo-simbolo-transparente.png");
-    expect(imagen?.getAttribute("alt")).toBe("Abastín");
+    expect(imagen?.getAttribute("alt")).toBe("Abasto");
     expect([imagen?.getAttribute("width"), imagen?.getAttribute("height")]).toEqual(["48", "48"]);
     expect(imagen?.parentElement?.className).toBe("abastin abastin--m");
   });
@@ -42,11 +42,11 @@ describe("Abastin · el avatar", () => {
   });
 });
 
-describe("GloboAbastin · Abastín habla", () => {
+describe("GloboAbastin · Abasto habla", () => {
   test("muestra el avatar y, en el globo, el título y lo que dice", () => {
     const documento = dibujar(<GloboAbastin titulo="Esta semana compra $1.240.000">Son 3 proveedores.</GloboAbastin>);
     const raiz = documento.querySelector(".globo-abastin");
-    expect(raiz?.querySelector("img")?.getAttribute("alt")).toBe("Abastín");
+    expect(raiz?.querySelector("img")?.getAttribute("alt")).toBe("Abasto");
     expect(raiz?.querySelector(".globo-abastin__globo .globo-abastin__titulo")?.textContent).toBe("Esta semana compra $1.240.000");
     expect(raiz?.querySelector(".globo-abastin__globo .globo-abastin__texto")?.textContent).toBe("Son 3 proveedores.");
   });
@@ -54,7 +54,7 @@ describe("GloboAbastin · Abastín habla", () => {
   test("quien escucha la pantalla oye primero quién habla y después lo que dice", () => {
     const raiz = dibujar(<GloboAbastin titulo="Hola">Te muestro qué comprar.</GloboAbastin>).querySelector(".globo-abastin");
     const [primero, segundo] = Array.from(raiz?.children ?? []);
-    expect(primero?.querySelector("img")?.getAttribute("alt")).toBe("Abastín");
+    expect(primero?.querySelector("img")?.getAttribute("alt")).toBe("Abasto");
     expect(segundo?.className).toBe("globo-abastin__globo");
   });
 
@@ -76,7 +76,7 @@ describe("GloboAbastin · Abastín habla", () => {
 });
 
 describe("CargandoAbastin · la carga", () => {
-  test("se anuncia como estado, con lo que Abastín está haciendo", () => {
+  test("se anuncia como estado, con lo que Abasto está haciendo", () => {
     const estado = dibujar(<CargandoAbastin texto="Calculando tus compras" />).querySelector('[role="status"]');
     expect(estado?.className).toBe("cargando-abastin");
     expect(estado?.textContent).toBe("Calculando tus compras");

@@ -5704,7 +5704,7 @@
         "type": "object"
       },
       "FrecuenciaSalida": {
-        "description": "Lo que calculó el motor (`abasto_motor.frecuencia`); la pantalla y Abastín solo lo muestran.",
+        "description": "Lo que calculó el motor (`abasto_motor.frecuencia`); la pantalla y Abasto solo lo muestran.",
         "properties": {
           "ahorro_anual_clp": {
             "anyOf": [
@@ -14623,7 +14623,7 @@
   "paths": {
     "/api/v1/abastin/actividad": {
       "get": {
-        "description": "Lo que hizo Abastín en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.",
+        "description": "Lo que hizo Abasto en los últimos `dias`: qué propuso, qué se aprobó y envió, y cuánto suman las enviadas.",
         "operationId": "actividad_api_v1_abastin_actividad_get",
         "parameters": [
           {
@@ -15027,7 +15027,7 @@
     },
     "/api/v1/abastin/matutino": {
       "get": {
-        "description": "La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abastín (decisión del 18-11-2026).",
+        "description": "La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026).",
         "operationId": "ver_matutino_api_v1_abastin_matutino_get",
         "responses": {
           "200": {
@@ -15278,7 +15278,7 @@
     },
     "/api/v1/abastin/mis_canales/whatsapp/enlace/responder": {
       "post": {
-        "description": "«¿Este es tu número?» (revisión de seguridad del 21-11-2026): solo la sesión que pidió el enlace, y solo mientras el código\nsiga vigente, ve y responde el número que lo mandó. Otra persona no ve la fila (RLS); otra sesión recibe 404.\n\nSí: lo vincula con el candado por número y las mismas revisiones del webhook (plan con WhatsApp, número que no es de otra\npersona, sin otro número verificado), y manda la bienvenida de Abastín y el correo `canal_vinculado`. No: descarta el\nnúmero y el código, queda en la auditoría (`canal_persona.rechazado`) y sale el correo `canal_rechazado`.",
+        "description": "«¿Este es tu número?» (revisión de seguridad del 21-11-2026): solo la sesión que pidió el enlace, y solo mientras el código\nsiga vigente, ve y responde el número que lo mandó. Otra persona no ve la fila (RLS); otra sesión recibe 404.\n\nSí: lo vincula con el candado por número y las mismas revisiones del webhook (plan con WhatsApp, número que no es de otra\npersona, sin otro número verificado), y manda la bienvenida de Abasto y el correo `canal_vinculado`. No: descarta el\nnúmero y el código, queda en la auditoría (`canal_persona.rechazado`) y sale el correo `canal_rechazado`.",
         "operationId": "responder_enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_responder_post",
         "requestBody": {
           "content": {
@@ -15320,7 +15320,7 @@
     },
     "/api/v1/abastin/propuestas": {
       "get": {
-        "description": "«Abastín te trae»: las OC que calculó Abasto y esperan a una persona, y las enviadas que piden atención hoy.",
+        "description": "«Abasto te trae»: las OC que calculó Abasto y esperan a una persona, y las enviadas que piden atención hoy.",
         "operationId": "bandeja_api_v1_abastin_propuestas_get",
         "responses": {
           "200": {
@@ -17084,7 +17084,7 @@
     },
     "/api/v1/dev/whatsapp/entrante": {
       "post": {
-        "description": "Solo en local (404 en los demás): simula que un número le escribe a Abastín, con el mismo procesamiento que el webhook\nfirmado de Meta (vincular con el código del enlace, «salir», «dale 12»).",
+        "description": "Solo en local (404 en los demás): simula que un número le escribe a Abasto, con el mismo procesamiento que el webhook\nfirmado de Meta (vincular con el código del enlace, «salir», «dale 12»).",
         "operationId": "simular_entrante_api_v1_dev_whatsapp_entrante_post",
         "requestBody": {
           "content": {
@@ -19108,7 +19108,7 @@
     },
     "/api/v1/ordenes/{orden_id}/enviar_correo": {
       "post": {
-        "description": "Envía por correo una OC aprobada (04 RF-COM-011): después de completar el correo del proveedor o si el envío falló.",
+        "description": "Envía por correo una OC aprobada: después de completar el correo del proveedor o si el envío falló.",
         "operationId": "enviar_correo_api_v1_ordenes__orden_id__enviar_correo_post",
         "parameters": [
           {
@@ -23128,7 +23128,7 @@
     },
     "/api/v1/proveedores/{proveedor_id}": {
       "patch": {
-        "description": "Cambia los datos de la ficha; `origen` dice si fue la persona o una propuesta de Abastín que ella confirmó.",
+        "description": "Cambia los datos de la ficha; `origen` dice si fue la persona o una propuesta de Abasto que ella confirmó.",
         "operationId": "cambiar_api_v1_proveedores__proveedor_id__patch",
         "parameters": [
           {

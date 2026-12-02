@@ -97,7 +97,7 @@ def test_sin_ventas_ni_costo_de_pedir_pide_los_datos(cuentas: Any) -> None:
 def test_abastin_solo_usa_ver_ahorro_y_sin_dato_no_dice_montos(cuentas: Any) -> None:
     simulacion.vaciar_cache()
     admin = cuentas.persona("ahorroabastin@abasto.test")
-    cab = cuentas.cabeceras(admin, cuentas.empresa(admin, "Ahorro Abastín"))
+    cab = cuentas.cabeceras(admin, cuentas.empresa(admin, "Ahorro Abasto"))
     assert REGLA in instrucciones.SISTEMA and "No prometas ahorros" not in instrucciones.SISTEMA
     mensajes = _falso(cuentas, "ver_ahorro")
     r = cuentas.cliente.post("/api/v1/abastin/mensajes", json={"texto": "¿Cuánto habría ahorrado?"}, headers=cab)
@@ -153,7 +153,7 @@ def test_las_ordenes_anuladas_no_suman_horas(cuentas: Any) -> None:
         e=empresa,
     )
     assert _ahorro(cuentas, cab)["horas_mes"] == round((productos * 2 + len(ordenes) * 15) / 60, 1)
-    # Una orden descartada o un borrador de Abastín que quedó sin compra no es un pedido: no ahorra tiempo.
+    # Una orden descartada o un borrador de Abasto que quedó sin compra no es un pedido: no ahorra tiempo.
     cuentas.ejecutar(
         "UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = %(m)s WHERE empresa_id = %(e)s",
         m=comprador.MOTIVO_SIN_COMPRA,

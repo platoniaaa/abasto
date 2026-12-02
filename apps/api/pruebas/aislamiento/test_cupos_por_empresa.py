@@ -1,6 +1,6 @@
 """Los contadores de los límites suaves de Gratis (T2 de confianza, 25-11-2026) cuentan solo la empresa del contexto.
 
-B tiene productos, proveedores, cargas confirmadas, mensajes con Abastín y ventas viejas; A no tiene nada. En el contexto de A
+B tiene productos, proveedores, cargas confirmadas, mensajes con Abasto y ventas viejas; A no tiene nada. En el contexto de A
 todos los cupos dan 0 (y A no ve el aviso de límite de B), y en el de B cuentan lo suyo.
 """
 

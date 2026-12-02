@@ -446,7 +446,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             leer_correo,
             obligatorio=False,
             alias=("correo", "email", "e-mail", "mail", "correo pedidos", "correo proveedor", "correo electronico"),
-            ayuda="A este correo Abastín le envía las órdenes aprobadas.",
+            ayuda="A este correo Abasto le envía las órdenes aprobadas.",
         ),
         Campo(
             "canal",
