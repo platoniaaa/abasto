@@ -96,8 +96,8 @@ test("cómo funciona marca lo que suma cada plan pagado y no promete compras sin
     ["premium", "Conexión con tu sistema de ventas y stock. La coordinamos contigo en la puesta en marcha."],
     ["premium", "Todas tus sucursales, con bodega central y traslados entre ellas."],
     ["premium", "Apruebas también desde WhatsApp o Teams."],
-    ["premium", "Abasto envía la orden al proveedor cuando das el «dale»."],
-    ["corporativo", "Para portales B2B, te deja el archivo listo y te avisa que lo cargues."],
+    ["premium", "Abasto envía la orden al proveedor cuando das el «dale». Si tu proveedor compra por portal B2B, te deja el archivo listo para cargar."],
+    ["corporativo", "Próximamente: Abasto carga la orden en el portal de tu proveedor y, justo antes del «enviar», tú revisas que todo quedó bien y das el envío final."],
   ]);
   expect(guia).toContain("Sin tu aprobación no sale nada.");
   expect(html).toContain("Abasto automatiza todo y tú solo apruebas. Calcula y genera la orden de compra");
@@ -128,7 +128,7 @@ test("en Gratis nada promete que Abasto envía el pedido: el botón solo aprueba
   expect(html).not.toMatch(/aprobación y lo envía/);
   expect(html).toContain("Sin tu aprobación no sale nada.");
   expect(GRATIS.incluye).toContain("Abasto arma el pedido de cada proveedor; tú lo apruebas y lo envías");
-  expect(PREMIUM_AGREGA).not.toContain("portales"); // el portal B2B es de Corporativo
+  expect(PREMIUM_AGREGA).toContain("archivo listo para cargar en portales B2B"); // Premium entrega el archivo; la carga automática es de Corporativo
   // /plan dice lo mismo que la portada: la conexión se coordina, no se promete con un sistema en particular.
   expect(PREMIUM_AGREGA).toContain("conexión con tu sistema de ventas, coordinada en la puesta en marcha");
   expect(PREMIUM_AGREGA).not.toMatch(/Bsale|Defontana/);
@@ -158,7 +158,7 @@ test("la portada ofrece Gratis, Premium y Corporativo, sin «1 sucursal» (decis
   expect(PLANES.map((p) => p.codigo)).toEqual(["pago", "corporativo"]);
   const multi = PLANES.find((p) => p.codigo === "pago");
   expect(multi?.nombre).toBe("Premium");
-  expect(PLANES.find((p) => p.codigo === "corporativo")?.incluye.join(" ")).toMatch(/portales B2B/);
+  expect(PLANES.find((p) => p.codigo === "corporativo")?.incluye.join(" ")).toMatch(/carga en portales B2B.*revisas y das el «enviar» final/);
   expect(multi?.incluye.join(" ")).toMatch(/16 sucursales.*bodega central.*30 usuarios.*50\.000 productos/);
   expect(html).not.toContain("A conversar");
   expect(html).toContain("Crear cuenta gratis");
@@ -207,6 +207,7 @@ test("Gratis para siempre: sin fecha de término, y Premium dice punto por punto
   expect(PLANES.map((p) => p.base)).toEqual(["Todo lo de Gratis, más:", "Todo lo de Premium, más:"]);
   expect(PLANES.find((p) => p.codigo === "pago")?.incluye).toEqual([
     "Abasto envía tus pedidos al proveedor: te ahorras los correos y las llamadas",
+    "Si tu proveedor compra por portal B2B, te deja el archivo listo para cargar",
     "Apruebas desde WhatsApp o Teams, sin entrar a la app",
     "Te enteras a tiempo, con avisos por correo y WhatsApp",
     "Todas tus sucursales en un lugar: hasta 16 sucursales, con bodega central y traslados entre ellas",

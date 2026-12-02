@@ -33,7 +33,7 @@ export const GRATIS = {
 /** Lo que Premium agrega a Gratis: lo que necesita integraciones o WhatsApp. Lo muestra `/plan`; la portada lo dice punto por
  * punto en `PLANES` y sin nombrar sistemas de venta: esa conexión se coordina en la puesta en marcha y no se promete como lista. */
 export const PREMIUM_AGREGA =
-  "Abasto envía tus pedidos al proveedor y te pide la aprobación por WhatsApp, avisos por correo y WhatsApp, conexión con tu sistema de ventas, coordinada en la puesta en marcha, sin tope de proveedores, cargas ni historial, y muchas más conversaciones con Abasto.";
+  "Abasto envía tus pedidos al proveedor y te pide la aprobación por WhatsApp, avisos por correo y WhatsApp, archivo listo para cargar en portales B2B, conexión con tu sistema de ventas, coordinada en la puesta en marcha, sin tope de proveedores, cargas ni historial, y muchas más conversaciones con Abasto.";
 
 /** El botón con que la persona aprueba una propuesta de Abasto: en Gratis solo aprueba (la persona envía la orden después). */
 export function textoBotonAprobar(enviaAlProveedor: boolean): string {
@@ -48,6 +48,7 @@ export const PLANES: readonly PlanPublico[] = [
     base: "Todo lo de Gratis, más:",
     incluye: [
       "Abasto envía tus pedidos al proveedor: te ahorras los correos y las llamadas",
+      "Si tu proveedor compra por portal B2B, te deja el archivo listo para cargar",
       "Apruebas desde WhatsApp o Teams, sin entrar a la app",
       "Te enteras a tiempo, con avisos por correo y WhatsApp",
       "Todas tus sucursales en un lugar: hasta 16 sucursales, con bodega central y traslados entre ellas",
@@ -63,7 +64,7 @@ export const PLANES: readonly PlanPublico[] = [
     resumen: "Para cuando tus proveedores te piden comprar en su portal.",
     base: "Todo lo de Premium, más:",
     incluye: [
-      "Pedidos para portales B2B: el archivo listo para cargar y el aviso para que no se te pase",
+      "Próximamente, carga en portales B2B: Abasto carga el pedido en el portal de tu proveedor y tú revisas y das el «enviar» final",
       "Puesta en marcha acompañada: dejamos todo andando contigo",
     ],
     accion: { texto: "Hablemos", href: "/registro?plan=corporativo" },
