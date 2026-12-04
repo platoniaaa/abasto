@@ -48,7 +48,7 @@ export const PLANES: readonly PlanPublico[] = [
     base: "Todo lo de Gratis, más:",
     incluye: [
       "Abasto envía tus pedidos al proveedor: te ahorras los correos y las llamadas",
-      "Si tu proveedor compra por portal B2B, te deja el archivo listo para cargar",
+      "Si a tu proveedor le compras por su portal B2B, te deja el archivo listo para cargar",
       "Apruebas desde WhatsApp o Teams, sin entrar a la app",
       "Te enteras a tiempo, con avisos por correo y WhatsApp",
       "Todas tus sucursales en un lugar: hasta 16 sucursales, con bodega central y traslados entre ellas",
@@ -61,7 +61,7 @@ export const PLANES: readonly PlanPublico[] = [
   {
     codigo: "corporativo",
     nombre: "Corporativo",
-    resumen: "Para cuando tus proveedores te piden comprar en su portal.",
+    resumen: "Para que Abasto cargue tus pedidos en el portal de cada proveedor.",
     base: "Todo lo de Premium, más:",
     incluye: [
       "Carga en portales B2B: Abasto carga el pedido en el portal de tu proveedor y tú revisas y das el «enviar» final; la coordinamos contigo, portal por portal",

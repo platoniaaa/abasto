@@ -21,7 +21,7 @@ describe("/proveedores/nuevo", () => {
     for (const campo of ["codigo", "nombre", "plazo_declarado_dias_corridos", "canal_pedido", "correo_pedidos", "whatsapp_pedidos", "portal_url", "dias_pedido", "cada_dias_habiles", "dias_despacho", "forma_envio", "monto_minimo_clp", "moq_defecto", "multiplo_defecto", "es_importado", "costo_pedir_clp", "contacto_nombre", "contacto_telefono"]) {
       expect(html).toContain(`name="${campo}"`);
     }
-    expect(html).toContain("Portal B2B (no disponible: planes Premium y Corporativo)");
+    expect(html).toContain("Portal B2B (disponible con Premium y Corporativo)");
     expect(html).toContain("Lo que te cuesta cada pedido");
   });
 

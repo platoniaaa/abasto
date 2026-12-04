@@ -132,12 +132,13 @@ async def test_catalogo_de_dos_planes_con_sus_valores_iniciales(entorno_c6: Ento
         ClaveFuncion.CONECTORES,  # 20-11-2026: Premium integra el sistema de ventas del cliente
         ClaveFuncion.ENVIO_PEDIDOS_PROVEEDOR,  # 25-11-2026: Abasto envía y carga los pedidos
         ClaveFuncion.AVISOS_EXTERNOS,  # 25-11-2026: avisos por correo y WhatsApp
+        ClaveFuncion.PORTAL_B2B,  # 02-12-2026: deja el archivo listo para el portal del proveedor
     }
     # Dos versiones de Gratis, las dos a $0: la inicial y Gratis para siempre (25-11-2026).
     assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'gratis' AND precio_mensual_clp = 0") == 2
-    # Cinco versiones de Pago: la inicial, "Multisucursal" (17-11-2026), "Premium" (18-11-2026), Premium con conectores
-    # (20-11-2026) y con envío al proveedor (25-11-2026), todas sin precio de lista.
-    assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'pago' AND precio_mensual_clp IS NULL") == 5
+    # Seis versiones de Pago: la inicial, "Multisucursal" (17-11-2026), "Premium" (18-11-2026), Premium con conectores
+    # (20-11-2026), con envío al proveedor (25-11-2026) y con el archivo para el portal (02-12-2026), sin precio de lista.
+    assert contar(entorno_c6.base, "SELECT count(*) FROM abasto.plan WHERE codigo = 'pago' AND precio_mensual_clp IS NULL") == 6
 
 
 @pytest.mark.bd

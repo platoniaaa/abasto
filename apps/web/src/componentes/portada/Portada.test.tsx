@@ -96,8 +96,8 @@ test("cómo funciona marca lo que suma cada plan pagado y no promete compras sin
     ["premium", "Conexión con tu sistema de ventas y stock. La coordinamos contigo en la puesta en marcha."],
     ["premium", "Todas tus sucursales, con bodega central y traslados entre ellas."],
     ["premium", "Apruebas también desde WhatsApp o Teams."],
-    ["premium", "Abasto envía la orden al proveedor cuando das el «dale». Si tu proveedor compra por portal B2B, te deja el archivo listo para cargar."],
-    ["corporativo", "Abasto carga la orden en el portal de tu proveedor, y justo antes del «enviar» tú revisas que todo quedó bien y das el envío final. La conectamos contigo, portal por portal, en la puesta en marcha."],
+    ["premium", "Abasto envía la orden al proveedor cuando das el «dale». Si a tu proveedor le compras por su portal B2B, te deja el archivo listo para cargar."],
+    ["corporativo", "Abasto carga la orden en el portal de tu proveedor, y justo antes del «enviar» tú revisas que todo quedó bien y das el envío final. La carga la coordinamos contigo, portal por portal, en la puesta en marcha."],
   ]);
   expect(guia).toContain("Sin tu aprobación no sale nada.");
   expect(html).toContain("Abasto automatiza todo y tú solo apruebas. Calcula y genera la orden de compra");
@@ -207,7 +207,7 @@ test("Gratis para siempre: sin fecha de término, y Premium dice punto por punto
   expect(PLANES.map((p) => p.base)).toEqual(["Todo lo de Gratis, más:", "Todo lo de Premium, más:"]);
   expect(PLANES.find((p) => p.codigo === "pago")?.incluye).toEqual([
     "Abasto envía tus pedidos al proveedor: te ahorras los correos y las llamadas",
-    "Si tu proveedor compra por portal B2B, te deja el archivo listo para cargar",
+    "Si a tu proveedor le compras por su portal B2B, te deja el archivo listo para cargar",
     "Apruebas desde WhatsApp o Teams, sin entrar a la app",
     "Te enteras a tiempo, con avisos por correo y WhatsApp",
     "Todas tus sucursales en un lugar: hasta 16 sucursales, con bodega central y traslados entre ellas",

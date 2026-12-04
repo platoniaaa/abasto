@@ -84,7 +84,7 @@ export function FormularioProveedorNuevo({
             <option value="correo">Correo</option>
             <option value="whatsapp">WhatsApp</option>
             <option value="portal" disabled={!portalDisponible}>
-              {portalDisponible ? "Portal B2B" : "Portal B2B (no disponible: planes Premium y Corporativo)"}
+              {portalDisponible ? "Portal B2B" : "Portal B2B (disponible con Premium y Corporativo)"}
             </option>
           </select>
         </Campo>
