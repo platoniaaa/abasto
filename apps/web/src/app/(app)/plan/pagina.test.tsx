@@ -67,7 +67,7 @@ describe("/plan con Gratis para siempre", () => {
     expect(html).not.toContain("5 de 3");
   });
 
-  it("las viñetas de cada plan son las de la portada: el portal B2B es solo de Corporativo", async () => {
+  it("las viñetas de cada plan son las de la portada: Premium deja el archivo para el portal B2B y Corporativo lo carga", async () => {
     const elegible = (codigo: string, nombre: string) => ({
       codigo,
       nombre,

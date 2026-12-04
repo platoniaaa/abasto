@@ -83,7 +83,7 @@ def trabajador(cuentas: Any, tmp_path: Path) -> _TrabajadorConEnlace:
 
 @pytest.fixture
 def corporativo(monkeypatch: pytest.MonkeyPatch) -> None:
-    """El portal B2B es del plan Corporativo: estas pruebas lo simulan sin tocar los planes."""
+    """El portal B2B es de Premium y Corporativo: estas pruebas lo simulan sin tocar los planes."""
 
     async def si(_sesion: Any) -> bool:
         return True
@@ -375,7 +375,7 @@ def test_portal_no_disponible_fuera_del_plan_corporativo(cuentas: Any, encolador
     )
     r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{uno['id']}/aprobar", json=DALE, headers=cab)
     assert r.status_code == 200 and r.json()["estado"] == "portal_no_disponible"
-    assert "plan Corporativo" in r.json()["mensaje"] and encolador.llamadas == []
+    assert "planes Premium y Corporativo" in r.json()["mensaje"] and encolador.llamadas == []
     _ = empresa
 
 
