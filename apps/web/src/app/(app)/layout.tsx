@@ -1,10 +1,11 @@
 import "../maqueta.css";
 import "../plataforma.css";
 
-import { cookies } from "next/headers";
+import { getSessionCookie } from "better-auth/cookies";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 
 import { COOKIE_ACCESO_SOPORTE, llamarApi } from "../../lib/api";
 import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../lib/auth/segunda_clave";
@@ -20,6 +21,7 @@ import { ocultarRebotes } from "./acciones";
 import { type AvisoCobro, AvisosDelPlan, type CorreoRebotado, rebotesSinVer } from "../../componentes/plan/Cobro";
 import { COOKIE_REBOTES_VISTOS } from "../../lib/rebotes";
 import { FranjaEjemplo } from "../../componentes/ejemplo/FranjaEjemplo";
+import { CargaInicial } from "../../componentes/app/CargaInicial";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
 type SesionSoporte = { empresa_id: string; nombre_fantasia: string; alcance: string; vence_en: string; plan_codigo: string };
@@ -79,7 +81,26 @@ export function AvisoLimite({ cupos, esAdmin }: { cupos: Cupo[]; esAdmin: boolea
   );
 }
 
+/**
+ * El marco de la app. Mientras arma la primera pantalla (sesión, empresa, avisos), se ve la pantalla azul de carga
+ * (componentes/app/CargaInicial). El Suspense va aquí y no en el layout raíz para que la portada y las páginas públicas
+ * pinten su propio contenido desde el primer cuadro. Al navegar dentro de la app este layout no se vuelve a montar, así
+ * que la pantalla azul sale solo al abrir la app o al entrar a ella desde otra parte de la web.
+ *
+ * Sin cookie de sesión va sin Suspense: el marco redirige a /entrar con un 307 en vez de hacerlo dentro de una respuesta ya
+ * empezada (guía de streaming de Next.js 16). Con cookie, los redirects del marco (crear empresa, términos) siguen
+ * funcionando, ahora desde la respuesta en curso.
+ */
 export default async function LayoutFlujo({ children }: { children: ReactNode }) {
+  if (getSessionCookie(await headers()) === null) return <MarcoApp>{children}</MarcoApp>;
+  return (
+    <Suspense fallback={<CargaInicial />}>
+      <MarcoApp>{children}</MarcoApp>
+    </Suspense>
+  );
+}
+
+export async function MarcoApp({ children }: { children: ReactNode }) {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) {
