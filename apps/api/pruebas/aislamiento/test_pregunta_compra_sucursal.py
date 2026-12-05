@@ -62,7 +62,7 @@ async def test_el_encargado_solo_ve_y_toca_las_preguntas_de_sus_sucursales(entor
             text("UPDATE abasto.pregunta_compra SET respuesta = 'dale', respondida_en = now() WHERE orden_compra_id = :o"),
             {"o": ajena},
         )
-        assert tocadas.rowcount == 0
+        assert tocadas.rowcount == 0  # type: ignore[attr-defined]
     with pytest.raises(DBAPIError):
         async with sesion_de_empresa(entorno_c6.motores.api, del_encargado) as s:
             await s.execute(
