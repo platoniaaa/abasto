@@ -49,7 +49,7 @@ describe("/configuracion/formato-oc", () => {
     expect(doc.querySelector("h1")?.textContent).toBe("Formato de órdenes para tu sistema");
     expect([...doc.querySelectorAll("#plantilla option")].map((o) => o.textContent)).toEqual(["Chile (recomendada)", "Genérica"]);
     expect(doc.querySelectorAll('input[name="orden"]')).toHaveLength(18);
-    expect(doc.querySelectorAll('input[name="incluir"]')).toHaveLength(13); // las 4 obligatorias (con Aviso) siempre van
+    expect(doc.querySelectorAll('input[name="incluir"]')).toHaveLength(14); // las 4 obligatorias (con Aviso) siempre van
     expect(doc.querySelector("#incluir-aviso")).toBeNull();
     expect([...doc.querySelectorAll("th")].map((t) => t.textContent)).toEqual(["Incluir", "Nombre en el archivo", "Qué dato lleva", "Orden"]);
     expect(doc.querySelector<HTMLInputElement>("#nombre-numero_oc")?.getAttribute("value")).toBe("N° OC");
@@ -177,7 +177,7 @@ describe("nombres repetidos", () => {
 });
 
 describe("guardarDelFormulario", () => {
-  const propio: Formato = { ...CHILE, columnas: [CHILE.columnas[0], CHILE.columnas[7], CHILE.columnas[11], CHILE.columnas[16]] };
+  const propio: Formato = { ...CHILE, columnas: [CHILE.columnas[0], CHILE.columnas[7], CHILE.columnas[11], CHILE.columnas[17]] };
   const plantillas = { chile: CHILE, generica: GENERICA };
   function formulario(extra: [string, string][] = [], nombres: Record<string, string> = {}) {
     const f = new FormData();

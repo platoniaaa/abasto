@@ -371,10 +371,12 @@ def test_un_producto_en_dos_lineas_sale_en_dos_filas_con_su_tipo_y_sin_referenci
     filas = [_fila(), _fila(cantidad=Decimal("2"), total_neto=Decimal("3000"), tipo_linea="calzada")]
     formato = _formato(
         columnas=[
-            ColumnaFormatoOC(clave=c, nombre=n)
-            for c, n in (("numero_oc", "N° OC"), ("producto_codigo", "Código"), ("cantidad", "Cantidad"), ("tipo_linea", "Tipo"))
+            ColumnaFormatoOC(clave="numero_oc", nombre="N° OC"),
+            ColumnaFormatoOC(clave="producto_codigo", nombre="Código"),
+            ColumnaFormatoOC(clave="cantidad", nombre="Cantidad"),
+            ColumnaFormatoOC(clave="tipo_linea", nombre="Tipo"),
+            ColumnaFormatoOC(clave="aviso", nombre="Aviso"),
         ]
-        + [ColumnaFormatoOC(clave="aviso", nombre="Aviso")]
     )
     assert _lineas(a_csv(filas, formato)) == [
         "N° OC;Código;Cantidad;Tipo;Aviso",

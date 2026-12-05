@@ -107,7 +107,7 @@ it("una OC aprobada se envía con el botón solo si el plan lo incluye; en Grati
 const PREGUNTA = {
   orden_id: "o1", numero: 12, revision: 5, proveedor: "Proveedor Uno", sucursal_id: "s1", sucursal: "Casa matriz", tipo: "pregunta",
   texto: "¿Llegó el pedido N.º 12 de Proveedor Uno a Casa matriz?", fecha_esperada: "2026-12-04", dias_sin_confirmar: 0, alerta_fija: false,
-  lineas: [{ linea_id: "l1", codigo: "AR-1", descripcion: "Producto Uno", unidad: "unidad", saldo: 48 }],
+  lineas: [{ linea_id: "l1", codigo: "AR-1", descripcion: "Producto Uno", unidad: "unidad", saldo: 48, tipo_linea: "reposicion" }],
 };
 
 async function dibujarEnviada(pregunta: Record<string, unknown> | null) {
@@ -135,6 +135,13 @@ it("en una OC en camino aparece la pregunta con sus tres respuestas y cuánto fa
   expect(doc.body.textContent).toContain("Registrar recepción");
 });
 
+it("un producto que viene para reposición y para clientes se pregunta en dos líneas que se distinguen", async () => {
+  const calzada = { linea_id: "l2", codigo: "AR-1", descripcion: "Producto Uno", unidad: "unidad", saldo: 2, tipo_linea: "calzada" };
+  const doc = await dibujarEnviada({ ...PREGUNTA, lineas: [...PREGUNTA.lineas, calzada] });
+  expect(doc.querySelector('label[for="parcial_l1"]')?.textContent).toBe("AR-1 Producto Uno: llegaron");
+  expect(doc.querySelector('label[for="parcial_l2"]')?.textContent).toBe("AR-1 Producto Uno (para clientes): llegaron");
+});
+
 it("sin pregunta o sin permiso para registrar recepciones, no aparece la sección", async () => {
   expect((await dibujarEnviada(null)).querySelector("#pregunta-recepcion")).toBeNull();
   llamarApi.mockClear();
@@ -146,7 +153,11 @@ it("sin pregunta o sin permiso para registrar recepciones, no aparece la secció
 
 it("el formato para tu sistema (CSV, Excel y JSON) aparece solo en las OC aprobadas o que ya siguieron su camino", async () => {
   const enlaces = async (estado: string) => {
-    llamarApi.mockImplementation(async () => ({ ok: true, estado: 200, datos: { orden: { ...ORDEN, estado }, detalle: [LINEA], recepciones: [] } }));
+    llamarApi.mockImplementation(async (ruta: string) =>
+      ruta.startsWith("/api/v1/recepciones/preguntas")
+        ? { ok: true, estado: 200, datos: { preguntas: [] } }
+        : { ok: true, estado: 200, datos: { orden: { ...ORDEN, estado }, detalle: [LINEA], recepciones: [] } },
+    );
     const html = renderToStaticMarkup(await Orden({ params: Promise.resolve({ id: "o1" }), searchParams: Promise.resolve({}) }));
     const doc = new DOMParser().parseFromString(html, "text/html");
     return [...doc.querySelectorAll(".para-tu-sistema a")].map((a) => [a.textContent, a.getAttribute("href")]);

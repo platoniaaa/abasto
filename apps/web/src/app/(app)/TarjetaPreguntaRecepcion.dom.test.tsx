@@ -16,7 +16,7 @@ const TARJETA: TarjetaRecepcion = {
   tipo: "pregunta",
   alerta_fija: false,
   dias_sin_confirmar: 0,
-  lineas: [{ linea_id: "l1", codigo: "AR-1", descripcion: "Producto Uno", unidad: "unidad", saldo_por_llegar: 48 }],
+  lineas: [{ linea_id: "l1", codigo: "AR-1", descripcion: "Producto Uno", unidad: "unidad", saldo_por_llegar: 48, tipo_linea: "reposicion" }],
 };
 
 let contenedor: HTMLElement;
