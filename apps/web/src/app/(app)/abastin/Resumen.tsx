@@ -11,7 +11,8 @@ import { aprobar, revisarAhora } from "./acciones";
 import { LineaPremium } from "./LineaPremium";
 import { type Bandeja, esperaAprobacion } from "./tipos";
 
-/** «Abasto te trae» en Inicio: el resumen, cada OC lista con su botón y lo atrasado. El detalle está en /abastin. */
+/** «Abasto te trae» en Inicio: el resumen, cada OC lista con su botón y lo atrasado. El detalle está en /abastin. Lo que debía
+ * llegar hoy lo pregunta la tarjeta «¿Llegaron tus pedidos?» (04 RF-COM-035). */
 export async function AbastinPropone() {
   const [r, aprobarOc, editar, envia] = await Promise.all([
     llamarApi<Bandeja>("/api/v1/abastin/propuestas"),
@@ -23,7 +24,6 @@ export async function AbastinPropone() {
   const b = r.datos;
   const listas = b.propuestas.filter(esperaAprobacion);
   const atrasadas = b.seguimiento.filter((s) => s.tipo === "atrasada");
-  const llegan = b.seguimiento.filter((s) => s.tipo === "llega_hoy");
   return (
     <section className="tarjeta destacada mb" aria-labelledby="t-abastin-propone">
       <div className="encabezado">
@@ -71,11 +71,6 @@ export async function AbastinPropone() {
             Te dejé listo el correo de seguimiento. <Link href="/abastin#t-seguimiento">Revisarlo</Link>
           </p>
         </div>
-      )}
-      {llegan.length > 0 && (
-        <p className="sec sin-margen mt">
-          Hoy debería llegar {llegan.map((s) => `la OC N° ${s.numero}`).join(", ")}: cuando llegue, registra la recepción.
-        </p>
       )}
     </section>
   );

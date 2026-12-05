@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import type { TarjetaRecepcion } from "../../lib/recepcion";
+import { TarjetaPreguntaRecepcion } from "./TarjetaPreguntaRecepcion";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const TARJETA: TarjetaRecepcion = {
+  orden_id: "oc-12",
+  numero_oc: 12,
+  revision: 3,
+  texto: "¿Llegó el pedido N.º 12 de Proveedor Uno a Casa matriz?",
+  tipo: "pregunta",
+  alerta_fija: false,
+  dias_sin_confirmar: 0,
+  lineas: [{ linea_id: "l1", codigo: "AR-1", descripcion: "Producto Uno", unidad: "unidad", saldo_por_llegar: 48 }],
+};
+
+let contenedor: HTMLElement;
+let raiz: Root;
+
+beforeEach(() => {
+  contenedor = document.body.appendChild(document.createElement("div"));
+  raiz = createRoot(contenedor);
+});
+
+afterEach(() => {
+  act(() => raiz.unmount());
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+const boton = (texto: string) => [...contenedor.querySelectorAll("button")].find((b) => b.textContent === texto);
+
+test("muestra la pregunta con sus tres respuestas; «Llegó parcial» lleva al detalle de la OC", () => {
+  act(() => raiz.render(<TarjetaPreguntaRecepcion p={{ ...TARJETA, alerta_fija: true, dias_sin_confirmar: 7 }} />));
+  expect(contenedor.textContent).toContain("¿Llegó el pedido N.º 12 de Proveedor Uno a Casa matriz?");
+  expect(contenedor.textContent).toContain("Pedido sin confirmar hace 7 días");
+  expect(boton("Llegó completo")).toBeDefined();
+  expect(boton("No ha llegado")).toBeDefined();
+  expect(contenedor.querySelector("a")?.getAttribute("href")).toBe("/ordenes/oc-12#pregunta-recepcion");
+});
+
+test("«Llegó completo» llama /flujo con la revisión y la misma clave en cada intento", async () => {
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("sin red"))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ estado_texto: "Cerrada", mensaje: "Listo, registramos el pedido N.º 12 como recibido completo.", seguimiento_disponible: false }), { status: 200 }));
+  vi.stubGlobal("fetch", fetch);
+  act(() => raiz.render(<TarjetaPreguntaRecepcion p={TARJETA} />));
+  await act(async () => boton("Llegó completo")?.click());
+  expect(contenedor.textContent).toContain("No pude conectarme. Prueba de nuevo.");
+  await act(async () => boton("Llegó completo")?.click());
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const cuerpos = fetch.mock.calls.map(([url, opciones]) => {
+    expect(url).toBe("/flujo/recepciones/oc-12/responder");
+    return JSON.parse(String((opciones as RequestInit).body)) as { revision: number; respuesta: string; clave: string };
+  });
+  expect(cuerpos[0]).toMatchObject({ revision: 3, respuesta: "completo" });
+  expect(cuerpos[1].clave).toBe(cuerpos[0].clave);
+  expect(contenedor.textContent).toContain("Listo, registramos el pedido N.º 12 como recibido completo.");
+  expect(boton("Llegó completo")).toBeUndefined();
+});
+
+test("«No ha llegado» en un pedido atrasado ofrece el correo de seguimiento, sin enviarlo", async () => {
+  const datos = { estado_texto: "Enviada", mensaje: "Anotado. Te volveremos a preguntar el próximo día hábil.", seguimiento_disponible: true };
+  const fetch = vi.fn(async () => new Response(JSON.stringify(datos), { status: 200 }));
+  vi.stubGlobal("fetch", fetch);
+  act(() => raiz.render(<TarjetaPreguntaRecepcion p={TARJETA} />));
+  await act(async () => boton("No ha llegado")?.click());
+  expect(JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ respuesta: "no_llego" });
+  const enlace = [...contenedor.querySelectorAll("a")].find((a) => a.textContent === "Ver correo de seguimiento");
+  expect(enlace?.getAttribute("href")).toBe("/abastin#t-seguimiento");
+});
