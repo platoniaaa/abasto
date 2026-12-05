@@ -841,6 +841,248 @@
   }
 }
 
+.pt-modelo__lema a {
+  color: var(--petroleo);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+
+/* El modelo de reposición, para quien lleva el abastecimiento: una hoja blanca con el diente de sierra como pieza central,
+   la cuenta de fondo en una línea y los conceptos que se abren de a uno. */
+.pt-reposicion {
+  border-block: 1px solid var(--pt-raya);
+  background: var(--blanco);
+}
+
+.pt-reposicion__titulo {
+  max-width: 30ch;
+}
+
+.pt-reposicion__figura {
+  margin: 2.25rem 0 0;
+}
+
+.pt-reposicion__figura figcaption {
+  margin-top: 0.75rem;
+  color: var(--texto-2);
+  font-size: 0.875rem;
+}
+
+/* El gráfico: la hoja cuadriculada del cuaderno de compras. Se ve el dibujo angosto (viewBox de 290) hasta 899 px y el ancho (viewBox de 900) desde ahí: así la letra, que está en unidades del
+   dibujo, se ve siempre a 11 px o más (mínimo de la letra por el ancho en que se muestra cada uno). */
+.pt-sierra {
+  padding: 0.75rem 0.5rem 0.25rem;
+  border: 1px solid var(--azul-borde);
+  border-radius: var(--radio);
+  background: var(--crema);
+}
+
+.pt-sierra__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.pt-sierra__svg--ancho {
+  display: none;
+}
+
+/* En el teléfono más angosto (320 px) el dibujo mide ~270 px: 12,5 unidades de letra dan ~11,7 px. */
+.pt-sierra__svg--angosto {
+  max-width: 26rem;
+  margin-inline: auto;
+}
+
+.pt-sierra__svg text {
+  fill: var(--texto-2);
+  font-family: var(--fuente);
+  font-size: 12.5px;
+  /* Un borde del color del fondo despeja la letra de las líneas que pasen por detrás. */
+  stroke: var(--crema);
+  stroke-width: 4px;
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+
+.pt-sierra__svg .pt-sierra__texto--fuerte {
+  fill: var(--texto);
+  font-weight: 600;
+}
+
+.pt-sierra__svg .pt-sierra__texto--bajo {
+  fill: var(--pt-noche);
+  font-weight: 600;
+}
+
+.pt-sierra__svg .pt-sierra__eje-rotulo {
+  font-size: 12.5px;
+}
+
+.pt-sierra__cuadro line {
+  stroke: var(--azul-borde);
+  stroke-width: 1;
+}
+
+.pt-sierra__colchon {
+  fill: var(--pt-ambar-suave);
+}
+
+.pt-sierra__objetivo {
+  stroke: var(--pt-noche);
+  stroke-width: 2;
+}
+
+/* La orden de cada día de revisión: una flecha desde el stock de ese día hasta el nivel objetivo. */
+.pt-sierra__flecha {
+  fill: none;
+  stroke: var(--pt-noche);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pt-sierra__eje {
+  stroke: var(--texto);
+  stroke-width: 1.5;
+}
+
+.pt-sierra__stock {
+  fill: none;
+  stroke: var(--petroleo);
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.pt-sierra__plazo path,
+.pt-sierra__guia {
+  fill: none;
+  stroke: var(--texto-2);
+  stroke-width: 1.5;
+}
+
+.pt-sierra__guia {
+  stroke-dasharray: 2 4;
+}
+
+.pt-sierra__orden {
+  fill: var(--blanco);
+  stroke: var(--pt-noche);
+  stroke-width: 3;
+}
+
+.pt-sierra__bajo {
+  fill: none;
+  stroke: var(--pt-noche);
+  stroke-width: 2;
+}
+
+/* La cuenta de fondo: una sola fórmula, en palabras. */
+.pt-reposicion__detalle {
+  display: grid;
+  gap: 2rem;
+  margin-top: 2.5rem;
+}
+
+.pt-cuenta {
+  padding: 1.25rem;
+  border-left: 4px solid var(--petroleo);
+  background: var(--azul-suave);
+}
+
+.pt-cuenta__formula {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--pt-noche);
+  font-family: var(--fuente-marca);
+  font-size: clamp(1.125rem, 1rem + 0.6vw, 1.375rem);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.pt-cuenta__formula > span + span {
+  padding-left: 1.25em;
+  text-indent: -1.25em;
+}
+
+.pt-cuenta__signo {
+  display: inline-block;
+  width: 1em;
+  text-indent: 0;
+  color: var(--petroleo);
+  font-weight: 800;
+}
+
+.pt-cuenta__nota {
+  margin-top: 0.75rem;
+  color: var(--texto-2);
+}
+
+.pt-reposicion .pt-modelo__lista {
+  margin-top: 0;
+}
+
+.pt-reposicion .pt-modelo__punto {
+  border-bottom-color: var(--pt-raya);
+}
+
+@media (min-width: 640px) {
+  .pt-sierra {
+    padding: 1.25rem 1rem 0.5rem;
+  }
+}
+
+/* El dibujo ancho mide al menos ~800 px aquí (escala ≥ 0,9): 13 unidades de letra dan ≥ 11,7 px. */
+@media (min-width: 900px) {
+  .pt-sierra__svg--ancho {
+    display: block;
+  }
+
+  .pt-sierra__svg--angosto {
+    display: none;
+  }
+
+  .pt-sierra__svg text {
+    font-size: 13px;
+  }
+
+  .pt-sierra__svg .pt-sierra__eje-rotulo {
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 1000px) {
+  .pt-reposicion__detalle {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 3.5rem;
+    align-items: start;
+  }
+
+  .pt-reposicion .pt-modelo__lista {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* El trazo del stock se dibuja una vez al entrar en pantalla, donde el navegador sabe atar la animación al desplazamiento.
+   Sin ese soporte, o con movimiento reducido, queda dibujado desde el principio. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pt-sierra__stock {
+      stroke-dasharray: 1;
+      animation: pt-trazo linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+
+@keyframes pt-trazo {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
 .pt-envio {
   display: grid;
   gap: 0.5rem;
@@ -1451,7 +1693,8 @@
 @media (prefers-reduced-motion: reduce) {
   .pt-sem__barra,
   .pt-pedir__fila,
-  .pt-heroe__voz {
+  .pt-heroe__voz,
+  .pt-sierra__stock {
     animation: none;
   }
 

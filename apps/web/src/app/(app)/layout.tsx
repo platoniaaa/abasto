@@ -4,11 +4,11 @@ import "../plataforma.css";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 
 import { COOKIE_ACCESO_SOPORTE, llamarApi } from "../../lib/api";
 import { debeActivarSegundaClave, RUTA_SEGUNDA_CLAVE } from "../../lib/auth/segunda_clave";
-import { sesionActual } from "../../lib/auth/sesion";
+import { type SesionWeb, sesionActual } from "../../lib/auth/sesion";
 import { MAXIMO_CONTADOR } from "../../lib/avisos";
 import { type Cupo, RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../lib/entrada";
 import { type Actor, puede } from "../../lib/permisos";
@@ -20,6 +20,7 @@ import { ocultarRebotes } from "./acciones";
 import { type AvisoCobro, AvisosDelPlan, type CorreoRebotado, rebotesSinVer } from "../../componentes/plan/Cobro";
 import { COOKIE_REBOTES_VISTOS } from "../../lib/rebotes";
 import { FranjaEjemplo } from "../../componentes/ejemplo/FranjaEjemplo";
+import { CargaInicial } from "../../componentes/app/CargaInicial";
 
 const ROLES: Record<string, string> = { administrador: "Administrador", comprador: "Comprador", encargado_sucursal: "Encargado de sucursal" };
 type SesionSoporte = { empresa_id: string; nombre_fantasia: string; alcance: string; vence_en: string; plan_codigo: string };
@@ -29,10 +30,7 @@ const fecha = (iso: string) =>
   new Date(iso).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** El super-admin solo entra aquí en modo soporte, con la franja fija de 01 RF-ADM-041.CA2. */
-async function marcoDeSoporte(children: ReactNode, nombre: string) {
-  const s = await llamarApi<SesionSoporte>("/api/v1/soporte/sesion");
-  if (!s.ok) redirect(`/plataforma/soporte-terminado?mensaje=${encodeURIComponent(s.error.mensaje)}`);
-  const d = s.datos;
+function marcoDeSoporte(children: ReactNode, nombre: string, d: SesionSoporte) {
   const alcance = d.alcance === "lectura" ? "Solo ver" : "Ver y cambiar";
   const extras: Enlace[] = d.plan_codigo === "pago" ? [{ ruta: "/traslados", texto: "Traslados", icono: "traslados" }] : [];
   const franja = (
@@ -79,13 +77,25 @@ export function AvisoLimite({ cupos, esAdmin }: { cupos: Cupo[]; esAdmin: boolea
   );
 }
 
-export default async function LayoutFlujo({ children }: { children: ReactNode }) {
+/** Lo que decide quién entra y a qué marco, resuelto antes de empezar la respuesta. */
+export type Acceso =
+  | { tipo: "soporte"; sesion: SesionWeb; soporte: SesionSoporte }
+  | { tipo: "empresa"; sesion: SesionWeb; empresa: EmpresaConFunciones; esAdmin: boolean; abastin: Awaited<ReturnType<typeof llamarApi<{ aviso: string | null; uso: Uso }>>> };
+
+/**
+ * Las comprobaciones que pueden redirigir: sesión válida, segunda clave, empresa activa, empresa por eliminar, términos y estado del asistente.
+ * Corren en el layout ANTES del Suspense: así un `redirect()` sale como un 307 de verdad y no como un redirect del navegador
+ * dentro de una respuesta ya empezada (que llega con 200). Lo pesado (avisos, contadores, reunión) queda dentro del Suspense.
+ */
+export async function verificarAcceso(): Promise<Acceso> {
   const sesion = await sesionActual();
   if (!sesion) redirect("/entrar");
   if (sesion.esSuperAdmin) {
     if (debeActivarSegundaClave(sesion)) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=plataforma`);
     if (!(await cookies()).get(COOKIE_ACCESO_SOPORTE)?.value) redirect("/plataforma");
-    return marcoDeSoporte(children, sesion.nombre);
+    const s = await llamarApi<SesionSoporte>("/api/v1/soporte/sesion");
+    if (!s.ok) redirect(`/plataforma/soporte-terminado?mensaje=${encodeURIComponent(s.error.mensaje)}`);
+    return { tipo: "soporte", sesion, soporte: s.datos };
   }
   if (!sesion.empresaActivaId) redirect("/crear-empresa");
   const datos = await llamarApi<SesionApi>("/api/v1/sesion");
@@ -101,6 +111,32 @@ export default async function LayoutFlujo({ children }: { children: ReactNode })
   const abastin = await llamarApi<{ aviso: string | null; uso: Uso }>("/api/v1/abastin/estado");
   // Una sesión abierta antes de activar la segunda clave no la verificó: hay que volver a entrar con el código.
   if (!abastin.ok && abastin.error.codigo === "SEGUNDO_FACTOR_REQUERIDO") redirect("/entrar?error=sesion");
+  return { tipo: "empresa", sesion, empresa, esAdmin, abastin };
+}
+
+/**
+ * El marco de la app. Primero se comprueba el acceso (`verificarAcceso`, que redirige con un 307 real); después, mientras
+ * llega lo demás (avisos, contadores, la primera pantalla), se ve la pantalla azul de carga (componentes/app/CargaInicial).
+ * El Suspense va aquí y no en el layout raíz para que la portada y las páginas públicas pinten su propio contenido desde el
+ * primer cuadro. Al navegar dentro de la app este layout no se vuelve a montar, así que la pantalla azul sale solo al abrir
+ * la app o al entrar a ella desde otra parte de la web.
+ *
+ * Costo asumido (guía de streaming de Next.js 16): una vez empieza la respuesta el código HTTP queda en 200. Por eso los
+ * redirects del marco van antes del Suspense; un `notFound()` dentro de una página de la app (órdenes y traslados que no
+ * existen) llega como 200 con la pantalla «no encontrado» y `noindex`: son páginas con sesión, que no se indexan.
+ */
+export default async function LayoutFlujo({ children }: { children: ReactNode }) {
+  const acceso = await verificarAcceso();
+  return (
+    <Suspense fallback={<CargaInicial />}>
+      <MarcoApp acceso={acceso}>{children}</MarcoApp>
+    </Suspense>
+  );
+}
+
+export async function MarcoApp({ children, acceso }: { children: ReactNode; acceso: Acceso }) {
+  if (acceso.tipo === "soporte") return marcoDeSoporte(children, acceso.sesion.nombre, acceso.soporte);
+  const { sesion, empresa, esAdmin, abastin } = acceso;
   const noLeidos = await llamarApi<{ datos: unknown[] }>(`/api/v1/notificaciones?no_leidas=true&limite=${MAXIMO_CONTADOR + 1}`);
   const plan = ["gratis", "prueba"].includes(empresa.plan_codigo) ? "Gratis para siempre" : `Plan ${NOMBRE_PLAN[empresa.plan_codigo] ?? empresa.plan_codigo}`;
   const extras: Enlace[] = [];
