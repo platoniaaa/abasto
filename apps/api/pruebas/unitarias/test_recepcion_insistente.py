@@ -123,8 +123,8 @@ def test_la_entrada_de_la_ruta_exige_cantidades_solo_con_parcial_y_fecha_nueva_s
     from abasto_api.rutas.compras import RespuestaRecepcionEntrada  # noqa: PLC0415
 
     linea = {"linea_id": str(uuid4()), "cantidad": "2"}
-    with pytest.raises(ValidationError):
-        RespuestaRecepcionEntrada.model_validate({"respuesta": "parcial"})
+    sin_cantidades = RespuestaRecepcionEntrada.model_validate({"respuesta": "parcial"})
+    assert sin_cantidades.a_respuesta(LUNES) == ri.Parcial(LUNES, (), None)  # lo rechaza el servicio con su texto
     with pytest.raises(ValidationError):
         RespuestaRecepcionEntrada.model_validate({"respuesta": "completo", "lineas": [linea]})
     with pytest.raises(ValidationError):

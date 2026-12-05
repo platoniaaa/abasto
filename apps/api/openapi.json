@@ -6521,6 +6521,61 @@
         "title": "LineaPedido",
         "type": "object"
       },
+      "LineaPorConfirmar": {
+        "properties": {
+          "codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "linea_id": {
+            "format": "uuid",
+            "title": "Linea Id",
+            "type": "string"
+          },
+          "saldo_por_llegar": {
+            "title": "Saldo Por Llegar",
+            "type": "number"
+          },
+          "unidad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad"
+          }
+        },
+        "required": [
+          "linea_id",
+          "codigo",
+          "descripcion",
+          "unidad",
+          "saldo_por_llegar"
+        ],
+        "title": "LineaPorConfirmar",
+        "type": "object"
+      },
       "LineaPorLlegar": {
         "properties": {
           "codigo": {
@@ -9761,6 +9816,63 @@
         "title": "PreguntaRecepcionSalida",
         "type": "object"
       },
+      "PreguntaRecepcionTarjeta": {
+        "description": "La tarjeta «¿Llegó el pedido?» que deja `ver_preguntas_recepcion` (04 RF-COM-035). La persona responde con sus botones,\nque llaman `POST /ordenes/{id}/pregunta-recepcion` con esta `revision`; el modelo no registra nada.",
+        "properties": {
+          "alerta_fija": {
+            "title": "Alerta Fija",
+            "type": "boolean"
+          },
+          "dias_sin_confirmar": {
+            "title": "Dias Sin Confirmar",
+            "type": "integer"
+          },
+          "lineas": {
+            "items": {
+              "$ref": "#/components/schemas/LineaPorConfirmar"
+            },
+            "title": "Lineas",
+            "type": "array"
+          },
+          "numero_oc": {
+            "title": "Numero Oc",
+            "type": "integer"
+          },
+          "orden_id": {
+            "format": "uuid",
+            "title": "Orden Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          },
+          "tipo": {
+            "enum": [
+              "pregunta",
+              "confirmar_inferida"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "orden_id",
+          "numero_oc",
+          "revision",
+          "texto",
+          "tipo",
+          "alerta_fija",
+          "dias_sin_confirmar",
+          "lineas"
+        ],
+        "title": "PreguntaRecepcionTarjeta",
+        "type": "object"
+      },
       "PreguntasRecepcion": {
         "properties": {
           "preguntas": {
@@ -10814,6 +10926,14 @@
             "title": "Mensajes Del Mes Alcanzado",
             "type": "boolean"
           },
+          "preguntas_recepcion": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PreguntaRecepcionTarjeta"
+            },
+            "title": "Preguntas Recepcion",
+            "type": "array"
+          },
           "propuestas_proveedor": {
             "default": [],
             "items": {
@@ -11055,7 +11175,7 @@
       },
       "RespuestaRecepcionEntrada": {
         "additionalProperties": false,
-        "description": "La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado».",
+        "description": "La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado».\n\n«Llegó parcial» sin cantidades no se rechaza aquí: lo rechaza el servicio con su texto para la persona (el de Pydantic se\ncambia por uno genérico).",
         "properties": {
           "canal": {
             "default": "panel",

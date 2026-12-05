@@ -5,6 +5,9 @@ Cada número sale de lo que guardó el motor (`resultado_motor`) o la base: Abas
 empresa, y en modo `READ ONLY`, así que la base rechaza cualquier escritura.
 
 Comprador digital (05 RF-ABA-145): `ver_propuestas`, `explicar_linea_propuesta`, `ver_seguimiento` y `preparar_aprobacion`.
+
+Pregunta de recepción (04 RF-COM-035): `ver_preguntas_recepcion` trae las preguntas «¿Llegó el pedido?» de hoy, con lo que
+falta que llegue de cada OC. No registra nada ni decide cantidades: la persona responde con los botones de la tarjeta.
 `preparar_aprobacion` no aprueba: devuelve la tarjeta con el botón "Dale, aprobar y enviar", que la persona aprieta (o no).
 
 Ficha del proveedor (confianza T3): `ver_faltantes_proveedor` y `proponer_datos_proveedor`. Proponer valida con el mismo
@@ -56,6 +59,7 @@ from abasto_api.compras import (
     frescura,
     indicadores,
     proveedor_confirma,
+    recepcion_insistente,
     seguimiento,
     servicio,
     simulacion,
@@ -172,6 +176,14 @@ DEFINICIONES: Final[list[dict[str, Any]]] = [
     {
         "name": "ver_seguimiento",
         "description": "Órdenes enviadas atrasadas o que llegan hoy, con el borrador del correo de seguimiento al proveedor.",
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "ver_preguntas_recepcion",
+        "description": (
+            "Los pedidos enviados cuya fecha de llegada ya llegó y que nadie ha confirmado: el texto de la pregunta «¿Llegó el "
+            "pedido?», los días sin confirmar y lo que falta que llegue de cada producto. Trae hay_mas. No registra nada."
+        ),
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
@@ -648,11 +660,15 @@ async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
         lista = await comprador.propuestas(sesion)
         esperan = [p for p in lista if p.estado in comprador.ESTADOS_PROPUESTA]
         return {"resumen": comprador.resumen(lista), "propuestas": [_propuesta(p) for p in esperan[:MAX_FILAS]]}
+    if nombre == "ver_preguntas_recepcion":
+        return await _preguntas_recepcion(sesion)
     if nombre == "ver_seguimiento":
         return [
             {
                 "numero_oc": x.numero,
-                "situacion": "atrasada" if x.tipo == "atrasada" else "llega hoy: registra la recepción cuando llegue",
+                "situacion": "atrasada"
+                if x.tipo == "atrasada"
+                else "llega hoy: cuando llegue, la persona lo confirma en «¿Llegaron tus pedidos?»",
                 "proveedor": texto_pyme(x.proveedor),
                 "fecha_esperada": comprador.texto_fecha(x.fecha_esperada),
                 "pendiente": texto_pyme(x.pendiente, MAX_TEXTO_PYME * MAX_FILAS),
@@ -687,6 +703,49 @@ async def _comprador(sesion: AsyncSession, nombre: str, entrada: dict[str, Any])
     }
 
 
+MAX_PREGUNTAS_RECEPCION: Final = 10
+
+
+def _pregunta_recepcion(p: recepcion_insistente.Pregunta) -> dict[str, Any]:
+    return {
+        "orden_id": str(p.orden_id),
+        "numero_oc": p.numero,
+        "revision": p.revision,
+        "proveedor": texto_pyme(p.proveedor),
+        "sucursal": texto_pyme(p.sucursal),
+        "texto_pregunta": recepcion_insistente.texto_pregunta(
+            p.numero, texto_pyme(p.proveedor) or "", texto_pyme(p.sucursal) or "", p.tipo
+        ),
+        "tipo": p.tipo,
+        "fecha_esperada": comprador.texto_fecha(p.fecha_esperada),
+        "dias_sin_confirmar": p.dias_sin_confirmar,
+        "alerta_fija": p.alerta_fija,
+        "lineas": [
+            {
+                "linea_id": str(x.linea_id),
+                "codigo": texto_pyme(x.codigo),
+                "descripcion": texto_pyme(x.descripcion),
+                "unidad": texto_pyme(x.unidad),
+                "saldo_por_llegar": float(x.saldo),
+            }
+            for x in p.lineas[:MAX_FILAS]
+        ],
+    }
+
+
+async def _preguntas_recepcion(sesion: AsyncSession) -> dict[str, Any]:
+    lista = await recepcion_insistente.pendientes(sesion)
+    return {
+        "total": len(lista),
+        "hay_mas": len(lista) > MAX_PREGUNTAS_RECEPCION,
+        "preguntas": [_pregunta_recepcion(p) for p in lista[:MAX_PREGUNTAS_RECEPCION]],
+        "instruccion": (
+            "Muestra las tarjetas: la persona responde con «Llegó completo», «Llegó parcial» o «No ha llegado». "
+            "Tú no registras recepciones ni decides cantidades."
+        ),
+    }
+
+
 def _limpiar_correo(campo: str, valor: str) -> str:
     """Los campos del borrador de seguimiento para el modelo: la nota libre y los nombres, recortados como todo texto de la
     pyme; lo pendiente (varias líneas de productos) con un tope mayor."""
@@ -694,7 +753,7 @@ def _limpiar_correo(campo: str, valor: str) -> str:
 
 
 HERRAMIENTAS_COMPRADOR: Final = frozenset(
-    {"ver_propuestas", "explicar_linea_propuesta", "preparar_aprobacion", "ver_seguimiento"}
+    {"ver_propuestas", "explicar_linea_propuesta", "preparar_aprobacion", "ver_seguimiento", "ver_preguntas_recepcion"}
 )
 
 

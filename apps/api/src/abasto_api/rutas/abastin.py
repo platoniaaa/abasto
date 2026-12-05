@@ -94,12 +94,35 @@ class PropuestaProveedor(BaseModel):
     errores: list[str]
 
 
+class LineaPorConfirmar(BaseModel):
+    linea_id: UUID
+    codigo: str | None
+    descripcion: str | None
+    unidad: str | None
+    saldo_por_llegar: float
+
+
+class PreguntaRecepcionTarjeta(BaseModel):
+    """La tarjeta «¿Llegó el pedido?» que deja `ver_preguntas_recepcion` (04 RF-COM-035). La persona responde con sus botones,
+    que llaman `POST /ordenes/{id}/pregunta-recepcion` con esta `revision`; el modelo no registra nada."""
+
+    orden_id: UUID
+    numero_oc: int
+    revision: int
+    texto: str
+    tipo: Literal["pregunta", "confirmar_inferida"]
+    alerta_fija: bool
+    dias_sin_confirmar: int
+    lineas: list[LineaPorConfirmar]
+
+
 class RespuestaAbastin(BaseModel):
     disponible: bool
     texto: str
     herramientas: list[str]
     aprobaciones: list[AprobacionPreparada] = []
     propuestas_proveedor: list[PropuestaProveedor] = []
+    preguntas_recepcion: list[PreguntaRecepcionTarjeta] = []
     conversacion_id: UUID | None
     tope_alcanzado: bool
     sin_cupo: Literal["en_curso", "larga"] | None = None
@@ -244,6 +267,7 @@ async def preguntar(solicitud: Request, cuerpo: PreguntaAbastin) -> RespuestaAba
                 herramientas=list(previa.herramientas),
                 aprobaciones=[AprobacionPreparada.model_validate(a) for a in previa.aprobaciones],
                 propuestas_proveedor=[PropuestaProveedor.model_validate(a) for a in previa.propuestas_proveedor],
+                preguntas_recepcion=[PreguntaRecepcionTarjeta.model_validate(a) for a in previa.preguntas_recepcion],
                 conversacion_id=conversacion_id,
                 tope_alcanzado=False,
                 uso=_uso(await conversaciones.uso(sesion)),
@@ -374,6 +398,17 @@ def _propuesta(nombre: str, resultado: Any) -> PropuestaProveedor | None:
     return PropuestaProveedor.model_validate({k: v for k, v in resultado.items() if k != "instruccion"})
 
 
+def _pregunta_recepcion(nombre: str, resultado: Any) -> list[PreguntaRecepcionTarjeta]:
+    """Las tarjetas de `ver_preguntas_recepcion`, una por OC."""
+    if nombre != "ver_preguntas_recepcion" or not isinstance(resultado, dict):
+        return []
+    return [
+        PreguntaRecepcionTarjeta.model_validate({**p, "texto": p["texto_pregunta"]})
+        for p in resultado.get("preguntas", ())
+        if isinstance(p, dict) and "orden_id" in p
+    ]
+
+
 def _tarjeta(nombre: str, resultado: Any) -> AprobacionPreparada | None:
     if nombre != "preparar_aprobacion" or not isinstance(resultado, dict) or "orden_id" not in resultado:
         return None
@@ -396,6 +431,7 @@ async def _responder(
     propuestas = {
         p.proveedor_id: p for p in (_propuesta(nombre, resultado) for nombre, resultado in turno.revisado) if p is not None
     }
+    recepciones = {t.orden_id: t for nombre, resultado in turno.revisado for t in _pregunta_recepcion(nombre, resultado)}
     revisado: list[tuple[str, Any]] = []
 
     async def guardar_revisado() -> None:
@@ -412,6 +448,7 @@ async def _responder(
             aprobaciones[tarjeta.orden_id] = tarjeta
         if (propuesta := _propuesta(nombre, resultado)) is not None:
             propuestas[propuesta.proveedor_id] = propuesta
+        recepciones.update((t.orden_id, t) for t in _pregunta_recepcion(nombre, resultado))
         revisado.append((nombre, resultado))
         return resultado
 
@@ -433,6 +470,7 @@ async def _responder(
             turno.pregunta_id,
             [a.model_dump(mode="json") for a in aprobaciones.values()],
             [p.model_dump(mode="json") for p in propuestas.values()],
+            [t.model_dump(mode="json") for t in recepciones.values()],
         )
         uso = await conversaciones.uso(sesion)
     return RespuestaAbastin(
@@ -441,6 +479,7 @@ async def _responder(
         herramientas=list(respuesta.herramientas),
         aprobaciones=list(aprobaciones.values()),
         propuestas_proveedor=list(propuestas.values()),
+        preguntas_recepcion=list(recepciones.values()),
         conversacion_id=conversacion_id,
         tope_alcanzado=False,
         uso=_uso(uso),

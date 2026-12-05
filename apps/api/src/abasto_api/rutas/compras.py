@@ -367,7 +367,10 @@ class PreguntasRecepcion(BaseModel):
 
 
 class RespuestaRecepcionEntrada(ModeloEntrada):
-    """La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado»."""
+    """La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado».
+
+    «Llegó parcial» sin cantidades no se rechaza aquí: lo rechaza el servicio con su texto para la persona (el de Pydantic se
+    cambia por uno genérico)."""
 
     respuesta: Literal["completo", "parcial", "no_llego"]
     fecha_recepcion: date | None = None
@@ -380,8 +383,6 @@ class RespuestaRecepcionEntrada(ModeloEntrada):
 
     @model_validator(mode="after")
     def _coherente(self) -> Self:
-        if self.respuesta == "parcial" and not self.lineas:
-            raise ValueError("Indica cuánto llegó de cada producto.")
         if self.respuesta != "parcial" and self.lineas is not None:
             raise ValueError("Las cantidades solo van con «Llegó parcial».")
         if self.respuesta != "no_llego" and self.fecha_nueva is not None:

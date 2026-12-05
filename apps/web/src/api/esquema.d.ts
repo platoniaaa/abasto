@@ -6486,6 +6486,22 @@ export interface components {
             /** Unidad */
             unidad: string;
         };
+        /** LineaPorConfirmar */
+        LineaPorConfirmar: {
+            /** Codigo */
+            codigo: string | null;
+            /** Descripcion */
+            descripcion: string | null;
+            /**
+             * Linea Id
+             * Format: uuid
+             */
+            linea_id: string;
+            /** Saldo Por Llegar */
+            saldo_por_llegar: number;
+            /** Unidad */
+            unidad: string | null;
+        };
         /** LineaPorLlegar */
         LineaPorLlegar: {
             /** Codigo */
@@ -7454,6 +7470,35 @@ export interface components {
              */
             tipo: "pregunta" | "confirmar_inferida";
         };
+        /**
+         * PreguntaRecepcionTarjeta
+         * @description La tarjeta «¿Llegó el pedido?» que deja `ver_preguntas_recepcion` (04 RF-COM-035). La persona responde con sus botones,
+         *     que llaman `POST /ordenes/{id}/pregunta-recepcion` con esta `revision`; el modelo no registra nada.
+         */
+        PreguntaRecepcionTarjeta: {
+            /** Alerta Fija */
+            alerta_fija: boolean;
+            /** Dias Sin Confirmar */
+            dias_sin_confirmar: number;
+            /** Lineas */
+            lineas: components["schemas"]["LineaPorConfirmar"][];
+            /** Numero Oc */
+            numero_oc: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Revision */
+            revision: number;
+            /** Texto */
+            texto: string;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "pregunta" | "confirmar_inferida";
+        };
         /** PreguntasRecepcion */
         PreguntasRecepcion: {
             /** Preguntas */
@@ -7820,6 +7865,11 @@ export interface components {
              */
             mensajes_del_mes_alcanzado: boolean;
             /**
+             * Preguntas Recepcion
+             * @default []
+             */
+            preguntas_recepcion: components["schemas"]["PreguntaRecepcionTarjeta"][];
+            /**
              * Propuestas Proveedor
              * @default []
              */
@@ -7893,6 +7943,9 @@ export interface components {
         /**
          * RespuestaRecepcionEntrada
          * @description La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado».
+         *
+         *     «Llegó parcial» sin cantidades no se rechaza aquí: lo rechaza el servicio con su texto para la persona (el de Pydantic se
+         *     cambia por uno genérico).
          */
         RespuestaRecepcionEntrada: {
             /**

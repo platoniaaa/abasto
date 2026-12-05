@@ -7,6 +7,7 @@ sucursales.
 
 import asyncio
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -139,7 +140,10 @@ def test_las_tres_respuestas_usan_el_servicio_de_recepciones(cuentas: Any) -> No
     assert cuentas.cliente.post(ruta, json={"respuesta": "no_llego"}, headers=sin_if_match).status_code == 428
     assert _responder(cuentas, cab, orden_id, {"respuesta": "no_llego"}, revision=99).status_code == 412
     # Validación del cuerpo: cantidades solo con parcial; fecha nueva solo con no_llego.
-    assert _responder(cuentas, cab, orden_id, {"respuesta": "parcial"}).status_code == 422
+    r = _responder(cuentas, cab, orden_id, {"respuesta": "parcial"})
+    assert (
+        r.status_code == 422 and r.json()["error"]["mensaje"] == 'Indica al menos una cantidad recibida o elige "No ha llegado".'
+    )
     assert _responder(cuentas, cab, orden_id, {"respuesta": "completo", "fecha_nueva": HOY.isoformat()}).status_code == 422
 
     # «No ha llegado» con fecha nueva: no se vuelve a preguntar hasta esa fecha; el atraso no se mueve.
@@ -288,3 +292,27 @@ def test_aislamiento_entre_empresas_y_entre_sucursales(cuentas: Any) -> None:
         "SELECT empresa_id, sucursal_id FROM abasto.orden_compra_pregunta_recepcion WHERE orden_compra_id = %(o)s", o=orden_id
     )
     assert filas == [(empresa, cuentas.sucursal_principal(empresa))]
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-COM-035.CA4")
+def test_el_chat_muestra_la_tarjeta_y_no_registra_nada(cuentas: Any) -> None:
+    from abasto_api.adaptadores.claude.simulado import ClienteSimulado  # noqa: PLC0415
+
+    _empresa_id, cab, orden_id = _enviada(cuentas, "Recepción Siete", "recepcion7@abasto.test")
+    (p,) = _preguntas(cuentas, cab, orden_id)
+    cuentas.cliente.app.state.cliente_claude = SimpleNamespace(messages=ClienteSimulado().messages)
+    try:
+        cuerpo = {"texto": "¿Llegaron mis pedidos?", "mensaje_cliente_id": str(uuid4())}
+        r = cuentas.cliente.post("/api/v1/abastin/mensajes", json=cuerpo, headers=cab).json()
+        assert r["herramientas"] == ["ver_preguntas_recepcion"] and p["texto"] in r["texto"]
+        (tarjeta,) = r["preguntas_recepcion"]
+        assert (tarjeta["orden_id"], tarjeta["texto"], tarjeta["revision"]) == (orden_id, p["texto"], p["revision"])
+        assert tarjeta["lineas"][0]["saldo_por_llegar"] == p["lineas"][0]["saldo"]
+        # El mismo envío otra vez devuelve la tarjeta guardada sin llamar de nuevo.
+        repetida = cuentas.cliente.post("/api/v1/abastin/mensajes", json=cuerpo, headers=cab).json()
+        assert repetida["preguntas_recepcion"] == r["preguntas_recepcion"]
+    finally:
+        cuentas.cliente.app.state.cliente_claude = None
+    assert cuentas.valor("SELECT count(*) FROM abasto.recepcion WHERE orden_compra_id = %(o)s", o=orden_id) == 0
+    assert len(_preguntas(cuentas, cab, orden_id)) == 1
