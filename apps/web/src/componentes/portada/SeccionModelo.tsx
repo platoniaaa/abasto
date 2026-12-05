@@ -4,8 +4,8 @@ import { DienteDeSierra } from "./DienteDeSierra";
 
 /**
  * Cómo calcula Abasto, para quien lleva el abastecimiento. Solo lo que hace el motor (packages/engine/src/abasto_motor),
- * con los nombres de siempre de la gestión de inventarios: punto de pedido, stock de seguridad, nivel de servicio, tiempo de
- * entrega y posición de inventario. Cada término con su explicación corta.
+ * con los nombres de siempre de la gestión de inventarios: nivel objetivo, punto de pedido (solo en las variantes que lo usan),
+ * stock de seguridad, nivel de servicio, plazo de entrega y posición de inventario. Cada término con su explicación corta.
  */
 export const MODELO: { termino: string; explicacion: string }[] = [
   {
@@ -18,23 +18,23 @@ export const MODELO: { termino: string; explicacion: string }[] = [
     // servicio.py: SS = k × σ_PI con PI = espera + revisión + plazo; Poisson con λ < 10.
     termino: "Stock de seguridad",
     explicacion:
-      "Es el colchón para cuando vendes más de lo normal o el proveedor se atrasa. Cubre el tiempo de entrega más el tiempo hasta la próxima revisión. En los productos de venta baja usa la distribución de Poisson, donde un promedio simple se equivoca.",
+      "Es el colchón para cuando vendes más de lo normal o el proveedor se atrasa. Cubre la espera hasta tu próximo pedido, el tiempo entre pedidos y el plazo de entrega. En los productos de venta baja usa la distribución de Poisson, donde un promedio simple se equivoca.",
   },
   {
-    // servicio.py: TABLA_CSL por frecuencia × valor (0,85 a 0,98) y CSL_CRITICO = 0,98.
+    // servicio.py: TABLA_CSL por frecuencia × valor (0,85 a 0,98 con el ajuste estándar de 0,95); tabla_desde_nivel la mueve y la acota a [0,80; 0,99].
     termino: "Nivel de servicio por segmento",
     explicacion:
-      "Es la probabilidad de no quedarte sin stock en cada ciclo de compra. Va de 85 % a 98 % según cuánto se vende cada producto y cuánta plata mueve, y los productos críticos tienen el más alto.",
+      "Es la probabilidad de no quedarte sin stock en cada ciclo de compra. Con el ajuste estándar va de 85 % a 98 % según cuánto se vende cada producto y cuánta plata mueve. Tú eliges cuánto colchón quieres y toda la tabla sube o baja con esa elección.",
   },
   {
-    // arbol.py, modos: periódico (R,S), (R,s,S) con lote mínimo o importado, mín-máx por política asignada; cantidades.py: MOQ y múltiplo.
+    // arbol.py: periódico (R,S) por defecto; (R,s,S) si es importado, plazo >= plazo_largo_min_dias_habiles (60) o el lote mínimo cubre más días que R (Paso 9 y 14); mín-máx por política asignada; cantidades.py: MOQ y múltiplo.
     termino: "Cuándo pedir y hasta dónde llenar",
     explicacion:
-      "La regla general es la revisión periódica: cada proveedor tiene su frecuencia de pedido y Abasto repone hasta un nivel objetivo. Si el proveedor exige un lote mínimo grande o es importado, usa (s,S): pide solo al bajar del punto de pedido. También usa mín-máx si se lo asignas a un producto. Al final redondea al mínimo y al múltiplo de compra del proveedor.",
+      "La regla general es la revisión periódica: cada proveedor tiene sus días de pedido y, en cada uno, Abasto pide lo que falta para llegar al nivel objetivo. Pasa a (s,S), con punto de pedido, si el producto es importado, si el plazo es de 60 días hábiles o más o si el lote mínimo dura más que el tiempo entre pedidos: ahí pide solo cuando la posición baja de ese punto y llena hasta el punto más un lote. Si se lo asignas a un producto, usa mín-máx, que se revisa a diario. Al final redondea al mínimo y al múltiplo de compra del proveedor.",
   },
   {
     // plazo.py: mediana de las OC pasadas, por sucursal y por proveedor; si no hay, el declarado.
-    termino: "Tiempo de entrega medido",
+    termino: "Plazo de entrega medido",
     explicacion:
       "Lo que de verdad tarda cada proveedor, medido con tus órdenes pasadas, por proveedor y por sucursal. Si todavía no hay historia, usa el plazo que declaraste.",
   },
@@ -76,23 +76,24 @@ export function SeccionModelo() {
 
         <figure className="pt-reposicion__figura">
           <DienteDeSierra />
-          <figcaption>Esquema con cifras ilustrativas. Abasto calcula estas líneas para cada producto en cada sucursal.</figcaption>
+          <figcaption>Esquema con cifras ilustrativas. Abasto calcula el stock de seguridad y el nivel objetivo de cada producto en cada sucursal, con la regla que le toca.</figcaption>
         </figure>
 
         <div className="pt-reposicion__detalle">
           <div className="pt-cuenta">
             <p className="pt-cuenta__formula">
-              <span>Punto de pedido</span>
+              <span>Nivel objetivo</span>
               <span>
-                <span className="pt-cuenta__signo">=</span> venta esperada durante el tiempo de entrega
+                <span className="pt-cuenta__signo">=</span> venta esperada hasta que llegue el próximo pedido
               </span>
               <span>
                 <span className="pt-cuenta__signo">+</span> stock de seguridad
               </span>
             </p>
             <p className="pt-cuenta__nota">
-              El stock de seguridad crece con lo irregular que es tu venta, con lo que tarda el proveedor y con el nivel de servicio de cada producto. Cada
-              cantidad sugerida viene con la regla que la produjo y los datos que usó, para que la revises y la discutas con números.
+              En cada día de pedido, Abasto pide lo que falta para llegar a ese nivel, contando lo que ya viene en camino. El stock de seguridad crece con lo
+              irregular que es tu venta, con el plazo de entrega y con el nivel de servicio que elijas. Cada cantidad sugerida viene con la regla que la
+              produjo y los datos que usó, para que la revises y la discutas con números.
             </p>
           </div>
           <div className="pt-modelo__lista">

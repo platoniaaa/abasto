@@ -56,8 +56,9 @@ const PASOS = ["Conectas tus datos", "El modelo calcula", "Tú apruebas", "Enví
 /** El héroe: Abasto automatiza el proceso de compra (decisión del fundador, 04-12-2026), siempre con la aprobación de una
  * persona. Calcula, genera las órdenes y las envía; el envío es de Premium, y en Gratis la persona manda la orden. */
 const BAJADA =
-  "Abasto calcula qué comprar, cuánto y cuándo con un modelo de reposición, genera las órdenes de compra por proveedor y, cuando las apruebas, las envía.";
-const NOTA_ENVIO = "El envío al proveedor viene con Premium. En Gratis, Abasto te deja cada orden lista para que tú la mandes.";
+  "Abasto calcula qué comprar, cuánto y cuándo con un modelo de reposición, y te deja armada la orden de compra de cada proveedor para que la apruebes.";
+const NOTA_ENVIO =
+  "Premium envía la orden al proveedor cuando la apruebas; si le compras por su portal B2B, te deja el archivo listo para cargar, y Corporativo la carga con tu revisión. En Gratis, Abasto te deja cada orden lista para que tú la mandes.";
 
 /** Lo que muestra el video de «Mira cómo trabaja», escena por escena, para quien no puede verlo. */
 const RECORRIDO =

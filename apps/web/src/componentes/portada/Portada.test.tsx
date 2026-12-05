@@ -1,11 +1,11 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
 import { GRATIS, partesPrecio, planElegido, PLANES, PREMIUM_AGREGA, type Precios, textoBotonAprobar, textoPrecio } from "../../lib/planes";
-import { DESCRIPCION, PLAZO_DIAS, PUNTO_DE_PEDIDO, STOCK_DE_SEGURIDAD, VENTA_DIARIA } from "./DienteDeSierra";
+import { DESCRIPCION, DIAS_ENTRE_PEDIDOS, NIVEL_OBJETIVO, PEDIDOS, PLAZO_DIAS, simular, STOCK_DE_SEGURIDAD, STOCK_MINIMO, VENTA_DIARIA } from "./DienteDeSierra";
 import { Portada } from "./Portada";
 import { MODELO } from "./SeccionModelo";
 import { COMPRA_EJEMPLO, PRODUCTOS_EJEMPLO, SEMAFORO_EJEMPLO } from "./VentanaEjemplo";
@@ -27,10 +27,10 @@ test("el héroe dice en un titular qué hace Abasto y su botón principal crea l
   // Abasto automatiza el proceso de compra: calcula, genera las órdenes y las envía, pero ninguna orden sale sin la aprobación
   // de una persona (01-12-2026 y 04-12-2026). El envío es de Premium y el héroe lo dice ahí mismo.
   expect(texto).toContain(
-    "Abasto calcula qué comprar, cuánto y cuándo con un modelo de reposición, genera las órdenes de compra por proveedor y, cuando las apruebas, las envía.",
+    "Abasto calcula qué comprar, cuánto y cuándo con un modelo de reposición, y te deja armada la orden de compra de cada proveedor para que la apruebes.",
   );
   expect(html).toContain(
-    '<p class="pt-heroe__nota">El envío al proveedor viene con Premium. En Gratis, Abasto te deja cada orden lista para que tú la mandes.</p>',
+    '<p class="pt-heroe__nota">Premium envía la orden al proveedor cuando la apruebas; si le compras por su portal B2B, te deja el archivo listo para cargar, y Corporativo la carga con tu revisión. En Gratis, Abasto te deja cada orden lista para que tú la mandes.</p>',
   );
   const heroe = html.slice(html.indexOf('aria-labelledby="pt-titulo"'), html.indexOf('aria-labelledby="pt-recorrido"'));
   expect(heroe).not.toMatch(/autom[aá]tic|sol[ao]s? (compra|envía)|sin intervención/i);
@@ -125,10 +125,13 @@ const reposicion = html.slice(html.indexOf('aria-labelledby="modelo"'), html.ind
 test("la sección del modelo, para quien lleva el abastecimiento: las cantidades salen del modelo y no de una IA", () => {
   expect(reposicion).toContain('<h2 id="modelo" class="pt-titulo pt-reposicion__titulo">Las cantidades salen de un modelo de reposición, no de una IA</h2>');
   expect(reposicion).toContain("La IA conversa contigo y te explica los números, pero no los calcula ni los cambia.");
-  // Una sola fórmula, en palabras: la del punto de pedido (ROP = d̄ × L + SS).
+  // Una sola fórmula, en palabras: la de la revisión periódica por defecto, S = d·(E + R + L) + SS (explicacion.py, FORMULA_POR_MODO).
   expect(reposicion).toContain(
-    '<p class="pt-cuenta__formula"><span>Punto de pedido</span><span><span class="pt-cuenta__signo">=</span> venta esperada durante el tiempo de entrega</span><span><span class="pt-cuenta__signo">+</span> stock de seguridad</span></p>',
+    '<p class="pt-cuenta__formula"><span>Nivel objetivo</span><span><span class="pt-cuenta__signo">=</span> venta esperada hasta que llegue el próximo pedido</span><span><span class="pt-cuenta__signo">+</span> stock de seguridad</span></p>',
   );
+  // El punto de pedido solo aparece como la variante de algunos productos, nunca como la regla general.
+  expect(reposicion).not.toContain("<span>Punto de pedido</span>");
+  expect(reposicion).not.toMatch(/Tiempo de entrega|tiempo de entrega/);
   expect(reposicion.match(/class="pt-cuenta__formula"/g)).toHaveLength(1);
   expect([...reposicion.matchAll(/<summary>([^<]+)</g)].map((m) => m[1])).toEqual(MODELO.map((m) => m.termino));
   expect(MODELO.map((m) => m.termino)).toEqual([
@@ -136,7 +139,7 @@ test("la sección del modelo, para quien lleva el abastecimiento: las cantidades
     "Stock de seguridad",
     "Nivel de servicio por segmento",
     "Cuándo pedir y hasta dónde llenar",
-    "Tiempo de entrega medido",
+    "Plazo de entrega medido",
     "Demanda depurada",
     "Clasificación ABC y patrón de venta",
     "Temporadas y casos especiales",
@@ -145,11 +148,13 @@ test("la sección del modelo, para quien lleva el abastecimiento: las cantidades
   // Lo que el motor hace de verdad (packages/engine/src/abasto_motor), con sus nombres de siempre.
   for (const palabra of [
     "lo que ya viene en camino y resta lo comprometido",
-    "tiempo de entrega más el tiempo hasta la próxima revisión",
+    "la espera hasta tu próximo pedido, el tiempo entre pedidos y el plazo de entrega",
     "Poisson",
-    "85 % a 98 %",
+    "Con el ajuste estándar va de 85 % a 98 %",
+    "Tú eliges cuánto colchón quieres",
     "revisión periódica",
-    "(s,S)",
+    "pide lo que falta para llegar al nivel objetivo",
+    "(s,S), con punto de pedido, si el producto es importado, si el plazo es de 60 días hábiles o más o si el lote mínimo dura más",
     "mín-máx",
     "mínimo y al múltiplo de compra",
     "por proveedor y por sucursal",
@@ -161,25 +166,67 @@ test("la sección del modelo, para quien lleva el abastecimiento: las cantidades
   ]) {
     expect(reposicion, palabra).toContain(palabra);
   }
+  // Lo que el motor no garantiza: el nivel de servicio más alto para los críticos solo vale con el ajuste estándar.
+  expect(reposicion).not.toMatch(/críticos tienen el más alto/);
   // Nada que el motor no haga: ni pronósticos con IA ni aprendizaje automático.
   expect(reposicion).not.toMatch(/inteligencia artificial calcula|machine learning|aprendizaje automático|predice con IA/i);
 });
 
-test("el diente de sierra: un gráfico accesible con sus líneas rotuladas en español y cifras coherentes con la fórmula", () => {
-  expect(PUNTO_DE_PEDIDO).toBeCloseTo(VENTA_DIARIA * PLAZO_DIAS + STOCK_DE_SEGURIDAD);
+test("el diente de sierra: un gráfico accesible con la política real (revisión periódica) y cifras que cumplen la fórmula", () => {
+  // S = d·(E + R + L) + SS, con la espera hasta el pedido E = 0.
+  expect(NIVEL_OBJETIVO).toBe(VENTA_DIARIA * (DIAS_ENTRE_PEDIDOS + PLAZO_DIAS) + STOCK_DE_SEGURIDAD);
+  expect(PEDIDOS.length).toBeGreaterThanOrEqual(5);
+  for (const p of PEDIDOS) {
+    // Cada orden llena hasta el nivel objetivo (con lo que ya viene en camino), a intervalos fijos y con el plazo del proveedor.
+    const enCamino = PEDIDOS.filter((q) => q.pide < p.pide && q.llega > p.pide).reduce((suma, q) => suma + q.cantidad, 0);
+    expect(p.stock + enCamino + p.cantidad).toBeCloseTo(NIVEL_OBJETIVO);
+    expect(p.llega - p.pide).toBe(PLAZO_DIAS);
+  }
+  expect(PEDIDOS.slice(1).map((p, i) => p.pide - (PEDIDOS[i] as { pide: number }).pide)).toEqual(PEDIDOS.slice(1).map(() => DIAS_ENTRE_PEDIDOS));
+  // En régimen se pide lo vendido en un intervalo y el stock baja justo al de seguridad antes de la entrega.
+  expect(PEDIDOS[0]?.cantidad).toBe(VENTA_DIARIA * DIAS_ENTRE_PEDIDOS);
+  // La semana de más venta se come parte del stock de seguridad, sin llegar a cero.
+  expect(STOCK_MINIMO).toBeGreaterThan(0);
+  expect(STOCK_MINIMO).toBeLessThan(STOCK_DE_SEGURIDAD);
+  expect(Math.max(...PEDIDOS.map((p) => p.cantidad))).toBeGreaterThan(VENTA_DIARIA * DIAS_ENTRE_PEDIDOS);
+  expect(simular(24).pedidos.map((p) => p.pide)).toEqual([2, 9, 16, 23]);
+
   const svgs = [...reposicion.matchAll(/<svg class="pt-sierra__svg[^]*?<\/svg>/g)].map((m) => m[0]);
   expect(svgs).toHaveLength(2); // ancho y angosto: el CSS muestra uno
   for (const svg of svgs) {
-    expect(svg).toMatch(/^<svg class="pt-sierra__svg pt-sierra__svg--(ancho|angosto)" viewBox="0 0 \d+ \d+" role="img" aria-labelledby="(pt-sierra-[a-z]+-titulo) (pt-sierra-[a-z]+-desc)"/);
+    // Nombre corto (título) y descripción aparte: la descripción larga no es el nombre accesible.
+    expect(svg).toMatch(/^<svg class="pt-sierra__svg pt-sierra__svg--(ancho|angosto)" viewBox="0 0 \d+ \d+" role="img" aria-labelledby="(pt-sierra-[a-z]+-titulo)" aria-describedby="(pt-sierra-[a-z]+-desc)"/);
     expect(svg).toContain("<title id=");
     expect(svg).toContain(`<desc id=`);
     expect(svg).toContain(DESCRIPCION);
-    for (const rotulo of ["Punto de", "Stock de", "seguridad", "Tiempo de entrega del proveedor", "Llega la compra", "Sale la", "Stock en bodega", "Tiempo"]) expect(svg, rotulo).toContain(rotulo);
+    expect(svg).toContain("tú la apruebas con tu «dale»");
+    for (const rotulo of ["Nivel", "objetivo", "Stock de", "seguridad", "Plazo de entrega del proveedor", "Día de revisión", "Stock en bodega", "Tiempo", "Semana de más", "seguridad evita"]) expect(svg, rotulo).toContain(rotulo);
     expect(svg).toContain('class="pt-sierra__stock"');
     expect(svg).toContain('class="pt-sierra__colchon"');
+    expect(svg).toContain('class="pt-sierra__objetivo"');
+    // Ni una línea de punto de pedido ni una orden que «sale» sola.
+    expect(svg).not.toMatch(/Punto de|pt-sierra__pedido|Sale la|Tiempo de entrega/);
   }
-  expect(svgs[0]).toContain("Semana de más venta:");
-  expect(reposicion).toContain("<figcaption>Esquema con cifras ilustrativas. Abasto calcula estas líneas para cada producto en cada sucursal.</figcaption>");
+  expect(svgs[0]).toContain("Llega la");
+  expect(reposicion).toContain(
+    "<figcaption>Esquema con cifras ilustrativas. Abasto calcula el stock de seguridad y el nivel objetivo de cada producto en cada sucursal, con la regla que le toca.</figcaption>",
+  );
+});
+
+test("la letra del gráfico se ve a 11 px o más: el dibujo ancho solo desde 900 px y el angosto con su ancho acotado", () => {
+  const css = readFileSync(resolve(__dirname, "../../app/portada.css"), "utf-8");
+  const ancho = (id: string) => Number(svgViewBoxAncho(id));
+  function svgViewBoxAncho(id: string) {
+    return reposicion.match(new RegExp(`pt-sierra__svg--${id}" viewBox="0 0 (\\d+)`))?.[1] ?? "0";
+  }
+  const pxLetra = (regla: RegExp) => Number(css.match(regla)?.[1]);
+  const angostoPx = pxLetra(/\.pt-sierra__svg text \{[^}]*?font-size: ([\d.]+)px/);
+  const anchoPx = pxLetra(/@media \(min-width: 900px\) \{[^]*?\.pt-sierra__svg text \{\s*font-size: ([\d.]+)px/);
+  // Ancho útil más chico de cada dibujo: teléfono de 320 px (menos márgenes, relleno y borde) y pantalla de 900 px.
+  expect((angostoPx * (320 - 32 - 16 - 2)) / ancho("angosto")).toBeGreaterThanOrEqual(11);
+  expect((anchoPx * (900 - 64 - 32 - 2)) / ancho("ancho")).toBeGreaterThanOrEqual(11);
+  expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.pt-sierra__svg--ancho \{\s*display: block;/);
+  expect(css).not.toMatch(/@media \(min-width: 640px\) \{[^@]*pt-sierra__svg--ancho/);
 });
 
 test("en Gratis nada promete que Abasto envía el pedido: el botón solo aprueba", () => {

@@ -868,7 +868,8 @@
   font-size: 0.875rem;
 }
 
-/* El gráfico: la hoja cuadriculada del cuaderno de compras. Se ve el dibujo angosto en el teléfono y el ancho desde 640 px. */
+/* El gráfico: la hoja cuadriculada del cuaderno de compras. Se ve el dibujo angosto (viewBox de 290) hasta 899 px y el ancho (viewBox de 900) desde ahí: así la letra, que está en unidades del
+   dibujo, se ve siempre a 11 px o más (mínimo de la letra por el ancho en que se muestra cada uno). */
 .pt-sierra {
   padding: 0.75rem 0.5rem 0.25rem;
   border: 1px solid var(--azul-borde);
@@ -887,10 +888,21 @@
   display: none;
 }
 
+/* En el teléfono más angosto (320 px) el dibujo mide ~270 px: 12,5 unidades de letra dan ~11,7 px. */
+.pt-sierra__svg--angosto {
+  max-width: 26rem;
+  margin-inline: auto;
+}
+
 .pt-sierra__svg text {
   fill: var(--texto-2);
   font-family: var(--fuente);
-  font-size: 13px;
+  font-size: 12.5px;
+  /* Un borde del color del fondo despeja la letra de las líneas que pasen por detrás. */
+  stroke: var(--crema);
+  stroke-width: 4px;
+  paint-order: stroke;
+  stroke-linejoin: round;
 }
 
 .pt-sierra__svg .pt-sierra__texto--fuerte {
@@ -898,8 +910,13 @@
   font-weight: 600;
 }
 
+.pt-sierra__svg .pt-sierra__texto--bajo {
+  fill: var(--pt-noche);
+  font-weight: 600;
+}
+
 .pt-sierra__svg .pt-sierra__eje-rotulo {
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .pt-sierra__cuadro line {
@@ -911,9 +928,18 @@
   fill: var(--pt-ambar-suave);
 }
 
-.pt-sierra__pedido {
+.pt-sierra__objetivo {
   stroke: var(--pt-noche);
   stroke-width: 2;
+}
+
+/* La orden de cada día de revisión: una flecha desde el stock de ese día hasta el nivel objetivo. */
+.pt-sierra__flecha {
+  fill: none;
+  stroke: var(--pt-noche);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .pt-sierra__eje {
@@ -1005,7 +1031,10 @@
   .pt-sierra {
     padding: 1.25rem 1rem 0.5rem;
   }
+}
 
+/* El dibujo ancho mide al menos ~800 px aquí (escala ≥ 0,9): 13 unidades de letra dan ≥ 11,7 px. */
+@media (min-width: 900px) {
   .pt-sierra__svg--ancho {
     display: block;
   }
@@ -1015,7 +1044,7 @@
   }
 
   .pt-sierra__svg text {
-    font-size: 15px;
+    font-size: 13px;
   }
 
   .pt-sierra__svg .pt-sierra__eje-rotulo {
