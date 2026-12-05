@@ -18,6 +18,7 @@ import { puedo } from "../../../lib/rol";
 import { PasoWhatsapp } from "../abastin/PasoWhatsapp";
 import type { Valor } from "../arranque/respuestas";
 import { AfinarSugerencias } from "./AfinarSugerencias";
+import { EncargadoCompras } from "./EncargadoCompras";
 import { cambiarEstadoSucursal, cancelarInvitacion, devolverAcceso, editarSucursal, quitarPersona, reenviarInvitacion } from "./acciones_equipo";
 
 type Empresa = { revision: number; nombre_fantasia: string; razon_social: string | null; rut: string | null; rubro: string | null };
@@ -157,6 +158,14 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
           </ul>
         </section>
       )}
+      {editaEmpresa && (
+        <section className="tarjeta mb" aria-labelledby="t-oc-sistema">
+          <h2 id="t-oc-sistema">Órdenes de compra</h2>
+          <ul className="lista-limpia">
+            <li className="fila-dato"><Link href="/configuracion/formato-oc">Formato de órdenes para tu sistema</Link><span className="sec">Cómo salen las columnas, fechas y decimales cuando descargas tus OC.</span></li>
+          </ul>
+        </section>
+      )}
       {arranque?.ok && (
         <section className="tarjeta mb" id="afinar" aria-labelledby="t-afinar">
           <h2 id="t-afinar">Afinar las sugerencias</h2>
@@ -241,6 +250,7 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
           <button className="btn sec2" type="submit">Agregar</button>
         </form>
       </section>
+      {editaEmpresa && <EncargadoCompras />}
       <section className="tarjeta" aria-labelledby="t-eq">
         <h2 id="t-eq">Equipo</h2>
         <ul className="lista-limpia">

@@ -18,6 +18,7 @@ vi.mock("../acciones", () => ({ calcular: vi.fn() }));
 vi.mock("../abastin/Matutino", () => ({ MensajeMatutino: () => null }));
 vi.mock("../abastin/Resumen", () => ({ AbastinPropone: () => null }));
 vi.mock("../abastin/PasoWhatsapp", () => ({ PasoWhatsapp: () => null }));
+vi.mock("./PreguntasRecepcion", () => ({ PreguntasRecepcion: () => null }));
 
 import Inicio from "./page";
 import { pasosDeInicio, saludo } from "./PrimerosPasos";

@@ -1,7 +1,7 @@
 import "../maqueta.css";
 import "../plataforma.css";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
@@ -12,6 +12,7 @@ import { type SesionWeb, sesionActual } from "../../lib/auth/sesion";
 import { MAXIMO_CONTADOR } from "../../lib/avisos";
 import { type Cupo, RUTA_ACEPTAR_TERMINOS, type SesionApi } from "../../lib/entrada";
 import { type Actor, puede } from "../../lib/permisos";
+import { CABECERA_RUTA, entradaPara } from "../../lib/volver_a";
 import { type Enlace, MarcoFlujo } from "./MarcoFlujo";
 import type { Uso } from "./PanelAbastin";
 import { NOMBRE_PLAN } from "../../lib/planes";
@@ -89,7 +90,7 @@ export type Acceso =
  */
 export async function verificarAcceso(): Promise<Acceso> {
   const sesion = await sesionActual();
-  if (!sesion) redirect("/entrar");
+  if (!sesion) redirect(entradaPara((await headers()).get(CABECERA_RUTA)));
   if (sesion.esSuperAdmin) {
     if (debeActivarSegundaClave(sesion)) redirect(`${RUTA_SEGUNDA_CLAVE}?motivo=plataforma`);
     if (!(await cookies()).get(COOKIE_ACCESO_SOPORTE)?.value) redirect("/plataforma");

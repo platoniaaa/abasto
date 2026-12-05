@@ -17,6 +17,8 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 from openpyxl.utils.exceptions import InvalidFileException
 
+from abasto_api.rut import RutInvalido, normalizar_rut
+
 TipoPlanilla = Literal["productos", "proveedores", "ventas", "stock"]
 TIPOS: Final[tuple[TipoPlanilla, ...]] = ("proveedores", "productos", "ventas", "stock")
 FILAS_DE_BUSQUEDA: Final = 10
@@ -118,10 +120,39 @@ def _positivo(valor: Any) -> Decimal:
     return numero
 
 
+MONTO_MAXIMO: Final = Decimal("999999999999")
+"""El tope de un monto en pesos: `abasto.monto_clp` es numeric(16,4), así que 1e12 ya no cabe (un valor mayor era un 500)."""
+CANTIDAD_MAXIMA: Final = Decimal("9999999999.9999")
+"""El tope de una cantidad: `abasto.cantidad` es numeric(14,4)."""
+DIAS_MAXIMOS: Final = 32767
+"""El tope de unos días: lo que cabe en un smallint; un plazo de más de ochenta años no es un plazo."""
+
+
+def _acotado(numero: Decimal, tope: Decimal) -> Decimal:
+    if numero > tope:
+        raise ValorInvalido(f"es demasiado grande (el máximo es {tope:,.0f})".replace(",", "."))
+    return numero
+
+
+def _monto(valor: Any) -> Decimal:
+    """Un monto en pesos, sin negativos ni más de lo que cabe en la base."""
+    return _acotado(_no_negativo(valor), MONTO_MAXIMO)
+
+
+def _cantidad_no_negativa(valor: Any) -> Decimal:
+    return _acotado(_no_negativo(valor), CANTIDAD_MAXIMA)
+
+
+def _cantidad_positiva(valor: Any) -> Decimal:
+    return _acotado(_positivo(valor), CANTIDAD_MAXIMA)
+
+
 def _dias(valor: Any) -> int:
     numero = _no_negativo(valor)
     if numero != numero.to_integral_value():
         raise ValorInvalido("debe ser un número entero de días")
+    if numero > DIAS_MAXIMOS:
+        raise ValorInvalido(f"no puede pasar de {DIAS_MAXIMOS} días")
     return int(numero)
 
 
@@ -359,6 +390,39 @@ _FORMAS_ENVIO: Final = {
 }  # fmt: skip
 
 
+def leer_rut(valor: Any) -> str:
+    """El RUT del proveedor como `76123451-K`: acepta puntos, guion y `k` minúscula (sale en las OC «para tu sistema»)."""
+    try:
+        return normalizar_rut(leer_texto(valor))
+    except RutInvalido:
+        raise ValorInvalido(f"«{valor}» no es un RUT válido; escríbelo como 76.123.451-K") from None
+
+
+def rut_es_opcional_en_la_columna(encabezado: Any) -> bool:
+    """Un encabezado «RUT» a secas sirvió siempre para el código del proveedor: si hay otra columna de código, el RUT es solo un
+    dato opcional y uno mal escrito no puede bloquear la planilla (se ignora y se avisa). Con «RUT proveedor» sí es un error."""
+    return normalizar(encabezado) == "rut"
+
+
+def aviso_de_ruts_ignorados(filas: list[int]) -> str:
+    final = "no se guardó ese RUT y quedó el que tenía."
+    if len(filas) == 1:
+        return f"La fila {filas[0]} traía un RUT que no es válido: {final}"
+    muestra = ", ".join(str(f) for f in filas[:5]) + ("…" if len(filas) > 5 else "")
+    return f"{len(filas)} filas traían un RUT que no es válido (filas {muestra}): {final}"
+
+
+LARGO_CODIGO_PROVEEDOR: Final = 60
+
+
+def leer_codigo_proveedor(valor: Any) -> str:
+    """El código del producto en el proveedor (02 RF-DAT-014): hasta 60 caracteres."""
+    texto = leer_texto(valor).strip()
+    if len(texto) > LARGO_CODIGO_PROVEEDOR:
+        raise ValorInvalido(f"es muy largo; usa hasta {LARGO_CODIGO_PROVEEDOR} caracteres")
+    return texto
+
+
 def leer_forma_envio(valor: Any) -> str:
     """Si te lo despachan o lo vas a buscar (confianza T3)."""
     forma = _FORMAS_ENVIO.get(normalizar(valor))
@@ -424,12 +488,20 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
         Campo("codigo", "Código proveedor", leer_texto, alias=("codigo", "proveedor", "id proveedor", "rut")),
         Campo("nombre", "Nombre", leer_texto, alias=("razon social", "nombre proveedor")),
         Campo(
+            "rut",
+            "RUT proveedor",
+            leer_rut,
+            obligatorio=False,
+            alias=("rut del proveedor", "rut empresa"),
+            ayuda="Opcional: sale en las órdenes de compra que bajas para tu sistema. Si lo dejas vacío, queda el que tenía.",
+        ),
+        Campo(
             "plazo", "Plazo (días)", _dias, alias=("plazo", "plazo entrega", "lead time", "dias entrega"), ayuda="Días corridos."
         ),
         Campo(
             "minimo",
             "Mínimo de compra",
-            _no_negativo,
+            _cantidad_no_negativa,
             obligatorio=False,
             alias=("minimo", "moq", "pedido minimo", "cantidad minima"),
             ayuda="En unidades, por producto.",
@@ -437,7 +509,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
         Campo(
             "multiplo",
             "Múltiplo",
-            _positivo,
+            _cantidad_positiva,
             obligatorio=False,
             alias=("multiplo compra", "caja", "unidades por caja", "empaque"),
             ayuda="En unidades, por producto.",
@@ -477,7 +549,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
         Campo(
             "monto_minimo",
             "Monto mínimo de pedido",
-            _no_negativo,
+            _monto,
             obligatorio=False,
             alias=("monto minimo", "monto minimo pedido", "pedido minimo clp", "minimo clp", "compra minima"),
             ayuda="CLP sin IVA, por orden. Si lo dejas vacío, queda el que tenía.",
@@ -493,7 +565,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
         Campo(
             "costo_pedir",
             "Costo de pedir",
-            _no_negativo,
+            _monto,
             obligatorio=False,
             alias=("costo pedir", "costo de pedido", "costo por pedido", "flete", "costo flete", "costo despacho"),
             ayuda="CLP por pedido: el flete, o lo que gastas en ir a buscarlo. Si lo dejas vacío, queda el que tenía.",
@@ -534,7 +606,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
     "productos": (
         _CODIGO_PRODUCTO,
         Campo("descripcion", "Descripción", leer_texto, alias=("descripcion producto", "glosa", "nombre", "nombre producto")),
-        Campo("costo", "Costo unitario", _no_negativo, alias=("costo", "costo neto", "precio compra"), ayuda="CLP sin IVA."),
+        Campo("costo", "Costo unitario", _monto, alias=("costo", "costo neto", "precio compra"), ayuda="CLP sin IVA."),
         Campo("unidad", "Unidad", leer_texto, obligatorio=False, alias=("unidad base", "um", "unidad medida")),
         Campo(
             "proveedor",
@@ -545,9 +617,23 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
             ayuda="Código del proveedor; súbelo antes en la planilla de proveedores.",
         ),
         Campo(
+            "codigo_proveedor",
+            "Código en el proveedor",
+            leer_codigo_proveedor,
+            obligatorio=False,
+            alias=(
+                "codigo del proveedor",
+                "sku proveedor",
+                "sku del proveedor",
+                "codigo producto proveedor",
+                "codigo articulo proveedor",
+            ),
+            ayuda="Opcional: cómo llama el proveedor a este producto. Sale en las órdenes de compra que bajas para tu sistema.",
+        ),  # fmt: skip
+        Campo(
             "minimo",
             "Mínimo de compra",
-            _no_negativo,
+            _cantidad_no_negativa,
             obligatorio=False,
             alias=("minimo", "moq"),
             ayuda="Si lo dejas vacío, vale el del proveedor.",
@@ -555,7 +641,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
         Campo(
             "multiplo",
             "Múltiplo",
-            _positivo,
+            _cantidad_positiva,
             obligatorio=False,
             alias=("multiplo compra", "caja"),
             ayuda="Si lo dejas vacío, vale el del proveedor.",
@@ -571,7 +657,7 @@ CAMPOS: Final[dict[TipoPlanilla, tuple[Campo, ...]]] = {
         Campo(
             "factor",
             "Unidades por unidad de compra",
-            _positivo,
+            _cantidad_positiva,
             obligatorio=False,
             alias=("factor", "factor compra", "unidades por caja", "unidades por envase", "contenido"),
             ayuda="Cuántas unidades trae la unidad de compra (1 si la dejas vacía).",
@@ -702,6 +788,49 @@ def campos_faltantes(tipo: TipoPlanilla, asignados: set[str]) -> list[str]:
     return faltantes
 
 
+_ENCABEZADOS_RUT: Final = frozenset({"rut", "rutproveedor", "rutdelproveedor"})
+
+
+def alias_ajustados(tipo: TipoPlanilla, alias: dict[str, Campo], claves: set[str]) -> dict[str, Campo]:
+    """«RUT» es alias del código del proveedor (hay planillas que lo identifican por RUT); si además viene otra columna que es
+    el código, «RUT» pasa a ser el RUT. `claves` son los encabezados normalizados de la planilla."""
+    if tipo == "productos":
+        return _codigo_del_proveedor_ajustado(alias, claves)
+    if tipo != "proveedores" or "rut" not in claves:
+        return alias
+    codigo = alias.get("rut")
+    if any(clave != "rut" and alias.get(clave) is codigo for clave in claves):
+        return {**alias, "rut": next(c for c in CAMPOS[tipo] if c.nombre == "rut")}
+    return alias
+
+
+_CODIGO_DEL_PROVEEDOR: Final = "codigodelproveedor"
+
+
+def _codigo_del_proveedor_ajustado(alias: dict[str, Campo], claves: set[str]) -> dict[str, Campo]:
+    """«Código del proveedor» es ambiguo en una planilla de productos: con una columna Proveedor es el código del producto en el
+    proveedor; si la planilla no trae Proveedor, es el proveedor (como siempre) y no se asigna solo a otro campo."""
+    if _CODIGO_DEL_PROVEEDOR not in claves:
+        return alias
+    proveedor = next(c for c in CAMPOS["productos"] if c.nombre == "proveedor")
+    if any(clave != _CODIGO_DEL_PROVEEDOR and alias.get(clave) is proveedor for clave in claves):
+        return alias
+    return {**alias, _CODIGO_DEL_PROVEEDOR: proveedor}
+
+
+def completar_rut(tipo: TipoPlanilla, encabezado_codigo: str | None, hay_columna_rut: bool, fila: dict[str, Any]) -> None:
+    """Si el código del proveedor viene en una columna «RUT» y no hay otra de RUT, el código también se guarda como RUT cuando
+    es uno válido (el comportamiento de siempre se mantiene: sigue siendo el código)."""
+    if tipo != "proveedores" or hay_columna_rut or encabezado_codigo is None:
+        return
+    if normalizar(encabezado_codigo) not in _ENCABEZADOS_RUT or not isinstance(fila.get("codigo"), str):
+        return
+    try:
+        fila["rut"] = normalizar_rut(fila["codigo"])
+    except RutInvalido:
+        return
+
+
 def _alias_de(tipo: TipoPlanilla) -> dict[str, Campo]:
     """Encabezado normalizado → campo. El encabezado de la plantilla y el nombre siempre son alias de su campo."""
     mapa: dict[str, Campo] = {}
@@ -754,7 +883,8 @@ def leer_planilla(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
         esperados = ", ".join(c.encabezado for c in CAMPOS[tipo] if c.obligatorio)
         lectura.errores.append(ErrorFila(0, "", f"No encontramos los encabezados. Esta planilla necesita: {esperados}."))
         return lectura
-    alias = _alias_de(tipo)
+    claves = {normalizar(c) for c in filas[indice] if c is not None}
+    alias = alias_ajustados(tipo, _alias_de(tipo), claves)
     columnas: dict[int, Campo] = {}
     for posicion, celda in enumerate(filas[indice]):
         if celda is None or str(celda).strip() == "":
@@ -768,6 +898,7 @@ def leer_planilla(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
     if faltantes:
         lectura.errores.append(ErrorFila(indice + 1, "", f"Falta la columna: {', '.join(faltantes)}."))
         return lectura
+    ruts_ignorados: list[int] = []
     for numero, fila in enumerate(filas[indice + 1 :], start=indice + 2):
         if all(c is None or str(c).strip() == "" for c in fila):
             continue
@@ -782,8 +913,16 @@ def leer_planilla(tipo: TipoPlanilla, contenido: bytes) -> Lectura:
             try:
                 limpia[campo.nombre] = campo.leer(valor)
             except ValorInvalido as error:
+                if campo.nombre == "rut" and rut_es_opcional_en_la_columna(filas[indice][posicion]):
+                    ruts_ignorados.append(numero)
+                    limpia[campo.nombre] = None
+                    continue
                 lectura.errores.append(ErrorFila(numero, campo.encabezado, f"{campo.encabezado}: {error}."))
+        encabezado_codigo = next((str(filas[indice][p]) for p, c in columnas.items() if c.nombre == "codigo"), None)
+        completar_rut(tipo, encabezado_codigo, any(c.nombre == "rut" for c in columnas.values()), limpia)
         lectura.filas.append((numero, limpia))
+    if ruts_ignorados:
+        lectura.avisos.append(aviso_de_ruts_ignorados(ruts_ignorados))
     if not lectura.filas and not lectura.errores:
         lectura.errores.append(ErrorFila(0, "", "La planilla no trae filas con datos."))
     return lectura

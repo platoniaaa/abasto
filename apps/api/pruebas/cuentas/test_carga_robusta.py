@@ -7,6 +7,8 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from cuentas.test_flujo_compra import _subir as _subir_directo
+from cuentas.test_flujo_compra import _xlsx
 
 from abasto_api.compras import cargas_previas
 from infra.rutas import RAIZ_REPO
@@ -224,3 +226,64 @@ def test_proveedores_pide_su_permiso(cuentas: Any) -> None:
     )
     assert (r.status_code, r.json()["error"]["codigo"]) == (403, "SIN_PERMISO")
     assert _subir(cuentas, cab, "productos", "p.csv", b"Producto;Glosa;Costo\nA1;Uno;10\n")
+
+
+@pytest.mark.bd
+def test_un_mapeo_mal_armado_es_un_422_y_la_carga_sigue_como_estaba(cuentas: Any) -> None:
+    cab, _ = _empresa(cuentas, "mapeo422@abasto.test", "Mapeo 422")
+    carga = _archivo(cuentas, cab, "productos", "01_productos_titulo_y_totales.xlsx")
+    malos = (
+        {"abc": "costo"},  # la posición no es un número
+        {"-1": "costo"},
+        {"0": "codigo_producto", "1": "codigo_producto"},  # dos columnas al mismo campo
+        {"0": "no_existe"},
+    )
+    for mapeo in malos:
+        r = cuentas.cliente.post(f"/api/v1/cargas/previas/{carga}/analizar", json={"mapeo": mapeo}, headers=cab)
+        assert r.status_code == 422, (mapeo, r.text)
+    assert cuentas.valor("SELECT estado FROM abasto.carga_previa WHERE id = %(c)s", c=carga) == "subiendo"
+    assert _paso(cuentas, cab, carga, "analizar", mapeo=MAPEO_PRODUCTOS)["analisis"]["lista_para_confirmar"]
+    for mapeo in malos:
+        r = cuentas.cliente.post(f"/api/v1/cargas/previas/{carga}/confirmar", json={"mapeo": mapeo}, headers=cab)
+        assert r.status_code == 422, (mapeo, r.text)
+    assert cuentas.valor("SELECT estado FROM abasto.carga_previa WHERE id = %(c)s", c=carga) == "lista"
+
+
+@pytest.mark.bd
+def test_un_csv_con_una_comilla_sin_cerrar_se_rechaza_con_mensaje(cuentas: Any) -> None:
+    cab, _ = _empresa(cuentas, "comilla@abasto.test", "Comilla")
+    lineas = [
+        "Código;Descripción;Costo",
+        'A1;"Tuerca 1/2;100',
+        *(f"B{i};Tornillo {i} con una descripción larga;5" for i in range(6000)),
+    ]
+    carga = _subir(cuentas, cab, "productos", "con_comilla.csv", (chr(10).join(lineas) + chr(10)).encode())
+    resultado = _paso(cuentas, cab, carga, "analizar")
+    assert resultado["estado"] == "rechazada" and "comilla" in resultado["mensaje_error"]
+
+
+@pytest.mark.bd
+def test_el_codigo_en_el_proveedor_sin_columna_proveedor_completa_el_principal_y_avisa_si_no_hay(cuentas: Any) -> None:
+    cab, empresa = _empresa(cuentas, "sistema6@abasto.test", "Para Sistema Seis")
+    proveedores = _xlsx(["Código", "Nombre", "Plazo"], [["PV1", "Proveedor Uno", 5]])
+    assert _subir_directo(cuentas, cab, "proveedores", proveedores)["aceptada"]
+    productos = _xlsx(
+        ["Código producto", "Descripción", "Costo", "Proveedor"],
+        [["A1", "Producto A", 1000, "PV1"], ["B1", "Producto B", 500, None]],
+    )
+    assert _subir_directo(cuentas, cab, "productos", productos)["aceptada"]
+    # B1 no tiene proveedor: su código en el proveedor no tiene dónde guardarse y la persona lo sabe.
+    solo_codigos = _xlsx(
+        ["Código producto", "Descripción", "Costo", "Código en el proveedor"],
+        [["A1", "Producto A", 1000, "FD-9"], ["B1", "Producto B", 500, "FD-10"]],
+    )
+    carga = _subir(cuentas, cab, "productos", "solo_codigos.xlsx", solo_codigos)
+    assert _paso(cuentas, cab, carga, "analizar")["analisis"]["lista_para_confirmar"]
+    confirmado = _paso(cuentas, cab, carga, "confirmar")
+    assert confirmado["estado"] == "confirmada", confirmado
+    assert any("B1" in aviso and "no se guardó" in aviso for aviso in confirmado["resultado"]["resumen"]), confirmado
+    consulta = (
+        "SELECT p.codigo, pp.codigo_proveedor FROM abasto.producto_proveedor pp JOIN abasto.producto p ON p.id = pp.producto_id "
+        "WHERE pp.empresa_id = %(e)s ORDER BY p.codigo"
+    )
+    assert cuentas.filas(consulta, e=empresa) == [("A1", "FD-9")]

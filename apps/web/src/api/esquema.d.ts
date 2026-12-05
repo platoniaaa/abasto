@@ -24,6 +24,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/abastin/ahora_no/enlace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ver Enlace Ahora No
+         * @description Solo lee: el token va en el cuerpo, no en la ruta (no queda en registros de acceso ni de proxies).
+         */
+        post: operations["ver_enlace_ahora_no_api_v1_abastin_ahora_no_enlace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/ahora_no/responder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responder Ahora No
+         * @description «Ahora no» desde el enlace del correo: de un solo uso y vence; la orden no cambia.
+         */
+        post: operations["responder_ahora_no_api_v1_abastin_ahora_no_responder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/ajustar/responder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responder Ajustar
+         * @description «Quiero ajustarla» desde el enlace del correo: queda anotada, de un solo uso y vence; la orden no cambia.
+         */
+        post: operations["responder_ajustar_api_v1_abastin_ajustar_responder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/aprobacion": {
         parameters: {
             query?: never;
@@ -143,6 +203,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/abastin/encargado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Encargado */
+        get: operations["ver_encargado_api_v1_abastin_encargado_get"];
+        /**
+         * Guardar Encargado
+         * @description El Administrador elige al encargado de compras y, si quiere, un reemplazo. Decide a quién le escribe Abasto: pide la
+         *     reautenticación, igual que cambiar quiénes aprueban.
+         */
+        put: operations["guardar_encargado_api_v1_abastin_encargado_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/abastin/equipo/canales": {
         parameters: {
             query?: never;
@@ -211,7 +293,8 @@ export interface paths {
         };
         /**
          * Ver Matutino
-         * @description La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026).
+         * @description La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026) y, desde
+         *     «Abasto como compañero», las preguntas por orden para esta persona.
          */
         get: operations["ver_matutino_api_v1_abastin_matutino_get"];
         put?: never;
@@ -237,6 +320,28 @@ export interface paths {
          *     consulta no cabe ahora en él, responde 200 sin llamar al modelo.
          */
         post: operations["preguntar_api_v1_abastin_mensajes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/mi_canal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Mi Canal */
+        get: operations["ver_mi_canal_api_v1_abastin_mi_canal_get"];
+        /**
+         * Guardar Mi Canal
+         * @description La persona elige dónde le habla Abasto. Pasar a correo o WhatsApp pide la reautenticación (los avisos traen enlaces de
+         *     aprobación); volver a «solo en la app» no.
+         */
+        put: operations["guardar_mi_canal_api_v1_abastin_mi_canal_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -372,6 +477,26 @@ export interface paths {
          *     número y el código, queda en la auditoría (`canal_persona.rechazado`) y sale el correo `canal_rechazado`.
          */
         post: operations["responder_enlace_whatsapp_api_v1_abastin_mis_canales_whatsapp_enlace_responder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/abastin/preguntas/{orden_id}/responder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responder Pregunta
+         * @description La respuesta a «¿Envío la orden a X por $Y?» desde la tarjeta de Inicio.
+         */
+        post: operations["responder_pregunta_api_v1_abastin_preguntas__orden_id__responder_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -905,6 +1030,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compras-calzadas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Calzadas
+         * @description Las compras calzadas: primero las que faltan por agregar, luego por fecha en que el cliente las necesita.
+         */
+        get: operations["listar_calzadas_api_v1_compras_calzadas_get"];
+        put?: never;
+        /**
+         * Crear Calzada
+         * @description «Guardar y agregar a la orden». Sin proveedor principal queda «Por agregar» y la respuesta trae `aviso`.
+         */
+        post: operations["crear_calzada_api_v1_compras_calzadas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compras-calzadas/{calzada_id}/agregar-a-orden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agregar Calzada */
+        post: operations["agregar_calzada_api_v1_compras_calzadas__calzada_id__agregar_a_orden_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compras-calzadas/{calzada_id}/anular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anular Calzada */
+        post: operations["anular_calzada_api_v1_compras_calzadas__calzada_id__anular_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compras-calzadas/{calzada_id}/entregada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Entregar Calzada
+         * @description «Marcar entregada»: deja de estar comprometida y la venta de ese día no cuenta como demanda normal.
+         */
+        post: operations["entregar_calzada_api_v1_compras_calzadas__calzada_id__entregada_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compras/lineas": {
         parameters: {
             query?: never;
@@ -1274,6 +1477,30 @@ export interface paths {
          * @description 06 RF-SEG-032: todos los datos de la empresa de la sesión, en un ZIP. Queda `exportacion.generada` antes de entregarlo.
          */
         post: operations["exportar_api_v1_empresa_exportar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/empresa/formato-oc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver
+         * @description El formato con que salen las descargas, si es el de por defecto y las plantillas para partir de ellas.
+         */
+        get: operations["ver_api_v1_empresa_formato_oc_get"];
+        /**
+         * Cambiar
+         * @description Reemplaza el formato entero; `formato: null` vuelve a la plantilla de Chile. Vale para las próximas descargas.
+         */
+        put: operations["cambiar_api_v1_empresa_formato_oc_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1708,6 +1935,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/no-reponer/{politica_id}/deshacer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deshacer No Reponer
+         * @description «Volver a reponer»: el próximo cálculo vuelve a considerar el producto.
+         */
+        post: operations["deshacer_no_reponer_api_v1_no_reponer__politica_id__deshacer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notificaciones": {
         parameters: {
             query?: never;
@@ -1866,6 +2113,28 @@ export interface paths {
          * @description Arma los borradores por proveedor y sucursal desde la corrida vigente, con todas las sugerencias o con las elegidas.
          */
         post: operations["armar_api_v1_ordenes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/sistema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar Lote Sistema
+         * @description Todas las OC aprobadas o enviadas (y las ya recibidas o cerradas) de un rango de hasta 3 meses, en un solo archivo.
+         *
+         *     No incluye las anuladas ni las importadas desde el sistema del cliente. El Encargado solo ve las de sus sucursales.
+         */
+        get: operations["descargar_lote_sistema_api_v1_ordenes_sistema_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2033,7 +2302,7 @@ export interface paths {
         head?: never;
         /**
          * Cambiar Linea
-         * @description Cambia la cantidad de una línea; si se aparta de lo sugerido pide motivo. Una OC aprobada vuelve a borrador.
+         * @description Cambia la cantidad de una línea; el motivo de apartarse de lo sugerido es opcional. Una OC aprobada vuelve a borrador.
          */
         patch: operations["cambiar_linea_api_v1_ordenes__orden_id__lineas__linea_id__patch"];
         trace?: never;
@@ -2118,6 +2387,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/{orden_id}/pregunta-recepcion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responder Pregunta Recepcion
+         * @description Responde «¿Llegó el pedido?» (04 RF-COM-035): llegó completo o parcial (registra la recepción) o no ha llegado (con
+         *     fecha nueva opcional). Queda auditado quién respondió, cuándo y qué.
+         */
+        post: operations["responder_pregunta_recepcion_api_v1_ordenes__orden_id__pregunta_recepcion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{orden_id}/rechazar": {
         parameters: {
             query?: never;
@@ -2152,6 +2442,26 @@ export interface paths {
          * @description `por_aprobar` → `borrador`, por quien la creó o un Administrador (04 RF-COM-006.CA4).
          */
         post: operations["retirar_api_v1_ordenes__orden_id__retirar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{orden_id}/sistema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar Sistema
+         * @description La orden en formato para tu sistema: una fila por línea, con las columnas que configuró el Administrador.
+         */
+        get: operations["descargar_sistema_api_v1_ordenes__orden_id__sistema_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3120,6 +3430,30 @@ export interface paths {
         patch: operations["cambiar_api_v1_productos__producto_id__patch"];
         trace?: never;
     };
+    "/api/v1/productos/{producto_id}/no-reponer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver No Reponer
+         * @description Las marcas «No reponer» vigentes del producto: la de toda la empresa y las de cada sucursal.
+         */
+        get: operations["ver_no_reponer_api_v1_productos__producto_id__no_reponer_get"];
+        put?: never;
+        /**
+         * Marcar No Reponer
+         * @description Marca el producto como «No reponer»: el motor sugiere 0 desde esa fecha y la explicación dice por qué.
+         */
+        post: operations["marcar_no_reponer_api_v1_productos__producto_id__no_reponer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/proveedor/pedido/confirmar": {
         parameters: {
             query?: never;
@@ -3396,6 +3730,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recepciones/preguntas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Preguntas Recepcion
+         * @description Las preguntas «¿Llegó el pedido?» de hoy (04 RF-COM-035), en todos los planes. El Encargado ve las de sus sucursales.
+         */
+        get: operations["ver_preguntas_recepcion_api_v1_recepciones_preguntas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/registro": {
         parameters: {
             query?: never;
@@ -3601,6 +3955,47 @@ export interface paths {
         get: operations["ver_simulacion_api_v1_simulacion_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes-sucursal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Solicitudes */
+        get: operations["listar_solicitudes_api_v1_solicitudes_sucursal_get"];
+        put?: never;
+        /**
+         * Crear Solicitud
+         * @description «Pedir un producto»: avisa al Comprador; si ya hay borrador del proveedor principal para la sucursal, entra ahí.
+         */
+        post: operations["crear_solicitud_api_v1_solicitudes_sucursal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes-sucursal/{pedido_id}/resolver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolver Solicitud
+         * @description Aceptar o rechazar un pedido de sucursal; la sucursal recibe el aviso con la decisión.
+         */
+        post: operations["resolver_solicitud_api_v1_solicitudes_sucursal__pedido_id__resolver_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3863,7 +4258,7 @@ export interface paths {
         put?: never;
         /**
          * Ajustar
-         * @description Cambia la cantidad de una sugerencia, con su motivo.
+         * @description Cambia la cantidad de una sugerencia; el motivo es opcional. Más del doble de lo sugerido se avisa en la pantalla.
          */
         post: operations["ajustar_api_v1_sugerencias__sugerencia_id__ajuste_post"];
         delete?: never;
@@ -4434,6 +4829,15 @@ export interface components {
             /** Vende Al Publico */
             vende_al_publico?: boolean | null;
         };
+        /** AhoraNoEntrada */
+        AhoraNoEntrada: {
+            /** Motivo */
+            motivo?: ("sin_plata" | "pedido_por_fuera" | "espero_precio" | "otro") | null;
+            /** Texto */
+            texto?: string | null;
+            /** Token */
+            token: string;
+        };
         /** AhorroMedidoSalida */
         AhorroMedidoSalida: {
             ahora: components["schemas"]["PeriodoAhorroMedido"] | null;
@@ -4491,7 +4895,7 @@ export interface components {
             /** Cantidad */
             cantidad: number | string;
             /** Motivo */
-            motivo: string;
+            motivo?: string | null;
         };
         /** AlertaAnterior */
         AlertaAnterior: {
@@ -4684,6 +5088,49 @@ export interface components {
              */
             corrida_id: string;
         };
+        /** CalzadaEnLinea */
+        CalzadaEnLinea: {
+            /** Cantidad */
+            cantidad: number;
+            /** Estado */
+            estado: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Necesita Para
+             * Format: date
+             */
+            necesita_para: string;
+            /** Referencia Cliente */
+            referencia_cliente: string;
+        };
+        /** CalzadaEntrada */
+        CalzadaEntrada: {
+            /** Cantidad */
+            cantidad: number | string;
+            /**
+             * Necesita Para
+             * Format: date
+             */
+            necesita_para: string;
+            /** Nota */
+            nota?: string | null;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Referencia Cliente */
+            referencia_cliente: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+        };
         /** CambiarCorreosOpcionales */
         CambiarCorreosOpcionales: {
             /** Categorias */
@@ -4750,6 +5197,10 @@ export interface components {
             /** Fechas */
             fechas: components["schemas"]["FechaEntrada"][] | null;
         };
+        /** CambioFormato */
+        CambioFormato: {
+            formato: components["schemas"]["FormatoOC"] | null;
+        };
         /**
          * CambioProveedor
          * @description Los datos de la ficha que se cambian; los que no vienen quedan igual y `null` borra un dato opcional. El código no se
@@ -4794,6 +5245,8 @@ export interface components {
             plazo_declarado_dias_corridos?: number | null;
             /** Portal Url */
             portal_url?: string | null;
+            /** Rut */
+            rut?: string | null;
             /** Whatsapp Pedidos */
             whatsapp_pedidos?: string | null;
         };
@@ -4844,6 +5297,21 @@ export interface components {
         CancelarPanel: {
             /** Motivo */
             motivo: string;
+        };
+        /** CandidatoCompras */
+        CandidatoCompras: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Rol
+             * @enum {string}
+             */
+            rol: "administrador" | "comprador";
         };
         /** CantidadLinea */
         CantidadLinea: {
@@ -4955,6 +5423,67 @@ export interface components {
         CodigoTeamsSalida: {
             /** Codigo */
             codigo: string;
+        };
+        /** ColumnaFormatoOC */
+        ColumnaFormatoOC: {
+            /**
+             * Clave
+             * @enum {string}
+             */
+            clave: "numero_oc" | "fecha_oc" | "sucursal_codigo" | "sucursal_nombre" | "proveedor_rut" | "proveedor_codigo" | "proveedor_nombre" | "producto_codigo" | "codigo_proveedor" | "descripcion" | "unidad" | "cantidad" | "precio_unitario_neto" | "total_neto" | "fecha_esperada" | "tipo_linea" | "observacion" | "aviso";
+            /** Nombre */
+            nombre: string;
+        };
+        /** CompraCalzadaSalida */
+        CompraCalzadaSalida: {
+            /** Aviso */
+            aviso?: string | null;
+            /** Cantidad */
+            cantidad: number;
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Estado */
+            estado: string;
+            /** Estado Texto */
+            estado_texto: string;
+            /** Fecha Entrega */
+            fecha_entrega: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Necesita Para
+             * Format: date
+             */
+            necesita_para: string;
+            /** Nota */
+            nota: string | null;
+            /** Orden Compra Id */
+            orden_compra_id: string | null;
+            /** Orden Estado */
+            orden_estado: string | null;
+            /** Orden Numero */
+            orden_numero: number | null;
+            /**
+             * Producto Id
+             * Format: uuid
+             */
+            producto_id: string;
+            /** Referencia Cliente */
+            referencia_cliente: string;
+            /** Revision */
+            revision: number;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
         };
         /** ComprasLineasSalida */
         ComprasLineasSalida: {
@@ -5673,10 +6202,50 @@ export interface components {
              */
             zona_horaria: "America/Santiago";
         };
+        /** EncargadoEntrada */
+        EncargadoEntrada: {
+            /**
+             * Principal Id
+             * Format: uuid
+             */
+            principal_id: string;
+            /** Reemplazo Id */
+            reemplazo_id?: string | null;
+        };
+        /** EncargadoSalida */
+        EncargadoSalida: {
+            /** Candidatos */
+            candidatos: components["schemas"]["CandidatoCompras"][];
+            /** Por Defecto */
+            por_defecto: boolean;
+            principal: components["schemas"]["PersonaCompras"] | null;
+            reemplazo: components["schemas"]["PersonaCompras"] | null;
+            /** Revision */
+            revision: number;
+        };
         /** EndpointSuscripcion */
         EndpointSuscripcion: {
             /** Endpoint */
             endpoint: string;
+        };
+        /** EnlaceAhoraNoEntrada */
+        EnlaceAhoraNoEntrada: {
+            /** Token */
+            token: string;
+        };
+        /** EnlaceAhoraNoSalida */
+        EnlaceAhoraNoSalida: {
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Proveedor */
+            proveedor: string;
+            /** Texto */
+            texto: string;
         };
         /** EnlaceEntrada */
         EnlaceEntrada: {
@@ -5685,6 +6254,16 @@ export interface components {
         };
         /** EnlaceSalida */
         EnlaceSalida: {
+            /**
+             * Aprueba
+             * @default true
+             */
+            aprueba: boolean;
+            /**
+             * Envia
+             * @default true
+             */
+            envia: boolean;
             /** Monto Texto */
             monto_texto: string;
             /** Numero */
@@ -5719,6 +6298,11 @@ export interface components {
             numero: string;
             /** Texto */
             texto: string;
+        };
+        /** EntregaEntrada */
+        EntregaEntrada: {
+            /** Fecha Entrega */
+            fecha_entrega?: string | null;
         };
         /** EnvioSalida */
         EnvioSalida: {
@@ -5912,6 +6496,8 @@ export interface components {
             productos: components["schemas"]["ProductoDeProveedor"][];
             /** Revision */
             revision: number;
+            /** Rut */
+            rut?: string | null;
             /** Whatsapp Pedidos */
             whatsapp_pedidos: string | null;
         };
@@ -6138,6 +6724,45 @@ export interface components {
             producto_id: string;
             /** Unidad */
             unidad: string;
+        };
+        /**
+         * FormatoOC
+         * @description Cómo salen las OC «para tu sistema» en CSV y Excel.
+         */
+        FormatoOC: {
+            /** Columnas */
+            columnas: components["schemas"]["ColumnaFormatoOC"][];
+            /** Encabezado */
+            encabezado: boolean;
+            /**
+             * Formato Fecha
+             * @enum {string}
+             */
+            formato_fecha: "dd-mm-aaaa" | "aaaa-mm-dd";
+            /**
+             * Plantilla
+             * @enum {string}
+             */
+            plantilla: "chile" | "generica";
+            /**
+             * Separador
+             * @enum {string}
+             */
+            separador: ";" | ",";
+            /**
+             * Separador Decimal
+             * @enum {string}
+             */
+            separador_decimal: "," | ".";
+        };
+        /** FormatoSalida */
+        FormatoSalida: {
+            /** Es Por Defecto */
+            es_por_defecto: boolean;
+            formato: components["schemas"]["FormatoOC"];
+            plantillas: components["schemas"]["Plantillas"];
+            /** Revision */
+            revision: number;
         };
         /** Formula */
         Formula: {
@@ -6445,6 +7070,49 @@ export interface components {
             /** Unidad */
             unidad: string;
         };
+        /** LineaPorConfirmar */
+        LineaPorConfirmar: {
+            /** Codigo */
+            codigo: string | null;
+            /** Descripcion */
+            descripcion: string | null;
+            /**
+             * Linea Id
+             * Format: uuid
+             */
+            linea_id: string;
+            /** Saldo Por Llegar */
+            saldo_por_llegar: number;
+            /**
+             * Tipo Linea
+             * @default reposicion
+             */
+            tipo_linea: string;
+            /** Unidad */
+            unidad: string | null;
+        };
+        /** LineaPorLlegar */
+        LineaPorLlegar: {
+            /** Codigo */
+            codigo: string;
+            /** Descripcion */
+            descripcion: string;
+            /**
+             * Linea Id
+             * Format: uuid
+             */
+            linea_id: string;
+            /** Saldo */
+            saldo: number;
+            /**
+             * Tipo Linea
+             * @default reposicion
+             * @enum {string}
+             */
+            tipo_linea: "reposicion" | "calzada" | "pedido_sucursal";
+            /** Unidad */
+            unidad: string;
+        };
         /** LineaPropuestaSalida */
         LineaPropuestaSalida: {
             /** Cantidad */
@@ -6503,10 +7171,20 @@ export interface components {
             canal: "app" | "correo" | "whatsapp" | "teams";
             /** Destacados */
             destacados: components["schemas"]["DestacadoSalida"][];
+            /**
+             * Esperas
+             * @default []
+             */
+            esperas: string[];
             /** Hora */
             hora: number | null;
             /** Ordenes */
             ordenes: number;
+            /**
+             * Preguntas
+             * @default []
+             */
+            preguntas: components["schemas"]["PreguntaSalida"][];
             /** Proveedores */
             proveedores: string[];
             /** Revisado En */
@@ -6575,6 +7253,28 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** MiCanalEntrada */
+        MiCanalEntrada: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "app" | "correo" | "whatsapp";
+        };
+        /** MiCanalSalida */
+        MiCanalSalida: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "app" | "correo" | "whatsapp" | "teams";
+            /** Elegido */
+            elegido: ("app" | "correo" | "whatsapp" | "teams") | null;
+            /** Opciones */
+            opciones: components["schemas"]["OpcionCanal"][];
+            /** Revision */
+            revision: number;
+        };
         /** MisCanalesSalida */
         MisCanalesSalida: {
             /**
@@ -6605,6 +7305,40 @@ export interface components {
         MotivoEntrada: {
             /** Motivo */
             motivo: string;
+        };
+        /** NoReponerEntrada */
+        NoReponerEntrada: {
+            /**
+             * Motivo Codigo
+             * @enum {string}
+             */
+            motivo_codigo: "descontinuado_proveedor" | "sale_de_linea" | "otro";
+            /** Motivo Texto */
+            motivo_texto?: string | null;
+            /** Sucursal Id */
+            sucursal_id?: string | null;
+            /** Vigente Desde */
+            vigente_desde?: string | null;
+        };
+        /**
+         * NoReponerMarca
+         * @description La marca vigente de un producto: el motivo, desde cuándo y dónde (sin sucursal = toda la empresa).
+         */
+        NoReponerMarca: {
+            /** Aviso */
+            aviso?: string | null;
+            /** Desde */
+            desde: string | null;
+            /** Motivo */
+            motivo: string;
+            /** Motivo Codigo */
+            motivo_codigo?: string | null;
+            /** Politica Id */
+            politica_id?: string | null;
+            /** Sucursal */
+            sucursal?: string | null;
+            /** Sucursal Id */
+            sucursal_id: string | null;
         };
         /** Notas */
         Notas: {
@@ -6731,6 +7465,8 @@ export interface components {
             plazo_declarado_dias_corridos: number;
             /** Portal Url */
             portal_url?: string | null;
+            /** Rut */
+            rut?: string | null;
             /** Whatsapp Pedidos */
             whatsapp_pedidos?: string | null;
         };
@@ -6752,6 +7488,18 @@ export interface components {
             };
             /** Revision */
             revision: number;
+        };
+        /** OpcionCanal */
+        OpcionCanal: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "app" | "correo" | "whatsapp" | "teams";
+            /** Disponible */
+            disponible: boolean;
+            /** Motivo */
+            motivo: string | null;
         };
         /** OpcionFilaSalida */
         OpcionFilaSalida: {
@@ -6852,6 +7600,11 @@ export interface components {
         };
         /** OrdenLinea */
         OrdenLinea: {
+            /**
+             * Calzadas
+             * @default []
+             */
+            calzadas: components["schemas"]["CalzadaEnLinea"][];
             /** Cantidad */
             cantidad: number;
             /** Cantidad Cancelada */
@@ -6879,10 +7632,21 @@ export interface components {
             monto_linea_clp: number;
             /** Motivo Cambio */
             motivo_cambio: string | null;
+            /**
+             * Pedidos
+             * @default []
+             */
+            pedidos: components["schemas"]["PedidoEnLinea"][];
             /** Revision */
             revision: number;
             /** Saldo */
             saldo: number;
+            /**
+             * Tipo Linea
+             * @default reposicion
+             * @enum {string}
+             */
+            tipo_linea: "reposicion" | "calzada" | "pedido_sucursal";
         };
         /** OrdenResumen */
         OrdenResumen: {
@@ -7066,6 +7830,22 @@ export interface components {
             /** Titulo */
             titulo: string;
         };
+        /** PedidoEnLinea */
+        PedidoEnLinea: {
+            /** Cantidad */
+            cantidad: number;
+            /** Estado */
+            estado: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Motivo */
+            motivo: string;
+            /** Revision */
+            revision: number;
+        };
         /**
          * PedidoProveedor
          * @description Solo lo que ya trae la OC que recibió el proveedor: sin ids, correos, montos ni datos de otras OC.
@@ -7158,6 +7938,16 @@ export interface components {
             /** Nombre */
             nombre: string | null;
         };
+        /** PersonaCompras */
+        PersonaCompras: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+        };
         /** PersonaConCanales */
         PersonaConCanales: {
             /** Aprueba */
@@ -7177,6 +7967,11 @@ export interface components {
             usuario_id: string;
             /** Whatsapp */
             whatsapp: boolean;
+        };
+        /** Plantillas */
+        Plantillas: {
+            chile: components["schemas"]["FormatoOC"];
+            generica: components["schemas"]["FormatoOC"];
         };
         /** PoliticaCambio */
         PoliticaCambio: {
@@ -7355,6 +8150,152 @@ export interface components {
             /** Texto */
             texto: string;
         };
+        /**
+         * PreguntaRecepcionSalida
+         * @description «¿Llegó el pedido?» de una OC en camino cuya fecha esperada ya llegó (04 RF-COM-035).
+         */
+        PreguntaRecepcionSalida: {
+            /** Alerta Fija */
+            alerta_fija: boolean;
+            /** Dias Sin Confirmar */
+            dias_sin_confirmar: number;
+            /**
+             * Fecha Esperada
+             * Format: date
+             */
+            fecha_esperada: string;
+            /** Lineas */
+            lineas: components["schemas"]["LineaPorLlegar"][];
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Proveedor */
+            proveedor: string;
+            /** Revision */
+            revision: number;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Texto */
+            texto: string;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "pregunta" | "confirmar_inferida";
+        };
+        /**
+         * PreguntaRecepcionTarjeta
+         * @description La tarjeta «¿Llegó el pedido?» que deja `ver_preguntas_recepcion` (04 RF-COM-035). La persona responde con sus botones,
+         *     que llaman `POST /ordenes/{id}/pregunta-recepcion` con esta `revision`; el modelo no registra nada.
+         */
+        PreguntaRecepcionTarjeta: {
+            /** Alerta Fija */
+            alerta_fija: boolean;
+            /** Dias Sin Confirmar */
+            dias_sin_confirmar: number;
+            /** Lineas */
+            lineas: components["schemas"]["LineaPorConfirmar"][];
+            /** Numero Oc */
+            numero_oc: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /** Revision */
+            revision: number;
+            /** Texto */
+            texto: string;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "pregunta" | "confirmar_inferida";
+        };
+        /** PreguntaRespuestaEntrada */
+        PreguntaRespuestaEntrada: {
+            /** Confirmacion */
+            confirmacion?: "dale" | null;
+            /** Motivo */
+            motivo?: ("sin_plata" | "pedido_por_fuera" | "espero_precio" | "otro") | null;
+            /**
+             * Respuesta
+             * @enum {string}
+             */
+            respuesta: "dale" | "ajustar" | "ahora_no";
+            /** Texto */
+            texto?: string | null;
+        };
+        /** PreguntaRespuestaSalida */
+        PreguntaRespuestaSalida: {
+            /** Estado Envio */
+            estado_envio?: ("en_cola" | "falta_correo" | "whatsapp" | "falta_whatsapp" | "portal" | "falta_portal" | "portal_no_disponible" | "sin_envio_en_plan" | "correo_pausado") | null;
+            /** Mensaje */
+            mensaje: string;
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /**
+             * Respuesta
+             * @enum {string}
+             */
+            respuesta: "dale" | "pidio_aprobacion" | "ajustar" | "ahora_no";
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * PreguntaSalida
+         * @description «¿Envío la orden a X por $Y (n productos)?»: los números salen de la OC que armó el motor; el texto, de una plantilla.
+         */
+        PreguntaSalida: {
+            /** Dias Esperando */
+            dias_esperando: number;
+            /**
+             * Envia
+             * @default true
+             */
+            envia: boolean;
+            /** Monto Clp */
+            monto_clp: number;
+            /** Numero */
+            numero: number;
+            /**
+             * Orden Id
+             * Format: uuid
+             */
+            orden_id: string;
+            /**
+             * Pregunta Id
+             * Format: uuid
+             */
+            pregunta_id: string;
+            /** Productos */
+            productos: number;
+            /** Proveedor */
+            proveedor: string;
+            /** Puede Aprobar */
+            puede_aprobar: boolean;
+            /** Texto */
+            texto: string;
+        };
+        /** PreguntasRecepcion */
+        PreguntasRecepcion: {
+            /** Preguntas */
+            preguntas: components["schemas"]["PreguntaRecepcionSalida"][];
+        };
         /** ProductoDeProveedor */
         ProductoDeProveedor: {
             /** Codigo */
@@ -7397,6 +8338,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            no_reponer?: components["schemas"]["NoReponerMarca"] | null;
             /** Proveedor Id */
             proveedor_id: string | null;
             /** Proveedor Nombre */
@@ -7697,6 +8639,18 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /** ResolucionEntrada */
+        ResolucionEntrada: {
+            /** Cantidad */
+            cantidad?: number | string | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "aceptar" | "rechazar";
+            /** Respuesta */
+            respuesta?: string | null;
+        };
         /** RespuestaAbastin */
         RespuestaAbastin: {
             /**
@@ -7715,6 +8669,11 @@ export interface components {
              * @default false
              */
             mensajes_del_mes_alcanzado: boolean;
+            /**
+             * Preguntas Recepcion
+             * @default []
+             */
+            preguntas_recepcion: components["schemas"]["PreguntaRecepcionTarjeta"][];
             /**
              * Propuestas Proveedor
              * @default []
@@ -7748,8 +8707,12 @@ export interface components {
             canal: "correo" | "whatsapp" | "teams";
             /** Confirmacion */
             confirmacion?: "dale" | null;
+            /** Motivo */
+            motivo?: ("sin_plata" | "pedido_por_fuera" | "espero_precio" | "otro") | null;
             /** Respuesta */
             respuesta: string;
+            /** Texto */
+            texto?: string | null;
             /** Token */
             token: string;
         };
@@ -7786,6 +8749,43 @@ export interface components {
                 [key: string]: string | number | boolean | string[] | null;
             };
         };
+        /**
+         * RespuestaRecepcionEntrada
+         * @description La respuesta de la persona: `lineas` solo con «Llegó parcial» y `fecha_nueva` solo con «No ha llegado».
+         *
+         *     «Llegó parcial» sin cantidades no se rechaza aquí: lo rechaza el servicio con su texto para la persona (el de Pydantic se
+         *     cambia por uno genérico).
+         */
+        RespuestaRecepcionEntrada: {
+            /**
+             * Canal
+             * @default panel
+             * @enum {string}
+             */
+            canal: "panel" | "chat";
+            /** Fecha Nueva */
+            fecha_nueva?: string | null;
+            /** Fecha Recepcion */
+            fecha_recepcion?: string | null;
+            /** Lineas */
+            lineas?: components["schemas"]["LineaRecibidaEntrada"][] | null;
+            /** Numero Documento */
+            numero_documento?: string | null;
+            /**
+             * Respuesta
+             * @enum {string}
+             */
+            respuesta: "completo" | "parcial" | "no_llego";
+        };
+        /** RespuestaRecepcionSalida */
+        RespuestaRecepcionSalida: {
+            /** Estado Texto */
+            estado_texto: string;
+            /** Mensaje */
+            mensaje: string;
+            /** Seguimiento Disponible */
+            seguimiento_disponible: boolean;
+        };
         /** RespuestaSalida */
         RespuestaSalida: {
             /** Estado Envio */
@@ -7798,7 +8798,7 @@ export interface components {
              * Resultado
              * @enum {string}
              */
-            resultado: "aprobada" | "rechazada";
+            resultado: "aprobada" | "rechazada" | "pospuesta" | "aprobacion_pedida";
         };
         /**
          * RespuestaSalud
@@ -8056,6 +9056,72 @@ export interface components {
             /** Referencia Pedido Escrito */
             referencia_pedido_escrito: string;
         };
+        /** SolicitudEntrada */
+        SolicitudEntrada: {
+            /** Cantidad */
+            cantidad: number | string;
+            /** Motivo */
+            motivo: string;
+            /** Producto Id */
+            producto_id?: string | null;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Texto Producto */
+            texto_producto?: string | null;
+        };
+        /** SolicitudSucursalSalida */
+        SolicitudSucursalSalida: {
+            /** Cantidad */
+            cantidad: number;
+            /** Codigo */
+            codigo: string | null;
+            /**
+             * Creado En
+             * Format: date-time
+             */
+            creado_en: string;
+            /** Descripcion */
+            descripcion: string | null;
+            /** Estado */
+            estado: string;
+            /** Estado Texto */
+            estado_texto: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Linea Id */
+            linea_id: string | null;
+            /** Linea Revision */
+            linea_revision: number | null;
+            /** Motivo */
+            motivo: string;
+            /** Orden Compra Id */
+            orden_compra_id: string | null;
+            /** Orden Numero */
+            orden_numero: number | null;
+            /** Producto Id */
+            producto_id: string | null;
+            /** Respuesta */
+            respuesta: string | null;
+            /** Resuelta En */
+            resuelta_en: string | null;
+            /** Revision */
+            revision: number;
+            /** Sucursal */
+            sucursal: string;
+            /**
+             * Sucursal Id
+             * Format: uuid
+             */
+            sucursal_id: string;
+            /** Texto Producto */
+            texto_producto: string | null;
+        };
         /** StockSalida */
         StockSalida: {
             /** Datos */
@@ -8177,6 +9243,7 @@ export interface components {
             multiplo: number;
             /** Nivel Objetivo */
             nivel_objetivo: number;
+            no_reponer?: components["schemas"]["NoReponerMarca"] | null;
             /** Origen Politica */
             origen_politica?: string | null;
             /** Plazo Dias */
@@ -8933,6 +10000,105 @@ export interface operations {
             };
         };
     };
+    ver_enlace_ahora_no_api_v1_abastin_ahora_no_enlace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceAhoraNoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceAhoraNoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    responder_ahora_no_api_v1_abastin_ahora_no_responder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AhoraNoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntaRespuestaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    responder_ajustar_api_v1_abastin_ajustar_responder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceAhoraNoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntaRespuestaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ver_configuracion_api_v1_abastin_aprobacion_get: {
         parameters: {
             query?: never;
@@ -9138,6 +10304,61 @@ export interface operations {
             };
         };
     };
+    ver_encargado_api_v1_abastin_encargado_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncargadoSalida"];
+                };
+            };
+        };
+    };
+    guardar_encargado_api_v1_abastin_encargado_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EncargadoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncargadoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     canales_del_equipo_api_v1_abastin_equipo_canales_get: {
         parameters: {
             query?: never;
@@ -9251,6 +10472,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaAbastin"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_mi_canal_api_v1_abastin_mi_canal_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiCanalSalida"];
+                };
+            };
+        };
+    };
+    guardar_mi_canal_api_v1_abastin_mi_canal_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MiCanalEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiCanalSalida"];
                 };
             };
             /** @description Validation Error */
@@ -9443,6 +10719,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MisCanalesSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    responder_pregunta_api_v1_abastin_preguntas__orden_id__responder_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreguntaRespuestaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntaRespuestaSalida"];
                 };
             };
             /** @description Validation Error */
@@ -10229,6 +11542,175 @@ export interface operations {
             };
         };
     };
+    listar_calzadas_api_v1_compras_calzadas_get: {
+        parameters: {
+            query?: {
+                estado?: ("pendiente" | "en_orden" | "entregada" | "anulada") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    crear_calzada_api_v1_compras_calzadas_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalzadaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agregar_calzada_api_v1_compras_calzadas__calzada_id__agregar_a_orden_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                calzada_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anular_calzada_api_v1_compras_calzadas__calzada_id__anular_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                calzada_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    entregar_calzada_api_v1_compras_calzadas__calzada_id__entregada_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                calzada_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EntregaEntrada"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraCalzadaSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ver_compras_por_linea_api_v1_compras_lineas_get: {
         parameters: {
             query?: never;
@@ -10837,6 +12319,61 @@ export interface operations {
                 };
                 content: {
                     "application/zip": unknown;
+                };
+            };
+        };
+    };
+    ver_api_v1_empresa_formato_oc_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatoSalida"];
+                };
+            };
+        };
+    };
+    cambiar_api_v1_empresa_formato_oc_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioFormato"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -11588,6 +13125,35 @@ export interface operations {
             };
         };
     };
+    deshacer_no_reponer_api_v1_no_reponer__politica_id__deshacer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                politica_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listar_notificaciones_api_v1_notificaciones_get: {
         parameters: {
             query?: never;
@@ -11800,6 +13366,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrdenesArmadas"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    descargar_lote_sistema_api_v1_ordenes_sistema_get: {
+        parameters: {
+            query: {
+                desde: string;
+                hasta: string;
+                formato?: "csv" | "xlsx" | "json";
+                sucursal_id?: string | null;
+                proveedor_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El archivo: CSV, Excel o JSON */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                    "text/csv; charset=utf-8": unknown;
                 };
             };
             /** @description Validation Error */
@@ -12225,6 +13828,44 @@ export interface operations {
             };
         };
     };
+    responder_pregunta_recepcion_api_v1_ordenes__orden_id__pregunta_recepcion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespuestaRecepcionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaRecepcionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     rechazar_api_v1_ordenes__orden_id__rechazar_post: {
         parameters: {
             query?: never;
@@ -12275,6 +13916,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    descargar_sistema_api_v1_ordenes__orden_id__sistema_get: {
+        parameters: {
+            query?: {
+                formato?: "csv" | "xlsx" | "json";
+            };
+            header?: never;
+            path: {
+                orden_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El archivo: CSV, Excel o JSON */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                    "text/csv; charset=utf-8": unknown;
+                };
             };
             /** @description Validation Error */
             422: {
@@ -14192,6 +15868,72 @@ export interface operations {
             };
         };
     };
+    ver_no_reponer_api_v1_productos__producto_id__no_reponer_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoReponerMarca"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marcar_no_reponer_api_v1_productos__producto_id__no_reponer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoReponerEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoReponerMarca"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     confirmar_api_v1_proveedor_pedido_confirmar_post: {
         parameters: {
             query?: never;
@@ -14698,6 +16440,37 @@ export interface operations {
             };
         };
     };
+    ver_preguntas_recepcion_api_v1_recepciones_preguntas_get: {
+        parameters: {
+            query?: {
+                orden_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntasRecepcion"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     registrar_api_v1_registro_post: {
         parameters: {
             query?: never;
@@ -15019,6 +16792,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimulacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_solicitudes_api_v1_solicitudes_sucursal_get: {
+        parameters: {
+            query?: {
+                estado?: ("pendiente" | "aceptada" | "rechazada") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudSucursalSalida"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    crear_solicitud_api_v1_solicitudes_sucursal_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitudEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudSucursalSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolver_solicitud_api_v1_solicitudes_sucursal__pedido_id__resolver_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                pedido_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolucionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudSucursalSalida"];
                 };
             };
             /** @description Validation Error */

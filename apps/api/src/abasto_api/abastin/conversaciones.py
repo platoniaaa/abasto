@@ -305,6 +305,8 @@ class PreguntaPrevia:
     """(herramienta, resultado) de lo que ya se pagó y no alcanzó a responderse, si sigue vigente."""
     propuestas_proveedor: tuple[dict[str, Any], ...] = ()
     """Las tarjetas «Esto voy a guardar» de la respuesta ya dada (confianza T3)."""
+    preguntas_recepcion: tuple[dict[str, Any], ...] = ()
+    """Las tarjetas «¿Llegó el pedido?» de la respuesta ya dada (04 RF-COM-035)."""
 
 
 _PREVIA = text(
@@ -351,6 +353,7 @@ async def pregunta_previa(
         aprobaciones=tuple(datos.get("aprobaciones", ())),
         en_curso=bool(fila.en_curso),
         propuestas_proveedor=tuple(datos.get("propuestas_proveedor", ())),
+        preguntas_recepcion=tuple(datos.get("preguntas_recepcion", ())),
         revisado=tuple((str(f.herramienta), f.resultado) for f in revisado),
     )
 
@@ -480,11 +483,14 @@ async def guardar_respuesta(
     pregunta_id: UUID | None = None,
     aprobaciones: Sequence[dict[str, Any]] = (),
     propuestas_proveedor: Sequence[dict[str, Any]] = (),
+    preguntas_recepcion: Sequence[dict[str, Any]] = (),
 ) -> None:
     """El mensaje de Abasto, ligado a su pregunta y al consumo de su última llamada."""
     datos: dict[str, Any] = {"herramientas": list(herramientas_usadas), "aprobaciones": list(aprobaciones)}
     if propuestas_proveedor:
         datos["propuestas_proveedor"] = list(propuestas_proveedor)
+    if preguntas_recepcion:
+        datos["preguntas_recepcion"] = list(preguntas_recepcion)
     if pregunta_id is not None:
         datos["pregunta"] = str(pregunta_id)
     await sesion.execute(

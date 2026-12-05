@@ -20,7 +20,6 @@ MOTIVO_DE_NO_CODIGO: dict[str, str] = {
     "POST": "método HTTP",
     "BYPASSRLS": "atributo de rol de PostgreSQL (06 RF-SEG-001)",
     "CLIENTE_REF_CLAVE_HMAC": "nombre de un secreto del ambiente (06 RF-SEG-014)",
-    "OTRO": "valor del catálogo de `motivo_codigo` de 04 §3.0",
     "COMPROMETIDO_SIN_DATO": "bandera del motor (03)",
     "MEMBRESIA_INACTIVA": "motivo de rechazo de una carga por correo (06 RF-SEG-005.CA1): estado de la carga",
     "REMITENTE_NUEVO": "motivo de retención de una carga por correo (02): estado de la carga, no una respuesta de la API",

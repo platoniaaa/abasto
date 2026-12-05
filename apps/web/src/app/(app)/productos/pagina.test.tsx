@@ -6,6 +6,8 @@ const permiso = { editar: true };
 vi.mock("../../../lib/api", () => ({ llamarApi: (...args: unknown[]) => llamarApi(...args) }));
 vi.mock("../../../lib/rol", () => ({ puedo: async () => permiso.editar, planIncluye: async () => false }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+const aviso = vi.hoisted(() => ({ actual: {} as { ok?: string; error?: string; plan?: string } }));
+vi.mock("../../../lib/aviso_pagina", () => ({ tomarAviso: async () => aviso.actual, dejarAviso: vi.fn() }));
 
 import FichaProducto from "./[id]/page";
 import NuevoProducto from "./nuevo/page";
@@ -100,9 +102,8 @@ describe("/productos", () => {
   });
 
   it("el producto se abre con sus datos, el aviso del plan y sin cambiar el código", async () => {
-    const html = renderToStaticMarkup(
-      await FichaProducto({ params: Promise.resolve({ id: "p1" }), searchParams: Promise.resolve({ ok: "Creé el producto A1.", plan: "Tu plan gratis calcula 5.000 productos." }) }),
-    );
+    aviso.actual = { ok: "Creé el producto A1.", plan: "Tu plan gratis calcula 5.000 productos." };
+    const html = renderToStaticMarkup(await FichaProducto({ params: Promise.resolve({ id: "p1" }) }));
     expect(html).toContain("Creé el producto A1.");
     expect(html).toContain("Tu plan gratis calcula 5.000 productos.");
     expect(html).not.toContain('name="codigo"');
@@ -114,9 +115,20 @@ describe("/productos", () => {
 
   it("quien solo ve tiene el formulario sin poder guardar", async () => {
     permiso.editar = false;
-    const html = renderToStaticMarkup(await FichaProducto({ params: Promise.resolve({ id: "p1" }), searchParams: Promise.resolve({}) }));
+    const html = renderToStaticMarkup(await FichaProducto({ params: Promise.resolve({ id: "p1" }) }));
     expect(html).toContain("Tu rol solo puede ver los productos.");
     expect(html).not.toContain("Guardar cambios");
     expect(html).toContain("disabled");
+  });
+});
+
+describe("el aviso de la ficha viene de la acción, no de la dirección", () => {
+  it("sin aviso de la acción no hay aviso, aunque la dirección traiga ?ok= o ?error=", async () => {
+    aviso.actual = {};
+    const html = renderToStaticMarkup(
+      await FichaProducto({ params: Promise.resolve({ id: "p1" }), searchParams: Promise.resolve({ ok: "Ganaste un premio", error: "Llama ya" }) } as never),
+    );
+    expect(html).not.toContain("Ganaste un premio");
+    expect(html).not.toContain("Llama ya");
   });
 });

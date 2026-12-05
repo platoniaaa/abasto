@@ -58,7 +58,9 @@ async def revisar_empresas(motor: AsyncEngine, trabajo_id: str, opciones: Opcion
             ahorro = await _linea_de_ahorro(motor, empresa_id, trabajo_id) if opciones is not None else None
             async with sesion_de_empresa(motor, contexto_de_trabajo(empresa_id, trabajo_id, None)) as sesion:
                 revision = await comprador.revisar(sesion, "automatica")
-                matutinos = tuple(await matutino.avisos(sesion, ahorro=ahorro))
+                matutinos = tuple(
+                    await matutino.avisos(sesion, ahorro=ahorro, preparadas=revision.preguntas, esperas=revision.esperas)
+                )
             revisadas += 1
             if opciones is not None and (revision.avisos or revision.novedades or matutinos):
                 await _entregar(opciones, empresa_id, revision.avisos, revision.novedades, matutinos)
@@ -109,9 +111,14 @@ async def _entregar(
         correo: AdaptadorCorreo | None = crear_adaptador_correo(opciones)
     except Exception:  # noqa: BLE001 -- sin proveedor de correo, el aviso por correo no sale; la bandeja sigue
         correo = None
+    # Las preguntas van dentro del mensaje de la mañana, por cualquier canal: a lo más un mensaje de la mañana por persona y día
+    # (05 RF-ABA-153). Quien no recibe ese mensaje (por ejemplo, quienes aprueban una orden que espera su «dale») recibe cada
+    # pregunta suelta, con sus enlaces o botones.
+    con_matutino = {m.usuario_id for m in matutinos}
+    avisos = tuple(a for a in avisos if a.usuario_id not in con_matutino)
+    await entrega.entregar_matutino(matutinos, empresa_id, opciones.web_url_base, correo, whatsapp)
     await entrega.entregar(avisos, empresa_id, opciones.web_url_base, correo, whatsapp)
     await entrega.entregar_al_dueno(novedades, empresa_id, opciones.web_url_base, correo, whatsapp)
-    await entrega.entregar_matutino(matutinos, empresa_id, opciones.web_url_base, correo, whatsapp)
 
 
 def registrar_revision_diaria(app: procrastinate.App, motor: AsyncEngine, opciones: OpcionesCorreo | None = None) -> None:

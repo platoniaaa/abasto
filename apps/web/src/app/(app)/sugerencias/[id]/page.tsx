@@ -232,7 +232,7 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
             <h2 id="d-comprar" className="etq">A comprar</h2>
             <div className="cifra">{num(s.cantidad_final, 0)} u</div>
             <p className="sin-margen">{s.cantidad_final > 0 ? `${clp(s.cantidad_final * (s.costo_unitario_clp ?? 0))} sin IVA` : "Hoy no hace falta comprar"}</p>
-            <p className="sec">Abasto pide {num(s.sugerido, 0)}{s.cantidad_ajustada !== null && ` · tu ajuste: ${num(s.cantidad_ajustada, 0)} (${s.motivo_ajuste})`}</p>
+            <p className="sec">Abasto pide {num(s.sugerido, 0)}{s.cantidad_ajustada !== null && ` · tu ajuste: ${num(s.cantidad_ajustada, 0)}${s.motivo_ajuste ? ` (${s.motivo_ajuste})` : ""}`}</p>
             {s.banderas?.includes("TOPE_SUPERADO_POR_TI") && <p className="aviso alerta">Pediste más que el tope prudente. Es tu decisión.</p>}
             {minimo !== null && s.cantidad_final === 0 && (
               <form action={ajustar.bind(null, s.id)} className="aviso info">
@@ -243,7 +243,7 @@ export default async function DetalleSugerencia({ params, searchParams }: { para
               </form>
             )}
             <div className="acciones-fila">
-              <Ajustar id={s.id} nombre={nombre} cantidad={s.cantidad_final} resumen={`${num(disponible, 0)} para vender · ${num(s.transito, 0)} en camino · Abasto pide ${num(s.sugerido, 0)}`} />
+              <Ajustar id={s.id} nombre={nombre} cantidad={s.cantidad_final} sugerido={s.sugerido} resumen={`${num(disponible, 0)} para vender · ${num(s.transito, 0)} en camino · Abasto pide ${num(s.sugerido, 0)}`} />
               <BotonAbastin codigo={s.codigo} descripcion={nombre} />
             </div>
           </section>

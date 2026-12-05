@@ -84,6 +84,7 @@ class Accion(StrEnum):
     ORDEN_COMPRA_ENVIADA = "orden_compra.enviada"
     ORDEN_COMPRA_CERRADA_CON_FALTANTE = "orden_compra.cerrada_con_faltante"
     RECEPCION_REGISTRADA = "recepcion.registrada"
+    ORDEN_COMPRA_RECEPCION_RESPONDIDA = "orden_compra.recepcion_respondida"
     ORDEN_COMPRA_ANULADA = "orden_compra.anulada"
     ORDEN_COMPRA_SEGUIMIENTO_ENVIADO = "orden_compra.seguimiento_enviado"
     ORDEN_COMPRA_CORREO_REBOTADO = "orden_compra.correo_rebotado"
@@ -105,6 +106,10 @@ class Accion(StrEnum):
     ABASTIN_REVISION_HECHA = "abastin.revision_hecha"
     ABASTIN_APROBACION_CONFIGURADA = "abastin.aprobacion_configurada"
     ABASTIN_APROBACION_POR_CANAL = "abastin.aprobacion_por_canal"
+    EMPRESA_ENCARGADO_COMPRAS_CAMBIADO = "empresa.encargado_compras_cambiado"
+    ABASTIN_CANAL_PREFERIDO_CAMBIADO = "abastin.canal_preferido_cambiado"
+    ORDEN_COMPRA_POSPUESTA = "orden_compra.pospuesta"
+    ABASTIN_PREGUNTA_RESPONDIDA = "abastin.pregunta_respondida"
     PROVEEDOR_CANAL_CAMBIADO = "proveedor.canal_cambiado"
     PROVEEDOR_CAMBIADO = "proveedor.cambiado"
     PROVEEDOR_FRECUENCIA_ACEPTADA = "proveedor.frecuencia_aceptada"
@@ -143,6 +148,13 @@ class Accion(StrEnum):
     PLAN_CANCELADO = "plan.cancelado"
     ENVIO_CORREO_REBOTADO = "envio_correo.rebotado"
     MANTENCION_MIGRACION_DATOS = "mantencion.migracion_datos"
+    NO_REPONER_MARCADO = "no_reponer.marcado"
+    NO_REPONER_DESHECHO = "no_reponer.deshecho"
+    SUGERENCIA_AJUSTADA = "sugerencia.ajustada"
+    COMPRA_CALZADA_CREADA = "compra_calzada.creada"
+    COMPRA_CALZADA_CAMBIADA = "compra_calzada.cambiada"
+    SOLICITUD_SUCURSAL_CREADA = "solicitud_sucursal.creada"
+    SOLICITUD_SUCURSAL_RESUELTA = "solicitud_sucursal.resuelta"
 
 
 ACCIONES_DE_SEGURIDAD: Final[frozenset[Accion]] = frozenset(
@@ -241,6 +253,7 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.ORDEN_COMPRA_ENVIADA: "Marcó como enviada una orden de compra",
     Accion.ORDEN_COMPRA_CERRADA_CON_FALTANTE: "Cerró una orden de compra con faltante",
     Accion.RECEPCION_REGISTRADA: "Registró una recepción",
+    Accion.ORDEN_COMPRA_RECEPCION_RESPONDIDA: "Respondió si llegó un pedido",
     Accion.ORDEN_COMPRA_ANULADA: "Anuló una orden de compra",
     Accion.ORDEN_COMPRA_SEGUIMIENTO_ENVIADO: "Envió al proveedor el correo de seguimiento de una orden de compra atrasada",
     Accion.ORDEN_COMPRA_CORREO_REBOTADO: "El correo de una orden de compra al proveedor rebotó",
@@ -264,6 +277,10 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.ABASTIN_REVISION_HECHA: "Abasto revisó los datos y armó sus propuestas de órdenes de compra",
     Accion.ABASTIN_APROBACION_CONFIGURADA: "Cambió cómo se aprueban las propuestas de Abasto",
     Accion.ABASTIN_APROBACION_POR_CANAL: "Respondió una propuesta de Abasto por correo, WhatsApp o Teams",
+    Accion.EMPRESA_ENCARGADO_COMPRAS_CAMBIADO: "Cambió el encargado de compras",
+    Accion.ABASTIN_CANAL_PREFERIDO_CAMBIADO: "Cambió dónde le habla Abasto",
+    Accion.ORDEN_COMPRA_POSPUESTA: "Dejó una orden de compra para otro día",
+    Accion.ABASTIN_PREGUNTA_RESPONDIDA: "Respondió una pregunta de Abasto sobre una orden",
     Accion.PROVEEDOR_CANAL_CAMBIADO: "Cambió el canal de pedido de un proveedor",
     Accion.PROVEEDOR_CAMBIADO: "Cambió los datos de la ficha de un proveedor",
     Accion.PROVEEDOR_FRECUENCIA_ACEPTADA: "Aceptó cada cuánto conviene pedirle a un proveedor",
@@ -298,6 +315,13 @@ TEXTOS: Final[Mapping[Accion, str]] = {
     Accion.COBRO_CREADO: "Abasto emitió el cobro del mes",
     Accion.COBRO_PAGADO: "Marcó pagado un cobro mensual",
     Accion.COBRO_ANULADO: "Anuló un cobro mensual",
+    Accion.NO_REPONER_MARCADO: "Marcó un producto como No reponer",
+    Accion.NO_REPONER_DESHECHO: "Volvió a reponer un producto que estaba marcado como No reponer",
+    Accion.SUGERENCIA_AJUSTADA: "Cambió la cantidad sugerida de un producto",
+    Accion.COMPRA_CALZADA_CREADA: "Registró una compra para el pedido de un cliente",
+    Accion.COMPRA_CALZADA_CAMBIADA: "Agregó a la orden, entregó o anuló una compra para el pedido de un cliente",
+    Accion.SOLICITUD_SUCURSAL_CREADA: "Pidió un producto para su sucursal",
+    Accion.SOLICITUD_SUCURSAL_RESUELTA: "Aceptó o rechazó el pedido de una sucursal",
     Accion.PLAN_CANCELADO: "Canceló el plan de pago y volvió a Gratis",
     Accion.ENVIO_CORREO_REBOTADO: "Un correo de Abasto rebotó o lo marcaron como no deseado",
 }

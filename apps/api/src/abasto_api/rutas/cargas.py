@@ -111,6 +111,7 @@ async def _paso(
                 return esperando  # 200: la carga queda guardada y lista; se confirma el mes siguiente o con Premium
         previa, intento = await cargas_previas.pasar_a(sesion, carga_id, estado, desde, mensaje)
         _exigir_tipo(identidad, previa.tipo)
+        cargas_previas.validar_mapeo(previa.tipo, cuerpo)  # un mapeo mal armado es un 422, no un fallo del segundo plano
         if previa.tipo == "stock":
             cargas_previas.validar_fecha_stock(cuerpo)  # al rechazar, la transacción se deshace: la carga sigue como estaba
         if not cargas_previas.es_grande(previa.tamano_bytes):

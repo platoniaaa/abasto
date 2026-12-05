@@ -4,14 +4,15 @@ Decisión del fundador del 13-11-2026. Dos reglas no se negocian:
 
 1. Las cantidades y los montos los calcula el motor (`resultado_motor`) y los ajusta una persona (`orden_compra_linea`); aquí
    no se calcula ninguna cantidad ni ningún monto, solo se suman los montos de línea que dejó la base para el resumen.
-2. Nada sale al proveedor sin que una persona con `ordenes_compra.aprobar` apriete "Dale, aprobar y enviar". La revisión diaria
+2. Nada sale al proveedor sin que una persona con `ordenes_compra.aprobar` apriete "Dale, aprobar y enviar" (o «Dale, envíala»
+   en la pregunta de Abasto, `compras.preguntas`). La revisión diaria
    deja borradores con `origen = 'abastin'`; aprobar sigue el ciclo de la OC de 04 (`ordenes.aprobar`) y el correo lo manda el
    trabajador (`correo.enviar`, tipo `oc_proveedor`), que deja la OC `enviada` solo cuando el correo salió.
 
 Cada función corre en la transacción que recibe: la de la ruta (contexto de la persona) o la del trabajador (rol `sistema`).
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -62,6 +63,10 @@ class Revision:
     """Los `aprobacion.Aviso` por entregar después de confirmar (canal correo o WhatsApp)."""
     novedades: tuple[Any, ...] = ()
     """Los `proveedor_confirma.AvisoDueno` de atraso por WhatsApp, también después de confirmar."""
+    preguntas: tuple[Any, ...] = ()
+    """Las `preguntas.PreguntaPreparada` que Abasto hizo en esta revisión (las de hoy que ya existían no se repiten)."""
+    esperas: Mapping[UUID, tuple[str, ...]] = field(default_factory=dict)
+    """Las líneas «La orden a X espera tu respuesta hace N días», por persona."""
 
 
 async def parametros_de_la_empresa(sesion: AsyncSession) -> Parametros:
@@ -86,7 +91,7 @@ _RESERVADOS = text(
      WHERE r.corrida_id = :corrida AND r.proveedor_id IS NOT NULL AND r.sugerido > 0
        AND NOT EXISTS (
            SELECT 1 FROM abasto.orden_compra o JOIN abasto.orden_compra_linea l ON l.orden_compra_id = o.id
-            WHERE l.producto_id = r.producto_id AND o.sucursal_destino_id = r.sucursal_id
+            WHERE l.producto_id = r.producto_id AND o.sucursal_destino_id = r.sucursal_id AND l.tipo_linea = 'reposicion'
               AND o.estado = ANY(CAST(:reservan AS text[])) AND NOT (o.origen = 'abastin' AND o.estado = 'borrador'))
     """
 )
@@ -123,7 +128,10 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
     ]
     if propias:
         await sesion.execute(
-            text("DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = ANY(CAST(:ids AS uuid[]))"),
+            text(
+                "DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = ANY(CAST(:ids AS uuid[])) "
+                "AND tipo_linea = 'reposicion'"
+            ),
             {"ids": [str(x) for x in propias]},
         )
     seleccion = [f.id for f in await sesion.execute(_RESERVADOS, {"corrida": corrida_id, "reservan": list(ESTADOS_RESERVAN)})]
@@ -135,10 +143,21 @@ async def revisar(sesion: AsyncSession, disparo: Disparo) -> Revision:
     from abasto_api.compras import aprobacion  # evita el ciclo comprador ↔ aprobacion
 
     armadas = await aprobacion.aplicar_monto_maximo(sesion, armadas)
-    avisos = await aprobacion.preparar_avisos(sesion, armadas)
     await _avisar_propuestas(sesion, [x for x in armadas if x not in propias])
+    # Abasto pregunta por cada orden lista al encargado de compras (05 RF-ABA-152); la misma pregunta no se repite el mismo día.
+    from abasto_api.compras import preguntas  # evita el ciclo comprador ↔ preguntas
+
+    preparacion = await preguntas.preparar(sesion)
     await _cerrar_revision(sesion, disparo, corrida_id, armadas)
-    return Revision(corrida_id, tuple(armadas), atrasadas, avisos=tuple(avisos), novedades=novedades)
+    return Revision(
+        corrida_id,
+        tuple(armadas),
+        atrasadas,
+        avisos=tuple(aprobacion.avisos_de(preparacion.preguntas)),
+        novedades=novedades,
+        preguntas=preparacion.preguntas,
+        esperas=preparacion.esperas,
+    )
 
 
 async def _avisar_propuestas(sesion: AsyncSession, armadas: Sequence[UUID]) -> None:

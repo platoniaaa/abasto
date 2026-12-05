@@ -10,3 +10,8 @@ test("RF-OPS-004.CA2 · proxy agrega X-Abasto-Solicitud", () => {
   expect(r.headers.get("X-Abasto-Solicitud")).toMatch(UUID4);
   expect(r.headers.get("x-middleware-request-x-abasto-solicitud")).toBe(r.headers.get("X-Abasto-Solicitud"));
 });
+
+test("el proxy pone la ruta pedida, sin consulta, para que el marco lleve a la persona al enlace del correo tras entrar", () => {
+  const r = proxy(new NextRequest(`https://web.test/aprobar/${"t".repeat(40)}?canal=whatsapp`));
+  expect(r.headers.get("x-middleware-request-x-abasto-ruta")).toBe(`/aprobar/${"t".repeat(40)}`);
+});

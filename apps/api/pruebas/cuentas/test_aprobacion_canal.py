@@ -100,17 +100,18 @@ def test_whatsapp_dale_aprueba_y_el_enlace_es_de_un_solo_uso(
     assert _config(cuentas, cab, canal="whatsapp").status_code == 200
     _revisar(cuentas, cab)
     mensajes = whatsapp.leer(empresa)
-    assert len(mensajes) == 2 and all("Responde «dale»" in m["texto"] for m in mensajes)
+    assert len(mensajes) == 2 and all("Si respondes «dale»" in m["texto"] for m in mensajes)
     # Antes de la respuesta nada sale al proveedor.
     assert encolador.llamadas == []
     uno = _por_proveedor(_bandeja(cuentas, cab))["Proveedor Uno"]
     (msj,) = [m for m in mensajes if m["orden_id"] == uno["id"]]
     token = _token(msj)
 
-    # El Comprador no aprueba por enlace (mismo permiso que el botón); sin la marca «dale» tampoco.
+    # El enlace es de la persona a quien se le preguntó: otra persona de la empresa, aunque sea Compradora, no lo encuentra.
     comprador = cuentas.persona("carla.canal2@abasto.test", "Carla Compras")
     cuentas.miembro(empresa, comprador, "comprador")
-    assert _responder(cuentas, cuentas.cabeceras(comprador, empresa), token).status_code == 403
+    assert _responder(cuentas, cuentas.cabeceras(comprador, empresa), token).status_code == 404
+    # Sin la marca «dale» tampoco aprueba.
     assert _responder(cuentas, cab, token, confirmacion=None).status_code == 422
     # Otra empresa no encuentra el enlace (la RLS lo deja fuera).
     _, cab_otra = _empresa(cuentas, "Canal Dos Otra", "otra.canal2@abasto.test")
@@ -129,11 +130,17 @@ def test_whatsapp_dale_aprueba_y_el_enlace_es_de_un_solo_uso(
     # Un solo uso: el mismo enlace ya no sirve.
     assert _responder(cuentas, cab, token).status_code == 404
 
-    # «no» descarta la otra; aprobar en la app también quema el enlace.
+    # «no» es «Ahora no» (05 RF-ABA-146 y 152): la otra no se anula, queda en borrador con su motivo y nada sale.
     (otro,) = [m for m in mensajes if m["orden_id"] != uno["id"]]
-    r = _responder(cuentas, cab, _token(otro), "no")
-    assert r.status_code == 200 and r.json()["resultado"] == "rechazada"
-    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=otro["orden_id"]) == "anulada"
+    r = _responder(cuentas, cab, _token(otro), "no", motivo="espero_precio")
+    assert r.status_code == 200 and r.json()["resultado"] == "pospuesta", r.text
+    assert r.json()["mensaje"] == "Entendido. Hoy no te vuelvo a preguntar por esta orden."
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=otro["orden_id"]) == "borrador"
+    assert (
+        cuentas.valor("SELECT motivo FROM abasto.pregunta_compra WHERE orden_compra_id = %(o)s", o=otro["orden_id"])
+        == "espero_precio"
+    )
+    assert any(f.accion == "orden_compra.pospuesta" for f in cuentas.auditoria(empresa))
     assert len(encolador.llamadas) == 1
 
 
@@ -144,7 +151,7 @@ def test_enlace_vencido_rechazado_y_monto_maximo(cuentas: Any, whatsapp: WhatsAp
     _revisar(cuentas, cab)
     (primero, *_) = whatsapp.leer(empresa)
     cuentas.ejecutar(
-        "UPDATE abasto.orden_compra SET aprobacion_token_vence_en = now() - interval '1 minute' WHERE id = %(o)s",
+        "UPDATE abasto.pregunta_compra SET vence_en = now() - interval '1 minute' WHERE orden_compra_id = %(o)s",
         o=primero["orden_id"],
     )
     assert _responder(cuentas, cab, _token(primero)).status_code == 404
@@ -177,7 +184,15 @@ def test_canal_correo_manda_el_enlace_al_aprobador(cuentas: Any) -> None:
     avisos = [c for c in cuentas.correos() if c["tipo"] == "abastin_aprobacion"]
     assert len(avisos) == 2
     assert {c["destinatario"] for c in avisos} == {"canal4@abasto.test"}
-    assert all(e.startswith("http") and "/aprobar/" in e for c in avisos for e in c["enlaces"])
+    # Cada pregunta trae sus tres respuestas: «Dale, envíala», «Quiero ajustarla» (con el enlace de la pregunta, para que quede
+    # anotada) y «Ahora no».
+    assert all(e.startswith("http") for c in avisos for e in c["enlaces"])
+    assert all(
+        any("/aprobar/" in e for e in c["enlaces"])
+        and any("/ajustar/" in e for e in c["enlaces"])
+        and any("/ahora-no/" in e for e in c["enlaces"])
+        for c in avisos
+    )
     # Con canal app no sale ningún aviso.
     assert _config(cuentas, cab, canal="app").status_code == 200
     _revisar(cuentas, cab)
@@ -219,8 +234,9 @@ def test_ajuste_del_comprador_anula_el_enlace_y_respeta_el_maximo(cuentas: Any, 
         ruta, json={"cantidad": "999999", "motivo": "Viene la temporada"}, headers=_con_revision(cuentas, ruta, cab)
     )
     assert r.status_code == 204, r.text
-    # El enlace del mensaje quedó sin efecto.
-    assert _responder(cuentas, cab, _token(msj)).status_code == 404
+    # El enlace del mensaje quedó sin efecto: está atado al monto que se preguntó y la orden ya es otra.
+    r = _responder(cuentas, cab, _token(msj))
+    assert r.status_code == 409 and "cambió desde que te preguntamos" in r.json()["error"]["mensaje"], r.text
     # Y por la app tampoco se aprueba sobre el máximo.
     r = cuentas.cliente.post(f"/api/v1/abastin/propuestas/{orden_id}/aprobar", json={"confirmacion": "dale"}, headers=cab)
     assert r.status_code == 409, r.text
@@ -254,5 +270,4 @@ def test_la_ruta_de_oc_respeta_el_maximo_y_quema_el_enlace_de_una_propuesta(cuen
     assert r.status_code == 409 and "monto máximo" in r.json()["error"]["mensaje"]
     cuentas.ejecutar("UPDATE abasto.empresa SET abastin_monto_maximo_clp = NULL WHERE id = %(e)s", e=empresa)
     assert cuentas.cliente.post(f"/api/v1/ordenes/{orden}/aprobar", headers=cab).status_code == 204
-    assert cuentas.valor("SELECT aprobacion_token_hash FROM abasto.orden_compra WHERE id = %(o)s", o=orden) is None
     assert _responder(cuentas, cab, _token(primero)).status_code == 404

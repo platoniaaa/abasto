@@ -3,9 +3,15 @@
 - `GET/PUT /abastin/aprobacion`: canal, aprobadores, monto máximo, días y hora. Ver: `productos.ver`; cambiar: `empresa.editar`.
 - `POST /abastin/aprobacion/enlace` con `{token}` en el cuerpo: qué propuesta trae el enlace (sin aprobar nada). El token
   no va en la ruta, para que no quede en registros de acceso ni de proxies.
-- `POST /abastin/aprobacion/responder`: «dale» o «no» con el token. Exige la sesión de la persona y `ordenes_compra.aprobar`,
-  igual que el botón; «dale» además exige la marca `confirmacion = "dale"`. El enlace es de un solo uso y vence.
-- `GET /abastin/matutino`: el resumen matutino de lo que conviene pedir (tarjeta de Inicio). Ver: `productos.ver`.
+- `POST /abastin/aprobacion/responder`: «dale» o «ahora no» con el token. Exige la sesión de la persona y que trabaje con OC
+  (`ordenes_compra.editar`); «dale» además exige la marca `confirmacion = "dale"` y, si la persona no tiene
+  `ordenes_compra.aprobar` (Comprador), solo pide el «dale» a un Administrador. «No» es «Ahora no»: no anula la orden (05
+  RF-ABA-146 y 152). El enlace es de un solo uso y vence.
+- `GET /abastin/matutino`: el resumen matutino y las preguntas de Abasto para la persona (tarjeta de Inicio). Ver:
+  `productos.ver`.
+- `GET/PUT /abastin/encargado`: el encargado de compras y su reemplazo (05 RF-ABA-150). Ver: `productos.ver`; cambiar:
+  `empresa.editar`, con `If-Match` y reautenticación.
+- `GET/PUT /abastin/mi_canal`: dónde le habla Abasto a la persona (05 RF-ABA-151). Cada persona, solo la suya.
 - `GET /dev/whatsapp`: los mensajes simulados de la persona en su empresa. Solo existe en el ambiente local (404 en los demás).
 """
 
@@ -16,26 +22,28 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from abasto_api.abastin import matutino
 from abasto_api.autenticacion.contexto import ContextoSolicitud, abrir_transaccion
 from abasto_api.autenticacion.reautenticacion import verificar_reautenticacion_con_codigo
-from abasto_api.canales import entrega
+from abasto_api.canales import entrega, preferencia
 from abasto_api.canales.mensajeria import CanalMensajeria, CanalNoDisponible, WhatsAppSimulado, crear_canal_whatsapp
-from abasto_api.compras import aprobacion, comprador
+from abasto_api.compras import aprobacion, comprador, encargado, preguntas
 from abasto_api.compras.proveedor_confirma import AvisoDueno
 from abasto_api.controles import dependencias_de_empresa
 from abasto_api.correo.dependencias import adaptador_de_correo
 from abasto_api.correo.opciones import WEB_URL_DEFECTO, opciones_de_correo
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.esquemas.base import ModeloEntrada
-from abasto_api.permisos import Accion
+from abasto_api.permisos import Accion, actor_de, permitido
 from abasto_api.revision_fila import exigir_if_match
 from abasto_api.rutas.comprador import EnvioSalida, _responder_envio
 
 enrutador = APIRouter(tags=["comprador digital"])
 
 TEXTO_RECHAZADA = "Listo, descarté la OC N° {numero}. No se envía nada al proveedor."
+"""Ya no sale por el enlace (el «no» es «Ahora no»); queda por compatibilidad del contrato."""
 
 
 class PersonaAprobadora(BaseModel):
@@ -72,6 +80,10 @@ class EnlaceSalida(BaseModel):
     numero: int
     proveedor: str
     monto_texto: str
+    aprueba: bool = True
+    """Si quien abre el enlace aprueba las propuestas (permiso y aprobadores del dueño); si no, su «dale» pide el visto bueno."""
+    envia: bool = True
+    """Si «dale» sale al proveedor (plan con envío y proveedor sin portal); si no, solo queda aprobada."""
 
 
 class RespuestaEntrada(ModeloEntrada):
@@ -80,10 +92,15 @@ class RespuestaEntrada(ModeloEntrada):
     confirmacion: Literal["dale"] | None = None
     """«dale» exige la misma marca que el botón «Dale, aprobar y enviar»."""
     canal: Literal["correo", "whatsapp", "teams"] = "correo"
+    motivo: Literal["sin_plata", "pedido_por_fuera", "espero_precio", "otro"] | None = None
+    """Con «Ahora no»: el motivo corto, opcional."""
+    texto: Annotated[str | None, Field(max_length=140)] = None
+    """Con «Ahora no»: «¿Algo más?», opcional (se guardan 140 caracteres, sin correos ni teléfonos)."""
 
 
 class RespuestaSalida(BaseModel):
-    resultado: Literal["aprobada", "rechazada"]
+    resultado: Literal["aprobada", "rechazada", "pospuesta", "aprobacion_pedida"]
+    """`rechazada` ya no sale por el enlace: el «no» es «Ahora no» (`pospuesta`)."""
     numero: int
     estado_envio: comprador.EstadoEnvio | None
     mensaje: str
@@ -215,20 +232,28 @@ class EnlaceEntrada(ModeloEntrada):
 @enrutador.post(
     "/abastin/aprobacion/enlace",
     response_model=EnlaceSalida,
-    dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_APROBAR),
+    dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR),
 )
 async def ver_enlace(solicitud: Request, cuerpo: EnlaceEntrada) -> EnlaceSalida:
     """Solo lee: el token va en el cuerpo, no en la ruta."""
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
         enlace = await aprobacion.buscar_enlace(sesion, cuerpo.token, identidad.usuario_id)
-    return EnlaceSalida(**enlace.__dict__)
+        aprueba = puede_aprobar(identidad) and await aprobacion.aprueba_propuestas(sesion, identidad.usuario_id)
+        canal_proveedor = await preguntas.canal_proveedor_de(sesion, enlace.orden_id)
+        envia = preguntas.envia(await preguntas.envia_al_proveedor(sesion), canal_proveedor)
+    return EnlaceSalida(**enlace.__dict__, aprueba=aprueba, envia=envia)
+
+
+def puede_aprobar(identidad: ContextoSolicitud) -> bool:
+    """Si la persona tiene `ordenes_compra.aprobar`: si no, su «dale» solo pide la aprobación (05 RF-ABA-152)."""
+    return permitido(Accion.ORDENES_COMPRA_APROBAR, actor_de(identidad.contexto))
 
 
 @enrutador.post(
     "/abastin/aprobacion/responder",
     response_model=RespuestaSalida,
-    dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_APROBAR),
+    dependencies=dependencias_de_empresa(Accion.ORDENES_COMPRA_EDITAR),
 )
 async def responder(solicitud: Request, cuerpo: RespuestaEntrada) -> RespuestaSalida:
     palabra = cuerpo.respuesta.strip().lower()
@@ -236,11 +261,19 @@ async def responder(solicitud: Request, cuerpo: RespuestaEntrada) -> RespuestaSa
         raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Para aprobar falta la confirmación «dale».")
     identidad = _identidad(solicitud)
     async with abrir_transaccion(solicitud, identidad) as sesion:
-        resultado, envio, enlace = await aprobacion.responder(sesion, cuerpo.token, palabra, identidad.usuario_id, cuerpo.canal)
-    if envio is None:
-        return RespuestaSalida(
-            resultado=resultado, numero=enlace.numero, estado_envio=None, mensaje=TEXTO_RECHAZADA.format(numero=enlace.numero)
+        resultado, envio, enlace = await aprobacion.responder(
+            sesion,
+            cuerpo.token,
+            palabra,
+            identidad.usuario_id,
+            cuerpo.canal,
+            puede_aprobar=puede_aprobar(identidad),
+            motivo=cuerpo.motivo,
+            texto_libre=cuerpo.texto,
         )
+    if envio is None:
+        mensaje = preguntas.TEXTO_PIDIO_APROBACION if resultado == "aprobacion_pedida" else preguntas.TEXTO_AHORA_NO
+        return RespuestaSalida(resultado=resultado, numero=enlace.numero, estado_envio=None, mensaje=mensaje)
     salida: EnvioSalida = await _responder_envio(solicitud, identidad, envio)
     return RespuestaSalida(resultado=resultado, numero=salida.numero, estado_envio=salida.estado, mensaje=salida.mensaje)
 
@@ -255,6 +288,23 @@ class DestacadoSalida(BaseModel):
     porque: str | None
 
 
+class PreguntaSalida(BaseModel):
+    """«¿Envío la orden a X por $Y (n productos)?»: los números salen de la OC que armó el motor; el texto, de una plantilla."""
+
+    pregunta_id: UUID
+    orden_id: UUID
+    numero: int
+    proveedor: str
+    monto_clp: float
+    productos: int
+    texto: str
+    dias_esperando: int
+    puede_aprobar: bool
+    """Si es falso, «Dale» solo pide el visto bueno de un Administrador."""
+    envia: bool = True
+    """Si «Dale» sale al proveedor; si es falso (plan sin envío o proveedor con portal), «Dale» solo la aprueba."""
+
+
 class MatutinoSalida(BaseModel):
     ordenes: int
     total_clp: float
@@ -267,14 +317,25 @@ class MatutinoSalida(BaseModel):
     canal: Literal["app", "correo", "whatsapp", "teams"]
     hora: int | None
     revisado_en: str | None
+    preguntas: list[PreguntaSalida] = []
+    """Las preguntas de Abasto que esperan la respuesta de esta persona (05 RF-ABA-152); vacía si no es el encargado ni el
+    reemplazo."""
+    esperas: list[str] = []
+    """«La orden a X espera tu respuesta hace N días» (05 RF-ABA-153)."""
 
 
 @enrutador.get("/abastin/matutino", response_model=MatutinoSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
 async def ver_matutino(solicitud: Request) -> MatutinoSalida:
-    """La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026)."""
-    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+    """La tarjeta de Inicio: lo que conviene pedir hoy según la última revisión de Abasto (decisión del 18-11-2026) y, desde
+    «Abasto como compañero», las preguntas por orden para esta persona."""
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
         resumen = await matutino.armar(sesion)
         config = await aprobacion.leer(sesion)
+        abiertas, esperas = await preguntas.abiertas(sesion, identidad.usuario_id)
+        aprueba = puede_aprobar(identidad) and await aprobacion.aprueba_propuestas(sesion, identidad.usuario_id)
+        # «te avisa por …»: el canal de esta persona (05 RF-ABA-151), no el de la empresa.
+        mi_canal = (await preferencia.canal_de_persona(sesion, identidad.usuario_id)).canal
     return MatutinoSalida(
         ordenes=resumen.ordenes,
         total_clp=float(resumen.total_clp),
@@ -293,10 +354,159 @@ async def ver_matutino(solicitud: Request) -> MatutinoSalida:
         ],
         texto=matutino.texto(resumen),
         ahorro=resumen.ahorro,
-        canal=config.canal,
+        canal=mi_canal,
         hora=config.hora,
         revisado_en=None if config.ultima_en is None else config.ultima_en.isoformat(),
+        preguntas=[
+            PreguntaSalida(
+                pregunta_id=p.pregunta_id,
+                orden_id=p.orden_id,
+                numero=p.numero,
+                proveedor=p.proveedor,
+                monto_clp=float(p.monto_clp),
+                productos=p.productos,
+                texto=p.texto,
+                dias_esperando=p.dias_esperando,
+                puede_aprobar=aprueba,
+                envia=p.envia,
+            )
+            for p in abiertas
+        ],
+        esperas=esperas,
     )
+
+
+# ------------------------------------------------------------------------- encargado de compras (05 RF-ABA-150)
+
+
+class PersonaCompras(BaseModel):
+    id: UUID
+    nombre: str
+
+
+class CandidatoCompras(PersonaCompras):
+    rol: Literal["administrador", "comprador"]
+
+
+class EncargadoSalida(BaseModel):
+    principal: PersonaCompras | None
+    reemplazo: PersonaCompras | None
+    por_defecto: bool
+    """`True` si nadie lo eligió: es quien creó la empresa (o el Administrador más antiguo)."""
+    candidatos: list[CandidatoCompras]
+    """Las personas activas con rol Administrador o Comprador."""
+    revision: int
+    """La del `If-Match` (compartida con `PUT /abastin/aprobacion`)."""
+
+
+class EncargadoEntrada(ModeloEntrada):
+    principal_id: UUID
+    reemplazo_id: UUID | None = None
+
+
+async def _encargado(sesion: AsyncSession) -> EncargadoSalida:
+    destinatarios = await encargado.destinatarios_de_compras(sesion)
+    candidatos = await encargado.miembros(sesion)
+    return EncargadoSalida(
+        principal=None
+        if destinatarios is None
+        else PersonaCompras(id=destinatarios.principal.id, nombre=destinatarios.principal.nombre),
+        reemplazo=None
+        if destinatarios is None or destinatarios.reemplazo is None
+        else PersonaCompras(id=destinatarios.reemplazo.id, nombre=destinatarios.reemplazo.nombre),
+        por_defecto=destinatarios is None or destinatarios.por_defecto,
+        candidatos=[CandidatoCompras(id=m.id, nombre=m.nombre, rol=m.rol) for m in candidatos],  # type: ignore[arg-type]
+        revision=await encargado.revision(sesion),
+    )
+
+
+@enrutador.get("/abastin/encargado", response_model=EncargadoSalida, dependencies=dependencias_de_empresa(Accion.PRODUCTOS_VER))
+async def ver_encargado(solicitud: Request) -> EncargadoSalida:
+    async with abrir_transaccion(solicitud, _identidad(solicitud)) as sesion:
+        return await _encargado(sesion)
+
+
+@enrutador.put("/abastin/encargado", response_model=EncargadoSalida, dependencies=dependencias_de_empresa(Accion.EMPRESA_EDITAR))
+async def guardar_encargado(
+    solicitud: Request, cuerpo: EncargadoEntrada, revision: Annotated[int, Depends(exigir_if_match)]
+) -> EncargadoSalida:
+    """El Administrador elige al encargado de compras y, si quiere, un reemplazo. Decide a quién le escribe Abasto: pide la
+    reautenticación, igual que cambiar quiénes aprueban."""
+    claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
+    identidad = _identidad(solicitud)
+    verificar_reautenticacion_con_codigo(
+        identidad,
+        claves.reautenticacion_vigencia_minutos,
+        bool(getattr(solicitud.app.state.config, "segunda_clave_obligatoria", False)),
+    )
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await encargado.guardar(sesion, cuerpo.principal_id, cuerpo.reemplazo_id, revision)
+        return await _encargado(sesion)
+
+
+# ------------------------------------------------------------------------- canal de cada persona (05 RF-ABA-151)
+
+
+class OpcionCanal(BaseModel):
+    canal: Literal["app", "correo", "whatsapp", "teams"]
+    disponible: bool
+    motivo: str | None
+
+
+class MiCanalSalida(BaseModel):
+    canal: Literal["app", "correo", "whatsapp", "teams"]
+    """Por dónde le habla hoy Abasto a la persona (lo elegido, si el plan y el vínculo lo permiten; si no, la app)."""
+    elegido: Literal["app", "correo", "whatsapp", "teams"] | None
+    """Lo que la persona eligió; nulo = rige el canal de la empresa."""
+    opciones: list[OpcionCanal]
+    revision: int
+    """La del `If-Match` de `PUT /abastin/mi_canal` (0 si nunca eligió)."""
+
+
+class MiCanalEntrada(ModeloEntrada):
+    canal: Literal["app", "correo", "whatsapp"]
+
+
+async def _mi_canal(sesion: AsyncSession, usuario_id: UUID) -> MiCanalSalida:
+    efectivo = await preferencia.canal_de_persona(sesion, usuario_id)
+    return MiCanalSalida(
+        canal=efectivo.canal,
+        elegido=await preferencia.elegido(sesion, usuario_id),  # type: ignore[arg-type]
+        opciones=[
+            OpcionCanal(canal=o.canal, disponible=o.disponible, motivo=o.motivo)
+            for o in await preferencia.opciones(sesion, usuario_id)
+        ],
+        revision=await preferencia.revision(sesion, usuario_id),
+    )
+
+
+@enrutador.get("/abastin/mi_canal", response_model=MiCanalSalida, dependencies=dependencias_de_empresa(Accion.CUENTA_PROPIA))
+async def ver_mi_canal(solicitud: Request) -> MiCanalSalida:
+    identidad = _identidad(solicitud)
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        return await _mi_canal(sesion, identidad.usuario_id)
+
+
+@enrutador.put("/abastin/mi_canal", response_model=MiCanalSalida, dependencies=dependencias_de_empresa(Accion.CUENTA_PROPIA))
+async def guardar_mi_canal(
+    solicitud: Request, cuerpo: MiCanalEntrada, revision: Annotated[int, Depends(exigir_if_match)]
+) -> MiCanalSalida:
+    """La persona elige dónde le habla Abasto. Pasar a correo o WhatsApp pide la reautenticación (los avisos traen enlaces de
+    aprobación); volver a «solo en la app» no."""
+    identidad = _identidad(solicitud)
+    if cuerpo.canal != "app":
+        claves = await solicitud.app.state.claves_solicitud.vigentes(solicitud.app.state.motores.api)
+        async with abrir_transaccion(solicitud, identidad) as sesion:
+            antes = await preferencia.elegido(sesion, identidad.usuario_id)
+        if antes != cuerpo.canal:
+            verificar_reautenticacion_con_codigo(
+                identidad,
+                claves.reautenticacion_vigencia_minutos,
+                bool(getattr(solicitud.app.state.config, "segunda_clave_obligatoria", False)),
+            )
+    async with abrir_transaccion(solicitud, identidad) as sesion:
+        await preferencia.guardar_canal(sesion, identidad.usuario_id, cuerpo.canal, revision)
+        return await _mi_canal(sesion, identidad.usuario_id)
 
 
 @enrutador.get("/dev/whatsapp", response_model=list[MensajeWhatsApp], dependencies=dependencias_de_empresa(Accion.CUENTA_PROPIA))

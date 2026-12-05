@@ -1,6 +1,7 @@
 """Seguimiento de las OC enviadas: atrasos, aviso, seguimiento y recordatorio de recepción (04 RF-COM-020, 05 RF-ABA-143).
 
-Una línea con saldo cuya fecha esperada (la confirmada por el proveedor, si la hay) más la gracia de RF-COM-020.CA2 ya pasó queda
+Una línea con saldo cuya fecha esperada (la confirmada por el proveedor, si la hay; o la fecha nueva que dio la persona al
+responder «No ha llegado», si la dio después de esa confirmación, RF-COM-035) más la gracia de RF-COM-020.CA2 ya pasó queda
 atrasada, y su OC también; la gracia y la fecha cuentan días hábiles de la sucursal de destino (`plazo_oc`). La marca no cambia el
 estado ni saca el saldo del tránsito. Al pasar a atrasada, la OC emite `oc.atrasada` una sola vez y Abasto deja listo un correo
 de seguimiento al proveedor, con texto fijo: la persona lo revisa, puede agregar una nota corta y lo envía; nada sale solo.
@@ -35,8 +36,12 @@ _CANDIDATAS = text(
     """
     SELECT l.id, l.es_atrasada, o.proveedor_id, o.sucursal_destino_id,
            (o.estado = ANY(CAST(:abiertas AS text[])) AND l.saldo > 0) AS abierta,
-           coalesce(o.proveedor_fecha_entrega, l.fecha_esperada) AS base
+           CASE WHEN p.fecha_nueva IS NOT NULL
+                     AND (o.proveedor_confirmada_en IS NULL OR o.proveedor_confirmada_en < p.respondida_en)
+                THEN p.fecha_nueva
+                ELSE coalesce(o.proveedor_fecha_entrega, l.fecha_esperada) END AS base
       FROM abasto.orden_compra_linea l JOIN abasto.orden_compra o ON o.id = l.orden_compra_id
+      LEFT JOIN abasto.orden_compra_pregunta_recepcion p ON p.orden_compra_id = o.id
      WHERE l.es_atrasada OR (o.estado = ANY(CAST(:abiertas AS text[])) AND l.saldo > 0)
     """
 )

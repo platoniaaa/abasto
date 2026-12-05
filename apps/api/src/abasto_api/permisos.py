@@ -84,6 +84,7 @@ class Accion(StrEnum):
     ORDENES_COMPRA_EDITAR = "ordenes_compra.editar"
     ORDENES_COMPRA_APROBAR = "ordenes_compra.aprobar"
     ORDENES_COMPRA_ENVIAR = "ordenes_compra.enviar"
+    ORDENES_COMPRA_DESCARGAR_SISTEMA = "ordenes_compra.descargar_sistema"
     RECEPCIONES_REGISTRAR = "recepciones.registrar"
     TRASLADOS_EDITAR = "traslados.editar"
     TRASLADOS_APROBAR = "traslados.aprobar"
@@ -92,6 +93,10 @@ class Accion(StrEnum):
     MOTOR_VER = "motor.ver"
     MOTOR_EDITAR = "motor.editar"
     EQUIVALENCIAS_EDITAR = "equivalencias.editar"
+    NO_REPONER_EDITAR = "no_reponer.editar"
+    SOLICITUDES_SUCURSAL_CREAR = "solicitudes_sucursal.crear"
+    SOLICITUDES_SUCURSAL_RESOLVER = "solicitudes_sucursal.resolver"
+    COMPRAS_CALZADAS_EDITAR = "compras_calzadas.editar"
 
 
 FILA_DE_01: Mapping[Accion, str] = MappingProxyType(
@@ -185,6 +190,7 @@ TEXTO_DE_ACCION: Mapping[Accion, str] = MappingProxyType(
         Accion.ORDENES_COMPRA_EDITAR: "armar o cambiar órdenes de compra",
         Accion.ORDENES_COMPRA_APROBAR: "aprobar órdenes de compra",
         Accion.ORDENES_COMPRA_ENVIAR: "enviar órdenes de compra",
+        Accion.ORDENES_COMPRA_DESCARGAR_SISTEMA: "descargar órdenes de compra para tu sistema",
         Accion.RECEPCIONES_REGISTRAR: "registrar recepciones",
         Accion.TRASLADOS_EDITAR: "armar o anular traslados",
         Accion.TRASLADOS_APROBAR: "aprobar traslados",
@@ -193,6 +199,10 @@ TEXTO_DE_ACCION: Mapping[Accion, str] = MappingProxyType(
         Accion.MOTOR_VER: "ver las políticas y la configuración del motor",
         Accion.MOTOR_EDITAR: "cambiar las políticas y la configuración del motor",
         Accion.EQUIVALENCIAS_EDITAR: "cambiar las equivalencias de productos",
+        Accion.NO_REPONER_EDITAR: "marcar un producto como No reponer",
+        Accion.SOLICITUDES_SUCURSAL_CREAR: "pedir productos para una sucursal",
+        Accion.SOLICITUDES_SUCURSAL_RESOLVER: "aceptar o rechazar los pedidos de las sucursales",
+        Accion.COMPRAS_CALZADAS_EDITAR: "registrar compras para pedidos de clientes",
     }
 )
 
@@ -243,6 +253,9 @@ EXPLICITAS: Mapping[Accion, frozenset[Actor]] = MappingProxyType(
         Accion.ORDENES_COMPRA_EDITAR: frozenset({_ADM, _COM}),
         Accion.ORDENES_COMPRA_APROBAR: frozenset({_ADM}),
         Accion.ORDENES_COMPRA_ENVIAR: frozenset({_ADM, _COM}),
+        # 00 §9 «Descargar OC para su sistema (una o varias)»: Administrador, Comprador y Encargado (sus sucursales, por la RLS);
+        # el soporte no, porque es una exportación de datos de la empresa (06 RF-SEG-032.CA1: el soporte no se lleva los datos).
+        Accion.ORDENES_COMPRA_DESCARGAR_SISTEMA: frozenset({_ADM, _COM, _ENC}),
         Accion.RECEPCIONES_REGISTRAR: frozenset({_ADM, _COM, _ENC}),
         # Traslados (decisión del fundador del 18-11-2026): el Comprador y el Administrador los arman desde lo sugerido; solo el
         # Administrador aprueba; el Encargado del origen prepara y despacha y el del destino recibe (la API revisa la sucursal).
@@ -256,6 +269,13 @@ EXPLICITAS: Mapping[Accion, frozenset[Actor]] = MappingProxyType(
         Accion.MOTOR_VER: frozenset({_SL, _SLE, _ADM, _COM}),
         Accion.MOTOR_EDITAR: frozenset({_SLE, _ADM}),
         Accion.EQUIVALENCIAS_EDITAR: frozenset({_SLE, _ADM}),
+        # Flexibilidad (decisión del fundador del bloque 4): el Comprador y el Administrador marcan «No reponer», registran
+        # compras calzadas y resuelven los pedidos de sucursal; el Encargado pide productos para su sucursal (la API y la RLS S
+        # revisan que sea suya), pero no aprueba órdenes.
+        Accion.NO_REPONER_EDITAR: frozenset({_SLE, _ADM, _COM}),
+        Accion.SOLICITUDES_SUCURSAL_CREAR: frozenset({_SLE, _ADM, _COM, _ENC}),
+        Accion.SOLICITUDES_SUCURSAL_RESOLVER: frozenset({_SLE, _ADM, _COM}),
+        Accion.COMPRAS_CALZADAS_EDITAR: frozenset({_SLE, _ADM, _COM}),
     }
 )
 """Los actores de cada acción, tal como los dan 01 §3.5 y 00 §9 (las seis columnas de la tabla del plan)."""

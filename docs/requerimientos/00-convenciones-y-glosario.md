@@ -347,7 +347,11 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 |---|---|---|
 | Stock físico | F | Unidades en la sucursal según la foto diaria. Negativo se usa como 0 y se marca |
 | Foto diaria de stock | — | Stock por producto × sucursal al cierre de un día, cargado por la pyme |
-| Comprometido | C | Unidades en bodega ya vendidas o reservadas que no se pueden vender (por retirar, notas de venta) |
+| Comprometido | C | Unidades en bodega ya vendidas o reservadas que no se pueden vender (por retirar, notas de venta). Suma lo cargado del sistema de la pyme y lo reservado para compras calzadas enviadas y aún no entregadas (decisión del fundador, bloque 4) |
+| No reponer | — | Regla `no_comprar` de alcance producto (en toda la empresa o en una sucursal) con `motivo_codigo` y `vigente_desde`: el motor sugiere 0 desde esa fecha aunque el producto tenga piso o sea crítico, y la historia de ventas se mantiene. Se deshace con un borrado lógico (decisión del fundador, bloque 4) |
+| Compra calzada | — | Compra para el pedido confirmado de un cliente: va como línea `calzada` en el borrador del proveedor principal. Desde que la OC se envía hasta que se marca entregada suma al comprometido; su venta (buscada en los días cercanos a la entrega) se separa como venta especial. La referencia del cliente nunca va al proveedor |
+| Pedido de sucursal | — | Lo que pide el Encargado para su sucursal (del catálogo o descrito con sus palabras). Con proveedor principal entra como línea `pedido_sucursal` al borrador de su sucursal (si no hay, entra cuando el Comprador arma las órdenes); el Comprador lo acepta (puede ajustar la cantidad) o lo rechaza con respuesta, y la sucursal recibe el aviso |
+| Tipo de línea de OC | — | `reposicion` (sale del motor), `calzada` o `pedido_sucursal`. «Armar órdenes» y Abasto solo rehacen las líneas `reposicion` |
 | Tránsito | T | Saldo de las líneas de OC enviadas o en recepción parcial, más el saldo de los traslados aprobados, en preparación, enviados o en recepción parcial hacia la sucursal (decisión del fundador del 18-11-2026). Un borrador no es tránsito |
 | Saldo de línea | — | Cantidad pedida − recibida − cancelada |
 | Pedido pendiente de cliente (backorder) | B | Pedido de cliente aceptado sin stock. En la etapa 1 se trata dentro del comprometido |
@@ -449,6 +453,7 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 | Término | Definición |
 |---|---|
 | Orden de compra (OC) | Pedido a un proveedor para una sucursal de destino |
+| Formato para tu sistema | Columnas, separadores y fechas con que Abasto entrega las OC aprobadas para cargarlas en el sistema de compras o contabilidad de la pyme (04 RF-COM-038) |
 | Unidad de compra y factor | Unidad en que vende el proveedor (por ejemplo, caja de 12) y cuántas unidades base trae |
 | MOQ | Mínimo de compra por producto, en unidades base |
 | Múltiplo | Cantidad por caja o empaque en que hay que pedir, en unidades base |
@@ -457,6 +462,7 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 | Relleno del monto mínimo | Completar el mínimo adelantando productos A/B regulares que igual se iban a pedir, solo si cuesta menos que el flete evitado |
 | Recepción | Llegada de mercadería contra una OC, total o parcial. Marcada por el usuario, cargada, o inferida del salto de stock y confirmada |
 | OC atrasada | OC con al menos una línea con saldo cuya fecha esperada más la gracia ya pasó (RF-COM-020) |
+| Pregunta de recepción | Pregunta diaria "¿Llegó el pedido…?" que Abasto hace por una OC en camino cuya fecha esperada ya llegó, hasta que alguien responda (04 RF-COM-035) |
 | Traslado | Documento que mueve stock entre sucursales: borrador, enviado, recibido |
 | Reparto | Asignación del stock de la bodega central entre sucursales, igualando días de cobertura |
 | Orden de cobertura de la necesidad (neteo) | Orden en que se cubre una necesidad: stock propio → tránsito → bodega central → exceso real de otra sucursal → compra |
@@ -498,6 +504,9 @@ Las definiciones precisas (fórmulas) son de 03. Aquí va el significado común 
 | Consumo de IA | Tokens y costo estimado de cada llamada al modelo, por empresa |
 | Tope de IA | Consumo máximo mensual de la empresa según su plan |
 | Asesor permanente | Abastin en el plan Pago: responde consultas y avisa cambios (por ejemplo, un proveedor que demora más de lo declarado) |
+| Encargado de compras | Persona activa con rol Administrador o Comprador a la que Abasto le habla primero: el mensaje de la mañana, las preguntas por orden y los atrasos (05 RF-ABA-150). La elige el Administrador; por defecto, quien creó la empresa. No es un rol ni da permisos; es distinto del rol «Encargado de sucursal» |
+| Reemplazo (de compras) | Segunda persona, opcional, a la que Abasto también le escribe si el encargado de compras no respondió en el día (05 RF-ABA-150 y 153) |
+| Ahora no | Respuesta a una pregunta de Abasto que deja una orden para otro día, con un motivo corto opcional, sin anularla: Abasto no vuelve a preguntar por ella ese día (05 RF-ABA-152) |
 
 ---
 
@@ -575,8 +584,11 @@ La evaluación de Abastin antes de publicar (`evaluacion_abastin`) también es d
 | `orden_compra_linea` | Línea de OC | `orden_compra_id`, `producto_id`, `cantidad_unidades_compra`, `factor`, `cantidad`, `costo_unitario_clp`, `cantidad_recibida`, `cantidad_cancelada`, `fecha_esperada`, `es_atrasada`, `cantidad_sugerida`, `resultado_motor_id`, `motivo_cambio`. Nuevos: `motivo_cambio_texto`, `es_relleno`, `es_referencial`, `referencial_confirmada_por`, `tiene_excepcion_proveedor`, `excepcion_texto`, `banderas` (04 §5.6) | Sí | 04 |
 | `recepcion` | Llegada de mercadería | `orden_compra_id`, `sucursal_id`, `fecha_recepcion`, `origen` (`marcada`, `inferida_confirmada`, `carga`), `registrada_por`. Nuevos: `es_fecha_de_carga` (la fecha no es real y no sirve para medir el plazo), `propuesta_id` (recepción inferida que la originó) | Sí | 04 (inferencia: 03) |
 | `recepcion_linea` | Cantidad recibida por línea | `recepcion_id`, `orden_compra_linea_id`, `producto_id`, `cantidad` | Sí | 04 |
+| `orden_compra_pregunta_recepcion` (nueva) | Estado de la pregunta diaria "¿Llegó el pedido?" de una OC (04 RF-COM-035) | `orden_compra_id` (una fila por OC), `sucursal_id`, `primera_pregunta_dia`, `ultimo_aviso_dia`, `avisos_enviados`, `preguntar_desde`, `ultima_respuesta` (`completo`, `parcial`, `no_llego`), `respondida_por`, `respondida_en` | Sí | 04 |
 | `traslado` | Documento de traslado (plan Pago) | `numero`, `sucursal_origen_id`, `sucursal_destino_id`, `estado`, `tipo` (`reparto_central`, `entre_sucursales`), `corrida_id`, `fecha_envio`, `fecha_recepcion`, `tiene_diferencia`, `es_atrasado`. Nuevo: `motivo_anulacion` | Sí | 04 |
 | `traslado_linea` | Línea de traslado | `traslado_id`, `producto_id`, `cantidad_enviada`, `cantidad_recibida`. Nuevos: `cantidad_sugerida` (lo que sugirió 03; 07 deja de usar `cantidad_propuesta`), `motivo_cambio`, `motivo_cambio_texto` | Sí | 04 |
+| `compra_calzada` (nueva, bloque 4) | Compra contra un pedido confirmado de un cliente | `sucursal_id`, `producto_id`, `cantidad`, `referencia_cliente` (texto libre, sin datos personales), `necesita_para`, `estado` (§6.8), `orden_compra_linea_id`, `fecha_entrega`, `nota` | Sí | 04 |
+| `solicitud_sucursal` (nueva, bloque 4) | Producto que pide un Encargado para su sucursal | `sucursal_id`, `producto_id` (o `texto_producto` si no está en el catálogo), `cantidad`, `motivo`, `estado` (§6.8), `respuesta`, `resuelta_por`, `orden_compra_linea_id` | Sí | 04 |
 
 ### 5.4 Motor
 
@@ -772,6 +784,8 @@ Se agrega `por_eliminar` [PROPUESTA] como plazo de arrepentimiento antes de un b
 | `cambio_correo` | `pendiente → aplicado \| cancelado` | Lo pide el super-admin; lo aplica el sistema al cumplirse la confirmación de la dirección nueva, la espera de `correo_cambio_espera_horas` y, si la persona es Administrador, la confirmación de otro Administrador de su empresa (si es el único, bastan la espera y el aviso); lo cancelan el titular ("No fui yo"), un Administrador (rechaza), el super-admin o el vencimiento del enlace (01 RF-ADM-044) |
 | `cobro` | `pendiente → pagado \| anulado` | Cobro mensual por transferencia (spec 2026-11-27-cobro). Lo crea el sistema; lo marca pagado o lo anula (con motivo) el super-admin. La mora se calcula, no es un estado |
 | `reunion` | `agendada → cancelada` | Reunión de puesta en marcha de una contratación Premium o Corporativo (01 RF-PLAT-074, decisión del fundador del 20-11-2026). La agenda y la reprograma o cancela el Administrador hasta `cambio_hasta_horas` antes, y el super-admin con motivo; reprogramar no cambia el estado. Se cancela sola al retirar o descartar la solicitud |
+| `compra_calzada` | `pendiente` o `en_orden` al crearse; `pendiente → en_orden \| anulada`; `en_orden → pendiente \| entregada \| anulada` | Bloque 4 (04 RF-COM-030). La crean el Comprador o el Administrador: nace `en_orden` si el producto tiene proveedor principal (va a la OC) y `pendiente` si no. Vuelve a `pendiente` si se quita su línea del borrador. `entregada` cuando el cliente la retira |
+| `solicitud_sucursal` | `pendiente → aceptada \| rechazada`; `aceptada → pendiente` | Bloque 4 (04 RF-COM-031). La crea el Encargado (o el Comprador o el Administrador) para una sucursal suya; la aceptan o rechazan el Comprador o el Administrador. Vuelve a `pendiente` si se quita su línea del borrador |
 | `exportacion` | `en_cola → lista \| fallida`; `lista → vencida` | Las hace el sistema; vence a los `retencion_exportacion_dias_corridos` (06 RF-SEG-016) |
 
 Estas transiciones, igual que las de §6.1 a §6.7, son las que 07 siembra en `transicion_permitida`.
@@ -797,6 +811,7 @@ Estas transiciones, igual que las de §6.1 a §6.7, son las que 07 siembra en `t
 | Lógica de red: compra por escalón, reparto, traslados sugeridos | No (apagada) | Sí | 1 | 03 |
 | Sugerencias con explicación, filtros, ajuste manual, reglas recurrentes | Sí | Sí | 1 | 04 |
 | OC con ciclo completo: armado, aprobación, PDF, Excel, correo, recepción, atraso | Sí | Sí | 1 | 04 |
+| OC en formato para tu sistema (CSV, Excel o JSON; una o varias) y su formato configurable | Sí | Sí | 1 | 04 |
 | Documento de traslado | No | Sí | 1 | 04 |
 | Indicadores, línea base, modo sombra, adherencia | Sí | Sí | 1 | 04 |
 | Abastin como asesor de configuración | Sí con tope | Sí con tope | 1 | 05 |
@@ -963,6 +978,8 @@ Cada umbral tiene un solo valor, igual en todos los módulos. Los capítulos los
 | `correo_oc_antiguedad_min_dias_corridos`, `tasa_correos_oc_nueva_por_dia` | Límite adicional de correos de OC al día para una empresa con menos de esta antigüedad o sin cargas de ventas aceptadas; se suma a `tasa_correos_oc_por_dia` | 14; 10 [PROPUESTA] | días corridos; correos al día | P | 04 RF-COM-024; 06 RF-SEG-017 |
 | `correo_oc_quejas_max_fraccion`, `correo_oc_quejas_ventana_dias_corridos` | Pausa del correo de OC de una empresa si sus rebotes y quejas superan esta fracción de sus envíos en la ventana | 0,05; 7 [PROPUESTA] | fracción; días corridos | P | 04 RF-COM-024.CA4; 06 RF-ARQ-010 |
 
+Valores fijos de la pregunta de recepción (04 RF-COM-035), en el código y no configurables en esta versión: se avisa también al encargado de compras y a su reemplazo (05 RF-ABA-150) desde el 3.er día hábil sin respuesta; se avisa como máximo 5 días hábiles; los avisos salen desde las 9:00 de Santiago.
+
 ### 8.5 Indicadores
 
 | Clave | Qué controla | Valor por defecto | Unidad | Dónde | Fuente |
@@ -1102,6 +1119,8 @@ Vista de alto nivel; el detalle es de 01. "Sus sucursales" = las asignadas al En
 | Crear y editar OC, pedir aprobación | No | Sí | Sí | No |
 | Aprobar OC | No | Sí | No | No |
 | Enviar OC aprobada (PDF, Excel, correo) | No | Sí | Sí [PROPUESTA] | No |
+| Descargar OC para su sistema (una o varias) | No | Sí | Sí | Sus sucursales |
+| Cambiar el formato de OC para su sistema | Con acceso de lectura y escritura | Sí | No | No |
 | Registrar recepciones y confirmar recepciones inferidas | No | Sí | Sí [PROPUESTA] | Sus sucursales (destino) |
 | Cerrar saldo o anular OC | No | Sí | Cerrar saldo; anular sus OC no enviadas [PROPUESTA] | No |
 | Crear traslados | No | Sí | Sí [PROPUESTA] | No |
@@ -1226,8 +1245,11 @@ Todo evento debe traer en su contenido el identificador del proceso que lo origi
 | `oc.envio_fallido` | 04 | El correo de una OC falló o rebotó (04 RF-COM-011) | Quien la envió |
 | `oc.correo_pausado` | 04 | Se pausa el envío de OC por correo de la empresa por rebotes o quejas (04 RF-COM-024.CA4) | Administradores; super-admin (alerta `correo_oc_pausado`) |
 | `oc.recepcion_registrada` | 04 | Se registra una recepción de la OC (04 RF-COM-014) | Quien creó la OC |
+| `oc.recepcion_por_confirmar` | 04 | Una OC en camino llegó a su fecha esperada y nadie ha confirmado si llegó: un aviso por OC y día hábil, hasta 5 (04 RF-COM-035). Solo en la bandeja, sin correo | Encargados del destino; desde el 3.er día hábil, también el encargado de compras y su reemplazo (05 RF-ABA-150); sin Encargado en el destino, el encargado de compras desde el primer día |
 | `traslado.enviado`, `traslado.con_diferencia` | 04 | Traslado enviado; recibido con diferencia | Encargados del destino; Comprador que lo creó y Administradores |
 | `traslado.atrasado` | 04 | Traslado pasa a atrasado (§6.2; 04 RF-TRA-006) | Compradores, Administradores, Encargados del origen y del destino |
+| `solicitud.creada` | 04 | Un Encargado pide un producto para su sucursal (04 RF-COM-031) | Compradores, Administradores |
+| `solicitud.resuelta` | 04 | El Comprador acepta o rechaza el pedido de una sucursal (04 RF-COM-031) | Encargados de esa sucursal |
 | `linea_base.lista_para_congelar` | 04 | El modo sombra cumple las condiciones para congelar (04 RF-IND-011) | Administradores |
 | `propuesta.creada` | 05 | Nueva propuesta pendiente dirigida a alguien distinto de quien conversa | El usuario que puede resolverla |
 | `ia.tope_cercano`, `ia.tope_alcanzado` | 05 | Consumo de IA llega a `ia_tope_aviso_fraccion` (0,80) y al 100% del tope | Administradores; super-admin (alerta `tope_ia` al 100%) |

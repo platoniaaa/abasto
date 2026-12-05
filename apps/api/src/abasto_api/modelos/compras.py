@@ -25,7 +25,7 @@ from sqlalchemy.types import TIMESTAMP
 
 from abasto_api.modelos.base import Base
 from abasto_api.modelos.bloques import BloqueAutoriaEditable, BloqueAutoriaInsercion, BloqueBorradoLogico, BloqueEmpresa
-from abasto_api.modelos.tipos import CANTIDAD, CORREO, DIAS_HABILES, FRACCION, MONTO_CLP
+from abasto_api.modelos.tipos import CANTIDAD, CORREO, DIAS_HABILES, FRACCION, MONTO_CLP, RUT
 
 _UUID_AUTOMATICO = text("gen_random_uuid()")
 _AHORA = text("now()")
@@ -89,6 +89,8 @@ class Proveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base)
     """Días ISO en que despacha (1 = lunes). Solo informativo en la ficha (confianza T3)."""
     forma_envio: Mapped[str | None] = mapped_column(Text)
     """`despacho` (lo traen) o `retiro` (lo vas a buscar)."""
+    rut: Mapped[str | None] = mapped_column(RUT)
+    """El RUT del proveedor (opcional): sale en las OC «para tu sistema»."""
 
 
 class Producto(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico, Base):
@@ -150,6 +152,10 @@ class ProductoProveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogic
         CheckConstraint("moq >= 0", name="moq_no_negativo"),
         CheckConstraint("multiplo > 0", name="multiplo_positivo"),
         CheckConstraint("factor > 0", name="factor_positivo"),
+        CheckConstraint(
+            "length(codigo_proveedor) BETWEEN 1 AND 60 AND codigo_proveedor = btrim(codigo_proveedor)",
+            name="codigo_proveedor_formato",
+        ),
         Index(
             "uq_producto_proveedor_principal",
             "empresa_id",
@@ -170,6 +176,8 @@ class ProductoProveedor(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogic
     factor: Mapped[Decimal | None] = mapped_column(CANTIDAD)
     unidad_compra: Mapped[str | None] = mapped_column(Text)
     costo_compra_clp: Mapped[Decimal | None] = mapped_column(MONTO_CLP)
+    codigo_proveedor: Mapped[str | None] = mapped_column(Text)
+    """El código del producto en el proveedor (02 RF-DAT-014): sale en las OC «para tu sistema»."""
 
 
 class Venta(BloqueEmpresa, Base):
@@ -326,14 +334,15 @@ class AjusteManual(BloqueEmpresa, BloqueAutoriaEditable, Base):
         UniqueConstraint("resultado_motor_id"),
         _fk("resultado_motor_id", "resultado_motor"),
         CheckConstraint("cantidad >= 0", name="cantidad_no_negativa"),
-        CheckConstraint("btrim(motivo) <> ''", name="motivo_con_texto"),
+        CheckConstraint("motivo IS NULL OR btrim(motivo) <> ''", name="motivo_con_texto"),
         _MOTOR,
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
     resultado_motor_id: Mapped[UUID]
     cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)
-    motivo: Mapped[str] = mapped_column(Text)
+    motivo: Mapped[str | None] = mapped_column(Text)
+    """Opcional desde el bloque 4 («flexibilidad»): subir o bajar lo sugerido no pide motivo."""
 
 
 class Onboarding(BloqueEmpresa, BloqueAutoriaEditable, Base):
@@ -432,7 +441,7 @@ class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
     __tablename__ = "orden_compra_linea"
     __table_args__ = (
         UniqueConstraint("empresa_id", "id"),
-        UniqueConstraint("orden_compra_id", "producto_id"),
+        UniqueConstraint("orden_compra_id", "producto_id", "tipo_linea"),
         _fk("orden_compra_id", "orden_compra"),
         _fk("producto_id", "producto"),
         _fk("resultado_motor_id", "resultado_motor"),
@@ -444,6 +453,7 @@ class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
             "cantidad_cancelada >= 0 AND cantidad_cancelada <= greatest(0, cantidad - cantidad_recibida)",
             name="cancelada_dentro_del_saldo",
         ),
+        CheckConstraint("tipo_linea IN ('reposicion', 'calzada', 'pedido_sucursal')", name="tipo_linea_valido"),
         _INFO,
     )
 
@@ -467,6 +477,75 @@ class OrdenCompraLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):
     )
     fecha_esperada: Mapped[date | None]
     es_atrasada: Mapped[bool] = mapped_column(server_default=text("false"))
+    tipo_linea: Mapped[str] = mapped_column(Text, server_default=text("'reposicion'"))
+    """`reposicion` (lo que sugiere el motor), `calzada` (para un pedido de un cliente) o `pedido_sucursal`."""
+
+
+class CompraCalzada(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """Compra contra un pedido confirmado de un cliente: va a la OC como línea `calzada` y queda comprometida para él."""
+
+    __tablename__ = "compra_calzada"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        _fk("sucursal_id", "sucursal"),
+        _fk("producto_id", "producto"),
+        _fk("orden_compra_linea_id", "orden_compra_linea"),
+        CheckConstraint("cantidad > 0", name="cantidad_positiva"),
+        CheckConstraint("char_length(btrim(referencia_cliente)) BETWEEN 1 AND 120", name="referencia_largo"),
+        CheckConstraint("char_length(nota) <= 300", name="nota_largo"),
+        CheckConstraint("estado IN ('pendiente', 'en_orden', 'entregada', 'anulada')", name="estado_valido"),
+        CheckConstraint("estado <> 'en_orden' OR orden_compra_linea_id IS NOT NULL", name="linea_si_en_orden"),
+        CheckConstraint("(estado = 'entregada') = (fecha_entrega IS NOT NULL)", name="entregada_con_fecha"),
+        Index("ix_compra_calzada_empresa_id_estado", "empresa_id", "estado"),
+        Index("ix_compra_calzada_empresa_id_orden_compra_linea_id", "empresa_id", "orden_compra_linea_id"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    sucursal_id: Mapped[UUID]
+    producto_id: Mapped[UUID]
+    cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)
+    referencia_cliente: Mapped[str] = mapped_column(Text)
+    """Texto libre (ej. N° de cotización); nunca se pide un dato personal."""
+    necesita_para: Mapped[date]
+    estado: Mapped[str] = mapped_column(Text, server_default=text("'pendiente'"))
+    orden_compra_linea_id: Mapped[UUID | None]
+    fecha_entrega: Mapped[date | None]
+    nota: Mapped[str | None] = mapped_column(Text)
+
+
+class SolicitudSucursal(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """Lo que un Encargado pide para su sucursal; el Comprador lo acepta, lo ajusta o lo rechaza en el borrador de la OC."""
+
+    __tablename__ = "solicitud_sucursal"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        _fk("sucursal_id", "sucursal"),
+        _fk("producto_id", "producto"),
+        _fk("orden_compra_linea_id", "orden_compra_linea"),
+        CheckConstraint("cantidad > 0", name="cantidad_positiva"),
+        CheckConstraint("producto_id IS NOT NULL OR btrim(coalesce(texto_producto, '')) <> ''", name="producto_o_texto"),
+        CheckConstraint("char_length(texto_producto) <= 200", name="texto_producto_largo"),
+        CheckConstraint("char_length(btrim(motivo)) BETWEEN 1 AND 300", name="motivo_largo"),
+        CheckConstraint("char_length(respuesta) <= 300", name="respuesta_largo"),
+        CheckConstraint("estado IN ('pendiente', 'aceptada', 'rechazada')", name="estado_valido"),
+        Index("ix_solicitud_sucursal_empresa_id_estado", "empresa_id", "estado"),
+        Index("ix_solicitud_sucursal_empresa_id_orden_compra_linea_id", "empresa_id", "orden_compra_linea_id"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    sucursal_id: Mapped[UUID]
+    producto_id: Mapped[UUID | None]
+    texto_producto: Mapped[str | None] = mapped_column(Text)
+    """Un producto que no está en el catálogo, descrito por el Encargado para que el Comprador lo cree."""
+    cantidad: Mapped[Decimal] = mapped_column(CANTIDAD)
+    motivo: Mapped[str] = mapped_column(Text)
+    estado: Mapped[str] = mapped_column(Text, server_default=text("'pendiente'"))
+    respuesta: Mapped[str | None] = mapped_column(Text)
+    resuelta_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    resuelta_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    orden_compra_linea_id: Mapped[UUID | None]
 
 
 class Recepcion(BloqueEmpresa, BloqueAutoriaEditable, Base):
@@ -490,6 +569,40 @@ class Recepcion(BloqueEmpresa, BloqueAutoriaEditable, Base):
     origen: Mapped[str] = mapped_column(Text, server_default=text("'marcada'"))
     registrada_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
     numero_documento: Mapped[str | None] = mapped_column(Text)
+
+
+class OrdenCompraPreguntaRecepcion(BloqueEmpresa, BloqueAutoriaEditable, Base):
+    """La pregunta diaria «¿Llegó el pedido?» de una OC en camino (04 RF-COM-035): la serie de avisos y la última respuesta."""
+
+    __tablename__ = "orden_compra_pregunta_recepcion"
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "id"),
+        UniqueConstraint("empresa_id", "orden_compra_id"),
+        ForeignKeyConstraint(
+            ["empresa_id", "orden_compra_id"],
+            ["abasto.orden_compra.empresa_id", "abasto.orden_compra.id"],
+            ondelete="CASCADE",
+        ),
+        _fk("sucursal_id", "sucursal"),
+        CheckConstraint("avisos_enviados >= 0", name="avisos_enviados_no_negativo"),
+        CheckConstraint(
+            "ultima_respuesta IS NULL OR ultima_respuesta IN ('completo', 'parcial', 'no_llego')", name="ultima_respuesta_valida"
+        ),
+        Index("ix_orden_compra_pregunta_recepcion_empresa_id_sucursal_id", "empresa_id", "sucursal_id"),
+        _INFO,
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID_AUTOMATICO)
+    orden_compra_id: Mapped[UUID]
+    sucursal_id: Mapped[UUID]
+    primera_pregunta_dia: Mapped[date | None]
+    ultimo_aviso_dia: Mapped[date | None]
+    avisos_enviados: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    preguntar_desde: Mapped[date | None]
+    fecha_nueva: Mapped[date | None]
+    ultima_respuesta: Mapped[str | None] = mapped_column(Text)
+    respondida_por: Mapped[UUID | None] = mapped_column(ForeignKey("abasto.usuario.id"))
+    respondida_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
 
 
 class RecepcionLinea(BloqueEmpresa, BloqueAutoriaEditable, Base):

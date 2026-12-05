@@ -162,7 +162,7 @@ def test_el_aviso_sale_al_numero_verificado_y_el_boton_dale_aprueba_una_sola_vez
     _verificar_whatsapp(cuentas, whatsapp, empresa, admin, cab)
     assert _config(cuentas, cab, canal="whatsapp").status_code == 200
     _revisar(cuentas, cab)
-    avisos = [m for m in whatsapp.leer(empresa) if "Responde «dale»" in m["texto"]]
+    avisos = [m for m in whatsapp.leer(empresa) if "Si respondes «dale»" in m["texto"]]
     assert len(avisos) == 2
     # Los avisos llevan el destino real de la persona y una referencia de un solo uso para los botones.
     assert {m["destino"] for m in avisos} == {NUMERO.replace(" ", "")} and all(m["referencia"] for m in avisos)
@@ -200,9 +200,13 @@ def test_el_aviso_sale_al_numero_verificado_y_el_boton_dale_aprueba_una_sola_vez
     numero_otro = cuentas.valor("SELECT numero FROM abasto.orden_compra WHERE id = %(o)s", o=aviso_otro["orden_id"])
     assert _webhook(cuentas, [_texto(f"no {numero_otro + 1000}")]).json()["aplicados"] == 0
     assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=aviso_otro["orden_id"]) == otro_estado
-    # Escrito con el número de la OC, sí: «no N° 12» la descarta.
+    # Escrito con el número de la OC, sí: «no N° 12» es «Ahora no» (no la anula; 05 RF-ABA-146).
     assert _webhook(cuentas, [_texto(f"No N° {numero_otro}")]).json()["aplicados"] == 1
-    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=aviso_otro["orden_id"]) == "anulada"
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=aviso_otro["orden_id"]) == "borrador"
+    assert (
+        cuentas.valor("SELECT respuesta FROM abasto.pregunta_compra WHERE orden_compra_id = %(o)s", o=aviso_otro["orden_id"])
+        == "ahora_no"
+    )
     assert len(encolador.llamadas) == 1
     assert sum(1 for f in cuentas.auditoria(empresa) if f.accion == "abastin.aprobacion_por_canal") == 2
 
@@ -214,7 +218,7 @@ def test_el_webhook_respeta_el_monto_maximo_los_aprobadores_y_el_canal(cuentas: 
     _verificar_whatsapp(cuentas, whatsapp, empresa, admin, cab)
     assert _config(cuentas, cab, canal="whatsapp").status_code == 200
     _revisar(cuentas, cab)
-    primero, segundo = [m for m in whatsapp.leer(empresa) if "Responde «dale»" in m["texto"]][:2]
+    primero, segundo = [m for m in whatsapp.leer(empresa) if "Si respondes «dale»" in m["texto"]][:2]
 
     # Monto máximo: el dueño lo bajó después del aviso; el «dale» del webhook no aprueba lo que lo supera.
     cuentas.ejecutar("UPDATE abasto.empresa SET abastin_monto_maximo_clp = 1 WHERE id = %(e)s", e=empresa)
@@ -222,21 +226,23 @@ def test_el_webhook_respeta_el_monto_maximo_los_aprobadores_y_el_canal(cuentas: 
     assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=primero["orden_id"]) != "aprobada"
     cuentas.ejecutar("UPDATE abasto.empresa SET abastin_monto_maximo_clp = NULL WHERE id = %(e)s", e=empresa)
 
-    # Aprobadores: si el dueño deja a otra persona como aprobadora, este número ya no aprueba.
-    otro = cuentas.persona("otro.canalreglas@abasto.test", "Otro Dueño")
-    cuentas.miembro(empresa, otro, "administrador")
-    cuentas.ejecutar(
-        "UPDATE abasto.empresa SET abastin_aprobadores = ARRAY[%(u)s]::uuid[] WHERE id = %(e)s", u=otro.usuario_id, e=empresa
-    )
-    assert _webhook(cuentas, [_boton(segundo["referencia"])]).json()["aplicados"] == 0
-    cuentas.ejecutar("UPDATE abasto.empresa SET abastin_aprobadores = NULL WHERE id = %(e)s", e=empresa)
-
     # Canal: si el dueño volvió a «app», el webhook no aprueba aunque el aviso siga pendiente.
     cuentas.ejecutar("UPDATE abasto.empresa SET abastin_canal_aprobacion = 'app' WHERE id = %(e)s", e=empresa)
     assert _webhook(cuentas, [_boton(segundo["referencia"])]).json()["aplicados"] == 0
     cuentas.ejecutar("UPDATE abasto.empresa SET abastin_canal_aprobacion = 'whatsapp' WHERE id = %(e)s", e=empresa)
     # De vuelta en WhatsApp, el mismo aviso sí se aprueba.
     assert _webhook(cuentas, [_boton(segundo["referencia"])]).json()["aplicados"] == 1
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=segundo["orden_id"]) == "aprobada"
+
+    # Aprobadores: si el dueño deja a otra persona como aprobadora, el «dale» del encargado ya no aprueba: solo pide el
+    # visto bueno (la orden pasa a esperar aprobación y nada sale al proveedor).
+    otro = cuentas.persona("otro.canalreglas@abasto.test", "Otro Dueño")
+    cuentas.miembro(empresa, otro, "administrador")
+    cuentas.ejecutar(
+        "UPDATE abasto.empresa SET abastin_aprobadores = ARRAY[%(u)s]::uuid[] WHERE id = %(e)s", u=otro.usuario_id, e=empresa
+    )
+    assert _webhook(cuentas, [_boton(primero["referencia"])]).json()["aplicados"] == 1
+    assert cuentas.valor("SELECT estado FROM abasto.orden_compra WHERE id = %(o)s", o=primero["orden_id"]) == "por_aprobar"
 
 
 @pytest.mark.bd
@@ -248,7 +254,7 @@ def test_el_webhook_no_cruza_empresas(cuentas: Any, whatsapp: WhatsAppSimulado) 
         _verificar_whatsapp(cuentas, whatsapp, empresa, _admin(cuentas, empresa), cab)
         assert _config(cuentas, cab, canal="whatsapp").status_code == 200
         _revisar(cuentas, cab)
-    (de_a, *_) = [m for m in whatsapp.leer(a) if "Responde «dale»" in m["texto"]]
+    (de_a, *_) = [m for m in whatsapp.leer(a) if "Si respondes «dale»" in m["texto"]]
     assert _webhook(cuentas, [_boton(de_a["referencia"])]).json()["aplicados"] == 1
     assert cuentas.valor("SELECT empresa_id FROM abasto.orden_compra WHERE id = %(o)s", o=de_a["orden_id"]) == a
     assert cuentas.valor("SELECT count(*) FROM abasto.orden_compra WHERE empresa_id = %(e)s AND estado = 'aprobada'", e=b) == 0
@@ -331,7 +337,7 @@ def test_teams_vincula_la_conversacion_con_el_codigo_y_responde_con_el_boton(
 
     assert _config(cuentas, cab, canal="teams").status_code == 200
     _revisar(cuentas, cab)
-    avisos = [m for m in whatsapp.leer(empresa) if m.get("canal") == "teams" and "Responde «dale»" in m["texto"]]
+    avisos = [m for m in whatsapp.leer(empresa) if m.get("canal") == "teams" and "Si respondes «dale»" in m["texto"]]
     destino = "https://smba.trafficmanager.net/amer|a:conv-dueno|aad-dueno|tenant-uno"
     assert avisos and all(m["destino"] == destino for m in avisos)
     valor = {"abasto_ref": avisos[0]["referencia"], "respuesta": "dale"}
@@ -578,7 +584,7 @@ def test_el_webhook_limita_por_remitente_despues_de_la_firma(
     _verificar_whatsapp(cuentas, whatsapp, empresa, _admin(cuentas, empresa), cab)
     assert _config(cuentas, cab, canal="whatsapp").status_code == 200
     _revisar(cuentas, cab)
-    (aviso, *_) = [m for m in whatsapp.leer(empresa) if "Responde «dale»" in m["texto"]]
+    (aviso, *_) = [m for m in whatsapp.leer(empresa) if "Si respondes «dale»" in m["texto"]]
     _con_tasas(cuentas.cliente, monkeypatch, tasa_webhooks_remitente_por_minuto=2)
     assert _webhook(cuentas, [_texto("hola"), _texto("hola de nuevo")]).json() == {"recibidos": 2, "aplicados": 0}
     assert _webhook(cuentas, [_boton(aviso["referencia"])]).json() == {"recibidos": 1, "aplicados": 0}  # sobre el tope

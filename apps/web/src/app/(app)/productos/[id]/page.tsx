@@ -6,26 +6,26 @@ import Link from "next/link";
 
 import { Aviso } from "../../../../componentes/Aviso";
 import { llamarApi } from "../../../../lib/api";
+import { tomarAviso } from "../../../../lib/aviso_pagina";
 import { puedo } from "../../../../lib/rol";
 import { guardarProducto } from "../acciones";
 import { type Producto, type ProveedorDeLista, textoEstado, valoresDeProducto } from "../catalogo";
 import { FormularioProducto } from "../FormularioProducto";
+import { type MarcaNoReponer, NoReponer } from "./NoReponer";
 
 export const metadata: Metadata = { title: "Producto" };
 
 /** Un producto: sus datos y su proveedor principal, para cambiarlos con la revisión que vio la persona. */
-export default async function FichaProducto({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<{ ok?: string; plan?: string }>;
-}) {
-  const [{ id }, { ok, plan }] = await Promise.all([params, searchParams]);
-  const [r, editar, proveedores] = await Promise.all([
+export default async function FichaProducto({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { ok, plan, error } = await tomarAviso(`/productos/${id}`); // lo deja la acción en una cookie, nunca la dirección
+  const [r, editar, proveedores, marcas, sucursales, marcarNoReponer] = await Promise.all([
     llamarApi<Producto>(`/api/v1/productos/${id}`),
     puedo("productos.editar"),
     llamarApi<ProveedorDeLista[]>("/api/v1/proveedores"),
+    llamarApi<MarcaNoReponer[]>(`/api/v1/productos/${id}/no-reponer`),
+    llamarApi<{ datos: { id: string; nombre: string; activa: boolean }[] }>("/api/v1/sucursales"),
+    puedo("no_reponer.editar"),
   ]);
   if (!r.ok) return <Aviso variante="error">{r.error.mensaje}</Aviso>;
   const p = r.datos;
@@ -50,7 +50,18 @@ export default async function FichaProducto({
           <p>{ok}</p>
         </div>
       )}
+      {error && (
+        <div className="aviso error" role="alert">
+          <p>{error}</p>
+        </div>
+      )}
       {plan && <Aviso variante="info">{plan}</Aviso>}
+      <NoReponer
+        producto={p.id}
+        marcas={marcas.ok && Array.isArray(marcas.datos) ? marcas.datos : []}
+        sucursales={sucursales.ok && Array.isArray(sucursales.datos?.datos) ? sucursales.datos.datos.filter((s) => s.activa) : []}
+        editar={marcarNoReponer}
+      />
       {!editar && <Aviso variante="info">Tu rol solo puede ver los productos.</Aviso>}
       <FormularioProducto
         accion={guardarProducto.bind(null, p.id, p.revision)}

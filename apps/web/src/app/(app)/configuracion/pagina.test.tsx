@@ -9,6 +9,7 @@ const permiso = vi.hoisted(() => ({ gestiona: true }));
 vi.mock("../../../lib/rol", () => ({ puedo: async (accion: string) => permiso.gestiona && (accion.startsWith("usuarios") || accion.startsWith("sucursales") || accion === "empresa.editar") }));
 vi.mock("../../../lib/buzon_local", () => ({ enlaceDeInvitacionLocal: async () => null }));
 vi.mock("../abastin/PasoWhatsapp", () => ({ PasoWhatsapp: () => null }));
+vi.mock("./EncargadoCompras", () => ({ EncargadoCompras: () => null }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("../arranque/acciones", () => ({ afinar: vi.fn() }));
 const arranque = vi.hoisted(() => ({ datos: null as null | { estado: string; respuestas: Record<string, Record<string, string | number>> } }));
@@ -184,5 +185,14 @@ describe("/configuracion: afinar las sugerencias", () => {
     const html = await pagina();
     expect(html).not.toContain('id="afinar"');
     expect(html).toContain("Datos de la empresa");
+  });
+
+  it("el Administrador ve el formato de órdenes para tu sistema, aparte de las integraciones de ventas", async () => {
+    const html = await pagina();
+    expect(html).toContain('href="/configuracion/formato-oc"');
+    expect(html).toContain("Formato de órdenes para tu sistema");
+    expect(html).toContain("Cómo salen las columnas, fechas y decimales cuando descargas tus OC.");
+    permiso.gestiona = false;
+    expect(await pagina()).not.toContain('href="/configuracion/formato-oc"');
   });
 });

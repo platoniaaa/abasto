@@ -108,6 +108,7 @@ class PoliticaAsignada(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico
         CheckConstraint("csl_objetivo BETWEEN 0.5 AND 0.995", name="csl_rango"),
         CheckConstraint("minimo_fijo >= 0", name="minimo_fijo_no_negativo"),
         CheckConstraint("piso >= 0", name="piso_no_negativo"),
+        CheckConstraint("motivo_codigo IN ('descontinuado_proveedor', 'sale_de_linea', 'otro')", name="motivo_codigo_valido"),
         Index(
             "ix_politica_asignada_empresa_id_alcance",
             "empresa_id",
@@ -142,6 +143,10 @@ class PoliticaAsignada(BloqueEmpresa, BloqueAutoriaEditable, BloqueBorradoLogico
     revisar_en: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     motivo: Mapped[str] = mapped_column(Text)
     origen: Mapped[str] = mapped_column(Text, server_default=text("'usuario'"))
+    motivo_codigo: Mapped[str | None] = mapped_column(Text)
+    """«No reponer» (bloque 4): `descontinuado_proveedor`, `sale_de_linea` u `otro`; nulo en las demás políticas."""
+    vigente_desde: Mapped[date | None]
+    """Desde qué fecha rige; el motor ignora la política en una corrida con fecha de datos anterior."""
 
 
 class ConfiguracionMotor(BloqueEmpresa, BloqueAutoriaInsercion, Base):

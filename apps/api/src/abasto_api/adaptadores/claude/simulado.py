@@ -18,6 +18,7 @@ from abasto_api.adaptadores.claude.conversacion import MODELO
 _RUTAS = (
     (re.compile(r"\b(aprueb|aprobar|dale)", re.IGNORECASE), "preparar_aprobacion"),
     (re.compile(r"atrasad|seguimiento", re.IGNORECASE), "ver_seguimiento"),
+    (re.compile(r"llegaron|lleg[óo] (el|mi)", re.IGNORECASE), "ver_preguntas_recepcion"),
     (re.compile(r"propuest|propone|órdenes listas|ordenes listas", re.IGNORECASE), "ver_propuestas"),
 )
 _NUMERO = re.compile(r"\b(\d{1,6})\b")
@@ -55,6 +56,10 @@ def _respuesta_de_herramienta(nombre: str, contenido: str) -> str:
         if not datos:
             return "(Abasto simulado) No tienes órdenes atrasadas ni que lleguen hoy."
         return "(Abasto simulado) " + " ".join(f"OC N° {x['numero_oc']} a {x['proveedor']}: {x['situacion']}." for x in datos)
+    if nombre == "ver_preguntas_recepcion" and isinstance(datos, dict):
+        if not datos.get("preguntas"):
+            return "(Abasto simulado) No tienes pedidos por confirmar."
+        return "(Abasto simulado) " + " ".join(x["texto_pregunta"] for x in datos["preguntas"]) + " Responde con los botones."
     return "(Abasto simulado) Revisé tus datos."
 
 

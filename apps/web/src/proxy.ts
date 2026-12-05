@@ -5,6 +5,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { CABECERA_SOLICITUD, nuevaSolicitud, origenDeEnvio } from "./lib/monitoreo";
 import { cabecerasSeguridad } from "./lib/seguridad";
+import { CABECERA_RUTA } from "./lib/volver_a";
 
 export function proxy(peticion: NextRequest): NextResponse {
   // Siempre un código nuevo: la web lo genera (06 RF-OPS-004.CA2) y no confía en el que traiga el navegador.
@@ -20,6 +21,8 @@ export function proxy(peticion: NextRequest): NextResponse {
   const cabecerasPeticion = new Headers(peticion.headers);
   cabecerasPeticion.set(CABECERA_SOLICITUD, solicitud);
   cabecerasPeticion.set("Content-Security-Policy", seguridad["Content-Security-Policy"]);
+  // La ruta pedida (sin consulta): el marco la usa para llevar a la persona al enlace del correo después de entrar.
+  cabecerasPeticion.set(CABECERA_RUTA, peticion.nextUrl.pathname);
 
   const respuesta = NextResponse.next({ request: { headers: cabecerasPeticion } });
   respuesta.headers.set(CABECERA_SOLICITUD, solicitud);

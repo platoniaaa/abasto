@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Any, Final
+from typing import Any, Final, Literal
 from uuid import UUID
 
 from sqlalchemy import text
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from abasto_api.auditoria.acciones import Accion as AccionAuditada
 from abasto_api.auditoria.registro import registrar_auditoria
 from abasto_api.compras import rebotes_oc
-from abasto_api.compras.servicio import hoy
+from abasto_api.compras.servicio import hoy, sobre_el_doble
 from abasto_api.errores import CodigoError, ErrorAbasto
 from abasto_api.revision_fila import comprobar_revision
 
@@ -118,6 +118,69 @@ async def anular_enlace_aprobacion(sesion: AsyncSession, orden_id: UUID) -> None
     )
 
 
+TEXTO_PEDIDOS_SIN_REVISAR: Final = "Esta orden tiene pedidos de sucursal sin revisar. Acéptalos o recházalos antes de seguir."
+
+
+async def soltar_pedidos(sesion: AsyncSession, *, linea_ids: Sequence[UUID] = (), orden_id: UUID | None = None) -> None:
+    """Antes de borrar líneas o anular la orden: la compra calzada y el pedido de sucursal vuelven a esperar (bloque 4).
+
+    La calzada en orden vuelve a «Por agregar» y el pedido aceptado vuelve a «Esperando al comprador» (con aviso a la sucursal);
+    ninguno se pierde: el pedido entra al próximo borrador cuando el Comprador arma las órdenes.
+    La entregada conserva su línea: ya es historia de una orden enviada.
+    """
+    filtro = "orden_compra_linea_id = ANY(CAST(:ids AS uuid[]))"
+    datos: dict[str, Any] = {"ids": [str(x) for x in linea_ids]}
+    if orden_id is not None:
+        filtro = "orden_compra_linea_id IN (SELECT id FROM abasto.orden_compra_linea WHERE orden_compra_id = :o)"
+        datos = {"o": orden_id}
+    elif not linea_ids:
+        return
+    await sesion.execute(
+        text(
+            "UPDATE abasto.compra_calzada SET orden_compra_linea_id = NULL, "
+            f"estado = CASE WHEN estado = 'en_orden' THEN 'pendiente' ELSE estado END WHERE {filtro} AND estado <> 'entregada'"
+        ),
+        datos,
+    )
+    # Los pedidos aceptados que salen de la orden vuelven a esperar; la sucursal recibe el aviso (`avisar_devueltos`). Los que
+    # esperan sin orden entran al próximo borrador (`solicitudes.enganchar_pendientes`).
+    devueltos = (
+        await sesion.execute(
+            text(
+                "SELECT ss.id, ss.revision, ss.sucursal_id, ss.cantidad, ss.producto_id, p.codigo, p.descripcion, "
+                "ss.texto_producto FROM abasto.solicitud_sucursal ss LEFT JOIN abasto.producto p ON p.id = ss.producto_id "
+                f"WHERE ss.{filtro} AND ss.estado = 'aceptada'"
+            ),
+            datos,
+        )
+    ).all()
+    await sesion.execute(
+        text(
+            "UPDATE abasto.solicitud_sucursal SET orden_compra_linea_id = NULL, "
+            f"estado = CASE WHEN estado = 'aceptada' THEN 'pendiente' ELSE estado END WHERE {filtro}"
+        ),
+        datos,
+    )
+    if devueltos:
+        from abasto_api.compras import solicitudes  # noqa: PLC0415 -- solicitudes importa lineas_especiales, que importa este
+
+        await solicitudes.avisar_devueltos(sesion, list(devueltos))
+
+
+async def _exigir_pedidos_revisados(sesion: AsyncSession, orden_id: UUID) -> None:
+    pendiente = (
+        await sesion.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM abasto.solicitud_sucursal s JOIN abasto.orden_compra_linea l "
+                "ON l.id = s.orden_compra_linea_id WHERE l.orden_compra_id = :o AND s.estado = 'pendiente')"
+            ),
+            {"o": orden_id},
+        )
+    ).scalar()
+    if pendiente:
+        raise ErrorAbasto(CodigoError.VALIDACION, mensaje=TEXTO_PEDIDOS_SIN_REVISAR)
+
+
 def _exigir_editable(orden: Any) -> None:
     if orden.estado not in ESTADOS_EDITABLES:
         raise _transicion(_TEXTO_NO_EDITABLE.get(orden.estado, "Esta OC ya no se puede cambiar."))
@@ -125,8 +188,11 @@ def _exigir_editable(orden: Any) -> None:
 
 async def cambiar_linea(
     sesion: AsyncSession, orden_id: UUID, linea_id: UUID, revision: int, cantidad: Decimal, motivo: str | None
-) -> None:
-    """Cambia la cantidad de una línea del borrador (RF-COM-002); si se aparta de lo sugerido exige el motivo (RF-COM-005)."""
+) -> bool:
+    """Cambia la cantidad de una línea del borrador (RF-COM-002). El motivo de apartarse de lo sugerido es opcional (RF-COM-005).
+
+    Devuelve si la cantidad pasa del doble de lo sugerido, para el aviso suave de la pantalla.
+    """
     orden = await _bloquear(sesion, orden_id)
     _exigir_editable(orden)
     linea = (
@@ -142,9 +208,7 @@ async def cambiar_linea(
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     comprobar_revision(linea.revision, revision)
     se_aparta = linea.cantidad_sugerida is not None and cantidad != linea.cantidad_sugerida
-    if se_aparta and not motivo:
-        raise ErrorAbasto(CodigoError.VALIDACION, mensaje="Cuéntanos por qué te apartas de lo sugerido.")
-    nuevo_motivo = motivo if se_aparta else None
+    nuevo_motivo = ((motivo or "").strip() or None) if se_aparta else None
     await _volver_a_borrador_si_aprobada(sesion, orden)
     await sesion.execute(
         text("UPDATE abasto.orden_compra_linea SET cantidad = :c, motivo_cambio = :m WHERE id = :l"),
@@ -160,6 +224,7 @@ async def cambiar_linea(
         {"cantidad": linea.cantidad, "motivo_cambio": linea.motivo_cambio},
         {"cantidad": cantidad, "motivo_cambio": nuevo_motivo},
     )
+    return sobre_el_doble(cantidad, linea.cantidad_sugerida)
 
 
 async def quitar_linea(sesion: AsyncSession, orden_id: UUID, linea_id: UUID, revision: int) -> None:
@@ -174,6 +239,7 @@ async def quitar_linea(sesion: AsyncSession, orden_id: UUID, linea_id: UUID, rev
     if actual is None:
         raise ErrorAbasto(CodigoError.NO_ENCONTRADO)
     comprobar_revision(actual, revision)
+    await soltar_pedidos(sesion, linea_ids=[linea_id])
     borrada = (
         await sesion.execute(
             text("DELETE FROM abasto.orden_compra_linea WHERE id = :l AND orden_compra_id = :o RETURNING cantidad, producto_id"),
@@ -196,9 +262,17 @@ async def quitar_linea(sesion: AsyncSession, orden_id: UUID, linea_id: UUID, rev
 
 async def _quitar_lineas_en_cero(sesion: AsyncSession, orden_id: UUID) -> None:
     """RF-COM-006.CA1 y CA2: las líneas en 0 salen; sin ninguna línea con cantidad > 0 no se puede seguir."""
-    await sesion.execute(
-        text("DELETE FROM abasto.orden_compra_linea WHERE orden_compra_id = :o AND cantidad = 0"), {"o": orden_id}
-    )
+    en_cero = [
+        f.id
+        for f in await sesion.execute(
+            text("SELECT id FROM abasto.orden_compra_linea WHERE orden_compra_id = :o AND cantidad = 0"), {"o": orden_id}
+        )
+    ]
+    if en_cero:
+        await soltar_pedidos(sesion, linea_ids=en_cero)
+        await sesion.execute(
+            text("DELETE FROM abasto.orden_compra_linea WHERE id = ANY(CAST(:ids AS uuid[]))"), {"ids": [str(x) for x in en_cero]}
+        )
     hay = (
         await sesion.execute(
             text("SELECT EXISTS (SELECT 1 FROM abasto.orden_compra_linea WHERE orden_compra_id = :o)"), {"o": orden_id}
@@ -213,6 +287,7 @@ async def pedir_aprobacion(sesion: AsyncSession, orden_id: UUID) -> None:
     orden = await _bloquear(sesion, orden_id)
     if orden.estado != "borrador":
         raise _transicion("Solo un borrador se manda a aprobación.")
+    await _exigir_pedidos_revisados(sesion, orden_id)
     await _quitar_lineas_en_cero(sesion, orden_id)
     await _cambiar_estado(sesion, orden_id, "borrador", "por_aprobar", ", motivo_rechazo = NULL")
     # Aviso «orden lista para aprobar» a quienes aprueban (00 §10.3: los Administradores), con push a quien lo activó (proto/pwa).
@@ -255,6 +330,7 @@ async def aprobar(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID) -> Non
         from abasto_api.compras import aprobacion  # evita el ciclo ordenes ↔ aprobacion
 
         await aprobacion.exigir_bajo_maximo(sesion, orden_id)
+    await _exigir_pedidos_revisados(sesion, orden_id)
     await _quitar_lineas_en_cero(sesion, orden_id)
     await _cambiar_estado(
         sesion,
@@ -306,6 +382,7 @@ async def marcar_enviada(sesion: AsyncSession, orden_id: UUID, usuario_id: UUID,
         raise _transicion(
             "Esta OC ya fue enviada." if orden.estado in ESTADOS_ABIERTOS_A_RECEPCION else "Aprueba la OC antes de enviarla."
         )
+    await _exigir_pedidos_revisados(sesion, orden_id)
     await _cambiar_estado(
         sesion,
         orden_id,
@@ -327,8 +404,12 @@ async def registrar_recepcion(
     numero_documento: str | None,
     lineas: Sequence[LineaRecibida],
     usuario_id: UUID,
+    origen: Literal["marcada", "inferida_confirmada"] = "marcada",
 ) -> str:
-    """RF-COM-014 y RF-COM-015: guarda la recepción, cierra por tolerancia y deja la OC parcial o cerrada. Devuelve el estado."""
+    """RF-COM-014 y RF-COM-015: guarda la recepción, cierra por tolerancia y deja la OC parcial o cerrada. Devuelve el estado.
+
+    `origen` es `marcada` cuando la persona anota lo que llegó (también al responder la pregunta de recepción, RF-COM-035) e
+    `inferida_confirmada` cuando confirma una recepción inferida (RF-COM-017; TODO(RF-COM-017): todavía no hay inferidas)."""
     orden = await _bloquear(sesion, orden_id)
     comprobar_revision(orden.revision, revision)  # 07: Rev de la OC
     if orden.estado not in ESTADOS_ABIERTOS_A_RECEPCION:
@@ -350,10 +431,11 @@ async def registrar_recepcion(
     recepcion_id = (
         await sesion.execute(
             text(
-                "INSERT INTO abasto.recepcion (orden_compra_id, sucursal_id, fecha_recepcion, registrada_por, numero_documento) "
-                "SELECT id, sucursal_destino_id, :f, :u, :doc FROM abasto.orden_compra WHERE id = :o RETURNING id"
+                "INSERT INTO abasto.recepcion "
+                "(orden_compra_id, sucursal_id, fecha_recepcion, registrada_por, numero_documento, origen) "
+                "SELECT id, sucursal_destino_id, :f, :u, :doc, :origen FROM abasto.orden_compra WHERE id = :o RETURNING id"
             ),
-            {"o": orden_id, "f": fecha, "u": usuario_id, "doc": numero_documento},
+            {"o": orden_id, "f": fecha, "u": usuario_id, "doc": numero_documento, "origen": origen},
         )
     ).scalar_one()
     await sesion.execute(
@@ -396,6 +478,10 @@ async def registrar_recepcion(
         },
         detalle={"estado_orden": estado},
     )
+    # RF-COM-035: registrar lo que llegó es responder «¿Llegó el pedido?», venga de la pregunta o del formulario de siempre.
+    from abasto_api.compras.recepcion_insistente import reiniciar_tras_recepcion  # noqa: PLC0415 -- evita el ciclo
+
+    await reiniciar_tras_recepcion(sesion, orden_id, estado)
     return estado
 
 
@@ -421,6 +507,7 @@ async def anular(sesion: AsyncSession, orden_id: UUID, motivo: str) -> None:
     orden = await _bloquear(sesion, orden_id)
     if orden.estado not in ("borrador", "por_aprobar"):
         raise _transicion("Solo se descarta un borrador o una OC que espera aprobación.")
+    await soltar_pedidos(sesion, orden_id=orden_id)
     await sesion.execute(
         text("UPDATE abasto.orden_compra SET estado = 'anulada', motivo_rechazo = :m WHERE id = :id"),
         {"id": orden_id, "m": motivo},
@@ -530,6 +617,7 @@ async def anular_por_persona(
     texto = texto_libre if anulacion.motivo == "OTRO" else MOTIVOS_ANULACION[anulacion.motivo]
     # `_exigir_anulable` ya rechazó la OC cuyo correo sigue `pendiente`: aquí `pendiente` solo lo deja el aviso aprobado.
     aviso = ", correo_estado = 'pendiente', correo_para = :correo" if correo is not None else ""
+    await soltar_pedidos(sesion, orden_id=orden_id)
     await sesion.execute(
         text(
             "UPDATE abasto.orden_compra SET estado = 'anulada', motivo_cierre_texto = :m, "

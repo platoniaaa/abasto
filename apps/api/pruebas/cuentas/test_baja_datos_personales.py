@@ -174,3 +174,86 @@ def test_antes_de_activar_la_2_siguen_entrando_quien_acepto_la_1_y_quien_acepto_
     )
     assert r.status_code == 200
     assert cuentas.valor("SELECT terminos_version FROM abasto.usuario WHERE id = %(u)s", u=persona.usuario_id) == "2"
+
+
+def _del_companero(cuentas: Any, empresa: UUID, persona: Any) -> None:
+    """Un canal elegido y una pregunta respondida «Ahora no» con texto libre, de `persona` en `empresa`."""
+    cuentas.ejecutar(
+        "INSERT INTO abasto.canal_preferido (empresa_id, usuario_id, canal) VALUES (%(e)s, %(u)s, 'whatsapp')",
+        e=empresa,
+        u=persona.usuario_id,
+    )
+    proveedor = cuentas.valor(
+        "INSERT INTO abasto.proveedor (empresa_id, codigo, nombre, plazo_declarado_dias_corridos) "
+        "VALUES (%(e)s, left(%(u)s::text, 8), 'Proveedor Baja', 5) RETURNING id",
+        e=empresa,
+        u=persona.usuario_id,
+    )
+    orden = cuentas.valor(
+        "INSERT INTO abasto.orden_compra (empresa_id, numero, proveedor_id, sucursal_destino_id, estado, origen, "
+        "monto_total_clp) VALUES (%(e)s, "
+        "(SELECT coalesce(max(numero), 0) + 1 FROM abasto.orden_compra WHERE empresa_id = %(e)s), %(p)s, "
+        "(SELECT id FROM abasto.sucursal WHERE empresa_id = %(e)s LIMIT 1), 'borrador', 'abasto', 3000) RETURNING id",
+        e=empresa,
+        p=proveedor,
+    )
+    cuentas.ejecutar(
+        "INSERT INTO abasto.pregunta_compra (empresa_id, orden_compra_id, usuario_id, dia, monto_clp, productos, canal, "
+        "respuesta, motivo, motivo_texto, respondida_en) "
+        "VALUES (%(e)s, %(o)s, %(u)s, current_date, 3000, 1, 'app', 'ahora_no', 'otro', 'Mi mamá está enferma', now())",
+        e=empresa,
+        o=orden,
+        u=persona.usuario_id,
+    )
+
+
+def _restos_del_companero(cuentas: Any, empresa: UUID, persona: Any) -> tuple[int, int]:
+    canales = cuentas.valor(
+        "SELECT count(*) FROM abasto.canal_preferido WHERE empresa_id = %(e)s AND usuario_id = %(u)s",
+        e=empresa,
+        u=persona.usuario_id,
+    )
+    textos = cuentas.valor(
+        "SELECT count(*) FROM abasto.pregunta_compra "
+        "WHERE empresa_id = %(e)s AND usuario_id = %(u)s AND motivo_texto IS NOT NULL",
+        e=empresa,
+        u=persona.usuario_id,
+    )
+    return int(canales), int(textos)
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-PLAT-008.CA1", "RF-ABA-151.CA1")
+def test_la_baja_borra_el_canal_elegido_y_el_texto_libre_del_motivo(cuentas: Any) -> None:
+    carla, ana = cuentas.persona("carla@abasto.test", "Carla Prueba"), cuentas.persona("ana@abasto.test", "Ana Prueba")
+    uno = cuentas.empresa(carla, "Comercial Baja Siete SpA")
+    cuentas.miembro(uno, ana, "comprador")
+    _del_companero(cuentas, uno, ana)
+    _del_companero(cuentas, uno, carla)
+    assert _restos_del_companero(cuentas, uno, ana) == (1, 1)
+
+    assert _eliminar(cuentas, ana, uno).status_code == 202
+
+    assert _restos_del_companero(cuentas, uno, ana) == (0, 0)
+    assert _restos_del_companero(cuentas, uno, carla) == (1, 1)
+    # La pregunta y su respuesta quedan (el historial de compras no se pierde); solo se va el texto libre.
+    assert cuentas.valor("SELECT count(*) FROM abasto.pregunta_compra WHERE usuario_id = %(u)s", u=ana.usuario_id) == 1
+
+
+@pytest.mark.bd
+@pytest.mark.criterio("RF-PLAT-034.CA1", "RF-ABA-151.CA1")
+def test_desactivar_una_membresia_borra_el_canal_elegido_y_el_texto_libre_de_esa_empresa(cuentas: Any) -> None:
+    carla, ana = cuentas.persona("carla@abasto.test", "Carla Prueba"), cuentas.persona("ana@abasto.test", "Ana Prueba")
+    dora = cuentas.persona("dora@abasto.test", "Dora Prueba")
+    uno, dos = cuentas.empresa(carla, "Comercial Baja Ocho SpA"), cuentas.empresa(dora, "Comercial Baja Nueve SpA")
+    membresia = cuentas.miembro(uno, ana, "comprador")
+    cuentas.miembro(dos, ana, "comprador")
+    _del_companero(cuentas, uno, ana)
+    _del_companero(cuentas, dos, ana)
+
+    r = cuentas.cliente.post(
+        f"/api/v1/membresias/{membresia}/desactivar", headers={**cuentas.cabeceras(carla, uno), "If-Match": '"1"'}
+    )
+    assert r.status_code == 200, r.text
+    assert _restos_del_companero(cuentas, uno, ana) == (0, 0)
+    assert _restos_del_companero(cuentas, dos, ana) == (1, 1)
