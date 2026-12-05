@@ -54,7 +54,7 @@ export const MODELO: { termino: string; explicacion: string }[] = [
     // temporada_alta.py y arbol.py, Pasos 1 a 6.
     termino: "Temporadas y casos especiales",
     explicacion:
-      "Si un producto vende más en ciertos meses, Abasto compra antes del mes fuerte y no sobrecompra cuando la temporada termina. Los productos nuevos, los que llevan meses sin moverse y los que vendes solo a pedido tienen sus propias reglas, en vez de la fórmula general.",
+      "Si marcas, o confirmas, los meses fuertes de un producto, Abasto compra antes de ese mes y no sobrecompra cuando termina; si detecta un mes que parece fuerte, te lo pregunta antes de cambiar la cantidad. Los productos nuevos, los que llevan meses sin moverse y los que vendes solo a pedido tienen sus propias reglas, en vez de la fórmula general.",
   },
 ];
 
